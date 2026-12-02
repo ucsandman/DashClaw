@@ -34,7 +34,7 @@
     "embedded-postgres": "18.4.0-beta.17",
     "pg": "^8.22.0",
     "smol-toml": "^1.8.0",
-    "tar": "^7.4.0"
+    "tar": "^8.0.2"
   },
   "license": "MIT",
   "publishConfig": {
