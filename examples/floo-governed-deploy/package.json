@@ -1,0 +1,13 @@
+{
+  "dependencies": {
+    "dashclaw": "^4.63.2",
+    "dotenv": "^16.4.5"
+  },
+  "description": "Floo + DashClaw governance example \u2014 approval gate in front of a real Floo deploy via the remote Floo MCP server",
+  "name": "floo-governed-deploy",
+  "private": true,
+  "scripts": {
+    "start": "node index.mjs"
+  },
+  "type": "module"
+}

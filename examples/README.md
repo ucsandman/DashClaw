@@ -38,6 +38,7 @@ dashclaw approve act_<id shown in Terminal 1>
 | `autogen-governed` | AutoGen | Python | Deploy simulation | Cooperative |
 | `pydantic-ai-governed` | Pydantic AI | Python | Migration simulation | Cooperative |
 | `vercel-ai-governed` | Vercel AI SDK | Node.js | Governed tool execute functions | `runGoverned` claim |
+| `floo-governed-deploy` | Floo (remote MCP) | Node.js | Production deploy via Floo MCP | `runGoverned` claim; real deploy inside the callback |
 | `managed-agent-governed` | Anthropic (Managed Agent) | Python | Custom governance tools | `dashclaw_invoke` for registered capabilities; other tools cooperative |
 | `managed-agent-mcp` | Anthropic (Managed Agent) | Python | Governance tools over MCP | `dashclaw_invoke` for registered capabilities; other tools cooperative |
 | `kimi_dashclaw_test.py` | Moonshot (OpenAI-compatible) | Python | Non-Anthropic model demonstration | Cooperative |
@@ -82,6 +83,16 @@ A simulated database-migration tool registered on a Pydantic AI agent via `tools
 ### vercel-ai-governed
 
 A generic `governed()` higher-order function that passes each Vercel AI SDK tool's exact act and `execute` callback to `runGoverned`. The lookup and refund are simulated. Node.js 20+ and the DashClaw Node SDK. No LLM API key needed.
+
+### floo-governed-deploy
+
+A real production deploy through Floo's remote MCP server
+(`https://api.getfloo.com/mcp`), gated by `runGoverned`: policy (and
+approval, if required) is settled before the Floo tool call is made, so a
+block means the deploy never happens. Run it once with `FLOO_DEPLOY_TOOL`
+unset to list the tools your Floo key can see; set it (plus
+`FLOO_DEPLOY_ARGS`) to deploy. Node.js 20+, a DashClaw instance, and a Floo
+API key (`FLOO_KEY`). No LLM API key needed.
 
 ### Claude Managed Agents (MCP)
 
