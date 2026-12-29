@@ -33,10 +33,12 @@ _ALNUM = string.ascii_letters + string.digits
 
 
 def _fake(length, alphabet=_ALNUM):
-    """A generated-looking value that exists only in this process."""
+    """A generated-looking value that exists only in this process. It mixes
+    digits and letters when the alphabet has both."""
+    mixed = any(c.isdigit() for c in alphabet) and any(c.isalpha() for c in alphabet)
     while True:
         value = "".join(_RNG.choice(alphabet) for _ in range(length))
-        if any(c.isdigit() for c in value) and any(c.isalpha() for c in value):
+        if not mixed or (any(c.isdigit() for c in value) and any(c.isalpha() for c in value)):
             return value
 
 
@@ -289,6 +291,20 @@ class TestEnvFactShapes(unittest.TestCase):
         for word in ["9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c", "a1b2c3d4", "x7Kp2mQ9", "p4ssw0rd", "1234567890123456",
                      "JBSWY3DPEHPK3PXP", _fake(20), _fake(32, "0123456789abcdef")]:
             self.assertTrue(dg._run_is_random(word), word)
+
+    def test_long_random_tokens_do_not_pass_as_names(self):
+        """The class rules alone let one random lower case token in five through."""
+        lower = string.ascii_lowercase
+        rng = random.Random(20261229)       # fixed, so a pass or a failure repeats
+        for alphabet in [_ALNUM, lower + string.digits, string.ascii_uppercase + string.digits]:
+            missed = 0
+            for _ in range(1500):
+                token = "".join(rng.choice(alphabet) for _ in range(24))
+                missed += dg.env_fact("DEPLOY_REGION_NAME", token)["shape"] != "secret"
+            self.assertLessEqual(missed, 15, alphabet)
+        for name in ["tallybook", "acmewarehouse", "internationalization", "kubernetescluster", "staginganalytics",
+                     "OrdersApiProduction", "customerDatabaseReplica", "mysqlprimary2", "ubuntu2204"]:
+            self.assertFalse(dg._run_is_random(name), name)
 
     def test_a_fact_never_carries_a_value_unless_plain(self):
         for key, value in [("A", _fake(30)), ("DATABASE_URL", "postgres://u:%s@h/d" % _fake(12)), ("B", "")]:
@@ -1040,7 +1056,7 @@ class TestCaps(unittest.TestCase):
         self.assertLessEqual(len(present), dg.MAX_UNTRACKED)
         by_path = _by_path(present)
         self.assertIn(".env", by_path, "a real env file is never crowded out by a flood")
-        self.assertEqual(by_path["bulk/"]["files"], dg.UNTRACKED_COUNT_CAP - 1,
+        self.assertEqual(by_path["bulk/"]["files"], dg.UNTRACKED_COUNT_CAP,
                          "counting one directory stops at the cap")
         scratch = [p for p in by_path if p.startswith("scratch-")]
         self.assertLessEqual(len(scratch), dg.ROOT_UNTRACKED_PER_PARENT)
@@ -1104,6 +1120,11 @@ class TestNotARepository(_TempDirCase):
     def test_paths_that_are_not_directories(self):
         missing = os.path.join(self.dir, "does", "not", "exist")
         a_file = _write(self.dir, "just-a-file.txt", "x")
+        # "" and None mean the current folder, so stand in one that is no repository.
+        previous = os.getcwd()
+        self.addCleanup(os.chdir, previous)
+        os.makedirs(os.path.join(self.dir, "empty"))
+        os.chdir(os.path.join(self.dir, "empty"))
         for path in [missing, a_file, "", None, "\x00bad", 12345]:
             digest = dg.collect_digest(path)
             self.assertEqual(digest["version"], 1)

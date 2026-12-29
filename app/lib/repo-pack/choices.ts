@@ -88,9 +88,11 @@ export function applyChoices(pack: RepoPack, choices: PackChoices): RepoPack {
       policy: ship.name,
     }, pushLine);
   } else {
-    // The pushes were all this row held.
-    policies[index] = pushes;
-    lines.splice(at, 0, pushLine);
+    // The pushes were all this row held, so the row itself turns into the
+    // recording one under its own name. Under a new name the asking row of a
+    // pack that is already on would stay behind and go on stopping pushes.
+    policies[index] = { ...pushes, name: ship.name };
+    lines.splice(at, 0, { ...pushLine, policy: ship.name });
   }
   return { ...pack, policies, lines };
 }

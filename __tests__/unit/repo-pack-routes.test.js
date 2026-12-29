@@ -38,6 +38,13 @@ vi.mock('@/lib/repositories/repo-pack.repository', async (original) => ({
   }),
   getRepoPackProposal: vi.fn(async (_sql, org, hash) => db.proposals.get(`${org}/${hash}`) ?? null),
   listRepoPackProposals: vi.fn(async (_sql, org) => [...db.proposals.values()].filter((r) => r.org_id === org)),
+  setRepoPackProposalChoices: vi.fn(async (_sql, org, hash, { choices, packHash, whilePackHash }) => {
+    const row = db.proposals.get(`${org}/${hash}`);
+    if (!row || row.proposal.pack_hash !== whilePackHash) return null;
+    row.proposal = { ...row.proposal, choices, pack_hash: packHash };
+    if (packHash !== whilePackHash) Object.assign(row, { status: 'proposed', decided_at: null });
+    return row;
+  }),
   setRepoPackProposalStatus: vi.fn(async (_sql, org, hash, status) => {
     const row = db.proposals.get(`${org}/${hash}`);
     if (!row) return null;
@@ -49,6 +56,8 @@ vi.mock('@/lib/repositories/repo-pack.repository', async (original) => ({
 import { POST as generate } from '@/api/policies/generate/route';
 import { POST as importPack } from '@/api/policies/import/route';
 import { GET as templates } from '@/api/policies/templates/route';
+import { loadBaseRows } from '@/lib/repo-pack/proposal';
+import { repoPackHash } from '@/lib/guardrails/import-pack.js';
 import { insertPolicy, reactivateModePolicy } from '@/lib/repositories/guardrails.repository.js';
 
 const HASH = '0123456789abcdef';
@@ -85,6 +94,18 @@ const filler = (n) => ({
   id: `gp_f${n}`, name: `Filler ${n}`, policy_type: 'require_approval', active: 1,
   rules: JSON.stringify({ action_types: [`x${n}`], action: 'require_approval', short_list: true }),
 });
+
+/**
+ * An org whose default lines are switched off, so a pack fits whatever number
+ * of lines the generator writes today (a full one plus the default lines can
+ * pass the Short List cap, which has its own tests below).
+ */
+async function defaultsOff() {
+  db.policies = (await loadBaseRows()).map((p, i) => ({
+    id: `gp_base${i}`, name: p.name, policy_type: p.policy_type, rules: JSON.stringify(p.rules), active: 0,
+  }));
+  return db.policies.map((p) => p.name);
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -151,6 +172,133 @@ describe('POST /api/policies/generate { repo_pack } (Not now, Show it again)', (
   });
 });
 
+const parsed = (row) => (typeof row.rules === 'string' ? JSON.parse(row.rules) : row.rules);
+
+describe('POST /api/policies/generate { repo_pack: { choices } } (pushes to a branch that deploys)', () => {
+  const workflow = {
+    path: '.github/workflows/deploy.yml', truncated: false,
+    content: 'name: deploy\non:\n  push:\n    branches: [main]\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    environment: production\n    steps:\n      - run: npx vercel deploy --prod\n',
+  };
+  /** A repository where a push to main deploys. */
+  const shipping = (scripts = { deploy: 'vercel deploy --prod' }) =>
+    digest({ files: [...digest({}, scripts).files, workflow] });
+  const calls = [shell('git push origin main'), shell('npm run deploy'), shell('git push origin feature'), shell('git status')];
+  const upload = async (scripts) => (await send({ repo_digest: shipping(scripts), replay_bodies: calls }, 'member')).body.repo_pack;
+  const choose = (value, role) => send({ repo_pack: { root_hash: HASH, choices: { ship_pushes: value } } }, role);
+  const stored = () => db.proposals.get(`org_1/${HASH}`);
+
+  it('asks by default, and stores what both answers would have stopped', async () => {
+    const pack = await upload();
+    expect(pack.push_choice).toMatchObject({ current: 'ask', branches: ['main'] });
+    expect(pack.lines.find((l) => l.policy === pack.push_choice.policy).tier).toBe('hold');
+    expect(pack.replay).toMatchObject({ calls: 4, interrupts_with_pack: 2 });
+    expect(stored().proposal.replay_recording).toMatchObject({ calls: 4, interrupts_with_pack: 1, interrupts_now: pack.replay.interrupts_now });
+    expect(stored().proposal.replay_recording.stopped.map((s) => s.text)).toEqual(['npm run deploy']);
+  });
+
+  it('shows the other numbers, lines and rows at once, without a new upload', async () => {
+    const asking = await upload();
+    const { status, body: { repo_pack: pack } } = await choose('record');
+    expect(status).toBe(200);
+    expect(pack.push_choice).toMatchObject({ current: 'record', branches: ['main'] });
+    expect(pack.replay).toMatchObject({ calls: 4, interrupts_with_pack: 1 });
+    expect(pack.lines.find((l) => l.policy === pack.push_choice.policy).tier).toBe('watch');
+    const row = pack.policies.find((p) => p.name === pack.push_choice.policy);
+    expect(row.rules).toMatchObject({ action: 'warn', branches: ['main'] });
+    expect(row.rules.short_list).toBeUndefined();
+    // The generator's own form stays stored, so the choice can be taken back.
+    const back = (await choose('ask')).body.repo_pack;
+    expect(back.policies).toEqual(asking.policies);
+    expect(back.replay).toEqual(asking.replay);
+  });
+
+  it('is an admin\'s click, and knows only its two answers', async () => {
+    await upload();
+    const before = JSON.stringify(stored());
+    expect((await choose('record', 'member')).status).toBe(403);
+    expect((await choose('block')).status).toBe(400);
+    expect((await send({ repo_pack: { root_hash: HASH, choices: null } })).status).toBe(400);
+    expect((await send({ repo_pack: { root_hash: HASH, choices: { ship_pushes: 'record', other: 1 } } })).status).toBe(400);
+    expect((await send({ repo_pack: { root_hash: HASH, status: 'dismissed', choices: { ship_pushes: 'record' } } })).status).toBe(400);
+    expect((await send({ repo_pack: { root_hash: 'f'.repeat(16), choices: { ship_pushes: 'record' } } })).status).toBe(404);
+    expect(JSON.stringify(stored())).toBe(before);
+  });
+
+  it('is not offered when no branch deploys', async () => {
+    const pack = (await send({ repo_digest: digest() })).body.repo_pack;
+    expect(pack.push_choice).toBeNull();
+    expect((await choose('record')).status).toBe(400);
+  });
+
+  it('survives a new digest, even one that changes the pack', async () => {
+    await upload();
+    await choose('record');
+    expect((await upload()).push_choice.current).toBe('record');
+    const next = await upload({ deploy: 'vercel deploy --prod', 'deploy:eu': 'vercel deploy --prod --regions fra1' });
+    expect(next.push_choice.current).toBe('record');
+    expect(JSON.stringify(next.policies)).toContain('deploy:eu');
+    expect(next.replay.interrupts_with_pack).toBe(1);
+  });
+
+  it('never changes a rule that is on: the owner turns the pack on again', async () => {
+    await defaultsOff();
+    const asking = await upload();
+    expect((await apply(asking)).status).toBe(201);
+    const ship = asking.push_choice.policy;
+    const live = JSON.stringify(db.policies);
+    vi.mocked(insertPolicy).mockClear();
+
+    const chosen = (await choose('record')).body.repo_pack;
+    expect(JSON.stringify(db.policies)).toBe(live);
+    expect(insertPolicy).not.toHaveBeenCalled();
+    expect(reactivateModePolicy).not.toHaveBeenCalled();
+    expect(chosen.status).toBe('proposed');
+    expect(chosen.changes.changes.find((c) => c.name === ship)).toMatchObject({ change: 'update' });
+    expect(chosen.changes.changes.find((c) => c.name === chosen.push_choice.policy)).toEqual({
+      name: chosen.push_choice.policy, change: 'add', interrupts: false,
+    });
+    // The rows of the other answer are no longer the proposal.
+    expect((await apply(asking)).body.code).toBe('STALE_REPO_PACK');
+
+    expect((await apply(chosen)).status).toBe(201);
+    expect(JSON.parse(own(ship).rules).branches).toEqual([]);
+    expect(JSON.parse(own(chosen.push_choice.policy).rules)).toMatchObject({ action: 'warn', branches: ['main'] });
+    // Nothing is left pending: the row that only records was stored as written.
+    const again = await upload();
+    expect(again.status).toBe('applied');
+    expect(again.changes.changes.filter((c) => c.change === 'add' || c.change === 'update')).toEqual([]);
+
+    // Back to asking: the recording row is left over, and is said to stop nothing.
+    const back = (await choose('ask')).body.repo_pack;
+    expect((await apply(back)).body.stale).toEqual([chosen.push_choice.policy]);
+    expect((await upload()).changes.stale).toEqual([
+      expect.objectContaining({ name: chosen.push_choice.policy, interrupts: false }),
+    ]);
+  });
+
+  it('rewrites the asking line in place when pushes were all it held, so nothing is left on that stops', async () => {
+    await defaultsOff();
+    await upload();
+    // The same repository with no ship command of its own.
+    const row = stored();
+    const at = row.proposal.pack.policies.findIndex((p) => p.rules.boundary === 'deploy');
+    Object.assign(row.proposal.pack.policies[at].rules, { commands: [], tags: [] });
+    row.proposal.pack_hash = repoPackHash(row.proposal.pack.policies);
+    const [asking] = (await (await templates(makeRequest('http://localhost/api/policies/templates', { headers: headers('admin') }))).json()).repo_packs;
+    expect((await apply(asking)).status).toBe(201);
+    const { id } = own(asking.push_choice.policy);
+    const chosen = (await choose('record')).body.repo_pack;
+    expect(chosen.policies.find((p) => p.name === asking.push_choice.policy).rules.action).toBe('warn');
+    // The choice alone changes nothing that is live.
+    expect(parsed(own(asking.push_choice.policy)).action).toBe('require_approval');
+    expect((await apply(chosen)).status).toBe(201);
+    expect(own(asking.push_choice.policy).id).toBe(id);
+    expect(parsed(own(asking.push_choice.policy)).action).toBe('warn');
+    const [after] = (await (await templates(makeRequest('http://localhost/api/policies/templates', { headers: headers('admin') }))).json()).repo_packs;
+    expect(after.changes.stale).toEqual([]);
+  });
+});
+
 describe('POST /api/policies/import { repo_pack } (Turn on this pack)', () => {
   it('needs an admin and a stored proposal with these very rows', async () => {
     const { body: { repo_pack: pack } } = await send({ repo_digest: digest() });
@@ -165,11 +313,13 @@ describe('POST /api/policies/import { repo_pack } (Turn on this pack)', () => {
   });
 
   it('creates the rows, then rewrites its own rows in place when the repository changed', async () => {
+    const defaults = await defaultsOff();
     const first = (await send({ repo_digest: digest() })).body.repo_pack;
     const on = await apply(first);
     expect(on.status).toBe(201);
     expect(on.body.repo_pack.status).toBe('applied');
-    expect(on.body.added).toHaveLength(first.policies.length);
+    expect(on.body.added).toEqual(first.policies.map((p) => p.name).filter((n) => !defaults.includes(n)));
+    expect(on.body.kept_off.sort()).toEqual([...defaults].sort());
     expect(on.body.errors).toEqual([]);
     const ship = first.policies.find((p) => JSON.stringify(p.rules).includes('npm run deploy'));
     const { id } = own(ship.name);
@@ -202,9 +352,18 @@ describe('POST /api/policies/import { repo_pack } (Turn on this pack)', () => {
       { id: 'gp_a', name: a.name, policy_type: a.policy_type, rules: '{"mine":true}', active: 1 },
       { id: 'gp_b', name: b.name, policy_type: b.policy_type, rules: '{"mine":true}', active: 0 },
     );
-    const { body } = await apply(pack);
+    // Only these two lines matter here, so the pack is planned, not written:
+    // the card shows this same plan, and the apply executes it.
+    const { changes } = (await send({ repo_digest: digest() })).body.repo_pack;
+    expect(changes.changes.find((c) => c.name === a.name)).toEqual({ name: a.name, change: 'kept', id: 'gp_a', active: true });
+    expect(changes.changes.find((c) => c.name === b.name)).toEqual({ name: b.name, change: 'kept', id: 'gp_b', active: false });
+    for (const p of pack.policies.filter((q) => !q.rules._repo && q !== a && q !== b)) {
+      db.policies.push({ id: `gp_${p.name}`, name: p.name, policy_type: p.policy_type, rules: JSON.stringify(p.rules), active: 0 });
+    }
+    const { status, body } = await apply(pack);
+    expect(status).toBe(201);
     expect(body.kept).toEqual([a.name]);
-    expect(body.kept_off).toEqual([b.name]);
+    expect(body.kept_off).toContain(b.name);
     expect(own(a.name).rules).toBe('{"mine":true}');
     expect(own(b.name)).toMatchObject({ rules: '{"mine":true}', active: 0 });
   });
@@ -225,10 +384,11 @@ describe('POST /api/policies/import { repo_pack } (Turn on this pack)', () => {
 
   it('gives a second checkout of the same repository its own lines instead of skipping them', async () => {
     const other = 'fedcba9876543210';
+    await defaultsOff();
     const mine = (await send({ repo_digest: digest() })).body.repo_pack;
-    await apply(mine);
-    // Make room, as the owner would: the default lines are not needed twice.
-    for (const p of db.policies) if (!JSON.parse(p.rules)._repo) p.active = 0;
+    expect((await apply(mine)).status).toBe(201);
+    // Make room for the second one. A line that is off still holds its name.
+    for (const p of db.policies) p.active = 0;
     const theirs = (await send({ repo_digest: digest({ repo: { name: 'shop', root_hash: other } }) })).body.repo_pack;
     const res = await apply(theirs);
     expect(res.status).toBe(201);
@@ -241,8 +401,9 @@ describe('POST /api/policies/import { repo_pack } (Turn on this pack)', () => {
   });
 
   it('reports a line the pack no longer has, and leaves it on', async () => {
+    await defaultsOff();
     const first = (await send({ repo_digest: digest() })).body.repo_pack;
-    await apply(first);
+    expect((await apply(first)).status).toBe(201);
     const next = (await send({ repo_digest: digest({}, { test: 'vitest' }) })).body.repo_pack;
     const gone = first.policies.filter((p) => p.rules._repo && !next.policies.some((q) => q.name === p.name));
     expect(gone.length).toBeGreaterThan(0);

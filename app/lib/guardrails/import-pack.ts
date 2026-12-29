@@ -206,7 +206,7 @@ export type RepoPackChange =
 export interface RepoPackPlan {
   changes: RepoPackChange[];
   /** This repository's rows that the pack no longer contains and that are still on. Never touched by an apply. */
-  stale: Array<{ id: string; name: string }>;
+  stale: Array<{ id: string; name: string; interrupts: boolean }>;
   /** True when the org already holds at least one row this repository wrote. */
   has_applied: boolean;
   slots: {
@@ -370,7 +370,9 @@ export function planRepoPackImport(
   const owned = existing.filter(ownedBy);
   const stale = owned
     .filter((row) => !inPack.has(String(row.name)) && isActive(row))
-    .map((row) => ({ id: String(row.id), name: String(row.name) }));
+    .map((row) => ({
+      id: String(row.id), name: String(row.name), interrupts: isShortListLine(row.policy_type, parseRules(row.rules)),
+    }));
 
   const candidates = existing
     .filter((row) => isActive(row) && !written.has(String(row.name)) && isShortListLine(row.policy_type, parseRules(row.rules)))

@@ -3,9 +3,13 @@
 // and the owner reads it on /policies/packs.
 //
 //   digest -> buildProfile -> generateRepoPack (default catastrophe rows as base)
-//          -> replay on the recorded calls, twice: the pack, and the rules the
-//             org has on today
+//          -> replay on the recorded calls: the pack, the rules the org has on
+//             today, and the pack with pushes only recorded (choices.ts)
 //          -> one stored proposal per org and checkout
+//
+// What is stored is the generator's own pack, which asks about everything, next
+// to the owner's choices. Whatever leaves this file (the lines, the rows, their
+// hash, the numbers) is the pack with those choices applied.
 //
 // Nothing in this file creates or changes a guard policy. That happens only on
 // the owner's click (POST /api/policies/import -> importRepoPack).
@@ -15,6 +19,7 @@
 import { createHash } from 'node:crypto';
 import { buildProfile } from './profile';
 import { generateRepoPack } from './generate';
+import { applyChoices, pushBranches, readChoices, type PackChoices } from './choices';
 import { replayGuardBodies, type CandidatePolicy, type ReplayVerdict } from './replay';
 import type { PackLine, PackPolicy, RepoDigest, RepoPack } from './types';
 import { loadPackPolicies, planRepoPackImport, repoPackHash, type RepoPackPlan } from '../guardrails/import-pack';
@@ -24,6 +29,7 @@ import {
   ROOT_HASH_RE,
   getRepoPackProposal,
   listRepoPackProposals,
+  setRepoPackProposalChoices,
   setRepoPackProposalStatus,
   upsertRepoPackProposal,
   type RepoPackProposalRow,
@@ -67,9 +73,15 @@ export interface ReplaySummary {
 
 /** What is stored in repo_pack_proposals.proposal. */
 export interface StoredRepoPackProposal {
+  /** As the generator wrote it: it asks about everything, whatever the owner chose. */
   pack: RepoPack;
+  /** What the owner decided about this checkout's pack. Carried over when the pack is written again. */
+  choices: PackChoices;
+  /** The replay of `pack`. */
   replay: ReplaySummary;
-  /** sha256 over the pack's rows: the owner's verdict survives a rewrite only while this is unchanged. */
+  /** The replay with pushes only recorded. Null when no branch deploys, so there is nothing to choose. */
+  replay_recording: ReplaySummary | null;
+  /** sha256 over the rows with the choices applied: the owner's verdict survives a rewrite only while this is unchanged. */
   pack_hash: string;
   [key: string]: unknown;
 }
@@ -83,16 +95,24 @@ export interface RepoPackView {
   generator: string;
   lines: PackLine[];
   open_questions: string[];
-  /** The rows the owner's click sends to POST /api/policies/import. */
+  /** The rows the owner's click sends to POST /api/policies/import, with the owner's choices applied. */
   policies: PackPolicy[];
+  /** The replay of those rows. */
   replay: ReplaySummary;
+  /** The one choice an owner has: stop pushes that deploy, or only record them. Null when no branch deploys. */
+  push_choice: {
+    current: 'ask' | 'record';
+    branches: string[];
+    /** Name of the row that speaks about those pushes now, so the card can put the button on its line. */
+    policy: string;
+  } | null;
   /** What turning the pack on would do to the rules the org has right now. Null when it could not be worked out. */
   changes: RepoPackPlan | null;
 }
 
 export type RepoPackOutcome =
   | { status: 200; body: { repo_pack: RepoPackView } }
-  | { status: 400 | 403 | 404 | 413 | 422; body: { error: string; details?: string[] } };
+  | { status: 400 | 403 | 404 | 409 | 413 | 422; body: { error: string; details?: string[] } };
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const isStringList = (v: unknown, max = MAX_LIST): v is string[] =>
@@ -281,11 +301,24 @@ function emptyReplay(): ReplaySummary {
 function readStored(row: RepoPackProposalRow): StoredRepoPackProposal | null {
   const stored = row.proposal as Partial<StoredRepoPackProposal>;
   if (!isObject(stored.pack) || !Array.isArray((stored.pack as RepoPack).policies)) return null;
+  const pack = stored.pack as RepoPack;
   return {
-    pack: stored.pack as RepoPack,
+    pack: { ...pack, lines: Array.isArray(pack.lines) ? pack.lines : [] },
+    choices: readChoices(stored.choices),
     replay: isObject(stored.replay) ? (stored.replay as unknown as ReplaySummary) : emptyReplay(),
+    replay_recording: isObject(stored.replay_recording) ? (stored.replay_recording as unknown as ReplaySummary) : null,
     pack_hash: typeof stored.pack_hash === 'string' ? stored.pack_hash : '',
   };
+}
+
+/** The choice the card offers, read from the pack as written and the pack as chosen. */
+function pushChoice(stored: StoredRepoPackProposal, chosen: RepoPack): RepoPackView['push_choice'] {
+  const branches = pushBranches(stored.pack);
+  if (!branches || !stored.replay_recording) return null;
+  const current = stored.choices.ship_pushes === 'record' ? 'record' : 'ask';
+  const row = chosen.policies.find((p) => p.policy_type === 'repo_boundary' && p.rules.boundary === 'deploy'
+    && (p.rules.action === 'warn') === (current === 'record'));
+  return row ? { current, branches, policy: row.name } : null;
 }
 
 /** Shape one stored row for the card, with what applying it would change right now. */
@@ -295,7 +328,9 @@ export function toRepoPackView(
 ): RepoPackView | null {
   const stored = readStored(row);
   if (!stored) return null;
-  const { pack, replay } = stored;
+  const pack = applyChoices(stored.pack, stored.choices);
+  const choice = pushChoice(stored, pack);
+  const replay = (choice?.current === 'record' ? stored.replay_recording : null) ?? stored.replay;
   let changes: RepoPackPlan | null = null;
   if (existingPolicies) {
     changes = planRepoPackImport(
@@ -310,7 +345,7 @@ export function toRepoPackView(
     generated_at: row.generated_at,
     decided_at: row.decided_at,
     generator: typeof pack.generator === 'string' ? pack.generator : '',
-    lines: Array.isArray(pack.lines) ? pack.lines : [],
+    lines: pack.lines,
     open_questions: Array.isArray(pack.open_questions) ? pack.open_questions : [],
     policies: pack.policies,
     replay: {
@@ -319,6 +354,7 @@ export function toRepoPackView(
       interrupts_with_pack: Number(replay.interrupts_with_pack) || 0,
       stopped: Array.isArray(replay.stopped) ? replay.stopped.slice(0, MAX_STOPPED_CALLS) : [],
     },
+    push_choice: choice,
     changes,
   };
 }
@@ -329,6 +365,26 @@ export async function listRepoPackViews(sql: SqlTag, orgId: string): Promise<Rep
   if (rows.length === 0) return [];
   const existing = await getAllPolicies(sql, orgId);
   return rows.map((row) => toRepoPackView(row, existing)).filter((v): v is RepoPackView => v !== null);
+}
+
+/** Replay `pack` and fold it with what the org's rules do today. */
+async function replayPack(pack: RepoPack, bodies: unknown[]): Promise<{ verdicts: ReplayVerdict[]; names: Map<string, string> }> {
+  const candidates: CandidatePolicy[] = pack.policies.map((p, i) => ({ ...p, id: `pack_${i}` }));
+  // The guard folds evidence into the request it is handed, so each run gets its own copy.
+  const verdicts = await replayGuardBodies(candidates, structuredClone(bodies));
+  return { verdicts, names: new Map(candidates.map((p) => [String(p.id), p.name])) };
+}
+
+/**
+ * The pack with pushes only recorded, on the same calls. That form differs from
+ * the asking one in a single line that gives way, so it can only stop calls the
+ * asking form stopped: those are the only ones worth running again.
+ */
+async function replayRecording(recording: RepoPack, bodies: unknown[], asked: ReplayVerdict[]) {
+  const again = asked.flatMap((verdict, i) => (verdict.interrupts ? [i] : []));
+  const { verdicts, names } = await replayPack(recording, again.map((i) => bodies[i]));
+  const rerun = new Map(again.map((at, k) => [at, verdicts[k]]));
+  return { verdicts: asked.map((verdict, i) => rerun.get(i) ?? verdict), names };
 }
 
 /**
@@ -368,10 +424,10 @@ export async function createRepoPackProposal(
     return { status: 422, body: { error: 'A pack could not be written from this digest.' } };
   }
 
+  const hasPushChoice = pushBranches(pack) !== null;
   let replay = emptyReplay();
+  let replayRecorded = hasPushChoice ? emptyReplay() : null;
   if (bodies.length > 0) {
-    const candidates: CandidatePolicy[] = pack.policies.map((p, i) => ({ ...p, id: `pack_${i}` }));
-    const names = new Map(candidates.map((p) => [String(p.id), p.name]));
     const active = await getActivePolicies(sql, orgId);
     const today: CandidatePolicy[] = active.map((p) => ({
       id: String(p.id),
@@ -379,14 +435,28 @@ export async function createRepoPackProposal(
       policy_type: String(p.policy_type),
       rules: (p.rules ?? '{}') as CandidatePolicy['rules'],
     }));
-    // The guard folds evidence into the request it is handed, so each run gets its own copy.
-    const withPack = await replayGuardBodies(candidates, structuredClone(bodies));
     const now = await replayGuardBodies(today, structuredClone(bodies));
-    replay = summarizeReplay(bodies, withPack, now, names);
+    const asking = await replayPack(pack, bodies);
+    replay = summarizeReplay(bodies, asking.verdicts, now, asking.names);
+    if (hasPushChoice) {
+      const recording = await replayRecording(applyChoices(pack, { ship_pushes: 'record' }), bodies, asking.verdicts);
+      replayRecorded = summarizeReplay(bodies, recording.verdicts, now, recording.names);
+    }
   }
 
+  // Read as late as possible: the replay above takes seconds, and a choice made
+  // while it ran must not be written over.
+  const before = await getRepoPackProposal(sql, orgId, digest.repo.root_hash);
+  const choices = readChoices(before?.proposal.choices);
+
   const generatedAt = new Date().toISOString();
-  const stored: StoredRepoPackProposal = { pack, replay, pack_hash: repoPackHash(pack.policies) };
+  const stored: StoredRepoPackProposal = {
+    pack,
+    choices,
+    replay,
+    replay_recording: replayRecorded,
+    pack_hash: repoPackHash(applyChoices(pack, choices).policies),
+  };
   const row = await upsertRepoPackProposal(sql, orgId, {
     rootHash: digest.repo.root_hash,
     repoName: digest.repo.name,
@@ -400,9 +470,38 @@ export async function createRepoPackProposal(
 }
 
 /**
+ * "Only record pushes to main" and "Ask before pushes to main". Changes the
+ * proposal and nothing else: a rule that is on stays as it is until the owner
+ * turns the pack on again.
+ */
+async function changeRepoPackChoices(sql: SqlTag, orgId: string, rootHash: string, raw: unknown): Promise<RepoPackOutcome> {
+  const choices = readChoices(raw);
+  if (!isObject(raw) || !choices.ship_pushes || Object.keys(raw).length !== 1) {
+    return { status: 400, body: { error: 'repo_pack.choices must be { ship_pushes: "ask" | "record" }' } };
+  }
+  const current = await getRepoPackProposal(sql, orgId, rootHash);
+  const stored = current ? readStored(current) : null;
+  if (!stored) return { status: 404, body: { error: 'No pack has been written for this repository.' } };
+  if (!pushChoice(stored, applyChoices(stored.pack, stored.choices))) {
+    return { status: 400, body: { error: 'This pack asks about no pushes, so there is nothing to choose.' } };
+  }
+  const row = await setRepoPackProposalChoices(sql, orgId, rootHash, {
+    choices,
+    packHash: repoPackHash(applyChoices(stored.pack, choices).policies),
+    whilePackHash: stored.pack_hash,
+  });
+  const view = row ? toRepoPackView(row, await getAllPolicies(sql, orgId)) : null;
+  if (!view) {
+    return { status: 409, body: { error: 'A newer pack was written for this repository in the meantime. Nothing was changed. Choose again on the newer pack.' } };
+  }
+  return { status: 200, body: { repo_pack: view } };
+}
+
+/**
  * The owner's "Not now" (dismissed) and "Show it again" (proposed). `applied`
  * is not accepted here: a pack is applied by sending its rows to
- * POST /api/policies/import, which is what marks it applied.
+ * POST /api/policies/import, which is what marks it applied. `{ root_hash,
+ * choices }` instead of a status is the push choice above.
  */
 export async function changeRepoPackStatus(
   sql: SqlTag,
@@ -414,6 +513,10 @@ export async function changeRepoPackStatus(
   if (role !== 'admin') return { status: 403, body: { error: 'Admin access required' } };
   if (!isObject(raw) || typeof raw.root_hash !== 'string' || !ROOT_HASH_RE.test(raw.root_hash)) {
     return { status: 400, body: { error: 'repo_pack.root_hash must be 16 lowercase hex characters' } };
+  }
+  if (raw.choices !== undefined) {
+    if (raw.status !== undefined) return { status: 400, body: { error: 'Send either repo_pack.status or repo_pack.choices, not both.' } };
+    return changeRepoPackChoices(sql, orgId, raw.root_hash, raw.choices);
   }
   if (raw.status !== 'dismissed' && raw.status !== 'proposed') {
     return {

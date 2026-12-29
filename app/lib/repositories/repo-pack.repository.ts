@@ -211,3 +211,37 @@ export async function setRepoPackProposalStatus(
   );
   return rows[0] ? mapRow(rows[0]) : null;
 }
+
+/**
+ * Save the owner's choices for one checkout, with the hash of the rows they
+ * lead to. The verdict is kept only when those rows are unchanged, exactly as
+ * in upsertRepoPackProposal: a choice changes what is offered, so it has to be
+ * turned on again. `whilePackHash` is the hash the choice was made on; when a
+ * new digest replaced the pack in the meantime nothing is written and the
+ * answer is null.
+ */
+export async function setRepoPackProposalChoices(
+  sql: SqlTag,
+  orgId: string,
+  rootHash: string,
+  input: { choices: object; packHash: string; whilePackHash: string },
+): Promise<RepoPackProposalRow | null> {
+  await ensureTable(sql);
+  const rows = await sql.query(
+    `UPDATE repo_pack_proposals
+     SET proposal = proposal || $3::text::jsonb,
+         status = CASE WHEN $4::text = $5::text THEN status ELSE 'proposed' END,
+         decided_at = CASE WHEN $4::text = $5::text THEN decided_at ELSE NULL END,
+         decided_by = CASE WHEN $4::text = $5::text THEN decided_by ELSE NULL END
+     WHERE org_id = $1 AND root_hash = $2 AND proposal->>'pack_hash' = $5::text
+     RETURNING *`,
+    [
+      orgId,
+      rootHash,
+      JSON.stringify({ choices: input.choices, pack_hash: input.packHash }),
+      input.packHash,
+      input.whilePackHash,
+    ],
+  );
+  return rows[0] ? mapRow(rows[0]) : null;
+}

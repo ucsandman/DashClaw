@@ -327,9 +327,9 @@ source of truth for the gate, live in `contracts/surface-budget.json`:
 | Node SDK methods | 41 | `sdk/dashclaw.js` (`scripts/count-sdk-methods.mjs`) |
 | Python SDK methods | 61 | `sdk-python/dashclaw/client.py` (`scripts/count-sdk-methods.mjs`) |
 | CLI commands | 15 | `cli/bin/dashclaw.js` (`COMMAND_HANDLERS`) |
-| Guard policy types | 20 | `app/lib/guard/policy.ts` (`KNOWN_POLICY_TYPES`) |
+| Guard policy types | 21 | `app/lib/guard/policy.ts` (`KNOWN_POLICY_TYPES`) |
 
-(This table mirrors `contracts/surface-budget.json` as of 2026-09-15; it had
+(This table mirrors `contracts/surface-budget.json` as of 2026-12-29; it had
 drifted from the JSON across several amendments — the JSON is the machine
 source of truth, the amendment log below is the history.)
 
@@ -338,6 +338,19 @@ Raising any ceiling requires amending this section **and**
 recorded, deliberate act that falsifier #3 (Regrowth) watches for.
 
 **Amendment log:**
+- **2026-12-29 — Guard policy types 20 → 21 (`repo_boundary`).** The static
+  packs know no repository. A path glob cannot tell a test database from
+  production, so it holds routine work and lets a production change pass; one
+  install collected 1,759 approval requests in seven days and then ran 18 days
+  with every policy off, which is falsifier #1. This type carries one
+  repository's own names: production targets, ship commands, secret files,
+  protected branches and files git cannot restore, each with the file that
+  proves it. The pack is written from the repository, replayed on its recorded
+  sessions, and turned on only by the owner's click. Folding it into
+  `protected_path` was rejected: that type matches paths and knows nothing of
+  hosts, namespaces, branches or where output is sent. No new route, page, MCP
+  tool, SDK method or CLI command; one table (`repo_pack_proposals`). Spec:
+  `docs/superpowers/specs/2026-12-29-repo-pack-generator.md`.
 - **2026-09-15 — Guard policy types 19 → 20 (`verification_contract`).** An LLM
   verifier catches only what the specification named. Where an obligation was
   never written down and no convention settles it, the verifier is not failing

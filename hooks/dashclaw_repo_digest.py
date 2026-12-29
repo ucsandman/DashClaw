@@ -467,6 +467,20 @@ _HEX_ONLY = re.compile(r"^[0-9a-fA-F]+$")
 _UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 _ALNUM_RUN = re.compile(r"[A-Za-z0-9]+")
 _VOWELS = frozenset("aeiouyAEIOUY")
+_LETTERS = re.compile(r"[a-z]+")
+_DIGIT_GROUP = re.compile(r"[0-9]+")
+# The letter pairs that make up nine tenths of the words people name things
+# with. Two random letters are one of these about three times in ten.
+_COMMON_PAIRS = frozenset("""
+    ab ac ad ag ai al am an ap ar as at au ay ba be bi bl bo br bu ca ce ch ci ck cl co cr ct
+    cu da db de dg di do dr ds ea ec ed ee ef eg ei el em en ep er es et ev ex fa fe ff fi fl
+    fo ga ge gi gl gr gu ha he hi ho ia ib ic id ie if ig il im in io ip ir is it iv iz ke ks
+    ky la ld le li ll lo ls lt lu ly ma mb me mi mm mo mp na nc nd ne nf ng ni no ns nt nv oa
+    oc od og ok ol om on oo op or os ot ou ov ow pa pe pg pi pl po pp pr ps pt pu ql qu ra rc
+    rd re rg ri rk rm rn ro rr rs rt ru ry sa sc se sh si so sp sq ss st su ta tc te th ti tl
+    to tp tr ts tt tu ty ua ub uc ue ug ui ul um un up ur us ut va ve vi wa we wi wo ym yp ys
+    ze
+""".split())
 
 
 def _shannon(text):
@@ -486,7 +500,13 @@ def _run_is_random(run):
       - 8 or more characters that keep switching between lower case, upper
         case and digits (fewer than 2.5 characters per same-class word);
       - 12 or more letters with almost no vowels;
-      - 20 or more same-case letters spread as evenly as noise.
+      - 20 or more same-case letters spread as evenly as noise;
+      - letters that do not follow each other the way they do in words. This is
+        the test that counts for long tokens: the class rules above let one
+        random lower case token in five through at any length.
+    A generated value of 16 characters or more passes about 3 times in 100 at
+    worst; a short one (8 to 11) can still read as a name, which is why the key
+    is looked at first (key_looks_secret).
     `production`, `acme`, `4412`, `OrdersApi` and `Summer2024` pass;
     `9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c`, `x7Kp2mQ9` and `p4ssw0rd` do not."""
     n = len(run)
@@ -507,6 +527,18 @@ def _run_is_random(run):
             return True
     if n >= 20 and len(words) == 1 and _shannon(run) > 3.85:
         return True
+    pairs = [part[i:i + 2] for part in _LETTERS.findall(run.lower()) for i in range(len(part) - 1)]
+    common = sum(1 for pair in pairs if pair in _COMMON_PAIRS) / float(len(pairs)) if pairs else 0.0
+    if len(pairs) >= (4 if has_digit else 6) and common < (0.55 if n >= 16 else 0.5):
+        return True
+    if has_digit and common < 0.75:
+        groups = len(_DIGIT_GROUP.findall(run))
+        if groups >= 3 and n >= 12:
+            return True
+        if groups >= 2 and len(pairs) < 4 and n >= 8:
+            return True
+        if words and n >= 12 and float(n) / len(words) < 3.0 and run != run.lower() and run != run.upper():
+            return True
     return False
 
 
@@ -1901,13 +1933,15 @@ def _fill(digest, root, is_repo, started):
             digest["git"]["is_repo"] = True
         if out.get("tracked") is not None:
             listed = True
-            tracked = [p for p in _split_z(out["tracked"]) if "\ufffd" not in p]
-            others = _split_z(out.get("others"))
+            named = _split_z(out["tracked"])
+            # A name that is not UTF-8 cannot be sent; it still counts as a file.
+            tracked = [p for p in named if "\ufffd" not in p]
+            others = [p for p in _split_z(out.get("others")) if "\ufffd" not in p]
 
     tree = digest["tree"]
     loose = []
     if listed:
-        tree["tracked_count"] = len(tracked)
+        tree["tracked_count"] = len(named)
         tracked = tracked[:MAX_TRACKED_PATHS]
         try:
             tree["tracked_top"], tree["tracked_dirs"] = _tree_summary(root, tracked)

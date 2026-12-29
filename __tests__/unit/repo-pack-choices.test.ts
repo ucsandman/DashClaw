@@ -69,9 +69,13 @@ describe('repository pack choices', () => {
     for (const policy of chosen.policies) expect(validatePolicy(policy)).toMatchObject({ valid: true });
   });
 
-  it('leaves no empty ask line when pushes were all the row held', () => {
+  it('turns the row itself into a recording one when pushes were all it held', async () => {
     const chosen = applyChoices(pack({ commands: [], tags: [] }), { ship_pushes: 'record' });
-    expect(chosen.policies.map((p) => p.name)).toEqual(['acme: pushes that deploy', 'acme: files git cannot bring back']);
+    // Same name: applying it over a pack that is on rewrites the asking row in place.
+    expect(chosen.policies.map((p) => p.name)).toEqual(['acme: ship commands', 'acme: files git cannot bring back']);
+    expect(chosen.policies[0]?.rules).toMatchObject({ action: 'warn', branches: ['main'] });
+    expect(chosen.lines[0]).toMatchObject({ tier: 'watch', policy: 'acme: ship commands' });
+    expect(await decide(chosen, ['git push origin main'])).toEqual(['warn']);
   });
 
   it('does not touch the pack it is given, and gives the same answer twice', () => {

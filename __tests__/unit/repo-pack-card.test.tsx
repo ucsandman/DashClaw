@@ -30,6 +30,7 @@ function pack(over: Partial<RepoPackView> = {}): RepoPackView {
       calls: 240, interrupts_now: 1, interrupts_with_pack: 3,
       stopped: [{ text: 'npm run deploy', reason: '`npm run deploy` is one of this repository\'s ship commands.', decision: 'require_approval', policy: 'shop: ship commands', stopped_now: true }],
     },
+    push_choice: null,
     changes: {
       changes: [{ name: 'shop: ship commands', change: 'add', interrupts: true }],
       stale: [], has_applied: false, slots: NOTHING_ON,
@@ -112,12 +113,14 @@ describe('"Written from this repository" on /policies/packs', () => {
     const status = await screen.findByRole('status');
     expect(status.textContent).toContain('This pack is on: 1 line added, 1 line already there.');
     expect(status.textContent).toContain('Off before, and left off: B.');
-    expect(status.textContent).toContain('Still on from the older pack: C.');
     expect(calls).toEqual([{ url: '/api/policies/import', method: 'POST', body: { repo_pack: { root_hash: HASH, policies: pack().policies } } }]);
     expect(screen.queryByRole('button', { name: 'Turn on this pack' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Not now' })).toBeNull();
     click('Show its lines');
     expect(screen.getByText('Ask before shipping to production: npm run deploy.')).toBeTruthy();
+    // "Your rules today" was measured before the pack was on.
+    expect(screen.getByText(/On your last/).textContent).toBe('On your last 240 recorded actions this pack would have interrupted you 3 times.');
+    expect(screen.queryByText(/Your rules today/)).toBeNull();
   });
 
   it('names what to turn off when the Short List is full, and turns it off with a click', async () => {
@@ -155,19 +158,19 @@ describe('"Written from this repository" on /policies/packs', () => {
           { name: 'Machine trust files', change: 'kept', id: 'gp_2', active: false },
           { name: 'Rate limit', change: 'kept', id: 'gp_3', active: true },
         ],
-        stale: [{ id: 'gp_4', name: 'shop: production changes' }], has_applied: true, slots: NOTHING_ON,
+        stale: [{ id: 'gp_4', name: 'shop: production changes', interrupts: true }], has_applied: true, slots: NOTHING_ON,
       },
     })]]);
     render(<PackGallery />);
     const view = await card();
-    expect(view.getByText(/The repository changed since you turned on its last pack/)).toBeTruthy();
+    expect(view.getByText(/This pack differs from the one you turned on/)).toBeTruthy();
     click('See what changes');
     const text = screen.getByRole('region', { name: 'What changes' }).textContent;
     expect(text).toContain('shop: ship commands is rewritten.');
     expect(text).toContain('Adds ship command: npm run deploy:eu.');
     expect(text).toContain('Drops ship command: npm run old.');
     expect(text).toContain('Machine trust files is off now and stays off.');
-    expect(text).toContain('shop: production changes is no longer part of the pack. It stays on until you turn it off.');
+    expect(text).toContain('shop: production changes is no longer part of the pack. It can still stop your agent until you turn it off.');
     expect(text).toContain('1 line stays as it is.');
   });
 
@@ -193,6 +196,108 @@ describe('"Written from this repository" on /policies/packs', () => {
     const view = await card();
     expect(view.getByText(/The lines you turned on from an earlier one stay as they are/)).toBeTruthy();
     expect(view.queryByText(/Nothing from it is on/)).toBeNull();
+  });
+
+  describe('pushes to a branch that deploys', () => {
+    const same = [{ name: 'shop: ship commands', change: 'same' as const, id: 'gp_1' }];
+    const recordLine = { tier: 'watch', policy: 'shop: pushes that deploy', sentence: 'Record, without stopping: push to main.', names: ['push to main'], evidence: [] };
+    const asking = (over: Partial<RepoPackView> = {}) => pack({ push_choice: { current: 'ask', branches: ['main'], policy: 'shop: ship commands' }, ...over });
+    const recording = (over: Partial<RepoPackView> = {}) => pack({
+      push_choice: { current: 'record', branches: ['main'], policy: 'shop: pushes that deploy' },
+      lines: [...pack().lines, recordLine] as unknown as RepoPackView['lines'],
+      replay: { calls: 240, interrupts_now: 1, interrupts_with_pack: 1, stopped: [] },
+      ...over,
+    });
+    const lineOf = (button: HTMLElement) => button.closest('li')?.textContent ?? '';
+
+    it('has one quiet button on the ship line, and one on the recorded line', async () => {
+      const calls = serve([[asking()], [recording()], [asking()]]);
+      render(<PackGallery />);
+      await card();
+      const only = screen.getByRole('button', { name: 'Only record pushes to main' });
+      expect(lineOf(only)).toContain('Ask before shipping to production');
+      fireEvent.click(only);
+      const ask = await screen.findByRole('button', { name: 'Ask before pushes to main' });
+      expect(lineOf(ask)).toContain('Record, without stopping: push to main.');
+      expect(screen.queryByRole('button', { name: 'Only record pushes to main' })).toBeNull();
+      // The numbers follow the choice, and nothing is claimed to be on.
+      expect(screen.getByText(/On your last/).textContent).toContain('this pack would have interrupted you 1 time');
+      expect((await screen.findByRole('status')).textContent).toBe('Saved. It takes effect when you turn on this pack.');
+      fireEvent.click(ask);
+      await screen.findByRole('button', { name: 'Only record pushes to main' });
+      expect(calls).toEqual(['record', 'ask'].map((ship_pushes) => ({
+        url: '/api/policies/generate', method: 'POST', body: { repo_pack: { root_hash: HASH, choices: { ship_pushes } } },
+      })));
+    });
+
+    it('is absent when no branch deploys, and names every branch when several do', async () => {
+      serve([[pack()]]);
+      const { unmount } = render(<PackGallery />);
+      await card();
+      expect(screen.queryByRole('button', { name: /pushes to/ })).toBeNull();
+      unmount();
+      serve([[asking({ push_choice: { current: 'ask', branches: ['main', 'release'], policy: 'shop: ship commands' } })]]);
+      render(<PackGallery />);
+      await card();
+      expect(screen.getByRole('button', { name: 'Only record pushes to main and release' })).toBeTruthy();
+    });
+
+    it('on a pack that is on, becomes a change the owner still has to turn on', async () => {
+      const on = { status: 'applied' as const, changes: { changes: same, stale: [], has_applied: true, slots: NOTHING_ON } };
+      serve([[asking(on)], [recording({
+        changes: {
+          changes: [
+            { name: 'shop: ship commands', change: 'update', id: 'gp_1', added: [], removed: ['branch: main'], turns_on: false, interrupts: true },
+            { name: 'shop: pushes that deploy', change: 'add', interrupts: false },
+          ],
+          stale: [], has_applied: true, slots: NOTHING_ON,
+        },
+      })]]);
+      render(<PackGallery />);
+      await card();
+      expect(screen.queryByRole('button', { name: 'Turn on this pack' })).toBeNull();
+      click('Show its lines');
+      click('Only record pushes to main');
+      await screen.findByRole('button', { name: 'Turn on this pack' });
+      expect(screen.getByText(/That one stays as it is until you turn on this one/)).toBeTruthy();
+      click('See what changes');
+      const text = screen.getByRole('region', { name: 'What changes' }).textContent;
+      expect(text).toContain('Drops branch: main.');
+      expect(text).toContain('shop: pushes that deploy is new. It only records.');
+    });
+
+    it('a choice that is taken back leads to the pack that is on already', async () => {
+      serve([[asking({ status: 'proposed', changes: { changes: same, stale: [], has_applied: true, slots: NOTHING_ON } })]]);
+      render(<PackGallery />);
+      expect((await card()).getByText(/^This pack is on\./)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Turn on this pack' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Not now' })).toBeNull();
+    });
+
+    it('lists what an older pack left on, says whether it stops anything, and turns it off with a click', async () => {
+      const left = (stale: Array<{ id: string; name: string; interrupts: boolean }>) =>
+        asking({ status: 'applied', changes: { changes: same, stale, has_applied: true, slots: NOTHING_ON } });
+      const calls = serve([
+        [left([{ id: 'gp_7', name: 'shop: pushes that deploy', interrupts: false }, { id: 'gp_8', name: 'shop: old line', interrupts: true }])],
+        [left([{ id: 'gp_8', name: 'shop: old line', interrupts: true }])],
+      ], { 'PATCH /api/policies': { body: { policy: { id: 'gp_7', active: 0 } } } });
+      render(<PackGallery />);
+      await card();
+      const text = screen.getByRole('group', { name: 'Left on from the older pack' }).textContent;
+      expect(text).toContain('shop: pushes that deploy only records. It stops nothing.');
+      expect(text).toContain('shop: old line can still stop your agent.');
+      click('Turn off shop: pushes that deploy');
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Turn off shop: pushes that deploy' })).toBeNull());
+      expect(calls[0]).toMatchObject({ method: 'PATCH', body: { id: 'gp_7', active: false } });
+    });
+
+    it('tells a member that the choice is an admin\'s', async () => {
+      serve([[asking()]], { 'POST /api/policies/generate': { status: 403, body: { error: 'Admin access required' } } });
+      render(<PackGallery />);
+      await card();
+      click('Only record pushes to main');
+      expect((await screen.findByRole('alert')).textContent).toBe('Only an admin can change this.');
+    });
   });
 
   it('tells a member that turning on a pack is an admin\'s click', async () => {

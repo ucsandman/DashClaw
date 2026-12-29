@@ -32,6 +32,10 @@ const MAX_INPUT_LENGTH = 5000;
  *   (POST /api/policies/import, admin).
  * Body: { repo_pack: { root_hash, status: 'dismissed' | 'proposed' } }
  *   The owner's "Not now" and "Show it again" on that card (admin only).
+ * Body: { repo_pack: { root_hash, choices: { ship_pushes: 'ask' | 'record' } } }
+ *   Stop pushes to a branch that deploys, or only record them (admin only).
+ *   Kept for the checkout when its pack is written again. Changes the proposal,
+ *   never a policy that is on.
  */
 export async function POST(request: Request) {
   try {

@@ -5,6 +5,7 @@ import {
   _resetRepoPackTableCheck,
   getRepoPackProposal,
   listRepoPackProposals,
+  setRepoPackProposalChoices,
   setRepoPackProposalStatus,
   upsertRepoPackProposal,
 } from '@/lib/repositories/repo-pack.repository';
@@ -61,6 +62,18 @@ describe('repo-pack.repository', () => {
     await setRepoPackProposalStatus(sql, 'org_1', HASH, 'dismissed', 'usr_1');
     expect(main(sql).text).toMatch(/WHERE org_id = \$1 AND root_hash = \$2/);
     expect(main(sql).params).toEqual(['org_1', HASH, 'dismissed', 'usr_1']);
+  });
+
+  it('saves a choice only on the rows it was made on, and re-opens the verdict only when the rows change', async () => {
+    const sql = sqlReturning([ROW]);
+    const row = await setRepoPackProposalChoices(sql, 'org_1', HASH, { choices: { ship_pushes: 'record' }, packHash: 'new', whilePackHash: 'old' });
+    expect(row.id).toBe('rpp_1');
+    const { text, params } = main(sql);
+    expect(text).toMatch(/UPDATE repo_pack_proposals/);
+    expect(text).toMatch(/WHERE org_id = \$1 AND root_hash = \$2 AND proposal->>'pack_hash' = \$5/);
+    expect(text).toMatch(/status = CASE WHEN \$4::text = \$5::text THEN status ELSE 'proposed' END/);
+    expect(params).toEqual(['org_1', HASH, JSON.stringify({ choices: { ship_pushes: 'record' }, pack_hash: 'new' }), 'new', 'old']);
+    expect(await setRepoPackProposalChoices(sqlReturning([]), 'org_1', HASH, { choices: {}, packHash: 'a', whilePackHash: 'b' })).toBeNull();
   });
 
   it('answers null when the org holds no proposal for that checkout', async () => {

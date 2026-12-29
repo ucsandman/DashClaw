@@ -2269,7 +2269,8 @@ _ACT_SCRIPT_MAX_BYTES = 64 * 1024
 # Same pattern set as the SDKs' scrub_act (parity; the server re-redacts).
 _ACT_SCRUB_PATTERNS = [
     (re.compile(r"oc_live_[A-Za-z0-9_-]+"), "[REDACTED]"),
-    (re.compile(r"sk-[A-Za-z0-9_-]{10,}"), "[REDACTED]"),
+    # Not after two letters: `describe-task-definition` is not a key.
+    (re.compile(r"(?<![A-Za-z]{2})sk-[A-Za-z0-9_-]{10,}"), "[REDACTED]"),
     (re.compile(r"ghp_[A-Za-z0-9]{20,}"), "[REDACTED]"),
     (re.compile(r"Bearer\s+[A-Za-z0-9._-]+", re.IGNORECASE), "Bearer [REDACTED]"),
 ]

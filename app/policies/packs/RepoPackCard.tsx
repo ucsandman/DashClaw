@@ -11,6 +11,7 @@
  * Reads:   `repo_packs` on GET /api/policies/templates (fetched by PackGallery)
  * Apply:   POST /api/policies/import   { repo_pack: { root_hash, policies } }
  * Dismiss: POST /api/policies/generate { repo_pack: { root_hash, status } }
+ * Choose:  POST /api/policies/generate { repo_pack: { root_hash, choices } }
  *
  * Spec: docs/superpowers/specs/2026-12-29-repo-pack-generator.md
  */
@@ -20,7 +21,7 @@ import Link from 'next/link';
 import { Check, ChevronRight, GitBranch } from 'lucide-react';
 import { patchPolicy } from '../lib/shortListClient';
 import type { RepoPackView } from '../../lib/repo-pack/proposal';
-import type { RepoPackChange } from '../../lib/guardrails/import-pack';
+import type { RepoPackChange, RepoPackPlan } from '../../lib/guardrails/import-pack';
 import type { PackLine } from '../../lib/repo-pack/types';
 
 export const REPO_PACK_ANCHOR = 'repository-pack';
@@ -40,6 +41,13 @@ function when(iso: string | null): string {
   return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+/** "main", "main and release", "main, release and 2 more". */
+function branchList(branches: string[]): string {
+  if (branches.length <= 2) return branches.join(' and ');
+  if (branches.length === 3) return `${branches[0]}, ${branches[1]} and ${branches[2]}`;
+  return `${branches[0]}, ${branches[1]} and ${branches.length - 2} more`;
+}
+
 /** True when a click on "Turn on" would write something. */
 function hasWork(changes: RepoPackChange[] | undefined): boolean {
   return (changes ?? []).some((c) => c.change === 'add' || c.change === 'update');
@@ -51,7 +59,6 @@ interface ApplyResult {
   unchanged: string[];
   kept: string[];
   keptOff: string[];
-  stale: string[];
   errors: string[];
 }
 
@@ -114,13 +121,16 @@ function RepoPack({ pack, onChanged }: { pack: RepoPackView; onChanged: () => vo
   const [result, setResult] = useState<ApplyResult | null>(null);
   const [showChanges, setShowChanges] = useState(false);
   const [showLines, setShowLines] = useState(false);
+  const [chose, setChose] = useState(false);
 
-  const { changes, replay, status } = pack;
+  const { changes, replay, status, push_choice: pushes } = pack;
   const updatesOlderPack = changes?.has_applied === true;
   const pending = hasWork(changes?.changes);
-  // "Applied" is the owner's verdict; whether the lines are still on is read
-  // from the rules themselves, which can be edited or turned off since.
-  const live = status === 'applied' && !pending;
+  // Whether the pack is on is read from the rules themselves, not from the last
+  // click: a line can be edited or turned off since, and a choice that is taken
+  // back leads to the pack that is on already.
+  const live = status !== 'dismissed' && updatesOlderPack && !pending;
+  const leftover = changes?.stale ?? [];
   const over = changes?.slots.over_by ?? 0;
   const list = full ?? (pending && over > 0 && changes
     ? { message: '', overBy: over, candidates: changes.slots.candidates }
@@ -131,6 +141,7 @@ function RepoPack({ pack, onChanged }: { pack: RepoPackView; onChanged: () => vo
     setError(null);
     setFull(null);
     setResult(null);
+    setChose(false);
     try {
       const res = await post('/api/policies/import', {
         repo_pack: { root_hash: pack.repo.root_hash, policies: pack.policies },
@@ -142,7 +153,6 @@ function RepoPack({ pack, onChanged }: { pack: RepoPackView; onChanged: () => vo
           unchanged: names(res.json.unchanged),
           kept: names(res.json.kept),
           keptOff: names(res.json.kept_off),
-          stale: names(res.json.stale),
           errors: names(res.json.errors),
         });
         await onChanged();
@@ -172,6 +182,30 @@ function RepoPack({ pack, onChanged }: { pack: RepoPackView; onChanged: () => vo
         return;
       }
       await onChanged();
+    } catch {
+      setError('That did not save. The server did not answer.');
+    } finally {
+      setBusy(null);
+    }
+  }, [pack.repo.root_hash, onChanged]);
+
+  const choosePushes = useCallback(async (next: 'ask' | 'record') => {
+    setBusy('choice');
+    setError(null);
+    setFull(null);
+    setResult(null);
+    setChose(false);
+    try {
+      const res = await post('/api/policies/generate', {
+        repo_pack: { root_hash: pack.repo.root_hash, choices: { ship_pushes: next } },
+      });
+      if (!res.ok) {
+        setError(res.status === 403 ? 'Only an admin can change this.' : String(res.json.error ?? 'That did not save.'));
+        if (res.status === 409) await onChanged();
+        return;
+      }
+      await onChanged();
+      setChose(true);
     } catch {
       setError('That did not save. The server did not answer.');
     } finally {
@@ -216,6 +250,18 @@ function RepoPack({ pack, onChanged }: { pack: RepoPackView; onChanged: () => vo
     </div>
   );
 
+  // One quiet button, on the line that speaks about those pushes now.
+  const pushButton = (line: PackLine) => (pushes && line.policy === pushes.policy ? (
+    <button
+      type="button"
+      className={`mt-2 ${QUIET_BUTTON}`}
+      disabled={busy !== null}
+      onClick={() => choosePushes(pushes.current === 'record' ? 'ask' : 'record')}
+    >
+      {pushes.current === 'record' ? 'Ask before' : 'Only record'} pushes to {branchList(pushes.branches)}
+    </button>
+  ) : null);
+
   const alert = error ? <p role="alert" className="mt-3 text-xs text-error">{error}</p> : null;
 
   if (status === 'dismissed') {
@@ -245,26 +291,26 @@ function RepoPack({ pack, onChanged }: { pack: RepoPackView; onChanged: () => vo
 
       {live && (
         <p className="mt-1.5 text-xs leading-relaxed text-secondary">
-          This pack is on{pack.decided_at ? ` since ${when(pack.decided_at)}` : ''}. Its lines are on the{' '}
-          <Link href="/policies" className={LINK}>Short List</Link>, where you can edit or turn off each one.
+          This pack is on{pack.decided_at ? ` since ${when(pack.decided_at)}` : ''}. You can edit or turn off each of its
+          lines under <Link href="/policies" className={LINK}>Policies</Link>.
         </p>
       )}
       {!live && updatesOlderPack && (
         <p className="mt-1.5 text-xs leading-relaxed text-secondary">
           {status === 'applied'
             ? 'Some lines of this pack were edited or turned off since you turned it on.'
-            : 'The repository changed since you turned on its last pack. That one stays as it is until you turn on this one.'}
+            : 'This pack differs from the one you turned on. That one stays as it is until you turn on this one.'}
         </p>
       )}
 
       {!compact && (
         <>
-          <Replay replay={replay} />
+          <Replay replay={replay} live={live} />
 
           <div className="mt-4">
             <span className={LABEL}>What it asks about</span>
             <ul className="mt-2 divide-y divide-border">
-              {holds.map((line) => <Line key={line.policy ?? line.sentence} line={line} />)}
+              {holds.map((line) => <Line key={line.policy ?? line.sentence} line={line}>{pushButton(line)}</Line>)}
             </ul>
           </div>
 
@@ -272,7 +318,7 @@ function RepoPack({ pack, onChanged }: { pack: RepoPackView; onChanged: () => vo
             <div className="mt-4">
               <span className={LABEL}>Recorded, never stopped</span>
               <ul className="mt-2 divide-y divide-border">
-                {watches.map((line) => <Line key={line.policy ?? line.sentence} line={line} />)}
+                {watches.map((line) => <Line key={line.policy ?? line.sentence} line={line}>{pushButton(line)}</Line>)}
               </ul>
             </div>
           )}
@@ -297,7 +343,7 @@ function RepoPack({ pack, onChanged }: { pack: RepoPackView; onChanged: () => vo
         </>
       )}
 
-      {showChanges && changes && <Changes changes={changes.changes} stale={changes.stale.map((s) => s.name)} />}
+      {showChanges && changes && <Changes changes={changes.changes} stale={leftover} />}
 
       {list && (
         <div role="group" aria-label="Make room on the Short List" className="mt-4 rounded-lg border border-status-warning/30 p-3">
@@ -325,6 +371,36 @@ function RepoPack({ pack, onChanged }: { pack: RepoPackView; onChanged: () => vo
       )}
 
       {result && <Applied result={result} />}
+      {chose && (
+        <p role="status" className="mt-3 text-xs text-success">
+          {live ? 'Saved. The pack that is on already does this.' : 'Saved. It takes effect when you turn on this pack.'}
+        </p>
+      )}
+
+      {live && leftover.length > 0 && (
+        <div role="group" aria-label="Left on from the older pack" className="mt-4 rounded-lg border border-border p-3">
+          <span className={LABEL}>Left on from the older pack</span>
+          <ul className="mt-2 divide-y divide-border">
+            {leftover.map((line) => (
+              <li key={line.id} className="flex items-center justify-between gap-3 py-1.5">
+                <span className="min-w-0 text-xs leading-relaxed text-secondary">
+                  <span className="text-primary">{line.name}</span>{' '}
+                  {line.interrupts ? 'can still stop your agent.' : 'only records. It stops nothing.'}
+                </span>
+                <button
+                  type="button"
+                  className={`shrink-0 ${QUIET_BUTTON}`}
+                  disabled={busy !== null}
+                  aria-label={`Turn off ${line.name}`}
+                  onClick={() => turnOff(line)}
+                >
+                  {busy === line.id ? 'Turning off…' : 'Turn off'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {alert}
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -333,7 +409,7 @@ function RepoPack({ pack, onChanged }: { pack: RepoPackView; onChanged: () => vo
             {busy === 'apply' ? 'Turning on…' : 'Turn on this pack'}
           </button>
         )}
-        {status === 'proposed' && (
+        {!live && status === 'proposed' && (
           <button type="button" className={QUIET_BUTTON} disabled={busy !== null} onClick={() => setStatus('dismissed')}>
             Not now
           </button>
@@ -353,8 +429,12 @@ function RepoPack({ pack, onChanged }: { pack: RepoPackView; onChanged: () => vo
   );
 }
 
-/** The proof: the same recorded calls, under this pack and under today's rules. */
-function Replay({ replay }: { replay: RepoPackView['replay'] }) {
+/**
+ * The proof: the same recorded calls, under this pack and under the rules the
+ * org had when it was written. Once the pack is on that second number is about
+ * the past, so it is left out.
+ */
+function Replay({ replay, live }: { replay: RepoPackView['replay']; live: boolean }) {
   if (replay.calls === 0) {
     return (
       <p className="mt-3 text-sm leading-relaxed text-secondary">
@@ -368,9 +448,13 @@ function Replay({ replay }: { replay: RepoPackView['replay'] }) {
       <p className="text-sm leading-relaxed text-secondary">
         On your last <strong className="font-medium tabular-nums text-primary">{replay.calls}</strong> recorded{' '}
         {replay.calls === 1 ? 'action' : 'actions'} this pack would have interrupted you{' '}
-        <strong className="font-medium tabular-nums text-primary">{count(replay.interrupts_with_pack, 'time')}</strong>. Your
-        rules today would have interrupted you{' '}
-        <strong className="font-medium tabular-nums text-primary">{count(replay.interrupts_now, 'time')}</strong>.
+        <strong className="font-medium tabular-nums text-primary">{count(replay.interrupts_with_pack, 'time')}</strong>.
+        {!live && (
+          <>
+            {' '}Your rules today would have interrupted you{' '}
+            <strong className="font-medium tabular-nums text-primary">{count(replay.interrupts_now, 'time')}</strong>.
+          </>
+        )}
       </p>
       {shown > 0 && (
         <details className="group mt-2">
@@ -385,7 +469,7 @@ function Replay({ replay }: { replay: RepoPackView['replay'] }) {
                 <code className="block break-words font-mono text-xs text-primary">{stop.text}</code>
                 <span className="mt-0.5 block text-xs leading-relaxed text-tertiary">
                   <Coded text={stop.reason} />
-                  {stop.stopped_now ? ' Your rules today stop this too.' : ''}
+                  {stop.stopped_now && !live ? ' Your rules today stop this too.' : ''}
                 </span>
               </li>
             ))}
@@ -410,7 +494,7 @@ function Summary({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Line({ line }: { line: PackLine }) {
+function Line({ line, children }: { line: PackLine; children?: React.ReactNode }) {
   const { names: named, evidence } = line;
   return (
     <li className="py-2.5">
@@ -439,11 +523,12 @@ function Line({ line }: { line: PackLine }) {
           </div>
         </details>
       )}
+      {children}
     </li>
   );
 }
 
-function Changes({ changes, stale }: { changes: RepoPackChange[]; stale: string[] }) {
+function Changes({ changes, stale }: { changes: RepoPackChange[]; stale: RepoPackPlan['stale'] }) {
   const writes = changes.filter((c) => c.change === 'add' || c.change === 'update');
   const off = changes.filter((c) => c.change === 'kept' && !c.active);
   const still = changes.length - writes.length - off.length;
@@ -454,14 +539,17 @@ function Changes({ changes, stale }: { changes: RepoPackChange[]; stale: string[
         {writes.map((c) => (
           <li key={c.name}>
             <span className="text-primary">{c.name}</span>{' '}
-            {c.change === 'add' ? 'is new.' : c.change === 'update' && c.turns_on ? 'is off now and will be turned on.' : 'is rewritten.'}
+            {c.change === 'add' ? (c.interrupts ? 'is new.' : 'is new. It only records.') : c.change === 'update' && c.turns_on ? 'is off now and will be turned on.' : 'is rewritten.'}
             {c.change === 'update' && c.added.length > 0 && <span className="block text-tertiary">Adds {c.added.join(', ')}.</span>}
             {c.change === 'update' && c.removed.length > 0 && <span className="block text-tertiary">Drops {c.removed.join(', ')}.</span>}
           </li>
         ))}
         {off.map((c) => <li key={c.name}><span className="text-primary">{c.name}</span> is off now and stays off.</li>)}
-        {stale.map((name) => (
-          <li key={name}><span className="text-primary">{name}</span> is no longer part of the pack. It stays on until you turn it off.</li>
+        {stale.map((s) => (
+          <li key={s.id}>
+            <span className="text-primary">{s.name}</span> is no longer part of the pack.{' '}
+            {s.interrupts ? 'It can still stop your agent until you turn it off.' : 'It only records, and stays on until you turn it off.'}
+          </li>
         ))}
         {still > 0 && <li className="text-tertiary">{count(still, 'line')} {still === 1 ? 'stays' : 'stay'} as {still === 1 ? 'it is' : 'they are'}.</li>}
       </ul>
@@ -481,16 +569,11 @@ function Applied({ result }: { result: ApplyResult }) {
     <div role="status" className="mt-3 text-xs leading-relaxed">
       <p className={failed ? 'text-warning' : 'text-success'}>
         {failed ? 'Part of this pack is on' : 'This pack is on'}{parts.length > 0 ? `: ${parts.join(', ')}.` : '.'}{' '}
-        <Link href="/policies" className={LINK}>See them on the Short List</Link>
+        <Link href="/policies" className={LINK}>See them under Policies</Link>
       </p>
       {result.errors.map((message) => <p key={message} className="mt-1 text-error">{message}</p>)}
       {result.keptOff.length > 0 && (
         <p className="mt-1 text-tertiary">Off before, and left off: {result.keptOff.join(', ')}.</p>
-      )}
-      {result.stale.length > 0 && (
-        <p className="mt-1 text-tertiary">
-          Still on from the older pack: {result.stale.join(', ')}. Turn {result.stale.length === 1 ? 'it' : 'them'} off on the Short List if you no longer need {result.stale.length === 1 ? 'it' : 'them'}.
-        </p>
       )}
     </div>
   );
