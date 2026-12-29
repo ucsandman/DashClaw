@@ -33,7 +33,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "hooks"))
 from dashclaw_agent_intel import effect_preview  # noqa: E402
 
-SECRET = "sk_live_9f8a7b6c5d4e3f2a1b0c"
+SECRET = "fixture-pay-9f8a7b6c5d4e3f2a1b0c"
 
 
 def sh(cmd, cwd):

@@ -247,6 +247,9 @@ If the server is unreachable, the credentials are missing, or `settings.local.js
 | `DASHCLAW_CONTAINMENT` | No | `1` | Full kill switch for Containment Verdicts. `1` (default) redirects an eligible `allow_contained` tool call into a staged worktree. `0` disables containment locally even if the server still emits `allow_contained` (version skew, mixed hook versions) — the hook treats it as an interrupt instead of ever creating a worktree. |
 | `DASHCLAW_CONTAINMENT_REWRITE` | No | `1` | `1` (default) rewrites an eligible `Edit`/`Write`/`MultiEdit` call in place to target the containment worktree, transparent to the agent. `0` falls back to an instructive deny (exit 2) that tells the agent to re-run the call against the worktree path. **On the file bases, Bash is never rewritten either way** — the Bash tool input schema has no `cwd` field, so a file-contained Bash call always gets the instructive deny (Locked Decision 6, RFC containment-verdicts). The `db_branch` basis *is* a Bash rewrite: it redirects the `command` field itself (see Database containment below). |
 | `DASHCLAW_CONTAINMENT_DIFF_CAP_BYTES` | No | `1500000` | Byte cap on the staged-diff text uploaded as an artifact after a contained mutation (keeps a single artifact under the `/api/artifacts` request-body cap). |
+| `DASHCLAW_EFFECT_PREVIEW` | No | `1` | Effect preview switch. `0` turns it off: no command is run in a snapshot and no `observed_effect` is sent. See "Effect preview" below. |
+| `DASHCLAW_EFFECT_PREVIEW_APPLY` | No | `1` | `1` (default) applies the kept snapshot when a fully observed command is let through, so the command does not run a second time (Claude Code only). `0` keeps the preview as evidence only and the original command runs as usual. |
+| `DASHCLAW_PREVIEW_TIMEOUT` | No | `10` | Seconds a command may run inside the preview. A command still running at the limit is stopped, reported as not fully observed, and not previewed again for a day. |
 | `NEON_API_KEY` | No | unset | Enables database containment (basis `db_branch`). Without it the hook never advertises `allow_contained:db`, so an eligible database act lands on `require_approval` exactly as it does today. |
 | `NEON_PROJECT_ID` | No | unset | Optional: skips the project walk that resolves your `ep-…` endpoint to its project. |
 | `DASHCLAW_DB_CONTAINMENT` | No | `1` | DB-only kill switch. `0` disables database containment while leaving file containment on; `DASHCLAW_CONTAINMENT=0` still disables both. |
@@ -278,6 +281,28 @@ advertisement blocks even when that strict pin is unset.
 The PreToolUse hook attaches the tool's real input to the guard call as `act` evidence, so the server grades what the act does rather than the model's description of it. For a `Bash` call this is the command text. When that command runs a local script (`node buy.mjs`, `python deploy.py`, `bash release.sh`, `./task.mjs`), the hook also attaches the script itself as `act.script`: the resolved path and an excerpt of its contents, capped at 6144 characters. The server grades that excerpt with the same classifier it runs on the inline command and folds the two by the same max rule, so `node buy.mjs` is a plain `other` by its command line and a `spend` by what the file actually does. Without the excerpt the command text is all the server sees, and a purchase hidden one file away grades as an ordinary shell call. A script that lives on a sensitive path (`.env`, keys, `secrets/**`) attaches its path only, never its contents. The OpenClaw plugin 1.6.3 attaches the same shape.
 
 The PostToolUse hook runs after execution completes. It updates the action record with the outcome (completed or failed) and a summary of the output (up to 500 characters). The hook sends structured `outcome_metadata` including `exit_code` and `error_type` when applicable. Errors are classified into four types: `timeout`, `permission`, `not_found`, and `runtime`. The posttool hook never blocks.
+
+### Effect preview
+
+Text rules read a command string; they cannot read what `make clean`, `npm run format` or `./scripts/tidy.sh` will do. For those, the PreToolUse hook runs the `Bash` command first in a throwaway snapshot of every folder it could write to, with the network cut, and sends what it did to the guard as `observed_effect`: counted, plain sentences such as "deletes 161 files; drops 3 tables in data/app.db", plus anything that could not be observed (`docs/rfcs/2026-12-29-effect-preview.md`). The approval card shows it. Nothing in the real files changes while the preview runs.
+
+- **Which commands.** Only `Bash` calls (not `PowerShell`) that the local classifier cannot vouch for: intent `unknown`, risk 50 or higher, or a command that hands control to something whose effect is not in its text (a script path, `make`/`just`/`rake`, a package script, `npx`, an interpreter with a file or inline code, `xargs`, `find -exec`, a build or test runner). `git status`, `ls`, `cat` and other commands the classifier reads never pay for a preview.
+- **What the guard does with it.** An observed harm raises `allow`/`warn` to `require_approval`. A harmless, fully observed effect can lower a `require_approval` to `warn`. A block is never cleared. An effect that could not be observed changes nothing.
+- **Applying.** When a person approves a fully observed command in DashClaw, or when it is let through while Claude Code runs in `bypassPermissions` mode, the hook rewrites the tool input to a command that applies the kept snapshot to the real files, replays the captured output and returns the original exit code. The command does not run a second time, so what was observed is what happens. If a file it would replace changed since the preview, the apply refuses with exit 3 and the agent can run the command again. This rewrite uses `updatedInput` and happens on Claude Code only; in every other permission mode an ordinary allow leaves Claude Code's own prompt in charge and the original command runs, because the rewrite would skip that prompt. On other harnesses the preview is evidence and the original command runs.
+- **Discarding.** On `block`, a denial, an approval timeout or expiry, an unreachable guard and `allow_contained`, the snapshot is thrown away and the hook behaves as it did before.
+- **Linux only.** The snapshot needs unprivileged user, mount and network namespaces (kernel 5.11 or later; WSL 2 works for files inside the WSL filesystem). On macOS and Windows no preview runs. On a Linux system that forbids unprivileged user namespaces (default Docker seccomp, Ubuntu 24.04's AppArmor restriction) the card says the effect could not be observed.
+- **Enforce mode only.** Observe mode never previews.
+- **It can never block a call by failing.** Any preview error is logged to `dashclaw_hook_errors.log` in the temp folder and the call is governed exactly as it would be without a preview.
+
+Three switches:
+
+| Variable | Default | Effect |
+|---|---|---|
+| `DASHCLAW_EFFECT_PREVIEW` | `1` | `0` turns effect preview off entirely. |
+| `DASHCLAW_EFFECT_PREVIEW_APPLY` | `1` | `0` stops the hook applying the snapshot; the preview is still sent as evidence and the original command runs. |
+| `DASHCLAW_PREVIEW_TIMEOUT` | `10` | Time limit in seconds for the run inside the preview. |
+
+To turn it off, set `DASHCLAW_EFFECT_PREVIEW=0` in the environment the hook runs in (or in the `.env` it loads).
 
 ### Database containment (Neon)
 

@@ -245,6 +245,8 @@ export async function recordRunningAction(
     fireApprovalSurfaces(createdAction as Record<string, unknown>, sql, orgId, {
       matched_policies: result.matched_policies ?? [],
       reason: result.reason ?? null,
+      // Effect preview: already normalized and redacted by the guard route.
+      observed_effect: data.observed_effect ?? null,
     });
     after(() => fireActionAlert('pending_approval', createdAction as Record<string, unknown>, sql, orgId));
   }

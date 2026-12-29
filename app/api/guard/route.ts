@@ -16,6 +16,7 @@ import { resolveAgentIdentity } from '../../lib/guard-identity';
 import { statedConfidence, prepareRecordReads, recordRunningAction, attachAssumptionAlerts } from '../../lib/guard/route-record';
 import { tryIdempotentReplay } from '../../lib/guard/route-replay';
 import { requestedAttemptId, attachExecutionClaim } from '../../lib/guard/route-claim';
+import { readObservedEffect } from '../../lib/guard/effect-preview';
 
 /**
  * POST /api/guard — Evaluate guard policies for a proposed action.
@@ -132,6 +133,15 @@ export async function POST(request: Request) {
     const stated = statedConfidence(body?.confidence);
     if (stated === undefined) delete data.confidence;
     else data.confidence = stated;
+    // Effect preview (RFC 2026-12-29): the hook's optional observation of what
+    // the command did in a throwaway snapshot. Read from the raw body like the
+    // fields above and for the same reason as `confidence`: it is not in
+    // GUARD_INPUT_SCHEMA, so a malformed one is dropped here and can never 400
+    // a governed call. The value that continues is normalized, capped and
+    // redacted (app/lib/guard/effect-preview.ts).
+    const observedEffect = readObservedEffect(body?.observed_effect);
+    if (observedEffect) data.observed_effect = observedEffect;
+    else delete data.observed_effect;
 
     // SECURITY: Block prompt injection patterns in declared_goal (per D-04)
     const goalText = data.declared_goal || '';

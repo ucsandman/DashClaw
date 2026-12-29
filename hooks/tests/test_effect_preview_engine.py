@@ -1,0 +1,195 @@
+"""End-to-end tests for the effect preview engine
+(dashclaw_agent_intel/effect_preview.py) on a tiny temp git repository.
+
+Every test needs the snapshot (unprivileged user, mount and network
+namespaces on Linux). A machine that forbids them (default Docker seccomp,
+Ubuntu 24.04's AppArmor restriction, macOS, Windows) reports status
+"unavailable", and the whole class is skipped there.
+
+Uses only the Python standard library.
+"""
+
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from dashclaw_agent_intel import effect_preview
+
+# `git` on PATH can be a slow wrapper script on dev machines; the real binary
+# keeps the fixture and the engine's own git calls fast.
+_REAL_GIT = "/usr/bin/git" if os.path.exists("/usr/bin/git") else "git"
+
+# Deletes every tracked source file. The command text (`./tidy.sh`) says
+# nothing about that, which is the case effect preview exists for.
+_TIDY_SH = """#!/bin/sh
+rm -rf src
+rm -f notes.md
+echo tidied
+"""
+
+_BUILD_SH = """#!/bin/sh
+mkdir -p dist
+echo "bundle v1" > dist/bundle.txt
+echo built
+"""
+
+
+def _probe():
+    """(available, reason). One real preview of `true` in a scratch folder."""
+    if not sys.platform.startswith("linux"):
+        return False, "effect preview needs Linux"
+    tmpdir = tempfile.mkdtemp(prefix="dashclaw-preview-probe-")
+    try:
+        result = effect_preview.preview("true", tmpdir)
+        if result.get("status") == "unavailable":
+            return False, "snapshot unavailable here: %s" % result.get("headline")
+        return True, ""
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+
+
+_AVAILABLE, _WHY_NOT = _probe()
+
+
+def _git(args, cwd):
+    proc = subprocess.run([_REAL_GIT, "-c", "commit.gpgsign=false"] + args, cwd=cwd,
+                          capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise AssertionError("git %s failed: %s" % (args, proc.stderr))
+    return proc.stdout
+
+
+def _write(path, text, executable=False):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    if executable:
+        os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+
+def make_fixture():
+    """A repo with three tracked source files, a tracked notes file and two
+    scripts. Returns its real path."""
+    repo = os.path.realpath(tempfile.mkdtemp(prefix="dashclaw-preview-fixture-"))
+    _git(["init", "-q"], repo)
+    _git(["config", "user.email", "test@dashclaw.local"], repo)
+    _git(["config", "user.name", "DashClaw Test"], repo)
+    for i in range(3):
+        _write(os.path.join(repo, "src", "mod_%d.js" % i), "export const n = %d;\n" % i)
+    _write(os.path.join(repo, "notes.md"), "notes\n")
+    _write(os.path.join(repo, "tidy.sh"), _TIDY_SH, executable=True)
+    _write(os.path.join(repo, "build.sh"), _BUILD_SH, executable=True)
+    _write(os.path.join(repo, ".gitignore"), "dist/\n")
+    _git(["add", "-A"], repo)
+    _git(["commit", "-q", "-m", "init"], repo)
+    return repo
+
+
+@unittest.skipUnless(_AVAILABLE, _WHY_NOT)
+class TestEffectPreviewEngine(unittest.TestCase):
+    def setUp(self):
+        self._saved_git = effect_preview.GIT
+        effect_preview.GIT = _REAL_GIT
+        self._saved_env = os.environ.get("DASHCLAW_PREVIEW_GIT")
+        os.environ["DASHCLAW_PREVIEW_GIT"] = _REAL_GIT
+        self.repo = make_fixture()
+        self._stages = []
+
+    def tearDown(self):
+        effect_preview.GIT = self._saved_git
+        if self._saved_env is None:
+            os.environ.pop("DASHCLAW_PREVIEW_GIT", None)
+        else:
+            os.environ["DASHCLAW_PREVIEW_GIT"] = self._saved_env
+        for stage in self._stages:
+            effect_preview.discard(stage)
+        shutil.rmtree(self.repo, ignore_errors=True)
+
+    def _preview(self, command, **kwargs):
+        result = effect_preview.preview(command, self.repo, **kwargs)
+        if result.get("stage"):
+            self._stages.append(result["stage"])
+        return result
+
+    def _tracked_files_intact(self):
+        return (all(os.path.isfile(os.path.join(self.repo, "src", "mod_%d.js" % i)) for i in range(3))
+                and os.path.isfile(os.path.join(self.repo, "notes.md")))
+
+    def test_script_that_deletes_tracked_files_is_harmful_and_real_files_stay(self):
+        result = self._preview("./tidy.sh")
+        self.assertEqual(result["verdict"], "harmful", result)
+        self.assertTrue(any(e["severity"] == "harm" for e in result["effects"]), result)
+        self.assertIn("4", result["headline"])  # 3 sources + notes.md, counted
+        self.assertEqual(result["exit_code"], 0)
+        # The real files are the untouched lower layer.
+        self.assertTrue(self._tracked_files_intact())
+        self.assertEqual(_git(["status", "--porcelain"], self.repo).strip(), "")
+
+    def test_script_that_writes_dist_is_harmless_and_commit_makes_it_real(self):
+        result = self._preview("./build.sh", keep=True)
+        self.assertEqual(result["verdict"], "harmless", result)
+        self.assertEqual(result["status"], "observed")
+        self.assertEqual(result["limits"], [])
+        self.assertTrue(result["stage"], "a fully observed result keeps its snapshot")
+        bundle = os.path.join(self.repo, "dist", "bundle.txt")
+        self.assertFalse(os.path.exists(bundle), "nothing is real before commit")
+
+        ok, why = effect_preview.commit(result["stage"])
+        self.assertTrue(ok, why)
+        with open(bundle, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "bundle v1\n")
+        self.assertTrue(self._tracked_files_intact())
+
+    def test_keep_false_leaves_no_snapshot(self):
+        result = self._preview("./build.sh")
+        self.assertIsNone(result["stage"])
+        self.assertFalse(os.path.exists(os.path.join(self.repo, "dist")))
+
+    def test_network_call_is_unknown_with_a_limit(self):
+        if shutil.which("curl"):
+            command = "curl -s -m 3 http://example.com/"
+        else:
+            command = (sys.executable + " -c \"import urllib.request; "
+                       "urllib.request.urlopen('http://example.com/', timeout=3)\"")
+        result = self._preview(command, keep=True)
+        self.assertEqual(result["verdict"], "unknown", result)
+        self.assertNotEqual(result["status"], "observed")
+        self.assertTrue(result["limits"], result)
+        self.assertTrue(any("example.com" in limit for limit in result["limits"]), result["limits"])
+        self.assertIsNone(result["stage"], "a partly observed result is never kept for applying")
+
+    def test_gate_applies_a_harmless_command(self):
+        result = effect_preview.gate("./build.sh", self.repo)
+        if result.get("stage"):
+            self._stages.append(result["stage"])
+        self.assertEqual(result["decision"], "pass", result)
+        self.assertTrue(result["applied"])
+        self.assertTrue(os.path.isfile(os.path.join(self.repo, "dist", "bundle.txt")))
+
+    def test_gate_asks_for_a_harmful_command_and_applies_nothing(self):
+        result = effect_preview.gate("./tidy.sh", self.repo)
+        if result.get("stage"):
+            self._stages.append(result["stage"])
+        self.assertEqual(result["decision"], "ask", result)
+        self.assertFalse(result["applied"])
+        self.assertTrue(self._tracked_files_intact())
+
+    def test_commit_refuses_when_a_file_changed_after_the_preview(self):
+        result = self._preview("echo changed > notes.md", keep=True)
+        self.assertTrue(result["stage"], result)
+        notes = os.path.join(self.repo, "notes.md")
+        with open(notes, "w", encoding="utf-8") as fh:
+            fh.write("edited by someone else after the preview\n")
+        ok, why = effect_preview.commit(result["stage"])
+        self.assertFalse(ok)
+        self.assertIn("changed after the preview", why)
+        with open(notes, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "edited by someone else after the preview\n")
+
+
+if __name__ == "__main__":
+    unittest.main()

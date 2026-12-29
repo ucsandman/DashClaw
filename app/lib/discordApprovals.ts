@@ -12,6 +12,7 @@
 
 import { recordSentApprovalNotification } from './approvalNotifications';
 import { describeAction, plainNotificationLines } from './plain-language';
+import { observedNotificationLine } from './guard/effect-preview';
 import type { SqlTag } from './types/db';
 
 interface ApprovalAction {
@@ -22,6 +23,8 @@ interface ApprovalAction {
   risk_score?: number | null;
   reversible?: boolean | null;
   status?: string | null;
+  /** Effect preview (RFC 2026-12-29), attached by fireApprovalSurfaces. */
+  observed_effect?: unknown;
 }
 
 interface EmbedField {
@@ -99,7 +102,10 @@ export function buildEmbedPayload(action: ApprovalAction): DiscordMessagePayload
   // Discord caps a description at 4096 chars and rejects the whole message
   // above it, and an unbounded headline used to compose 5164 (2026-08-11
   // pre-merge review).
-  const description = plainNotificationLines(plain).join('\n');
+  // The observed line (effect preview, RFC 2026-12-29) is at most 310
+  // characters on top of the bounded plain block, far inside the 4096 cap.
+  const observedLine = observedNotificationLine(action.observed_effect);
+  const description = [...plainNotificationLines(plain), ...(observedLine ? [observedLine] : [])].join('\n');
 
   const embed: DiscordEmbed = {
     color: BRAND_ORANGE,

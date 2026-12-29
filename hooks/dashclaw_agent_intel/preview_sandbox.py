@@ -80,6 +80,7 @@ SHIMMED_TOOLS = (
     "sudo", "su", "doas", "pkexec", "docker", "podman", "nerdctl", "systemctl",
     "service", "shutdown", "reboot", "poweroff", "halt", "crontab", "at",
     "launchctl", "mount", "umount", "pkill", "killall", "kubectl", "helm",
+    "ssh", "scp", "sftp", "chown", "chgrp",
 )
 # Ports the sink answers on so a plain HTTP body or a TLS server name can be
 # read. All privileged, so a dev server inside the snapshot never collides.

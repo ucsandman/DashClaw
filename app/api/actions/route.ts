@@ -21,6 +21,7 @@ import { redactAny } from '../../lib/security';
 import { actionProvenance } from '../../lib/repositories/actions.repository.shared';
 import { incrementTrialActionCount } from '../../lib/repositories/hosted-workspace.repository';
 import { describeAction } from '../../lib/plain-language';
+import { normalizeObservedEffect } from '../../lib/guard/effect-preview';
 import {
   createActionRecord,
   createBlockedActionRecord,
@@ -85,6 +86,11 @@ export async function enrichWithPlainLanguage(
       // the agent's own account of what it was doing. Carried on the context
       // read as `_gating_reason` (actions.repository.create.ts).
       gating_reason: typeof context?._gating_reason === 'string' ? context._gating_reason : null,
+      // Effect preview (RFC 2026-12-29): what the hook observed the command do
+      // in a throwaway snapshot, stored normalized and redacted in the guard
+      // context. Re-normalized on read so the card only ever renders the
+      // contract shape; null when the call carried no observation.
+      observed_effect: normalizeObservedEffect(context?.observed_effect),
       ...(xv
         ? {
             external_verdict: {

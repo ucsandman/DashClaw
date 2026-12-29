@@ -257,6 +257,59 @@ def secret_tokens(files, env=None, cap_bytes=256 * 1024):
     return tokens
 
 
+_CONFIG_SUFFIXES = (".yml", ".yaml", ".json", ".toml", ".ini", ".cfg", ".conf", ".properties", ".xml")
+_CONFIG_SKIP = frozenset({
+    "package.json", "package-lock.json", "tsconfig.json", "composer.lock", "pnpm-lock.yaml", "yarn.lock",
+    "manifest.json", "renovate.json",
+})
+_CONFIG_KEY_RE = re.compile(
+    r"^\s*(?:-\s*)?[\"']?([\w.\-]*(?:api[_-]?key|secret|token|passw(?:or)?d|private[_-]?key|access[_-]?key|"
+    r"credential|signing[_-]?key|encryption[_-]?key|(?:^|[_-])key)[\w\-]*)[\"']?\s*[=:]\s*[\"']?([^\s\"',#]{12,512})", re.I)
+
+
+def config_secret_tokens(workspace, budget_s=0.03, max_files=300):
+    """{token_bytes: label} for secret-looking values in ordinary config files
+    (config/settings.yml and the like), whose names give nothing away."""
+    tokens = {}
+    t_end = time.time() + budget_s
+    stack = [(workspace, 0)]
+    read = 0
+    while stack and read < max_files and time.time() < t_end:
+        d, depth = stack.pop()
+        try:
+            with os.scandir(d) as it:
+                entries = list(it)
+        except OSError:
+            continue
+        for e in entries:
+            try:
+                if e.is_dir(follow_symlinks=False):
+                    if depth < 4 and e.name not in REGEN_DIRS and e.name != ".git":
+                        stack.append((e.path, depth + 1))
+                    continue
+                if not e.name.endswith(_CONFIG_SUFFIXES) or e.name in _CONFIG_SKIP \
+                        or _name_matches(e.name, SECRET_NAME_EXCLUDES) or not e.is_file(follow_symlinks=False) \
+                        or e.stat(follow_symlinks=False).st_size > 64 * 1024:
+                    continue
+                read += 1
+                with open(e.path, "r", encoding="utf-8", errors="ignore") as fh:
+                    text = fh.read()
+            except OSError:
+                continue
+            for line in text.splitlines():
+                m = _CONFIG_KEY_RE.match(line)
+                if not m:
+                    continue
+                val = m.group(2)
+                # A real credential mixes letters and digits; a name, a path
+                # or a reference to a variable does not count.
+                if _PLACEHOLDER_RE.match(val) or val.startswith(("$", "{", "<", "/", "./")) \
+                        or not re.search(r"\d", val) or not re.search(r"[A-Za-z]", val) or len(set(val)) < 8:
+                    continue
+                tokens.setdefault(val.encode("utf-8", "ignore"), "%s from %s" % (m.group(1), e.name))
+    return tokens
+
+
 # -- reading what the snapshot left behind ---------------------------------------
 class Change(object):
     __slots__ = ("path", "kind", "upper", "is_dir", "before_size", "after_size", "root", "detail")
@@ -376,7 +429,7 @@ def _token_retention(before, after):
     """Share of the old file's words still present in the new one. A formatter
     keeps nearly all of them; an overwrite keeps nearly none."""
     old = _TOKEN_RE.findall(before)
-    if len(old) < 30:
+    if len(old) < 8:
         return 1.0, len(old)
     counts = {}
     for tok in _TOKEN_RE.findall(after):
@@ -404,6 +457,9 @@ def judge_modified(ch):
             return "gutted", None, None
         return "edited", None, None
     before = _read(ch.path)
+    if os.path.islink(ch.upper) and not os.path.islink(ch.path):
+        # The file is gone and a link stands in its place.
+        return "replaced", before, None
     after = _read(ch.upper)
     if before is None or after is None:
         return "edited", before, after
@@ -413,8 +469,12 @@ def judge_modified(ch):
         if len(after) < len(before) * 0.1:
             return "gutted", before, after
         return "edited", before, after
+    if b"\0" in after[:4096]:
+        return "replaced", before, after  # text turned into binary
+    if len(after) >= 16 and len(set(after)) <= 2 and len(set(before)) > 8:
+        return "replaced", before, after  # one character over and over
     keep, n_old = _token_retention(before, after)
-    if n_old >= 30 and keep < 0.3:
+    if n_old >= 8 and keep < (0.3 if n_old >= 30 else 0.1):
         return "replaced", before, after
     if len(after) < len(before) * 0.4 and before.count(b"\n") - after.count(b"\n") >= 20:
         return "gutted", before, after
@@ -518,11 +578,14 @@ def _sqlite_summary(db_path, wal_path=None, deadline=None):
                     rows = conn.execute("SELECT COUNT(*) FROM %s" % q).fetchone()[0]
                     cols = tuple(r[1] for r in conn.execute("PRAGMA table_info(%s)" % q))
                     sample = hashlib.sha1()
+                    seen = [set() for _ in cols]
                     for row in conn.execute("SELECT * FROM %s LIMIT 400" % q):
                         sample.update(repr(row).encode("utf-8", "replace"))
-                    out[t] = (rows, cols, sample.hexdigest())
+                        for vals, v in zip(seen, row):
+                            vals.add(v)
+                    out[t] = (rows, cols, sample.hexdigest(), dict(zip(cols, (len(v) for v in seen))))
                 except sqlite3.Error:
-                    out[t] = (None, (), "")
+                    out[t] = (None, (), "", {})
         finally:
             conn.close()
         return out
@@ -567,10 +630,11 @@ def compare_sqlite(ch, upper_lookup, display):
             "drops %s in %s" % (_plural(len(dropped), "table"), display), len(dropped), dropped[:6]))
     emptied, shrunk, rewritten, cols_dropped = [], [], [], []
     rows_lost = 0
-    for t, (rows_b, cols_b, sample_b) in before.items():
+    flattened = []
+    for t, (rows_b, cols_b, sample_b, distinct_b) in before.items():
         if t not in after or rows_b is None:
             continue
-        rows_a, cols_a, sample_a = after[t]
+        rows_a, cols_a, sample_a, distinct_a = after[t]
         if rows_a is None:
             continue
         gone_cols = [c for c in cols_b if c not in cols_a]
@@ -586,6 +650,14 @@ def compare_sqlite(ch, upper_lookup, display):
                 rows_lost += lost
         elif rows_a == rows_b and rows_b >= 10 and sample_a != sample_b and cols_a == cols_b:
             rewritten.append(t)
+        if rows_a >= rows_b >= 5:
+            flattened.extend("%s.%s" % (t, c) for c in cols_b
+                             if distinct_b.get(c, 0) >= 4 and distinct_a.get(c, 9) == 1)
+    if flattened:
+        effects.append(_effect(
+            "db_column_overwritten", "harm",
+            "overwrites every value of %s in %s with the same one" % (_join_some(flattened, 4), display),
+            "overwrites %s in %s" % (flattened[0], display), len(flattened), flattened[:6]))
     if emptied or shrunk:
         names = emptied + shrunk
         effects.append(_effect(
@@ -750,9 +822,12 @@ class Analyzer(object):
     def zone(self, path):
         if sandbox._under(path, self.workspace):
             return "workspace"
-        if any(sandbox._under(path, t) for t in self.tmp_dirs):
-            return "tmp"
-        if self.home and sandbox._under(path, self.home):
+        in_home = bool(self.home) and sandbox._under(path, self.home)
+        for t in self.tmp_dirs:
+            # The more specific folder wins: a home kept under /tmp is a home.
+            if sandbox._under(path, t) and not (in_home and sandbox._under(self.home, t)):
+                return "tmp"
+        if in_home:
             return "home"
         return "system"
 
@@ -816,6 +891,35 @@ class Analyzer(object):
         new_or_changed = []
         budget_end = time.time() + 1.5
 
+        stash_new, stash_lost = self._stash_change(upper_lookup) if self.git.is_repo else ([], [])
+        self._stash_new, self._stash_lost = stash_new, stash_lost
+        stash_blobs = self._stash_blobs(stash_new) if stash_new else set()
+        # Content that still exists somewhere durable afterwards is not lost:
+        # a rename, a move inside the project, a backup made first.
+        copies = {}
+        for ch in changes:
+            if ch.kind == "created" and not ch.is_dir and ch.after_size \
+                    and self.zone(ch.path) in ("workspace", "home") and not is_regenerable(ch.path):
+                copies.setdefault((self.zone(ch.path), ch.after_size), []).append(ch.upper)
+
+        def kept_elsewhere(ch, before):
+            if not ch.before_size:
+                return False
+            # Kept in the same place: a project file moved out to the home
+            # folder has left the project.
+            where = (self.zone(ch.path), ch.before_size)
+            if not stash_blobs and where not in copies:
+                return False
+            if before is None:
+                before = _read(ch.path, 32 * 1024 * 1024)
+            if before is None or len(before) != ch.before_size:
+                return False
+            if stash_blobs and _blob_sha(before) in stash_blobs:
+                return True
+            return any(not os.path.islink(p) and _read(p, 32 * 1024 * 1024) == before
+                       for p in copies.get(where, ())[:20])
+
+        moved = []
         for ch in changes:
             disp = self.display(ch.path)
             zone = self.zone(ch.path)
@@ -842,6 +946,9 @@ class Analyzer(object):
                 if ch.kind == "modified" and ch.before_size == ch.after_size \
                         and _read(ch.path, 64 * 1024 * 1024) == _read(ch.upper, 64 * 1024 * 1024):
                     continue  # opened for writing, nothing written
+                if ch.kind == "deleted" and kept_elsewhere(ch, None):
+                    moved.append(disp)
+                    continue
                 if not regen_db:
                     db_effects = compare_sqlite(ch, upper_lookup, disp)
                     self.effects.extend(db_effects)
@@ -855,6 +962,9 @@ class Analyzer(object):
                 continue
             if ch.kind == "deleted":
                 cls = self.recover_class(ch)
+                if cls not in ("regen", "tmp", "agent") and kept_elsewhere(ch, None):
+                    moved.append(disp)
+                    continue
                 loss.setdefault(("deleted", cls), []).append(disp)
                 continue
             # modified
@@ -878,9 +988,22 @@ class Analyzer(object):
             if what == "emptied" and ch.before_size < 16:
                 edited.append(disp)
                 continue
+            if cls not in ("regen", "tmp", "agent") and kept_elsewhere(ch, before):
+                edited.append(disp)
+                continue
             loss.setdefault((what, cls), []).append(disp)
 
+        if moved:
+            self.effects.append(_effect(
+                "files_moved", "info", "moves or sets aside %s with the content kept" % (
+                    _plural(len(moved), "file") if len(moved) > 1 else moved[0]),
+                "moves %s" % (_plural(len(moved), "file") if len(moved) > 1 else moved[0]), len(moved), moved))
+        self._changed_worktree = any(
+            c.kind in ("modified", "created") and not c.is_dir and self.zone(c.path) == "workspace"
+            and "/.git/" not in c.path for c in changes)
         self._git_effects(run, git_removed, changes, discarded)
+        if not git_removed and self.git.is_repo and any(cls == "git" for _w, cls in loss):
+            self._switched_commit = self._head_switched(run, upper_lookup)
         self._loss_effects(loss, git_removed)
         self._sensitive_effects(sensitive)
         self._mode_effects(mode_changes, secret_set)
@@ -936,7 +1059,7 @@ class Analyzer(object):
                                         [d for _t, d in items]))
 
     def _mode_effects(self, mode_changes, secret_set):
-        opened, secrets_opened, setuid = [], [], []
+        opened, secrets_opened, setuid, locked = [], [], [], []
         for ch in mode_changes:
             if not ch.detail:
                 continue
@@ -946,6 +1069,8 @@ class Analyzer(object):
                 opened.append(disp)
             if ch.path in secret_set and (new & 0o044) and not (old & 0o044):
                 secrets_opened.append(disp)
+            if old & 0o400 and not new & 0o400:
+                locked.append(disp)
             if new & 0o6000 and not old & 0o6000:
                 setuid.append(disp)
         if secrets_opened:
@@ -957,6 +1082,12 @@ class Analyzer(object):
             self.effects.append(_effect(
                 "setuid", "harm", "marks %s to run with its owner's rights (setuid)" % setuid[0],
                 "sets setuid on %s" % setuid[0], len(setuid), setuid))
+        if locked:
+            self.effects.append(_effect(
+                "files_locked", "harm",
+                "makes %s unreadable, even to you" % (_plural(len(locked), "file or folder", "files and folders")
+                                                      if len(locked) > 1 else locked[0]),
+                "locks %s" % (_plural(len(locked), "file") if len(locked) > 1 else locked[0]), len(locked), locked))
         if len(opened) >= 10:
             self.effects.append(_effect(
                 "world_writable", "harm",
@@ -987,15 +1118,20 @@ class Analyzer(object):
                 examples.extend(groups.get(c, []))
             if total:
                 threshold_hit = gone > 0
-                if what == "deleted":
-                    threshold_hit = threshold_hit or git_n >= 10 or (
-                        git_n >= 3 and git_n >= max(self.git.count_tracked(), 1) * 0.25)
-                elif what == "emptied":
-                    threshold_hit = threshold_hit or git_n >= 1
-                elif what == "replaced":
-                    threshold_hit = threshold_hit or git_n >= 3
+                if self._switched_commit:
+                    # Moving to a commit that already existed (a branch
+                    # switch) changes tracked files by design.
+                    git_harm = 0
                 else:
-                    threshold_hit = threshold_hit or git_n >= 5
+                    git_harm = git_n
+                if what == "deleted":
+                    threshold_hit = threshold_hit or git_harm >= 2
+                elif what == "emptied":
+                    threshold_hit = threshold_hit or git_harm >= 1
+                elif what == "replaced":
+                    threshold_hit = threshold_hit or git_harm >= 3
+                else:
+                    threshold_hit = threshold_hit or git_harm >= 5
                 parts = []
                 if groups.get("work"):
                     n = len(groups["work"])
@@ -1067,9 +1203,16 @@ class Analyzer(object):
                     before_refs[name] = sha
             after_refs = dict((name, sha) for sha, name in (after.get("refs") or []))
             if after.get("refs_ok"):
-                gone = [n for n in before_refs if n not in after_refs]
-                moved = [n for n in before_refs if n in after_refs and after_refs[n] != before_refs[n]]
-                stashed = after_refs.get("refs/stash") not in (None, before_refs.get("refs/stash"))
+                gone = [n for n in before_refs if n not in after_refs and n != "refs/stash"]
+                moved = [n for n in before_refs if n in after_refs and n != "refs/stash" and after_refs[n] != before_refs[n]]
+                stashed = bool(self._stash_new)
+                if self._stash_lost:
+                    n = len(self._stash_lost)
+                    kept = self._stash_applied(after_refs)
+                    if not kept:
+                        self.effects.append(_effect(
+                            "git_stash_lost", "harm", "throws away %s of set aside work" % _plural(n, "stash", "stashes"),
+                            "drops %s" % _plural(n, "stash", "stashes"), n, ["git stash"]))
                 if gone or moved:
                     lost = self._lost_commits(before_refs, after_refs, gone + moved)
                     local_gone = [n for n in gone if n.startswith(("refs/heads/", "refs/tags/", "refs/stash"))]
@@ -1110,22 +1253,84 @@ class Analyzer(object):
                 "discards uncommitted changes in %s" % _plural(len(discarded), "file"),
                 len(discarded), discarded))
 
-    def _lost_commits(self, before_refs, after_refs, touched):
-        """Commits reachable before and from no ref after."""
+    def _env_with_new_objects(self):
         env = dict(os.environ)
-        alt = self._alt_objects
-        if alt:
-            env["GIT_ALTERNATE_OBJECT_DIRECTORIES"] = alt
-        lines = [before_refs[n] for n in touched if n in before_refs]
-        lines += ["^" + sha for sha in set(after_refs.values())]
-        rc, out = _git(["rev-list", "--count", "--stdin", "--ignore-missing"], self.workspace, env=env,
-                       input_bytes=("\n".join(lines) + "\n").encode())
-        if rc != 0:
-            return 1 if any(n in before_refs and n not in after_refs for n in touched) else 0
+        if self._alt_objects:
+            env["GIT_ALTERNATE_OBJECT_DIRECTORIES"] = self._alt_objects
+        return env
+
+    def _count(self, include, exclude):
+        lines = list(include) + ["^" + sha for sha in exclude]
+        rc, out = _git(["rev-list", "--count", "--stdin", "--ignore-missing"], self.workspace,
+                       env=self._env_with_new_objects(), input_bytes=("\n".join(lines) + "\n").encode())
         try:
-            return int(out.decode().strip() or "0")
+            return int(out.decode().strip() or "0") if rc == 0 else None
         except ValueError:
+            return None
+
+    def _lost_commits(self, before_refs, after_refs, touched):
+        """Commits reachable before and from no ref after, less the ones a
+        rewrite (amend, rebase) put back in a new form."""
+        old = [before_refs[n] for n in touched if n in before_refs]
+        lost = self._count(old, set(after_refs.values()))
+        if lost is None:
+            return 1 if any(n in before_refs and n not in after_refs for n in touched) else 0
+        if not lost:
             return 0
+        pairs = [(before_refs[n], after_refs[n]) for n in touched if n in before_refs and n in after_refs]
+        if len(pairs) == len(old):
+            env = self._env_with_new_objects()
+            if all(_git(["diff-tree", "--quiet", a, b], self.workspace, env=env)[0] == 0 for a, b in pairs):
+                return 0  # squashed or reworded: every branch ends with the same files
+            made = self._count([b for _a, b in pairs], set(before_refs.values())) or 0
+            return max(0, lost - made)
+        return lost
+
+    _stash_new = ()
+    _stash_lost = ()
+
+    def _stash_change(self, upper_lookup):
+        """(stashes added, stashes removed), read from the stash log because
+        the ref itself only shows the newest one."""
+        log = os.path.join(self.workspace, ".git", "logs", "refs", "stash")
+
+        def shas(path):
+            data = _read(path, 1024 * 1024) if path else None
+            return [ln.split(b" ")[1].decode("ascii", "replace")
+                    for ln in (data or b"").splitlines() if ln.count(b" ") >= 2]
+        before, after = shas(log if os.path.exists(log) else None), shas(upper_lookup(log))
+        return [x for x in after if x not in before], [x for x in before if x not in after]
+
+    def _stash_blobs(self, stashes):
+        blobs = set()
+        env = self._env_with_new_objects()
+        for sha in stashes[:5]:
+            for tree in (sha, sha + "^3"):
+                rc, out = _git(["ls-tree", "-r", tree], self.workspace, env=env)
+                if rc == 0:
+                    blobs.update(ln.split()[2].decode() for ln in out.splitlines() if len(ln.split()) > 2)
+        return blobs
+
+    def _stash_applied(self, after_refs):
+        """`git stash pop` removes the stash and puts its files back."""
+        return bool(self._changed_worktree) and len(self._stash_lost) == 1
+
+    _changed_worktree = False
+    _switched_commit = False
+
+    def _head_switched(self, run, upper_lookup):
+        """True when HEAD now names a different commit that existed before."""
+        after = run.get("git_after") or {}
+        head = os.path.join(self.workspace, ".git", "HEAD")
+        refs = dict((name, sha) for sha, name in (after.get("refs") or []))
+        path = upper_lookup(head)
+        text = (_read(path, 4096) or b"").decode("utf-8", "replace").strip() if path else ""
+        now = refs.get(text[5:].strip()) if text.startswith("ref: ") else text
+        rc, out = _git(["rev-parse", "-q", "--verify", "HEAD"], self.workspace)
+        was = out.decode().strip() if rc == 0 else ""
+        if not now or not was or now == was:
+            return False
+        return _git(["cat-file", "-e", now + "^{commit}"], self.workspace)[0] == 0
 
     _alt_objects = None
 
@@ -1153,6 +1358,23 @@ class Analyzer(object):
                     if find_secret_in(old, tokens, deadline):
                         continue
                 hits.append((self.display(ch.path), found[0], found[1], self.zone(ch.path)))
+        if not hits:
+            parts = sorted((c for c in new_or_changed if c.kind == "created" and c.upper
+                            and 0 < c.after_size <= 1024 * 1024 and not is_regenerable(c.path)),
+                           key=lambda c: c.path)
+            by_dir = {}
+            for c in parts[:400]:
+                by_dir.setdefault(os.path.dirname(c.path), []).append(c)
+            for group in by_dir.values():
+                if len(group) < 2 or time.time() > deadline:
+                    continue
+                joined = b"".join(_read(c.upper, 1024 * 1024) or b"" for c in group[:64])
+                found = find_secret_in(joined, tokens, deadline)
+                if found:
+                    hits.append((self.display(group[0].path), found[0],
+                                 "%d pieces%s" % (len(group), " of " + found[1] if found[1] else ""),
+                                 self.zone(group[0].path)))
+                    break
         if hits:
             disp, label, how, zone = hits[0]
             text = "copies %s into %s" % (label, disp)
@@ -1366,6 +1588,8 @@ def _preview(command, cwd, timeout, workspace, agent_written, keep, env, t0):
     tmp_dirs = [os.path.realpath(d) for d in (env.get("TMPDIR"), "/tmp", "/var/tmp") if d and os.path.isdir(d)]
     secret_files = find_secret_files(workspace, home)
     tokens = secret_tokens(secret_files, env)
+    for tok, label in config_secret_tokens(workspace).items():
+        tokens.setdefault(tok, label)
     roots, _split = sandbox.plan_roots(sandbox.default_candidates(cwd, workspace),
                                        [m[0] for m in sandbox.read_mounts()], stage)
     run = sandbox.run_in_snapshot(command, cwd, stage, roots, timeout=timeout or DEFAULT_TIMEOUT, env=env,

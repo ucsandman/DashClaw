@@ -6,6 +6,7 @@
 
 import { recordSentApprovalNotification } from './approvalNotifications';
 import { describeAction, plainNotificationLines } from './plain-language';
+import { observedNotificationLine } from './guard/effect-preview';
 import type { SqlTag } from './types/db';
 
 interface ApprovalAction {
@@ -16,6 +17,8 @@ interface ApprovalAction {
   risk_score?: number | null;
   reversible?: boolean | null;
   status?: string | null;
+  /** Effect preview (RFC 2026-12-29), attached by fireApprovalSurfaces. */
+  observed_effect?: unknown;
 }
 
 interface TelegramInlineButton {
@@ -88,6 +91,7 @@ export function buildTelegramMessage(action: ApprovalAction): TelegramMessage {
   // usually is, and it used to show "Overwrites the shared code history on
   // GitHub" with no mention that other people's work can be lost.
   const plainLines = plainNotificationLines(plain);
+  const observedLine = observedNotificationLine(action.observed_effect);
 
   // Plain sentence first, exact command second — same order as the
   // /approvals card and the detail page. Silent when the translator has no
@@ -100,6 +104,10 @@ export function buildTelegramMessage(action: ApprovalAction): TelegramMessage {
     `Risk:    ${risk} • ${reversible}`,
     '',
     ...(plainLines.length > 0 ? [...plainLines, ''] : []),
+    // What the command was SEEN to do in a throwaway copy, as opposed to the
+    // predicted sentence above. One line, at most 310 characters, and part of
+    // `head`, so the goal budget below already accounts for it.
+    ...(observedLine ? [observedLine, ''] : []),
   ];
   const tail = ['', action.action_id || ''];
 

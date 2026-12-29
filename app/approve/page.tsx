@@ -10,6 +10,7 @@ import { useRealtime } from '../hooks/useRealtime';
 import { useEffectiveRole } from '../hooks/useEffectiveRole';
 import { isDemoMode } from '../lib/isDemoMode';
 import { EntityLink } from '../components/context-menu/EntityLink';
+import ObservedEffect from '../approvals/_components/ObservedEffect';
 
 function timeAgo(timestamp: any): string {
   if (!timestamp) return '';
@@ -447,6 +448,12 @@ export default function ApprovePage() {
                       {risk}
                     </div>
                   </div>
+
+                  {/* Effect preview (RFC 2026-12-29): what the command was
+                      observed to do, directly under the request it qualifies. */}
+                  {action.observed_effect && (
+                    <ObservedEffect effect={action.observed_effect} className="mt-3" />
+                  )}
 
                   <div className="mt-3 flex items-center gap-2">
                     <span className="inline-flex items-center rounded-md border border-border-hover bg-white/[0.02] px-2 py-0.5 font-mono text-xs font-medium text-secondary">

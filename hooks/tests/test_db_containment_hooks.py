@@ -154,6 +154,7 @@ def _run_hook(script, stdin_data, env_overrides=None, timeout=20):
     for key in _LEAKY_ENV_KEYS:
         env.pop(key, None)
     env["DASHCLAW_DISABLE_DOTENV"] = "1"
+    env["DASHCLAW_EFFECT_PREVIEW"] = "0"  # not under test here
     if env_overrides:
         env.update(env_overrides)
     proc = subprocess.run(

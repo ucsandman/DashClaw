@@ -14,6 +14,8 @@ interface CreatedAction {
 interface GuardDecisionLike {
   matched_policies?: unknown;
   reason?: unknown;
+  /** Normalized effect preview for the Telegram / Discord prompt line. */
+  observed_effect?: unknown;
   [key: string]: unknown;
 }
 
@@ -60,9 +62,15 @@ export function fireApprovalSurfaces(
       console.warn('[approval-flood] check failed — keeping per-action prompts:', (err as Error)?.message);
     }
     if (!suppress) {
+      // Effect preview (RFC 2026-12-29): the observation lives on the guard
+      // decision, not the action row, so it is attached for the two human
+      // prompts only. The outbound webhook payload below is unchanged.
+      const promptAction = guardDecision?.observed_effect
+        ? { ...createdAction, observed_effect: guardDecision.observed_effect }
+        : createdAction;
       await Promise.allSettled([
-        fireTelegramApproval(createdAction, sql, orgId),
-        fireDiscordApproval(createdAction, sql, orgId),
+        fireTelegramApproval(promptAction, sql, orgId),
+        fireDiscordApproval(promptAction, sql, orgId),
       ]);
     }
   });

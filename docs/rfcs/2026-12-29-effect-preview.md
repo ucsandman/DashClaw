@@ -16,7 +16,7 @@ Effect preview runs the command first in a throwaway snapshot of every folder it
 
 1. **Never call something harmless that was not fully observed.** A cut network call, a privileged tool, a time limit or a missing snapshot makes the verdict `unknown`, unless harm was already seen.
 2. **Every sentence is built from counted observations.** Nothing in the observed block is predicted from the command text. The explainer's no-invention rule (`app/lib/plain-language`) extends to this block.
-3. **What was observed is what happens.** When a fully observed effect is allowed, the hook applies the snapshot's changes to the real files and replays the captured output. The command does not run a second time, so a command that behaves differently on a second run, or that detects the snapshot and stays quiet inside it, has no second run to misbehave in.
+3. **What was observed is what happens.** When a fully observed effect is allowed without a question or approved by a person, the hook applies the snapshot's changes to the real files and replays the captured output. The command does not run a second time, so a command that behaves differently on a second run, or that detects the snapshot and stays quiet inside it, has no second run to misbehave in.
 
 ## How the snapshot works (Linux)
 
@@ -74,8 +74,8 @@ Caps: `headline` 300 characters, at most 12 effects with `text` up to 400, at mo
 | Observed | Verdict so far | Result |
 |---|---|---|
 | `harmful` | allow or warn | raised to `require_approval`, reason "Effect preview: <headline>", matched policy `builtin:effect_preview`. Marked ungrantable, so a standing "do not ask again" grant written for the command's text cannot clear a harm nobody had seen when the grant was given. An operator approval of this same act still covers the retry. |
-| `harmful` | require_approval or block | unchanged; the observed block is added to the card |
-| `harmless`, `status: observed` | require_approval, and no gating policy is ungrantable | lowered to `warn` with marker `builtin:effect_preview_pass`, so the call proceeds and the ledger shows why |
+| `harmful` | require_approval or block | verdict unchanged; the observed block is added to the card, and the same ungrantable gate is added so a standing grant cannot clear the harm |
+| `harmless`, `status: observed`, `applies_snapshot: true` | require_approval, and no gating policy is ungrantable | lowered to `warn` with marker `builtin:effect_preview_pass`, so the call proceeds and the ledger shows why |
 | `harmless` | block | unchanged. A preview never clears a block. |
 | `unknown` or `unavailable` | any | unchanged; the card says what could not be observed |
 
@@ -87,7 +87,8 @@ Lowering a verdict on a client's report is a change to the trust model, where cl
 
 - Previews only `Bash` calls the local classifier cannot read with confidence or grades as risky: intent `unknown`, risk 50 or higher, or a command that hands control to something opaque (a script path, `make`, a package script, an interpreter with a file). `git status` and other commands it already reads never pay for a preview.
 - Advertises `effect_preview` in `client_capabilities` and attaches `observed_effect`.
-- On `allow`, `warn`, or an approval: when the effect was fully observed, rewrites the tool input (the same `updatedInput` seam containment uses) to a command that applies the kept snapshot and replays the output. If any file it would touch changed since the preview, it refuses and the original command runs under the normal verdict instead.
+- When a person approves the call in DashClaw, or on `allow` or `warn` while Claude Code is in `bypassPermissions` mode, and the effect was fully observed: rewrites the tool input (the same `updatedInput` seam containment uses) to a command that applies the kept snapshot and replays the output. If any file it would touch changed since the preview, it refuses with exit 3 and the agent can try again.
+- In every other Claude Code permission mode an ordinary allow is not rewritten. The rewrite needs `permissionDecision: "allow"`, which skips Claude Code's own permission prompt, and a preview must not remove a question that DashClaw did not ask. `applies_snapshot` is false there, so the server does not lower a verdict either.
 - On `block`, a denial or a timeout: discards the snapshot.
 - Off with `DASHCLAW_EFFECT_PREVIEW=0`. Time limit `DASHCLAW_PREVIEW_TIMEOUT` seconds (default 10). A command that hit the limit is not previewed again for a day.
 
@@ -100,7 +101,7 @@ Lowering a verdict on a client's report is a change to the trust model, where cl
 
 ## Scope honesty
 
-- **Linux only in v1.** macOS has no unprivileged overlay or network namespace; Windows needs a different mechanism entirely (WSL 2 works, on files inside the WSL filesystem). On those systems the block reads "The effect could not be observed: effect preview needs Linux, or WSL 2 on Windows."
+- **Linux only in v1.** macOS has no unprivileged overlay or network namespace; Windows needs a different mechanism entirely (WSL 2 works, on files inside the WSL filesystem). On those systems the hook sends no observation and the card is the same as today.
 - **Systems that forbid unprivileged user namespaces** (default Docker seccomp, Ubuntu 24.04's AppArmor restriction) get the same "could not be observed" sentence until the operator allows it.
 - **Remote effects are not observed.** Cloud APIs, remote databases, pushes and deploys show as recorded network intent. Dry-run modes and scoped credentials are future work.
 - **A local database server is not observed.** A connection to a service on the machine is refused inside the snapshot and reported as a limit. SQLite files are observed.
