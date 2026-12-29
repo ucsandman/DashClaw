@@ -175,15 +175,18 @@ const DOCKER_PROBE_TIMEOUT_MS = 8000;
  *             socket. `docker --version` succeeds in all of these, which is
  *             why checking only the binary sent first runs into a dead end
  *             ("docker run failed: failed to connect to the docker API").
+ *   'windows' the daemon runs Windows containers, which cannot run the Linux
+ *             Postgres image. Trying costs a registry round trip first.
  *   'absent'  no usable `docker` binary
  */
 export function dockerStatusSync({ spawn = spawnSync } = {}) {
   const version = spawn('docker', ['--version'], { stdio: 'ignore', timeout: DOCKER_PROBE_TIMEOUT_MS });
   if (version.error || version.status !== 0) return 'absent';
-  const info = spawn('docker', ['info', '--format', '{{.ServerVersion}}'], {
-    stdio: 'ignore', timeout: DOCKER_PROBE_TIMEOUT_MS,
+  const info = spawn('docker', ['info', '--format', '{{.OSType}}'], {
+    stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', timeout: DOCKER_PROBE_TIMEOUT_MS,
   });
-  return !info.error && info.status === 0 ? 'ready' : 'stopped';
+  if (info.error || info.status !== 0) return 'stopped';
+  return String(info.stdout).trim() === 'windows' ? 'windows' : 'ready';
 }
 
 /** Returns true when Docker is installed AND its daemon is answering. */
@@ -193,6 +196,9 @@ export function dockerAvailableSync(opts) {
 
 /** One line telling the user why Docker was passed over, or '' when it was not. */
 export function dockerSkipNote(status) {
+  if (status === 'windows') {
+    return 'Docker is set to Windows containers, so the database will be embedded Postgres instead. (Switch Docker to Linux containers and pass --db docker to use it.)';
+  }
   return status === 'stopped'
     ? 'Docker is installed but not running, so the database will be embedded Postgres instead. (Start Docker and pass --db docker to use it.)'
     : '';
@@ -256,7 +262,7 @@ export async function chooseDbMode({ flagDb, dockerAvailable, dockerStatus, yes 
     'Database — pick one:',
     dockerAvailable
       ? '  1. Docker Postgres (Docker detected)   [default]'
-      : `  1. Docker Postgres (${dockerStatus === 'stopped' ? 'Docker is installed but NOT running' : 'Docker NOT detected'})`,
+      : `  1. Docker Postgres (${{ stopped: 'Docker is installed but NOT running', windows: 'Docker is set to Windows containers' }[dockerStatus] ?? 'Docker NOT detected'})`,
     `  2. Embedded Postgres (no Docker needed, ~40 MB download)${dockerAvailable ? '' : '   [default]'}`,
     '  3. I have a postgresql:// URL',
   ];

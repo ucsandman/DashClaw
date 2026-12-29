@@ -19,12 +19,12 @@ import {
 const quietLogger = { error: () => {}, log: () => {} };
 
 // A stand-in for spawnSync that answers per docker subcommand.
-function dockerSpawn({ version = 0, info = 0, versionError, infoError } = {}) {
+function dockerSpawn({ version = 0, info = 0, osType = 'linux', versionError, infoError } = {}) {
   const calls = [];
   const spawn = (cmd, args) => {
     calls.push([cmd, ...args]);
     if (args[0] === '--version') return versionError ? { error: versionError, status: null } : { status: version };
-    if (args[0] === 'info') return infoError ? { error: infoError, status: null } : { status: info };
+    if (args[0] === 'info') return infoError ? { error: infoError, status: null } : { status: info, stdout: `${osType}\n` };
     return { status: 1 };
   };
   return { spawn, calls };
@@ -48,6 +48,13 @@ describe('dockerStatusSync', () => {
   test('stopped when the daemon probe times out', () => {
     const { spawn } = dockerSpawn({ infoError: Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }) });
     assert.equal(dockerStatusSync({ spawn }), 'stopped');
+  });
+
+  test('windows when the daemon runs Windows containers, so nothing tries to pull a Linux image', () => {
+    const { spawn } = dockerSpawn({ osType: 'windows' });
+    assert.equal(dockerStatusSync({ spawn }), 'windows');
+    assert.equal(dockerAvailableSync({ spawn }), false);
+    assert.match(dockerSkipNote('windows'), /Windows containers, so the database will be embedded/);
   });
 
   test('absent when there is no docker binary', () => {

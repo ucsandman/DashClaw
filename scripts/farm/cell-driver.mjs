@@ -293,7 +293,13 @@ function firstLineOf(cmd, args, env = process.env) {
 }
 
 async function httpJson(url, { headers = {}, timeoutMs = 5000 } = {}) {
-  const res = await fetch(url, { headers, signal: AbortSignal.timeout(timeoutMs) });
+  const ask = () => fetch(url, { headers, signal: AbortSignal.timeout(timeoutMs) });
+  // A command run in between blocks this process, so a connection the server
+  // closed as idle meanwhile is used once more. That is our reset, not its.
+  const res = await ask().catch((err) => {
+    if (!['ECONNRESET', 'UND_ERR_SOCKET'].includes(err.cause?.code)) throw err;
+    return ask();
+  });
   let body = null;
   try {
     body = await res.json();

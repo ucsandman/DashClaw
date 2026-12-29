@@ -46,6 +46,17 @@ def read_env_file(path: Path) -> dict:
     return values
 
 
+def local_instance(folder: Path):
+    """The address and key `dashclaw up` keeps on this machine, or empty strings."""
+    try:
+        found = json.loads((folder / "instance.json").read_text(encoding="utf-8"))
+        if found.get("apiKey") and found.get("port"):
+            return "http://localhost:%d" % int(found["port"]), str(found["apiKey"])
+    except (OSError, ValueError, AttributeError, TypeError):
+        pass
+    return "", ""
+
+
 def resolve_credentials(args, env_path: Path):
     stored = read_env_file(env_path)
 
@@ -60,6 +71,8 @@ def resolve_credentials(args, env_path: Path):
 
     url = pick(args.endpoint, "DASHCLAW_BASE_URL", "DASHCLAW_URL").rstrip("/")
     key = pick(args.key, "DASHCLAW_API_KEY")
+    if not url and not key:  # both or neither: a key belongs to its own server
+        url, key = local_instance(Path.home() / ".dashclaw")
     if not url or not key:
         raise InstallError(
             "A DashClaw instance URL and API key are required. Without them the hooks "
