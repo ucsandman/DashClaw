@@ -484,6 +484,96 @@ describe('mintLoginToken', () => {
   });
 });
 
+// First-run dead end: Docker installed, daemon not usable. `--yes` used to
+// pick Docker from `docker --version` alone and die at `docker run`.
+describe('runUp — Docker picked automatically but unable to start', () => {
+  function dockerFailingDeps(overrides = {}) {
+    const modes = [];
+    const lines = [];
+    const made = makeDeps({
+      chooseDbMode: async () => 'docker',
+      dockerAvailable: true,
+      dockerStatus: 'ready',
+      provisionDatabase: async ({ mode }) => {
+        modes.push(mode);
+        if (mode === 'docker') throw new Error('docker run failed: failed to connect to the docker API\nmore detail');
+        return { databaseUrl: 'postgresql://embedded', stop: async () => {} };
+      },
+      logger: { error: (l) => lines.push(l), log: (l) => lines.push(l) },
+      ...overrides,
+    });
+    return { ...made, modes, lines };
+  }
+
+  test('--yes with no --db falls back to embedded and records embedded', async () => {
+    const baseDir = tempBase();
+    const { deps, modes, lines } = dockerFailingDeps();
+    await runUp({ args: { yes: true, db: null, noBrowser: true }, baseDir, deps });
+    assert.deepStrictEqual(modes, ['docker', 'embedded']);
+    assert.strictEqual(loadInstance(baseDir).dbMode, 'embedded', 'the mode that worked is what a resume reuses');
+    assert.match(lines.join('\n'), /Docker Postgres could not start \(docker run failed: failed to connect to the docker API\)\. Using embedded Postgres instead\./);
+  });
+
+  test('an explicit --db docker is never swapped; the error says how to continue', async () => {
+    const baseDir = tempBase();
+    const { deps, modes } = dockerFailingDeps();
+    await assert.rejects(
+      runUp({ args: { yes: true, db: 'docker', noBrowser: true }, baseDir, deps }),
+      /Start Docker and run this again, or run it with --db embedded/,
+    );
+    assert.deepStrictEqual(modes, ['docker']);
+    assert.strictEqual(loadInstance(baseDir)?.dbMode, undefined, 'a mode that never worked is not saved');
+  });
+
+  test('a saved docker install is never swapped: its data lives in the Docker volume', async () => {
+    const baseDir = tempBase();
+    saveInstance(baseDir, { dbMode: 'docker', databaseUrl: 'postgresql://dashclaw:dashclaw@localhost:5433/dashclaw' });
+    for (const step of ['app_fetched', 'deps_installed', 'db_ready']) checkpoint(baseDir, step);
+    saveInstance(baseDir, { appDir: join(baseDir, 'app', '9.9.9'), version: '9.9.9' });
+    const { deps, modes } = dockerFailingDeps();
+    await assert.rejects(
+      runUp({ args: { yes: true, db: null, noBrowser: true }, baseDir, deps }),
+      /Start Docker and run this again/,
+    );
+    assert.deepStrictEqual(modes, ['docker']);
+    assert.strictEqual(loadInstance(baseDir).dbMode, 'docker');
+  });
+
+  test('how to stop a detached embedded server is saved for `down`', async () => {
+    const baseDir = tempBase();
+    const lifecycle = { pgCtl: '/rt/bin/pg_ctl', dataDir: '/rt/data', uid: 65534, gid: 65534 };
+    const { deps } = makeDeps({
+      provisionDatabase: async () => ({ databaseUrl: 'postgresql://x', stop: async () => {}, embedded: lifecycle }),
+    });
+    await runUp({ args: { yes: true, db: 'embedded', noBrowser: true }, baseDir, deps });
+    assert.deepStrictEqual(loadInstance(baseDir).embedded, lifecycle);
+  });
+});
+
+describe('runDown — detached embedded Postgres', () => {
+  test('stops the recorded server', async () => {
+    const baseDir = tempBase();
+    const lifecycle = { pgCtl: '/rt/bin/pg_ctl', dataDir: '/rt/data', uid: 65534, gid: 65534 };
+    saveInstance(baseDir, { pid: null, dbMode: 'embedded', embedded: lifecycle });
+    const stopped = [];
+    const lines = [];
+    await runDown({
+      baseDir, logger: { log: (l) => lines.push(l), error() {} }, kill: () => {},
+      stopEmbedded: (l) => { stopped.push(l); return true; },
+    });
+    assert.deepStrictEqual(stopped, [lifecycle]);
+    assert.match(lines.join('\n'), /Stopped embedded Postgres/);
+  });
+
+  test('an in-process embedded server (nothing recorded) is left alone', async () => {
+    const baseDir = tempBase();
+    saveInstance(baseDir, { pid: null, dbMode: 'embedded' });
+    let called = false;
+    await runDown({ baseDir, logger: { log() {}, error() {} }, kill: () => {}, stopEmbedded: () => { called = true; return true; } });
+    assert.strictEqual(called, false);
+  });
+});
+
 describe('runDown', () => {
   test('no instance → logs and does nothing', async () => {
     const baseDir = tempBase();

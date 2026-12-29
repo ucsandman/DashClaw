@@ -9,23 +9,128 @@ import assert from 'node:assert/strict';
 import {
   chooseDbMode, dockerCommandFor, provisionDatabase, pickDbPort, DEFAULT_DB_PORT,
   missingVcRuntime, embeddedFailureMessage, installVcRedist,
-  clusterInitialised, provisionEmbeddedWindows, rootPostgresOptions,
+  clusterInitialised, provisionEmbeddedWindows,
+  dockerStatusSync, dockerAvailableSync, dockerSkipNote,
 } from '../../lib/up/db.js';
 
 const quietLogger = { error: () => {}, log: () => {} };
 
-describe('rootPostgresOptions', () => {
-  test('root on POSIX gets createPostgresUser (postgres refuses root; the fresh root-VPS class)', () => {
-    assert.deepStrictEqual(
-      rootPostgresOptions({ platform: 'linux', getuid: () => 0 }),
-      { createPostgresUser: true },
-    );
+// A stand-in for spawnSync that answers per docker subcommand.
+function dockerSpawn({ version = 0, info = 0, versionError, infoError } = {}) {
+  const calls = [];
+  const spawn = (cmd, args) => {
+    calls.push([cmd, ...args]);
+    if (args[0] === '--version') return versionError ? { error: versionError, status: null } : { status: version };
+    if (args[0] === 'info') return infoError ? { error: infoError, status: null } : { status: info };
+    return { status: 1 };
+  };
+  return { spawn, calls };
+}
+
+describe('dockerStatusSync', () => {
+  test('ready only when the daemon answers', () => {
+    const { spawn, calls } = dockerSpawn();
+    assert.equal(dockerStatusSync({ spawn }), 'ready');
+    assert.equal(dockerAvailableSync({ spawn }), true);
+    assert.deepStrictEqual(calls[1].slice(0, 2), ['docker', 'info']);
   });
 
-  test('non-root POSIX, Windows, and platforms without getuid are all no-ops', () => {
-    assert.deepStrictEqual(rootPostgresOptions({ platform: 'linux', getuid: () => 1000 }), {});
-    assert.deepStrictEqual(rootPostgresOptions({ platform: 'win32', getuid: undefined }), {});
-    assert.deepStrictEqual(rootPostgresOptions({ platform: 'darwin', getuid: undefined }), {});
+  test('stopped when the binary works but the daemon does not answer (the first-run dead end)', () => {
+    // `docker --version` exits 0 with no daemon at all; `docker info` does not.
+    const { spawn } = dockerSpawn({ info: 1 });
+    assert.equal(dockerStatusSync({ spawn }), 'stopped');
+    assert.equal(dockerAvailableSync({ spawn }), false);
+  });
+
+  test('stopped when the daemon probe times out', () => {
+    const { spawn } = dockerSpawn({ infoError: Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }) });
+    assert.equal(dockerStatusSync({ spawn }), 'stopped');
+  });
+
+  test('absent when there is no docker binary', () => {
+    const { spawn, calls } = dockerSpawn({ versionError: Object.assign(new Error('nope'), { code: 'ENOENT' }) });
+    assert.equal(dockerStatusSync({ spawn }), 'absent');
+    assert.equal(calls.length, 1, 'does not probe a daemon for a binary that is not there');
+  });
+
+  test('the skip note is only for the stopped case', () => {
+    assert.match(dockerSkipNote('stopped'), /installed but not running/);
+    assert.equal(dockerSkipNote('absent'), '');
+    assert.equal(dockerSkipNote('ready'), '');
+  });
+});
+
+describe('chooseDbMode with Docker installed but stopped', () => {
+  test('--yes picks embedded and says why', async () => {
+    const lines = [];
+    const mode = await chooseDbMode({
+      flagDb: null, dockerAvailable: false, dockerStatus: 'stopped', yes: true,
+      logger: { error: (l) => lines.push(l) },
+    });
+    assert.equal(mode, 'embedded');
+    assert.match(lines.join('\n'), /Docker is installed but not running/);
+  });
+
+  test('--yes stays silent when Docker is simply absent', async () => {
+    const lines = [];
+    await chooseDbMode({
+      flagDb: null, dockerAvailable: false, dockerStatus: 'absent', yes: true,
+      logger: { error: (l) => lines.push(l) },
+    });
+    assert.deepStrictEqual(lines, []);
+  });
+
+  test('the menu names the real state and defaults to embedded', async () => {
+    const lines = [];
+    const mode = await chooseDbMode({
+      flagDb: null, dockerAvailable: false, dockerStatus: 'stopped', yes: false,
+      promptFn: async () => '', logger: { error: (l) => lines.push(l) },
+    });
+    assert.equal(mode, 'embedded');
+    assert.match(lines.join('\n'), /installed but NOT running/);
+  });
+});
+
+describe('provisionDatabase as root on POSIX', () => {
+  test('takes the unprivileged pg_ctl path and returns how to stop it', async () => {
+    const seen = {};
+    const out = await provisionDatabase({
+      mode: 'embedded', baseDir: '/root/.dashclaw', logger: quietLogger,
+      checkVcRuntime: () => false,
+      isRoot: () => true,
+      loadEmbeddedBinaries: async () => ({ initdb: '/x/bin/initdb', pg_ctl: '/x/bin/pg_ctl', postgres: '/x/bin/postgres' }),
+      provisionAsRoot: async (opts) => {
+        seen.opts = opts;
+        return {
+          port: 5433, pgDir: '/var/lib/dashclaw/pg-data/abc/data', reused: false,
+          lifecycle: { pgCtl: '/x/bin/pg_ctl', dataDir: '/var/lib/dashclaw/pg-data/abc/data', uid: 65534, gid: 65534 },
+          stop: async () => { seen.stopped = true; },
+        };
+      },
+      createDatabase: async ({ port }) => { seen.createdOn = port; },
+    });
+    assert.equal(out.databaseUrl, 'postgresql://dashclaw:dashclaw@localhost:5433/dashclaw');
+    assert.equal(out.embedded.uid, 65534);
+    assert.equal(seen.createdOn, 5433);
+    assert.equal(seen.opts.pgDir, '/root/.dashclaw/pg');
+    assert.equal(seen.opts.user, 'dashclaw');
+    assert.ok(seen.opts.initdbFlags.includes('--encoding=UTF8'));
+  });
+
+  test('a failure after start stops the server it started and stays actionable', async () => {
+    let stopped = false;
+    await assert.rejects(
+      provisionDatabase({
+        mode: 'embedded', baseDir: '/root/.dashclaw', logger: quietLogger,
+        checkVcRuntime: () => false,
+        isRoot: () => true,
+        loadEmbeddedBinaries: async () => ({ initdb: '/x/bin/initdb', pg_ctl: '/x/bin/pg_ctl', postgres: '/x/bin/postgres' }),
+        provisionAsRoot: async () => ({ port: 5433, reused: false, lifecycle: {}, stop: async () => { stopped = true; } }),
+        createDatabase: async () => { throw new Error('connect ECONNREFUSED'); },
+      }),
+      /Embedded Postgres .* failed: connect ECONNREFUSED/,
+    );
+    assert.equal(stopped, true);
   });
 });
 

@@ -4,13 +4,50 @@
 // Fetches the latest platform version from npm and downloads the corresponding
 // GitHub release tarball, extracting it into ${baseDir}/app/${version}/.
 
-import { mkdirSync, existsSync, rmSync } from 'node:fs';
+import { createReadStream, mkdirSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
 import * as tar from 'tar';
 
 const REPO = 'ucsandman/DashClaw';
+
+/**
+ * An app source that replaces the GitHub release download.
+ *
+ * DASHCLAW_APP_TARBALL names a .tar.gz, as a file path or an http(s) URL, laid
+ * out like a GitHub tag tarball (one top-level folder holding the app).
+ * DASHCLAW_APP_VERSION is the version inside it, which the health check
+ * compares against what the server reports.
+ *
+ * Two uses: installing on a machine that cannot reach GitHub, and the install
+ * farm (scripts/farm), which has to walk the real `up` path against a tree
+ * that is not released yet.
+ *
+ * @returns {{ source: string, version: string } | null}
+ */
+export function appTarballOverride(env = process.env) {
+  const source = env.DASHCLAW_APP_TARBALL;
+  if (!source) return null;
+  const version = env.DASHCLAW_APP_VERSION;
+  if (!version) {
+    throw new Error(
+      'DASHCLAW_APP_TARBALL is set but DASHCLAW_APP_VERSION is not. Set it to the version inside that tarball (the "version" in its package.json).',
+    );
+  }
+  return { source, version };
+}
+
+/** Opens a tarball override as a Node readable stream. */
+async function openTarballOverride(source, fetchImpl) {
+  if (/^https?:\/\//i.test(source)) {
+    const res = await fetchImpl(source);
+    if (!res.ok || !res.body) throw new Error(`Download failed (${res.status}) for ${source} (DASHCLAW_APP_TARBALL).`);
+    return Readable.fromWeb(res.body);
+  }
+  if (!existsSync(source)) throw new Error(`DASHCLAW_APP_TARBALL points at ${source}, which does not exist.`);
+  return createReadStream(source);
+}
 
 /**
  * Resolve the latest installable platform version.
@@ -28,7 +65,12 @@ const REPO = 'ucsandman/DashClaw';
  * @param {{ error: (...args: any[]) => void }} logger
  * @returns {Promise<string>} semver string e.g. '4.66.0'
  */
-export async function resolveAppVersion(fetchImpl = fetch, logger = console) {
+export async function resolveAppVersion(fetchImpl = fetch, logger = console, env = process.env) {
+  const override = appTarballOverride(env);
+  if (override) {
+    logger.error(`[note] Using the app tarball from DASHCLAW_APP_TARBALL (version ${override.version}); skipping the release lookup.`);
+    return override.version;
+  }
   try {
     const rel = await fetchImpl(`https://api.github.com/repos/${REPO}/releases/latest`, {
       headers: { accept: 'application/vnd.github+json' },
@@ -87,7 +129,7 @@ export function tarballUrl(version) {
  * @param {{ error: (...args: any[]) => void }} opts.logger
  * @returns {Promise<string>} absolute path to the extracted app dir
  */
-export async function downloadAndExtract({ version, baseDir, fetchImpl = fetch, logger = console }) {
+export async function downloadAndExtract({ version, baseDir, fetchImpl = fetch, logger = console, env = process.env }) {
   const target = join(baseDir, 'app', version);
   if (existsSync(join(target, 'package.json'))) {
     // Resume-skip: a pre-existing package.json means a prior successful extract.
@@ -95,15 +137,26 @@ export async function downloadAndExtract({ version, baseDir, fetchImpl = fetch, 
     return target;
   }
   mkdirSync(target, { recursive: true });
-  const res = await fetchImpl(tarballUrl(version));
-  if (!res.ok || !res.body) {
+  const override = appTarballOverride(env);
+  let source;
+  try {
+    if (override) {
+      source = await openTarballOverride(override.source, fetchImpl);
+    } else {
+      const res = await fetchImpl(tarballUrl(version));
+      if (!res.ok || !res.body) {
+        throw new Error(
+          `Download failed (${res.status}) for ${tarballUrl(version)} — does tag v${version} exist?`,
+        );
+      }
+      source = Readable.fromWeb(res.body);
+    }
+  } catch (e) {
     rmSync(target, { recursive: true, force: true });
-    throw new Error(
-      `Download failed (${res.status}) for ${tarballUrl(version)} — does tag v${version} exist?`,
-    );
+    throw e;
   }
   try {
-    await pipeline(Readable.fromWeb(res.body), tar.x({ cwd: target, strip: 1 }));
+    await pipeline(source, tar.x({ cwd: target, strip: 1 }));
     if (!existsSync(join(target, 'package.json'))) {
       throw new Error('Extracted tarball did not contain package.json — aborting.');
     }

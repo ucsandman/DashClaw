@@ -20,7 +20,8 @@ import { join } from 'node:path';
 
 import { STEPS, loadInstance, saveInstance, checkpoint } from './instance.js';
 import { resolveAppVersion, downloadAndExtract } from './fetch-app.js';
-import { dockerAvailableSync, chooseDbMode, provisionDatabase } from './db.js';
+import { dockerStatusSync, chooseDbMode, provisionDatabase } from './db.js';
+import { stopRecordedEmbedded } from './embedded-root.js';
 import { installDeps, buildApp, startServer, waitForHealth, probeServerHealth, openBrowser, winSafeSpawnArgs } from './run.js';
 import { installClaude } from '../claude/install.js';
 import { parseUpArgs } from './args.js';
@@ -39,6 +40,11 @@ export function killTree(pid) {
   } else {
     process.kill(pid);
   }
+}
+
+/** First line of a message, for one-line warnings. */
+function firstLine(text) {
+  return String(text ?? '').split(/\r?\n/)[0].trim();
 }
 
 /**
@@ -331,6 +337,7 @@ function instanceServedVersion(inst) {
 
 /** The real effect wiring — swapped wholesale by tests. */
 export function realDeps() {
+  const dockerStatus = dockerStatusSync();
   return {
     resolveAppVersion,
     downloadAndExtract,
@@ -346,7 +353,8 @@ export function realDeps() {
     openBrowser,
     promptFn: ask,
     logger: console,
-    dockerAvailable: dockerAvailableSync(),
+    dockerStatus,
+    dockerAvailable: dockerStatus === 'ready',
     processAlive: defaultProcessAlive,
     stopServer: stopOwnedServer,
     stopStartedServer: stopProcess,
@@ -416,18 +424,50 @@ export async function runUp({ args, baseDir = join(homedir(), '.dashclaw'), deps
   // process to start, and re-prompting on every resume (or under --yes/non-TTY)
   // is both wrong and hangs. Reuse the saved URL when db_ready is already
   // checkpointed and inst.databaseUrl is set.
-  const dbMode = inst.dbMode ?? await deps.chooseDbMode({
-    flagDb: args.db, dockerAvailable: deps.dockerAvailable, yes: args.yes, promptFn: deps.promptFn, logger,
+  let dbMode = inst.dbMode ?? await deps.chooseDbMode({
+    flagDb: args.db, dockerAvailable: deps.dockerAvailable, dockerStatus: deps.dockerStatus,
+    yes: args.yes, promptFn: deps.promptFn, logger,
   });
-  const db = (dbMode === 'url' && done('db_ready') && inst.databaseUrl)
-    ? { databaseUrl: inst.databaseUrl, stop: async () => {} }
-    : await deps.provisionDatabase({
-        mode: dbMode, baseDir, promptFn: deps.promptFn, logger,
-        savedDatabaseUrl: inst.databaseUrl,
-      });
+  const provision = (mode) => deps.provisionDatabase({
+    mode, baseDir, promptFn: deps.promptFn, logger,
+    savedDatabaseUrl: inst.databaseUrl,
+  });
+  // Docker was picked FOR the user (first run, --yes, no --db flag): if it
+  // cannot start a container after all (image pull blocked, socket
+  // permissions, a daemon that died since the probe) the promise is still one
+  // command, so carry on with embedded Postgres. A mode the user chose, or one
+  // a previous run saved (its data lives in that Docker volume), is never
+  // swapped silently.
+  const dockerWasAutoPicked = dbMode === 'docker' && !inst.dbMode && !args.db && Boolean(args.yes);
+  let db;
+  if (dbMode === 'url' && done('db_ready') && inst.databaseUrl) {
+    db = { databaseUrl: inst.databaseUrl, stop: async () => {} };
+  } else {
+    try {
+      db = await provision(dbMode);
+    } catch (e) {
+      if (dockerWasAutoPicked) {
+        logger.error(`[warn] Docker Postgres could not start (${firstLine(e.message)}). Using embedded Postgres instead.`);
+        dbMode = 'embedded';
+        db = await provision(dbMode);
+      } else if (dbMode === 'docker') {
+        throw new Error(
+          `${e.message}\nDocker could not start the database. Start Docker and run this again, `
+          + 'or run it with --db embedded to use the built-in Postgres (no Docker needed).',
+        );
+      } else {
+        throw e;
+      }
+    }
+  }
   if (!done('db_ready')) {
     inst = saveInstance(baseDir, { dbMode, databaseUrl: db.databaseUrl });
     inst = checkpoint(baseDir, 'db_ready');
+  }
+  // A detached embedded server (the root path) outlives this process when it
+  // is killed hard; record how to stop it so `dashclaw down` can.
+  if (db.embedded && JSON.stringify(db.embedded) !== JSON.stringify(inst.embedded ?? null)) {
+    inst = saveInstance(baseDir, { embedded: db.embedded });
   }
   // Provisioning is authoritative: if the DB legitimately moved ports (its old
   // port got taken and the container was recreated), chase the move — update
@@ -581,6 +621,7 @@ export async function runDown({
   logger = console,
   kill = killTree,
   dockerStop = (container) => spawnSync('docker', ['stop', container], { stdio: 'ignore' }),
+  stopEmbedded = stopRecordedEmbedded,
 } = {}) {
   const inst = loadInstance(baseDir);
   if (!inst) {
@@ -600,6 +641,11 @@ export async function runDown({
     // No shell — house decision (see db.js): docker args are passed directly.
     dockerStop('dashclaw-pg');
     logger.log('[ok] Stopped Docker Postgres (container dashclaw-pg).');
+  }
+  if (inst.dbMode === 'embedded' && inst.embedded) {
+    // The root path on Linux and macOS starts the server detached through
+    // pg_ctl (see embedded-root.js), so it has to be stopped explicitly.
+    if (stopEmbedded(inst.embedded)) logger.log('[ok] Stopped embedded Postgres.');
   }
   if (inst.dbMode === 'embedded' && process.platform === 'win32') {
     // On Windows the embedded server runs detached via pg_ctl (see db.js) and

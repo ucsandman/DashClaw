@@ -20,6 +20,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { loadBinaries, provisionEmbeddedAsRoot, runningAsRoot } from './embedded-root.js';
 
 // Keep this in sync with the "embedded-postgres" version in cli/package.json.
 const EMBEDDED_PG_VERSION = 'embedded-postgres@18.4.0-beta.17';
@@ -125,19 +126,6 @@ export function embeddedFailureMessage(err) {
   return `${base}. Retry with --db docker or --db url.`;
 }
 
-/**
- * Extra embedded-postgres options when running as root on POSIX (the fresh
- * root-VPS case, caught live by the first `drill:fresh-linux --as-root` run):
- * postgres refuses to run as root, and embedded-postgres's escape hatch is
- * `createPostgresUser: true` (it provisions a `postgres` system user and runs
- * the cluster as that user). No-op everywhere else — including Windows, where
- * the elevated-token case is handled by the pg_ctl lifecycle instead.
- */
-export function rootPostgresOptions({ platform = process.platform, getuid = process.getuid } = {}) {
-  if (platform === 'win32' || typeof getuid !== 'function') return {};
-  return getuid() === 0 ? { createPostgresUser: true } : {};
-}
-
 export const DEFAULT_DB_PORT = 5433;
 // Scan window when the preferred port is taken: preferred+1 .. preferred+10.
 const PORT_SCAN_SPAN = 10;
@@ -151,9 +139,39 @@ export const LOCAL_DB_URL = localDbUrlFor(DEFAULT_DB_PORT);
 
 const CONTAINER = 'dashclaw-pg';
 
-/** Returns true when the `docker` binary is available and responsive. */
-export function dockerAvailableSync() {
-  return spawnSync('docker', ['--version'], { stdio: 'ignore' }).status === 0;
+// How long to wait for the Docker daemon to answer before calling it stopped.
+const DOCKER_PROBE_TIMEOUT_MS = 8000;
+
+/**
+ * Whether Docker can actually run a container right now.
+ *
+ *   'ready'   the daemon answered
+ *   'stopped' the `docker` binary works but no daemon answered: Docker Desktop
+ *             not started, the service stopped, or a user who may not use the
+ *             socket. `docker --version` succeeds in all of these, which is
+ *             why checking only the binary sent first runs into a dead end
+ *             ("docker run failed: failed to connect to the docker API").
+ *   'absent'  no usable `docker` binary
+ */
+export function dockerStatusSync({ spawn = spawnSync } = {}) {
+  const version = spawn('docker', ['--version'], { stdio: 'ignore', timeout: DOCKER_PROBE_TIMEOUT_MS });
+  if (version.error || version.status !== 0) return 'absent';
+  const info = spawn('docker', ['info', '--format', '{{.ServerVersion}}'], {
+    stdio: 'ignore', timeout: DOCKER_PROBE_TIMEOUT_MS,
+  });
+  return !info.error && info.status === 0 ? 'ready' : 'stopped';
+}
+
+/** Returns true when Docker is installed AND its daemon is answering. */
+export function dockerAvailableSync(opts) {
+  return dockerStatusSync(opts) === 'ready';
+}
+
+/** One line telling the user why Docker was passed over, or '' when it was not. */
+export function dockerSkipNote(status) {
+  return status === 'stopped'
+    ? 'Docker is installed but not running, so the database will be embedded Postgres instead. (Start Docker and pass --db docker to use it.)'
+    : '';
 }
 
 /**
@@ -171,15 +189,19 @@ export function dockerAvailableSync() {
  * @param {Function}    [opts.promptFn] - async (message) => string
  * @returns {Promise<'docker'|'embedded'|'url'>}
  */
-export async function chooseDbMode({ flagDb, dockerAvailable, yes = false, promptFn, logger = console }) {
+export async function chooseDbMode({ flagDb, dockerAvailable, dockerStatus, yes = false, promptFn, logger = console }) {
   if (flagDb) return flagDb;
-  if (yes) return dockerAvailable ? 'docker' : 'embedded';
+  const skipNote = dockerAvailable ? '' : dockerSkipNote(dockerStatus);
+  if (yes) {
+    if (skipNote) logger.error(`[note] ${skipNote}`);
+    return dockerAvailable ? 'docker' : 'embedded';
+  }
 
   const lines = [
     'Database — pick one:',
     dockerAvailable
       ? '  1. Docker Postgres (Docker detected)   [default]'
-      : '  1. Docker Postgres (Docker NOT detected)',
+      : `  1. Docker Postgres (${dockerStatus === 'stopped' ? 'Docker is installed but NOT running' : 'Docker NOT detected'})`,
     `  2. Embedded Postgres (no Docker needed, ~40 MB download)${dockerAvailable ? '' : '   [default]'}`,
     '  3. I have a postgresql:// URL',
   ];
@@ -364,12 +386,16 @@ async function dockerProvision({ preferredPort, ops, isFree, logger }) {
  * @param {Function} [opts.isFree]    - injectable port probe (default isPortFree)
  * @param {Function} [opts.waitForDbPort] - injectable readiness wait (default waitForPort)
  * @param {object}   [opts.logger]  - object with .error(); defaults to console
- * @returns {Promise<{ databaseUrl: string, stop: () => Promise<void> }>}
+ * @returns {Promise<{ databaseUrl: string, stop: () => Promise<void>, embedded?: object }>}
+ *   `embedded` is set when the server was started detached through pg_ctl (the
+ *   root path); the caller saves it so `dashclaw down` can stop that server.
  */
 export async function provisionDatabase({
   mode, baseDir, promptFn, savedDatabaseUrl,
   dockerOps = realDockerOps, isFree = isPortFree, waitForDbPort = waitForPort, logger = console,
   checkVcRuntime = missingVcRuntime, installVc = installVcRedist,
+  isRoot = runningAsRoot, provisionAsRoot = provisionEmbeddedAsRoot,
+  loadEmbeddedBinaries = loadBinaries, createDatabase = createDashclawDatabase,
 }) {
   let preferredPort = DEFAULT_DB_PORT;
   if (savedDatabaseUrl) {
@@ -406,6 +432,27 @@ export async function provisionDatabase({
     // through pg_ctl instead of embedded-postgres spawning postgres directly.
     return provisionEmbeddedWindows({ baseDir, pgDir, preferredPort, isFree, logger });
   }
+  if (isRoot()) {
+    // Postgres refuses to run as root and the stock library path cannot reach
+    // its own binaries from another account when HOME is /root. See
+    // embedded-root.js for the whole story.
+    const localDb = new URL(LOCAL_DB_URL);
+    let started;
+    try {
+      started = await provisionAsRoot({
+        baseDir, pgDir, preferredPort,
+        pickPort: (preferred) => pickDbPort({ preferred, isFree, logger }),
+        user: localDb.username, password: localDb.password,
+        initdbFlags: INITDB_FLAGS, version: EMBEDDED_PG_VERSION,
+        bins: await loadEmbeddedBinaries(), logger,
+      });
+      await createDatabase({ port: started.port, localDb });
+    } catch (e) {
+      if (started && !started.reused) await started.stop();
+      throw new Error(embeddedFailureMessage(e));
+    }
+    return { databaseUrl: localDbUrlFor(started.port), stop: started.stop, embedded: started.lifecycle };
+  }
   const port = await pickDbPort({ preferred: preferredPort, isFree, logger });
   const { default: EmbeddedPostgres } = await import('embedded-postgres');
   // Record whether the data dir existed BEFORE this run.
@@ -422,7 +469,6 @@ export async function provisionDatabase({
     port,
     persistent: true,
     initdbFlags: INITDB_FLAGS,
-    ...rootPostgresOptions(),
   });
   try {
     // initdb refuses a non-empty data dir, so only initialise a cluster that

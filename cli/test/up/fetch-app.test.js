@@ -11,7 +11,7 @@ import { mkdirSync } from 'node:fs';
 import { readFileSync } from 'node:fs';
 import * as tar from 'tar';
 
-import { resolveAppVersion, tarballUrl, downloadAndExtract } from '../../lib/up/fetch-app.js';
+import { resolveAppVersion, tarballUrl, downloadAndExtract, appTarballOverride } from '../../lib/up/fetch-app.js';
 
 function tempDir() {
   return mkdtempSync(join(tmpdir(), 'dashclaw-fetch-test-'));
@@ -169,5 +169,69 @@ describe('downloadAndExtract', () => {
       logger: { error() {} },
     });
     assert.strictEqual(out, target);
+  });
+});
+
+// The install farm and air-gapped installs replace the GitHub download with a
+// tarball they already hold.
+describe('DASHCLAW_APP_TARBALL override', () => {
+  const quiet = { error() {} };
+  const neverFetch = async (url) => { throw new Error(`unexpected network call to ${url}`); };
+
+  async function fixtureTarball(version) {
+    const work = tempDir();
+    const srcDir = join(work, `DashClaw-${version}`);
+    mkdirSync(srcDir, { recursive: true });
+    writeFileSync(join(srcDir, 'package.json'), JSON.stringify({ name: 'x', version }));
+    const tarPath = join(work, 'app.tgz');
+    await tar.c({ gzip: true, file: tarPath, cwd: work }, [`DashClaw-${version}`]);
+    return { work, tarPath };
+  }
+
+  test('off by default', () => {
+    assert.equal(appTarballOverride({}), null);
+  });
+
+  test('needs the version alongside the tarball', () => {
+    assert.throws(() => appTarballOverride({ DASHCLAW_APP_TARBALL: '/x/app.tgz' }), /DASHCLAW_APP_VERSION is not/);
+  });
+
+  test('the version comes from the environment with no network call', async () => {
+    const env = { DASHCLAW_APP_TARBALL: '/x/app.tgz', DASHCLAW_APP_VERSION: '9.9.7' };
+    assert.equal(await resolveAppVersion(neverFetch, quiet, env), '9.9.7');
+  });
+
+  test('extracts a local file with no network call', async () => {
+    const { work, tarPath } = await fixtureTarball('9.9.7');
+    const out = await downloadAndExtract({
+      version: '9.9.7', baseDir: work, fetchImpl: neverFetch, logger: quiet,
+      env: { DASHCLAW_APP_TARBALL: tarPath, DASHCLAW_APP_VERSION: '9.9.7' },
+    });
+    assert.ok(out.endsWith(join('app', '9.9.7')));
+    assert.equal(JSON.parse(readFileSync(join(out, 'package.json'), 'utf8')).version, '9.9.7');
+  });
+
+  test('fetches an http source from that URL, not from GitHub', async () => {
+    const { work, tarPath } = await fixtureTarball('9.9.6');
+    const urls = [];
+    const fetchImpl = async (url) => { urls.push(url); return new Response(readFileSync(tarPath), { status: 200 }); };
+    const out = await downloadAndExtract({
+      version: '9.9.6', baseDir: work, fetchImpl, logger: quiet,
+      env: { DASHCLAW_APP_TARBALL: 'http://127.0.0.1:4873/app.tgz', DASHCLAW_APP_VERSION: '9.9.6' },
+    });
+    assert.deepStrictEqual(urls, ['http://127.0.0.1:4873/app.tgz']);
+    assert.ok(existsSync(join(out, 'package.json')));
+  });
+
+  test('a missing file is a clear error and leaves no partial directory', async () => {
+    const work = tempDir();
+    await assert.rejects(
+      () => downloadAndExtract({
+        version: '9.9.5', baseDir: work, fetchImpl: neverFetch, logger: quiet,
+        env: { DASHCLAW_APP_TARBALL: join(work, 'nope.tgz'), DASHCLAW_APP_VERSION: '9.9.5' },
+      }),
+      /which does not exist/,
+    );
+    assert.equal(existsSync(join(work, 'app', '9.9.5')), false);
   });
 });
