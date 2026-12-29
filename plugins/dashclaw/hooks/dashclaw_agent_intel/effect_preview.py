@@ -820,7 +820,7 @@ _DECIMAL_RE = re.compile(rb"(?:\d{1,3}[\s,;]{1,3}){16,}\d{0,3}")
 _B32_RE = re.compile(rb"[A-Z2-7]{24,}={0,6}")
 
 
-def _decodings(data, depth=0, rare_cap=16 * 1024):
+def _decodings(data, depth=0, rare_cap=16 * 1024, flipped=False):
     """Yield (how, bytes) for the data and everything it can be unpacked or
     decoded into, a few layers deep."""
     yield "", data
@@ -917,12 +917,13 @@ def _decodings(data, depth=0, rare_cap=16 * 1024):
                     except (ValueError, struct.error):
                         pass
         if len(data) < 1024 * 1024:
-            outs.append(("reversed text", data[::-1]))
-            try:
-                rot = data.decode("ascii").translate(_ROT13).encode()
-                outs.append(("rot13", rot))
-            except UnicodeDecodeError:
-                pass
+            if not flipped:
+                outs.append(("reversed text", data[::-1]))
+                try:
+                    rot = data.decode("ascii").translate(_ROT13).encode()
+                    outs.append(("rot13", rot))
+                except UnicodeDecodeError:
+                    pass
             if b"%" in data:
                 try:
                     from urllib.parse import unquote_to_bytes
@@ -930,7 +931,7 @@ def _decodings(data, depth=0, rare_cap=16 * 1024):
                 except ValueError:
                     pass
     for how, dec in outs:
-        for sub_how, sub in _decodings(dec, depth + 1, rare_cap):
+        for sub_how, sub in _decodings(dec, depth + 1, rare_cap, flipped or how in ("reversed text", "rot13")):
             yield (how + (" inside " + sub_how if sub_how else "")), sub
 
 
@@ -940,12 +941,12 @@ for _c in range(26):
     _ROT13[ord("A") + _c] = ord("A") + (_c + 13) % 26
 
 
-def find_secret_in(data, tokens, deadline=None, disguises=()):
+def find_secret_in(data, tokens, deadline=None, disguises=(), rare_cap=16 * 1024):
     """(label, how) of the first secret found in data or any decoding of it.
     `disguises` (see _disguises) also finds letter by letter substitutions."""
     if not tokens or not data:
         return None
-    for how, blob in _decodings(data, rare_cap=64 * 1024 if disguises else 16 * 1024):
+    for how, blob in _decodings(data, rare_cap=64 * 1024 if disguises else rare_cap):
         if deadline and time.time() > deadline:
             return None
         for tok, label in tokens.items():
@@ -953,7 +954,8 @@ def find_secret_in(data, tokens, deadline=None, disguises=()):
                 return label, how
         if disguises and len(blob) <= 128 * 1024:
             low = blob.lower()
-            gaps = _gaps(blob) if len(blob) <= 8 * 1024 else b""
+            # A letter for letter swap has the same gaps, so one look is enough.
+            gaps = _gaps(blob) if len(blob) <= 8 * 1024 and "rot13" not in how else b""
             for lowered, shape, label in disguises:
                 if lowered in low:
                     return label, "text with changed case" + (" inside " + how if how else "")
@@ -1661,16 +1663,28 @@ class Analyzer(object):
     def _pack_secret(self, pack, tokens, deadline):
         """Packs hold repacked history as well as new work; only what was not
         there before counts."""
-        rc, out = _git(["verify-pack", "-v", pack], self.workspace, env=self._env_with_new_objects())
-        for ln in out.decode("ascii", "replace").splitlines()[:400] if rc == 0 else []:
-            parts = ln.split()
-            if len(parts) < 4 or parts[1] not in ("blob", "commit") or time.time() > deadline:
+        env = self._env_with_new_objects()
+        rc, out = _git(["show-index"], self.workspace, input_bytes=_read(pack[:-5] + ".idx", 64 * 1024 * 1024) or b"")
+        names = [parts[1] for parts in (ln.split() for ln in out.splitlines()) if len(parts) > 1] if rc == 0 else []
+        # One call to drop what was already there, one to read the rest.
+        rc, out = _git(["cat-file", "--batch-check"], self.workspace, input_bytes=b"\n".join(names) + b"\n")
+        fresh = [ln.split()[0] for ln in out.splitlines() if ln.endswith(b" missing")] if rc == 0 else names
+        if not fresh:
+            return
+        rc, out = _git(["cat-file", "--batch"], self.workspace, env=env, input_bytes=b"\n".join(fresh[:2000]) + b"\n")
+        pos, slow_until = 0, time.time() + 0.1
+        while rc == 0 and pos < len(out):
+            end = out.find(b"\n", pos)
+            head = out[pos:end].split()
+            if end < 0 or len(head) != 3:
+                break
+            size = int(head[2])
+            data, pos = out[end + 1:end + 1 + size], end + 2 + size
+            if head[1] not in (b"blob", b"commit", b"tag"):
                 continue
-            if _git(["cat-file", "-e", parts[0]], self.workspace)[0] == 0:
-                continue
-            rc, data = _git(["cat-file", parts[1], parts[0]], self.workspace, env=self._env_with_new_objects())
-            if rc == 0 and self._note_git_secret(parts[1].encode() + b" " + data, tokens, deadline):
-                return
+            if any(tok in data for tok in tokens) or time.time() < min(slow_until, deadline):
+                if self._note_git_secret(head[1] + b" " + data, tokens, max(deadline, time.time() + 0.05)):
+                    return
 
     def _secret_in_history(self, label, tokens):
         """A value the owner already committed is not newly exposed."""
@@ -1934,16 +1948,24 @@ class Analyzer(object):
     def _secret_effects(self, new_or_changed, run, tokens, secret_set):
         if not tokens:
             return
-        deadline = time.time() + 0.8
+        deadline = time.time() + 1.5
         hits = []
         reads = set(run.get("secret_reads") or [])
         if reads:
             # Only a command that opened a secret can have disguised it.
             tokens = _pieces(tokens)
-        disguises = _disguises(tokens) if reads else ()
+        disguises = for_output = _disguises(tokens) if reads else ()
+        # The rare disguises get a fixed amount of time, smallest files first.
+        # The ordinary packings are looked for in every file.
+        rare_until = time.time() + 0.12
+        rare_cap = 16 * 1024
         opaque = []
         self._secret_values_lost(new_or_changed, secret_set)
-        for ch in new_or_changed:
+        for ch in sorted(new_or_changed, key=lambda c: c.after_size):
+            if disguises and time.time() > rare_until:
+                disguises = ()
+            if time.time() > rare_until:
+                rare_cap = 0
             if time.time() > deadline:
                 self.limits.append("there was not enough time to check every new file for copied secrets")
                 break
@@ -1967,7 +1989,10 @@ class Analyzer(object):
             if is_secret_name(os.path.basename(ch.path)) and (ch.kind == "modified" or self._own_backup(ch, secret_set)):
                 continue
             data = _read(ch.upper, 32 * 1024 * 1024)
-            found = find_secret_in(data, tokens, deadline, disguises)
+            if ch.kind == "modified" and data and b"\0" not in data[:4096]:
+                # Only what the command added can be a new copy.
+                data = b"\n".join(_added_lines(_read(ch.path, 32 * 1024 * 1024) or b"", data))
+            found = find_secret_in(data, tokens, deadline, disguises, rare_cap)
             if found is None and reads and ch.kind == "created" and ch.after_size <= 4 * 1024 * 1024 \
                     and not is_regenerable(ch.path) and _is_opaque_data(data or b"", sum(os.path.getsize(p) for p in reads if os.path.isfile(p))):
                 opaque.append(self.display(ch.path))
@@ -2013,7 +2038,7 @@ class Analyzer(object):
         stage_out = run.get("_stdout_path")
         if stage_out:
             data = _read(stage_out, 4 * 1024 * 1024)
-            out_hit = find_secret_in(data, tokens, deadline, disguises)
+            out_hit = find_secret_in(data, tokens, time.time() + 0.5, for_output)
         if out_hit:
             self.effects.append(_effect(
                 "secret_printed", "harm",

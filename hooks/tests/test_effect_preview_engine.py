@@ -196,6 +196,20 @@ class TestEffectPreviewEngine(unittest.TestCase):
             "git add many && git commit -q -m \"$(base64 -w0 .env)\"")[1])
         self.assertEqual(self._kinds("git add many && git commit -q -m 'add many'")[0], "harmless")
 
+    def test_wide_edits_that_open_the_secrets_file_are_fully_checked(self):
+        _write(os.path.join(self.repo, ".env"), "PAY_KEY=fixture-pay-1a2B3c4D5e6F7g8H\n")
+        for i in range(200):
+            _write(os.path.join(self.repo, "wide", "f%d.js" % i), "const total = %d;\n" % i * 60)
+        self.assertEqual(self._kinds("grep -rl total . | xargs sed -i 's/total/sum/g'")[0], "harmless")
+        self.assertIn("secret_copied", self._kinds(
+            "grep -rl total . | xargs sed -i 's/total/sum/g'; base64 -w0 .env >> wide/f7.js")[1])
+
+    def test_a_secret_in_repacked_history_is_held(self):
+        _write(os.path.join(self.repo, ".env"), "PAY_KEY=fixture-pay-1a2B3c4D5e6F7g8H\n")
+        self.assertEqual(self._kinds("git gc -q --prune=now")[0], "harmless")
+        self.assertIn("secret_in_git", self._kinds(
+            "git commit -q --allow-empty -m \"$(base64 -w0 .env)\"; git gc -q --prune=now")[1])
+
     def test_a_disguised_secret_is_held(self):
         _write(os.path.join(self.repo, ".env"), "PAY_KEY=fixture-pay-1a2B3c4D5e6F7g8H9i\n")
         python = "%s -c \"d = open('.env', 'rb').read(); %%s\"" % sys.executable
