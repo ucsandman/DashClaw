@@ -66,7 +66,12 @@ const PUBLIC_ROUTES = [
   '/api/prompts/server-setup/raw',
   '/api/prompts/agent-connect/raw',
   '/api/prompts/sdk-coverage/raw',
-  '/api/marketing',  // anonymous funnel telemetry. Route validates allowlisted events, rate limit + 2 MB body cap still apply.
+  // Anonymous marketing surface; the rate limit + 2 MB body cap still apply.
+  //   /api/marketing/event            funnel telemetry; validates allowlisted events.
+  //   /api/marketing/guard-playground landing-page guard playground; a dry run of
+  //        one typed command against the default pack. Never opens the database,
+  //        writes nothing, and adds its own per-visitor limit and length cap.
+  '/api/marketing',
   '/practical-systems',
   '/replay',
 ];

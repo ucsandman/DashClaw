@@ -1,7 +1,7 @@
 ---
 source-of-truth: false
 owner: API Governance Lead
-last-verified: 2026-11-25
+last-verified: 2026-12-29
 doc-type: architecture
 ---
 
@@ -13,10 +13,10 @@ doc-type: architecture
 
 ## Summary
 
-- Total routes: `136`
+- Total routes: `137`
 - Stable routes: `43`
 - Beta routes: `18`
-- Experimental routes: `75`
+- Experimental routes: `76`
 
 ## Routes
 
@@ -38,7 +38,7 @@ doc-type: architecture
 | `/api/approval-pause` | `DELETE, GET, POST` | `experimental` | `(default)` | `app/api/approval-pause/route.ts` |
 | `/api/approvals/bulk` | `POST` | `experimental` | `(default)` | `app/api/approvals/bulk/route.ts` |
 | `/api/approvals/floods` | `GET` | `experimental` | `(default)` | `app/api/approvals/floods/route.ts` |
-| `/api/approvals/{actionId}` | `POST` | `experimental` | `(default)` | `app/api/approvals/[actionId]/route.ts` |
+| `/api/approvals/{actionId}` | `GET, POST` | `experimental` | `(default)` | `app/api/approvals/[actionId]/route.ts` |
 | `/api/approvals/{actionId}/grant` | `GET, POST` | `experimental` | `(default)` | `app/api/approvals/[actionId]/grant/route.ts` |
 | `/api/artifacts` | `GET, POST` | `experimental` | `(default)` | `app/api/artifacts/route.ts` |
 | `/api/artifacts/evidence-bundle` | `POST` | `experimental` | `(default)` | `app/api/artifacts/evidence-bundle/route.ts` |
@@ -90,6 +90,7 @@ doc-type: architecture
 | `/api/keys/reveal` | `GET` | `stable` | `/api/keys` | `app/api/keys/reveal/route.ts` |
 | `/api/live-canary` | `GET, POST` | `experimental` | `(default)` | `app/api/live-canary/route.ts` |
 | `/api/marketing/event` | `POST` | `experimental` | `(default)` | `app/api/marketing/event/route.ts` |
+| `/api/marketing/guard-playground` | `POST` | `experimental` | `(default)` | `app/api/marketing/guard-playground/route.ts` |
 | `/api/mcp` | `POST` | `experimental` | `(default)` | `app/api/mcp/route.ts` |
 | `/api/messages` | `GET, PATCH, POST` | `stable` | `/api/messages` | `app/api/messages/route.ts` |
 | `/api/oauth/authorize` | `GET, POST` | `experimental` | `(default)` | `app/api/oauth/authorize/route.ts` |

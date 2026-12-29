@@ -589,9 +589,12 @@ async function handleDemoPolicySimulations(request, pathname, method) {
 // mint are POSTs, and a passthrough that only exempts reads is a no-op for
 // exactly the endpoints it exists to protect.
 async function runDemoPreDispatch(request, pathname, method, isRead) {
-  // Marketing funnel telemetry is reachable in demo mode too — the
+  // The anonymous marketing routes are reachable in demo mode too — the
   // marketing site IS the demo deployment. Pass through to the real
-  // handler; it validates allowlisted event names and writes to Redis.
+  // handlers: funnel telemetry (validates allowlisted event names and writes
+  // to Redis) and the landing-page guard playground (a dry run that writes
+  // nothing). The caller's headers are forwarded untouched, so a handler
+  // behind this branch must not trust x-client-ip.
   if (pathname.startsWith('/api/marketing/')) {
     return forwardWithHeaders(request);
   }

@@ -320,7 +320,7 @@ source of truth for the gate, live in `contracts/surface-budget.json`:
 
 | Surface | Ceiling | Counted from |
 |---|---|---|
-| Active API routes | 136 | `app/api/**/route.{js,ts,tsx}` (must export ≥1 HTTP method) |
+| Active API routes | 137 | `app/api/**/route.{js,ts,tsx}` (must export ≥1 HTTP method) |
 | App pages | 54 | `app/**/page.{js,jsx,ts,tsx}` |
 | MCP tools | 17 | `mcp-server/src/tools.ts` |
 | MCP resources | 3 | `mcp-server/src/resources.ts` |
@@ -329,7 +329,7 @@ source of truth for the gate, live in `contracts/surface-budget.json`:
 | CLI commands | 15 | `cli/bin/dashclaw.js` (`COMMAND_HANDLERS`) |
 | Guard policy types | 20 | `app/lib/guard/policy.ts` (`KNOWN_POLICY_TYPES`) |
 
-(This table mirrors `contracts/surface-budget.json` as of 2026-09-15; it had
+(This table mirrors `contracts/surface-budget.json` as of 2026-12-29; it had
 drifted from the JSON across several amendments — the JSON is the machine
 source of truth, the amendment log below is the history.)
 
@@ -338,6 +338,19 @@ Raising any ceiling requires amending this section **and**
 recorded, deliberate act that falsifier #3 (Regrowth) watches for.
 
 **Amendment log:**
+- **2026-12-29: API routes 136 to 137 (`POST /api/marketing/guard-playground`).**
+  The box on the public home page where a visitor types a command and sees what
+  the guard decides. A stranger could read that DashClaw holds a force push, but
+  could not see it happen without installing anything, and the hosted funnel
+  shows most people leave before that point. The route runs the real engine in
+  its dry run mode over the real starter rules, so the page cannot drift from
+  what an install does. It opens no database connection, records nothing, never
+  runs the text, and has its own per visitor limit and length cap. It does not
+  fold into an existing route: `POST /api/guard` needs a key, belongs to a
+  tenant and writes a decision, and `POST /api/marketing/event` is telemetry,
+  which this deliberately is not. A marketing surface, not an agent surface.
+  Zero new policy types, tables, migrations, pages, MCP tools, SDK methods or
+  CLI commands.
 - **2026-09-15 — Guard policy types 19 → 20 (`verification_contract`).** An LLM
   verifier catches only what the specification named. Where an obligation was
   never written down and no convention settles it, the verifier is not failing
