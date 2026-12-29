@@ -148,7 +148,14 @@ async function captureMcp() {
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   let buf = '';
+  let stderr = '';
   const pending = new Map();
+  child.stderr.on('data', (d) => { stderr = (stderr + d).slice(-4000); });
+  // A server that cannot start says why, instead of leaving a timeout to guess from.
+  child.on('exit', (code) => {
+    for (const { fail } of pending.values()) fail(new Error(`the MCP server stopped with code ${code}\n${stderr}`));
+    pending.clear();
+  });
   child.stdout.on('data', (d) => {
     buf += d;
     let nl;
@@ -159,7 +166,7 @@ async function captureMcp() {
       try {
         const msg = JSON.parse(line);
         if (msg.id !== undefined && pending.has(msg.id)) {
-          pending.get(msg.id)(msg);
+          pending.get(msg.id).done(msg);
           pending.delete(msg.id);
         }
       } catch { /* non-JSON stdout line */ }
@@ -168,12 +175,12 @@ async function captureMcp() {
   let seq = 0;
   const rpc = (method, params) => new Promise((resolvePromise, reject) => {
     const id = ++seq;
-    pending.set(id, resolvePromise);
+    pending.set(id, { done: resolvePromise, fail: reject });
     child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
     setTimeout(() => {
       if (pending.has(id)) {
         pending.delete(id);
-        reject(new Error(`mcp rpc timeout: ${method}`));
+        reject(new Error(`mcp rpc timeout: ${method}\n${stderr}`));
       }
     }, 20000);
   });

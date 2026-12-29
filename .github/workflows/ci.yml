@@ -153,6 +153,10 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund --prefer-offline
 
+      # The guide example check below starts the MCP server.
+      - name: Install MCP server dependencies
+        run: npm ci --no-audit --no-fund --prefer-offline --prefix mcp-server
+
       - name: Run auto-migrate bootstrap
         run: node scripts/auto-migrate.mjs
 

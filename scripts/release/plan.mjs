@@ -41,7 +41,7 @@ async function httpStatus(url) {
 
 async function registryState(target, version) {
   if (target.to === 'npm') {
-    const code = await httpStatus(`https://registry.npmjs.org/${target.name.replace('/', '%2F')}/${version}`);
+    const code = await httpStatus(`https://registry.npmjs.org/${encodeURIComponent(target.name)}/${version}`);
     return code === 200 ? 'published' : code === 404 ? 'missing' : 'unknown';
   }
   if (target.to === 'pypi') {

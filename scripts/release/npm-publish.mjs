@@ -54,7 +54,7 @@ async function main() {
   if (pkg.version !== expected || pkg.version === manifest.placeholder) {
     throw new Error(`${dir}/package.json says ${pkg.version} but this release is ${unit} ${expected}. Nothing was published.`);
   }
-  const res = await fetch(`https://registry.npmjs.org/${pkg.name.replace('/', '%2F')}/${pkg.version}`, { signal: AbortSignal.timeout(20_000) });
+  const res = await fetch(`https://registry.npmjs.org/${encodeURIComponent(pkg.name)}/${pkg.version}`, { signal: AbortSignal.timeout(20_000) });
   if (res.status === 200) {
     due(false);
     process.stdout.write(`${pkg.name}@${pkg.version} is already on npm. Nothing to do.\n`);
