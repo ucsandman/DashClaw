@@ -114,6 +114,7 @@ function st(hub) {
   const state = hub.state(ID);
   state.generation ??= 0;
   state.expired ??= [];
+  state.inbox ??= [];
   state.counter ??= 0;
   return state;
 }
@@ -372,6 +373,7 @@ function handlePush(hub, req, res) {
   } catch (err) {
     return refuse(res, 400, 'Bad Request', `The body does not decrypt with this subscription's keys (${err?.message || 'error'}).`);
   }
+  state.inbox.push({ seq: state.inbox.length + 1, at: Date.now(), data: plaintext.toString('utf8') });
   onPush(hub, state, plaintext);
   return accepted();
 }
@@ -449,6 +451,9 @@ const pushEmulator = {
     tapRequestBytes();
     hub.route('GET', '/push/subscription', (req, res) => res.json(200, subscriptionJson(hub)));
     hub.route('POST', `${SEND_PREFIX}/:id`, (req, res) => handlePush(hub, req, res));
+    // The decrypted messages as the phone's browser would hand them to the
+    // service worker. push-service-worker.mjs feeds them to the real one.
+    hub.route('GET', '/push/inbox', (req, res) => res.json(200, { messages: st(hub).inbox }));
   },
 
   /** Nothing to do without a session. Says where the subscription is. */

@@ -263,6 +263,16 @@ describe('Web Push emulator', () => {
     expect(await messages()).toEqual([]);
   });
 
+  it('keeps the exact decrypted messages for the real service worker, and only the ones it accepted', async () => {
+    const first = approval('act_inbox_1');
+    await push(first);
+    const inbox = (await (await fetch(`${hub.url}/push/inbox`)).json()).messages;
+    expect(inbox).toHaveLength(1);
+    expect(JSON.parse(inbox[0].data)).toEqual(first);
+    expect((await push(approval('act_inbox_2'), { change: (headers) => { headers.Authorization = 'vapid t=x, k=y'; } })).status).toBe(403);
+    expect((await (await fetch(`${hub.url}/push/inbox`)).json()).messages).toHaveLength(1);
+  });
+
   it('answers 404 for a subscription it never issued', async () => {
     const res = await push(approval('act_push_unknown'), { to: { ...subscription, endpoint: `${hub.url}/push/send/${'0'.repeat(32)}` } });
     expect(res.status).toBe(404);
