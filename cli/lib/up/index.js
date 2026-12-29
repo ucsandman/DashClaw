@@ -20,6 +20,7 @@ import { join } from 'node:path';
 
 import { STEPS, loadInstance, saveInstance, checkpoint } from './instance.js';
 import { resolveAppVersion, downloadAndExtract } from './fetch-app.js';
+import { loadBinaries } from './pg-runtime.js';
 import { dockerStatusSync, chooseDbMode, embeddedFirst, embeddedUnsupported, ownDatabaseUrl, provisionDatabase } from './db.js';
 import { stopRecordedEmbedded } from './embedded-root.js';
 import {
@@ -1095,12 +1096,18 @@ export async function runDown({
   }
   if (inst.dbMode === 'embedded' && process.platform === 'win32') {
     // On Windows the embedded server runs detached via pg_ctl (see db.js) and
-    // survives the up process — stop it here, best-effort.
-    try {
-      const { pg_ctl } = await import('@embedded-postgres/windows-x64');
-      const res = spawnSync(pg_ctl, ['-D', join(baseDir, 'pg'), '-m', 'fast', 'stop'], { stdio: 'ignore' });
-      if (res.status === 0) logger.log('[ok] Stopped embedded Postgres.');
-    } catch { /* binaries not installed — nothing to stop */ }
+    // survives the up process — stop it here, best-effort. postmaster.pid is
+    // there while it runs.
+    const pgDir = join(baseDir, 'pg');
+    if (existsSync(join(pgDir, 'postmaster.pid'))) {
+      try {
+        const { pg_ctl } = await loadBinaries({ baseDir, logger });
+        const res = spawnSync(pg_ctl, ['-D', pgDir, '-m', 'fast', 'stop'], { stdio: 'ignore' });
+        if (res.status === 0) logger.log('[ok] Stopped embedded Postgres.');
+      } catch (e) {
+        logger.log(`[warn] Could not stop embedded Postgres: ${firstLine(e.message)}`);
+      }
+    }
   }
 }
 

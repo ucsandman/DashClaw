@@ -59,7 +59,7 @@
 // script policy that is not what the README says. Blocked cells and
 // infrastructure failures do not fail the run.
 
-import { spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, chmodSync, existsSync, mkdirSync, openSync, readFileSync, readSync, closeSync, realpathSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -289,6 +289,17 @@ function hostDockerCli() {
   } catch {
     return null;
   }
+}
+
+/** Unpacks one npm release, for the images that replace the one Node ships. */
+function fetchNpm(version, dir) {
+  const target = join(dir, `npm-${version}`);
+  if (existsSync(join(target, 'package.json'))) return target;
+  mkdirSync(target, { recursive: true });
+  const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+  execFileSync(npm, ['pack', `npm@${version}`, '--pack-destination', dir, '--silent'], { stdio: ['ignore', 'ignore', 'inherit'] });
+  execFileSync('tar', ['xzf', join(dir, `npm-${version}.tgz`), '-C', target, '--strip-components=1']);
+  return target;
 }
 
 /** Small files that get bind mounted into cells to create a condition. */
@@ -546,6 +557,8 @@ async function main() {
   }
 
   const mounts = args.host ? null : writeMountFiles(join(args.out, '.mounts'));
+  const npmFor = Object.fromEntries((args.host ? [] : [...new Set(cells.map((c) => c.npm).filter(Boolean))])
+    .map((version) => [version, fetchNpm(version, join(args.out, '.mounts'))]));
   const dockerCli = args.host ? null : hostDockerCli();
 
   const jobs = [];
@@ -627,6 +640,7 @@ async function main() {
       ];
       if (cell.user === 'user') dockerArgs.push('--user', 'node', '-e', 'HOME=/home/node', '-w', '/home/node');
       if (cell.pythonAlias) dockerArgs.push('-v', `${mounts.pythonAlias}:/usr/local/bin/python:ro`);
+      if (cell.npm) dockerArgs.push('-v', `${npmFor[cell.npm]}:/usr/local/lib/node_modules/npm:ro`);
       if (cell.docker === 'stopped') {
         const useReal = dockerCli && !/alpine/.test(cell.image);
         dockerArgs.push('-v', `${useReal ? dockerCli : mounts.dockerStub}:/usr/local/bin/docker:ro`);
@@ -671,7 +685,7 @@ async function main() {
       load_start: loadStart, load_end: load1(), waited_for_quiet_s: waited, host_cpus: run.host.cpus, log: logPath,
     };
     if (!args.host) {
-      result.cell_spec = { image: cell.image, image_key: cell.imageKey, user: cell.user, docker: cell.docker, net: cell.net, python_alias: cell.pythonAlias, tags: cell.tags };
+      result.cell_spec = { image: cell.image, image_key: cell.imageKey, user: cell.user, docker: cell.docker, net: cell.net, python_alias: cell.pythonAlias, npm: cell.npm, tags: cell.tags };
       if (dockerCondition) result.cell_spec.docker_condition = dockerCondition;
     }
 

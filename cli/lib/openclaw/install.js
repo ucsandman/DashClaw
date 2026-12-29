@@ -599,12 +599,17 @@ export async function installOpenclaw({
   // 2-3. Locate config and workspace. Both read-only, and both resolved BEFORE
   // the first write: the workspace used to be read at the last step, so an
   // unset agents.defaults.workspace exited 1 with governance already live and
-  // no summary ever printed.
-  await locate();
+  // no summary ever printed. Each openclaw command takes seconds to start, so
+  // these three reads run at the same time.
+  const [, workspaceRead, present] = await Promise.all([
+    locate(),
+    workspace ? null : exec(['config', 'get', 'agents.defaults.workspace']),
+    installedPluginVersion({ run: exec }),
+  ]);
   // Mirrors openclaw's own default: OPENCLAW_WORKSPACE_DIR, else `workspace`
   // inside the state directory that holds openclaw.json.
   const runtimeDefault = env.OPENCLAW_WORKSPACE_DIR?.trim() || join(dirname(configPath), 'workspace');
-  const ws = expandHome(workspace || (await resolveWorkspace({ run: exec, runtimeDefault })));
+  const ws = expandHome(workspace || (await resolveWorkspace({ run: async () => workspaceRead, runtimeDefault })));
   const agentsMdPath = join(ws, 'AGENTS.md');
   logger.info(`OpenClaw config: ${configPath}`);
   if (keySource && keySource !== 'argument') logger.info(`Using the API key found in ${keySource}`);
@@ -613,7 +618,6 @@ export async function installOpenclaw({
   // re-running this installer is the documented remedy for a broken agent, and
   // an unconditional pinned install silently DOWNGRADES a user on a newer one.
   const spec = `${OPENCLAW_PLUGIN_SPEC}@${pluginVersion}`;
-  const present = await installedPluginVersion({ run: exec });
   let resolvedPluginVersion = present;
   if (present && isVersionAtLeast(present, pluginVersion)) {
     logger.info(`${PLUGIN_ENTRY_KEY} ${present} already installed (>= ${pluginVersion}) — keeping it.`);
@@ -712,9 +716,11 @@ export async function installOpenclaw({
   // back rather than inferred from `plugins enable` exiting 0.
   let verified = null;
   if (verify) {
-    const validated = await exec(['config', 'validate']);
-    const doctor = await exec(['plugins', 'doctor']);
-    const live = await exec(['config', 'get', `plugins.entries.${PLUGIN_ENTRY_KEY}.enabled`]);
+    const [validated, doctor, live] = await Promise.all([
+      exec(['config', 'validate']),
+      exec(['plugins', 'doctor']),
+      exec(['config', 'get', `plugins.entries.${PLUGIN_ENTRY_KEY}.enabled`]),
+    ]);
     const isEnabled = live.ok && lastLine(live.stdout) === 'true';
     const conversationOnly = !doctor.ok && onlyConversationAccessNotes(doctor.stdout);
     const pluginsOk = doctor.ok || conversationOnly;

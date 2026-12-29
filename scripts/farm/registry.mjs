@@ -9,7 +9,9 @@
 //     with the candidate tarball packed from the working tree, and `latest`
 //     moved to the candidate. Old versions stay resolvable, because the CLI
 //     depends on an older `dashclaw` release line.
-//   * Every other request is passed through to the upstream registry untouched.
+//   * Every other request is passed through to the upstream registry. Only the
+//     tarball addresses change, to this registry's own: npm 12 refuses a
+//     package whose tarball is on another host than its registry.
 //   * /-/farm/app.tgz serves the candidate app source for DASHCLAW_APP_TARBALL,
 //     and /-/farm/app-prebuilt.tgz the prebuilt server bundle when it was packed.
 //
@@ -167,7 +169,10 @@ export async function startRegistry({
     return doc;
   }
 
-  async function passthrough(req, res) {
+  /** Tarball addresses of the upstream registry, moved to this one. */
+  const ownTarballs = (json, origin) => json.replaceAll(`"tarball":"${upstreamBase}/`, `"tarball":"${origin}/`);
+
+  async function passthrough(req, res, origin) {
     const headers = { 'user-agent': 'dashclaw-farm-registry' };
     for (const name of ['accept', 'if-none-match', 'if-modified-since', 'content-type', 'content-encoding']) {
       if (req.headers[name]) headers[name] = req.headers[name];
@@ -183,6 +188,12 @@ export async function startRegistry({
     upstreamRes.headers.forEach((value, key) => {
       if (!HOP_HEADERS.has(key)) out[key] = value;
     });
+    if (upstreamRes.ok && req.method === 'GET' && /json/.test(out['content-type'] ?? '')) {
+      delete out['content-length'];
+      res.writeHead(upstreamRes.status, out);
+      res.end(ownTarballs(await upstreamRes.text(), origin));
+      return;
+    }
     res.writeHead(upstreamRes.status, out);
     if (!upstreamRes.body || req.method === 'HEAD') {
       res.end();
@@ -246,6 +257,9 @@ export async function startRegistry({
       const found = candidate.packages.get(name);
       if (found && (req.method === 'GET' || req.method === 'HEAD') && rest.length <= 1 && rest[0] !== '-') {
         const { doc, replaced } = mergePackument(await upstreamPackument(name), found, origin);
+        for (const v of Object.values(doc.versions)) {
+          if (v.dist?.tarball) v.dist = { ...v.dist, tarball: v.dist.tarball.replace(`${upstreamBase}/`, `${origin}/`) };
+        }
         stats.candidate += 1;
         log(`packument ${name}${rest[0] ? `/${rest[0]}` : ''} latest=${found.pkg.version}${replaced ? ' (replaces the published build of that version)' : ''}`);
         if (rest.length === 0) {
@@ -262,7 +276,7 @@ export async function startRegistry({
       }
 
       stats.passthrough += 1;
-      await passthrough(req, res);
+      await passthrough(req, res, origin);
     } catch (err) {
       stats.errors += 1;
       log(`error ${req.method} ${req.url} ${err.message}`);

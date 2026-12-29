@@ -41,21 +41,6 @@ export function runningAsRoot({ platform = process.platform, getuid = process.ge
   return platform !== 'win32' && typeof getuid === 'function' && getuid() === 0;
 }
 
-/**
- * Paths of the Postgres binaries npm installed for this machine. The platform
- * packages are optional dependencies of embedded-postgres named
- * @embedded-postgres/<platform>-<arch>; its own resolver is not exported.
- */
-export async function loadBinaries({ platform = process.platform, arch = process.arch } = {}) {
-  const os = platform === 'win32' ? 'windows' : platform;
-  try {
-    const mod = await import(`@embedded-postgres/${os}-${arch}`);
-    return { initdb: mod.initdb, pg_ctl: mod.pg_ctl, postgres: mod.postgres };
-  } catch {
-    throw new Error(`no embedded Postgres build is installed for ${platform} ${arch}`);
-  }
-}
-
 /** uid/gid of a named account, or null when it does not exist (or is root). */
 export function lookupAccount(name, { spawn = spawnSync } = {}) {
   const read = (flag) => {

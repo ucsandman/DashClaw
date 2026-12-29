@@ -128,7 +128,7 @@ function groupKey(r) {
 }
 
 function imageLabel(r) {
-  return r.cell_spec?.image ? `${r.cell_spec.image}${r.cell_spec.python_alias ? ' with python' : ''}` : osLabel(r);
+  return r.cell_spec?.image ? `${r.cell_spec.image}${r.cell_spec.python_alias ? ' with python' : ''}${r.cell_spec.npm ? ` with npm ${r.cell_spec.npm}` : ''}` : osLabel(r);
 }
 
 function appInstalled(r) {

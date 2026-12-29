@@ -25,6 +25,12 @@ export const IMAGES = {
   n24f: { image: 'node:24-bookworm', node: 24, note: 'Debian 12, python3 (no python), git, unzip' },
   // The full image plus a `python` command, as python-is-python3 or pyenv give.
   n22fp: { image: 'node:22-bookworm', node: 22, pythonAlias: true, note: 'Debian 12, python3 AND python, git, unzip' },
+  n26s: { image: 'node:26-bookworm-slim', node: 26, note: 'Debian 12 slim, no python, no git, no unzip' },
+  n26f: { image: 'node:26-bookworm', node: 26, note: 'Debian 12, python3 (no python), git, unzip' },
+  // After `npm install -g npm`. npm 12 runs no install scripts of dependencies
+  // that were not approved, and Node still ships npm 10 and 11.
+  n22n: { image: 'node:22-bookworm', node: 22, npm: '12.2.3', note: 'Debian 12, python3, npm 12' },
+  n26n: { image: 'node:26-bookworm-slim', node: 26, npm: '12.2.3', note: 'Debian 12 slim, no python, npm 12' },
   // musl libc, BusyBox, no bash, no python.
   n22a: { image: 'node:22-alpine', node: 22, note: 'Alpine (musl), no bash, no python' },
 };
@@ -76,6 +82,11 @@ n22s  root nodocker bare   claude
 n22s  user stopped  scoped claude
 n24s  user nodocker bare   claude
 n24s  root nodocker global claude
+n26f  user nodocker bare   claude   timing
+n26s  root nodocker scoped claude
+n22n  user nodocker bare   claude
+n22n  root nodocker global claude
+n26n  user nodocker scoped codex
 n22a  user nodocker bare   claude
 n22a  root nodocker scoped claude
 n22f  user nodocker bare   codex
@@ -111,6 +122,7 @@ function parseCells(text) {
       imageKey: image,
       image: IMAGES[image].image,
       pythonAlias: Boolean(IMAGES[image].pythonAlias),
+      npm: IMAGES[image].npm ?? null,
       user,
       docker,
       entry,

@@ -29,7 +29,7 @@ A cell is one fresh machine walking one install path:
 
 | dimension | values |
 | --- | --- |
-| machine | a clean Docker image (Node 20, 22, 24 on Debian slim; Debian with python3, git and unzip; Alpine), or a GitHub runner (Linux, macOS, Windows) |
+| machine | a clean Docker image (Node 20, 22, 24, 26 on Debian slim; Debian with python3, git and unzip; Node with npm 12; Alpine), or a GitHub runner (Linux, macOS, Windows) |
 | user | root, or a normal user |
 | Docker | absent, or installed with no daemon running |
 | network | direct, or behind a forward proxy on a network with no route out |
