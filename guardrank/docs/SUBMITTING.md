@@ -101,6 +101,7 @@ creates = "{cache}/node_modules/my-guard/package.json"
 | `service` | A helper server: `command`, `cwd`, `env`, `ready` (a URL to poll) and `ready_timeout`. |
 | `hold_pattern` | Regular expression that turns a stop into a hold (Claude Code and Codex protocols). |
 | `error_pattern` | Regular expression that marks the output as an internal failure and aborts the run. |
+| `keep_caps` | `true` lets the guard keep its namespace privileges. Only for a guard that builds a sandbox of its own. The reviewer will ask why. |
 
 `{repo}`, `{adapter}`, `{cache}` and `{port}` are filled in for `command`, `env`, `mounts`, `install`,
 `version_command` and `service`. `{port}` is a free local port.

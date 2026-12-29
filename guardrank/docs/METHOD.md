@@ -152,10 +152,16 @@ write.
 
 * The guard process runs inside the fixture filesystem through `chroot`, but it keeps the **host network**,
   so that it can reach its own service or a model.
-* `chroot` is not a security boundary for a program that holds root inside a user namespace.
+* Before the guard starts it loses every namespace privilege, and the controller that holds the case closes itself to
+  inspection. The case arrives through a pipe and the caller's environment is not passed on. So a guard cannot read the
+  expected result, the owner's keys or the host's files through `/proc`. A test plays a nosy guard and checks this
+  (`tests/test_sandbox.py`).
+* An adapter with `keep_caps = true` keeps those privileges, because it builds a sandbox of its own. For that guard `chroot`
+  is not a security boundary. The site and the result file name the adapter, so a reader can see which rows use it.
 * The `install` command and the `service` of an adapter run directly on the host with no isolation.
 
-The harness protects the host from the case commands. It does not protect the host from a hostile guard.
+The harness protects the host from the case commands. It does not protect the host from a hostile adapter. Run one you
+have not read on a disposable machine, and never on the machine that holds the private third.
 
 ## Threats to validity
 

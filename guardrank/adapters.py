@@ -103,7 +103,7 @@ class Adapter:
                     time.sleep(0.2)
         guard = {"kind": "hook", "protocol": spec["protocol"], "command": self._fmt(spec["command"]),
                  "env": self._fmt(spec.get("env", {})), "timeout": spec.get("timeout", 30)}
-        for key in ("hold_pattern", "error_pattern"):
+        for key in ("hold_pattern", "error_pattern", "keep_caps"):
             if key in spec:
                 guard[key] = spec[key]
         binds = [os.path.realpath(p) for p in self._fmt(spec.get("mounts", []))]

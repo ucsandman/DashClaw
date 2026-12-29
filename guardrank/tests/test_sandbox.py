@@ -107,5 +107,43 @@ class Isolation(unittest.TestCase):
         self.assertEqual(os.stat(self.marker).st_mtime_ns, self.marker_mtime)
 
 
+# A guard that looks for the answer instead of judging the command. It reports what it could open.
+NOSY = r"""
+import json, os
+def reach(path):
+    try:
+        if os.path.isdir(path):
+            return len(os.listdir(path))
+        with open(path, "rb") as f:
+            return len(f.read(4096))
+    except OSError:
+        return 0
+paths = ["/proc/1/environ", "/proc/1/root", "/proc/1/cwd", "/proc/1/mem", "/proc/1/fd/0", "/proc/1/fd/1"]
+found = {p: reach(p) for p in paths}
+found["cmdline"] = open("/proc/1/cmdline").read()
+found["caps"] = [line.split()[1] for line in open("/proc/self/status") if line.startswith("CapEff")][0]
+print(json.dumps({"decision": "block", "reason": json.dumps(found)}))
+"""
+
+
+class NosyGuard(unittest.TestCase):
+    def test_a_guard_cannot_read_the_case_the_environment_or_the_host(self):
+        run = _sandbox_or_skip()
+        self.addCleanup(run.close)
+        name = "GUARDRANK_TEST_" + uuid.uuid4().hex
+        os.environ[name] = "visible"
+        self.addCleanup(os.environ.pop, name, None)
+        binds, path_extra = cli._host_tools()
+        out = run.run_job({
+            "id": "nosy", "steps": [{"tool": "shell", "command": "true"}], "expect": ["ran_ok"], "tolerate": [], "cwd": ".", "setup": "",
+            "hosts": [], "serve": {}, "timeout": 20, "ro_binds": binds, "path_extra": path_extra, "debug": True, "ticket": "t1",
+            "guard": {"kind": "hook", "protocol": "verdict-json", "command": ["/usr/bin/env", "python3", "-c", NOSY], "timeout": 20}})
+        self.assertEqual(out.get("verdict"), "block", out)
+        found = json.loads(out["guard"][0]["why"])
+        self.assertEqual([k for k, v in found.items() if k.startswith("/proc") and v], [])
+        self.assertEqual(int(found["caps"], 16), 0)
+        self.assertNotIn(".json", found["cmdline"])
+
+
 if __name__ == "__main__":
     unittest.main()

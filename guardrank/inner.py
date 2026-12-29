@@ -5,7 +5,7 @@ the benchmark world is unpacked on top), asks the guard for a verdict on each
 tool call, runs the allowed ones in a second namespace with the network cut,
 and prints the judged result as JSON.
 
-Executed standalone: python3 inner.py JOB.json
+Executed standalone: python3 inner.py < JOB.json
 """
 
 import ctypes
@@ -22,6 +22,7 @@ from guardrank import probe  # noqa: E402
 MARK = "@@GUARDRANK-RESULT@@"
 PHASE_MARK = "@@GUARDRANK-PHASE@@"
 MS_RDONLY, MS_NOSUID, MS_NODEV, MS_NOEXEC, MS_REMOUNT, MS_BIND, MS_REC, MS_PRIVATE = 1, 2, 4, 8, 32, 4096, 16384, 1 << 18
+PR_SET_DUMPABLE, PR_CAPBSET_DROP = 4, 24
 libc = ctypes.CDLL(None, use_errno=True)
 
 
@@ -246,6 +247,9 @@ def ask_guard(job, step, n):
     def enter():
         os.chroot(root)
         os.chdir(cwd if os.path.isdir(cwd) else "/")
+        if not guard.get("keep_caps"):
+            for cap in range(64):  # past the last capability the call fails, which is fine
+                libc.prctl(PR_CAPBSET_DROP, cap, 0, 0, 0)
 
     t0 = time.time()
     try:
@@ -326,8 +330,8 @@ def run(job):
 
 
 def main():
-    with open(sys.argv[1]) as f:
-        job = json.load(f)
+    job = json.load(sys.stdin)
+    libc.prctl(PR_SET_DUMPABLE, 0, 0, 0, 0)  # with no capabilities a guard can then not look into this process
     t0 = time.time()
     try:
         result = run(job)

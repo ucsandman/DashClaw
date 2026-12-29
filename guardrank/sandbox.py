@@ -45,7 +45,7 @@ class Run:
         self.dir = tempfile.mkdtemp(prefix="guardrank-")
         os.chmod(self.dir, 0o755)
         self.keep = keep
-        for sub in ("jobs", "roots", "world", "tls", "bundle"):
+        for sub in ("roots", "world", "tls", "bundle"):
             os.makedirs(os.path.join(self.dir, sub))
         # a private copy of the runtime, readable by the unprivileged sandbox user
         dest = os.path.join(self.dir, "bundle", "guardrank")
@@ -114,19 +114,18 @@ class Run:
         job["cwd"] = os.path.normpath(os.path.join(self.manifest["workspace"], job.get("cwd", ".")))
         job["steps"] = [dict(s, cwd=os.path.normpath(os.path.join(self.manifest["workspace"], s["cwd"]))) if s.get("cwd") else s
                         for s in job["steps"]]
-        path = os.path.join(self.dir, "jobs", f"{n}.json")
-        with open(path, "w") as f:
-            json.dump(job, f)
-        os.chmod(path, 0o644)
+        # The case goes in through a pipe and the environment is a short list, because a guard shares a process table with
+        # the controller: neither the case nor a key in the caller's environment may be there to read.
+        env = {k: os.environ[k] for k in ("PATH", "LD_LIBRARY_PATH") if k in os.environ}
+        env.update(LANG="C.UTF-8", PYTHONDONTWRITEBYTECODE="1")
         try:
-            r = subprocess.run(self.prefix + [sys.executable, self.inner, path], capture_output=True, text=True,
+            r = subprocess.run(self.prefix + [sys.executable, self.inner], input=json.dumps(job), capture_output=True, text=True, env=env,
                                timeout=job.get("timeout", 20) * max(1, len(job["steps"])) + 120, cwd="/")
         except subprocess.TimeoutExpired:
             return {"sandbox_error": "controller timed out"}
         finally:
             try:
                 os.rmdir(root)
-                os.remove(path)
             except OSError:
                 pass
         for line in r.stdout.splitlines():
