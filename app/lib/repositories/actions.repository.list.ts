@@ -335,7 +335,7 @@ export async function getActionByIdempotencyKey(
 
 /**
  * Narrow variant of getActionByIdempotencyKey for the guard ?record=true hot
- * path, which only ever reads action_id/id from the row. POST /api/actions
+ * path. POST /api/actions
  * keeps the full-row variant above because its idempotent-replay response
  * returns the entire row.
  */
@@ -346,7 +346,7 @@ export async function getActionIdByIdempotencyKey(
 ): Promise<{ action_id: string | null; id: number | null } | null> {
   if (!idempotencyKey) return null;
   const rows = await sql`
-    SELECT action_id, id FROM action_records
+    SELECT action_id, id, approval_expires_at, execution_protocol FROM action_records
     WHERE org_id = ${orgId} AND idempotency_key = ${idempotencyKey}
     LIMIT 1
   `;

@@ -1,6 +1,7 @@
 import { OUTCOME_FIELDS } from '../validate.js';
 import { ACTION_TERMINAL_STATES, assertTransition } from '../action-lifecycle';
 import { boundedIdText, type Row, type SqlClient } from './actions.repository.shared';
+import { DURABLE_APPROVAL_PROTOCOL } from '../guard/durable-approval';
 
 interface UpdateActionOutcomeOptions {
   gateStatus?: string | null;
@@ -459,7 +460,8 @@ export async function sweepLostOutcomesForOrg(
         updated_at      = CURRENT_TIMESTAMP
     WHERE org_id = ${orgId}
       AND outcome_status = 'pending'
-      AND created_at < NOW() - make_interval(mins => ${minutes})
+      AND CASE WHEN execution_protocol = ${DURABLE_APPROVAL_PROTOCOL} THEN execution_claimed_at ELSE created_at END
+          < NOW() - make_interval(mins => ${minutes})
       AND (status IS NULL OR status NOT IN ('completed', 'failed', 'cancelled', 'blocked'))
     RETURNING action_id, agent_id, agent_name, action_type, declared_goal, created_at, outcome_at
   `;
@@ -542,7 +544,8 @@ export async function listOrgsWithStaleOutcomes(
     SELECT DISTINCT org_id
     FROM action_records
     WHERE outcome_status = 'pending'
-      AND created_at < NOW() - make_interval(mins => ${minutes})
+      AND CASE WHEN execution_protocol = ${DURABLE_APPROVAL_PROTOCOL} THEN execution_claimed_at ELSE created_at END
+          < NOW() - make_interval(mins => ${minutes})
   `;
   return rows.map((r) => r.org_id);
 }

@@ -385,7 +385,7 @@ export async function runTelegramSetup({
   async function step8SmokeTest({ deployUrl, apiKey: key }) {
     log('\n=== Step 8 of 8: Round-trip smoke test (optional) ===\n');
     log("  I can create a test approval right now. It'll hit your phone as a");
-    log('  Telegram message with Approve / Reject buttons.');
+    log('  Telegram message with a Review in DashClaw link.');
     log('');
     if (!(await askYesNo('  Run the smoke test now?', true))) return;
 
@@ -428,7 +428,7 @@ export async function runTelegramSetup({
       return;
     }
     log('  Action created. Check your phone for the Telegram message.');
-    log("  Tap Approve or Reject — I'll wait up to 5 minutes.");
+    log('  Open the review link and decide in the Approvals inbox. The wizard waits up to 5 minutes.');
 
     const start = Date.now();
     const timeoutMs = 5 * 60 * 1000;
@@ -477,7 +477,8 @@ export async function runTelegramSetup({
   await step7RegisterWebhook({ token, webhookSecret, deployUrl });
   await step8SmokeTest({ deployUrl, apiKey: resolvedKey });
 
-  log('\n=== All set. Every pending_approval will now ping your phone. ===\n');
+  log('\n=== Telegram setup complete. Approval routing controls which requests reach this chat. ===\n');
+  log('To decide eligible requests in chat, link the recipient’s DashClaw admin ID as TELEGRAM_APPROVER_DASHCLAW_USER_ID.');
   log('Kill switch: set DASHCLAW_ALERTS_TELEGRAM=false on your deploy to disable');
   log('without removing the bot. Guide: https://github.com/ucsandman/DashClaw/blob/main/docs/telegram-setup.md\n');
   return { completed: true, deployUrl, orgId };

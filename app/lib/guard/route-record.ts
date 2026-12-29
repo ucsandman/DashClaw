@@ -11,10 +11,28 @@ import { fireApprovalSurfaces } from '../approvalSurfaces';
 import { EVENTS, publishOrgEvent } from '../events';
 import { buildContainmentRef, isContainableAct } from './containment';
 import { getAssumptionAlerts } from '../assumption-notify';
+import { DURABLE_APPROVAL_PROTOCOL } from './durable-approval';
 
 export type GuardSql = ReturnType<typeof getSql>;
 export type GuardData = Record<string, unknown> & { agent_id?: string; agent_name?: string; declared_goal?: string; verification_status?: string; confidence?: number };
-export type GuardResult = { decision: string; risk_score?: number; decision_id?: string; reason?: string | null; reasons?: string[]; matched_policies?: string[]; containment?: { status: string; basis: string; ref: string } | null };
+export type GuardResult = { decision: string; risk_score?: number; decision_id?: string; reason?: string | null; reasons?: string[]; matched_policies?: string[]; containment?: { status: string; basis: string; ref: string } | null; effective_action_type?: string; evidence_mismatch?: boolean; derived_action_type?: string; degraded?: boolean; strict_execution_claim?: boolean };
+
+interface RecordResult {
+  recorded: boolean;
+  action_id?: string;
+  reason?: string;
+  security?: Record<string, unknown>;
+  approvalExpiresAt?: string;
+}
+
+function recordedRow(row: Record<string, unknown>, security?: Record<string, unknown>): RecordResult {
+  const result: RecordResult = { recorded: true, action_id: String(row.action_id ?? row.id), ...(security && { security }) };
+  if (row.execution_protocol === DURABLE_APPROVAL_PROTOCOL && row.approval_expires_at) {
+    const expiry = row.approval_expires_at;
+    result.approvalExpiresAt = (expiry instanceof Date ? expiry : new Date(String(expiry))).toISOString();
+  }
+  return result;
+}
 
 /**
  * Stated confidence (5.30.0): the agent's own 0-100 odds that this action
@@ -88,8 +106,8 @@ export async function recordRunningAction(
   result: GuardResult,
   createdBy: string | null,
   prepared?: Promise<PreparedRecordReads | null> | null,
-  opts: { reuseOpenRequest?: boolean } = {},
-): Promise<{ recorded: boolean; action_id?: string; reason?: string; security?: Record<string, unknown> }> {
+  opts: { reuseOpenRequest?: boolean; approvalWindow?: number } = {},
+): Promise<RecordResult> {
   if (!data.agent_id || !data.declared_goal) {
     return { recorded: false, reason: 'agent_id and declared_goal are required to record an action' };
   }
@@ -99,7 +117,7 @@ export async function recordRunningAction(
   // Idempotency short-circuit, mirroring POST /api/actions: a retried call
   // returns the existing row instead of inserting a duplicate.
   if (reads.existing) {
-    return { recorded: true, action_id: String(reads.existing.action_id ?? reads.existing.id) };
+    return recordedRow(reads.existing);
   }
 
   // Same redaction POST /api/actions applies before persisting.
@@ -125,11 +143,23 @@ export async function recordRunningAction(
   // it so approval outcomes join back to matched_policies (policy-tuning
   // proposal loop, drizzle/0035). Overrides any client-supplied value.
   record.guard_decision_id = typeof result.decision_id === 'string' ? result.decision_id : null;
+  const durableApprovalWindow = result.decision === 'require_approval' ? opts.approvalWindow : undefined;
+  if (durableApprovalWindow !== undefined) {
+    if (!record.guard_decision_id || result.degraded) {
+      return { recorded: false, reason: 'A current recorded guard decision is required for durable approval' };
+    }
+    // The action takes the effective guard decision type for resume/claim
+    // joins. The original declared type is still bound by the intent digest.
+    record.action_type = result.effective_action_type ?? (result.evidence_mismatch && record.action_type !== 'containment_promote'
+      ? result.derived_action_type ?? record.action_type : record.action_type);
+  }
 
   // One open request per ask (the guard route's approval-request path): when
   // the same ask is already waiting on a human, return that request instead
   // of opening a second one and prompting the operator again.
-  if (opts.reuseOpenRequest && result.decision === 'require_approval') {
+  // Strict approvals need the scope on this decision. The legacy open-request
+  // lookup matches the act tuple and cannot establish that scope is identical.
+  if (opts.reuseOpenRequest && result.decision === 'require_approval' && !result.strict_execution_claim) {
     const open = await findOpenApprovalRequest(sql, orgId, {
       agentId: record.agent_id,
       actionType: record.action_type,
@@ -164,7 +194,7 @@ export async function recordRunningAction(
       }) as Record<string, unknown> | null;
     } catch (err) {
       const recovered = await recoverIdempotentInsertRace(sql, orgId, record.idempotency_key, err);
-      if (recovered) return { recorded: true, action_id: String(recovered.action_id ?? recovered.id), security };
+      if (recovered) return recordedRow(recovered, security);
       throw err;
     }
     // after() keeps the invocation alive only until the value the callback
@@ -219,10 +249,11 @@ export async function recordRunningAction(
       createdBy,
       identityVerified: data.verification_status === 'verified',
       payloadSignatureStatus: 'missing',
+      ...(durableApprovalWindow !== undefined && { durableApprovalWindow }),
     }) as Record<string, unknown> | null;
   } catch (err) {
     const recovered = await recoverIdempotentInsertRace(sql, orgId, record.idempotency_key, err);
-    if (recovered) return { recorded: true, action_id: String(recovered.action_id ?? recovered.id), security };
+    if (recovered) return recordedRow(recovered, security);
     throw err;
   }
 
@@ -249,6 +280,11 @@ export async function recordRunningAction(
     after(() => fireActionAlert('pending_approval', createdAction as Record<string, unknown>, sql, orgId));
   }
 
+  if (durableApprovalWindow !== undefined) {
+    const recorded = createdAction && recordedRow(createdAction, security);
+    return recorded && recorded.approvalExpiresAt ? recorded
+      : { recorded: false, reason: 'Durable approval record was not confirmed', security };
+  }
   return { recorded: true, action_id, security };
 }
 

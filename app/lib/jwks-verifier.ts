@@ -203,7 +203,7 @@ export async function verifyJwt(token: string): Promise<JwtVerificationResult> {
     jti = typeof payload.jti === 'string' ? payload.jti : null;
     exp = typeof payload.exp === 'number' ? payload.exp : null;
 
-    const sub = (payload.sub as string | undefined) || null;
+    const sub = payload.sub;
     const agentName = (payload.agent_name as string | undefined) || null;
     const alg = header.alg as string;
 
@@ -224,6 +224,12 @@ export async function verifyJwt(token: string): Promise<JwtVerificationResult> {
 
     if (!issuer) {
       return { verification_status: 'failed', agent_id: null, agent_name: null, issuer: null, jti, exp };
+    }
+
+    // A valid signature without a usable subject does not authenticate an
+    // agent. Never let the verified status attach to the caller's body ID.
+    if (typeof sub !== 'string' || !sub || sub.length > 128 || sub !== sub.trim() || /[\p{Cc}\p{Cf}\p{Cs}]/u.test(sub)) {
+      return { verification_status: 'failed', agent_id: null, agent_name: null, issuer, jti, exp };
     }
 
     // Check expiry before hitting JWKS — fast path, no network

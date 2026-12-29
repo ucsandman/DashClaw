@@ -36,6 +36,8 @@ export interface GuardContext extends JsonObject {
   client_capabilities?: string[];
   idempotency_key?: string;
   approval_wait_seconds?: number;
+  approval_window_seconds?: number;
+  task_id?: string;
 }
 
 export interface GuardDecision extends JsonObject {
@@ -47,7 +49,10 @@ export interface GuardDecision extends JsonObject {
   action_id?: string;
   decision_id?: string;
   recorded?: boolean;
+  approval_mode?: 'durable';
+  approval_expires_at?: string;
   execution_claim_required?: boolean;
+  strict_execution_claim?: boolean;
   claim_protocol?: number;
   risk_score?: number;
   agent_risk_score?: number;
@@ -58,6 +63,8 @@ export interface ActionRecord extends JsonObject {
   action_id: string;
   status: string;
   approved_by?: string | null;
+  approval_mode?: 'durable';
+  approval_expires_at?: string | null;
   action_type?: string;
   declared_goal?: string;
   risk_score?: number;
@@ -109,6 +116,7 @@ export class GuardBlockedError extends Error {
 
 export class ApprovalPendingError extends Error {
   actionId: string;
+  approvalExpiresAt?: string;
 }
 
 export class ExecutionClaimError extends Error {
@@ -130,12 +138,15 @@ export class DashClaw {
   guard(context: GuardContext, options?: { record?: boolean }): Promise<GuardDecision>;
   createAction(action: GuardContext): Promise<ActionResponse>;
   runGoverned<T>(act: Act, params: RunGovernedParams, fn: () => T | Promise<T>): Promise<T>;
-  guardedFetch(url: string | URL, init?: RequestInit, params?: Partial<RunGovernedParams>): Promise<Response>;
-  claimExecution(actionId: string, act: Act): Promise<{
+  resumeGoverned<T>(actionId: string, act: Act, context: GuardContext, fn: () => T | Promise<T>): Promise<T>;
+  guardedFetch(url: string | URL, init?: RequestInit, params?: Partial<RunGovernedParams> & { approval_window_seconds?: never }): Promise<Response>;
+  claimExecution(actionId: string, act: Act, guardContext?: GuardContext): Promise<{
     claimed: true;
     action_id: string;
     attempt_id: string;
     claimed_at?: string;
+    approval_mode?: 'durable';
+    strict_execution_claim?: boolean;
   }>;
   updateOutcome(actionId: string, outcome: JsonObject): Promise<JsonObject>;
   getAction(actionId: string): Promise<ApprovalResult>;

@@ -7,7 +7,7 @@ import { baseAgentId } from '../agent-identity-resolve';
 import { listRecentInvalidatedForAgent } from '../repositories/assumptions.repository';
 import { hasNoRecentInvalidation, cacheNoRecentInvalidation } from '../assumption-notify';
 import { deliverGuardWebhook } from '../webhooks';
-import { matchesProtectedPath } from './protected-path';
+import { globToRegExp, matchesProtectedPath, normalizePath } from './protected-path';
 import { globToRegex } from '../globToRegex';
 import { targetPrefixMatches } from '../policy-shapes';
 import { isContainableAct } from './containment';
@@ -18,6 +18,8 @@ import { issueReceipt } from '../integrity/receipt';
 import { getServerSigningKey } from '../integrity/server-key';
 import { sevOf, hasSev } from './internal';
 import { parseVerificationContract, contractFindings, firstKind, summarize } from './verification-contract';
+import { executionPolicyRulesError, isRoutineHttpUrl } from '../validate.js';
+import { classifyAct, type ActInput } from './evidence';
 import type { GuardSql, GuardEvalContext, PolicyRow, PolicyRules, PolicyResult, Preliminary } from './types';
 
 // ── Global guard-degradation contract ──
@@ -296,8 +298,59 @@ function toolMatchesAny(patterns: unknown, toolName: string): boolean {
   return patterns.some((p) => typeof p === 'string' && p.length > 0 && globToRegex(p).test(toolName));
 }
 
+function standaloneHttpAct(context: GuardEvalContext): ActInput['request'] | null {
+  const act = context.act as ActInput | undefined;
+  if (act?.kind !== 'http' || !act.request || Object.keys(act).some((key) => key !== 'kind' && key !== 'request')) return null;
+  const { method, url } = act.request;
+  if (Object.keys(act.request).some((key) => key !== 'method' && key !== 'url' && key !== 'body_excerpt')) return null;
+  if (typeof method !== 'string' || !/^[A-Z]{3,7}$/.test(method) || typeof url !== 'string' || !/^https?:\/\//.test(url) || !URL.canParse(url)) return null;
+  if (context.target !== undefined && context.target !== url) return null;
+  if (context.write_paths !== undefined && (!Array.isArray(context.write_paths) || context.write_paths.length > 0)) return null;
+  return act.request;
+}
+
+function evaluateExecutionProfile(rules: PolicyRules, context: GuardEvalContext): PolicyResult | null {
+  const request = standaloneHttpAct(context);
+  if (request && context.action_type === 'api' && contextActionTypes(context).every((type) => type === 'api') &&
+      (request.method === 'GET' || request.method === 'HEAD') &&
+      Object.keys(request).every((key) => key === 'method' || key === 'url') &&
+      isRoutineHttpUrl(request.url) && rules.routine_http_urls?.includes(request.url as string)) return null;
+  return { action: 'require_approval', reason: 'Restrictive execution profile requires approval for this action' };
+}
+
+function evaluateHardDeny(rules: PolicyRules, context: GuardEvalContext): PolicyResult | null {
+  if (rules.action_types?.length && (
+    contextActionTypes(context).some((type) => rules.action_types?.includes(type)) ||
+    rules.action_types.includes(classifyAct(context.act)?.derived_action_type ?? '')
+  )) {
+    return { action: 'block', reason: 'Hard deny matched a prohibited action type' };
+  }
+  if (!rules.paths?.length || standaloneHttpAct(context)) return null;
+  const act = context.act as ActInput | undefined;
+  const candidates = [act?.file?.path, context.target, ...(Array.isArray(context.write_paths) ? context.write_paths : [])];
+  const patterns = rules.paths.map(globToRegExp);
+  if (candidates.some((path) => {
+    if (typeof path !== 'string' || path.length > 512) return false;
+    const normalized = normalizePath(path);
+    return patterns.some((pattern) => pattern.test(normalized));
+  })) {
+    return { action: 'block', reason: 'Hard deny matched a protected filesystem path' };
+  }
+  // Local paths cannot prove the absence of symlinks, aliases, alternate cwd or
+  // additional writes on the executor. Only a standalone HTTP act can rule
+  // out a local filesystem target for this policy.
+  return { action: 'block', reason: 'Hard deny could not rule out a protected filesystem target' };
+}
+
+export function evaluateExecutionPolicy(policyType: string, rules: PolicyRules, context: GuardEvalContext): PolicyResult | null {
+  if (executionPolicyRulesError(policyType, rules)) return { action: 'block', reason: 'Execution policy configuration is invalid' };
+  return policyType === 'hard_deny' ? evaluateHardDeny(rules, context) : evaluateExecutionProfile(rules, context);
+}
+
 // One evaluator per policy type. evaluatePolicy is a thin dispatcher over this map.
 const POLICY_EVALUATORS: Record<string, PolicyEvaluator> = {
+  execution_profile: ({ rules, context }) => evaluateExecutionPolicy('execution_profile', rules, context),
+  hard_deny: ({ rules, context }) => evaluateExecutionPolicy('hard_deny', rules, context),
   risk_threshold: ({ rules, context, effectiveRiskScore }) => {
     const threshold = rules.threshold ?? 80;
     const riskScore = effectiveRiskScore != null

@@ -61,6 +61,7 @@ export interface GuardFinalizeInput {
   timings: Record<string, number> | null;
   degraded: { kind: string; deadline_ms: number; action: string; phase_in_flight: string | null } | null;
   containment: { status: 'contained'; basis: string; ref: string } | null;
+  executionPolicyVersions: string[] | null;
 }
 
 export function buildGuardDecisionRow(input: GuardFinalizeInput): GuardDecisionInsert {
@@ -90,6 +91,8 @@ export function buildGuardDecisionRow(input: GuardFinalizeInput): GuardDecisionI
         ? acc.executionAuthorization ?? null : null,
       _execution_act_content_hash: computeActContentHash(context.act),
       _execution_containment: input.containment,
+      _execution_policy_versions: input.executionPolicyVersions,
+      _strict_execution_claim: acc.strictExecutionClaim === true || acc.executionAuthorization?.kind === 'scoped_policy',
       _risk_breakdown: input.riskBreakdown,
       // Grading source (evidence|declared) — posture reads this to weight the
       // enforcement dimension; the evidence sibling rides in _risk_breakdown.
@@ -158,6 +161,8 @@ export function buildGuardResult(input: GuardFinalizeInput) {
     decision: acc.highestDecision,
     decision_id: input.decisionId, // Canonical: the guard-evaluation id (act_gd_*).
     execution_claim_required: true,
+    ...(acc.strictExecutionClaim || acc.executionAuthorization?.kind === 'scoped_policy'
+      ? { strict_execution_claim: true } : {}),
     claim_protocol: 1,
     action_id: input.decisionId, // DEPRECATED alias of decision_id (the evaluation id, NOT action_records id).
     reason: acc.reasons.join('; ') || null,

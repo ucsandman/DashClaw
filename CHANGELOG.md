@@ -13,6 +13,27 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ## [Unreleased]
 
+## [5.41.1] - 2026-12-29
+
+### Fixed
+
+- Exact protocol-1 retries after approval can record a new execution attempt. The guard checks the existing approval ID independently of the new action record ID. Scoped, durable and restrictive review still require their approval and execution bindings.
+- This is a platform-only patch. The unified manifests advance to 5.41.1. The SDK and CLI packages stay on their existing release tracks.
+
+## [5.41.0] - 2026-12-29
+
+### Added
+
+- **Review what the agent is asking to do.** The Approvals inbox presents the guard reason, agent-stated intent, target, and consequences with explicit uncertainty. Administrators can inspect recorded commands, tool inputs, and supplied diffs, including redaction and completeness indicators. The inbox groups requests by verified task and shows recent individual decisions, expired requests, and revocable permissions.
+- **Grant narrow recurring permission.** Eligible task and duration grants cover bodyless GET or HEAD requests to one exact endpoint for the verified requesting agent. Confirmation binds to the reviewed preview. It approves the source request and creates the permission together. Matching siblings stay pending. Task updates, expiration, or revocation stop the permission from matching.
+- **Let a worker stop while a human reviews.** Integrated workers can request a durable approval window. The Node SDK exposes `ApprovalPendingError` and `resumeGoverned`. Python exposes `ApprovalPendingError` and `resume_governed`. Resumption rechecks current policy, identity, task binding, and recorded intent before claiming execution.
+- The execution profile can hold non-routine work for review. Hard-deny policies can block specified action types and paths regardless of grants. The public permission preview uses sample requests and creates no live permissions.
+
+### Changed
+
+- Telegram and Discord carry bounded approval summaries and links back to the dashboard. Inline approval and denial require a verified eligible request and an authorized private recipient. Administrators can route requests by agent, environment, category, risk, and policy.
+- CLI 0.13.3 updates Telegram setup for linked approvers. Governance plugin 3.5.0 includes the hook updates for durable approval and execution claims. The Node and Python SDK source changes are included in the version bump. Package publication is tracked separately.
+
 ## [5.40.7] - 2026-11-25
 
 ### Changed
