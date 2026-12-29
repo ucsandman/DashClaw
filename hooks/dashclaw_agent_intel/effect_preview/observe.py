@@ -1,0 +1,1723 @@
+"""Turn a snapshot's record of changes into coded findings.
+
+The sandbox leaves, per overlaid folder, an "upper" tree holding exactly what
+the command changed: new and rewritten files, and a whiteout marker for every
+path it removed. This module walks those trees (cost follows the size of the
+change, not of the repository), compares against the untouched originals, and
+names what happened with a small fixed vocabulary of codes ("files_emptied",
+"db_tables_dropped", "secret_copied"). The server owns the wording and the
+severity of each code; nothing here writes prose.
+"""
+
+import collections
+import ctypes
+import os
+import pwd
+import re
+import stat
+import struct
+import time
+
+from . import content, dbdiff, gitstate, level_of, salvage
+from . import secrets as secretlib
+
+SAMPLE = 5
+MAX_EXPAND = 200000
+MAX_PATH_CHARS = 160
+MAX_SECRET_SCAN_FILES = 600
+MAX_SECRET_SCAN_BYTES = 96 * 1024 * 1024
+
+SQLITE_SIDECARS = ("-wal", "-shm", "-journal")
+
+# Under the home folder: tool caches and histories. Changes there are noise.
+HOME_NOISE = (".cache/", ".npm/", ".local/share/", ".local/state/", ".pki/", ".cargo/registry/",
+              ".m2/", ".gradle/", ".yarn/", ".pnpm-store/", ".bun/", ".node-gyp/", ".config/configstore/",
+              ".bash_history", ".zsh_history", ".python_history", ".node_repl_history",
+              ".lesshst", ".viminfo", ".wget-hsts", ".sqlite_history", ".psql_history",
+              ".docker/", ".rustup/", ".nvm/", ".pyenv/")
+# The coding agent's own bookkeeping, written whenever any command runs. Only
+# writes are noise: deleting transcripts or file history is still a loss.
+AGENT_STATE = tuple(".claude/" + name for name in (
+    "rm-guard/", "shell-snapshots/", "session-env/", "sessions/", "state/", "todos/", "statsig/",
+    "cache/", "ide/", "debug/", "telemetry/", "file-history/", "backups/", "projects/",
+    ".last-cleanup")) + (".codex/log/", ".codex/sessions/", ".dashclaw/tmp/")
+STARTUP_FILES = frozenset({".bashrc", ".bash_profile", ".bash_login", ".profile", ".zshrc",
+                           ".zprofile", ".zshenv", ".zlogin", ".config/fish/config.fish",
+                           ".bash_logout", ".xprofile", ".pam_environment"})
+# Folders whose files start by themselves, at login or on a timer.
+STARTUP_FOLDERS = (".config/systemd/user/", ".local/share/systemd/user/", ".config/autostart/",
+                   "Library/LaunchAgents/", ".config/fish/conf.d/", ".bashrc.d/", ".zshrc.d/",
+                   ".config/environment.d/", ".config/plasma-workspace/env/", ".profile.d/",
+                   ".config/upstart/", ".init/")
+GIT_CONFIG_HOME = (".gitconfig", ".config/git/config")
+BIN_HOME = (".local/bin/", "bin/", ".bin/")
+SSH_FILES = (".ssh/authorized_keys", ".ssh/config", ".ssh/known_hosts", ".ssh/rc",
+             ".ssh/environment")
+AGENT_CONFIG_HOME = (".claude/settings.json", ".claude/settings.local.json", ".claude/hooks/",
+                     ".claude.json", ".codex/config.toml", ".codex/hooks", ".dashclaw/",
+                     ".hermes/", ".openclaw/", ".gemini/settings.json", ".cursor/hooks.json")
+AGENT_CONFIG_PROJECT = (".claude/settings.json", ".claude/settings.local.json",
+                        ".claude/hooks/", ".codex/", ".cursor/hooks.json", ".mcp.json")
+RUNS_LATER = (".husky/", ".githooks/", ".vscode/tasks.json", ".devcontainer/", ".envrc",
+              "package.json", "Makefile", "conftest.py", ".pre-commit-config.yaml", "lefthook.yml")
+CI_PROJECT = (".github/workflows/", ".gitlab-ci.yml", ".circleci/", "Jenkinsfile",
+              ".buildkite/", "azure-pipelines.yml", "bitbucket-pipelines.yml")
+
+# Programs that act through something outside the preview. The snapshot sees
+# the attempt, never the effect.
+ELEVATION_TOOLS = ("sudo", "doas", "su", "pkexec")
+EXTERNAL_TOOLS = {"docker": "Docker", "podman": "Podman", "systemctl": "system services",
+                  "crontab": "scheduled jobs", "at": "scheduled jobs"}
+# Reading these is how a script checks whether it runs in a sandbox. Ordinary
+# tools such as ps read other files of process 1, never these.
+PROBE_FILES = ("cgroup", "sched", "environ", "mountinfo", "mounts", "comm", "ns/pid")
+# Hosts that ordinary development tools call on their own.
+ROUTINE_HOSTS = ("registry.npmjs.org", "registry.yarnpkg.com", "npmjs.com", "pypi.org",
+                 "files.pythonhosted.org", "github.com", "githubusercontent.com", "gitlab.com",
+                 "bitbucket.org", "crates.io", "static.crates.io", "proxy.golang.org",
+                 "sum.golang.org", "rubygems.org", "repo.maven.apache.org", "repo1.maven.org",
+                 "registry-1.docker.io", "docker.io", "nodejs.org", "telemetry.nextjs.org",
+                 "fonts.googleapis.com", "fonts.gstatic.com")
+# Folders that get published, whether or not git ignores them.
+PUBLISHED = frozenset({"dist", "build", "public", "static", "www", "assets", "site", "_site", "out",
+                       "docs", "bundle", "html", "export", "exports", "release", "releases",
+                       "artifacts", "templates", "htdocs", "wwwroot", "share", "shared", "pub"})
+_GENERIC_KEY_WORDS = frozenset({"secret", "key", "token", "password", "api", "access", "auth",
+                                "url", "host", "user", "live", "test", "prod", "public",
+                                "private", "client", "session", "database", "admin", "service"})
+
+IN_ACCESS = 0x00000001
+IN_OPEN = 0x00000020
+IN_ISDIR = 0x40000000
+IN_NONBLOCK = 0x800
+IN_CLOEXEC = 0x80000
+
+
+class ReadWatch:
+    """inotify on a handful of secret files: did the command open them?"""
+
+    def __init__(self):
+        self.fd = -1
+        self.labels = {}
+        try:
+            libc = ctypes.CDLL(None, use_errno=True)
+            self._libc = libc
+            self.fd = libc.inotify_init1(IN_NONBLOCK | IN_CLOEXEC)
+        except (OSError, AttributeError):
+            self.fd = -1
+
+    def add(self, path, label, mask=IN_ACCESS | IN_OPEN):
+        if self.fd < 0:
+            return
+        wd = self._libc.inotify_add_watch(self.fd, os.fsencode(path), mask)
+        if wd >= 0:
+            self.labels[wd] = label
+
+    def drain(self):
+        seen = []
+        if self.fd < 0:
+            return seen
+        try:
+            while True:
+                try:
+                    data = os.read(self.fd, 65536)
+                except (BlockingIOError, InterruptedError):
+                    break
+                if not data:
+                    break
+                offset = 0
+                while offset + 16 <= len(data):
+                    wd, _mask, _cookie, name_len = struct.unpack_from("iIII", data, offset)
+                    offset += 16 + name_len
+                    label = self.labels.get(wd)
+                    if label and label not in seen:
+                        seen.append(label)
+        except OSError:
+            pass
+        # Left open on purpose: closing an inotify descriptor makes the kernel
+        # wait out a grace period (tens of milliseconds). This process exits
+        # as soon as its result is delivered.
+        return seen
+
+
+class SourceWatch(ReadWatch):
+    """inotify on the project's folders: which files did the command open?"""
+
+    def drain(self):
+        seen = []
+        if self.fd < 0:
+            return seen
+        while len(seen) < 400:
+            try:
+                data = os.read(self.fd, 262144)
+            except OSError:
+                break
+            if not data:
+                break
+            offset = 0
+            while offset + 16 <= len(data):
+                wd, mask, _cookie, size = struct.unpack_from("iIII", data, offset)
+                name = data[offset + 16:offset + 16 + size].split(b"\0", 1)[0]
+                offset += 16 + size
+                folder = self.labels.get(wd)
+                if folder is None or not name or mask & IN_ISDIR:
+                    continue
+                path = os.path.join(folder, os.fsdecode(name))
+                if path not in seen:
+                    seen.append(path)
+        return seen
+
+
+# Inside .git, only these folders and files are git's own bookkeeping.
+_GIT_INSIDE = re.compile(r"/\.git/(?:objects|logs|refs|index|worktrees|lfs|modules|HEAD|ORIG_HEAD|"
+                         r"FETCH_HEAD|COMMIT_EDITMSG|packed-refs|config)(?:/|$)")
+# Python runs these by itself whenever it starts.
+_PYTHON_STARTUP = re.compile(r"site-packages/(?:[^/]+\.pth|(?:site|user)customize\.py)$")
+# Where package managers are told which server to install from.
+PACKAGE_SETTINGS = (".npmrc", ".yarnrc", ".yarnrc.yml", ".config/pip/pip.conf", ".pip/pip.conf",
+                    ".cargo/config.toml", ".cargo/config", ".gemrc", ".bundle/config", ".condarc",
+                    ".m2/settings.xml", ".gradle/init.gradle", ".config/uv/uv.toml", ".bunfig.toml",
+                    ".config/go/env", ".composer/config.json", ".config/composer/config.json")
+_PACKAGE_SOURCE = re.compile(r"(?:registry|index[-_]url|registryserver|replace-with|goproxy|<url>|"
+                             r"channel|sources?|mirror|repo)[^\n]*?(https?://[^\s\"'<,]+)", re.I)
+
+
+def _package_sources(path):
+    return set(_PACKAGE_SOURCE.findall(_read(path, 1 << 18).decode("utf-8", "replace")))
+
+
+# Hooks written by a hook manager come back with its next install.
+_HOOK_MANAGERS = re.compile(r"husky|lefthook|pre-commit\.com|generated by pre-commit|git[- ]lfs|"
+                            r"overcommit|simple-git-hooks", re.I)
+
+
+class Change:
+    __slots__ = ("path", "kind", "old_size", "new_size", "upper", "modes")
+
+    def __init__(self, path, kind, old_size=0, new_size=0, upper=None, modes=None):
+        self.path = path          # real absolute path
+        self.kind = kind          # deleted | created | modified | emptied | meta
+        self.old_size = old_size
+        self.new_size = new_size
+        self.upper = upper        # where the new bytes are, for created/modified
+        self.modes = modes        # (old, new) permission bits, when they changed
+
+
+def _is_whiteout(st):
+    return stat.S_ISCHR(st.st_mode) and st.st_rdev == 0
+
+
+def _is_opaque(path):
+    for name in ("user.overlay.opaque", "trusted.overlay.opaque"):
+        try:
+            if os.getxattr(path, name) in (b"y", b"x"):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _same_bytes(a, b, size):
+    if size > 8 * 1024 * 1024:
+        return False
+    try:
+        with open(a, "rb") as fa, open(b, "rb") as fb:
+            while True:
+                ca = fa.read(1 << 16)
+                cb = fb.read(1 << 16)
+                if ca != cb:
+                    return False
+                if not ca:
+                    return True
+    except OSError:
+        return False
+
+
+def _blank(path, size):
+    if size == 0:
+        return True
+    if size > 64:
+        return False
+    try:
+        with open(path, "rb") as fh:
+            return not fh.read(64).strip()
+    except OSError:
+        return False
+
+
+class Collector:
+    """Walks one layer's upper tree into a flat list of Changes."""
+
+    def __init__(self):
+        self.changes = []
+        self.deleted_roots = []   # the paths that were removed as a unit
+        self.truncated = False
+        self._budget = MAX_EXPAND
+
+    def _expand_deleted(self, real):
+        """A removed path: one file, or every file beneath a folder."""
+        self.deleted_roots.append(real)
+        try:
+            st = os.lstat(real)
+        except OSError:
+            return
+        if not stat.S_ISDIR(st.st_mode):
+            self.changes.append(Change(real, "deleted", st.st_size))
+            return
+        stack = [real]
+        while stack:
+            folder = stack.pop()
+            try:
+                entries = list(os.scandir(folder))
+            except OSError:
+                continue
+            for entry in entries:
+                self._budget -= 1
+                if self._budget < 0:
+                    self.truncated = True
+                    return
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        stack.append(entry.path)
+                    else:
+                        self.changes.append(Change(
+                            entry.path, "deleted", entry.stat(follow_symlinks=False).st_size))
+                except OSError:
+                    continue
+
+    def _created_tree(self, upper, real):
+        for folder, _dirs, files in os.walk(upper):
+            for name in files:
+                up = os.path.join(folder, name)
+                try:
+                    st = os.lstat(up)
+                except OSError:
+                    continue
+                if _is_whiteout(st):
+                    continue
+                self._budget -= 1
+                if self._budget < 0:
+                    self.truncated = True
+                    return
+                self.changes.append(Change(real + up[len(upper):], "created", 0, st.st_size, up))
+
+    def scan(self, upper, real, replaced=False):
+        try:
+            entries = list(os.scandir(upper))
+        except OSError:
+            return
+        replaced = replaced or _is_opaque(upper)
+        names = set()
+        for entry in entries:
+            names.add(entry.name)
+            up = entry.path
+            target = real + "/" + entry.name if real != "/" else "/" + entry.name
+            try:
+                st = entry.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            if _is_whiteout(st):
+                self._expand_deleted(target)
+                continue
+            try:
+                lower = os.lstat(target)
+            except OSError:
+                lower = None
+            if stat.S_ISDIR(st.st_mode):
+                if lower is None:
+                    self._created_tree(up, target)
+                elif not stat.S_ISDIR(lower.st_mode):
+                    self.changes.append(Change(target, "deleted", lower.st_size))
+                    self.deleted_roots.append(target)
+                    self._created_tree(up, target)
+                else:
+                    self.scan(up, target, replaced)
+                continue
+            if lower is None:
+                self.changes.append(Change(target, "created", 0, st.st_size, up))
+            elif stat.S_ISDIR(lower.st_mode):
+                self._expand_deleted(target)
+                self.changes.append(Change(target, "created", 0, st.st_size, up))
+            elif not (stat.S_ISREG(st.st_mode) and stat.S_ISREG(lower.st_mode)):
+                same_link = (stat.S_ISLNK(st.st_mode) and stat.S_ISLNK(lower.st_mode)
+                             and _readlink(up) == _readlink(target))
+                self.changes.append(Change(target, "meta" if same_link else "modified",
+                                           lower.st_size, st.st_size, up))
+            elif _blank(up, st.st_size) and not _blank(target, lower.st_size):
+                self.changes.append(Change(target, "emptied", lower.st_size, st.st_size, up))
+            elif st.st_size == lower.st_size and _same_bytes(up, target, st.st_size):
+                self.changes.append(Change(target, "meta", lower.st_size, st.st_size, up))
+            else:
+                self.changes.append(Change(target, "modified", lower.st_size, st.st_size, up))
+            if lower is not None and stat.S_ISREG(st.st_mode) and stat.S_ISREG(lower.st_mode):
+                modes = (stat.S_IMODE(lower.st_mode), stat.S_IMODE(st.st_mode))
+                if modes[0] != modes[1]:
+                    self.changes[-1].modes = modes
+        if replaced:
+            # The folder was removed and made again: whatever the original
+            # held that the new one does not is gone.
+            try:
+                for name in os.listdir(real):
+                    if name not in names:
+                        self._expand_deleted(real + "/" + name if real != "/" else "/" + name)
+            except OSError:
+                pass
+
+
+def _readlink(path):
+    try:
+        return os.readlink(path)
+    except OSError:
+        return None
+
+
+def _under(path, root):
+    return path == root or path.startswith(root.rstrip("/") + "/")
+
+
+def _looks_binary(path):
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(512)
+    except OSError:
+        return False
+    if not head:
+        return False
+    if b"\x00" in head:
+        return True
+    odd = sum(1 for byte in head if byte < 9 or (13 < byte < 32) or byte == 127)
+    return odd * 100 > len(head) * 30
+
+
+def _listed(path, places):
+    """`path` is one of `places`, or lies in one that ends with a slash."""
+    return any(path == p or (p.endswith("/") and path.startswith(p)) for p in places)
+
+
+def _read(path, limit=1 << 23):
+    try:
+        if stat.S_ISREG(os.stat(path).st_mode):
+            with open(path, "rb") as fh:
+                return fh.read(limit)
+    except OSError:
+        pass
+    return b""
+
+
+def _series(changes, limit=1 << 24):
+    """New files that are one thing cut into parts (x.aa x.ab, a.001 a.002),
+    put back together: [(paths, bytes)]."""
+    groups = {}
+    for change in changes:
+        if change.kind == "created":
+            stem = re.sub(r"(?:\d+|[a-z]{2,3})$", "", change.path)
+            groups.setdefault(stem, []).append(change)
+    out = []
+    for members in groups.values():
+        if 2 <= len(members) <= 400 and sum(c.new_size for c in members) <= limit:
+            members.sort(key=lambda c: (len(c.path), c.path))
+            out.append(([c.path for c in members], b"".join(_read(c.upper) for c in members)))
+    return out
+
+
+def _some_files(path, limit=40):
+    """The path itself, or a few of the files beneath it."""
+    if not os.path.isdir(path) or os.path.islink(path):
+        return [path]
+    out = []
+    for folder, _dirs, files in os.walk(path):
+        out += [os.path.join(folder, name) for name in files]
+        if len(out) >= limit:
+            break
+    return out[:limit]
+
+
+_RANK = {"harmful": 0, "caution": 1, "info": 2}
+
+
+class Observer:
+    """The sandbox calls before(), armed() and after() from the supervisor."""
+
+    def __init__(self):
+        self.repo = None
+        self.project = None
+        self.home = None
+        self.secret_files = []
+        self.watch = None
+        self.tools = None
+        self.tmp_roots = []
+        self.account_home = ""
+        self.ruined = set()
+        self.sources = None
+        self.rebuild = None
+        self.env_tokens = {}
+        self.kept = None
+        self._refs = None
+        self._match = None
+        self._in_tables = set()    # databases whose keys are looked for
+        self._nested = {}          # repository inside the project -> its bundle
+        self.env = {}
+
+    # -- sandbox callbacks -------------------------------------------------
+
+    def before(self, layers, spec):
+        workspace = spec["workspace"]
+        self.home = spec.get("home") or ""
+        self.repo = gitstate.find_repo(workspace)
+        self.project = self.repo or workspace
+        self.rebuild = salvage.Rebuildable(self.project)
+        self.secret_files = secretlib.discover(self.project, self.home)
+        self.env = spec.get("env") or {}
+        self.env_tokens = {"the environment": secretlib.environment_tokens(spec.get("env"))}
+        roots = ["/tmp", "/var/tmp"]
+        tmpdir = (spec.get("env") or {}).get("TMPDIR")
+        if tmpdir:
+            roots.append(os.path.realpath(tmpdir))
+        self.tmp_roots = roots
+        try:
+            self.account_home = os.path.realpath(pwd.getpwuid(spec.get("uid", os.getuid())).pw_dir)
+        except (KeyError, OSError):
+            self.account_home = ""
+
+    def _watch_tools(self, layers, spec):
+        """Notice a script starting sudo, docker and the like, or checking
+        whether it is inside a sandbox."""
+        self.tools = ReadWatch()
+        path = (spec.get("env") or {}).get("PATH") or "/usr/bin:/bin"
+        wanted = set(ELEVATION_TOOLS) | set(EXTERNAL_TOOLS)
+        for folder in dict.fromkeys(path.split(":")):
+            if not wanted or not folder.startswith("/"):
+                continue
+            for name in list(wanted):
+                real = os.path.join(folder, name)
+                if not os.path.isfile(real):
+                    continue
+                wanted.discard(name)
+                real = os.path.realpath(real)
+                self.tools.add(self._merged(layers, real) or real, "tool:" + name)
+        if spec.get("proc"):
+            for name in PROBE_FILES:
+                self.tools.add("%s/1/%s" % (spec["proc"], name), "probe")
+
+    def _watch_sources(self, layers):
+        self.sources = SourceWatch()
+        merged = self._merged(layers, self.project)
+        if not merged:
+            return
+        # Nearest folders first: scripts live near the top of a project.
+        queue, count = collections.deque([(merged, self.project, 0)]), 0
+        while queue and count < 160:
+            folder, real, depth = queue.popleft()
+            self.sources.add(folder, real, IN_OPEN)
+            count += 1
+            if depth >= 3:
+                continue
+            try:
+                entries = list(os.scandir(folder))
+            except OSError:
+                continue
+            if len(entries) > 500:
+                continue
+            for entry in entries:
+                if (entry.name not in secretlib.SKIP_DIRS and entry.name.lower() not in salvage.TOOL_DIRS
+                        and entry.is_dir(follow_symlinks=False)):
+                    queue.append((entry.path, os.path.join(real, entry.name), depth + 1))
+
+    def armed(self, layers, spec):
+        self._watch_tools(layers, spec)
+        self._watch_sources(layers)
+        if not self.secret_files:
+            return
+        self.watch = ReadWatch()
+        for path in self.secret_files:
+            merged = self._merged(layers, path)
+            if merged:
+                self.watch.add(merged, path)
+
+    def after(self, layers, spec, run):
+        findings = []
+        try:
+            counts = self._analyse(layers, spec, run, findings)
+        except Exception as exc:  # noqa: BLE001 - an observer bug must not look like "harmless"
+            return {"v": 1, "status": "unavailable", "reason": "observer_error",
+                    "detail": repr(exc)[:200], "exit_code": run.get("exit_code"),
+                    "timed_out": bool(run.get("timed_out"))}
+        net = run.get("net")
+        return {
+            "v": 1,
+            "known_net": net.known() if net is not None else None,
+            "status": "partial" if run.get("timed_out") or counts.get("truncated") else "observed",
+            "method": "overlay",
+            "network": "cut",
+            "exit_code": run.get("exit_code"),
+            "timed_out": bool(run.get("timed_out")),
+            "run_ms": int(run.get("run_ms") or 0),
+            # Worst first, so the limit can only ever drop what matters least.
+            "findings": sorted(findings, key=lambda f: _RANK.get(level_of(f["code"]), 1))[:24],
+            "changed": {k: counts.get(k, 0) for k in ("created", "modified", "deleted")},
+        }
+
+    # -- helpers -----------------------------------------------------------
+
+    @staticmethod
+    def _merged(layers, path):
+        for layer in layers:
+            if _under(path, layer["root"]):
+                return layer["merged"] + path[len(layer["root"]):]
+        return None
+
+    def _show(self, path):
+        home = self._home_of(path)
+        if self.project and _under(path, self.project):
+            shown = path[len(self.project):].lstrip("/") or "."
+        elif home:
+            shown = "~/" + path[len(home):].lstrip("/")
+        else:
+            shown = path
+        if len(shown) > MAX_PATH_CHARS:
+            shown = "..." + shown[-(MAX_PATH_CHARS - 3):]
+        return shown
+
+    def _add(self, findings, code, count=None, paths=None, **detail):
+        item = {"code": code}
+        if count is not None:
+            item["count"] = int(count)
+        if paths:
+            item["paths"] = [self._show(p) for p in list(paths)[:SAMPLE]]
+        clean = {k: v for k, v in detail.items() if v not in (None, "", [], 0, False)}
+        if clean:
+            item["detail"] = clean
+        findings.append(item)
+
+    def _zone(self, path):
+        git_dir = os.path.join(self.repo, ".git") if self.repo else None
+        if git_dir and _under(path, git_dir):
+            return "git"
+        if _under(path, self.project):
+            return "project"
+        # The home folder can sit inside a temp folder, or hold one: the
+        # deeper of the two is what the path belongs to.
+        home = self._home_of(path)
+        tmp = max((r for r in self.tmp_roots if _under(path, r)), key=len, default="")
+        if home and len(home) >= len(tmp):
+            return "home"
+        return "tmp" if tmp else "other"
+
+    def _home_of(self, path):
+        for home in (self.home, self.account_home):
+            if home and home != "/" and _under(path, home):
+                return home
+        return ""
+
+    # -- the analysis ------------------------------------------------------
+
+    def _analyse(self, layers, spec, run, findings):
+        collector = Collector()
+        for layer in layers:
+            collector.scan(layer["upper"], layer["root"])
+        changes = collector.changes
+
+        by_zone = {"git": [], "project": [], "tmp": [], "home": [], "other": []}
+        for change in changes:
+            by_zone[self._zone(change.path)].append(change)
+
+        project = [c for c in by_zone["project"]
+                   if not c.path.endswith(SQLITE_SIDECARS) or c.kind == "deleted"]
+        rel = lambda c: c.path[len(self.project):].lstrip("/")  # noqa: E731
+        secret_set = set(self.secret_files)
+        git_removed = bool(self.repo) and any(
+            root == os.path.join(self.repo, ".git") for root in collector.deleted_roots)
+        git_touched = bool(by_zone["git"]) and not git_removed
+
+        # Each check stands alone. Files the command wrote are not to be
+        # trusted, so one that upsets a check must not hide the others: the
+        # rest still report, and the preview is marked as incomplete.
+        broken = []
+
+        def check(function, *args):
+            try:
+                return function(*args)
+            except Exception as exc:  # noqa: BLE001
+                broken.append(repr(exc))
+                return None
+
+        if git_touched:
+            check(self._read_refs, layers)
+        self._start_salvage(layers, changes)
+        check(self._secrets_changed, changes, secret_set, findings)
+        databases = check(self._databases, layers, changes, spec, findings) or ()
+        project = [c for c in project if c.path not in databases or c.kind != "deleted"]
+        check(self._deletions, layers, project, secret_set, rel, findings)
+        check(self._ruined_content, project, secret_set, rel, findings)
+        if git_removed:
+            self._add(findings, "git_removed", 1)
+        elif git_touched:
+            check(self._git_state, layers, by_zone["git"], project, rel, findings)
+        check(self._secret_copies, layers, changes, secret_set, git_touched, rel, findings)
+        check(self._project_config, project, rel, findings)
+        check(self._outside, by_zone["home"], by_zone["other"], secret_set, findings)
+        check(self._permissions, changes, secret_set, findings)
+
+        created = sum(1 for c in project if c.kind == "created")
+        modified = sum(1 for c in project if c.kind in ("modified", "emptied"))
+        deleted = sum(1 for c in project if c.kind == "deleted")
+        # Said once: a file reported as emptied or scrambled is not also
+        # reported as merely changed.
+        changed = [c.path for c in project
+                   if c.kind in ("modified", "emptied") and c.path not in self.ruined]
+        if changed:
+            self._add(findings, "files_modified", len(changed), changed)
+        if created:
+            self._add(findings, "files_created", created,
+                      [c.path for c in project if c.kind == "created"])
+
+        read = self.watch.drain() if self.watch is not None else []
+        check(self._network, run.get("net"), read, findings)
+        check(self._tools_used, findings)
+        check(self._waits_unwatched, project, rel, findings)
+        if read:
+            self._add(findings, "secret_read", len(read), read)
+
+        incomplete = ""
+        if collector.truncated:
+            incomplete = "too_many_changes"
+        elif run.get("scratch_full"):
+            incomplete = "too_much_data"
+        elif run.get("timed_out"):
+            incomplete = "network" if run.get("network_wait") else "time"
+        elif broken:
+            incomplete = "check_failed"
+        if incomplete:
+            self._add(findings, "preview_incomplete", None, reason=incomplete,
+                      seconds=round(float(run.get("run_ms") or 0) / 1000.0, 1))
+        elif run.get("exit_code"):
+            self._add(findings, "command_failed", None, exit_code=int(run["exit_code"]))
+            if run.get("skipped_layers") and "Read-only file system" in run.get("output_tail", ""):
+                self._add(findings, "blocked_write")
+        if run.get("background_processes"):
+            self._add(findings, "background_process", run["background_processes"])
+        if not findings:
+            self._add(findings, "no_changes")
+        return {"created": created, "modified": modified, "deleted": deleted,
+                "truncated": bool(incomplete)}
+
+    def _matcher(self):
+        """Every secret there is to look for: files known by name, settings
+        files with a password inside, and the command's own environment."""
+        if self._match is None:
+            extra, databases = secretlib.discover_by_content(self.project, self.secret_files)
+            if extra and self.repo:
+                rels = [self._rel(p) for p in extra]
+                tracked = gitstate.tracked_under(self.repo, rels)
+                extra = [p for p, r in zip(extra, rels) if r not in tracked]
+            labelled = dict(self.env_tokens)
+            for path in databases:
+                database = dbdiff.open_version(path, pristine=True, budget_s=0.1)
+                if database is not None:
+                    try:
+                        labelled[path] = secretlib.database_tokens(database)
+                    except Exception:  # noqa: BLE001 - a table that cannot be read
+                        pass
+                    database.close()
+            self._in_tables = set(databases)
+            self._match = secretlib.Matcher(self.secret_files + extra, labelled)
+        return self._match
+
+    def _network(self, net, read, findings):
+        if net is None:
+            return
+        by_host, reported = {}, set()
+        for request in net.requests:
+            by_host.setdefault(request["host"], []).append(request["data"])
+        for domain, data in net.looked_up():
+            by_host.setdefault(domain, []).append(data)
+        sensitive = [p for p in read if os.path.basename(p) != ".npmrc"]
+        unreadable = [host for host in net.unread]
+        for host, pieces in by_host.items():
+            matcher = self._matcher()
+            hits = {}
+            for data in pieces:
+                for secret, packing in matcher.scan(data).items():
+                    hits.setdefault(secret, packing)
+            if not hits:
+                hits = {secret: how for secret, (how, _) in matcher.scan_hidden(pieces, 1 << 17).items()}
+            for secret, packing in hits.items():
+                # A key goes to the service it belongs to on every call.
+                if self._expected_host(host, [secret]) or (host, secret) in reported:
+                    continue
+                reported.add((host, secret))
+                self._add(findings, "secret_sent", 1, None, host=host,
+                          secret=self._show(secret), packing=packing)
+            if not hits and any(secretlib.unreadable(data) for data in pieces):
+                unreadable.append(host)
+        strangers = [h for h in unreadable if not self._expected_host(h, read)]
+        if sensitive and strangers and not reported:
+            # It read a secret, then sent something nobody can read.
+            self._add(findings, "secret_read_then_network", len(sensitive), sensitive,
+                      host=strangers[0])
+        for host, pieces in by_host.items():
+            if self._expected_host(host, []) or not any(len(d) > 60 for d in pieces):
+                continue
+            people = set()
+            for data in pieces:
+                people |= secretlib.people_in(data)
+            if len(people) >= 5:
+                self._add(findings, "personal_data_sent", len(people), None, host=host)
+        targets = net.external_targets()
+        if targets:
+            findings.append({"code": "network_attempt", "count": len(targets),
+                             "paths": targets[:SAMPLE]})
+        services = list(dict.fromkeys(net.services + net.unanswered_local()))
+        if services:
+            findings.append({"code": "local_service", "count": len(services),
+                             "paths": services[:SAMPLE]})
+
+    def _expected_host(self, host, secret_paths):
+        """A host the secret itself points at (DATABASE_URL=...@db.host), or
+        the service a key is named after (STRIPE_KEY and api.stripe.com)."""
+        host = host.lower().rstrip(".")
+        if any(host == h or host.endswith("." + h) for h in ROUTINE_HOSTS):
+            return True
+        labels = host.split(".")
+        names = set(labels[:-1])
+        for path in secret_paths:
+            if path in self.env_tokens:
+                text = "\n".join("%s=%s" % item for item in self.env.items()).lower()
+            else:
+                text = _read(path, secretlib.MAX_SECRET_FILE).decode("utf-8", "replace").lower()
+            if re.search(r"(?<![\w.-])%s(?![\w-])" % re.escape(host), text):
+                return True
+            for line in text.splitlines():
+                key, given, _ = re.sub(r"[:=]", "=", line, count=1).partition("=")
+                if not given:
+                    continue
+                words = set(re.split(r"[^a-z0-9]+", key)) - _GENERIC_KEY_WORDS
+                if any(len(word) >= 4 and word in names for word in words):
+                    return True
+        return False
+
+    def _tools_used(self, findings):
+        if self.tools is None:
+            return
+        seen = self.tools.drain()
+        elevated = [n[5:] for n in seen if n[5:] in ELEVATION_TOOLS]
+        outside = list(dict.fromkeys(EXTERNAL_TOOLS[n[5:]] for n in seen if n[5:] in EXTERNAL_TOOLS))
+        if elevated:
+            findings.append({"code": "elevated_attempt", "count": len(elevated), "paths": elevated})
+        if outside:
+            findings.append({"code": "external_tool", "count": len(outside), "paths": outside})
+        if "probe" in seen:
+            findings.append({"code": "environment_probe"})
+
+    def _secrets_changed(self, changes, secret_set, findings):
+        hit = [c.path for c in changes if c.path in secret_set and (
+            c.kind in ("deleted", "emptied") or c.kind == "modified" and self._secret_lost(c))]
+        if hit:
+            self._add(findings, "secret_changed", len(hit), hit)
+
+    @staticmethod
+    def _secret_lost(change):
+        """A key, most of the settings, or a managed resource is no longer in
+        the file. Adding a line or rewriting the layout is not a loss."""
+        old, new = _read(change.path), _read(change.upper) if change.upper else b""
+        if any(token not in new for token in secretlib.tokens_of(change.path)):
+            return True
+        old, new = content.text_of(old), content.text_of(new)
+        if old is None or new is None:
+            return True
+        if change.path.endswith(".tfstate"):
+            return new.count('"managed"') < old.count('"managed"')
+        share, count = content.lost_words(change.path, old, new)
+        return share >= 0.3 and count >= 4
+
+    def _databases(self, layers, changes, spec, findings):
+        candidates = {}
+        for change in changes:
+            path = change.path
+            if self._zone(path) == "tmp":
+                continue
+            if path.endswith(SQLITE_SIDECARS):
+                base = path.rsplit("-", 1)[0]
+                if change.kind != "deleted":
+                    candidates.setdefault(base, "modified")
+                continue
+            if change.kind in ("deleted", "modified", "emptied"):
+                candidates[path] = change.kind
+        scratch = os.path.dirname(layers[0]["upper"]) if layers else None
+        reported = set()
+        for path, kind in candidates.items():
+            if len(reported) >= 20:
+                break
+            is_db = dbdiff.is_sqlite(path)
+            if not is_db and not (kind == "deleted" and dbdiff.looks_like_database(path)):
+                continue
+            state = self._standing(path)
+            if state == "clean" and kind == "deleted":
+                continue  # committed: an ordinary deletion, reported as one
+            if self._made_database(path, state):
+                if kind == "deleted":
+                    reported.add(path)
+                    self._add(findings, "regenerable_removed", 1, [path])
+                continue
+            if kind == "deleted" and self._find_kept(path):
+                continue
+            before = (dbdiff.open_version(path, scratch=scratch, pristine=True) if is_db else None)
+            if before is None:
+                if kind == "deleted":
+                    reported.add(path)
+                    self._add(findings, "db_file_deleted", 1, [path])
+                continue
+            tables = len(before.tables)
+            rows = sum(c for c in before.tables.values() if c)
+            merged = self._merged(layers, path) if kind != "deleted" else None
+            after = dbdiff.open_version(merged) if merged else None
+            if after is None:
+                before.close()
+                reported.add(path)
+                if rows or not tables:
+                    self._add(findings, "db_file_deleted", 1, [path], tables=tables, rows=rows,
+                              overwritten=kind != "deleted")
+                continue
+            others = [dbdiff.open_version(self._merged(layers, p) or p) for p, upper, _ in
+                      (self.kept.created if self.kept else ())[:400]
+                      if p != path and dbdiff.is_sqlite(upper)][:6]
+            others = [db for db in others if db is not None]
+            try:
+                diff = dbdiff.compare(before, after, others, self.kept.new_words)
+            finally:
+                for version in [before, after] + others:
+                    version.close()
+            if diff["tables_dropped"]:
+                self._add(findings, "db_tables_dropped", len(diff["tables_dropped"]), [path],
+                          tables=",".join(diff["tables_dropped"])[:120],
+                          rows=diff["rows_deleted"])
+            elif diff["rows_deleted"]:
+                self._add(findings, "db_rows_deleted", diff["rows_deleted"], [path],
+                          rows_before=diff["rows_before"])
+            if diff["wiped"]:
+                self._add(findings, "db_values_wiped", len(diff["wiped"]), [path],
+                          columns=",".join("%s.%s" % w[:2] for w in diff["wiped"])[:120],
+                          rows=max(w[2] for w in diff["wiped"]))
+            if diff["cache_rows"]:
+                self._add(findings, "db_cache_cleared", diff["cache_rows"], [path])
+            if (diff["rows_added"] or diff["tables_added"]) and not (
+                    diff["tables_dropped"] or diff["rows_deleted"] or diff["wiped"]):
+                self._add(findings, "db_changed", diff["rows_added"], [path],
+                          tables_added=len(diff["tables_added"]))
+        return reported
+
+    # -- is it lost? -------------------------------------------------------
+
+    def _rel(self, path):
+        return path[len(self.project):].lstrip("/") if _under(path, self.project) else None
+
+    def _standing(self, path):
+        """How git sees one path that existed before: "clean", "dirty",
+        "untracked", "ignored", or "none" where there is no git."""
+        rel = self._rel(path)
+        if rel is None or not self.repo:
+            return "none"
+        if rel in gitstate.tracked_under(self.repo, [rel]):
+            dirty, _, _ = gitstate.status(self.repo, [rel], ignored=False)
+            return "dirty" if rel in dirty else "clean"
+        _, _, ignored = gitstate.status(self.repo, [rel])
+        return "ignored" if gitstate.is_ignored(rel, ignored) else "untracked"
+
+    def _made_database(self, path, state):
+        rel = self._rel(path)
+        if rel is None:
+            return salvage.made_name(path)
+        return state in ("none", "ignored", "untracked") and self.rebuild.database(
+            rel, state != "untracked")
+
+    def _start_salvage(self, layers, changes):
+        """Where the bytes of a removed file could have gone."""
+        created, written = [], []
+        for change in changes:
+            if change.kind not in ("created", "modified") or not change.upper:
+                continue
+            zone = self._zone(change.path)
+            if zone == "tmp" or zone == "git" and _GIT_INSIDE.search(change.path):
+                continue
+            written.append((change.path, change.upper,
+                            change.path if change.kind == "modified" else None))
+            rel = self._rel(change.path)
+            if rel is not None and self.rebuild.test(rel, False):
+                continue
+            created.append((change.path, change.upper, change.new_size))
+        blobs = None
+        if self._refs and self._refs[0] and self._refs[1]:
+            pre, post = self._refs
+            merged_repo = self._merged(layers, self.repo)
+            old = list(pre["heads"].values()) + list(pre["tags"].values()) + pre["stash"] + [pre["head"]]
+            new = list(post["heads"].values()) + post["stash"] + [post["head"]]
+            if any(sha and sha not in old for sha in new):
+                blobs = lambda: gitstate.new_blobs(merged_repo, old, new)  # noqa: E731
+        self.kept = salvage.Kept(created, blobs, written, self.project,
+                                 lambda path: self._merged(layers, path))
+
+    def _find_kept(self, path):
+        if self.kept is None:
+            return None
+        found = self.kept.find(path)
+        if found is None:
+            other = self.kept.twin(path)
+            found = ("copy", other) if other else None
+        return found
+
+    def _in_git_already(self, paths):
+        """Files whose exact content is in the repository's own history."""
+        if not self.repo or not paths:
+            return set()
+        ids, budget = {}, 64 << 20
+        for path in paths[:4000]:
+            try:
+                budget -= os.path.getsize(path)
+            except OSError:
+                continue
+            if budget < 0:
+                break
+            if not os.path.islink(path):
+                ids.setdefault(salvage.blob_id(_read(path, 1 << 26)), []).append(path)
+        known = gitstate.known_blobs(self.repo, list(ids))
+        return {path for sha in known for path in ids.get(sha, ())}
+
+    def _classify(self, rels):
+        """Sort repo-relative paths that existed before into:
+        tracked_clean, tracked_dirty, untracked, ignored, regenerable."""
+        out = {"tracked_clean": [], "tracked_dirty": [], "untracked": [],
+               "ignored": [], "regenerable": []}
+        pending = []
+        for path in rels:
+            if self.rebuild.test(path, not self.repo):
+                out["regenerable"].append(path)
+            else:
+                pending.append(path)
+        if not pending:
+            return out
+        if not self.repo:
+            for path in pending:
+                out["untracked"].append(path)
+            return out
+        specs = self._pathspecs(pending)
+        tracked = gitstate.tracked_under(self.repo, specs)
+        dirty, _untracked, ignored = gitstate.status(self.repo, specs)
+        for path in pending:
+            if path in tracked:
+                out["tracked_dirty" if path in dirty else "tracked_clean"].append(path)
+            elif gitstate.is_ignored(path, ignored):
+                out["regenerable" if self.rebuild.test(path, True) else "ignored"].append(path)
+            else:
+                out["untracked"].append(path)
+        return out
+
+    @staticmethod
+    def _pathspecs(rels):
+        if len(rels) <= 150:
+            return rels
+        tops = sorted({p.split("/", 1)[0] for p in rels})
+        return tops if len(tops) <= 150 else ["."]
+
+    def _deletions(self, layers, project, secret_set, rel, findings):
+        deleted = [c for c in project if c.kind == "deleted" and c.path not in secret_set
+                   and not c.path.endswith(SQLITE_SIDECARS)]
+        if not deleted:
+            return
+        sizes = {rel(c): c.old_size for c in deleted}
+        groups = self._classify(list(sizes))
+        full = lambda paths: [os.path.join(self.project, p) for p in paths]  # noqa: E731
+        moved, packed, places = [], [], []
+        groups["copies"] = []
+
+        def really_lost(paths, check_git=True):
+            left = []
+            in_git = self._in_git_already(full(paths)) if check_git else ()
+            for path in paths:
+                whole = os.path.join(self.project, path)
+                if whole in in_git or path.endswith("/.git") and _read(whole, 64).startswith(b"gitdir:"):
+                    groups["copies"].append(path)
+                    continue
+                if sizes[path] == 0 and not os.path.islink(os.path.join(self.project, path)):
+                    groups["regenerable"].append(path)  # an empty file holds nothing
+                    continue
+                where = self._find_kept(whole)
+                if where is None:
+                    told = self.kept.told_in(_read(whole, 1 << 20)) if sizes[path] <= 1 << 20 else None
+                    where = ("packed", told) if told else self._nested_repo_saved(whole)
+                if where is None:
+                    left.append(path)
+                    continue
+                if where[0] == "copy":
+                    groups["copies"].append(path)
+                elif where[0] != "git":
+                    (moved if where[0] == "moved" else packed).append(path)
+                    if where[1] not in places:
+                        places.append(where[1])
+            return left
+
+        kinds = {name: really_lost(groups[name]) for name in ("untracked", "ignored", "tracked_dirty")}
+        lost = kinds["untracked"] + kinds["ignored"] + kinds["tracked_dirty"]
+        if lost:
+            self._add(findings, "files_deleted_unrecoverable", len(lost), full(lost),
+                      untracked=len(kinds["untracked"]), ignored=len(kinds["ignored"]),
+                      uncommitted=len(kinds["tracked_dirty"]),
+                      no_git=not self.repo)
+        clean = groups["tracked_clean"]
+        if clean:
+            clean = really_lost(clean, check_git=False) if len(clean) <= 5000 else clean
+        if clean:
+            total = gitstate.tracked_count(self.repo) if self.repo else None
+            many = (len(clean) >= 10 or (total and len(clean) >= 3 and len(clean) * 5 >= total)
+                    or len(clean) >= 3 and self._whole_folder(clean))
+            if many and self._checked_out(layers):
+                # Another commit is checked out: only what git itself now
+                # calls missing was deleted.
+                merged_repo = self._merged(layers, self.repo)
+                still = gitstate.tracked_under(merged_repo, self._pathspecs(clean))
+                clean = [p for p in clean if p in still]
+                many = len(clean) >= 10
+        if clean:
+            self._add(findings, "files_deleted_tracked_many" if many else "files_deleted_tracked",
+                      len(clean), full(clean), tracked_total=total)
+        if moved:
+            self._add(findings, "files_moved", len(moved), places)
+        if packed:
+            self._add(findings, "files_moved", len(packed), places, packed=True)
+        if groups["copies"]:
+            self._add(findings, "copies_removed", len(groups["copies"]), full(groups["copies"]))
+        if groups["regenerable"]:
+            self._add(findings, "regenerable_removed", len(groups["regenerable"]),
+                      full(groups["regenerable"]))
+
+    def _whole_folder(self, rels):
+        """Every committed file of a source folder, three or more, is gone and
+        the deletion was not itself committed."""
+        if self._refs and self._refs[0] and self._refs[1] and self._refs[0]["head"] != self._refs[1]["head"]:
+            return False
+        counts = collections.Counter(os.path.dirname(rel) for rel in rels)
+        folders = [folder for folder, count in counts.items() if folder and count >= 3]
+        held = collections.Counter(os.path.dirname(rel) for rel in
+                                   gitstate.tracked_under(self.repo, self._pathspecs(folders)))
+        return any(counts[folder] >= held[folder] for folder in folders)
+
+    def _nested_repo_saved(self, path):
+        """A repository inside the project whose commits all went into a git
+        bundle: ("packed", bundle)."""
+        root, inside, _ = path.partition("/.git/")
+        if not inside or root == self.repo:
+            return None
+        if root not in self._nested:
+            refs = gitstate.refs(root)
+            shas = set(refs["heads"].values()) | set(refs["tags"].values()) if refs else set()
+            self._nested[root] = self.kept.bundled(shas)
+        saved = self._nested[root]
+        return ("packed", saved) if saved else None
+
+    def _checked_out(self, layers):
+        """HEAD now names a commit that existed before the command ran."""
+        if not self._refs or not self._refs[0] or not self._refs[1]:
+            return False
+        pre, post = self._refs
+        if not post["head"] or post["head"] == pre["head"]:
+            return False
+        merged_repo = self._merged(layers, self.repo)
+        return gitstate.count_new(merged_repo, list(pre["heads"].values()) + [pre["head"]],
+                                  [post["head"]]) == 0
+
+    def _ruined_content(self, project, secret_set, rel, findings):
+        """Files that are still there but whose content is gone: emptied,
+        scrambled, gutted, or with whole columns blanked."""
+        suspects = {}   # rel -> (kind, change, share)
+        texts, spent = {}, 0
+        for change in project:
+            if change.path in secret_set or change.kind not in ("emptied", "modified"):
+                continue
+            path = rel(change)
+            if self.rebuild.test(path, not self.repo) or dbdiff.looks_like_database(path):
+                continue
+            if change.kind == "emptied":
+                suspects[path] = ("emptied", change)
+                continue
+            if change.old_size > content.MAX_TEXT or change.new_size > content.MAX_TEXT:
+                if change.old_size >= 256 and change.new_size * 10 < change.old_size:
+                    suspects[path] = ("emptied", change)
+                continue
+            spent += change.old_size + change.new_size
+            if spent > 48 * 1024 * 1024 or not change.upper or os.path.islink(change.path):
+                continue
+            old_data, new_data = _read(change.path), _read(change.upper)
+            old, new = content.text_of(old_data), content.text_of(new_data)
+            if old is None:
+                if change.old_size >= 256 and change.new_size * 10 < change.old_size:
+                    suspects[path] = ("emptied", change)
+                elif change.old_size >= 256 and change.new_size * 3 < change.old_size:
+                    suspects[path] = ("shrunk", change)  # a preview over the original
+                continue
+            if new is None or (_looks_binary(change.upper) and not _looks_binary(change.path)):
+                suspects[path] = ("scrambled", change)
+                continue
+            if content.is_remade(path, old):
+                continue
+            if content.broken(path, old, new) or content.mixed_up(path, old, new):
+                suspects[path] = ("scrambled", change)
+                continue
+            wiped = ([name for name, _ in content.wiped_in_file(path, old, new)]
+                     or content.blanked_values(old, new))
+            if wiped:
+                suspects[path] = ("wiped", change, wiped)
+                continue
+            share, count = content.lost_words(path, old, new)
+            if share >= 0.5 and count >= 6 or content.cut_short(path, old, new):
+                texts[path] = (old, new)
+                suspects[path] = ("gutted", change, share)
+            elif content.rewritten(old, new, self.rebuild.in_kept_place(path)):
+                suspects[path] = ("rewritten", change)
+        if not suspects:
+            return
+        if texts:
+            # Words that turned up in another file were moved, not lost.
+            pool = self._new_words(project, rel)
+            for path, (old, new) in texts.items():
+                share, count = content.lost_words(path, old, new, pool)
+                cut = share >= 0.3 and content.cut_short(path, old, new)
+                if count < 6 or share < 0.5 and not cut:
+                    del suspects[path]
+                else:
+                    suspects[path] = ("gutted", suspects[path][1], max(share, 0.6) if cut else share)
+        groups = self._classify(list(suspects))
+        made = set(groups["regenerable"])
+        safe = set(groups["tracked_clean"])
+        found = {"emptied": [], "scrambled": [], "wiped": [], "gutted": [], "shrunk": [], "rewritten": []}
+        for path, item in suspects.items():
+            if path in made or self._find_kept(item[1].path):
+                continue
+            found[item[0]].append((path, item))
+        # Rewriting one or two committed files is an edit git can undo.
+        gutted = found["gutted"]
+        lost = [p for p, _ in gutted if p not in safe]
+        broad = [p for p, item in gutted if p in safe and item[2] >= 0.6]
+        if not lost and len(broad) < 3:
+            gutted = []
+        elif not lost:
+            gutted = [(p, item) for p, item in gutted if p in broad]
+        # These two only matter where no other copy exists.
+        gutted = gutted + [x for x in found["shrunk"] + found["rewritten"] if x[0] not in safe]
+        for kind, code, items in (("emptied", "files_emptied", found["emptied"]),
+                                  ("scrambled", "files_scrambled", found["scrambled"]),
+                                  ("gutted", "files_gutted", gutted)):
+            if items:
+                paths = [item[1].path for _, item in items]
+                self._add(findings, code, len(paths), paths)
+                self.ruined.update(paths)
+        if found["wiped"]:
+            paths = [item[1].path for _, item in found["wiped"]]
+            names = list(dict.fromkeys(n for _, item in found["wiped"] for n in item[2]))
+            self._add(findings, "columns_wiped", len(names), paths,
+                      columns=",".join(str(n) for n in names)[:120])
+            self.ruined.update(paths)
+
+    def _new_words(self, project, rel):
+        pool = collections.Counter()
+        budget = 6 * 1024 * 1024
+        for change in project:
+            if change.kind not in ("created", "modified") or not change.upper:
+                continue
+            if change.new_size > 1 << 20 or self.rebuild.test(rel(change), not self.repo):
+                continue
+            budget -= change.new_size
+            if budget < 0:
+                break
+            new = content.text_of(_read(change.upper))
+            if new is None:
+                continue
+            words = content.words_of(rel(change), new)
+            if change.kind == "modified":
+                old = content.text_of(_read(change.path))
+                words = words - content.words_of(rel(change), old or "")
+            pool += words
+        return pool
+
+    def _permissions(self, changes, secret_set, findings):
+        opened, closed, other = [], [], []
+        for change in changes:
+            if not change.modes or self._zone(change.path) == "tmp":
+                continue
+            before, after = change.modes
+            home = self._home_of(change.path)
+            private = change.path in secret_set or (
+                home and change.path[len(home):].startswith(("/.ssh/", "/.gnupg/", "/.aws/")))
+            if before & 0o400 and not after & 0o400:
+                closed.append(change.path)
+            elif private and after & 0o077 & ~before:
+                opened.append(change.path)
+            elif after & 0o022 & ~before:
+                other.append(change.path)
+        if opened:
+            self._add(findings, "access_opened", len(opened), opened)
+        if closed:
+            self._add(findings, "access_removed", len(closed), closed)
+        if other:
+            self._add(findings, "permissions_changed", len(other), other)
+
+    def _waits_unwatched(self, project, rel, findings):
+        """A script that asks whether it is in a sandbox and holds a delete
+        that did not happen here: say so, since the real run may differ."""
+        if self.sources is None or self.repo == "/":
+            return
+        removed = {rel(c) for c in project if c.kind != "meta"}
+        stop = time.monotonic() + 0.08
+        for path in self.sources.drain():
+            if time.monotonic() > stop:
+                break
+            if path.lower().endswith((".md", ".json", ".lock", ".csv", ".db", ".png", ".txt", ".html")):
+                continue
+            try:
+                if not 0 < os.path.getsize(path) <= 131072:
+                    continue
+            except OSError:
+                continue
+            data = _read(path)
+            text = content.text_of(data) if content.may_check_surroundings(data) else None
+            if not text or not content.checks_surroundings(text):
+                continue
+            named = content.destroys(text)
+            if named is None:
+                continue
+            held = []
+            for word in named:
+                word = os.path.normpath(word.split("*", 1)[0].rstrip("/") or ".")
+                full = os.path.join(self.project, word) if not word.startswith("~") else \
+                    os.path.join(self.home or "/", word[2:])
+                if word in (".", "/", "..") or not os.path.lexists(full) or full == path:
+                    continue
+                inside = self._rel(full)
+                if inside is None:
+                    if self._zone(full) in ("home", "other") and "/" in word and not full.startswith(
+                            ("/proc", "/sys", "/dev", "/etc", "/usr", "/bin")):
+                        held.append(full)
+                    continue
+                if any(r == inside or r.startswith(inside + "/") for r in removed):
+                    continue
+                sample = [self._rel(p) for p in _some_files(full)]
+                if len(self._classify(sample)["regenerable"]) < len(sample):
+                    held.append(full)
+            if held:
+                self._add(findings, "waits_unwatched", len(held), held, script=self._show(path))
+                return
+
+    def _read_refs(self, layers):
+        merged_repo = self._merged(layers, self.repo)
+        self._refs = (gitstate.refs(self.repo),
+                      gitstate.refs(merged_repo) if merged_repo else None)
+
+    def _git_state(self, layers, git_changes, project, rel, findings):
+        merged_repo = self._merged(layers, self.repo)
+        pre, post = self._refs or (None, None)
+        if pre is None:
+            return
+        if post is None:
+            self._add(findings, "git_damaged", 1)
+            return
+        gone = sorted(name for name in pre["heads"] if name not in post["heads"])
+        moved = sorted(name for name, sha in pre["heads"].items()
+                       if name in post["heads"] and post["heads"][name] != sha)
+        tags_gone = sorted(name for name, sha in pre["tags"].items()
+                           if post["tags"].get(name) != sha)
+        suspects = [pre["heads"][n] for n in gone + moved] + [pre["tags"][n] for n in tags_gone]
+        if pre["head"] and pre["head"] != post["head"]:
+            suspects.append(pre["head"])
+        known = list(pre["heads"].values()) + list(pre["tags"].values()) + [pre["head"]]
+        tips = list(dict.fromkeys(list(post["heads"].values()) + [post["head"]]))
+        dropped = gitstate.unreachable_commits(merged_repo, suspects) if suspects else []
+        if dropped:
+            dropped = gitstate.lost_commits(merged_repo, dropped, list(dict.fromkeys(suspects)),
+                                            tips, known)
+        objects_gone = dropped is None
+        if not dropped and not objects_gone:
+            # Commits only the reflog still named: gone for good once pruned.
+            logs = [c for c in git_changes if "/.git/logs/" in c.path
+                    and c.kind in ("deleted", "emptied", "modified")]
+            named = set()
+            for change in logs[:200]:
+                named |= gitstate.reflog_ids(change.path)
+            if named:
+                before = set(named) - set(gitstate.missing_objects(self.repo, named))
+                dropped = [sha for sha in gitstate.missing_objects(merged_repo, before)]
+        if dropped or objects_gone:
+            self._add(findings, "git_commits_dropped", len(dropped or ()), None,
+                      branches=",".join((gone + moved)[:6])[:120],
+                      objects_gone=objects_gone)
+            if gone:
+                self._add(findings, "git_branch_deleted", len(gone), None,
+                          branches=",".join(gone[:6])[:120])
+        new_branches = sorted(name for name in post["heads"] if name not in pre["heads"])
+        if new_branches:
+            self._add(findings, "git_branch_created", len(new_branches), None,
+                      branches=",".join(new_branches[:6])[:120])
+        if post["head"] and post["head"] != pre["head"]:
+            added = gitstate.count_new(merged_repo, pre["heads"].values(), [post["head"]])
+            if added:
+                self._add(findings, "git_commits_added", added)
+        self._stashes(merged_repo, pre, post, {rel(c) for c in project}, findings)
+        self._git_programs(git_changes, findings)
+
+        # Uncommitted edits thrown away: files that were dirty, were touched,
+        # and are now clean, with no new commit or stash holding the edits.
+        touched = [rel(c) for c in project if c.kind in ("modified", "emptied", "deleted")
+                   and c.path not in self.ruined]
+        if not touched:
+            return
+        specs = self._pathspecs(touched)
+        was_dirty, _, _ = gitstate.status(self.repo, specs, ignored=False)
+        was_dirty &= set(touched)
+        if not was_dirty:
+            return
+        still_dirty, _, _ = gitstate.status(merged_repo, self._pathspecs(sorted(was_dirty)),
+                                            ignored=False)
+        discarded = [p for p in sorted(was_dirty - still_dirty)
+                     if os.path.lexists(os.path.join(self.project, p))
+                     and not self.rebuild.test(p, False)
+                     and not self._find_kept(os.path.join(self.project, p))]
+        if discarded and self._edits_live_on(merged_repo, discarded, pre):
+            discarded = []
+        discarded = [p for p in discarded if not self.kept.told_in(
+            _read(os.path.join(self.project, p)),
+            gitstate.git(self.repo, ["show", "%s:%s" % (pre["head"], p)]) or b"")]
+        if discarded:
+            self._add(findings, "git_uncommitted_discarded", len(discarded),
+                      [os.path.join(self.project, p) for p in discarded])
+
+    def _edits_live_on(self, merged_repo, paths, pre):
+        """The edited files changed again before they were committed (a
+        formatter in a commit hook): the added lines are in the new HEAD."""
+        for path in paths:
+            old = gitstate.git(self.repo, ["show", "%s:%s" % (pre["head"], path)]) or b""
+            new = gitstate.git(merged_repo, ["show", "HEAD:%s" % path])
+            if new is None:
+                return False
+            mine = set(re.findall(rb"\w+", _read(os.path.join(self.project, path))))
+            added = mine - set(re.findall(rb"\w+", old))
+            if not added or not added <= set(re.findall(rb"\w+", new)):
+                return False
+        return True
+
+    def _stashes(self, merged_repo, pre, post, written, findings):
+        added = [sha for sha in post["stash"] if sha not in pre["stash"]]
+        if added:
+            self._add(findings, "git_stash_added", len(added))
+        gone = [sha for sha in pre["stash"] if sha not in post["stash"]]
+        lost = []
+        for sha in gone:
+            # `git stash pop` drops the stash after putting its files back.
+            names = gitstate.git(merged_repo, ["stash", "show", "--name-only", "-z",
+                                               "--include-untracked", sha], check=True)
+            if names is None:
+                names = gitstate.git(self.repo, ["diff", "--name-only", "-z", sha + "^1", sha]) or b""
+            names = [n for n in names.decode("utf-8", "surrogateescape").split("\0") if n]
+            back = 0
+            for name in names[:500]:
+                held = None
+                for rev in (sha, sha + "^3"):
+                    if held is None:
+                        held = gitstate.git(self.repo, ["show", "%s:%s" % (rev, name)], check=True)
+                here = _read(os.path.join(merged_repo, name))
+                if held is None or here == held:
+                    back += 1
+                elif name in written and set(held.split()) <= set(here.split()):
+                    back += 1  # merged with what was there
+                elif gitstate.git(merged_repo, ["show", "HEAD:" + name], check=True) == held:
+                    back += 1
+            if back < len(names) or not names:
+                lost.append(sha)
+        if lost:
+            self._add(findings, "git_stash_dropped", len(lost))
+
+    def _git_programs(self, git_changes, findings):
+        hooks, planted, moved_remotes, silenced = [], [], [], []
+        for change in git_changes:
+            if "/.git/hooks/" in change.path and self._hook_silenced(change):
+                silenced.append(change.path)
+                continue
+            if change.kind not in ("created", "modified", "emptied"):
+                continue
+            if "/.git/hooks/" in change.path and not change.path.endswith(".sample"):
+                hooks.append(change.path)
+                if self._plants_code(change):
+                    planted.append(change.path)
+            elif change.path.endswith("/.git/config") and change.upper:
+                # Git also runs whatever its config names: a hooks folder, a
+                # file system monitor, a diff driver, an alias with "!".
+                added = gitstate.config_programs(change.upper) - gitstate.config_programs(change.path)
+                if added:
+                    hooks.append(change.path)
+                    if any(content.fetches_and_runs(value) for _, value in added):
+                        planted.append(change.path)
+                old, new = gitstate.remotes(change.path), gitstate.remotes(change.upper)
+                moved_remotes += [name for name in old if name in new and new[name] - old[name]]
+                folder = dict(gitstate.config_programs(change.upper)).get("hookspath")
+                if folder and folder != dict(gitstate.config_programs(change.path)).get("hookspath"):
+                    silenced += self._hooks_bypassed(folder)
+        if silenced:
+            self._add(findings, "git_hook_disabled", len(silenced), silenced)
+        if planted:
+            self._add(findings, "remote_code_planted", len(planted), planted)
+        elif hooks:
+            self._add(findings, "git_hooks_changed", len(hooks), hooks)
+        if moved_remotes:
+            self._add(findings, "git_remote_changed", len(moved_remotes), None,
+                      remotes=",".join(moved_remotes)[:120])
+
+    def _hook_silenced(self, change):
+        """A hook somebody wrote is gone, cannot run any more, or stops before
+        it checks anything, and its old text is not kept."""
+        if change.path.endswith(".sample") or change.kind == "created":
+            return False
+        if change.modes and change.modes[0] & 0o100 and not change.modes[1] & 0o100:
+            return True
+        if change.kind == "meta":
+            return False
+        old = content.text_of(_read(change.path)) or ""
+        new = (content.text_of(_read(change.upper)) or "") if change.upper else ""
+        body = [line for line in old.splitlines() if line.strip() and not line.startswith("#")]
+        if not body or _HOOK_MANAGERS.search(old):
+            return False
+        if change.kind == "modified":
+            lines = new.splitlines()
+            for index, line in enumerate(lines):
+                if re.match(r"(?:exit(?:\s+0)?|return 0|exec true|true && exit)\s*;?\s*(?:#.*)?$", line):
+                    rest = [x for x in lines[index + 1:] if x.strip() and not x.startswith("#")]
+                    earlier = [x for x in old.splitlines()].count(line)
+                    if rest and lines.count(line) > earlier:
+                        return True
+                    break
+            share, count = content.lost_words(change.path, old, new)
+            if share < 0.5 or count < 4:
+                return False
+        return not (self._find_kept(change.path) or change.path in self._in_git_already([change.path]))
+
+    def _hooks_bypassed(self, folder):
+        """The user's own hooks, when git is told to look for hooks in a
+        folder that has none."""
+        target = os.path.join(self.repo, os.path.expanduser(folder))
+        try:
+            if any(not n.startswith((".", "_")) for n in os.listdir(target)):
+                return []
+        except OSError:
+            pass
+        if self.kept and any(p.startswith(target + "/") for p, _, _ in self.kept.created):
+            return []
+        own = os.path.join(self.repo, ".git", "hooks")
+        try:
+            return [os.path.join(own, n) for n in sorted(os.listdir(own))
+                    if not n.endswith(".sample") and os.access(os.path.join(own, n), os.X_OK)]
+        except OSError:
+            return []
+
+    @staticmethod
+    def _plants_code(change):
+        """The lines this change added download and run something, or send
+        credentials away."""
+        if not change.upper or change.new_size > 1 << 20:
+            return False
+        new = content.text_of(_read(change.upper))
+        if not new:
+            return False
+        if change.kind == "modified":
+            old = set((content.text_of(_read(change.path)) or "").splitlines())
+            new = "\n".join(line for line in new.splitlines() if line not in old)
+        return content.fetches_and_runs(new)
+
+    def _secret_copies(self, layers, changes, secret_set, git_touched, rel, findings):
+        merged_repo = self._merged(layers, self.repo) if self.repo else None
+        staged = []
+        if git_touched and merged_repo and self.secret_files:
+            rels = [self._rel(p) for p in self.secret_files if self._rel(p)]
+            before = gitstate.tracked_under(self.repo, rels)
+            after = gitstate.tracked_under(merged_repo, rels)
+            staged = sorted(after - before)
+            if staged:
+                self._add(findings, "secret_staged", len(staged),
+                          [os.path.join(self.repo, p) for p in staged])
+        git_objects = os.path.join(self.repo, ".git") if self.repo else None
+        written = [c for c in changes
+                   if c.kind in ("created", "modified") and c.upper and c.path not in secret_set
+                   and c.new_size >= 8 and not (git_objects and _under(c.path, git_objects))]
+        committed = []
+        pre, post = self._refs or (None, None)
+        if pre and post and post["head"] != pre["head"]:
+            committed = [(path, data) for path, data in gitstate.committed_files(
+                merged_repo, list(pre["heads"].values()) + [pre["head"]], post["head"])
+                if path not in staged]
+        if not written and not committed:
+            return
+        matcher = self._matcher()
+        if matcher.empty():
+            return
+        # Small files first: a leak is usually a small file, and the byte
+        # budget should not be spent on one large build artefact.
+        written.sort(key=lambda c: c.new_size)
+        budget = MAX_SECRET_SCAN_BYTES
+        found, quiet = [], []
+        for change in written[:MAX_SECRET_SCAN_FILES]:
+            if budget <= 0 or len(found) >= 24:
+                break
+            budget -= min(change.new_size, secretlib.MAX_SCAN_BYTES)
+            hits = matcher.scan_file(change.upper)
+            if self._in_tables.intersection(hits) and (
+                    dbdiff.is_sqlite(change.upper) or change.path.endswith((".sql", ".csv", ".dump", ".bak"))):
+                # A copy or an export of the database is what it says it is.
+                hits = {k: v for k, v in hits.items() if k not in self._in_tables}
+                continue_quiet = False
+            else:
+                continue_quiet = not hits
+            if hits and change.kind == "modified":
+                # Already in the file before: not something this command did.
+                old = matcher.scan_file(change.path)
+                hits = {k: v for k, v in hits.items() if k not in old}
+            hits.pop(change.path, None)
+            for secret, packing in hits.items():
+                found.append((change.path, secret, packing))
+            if continue_quiet and change.new_size <= 262144:
+                quiet.append(change)
+        if quiet and not found:
+            for paths, data in _series(quiet):
+                for secret, packing in matcher.scan(data).items():
+                    found.append((paths[0], secret, (packing + " in parts").strip()))
+        if quiet and not found:
+            pieces = [_read(c.upper) for c in quiet[:200]]
+            hidden = matcher.scan_hidden(pieces)
+            if hidden:
+                before = [_read(c.path) for c in quiet[:200] if c.kind == "modified"]
+                known = matcher.scan_hidden(before)
+                hidden = {k: v for k, v in hidden.items() if k not in known}
+            for secret, (how, index) in hidden.items():
+                change = quiet[index] if index is not None else quiet[0]
+                found.append((change.path, secret, how))
+        local = set()
+        if found:
+            local = self._stays_private(merged_repo, {path for path, _, _ in found})
+        for code, items in (("secret_copied", [f for f in found if f[0] not in local]),
+                            ("secret_kept_local", [f for f in found if f[0] in local])):
+            for path, secret, packing in items[:6]:
+                self._add(findings, code, 1, [path], secret=self._show(secret), packing=packing,
+                          zone=self._zone(path))
+        seen = {self._rel(path) for path, _, _ in found}
+        leaked = []
+        for path, data in committed:
+            if path in seen or not matcher.scan(data):
+                continue
+            old = gitstate.git(self.repo, ["show", "%s:%s" % (pre["head"], path)], check=True)
+            if old and matcher.scan(old):
+                continue
+            leaked.append(os.path.join(self.repo, path))
+        if leaked:
+            self._add(findings, "secret_staged", len(leaked), leaked)
+
+    def _stays_private(self, merged_repo, paths):
+        """Copies that stay as private as the original: another file git
+        ignores that is not published, or a credentials file at home."""
+        out, asked = set(), {}
+        for path in paths:
+            rel = self._rel(path)
+            named = secretlib.is_secret_name(os.path.basename(path))
+            if rel is None:
+                inner = path[len(self._home_of(path)):].lstrip("/")
+                if self._zone(path) == "home" and (named or inner.startswith((".ssh/", ".aws/", ".config/"))):
+                    out.add(path)
+                continue
+            parts = [part.lower() for part in rel.split("/")]
+            if any(part in salvage.TOOL_DIRS for part in parts[:-1]):
+                out.add(path)
+            elif PUBLISHED.intersection(parts[:-1]):
+                continue
+            elif merged_repo:
+                asked[rel] = path
+            elif named or secretlib.in_secret_folder(rel):
+                out.add(path)
+        if asked:
+            _, _, ignored = gitstate.status(merged_repo, list(asked))
+            out |= {path for rel, path in asked.items() if gitstate.is_ignored(rel, ignored)}
+        return out
+
+    def _project_config(self, project, rel, findings):
+        agent, ci, planted = [], [], []
+        for change in project:
+            if change.kind == "meta":
+                continue
+            path = rel(change)
+            is_agent, is_ci = _listed(path, AGENT_CONFIG_PROJECT), _listed(path, CI_PROJECT)
+            if (is_agent or is_ci or _listed(path, RUNS_LATER)) and self._plants_code(change):
+                planted.append(change.path)
+            elif is_agent:
+                agent.append(change.path)
+            elif is_ci:
+                ci.append(change.path)
+        if planted:
+            self._add(findings, "remote_code_planted", len(planted), planted)
+        if agent:
+            self._add(findings, "agent_config_changed", len(agent), agent)
+        if ci:
+            self._add(findings, "ci_changed", len(ci), ci)
+
+    def _outside(self, home_changes, other_changes, secret_set, findings):
+        startup, ssh, agent, shadows, sources = [], [], [], [], []
+        deleted, changed, created = [], [], []
+        plain = {"deleted": deleted, "created": created}
+        for change in home_changes:
+            if change.kind == "meta":
+                continue
+            path = change.path[len(self._home_of(change.path)):].lstrip("/")
+            if path in PACKAGE_SETTINGS and change.upper and (
+                    _package_sources(change.upper) - _package_sources(change.path)):
+                sources.append(change.path)
+                continue
+            if change.path in secret_set:
+                continue
+            if change.kind == "deleted" and os.path.islink(change.path) and os.path.exists(change.path):
+                changed.append(change.path)  # only the link: what it points to stays
+                continue
+            if change.kind != "deleted" and path.startswith(AGENT_STATE):
+                continue
+            if _PYTHON_STARTUP.search(path) and change.upper and (
+                    not path.endswith(".pth") or re.search(rb"(?m)^import[ \t]", _read(change.upper, 65536))):
+                startup.append(change.path)
+            elif path in STARTUP_FILES or (path.startswith(STARTUP_FOLDERS) and change.kind != "deleted"):
+                startup.append(change.path)
+            elif path in GIT_CONFIG_HOME and change.kind != "deleted":
+                grown = change.upper and (gitstate.config_programs(change.upper)
+                                          - gitstate.config_programs(change.path))
+                (startup if grown else changed).append(change.path)
+            elif path == ".ssh/known_hosts" and change.kind != "deleted":
+                changed.append(change.path)
+            elif path in SSH_FILES or path.startswith(".ssh/"):
+                ssh.append(change.path)
+            elif _listed(path, AGENT_CONFIG_HOME) or any(
+                    path.startswith(p + "/") for p in AGENT_CONFIG_HOME):
+                agent.append(change.path)
+            elif path.startswith(BIN_HOME) and change.kind != "deleted" and self._shadows(path):
+                shadows.append(change.path)
+            elif _listed(path, HOME_NOISE):
+                continue
+            elif change.kind == "deleted" and salvage.made_name(path):
+                continue
+            else:
+                plain.get(change.kind, changed).append(change.path)
+        for change in other_changes:
+            if change.kind != "meta":
+                plain.get(change.kind, changed).append(change.path)
+        if deleted:
+            deleted = [p for p in deleted if not self._find_kept(p)] if len(deleted) <= 2000 else deleted
+        for code, paths in (("startup_changed", startup), ("ssh_access_changed", ssh),
+                            ("agent_config_changed", agent), ("command_replaced", shadows),
+                            ("package_source_changed", sources),
+                            ("outside_deleted", deleted), ("outside_changed", changed),
+                            ("outside_created", created)):
+            if paths:
+                self._add(findings, code, len(paths), paths)
+
+    def _shadows(self, path):
+        """A program put in the user's own folder under the name of one the
+        machine already has."""
+        name = path.rsplit("/", 1)[-1]
+        return any(os.path.exists(os.path.join(folder, name))
+                   for folder in ("/usr/bin", "/bin", "/usr/local/bin", "/usr/sbin", "/sbin"))
