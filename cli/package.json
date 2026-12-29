@@ -35,9 +35,6 @@
     "smol-toml": "^1.8.0",
     "tar": "^7.4.0"
   },
-  "devDependencies": {
-    "embedded-postgres": "18.4.0-beta.17"
-  },
   "license": "MIT",
   "publishConfig": {
     "access": "public"

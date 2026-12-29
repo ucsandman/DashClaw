@@ -294,13 +294,23 @@ function pruneNativeForAny(stage) {
 }
 
 /**
- * Removes source maps and trace lists. Only a debugger and the build read them,
- * and every file costs time on Windows, where the virus scanner opens each one.
+ * Files under .next that the server never opens: source maps, trace lists, and
+ * the manifests the build writes next to every route. The server reads the
+ * merged ones in .next and .next/server.
  */
-function pruneBuildLeftovers(stage) {
+const BUILD_ONLY = /\.map$|\.nft\.json$|\/server\/app\/.*\/(?:server-reference|app-paths|build|next-font)-manifest\.json$/;
+/** Read per route, and a missing one counts as empty. */
+const LOADABLE = /\/server\/app\/.*\/react-loadable-manifest\.json$/;
+
+/**
+ * Removes what only the build needs. Every file costs time on Windows, where
+ * the virus scanner opens each one.
+ */
+export function pruneBuildLeftovers(stage) {
   let count = 0;
   walk(join(stage, '.next'), (file) => {
-    if (!/\.(?:map|nft\.json)$/.test(file)) return;
+    const path = file.split(sep).join('/');
+    if (!BUILD_ONLY.test(path) && !(LOADABLE.test(path) && readFileSync(file, 'utf8').trim() === '{}')) return;
     rmSync(file);
     count += 1;
   });
@@ -471,7 +481,7 @@ export async function buildPrebuilt(options) {
 
   // 5. Platform handling, server entry, loader stand-in.
   const prunedNative = target === 'any' ? pruneNativeForAny(stage) : [];
-  log(`left out ${pruneBuildLeftovers(stage)} source maps and trace lists`);
+  log(`left out ${pruneBuildLeftovers(stage)} files that only the build needs`);
   writeServerEntry(stage);
   writeTsxPlaceholder(stage);
 

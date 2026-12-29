@@ -1,7 +1,7 @@
-// cli/test/up/embedded-root.test.js
+// cli/test/up/embedded.test.js
 //
-// Tests for cli/lib/up/embedded-root.js: embedded Postgres when `dashclaw up`
-// runs as root on Linux or macOS. The regression: the first run as root died
+// Tests for cli/lib/up/embedded.js: how the built in Postgres is started and
+// stopped, as a normal user and as root. A regression it covers: the first run as root died
 // with an unhandled `spawn .../initdb EACCES`, because the account Postgres has
 // to run as could not reach binaries and data that live under /root (0700).
 
@@ -13,8 +13,8 @@ import { join } from 'node:path';
 
 import {
   runningAsRoot, lookupAccount, pickAccount, canExecute, canEnter, pickRuntimeRoot,
-  dataKey, relocateBinaries, provisionEmbeddedAsRoot, stopRecordedEmbedded,
-} from '../../lib/up/embedded-root.js';
+  dataKey, relocateBinaries, provisionEmbedded, stopRecordedEmbedded,
+} from '../../lib/up/embedded.js';
 
 const quietLogger = { error: () => {}, log: () => {} };
 const NOBODY = { name: 'nobody', uid: 65534, gid: 65534 };
@@ -163,7 +163,7 @@ describe('relocateBinaries', () => {
   });
 });
 
-describe('provisionEmbeddedAsRoot', () => {
+describe('provisionEmbedded', () => {
   const base = {
     baseDir: '/root/.dashclaw', pgDir: '/root/.dashclaw/pg', preferredPort: 5433,
     pickPort: async (p) => p, user: 'dashclaw', password: 'dashclaw',
@@ -183,7 +183,7 @@ describe('provisionEmbeddedAsRoot', () => {
       return m.spawn(cmd, args, opts);
     };
     try {
-      const out = await provisionEmbeddedAsRoot({ ...base, spawn, fs: m.fs, runtimeRoots: [realRoot] });
+      const out = await provisionEmbedded({ ...base, spawn, run: spawn, fs: m.fs, runtimeRoots: [realRoot] });
       assert.equal(out.port, 5433);
       assert.equal(out.reused, false);
       assert.ok(out.pgDir.startsWith(join(realRoot, 'pg-data')), `data moved under the runtime root, got ${out.pgDir}`);
@@ -204,18 +204,33 @@ describe('provisionEmbeddedAsRoot', () => {
 
   test('a reachable home keeps binaries and data where they are', async () => {
     const m = machine({ reachable: () => true });
-    const out = await provisionEmbeddedAsRoot({ ...base, baseDir: '/srv/dc', pgDir: '/srv/dc/pg', spawn: m.spawn, fs: m.fs });
+    const out = await provisionEmbedded({ ...base, baseDir: '/srv/dc', pgDir: '/srv/dc/pg', spawn: m.spawn, run: m.spawn, fs: m.fs });
     assert.equal(out.pgDir, '/srv/dc/pg');
     assert.equal(out.lifecycle.pgCtl, BINS.pg_ctl);
     assert.equal(m.calls.some((c) => c.cmd === 'cp'), false, 'no copy when the account can already execute them');
   });
 
+  test('a normal user, on any system: no other account, no copies, nothing changes owner', async () => {
+    const m = machine({ reachable: () => false });
+    const chowned = [];
+    const out = await provisionEmbedded({
+      ...base, root: false, account: undefined, baseDir: '/home/me/dc', pgDir: '/home/me/dc/pg',
+      spawn: m.spawn, run: m.spawn, fs: { ...m.fs, chown: (p) => chowned.push(p) },
+    });
+    assert.deepStrictEqual(out.lifecycle, { pgCtl: BINS.pg_ctl, dataDir: '/home/me/dc/pg' });
+    assert.deepStrictEqual(chowned, []);
+    assert.equal(m.calls.some((c) => c.cmd === 'cp' || 'uid' in c.opts), false);
+    assert.equal(m.calls.find((c) => c.args.includes('start')).opts.env.HOME, process.env.HOME);
+    await out.stop();
+    assert.deepStrictEqual(m.calls.at(-1).args, ['-D', '/home/me/dc/pg', '-m', 'fast', 'stop']);
+  });
+
   test('a server that is already running is reused on its saved port', async () => {
     const m = machine({ reachable: () => true, running: true });
-    const out = await provisionEmbeddedAsRoot({
+    const out = await provisionEmbedded({
       ...base, baseDir: '/srv/dc', pgDir: '/srv/dc/pg', preferredPort: 5437,
       pickPort: async () => { throw new Error('must not probe for a port'); },
-      spawn: m.spawn, fs: m.fs,
+      spawn: m.spawn, run: m.spawn, fs: m.fs,
     });
     assert.equal(out.reused, true);
     assert.equal(out.port, 5437);
@@ -225,7 +240,7 @@ describe('provisionEmbeddedAsRoot', () => {
   test('an initialised cluster is started without initdb', async () => {
     const m = machine({ reachable: () => true });
     m.files.add('/srv/dc/pg/PG_VERSION');
-    await provisionEmbeddedAsRoot({ ...base, baseDir: '/srv/dc', pgDir: '/srv/dc/pg', spawn: m.spawn, fs: m.fs });
+    await provisionEmbedded({ ...base, baseDir: '/srv/dc', pgDir: '/srv/dc/pg', spawn: m.spawn, run: m.spawn, fs: m.fs });
     assert.equal(m.calls.some((c) => c.cmd.endsWith('initdb')), false);
     assert.equal(m.calls.some((c) => c.cmd.endsWith('pg_ctl') && c.args.includes('start')), true);
   });
@@ -233,7 +248,7 @@ describe('provisionEmbeddedAsRoot', () => {
   test('initdb failure reports its output and removes the half-made data dir', async () => {
     const m = machine({ reachable: () => true, initStatus: 1 });
     await assert.rejects(
-      provisionEmbeddedAsRoot({ ...base, baseDir: '/srv/dc', pgDir: '/srv/dc/pg', spawn: m.spawn, fs: m.fs }),
+      provisionEmbedded({ ...base, baseDir: '/srv/dc', pgDir: '/srv/dc/pg', spawn: m.spawn, run: m.spawn, fs: m.fs }),
       /initdb failed as "nobody" \(exit 1\)\.\ninitdb: boom/,
     );
     assert.equal(m.files.has('/srv/dc/pg'), false);
@@ -251,8 +266,8 @@ describe('provisionEmbeddedAsRoot', () => {
       return m.spawn(cmd, args, opts);
     };
     const warned = [];
-    const out = await provisionEmbeddedAsRoot({
-      ...base, baseDir: '/srv/dc', pgDir: '/srv/dc/pg', spawn, fs: m.fs,
+    const out = await provisionEmbedded({
+      ...base, baseDir: '/srv/dc', pgDir: '/srv/dc/pg', spawn, run: spawn, fs: m.fs,
       pickPort: async (p) => p,
       readLog: () => 'LOG:  could not bind IPv4 address "127.0.0.1": Address already in use',
       logger: { error: (l) => warned.push(l) },
@@ -265,8 +280,8 @@ describe('provisionEmbeddedAsRoot', () => {
   test('any other start failure is reported with the server log, without retrying', async () => {
     const m = machine({ reachable: () => true, startStatus: 1 });
     await assert.rejects(
-      provisionEmbeddedAsRoot({
-        ...base, baseDir: '/srv/dc', pgDir: '/srv/dc/pg', spawn: m.spawn, fs: m.fs,
+      provisionEmbedded({
+        ...base, baseDir: '/srv/dc', pgDir: '/srv/dc/pg', spawn: m.spawn, run: m.spawn, fs: m.fs,
         readLog: () => 'FATAL:  data directory has wrong ownership',
       }),
       /pg_ctl start exited 1\.\nServer log .*wrong ownership/s,
@@ -276,13 +291,13 @@ describe('provisionEmbeddedAsRoot', () => {
 
   test('the password file never outlives initdb', async () => {
     const m = machine({ reachable: () => true });
-    await provisionEmbeddedAsRoot({ ...base, baseDir: '/srv/dc', pgDir: '/srv/dc/pg', spawn: m.spawn, fs: m.fs });
+    await provisionEmbedded({ ...base, baseDir: '/srv/dc', pgDir: '/srv/dc/pg', spawn: m.spawn, run: m.spawn, fs: m.fs });
     assert.equal([...m.files].some((f) => f.includes('.pw-')), false);
   });
 
   test('no usable account is a clear instruction, not a stack trace', async () => {
     await assert.rejects(
-      provisionEmbeddedAsRoot({ ...base, account: null }),
+      provisionEmbedded({ ...base, root: true, account: null }),
       /will not run as root.*--db docker or --db url/s,
     );
   });

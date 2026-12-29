@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import {
+  windowsCodexCandidates,
   parseCodexVersion,
   compareVersions,
   tomlKeyString,
@@ -39,6 +40,38 @@ describe('parseCodexVersion / compareVersions', () => {
     assert.ok(compareVersions('0.144.3', MIN_HOOK_VERSION) > 0);
     assert.ok(compareVersions('0.139.0', MIN_HOOK_VERSION) < 0);
     assert.equal(compareVersions('0.142.0', MIN_HOOK_VERSION), 0);
+  });
+});
+
+describe('windowsCodexCandidates', () => {
+  const npmFolder = (...exe) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dashclaw-codex-'));
+    const file = path.join(dir, ...exe);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '');
+    // What `where codex` prints for a global npm install.
+    return { lines: [path.join(dir, 'codex'), path.join(dir, 'codex.cmd')], file };
+  };
+  const vendor = ['vendor', 'x86_64-pc-windows-msvc', 'bin', 'codex.exe'];
+
+  it('finds the program behind the scripts npm puts on PATH', () => {
+    for (const where of [
+      ['node_modules', '@openai', 'codex', 'node_modules', '@openai', 'codex-win32-x64', ...vendor],
+      ['node_modules', '@openai', 'codex-win32-x64', ...vendor],
+    ]) {
+      const { lines, file } = npmFolder(...where);
+      assert.deepEqual(windowsCodexCandidates(lines), [file]);
+    }
+  });
+
+  it('falls back to the .cmd, never to the script for sh', () => {
+    const { lines } = npmFolder('unrelated.txt');
+    assert.deepEqual(windowsCodexCandidates(lines), [lines[1]]);
+    assert.deepEqual(windowsCodexCandidates([]), []);
+  });
+
+  it('takes an .exe that is on PATH itself', () => {
+    assert.deepEqual(windowsCodexCandidates(['C:\\Tools\\codex.exe']), ['C:\\Tools\\codex.exe']);
   });
 });
 

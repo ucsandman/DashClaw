@@ -1,8 +1,8 @@
 // cli/lib/up/unpack.js
 //
-// Saves the app archive, then unpacks it on another thread.
+// Saves an npm style archive (the app, Postgres), then unpacks it on another thread.
 //
-// The archive holds thousands of small files, and on Windows the virus scanner
+// The archives hold thousands of small files, and on Windows the virus scanner
 // looks at each one while it is written: this is the longest step of a first
 // run there. One thread writing without pauses was faster than tar's normal
 // mode, and four or eight threads were slower than one (measured on Windows
@@ -36,11 +36,12 @@ export async function saveArchive(source, file) {
 
 /**
  * Unpacks the .tgz at `file` into the existing folder `target`, without its
- * top-level folder. Rejects when any file could not be written.
+ * top-level folder and without the paths that match `skip` (the source of a
+ * regular expression). Rejects when any file could not be written.
  */
-export async function unpackArchive({ file, target }) {
+export async function unpackArchive({ file, target, skip = null }) {
   await new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./unpack-worker.js', import.meta.url), { workerData: { file, target } });
+    const worker = new Worker(new URL('./unpack-worker.js', import.meta.url), { workerData: { file, target, skip } });
     let error = 'the unpacking thread ended early';
     worker.on('message', (message) => { error = message.error; });
     worker.on('error', reject);

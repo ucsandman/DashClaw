@@ -18,10 +18,10 @@
 
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { provisionEmbeddedAsRoot, runningAsRoot } from './embedded-root.js';
-import { loadBinaries, loadPostgres, platformPackage, PG_VERSION } from './pg-runtime.js';
+import { provisionEmbedded } from './embedded.js';
+import { loadBinaries, platformPackage, PG_VERSION } from './pg-runtime.js';
 
 const EMBEDDED_PG_VERSION = `embedded-postgres@${PG_VERSION}`;
 
@@ -107,43 +107,12 @@ export function missingVcRuntime({ platform = process.platform, exists = existsS
 }
 
 /**
- * embedded-postgres registers a `beforeExit` hook (async-exit-hook) that ends
- * the process with a fixed code 0. A failed `up` sets process.exitCode = 1 and
- * lets the process drain, so the hook turned every such failure into a success
- * for scripts, CI and agents. This keeps the code the CLI chose. It must be
- * registered so that it runs before that hook, hence prependListener.
- */
-export function keepFailureExitCode(proc = process) {
-  let failed = 0;
-  proc.prependListener('beforeExit', () => { failed = Number(proc.exitCode) || 0; });
-  proc.on('exit', (code) => { if (failed && !code) proc.exitCode = failed; });
-}
-
-let exitCodeKept = false;
-
-async function loadEmbeddedPostgres(where) {
-  const load = await loadPostgres(where);
-  const { default: EmbeddedPostgres } = await load('embedded-postgres');
-  if (!exitCodeKept) {
-    exitCodeKept = true;
-    keepFailureExitCode();
-  }
-  return EmbeddedPostgres;
-}
-
-/**
  * Renders an embedded-postgres failure as an actionable message. Maps the
  * Windows DLL-not-found exit code to the VC++ runtime remediation even when
  * the preflight passed (a different DLL may be the missing one).
  */
 export function embeddedFailureMessage(err) {
-  // embedded-postgres rejects with NO value when the postgres process exits
-  // before it is ready (its start() does `reject()` bare) — the real reason is
-  // in the log lines it already printed. Guard, or this helper itself crashes
-  // with "Cannot read properties of undefined" and eats the actual error
-  // (observed live in Windows Sandbox).
-  const detail = err?.message
-    ?? 'the Postgres process exited before it was ready — the reason is in the log lines above';
+  const detail = err.message;
   const base = `Embedded Postgres (${EMBEDDED_PG_VERSION}) failed: ${detail}`;
   if (String(detail).includes(STATUS_DLL_NOT_FOUND)) {
     return `${base} — this exit code means a required system DLL is missing. ${VC_REDIST_HINT}`;
@@ -466,14 +435,14 @@ async function dockerProvision({ preferredPort, ops, isFree, logger }) {
  * @param {Function} [opts.waitForDb]  - injectable readiness wait (default waitForPostgres)
  * @param {object}   [opts.logger]  - object with .error(); defaults to console
  * @returns {Promise<{ databaseUrl: string, stop: () => Promise<void>, embedded?: object }>}
- *   `embedded` is set when the server was started detached through pg_ctl (the
- *   root path); the caller saves it so `dashclaw down` can stop that server.
+ *   `embedded` is set for the built in Postgres, which runs detached; the
+ *   caller saves it so `dashclaw down` can stop that server.
  */
 export async function provisionDatabase({
   mode, baseDir, promptFn, savedDatabaseUrl,
   dockerOps = realDockerOps, isFree = isPortFree, waitForDb = waitForPostgres, logger = console,
   checkVcRuntime = missingVcRuntime, installVc = installVcRedist,
-  isRoot = runningAsRoot, provisionAsRoot = provisionEmbeddedAsRoot,
+  provisionServer = provisionEmbedded,
   loadEmbeddedBinaries = loadBinaries, createDatabase = createDashclawDatabase,
   unsupported = embeddedUnsupported, env = process.env,
 }) {
@@ -510,204 +479,27 @@ export async function provisionDatabase({
       throw new Error(`The VC++ runtime installer finished but the runtime DLLs are still missing. ${VC_REDIST_HINT}`);
     }
   }
-  const pgDir = join(baseDir, 'pg');
-  if (process.platform === 'win32') {
-    // postgres.exe hard-refuses an elevated (admin) token — the norm in
-    // Windows Sandbox and admin terminals. pg_ctl creates the restricted
-    // token PostgreSQL requires, so on Windows the server lifecycle goes
-    // through pg_ctl instead of embedded-postgres spawning postgres directly.
-    return provisionEmbeddedWindows({ baseDir, pgDir, preferredPort, isFree, logger });
-  }
-  if (isRoot()) {
-    // Postgres refuses to run as root and the stock library path cannot reach
-    // its own binaries from another account when HOME is /root. See
-    // embedded-root.js for the whole story.
-    const localDb = new URL(LOCAL_DB_URL);
-    let started;
-    try {
-      started = await provisionAsRoot({
-        baseDir, pgDir, preferredPort,
-        pickPort: (preferred) => pickDbPort({ preferred, isFree, logger }),
-        user: localDb.username, password: localDb.password,
-        initdbFlags: INITDB_FLAGS, version: EMBEDDED_PG_VERSION,
-        bins: await loadEmbeddedBinaries({ baseDir, logger }), logger,
-      });
-      await createDatabase({ port: started.port, localDb });
-    } catch (e) {
-      if (started && !started.reused) await started.stop();
-      throw new Error(embeddedFailureMessage(e));
-    }
-    return { databaseUrl: localDbUrlFor(started.port), stop: started.stop, embedded: started.lifecycle };
-  }
-  const EmbeddedPostgres = await loadEmbeddedPostgres({ baseDir, logger });
-  // Record whether the data dir existed BEFORE this run.
-  // Only clean up on failure when WE created it (a pre-existing dir means
-  // a working prior install whose data we must not delete).
-  const dirPreExisted = existsSync(pgDir);
-  // Derive credentials from LOCAL_DB_URL so the local dev creds live in
-  // exactly one place rather than being duplicated as bare literals here.
+  // The local credentials live in one place, LOCAL_DB_URL.
   const localDb = new URL(LOCAL_DB_URL);
-  const makePg = (port) => new EmbeddedPostgres({
-    databaseDir: pgDir,
-    user: localDb.username,
-    password: localDb.password,
-    port,
-    persistent: true,
-    initdbFlags: INITDB_FLAGS,
-  });
-  let pg;
-  let port;
+  let started;
   try {
-    // initdb refuses a non-empty data dir, so only initialise a cluster that
-    // does not exist yet (PG_VERSION marks an initialised cluster) — without
-    // this, every resumed `up` with an embedded DB fails at re-init.
-    if (!clusterInitialised(pgDir)) await makePg(preferredPort).initialise();
-    ({ pg, port } = await startOnFreePort({
-      makePg, isFree, pickPort: () => pickDbPort({ preferred: preferredPort, isFree, logger }),
-    }));
+    started = await provisionServer({
+      baseDir, pgDir: join(baseDir, 'pg'), preferredPort,
+      pickPort: (preferred) => pickDbPort({ preferred, isFree, logger }),
+      user: localDb.username, password: localDb.password,
+      initdbFlags: INITDB_FLAGS, version: EMBEDDED_PG_VERSION,
+      bins: await loadEmbeddedBinaries({ baseDir, logger }), logger,
+    });
+    await createDatabase({ port: started.port, localDb });
   } catch (e) {
-    if (!dirPreExisted) {
-      rmSync(pgDir, { recursive: true, force: true });
-    }
+    if (started && !started.reused) await started.stop();
     throw new Error(embeddedFailureMessage(e));
   }
-  // embedded-postgres's start() only drains the postgres server child's
-  // stderr (node_modules/embedded-postgres/dist/index.js) — its stdout pipe
-  // is created (spawn()'s default stdio) but nothing ever reads it. Once
-  // accumulated stdout output crosses the OS pipe buffer (~64KB), the actual
-  // `postgres` process blocks forever on write() and stops servicing every
-  // query — every migration in setup.mjs then hangs indefinitely with no
-  // error. Drain it ourselves so a verbose platform build can't wedge the
-  // server (observed live: `dashclaw up` hanging silently after "Running
-  // setup" on macOS CI, mid-migration, with no timeout or error surfaced).
-  pg.process?.stdout?.on('data', () => {});
-  try { await pg.createDatabase('dashclaw'); } catch { /* already exists on resume — fine */ }
-  logger.error(`[ok] Embedded Postgres running (port ${port}, data in ${pgDir})`);
-  return { databaseUrl: localDbUrlFor(port), stop: () => pg.stop() };
-}
-
-/**
- * Start an embedded server on a free port. The port is picked right before the
- * start, not before initdb, because initdb takes seconds and another program
- * can take the port in that time. If it is lost even so, move to the next free
- * one. A start that failed with its port still free failed for another reason,
- * and that error goes straight to the caller.
- *
- * @param {object} opts
- * @param {(port: number) => { start: () => Promise<void> }} opts.makePg
- * @param {() => Promise<number>} opts.pickPort
- * @param {(port: number) => Promise<boolean>} opts.isFree
- * @returns {Promise<{ pg: object, port: number }>}
- */
-export async function startOnFreePort({ makePg, pickPort, isFree, attempts = 3 }) {
-  for (let attempt = 1; ; attempt += 1) {
-    const port = await pickPort();
-    const pg = makePg(port);
-    try {
-      await pg.start();
-      return { pg, port };
-    } catch (e) {
-      if (attempt >= attempts || await isFree(port)) throw e;
-    }
-  }
-}
-
-/** True when pgDir already holds an initialised cluster (initdb completed). */
-export function clusterInitialised(pgDir, exists = existsSync) {
-  return exists(join(pgDir, 'PG_VERSION'));
-}
-
-/** Last lines of the pg_ctl server log, for actionable start-failure errors. */
-async function pgLogTail(logFile, lines = 12) {
-  try {
-    const { readFileSync } = await import('node:fs');
-    const content = readFileSync(logFile, 'utf8').trim().split(/\r?\n/);
-    return ` Server log (${logFile}):\n${content.slice(-lines).join('\n')}`;
-  } catch {
-    return '';
-  }
-}
-
-/**
- * Windows lifecycle for the embedded cluster, via pg_ctl.
- *
- * Why not embedded-postgres's own start(): it spawns postgres.exe directly,
- * and postgres.exe refuses to run under a token with admin privileges
- * ("Execution of PostgreSQL by a user with administrative permissions is not
- * permitted"). initdb self-restricts its token, pg_ctl restricts the token it
- * starts postgres with — postgres itself does not. Routing start/stop through
- * pg_ctl works from BOTH elevated and normal shells. Consequence: the server
- * is detached from this process, so a previous `up` may have left it running —
- * `pg_ctl status` first, and reuse it on its saved port.
- *
- * All effects are injectable for unit tests.
- */
-export async function provisionEmbeddedWindows({
-  baseDir, pgDir, preferredPort, isFree = isPortFree, logger = console,
-  bins,                    // { pg_ctl } — default: installed through pg-runtime.js
-  spawn = spawnSync,
-  initCluster,             // default: embedded-postgres initialise()
-  connectClient,           // default: pg Client — async (port) => { query, end }
-}) {
-  const localDb = new URL(LOCAL_DB_URL);
-  const pgCtl = (bins ?? await loadBinaries({ baseDir, logger })).pg_ctl;
-  const logFile = join(baseDir, 'pg.log');
-
-  const running = spawn(pgCtl, ['-D', pgDir, 'status'], { stdio: 'ignore' }).status === 0;
-  let port = preferredPort;
-  if (running) {
-    // A detached server from a previous `up` is still serving — reuse it on
-    // the port it was started with (the saved databaseUrl's port). Probing
-    // for a free port here would wrongly route around our own server.
-    logger.error(`[ok] Embedded Postgres already running (port ${port}, data in ${pgDir})`);
-  } else {
-    port = await pickDbPort({ preferred: preferredPort, isFree, logger });
-    const dirPreExisted = existsSync(pgDir);
-    try {
-      if (!clusterInitialised(pgDir)) {
-        if (initCluster) {
-          await initCluster({ pgDir, user: localDb.username, password: localDb.password });
-        } else {
-          const EmbeddedPostgres = await loadEmbeddedPostgres({ baseDir, logger });
-          await new EmbeddedPostgres({
-            databaseDir: pgDir,
-            user: localDb.username,
-            password: localDb.password,
-            port,
-            persistent: true,
-            initdbFlags: INITDB_FLAGS,
-          }).initialise();
-        }
-      }
-      const res = spawn(
-        pgCtl,
-        ['-D', pgDir, '-o', `-p ${port}`, '-l', logFile, '-w', '-t', '60', 'start'],
-        { stdio: 'ignore' },
-      );
-      if (res.error || res.status !== 0) {
-        const reason = res.error ? res.error.message : `pg_ctl start exited ${res.status}.`;
-        throw new Error(`${reason}${await pgLogTail(logFile)}`);
-      }
-    } catch (e) {
-      if (!dirPreExisted) {
-        rmSync(pgDir, { recursive: true, force: true });
-      }
-      throw new Error(embeddedFailureMessage(e));
-    }
-    logger.error(`[ok] Embedded Postgres running (port ${port}, data in ${pgDir})`);
-  }
-
-  await createDashclawDatabase({ port, localDb, connectClient });
-  return {
-    databaseUrl: localDbUrlFor(port),
-    stop: async () => {
-      spawn(pgCtl, ['-D', pgDir, '-m', 'fast', 'stop'], { stdio: 'ignore' });
-    },
-  };
+  return { databaseUrl: localDbUrlFor(started.port), stop: started.stop, embedded: started.lifecycle };
 }
 
 /** CREATE DATABASE dashclaw, tolerating "already exists" (resume). */
-async function createDashclawDatabase({ port, localDb, connectClient }) {
+export async function createDashclawDatabase({ port, localDb, connectClient }) {
   const connect = connectClient ?? (async (p) => {
     const { default: pg } = await import('pg');
     const client = new pg.Client({

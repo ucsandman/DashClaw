@@ -22,7 +22,7 @@ import { STEPS, loadInstance, saveInstance, checkpoint } from './instance.js';
 import { resolveAppVersion, downloadAndExtract } from './fetch-app.js';
 import { loadBinaries } from './pg-runtime.js';
 import { dockerStatusSync, chooseDbMode, embeddedFirst, embeddedUnsupported, ownDatabaseUrl, provisionDatabase } from './db.js';
-import { stopRecordedEmbedded } from './embedded-root.js';
+import { stopRecordedEmbedded } from './embedded.js';
 import {
   installDeps, buildApp, startServer, waitForHealth, probeServerHealth, openBrowser, winSafeSpawnArgs, choosePort,
 } from './run.js';
@@ -793,7 +793,7 @@ export async function runUp({ args, baseDir = join(homedir(), '.dashclaw'), deps
   if (db && !(inst.pid && deps.processAlive(inst.pid))) stopUnusedDb = db.stop;
   const failed = both.find((step) => step.status === 'rejected');
   if (failed) throw failed.reason;
-  // A detached embedded server (the root path) outlives this process when it
+  // The built in Postgres runs detached, so it outlives this process when that
   // is killed hard; record how to stop it so `dashclaw down` can.
   if (db.embedded && JSON.stringify(db.embedded) !== JSON.stringify(inst.embedded ?? null)) {
     inst = saveInstance(baseDir, { embedded: db.embedded });
@@ -1030,9 +1030,7 @@ export async function runUp({ args, baseDir = join(homedir(), '.dashclaw'), deps
 
 /**
  * Stop the local instance: the server (its whole process group) and the
- * database `up` started for it (Docker container, or a detached embedded
- * Postgres). An embedded Postgres that runs inside the `up` process ends with
- * it, which is what stopping the server makes `up` do.
+ * database `up` started for it (Docker container, or the built in Postgres).
  *
  * A recorded pid is only signalled when it still looks like our server: after
  * a reboot the same number can belong to anything, and the signal goes to a
@@ -1090,14 +1088,11 @@ export async function runDown({
     logger.log('[ok] Stopped Docker Postgres (container dashclaw-pg).');
   }
   if (inst.dbMode === 'embedded' && inst.embedded) {
-    // The root path on Linux and macOS starts the server detached through
-    // pg_ctl (see embedded-root.js), so it has to be stopped explicitly.
+    // The server runs detached (see embedded.js), so it has to be stopped explicitly.
     if (stopEmbedded(inst.embedded)) logger.log('[ok] Stopped embedded Postgres.');
-  }
-  if (inst.dbMode === 'embedded' && process.platform === 'win32') {
-    // On Windows the embedded server runs detached via pg_ctl (see db.js) and
-    // survives the up process — stop it here, best-effort. postmaster.pid is
-    // there while it runs.
+  } else if (inst.dbMode === 'embedded' && process.platform === 'win32') {
+    // Started on Windows by an older CLI, which saved nothing about the
+    // server. postmaster.pid is there while it runs.
     const pgDir = join(baseDir, 'pg');
     if (existsSync(join(pgDir, 'postmaster.pid'))) {
       try {

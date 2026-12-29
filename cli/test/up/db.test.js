@@ -5,15 +5,13 @@
 
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import net from 'node:net';
-import { fileURLToPath } from 'node:url';
 
 import {
   chooseDbMode, embeddedUnsupported, ownDatabaseUrl, dockerCommandFor, provisionDatabase, pickDbPort, DEFAULT_DB_PORT,
   missingVcRuntime, embeddedFailureMessage, installVcRedist,
-  clusterInitialised, provisionEmbeddedWindows, startOnFreePort,
   dockerStatusSync, dockerAvailableSync, dockerSkipNote, embeddedFirst, waitForPostgres,
+  createDashclawDatabase, LOCAL_DB_URL,
 } from '../../lib/up/db.js';
 
 const quietLogger = { error: () => {}, log: () => {} };
@@ -108,15 +106,14 @@ describe('chooseDbMode with Docker installed but stopped', () => {
   });
 });
 
-describe('provisionDatabase as root on POSIX', () => {
-  test('takes the unprivileged pg_ctl path and returns how to stop it', async () => {
+describe('provisionDatabase with the built in Postgres', () => {
+  test('starts it with the local credentials and returns how to stop it', async () => {
     const seen = {};
     const out = await provisionDatabase({
       mode: 'embedded', baseDir: '/root/.dashclaw', logger: quietLogger,
       checkVcRuntime: () => false,
-      isRoot: () => true,
       loadEmbeddedBinaries: async () => ({ initdb: '/x/bin/initdb', pg_ctl: '/x/bin/pg_ctl', postgres: '/x/bin/postgres' }),
-      provisionAsRoot: async (opts) => {
+      provisionServer: async (opts) => {
         seen.opts = opts;
         return {
           port: 5433, pgDir: '/var/lib/dashclaw/pg-data/abc/data', reused: false,
@@ -134,15 +131,26 @@ describe('provisionDatabase as root on POSIX', () => {
     assert.ok(seen.opts.initdbFlags.includes('--encoding=UTF8'));
   });
 
+  test('a database that is there already is not an error', async () => {
+    const queries = [];
+    await createDashclawDatabase({
+      port: 5433, localDb: new URL(LOCAL_DB_URL),
+      connectClient: async () => ({
+        query: async (q) => { queries.push(q); throw Object.assign(new Error('already exists'), { code: '42P04' }); },
+        end: async () => {},
+      }),
+    });
+    assert.deepStrictEqual(queries, ['CREATE DATABASE dashclaw']);
+  });
+
   test('a failure after start stops the server it started and stays actionable', async () => {
     let stopped = false;
     await assert.rejects(
       provisionDatabase({
         mode: 'embedded', baseDir: '/root/.dashclaw', logger: quietLogger,
         checkVcRuntime: () => false,
-        isRoot: () => true,
-        loadEmbeddedBinaries: async () => ({ initdb: '/x/bin/initdb', pg_ctl: '/x/bin/pg_ctl', postgres: '/x/bin/postgres' }),
-        provisionAsRoot: async () => ({ port: 5433, reused: false, lifecycle: {}, stop: async () => { stopped = true; } }),
+          loadEmbeddedBinaries: async () => ({ initdb: '/x/bin/initdb', pg_ctl: '/x/bin/pg_ctl', postgres: '/x/bin/postgres' }),
+        provisionServer: async () => ({ port: 5433, reused: false, lifecycle: {}, stop: async () => { stopped = true; } }),
         createDatabase: async () => { throw new Error('connect ECONNREFUSED'); },
       }),
       /Embedded Postgres .* failed: connect ECONNREFUSED/,
@@ -251,119 +259,6 @@ describe('embedded mode — Windows VC++ runtime guard', () => {
     const msg = embeddedFailureMessage(new Error('port already bound'));
     assert.ok(msg.includes('--db docker'), `expected generic remediation in: ${msg}`);
     assert.ok(!msg.includes('vc_redist'), 'must not blame the VC++ runtime for unrelated failures');
-  });
-});
-
-describe('embeddedFailureMessage — bare rejection', () => {
-  test('survives embedded-postgres rejecting with NO error value', () => {
-    // Its start() does `reject()` bare when postgres exits early — err is
-    // undefined and this helper must not crash reading .message.
-    const msg = embeddedFailureMessage(undefined);
-    assert.ok(msg.includes('exited before it was ready'), `expected a pointer to the log, got: ${msg}`);
-  });
-});
-
-describe('provisionEmbeddedWindows — pg_ctl lifecycle', () => {
-  const fakeClient = () => {
-    const queries = [];
-    return {
-      queries,
-      connect: async (_port) => ({
-        query: async (q) => { queries.push(q); },
-        end: async () => {},
-      }),
-    };
-  };
-
-  test('fresh machine: initialises the cluster, starts via pg_ctl, creates the database', async () => {
-    const { mkdtempSync } = await import('node:fs');
-    const { tmpdir } = await import('node:os');
-    const { join } = await import('node:path');
-    const baseDir = mkdtempSync(join(tmpdir(), 'dashclaw-pgctl-test-'));
-    const pgDir = join(baseDir, 'pg');
-    const spawnCalls = [];
-    let initialised = 0;
-    const client = fakeClient();
-    const result = await provisionEmbeddedWindows({
-      baseDir, pgDir, preferredPort: 5433,
-      isFree: async () => true,
-      logger: quietLogger,
-      bins: { pg_ctl: 'PG_CTL' },
-      spawn: (cmd, args) => {
-        spawnCalls.push({ cmd, args });
-        // `status` probe says NOT running; `start` succeeds
-        return { status: args.includes('status') ? 3 : 0 };
-      },
-      initCluster: async () => { initialised++; },
-      connectClient: client.connect,
-    });
-    assert.strictEqual(initialised, 1, 'expected the cluster to be initialised once');
-    const start = spawnCalls.find(({ args }) => args.includes('start'));
-    assert.ok(start, 'expected a pg_ctl start call');
-    assert.strictEqual(start.cmd, 'PG_CTL');
-    assert.ok(start.args.includes('-w'), 'start must wait for readiness');
-    assert.deepStrictEqual(client.queries, ['CREATE DATABASE dashclaw']);
-    assert.strictEqual(result.databaseUrl, 'postgresql://dashclaw:dashclaw@localhost:5433/dashclaw');
-    // stop() goes through pg_ctl stop
-    await result.stop();
-    const stop = spawnCalls.find(({ args }) => args.includes('stop'));
-    assert.ok(stop, 'expected a pg_ctl stop call');
-  });
-
-  test('reuses an already-running detached server on the saved port without starting or probing', async () => {
-    const spawnCalls = [];
-    const client = fakeClient();
-    const result = await provisionEmbeddedWindows({
-      baseDir: '/base', pgDir: '/base/pg', preferredPort: 5434,
-      isFree: async () => { throw new Error('must not probe ports when the server is already running'); },
-      logger: quietLogger,
-      bins: { pg_ctl: 'PG_CTL' },
-      spawn: (cmd, args) => { spawnCalls.push({ cmd, args }); return { status: 0 }; }, // status: running
-      initCluster: async () => { throw new Error('must not re-initialise a running cluster'); },
-      connectClient: client.connect,
-    });
-    assert.ok(!spawnCalls.some(({ args }) => args.includes('start')), 'must not start twice');
-    assert.strictEqual(result.databaseUrl, 'postgresql://dashclaw:dashclaw@localhost:5434/dashclaw');
-  });
-
-  test('tolerates CREATE DATABASE 42P04 (already exists) on resume', async () => {
-    const result = await provisionEmbeddedWindows({
-      baseDir: '/base', pgDir: '/base/pg', preferredPort: 5433,
-      logger: quietLogger,
-      bins: { pg_ctl: 'PG_CTL' },
-      spawn: () => ({ status: 0 }),
-      connectClient: async () => ({
-        query: async () => { throw Object.assign(new Error('database "dashclaw" already exists'), { code: '42P04' }); },
-        end: async () => {},
-      }),
-    });
-    assert.ok(result.databaseUrl.includes('/dashclaw'));
-  });
-
-  test('a failed pg_ctl start surfaces an actionable embedded failure', async () => {
-    const { mkdtempSync } = await import('node:fs');
-    const { tmpdir } = await import('node:os');
-    const { join } = await import('node:path');
-    const baseDir = mkdtempSync(join(tmpdir(), 'dashclaw-pgctl-fail-'));
-    await assert.rejects(
-      () => provisionEmbeddedWindows({
-        baseDir, pgDir: join(baseDir, 'pg'), preferredPort: 5433,
-        isFree: async () => true,
-        logger: quietLogger,
-        bins: { pg_ctl: 'PG_CTL' },
-        spawn: (_cmd, args) => ({ status: args.includes('status') ? 3 : 1 }),
-        initCluster: async () => {},
-        connectClient: async () => { throw new Error('unreachable'); },
-      }),
-      /pg_ctl start exited 1/,
-    );
-  });
-});
-
-describe('clusterInitialised', () => {
-  test('true only when PG_VERSION exists in the data dir', () => {
-    assert.strictEqual(clusterInitialised('/x', (p) => p.endsWith('PG_VERSION')), true);
-    assert.strictEqual(clusterInitialised('/x', () => false), false);
   });
 });
 
@@ -552,72 +447,6 @@ describe('provisionDatabase — docker mode port handling', () => {
       dockerOps: ops, isFree: async () => true, waitForDb: noWait, logger: quietLogger,
     });
     assert.deepStrictEqual(ran, [5440]);
-  });
-});
-
-describe('startOnFreePort', () => {
-  const server = (port, failOn, error) => ({
-    port,
-    start: async () => { if (failOn.includes(port)) throw error; },
-  });
-
-  test('moves to the next free port when another program took the first one', async () => {
-    const taken = [];
-    const picks = [5433, 5434];
-    const { pg, port } = await startOnFreePort({
-      pickPort: async () => picks.shift(),
-      makePg: (p) => { if (p === 5433) taken.push(p); return server(p, [5433], new Error('exited')); },
-      isFree: async (p) => !taken.includes(p),
-    });
-    assert.strictEqual(port, 5434);
-    assert.strictEqual(pg.port, 5434);
-  });
-
-  test('a start that fails with its port still free is not retried', async () => {
-    let picks = 0;
-    await assert.rejects(
-      startOnFreePort({
-        pickPort: async () => { picks += 1; return 5433; },
-        makePg: (p) => server(p, [5433], new Error('missing library')),
-        isFree: async () => true,
-      }),
-      /missing library/,
-    );
-    assert.strictEqual(picks, 1);
-  });
-
-  test('gives up after three lost ports with the last error', async () => {
-    let picks = 0;
-    await assert.rejects(
-      startOnFreePort({
-        pickPort: async () => { picks += 1; return 5432 + picks; },
-        makePg: (p) => server(p, [p], new Error('exited')),
-        isFree: async () => false,
-      }),
-      /exited/,
-    );
-    assert.strictEqual(picks, 3);
-  });
-});
-
-describe('exit code of a failed run once embedded-postgres is loaded', () => {
-  // A real process, because the behaviour under test is Node's own exit path
-  // together with the hook embedded-postgres installs when it is imported.
-  const dbModule = new URL('../../lib/up/db.js', import.meta.url).href;
-  const cliDir = fileURLToPath(new URL('../..', import.meta.url));
-  const exitCodeOf = (body) => spawnSync(process.execPath, ['--input-type=module', '-e', `
-    import 'embedded-postgres';
-    import { keepFailureExitCode } from ${JSON.stringify(dbModule)};
-    ${body}
-  `], { cwd: cliDir, encoding: 'utf8', timeout: 30_000 }).status;
-
-  test('the hook alone turns a failure into 0, which is why the guard exists', () => {
-    assert.strictEqual(exitCodeOf('void keepFailureExitCode; process.exitCode = 1;'), 0);
-  });
-
-  test('a failure keeps its code and a success stays 0', () => {
-    assert.strictEqual(exitCodeOf('keepFailureExitCode(); process.exitCode = 1;'), 1);
-    assert.strictEqual(exitCodeOf('keepFailureExitCode();'), 0);
   });
 });
 

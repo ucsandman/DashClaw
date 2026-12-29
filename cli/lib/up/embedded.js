@@ -1,25 +1,21 @@
-// cli/lib/up/embedded-root.js
+// cli/lib/up/embedded.js
 //
-// Embedded Postgres when `dashclaw up` runs as root on Linux or macOS: a root
-// shell on a VPS, a default Docker container, most CI jobs.
+// Runs the built in Postgres, on every system, through initdb and pg_ctl.
+// pg_ctl leaves the server detached: `up` stops it when it ends, and
+// `dashclaw down` stops it from what `up` saved. On Windows pg_ctl is also the
+// only way that works from an administrator terminal, because postgres.exe
+// refuses such a token and pg_ctl gives it a restricted one.
 //
-// Postgres refuses to run as root, so the cluster has to run as some other
-// account. embedded-postgres's own escape hatch (`createPostgresUser`) spawns
-// initdb as a `postgres` account, but it leaves the binaries and the data
-// directory where they are: under the npx cache and ~/.dashclaw, both inside
-// /root, which is mode 0700. The other account cannot even reach initdb, and
-// the first run died with an unhandled `spawn ... initdb EACCES`. It also
-// needs groupadd/useradd, which Alpine and macOS do not have.
-//
-// So this path:
-//   1. picks an account that already exists (the owner of an existing
-//      cluster, else `postgres`, else `nobody`) and never creates one;
-//   2. checks, by actually running as that account, whether it can execute
-//      the binaries and enter the data directory, and moves whichever it
-//      cannot reach under a root-owned, world-traversable directory
-//      (/var/lib/dashclaw by default);
-//   3. drives the server with pg_ctl, the same lifecycle Windows uses, so the
-//      server is a detached daemon that `dashclaw down` stops.
+// Postgres refuses to run as root too: a root shell on a VPS, a default Docker
+// container, most CI jobs. The cluster then runs as another account, and that
+// account cannot reach the programs and data under /root, which is mode 0700
+// (the first run used to die with `spawn ... initdb EACCES`). So, as root:
+//   1. pick an account that already exists (the owner of an existing cluster,
+//      else `postgres`, else `nobody`) and never create one;
+//   2. check, by actually running as that account, whether it can execute the
+//      programs and enter the data directory, and move whichever it cannot
+//      reach under a root-owned, world-traversable directory
+//      (/var/lib/dashclaw by default).
 //
 // Every effect is injectable for unit tests.
 
@@ -29,7 +25,7 @@ import { tmpdir } from 'node:os';
 import {
   chmodSync, chownSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync,
 } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { spawn as spawnChild, spawnSync } from 'node:child_process';
 
 /** Where relocated binaries and data may live, in order of preference. */
 export const ROOT_RUNTIME_DIRS = ['/var/lib/dashclaw', '/opt/dashclaw', join(tmpdir(), 'dashclaw-root')];
@@ -159,23 +155,39 @@ function lastLines(text, n = 12) {
   return String(text || '').trim().split(/\r?\n/).slice(-n).join('\n');
 }
 
+/** spawnSync without holding up the app download that runs at the same time. */
+function runAsync(cmd, args, opts) {
+  return new Promise((resolve) => {
+    const child = spawnChild(cmd, args, opts);
+    let stdout = '';
+    let stderr = '';
+    child.stdout?.on('data', (chunk) => { stdout += chunk; });
+    child.stderr?.on('data', (chunk) => { stderr += chunk; });
+    child.on('error', (error) => resolve({ error, status: null, stdout, stderr }));
+    child.on('close', (status) => resolve({ status, stdout, stderr }));
+  });
+}
+
 /**
- * Starts (or reuses) an embedded cluster as an unprivileged account.
+ * Starts (or reuses) the cluster in `pgDir`, as another account when this
+ * process is root.
  *
  * @returns {Promise<{ port: number, pgDir: string, lifecycle: object, stop: Function, reused: boolean }>}
  *   `lifecycle` is what `dashclaw down` needs to stop the detached server.
  */
-export async function provisionEmbeddedAsRoot({
+export async function provisionEmbedded({
   baseDir, pgDir, preferredPort, pickPort, user, password, initdbFlags, version,
   logger = console,
   bins,                         // { initdb, pg_ctl, postgres } as installed by npm
   spawn = spawnSync,
+  run = runAsync,               // the two slow steps: initdb and the start
   readLog = readLogFile,
-  account = pickAccount({ pgDir }),
+  root = runningAsRoot(),
+  account = root ? pickAccount({ pgDir }) : null,
   runtimeRoots = ROOT_RUNTIME_DIRS,
   fs = { exists: existsSync, mkdir: mkdirSync, chown: chownSync, chmod: chmodSync, write: writeFileSync, rm: rmSync },
 }) {
-  if (!account) {
+  if (root && !account) {
     throw new Error(
       'Postgres will not run as root, and this machine has no unprivileged account to run it as '
       + '(looked for "postgres" and "nobody"). Re-run as a normal user, or use --db docker or --db url.',
@@ -198,7 +210,7 @@ export async function provisionEmbeddedAsRoot({
 
   // 1. Binaries the account can execute.
   let active = bins;
-  if (!canExecute(bins.initdb, account, { spawn })) {
+  if (account && !canExecute(bins.initdb, account, { spawn })) {
     const root = needRuntimeRoot();
     active = relocateBinaries({ nativeDir: dirname(dirname(bins.initdb)), runtimeRoot: root, version, spawn });
     if (!canExecute(active.initdb, account, { spawn })) {
@@ -207,10 +219,11 @@ export async function provisionEmbeddedAsRoot({
   }
 
   // 2. A data directory the account can reach. An existing cluster stays put.
+  const own = (path) => { if (account) fs.chown(path, account.uid, account.gid); };
   let dataDir = pgDir;
   let logFile = join(baseDir, 'pg.log');
   const existingHere = fs.exists(join(pgDir, 'PG_VERSION'));
-  if (!existingHere && !canEnter(baseDir, account, { spawn })) {
+  if (account && !existingHere && !canEnter(baseDir, account, { spawn })) {
     const home = join(needRuntimeRoot(), 'pg-data', dataKey(baseDir));
     fs.mkdir(home, { recursive: true });
     fs.chmod(home, 0o755);
@@ -219,20 +232,22 @@ export async function provisionEmbeddedAsRoot({
   }
   const dirPreExisted = fs.exists(dataDir);
   fs.mkdir(dataDir, { recursive: true });
-  fs.chown(dataDir, account.uid, account.gid);
+  own(dataDir);
   fs.chmod(dataDir, 0o700);
   // pg_ctl opens the log as the account, so it has to own the file.
   fs.write(logFile, '', { flag: 'a' });
-  fs.chown(logFile, account.uid, account.gid);
+  own(logFile);
 
+  const ids = account ? { uid: account.uid, gid: account.gid } : {};
   const runAs = {
-    uid: account.uid,
-    gid: account.gid,
+    ...ids,
     cwd: dirname(dataDir),
-    // HOME is /root, which the account cannot read; point it somewhere it can.
-    env: { ...process.env, HOME: dirname(dataDir), LC_MESSAGES: 'C' },
+    // Root's HOME is one the account cannot read; point it somewhere it can.
+    env: { ...process.env, LC_MESSAGES: 'C', ...(account ? { HOME: dirname(dataDir) } : {}) },
+    windowsHide: true,
   };
-  const lifecycle = { pgCtl: active.pg_ctl, dataDir, uid: account.uid, gid: account.gid };
+  const as = account ? ` as "${account.name}"` : '';
+  const lifecycle = { pgCtl: active.pg_ctl, dataDir, ...ids };
   const stop = async () => {
     spawn(active.pg_ctl, ['-D', dataDir, '-m', 'fast', 'stop'], { ...runAs, stdio: 'ignore' });
   };
@@ -252,15 +267,15 @@ export async function provisionEmbeddedAsRoot({
     if (!fs.exists(join(dataDir, 'PG_VERSION'))) {
       const pwFile = join(dirname(dataDir), `.pw-${process.pid}`);
       fs.write(pwFile, `${password}\n`, { mode: 0o600 });
-      fs.chown(pwFile, account.uid, account.gid);
+      own(pwFile);
       try {
-        const init = spawn(active.initdb, [
+        const init = await run(active.initdb, [
           `--pgdata=${dataDir}`, '--auth=password', `--username=${user}`, `--pwfile=${pwFile}`,
           '--lc-messages=C', ...initdbFlags,
-        ], { ...runAs, encoding: 'utf8' });
+        ], { ...runAs, stdio: ['ignore', 'pipe', 'pipe'] });
         if (init.error || init.status !== 0) {
           throw new Error(
-            `initdb failed as "${account.name}"${init.error ? ` (${init.error.message})` : ` (exit ${init.status})`}.\n`
+            `initdb failed${as}${init.error ? ` (${init.error.message})` : ` (exit ${init.status})`}.\n`
             + lastLines(init.stderr || init.stdout),
           );
         }
@@ -271,7 +286,7 @@ export async function provisionEmbeddedAsRoot({
     for (let attempt = 1; ; attempt += 1) {
       // Start each attempt with an empty log so the tail below is this attempt's.
       fs.write(logFile, '', { flag: 'w' });
-      const start = spawn(
+      const start = await run(
         active.pg_ctl,
         ['-D', dataDir, '-o', `-p ${port}`, '-l', logFile, '-w', '-t', '60', 'start'],
         { ...runAs, stdio: 'ignore' },
@@ -293,7 +308,7 @@ export async function provisionEmbeddedAsRoot({
   }
 
   const moved = dataDir === pgDir ? '' : ' (kept outside the home directory so Postgres can run unprivileged)';
-  logger.error(`[ok] Embedded Postgres running as "${account.name}" (port ${port}, data in ${dataDir})${moved}`);
+  logger.error(`[ok] Embedded Postgres running${as} (port ${port}, data in ${dataDir})${moved}`);
   return { port, pgDir: dataDir, lifecycle, stop, reused: false };
 }
 
@@ -303,7 +318,7 @@ export async function provisionEmbeddedAsRoot({
  */
 export function stopRecordedEmbedded(lifecycle, { spawn = spawnSync } = {}) {
   if (!lifecycle?.pgCtl || !lifecycle?.dataDir) return false;
-  const opts = { stdio: 'ignore' };
+  const opts = { stdio: 'ignore', windowsHide: true };
   if (Number.isInteger(lifecycle.uid) && Number.isInteger(lifecycle.gid)) {
     opts.uid = lifecycle.uid;
     opts.gid = lifecycle.gid;

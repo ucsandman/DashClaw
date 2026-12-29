@@ -21,8 +21,9 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
+import { winSafeSpawnArgs } from '../up/run.js';
 
 // -----------------------------------------------------------------------------
 // codex binary discovery
@@ -47,9 +48,16 @@ export function compareVersions(a, b) {
   return 0;
 }
 
+// Windows starts an .exe directly, but a .cmd (what npm and pnpm put on PATH)
+// only through a shell.
+function codexCommand(bin, args) {
+  return /\.(?:cmd|bat)$/i.test(bin) ? winSafeSpawnArgs(bin, args) : { cmd: bin, args, opts: {} };
+}
+
 function versionOf(bin) {
   try {
-    const out = spawnSync(bin, ['--version'], { encoding: 'utf8', timeout: 15000 });
+    const { cmd, args, opts } = codexCommand(bin, ['--version']);
+    const out = spawnSync(cmd, args, { encoding: 'utf8', timeout: 15000, windowsHide: true, ...opts });
     if (out.error || out.status !== 0) return null;
     return parseCodexVersion(out.stdout);
   } catch {
@@ -69,17 +77,18 @@ function openclawVendoredCandidates(env) {
   }
   roots.push(join(home, '.openclaw', 'npm'));
 
-  const exe = process.platform === 'win32' ? 'codex.exe' : 'codex';
+  return roots.flatMap((root) => vendoredIn(join(root, 'node_modules', '@openclaw', 'codex', 'node_modules', '@openai')));
+}
+
+// The codex programs under one `@openai` folder of a node_modules tree.
+function vendoredIn(openaiDir, exe = process.platform === 'win32' ? 'codex.exe' : 'codex') {
   const found = [];
-  for (const root of roots) {
-    const openaiDir = join(root, 'node_modules', '@openclaw', 'codex', 'node_modules', '@openai');
-    for (const pkg of safeReaddir(openaiDir)) {
-      const vendorDir = join(openaiDir, pkg, 'vendor');
-      for (const target of safeReaddir(vendorDir)) {
-        for (const sub of ['bin', 'codex']) {
-          const candidate = join(vendorDir, target, sub, exe);
-          if (existsSync(candidate)) found.push(candidate);
-        }
+  for (const pkg of safeReaddir(openaiDir)) {
+    const vendorDir = join(openaiDir, pkg, 'vendor');
+    for (const target of safeReaddir(vendorDir)) {
+      for (const sub of ['bin', 'codex']) {
+        const candidate = join(vendorDir, target, sub, exe);
+        if (existsSync(candidate)) found.push(candidate);
       }
     }
   }
@@ -94,15 +103,29 @@ function safeReaddir(dir) {
   }
 }
 
-function pathCodexCandidate() {
-  const finder = process.platform === 'win32' ? 'where' : 'which';
+/**
+ * What can be started, out of the lines `where codex` prints on Windows. After
+ * `npm install -g @openai/codex` those are two scripts, `codex` (for sh) and
+ * `codex.cmd`; the program itself sits in the node_modules folder next to them.
+ */
+export function windowsCodexCandidates(lines) {
+  const programs = lines.filter((line) => /\.exe$/i.test(line));
+  for (const dir of new Set(lines.map((line) => dirname(line)))) {
+    const openai = join(dir, 'node_modules', '@openai');
+    programs.push(...vendoredIn(join(openai, 'codex', 'node_modules', '@openai'), 'codex.exe'), ...vendoredIn(openai, 'codex.exe'));
+  }
+  return programs.length ? programs : lines.filter((line) => /\.(?:cmd|bat)$/i.test(line));
+}
+
+function pathCodexCandidates() {
+  const windows = process.platform === 'win32';
   try {
-    const out = spawnSync(finder, ['codex'], { encoding: 'utf8', timeout: 10000 });
-    if (out.status !== 0) return null;
-    const first = String(out.stdout || '').split(/\r?\n/).find((l) => l.trim());
-    return first ? first.trim() : null;
+    const out = spawnSync(windows ? 'where' : 'which', ['codex'], { encoding: 'utf8', timeout: 10000 });
+    if (out.status !== 0) return [];
+    const lines = String(out.stdout || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    return windows ? windowsCodexCandidates(lines) : lines.slice(0, 1);
   } catch {
-    return null;
+    return [];
   }
 }
 
@@ -113,8 +136,7 @@ export function findCodexBin({ env = process.env, explicit = null } = {}) {
   const candidates = [];
   if (explicit) candidates.push(explicit);
   candidates.push(...openclawVendoredCandidates(env));
-  const onPath = pathCodexCandidate();
-  if (onPath) candidates.push(onPath);
+  candidates.push(...pathCodexCandidates());
 
   let best = null;
   for (const bin of candidates) {
@@ -134,9 +156,12 @@ export function findCodexBin({ env = process.env, explicit = null } = {}) {
 
 export function listCodexHooks({ codexBin, codexHome, cwd, timeoutMs = 30000 }) {
   return new Promise((resolvePromise, rejectPromise) => {
-    const child = spawn(codexBin, ['app-server'], {
+    const { cmd, args, opts } = codexCommand(codexBin, ['app-server']);
+    const child = spawn(cmd, args, {
       env: { ...process.env, CODEX_HOME: codexHome },
       stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
+      ...opts,
     });
 
     let buf = '';
@@ -149,6 +174,7 @@ export function listCodexHooks({ codexBin, codexHome, cwd, timeoutMs = 30000 }) 
       settled = true;
       clearTimeout(timer);
       try {
+        child.stdin.end(); // ends codex also when a shell sits in between
         child.kill();
       } catch {
         // already dead
@@ -168,6 +194,7 @@ export function listCodexHooks({ codexBin, codexHome, cwd, timeoutMs = 30000 }) 
       return new Promise((res, rej) => pending.set(id, { res, rej }));
     };
 
+    child.stdin?.on('error', () => {}); // a program that ended already
     child.on('error', (err) => finish(new Error(`failed to spawn ${codexBin}: ${err.message}`)));
     child.on('exit', (code) => {
       if (!settled) finish(new Error(`codex app-server exited early (code ${code})`));

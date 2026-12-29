@@ -175,9 +175,8 @@ async function main() {
   // Default persona = the documented QUICK-START stranger: a normal user
   // account with Node 20 (the node:* images ship user `node`). --as-root
   // models a fresh root VPS instead — the class the first-ever run of this
-  // drill caught live: embedded Postgres refuses root, and CLI <=0.7.4
-  // didn't set embedded-postgres's createPostgresUser escape hatch
-  // (fixed in 0.7.5).
+  // drill caught live: embedded Postgres refuses root, so `up` runs it
+  // as another account (cli/lib/up/embedded.js).
   const userArgs = args.asRoot ? [] : ['--user', 'node', '-e', 'HOME=/home/node', '-w', '/home/node'];
   const dockerArgs = [
     'run', '--rm', ...userArgs, ...args.dockerArgs,

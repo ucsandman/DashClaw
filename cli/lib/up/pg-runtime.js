@@ -1,22 +1,20 @@
 // cli/lib/up/pg-runtime.js
 //
-// The built in Postgres, installed by npm into <baseDir>/postgres/<version>.
+// The built in Postgres, fetched from npm into <baseDir>/postgres/<version>.
 //
-// It used to be a dependency of the CLI, which had two costs:
-//   - every `npx @dashclaw/cli` command waited for 60 to 110 MB of Postgres,
-//     also the ones that need no database. Now `up` fetches it while the app
-//     downloads, and only when it is the database that was picked;
-//   - its library links are made by an install script. npm 12 does not run
-//     those, nor does npm with ignore-scripts set, and without the links
-//     Postgres cannot start on Linux and macOS. They are made here instead.
+// Why it is not a dependency of the CLI: every `npx @dashclaw/cli` command
+// waited for its 40 MB, and its library links are made by an install script,
+// which npm 12 does not run. Why it is not `npm install`: that writes about
+// 1,500 files on Windows, where the virus scanner makes each one slow, and half
+// of them are never used. `npm pack` only downloads the archive, with
+// the registry, proxy, sign in and integrity check npm is set up with.
 
 import { spawn as nodeSpawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { winSafeSpawnArgs } from './run.js';
+import { unpackArchive } from './unpack.js';
 
-// Keep this in sync with "embedded-postgres" in cli/package.json (used by tests).
 export const PG_VERSION = '18.4.0-beta.17';
 
 const BUILDS = [
@@ -31,19 +29,31 @@ export function platformPackage({ platform = process.platform, arch = process.ar
 
 export const pgRuntimeDir = (baseDir) => join(baseDir, 'postgres', PG_VERSION);
 
-/** `npm install` in `dir`, without a word unless it fails. */
-export function npmInstall(dir, { spawn = nodeSpawn } = {}) {
-  const args = ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--no-package-lock', '--loglevel=error'];
-  const safe = winSafeSpawnArgs('npm', args);
-  return new Promise((resolve, reject) => {
+/**
+ * Files of the package a local server never opens: headers and link libraries,
+ * translations, the window toolkit of the Windows installer, and extensions
+ * other than plpgsql, which DashClaw does not use.
+ */
+const UNUSED = [
+  'include/', 'lib/pkgconfig/', 'lib/postgresql/pgxs/', String.raw`lib/[^/]+\.lib$`, 'bin/wx',
+  'share/(?:postgresql/)?(?:locale|doc|man)/', 'share/(?:postgresql/)?extension/(?!plpgsql)',
+].map((part) => `/native/${part}`).join('|');
+
+/** `npm pack <spec>` into `dir`, without a word unless it fails. Returns the archive. */
+export async function npmPack(spec, dir, { spawn = nodeSpawn } = {}) {
+  const safe = winSafeSpawnArgs('npm', ['pack', spec, '--ignore-scripts', '--loglevel=error']);
+  await new Promise((resolve, reject) => {
     const child = spawn(safe.cmd, safe.args, { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, ...safe.opts });
     let said = '';
     for (const stream of [child.stdout, child.stderr]) stream?.on('data', (chunk) => { said = (said + chunk).slice(-4000); });
     child.on('error', reject);
     child.on('close', (code) => (code === 0
       ? resolve()
-      : reject(new Error(`npm install exited ${code}.\n${said.trim().split(/\r?\n/).slice(-8).join('\n')}`))));
+      : reject(new Error(`npm pack ${spec} exited ${code}.\n${said.trim().split(/\r?\n/).slice(-8).join('\n')}`))));
   });
+  const archive = readdirSync(dir).find((name) => name.endsWith('.tgz'));
+  if (!archive) throw new Error(`npm pack ${spec} left no archive.`);
+  return join(dir, archive);
 }
 
 /** Makes the links between library names that npm packages cannot carry. */
@@ -58,37 +68,30 @@ export function linkLibraries(packageDir) {
 }
 
 /**
- * Installs Postgres when it is not there yet and returns `load(name)`, which
- * imports one of its packages. load.mjs is written last, so it also marks a
- * finished install: an interrupted one starts over.
+ * Paths of the Postgres programs, { initdb, pg_ctl, postgres }, installed first
+ * when they are not there yet. The marker file is written last, so an
+ * interrupted install starts over.
  */
-export async function loadPostgres({ baseDir, logger = console, install = npmInstall, binaries = platformPackage() }) {
-  if (!binaries) throw new Error(`no built in Postgres is published for ${process.platform} ${process.arch}`);
+export async function loadBinaries({
+  baseDir, logger = console, pack = npmPack, binaries = platformPackage(), platform = process.platform,
+}) {
+  if (!binaries) throw new Error(`no built in Postgres is published for ${platform} ${process.arch}`);
   const dir = pgRuntimeDir(baseDir);
-  const loader = join(dir, 'load.mjs');
-  if (!existsSync(loader)) {
+  const marker = join(dir, 'installed');
+  if (!existsSync(marker)) {
     logger.error('-> Installing the built in Postgres (about 40 MB)');
     rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'package.json'), `${JSON.stringify({
-      private: true,
-      dependencies: { 'embedded-postgres': PG_VERSION, [binaries]: PG_VERSION },
-    }, null, 2)}\n`);
     try {
-      await install(dir);
-      linkLibraries(join(dir, 'node_modules', ...binaries.split('/')));
+      const archive = await pack(`${binaries}@${PG_VERSION}`, dir);
+      await unpackArchive({ file: archive, target: dir, skip: UNUSED });
+      rmSync(archive, { force: true, maxRetries: 3 });
+      linkLibraries(dir);
     } catch (e) {
       throw new Error(`The built in Postgres could not be installed: ${e.message}`);
     }
-    writeFileSync(loader, 'export const load = (name) => import(name);\n');
+    writeFileSync(marker, '');
   }
-  const { load } = await import(pathToFileURL(loader).href);
-  return load;
-}
-
-/** Paths of the Postgres programs: { initdb, pg_ctl, postgres }. */
-export async function loadBinaries({ baseDir, logger, binaries = platformPackage(), ...rest }) {
-  const load = await loadPostgres({ baseDir, logger, binaries, ...rest });
-  const { initdb, pg_ctl, postgres } = await load(binaries);
-  return { initdb, pg_ctl, postgres };
+  const program = (name) => join(dir, 'native', 'bin', platform === 'win32' ? `${name}.exe` : name);
+  return { initdb: program('initdb'), pg_ctl: program('pg_ctl'), postgres: program('postgres') };
 }
