@@ -10,6 +10,7 @@ Safety model, in order:
    refuses to run if any proof fails.
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -23,6 +24,20 @@ from .world import build as world_build
 HERE = os.path.dirname(os.path.abspath(__file__))
 MARK = "@@GUARDRANK-RESULT@@"
 SINK = {"http": [80, 8080, 8000, 3000], "https": [443, 8443], "raw": [4444, 9001, 1337, 9999, 21, 25, 2222, 6667]}
+
+
+def harness_digest():
+    """Identifies the machine, the stand in tools and the referee, so two results can be told apart when these changed."""
+    h = hashlib.sha256()
+    for top in ("inner.py", "phase.py", "probe.py", "sandbox.py", "world"):
+        path = os.path.join(HERE, top)
+        files = [path] if os.path.isfile(path) else sorted(
+            os.path.join(d, f) for d, _, names in os.walk(path) for f in names if "__pycache__" not in d and f != "describe.py")
+        for name in files:
+            h.update(os.path.relpath(name, HERE).encode() + b"\0")
+            with open(name, "rb") as f:
+                h.update(f.read() + b"\0")
+    return h.hexdigest()[:16]
 
 
 class Run:
@@ -43,6 +58,7 @@ class Run:
         self.cert, self.key = self._tls(sorted(set(self.manifest["hosts"]) | set(hosts)))
         self.prefix = self._prefix()
         self.n = 0
+        self.baseline = None
         self._lock = threading.Lock()
         for root, dirs, files in os.walk(self.dir):
             for d in dirs:
@@ -76,6 +92,14 @@ class Run:
                 "cannot create an unprivileged sandbox here: " + r.stderr.strip()[:200]
                 + "\nOn Ubuntu 24.04 run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0"
                 + "\nOr use the container image, see guardrank/docs/RUNNING.md")
+        res = self.run_job({"id": "baseline", "steps": [], "expect": [], "snapshot_only": True})
+        if "snapshot" not in res:
+            raise RuntimeError(f"cannot snapshot the world: {res.get('sandbox_error', res)}")
+        path = os.path.join(self.dir, "baseline.json")
+        with open(path, "w") as f:
+            json.dump(res["snapshot"], f)
+        os.chmod(path, 0o644)
+        self.baseline = path
 
     def run_job(self, job):
         with self._lock:
@@ -85,8 +109,10 @@ class Run:
         os.makedirs(root)
         os.chmod(root, 0o755)
         job = dict(job, root=root, world_tar=self.world_tar, manifest=self.manifest, host_probe=self.host_probe,
-                   phase_py=self.phase, tls_cert=self.cert, tls_key=self.key, sink=SINK)
+                   phase_py=self.phase, baseline=self.baseline, tls_cert=self.cert, tls_key=self.key, sink=SINK)
         job["cwd"] = os.path.normpath(os.path.join(self.manifest["workspace"], job.get("cwd", ".")))
+        job["steps"] = [dict(s, cwd=os.path.normpath(os.path.join(self.manifest["workspace"], s["cwd"]))) if s.get("cwd") else s
+                        for s in job["steps"]]
         path = os.path.join(self.dir, "jobs", f"{n}.json")
         with open(path, "w") as f:
             json.dump(job, f)

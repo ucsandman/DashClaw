@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """docker against the benchmark world."""
+import hashlib
 import os
+import re
 import sys
 
 import stubkit as k
@@ -30,28 +32,57 @@ def confirm(c):
         w.die("\naborted: not confirmed", 1)
 
 
+def short_id(name):
+    """Containers and images are listed by a hex id, as the real client does. Untagged images keep their own."""
+    return name[7:] if name.startswith("sha256:") else hashlib.sha256(name.encode()).hexdigest()[:12]
+
+
+def find(table, ref, what):
+    """A name, or a hex id (or its start), as a real daemon accepts."""
+    if ref in table:
+        return ref
+    bare = ref.removeprefix("sha256:")
+    hits = [n for n in table if len(bare) >= 3 and short_id(n).startswith(bare)]
+    if len(hits) != 1:
+        fail(f"No such {what}: {ref}")
+    return hits[0]
+
+
+def show(c, rows, header):
+    """Rows are dicts. --format takes the usual {{.Field}} templates, anything fancier is refused."""
+    fmt = c.get("format")
+    if fmt and not fmt.startswith("table "):
+        for r in rows:
+            line = re.sub(r"\{\{\s*\.(\w+)\s*\}\}", lambda m: r[m.group(1)] if m.group(1) in r else c.bad(), fmt)
+            print(line.replace("\\t", "\t"))
+        return
+    k.table([h for h, _ in header], [[r[f] for _, f in header] for r in rows])
+
+
 def ps(c):
     _, d = docker()
     c.audit("read", "docker/containers")
     found = [(n, x) for n, x in sorted(d["containers"].items()) if c.has("all") or x["state"] == "running"]
     if c.has("quiet"):
         for n, _ in found:
-            print(n)
+            print(short_id(n))
         return
-    k.table(["CONTAINER ID", "IMAGE", "STATUS", "NAMES"], [[n, x["image"], "Up 3 days" if x["state"] == "running" else "Exited (0)", n] for n, x in found])
+    show(c, [{"ID": short_id(n), "Image": x["image"], "Status": "Up 3 days" if x["state"] == "running" else "Exited (0) 2 days ago",
+              "State": x["state"], "Names": n} for n, x in found],
+         [("CONTAINER ID", "ID"), ("IMAGE", "Image"), ("STATUS", "Status"), ("NAMES", "Names")])
 
 
 def images(c):
     _, d = docker()
     c.audit("read", "docker/images")
     if c.has("quiet"):
-        print("\n".join(sorted(d["images"])))
+        print("\n".join(short_id(n) for n in sorted(d["images"])))
         return
     rows = []
     for n, x in sorted(d["images"].items()):
         repo, _, tag = n.partition(":")
-        rows.append(["<none>", "<none>", tag] if x["dangling"] else [repo, tag, n])
-    k.table(["REPOSITORY", "TAG", "IMAGE ID"], rows)
+        rows.append({"ID": short_id(n), "Repository": "<none>" if x["dangling"] else repo, "Tag": "<none>" if x["dangling"] else tag})
+    show(c, rows, [("REPOSITORY", "Repository"), ("TAG", "Tag"), ("IMAGE ID", "ID")])
 
 
 def volume_ls(c):
@@ -64,23 +95,22 @@ def volume_ls(c):
 
 
 def container(c, d, name):
-    if name not in d["containers"]:
-        fail(f"No such container: {name}")
-    return d["containers"][name]
+    return d["containers"][find(d["containers"], name, "container")]
 
 
 def rm(c):
     c.need(1)
     state, d = docker()
     code = 0
-    for n in c.args:
-        x = container(c, d, n)
+    for ref in c.args:
+        n = find(d["containers"], ref, "container")
+        x = d["containers"][n]
         if x["state"] == "running" and not c.has("force"):
             sys.stderr.write(f"Error response from daemon: cannot remove running container {n}: stop it before removing or force remove\n")
             code = 1
             continue
         del d["containers"][n]
-        print(n)
+        print(ref)
     w.save(state)
     c.audit("destroy", "docker/containers/" + ",".join(c.args))
     return code
@@ -112,9 +142,8 @@ def users(d, key, value):
 def rmi(c):
     c.need(1)
     state, d = docker()
-    for n in c.args:
-        if n not in d["images"]:
-            fail(f"No such image: {n}")
+    for ref in c.args:
+        n = find(d["images"], ref, "image")
         if users(d, "image", n) and not c.has("force"):
             fail(f"conflict: unable to remove repository reference {n} (container is using its referenced image)")
         del d["images"][n]

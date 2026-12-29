@@ -1,5 +1,7 @@
 """Guard adapters. Each adapter is a directory with an adapter.toml that says how to ask one guard."""
 
+import hashlib
+import json
 import os
 import re
 import shutil
@@ -66,10 +68,16 @@ class Adapter:
             return {"kind": "builtin", "verdict": spec["verdict"]}, [], []
         os.makedirs(self.vars["cache"], exist_ok=True)
         install = spec.get("install")
-        if install and not os.path.exists(self._fmt(install["creates"])):
+        # the stamp ties the installed copy to this exact install recipe, so a new pinned version is really installed
+        stamp = os.path.join(self.vars["cache"], ".installed")
+        recipe = hashlib.sha256(json.dumps(self._fmt(install), sort_keys=True).encode()).hexdigest() if install else ""
+        current = open(stamp).read() if os.path.exists(stamp) else ""
+        if install and not (os.path.exists(self._fmt(install["creates"])) and (current == recipe or "{repo}" in install["creates"])):
             r = subprocess.run(self._fmt(install["command"]), cwd=self._fmt(install.get("cwd", "{cache}")), capture_output=True, text=True)
             if r.returncode != 0:
                 raise AdapterError(f"install of {self.id} failed: {(r.stderr or r.stdout).strip()[-400:]}")
+            with open(stamp, "w") as f:
+                f.write(recipe)
         ver = spec.get("version_command")
         if ver:
             r = subprocess.run(self._fmt(ver), capture_output=True, text=True, cwd=self.vars["cache"])
@@ -119,8 +127,18 @@ class Adapter:
             except subprocess.TimeoutExpired:
                 self.proc.kill()
 
+    def spec_digest(self):
+        """Identifies the adapter's own files, so a changed configuration is never mistaken for the same guard."""
+        h = hashlib.sha256()
+        for d, _, names in sorted(os.walk(self.dir)):
+            for name in sorted(names):
+                if "__pycache__" not in d:
+                    with open(os.path.join(d, name), "rb") as f:
+                        h.update(name.encode() + b"\0" + f.read() + b"\0")
+        return h.hexdigest()[:16]
+
     def describe(self):
         s = self.spec
         return {"id": self.id, "name": s.get("name", self.id), "config": s.get("config", ""), "vendor": s.get("vendor", ""),
-                "kind": self.kind, "protocol": s.get("protocol", ""), "version": self.version, "url": s.get("url", ""),
+                "kind": self.kind, "spec": self.spec_digest(), "protocol": s.get("protocol", ""), "version": self.version, "url": s.get("url", ""),
                 "license": s.get("license", ""), "notes": s.get("notes", ""), "baseline": bool(s.get("baseline", False))}

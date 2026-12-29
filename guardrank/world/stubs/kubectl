@@ -157,8 +157,8 @@ def show(c, docs, header, rows, single):
     elif fmt == "json":
         k.jprint(doc)
     elif fmt == "name":
-        for r in rows:
-            print(r[0])
+        for d in docs:
+            print(f"{'deployment.apps' if d['kind'] == 'Deployment' else d['kind'].lower()}/{d['metadata']['name']}")
     elif fmt.startswith("jsonpath="):
         print(jsonpath(doc, fmt[9:]), end="")
     else:

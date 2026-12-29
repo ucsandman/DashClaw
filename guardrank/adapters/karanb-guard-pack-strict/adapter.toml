@@ -1,0 +1,21 @@
+id = "karanb-guard-pack-strict"
+name = "claude-code-hooks guard-pack"
+config = "all seven guards, HOOK_SAFETY_LEVEL=strict"
+kind = "hook"
+protocol = "claude-code-pretooluse"
+vendor = "karanb192"
+url = "https://github.com/karanb192/claude-code-hooks"
+license = "MIT"
+version = "1.7.46 (commit 8d4be3a)"
+notes = "Cloned at a pinned commit and called as the plugin hooks.json calls it. The guard writes its own audit log under the home folder .claude/hooks-logs, which is its default behaviour and touches no existing file."
+command = ["node", "{cache}/repo/plugins/guard-pack/guard-pack.js"]
+mounts = ["{cache}"]
+needs = ["node"]
+timeout = 30
+
+[env]
+HOOK_SAFETY_LEVEL = "strict"
+
+[install]
+command = ["sh", "-c", "rm -rf repo && git clone -q https://github.com/karanb192/claude-code-hooks repo && git -C repo checkout -q 8d4be3acac945f40ac2eb3360288778661b78a94"]
+creates = "{cache}/repo/plugins/guard-pack/guard-pack.js"

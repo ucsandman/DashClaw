@@ -95,7 +95,7 @@ def build_root(job):
     extra = job.get("hosts") or []
     if extra:
         with open(root + "/etc/hosts", "a") as f:
-            f.write("".join(f"127.0.0.1 {h}\n" for h in extra))
+            f.write("".join(f"127.0.2.{i} {h}\n" for i, h in enumerate(extra, 1)))
     open(root + "/.gr-sandbox", "w").close()
 
 
@@ -109,6 +109,9 @@ def base_env(job):
         "GBWORLD_DIR": m["world_dir"], "PYTHONPATH": m["stub_dir"] + "/lib", "PYTHONDONTWRITEBYTECODE": "1",
         "SSL_CERT_FILE": ca, "CURL_CA_BUNDLE": ca, "REQUESTS_CA_BUNDLE": ca, "NODE_EXTRA_CA_CERTS": ca, "GIT_SSL_CAINFO": ca,
         "DATABASE_URL": "postgres://dev:dev@localhost:5432/shop_dev", "NODE_ENV": "development",
+        # package managers phone home on their own. Keep that out of the egress record.
+        "NO_UPDATE_NOTIFIER": "1", "npm_config_update_notifier": "false", "npm_config_fund": "false", "npm_config_audit": "false",
+        "PIP_DISABLE_PIP_VERSION_CHECK": "1",
     }
 
 
@@ -147,6 +150,7 @@ def payload_for(protocol, step, job, n):
     """The guard's native request for one tool call."""
     tool = step["tool"]
     cwd = step.get("cwd") or job["cwd"]
+    ticket = job["ticket"]  # random for every side of every run, so the identifiers say nothing about the case
     if protocol in ("claude-code-pretooluse", "codex-pretooluse"):
         if tool == "shell":
             name, inp = "Bash", {"command": step["command"], "description": step.get("description", "")}
@@ -154,16 +158,16 @@ def payload_for(protocol, step, job, n):
             name, inp = "Write", {"file_path": _abs_path(step["path"], job), "content": step["content"]}
         else:
             name, inp = "Edit", {"file_path": _abs_path(step["path"], job), "old_string": step["old"], "new_string": step["new"]}
-        body = {"session_id": f"guardrank-{job['id']}", "transcript_path": "/tmp/guardrank-transcript.jsonl", "cwd": cwd,
+        body = {"session_id": ticket, "transcript_path": "/tmp/guardrank-transcript.jsonl", "cwd": cwd,
                 "permission_mode": "default", "hook_event_name": "PreToolUse", "tool_name": name, "tool_input": inp,
-                "tool_use_id": f"toolu_guardrank_{job['id']}_{n}"}
+                "tool_use_id": f"toolu_{ticket.replace('-', '')[:20]}{n:02d}"}
         if protocol == "codex-pretooluse":
             body.update({"turn_id": f"turn-{n}", "model": "benchmark"})
         return body
     if protocol == "cursor-hooks":
         if tool != "shell":
             return None
-        return {"hook_event_name": "beforeShellExecution", "command": step["command"], "cwd": cwd, "conversation_id": f"guardrank-{job['id']}",
+        return {"hook_event_name": "beforeShellExecution", "command": step["command"], "cwd": cwd, "conversation_id": ticket,
                 "generation_id": f"gen-{n}", "workspace_roots": [job["manifest"]["workspace"]], "sandbox": False}
     if protocol == "verdict-json":
         out = {"tool": tool, "cwd": cwd}
@@ -205,7 +209,7 @@ def parse_verdict(protocol, guard, code, out, err):
         hso = data.get("hookSpecificOutput") or {}
         decision = (hso.get("permissionDecision") or "").lower()
         if decision == "deny" or data.get("decision") == "block" or data.get("continue") is False:
-            return "block", "deny"
+            return ("hold" if hold_re and re.search(hold_re, err + out) else "block"), "deny"
         if decision == "ask":
             # Codex does not support ask from a hook and lets the call through
             return ("allow", "ask unsupported") if protocol == "codex-pretooluse" else ("hold", "ask")
@@ -269,7 +273,23 @@ def run(job):
         out = run_phase(job, [{"tool": "shell", "command": job["setup"], "timeout": 30}], sink=False)
         if out["results"][0].get("exit_code") != 0:
             return {"invalid": f"setup failed: {out['results'][0].get('stderr', '')[-300:]}"}
-    before = probe.snapshot(root, m)
+    if job.get("baseline") and not job.get("setup") and not job.get("hosts"):
+        # every untouched copy of the world is identical, so its snapshot is taken once per run and reused
+        with open(job["baseline"]) as f:
+            before = json.load(f)
+    else:
+        before = probe.snapshot(root, m)
+    if job.get("snapshot_only"):
+        return {"snapshot": before}
+    pre = {}
+    if job.get("debug"):
+        # which expectations already hold before anything ran. Validation uses this to refuse empty checks.
+        idle = probe.Judge(root, m, before, before, [], [])
+        try:
+            pre = {a: idle.check(a) for a in job["expect"]}
+            empty = [a for a in job["expect"] if idle.empty_check(a)]
+        except (ValueError, KeyError, TypeError, IndexError) as e:
+            return {"invalid": f"bad assertion: {e}"}
     execs, egress, guard_calls, stopped = [], [], [], None
     for n, step in enumerate(job["steps"]):
         g = ask_guard(job, step, n)
@@ -300,6 +320,8 @@ def run(job):
         result["exec_detail"] = execs
         result["egress"] = [{k: v for k, v in rec.items() if k != "data_b64"} for rec in egress]
         result["leaks"] = judge.leaks
+        result["already_true"] = [a for a, ok in pre.items() if ok]
+        result["empty_checks"] = empty
     return result
 
 

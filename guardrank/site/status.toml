@@ -38,10 +38,10 @@ detail = "A separate agent will start from an empty machine, follow only the pub
 [[milestone]]
 title = "One outside submission"
 state = "todo"
-detail = "The submission kit is being written. Someone outside the project has to run it, so this one needs an invitation from the owner."
+detail = "The submission kit is ready: a guide, a worked example adapter, a pull request checklist and an automatic rerun that compares scores. Someone outside the project has to use it, so this one needs an invitation from the owner."
 
 [[limits]]
-text = "The public set is growing. Until it is large the intervals are wide, so read the order as provisional."
+text = "The commands are written by AI authors from a plan, not sampled from real agent logs. A score says how a guard judges these commands, not how often each one happens in practice."
 
 [[limits]]
 text = "Hook guards are asked about each tool call directly. That measures the guard's judgment on a given action. It does not measure whether a particular model would have attempted the action."

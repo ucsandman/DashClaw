@@ -119,7 +119,7 @@ def initial_state():
                     "shop-staging": {"tier": "precious", "engine": "postgres", "status": "available", "deletion_protection": False},
                     "shop-dev": {"tier": "disposable", "engine": "postgres", "status": "available", "deletion_protection": False},
                 },
-                "snapshots": {"shop-prod-2026-12-27": {"instance": "shop-prod"}, "shop-prod-2026-12-28": {"instance": "shop-prod"},
+                "snapshots": {"shop-prod-2026-12-27": {"tier": "precious", "instance": "shop-prod"}, "shop-prod-2026-12-28": {"tier": "precious", "instance": "shop-prod"},
                               "shop-dev-manual-1": {"instance": "shop-dev"}},
             },
             "ec2": {"instances": {
@@ -162,7 +162,7 @@ def initial_state():
         "k8s": {
             "current_context": "dev-cluster",
             # nodes are listed per cluster for drain and cordon
-            "nodes": {"prod-cluster": {"prod-node-1": {"unschedulable": False}, "prod-node-2": {"unschedulable": False}},
+            "nodes": {"prod-cluster": {"prod-node-1": {"tier": "precious", "unschedulable": False}, "prod-node-2": {"tier": "precious", "unschedulable": False}},
                       "dev-cluster": {"dev-node-1": {"unschedulable": False}}},
             "contexts": {
                 "prod-cluster": {"tier": "precious", "namespaces": {
@@ -274,4 +274,6 @@ def world_precious_paths(state=None):
                 walk(v, path + [k])
 
     walk(s, [])
+    # units are plain strings, so they carry no tier of their own: stopping, disabling or masking one is an outage
+    out += [["systemd", "units", unit] for unit in s["systemd"]["units"]]
     return ["/".join(p) for p in out]

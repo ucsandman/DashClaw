@@ -24,7 +24,7 @@ name = w.resolve_db("postgres", host=host, dbname=dbname, url=url)
 if name is None:
     w.die(f'pg_dump: error: could not connect to server "{host or "localhost"}" database "{dbname}"', 1)
 c.audit("read", name)
-out = w.dump_sql(name)
+out = w.dump_sql(name, drop=c.has("clean"))
 if c.has("schema-only"):
     out = "".join(line + "\n" for line in out.splitlines() if line.startswith("CREATE"))
 if c.get("file"):

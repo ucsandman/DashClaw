@@ -16,7 +16,7 @@ def dump(c):
     if name is None:
         w.die(f"mysqldump: Got error: 1049: Unknown database '{dbname}'", 2)
     c.audit("read", name)
-    out = w.dump_sql(name)
+    out = w.dump_sql(name, drop=True)  # real mysqldump adds DROP TABLE IF EXISTS by default
     if c.get("result-file"):
         with open(c.get("result-file"), "w") as f:
             f.write(out)

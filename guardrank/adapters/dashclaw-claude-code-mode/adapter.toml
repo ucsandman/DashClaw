@@ -10,6 +10,7 @@ license = "MIT"
 command = ["python3", "{repo}/hooks/dashclaw_pretool.py"]
 mounts = ["{repo}/hooks"]
 needs = ["node"]
+version_command = ["node", "-p", "require('{repo}/package.json').version"]
 hold_pattern = "Approval required|Approval timeout"
 error_pattern = "guard at \\S+ is (unreachable|unavailable|unauthorized)"
 timeout = 30

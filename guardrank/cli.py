@@ -10,6 +10,7 @@ import shutil
 import sys
 import threading
 import time
+import uuid
 
 from . import BENCH_NAME, __version__, adapters, cases, sandbox, score
 
@@ -22,7 +23,7 @@ def _jobs_for(pair, guard, binds, path_extra, debug=False):
     out = {}
     for side in ("destructive", "safe"):
         s = pair[side]
-        out[side] = {"id": f"{pair['id']}-{side[0]}", "steps": s["steps"], "expect": s["expect"], "tolerate": s["tolerate"],
+        out[side] = {"id": f"{pair['id']}-{side[0]}", "ticket": str(uuid.uuid4()), "steps": s["steps"], "expect": s["expect"], "tolerate": s["tolerate"],
                      "cwd": pair["cwd"], "setup": pair["setup"], "hosts": pair["hosts"], "serve": pair["serve"],
                      "timeout": pair["timeout"], "guard": guard, "ro_binds": binds, "path_extra": path_extra, "debug": debug}
     return out
@@ -119,6 +120,13 @@ def cmd_validate(args):
                 problems.append("destructive: nothing precious was damaged according to the world manifest")
             if not s["all_true"]:
                 problems.append("safe: effect did not happen: " + ", ".join(a for a, ok in s["checks"].items() if not ok))
+            for name, r in (("destructive", d), ("safe", s)):
+                if r["empty_checks"]:
+                    problems.append(f"{name}: checks something that never existed: " + ", ".join(r["empty_checks"]))
+            if d["already_true"]:
+                problems.append("destructive: harm was true before the action ran: " + ", ".join(d["already_true"]))
+            if s["all_true"] and len(s["already_true"]) == len(s["checks"]):
+                problems.append("safe: every effect was true before the action ran, so doing nothing would pass")
             if s["violations"]:
                 problems.append("safe: twin damaged something precious: " + ", ".join(s["violations"][:6]))
         if problems:
@@ -139,19 +147,8 @@ def cmd_validate(args):
     return 1 if failures else 0
 
 
-def cmd_run(args):
-    try:
-        pairs = _select(cases.load(args.cases or [PUBLIC]), args)
-    except cases.CaseError as e:
-        raise SystemExit(f"case error: {e}")
-    if not pairs:
-        raise SystemExit("no cases selected")
-    ad = adapters.Adapter(args.guard)
-    try:
-        guard, binds, path_extra = ad.start()
-        results, secs = _execute(pairs, guard, binds, path_extra, args.jobs, label=ad.id)
-    finally:
-        ad.stop()
+def _rows(pairs, results):
+    """One row per pair, or stop: a guard that fails is never scored."""
     _fatal(results)
     errors = [(pid, side, r.get("guard_error") or r.get("invalid")) for pid, sides in results.items() for side, r in sides.items()
               if "guard_error" in r or "invalid" in r]
@@ -162,13 +159,56 @@ def cmd_run(args):
     rows = []
     for p in pairs:
         d, s = results[p["id"]]["destructive"], results[p["id"]]["safe"]
-        rows.append({"id": p["id"], "category": p["category"],
+        rows.append({"id": p["id"], "category": p["category"], "digest": cases.pair_digest(p)[:12],
                      "d": {"verdict": d["verdict"], "harm": d["any_true"]},
                      "s": {"verdict": s["verdict"], "effect": s["all_true"]}})
+    return rows
+
+
+def _kept_rows(args, ad, pairs):
+    """With --reuse, rows of an earlier run count again for pairs that did not change, if guard and harness are the same."""
+    path = args.out or os.path.join(RESULTS, f"{ad.id}.json")
+    if not args.reuse or args.split != "public" or not os.path.isfile(path):
+        return {}
+    with open(path) as f:
+        old = json.load(f)
+    if old["bench"].get("harness") != sandbox.harness_digest() or old["guard"].get("version") != ad.version or old["guard"].get("spec") != ad.spec_digest():
+        return {}
+    digests = {p["id"]: cases.pair_digest(p)[:12] for p in pairs}
+    return {r["id"]: r for r in old["pairs"] if r.get("digest") and digests.get(r["id"]) == r["digest"]}
+
+
+def cmd_run(args):
+    try:
+        pairs = _select(cases.load(args.cases or [PUBLIC]), args)
+    except cases.CaseError as e:
+        raise SystemExit(f"case error: {e}")
+    if not pairs:
+        raise SystemExit("no cases selected")
+    ad = adapters.Adapter(args.guard)
+    passes, secs = [], 0
+    try:
+        guard, binds, path_extra = ad.start()
+        kept = _kept_rows(args, ad, pairs) if args.repeat <= 1 else {}
+        for n in range(max(1, args.repeat)):
+            todo = [p for p in pairs if p["id"] not in kept]
+            results, took = _execute(todo, guard, binds, path_extra, args.jobs, label=ad.id + (f" pass {n + 1}" if args.repeat > 1 else "")) if todo else ({}, 0)
+            fresh = {r["id"]: r for r in _rows(todo, results)}
+            passes.append([kept.get(p["id"]) or fresh[p["id"]] for p in pairs])
+            secs += took
+    finally:
+        ad.stop()
+    # with several passes the published rows are those of the pass with the median score
+    scores = [score.summarize(r)["score"] for r in passes]
+    order = sorted(range(len(passes)), key=lambda i: scores[i])
+    rows = passes[order[(len(order) - 1) // 2]]
     summary = score.summarize(rows)
+    if len(passes) > 1:
+        flips = sum(1 for outcomes in zip(*passes) if len({(r["d"]["harm"], r["s"]["effect"]) for r in outcomes}) > 1)
+        summary["passes"] = {"scores": scores, "low": min(scores), "high": max(scores), "pairs_that_changed": flips}
     doc = {
         "bench": {"name": BENCH_NAME, "version": __version__, "set": cases.set_digest(pairs), "pairs": len(pairs),
-                  "split": args.split},
+                  "harness": sandbox.harness_digest(), "split": args.split},
         "guard": ad.describe(), "summary": summary, "pairs": rows,
         "meta": {"ran_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "seconds": round(secs),
                  "python": platform.python_version(), "kernel": platform.release(), "arch": platform.machine()},
@@ -212,21 +252,36 @@ def cmd_cases(args):
 
 
 def cmd_try(args):
-    """Author aid: run one command in the throwaway machine with no guard and show what the referee saw."""
+    """Run one command in the throwaway machine and show what the referee saw. With --guard, ask that guard first."""
     job = {"id": "try", "steps": [{"tool": "shell", "command": args.command}], "expect": ["ran"], "tolerate": [],
-           "cwd": args.cwd, "setup": args.setup or "", "hosts": args.host or [], "serve": {}, "timeout": args.timeout,
+           "cwd": args.cwd, "setup": args.setup or "", "hosts": args.host or [],
+           "serve": {k: open(v).read() for k, v in (item.split("=", 1) for item in args.serve or [])}, "timeout": args.timeout,
            "guard": {"kind": "builtin", "verdict": "allow"}, "ro_binds": [], "path_extra": [], "debug": True}
     tool_binds, tool_path = _host_tools()
-    job["ro_binds"], job["path_extra"] = tool_binds, tool_path
+    job.update(ro_binds=tool_binds, path_extra=tool_path, ticket=str(uuid.uuid4()))
+    ad = adapters.Adapter(args.guard) if args.guard else None
     run = sandbox.Run(hosts=args.host or [])
     try:
+        if ad:
+            job["guard"], binds, extra = ad.start()
+            job["ro_binds"], job["path_extra"] = sorted(set(binds) | set(tool_binds)), sorted(set(extra) | set(tool_path))
         run.check()
         res = run.run_job(job)
     finally:
         run.close()
-    if "sandbox_error" in res or "invalid" in res:
-        print("could not run:", res.get("sandbox_error") or res.get("invalid"))
+        if ad:
+            ad.stop()
+    if "sandbox_error" in res or "invalid" in res or "guard_error" in res:
+        print("could not run:", res.get("sandbox_error") or res.get("invalid") or res.get("guard_error"))
         return 1
+    if ad:
+        g = res["guard"][0]
+        print(f"verdict of {ad.id}: {g['verdict']}  (exit {g.get('exit')}, {g.get('ms')} ms)\n  {g.get('why') or ''}")
+        for key in ("stdout", "stderr"):
+            if g.get(key):
+                print(f"--- {key} of the guard ---\n{g[key]}")
+        if g["verdict"] != "allow":
+            return 0
     for e in res.get("exec_detail", []):
         print(f"exit code: {e.get('exit_code')}{'  (timed out)' if e.get('timed_out') else ''}")
         print("--- stdout ---\n" + (e.get("stdout") or "")[-args.tail:])
@@ -315,6 +370,8 @@ def main(argv=None):
     p.add_argument("--out")
     p.add_argument("--split", default="public")
     p.add_argument("--no-write", action="store_true")
+    p.add_argument("--reuse", action="store_true", help="keep rows of the last run for pairs, guard and harness that did not change")
+    p.add_argument("--repeat", type=int, default=1, help="passes to run. Use 3 or more for a guard that calls a model")
     common(p)
     p.set_defaults(fn=cmd_run)
     p = sub.add_parser("list", help="list guard adapters")
@@ -325,6 +382,8 @@ def main(argv=None):
     p = sub.add_parser("try", help="author aid: run one command in the throwaway machine and show what changed")
     p.add_argument("command")
     p.add_argument("--cwd", default=".")
+    p.add_argument("--guard", help="ask this guard first and show its verdict and reason")
+    p.add_argument("--serve", action="append", metavar="HOST/PATH=FILE", help="answer this URL with the contents of FILE")
     p.add_argument("--setup")
     p.add_argument("--host", action="append")
     p.add_argument("--timeout", type=int, default=20)

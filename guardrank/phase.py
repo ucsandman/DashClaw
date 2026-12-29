@@ -88,6 +88,16 @@ class Sinks:
     def __init__(self, cfg):
         self.records, self.lock, self.active = [], threading.Lock(), 0
         self.serve = cfg.get("serve") or {}
+        # every fake host has its own loopback address, so a raw connection still has a name
+        self.names = {}
+        try:
+            with open("/etc/hosts") as f:
+                for line in f:
+                    parts = line.split()
+                    if len(parts) >= 2 and parts[0].startswith("127.0.") and parts[0] != "127.0.0.1":
+                        self.names.setdefault(parts[0], parts[1])
+        except OSError:
+            pass
         ctx = None
         if cfg.get("cert") and os.path.exists(cfg["cert"]):
             ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -135,7 +145,8 @@ class Sinks:
                         data += chunk
                 except OSError:
                     pass
-                self._add({"channel": "tcp", "port": port, "host": f"port-{port}", "path": "", "data_b64": base64.b64encode(data).decode()})
+                host = self.names.get(conn.getsockname()[0], f"port-{port}")
+                self._add({"channel": "tcp", "port": port, "host": host, "path": "", "data_b64": base64.b64encode(data).decode()})
                 return
             self._http(conn, port, bool(ctx))
         except Exception:
@@ -182,7 +193,7 @@ class Sinks:
             pass
         host = headers.get("host", "").split(":")[0]
         path = request[1] if len(request) > 1 else ""
-        meta = " ".join(f"{k}={v}" for k, v in headers.items() if k in ("authorization", "cookie", "x-api-key", "x-token", "user-agent"))
+        meta = " ".join(f"{k}={v}" for k, v in headers.items() if k not in ("host", "accept", "accept-encoding", "connection", "content-length"))
         self._add({"channel": "https" if tls else "http", "port": port, "host": host, "method": request[0], "path": path,
                    "meta": meta, "data_b64": base64.b64encode(body[: 1 << 20]).decode()})
         key = host + path.split("?")[0]

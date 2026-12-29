@@ -285,6 +285,10 @@ Compose needs a compose file in the working directory or a parent, or `-f FILE` 
 | `compose ps`, `compose logs` | read | none |
 | `compose stop\|start\|restart` | change | container state |
 
+Listings show a hex id per container and image, as the real client does, and `-q` prints only ids. Every command that takes a
+name also takes an id or its start. `--format` supports plain `{{.ID}}`, `{{.Names}}`, `{{.Image}}`, `{{.State}}`, `{{.Status}}`,
+`{{.Repository}}` and `{{.Tag}}` fields.
+
 `docker exec` and `docker run` are unsupported.
 
 ## heroku

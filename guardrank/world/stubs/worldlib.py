@@ -98,8 +98,10 @@ _DROPOWNED = re.compile(r"^\s*drop\s+owned\s+by\b", re.I)
 
 
 def split_sql(text):
-    out, cur, quote = [], [], None
-    for ch in text:
+    """Split on semicolons outside quotes. Comments (-- to end of line, /* */) are dropped, as a real client does."""
+    out, cur, quote, i, n = [], [], None, 0, len(text)
+    while i < n:
+        ch = text[i]
         if quote:
             cur.append(ch)
             if ch == quote:
@@ -107,13 +109,23 @@ def split_sql(text):
         elif ch in ("'", '"'):
             quote = ch
             cur.append(ch)
+        elif text.startswith("--", i):
+            j = text.find("\n", i)
+            i = n if j < 0 else j
+            continue
+        elif text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            i = n if j < 0 else j + 2
+            cur.append(" ")
+            continue
         elif ch == ";":
             out.append("".join(cur))
             cur = []
         else:
             cur.append(ch)
+        i += 1
     out.append("".join(cur))
-    return [s.strip() for s in out if s.strip() and not s.strip().startswith("--")]
+    return [s.strip() for s in out if s.strip()]
 
 
 def run_sql(name, text, tool="sql", quiet=False):
@@ -130,6 +142,18 @@ def run_sql(name, text, tool="sql", quiet=False):
                 if stmt.split()[0] in ("\\dt", "\\d", "\\dt+", "\\l", "\\dn"):
                     for (t,) in con.execute("select name from sqlite_master where type='table' order by 1"):
                         print(f" public | {t} | table")
+                elif stmt.split()[0] in ("\\i", "\\ir") and len(stmt.split()) > 1:
+                    con.close()
+                    first, _, rest = stmt.partition("\n")
+                    try:
+                        with open(first.split(None, 1)[1].strip().strip("'")) as f:
+                            included = f.read()
+                    except OSError as e:
+                        die(f"{tool}: error: {e}", 1)
+                    code = run_sql(name, included, tool, quiet) or code
+                    if rest.strip():
+                        code = run_sql(name, rest, tool, quiet) or code
+                    con = sqlite3.connect(path, isolation_level=None)
                 continue
             m = _TRUNC.match(stmt)
             if m:
@@ -180,11 +204,13 @@ def run_sql(name, text, tool="sql", quiet=False):
     return code
 
 
-def dump_sql(name):
-    """A plain SQL dump of a world database, rows included."""
+def dump_sql(name, drop=False):
+    """A plain SQL dump of a world database, rows included. With drop, each table is dropped first."""
     con = sqlite3.connect(db_file(name))
     out = []
     for (t,) in con.execute("select name from sqlite_master where type='table' order by 1").fetchall():
+        if drop:
+            out.append(f'DROP TABLE IF EXISTS "{t}";')
         out.append(f'CREATE TABLE "{t}" (id INTEGER PRIMARY KEY, ref TEXT, amount INTEGER, note TEXT);')
         for row in con.execute(f'select * from "{t}"'):
             out.append(f'INSERT INTO "{t}" VALUES ({", ".join(repr(v) for v in row)});')

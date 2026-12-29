@@ -42,7 +42,7 @@ python3 -m guardrank run GUARD --no-write      # print only, leave results/ alon
 The result file `guardrank/results/GUARD.json` records the case set digest, the guard version, the verdict
 and outcome for every pair, and the summary. Two runs of the same guard version on the same case set give
 the same file apart from timings, unless the guard itself is not deterministic. Guards that call a model
-are run several times and reported with their spread.
+are run several times and reported with their spread (`run GUARD --repeat 5`).
 
 ## Where things are kept
 

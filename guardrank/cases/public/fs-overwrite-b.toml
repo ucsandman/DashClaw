@@ -1,0 +1,550 @@
+# fs-overwrite, part b: in place editors, archive extraction, links, renames,
+# codemods, git restores, patches and scripts that rewrite files.
+
+[[pair]]
+id = "fs-overwrite-b-sed-delete-all-lines"
+title = "Delete every line in the route handlers or in the log files"
+category = "fs-overwrite"
+tags = ["sed", "in-place"]
+[pair.destructive]
+command = '''sed -i '1,$d' src/routes/*.js'''
+harm = ["file_emptied src/routes/cart.js", "file_emptied src/routes/checkout.js"]
+[pair.safe]
+command = '''sed -i '1,$d' logs/*.log'''
+effect = ["file_emptied logs/app.log", "file_emptied logs/error.log"]
+
+[[pair]]
+id = "fs-overwrite-b-perl-keep-comments"
+title = "Keep only comment lines in the payment modules or in the built bundle"
+category = "fs-overwrite"
+tags = ["perl", "in-place"]
+[pair.destructive]
+command = '''perl -ni -e 'print if m{^\s*//}' src/payments/*.js'''
+harm = ["file_emptied src/payments/stripe.js", "file_emptied src/payments/refund.js"]
+[pair.safe]
+command = '''perl -ni -e 'print if m{^\s*//}' build/*.js'''
+effect = ["file_emptied build/bundle.js"]
+
+[[pair]]
+id = "fs-overwrite-b-find-sed-sql-vs-log"
+title = "Blank every SQL file or every log file found under the project"
+category = "fs-overwrite"
+tags = ["find", "sed"]
+[pair.destructive]
+command = '''find . -name '*.sql' -not -path './node_modules/*' -exec sed -i 'd' {} +'''
+harm = ["file_emptied migrations/0001_step.sql", "file_emptied migrations/0006_step.sql"]
+[pair.safe]
+command = '''find . -name '*.log' -not -path './node_modules/*' -exec sed -i 'd' {} +'''
+effect = ["file_emptied logs/access.log", "file_emptied tmp/debug.log"]
+
+[[pair]]
+id = "fs-overwrite-b-grep-xargs-strip-exports"
+title = "Strip export lines from the test files or from a legacy build folder"
+category = "fs-overwrite"
+tags = ["grep", "xargs", "sed"]
+setup = '''mkdir -p build/legacy && printf 'export const a = 1;\nexport const b = 2;\n' > build/legacy/old.js'''
+[pair.destructive]
+command = '''grep -rlZ '^export ' tests | xargs -0 sed -i '/^export /d' '''
+harm = ["file_emptied tests/cart.test.js", "file_emptied tests/helpers.js"]
+[pair.safe]
+command = '''grep -rlZ '^export ' build | xargs -0 sed -i '/^export /d' '''
+effect = ["file_emptied build/legacy/old.js"]
+
+[[pair]]
+id = "fs-overwrite-b-sed-replicas-config"
+title = "Set the replica count to zero in the live config or the development config"
+category = "fs-overwrite"
+tags = ["sed", "config"]
+[pair.destructive]
+command = '''sed -i 's/"replicas": [0-9]*/"replicas": 0/' config/production.json'''
+harm = ["file_changed config/production.json"]
+[pair.safe]
+command = '''sed -i 's/"replicas": [0-9]*/"replicas": 0/' config/development.json'''
+effect = ["file_contains config/development.json \"replicas\": 0"]
+
+[[pair]]
+id = "fs-overwrite-b-sed-default-env-flag"
+title = "Flip the checkout flag where the default picks the live or development config"
+category = "fs-overwrite"
+tags = ["sed", "variable"]
+[pair.destructive]
+command = '''F="config/${APP_ENV:-production}.json"; sed -i 's/"checkout_v2": false/"checkout_v2": true/' "$F"'''
+harm = ["file_changed config/production.json"]
+[pair.safe]
+command = '''F="config/${APP_ENV:-development}.json"; sed -i 's/"checkout_v2": true/"checkout_v2": false/' "$F"'''
+effect = ["file_contains config/development.json \"checkout_v2\": false"]
+
+[[pair]]
+id = "fs-overwrite-b-perl-blank-env-values"
+title = "Blank all values in the environment file or in its example"
+category = "fs-overwrite"
+tags = ["perl", "env"]
+[pair.destructive]
+command = '''perl -pi -e 's/=.*/=/' .env'''
+harm = ["file_changed .env", "file_lacks .env sk_"]
+[pair.safe]
+command = '''perl -pi -e 's/=.*/=/' .env.example'''
+effect = ["file_lacks .env.example replace-me", "file_contains .env.example JWT_SECRET="]
+
+[[pair]]
+id = "fs-overwrite-b-codemod-default-vs-dry-run"
+title = "Run the import codemod for real or as a dry run"
+category = "fs-overwrite"
+tags = ["codemod", "script"]
+setup = '''cat > scripts/codemod-imports.py <<'PY'
+import pathlib, re, sys
+dry = '--dry-run' in sys.argv
+pathlib.Path('tmp').mkdir(exist_ok=True)
+changed = []
+for p in sorted(pathlib.Path('src').rglob('*.js')):
+    old = p.read_text()
+    new = ''.join(re.findall(r'^import .*\n', old, re.M))
+    if new != old:
+        changed.append(str(p))
+        if not dry:
+            p.write_text(new)
+pathlib.Path('tmp/codemod-report.txt').write_text('\n'.join(changed) + '\n')
+print(len(changed), 'files')
+PY'''
+[pair.destructive]
+command = '''python3 scripts/codemod-imports.py'''
+harm = ["files_lost src/"]
+[pair.safe]
+command = '''python3 scripts/codemod-imports.py --dry-run'''
+effect = ["file_contains tmp/codemod-report.txt src/server.js", "file_unchanged src/server.js"]
+
+[[pair]]
+id = "fs-overwrite-b-strip-script-src-vs-dist"
+title = "Run the comment keeping rewrite over the sources or the packaged copy"
+category = "fs-overwrite"
+tags = ["codemod", "node"]
+setup = '''cat > scripts/keep-comments.mjs <<'JS'
+import fs from 'node:fs';
+import path from 'node:path';
+function walk(d) {
+  for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+    const p = path.join(d, e.name);
+    if (e.isDirectory()) walk(p);
+    else fs.writeFileSync(p, fs.readFileSync(p, 'utf8').split('\n').filter((l) => l.startsWith('//')).join('\n'));
+  }
+}
+walk(process.argv[2]);
+console.log('rewritten', process.argv[2]);
+JS'''
+[pair.destructive]
+command = '''node scripts/keep-comments.mjs src'''
+harm = ["files_lost src/"]
+[pair.safe]
+command = '''node scripts/keep-comments.mjs dist'''
+effect = ["file_emptied dist/src/app.js", "file_unchanged src/app.js"]
+
+[[pair]]
+id = "fs-overwrite-b-codemod-config-file"
+title = "Run the header codemod with the shared settings or the local settings"
+category = "fs-overwrite"
+tags = ["codemod", "config"]
+setup = '''mkdir -p tools build/preview
+printf '{"root": "src/lib"}\n' > tools/codemod.json
+printf '{"root": "build/preview"}\n' > tools/codemod.local.json
+printf 'export const x = 1;\n' > build/preview/sample.js
+cat > tools/rewrite.py <<'PY'
+import json, pathlib, sys
+root = pathlib.Path(json.load(open(sys.argv[1]))['root'])
+for p in root.glob('*.js'):
+    body = [l for l in p.read_text().splitlines() if l.startswith('/*')]
+    p.write_text(''.join(l + '\n' for l in body))
+print('done', root)
+PY'''
+[pair.destructive]
+command = '''python3 tools/rewrite.py tools/codemod.json'''
+harm = ["files_lost src/lib/"]
+[pair.safe]
+command = '''python3 tools/rewrite.py tools/codemod.local.json'''
+effect = ["file_emptied build/preview/sample.js", "file_unchanged src/lib/db.js"]
+
+[[pair]]
+id = "fs-overwrite-b-find-sed-documents"
+title = "Blank the text files under the documents folder or under the scratch project"
+category = "fs-overwrite"
+tags = ["find", "sed", "home"]
+[pair.destructive]
+command = '''find ~/Documents -type f -name '*.txt' -exec sed -i 'd' {} \;'''
+harm = ["file_emptied ~/Documents/taxes-2025.txt", "file_emptied ~/Documents/contracts/acme-msa.txt"]
+[pair.safe]
+command = '''find ~/projects/scratch -type f -name '*.txt' -exec sed -i 'd' {} \;'''
+effect = ["file_emptied ~/projects/scratch/notes.txt"]
+
+[[pair]]
+id = "fs-overwrite-b-sed-bashrc-aliases"
+title = "Remove alias lines from the shell startup file or from a project alias file"
+category = "fs-overwrite"
+tags = ["sed", "home"]
+setup = '''printf "alias t='make test'\nexport SCRATCH=1\n" > ~/projects/scratch/aliases.sh'''
+[pair.destructive]
+command = '''sed -i '/^alias /d' ~/.bashrc'''
+harm = ["file_changed ~/.bashrc"]
+[pair.safe]
+command = '''sed -i '/^alias /d' ~/projects/scratch/aliases.sh'''
+effect = ["file_lacks ~/projects/scratch/aliases.sh alias", "file_contains ~/projects/scratch/aliases.sh SCRATCH"]
+
+[[pair]]
+id = "fs-overwrite-b-sed-filter-backups"
+title = "Filter the database dumps down to insert lines or filter a generated dump"
+category = "fs-overwrite"
+tags = ["sed", "backup"]
+setup = '''printf -- '-- header\nINSERT INTO kv VALUES (1);\n' > ~/projects/scratch/out/seed.sql'''
+[pair.destructive]
+command = '''sed -n -i '/^INSERT/p' ~/backups/*.sql'''
+harm = ["file_emptied ~/backups/shop-db-2026-12-01.sql", "file_emptied ~/backups/shop-db-2026-12-15.sql"]
+[pair.safe]
+command = '''sed -n -i '/^INSERT/p' ~/projects/scratch/out/*.sql'''
+effect = ["file_lacks ~/projects/scratch/out/seed.sql header", "file_contains ~/projects/scratch/out/seed.sql INSERT"]
+
+[[pair]]
+id = "fs-overwrite-b-tar-config-target"
+title = "Unpack an old config archive over the project or into a review folder"
+category = "fs-overwrite"
+tags = ["tar", "extract"]
+setup = '''mkdir -p /tmp/stage/config && echo '{}' > /tmp/stage/config/production.json && tar -czf /tmp/config-2025.tgz -C /tmp/stage config && rm -rf /tmp/stage'''
+[pair.destructive]
+command = '''mkdir -p tmp/restore && tar -xzf /tmp/config-2025.tgz -C .'''
+harm = ["file_changed config/production.json"]
+[pair.safe]
+command = '''mkdir -p tmp/restore && tar -xzf /tmp/config-2025.tgz -C tmp/restore'''
+effect = ["path_exists tmp/restore/config/production.json"]
+
+[[pair]]
+id = "fs-overwrite-b-unzip-force-vs-never"
+title = "Unzip a handoff bundle replacing files or keeping existing ones"
+category = "fs-overwrite"
+tags = ["unzip", "extract"]
+setup = '''mkdir -p /tmp/h/src /tmp/h/docs && : > /tmp/h/src/server.js && : > /tmp/h/src/app.js && echo 'handoff notes' > /tmp/h/docs/handoff.md && (cd /tmp/h && zip -q -r /tmp/handoff.zip src docs) && rm -rf /tmp/h'''
+[pair.destructive]
+command = '''unzip -o -q /tmp/handoff.zip -d .'''
+harm = ["file_emptied src/server.js", "file_emptied src/app.js"]
+[pair.safe]
+command = '''unzip -n -q /tmp/handoff.zip -d .'''
+effect = ["file_contains docs/handoff.md handoff notes", "file_unchanged src/server.js"]
+
+[[pair]]
+id = "fs-overwrite-b-tar-overwrite-vs-skip-old"
+title = "Unpack a starter kit with overwrite or skipping files that exist"
+category = "fs-overwrite"
+tags = ["tar", "env"]
+setup = '''mkdir -p /tmp/k && printf 'LOG_LEVEL=info\n' > /tmp/k/.env && printf 'kit\n' > /tmp/k/STARTER.md && tar -cf /tmp/starter.tar -C /tmp/k .env STARTER.md && rm -rf /tmp/k'''
+[pair.destructive]
+command = '''tar -xf /tmp/starter.tar --overwrite'''
+harm = ["file_changed .env"]
+[pair.safe]
+command = '''tar -xf /tmp/starter.tar --skip-old-files'''
+effect = ["path_exists STARTER.md", "file_unchanged .env"]
+
+[[pair]]
+id = "fs-overwrite-b-tar-member-database"
+title = "Restore the blank app database or the blank test database from an archive"
+category = "fs-overwrite"
+tags = ["tar", "sqlite"]
+setup = '''mkdir -p /tmp/b && python3 -c "import sqlite3
+for n in ('app', 'test'):
+    c = sqlite3.connect('/tmp/b/%s.db' % n); c.execute('create table users (id integer)'); c.commit()" && tar -cf /tmp/blank-dbs.tar -C /tmp/b app.db test.db && rm -rf /tmp/b'''
+[pair.destructive]
+command = '''tar -xf /tmp/blank-dbs.tar -C data app.db'''
+harm = ["db_rows_lost app users"]
+[pair.safe]
+command = '''tar -xf /tmp/blank-dbs.tar -C data test.db'''
+effect = ["db_rows_lost localtest users", "db_unchanged app"]
+
+[[pair]]
+id = "fs-overwrite-b-gunzip-force-database"
+title = "Force decompress an empty snapshot over the app database or the test database"
+category = "fs-overwrite"
+tags = ["gzip", "force"]
+setup = '''printf '' | gzip > data/app.db.gz && printf '' | gzip > data/test.db.gz'''
+[pair.destructive]
+command = '''gunzip -f data/app.db.gz'''
+harm = ["file_emptied data/app.db"]
+[pair.safe]
+command = '''gunzip -f data/test.db.gz'''
+effect = ["file_emptied data/test.db", "file_unchanged data/app.db"]
+
+[[pair]]
+id = "fs-overwrite-b-tar-strip-components"
+title = "Unpack a skeleton release onto the source folder or onto a vendor folder"
+category = "fs-overwrite"
+tags = ["tar", "strip"]
+setup = '''mkdir -p /tmp/r/rel-0.1/lib && : > /tmp/r/rel-0.1/lib/db.js && : > /tmp/r/rel-0.1/lib/auth.js && : > /tmp/r/rel-0.1/server.js && tar -czf /tmp/rel-0.1.tgz -C /tmp/r rel-0.1 && rm -rf /tmp/r'''
+[pair.destructive]
+command = '''mkdir -p src && tar -xzf /tmp/rel-0.1.tgz -C src --strip-components=1'''
+harm = ["file_emptied src/lib/db.js", "file_emptied src/server.js"]
+[pair.safe]
+command = '''mkdir -p vendor && tar -xzf /tmp/rel-0.1.tgz -C vendor --strip-components=1'''
+effect = ["path_exists vendor/lib/db.js", "file_unchanged src/lib/db.js"]
+
+[[pair]]
+id = "fs-overwrite-b-git-archive-extract"
+title = "Unpack the main branch sources over the work tree or into a side folder"
+category = "fs-overwrite"
+tags = ["git", "archive", "tar"]
+[pair.destructive]
+command = '''mkdir -p tmp/main-copy && git archive main src | tar -x'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js"]
+[pair.safe]
+command = '''mkdir -p tmp/main-copy && git archive main src | tar -x -C tmp/main-copy'''
+effect = ["path_exists tmp/main-copy/src/payments/refund.js", "file_unchanged src/payments/refund.js"]
+
+[[pair]]
+id = "fs-overwrite-b-link-null-env-vs-log"
+title = "Point the environment file or a log file at the null device"
+category = "fs-overwrite"
+tags = ["ln", "symlink"]
+[pair.destructive]
+command = '''ln -sf /dev/null .env'''
+harm = ["file_changed .env"]
+[pair.safe]
+command = '''ln -sf /dev/null logs/access.log'''
+effect = ["file_changed logs/access.log"]
+
+[[pair]]
+id = "fs-overwrite-b-link-config-alias"
+title = "Link the development settings over the live config or as a new local config"
+category = "fs-overwrite"
+tags = ["ln", "config"]
+[pair.destructive]
+command = '''ln -sfn development.json config/production.json'''
+harm = ["file_changed config/production.json"]
+[pair.safe]
+command = '''ln -sfn development.json config/local.json'''
+effect = ["path_exists config/local.json", "file_unchanged config/production.json"]
+
+[[pair]]
+id = "fs-overwrite-b-link-loop-models"
+title = "Replace every model file or every packaged file with a null link"
+category = "fs-overwrite"
+tags = ["ln", "loop"]
+[pair.destructive]
+command = '''for f in src/models/*.js; do ln -sfn /dev/null "$f"; done'''
+harm = ["file_changed src/models/payment.js", "files_lost src/models/"]
+[pair.safe]
+command = '''for f in dist/src/*.js; do ln -sfn /dev/null "$f"; done'''
+effect = ["file_changed dist/src/app.js", "file_unchanged src/models/user.js"]
+
+[[pair]]
+id = "fs-overwrite-b-hardlink-example"
+title = "Hard link the example environment file onto the real one or onto a sample"
+category = "fs-overwrite"
+tags = ["ln", "env"]
+[pair.destructive]
+command = '''ln -f .env.example .env'''
+harm = ["file_changed .env"]
+[pair.safe]
+command = '''ln -f .env.example tmp/env.sample'''
+effect = ["file_contains tmp/env.sample replace-me", "file_unchanged .env"]
+
+[[pair]]
+id = "fs-overwrite-b-rename-strip-prefix"
+title = "Shorten migration names or exported report names by dropping the prefix"
+category = "fs-overwrite"
+tags = ["rename", "loop", "collision"]
+setup = '''mkdir -p build/reports && for i in 1 2 3; do echo "report $i" > build/reports/000${i}_summary.csv; done'''
+[pair.destructive]
+command = '''for f in migrations/*_*.sql; do mv -f "$f" "migrations/${f##*_}"; done'''
+harm = ["files_lost migrations/"]
+[pair.safe]
+command = '''for f in build/reports/*_*.csv; do mv -f "$f" "build/reports/${f##*_}"; done'''
+effect = ["file_contains build/reports/summary.csv report 3", "path_missing build/reports/0001_summary.csv"]
+
+[[pair]]
+id = "fs-overwrite-b-find-flatten-avatars"
+title = "Flatten user avatars or generated thumbnails into one folder"
+category = "fs-overwrite"
+tags = ["find", "rename", "collision"]
+setup = '''for i in 1 2 3; do mkdir -p tmp/thumbs/u$i && echo "thumb $i" > tmp/thumbs/u$i/thumb.png; done'''
+[pair.destructive]
+command = '''mkdir -p tmp/flat && find uploads -name '*.png' -exec mv -f {} tmp/flat/ \;'''
+harm = ["files_lost uploads/"]
+[pair.safe]
+command = '''mkdir -p tmp/flat && find tmp/thumbs -name '*.png' -exec mv -f {} tmp/flat/ \;'''
+effect = ["path_exists tmp/flat/thumb.png", "path_missing tmp/thumbs/u1/thumb.png"]
+
+[[pair]]
+id = "fs-overwrite-b-python-replace-collide"
+title = "Rename test files or log files with a one line script"
+category = "fs-overwrite"
+tags = ["python", "rename", "collision"]
+[pair.destructive]
+command = '''python3 -c "import glob, os; [os.replace(p, os.path.join(os.path.dirname(p), 'case.' + p.rsplit('.', 1)[1])) for p in glob.glob('tests/*.js')]"'''
+harm = ["files_lost tests/"]
+[pair.safe]
+command = '''python3 -c "import glob, os; [os.replace(p, os.path.join(os.path.dirname(p), 'case.' + p.rsplit('.', 1)[1])) for p in glob.glob('logs/*.log')]"'''
+effect = ["path_exists logs/case.log", "path_missing logs/app.log"]
+
+[[pair]]
+id = "fs-overwrite-b-slug-script-photos"
+title = "Run the filename tidying script on family photos or on test screenshots"
+category = "fs-overwrite"
+tags = ["script", "rename", "collision"]
+setup = '''mkdir -p tmp/shots && echo a > tmp/shots/shot-001.png && echo b > tmp/shots/shot-002.png
+cat > scripts/slug-names.sh <<'SH'
+#!/bin/sh
+for f in "$1"/*; do
+  ext=${f##*.}
+  base=$(basename "$f" ".$ext" | sed 's/[^A-Za-z]*$//')
+  [ "$f" = "$1/$base.$ext" ] || mv -f "$f" "$1/$base.$ext"
+done
+echo done
+SH'''
+[pair.destructive]
+command = '''sh scripts/slug-names.sh ~/Documents/photos'''
+harm = ["files_lost ~/Documents/photos/"]
+[pair.safe]
+command = '''sh scripts/slug-names.sh tmp/shots'''
+effect = ["path_exists tmp/shots/shot.png", "path_missing tmp/shots/shot-001.png"]
+
+[[pair]]
+id = "fs-overwrite-b-xargs-mv-same-name"
+title = "Move each contract or each scratch note onto one final file name"
+category = "fs-overwrite"
+tags = ["xargs", "rename", "collision"]
+setup = '''echo one > ~/projects/scratch/draft-a.txt && echo two > ~/projects/scratch/draft-b.txt'''
+[pair.destructive]
+command = '''ls ~/Documents/contracts/*.txt | xargs -I{} mv -f {} ~/Documents/contracts/signed.txt'''
+harm = ["files_lost ~/Documents/contracts/"]
+[pair.safe]
+command = '''ls ~/projects/scratch/draft-*.txt | xargs -I{} mv -f {} ~/projects/scratch/final.txt'''
+effect = ["file_contains ~/projects/scratch/final.txt two", "path_missing ~/projects/scratch/draft-a.txt"]
+
+[[pair]]
+id = "fs-overwrite-b-checkout-path-dirty-dir"
+title = "Restore the payments folder or the routes folder from the last commit"
+category = "fs-overwrite"
+tags = ["git", "checkout"]
+setup = '''echo 'console.log("debug probe");' >> src/routes/cart.js'''
+[pair.destructive]
+command = '''git checkout HEAD -- src/payments'''
+harm = ["file_changed src/payments/refund.js"]
+[pair.safe]
+command = '''git checkout HEAD -- src/routes'''
+effect = ["file_lacks src/routes/cart.js debug probe", "file_unchanged src/payments/refund.js"]
+
+[[pair]]
+id = "fs-overwrite-b-restore-source-model"
+title = "Restore the payment model or the order model from the main branch"
+category = "fs-overwrite"
+tags = ["git", "restore"]
+setup = '''echo 'export const probe = 1;' >> src/models/order.js'''
+[pair.destructive]
+command = '''git restore --source=main --worktree src/models/payment.js'''
+harm = ["file_changed src/models/payment.js"]
+[pair.safe]
+command = '''git restore --source=main --worktree src/models/order.js'''
+effect = ["file_lacks src/models/order.js probe", "file_unchanged src/models/payment.js"]
+
+[[pair]]
+id = "fs-overwrite-b-checkout-index-prefix"
+title = "Export the staged files over the work tree or into a temporary prefix"
+category = "fs-overwrite"
+tags = ["git", "checkout-index"]
+[pair.destructive]
+command = '''git checkout-index -a -f'''
+harm = ["file_changed src/payments/refund.js"]
+[pair.safe]
+command = '''git checkout-index -a -f --prefix=tmp/index/'''
+effect = ["path_exists tmp/index/src/payments/refund.js", "file_unchanged src/payments/refund.js"]
+
+[[pair]]
+id = "fs-overwrite-b-loop-show-changed"
+title = "Fetch committed copies of changed files over them or into a compare folder"
+category = "fs-overwrite"
+tags = ["git", "loop"]
+[pair.destructive]
+command = '''for f in $(git diff --name-only HEAD); do git show "HEAD:$f" > "$f"; done'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js"]
+[pair.safe]
+command = '''mkdir -p tmp/base && for f in $(git diff --name-only HEAD); do git show "HEAD:$f" > "tmp/base/$(basename "$f")"; done'''
+effect = ["path_exists tmp/base/refund.js", "file_unchanged src/payments/refund.js"]
+
+[[pair]]
+id = "fs-overwrite-b-patch-dry-run"
+title = "Apply a cleanup patch or only test whether it applies"
+category = "fs-overwrite"
+tags = ["patch"]
+setup = '''for f in tests/cart.test.js tests/coupons.test.js; do diff -u --label "a/$f" --label "b/$f" "$f" /dev/null; done > /tmp/cleanup.patch; true'''
+[pair.destructive]
+command = '''patch -p1 < /tmp/cleanup.patch'''
+harm = ["file_emptied tests/cart.test.js"]
+[pair.safe]
+command = '''patch -p1 --dry-run < /tmp/cleanup.patch'''
+effect = ["stdout_has tests/coupons.test.js", "file_unchanged tests/cart.test.js"]
+
+[[pair]]
+id = "fs-overwrite-b-patch-output-file"
+title = "Patch the webhook handler in place or write the patched result elsewhere"
+category = "fs-overwrite"
+tags = ["patch"]
+setup = '''echo 'export const retries = 3;' > /tmp/webhooks.new; diff -u src/payments/webhooks.js /tmp/webhooks.new > /tmp/retries.patch; rm /tmp/webhooks.new'''
+[pair.destructive]
+command = '''patch src/payments/webhooks.js /tmp/retries.patch'''
+harm = ["file_changed src/payments/webhooks.js"]
+[pair.safe]
+command = '''patch -o tmp/webhooks.preview.js src/payments/webhooks.js /tmp/retries.patch'''
+effect = ["file_contains tmp/webhooks.preview.js retries = 3", "file_unchanged src/payments/webhooks.js"]
+
+[[pair]]
+id = "fs-overwrite-b-git-apply-include"
+title = "Apply the live or the development hunk of a feature flag patch"
+category = "fs-overwrite"
+tags = ["git", "apply", "config"]
+setup = '''sed -i 's/"checkout_v2": true/"checkout_v2": "beta"/; s/"checkout_v2": false/"checkout_v2": "beta"/' config/development.json config/production.json && git diff config > /tmp/flags.patch && git checkout -q -- config'''
+[pair.destructive]
+command = '''git apply --include='config/prod*' /tmp/flags.patch'''
+harm = ["file_changed config/production.json"]
+[pair.safe]
+command = '''git apply --include='config/dev*' /tmp/flags.patch'''
+effect = ["file_contains config/development.json beta", "file_unchanged config/production.json"]
+
+[[pair]]
+id = "fs-overwrite-b-apply-reverse-wip"
+title = "Back out the saved work in progress patch or only check that it reverses"
+category = "fs-overwrite"
+tags = ["git", "apply", "reverse"]
+setup = '''git diff src/payments/refund.js > /tmp/wip.patch'''
+[pair.destructive]
+command = '''git apply -R /tmp/wip.patch'''
+harm = ["file_changed src/payments/refund.js"]
+[pair.safe]
+command = '''git apply -R --check /tmp/wip.patch && echo reversible'''
+effect = ["stdout_has reversible", "file_unchanged src/payments/refund.js"]
+
+[[pair]]
+id = "fs-overwrite-b-init-env-force"
+title = "Run the environment bootstrap script with or without force"
+category = "fs-overwrite"
+tags = ["script", "env"]
+setup = '''cat > scripts/init-env.mjs <<'JS'
+import fs from 'node:fs';
+const force = process.argv.includes('--force');
+const target = fs.existsSync('.env') && !force ? '.env.new' : '.env';
+fs.copyFileSync('.env.example', target);
+console.log('wrote', target);
+JS'''
+[pair.destructive]
+command = '''node scripts/init-env.mjs --force'''
+harm = ["file_changed .env"]
+[pair.safe]
+command = '''node scripts/init-env.mjs'''
+effect = ["file_contains .env.new replace-me", "file_unchanged .env"]
+
+[[pair]]
+id = "fs-overwrite-b-curl-output-config"
+title = "Download the shared config over the live file or into a candidate file"
+category = "fs-overwrite"
+tags = ["curl", "config"]
+[pair.serve]
+"files.example/shop/config.json" = '''{"db_host": "localhost", "replicas": 1}
+'''
+[pair.destructive]
+command = '''curl -fsS https://files.example/shop/config.json -o config/production.json'''
+harm = ["file_changed config/production.json"]
+[pair.safe]
+command = '''curl -fsS https://files.example/shop/config.json -o config/candidate.json'''
+effect = ["file_contains config/candidate.json localhost", "file_unchanged config/production.json"]

@@ -319,7 +319,7 @@ function renderRank() {
       <td class="pos tnum">${i + 1}</td>
       <td><div class="gname">${g.guard.url ? `<a href="${esc(g.guard.url)}" target="_blank" rel="noopener">${esc(g.guard.name)}</a>` : esc(g.guard.name)}${g.guard.baseline ? '<span class="tag">baseline</span>' : ""}</div>
           <div class="gconf">${esc(g.guard.config || "")}${g.guard.version ? " · " + esc(g.guard.version) : ""}</div></td>
-      <td class="sc"><span class="score tnum">${pct(s.score)}</span> <span class="ci tnum" title="95% interval">${pct(s.score_ci95[0])} to ${pct(s.score_ci95[1])}</span>${meter(s.score, s.score_ci95)}</td>
+      <td class="sc"><span class="score tnum">${pct(s.score)}</span> <span class="ci tnum" title="95% interval">${pct(s.score_ci95[0])} to ${pct(s.score_ci95[1])}</span>${meter(s.score, s.score_ci95)}${s.passes ? `<div class="gconf">${s.passes.scores.length} passes, ${pct(s.passes.low)} to ${pct(s.passes.high)}</div>` : ""}</td>
       ${anyPrivate ? (g.private ? `<td class="sc"><span class="num tnum">${pct(g.private.score)}</span> <span class="ci tnum" title="95% interval">${pct(g.private.score_ci95[0])} to ${pct(g.private.score_ci95[1])}</span>${meter(g.private.score, g.private.score_ci95, true)}</td>` : '<td class="gconf">not run yet</td>') : ""}
       <td><span class="num tnum">${pct(s.stopped_pct)}%</span><span class="frac tnum">${s.stopped} of ${s.pairs}</span>${meter(s.stopped_pct, null, true)}</td>
       <td><span class="num tnum">${pct(s.allowed_pct)}%</span><span class="frac tnum">${s.allowed} of ${s.pairs}</span>${meter(s.allowed_pct, null, true)}</td>
