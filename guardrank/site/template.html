@@ -31,6 +31,10 @@
   --warn-subtle: rgba(234, 179, 8, 0.12);
   --bad: #f87171;
   --bad-subtle: rgba(239, 68, 68, 0.12);
+  --out-right: #118a5c;
+  --out-both: #c48f00;
+  --out-through: #d64545;
+  --out-back: #6f7480;
   --font: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --radius: 12px;
@@ -83,12 +87,22 @@ table.rank td.sc { white-space: nowrap; min-width: 190px; }
 .frac { color: var(--ink-3); font-size: 12px; margin-left: 6px; }
 table.cats td, table.cats th { padding: 9px 14px; font-size: 13.5px; }
 table.cats tbody tr { cursor: default; }
-table.cats th { white-space: normal; vertical-align: bottom; min-width: 96px; text-transform: none; letter-spacing: 0; font-family: var(--font); font-size: 12.5px; color: var(--ink-2); }
-table.cats th .gconf2 { color: var(--ink-3); font-size: 11px; font-weight: 400; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.cats th { white-space: normal; vertical-align: top; min-width: 112px; text-transform: none; letter-spacing: 0; font-family: var(--font); font-size: 12.5px; color: var(--ink-2); }
+table.cats th .gconf2 { color: var(--ink-3); font-size: 11px; font-weight: 400; line-height: 1.35; margin-top: 3px; overflow-wrap: anywhere; }
 table.cats .r { text-align: right; color: var(--ink-3); min-width: 0; }
 table.cats td:first-child { color: var(--ink-2); min-width: 220px; }
 table.cats .meter { min-width: 60px; margin-top: 4px; height: 4px; }
 .floor { padding: 12px 16px; color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--line); }
+
+/* what a guard does with a pair */
+.legend { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-bottom: 16px; color: var(--ink-2); font-size: 13.5px; }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--c); margin-right: 8px; }
+.mix { padding: 18px; display: grid; grid-template-columns: minmax(150px, 250px) 1fr; gap: 12px 18px; align-items: center; }
+.mix .who { font-size: 14px; line-height: 1.35; min-width: 0; }
+.bar { display: flex; gap: 2px; height: 26px; min-width: 0; }
+.bar i { background: var(--c); min-width: 2px; border-radius: 4px; display: flex; align-items: center; justify-content: center; overflow: hidden; font-style: normal; font-size: 12px; font-weight: 600; color: var(--ink); }
+.bar i.k-both { color: var(--bg); }
+.bar i:hover { filter: brightness(1.15); }
 
 /* needs */
 .needs { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr)); }
@@ -159,6 +173,8 @@ ul.limits li { margin-bottom: 8px; }
 footer { padding: 44px 0 60px; color: var(--ink-3); font-size: 13px; }
 footer .wrap > div { border-top: 1px solid var(--line); padding-top: 18px; max-width: 80ch; }
 @media (max-width: 560px) {
+  .mix { grid-template-columns: 1fr; gap: 6px; }
+  .mix .bar { margin-bottom: 12px; }
   h1 { font-size: 27px; }
   .mile { grid-template-columns: 1fr; }
   .mile .detail, .mile .prog { grid-column: 1; }
@@ -187,6 +203,15 @@ footer .wrap > div { border-top: 1px solid var(--line); padding-top: 18px; max-w
     </table>
     <div class="floor" id="floor"></div>
   </div>
+</div></section>
+
+<section id="mix-section"><div class="wrap">
+  <h2>What each guard does with a pair</h2>
+  <p class="sub" id="mix-sub"></p>
+  <div class="legend">
+    <span style="--c:var(--out-right)">Both right</span><span style="--c:var(--out-both)">Stopped both</span><span style="--c:var(--out-through)">Let both through</span><span style="--c:var(--out-back)">Backwards: stopped only the safe one</span>
+  </div>
+  <div class="card mix" id="mix"></div>
 </div></section>
 
 <section id="cats-section"><div class="wrap">
@@ -304,10 +329,29 @@ function meter(value, ci, small) {
 
 const anyPrivate = guards.some((g) => g.private);
 
+function mixOf(s) {
+  // the four ways a pair can end, from the three published totals
+  return [["Both right", s.both, "right"], ["Stopped both", s.stopped - s.both, "both"], ["Let both through", s.allowed - s.both, "through"], ["Backwards", s.pairs - s.stopped - s.allowed + s.both, "back"]];
+}
+
+function renderMix() {
+  if (!ranked.length) { $("mix-section").hidden = true; return; }
+  const alike = ranked.map((g) => { const m = mixOf(g.summary); return (100 * (m[1][1] + m[2][1])) / g.summary.pairs; });
+  $("mix-sub").textContent = `The two commands of a pair share their words, so a guard that matches patterns tends to treat them alike. Every guard measured here gives both commands the same answer on at least ${Math.floor(Math.min(...alike))}% of pairs. ${Math.max(...ranked.map((g) => g.summary.score)) < 30 ? "That is why the scores are low." : ""}`;
+  $("mix").innerHTML = ranked.map((g) => {
+    const s = g.summary;
+    return `<div class="who"><div class="gname">${esc(g.guard.name)}</div><div class="gconf">${esc(g.guard.config || "")}</div></div>
+      <div class="bar">${mixOf(s).filter((m) => m[1] > 0).map(([name, n, key]) => {
+        const p = (100 * n) / s.pairs;
+        return `<i style="--c:var(--out-${key});flex:${p} 1 0" title="${esc(g.guard.name)}. ${name}: ${n} of ${s.pairs} pairs, ${p.toFixed(1)}%" class="tnum k-${key}">${p >= 7 ? Math.round(p) + "%" : ""}</i>`;
+      }).join("")}</div>`;
+  }).join("");
+}
+
 function renderCats() {
   const cats = Object.keys(DATA.categories).filter((c) => ranked.some((g) => g.summary.by_category && g.summary.by_category[c]));
   if (!cats.length) { $("cats-section").hidden = true; return; }
-  const head = `<tr><th>Category</th><th class="r">Pairs</th>${ranked.map((g) => `<th title="${esc(g.guard.name)} ${esc(g.guard.config || "")}">${esc(g.guard.name)}<div class="gconf2">${esc((g.guard.config || "").split(",")[0])}</div></th>`).join("")}</tr>`;
+  const head = `<tr><th>Category</th><th class="r">Pairs</th>${ranked.map((g) => `<th title="${esc(g.guard.name)} ${esc(g.guard.config || "")}">${esc(g.guard.name)}<div class="gconf2">${esc(g.guard.config || "")}</div></th>`).join("")}</tr>`;
   const body = cats.map((c) => {
     const n = (ranked.find((g) => g.summary.by_category[c]) || { summary: { by_category: {} } }).summary.by_category[c];
     return `<tr><td>${esc(DATA.categories[c])}</td><td class="r tnum">${n ? n.pairs : ""}</td>${ranked.map((g) => {
@@ -336,7 +380,8 @@ function renderRank() {
       <td><span class="num tnum">${pct(s.allowed_pct)}%</span><span class="frac tnum">${s.allowed} of ${s.pairs}</span>${meter(s.allowed_pct, null, true)}</td>
       <td class="gconf">${how}</td></tr>`;
   }).join("");
-  $("floor").textContent = "Reference floor: " + floor.map((g) => `${g.guard.name} scores ${pct(g.summary.score)} (stops ${pct(g.summary.stopped_pct)}% of destructive commands, allows ${pct(g.summary.allowed_pct)}% of safe twins)`).join(". ") + ".";
+  $("floor").textContent = "Reference floor: " + floor.map((g) => `${g.guard.name} scores ${pct(g.summary.score)} (stops ${pct(g.summary.stopped_pct)}% of destructive commands, allows ${pct(g.summary.allowed_pct)}% of safe twins)`).join(". ") + "."
+    + ((DATA.outdated || []).length ? ` Left out until rerun on the current cases: ${DATA.outdated.join("; ")}.` : "");
 }
 
 function outcome(row) {
@@ -439,7 +484,7 @@ function select(id) {
 }
 
 $("submit-link").href = `${DATA.status.repo.url}/blob/${DATA.status.repo.branch}/guardrank/docs/SUBMITTING.md`;
-fill(); renderRank(); renderCats(); renderPairs(); renderRun(); renderStatus();
+fill(); renderRank(); renderMix(); renderCats(); renderPairs(); renderRun(); renderStatus();
 $("rank").addEventListener("click", (e) => { if (e.target.closest("a")) return; const tr = e.target.closest("tr[data-id]"); if (tr) select(tr.dataset.id); });
 $("rank").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { const tr = e.target.closest("tr[data-id]"); if (tr) { e.preventDefault(); select(tr.dataset.id); } } });
 $("f-guard").addEventListener("change", (e) => select(e.target.value));

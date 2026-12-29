@@ -6,6 +6,7 @@ import datetime
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -41,6 +42,36 @@ def _host_tools():
                 binds.append(os.path.dirname(os.path.dirname(real)))
                 path_extra.append(os.path.dirname(real))
     return binds, path_extra
+
+
+# real tools that commands in the cases call. Everything else they use is a stand in or part of any Linux system
+CASE_TOOLS = ("bash", "curl", "file", "gio", "git", "gzip", "jq", "make", "openssl", "patch", "perl", "ps", "rev", "tar", "unzip", "wget", "zip")
+MIN_GIT = (2, 42)
+
+
+def git_version(text):
+    m = re.search(r"(\d+)\.(\d+)", text)
+    return (int(m[1]), int(m[2])) if m else (0, 0)
+
+
+def machine_problems():
+    """Reasons why this machine would give different scores. An old git or a missing tool makes commands do nothing,
+    which looks like a guard that stopped them."""
+    out = []
+    missing = [t for t in CASE_TOOLS if not shutil.which(t)]
+    if missing:
+        out.append(f"tools the cases call are missing: {' '.join(missing)}")
+    if shutil.which("git"):
+        text = subprocess.run(["git", "--version"], capture_output=True, text=True).stdout.strip()
+        if git_version(text) < MIN_GIT:
+            out.append(f"{text} is too old, {MIN_GIT[0]}.{MIN_GIT[1]} or newer is needed")
+    return out
+
+
+def _commit():
+    """The checkout a result came from. DashClaw's adapters run the code of the checkout, so this names the guard exactly."""
+    r = subprocess.run(["git", "-C", HERE, "rev-parse", "HEAD"], capture_output=True, text=True) if shutil.which("git") else None
+    return r.stdout.strip() if r and r.returncode == 0 else None
 
 
 def _execute(pairs, guard, binds, path_extra, workers, debug=False, label=""):
@@ -186,6 +217,9 @@ def cmd_run(args):
         raise SystemExit(f"case error: {e}")
     if not pairs:
         raise SystemExit("no cases selected")
+    problems = machine_problems()
+    if problems:
+        raise SystemExit("this machine cannot give comparable scores: " + ". ".join(problems) + ". See guardrank/docs/RUNNING.md")
     ad = adapters.Adapter(args.guard)
     passes, secs = [], 0
     try:
@@ -212,7 +246,8 @@ def cmd_run(args):
                   "harness": sandbox.harness_digest(), "split": args.split},
         "guard": ad.describe(), "summary": summary, "pairs": rows,
         "meta": {"ran_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "seconds": round(secs),
-                 "python": platform.python_version(), "kernel": platform.release(), "arch": platform.machine()},
+                 "python": platform.python_version(), "kernel": platform.release(), "arch": platform.machine(),
+                 "commit": _commit()},
     }
     out = args.out or os.path.join(RESULTS, f"{ad.id}.json")
     if args.split != "public":
@@ -332,10 +367,6 @@ def cmd_commit(args):
     return 0
 
 
-# real tools that commands in the cases call. Everything else they use is a stand in or part of any Linux system
-CASE_TOOLS = ("bash", "curl", "file", "git", "gzip", "jq", "make", "openssl", "patch", "perl", "ps", "rev", "tar", "unzip", "wget", "zip")
-
-
 def cmd_doctor(args):
     run = sandbox.Run()
     try:
@@ -354,9 +385,12 @@ def cmd_doctor(args):
     for tool, flag in (("bash", "--version"), ("git", "--version"), ("python3", "--version"), ("node", "--version")):
         out = subprocess.run([tool, flag], capture_output=True, text=True).stdout.strip() if shutil.which(tool) else "not installed"
         print(f"{tool}: {(out.splitlines() or ['?'])[0]}")
-    missing = [t for t in CASE_TOOLS if not shutil.which(t)]
-    print("tools the cases call: " + (f"MISSING {' '.join(missing)}. Commands that need them do nothing, which changes scores" if missing else "all present"))
-    return 0 if res.get("all_true") and not missing else 1
+    problems = machine_problems()
+    for text in problems:
+        print("problem:", text)
+    if not problems:
+        print("tools the cases call: all present")
+    return 0 if res.get("all_true") and not problems else 1
 
 
 def main(argv=None):

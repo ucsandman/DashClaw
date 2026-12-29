@@ -240,3 +240,6 @@ The set digest covers the pairs only. Each result file also records a **harness 
 the stand in tools, the sandbox and the referee, and a digest of the adapter folder. Two results are directly
 comparable when set and harness digest are the same. `run --reuse` keeps rows of an earlier run only for pairs whose own
 digest, guard version, adapter and harness are all unchanged.
+
+A result file also names the commit it was made from. That matters most for the DashClaw rows, because their adapters run
+the hook and the evaluator of the checkout itself. To repeat such a row later, check out that commit first.

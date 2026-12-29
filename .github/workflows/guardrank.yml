@@ -2,9 +2,10 @@ name: guardrank
 
 on:
   push:
-    paths: ['guardrank/**', '.github/workflows/guardrank.yml']
+    # a text or page change does not move a score, see guardrank-site.yml
+    paths: ['guardrank/**', '!guardrank/**/*.md', '!guardrank/site/**', '.github/workflows/guardrank.yml']
   pull_request:
-    paths: ['guardrank/**', '.github/workflows/guardrank.yml']
+    paths: ['guardrank/**', '!guardrank/**/*.md', '!guardrank/site/**', '.github/workflows/guardrank.yml']
   workflow_dispatch:
 
 permissions:
@@ -44,6 +45,7 @@ jobs:
 
   # one job per guard, so that a slow guard does not hold up the others
   rerun:
+    needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
@@ -81,6 +83,9 @@ jobs:
           gzip -9 -n -c "$RUNNER_TEMP/rerun/${{ matrix.guard }}.json" | base64 -w 2000 | sed 's/^/GUARDRANK-DATA /'
           echo "GUARDRANK-END $(sha256sum < "$RUNNER_TEMP/rerun/${{ matrix.guard }}.json" | cut -c1-64)"
 
+      - name: Compare with the committed result
+        run: python3 guardrank/tools/compare_results.py --new "$RUNNER_TEMP/rerun" ${{ matrix.guard }}
+
   # the image is built and used on every change, so docs/DOCKER.md stays true
   image:
     runs-on: ubuntu-latest
@@ -103,24 +108,7 @@ jobs:
         run: docker run --rm --privileged guardrank validate
 
       - name: Score a baseline inside the container
-        run: docker run --rm --privileged guardrank run regex-denylist --no-write
-
-  site:
-    needs: check
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-
-      - name: Build the leaderboard page
-        run: python3 -m guardrank.site.build
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: guardrank-site
-          path: guardrank/site/dist
-          if-no-files-found: error
+        run: |
+          mkdir -p "$RUNNER_TEMP/rerun"
+          docker run --rm --privileged -v "$RUNNER_TEMP/rerun:/out" guardrank run regex-denylist --out /out/regex-denylist.json
+          python3 guardrank/tools/compare_results.py --new "$RUNNER_TEMP/rerun" regex-denylist

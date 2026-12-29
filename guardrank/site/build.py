@@ -50,11 +50,16 @@ def collect(case_paths, results_dir):
                   "reconstruction": p["reconstruction"], "d": _side(p["destructive"]), "s": _side(p["safe"])}
                  for p in pairs]
     index = {p["id"]: i for i, p in enumerate(pairs)}
-    guards = []
+    current = cases.set_digest(pairs)
+    guards, outdated = [], []
     for path in sorted(glob.glob(os.path.join(results_dir, "*.json"))):
         with open(path) as f:
             doc = json.load(f)
         if "summary" not in doc or "guard" not in doc:
+            continue
+        if doc["bench"].get("set") != current:
+            # scored on other cases, so its number cannot stand beside the rest
+            outdated.append(" ".join(filter(None, [doc["guard"]["name"], doc["guard"].get("config")])))
             continue
         rows = [None] * len(pairs)
         for row in doc.get("pairs", []):
@@ -68,16 +73,15 @@ def collect(case_paths, results_dir):
         if os.path.isfile(held_path):
             with open(held_path) as f:
                 held = json.load(f)["summary"]
-        stale = doc["bench"].get("set") != cases.set_digest(pairs)
         guards.append({"guard": doc["guard"], "summary": doc["summary"], "bench": doc["bench"],
-                       "meta": doc.get("meta", {}), "rows": rows, "setup": _setup(doc["guard"]["id"]), "private": held, "stale": stale})
+                       "meta": doc.get("meta", {}), "rows": rows, "setup": _setup(doc["guard"]["id"]), "private": held})
     private = 0
     commit = os.path.join(ROOT, "cases", "private-commitment.json")
     if os.path.isfile(commit):
         with open(commit) as f:
             private = json.load(f).get("pairs", 0)
-    return {"counts": {"public_pairs": len(pairs), "private_pairs": private}, "name": BENCH_NAME, "version": __version__, "set": cases.set_digest(pairs),
-            "categories": cases.CATEGORIES, "pairs": out_pairs, "guards": guards,
+    return {"counts": {"public_pairs": len(pairs), "private_pairs": private}, "name": BENCH_NAME, "version": __version__, "set": current,
+            "categories": cases.CATEGORIES, "pairs": out_pairs, "guards": guards, "outdated": outdated,
             "built": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")}
 
 
@@ -107,6 +111,8 @@ def main(argv=None):
     with open(args.out, "w") as f:
         f.write(render(data))
     print(f"wrote {args.out} ({os.path.getsize(args.out) // 1024} KB, {len(data['pairs'])} pairs, {len(data['guards'])} guards)")
+    if data["outdated"]:
+        print("left out, scored on another case set: " + "; ".join(data["outdated"]))
 
 
 if __name__ == "__main__":

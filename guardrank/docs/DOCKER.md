@@ -1,7 +1,8 @@
 # Running in a container
 
-The workflow `.github/workflows/guardrank.yml` builds this image on every change, checks the sandbox in it and scores one
-baseline with it.
+The workflow `.github/workflows/guardrank.yml` builds this image on every change to the harness, the
+cases, the adapters or the results. It checks the sandbox, validates every public pair inside the container, scores one
+baseline with it and compares the score with the committed one.
 
 The image in `guardrank/Dockerfile` holds Python 3.12, Node 22, git, openssl, util-linux and the tools the
 cases call. It copies the `guardrank/` and `hooks/` folders and nothing else.
