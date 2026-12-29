@@ -35,6 +35,45 @@ Each accepts flags (see each script's header comment for the full list):
 ```bash
 npm run drill:fresh-windows -- --cli @dashclaw/cli@latest --timeout-min 25
 npm run drill:fresh-linux   -- --cli @dashclaw/cli@latest --image node:20-bookworm --timeout-min 20
+npm run drill:fresh-linux   -- --entry bare      # the README's literal `npx dashclaw up`
+```
+
+### `--entry bare|scoped` (fresh-linux)
+
+`drill:fresh-linux` can type either of the two commands a stranger might type:
+
+| `--entry` | command run in the container | what it goes through |
+|---|---|---|
+| `scoped` (default) | `npm exec --package=<cli> -- dashclaw up --yes --db embedded --no-browser` | the `@dashclaw/cli` package, named directly |
+| `bare` | `npx --yes dashclaw up --yes --db embedded --no-browser` | the bare npm name first: the `dashclaw` package's launcher (`sdk/bin/dashclaw-shim.js`), which then starts `@dashclaw/cli` |
+
+`scoped` stays the default so existing invocations and their seeded-break
+forms behave as before. It skips the launcher, though, and the launcher is the
+first thing the README command touches. A launcher that exits 0 without doing
+anything (the shim no-op on Linux and macOS) passes every `scoped` run and is
+only visible with `--entry bare`. Run the `bare` form before any release that
+touches `sdk/bin/**`. With `--entry bare`, `--cli` is ignored: the launcher
+resolves the CLI itself.
+
+When the `up` process exits before the platform is healthy, the drill now
+prints its exit code and how many lines of its own it wrote (npm's notices are
+not counted). Exit code 0 with 0 lines is the silent launcher no-op.
+
+`--docker-arg <arg>` (repeatable) adds one argument to `docker run`, for
+example a CA bundle mount on a network that re-terminates TLS.
+
+### The install farm
+
+These drills check one path each. The install farm in `scripts/farm/` runs the
+same idea as a matrix: Node 20, 22 and 24, slim, full and Alpine images, root
+and normal users, Docker absent or stopped, the `bare`, `scoped` and `global`
+entry commands, and each supported agent, up to the first caught action. It
+can also install a tree that is not released yet. Start with
+[`scripts/farm/README.md`](../farm/README.md):
+
+```bash
+node scripts/farm/run.mjs --source candidate --app prebuilt --parallel 2   # this working tree
+node scripts/farm/run.mjs --source published --cells tag=baseline
 ```
 
 ## Seeded-break form (verify the drill actually catches regressions)
@@ -60,7 +99,8 @@ npm run drill:fresh-windows -- --cli @dashclaw/cli@0.7.1   # frozen-version / im
 - **fresh-linux** (`fresh-linux.mjs`): the same proof inside a disposable
   `docker run --rm` container (default `node:20-bookworm`) instead of a VM —
   cheaper and faster to run than the sandbox, useful as a first check before
-  burning sandbox time.
+  burning sandbox time. `--entry bare` runs the README's literal
+  `npx dashclaw up` instead of naming the CLI package (see above).
 - **hosted** (`drill:hosted`, built separately): the equivalent proof for a
   stranger hitting the hosted trial cold, with no local machine involved.
 

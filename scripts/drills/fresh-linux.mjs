@@ -8,24 +8,47 @@
 // the distribution-path counterpart, run on demand from the maintainer host).
 //
 // Usage:
-//   node scripts/drills/fresh-linux.mjs [--cli <spec>] [--image <image>] [--timeout-min <n>]
+//   node scripts/drills/fresh-linux.mjs [--entry bare|scoped] [--cli <spec>] [--image <image>] [--timeout-min <n>]
 //
+//   --entry        which command the stranger types (default scoped).
+//                   scoped: `npm exec --package=<cli> -- dashclaw up ...`, the
+//                   CLI package named directly. This is the long-standing default.
+//                   bare:   `npx --yes dashclaw up ...`, the README's literal
+//                   command. It goes through the launcher that owns the bare
+//                   npm name (sdk/bin/dashclaw-shim.js), which the scoped form
+//                   skips. A launcher that exits 0 without doing anything is
+//                   only visible here.
 //   --cli          npm package spec for the CLI, e.g. @dashclaw/cli@latest (default)
 //                   or @dashclaw/cli@0.7.2 to seed a known-broken version.
+//                   Ignored with --entry bare: the launcher picks the CLI itself.
 //   --image        Docker base image (default node:20-bookworm).
 //   --timeout-min  minutes to wait for the platform to become healthy (default 20).
+//   --docker-arg   one extra argument for `docker run`, repeatable (for example
+//                   a CA bundle mount on a network that re-terminates TLS).
 //
-// Exits 0 on DRILL_VERDICT PASS, 1 on FAIL, 2 if Docker isn't available.
+// Exits 0 on DRILL_VERDICT PASS, 1 on FAIL, 2 if Docker isn't available or the
+// arguments are wrong.
+//
+// This drill checks one cell. The install farm (scripts/farm/README.md) walks
+// the whole matrix of images, users, entries and agents, and can install an
+// unreleased tree.
 
 import { spawn, spawnSync } from 'node:child_process';
 import readline from 'node:readline';
 
 function parseArgs(argv) {
-  const args = { cli: '@dashclaw/cli@latest', image: 'node:20-bookworm', timeoutMin: 20, asRoot: false };
+  const args = {
+    cli: '@dashclaw/cli@latest', image: 'node:20-bookworm', timeoutMin: 20, asRoot: false,
+    entry: 'scoped', cliGiven: false, dockerArgs: [],
+  };
   for (let i = 2; i < argv.length; i += 1) {
     const a = argv[i];
-    if (a === '--cli') args.cli = argv[++i];
-    else if (a.startsWith('--cli=')) args.cli = a.slice('--cli='.length);
+    if (a === '--cli') { args.cli = argv[++i]; args.cliGiven = true; }
+    else if (a.startsWith('--cli=')) { args.cli = a.slice('--cli='.length); args.cliGiven = true; }
+    else if (a === '--entry') args.entry = argv[++i];
+    else if (a.startsWith('--entry=')) args.entry = a.slice('--entry='.length);
+    else if (a === '--docker-arg') args.dockerArgs.push(argv[++i]);
+    else if (a.startsWith('--docker-arg=')) args.dockerArgs.push(a.slice('--docker-arg='.length));
     else if (a === '--image') args.image = argv[++i];
     else if (a.startsWith('--image=')) args.image = a.slice('--image='.length);
     else if (a === '--timeout-min') args.timeoutMin = Number(argv[++i]);
@@ -35,8 +58,8 @@ function parseArgs(argv) {
   return args;
 }
 
-// Runs inside the container via `bash -lc <SCRIPT> drill <cliSpec> <timeoutSecs>`.
-// $1 = cliSpec, $2 = timeoutSecs (positional args after the script string).
+// Runs inside the container via `bash -lc <SCRIPT> drill <cliSpec> <timeoutSecs> <entry>`.
+// $1 = cliSpec, $2 = timeoutSecs, $3 = entry (positional args after the script string).
 // Uses `node -e` instead of curl so it works on any node:* base image without
 // extra package installs. Avoids bash `${...}` brace expansion so this string
 // can live in a JS template literal without JS trying to interpolate it.
@@ -44,9 +67,16 @@ const CONTAINER_SCRIPT = `
 set -u
 CLI_SPEC="$1"
 TIMEOUT_SECS="$2"
-echo "DRILL_STEP config PASS cliSpec=$CLI_SPEC image=$(uname -a)"
+ENTRY="$3"
+echo "DRILL_STEP config PASS entry=$ENTRY cliSpec=$CLI_SPEC image=$(uname -a)"
 
-npm exec --yes --package="$CLI_SPEC" -- dashclaw up --yes --db embedded --no-browser > /tmp/up.log 2>&1 &
+if [ "$ENTRY" = "bare" ]; then
+  # The README's literal command. It resolves the bare npm name, whose
+  # launcher starts the real CLI.
+  npx --yes dashclaw up --yes --db embedded --no-browser > /tmp/up.log 2>&1 &
+else
+  npm exec --yes --package="$CLI_SPEC" -- dashclaw up --yes --db embedded --no-browser > /tmp/up.log 2>&1 &
+fi
 UP_PID=$!
 echo "DRILL_STEP up_launch PASS launched pid=$UP_PID"
 
@@ -58,7 +88,13 @@ while [ "$(date +%s)" -lt "$DEADLINE" ]; do
     break
   fi
   if ! kill -0 "$UP_PID" 2>/dev/null; then
-    echo "DRILL_STEP health_poll FAIL the up process exited before the platform became healthy"
+    wait "$UP_PID"
+    UP_CODE=$?
+    # Lines the command itself printed, leaving out npm's own notices.
+    UP_LINES=$(grep -vc '^npm \\(notice\\|warn\\)' /tmp/up.log)
+    # Exit code 0 with 0 lines of its own is the silent launcher no-op: the
+    # command returned as if it had worked and started nothing.
+    echo "DRILL_STEP health_poll FAIL the up process exited (code $UP_CODE, $UP_LINES lines of its own output) before the platform became healthy"
     echo '--- up.log tail ---'
     tail -50 /tmp/up.log || true
     echo "DRILL_VERDICT FAIL"
@@ -112,6 +148,14 @@ fi
 
 async function main() {
   const args = parseArgs(process.argv);
+  if (!['bare', 'scoped'].includes(args.entry)) {
+    console.error(`FAIL: --entry must be bare or scoped (got ${args.entry}).`);
+    process.exitCode = 2;
+    return;
+  }
+  if (args.entry === 'bare' && args.cliGiven) {
+    console.error('[drill] note: --cli is ignored with --entry bare. The launcher resolves @dashclaw/cli itself.');
+  }
 
   const dockerCheck = spawnSync('docker', ['version'], { stdio: 'ignore' });
   if (dockerCheck.error || dockerCheck.status !== 0) {
@@ -123,7 +167,8 @@ async function main() {
 
   const timeoutSecs = String(Math.round(args.timeoutMin * 60));
   console.log(`[drill] image: ${args.image}`);
-  console.log(`[drill] cli spec: ${args.cli}`);
+  console.log(`[drill] entry: ${args.entry}`);
+  console.log(`[drill] cli spec: ${args.entry === 'bare' ? '(chosen by the launcher)' : args.cli}`);
   console.log(`[drill] timeout: ${args.timeoutMin}m`);
   console.log('[drill] running container...');
 
@@ -134,7 +179,10 @@ async function main() {
   // didn't set embedded-postgres's createPostgresUser escape hatch
   // (fixed in 0.7.5).
   const userArgs = args.asRoot ? [] : ['--user', 'node', '-e', 'HOME=/home/node', '-w', '/home/node'];
-  const dockerArgs = ['run', '--rm', ...userArgs, args.image, 'bash', '-lc', CONTAINER_SCRIPT, 'drill', args.cli, timeoutSecs];
+  const dockerArgs = [
+    'run', '--rm', ...userArgs, ...args.dockerArgs,
+    args.image, 'bash', '-lc', CONTAINER_SCRIPT, 'drill', args.cli, timeoutSecs, args.entry,
+  ];
   const child = spawn('docker', dockerArgs, { stdio: ['ignore', 'pipe', 'pipe'] });
 
   const steps = [];
