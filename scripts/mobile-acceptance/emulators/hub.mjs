@@ -25,10 +25,13 @@
  *   GET  /_control/timeline   every delivery, callback and clear, with timestamps
  *   GET  /_control/captures   every authentic callback the hub sent to DashClaw (method, path, headers, body)
  *   POST /_control/act        { channel, actionId?, decision?, text?, messageId? } performs the tap or reply
+ *                             hold: true builds and signs the callback but does not deliver it: the answer
+ *                             carries it as `held`, the way a network attacker could intercept it
  *   POST /_control/reset      forget all messages, timeline and captures (secrets are kept)
  *   POST /_control/prepare    run each module's prepare(hub) once DashClaw is up (install handshakes, subscriptions)
  */
 import http from 'node:http';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
@@ -40,6 +43,9 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const CHANNEL_IDS = ['slack', 'teams', 'telegram', 'discord', 'sms', 'pagerduty', 'email', 'push'];
 
 const MAX_BODY_BYTES = 1024 * 1024;
+
+/** Set while one act() call runs with hold: the callbacks it built, none of them delivered. */
+const holding = new AsyncLocalStorage();
 
 function parseArgs(argv) {
   const out = { port: 4010, dashclaw: 'http://127.0.0.1:3000', org: 'org_default', quiet: false };
@@ -129,6 +135,11 @@ export async function createHub(options = {}) {
     async callDashclaw(channel, apiPath, { method = 'POST', headers = {}, body = '' } = {}) {
       const url = new URL(apiPath, hub.dashclawUrl);
       if (hub.orgId !== 'org_default' && !url.searchParams.has('org')) url.searchParams.set('org', hub.orgId);
+      const held = holding.getStore();
+      if (held) {
+        held.push({ channel, method, path: `${url.pathname}${url.search}`, headers: { ...headers }, body: String(body) });
+        return { status: 0, body: 'held', headers: {}, captureId: null };
+      }
       const started = Date.now();
       let status = 0;
       let text = '';
@@ -241,6 +252,11 @@ export async function createHub(options = {}) {
     const mod = findModule(String(body?.channel || ''));
     if (!mod?.act) return res.json(404, { error: 'unknown channel or channel cannot act' });
     try {
+      if (body.hold === true) {
+        const held = [];
+        await holding.run(held, () => mod.act(hub, body));
+        return res.json(200, { ok: true, held });
+      }
       const result = await mod.act(hub, body);
       return res.json(200, { ok: true, result: result ?? null });
     } catch (err) {

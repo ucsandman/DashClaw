@@ -109,6 +109,21 @@ describe('Slack emulator', () => {
     expect(env.DASHCLAW_APPROVAL_CHANNEL_ORG_ID).toBe('org_default');
   });
 
+  it('hold builds and signs the callback without delivering it, and leaves the capture log alone', async () => {
+    await post();
+    const { data } = await control('/_control/act', { channel: 'slack', actionId: ACTION, decision: 'allow', hold: true });
+    expect(data).toMatchObject({ ok: true, held: [{ channel: 'slack', method: 'POST' }] });
+    expect(stub.received).toHaveLength(0);
+    expect((await control('/_control/captures')).data.captures).toHaveLength(0);
+    const [held] = data.held;
+    const expected = crypto.createHmac('sha256', env.SLACK_SIGNING_SECRET)
+      .update(`v0:${held.headers['X-Slack-Request-Timestamp']}:${held.body}`).digest('hex');
+    expect(held.headers['X-Slack-Signature']).toBe(`v0=${expected}`);
+    // The next press is delivered as usual.
+    await control('/_control/act', { channel: 'slack', actionId: ACTION, decision: 'allow' });
+    expect(stub.received).toHaveLength(1);
+  });
+
   it('accepts chat.postMessage and answers the way the Web API does', async () => {
     const { status, data } = await post();
     expect(status).toBe(200);
