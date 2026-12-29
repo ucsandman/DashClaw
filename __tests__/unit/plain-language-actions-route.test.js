@@ -40,6 +40,28 @@ describe('enrichWithPlainLanguage', () => {
     expect(out[0].reasoning).toBe('shipping the fix');
   });
 
+  it('attaches what a preview saw as effect, and null when there was none', async () => {
+    const rows = [
+      { action_id: 'a1', guard_decision_id: 'gd_1', declared_goal: 'Bash: make clean', risk_score: 70 },
+      { action_id: 'a2', guard_decision_id: 'gd_2', declared_goal: 'Bash: make clean', risk_score: 70 },
+      { action_id: 'a3', guard_decision_id: null, declared_goal: 'Bash: make clean', risk_score: 70 },
+    ];
+    mockGetContexts.mockResolvedValueOnce(new Map([
+      ['gd_1', { observed_effect: { v: 1, status: 'observed', network: 'cut', findings: [{ code: 'files_emptied', count: 3, paths: ['a.txt'] }] } }],
+      ['gd_2', { observed_effect: 'garbage' }],
+    ]));
+    const out = await enrichWithPlainLanguage({}, 'org_1', rows);
+    expect(out[0].effect).toEqual({
+      status: 'observed',
+      verdict: 'harmful',
+      headline: 'Empties 3 files',
+      lines: [{ code: 'files_emptied', level: 'harmful', text: 'Empties 3 files', paths: ['a.txt'] }],
+      caveat: 'Ran in a throwaway copy with the network cut.',
+    });
+    expect(out[1].effect).toBeNull();
+    expect(out[2].effect).toBeNull();
+  });
+
   it('gating_reason is null when the decision carried no reason', async () => {
     const rows = [{ action_id: 'a1', guard_decision_id: 'gd_1', declared_goal: 'Deploy to production', risk_score: 70 }];
     mockGetContexts.mockResolvedValueOnce(new Map([['gd_1', { intel: {}, _gating_reason: null }]]));

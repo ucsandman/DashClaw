@@ -36,6 +36,16 @@ describe('getActionWithRelations agent_defense wiring', () => {
     ...overrides,
   });
 
+  it('puts what a preview saw on the action, where the decision page reads it', async () => {
+    const detail = (context) => getActionWithRelations(createSqlMock({
+      taggedResponses: [[actionRow()], [], [{ total: 0, participants: '', first_message_at: null, last_message_at: null }]],
+      queryResponses: [[{ id: 'act_gd_9', decision: 'require_approval', matched_policies: '[]', context: JSON.stringify(context) }]],
+    }), 'org_1', 'act_1');
+    const seen = { v: 1, status: 'observed', network: 'cut', findings: [{ code: 'db_tables_dropped', count: 3 }] };
+    expect((await detail({ observed_effect: seen })).action.effect).toMatchObject({ verdict: 'harmful', headline: 'Drops 3 database tables' });
+    expect((await detail({})).action.effect).toBeNull();
+  });
+
   it('fetches the linked guard decision by FK and shapes agent_defense', async () => {
     const sql = createSqlMock({
       taggedResponses: [

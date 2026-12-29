@@ -327,7 +327,7 @@ source of truth for the gate, live in `contracts/surface-budget.json`:
 | Node SDK methods | 42 | `sdk/dashclaw.js` (`scripts/count-sdk-methods.mjs`) |
 | Python SDK methods | 62 | `sdk-python/dashclaw/client.py` (`scripts/count-sdk-methods.mjs`) |
 | CLI commands | 15 | `cli/bin/dashclaw.js` (`COMMAND_HANDLERS`) |
-| Guard policy types | 22 | `app/lib/guard/policy.ts` (`KNOWN_POLICY_TYPES`) |
+| Guard policy types | 23 | `app/lib/guard/policy.ts` (`KNOWN_POLICY_TYPES`) |
 
 (This table mirrors `contracts/surface-budget.json` as of 2026-12-29; it had
 drifted from the JSON across several amendments — the JSON is the machine
@@ -338,6 +338,28 @@ Raising any ceiling requires amending this section **and**
 recorded, deliberate act that falsifier #3 (Regrowth) watches for.
 
 **Amendment log:**
+- **2026-12-29 — Guard policy types 22 → 23 (`effect_preview`).** Until now the
+  guard judged a shell command by reading it. The agent's machine can now run a
+  risky or unreadable command in a throwaway copy of the workspace with the
+  network cut and send what happened as `observed_effect`. With no policy at
+  all that report only raises a verdict: harm holds for a person, and a clean
+  report changes nothing. This type exists for the two choices an operator may
+  make about it: `on_harmful` (hold, or only warn) and `auto_pass_harmless`, the
+  opt-in that lets a clean report clear a hold.
+  It does not fold into an existing type. `allow_grant` waives a declared action
+  type and target before the act exists and never reads what the act did.
+  `risk_threshold` reads a score guessed from the command text, which is the
+  guess the preview replaces. The opt-in is also the only place where a report
+  from the agent's machine can lower a verdict, so it needs a row of its own
+  that a person turns on, that names itself on every decision it changes, and
+  that can be switched off. It never covers a block, an ungrantable rule, a
+  catastrophe floor, spending, a reclassified act, `containment_promote`, or an
+  org halt. It stops at the allow grant ceiling (risk 70) unless the operator
+  also sets `max_risk`, which can raise that to the critical line (90) and no
+  further (trust model, D1).
+  Off by default: no pack ships it, and an install that sends no preview is
+  unchanged. Zero new API routes, pages, tables, migrations, MCP tools, SDK
+  methods, or CLI commands.
 - **2026-12-29: App pages 56 to 58 (`/stops`, `/stops/[slug]`).** A public
   index of dangerous command classes and one page per class, for developers who
   run coding agents unattended and search for the command that just hurt them.

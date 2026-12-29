@@ -4,6 +4,10 @@
  */
 
 import { stripUnstorableChars } from './pg-text.js';
+import { sanitizeObservedEffect } from './observed-effect.js';
+// Extensionless on purpose: riskThresholds is .ts, and Turbopack will not map a
+// .js specifier to .ts from a .js importer (same note in calibration-mining.js).
+import { RISK_CRITICAL_MIN } from './riskThresholds';
 
 const ACTION_TYPES = [
   'build', 'deploy', 'post', 'apply', 'security', 'message', 'api',
@@ -448,7 +452,7 @@ function validateClientCapabilities(context, addError) {
   }
 }
 
-const POLICY_TYPES = ['risk_threshold', 'require_approval', 'block_action_type', 'warn_action_type', 'allow_grant', 'rate_limit', 'webhook_check', 'permission_escalation', 'green_contract', 'branch_freshness', 'non_fabrication', 'protected_path', 'agent_allowlist', 'require_evidence', 'delegation_constraint', 'role_constraint', 'deviation_response', 'assumption_hold', 'catastrophe_floor', 'verification_contract', 'execution_profile', 'hard_deny'];
+const POLICY_TYPES = ['risk_threshold', 'require_approval', 'block_action_type', 'warn_action_type', 'allow_grant', 'rate_limit', 'webhook_check', 'permission_escalation', 'green_contract', 'branch_freshness', 'non_fabrication', 'protected_path', 'agent_allowlist', 'require_evidence', 'delegation_constraint', 'role_constraint', 'deviation_response', 'assumption_hold', 'catastrophe_floor', 'verification_contract', 'execution_profile', 'hard_deny', 'effect_preview'];
 const GUARD_ACTIONS = ['allow', 'warn', 'block', 'require_approval'];
 
 const POLICY_SCHEMA = {
@@ -482,6 +486,13 @@ export function validateGuardInput(body) {
   const beforeCaps = result.errors.length;
   validateClientCapabilities(result.data, (msg) => result.errors.push(msg));
   if (result.errors.length > beforeCaps) result.valid = false;
+
+  // What the agent's machine saw when it tried the command in a throwaway copy
+  // first. Deliberately NOT in GUARD_INPUT_SCHEMA: a schema entry would 400 on a
+  // malformed value, and the hook treats a 400 as a hard block. An effect that
+  // cannot be read is dropped and the call is judged as if none was sent.
+  const observedEffect = sanitizeObservedEffect(safeBody.observed_effect);
+  if (observedEffect) result.data.observed_effect = observedEffect;
 
   return result;
 }
@@ -946,6 +957,33 @@ const POLICY_TYPE_VALIDATORS = {
       if (rules[field] !== undefined && !['require_approval', 'block'].includes(rules[field])) {
         addError(`verification_contract rules.${field} must be require_approval or block (a contract only tightens)`);
       }
+    }
+  },
+  effect_preview: (rules, addError) => {
+    // What a preview of a shell command may do to its verdict
+    // (app/lib/guard/evaluate.effect.ts). Both fields optional; without a rule
+    // of this type a harmful preview holds and a harmless one changes nothing.
+    // No `block`: the preview is a report from the agent's own machine, so it
+    // asks a person instead of deciding for them. No `allow` either: harm that
+    // was seen always leaves at least a warning.
+    if (rules.on_harmful !== undefined && !['require_approval', 'warn'].includes(rules.on_harmful)) {
+      addError('effect_preview rules.on_harmful must be require_approval or warn');
+    }
+    // Strictly boolean. This is the one setting that lets a client's report
+    // lower a verdict, so "true" the string must not turn it on by accident.
+    if (rules.auto_pass_harmless !== undefined && typeof rules.auto_pass_harmless !== 'boolean') {
+      addError('effect_preview rules.auto_pass_harmless must be true or false');
+    }
+    // How far that setting reaches: below this risk score only. Absent is 70.
+    // A number and nothing else, because "" or null read as 0 would look like a
+    // rule that stopped working.
+    if (rules.max_risk !== undefined && !(
+      typeof rules.max_risk === 'number' && rules.max_risk >= 0 && rules.max_risk <= RISK_CRITICAL_MIN
+    )) {
+      addError(`effect_preview rules.max_risk must be a number from 0 to ${RISK_CRITICAL_MIN}`);
+    }
+    if (rules.ungrantable !== undefined && typeof rules.ungrantable !== 'boolean') {
+      addError('effect_preview rules.ungrantable must be true or false');
     }
   },
 };

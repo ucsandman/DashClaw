@@ -126,6 +126,8 @@ Prompt-injection scanning runs against `declared_goal` before guard evaluation a
 
 `confidence` is the agent's own 0-100 odds that the action completes without a human stepping in. It is advisory and storage-only: it never reaches evaluation, `risk_score`, containment, the replay binding or the idempotency key. Accepted as an integer 0-100 (a numeric string is coerced); anything else is dropped rather than rejected, since an optional advisory field must never fail a guard call. Omitted leaves the record's column default of 50, which `/decisions` reads as "unstated" and does not score. On stateless transports (the hosted MCP connector, SDK `guard()` then `createAction()`), a later `POST /api/actions` that states no confidence inherits it from the most recent guard decision for the same org, agent, action type and declared goal within 24 hours, and stamps that decision's id as `guard_decision_id` when the client sent none, so the link from the scored row back to the prediction is explicit. An explicit value, including an explicit 50, is never overridden.
 
+`observed_effect` (optional) is what the agent's machine saw when it ran the command in a throwaway copy of the workspace with the network cut: `{ v: 1, status: 'observed' | 'partial' | 'unavailable', findings: [{ code, count?, paths?, detail? }], ... }`. The server judges the findings itself: harm raises `allow` or `warn` to `require_approval`, something to check adds a warning, and a clean or missing preview changes nothing. A malformed effect is dropped, never rejected. The response then carries `observed_effect: { verdict, headline }`, and a pending row on `GET /api/actions` carries the full description as `effect`.
+
 **Response:**
 ```json
 {
@@ -198,6 +200,19 @@ Attenuation is enforced against the identity the caller *asserts* in `agent_id`,
 Scope is the agent **family**, matched exactly the way the advisory alert matches it: the `agent_id` itself, its base id, and any composed `<agent_id>:%` child. `assumptions` carries no `agent_id`, so the lookup joins the parent action (`action_records.agent_id`, org-scoped) — `listRecentInvalidatedForAgent` in `app/lib/repositories/assumptions.repository.ts`, capped at 3 rows, newest first, wrapped fail-soft so a broken lookup can never fail a guard call. A 30-second negative cache ("this family had no recent invalidation") keeps the steady state free; `notifyAssumptionInvalidated` clears it, so a fresh invalidation takes effect immediately.
 
 Worked example: an operator invalidates `"the staging DB is a copy of prod"` with reason `"staging was reseeded Tuesday"`. The agent's next `deploy` (risk 70) escalates to `require_approval` with reason `assumption "the staging DB is a copy of prod" was invalidated 4 min ago (staging was reseeded Tuesday) — "Stale Assumption" holds this action until a human confirms`, which is what `/approvals` shows on the held card. Relief is the normal path, not an exception: the rule evaluates inside `runLocalPolicies`, ahead of both grant passes, so an operator approval, a "don't ask again" shape grant, or the window simply elapsing all clear it. It keys on the `assumptions` table rather than the notification's read state — the hook acks that message the moment it prints it — so no client hook changes.
+
+**Effect preview (`effect_preview` policy type, 2026-12-29).** Configures what an `observed_effect` may do. No rule is needed for the default: harm asks for approval, and a clean preview changes nothing.
+
+| Rule field | Type | Effect |
+|---|---|---|
+| `on_harmful` | `require_approval` \| `warn` (default `require_approval`) | What a preview that shows harm does. |
+| `auto_pass_harmless` | boolean (default `false`) | Opt in: a complete preview that shows no harm clears a hold raised by grantable policies. Limits are in the [trust model](./trust-and-failure-model.md#observed-effects-and-the-one-opt-in-exception-added-2026-12-29). |
+| `max_risk` | number from 0 to 90 (default 70) | How far `auto_pass_harmless` reaches: only below this risk score. Commands whose text does not say what they do, such as `make clean`, score 70 or more, so 90 is what lets a clean preview pass them. |
+| `ungrantable` | boolean (default `false`) | A hold raised by harm survives grants, pauses and the interruption budget. |
+
+When several of these rules apply to one call, the strictest wins: harm holds if any of them holds, and a clean preview passes only if all of them allow it, below the lowest `max_risk` among them. The switches for `auto_pass_harmless` and `max_risk` are on `/policies`, under **Shell command previews**.
+
+If the evaluation is cut short by its deadline or an error, harm that was seen still ends at `require_approval` or stricter whatever `DASHCLAW_GUARD_FALLBACK` says, and nothing passes on a clean preview.
 
 #### Containment Verdicts (`allow_contained`)
 

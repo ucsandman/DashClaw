@@ -694,6 +694,16 @@
   color: var(--color-text-tertiary);
   font-size: 12px;
 }
+/* The label wraps the switch, so its text is part of the target and the text
+   wraps beside the pill, never under it. */
+.previewSwitch { display: flex; align-items: center; gap: 10px; width: fit-content; max-width: 100%; cursor: pointer; }
+.previewSwitchLabel { min-width: 0; color: var(--color-text-primary); font-size: 13px; }
+.previewSwitch .miniToggle[aria-disabled="true"] { cursor: inherit; }
+.previewSwitchLocked { cursor: not-allowed; }
+.previewSwitchLocked .previewSwitchLabel { color: var(--color-text-tertiary); }
+@media (max-width: 640px), (pointer: coarse) {
+  .previewSwitch { min-height: 44px; }
+}
 .pauseBannerOn {
   border-color: var(--color-warning);
   background: var(--color-warning-subtle);

@@ -21,6 +21,31 @@ export type Act = {
 
 export type GuardVerdict = 'allow' | 'warn' | 'block' | 'require_approval' | 'allow_contained';
 
+/** What the caller's machine saw when it ran a command in a throwaway copy of
+ *  the workspace. A report, not proof: it can raise a verdict, and lowers one
+ *  only where an operator turned that on (an `effect_preview` policy with
+ *  `auto_pass_harmless`), below that policy's `max_risk`. */
+export interface ObservedEffect extends JsonObject {
+  v: 1;
+  status: 'observed' | 'partial' | 'unavailable';
+  method?: string;
+  network?: string;
+  exit_code?: number | null;
+  timed_out?: boolean;
+  run_ms?: number;
+  duration_ms?: number;
+  overhead_ms?: number;
+  reason?: string;
+  detail?: string;
+  changed?: { created: number; modified: number; deleted: number };
+  findings?: Array<{
+    code: string;
+    count?: number;
+    paths?: string[];
+    detail?: Record<string, string | number | boolean>;
+  }>;
+}
+
 export interface GuardContext extends JsonObject {
   action_type: string;
   declared_goal: string;
@@ -38,6 +63,7 @@ export interface GuardContext extends JsonObject {
   approval_wait_seconds?: number;
   approval_window_seconds?: number;
   task_id?: string;
+  observed_effect?: ObservedEffect;
 }
 
 export interface GuardDecision extends JsonObject {
@@ -57,6 +83,8 @@ export interface GuardDecision extends JsonObject {
   risk_score?: number;
   agent_risk_score?: number;
   verification_status?: 'verified' | 'unverified' | 'expired' | 'failed' | 'unknown_issuer';
+  /** The server's own reading of the `observed_effect` it was sent. */
+  observed_effect?: { verdict: 'harmful' | 'caution' | 'harmless' | 'unknown'; headline: string };
 }
 
 export interface ActionRecord extends JsonObject {

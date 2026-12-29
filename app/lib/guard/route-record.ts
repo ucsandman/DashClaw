@@ -2,13 +2,15 @@ import crypto from 'node:crypto';
 import { after } from 'next/server';
 import { getSql } from '../db';
 import { redactAny } from '../security';
-import { createActionRecord, createBlockedActionRecord, getActionIdByIdempotencyKey } from '../repositories/actions.repository';
+import { createActionRecord, createBlockedActionRecord, getActionIdByIdempotencyKey, getGuardContextsByIds } from '../repositories/actions.repository';
 import { findOpenApprovalRequest } from '../repositories/actions.repository.approvals';
 import { computeActContentHash } from '../act-content-hash';
 import { incrementTrialActionCount } from '../repositories/hosted-workspace.repository';
 import { fireActionAlert } from '../actionAlerts';
 import { fireApprovalSurfaces } from '../approvalSurfaces';
 import { EVENTS, publishOrgEvent } from '../events';
+import { describeEffect } from '../plain-language/effect';
+import type { EffectDescription } from '../plain-language/effect';
 import { buildContainmentRef, isContainableAct } from './containment';
 import { getAssumptionAlerts } from '../assumption-notify';
 import { DURABLE_APPROVAL_PROTOCOL } from './durable-approval';
@@ -99,6 +101,31 @@ export async function recoverIdempotentInsertRace(
   return (await getActionIdByIdempotencyKey(sql, orgId, idempotencyKey)) as Record<string, unknown> | null;
 }
 
+/**
+ * May this ask share the request that is already open?
+ *
+ * The card shows the effect stored with the decision that opened it. The same
+ * command can do something else a minute later (the folder changed, so `rm -rf
+ * build` now deletes 4,000 files), and answering the old card would approve an
+ * effect nobody was shown. So a repeat whose preview saw something different
+ * opens its own request. No preview, or one that could not run, adds nothing
+ * and reuses the open request as before.
+ */
+async function openRequestShowsEffect(
+  sql: GuardSql,
+  orgId: string,
+  open: Record<string, unknown>,
+  effect: EffectDescription | null,
+): Promise<boolean> {
+  if (!effect || effect.status === 'unavailable') return true;
+  const id = typeof open.guard_decision_id === 'string' ? open.guard_decision_id : '';
+  // An unreadable context counts as different: a second card costs a glance,
+  // a stale one costs the operator the fact they are deciding on.
+  const contexts = await getGuardContextsByIds(sql, orgId, [id]).catch(() => null);
+  const shown = describeEffect(contexts?.get(id)?.observed_effect);
+  return JSON.stringify(shown) === JSON.stringify(effect);
+}
+
 export async function recordRunningAction(
   sql: GuardSql,
   orgId: string,
@@ -139,6 +166,11 @@ export async function recordRunningAction(
     categories: [...new Set(dlpFindings.map((f) => f.category))],
   };
 
+  // What the operator will be told the command did. Redacted like everything
+  // else that leaves here, with its own findings list: `security` above reports
+  // on the record's fields, and this is not one of them.
+  const effect = describeEffect(redactAny(data.observed_effect, []));
+
   // Server-side stamp: links this record to the guard decision that produced
   // it so approval outcomes join back to matched_policies (policy-tuning
   // proposal loop, drizzle/0035). Overrides any client-supplied value.
@@ -167,7 +199,7 @@ export async function recordRunningAction(
       actContentHash: computeActContentHash(data.act),
       createdBy,
     });
-    if (open?.action_id) return { recorded: true, action_id: String(open.action_id), security };
+    if (open?.action_id && await openRequestShowsEffect(sql, orgId, open, effect)) return { recorded: true, action_id: String(open.action_id), security };
   }
 
   // Blocked verdict: create the blocked action record in-request, reusing THIS

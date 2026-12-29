@@ -141,6 +141,7 @@ const navItems = [
   { href: '#behavior-guard', label: 'Behavior Guard' },
   { href: '#guard', label: 'guard', indent: true },
   { href: '#risk-breakdown', label: 'Risk composition', indent: true },
+  { href: '#effect-preview', label: 'Effect preview', indent: true },
   { href: '#risk-calibration', label: 'Calibration proposals', indent: true },
   { href: '#external-verdict', label: 'External provider', indent: true },
   { href: '#tightening-proposals', label: 'Tightening proposals', indent: true },
@@ -690,6 +691,77 @@ cp -r public/downloads/dashclaw-governance ~/.claude/skills/
                 The breakdown is persisted with the decision and rendered as the <em>Risk composition</em> panel on
                 the action, decision, and replay detail pages.
               </p>
+            </div>
+            <div id="effect-preview" className="scroll-mt-20 mt-6 p-4 rounded-xl bg-surface-secondary border border-border">
+              <h3 className="text-sm font-semibold text-text-primary mb-1.5">Effect preview</h3>
+              <div className="space-y-3 text-sm text-text-secondary leading-relaxed">
+                <p>
+                  The text of <code className="text-xs">make clean</code> does not say what it deletes. When the text of
+                  a <code className="text-xs">Bash</code> command does not settle that, the PreToolUse hook first runs it
+                  in a throwaway copy of the project with the network cut. It sends what changed to the guard as{' '}
+                  <code className="text-xs">observed_effect</code>, and the approval card says it in plain words, with the
+                  command still shown below.
+                </p>
+                <p>
+                  <strong className="font-semibold text-text-primary">What it may change.</strong> By default a preview
+                  can only make a verdict stricter. Harm turns <code className="text-xs">allow</code> or{' '}
+                  <code className="text-xs">warn</code> into <code className="text-xs">require_approval</code>. Something
+                  to check adds a warning. A preview that shows no harm changes nothing.
+                </p>
+                <p>
+                  <strong className="font-semibold text-text-primary">The opt in.</strong> On{' '}
+                  <Link href="/policies" className="text-text-primary underline underline-offset-4 decoration-border-hover hover:text-brand transition-colors">/policies</Link>,
+                  under <em>Shell command previews</em>, a switch skips the question when a finished preview shows no harm.
+                  It is off until you turn it on. The preview runs on the agent&apos;s machine, so turning it on means
+                  trusting that machine&apos;s report. It never lifts a block or a rule marked ungrantable, and you are
+                  still asked about spending and high risk commands. A second switch raises that limit from risk 70 to
+                  90, so commands whose text does not say what they do are skipped too. The preview is then the only
+                  thing that looked at what they do.
+                </p>
+                <p>
+                  <strong className="font-semibold text-text-primary">Where it runs.</strong> Linux and macOS, with
+                  nothing to install. On native Windows the command goes to the guard as before for now, and the card
+                  says there was no preview.
+                </p>
+                <div>
+                  <p>
+                    <strong className="font-semibold text-text-primary">What it cannot see.</strong>
+                  </p>
+                  <ul className="mt-1 list-disc space-y-1 pl-5">
+                    <li>What a command does on another machine, such as a <code className="text-xs">git push</code> or a call to an API.</li>
+                    <li>The rest of a command that takes minutes. The preview stops at its time limit and is reported as not finished.</li>
+                    <li>Code that notices it is being watched and behaves differently.</li>
+                  </ul>
+                </div>
+                <div>
+                  <p>
+                    <strong className="font-semibold text-text-primary">Settings</strong>, read from the environment the
+                    hook runs in:
+                  </p>
+                  <dl className="mt-1 space-y-2">
+                    <div>
+                      <dt><code className="text-xs text-text-primary [overflow-wrap:anywhere]">DASHCLAW_EFFECT_PREVIEW</code></dt>
+                      <dd>On by default. Set it to <code className="text-xs">0</code> to turn previews off.</dd>
+                    </div>
+                    <div>
+                      <dt><code className="text-xs text-text-primary [overflow-wrap:anywhere]">DASHCLAW_PREVIEW_TIMEOUT</code></dt>
+                      <dd>The longest time a preview may run, in seconds. The default is <code className="text-xs">5</code>.</dd>
+                    </div>
+                  </dl>
+                </div>
+                <p>
+                  More in the{' '}
+                  <a
+                    href="https://github.com/ucsandman/DashClaw/blob/main/hooks/README.md#effect-preview-what-a-command-does-seen-before-it-runs"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-text-primary underline underline-offset-4 decoration-border-hover hover:text-brand transition-colors"
+                  >
+                    hooks guide
+                  </a>
+                  .
+                </p>
+              </div>
             </div>
             <div id="risk-calibration" className="scroll-mt-20 mt-6 p-4 rounded-xl bg-surface-secondary border border-border">
               <h3 className="text-sm font-semibold text-text-primary mb-1.5">Risk calibration proposals</h3>

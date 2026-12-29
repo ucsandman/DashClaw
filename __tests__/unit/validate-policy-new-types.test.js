@@ -337,3 +337,21 @@ describe('validatePolicy — catastrophe_floor', () => {
     expect(r.valid).toBe(false);
   });
 });
+
+describe('validatePolicy — effect_preview', () => {
+  it.each([
+    {}, { on_harmful: 'warn' }, { on_harmful: 'require_approval', auto_pass_harmless: true, ungrantable: true },
+    { auto_pass_harmless: true, max_risk: 90 }, { auto_pass_harmless: true, max_risk: 0 },
+  ])('accepts %j', (rules) => {
+    expect(validatePolicy(base('effect_preview', rules)).valid).toBe(true);
+  });
+  // A preview is a report from the agent's machine: it may ask a person, it may
+  // not decide. And the opt in has to be a real true, not something truthy.
+  it.each([
+    { on_harmful: 'block' }, { on_harmful: 'allow' }, { auto_pass_harmless: 'true' }, { auto_pass_harmless: 1 }, { ungrantable: 'yes' },
+    // Never above the critical line, and a number or nothing.
+    { max_risk: 91 }, { max_risk: 100 }, { max_risk: -1 }, { max_risk: '90' }, { max_risk: null }, { max_risk: NaN },
+  ])('rejects %j', (rules) => {
+    expect(validatePolicy(base('effect_preview', rules)).valid).toBe(false);
+  });
+});

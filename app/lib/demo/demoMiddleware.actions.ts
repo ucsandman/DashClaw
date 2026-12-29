@@ -1,5 +1,6 @@
 import { getHomepageDemoActions } from '../homepageDemoActions';
 import { describeAction } from '../plain-language';
+import { describeEffect } from '../plain-language/effect';
 import { buildDemoSessionList, buildDemoSessionActions } from './demoMiddleware.sessions';
 
 // Demo fixtures are dynamically-shaped demo data assembled fresh per request.
@@ -245,8 +246,8 @@ export function demoListActions(fixtures: DemoFixtures, url: URL) {
   // keeps its existing payload. Without this the demo sandbox rendered raw
   // commands while the landing page advertised the plain-English sentence —
   // a prospect clicking through the demo saw the claim contradicted.
-  // There are no guard-decision contexts in demo mode, so the intel comes
-  // off the fixture row itself.
+  // There are no guard-decision contexts in demo mode, so the intel and the
+  // observed effect come off the fixture row itself.
   const enriched = status === 'pending_approval'
     ? paged.map((a) => ({
         ...a,
@@ -257,6 +258,7 @@ export function demoListActions(fixtures: DemoFixtures, url: URL) {
           target: a.target ?? null,
           intel: a.intel ?? null,
         }),
+        effect: describeEffect(a.observed_effect),
       }))
     : paged;
 

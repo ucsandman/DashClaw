@@ -40,7 +40,7 @@ import {
   POLICY_TYPE_OPTIONS,
 } from '../lib/policyFormModel';
 import type { PolicySummary, RuleBucket } from '../lib/modesClient';
-import { isShortListLine } from '../../lib/guardrails/short-list';
+import { isBuiltInHold, isShortListLine } from '../../lib/guardrails/short-list';
 
 // ACTION_OPTIONS mirrors app/lib/guard action namespaces (copied from CustomTab).
 const ACTION_OPTIONS = [
@@ -135,6 +135,7 @@ function bucketFallback(policyType: string): RuleBucket {
     case 'protected_path': return 'block';
     case 'require_approval':
     case 'execution_profile':
+    case 'effect_preview':
     case 'risk_threshold':
     case 'rate_limit': return 'require_approval';
     case 'warn_action_type': return 'warn';
@@ -899,6 +900,9 @@ export default function Ledger({
             const isLearned = c.source === 'learned';
             const isActive = row.active === 1;
             const onShortList = isShortListLine(row.policy_type, c.rules);
+            // This rule still asks, but the hold exists without it, so it is
+            // neither a Short List line nor merely watched.
+            const builtIn = isBuiltInHold(row.policy_type) && c.bucket === 'require_approval';
             const inert = onShortList ? undefined : inertById.get(row.id);
             return (
               <tr
@@ -934,7 +938,7 @@ export default function Ledger({
                 <td>
                   <span className={`${styles.bucket} ${onShortList ? styles.bkAppr : styles.bkGrant}`}>
                     <span className={styles.dot} style={{ background: 'currentColor' }} />
-                    {onShortList ? 'Short List' : 'Watch'}
+                    {onShortList ? 'Short List' : builtIn ? 'Built in' : 'Watch'}
                   </span>
                 </td>
                 <td>

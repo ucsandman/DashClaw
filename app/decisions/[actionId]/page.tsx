@@ -14,6 +14,7 @@ import AssumptionGraph from '../../components/AssumptionGraph';
 import ExecutionGraph from '../../components/ExecutionGraph';
 import ArtifactsTab from '../../components/ArtifactsTab';
 import RiskBreakdownPanel from '../../components/RiskBreakdownPanel';
+import ObservedEffect from '../../components/ObservedEffect';
 import { buildTimelineEvents, getRiskColor } from './_components/helpers';
 import ChronologicalTimeline from './_components/ChronologicalTimeline';
 import CausalTimeline from './_components/CausalTimeline';
@@ -434,6 +435,9 @@ export default function DecisionReplayPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* ═══ What the command did in the preview, before anyone decided ═══ */}
+      <ObservedEffect effect={action.effect} className="mb-6" />
 
       {/* ═══ Risk derivation (from the correlated guard decision) ═══ */}
       {guardDecision?.risk_breakdown && (

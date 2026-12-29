@@ -6,6 +6,7 @@ import {
   CheckCircle2, Check, X, Loader2, ShieldAlert, Info,
 } from 'lucide-react';
 import DashClawLogo from '../components/DashClawLogo';
+import ObservedEffect, { hasObservedEffect, reasonBesideEffect } from '../components/ObservedEffect';
 import { useRealtime } from '../hooks/useRealtime';
 import { useEffectiveRole } from '../hooks/useEffectiveRole';
 import { isDemoMode } from '../lib/isDemoMode';
@@ -420,6 +421,10 @@ export default function ApprovePage() {
                 risk >= 70 ? 'text-error' : risk >= 40 ? 'text-warning' : 'text-secondary';
               const isProcessing = processingId === action.action_id;
               const isRemoving = removingId === action.action_id;
+              // What the command did in the preview comes first; the request
+              // text steps back so the two do not compete for the first glance.
+              const observed = hasObservedEffect(action.effect);
+              const whyHeld = reasonBesideEffect(action._guardReason || action.reasoning, action.effect);
               return (
                 <li
                   key={action.action_id}
@@ -427,9 +432,10 @@ export default function ApprovePage() {
                     isRemoving ? 'opacity-0' : 'opacity-100'
                   }`}
                 >
+                  {observed && <ObservedEffect effect={action.effect} variant="compact" className="mb-3" />}
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
-                      <h3 className="text-base font-semibold text-white break-words">
+                      <h3 className={`break-words text-base ${observed ? 'font-medium text-secondary' : 'font-semibold text-white'}`}>
                         {action.declared_goal || 'Untitled action'}
                       </h3>
                       <p className="mt-0.5 truncate text-sm text-secondary">
@@ -457,7 +463,10 @@ export default function ApprovePage() {
                     </span>
                   </div>
 
-                  {(action._matchedPolicy || action._guardReason || action.reasoning) && (
+                  {/* No preview ran: one quiet line, or nothing at all. */}
+                  {!observed && <ObservedEffect effect={action.effect} variant="compact" className="mt-3" />}
+
+                  {(action._matchedPolicy || whyHeld) && (
                     <div className="mt-3 rounded-lg border border-border bg-white/[0.02] p-2.5">
                       {action._matchedPolicy && (
                         <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-tertiary">
@@ -471,9 +480,9 @@ export default function ApprovePage() {
                           />
                         </div>
                       )}
-                      {(action._guardReason || action.reasoning) && (
+                      {whyHeld && (
                         <p className={`text-xs text-secondary ${action._matchedPolicy ? 'mt-1' : ''}`}>
-                          {action._guardReason || action.reasoning}
+                          {whyHeld}
                         </p>
                       )}
                     </div>

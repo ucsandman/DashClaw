@@ -1,6 +1,7 @@
 import { matchedPolicyIds } from './approval-flood';
 import { computeActContentHash } from './act-content-hash';
 import { binaryApprovalDecisions, buildApprovalPreview, type BinaryApprovalDecision } from './plain-language/approval-preview';
+import { describeEffectWithoutNames } from './plain-language/effect';
 import { getGuardDecisionById } from './repositories/guardrails.repository';
 import { getActionRecord } from './repositories/actions.repository';
 import { getTeamOrgAndMembers } from './repositories/orgsTeam.repository';
@@ -152,6 +153,8 @@ export function buildRemoteApprovalPreview(
     action_id: actionId, status: typeof action.status === 'string' ? action.status : null,
     context, risk_score: risk,
   });
+  // Kinds and counts only; the names stay in DashClaw with the full review.
+  const effect = describeEffectWithoutNames(context?.observed_effect);
   const actionReversible = action.reversible === true || action.reversible === 1;
   const safeCommand = act?.kind === 'shell' && typeof act.command === 'string'
     ? READ_ONLY_COMMANDS.get(act.command) : undefined;
@@ -175,7 +178,7 @@ export function buildRemoteApprovalPreview(
   // Guard evidence must establish the full action, including the absence of a target.
   const interactive = Boolean(operatorAuthorized && actionId && reviewUrl && deadline > Date.now() &&
     action.status === 'pending_approval' && risk !== null && risk < RISK_MEDIUM_MIN && category === 'review' &&
-    actionReversible && !action.containment_status && guard?.decision === 'require_approval' &&
+    actionReversible && (!effect || effect.verdict === 'harmless') && !action.containment_status && guard?.decision === 'require_approval' &&
     safeCommand && cleanShell && action.declared_goal === 'Bash: ' + act.command && !approvalEvidence.target &&
     approvalEvidence.confidence === 'high' && approvalEvidence.reversibility !== 'irreversible' &&
     approvalEvidence.evidence.length === 1 && approvalEvidence.evidence[0]?.source === 'guard');
@@ -195,7 +198,8 @@ export function buildRemoteApprovalPreview(
       : kind === 'http' ? 'Endpoint in DashClaw'
         : kind === 'sql' ? 'Database target in DashClaw'
           : approvalEvidence.target ? 'Target recorded in DashClaw' : 'See DashClaw for target';
-  const consequence = interactive ? 'The recorded command reads local information'
+  const consequence = effect && !interactive ? effect.line
+    : interactive ? 'The recorded command reads local information'
     : approvalEvidence.reversibility === 'irreversible' ? 'May make irreversible changes'
       : 'Review effects in DashClaw';
   const reason = policyCount > 0 ? `Matched ${policyCount} governance ${policyCount === 1 ? 'policy' : 'policies'}`

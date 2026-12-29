@@ -285,3 +285,17 @@ describe('SHORT_LIST_CAP / ShortListFullError', () => {
     expect(err.message).toBe('The Short List is full (10 of 10). Remove a line to add this one.');
   });
 });
+
+describe('effect_preview: a hold that exists without its rule', () => {
+  it('takes no Short List slot unless a person asks for one', () => {
+    expect(isShortListLine('effect_preview', {})).toBe(false);
+    expect(isShortListLine('effect_preview', { short_list: true })).toBe(true);
+    expect(shortListTier('effect_preview', {})).toBe('HOLD');
+    expect(shortListTier('effect_preview', { on_harmful: 'warn' })).toBe('WATCH');
+  });
+
+  it('a bulk write keeps the hold and drops the opt in', () => {
+    expect(toWatchTier({ on_harmful: 'require_approval', auto_pass_harmless: true, max_risk: 90, ungrantable: true, short_list: true }, 'effect_preview'))
+      .toEqual({ on_harmful: 'require_approval', ungrantable: true });
+  });
+});

@@ -8,6 +8,7 @@ import { scanSensitiveData } from '../security';
 import { getActBindingMode } from '../act-binding';
 import { getJtiReplayMode } from '../replay-protection';
 import { DECISION_SEVERITY, sevOf } from './internal';
+import type { ClearedHold, EffectPreviewOutcome } from './evaluate.effect';
 import type { GuardEvalContext, PolicyRow, PolicyResult } from './types';
 
 // Evaluation deadline: the hook gives the whole guard call one attempt with a
@@ -86,6 +87,11 @@ export interface GuardAccumulator {
   gatingPolicies: Array<{ id: string; name: string; ungrantable: boolean; scopedGrantEligible?: boolean }>;
   /** Candidate authority; consumed only with an atomic execution claim. */
   executionAuthorization?: { kind: 'operator' | 'plan' | 'scoped_policy'; id: string };
+  /** What an observed effect did to this verdict; absent when none was sent. */
+  effectPreview?: EffectPreviewOutcome;
+  /** The hold a harmless preview cleared, kept whole so a cut evaluation can
+   *  put it back (settleEffectAfterCut). Never persisted. */
+  clearedHold?: ClearedHold;
 }
 
 export function newAccumulator(): GuardAccumulator {
@@ -159,6 +165,11 @@ export function computeActBindingBlockReason(context: GuardEvalContext, orgId: s
     });
   }
   return reason;
+}
+
+/** One value with sensitive patterns removed, for text shown to a person. */
+export function redactValue(value: unknown): unknown {
+  return redactAny(value, []);
 }
 
 // SECURITY: do not store raw secrets in guard decision context.

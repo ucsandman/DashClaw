@@ -37,6 +37,7 @@ import {
   applyPlanStepGrant,
 } from './evaluate.grants';
 import type { PlanGrantInfo } from './evaluate.grants';
+import { prepareObservedEffect, applyEffectAutoPass, applyEffectRaise, settleEffectAfterCut } from './evaluate.effect';
 import {
   scanPromptInjection,
   runWebhookPolicies,
@@ -97,6 +98,9 @@ export async function evaluateGuard(orgId: string, context: GuardEvalContext, sq
   if (!orgId || typeof orgId !== 'string') {
     throw new Error('evaluateGuard: orgId is required and must be a string');
   }
+
+  // Client supplied: cleaned before any phase reads it or it is stored.
+  prepareObservedEffect(context);
 
   // Evidence-first: classify the caller-attached act and fold its derived risk
   // in (evidence only RAISES). Pure/synchronous, so it runs before the deadline
@@ -187,6 +191,9 @@ export async function evaluateGuard(orgId: string, context: GuardEvalContext, sq
   // is never returned, so there is nothing left for a grant to protect.
   let evaluationAbandoned = false;
   let executionPolicyVersions: string[] | null = null;
+  // Kept outside the evaluation so the deadline and error branches can still
+  // read an effect_preview rule. Empty when the cut came before they loaded.
+  let loadedPolicies: PolicyRow[] = [];
   const runEvaluation = async (): Promise<'completed'> => {
     // Independent lookups (served from the hot-path caches when warm — 3s for
     // policies, 30s for risk templates/settings; on a
@@ -195,6 +202,7 @@ export async function evaluateGuard(orgId: string, context: GuardEvalContext, sq
     const [policies, riskAssessment] = await Promise.all([
       timed('policies', async () => {
         const snapshot = await loadApplicablePolicies(sql, orgId, context.agent_id || null, context.verification_status === 'verified');
+        loadedPolicies = snapshot.applicable;
         if (!evaluationAbandoned) {
           executionPolicyVersions = snapshot.executionPolicyVersions;
           applyExecutionPolicies(snapshot.applicable, context, liveAcc);
@@ -240,6 +248,10 @@ export async function evaluateGuard(orgId: string, context: GuardEvalContext, sq
       policies.filter((policy) => policy.policy_type !== 'hard_deny' && policy.policy_type !== 'execution_profile'),
       deps, adjustedRiskScore, liveAcc,
     ));
+    // Opt-in only (effect_preview policy): a harmless preview may clear a hold.
+    // Here and nowhere later, so it can only ever clear what the org's own
+    // policies raised; every check below can still hold or block the call.
+    applyEffectAutoPass(policies, context, liveAcc, adjustedRiskScore);
     scanPromptInjection(context, liveAcc);
     // Containment promotions are always governed: the merge that lands staged
     // effects interrupts unless the operator's Promote click wrote the covering
@@ -272,6 +284,11 @@ export async function evaluateGuard(orgId: string, context: GuardEvalContext, sq
     // Calibrated interruption controller — after every phase that can raise
     // via policies, before grants (so grants can still cover its raise).
     calibration = await timed('calibration', () => runCalibrationController(deps, adjustedRiskScore, liveAcc));
+    // Observed effect: a preview that saw harm asks for a person. After the
+    // calibration controller so its relief arm cannot erase what was seen, before
+    // the review scope is taken and the grants run, so the effect is part of what
+    // the operator approves and this hold behaves like any other hold.
+    applyEffectRaise(policies, context, liveAcc);
     const strictResume = Boolean(context._durable_approval_action_id || context._strict_approval_action_id);
     const boundReview = !options.simulate && Boolean(context._durable_approval_context_digest || liveAcc.strictExecutionClaim ||
       (strictResume && context._durable_review_scope));
@@ -408,6 +425,8 @@ export async function evaluateGuard(orgId: string, context: GuardEvalContext, sq
         shields: { ...liveAcc.shields },
         strictExecutionClaim: liveAcc.strictExecutionClaim,
         gatingPolicies: [...liveAcc.gatingPolicies],
+        ...(liveAcc.effectPreview ? { effectPreview: { ...liveAcc.effectPreview } } : {}),
+        ...(liveAcc.clearedHold ? { clearedHold: { ...liveAcc.clearedHold } } : {}),
       }
     : liveAcc;
 
@@ -415,6 +434,10 @@ export async function evaluateGuard(orgId: string, context: GuardEvalContext, sq
     // Halt means stop: an immediate block, regardless of policy outcome.
     applyBlockOverride(acc, `Org halted by ${orgHalt?.actor || 'admin'}: ${orgHalt?.reason || 'no reason given'}`);
   }
+
+  // Before the degraded action, which may be `allow`: harm that was seen still
+  // holds, and an auto pass whose later checks never ran is taken back.
+  if (deadlineExceeded || evaluationError) settleEffectAfterCut(loadedPolicies, context, acc);
 
   let degradedDetail: { kind: string; deadline_ms: number; action: string; phase_in_flight: string | null } | null = null;
   if (deadlineExceeded) {

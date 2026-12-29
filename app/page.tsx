@@ -24,6 +24,7 @@ import MarketingViewObserver from './components/MarketingViewObserver';
 import SetupBanner from './components/SetupBanner';
 import HostedTrialCTA from './components/HostedTrialCTA';
 import HeroDecisionRecord from './components/HeroDecisionRecord';
+import EffectPreviewExample from './components/EffectPreviewExample';
 import StackQuickstarts from './components/StackQuickstarts';
 import { isHostedMode } from './lib/hosted/flag';
 import { marketingPageMetadata } from './lib/marketingSeo';
@@ -382,6 +383,33 @@ export default function LandingPage() {
                 </Link>
               </div>
             </div>
+          </div>
+        </section>
+
+        {/* ── 4b. Effect preview: what the command did, not only what it says ── */}
+        <section id="effect-preview" className="py-20 px-6 border-t border-border scroll-mt-20">
+          <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
+            <div className="max-w-xl">
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary [text-wrap:balance]">
+                See what the command did in a preview, then decide
+              </h2>
+              <p className="mt-3 text-text-secondary leading-relaxed">
+                The text of a shell command does not always say what it does.
+                The hook can first run it in a throwaway copy of your project,
+                with the network cut, and put what changed at the top of the
+                approval card.
+              </p>
+              <p className="mt-4 text-sm text-text-secondary leading-relaxed">
+                By default a preview can only make a verdict stricter. It runs
+                on Linux with unprivileged user namespaces. On other systems the
+                command goes to the guard as before, and the card says there was
+                no preview.
+              </p>
+              <Link href="/docs#effect-preview" className="mt-5 inline-flex items-center gap-1.5 text-sm text-brand hover:text-brand-hover transition-colors">
+                What it can and cannot see <ArrowRight size={14} aria-hidden="true" />
+              </Link>
+            </div>
+            <EffectPreviewExample />
           </div>
         </section>
 

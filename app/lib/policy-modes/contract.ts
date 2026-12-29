@@ -3,7 +3,7 @@
 // plain-English sentences, grouped by tier, with live fire counts and editable
 // params. Data-driven from policy rows — unknown types fall into `custom`.
 
-import { shapeKey } from '../policy-shapes';
+import { previewMaxRisk, shapeKey } from '../policy-shapes';
 import {
   buildPolicySummary as describeFormSummary,
   decompilePolicyForm,
@@ -173,6 +173,15 @@ export function buildContract(
         const minRisk = typeof rules.min_risk_score === 'number' ? rules.min_risk_score : 40;
         const txt = `an agent acts within ${win} min of one of its assumptions being invalidated (risk ≥ ${minRisk})`;
         if (rules.escalate_action === 'block') view.blocks.push(s(txt));
+        else view.interrupts.push(s(txt));
+        break;
+      }
+      case 'effect_preview': {
+        const passes = rules.auto_pass_harmless === true
+          ? ` (when it shows no harm, rules that can be granted do not ask below risk ${previewMaxRisk(rules)})`
+          : '';
+        const txt = `a preview of a shell command shows harm${passes}`;
+        if (rules.on_harmful === 'warn') view.silent.push(s(txt));
         else view.interrupts.push(s(txt));
         break;
       }

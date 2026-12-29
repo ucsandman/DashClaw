@@ -68,7 +68,7 @@ type PolicyEvaluator = (args: PolicyEvalArgs) => PolicyResult | null | Promise<P
 // social_post rule. Permissive surfaces (allow grants, approval reuse binding)
 // intentionally stay on the effective type only, so a declaration can never
 // widen a grant.
-function contextActionTypes(context: GuardEvalContext): string[] {
+export function contextActionTypes(context: GuardEvalContext): string[] {
   const types: string[] = [];
   if (typeof context.action_type === 'string') types.push(context.action_type);
   if (typeof context.declared_action_type === 'string' && !types.includes(context.declared_action_type)) {
@@ -428,6 +428,7 @@ const POLICY_EVALUATORS: Record<string, PolicyEvaluator> = {
   warn_action_type: ({ rules, context }) =>
     matchActionType(rules, context, 'warn', (t) => `Action type "${t}" recorded for review`),
   allow_grant: () => null, // grants run as a post-pass (applyAllowGrants), not as a raising evaluator
+  effect_preview: () => null, // reads the observed effect, not the request: applyEffectAutoPass / applyEffectRaise (evaluate.effect.ts)
   protected_path: ({ rules, context }) => {
     const paths = Array.isArray(rules.paths) ? rules.paths : [];
     if (paths.length === 0) return null;

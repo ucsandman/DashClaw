@@ -32,7 +32,8 @@ export type GuardPolicyType =
   | 'deviation_response'
   | 'assumption_hold'
   | 'catastrophe_floor'
-  | 'verification_contract';
+  | 'verification_contract'
+  | 'effect_preview';
 
 export type GreenLevel = 'targeted' | 'package' | 'workspace' | 'merge_ready';
 
@@ -57,7 +58,11 @@ export type GuardPolicy =
     }
   | { policy_type: 'permission_escalation'; rules: { enforce: boolean; action?: DecisionType } }
   | { policy_type: 'green_contract'; rules: { action_types: string[]; required_level: GreenLevel; action?: DecisionType } }
-  | { policy_type: 'branch_freshness'; rules: { action_types: string[]; freshness?: string[]; max_commits_behind?: number; action?: DecisionType } };
+  | { policy_type: 'branch_freshness'; rules: { action_types: string[]; freshness?: string[]; max_commits_behind?: number; action?: DecisionType } }
+  | {
+      policy_type: 'effect_preview';
+      rules: { on_harmful?: 'require_approval' | 'warn'; auto_pass_harmless?: boolean; max_risk?: number; ungrantable?: boolean };
+    };
 
 /** Result returned by evaluateGuard. `risk_score` is the authoritative value. */
 export interface GuardDecision {

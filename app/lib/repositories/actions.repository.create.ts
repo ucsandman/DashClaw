@@ -7,6 +7,7 @@ import { computeApprovalExpiry } from './actions.repository.approvals';
 import { DURABLE_APPROVAL_PROTOCOL } from '../guard/durable-approval';
 import { actionProvenance, boundedIdText, type Row, type SqlClient } from './actions.repository.shared';
 import { redactAny } from '../security';
+import { describeEffect } from '../plain-language/effect';
 
 function clampRiskScore(value: unknown): number {
   return Math.max(0, Math.min(Math.round(Number(value) || 0), 100));
@@ -422,8 +423,17 @@ export async function getActionWithRelations(
     guardDecision = await getGuardDecisionById(sql, orgId, action.guard_decision_id);
   }
 
+  const shownContext = redactAny(parseJsonColumn(guardDecision?.context), []) as Record<string, unknown> | null;
+
   return {
-    action: { ...action, context: redactAny(parseJsonColumn(guardDecision?.context), []), provenance: actionProvenance(action) },
+    action: {
+      ...action,
+      context: shownContext,
+      provenance: actionProvenance(action),
+      // Same sentence the approval card showed (GET /api/actions), so the
+      // record of a decision keeps what the person deciding was told.
+      effect: describeEffect(shownContext?.observed_effect),
+    },
     assumptions,
     guard_decision: guardDecision
       ? (() => {

@@ -16,6 +16,7 @@ import type { ActInput } from './evidence';
 import type { GuardAccumulator } from './evaluate.accumulator';
 import type { PlanGrantInfo } from './evaluate.grants';
 import type { PlanDeviationOutcome } from './evaluate.checks';
+import { describeEffect } from '../plain-language/effect';
 
 /**
  * Evaluate guard policies for an incoming agent action.
@@ -111,6 +112,10 @@ export function buildGuardDecisionRow(input: GuardFinalizeInput): GuardDecisionI
       // SIBLING beside _calibration/_plan_grant, never inside the hashed
       // score vector.
       ...(input.externalVerdict ? { _external_verdict: input.externalVerdict } : {}),
+      // What the observed effect did to this verdict (held, warned, auto
+      // passed). prepareObservedEffect drops any marker a caller or an earlier
+      // evaluation left on the context, so this one is always the server's.
+      ...(acc.effectPreview ? { _effect_preview: acc.effectPreview } : {}),
       ...(input.timings ? { _timings: input.timings } : {}),
       ...(input.degraded ? { _degraded: input.degraded } : {}),
     },
@@ -155,8 +160,16 @@ export function publishGuardDecisionEvent(input: GuardFinalizeInput): void {
   });
 }
 
+/** The server's own reading of a preview, for the caller. Built from the
+ *  redacted context, so a path that holds a secret is not echoed back. */
+function effectSummary(input: GuardFinalizeInput): { verdict: string; headline: string } | null {
+  const effect = describeEffect((input.safeContextForLog as Record<string, unknown> | null)?.observed_effect);
+  return effect ? { verdict: effect.verdict, headline: effect.headline } : null;
+}
+
 export function buildGuardResult(input: GuardFinalizeInput) {
   const { context, acc, statuses } = input;
+  const observedEffect = effectSummary(input);
   return {
     decision: acc.highestDecision,
     decision_id: input.decisionId, // Canonical: the guard-evaluation id (act_gd_*).
@@ -187,6 +200,7 @@ export function buildGuardResult(input: GuardFinalizeInput) {
     ...(input.calibration ? { calibration: input.calibration } : {}),
     ...(input.degraded ? { degraded: true } : {}),
     ...(input.containment ? { containment: input.containment } : {}),
+    ...(observedEffect ? { observed_effect: observedEffect } : {}),
     // Backward compatibility
     reasons: acc.reasons,
     warnings: acc.warnings,
