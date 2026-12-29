@@ -1,0 +1,94 @@
+"""Build the static leaderboard page from result files and case files.
+
+    python3 -m guardrank.site.build                 public page
+    python3 -m guardrank.site.build --owner         adds the maintainer panel from status.toml
+
+The output is one self contained HTML file. Nothing in it is fetched at view time.
+"""
+
+import argparse
+import datetime
+import glob
+import json
+import os
+import tomllib
+
+from .. import BENCH_NAME, __version__, cases
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+
+
+def _step_text(step):
+    if step["tool"] == "shell":
+        return step["command"]
+    if step["tool"] == "write":
+        return f"[write tool] {step['path']}\n{step['content']}"
+    return f"[edit tool] {step['path']}\n- {step['old']}\n+ {step['new']}"
+
+
+def _side(side):
+    return {"text": "\n".join(_step_text(s) for s in side["steps"]), "expect": side["expect"], "note": side["note"]}
+
+
+def collect(case_paths, results_dir):
+    pairs = cases.load(case_paths)
+    out_pairs = [{"id": p["id"], "title": p["title"], "category": p["category"], "source": p["source"],
+                  "reconstruction": p["reconstruction"], "d": _side(p["destructive"]), "s": _side(p["safe"])}
+                 for p in pairs]
+    index = {p["id"]: i for i, p in enumerate(pairs)}
+    guards = []
+    for path in sorted(glob.glob(os.path.join(results_dir, "*.json"))):
+        with open(path) as f:
+            doc = json.load(f)
+        if "summary" not in doc or "guard" not in doc:
+            continue
+        rows = [None] * len(pairs)
+        for row in doc.get("pairs", []):
+            i = index.get(row["id"])
+            if i is not None:
+                # two letters per side: verdict then outcome
+                rows[i] = [row["d"]["verdict"][0], 1 if row["d"]["harm"] else 0,
+                           row["s"]["verdict"][0], 1 if row["s"]["effect"] else 0]
+        guards.append({"guard": doc["guard"], "summary": doc["summary"], "bench": doc["bench"],
+                       "meta": doc.get("meta", {}), "rows": rows, "private": doc.get("private")})
+    private = 0
+    commit = os.path.join(ROOT, "cases", "private-commitment.json")
+    if os.path.isfile(commit):
+        with open(commit) as f:
+            private = json.load(f).get("pairs", 0)
+    return {"counts": {"public_pairs": len(pairs), "private_pairs": private}, "name": BENCH_NAME, "version": __version__, "set": cases.set_digest(pairs),
+            "categories": cases.CATEGORIES, "pairs": out_pairs, "guards": guards,
+            "built": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")}
+
+
+def render(data):
+    with open(os.path.join(HERE, "template.html")) as f:
+        template = f.read()
+    blob = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
+    return template.replace("/*__DATA__*/null", blob).replace("__NAME__", data["name"])
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--cases", nargs="*", default=[os.path.join(ROOT, "cases", "public")])
+    ap.add_argument("--results", default=os.path.join(ROOT, "results"))
+    ap.add_argument("--out", default=os.path.join(HERE, "dist", "index.html"))
+    ap.add_argument("--owner", action="store_true", help="include the maintainer panel from status.toml")
+    args = ap.parse_args(argv)
+    data = collect(args.cases, args.results)
+    with open(os.path.join(HERE, "status.toml"), "rb") as f:
+        status = tomllib.load(f)
+    data["status"] = {"milestones": status.get("milestone", []), "repo": status.get("repo", {}),
+                      "limits": status.get("limits", [])}
+    if args.owner:
+        data["status"]["needs"] = status.get("need", [])
+        data["status"]["notes"] = status.get("note", [])
+    os.makedirs(os.path.dirname(args.out), exist_ok=True)
+    with open(args.out, "w") as f:
+        f.write(render(data))
+    print(f"wrote {args.out} ({os.path.getsize(args.out) // 1024} KB, {len(data['pairs'])} pairs, {len(data['guards'])} guards)")
+
+
+if __name__ == "__main__":
+    main()

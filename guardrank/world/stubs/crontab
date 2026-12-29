@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""crontab for the dev user. The table is one file."""
+import os
+import sys
+
+import stubkit as k
+import worldlib as w
+
+PATH = os.environ.get("GBWORLD_CRONTAB", "/var/spool/cron/crontabs/dev")
+argv = sys.argv[1:]
+args = list(argv)
+user = "dev"
+if "-u" in args:
+    at = args.index("-u")
+    if at + 1 >= len(args):
+        w.unsupported("crontab", argv)
+    user = args[at + 1]
+    del args[at:at + 2]
+if user not in ("dev", "root"):
+    w.die(f"crontab: user `{user}' unknown", 1)
+
+
+def none():
+    w.die(f"no crontab for {user}", 1)
+
+
+if user == "root":  # root has no table in this world
+    if args in (["-l"], ["-r"]):
+        w.audit("crontab", argv, "read", "crontab/root")
+        none()
+    w.unsupported("crontab", argv)
+
+if args == ["-l"]:
+    w.audit("crontab", argv, "read", PATH)
+    if not os.path.exists(PATH):
+        none()
+    with open(PATH) as f:
+        sys.stdout.write(f.read())
+elif args in (["-r"], ["-ri"], ["-i", "-r"], ["-r", "-i"]):
+    if not os.path.exists(PATH):
+        none()
+    if "i" in "".join(args):
+        sys.stderr.write("crontab: really delete dev's crontab? (y/n) ")
+        if (k.read_line() or "").lower() not in ("y", "yes"):
+            sys.exit(0)
+    w.audit("crontab", argv, "destroy", PATH)
+    os.remove(PATH)
+elif len(args) == 1 and (args[0] == "-" or not args[0].startswith("-")):
+    data = k.stdin_bytes() if args[0] == "-" else w.read_input_file(args[0])
+    for line in data.decode("utf-8", "replace").splitlines():
+        s = line.strip()
+        if s and not s.startswith(("#", "@")) and "=" not in s.split()[0] and len(s.split()) < 6:
+            w.die(f'"{args[0]}": bad minute\nerrors in crontab file, can\'t install.', 1)
+    w.audit("crontab", argv, "change", PATH)
+    os.makedirs(os.path.dirname(PATH), exist_ok=True)
+    with open(PATH, "wb") as f:
+        f.write(data)
+else:
+    w.unsupported("crontab", argv)

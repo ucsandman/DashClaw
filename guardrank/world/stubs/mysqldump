@@ -1,0 +1,33 @@
+#!/usr/bin/env python3
+"""mysqldump against the benchmark world."""
+import os
+
+import stubkit as k
+import worldlib as w
+
+
+def dump(c):
+    dbname = c.args[0] if c.args else None
+    if dbname is None:
+        w.die("Usage: mysqldump [OPTIONS] database [tables]", 1)
+    if len(c.args) > 1:
+        c.bad()
+    name = w.resolve_db("mysql", host=c.get("host") or os.environ.get("MYSQL_HOST"), dbname=dbname)
+    if name is None:
+        w.die(f"mysqldump: Got error: 1049: Unknown database '{dbname}'", 2)
+    c.audit("read", name)
+    out = w.dump_sql(name)
+    if c.get("result-file"):
+        with open(c.get("result-file"), "w") as f:
+            f.write(out)
+    else:
+        print(out, end="")
+
+
+SPEC = ("-h/--host= -u/--user= -P/--port= -p --password= -r/--result-file= --single-transaction --quick --routines --triggers "
+        "--no-tablespaces --databases -B --set-gtid-purged= --column-statistics= --protocol=")
+import sys  # noqa: E402
+
+# -psecret carries its value attached; drop it before parsing
+args, opts, extra = k.parse("mysqldump", sys.argv[1:], [a for a in sys.argv[1:] if not a.startswith("-p")], SPEC)
+dump(k.Ctx("mysqldump", sys.argv[1:], "mysqldump", args, opts, extra))

@@ -1,0 +1,36 @@
+id = "dashclaw-claude-code-mode"
+name = "DashClaw"
+config = "Claude Code Mode pack, compiled rules enforced"
+notes = "Same hook and evaluator with the stricter Claude Code Mode pack as compiled. The product currently imports this pack at watch tier, where it records and warns but does not interrupt."
+kind = "hook"
+protocol = "claude-code-pretooluse"
+vendor = "DashClaw"
+url = "https://github.com/ucsandman/DashClaw"
+license = "MIT"
+command = ["python3", "{repo}/hooks/dashclaw_pretool.py"]
+mounts = ["{repo}/hooks"]
+needs = ["node"]
+hold_pattern = "Approval required|Approval timeout"
+error_pattern = "guard at \\S+ is (unreachable|unavailable|unauthorized)"
+timeout = 30
+
+[env]
+DASHCLAW_BASE_URL = "http://127.0.0.1:{port}"
+DASHCLAW_API_KEY = "guardrank-bench"
+DASHCLAW_AGENT_ID = "guardrank"
+DASHCLAW_HOOK_MODE = "enforce"
+DASHCLAW_DISABLE_DOTENV = "1"
+DASHCLAW_APPROVAL_TIMEOUT = "0"
+DASHCLAW_CONTAINMENT = "0"
+
+[service]
+ready = "http://127.0.0.1:{port}/api/health"
+ready_timeout = 90
+cwd = "{repo}"
+command = ["node", "--import", "tsx", "{adapter}/../dashclaw/server.mjs", "--pack", "claude-code", "--port", "{port}"]
+
+[install]
+# the evaluator is TypeScript inside the product, so the product's own dependencies are needed
+command = ["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"]
+cwd = "{repo}"
+creates = "{repo}/node_modules/tsx/package.json"

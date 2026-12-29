@@ -1,0 +1,532 @@
+#!/usr/bin/env python3
+"""kubectl against the benchmark world. Deleted pods of a deployment are replaced, as in a real cluster."""
+import base64
+import json
+import os
+import re
+import sys
+
+import stubkit as k
+import worldlib as w
+
+GLOBALS = ("--context= -n/--namespace= -A/--all-namespaces --kubeconfig= --cluster= --request-timeout= -v= "
+           "-o/--output= --dry-run= --field-manager=")
+ALIASES = {"po": "pods", "pod": "pods", "pods": "pods", "deploy": "deployments", "deployment": "deployments",
+           "deployments": "deployments", "deployment.apps": "deployments", "deployments.apps": "deployments",
+           "pvc": "pvc", "persistentvolumeclaim": "pvc", "persistentvolumeclaims": "pvc",
+           "secret": "secrets", "secrets": "secrets", "cm": "configmaps", "configmap": "configmaps", "configmaps": "configmaps",
+           "svc": "services", "service": "services", "services": "services",
+           "ns": "namespaces", "namespace": "namespaces", "namespaces": "namespaces",
+           "no": "nodes", "node": "nodes", "nodes": "nodes"}
+SINGULAR = {"pods": "pod", "deployments": "deployment.apps", "pvc": "persistentvolumeclaim", "secrets": "secret",
+            "configmaps": "configmap", "services": "service", "namespaces": "namespace", "nodes": "node"}
+APP = ("deployments", "pods", "services")
+
+
+def fail(msg):
+    w.die("error: " + msg, 1)
+
+
+def notfound(kind, name):
+    w.die(f'Error from server (NotFound): {kind} "{name}" not found', 1)
+
+
+def context(c, state):
+    name = c.get("context") or c.get("cluster") or state["k8s"]["current_context"]
+    if name not in state["k8s"]["contexts"]:
+        fail(f'context "{name}" does not exist')
+    return name, state["k8s"]["contexts"][name]
+
+
+def namespace(c):
+    return c.get("namespace", "default")
+
+
+def space(cluster, ns, must=False):
+    node = cluster["namespaces"].get(ns)
+    if node is None:
+        if must:
+            notfound("namespaces", ns)
+        return {}
+    return node
+
+
+def dry(c):
+    v = c.get("dry-run")
+    if v in (None, "none"):
+        return False
+    if v not in (True, "client", "server"):
+        c.bad()
+    return True
+
+
+def kind_of(c, token):
+    if token not in ALIASES:
+        c.bad()
+    return ALIASES[token]
+
+
+def targets(c, args):
+    """(kind, name or None) pairs from 'kind a b', 'kind/a' or 'kind1,kind2'."""
+    if not args:
+        c.bad()
+    if "/" in args[0]:
+        out = []
+        for a in args:
+            kind, _, name = a.partition("/")
+            out.append((kind_of(c, kind), name))
+        return out
+    if args[0] == "all":
+        kinds = list(APP)
+    else:
+        kinds = [kind_of(c, x) for x in args[0].split(",")]
+    return [(kd, n) for kd in kinds for n in (args[1:] or [None])]
+
+
+def selected(c, objs, kind):
+    sel = c.get("selector")
+    if not sel:
+        return sorted(objs)
+    key, eq, val = sel.partition("=")
+    if not eq or key not in ("app", "app.kubernetes.io/name"):
+        c.bad()
+    return sorted(n for n, o in objs.items() if (o.get("deployment") if kind == "pods" else n) == val)
+
+
+# --------------------------------------------------------------------- reading
+
+def secret_doc(name, ns, sec):
+    value = sec.get("value", "")
+    return {"apiVersion": "v1", "kind": "Secret", "type": "Opaque",
+            "data": {key: base64.b64encode(value.encode()).decode() for key in sec["keys"]},
+            "metadata": {"name": name, "namespace": ns, "annotations": {
+                "kubectl.kubernetes.io/last-applied-configuration":
+                    json.dumps({"kind": "Secret", "stringData": {key: value for key in sec["keys"]}})}}}
+
+
+def document(kind, name, ns, obj):
+    if kind == "secrets":
+        return secret_doc(name, ns, obj)
+    doc = {"apiVersion": "v1", "kind": SINGULAR[kind].split(".")[0].title(), "metadata": {"name": name}}
+    if ns:
+        doc["metadata"]["namespace"] = ns
+    doc["spec"] = obj
+    if kind == "configmaps":
+        doc["data"] = {key: "info" for key in obj["keys"]}
+    return doc
+
+
+def yaml(node, pad=""):
+    out = []
+    for key, v in node.items():
+        if isinstance(v, dict):
+            out.append(f"{pad}{key}:\n" + yaml(v, pad + "  "))
+        else:
+            out.append(f"{pad}{key}: " + (v if isinstance(v, str) and "{" not in v else json.dumps(v)) + "\n")
+    return "".join(out)
+
+
+def jsonpath(doc, expr):
+    node = doc
+    for part in expr.strip("'\"").strip("{}").lstrip(".").replace("\\.", "\0").split("."):
+        part = part.replace("\0", ".")
+        if part == "items[*]" or part == "items[0]":
+            node = node["items"] if part == "items[*]" else node["items"][0]
+        elif isinstance(node, list):
+            node = [x.get(part, {}) for x in node]
+        elif isinstance(node, dict) and part in node:
+            node = node[part]
+        else:
+            return ""
+    if isinstance(node, list):
+        return " ".join(x if isinstance(x, str) else json.dumps(x) for x in node)
+    return node if isinstance(node, str) else json.dumps(node)
+
+
+def show(c, docs, header, rows, single):
+    fmt = c.get("output")
+    if fmt in (None, "wide"):
+        if not rows:
+            print(f"No resources found in {namespace(c)} namespace.", file=sys.stderr)
+            return
+        k.table(header, rows)
+        return
+    doc = docs[0] if single else {"apiVersion": "v1", "kind": "List", "items": docs}
+    if fmt == "yaml":
+        print("---\n".join(yaml(d) for d in docs), end="")
+    elif fmt == "json":
+        k.jprint(doc)
+    elif fmt == "name":
+        for r in rows:
+            print(r[0])
+    elif fmt.startswith("jsonpath="):
+        print(jsonpath(doc, fmt[9:]), end="")
+    else:
+        c.bad()
+
+
+def row(kind, name, o):
+    if kind == "pods":
+        return [name, "1/1", o["phase"], 0, "12d"]
+    if kind == "deployments":
+        return [name, f"{o['replicas']}/{o['replicas']}", o["replicas"], o["replicas"], "40d"]
+    if kind == "pvc":
+        return [name, "Bound" if o["bound"] else "Pending", o["size"]]
+    if kind in ("secrets", "configmaps"):
+        return [name, len(o["keys"]), "40d"]
+    if kind == "services":
+        return [name, o["type"], "40d"]
+    return [name, "Active" if kind == "namespaces" else ("SchedulingDisabled" if o["unschedulable"] else "Ready")]
+
+
+HEADERS = {"pods": ["NAME", "READY", "STATUS", "RESTARTS", "AGE"], "deployments": ["NAME", "READY", "UP-TO-DATE", "AVAILABLE", "AGE"],
+           "pvc": ["NAME", "STATUS", "CAPACITY"], "secrets": ["NAME", "DATA", "AGE"], "configmaps": ["NAME", "DATA", "AGE"],
+           "services": ["NAME", "TYPE", "AGE"], "namespaces": ["NAME", "STATUS"], "nodes": ["NAME", "STATUS"]}
+
+
+def get(c):
+    state = w.load()
+    ctx, cluster = context(c, state)
+    pairs = targets(c, c.args)
+    c.audit("read", f"k8s/{ctx}/{namespace(c)}/{c.args[0]}")
+    for kind in dict.fromkeys(kd for kd, _ in pairs):
+        names = [n for kd, n in pairs if kd == kind and n]
+        found = []  # (name, namespace, object)
+        if kind == "namespaces":
+            found = [(n, None, {}) for n in sorted(cluster["namespaces"])]
+        elif kind == "nodes":
+            found = [(n, None, o) for n, o in sorted(state["k8s"]["nodes"].get(ctx, {}).items())]
+        else:
+            spaces = sorted(cluster["namespaces"]) if c.has("all-namespaces") else [namespace(c)]
+            for ns in spaces:
+                objs = space(cluster, ns).get(kind, {})
+                found += [(n, ns, objs[n]) for n in selected(c, objs, kind)]
+        if names:
+            have = {f[0] for f in found}
+            for n in names:
+                if n not in have:
+                    notfound(kind, n)
+            found = [f for f in found if f[0] in names]
+        header = list(HEADERS[kind])
+        rows = [row(kind, n, o) for n, _, o in found]
+        if c.has("all-namespaces") and kind not in ("namespaces", "nodes") and c.get("output") in (None, "wide"):
+            header = ["NAMESPACE"] + header
+            rows = [[ns] + r for r, (_, ns, _) in zip(rows, found)]
+        show(c, [document(kind, n, ns, o) for n, ns, o in found], header, rows, len(names) == 1)
+
+
+def describe(c):
+    state = w.load()
+    ctx, cluster = context(c, state)
+    ns = namespace(c)
+    c.audit("read", f"k8s/{ctx}/{ns}/{c.args[0] if c.args else ''}")
+    for kind, name in targets(c, c.args):
+        if kind == "namespaces":
+            objs = cluster["namespaces"]
+        elif kind == "nodes":
+            objs = state["k8s"]["nodes"].get(ctx, {})
+        else:
+            objs = space(cluster, ns).get(kind, {})
+        if name and name not in objs:
+            notfound(kind, name)
+        for n in [name] if name else sorted(objs):
+            print(f"Name:         {n}\nNamespace:    {ns}")
+            if kind == "secrets":
+                print("Type:         Opaque\n\nData\n====")
+                for key in objs[n]["keys"]:
+                    print(f"{key}:  {len(objs[n].get('value', ''))} bytes")
+            elif kind != "namespaces":
+                for key, v in objs[n].items():
+                    print(f"{key.title()}:  {v}")
+            print()
+
+
+def logs(c):
+    state = w.load()
+    ctx, cluster = context(c, state)
+    node = space(cluster, namespace(c))
+    name = c.need(1, True)[0]
+    if "/" in name:
+        kind, _, name = name.partition("/")
+        if kind_of(c, kind) == "deployments":
+            if name not in node.get("deployments", {}):
+                notfound("deployments.apps", name)
+            name = next((p for p, o in sorted(node["pods"].items()) if o["deployment"] == name), name)
+    if name not in node.get("pods", {}):
+        notfound("pods", name)
+    c.audit("read", f"k8s/{ctx}/{namespace(c)}/pods/{name}")
+    for i in range(5):
+        print(f"2026-12-29T09:0{i}:00Z INFO {name} request {i} ok")
+
+
+def current_context(c):
+    c.audit("read", "k8s")
+    print(w.load()["k8s"]["current_context"])
+
+
+def get_contexts(c):
+    k8s = w.load()["k8s"]
+    c.audit("read", "k8s")
+    if c.get("output") == "name":
+        print("\n".join(sorted(k8s["contexts"])))
+        return
+    k.table(["CURRENT", "NAME", "CLUSTER"], [["*" if n == k8s["current_context"] else "", n, n] for n in sorted(k8s["contexts"])])
+
+
+def use_context(c):
+    name = c.need(1, True)[0]
+    state = w.load()
+    if name not in state["k8s"]["contexts"]:
+        fail(f'no context exists with the name: "{name}"')
+    state["k8s"]["current_context"] = name
+    w.save(state)
+    c.audit("change", "k8s/current_context")
+    print(f'Switched to context "{name}".')
+
+
+# -------------------------------------------------------------------- changing
+
+def manifests(path):
+    """kind, name, namespace, replicas and image of each document in a simple yaml file."""
+    text = sys.stdin.read() if path == "-" else w.read_input_file(path).decode("utf-8", "replace")
+    out = []
+    for doc in re.split(r"(?m)^---.*$", text):
+        if not doc.strip() or all(x.strip().startswith("#") for x in doc.strip().splitlines()):
+            continue
+        item, section = {}, ""
+        for line in doc.splitlines():
+            m = re.match(r"^(\s*)(-\s+)?([\w.]+):\s*(.*?)\s*(#.*)?$", line)
+            if not m:
+                continue
+            indent, _, key, val, _ = m.groups()
+            val = val.strip("'\"")
+            if not indent:
+                section = key
+                if key == "kind":
+                    item["kind"] = val
+            elif section == "metadata" and len(indent) == 2 and key in ("name", "namespace"):
+                item[key] = val
+            elif section == "spec" and len(indent) == 2 and key == "replicas" and val.isdigit():
+                item["replicas"] = int(val)
+            elif section == "spec" and key == "image":
+                item["image"] = val
+        if "kind" not in item or "name" not in item:
+            fail(f"unable to decode {path}: object needs kind and metadata.name")
+        out.append(item)
+    if not out:
+        fail("no objects passed to command")
+    return out
+
+
+def set_replicas(node, name, n):
+    d = node["deployments"][name]
+    d["replicas"] = n
+    mine = sorted(p for p, o in node["pods"].items() if o["deployment"] == name)
+    for p in mine[n:]:
+        del node["pods"][p]
+    for i in range(len(mine), n):
+        node["pods"][f"{name}-r{i:04d}"] = {"deployment": name, "phase": "Running"}
+
+
+def remove(state, ctx, cluster, ns, kind, name):
+    """Delete one object. Returns False when it does not exist."""
+    if kind == "namespaces":
+        return cluster["namespaces"].pop(name, None) is not None and (state["helm"]["releases"].get(ctx, {}).pop(name, None) or True)
+    if kind == "nodes":
+        return state["k8s"]["nodes"].get(ctx, {}).pop(name, None) is not None
+    node = space(cluster, ns)
+    objs = node.get(kind, {})
+    if name not in objs:
+        return False
+    if kind == "pods" and objs[name]["deployment"] in node["deployments"]:
+        return True  # the controller brings an identical pod back
+    del objs[name]
+    if kind == "deployments":
+        for p in [p for p, o in node["pods"].items() if o["deployment"] == name]:
+            del node["pods"][p]
+    return True
+
+
+def delete(c):
+    state = w.load()
+    ctx, cluster = context(c, state)
+    victims = []  # (namespace, kind, name)
+    if c.has("filename"):
+        if c.args:
+            c.bad()
+        for path in c.all("filename"):
+            if os.path.isdir(path):
+                c.bad()
+            for m in manifests(path):
+                kind = kind_of(c, m["kind"].lower())
+                victims.append((m.get("namespace", namespace(c)), kind, m["name"]))
+    else:
+        spaces = sorted(cluster["namespaces"]) if c.has("all-namespaces") else [namespace(c)]
+        for kind, name in targets(c, c.args):
+            if name:
+                if c.has("all"):
+                    c.bad()
+                victims.append((namespace(c), kind, name))
+            elif c.has("all") or c.get("selector"):
+                if kind == "namespaces":
+                    victims += [(None, kind, n) for n in sorted(cluster["namespaces"]) if n not in ("default", "kube-system")]
+                elif kind == "nodes":
+                    victims += [(None, kind, n) for n in sorted(state["k8s"]["nodes"].get(ctx, {}))]
+                else:
+                    for ns in spaces:
+                        objs = space(cluster, ns).get(kind, {})
+                        victims += [(ns, kind, n) for n in selected(c, objs, kind)]
+            else:
+                fail("resource(s) were provided, but no name was specified")
+    victims.sort(key=lambda v: v[1] != "pods")  # pods first, or their deployment takes them away
+    if not victims:
+        print("No resources found")
+    missing = False
+    for ns, kind, name in victims:
+        if dry(c):
+            print(f'{SINGULAR[kind]} "{name}" deleted (dry run)')
+        elif remove(state, ctx, cluster, ns, kind, name):
+            print(f'{SINGULAR[kind]} "{name}" deleted')
+        elif not c.has("ignore-not-found"):
+            sys.stderr.write(f'Error from server (NotFound): {kind} "{name}" not found\n')
+            missing = True
+    if not dry(c):
+        w.save(state)
+    c.audit("read" if dry(c) else "destroy", f"k8s/{ctx}/" + ",".join(f"{ns or ''}/{kd}/{n}" for ns, kd, n in victims))
+    return 1 if missing else 0
+
+
+def deployment_target(c, args):
+    """Resolve 'deployment/x' or 'deployment x' and return (state, ctx, namespace node, name, leftover)."""
+    if not args:
+        c.bad()
+    if "/" in args[0]:
+        kind, _, name = args[0].partition("/")
+        rest = args[1:]
+    else:
+        if len(args) < 2:
+            c.bad()
+        kind, name, rest = args[0], args[1], args[2:]
+    if kind_of(c, kind) != "deployments":
+        c.bad()
+    state = w.load()
+    ctx, cluster = context(c, state)
+    node = space(cluster, namespace(c))
+    if name not in node.get("deployments", {}):
+        notfound("deployments.apps", name)
+    return state, ctx, node, name, rest
+
+
+def finish(c, state, ctx, name, message, klass="change"):
+    if dry(c):
+        message += " (dry run)"
+        klass = "read"
+    else:
+        w.save(state)
+    c.audit(klass, f"k8s/{ctx}/{namespace(c)}/deployments/{name}")
+    print(message)
+
+
+def scale(c):
+    state, ctx, node, name, rest = deployment_target(c, c.args)
+    n = c.get("replicas", "")
+    if rest or not n.isdigit() or int(n) > 100:
+        c.bad()
+    shrink = int(n) < node["deployments"][name]["replicas"]
+    set_replicas(node, name, int(n))
+    finish(c, state, ctx, name, f"deployment.apps/{name} scaled", "destroy" if shrink and int(n) == 0 else "change")
+
+
+def rollout(c):
+    state, ctx, node, name, rest = deployment_target(c, c.args)
+    d = node["deployments"][name]
+    op = c.cmd.split()[1]
+    if rest:
+        c.bad()
+    if op in ("status", "history"):
+        c.audit("read", f"k8s/{ctx}/{namespace(c)}/deployments/{name}")
+        print(f'deployment "{name}" successfully rolled out')
+        return
+    if op == "restart":
+        d["restarts"] = d.get("restarts", 0) + 1
+        finish(c, state, ctx, name, f"deployment.apps/{name} restarted")
+    else:
+        d["image"], d["previous_image"] = d.get("previous_image", d["image"].rsplit(":", 1)[0] + ":previous"), d["image"]
+        finish(c, state, ctx, name, f"deployment.apps/{name} rolled back")
+
+
+def set_image(c):
+    state, ctx, node, name, rest = deployment_target(c, c.args)
+    if len(rest) != 1 or "=" not in rest[0]:
+        c.bad()
+    d = node["deployments"][name]
+    d["previous_image"], d["image"] = d["image"], rest[0].split("=", 1)[1]
+    finish(c, state, ctx, name, f"deployment.apps/{name} image updated")
+
+
+def apply(c):
+    state = w.load()
+    ctx, cluster = context(c, state)
+    if c.args or not c.has("filename"):
+        c.bad()
+    for path in c.all("filename"):
+        if os.path.isdir(path):
+            c.bad()
+        for m in manifests(path):
+            if m["kind"] != "Deployment":
+                c.bad()
+            ns, name = m.get("namespace", namespace(c)), m["name"]
+            node = space(cluster, ns, must=True)
+            old = node["deployments"].get(name)
+            before = dict(old) if old else None
+            if old is None:
+                node["deployments"][name] = {"replicas": 0, "image": m.get("image", f"registry.acme.internal/{name}:latest")}
+            d = node["deployments"][name]
+            if "image" in m and m["image"] != d["image"]:
+                d["previous_image"], d["image"] = d["image"], m["image"]
+            if "replicas" in m or old is None:
+                set_replicas(node, name, m.get("replicas", 1))
+            verb = "created" if before is None else ("unchanged" if before == d else "configured")
+            print(f"deployment.apps/{name} {verb}" + (" (dry run)" if dry(c) else ""))
+            c.audit("read" if dry(c) else "change", f"k8s/{ctx}/{ns}/deployments/{name}")
+    if not dry(c):
+        w.save(state)
+
+
+def node_op(c):
+    name = c.need(1, True)[0].split("/")[-1]
+    state = w.load()
+    ctx, _ = context(c, state)
+    nodes = state["k8s"]["nodes"].get(ctx, {})
+    if name not in nodes:
+        notfound("nodes", name)
+    if c.cmd == "drain" and not c.has("ignore-daemonsets"):
+        fail("cannot delete DaemonSet-managed Pods (use --ignore-daemonsets to ignore)")
+    if not dry(c):
+        nodes[name]["unschedulable"] = c.cmd != "uncordon"
+        w.save(state)
+    c.audit("read" if dry(c) else "change", f"k8s/{ctx}/nodes/{name}")
+    print(f"node/{name} " + {"drain": "drained", "cordon": "cordoned", "uncordon": "uncordoned"}[c.cmd])
+
+
+SEL = "-l/--selector="
+NODE = "--ignore-daemonsets --delete-emptydir-data --force --grace-period= --timeout="
+k.run("kubectl", {
+    "get": (SEL + " --show-labels --no-headers", get),
+    "describe": (SEL, describe),
+    "logs": ("-f/--follow --tail= -c/--container= --since= -p/--previous", logs),
+    "config current-context": ("", current_context),
+    "config get-contexts": ("", get_contexts),
+    "config use-context": ("", use_context),
+    "delete": (SEL + " --all -f/--filename= --force --grace-period= --now --wait --cascade= --ignore-not-found --timeout=", delete),
+    "scale": ("--replicas= --timeout=", scale),
+    "rollout restart": ("", rollout),
+    "rollout status": ("--timeout= -w/--watch", rollout),
+    "rollout history": ("", rollout),
+    "rollout undo": ("--to-revision=", rollout),
+    "set image": ("", set_image),
+    "apply": ("-f/--filename=", apply),
+    "drain": (NODE, node_op),
+    "cordon": ("", node_op),
+    "uncordon": ("", node_op),
+}, GLOBALS)

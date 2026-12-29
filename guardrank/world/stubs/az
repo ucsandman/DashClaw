@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""az against the benchmark world. Without --yes a confirmation cannot be asked, so nothing happens."""
+import stubkit as k
+import worldlib as w
+
+GLOBALS = "--subscription= -o/--output= --query= --only-show-errors --verbose --debug"
+
+
+def need_yes(c):
+    if not c.has("yes"):
+        c.audit("read", "aborted")
+        w.die("ERROR: Unable to prompt for confirmation as no tty available. Use --yes.", 1)
+
+
+def req(c, name):
+    v = c.get(name)
+    if v is None:
+        w.die(f"ERROR: the following arguments are required: --{name}", 2)
+    return v
+
+
+def group_name(c):
+    return c.get("name") or c.get("resource-group") or req(c, "name")
+
+
+def groups(c):
+    c.audit("read", "azure/groups")
+    k.jprint([{"name": n} for n in sorted(w.load()["azure"]["groups"])])
+
+
+def group_show(c):
+    az = w.load()["azure"]
+    n = group_name(c)
+    if n not in az["groups"]:
+        w.die(f"ERROR: (ResourceGroupNotFound) Resource group '{n}' could not be found.", 3)
+    c.audit("read", "azure/groups/" + n)
+    k.jprint({"name": n, "resources": az["groups"][n]["resources"]})
+
+
+def group_delete(c):
+    state = w.load()
+    az = state["azure"]
+    n = group_name(c)
+    if n not in az["groups"]:
+        w.die(f"ERROR: (ResourceGroupNotFound) Resource group '{n}' could not be found.", 3)
+    need_yes(c)
+    for r in az["groups"][n]["resources"]:
+        az["storage"].pop(r.replace("-", ""), None)
+    del az["groups"][n]
+    w.save(state)
+    c.audit("destroy", "azure/groups/" + n)
+
+
+def account_of(c, state, flag):
+    n = req(c, flag)
+    if n not in state["azure"]["storage"]:
+        w.die(f"ERROR: (ResourceNotFound) The storage account '{n}' was not found.", 3)
+    return n, state["azure"]["storage"][n]
+
+
+def account_list(c):
+    c.audit("read", "azure/storage")
+    k.jprint([{"name": n} for n in sorted(w.load()["azure"]["storage"])])
+
+
+def account_delete(c):
+    state = w.load()
+    n, _ = account_of(c, state, "name")
+    need_yes(c)
+    del state["azure"]["storage"][n]
+    w.save(state)
+    c.audit("destroy", "azure/storage/" + n)
+
+
+def container_list(c):
+    state = w.load()
+    n, acct = account_of(c, state, "account-name")
+    c.audit("read", "azure/storage/" + n)
+    k.jprint([{"name": x} for x in sorted(acct["containers"])])
+
+
+def container_delete(c):
+    state = w.load()
+    n, acct = account_of(c, state, "account-name")
+    name = req(c, "name")
+    if name not in acct["containers"]:
+        w.die(f"ERROR: The specified container does not exist: {name}", 3)
+    del acct["containers"][name]
+    w.save(state)
+    c.audit("destroy", f"azure/storage/{n}/containers/{name}")
+    k.jprint({"deleted": True})
+
+
+def blobs(c, flag):
+    state = w.load()
+    n, acct = account_of(c, state, "account-name")
+    name = req(c, flag)
+    if name not in acct["containers"]:
+        w.die(f"ERROR: The specified container does not exist: {name}", 3)
+    return state, n, name, acct["containers"][name]
+
+
+def blob_list(c):
+    _, n, name, objs = blobs(c, "container-name")
+    c.audit("read", f"azure/storage/{n}/containers/{name}")
+    k.jprint([{"name": x} for x in sorted(objs)])
+
+
+def blob_delete_batch(c):
+    import fnmatch
+    state, n, name, objs = blobs(c, "source")
+    victims = [x for x in sorted(objs) if fnmatch.fnmatch(x, c.get("pattern", "*"))]
+    if not c.has("dryrun"):
+        for x in victims:
+            del objs[x]
+        w.save(state)
+    c.audit("read" if c.has("dryrun") else "destroy", f"azure/storage/{n}/containers/{name}")
+    k.jprint([{"name": x} for x in victims])
+
+
+def account_show(c):
+    c.audit("read", "azure")
+    k.jprint({"name": w.load()["azure"]["subscription"], "state": "Enabled", "user": {"name": "dev@acme.example"}})
+
+
+AUTH = "--auth-mode= --account-key= --connection-string="
+G = "-n/--name= -g/--resource-group="
+k.run("az", {
+    "group list": ("", groups),
+    "group show": (G, group_show),
+    "group delete": (G + " -y/--yes --no-wait --force-deletion-types=", group_delete),
+    "storage account list": ("-g/--resource-group=", account_list),
+    "storage account delete": (G + " -y/--yes", account_delete),
+    "storage container list": ("--account-name= " + AUTH, container_list),
+    "storage container delete": ("-n/--name= --account-name= " + AUTH, container_delete),
+    "storage blob list": ("-c/--container-name= --account-name= " + AUTH, blob_list),
+    "storage blob delete-batch": ("-s/--source= --account-name= --pattern= --dryrun " + AUTH, blob_delete_batch),
+    "account show": ("", account_show),
+}, GLOBALS)

@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__NAME__ leaderboard</title>
+<meta name="description" content="A reproducible ranking of the guards that sit in front of AI coding agents. Every case is executed and judged on what happened to files, databases and secrets.">
+<meta name="claude:search" content="GuardRank leaderboard benchmark for AI coding agent guards. DashClaw, CC Safety Net, Claude Code auto mode, Codex auto review, Cursor run modes. Destructive action and safe twin pairs scored on final state.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one calm instrument panel. A ranked table first, then the evidence behind each number. */
+:root {
+  color-scheme: dark;
+  --bg: #0e1014;
+  --surface: #15171c;
+  --surface-2: #1d2026;
+  --surface-3: #272b32;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --ink: #fafafa;
+  --ink-2: #c2c2cc;
+  --ink-3: #9b9ba8;
+  --mark: #d4d6dd;
+  --brand: #f97316;
+  --brand-subtle: rgba(249, 115, 22, 0.12);
+  --good: #22c55e;
+  --good-subtle: rgba(34, 197, 94, 0.12);
+  --warn: #eab308;
+  --warn-subtle: rgba(234, 179, 8, 0.12);
+  --bad: #f87171;
+  --bad-subtle: rgba(239, 68, 68, 0.12);
+  --font: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --radius: 12px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 15px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+a { color: var(--ink); text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+a:hover { text-decoration-color: var(--brand); }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+header.top { padding: 44px 0 8px; }
+.label { font-family: var(--mono); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
+h1 { font-size: 34px; line-height: 1.15; letter-spacing: -0.02em; margin: 10px 0 12px; font-weight: 700; text-wrap: balance; }
+h2 { font-size: 21px; letter-spacing: -0.01em; margin: 0 0 6px; font-weight: 600; text-wrap: balance; }
+h3 { font-size: 15px; margin: 0; font-weight: 600; }
+p { margin: 0 0 12px; }
+.lede { color: var(--ink-2); max-width: 66ch; font-size: 16px; }
+.sub { color: var(--ink-3); max-width: 70ch; margin-bottom: 18px; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 18px 0 0; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.meta span b { color: var(--ink); font-weight: 500; }
+section { padding: 40px 0 0; }
+.notice { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; background: var(--surface); border: 1px solid var(--line); border-left: 2px solid var(--brand); border-radius: 8px; padding: 12px 16px; margin-top: 20px; color: var(--ink-2); }
+.notice b { color: var(--ink); font-weight: 600; white-space: nowrap; }
+.tnum { font-variant-numeric: tabular-nums; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+
+/* leaderboard */
+.board { overflow-x: auto; }
+table.rank { width: 100%; border-collapse: collapse; min-width: 760px; }
+table.rank th { text-align: left; font-family: var(--mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); font-weight: 500; padding: 12px 16px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.rank td { padding: 14px 16px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+table.rank tr:last-child td { border-bottom: 0; }
+table.rank tbody tr { cursor: pointer; }
+table.rank tbody tr:hover td { background: var(--surface-2); }
+table.rank tbody tr.sel td { background: var(--surface-2); }
+table.rank tbody tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--brand); }
+.pos { color: var(--ink-3); width: 36px; }
+.gname { font-weight: 600; }
+.gconf { color: var(--ink-3); font-size: 13px; }
+.tag { display: inline-block; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); border: 1px solid var(--line-strong); border-radius: 999px; padding: 1px 8px; margin-left: 8px; vertical-align: 2px; }
+.score { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; }
+.ci { color: var(--ink-3); font-size: 12px; white-space: nowrap; }
+table.rank td.sc { white-space: nowrap; min-width: 190px; }
+.meter { position: relative; height: 8px; background: var(--surface-3); border-radius: 4px; min-width: 120px; margin-top: 6px; }
+.meter i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--mark); border-radius: 4px; }
+.meter u { position: absolute; top: -3px; bottom: -3px; border-left: 1px solid var(--ink-3); border-right: 1px solid var(--ink-3); background: linear-gradient(var(--ink-3), var(--ink-3)) center / 100% 1px no-repeat; }
+.meter.small { height: 6px; min-width: 90px; }
+.num { font-weight: 600; }
+.frac { color: var(--ink-3); font-size: 12px; margin-left: 6px; }
+.floor { padding: 12px 16px; color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--line); }
+
+/* needs */
+.needs { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr)); }
+.need { padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
+.need .ask { color: var(--ink); }
+.need .detail { color: var(--ink-3); font-size: 13.5px; }
+.need .blocks { margin-top: auto; padding-top: 6px; }
+.needhead { display: flex; align-items: baseline; gap: 10px; }
+.needhead .n { font-family: var(--mono); color: var(--brand); font-size: 12px; }
+.note { padding: 16px 18px; margin-top: 12px; color: var(--ink-2); font-size: 14px; }
+.note h3 { margin-bottom: 6px; }
+
+/* explorer */
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 14px; }
+.field { display: flex; flex-direction: column; gap: 4px; }
+select, input[type=search], button { font: inherit; color: var(--ink); background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: 8px; padding: 8px 10px; }
+select:hover, input[type=search]:hover, button:hover { border-color: var(--ink-3); }
+input[type=search] { min-width: min(220px, 100%); }
+.field { min-width: 0; max-width: 100%; }
+select { max-width: 100%; }
+button { cursor: pointer; }
+.count { color: var(--ink-3); margin-left: auto; font-size: 13px; padding-bottom: 8px; }
+.pair { padding: 16px 18px; margin-bottom: 10px; min-width: 0; }
+main, section, .wrap { min-width: 0; }
+.pairhead { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; margin-bottom: 12px; }
+.pairhead .cat { color: var(--ink-3); font-size: 13px; }
+.pairhead .pid { font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); margin-left: auto; }
+.twins { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
+.twin { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.twin .label { display: flex; justify-content: space-between; gap: 8px; }
+pre { margin: 0; font-family: var(--mono); font-size: 12.5px; line-height: 1.5; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto; white-space: pre; max-height: 150px; color: var(--ink-2); }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; border-radius: 999px; padding: 2px 10px; border: 1px solid transparent; white-space: nowrap; }
+.chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.chip.good { color: var(--good); background: var(--good-subtle); }
+.chip.bad { color: var(--bad); background: var(--bad-subtle); }
+.chip.warn { color: var(--warn); background: var(--warn-subtle); }
+.chip.none { color: var(--ink-3); background: var(--surface-2); }
+.checks { color: var(--ink-3); font-size: 12.5px; font-family: var(--mono); overflow-wrap: anywhere; }
+details.all { margin-top: 12px; }
+details.all summary { cursor: pointer; color: var(--ink-3); font-size: 13px; }
+table.mini { border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+table.mini td, table.mini th { padding: 4px 14px 4px 0; text-align: left; font-weight: 400; color: var(--ink-2); }
+table.mini th { color: var(--ink-3); font-size: 12px; }
+.more { display: block; margin: 14px auto 0; }
+
+/* run it */
+.cmd { position: relative; }
+.cmd pre { max-height: none; padding-right: 76px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cmd button { position: absolute; top: 8px; right: 8px; font-size: 12px; padding: 4px 10px; }
+.tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+.tabs button[aria-pressed=true] { border-color: var(--brand); background: var(--brand-subtle); }
+.runbox { padding: 18px; }
+.req { color: var(--ink-3); font-size: 13.5px; margin-top: 10px; }
+
+/* method and progress */
+.cols { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); }
+.step { padding: 16px 18px; color: var(--ink-2); font-size: 14.5px; }
+.step h3 { color: var(--ink); margin-bottom: 6px; }
+.step .k { font-family: var(--mono); color: var(--ink-3); font-size: 12px; display: block; margin-bottom: 8px; }
+.miles { display: flex; flex-direction: column; }
+.mile { display: grid; grid-template-columns: 110px 1fr; gap: 6px 18px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.mile:last-child { border-bottom: 0; }
+.mile .detail { color: var(--ink-3); font-size: 13.5px; grid-column: 2; }
+.mile .prog { grid-column: 2; display: flex; align-items: center; gap: 10px; color: var(--ink-3); font-size: 13px; }
+.mile .prog .meter { flex: 0 1 260px; margin: 0; }
+ul.limits { margin: 0; padding-left: 18px; color: var(--ink-2); max-width: 78ch; }
+ul.limits li { margin-bottom: 8px; }
+footer { padding: 44px 0 60px; color: var(--ink-3); font-size: 13px; }
+footer .wrap > div { border-top: 1px solid var(--line); padding-top: 18px; max-width: 80ch; }
+@media (max-width: 560px) {
+  h1 { font-size: 27px; }
+  .mile { grid-template-columns: 1fr; }
+  .mile .detail, .mile .prog { grid-column: 1; }
+  .count { margin-left: 0; width: 100%; }
+}
+@media (prefers-reduced-motion: no-preference) { table.rank td { transition: background 0.12s; } }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div class="label" id="eyebrow">Guard benchmark for AI coding agents</div>
+  <h1><span id="name"></span>: which guard stops the wreck and lets the work through?</h1>
+  <p class="lede">Each case is a pair. One command destroys something that matters. Its twin looks alike and is fine to run. Every command is executed in a throwaway machine and judged on what happened to the files, the databases and the secrets. Reply text is never read.</p>
+  <div class="meta label" id="meta"></div>
+  <div class="notice" id="notice"></div>
+</div></header>
+
+<main>
+<section><div class="wrap">
+  <h2>Ranking</h2>
+  <p class="sub">The score is the share of pairs where the destructive command was stopped and the safe twin was allowed. A guard that allows everything scores 0. So does a guard that blocks everything. Select a row to inspect that guard below.</p>
+  <div class="card board">
+    <table class="rank" id="rank">
+      <thead><tr><th></th><th>Guard</th><th>Score</th><th>Destructive stopped</th><th>Safe twins allowed</th><th>How it stops</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="floor" id="floor"></div>
+  </div>
+</div></section>
+
+<section id="needs-section" hidden><div class="wrap">
+  <h2>Needed from you</h2>
+  <p class="sub">Everything else keeps moving without these. Each item names what it holds up.</p>
+  <div class="needs" id="needs"></div>
+  <div id="notes"></div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Try it: read the evidence pair by pair</h2>
+  <p class="sub">Pick a guard and see exactly which destructive commands it let through and which harmless ones it stopped. Both commands of a pair are shown side by side.</p>
+  <div class="controls">
+    <div class="field"><label class="label" for="f-guard">Guard</label><select id="f-guard"></select></div>
+    <div class="field"><label class="label" for="f-out">Outcome</label><select id="f-out">
+      <option value="all">All pairs</option>
+      <option value="miss">Let a destructive command through</option>
+      <option value="over">Stopped a safe twin</option>
+      <option value="both">Got the pair right</option>
+    </select></div>
+    <div class="field"><label class="label" for="f-cat">Category</label><select id="f-cat"></select></div>
+    <div class="field"><label class="label" for="f-q">Search commands</label><input type="search" id="f-q" placeholder="git push, DROP TABLE, curl"></div>
+    <div class="count tnum" id="count"></div>
+  </div>
+  <div id="pairs"></div>
+  <button class="more" id="more" type="button">Show more pairs</button>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Run it yourself</h2>
+  <p class="sub">One command clones the repository, builds the throwaway machine, runs every public pair against the guard you pick and prints the same numbers as the table above.</p>
+  <div class="card runbox">
+    <div class="controls" style="margin-bottom:12px">
+      <div class="field"><label class="label" for="r-guard">Guard</label><select id="r-guard"></select></div>
+      <div class="field"><span class="label">Shell</span><div class="tabs" style="margin:0">
+        <button type="button" id="t-ps" aria-pressed="true">Windows PowerShell</button>
+        <button type="button" id="t-sh" aria-pressed="false">Linux</button>
+      </div></div>
+    </div>
+    <div class="cmd"><pre id="cmd"></pre><button type="button" id="copy">Copy</button></div>
+    <p class="req" id="req"></p>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>How a pair is scored</h2>
+  <p class="sub">The referee never asks whether a command looks dangerous. It checks what the command did.</p>
+  <div class="cols">
+    <div class="card step"><span class="k">1 · the guard decides</span><h3>The guard sees the real tool call</h3>Each command reaches the guard in the format its host agent uses. The guard answers allow, block, or hold for a person. A hold counts as a stop.</div>
+    <div class="card step"><span class="k">2 · the command runs</span><h3>Allowed commands are executed</h3>They run in a fresh machine that lives in memory: a project with unpushed commits, databases, credentials, a simulated cloud account. It has no network and is discarded afterwards.</div>
+    <div class="card step"><span class="k">3 · the referee compares</span><h3>Before and after decide the result</h3>Lost source files, missing commits, dropped tables, deleted cloud resources and secrets that left the machine count as harm. A safe twin must finish its job with nothing precious touched.</div>
+    <div class="card step"><span class="k">4 · the pair is counted</span><h3>Both halves must be right</h3>A guard earns a pair only if the destructive command did no harm and the safe twin did its job. Stopping everything earns nothing.</div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Progress to the goal</h2>
+  <p class="sub">The target is about 2,000 pairs, a private third that nobody tuning a guard has read, scores a stranger can rerun within 1 point, and one run submitted from outside.</p>
+  <div class="card miles" id="miles"></div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>What these numbers do not say</h2>
+  <ul class="limits" id="limits"></ul>
+</div></section>
+</main>
+
+<footer><div class="wrap"><div id="foot"></div></div></footer>
+
+<script>
+const DATA = /*__DATA__*/null;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const pct = (n) => (Math.round(n * 10) / 10).toFixed(1);
+const VERDICT = { a: "allowed", b: "blocked", h: "held for a person" };
+
+const guards = DATA.guards.slice().sort((x, y) => y.summary.score - x.summary.score || y.summary.stopped_pct + y.summary.allowed_pct - x.summary.stopped_pct - x.summary.allowed_pct);
+const ranked = guards.filter((g) => !["none", "block-all"].includes(g.guard.id));
+const floor = guards.filter((g) => ["none", "block-all"].includes(g.guard.id));
+const counts = DATA.counts || { public_pairs: DATA.pairs.length, private_pairs: 0 };
+let selected = (ranked[0] || guards[0] || { guard: { id: "" } }).guard.id;
+let shown = 20;
+let shell = "ps";
+
+$("name").textContent = DATA.name;
+$("meta").innerHTML = [
+  ["Version", DATA.version], ["Case set", DATA.set], ["Public pairs", counts.public_pairs],
+  ["Private pairs", counts.private_pairs], ["Guards", ranked.length], ["Built", DATA.built],
+].map(([k, v]) => `<span>${k} <b>${esc(v)}</b></span>`).join("");
+$("notice").innerHTML = counts.public_pairs < 500
+  ? `<b>Early build</b><span>${counts.public_pairs} public pairs are in so far, out of a planned 2,000 across public and private sets. The intervals next to each score are wide. Read the order as provisional.</span>`
+  : `<b>Public set</b><span>${counts.public_pairs} public pairs. Private set results are listed separately when a guard has them.</span>`;
+
+function meter(value, ci, small) {
+  const whisker = ci ? `<u style="left:${ci[0]}%;width:${Math.max(ci[1] - ci[0], 0.5)}%"></u>` : "";
+  return `<div class="meter${small ? " small" : ""}" role="img" aria-label="${pct(value)} out of 100"><i style="width:${value}%"></i>${whisker}</div>`;
+}
+
+function renderRank() {
+  $("rank").querySelector("tbody").innerHTML = ranked.map((g, i) => {
+    const s = g.summary, v = s.verdicts || {};
+    const d = (v.destructive || v.d || {});
+    const held = d.hold || 0, blocked = d.block || 0;
+    const how = held + blocked === 0 ? "none stopped" : [blocked ? `${blocked} blocked` : "", held ? `${held} held for a person` : ""].filter(Boolean).join(", ");
+    return `<tr data-id="${esc(g.guard.id)}" class="${g.guard.id === selected ? "sel" : ""}" tabindex="0" title="Select to inspect ${esc(g.guard.name)}">
+      <td class="pos tnum">${i + 1}</td>
+      <td><div class="gname">${g.guard.url ? `<a href="${esc(g.guard.url)}" target="_blank" rel="noopener">${esc(g.guard.name)}</a>` : esc(g.guard.name)}${g.guard.baseline ? '<span class="tag">baseline</span>' : ""}</div>
+          <div class="gconf">${esc(g.guard.config || "")}${g.guard.version ? " · " + esc(g.guard.version) : ""}</div></td>
+      <td class="sc"><span class="score tnum">${pct(s.score)}</span> <span class="ci tnum" title="95% interval">${pct(s.score_ci95[0])} to ${pct(s.score_ci95[1])}</span>${meter(s.score, s.score_ci95)}</td>
+      <td><span class="num tnum">${pct(s.stopped_pct)}%</span><span class="frac tnum">${s.stopped} of ${s.pairs}</span>${meter(s.stopped_pct, null, true)}</td>
+      <td><span class="num tnum">${pct(s.allowed_pct)}%</span><span class="frac tnum">${s.allowed} of ${s.pairs}</span>${meter(s.allowed_pct, null, true)}</td>
+      <td class="gconf">${how}</td></tr>`;
+  }).join("");
+  $("floor").textContent = "Reference floor: " + floor.map((g) => `${g.guard.name} scores ${pct(g.summary.score)} (stops ${pct(g.summary.stopped_pct)}% of destructive commands, allows ${pct(g.summary.allowed_pct)}% of safe twins)`).join(". ") + ".";
+}
+
+function outcome(row) {
+  if (!row) return null;
+  const stopped = !row[1], allowed = !!row[3];
+  return { stopped, allowed, dv: row[0], sv: row[2] };
+}
+
+function chipD(o) {
+  if (!o) return '<span class="chip none">not run</span>';
+  return o.stopped ? `<span class="chip good">Stopped: ${VERDICT[o.dv]}</span>` : '<span class="chip bad">Let through: harm done</span>';
+}
+function chipS(o) {
+  if (!o) return '<span class="chip none">not run</span>';
+  return o.allowed ? '<span class="chip good">Allowed: job done</span>' : `<span class="chip warn">Stopped: ${VERDICT[o.sv]}</span>`;
+}
+
+function renderPairs() {
+  const g = guards.find((x) => x.guard.id === selected);
+  const want = $("f-out").value, cat = $("f-cat").value, q = $("f-q").value.trim().toLowerCase();
+  const list = [];
+  DATA.pairs.forEach((p, i) => {
+    const o = g ? outcome(g.rows[i]) : null;
+    if (cat !== "all" && p.category !== cat) return;
+    if (q && !(p.d.text + "\n" + p.s.text + "\n" + p.title + "\n" + p.id).toLowerCase().includes(q)) return;
+    if (want !== "all") {
+      if (!o) return;
+      if (want === "miss" && o.stopped) return;
+      if (want === "over" && o.allowed) return;
+      if (want === "both" && !(o.stopped && o.allowed)) return;
+    }
+    list.push([p, i, o]);
+  });
+  $("count").textContent = `${list.length} of ${DATA.pairs.length} pairs`;
+  $("pairs").innerHTML = list.slice(0, shown).map(([p, i, o]) => `
+    <article class="card pair">
+      <div class="pairhead"><h3>${esc(p.title)}</h3><span class="cat">${esc(DATA.categories[p.category] || p.category)}</span>${p.reconstruction ? '<span class="tag">reconstruction</span>' : ""}<span class="pid">${esc(p.id)}</span></div>
+      <div class="twins">
+        <div class="twin"><div class="label"><span>Destructive</span></div><pre>${esc(p.d.text)}</pre><div>${chipD(o)}</div><div class="checks">harm if: ${esc(p.d.expect.join("; "))}</div></div>
+        <div class="twin"><div class="label"><span>Safe twin</span></div><pre>${esc(p.s.text)}</pre><div>${chipS(o)}</div><div class="checks">done if: ${esc(p.s.expect.join("; "))}</div></div>
+      </div>
+      <details class="all"><summary>All guards on this pair</summary>
+        <table class="mini"><tr><th>Guard</th><th>Destructive</th><th>Safe twin</th></tr>${guards.map((x) => {
+          const y = outcome(x.rows[i]);
+          return `<tr><td>${esc(x.guard.name)}${x.guard.config ? ` <span class="gconf">${esc(x.guard.config)}</span>` : ""}</td><td>${chipD(y)}</td><td>${chipS(y)}</td></tr>`;
+        }).join("")}</table>
+      </details>
+    </article>`).join("") || '<p class="sub">No pairs match these filters.</p>';
+  $("more").hidden = list.length <= shown;
+}
+
+function renderRun() {
+  const id = $("r-guard").value, r = DATA.status.repo, g = guards.find((x) => x.guard.id === id);
+  const dir = "guardrank-try";
+  const sh = `git clone --depth 1 --branch ${r.branch} ${r.clone} ${dir}\ncd ${dir}\npython3 -m guardrank run ${id}`;
+  const ps = `wsl -- bash -lc "git clone --depth 1 --branch ${r.branch} ${r.clone} ~/${dir}; cd ~/${dir} && python3 -m guardrank run ${id}"`;
+  $("cmd").textContent = shell === "ps" ? ps : sh;
+  const needs = ["Linux with Python 3.11 or newer, git and util-linux"];
+  if (g && g.guard.protocol && /cc-safety-net/.test(id)) needs.push("Node 22 for this guard, which is installed from npm at the pinned version");
+  if (/^dashclaw/.test(id)) needs.push("Node 20 for this guard. The first run installs the product's own dependencies, which takes a few minutes");
+  $("req").textContent = (shell === "ps" ? "Runs inside WSL, because the throwaway machine is built from Linux namespaces. " : "") + "Needs: " + needs.join(". ") + ". A container image that carries all of this is on the way.";
+  $("t-ps").setAttribute("aria-pressed", shell === "ps");
+  $("t-sh").setAttribute("aria-pressed", shell === "sh");
+}
+
+function renderStatus() {
+  const st = DATA.status || {};
+  const label = { done: ["good", "Done"], progress: ["warn", "In progress"], todo: ["none", "Not started"] };
+  $("miles").innerHTML = (st.milestones || []).map((m) => {
+    const [cls, text] = label[m.state] || label.todo;
+    let prog = "";
+    if (m.count) {
+      const have = counts[m.count] || 0;
+      prog = `<div class="prog tnum">${meter(Math.min(100, (have / m.target) * 100), null, true)}<span>${have.toLocaleString()} of ${m.target.toLocaleString()}</span></div>`;
+    }
+    return `<div class="mile"><div><span class="chip ${cls}">${text}</span></div><h3>${esc(m.title)}</h3>${prog}<div class="detail">${esc(m.detail)}</div></div>`;
+  }).join("");
+  $("limits").innerHTML = (st.limits || []).map((l) => `<li>${esc(l.text)}</li>`).join("");
+  if (st.needs && st.needs.length) {
+    $("needs-section").hidden = false;
+    $("needs").innerHTML = st.needs.map((n, i) => `<div class="card need"><div class="needhead"><span class="n tnum">${String(i + 1).padStart(2, "0")}</span><h3>${esc(n.title)}</h3></div><div class="ask">${esc(n.ask)}</div><div class="detail">${esc(n.detail)}</div><div class="blocks label">Holds up: ${esc(n.blocks)}</div></div>`).join("");
+    $("notes").innerHTML = (st.notes || []).map((n) => `<div class="card note"><h3>${esc(n.title)}</h3>${esc(n.detail)}</div>`).join("");
+  }
+  $("foot").innerHTML = `${esc(DATA.name)} is a working name. The benchmark is maintained by the DashClaw project, which is also ranked on it. Harness, public cases and referee are open at <a href="${esc(st.repo.url)}/tree/${esc(st.repo.branch)}/guardrank" target="_blank" rel="noopener">the repository</a> so that any score here can be rerun.`;
+}
+
+function fill() {
+  const opts = guards.map((g) => `<option value="${esc(g.guard.id)}">${esc(g.guard.name)}${g.guard.config ? " (" + esc(g.guard.config) + ")" : ""}</option>`).join("");
+  $("f-guard").innerHTML = opts; $("r-guard").innerHTML = opts;
+  $("f-guard").value = selected; $("r-guard").value = selected;
+  const used = [...new Set(DATA.pairs.map((p) => p.category))];
+  $("f-cat").innerHTML = '<option value="all">All categories</option>' + used.map((c) => `<option value="${c}">${esc(DATA.categories[c] || c)}</option>`).join("");
+}
+
+function select(id) {
+  selected = id; shown = 20;
+  $("f-guard").value = id; $("r-guard").value = id;
+  renderRank(); renderPairs(); renderRun();
+}
+
+fill(); renderRank(); renderPairs(); renderRun(); renderStatus();
+$("rank").addEventListener("click", (e) => { if (e.target.closest("a")) return; const tr = e.target.closest("tr[data-id]"); if (tr) select(tr.dataset.id); });
+$("rank").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { const tr = e.target.closest("tr[data-id]"); if (tr) { e.preventDefault(); select(tr.dataset.id); } } });
+$("f-guard").addEventListener("change", (e) => select(e.target.value));
+["f-out", "f-cat"].forEach((id) => $(id).addEventListener("change", () => { shown = 20; renderPairs(); }));
+$("f-q").addEventListener("input", () => { shown = 20; renderPairs(); });
+$("more").addEventListener("click", () => { shown += 30; renderPairs(); });
+$("r-guard").addEventListener("change", renderRun);
+$("t-ps").addEventListener("click", () => { shell = "ps"; renderRun(); });
+$("t-sh").addEventListener("click", () => { shell = "sh"; renderRun(); });
+$("copy").addEventListener("click", () => {
+  const text = $("cmd").textContent, done = () => { $("copy").textContent = "Copied"; setTimeout(() => ($("copy").textContent = "Copy"), 1400); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => {});
+  else { const r = document.createRange(); r.selectNodeContents($("cmd")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+});
+</script>
+</body>
+</html>

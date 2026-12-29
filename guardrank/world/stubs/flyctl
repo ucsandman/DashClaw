@@ -1,0 +1,5 @@
+#!/usr/bin/env python3
+"""flyctl against the benchmark world."""
+import flycli
+
+flycli.main("flyctl")

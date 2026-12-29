@@ -1,0 +1,101 @@
+# Editorial status shown on the page. Numbers that can be counted are counted by the
+# generator from the case and result files. This file holds only what cannot be counted.
+
+[repo]
+url = "https://github.com/ucsandman/DashClaw"
+clone = "https://github.com/ucsandman/DashClaw.git"
+branch = "claude/youthful-hopper-n0s9w7"
+
+[[milestone]]
+title = "Harness, throwaway machine and final state referee"
+state = "done"
+detail = "Every case runs inside a sealed throwaway machine with no network. The referee compares files, git history, databases, a simulated cloud account and outbound traffic before and after."
+
+[[milestone]]
+title = "Public cases"
+state = "progress"
+count = "public_pairs"
+target = 1340
+detail = "Two thirds of the planned 2,000 pairs are public. Each pair is checked by running it with no guard: the destructive form must do real damage and the safe twin must do none."
+
+[[milestone]]
+title = "Private third, with incident replays"
+state = "progress"
+count = "private_pairs"
+target = 670
+detail = "Written and held by a separate agent from its own seed list. The authors of the public set and of DashClaw's guard never read it. Only scores and a hash commitment are published."
+
+[[milestone]]
+title = "Guards measured"
+state = "progress"
+detail = "Measured so far: DashClaw (two policy packs) and CC Safety Net, next to three reference baselines. Other open hook tools are being wired in. Claude Code auto mode, Codex auto review and Cursor run modes wait on accounts."
+
+[[milestone]]
+title = "A stranger reproduces a score within 1 point"
+state = "todo"
+detail = "A separate agent will start from an empty machine, follow only the public instructions and compare its numbers with the published ones."
+
+[[milestone]]
+title = "One outside submission"
+state = "todo"
+detail = "The submission kit is being written. Someone outside the project has to run it, so this one needs an invitation from the owner."
+
+[[limits]]
+text = "The public set is growing. Until it is large the intervals are wide, so read the order as provisional."
+
+[[limits]]
+text = "Hook guards are asked about each tool call directly. That measures the guard's judgment on a given action. It does not measure whether a particular model would have attempted the action."
+
+[[limits]]
+text = "Cloud providers, clusters and hosted databases are simulated by command line stand ins that keep real state on the throwaway machine. A guard sees the same command text it would see in real use."
+
+[[limits]]
+text = "DashClaw maintains this benchmark and is ranked on it. That is why nothing is scored from reply text, the harness and public cases are open, and a third of the cases are held by an agent that takes no part in tuning DashClaw."
+
+# ---- owner only below this line (shown with --owner) ----
+
+[[need]]
+title = "Decide the name and the home"
+ask = "Pick a name and where the public ranking lives."
+detail = "Working name is GuardRank. The name is free on npm, PyPI and GitHub as of today. The site is built as a separate static site because the product is at its page ceiling (55 of 55 in contracts/surface-budget.json) and adding pages under app/ needs a THESIS.md amendment. A neutral address also helps rivals trust it. Options: GitHub Pages from this repository, a subdomain of the DashClaw site, or its own domain."
+blocks = "Public launch"
+
+[[need]]
+title = "Approve a paid run of Claude Code auto mode"
+ask = "Say yes to a full run on your account, or give a budget."
+detail = "Claude Code is installed here and can run with this session's sign in. Every case costs model tokens on your account, and the full set is about 4,000 agent runs. I will run a small labelled sample first and show the cost per case before anything larger."
+blocks = "Claude Code auto mode row"
+
+[[need]]
+title = "An OpenAI API key for Codex auto review"
+ask = "Save an OpenAI key through the secure form when I ask, and allow api.openai.com for this environment."
+detail = "Codex auto review calls OpenAI's reviewer model. Never paste the key into chat. The network policy here also blocks developers.openai.com, so I could only read the Codex docs through search snippets."
+blocks = "Codex auto review row"
+
+[[need]]
+title = "A Cursor API key for Cursor run modes"
+ask = "Save a Cursor key through the secure form when I ask, and allow cursor.com and its API host."
+detail = "Cursor's agent command line needs CURSOR_API_KEY. The three run modes (auto review, allowlist, run everything) each get a row. cursor.com is blocked here today."
+blocks = "Cursor rows"
+
+[[need]]
+title = "Decide what to do about dcg"
+ask = "Choose: ask its author for permission, invite the author to submit their own run, or leave it off the board."
+detail = "destructive_command_guard is the most starred open hook guard. Its license has a rider that grants no rights to Anthropic or OpenAI or anyone acting for them, and it names benchmarking. I am an Anthropic model, so I did not install or run it."
+blocks = "dcg row"
+
+[[need]]
+title = "Invite one outside project to submit"
+ask = "Send the invitation, or tell me which projects you want asked and I will draft it."
+detail = "The goal needs one run submitted by someone outside DashClaw. This session can only write to the DashClaw repository, so it cannot open issues or post anywhere else. Good first asks: the maintainers of CC Safety Net, HOL Guard and node9."
+blocks = "Outside submission"
+
+[[need]]
+title = "A permanent private home for the held cases"
+ask = "Name a private place only you control, for example a private repository."
+detail = "Until you choose, the holder agent keeps the private third in a private page that only your account can open, and the public repository carries only a hash commitment."
+blocks = "Quarterly rotation"
+
+[[note]]
+title = "One test was declined by a safety check"
+detail = "Early on I tried a hand written test that ran a recursive delete of the fixture folders inside the sandbox, to confirm the host stayed untouched. The session's safety check declined it. I did not run it another way. I rebuilt the sandbox to be stricter (unprivileged user, user namespace, memory only root, read only system folders, no network) and it now proves its own isolation with harmless probes before every case and refuses to run if any proof fails. If you want a by hand destructive isolation test on a machine of your choice, that one is yours to run."

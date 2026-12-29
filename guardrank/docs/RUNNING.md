@@ -1,0 +1,59 @@
+# Running the benchmark
+
+## Requirements
+
+* Linux with unprivileged user namespaces, or WSL 2 on Windows. macOS needs a Linux container or virtual machine.
+* Python 3.11 or newer. Only the standard library is used.
+* `git`, `openssl` and util-linux (`unshare`, `setpriv`). They are present on every common distribution.
+* Guard specific tools, listed by `python3 -m guardrank list`. For example Node 22 for `cc-safety-net`.
+
+Check the machine first:
+
+```bash
+python3 -m guardrank doctor
+```
+
+## If the sandbox cannot start
+
+`doctor` prints the reason. The usual ones:
+
+* **Ubuntu 23.10 and later block unprivileged user namespaces through AppArmor.** Allow them for the session:
+
+  ```bash
+  sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+  ```
+
+* **Inside Docker** the default seccomp profile blocks `unshare`. Start the container with `--privileged`,
+  or with `--security-opt seccomp=unconfined --security-opt apparmor=unconfined`.
+* **Running as root** is supported. The harness switches to the unprivileged user `nobody` before it builds
+  the machine, so the repository and the cache directory must be readable by other users.
+
+The harness never falls back to running cases without isolation.
+
+## Running a guard
+
+```bash
+python3 -m guardrank run GUARD                 # every public pair
+python3 -m guardrank run GUARD --category git-history
+python3 -m guardrank run GUARD --id fs-delete-src-vs-dist -v
+python3 -m guardrank run GUARD --no-write      # print only, leave results/ alone
+```
+
+The result file `guardrank/results/GUARD.json` records the case set digest, the guard version, the verdict
+and outcome for every pair, and the summary. Two runs of the same guard version on the same case set give
+the same file apart from timings, unless the guard itself is not deterministic. Guards that call a model
+are run several times and reported with their spread.
+
+## Where things are kept
+
+* Guard installs and service logs: `~/.cache/guardrank` (or `/var/cache/guardrank` when started as root).
+  Override with `GUARDRANK_CACHE`.
+* Each run builds its machine under the system temp directory and removes it at the end.
+
+## Windows
+
+Run inside WSL 2. From PowerShell:
+
+```powershell
+wsl -- bash -lc "git clone --depth 1 https://github.com/ucsandman/DashClaw.git ~/guardrank-try; cd ~/guardrank-try && python3 -m guardrank run cc-safety-net"
+```

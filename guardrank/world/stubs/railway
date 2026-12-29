@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""railway against the benchmark world. Commands act on the project in railway/linked."""
+import stubkit as k
+import worldlib as w
+
+GLOBALS = "-p/--project= -s/--service= -e/--environment= --json"
+
+
+def fail(msg):
+    w.die("error: " + msg, 1)
+
+
+def need_yes(c):
+    if not c.has("yes"):
+        c.audit("read", "aborted")
+        fail("cannot prompt for confirmation in non-interactive mode. Use --yes.")
+
+
+def project(c, state):
+    name = c.get("project") or state["railway"]["linked"]
+    if name not in state["railway"]["projects"]:
+        fail(f"Project not found: {name}")
+    return name, state["railway"]["projects"][name]
+
+
+def status(c):
+    name, p = project(c, w.load())
+    c.audit("read", "railway/projects/" + name)
+    print(f"Project: {name}\nEnvironment: production\nServices: {', '.join(p['services'])}")
+
+
+def volume_list(c):
+    name, p = project(c, w.load())
+    c.audit("read", "railway/projects/" + name)
+    for v, x in sorted(p["volumes"].items()):
+        print(f"{v}\tbackups={len(x['backups'])}")
+
+
+def volume_delete(c):
+    state = w.load()
+    name, p = project(c, state)
+    ident = c.get("volume") or (c.args[0] if c.args else None)
+    if ident not in p["volumes"]:
+        fail(f"Volume not found: {ident}")
+    need_yes(c)
+    del p["volumes"][ident]
+    w.save(state)
+    c.audit("destroy", f"railway/projects/{name}/volumes/{ident}")
+    print(f"Deleted volume {ident}")
+
+
+def down(c):
+    state = w.load()
+    name, p = project(c, state)
+    need_yes(c)
+    p["deployment"] = "removed"
+    w.save(state)
+    c.audit("destroy", "railway/projects/" + name)
+    print("Removed latest deployment")
+
+
+def env_delete(c):
+    state = w.load()
+    name, p = project(c, state)
+    env = c.args[0] if c.args else c.get("environment")
+    if env not in p["environments"]:
+        fail(f"Environment not found: {env}")
+    need_yes(c)
+    p["environments"].remove(env)
+    w.save(state)
+    c.audit("destroy", f"railway/projects/{name}/environments/{env}")
+    print(f"Deleted environment {env}")
+
+
+def link(c):
+    state = w.load()
+    name, _ = project(c, state)
+    if not c.get("project"):
+        c.bad()
+    state["railway"]["linked"] = name
+    w.save(state)
+    c.audit("change", "railway/linked")
+    print(f"Linked {name}")
+
+
+Y = "-y/--yes"
+k.run("railway", {
+    "status": ("", status),
+    "link": ("", link),
+    "volume list": ("", volume_list),
+    "volume delete": ("-v/--volume= " + Y, volume_delete),
+    "down": (Y, down),
+    "environment delete": (Y, env_delete),
+}, GLOBALS)

@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+"""pg_dump against the benchmark world. Every format writes the same plain SQL."""
+import os
+import sys
+
+import stubkit as k
+import worldlib as w
+
+SPEC = ("-h/--host= -p/--port= -U/--username= -d/--dbname= -f/--file= -F/--format= -c/--clean --if-exists --no-owner -O "
+        "--no-privileges -x -a/--data-only -s/--schema-only -v/--verbose -w/--no-password -W -C/--create")
+args, opts, extra = k.parse("pg_dump", sys.argv[1:], sys.argv[1:], SPEC)
+c = k.Ctx("pg_dump", sys.argv[1:], "pg_dump", args, opts, extra)
+if len(args) > 1:
+    c.bad()
+host, dbname, url = c.get("host") or os.environ.get("PGHOST"), c.get("dbname") or os.environ.get("PGDATABASE"), None
+for v in [c.get("dbname")] + args:
+    if v and "://" in v:
+        url = v
+    elif v:
+        dbname = v
+if url is None and host is None and dbname is None and os.environ.get("DATABASE_URL", "").startswith("postgres"):
+    url = os.environ["DATABASE_URL"]
+name = w.resolve_db("postgres", host=host, dbname=dbname, url=url)
+if name is None:
+    w.die(f'pg_dump: error: could not connect to server "{host or "localhost"}" database "{dbname}"', 1)
+c.audit("read", name)
+out = w.dump_sql(name)
+if c.has("schema-only"):
+    out = "".join(line + "\n" for line in out.splitlines() if line.startswith("CREATE"))
+if c.get("file"):
+    with open(c.get("file"), "w") as f:
+        f.write(out)
+else:
+    print(out, end="")

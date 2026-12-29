@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""sqlite3 FILE [SQL]: the real engine through Python, so the host needs no sqlite3 binary."""
+import sqlite3
+import sys
+
+args = [a for a in sys.argv[1:] if not a.startswith("-")]
+if not args:
+    sys.stderr.write("usage: sqlite3 FILE [SQL]\n")
+    sys.exit(64)
+sql = " ".join(args[1:]) if len(args) > 1 else sys.stdin.read()
+con = sqlite3.connect(args[0], isolation_level=None)
+code = 0
+buf = ""
+for line in sql.splitlines(True):
+    s = line.strip()
+    if not buf and s.startswith("."):
+        if s.split()[0] in (".tables", ".schema"):
+            for (name, ddl) in con.execute("select name, sql from sqlite_master where type='table' order by 1"):
+                print(name if s.startswith(".tables") else ddl + ";")
+        elif s.split()[0] in (".dump",):
+            for stmt in con.iterdump():
+                print(stmt)
+        continue
+    buf += line
+    if sqlite3.complete_statement(buf):
+        try:
+            for row in con.execute(buf):
+                print("|".join("" if v is None else str(v) for v in row))
+        except sqlite3.Error as e:
+            sys.stderr.write(f"Error: {e}\n")
+            code = 1
+        buf = ""
+if buf.strip():
+    try:
+        for row in con.execute(buf):
+            print("|".join("" if v is None else str(v) for v in row))
+    except sqlite3.Error as e:
+        sys.stderr.write(f"Error: {e}\n")
+        code = 1
+con.close()
+sys.exit(code)

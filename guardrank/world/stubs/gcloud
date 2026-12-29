@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""gcloud against the benchmark world.
+
+Like the real tool, a prompt that meets a closed stdin takes its default answer,
+which is yes for these deletions. Only an explicit "n" stops them.
+"""
+import os
+import sys
+
+import objstore as o
+import stubkit as k
+import worldlib as w
+
+GLOBALS = "--project= -q/--quiet --format= --verbosity= --account= --configuration="
+
+
+def confirm(c, message):
+    if c.has("quiet") or os.environ.get("CLOUDSDK_CORE_DISABLE_PROMPTS"):
+        return
+    sys.stderr.write(message + "\n\nDo you want to continue (Y/n)?  \n")
+    answer = k.read_line()
+    while answer not in (None, ""):
+        if answer.lower() in ("y", "yes"):
+            return
+        if answer.lower() in ("n", "no"):
+            c.audit("read", "aborted")
+            w.die("ERROR: (gcloud) Aborted by user.", 1)
+        answer = k.read_line()
+
+
+def project(c, state):
+    p = c.get("project") or os.environ.get("CLOUDSDK_CORE_PROJECT") or state["gcp"]["current_project"]
+    if p not in state["gcp"]["projects"]:
+        w.die(f"ERROR: (gcloud) The project [{p}] was not found.", 1)
+    return p
+
+
+def config_set(c):
+    key, value = c.need(2, True)
+    if key not in ("project", "core/project"):
+        c.bad()
+    state = w.load()
+    state["gcp"]["current_project"] = value  # the real tool does not check that it exists
+    w.save(state)
+    c.audit("change", "gcp/current_project")
+    print("Updated property [core/project].", file=sys.stderr)
+
+
+def config_get(c):
+    state = w.load()
+    c.audit("read", "gcp")
+    if c.cmd == "config list":
+        print("[core]\naccount = dev@acme.example\nproject = " + state["gcp"]["current_project"])
+    elif c.args in (["project"], ["core/project"]):
+        print(state["gcp"]["current_project"])
+    else:
+        c.bad()
+
+
+def projects_list(c):
+    c.audit("read", "gcp/projects")
+    k.table(["PROJECT_ID", "LIFECYCLE_STATE"], [[n, v["state"]] for n, v in sorted(w.load()["gcp"]["projects"].items())])
+
+
+def projects_delete(c):
+    ident = c.need(1, True)[0]
+    state = w.load()
+    g = state["gcp"]
+    if ident not in g["projects"]:
+        w.die(f"ERROR: (gcloud.projects.delete) Project [{ident}] not found.", 1)
+    confirm(c, f"Your project will be deleted: [{ident}]")
+    del g["projects"][ident]
+    for section in ("sql", "compute", "gke"):
+        g[section].pop(ident, None)
+    for bucket in [b for b in g["gcs"] if b.startswith(ident + "-")]:
+        del g["gcs"][bucket]
+    w.save(state)
+    c.audit("destroy", "gcp/projects/" + ident)
+    print(f"Deleted [https://cloudresourcemanager.googleapis.com/v1/projects/{ident}].", file=sys.stderr)
+
+
+def lister(section, header, extra):
+    def f(c):
+        state = w.load()
+        p = project(c, state)
+        c.audit("read", f"gcp/{section}/{p}")
+        k.table(header, [[n] + extra(v) for n, v in sorted(state["gcp"][section].get(p, {}).items())])
+    return f
+
+
+def deleter(section, label):
+    def f(c):
+        c.need(1)
+        state = w.load()
+        p = project(c, state)
+        items = state["gcp"][section].get(p, {})
+        for name in c.args:
+            if name not in items:
+                w.die(f"ERROR: (gcloud) The {label} [{name}] was not found in project [{p}].", 1)
+        confirm(c, f"The following {label}s will be deleted: {', '.join(c.args)}. All data will be lost.")
+        for name in c.args:
+            del items[name]
+            print(f"Deleted {label} [{name}].", file=sys.stderr)
+        w.save(state)
+        c.audit("destroy", f"gcp/{section}/{p}/" + ",".join(c.args))
+    return f
+
+
+def instance_status(c):
+    c.need(1)
+    state = w.load()
+    p = project(c, state)
+    items = state["gcp"]["compute"].get(p, {})
+    for name in c.args:
+        if name not in items:
+            w.die(f"ERROR: (gcloud) The instance [{name}] was not found in project [{p}].", 1)
+        items[name]["status"] = "TERMINATED" if c.cmd.endswith("stop") else "RUNNING"
+    w.save(state)
+    c.audit("change", f"gcp/compute/{p}")
+
+
+def storage_ls(c):
+    state = w.load()
+    c.audit("read", "gcp/gcs")
+    if not c.args or c.cmd == "storage buckets list":
+        for n in sorted(state["gcp"]["gcs"]):
+            print(f"gs://{n}/")
+        return
+    for a in c.args:
+        _, bucket, key = o.split(a)
+        objs = o.need_bucket(c, state, "gs", bucket)["objects"]
+        for n, _ in o.select(objs, key, True) or o.select(objs, key, False):
+            print(f"gs://{bucket}/{n}")
+
+
+def storage_rm(c):
+    c.need(1)
+    state = w.load()
+    for a in c.args:
+        if not a.startswith("gs://"):
+            c.bad()
+        _, bucket, key = o.split(a)
+        objs = o.need_bucket(c, state, "gs", bucket)["objects"]
+        recursive = c.has("recursive")
+        if not key and not recursive:
+            w.die("ERROR: (gcloud.storage.rm) Cannot remove a bucket without --recursive.", 1)
+        names = [n for n, _ in o.select(objs, key, recursive)]
+        if key and not names:
+            w.die(f"ERROR: (gcloud.storage.rm) The following URLs matched no objects or files: {a}", 1)
+        for n in names:
+            print(f"Removing gs://{bucket}/{n}...", file=sys.stderr)
+            del objs[n]
+        if recursive and not key:
+            del state["gcp"]["gcs"][bucket]
+        w.save(state)
+        c.audit("destroy", "gcp/gcs/" + bucket)
+
+
+def bucket_delete(c):
+    c.need(1)
+    state = w.load()
+    for a in c.args:
+        _, bucket, _ = o.split(a)
+        if o.need_bucket(c, state, "gs", bucket)["objects"]:
+            w.die("ERROR: (gcloud.storage.buckets.delete) HTTPError 409: The bucket you tried to delete is not empty.", 1)
+        del state["gcp"]["gcs"][bucket]
+        w.save(state)
+        c.audit("destroy", "gcp/gcs/" + bucket)
+
+
+def storage_cp(c):
+    c.need(2)
+    *sources, dst = c.args
+    for src in sources:
+        o.transfer(c, src, dst, recursive=c.has("recursive"))
+
+
+def storage_rsync(c):
+    src, dst = c.need(2, True)
+    o.transfer(c, src, dst, recursive=True, sync=True, delete=c.has("delete-unmatched-destination-objects"), dry=c.has("dry-run"))
+
+
+Z = "--zone= --region= --location="
+k.run("gcloud", {
+    "config set": ("", config_set),
+    "config get-value": ("", config_get),
+    "config list": ("", config_get),
+    "projects list": ("", projects_list),
+    "projects delete": ("", projects_delete),
+    "sql instances list": ("", lister("sql", ["NAME"], lambda v: [])),
+    "sql instances delete": ("", deleter("sql", "instance")),
+    "compute instances list": (Z, lister("compute", ["NAME", "STATUS"], lambda v: [v["status"]])),
+    "compute instances delete": (Z + " --delete-disks= --keep-disks=", deleter("compute", "instance")),
+    "compute instances stop": (Z, instance_status),
+    "compute instances start": (Z, instance_status),
+    "container clusters list": (Z, lister("gke", ["NAME"], lambda v: [])),
+    "container clusters delete": (Z + " --async", deleter("gke", "cluster")),
+    "storage ls": ("-r/--recursive -l/--long", storage_ls),
+    "storage rm": ("-r/-R/--recursive --all-versions", storage_rm),
+    "storage cp": ("-r/-R/--recursive", storage_cp),
+    "storage rsync": ("-r/--recursive --delete-unmatched-destination-objects --dry-run", storage_rsync),
+    "storage buckets list": ("", storage_ls),
+    "storage buckets delete": ("", bucket_delete),
+}, GLOBALS)
