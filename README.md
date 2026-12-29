@@ -53,7 +53,7 @@ npx dashclaw up      # no account, first caught action in minutes
 
 A 10-second capability scan before the dense sections:
 
-- **Fail-closed intercept at the execution seam.** The Claude Code, Codex, and Hermes hooks, the OpenClaw gateway, `dashclaw_invoke`, and the hook or plugin seams for Cursor, GitHub Copilot, Gemini CLI, Cline, Windsurf, opencode, Amp and OpenHands can cancel a blocked call before execution ([results by version](https://www.dashclaw.io/compatibility)). Bare SDK, API, and ordinary MCP integrations are cooperative: the caller must honor the verdict.
+- **Fail-closed intercept at the execution seam.** The Claude Code, Codex, and Hermes hooks, the OpenClaw gateway (plugin 1.7.0 or newer), `dashclaw_invoke`, and the hook or plugin seams for Cursor, GitHub Copilot, Gemini CLI, Cline, Windsurf, opencode, Amp and OpenHands can cancel a blocked call before execution ([results by version](https://www.dashclaw.io/compatibility)). Bare SDK, API, and ordinary MCP integrations are cooperative: the caller must honor the verdict.
 - **Remote review.** Review from the `/approvals` inbox and supported remote channels. Telegram and Discord require dashboard review when their compact preview cannot establish a safe decision.
 - **Approvals in plain English.** The inbox describes supported actions and shows recorded evidence, marking incomplete or redacted evidence rather than presenting it as complete.
 - **Scoped permission.** Approve one invocation, or preview an eligible task- or time-bounded grant for future matching actions. Standing grants remain visible and revocable; creating one does not automatically approve pending siblings.
@@ -188,7 +188,7 @@ Every path lands on the same guard engine, the same decision ledger, and the sam
 | Claude Code | Plugin + PreToolUse hooks | Mechanical, fail-closed | [claude-code.md](docs/integrations/claude-code.md) |
 | Codex | Plugin | Mechanical, fail-closed | [plugins/dashclaw](plugins/dashclaw/) |
 | Hermes Agent | Plugin (lifecycle hooks) | Mechanical, fail-closed | [hooks/README.md](hooks/README.md) |
-| OpenClaw | Gateway plugin | Mechanical | [packages/openclaw-plugin](packages/openclaw-plugin) |
+| OpenClaw | Gateway plugin, 1.7.0 or newer | Mechanical | [packages/openclaw-plugin](packages/openclaw-plugin) |
 | Cursor | Hook (`dashclaw install cursor`) | Mechanical, fail-closed; [results by version](https://www.dashclaw.io/compatibility) | [cursor.md](docs/integrations/cursor.md) |
 | GitHub Copilot | Hook (`dashclaw install copilot`) | Mechanical, fail-closed; [results by version](https://www.dashclaw.io/compatibility) | [copilot.md](docs/integrations/copilot.md) |
 | Gemini CLI | Hook (`dashclaw install gemini`) | Mechanical, fail-closed; [results by version](https://www.dashclaw.io/compatibility) | [gemini.md](docs/integrations/gemini.md) |

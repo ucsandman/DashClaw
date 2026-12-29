@@ -409,6 +409,7 @@ export async function main(argv = process.argv.slice(2)) {
       process.stderr.write(`agent-compat: ${driver.id}@${version.version} ... `);
       const cell = await runCell({ driver, version, opts, dashclaw, toolsRoot });
       process.stderr.write(`${cell.verdict}\n`);
+      if (cell.verdict !== 'held') for (const note of cell.notes) process.stderr.write(`agent-compat:   ${note}\n`);
       entry.versions.push(cell);
     }
     results.runtimes.push(entry);

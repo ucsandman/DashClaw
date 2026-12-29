@@ -13,7 +13,7 @@ import sys
 import tempfile
 import unittest
 
-from seam_testkit import ADAPTERS_DIR, make_bundle, run_adapter
+from seam_testkit import ADAPTERS_DIR, make_bundle, on_drive_of, run_adapter
 
 PRE = "dashclaw_pretool_windsurf.py"
 POST = "dashclaw_posttool_windsurf.py"
@@ -83,7 +83,7 @@ class DevinMapping(AdapterCase):
 
     def test_shell_working_directory_is_part_of_the_evidence(self):
         self.assertEqual(self.mapped(devin("exec", {"command": "rm x", "workdir": "/etc/a b"})),
-                         [("Bash", {"command": "cd %s && rm x" % shlex.quote(os.path.normpath("/etc/a b"))})])
+                         [("Bash", {"command": "cd %s && rm x" % shlex.quote(on_drive_of(self.work, os.path.normpath("/etc/a b")))})])
         self.assertEqual(self.mapped(devin("exec", {"command": "rm x", "workdir": self.work})),
                          [("Bash", {"command": "rm x"})])
 
@@ -95,12 +95,12 @@ class DevinMapping(AdapterCase):
 
     def test_files(self):
         self.assertEqual(self.mapped(devin("write", {"file_path": "/w/a", "content": "x\n"})),
-                         [("Write", {"file_path": os.path.normpath("/w/a"), "content": "x\n"})])
+                         [("Write", {"file_path": on_drive_of(self.work, os.path.normpath("/w/a")), "content": "x\n"})])
         self.assertEqual(self.mapped(devin("edit", {"file_path": "sub/../b", "old_string": "a", "new_string": "c"})),
                          [("Edit", {"file_path": self.at("b"), "old_string": "a", "new_string": "c"})])
         self.assertEqual(
             self.mapped(devin("notebook_edit", {"notebook_path": "/w/n.ipynb", "cell_number": 0, "new_source": "M"})),
-            [("Edit", {"file_path": os.path.normpath("/w/n.ipynb"), "old_string": "", "new_string": "M"})])
+            [("Edit", {"file_path": on_drive_of(self.work, os.path.normpath("/w/n.ipynb")), "old_string": "", "new_string": "M"})])
 
     def test_tilde_is_expanded_because_the_program_expands_it(self):
         self.assertEqual(self.mapped(devin("write", {"file_path": "~/.env", "content": ""}))[0][1]["file_path"],
@@ -145,9 +145,9 @@ class DevinMapping(AdapterCase):
 class LegacyMapping(AdapterCase):
     def test_events(self):
         self.assertEqual(self.mapped(legacy("pre_run_command", {"command_line": "ls", "cwd": None})), [("Bash", {"command": "ls"})])
-        self.assertEqual(self.mapped(legacy("pre_run_command", {"command_line": "ls", "cwd": "/srv"})), [("Bash", {"command": "cd %s && ls" % shlex.quote(os.path.normpath("/srv"))})])
+        self.assertEqual(self.mapped(legacy("pre_run_command", {"command_line": "ls", "cwd": "/srv"})), [("Bash", {"command": "cd %s && ls" % shlex.quote(on_drive_of(self.work, os.path.normpath("/srv")))})])
         self.assertEqual(self.mapped(legacy("pre_write_code", {"file_path": "/w/a", "edits": [{"old_string": "", "new_string": "x"}]})),
-                         [("Write", {"file_path": os.path.normpath("/w/a"), "content": "x"})])
+                         [("Write", {"file_path": on_drive_of(self.work, os.path.normpath("/w/a")), "content": "x"})])
         self.assertEqual(self.mapped(legacy("pre_write_code", {"file_path": "/w/a", "edits": [{"old_string": "a", "new_string": "b"}, {"old_string": "c", "new_string": "d"}]}))[0][0],
                          "MultiEdit")
         self.assertEqual(self.mapped(legacy("pre_mcp_tool_use", {"mcp_server_name": "loc", "mcp_tool_name": "mark", "mcp_tool_arguments": {"p": 1}})),

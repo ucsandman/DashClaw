@@ -24,6 +24,7 @@ SEAM_STUB_BEHAVIOR env var passed in `env`):
     block-if:<s>   block when the JSON of tool_input contains <s>, else allow
 """
 
+import glob
 import json
 import os
 import shutil
@@ -32,6 +33,10 @@ import sys
 from collections import namedtuple
 
 HOOKS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, HOOKS_DIR)
+
+from enforcement_liveness_probe import render_placeholders  # noqa: E402
+
 ADAPTERS_DIR = os.path.join(HOOKS_DIR, "adapters")
 
 AdapterResult = namedtuple("AdapterResult", "code stdout stderr calls post_calls json")
@@ -42,14 +47,17 @@ raw = sys.stdin.buffer.read().decode("utf-8-sig")
 payload = json.loads(raw) if raw.strip() else {}
 record = {"argv": sys.argv[1:], "payload": payload,
           "env": {k: os.environ.get(k) for k in ("DASHCLAW_AGENT_ID", "DASHCLAW_CONTAINMENT", "DASHCLAW_WORKSPACE")}}
-with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "__LOG__"), "a", encoding="utf-8") as f:
-    f.write(json.dumps(record) + "\n")
+# One file per process: hooks run side by side, and appending to a shared file
+# is not atomic on Windows.
+log = "%s.%020d.%d" % (os.path.join(os.path.dirname(os.path.abspath(__file__)), "__LOG__"), time.time_ns(), os.getpid())
+with open(log, "w", encoding="utf-8") as f:
+    json.dump(record, f)
 if "__KIND__" == "post":
     sys.exit(0)
 behavior = os.environ.get("SEAM_STUB_BEHAVIOR") or "__BEHAVIOR__"
 if behavior.startswith("block-if:"):
     needle = behavior.split(":", 1)[1]
-    behavior = "block" if needle in json.dumps(payload.get("tool_input")) else "allow"
+    behavior = "block" if needle in json.dumps(payload.get("tool_input")).replace("\\\\", "/") else "allow"
 if behavior == "allow":
     sys.exit(0)
 if behavior == "allow-empty":
@@ -82,11 +90,23 @@ def make_bundle(tmp_dir, behavior="allow"):
 
 
 def _read_log(bundle, name):
-    path = os.path.join(bundle, name)
-    if not os.path.exists(path):
-        return []
-    with open(path, encoding="utf-8") as f:
-        return [json.loads(line) for line in f if line.strip()]
+    entries = []
+    for path in sorted(glob.glob(os.path.join(glob.escape(bundle), name + ".*"))):
+        with open(path, encoding="utf-8") as f:
+            entries.append(json.load(f))
+    return entries
+
+
+def fill(template, **values):
+    """A manifest's probe payload with its {{names}} filled in, by the probe's
+    own code: a Windows path pasted into JSON text is no JSON any more."""
+    return render_placeholders(template, values)
+
+
+def on_drive_of(folder, path):
+    """`path` ("/w/a") as an adapter names it for a session in `folder`: on
+    Windows such a path belongs to the drive the session is on."""
+    return os.path.splitdrive(folder)[0] + path
 
 
 def trust_env(bundle):
@@ -100,10 +120,11 @@ def trust_env(bundle):
 
 def clear_logs(bundle):
     for name in ("pre.log", "post.log"):
-        try:
-            os.remove(os.path.join(bundle, name))
-        except OSError:
-            pass
+        for path in glob.glob(os.path.join(glob.escape(bundle), name + ".*")):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
 
 
 def run_adapter(bundle, script, stdin_obj=None, args=None, env=None, raw_stdin=None, timeout=60, trusted=True):
@@ -127,7 +148,8 @@ def run_adapter(bundle, script, stdin_obj=None, args=None, env=None, raw_stdin=N
         input=data.encode("utf-8") if isinstance(data, str) else data,
         capture_output=True, env=full_env, timeout=timeout,
     )
-    stdout = proc.stdout.decode("utf-8", errors="replace")
+    # Windows ends the line with \r\n. No agent cares, so the tests do not either.
+    stdout = proc.stdout.decode("utf-8", errors="replace").replace("\r\n", "\n")
 
     def flatten(entries):
         out = []

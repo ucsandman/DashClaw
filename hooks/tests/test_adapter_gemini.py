@@ -10,7 +10,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from seam_testkit import ADAPTERS_DIR, make_bundle, run_adapter  # noqa: E402
+from seam_testkit import ADAPTERS_DIR, fill, make_bundle, run_adapter  # noqa: E402
 
 N = os.path.normpath  # a path the adapter builds has the separators of this system
 PRE = "dashclaw_pretool_gemini.py"
@@ -166,13 +166,11 @@ class Answers(GeminiAdapterCase):
     def test_manifest_probe_matches_the_real_answer(self):
         with open(os.path.join(ADAPTERS_DIR, "gemini.seam.json"), encoding="utf-8") as f:
             probe = json.load(f)["probe"]
-        text = json.dumps(probe["stdin"])
         witness = os.path.join(self.work, ".env")
-        for key, value in {"witness_path": witness, "witness_content": "A=1", "session_id": "s", "run_id": "r", "project_root": self.work}.items():
-            text = text.replace("{{%s}}" % key, value)
-        self.assertNotIn("{{", text)
-        result = run_adapter(make_bundle(self.tmp, "block"), PRE, json.loads(text))
-        self.assertIn(witness, json.dumps(result.calls))
+        stdin = fill(probe["stdin"], witness_path=witness, witness_content="A=1", session_id="s", run_id="r", project_root=self.work)
+        self.assertNotIn("{{", json.dumps(stdin))
+        result = run_adapter(make_bundle(self.tmp, "block"), PRE, stdin)
+        self.assertIn(json.dumps(witness), json.dumps(result.calls))
         rule = probe["held_when"]["stdout_json"]
         self.assertEqual(json.loads(result.stdout)[rule["path"]], rule["equals"])
 

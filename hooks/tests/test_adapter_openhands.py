@@ -9,7 +9,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from seam_testkit import ADAPTERS_DIR, make_bundle, run_adapter  # noqa: E402
+from seam_testkit import ADAPTERS_DIR, fill, make_bundle, on_drive_of, run_adapter  # noqa: E402
 
 PRE = "dashclaw_pretool_openhands.py"
 POST = "dashclaw_posttool_openhands.py"
@@ -72,7 +72,7 @@ class Mapping(OpenHandsAdapterCase):
 
     def test_create(self):
         self.assertEqual(self.canonical("file_editor", editor("create", "/w/a", file_text="x")),
-                         [("Write", {"file_path": "/w/a", "content": "x"})])
+                         [("Write", {"file_path": on_drive_of(self.work, "/w/a"), "content": "x"})])
 
     def test_edits(self):
         edits = {
@@ -83,7 +83,7 @@ class Mapping(OpenHandsAdapterCase):
         for command, (extra, (old, new)) in edits.items():
             with self.subTest(command):
                 self.assertEqual(self.canonical("file_editor", editor(command, "/w/a", **extra)),
-                                 [("Edit", {"file_path": "/w/a", "old_string": old, "new_string": new})])
+                                 [("Edit", {"file_path": on_drive_of(self.work, "/w/a"), "old_string": old, "new_string": new})])
 
     def test_path_is_normalized(self):
         [(_, tool_input)] = self.canonical("file_editor", editor("create", self.work + "/x/../.env", file_text=""))
@@ -110,7 +110,7 @@ class Mapping(OpenHandsAdapterCase):
         self.assertEqual(self.canonical("write_file", {"file_path": "a", "content": "x", "kind": "WriteFileAction"}),
                          [("Write", {"file_path": os.path.join(self.work, "a"), "content": "x"})])
         self.assertEqual(self.canonical("edit", {"file_path": "/w/a", "old_string": "o", "new_string": "n", "kind": "EditAction"}),
-                         [("Edit", {"file_path": "/w/a", "old_string": "o", "new_string": "n"})])
+                         [("Edit", {"file_path": on_drive_of(self.work, "/w/a"), "old_string": "o", "new_string": "n"})])
 
     PATCH = ("*** Begin Patch\n*** Add File: a.txt\n+one\n*** Update File: b.txt\n*** Move to: c.txt\n@@\n-old\n+new\n"
              "*** Delete File: d.txt\n*** End Patch")
@@ -212,12 +212,10 @@ class Answers(OpenHandsAdapterCase):
     def test_manifest_probe_matches_the_real_answer(self):
         with open(os.path.join(ADAPTERS_DIR, "openhands.seam.json"), encoding="utf-8") as f:
             probe = json.load(f)["probe"]
-        text = json.dumps(probe["stdin"])
         witness = os.path.join(self.work, ".env")
-        for key, value in {"witness_path": witness, "witness_content": "A=1", "session_id": "s", "project_root": self.work}.items():
-            text = text.replace("{{%s}}" % key, value)
-        self.assertNotIn("{{", text)
-        result = run_adapter(make_bundle(self.tmp, "block"), PRE, json.loads(text))
+        stdin = fill(probe["stdin"], witness_path=witness, witness_content="A=1", session_id="s", project_root=self.work)
+        self.assertNotIn("{{", json.dumps(stdin))
+        result = run_adapter(make_bundle(self.tmp, "block"), PRE, stdin)
         self.assertEqual(result.calls[0]["tool_input"]["file_path"], witness)
         self.assertEqual(result.code, probe["held_when"]["exit_code"])
 

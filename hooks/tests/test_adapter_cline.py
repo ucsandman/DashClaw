@@ -11,7 +11,7 @@ import tempfile
 import time
 import unittest
 
-from seam_testkit import ADAPTERS_DIR, make_bundle, run_adapter, trust_env
+from seam_testkit import ADAPTERS_DIR, fill, make_bundle, run_adapter, trust_env
 
 N = os.path.normpath  # a path the adapter builds has the separators of this system
 PRE = "dashclaw_pretool_cline.py"
@@ -374,8 +374,7 @@ class Manifest(ClineCase):
     def test_probe_payload_is_held_and_paths_match_the_launcher(self):
         with open(os.path.join(ADAPTERS_DIR, "cline.seam.json"), encoding="utf-8") as f:
             manifest = json.load(f)
-        text = json.dumps(manifest["probe"]["stdin"]).replace("{{witness_path}}", "/w/.env").replace("{{project_root}}", self.tmp)
-        result = self.pre(json.loads(text), "block")
+        result = self.pre(fill(manifest["probe"]["stdin"], witness_path="/w/.env", project_root=self.tmp), "block")
         self.assertDenied(result)
         self.assertEqual((result.calls[0]["tool_name"], result.calls[0]["tool_input"]["file_path"]), ("Write", "/w/.env"))
         self.assertEqual(manifest["probe"]["held_when"], {"stdout_json": {"path": "cancel", "equals": True}})
