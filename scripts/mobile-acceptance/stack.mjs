@@ -34,6 +34,8 @@
  *   --hub-port <n>    hub port (default 4010)
  *   --port <n>        DashClaw port (default 3210)
  *   --prod            run `next start` when a production build exists in .next
+ *   --embedded        use a throwaway embedded Postgres even when a database is configured,
+ *                     so your own database is never touched (needs npm install --prefix cli)
  *   --allow-remote-db start even when the configured database is not on this machine
  *   --no-warm         skip the route warm up
  *   --json            machine readable output, no secrets
@@ -102,6 +104,7 @@ export function parseArgs(argv) {
     else if (a === '--json') out.json = true;
     else if (a === '--prod') out.prod = true;
     else if (a === '--allow-remote-db') out.allowRemoteDb = true;
+    else if (a === '--embedded') out.embedded = true;
     else if (a === '--no-warm') out.warm = false;
     else if (a === '--help' || a === '-h') out.help = true;
     else throw new Error(`unknown option: ${a}`);
@@ -251,11 +254,11 @@ async function ensureDatabase(opts, log) {
   try { db = JSON.parse(String(info.stdout || '').trim().split('\n').pop()); } catch { db = null; }
   if (!db?.ok) throw new Error(`could not read the database configuration: ${String(info.stderr || info.stdout).slice(0, 300)}`);
 
-  if (db.configured) {
+  if (db.configured && !opts.embedded) {
     if (db.host_class !== 'local' && !opts.allowRemoteDb) {
       throw new Error(
         `the configured database is ${db.host_class}, not on this machine. The stack creates test approvals, `
-        + 'so it only starts against a local database. Point DATABASE_URL at a local Postgres, '
+        + 'so it only starts against a local database. Pass --embedded to use a throwaway one, point DATABASE_URL at a local Postgres, '
         + 'or pass --allow-remote-db if this database is a disposable one.',
       );
     }
@@ -263,12 +266,12 @@ async function ensureDatabase(opts, log) {
   }
 
   // No DATABASE_URL anywhere: reuse the embedded Postgres `dashclaw up` runs.
-  log('[stack] no DATABASE_URL configured, trying the embedded Postgres from cli/lib/up/db.js');
+  log(`[stack] ${opts.embedded ? '--embedded was given' : 'no DATABASE_URL configured'}, using the embedded Postgres from cli/lib/up/db.js`);
   let provisionDatabase;
   try {
     ({ provisionDatabase } = await import(pathToFileURL(path.join(ROOT, 'cli', 'lib', 'up', 'db.js')).href));
   } catch (err) {
-    throw new Error(`no DATABASE_URL is configured and the embedded Postgres helper could not be loaded (${err.message}). Set DATABASE_URL in .env.local and run npm run db:migrate.`);
+    throw new Error(`the embedded Postgres helper could not be loaded (${err.message}). Set DATABASE_URL in .env.local and run npm run db:migrate.`);
   }
   let provisioned;
   try {
@@ -279,9 +282,9 @@ async function ensureDatabase(opts, log) {
     });
   } catch (err) {
     throw new Error(
-      `no DATABASE_URL is configured and embedded Postgres could not start (${err.message}). `
-      + 'The embedded-postgres package belongs to the cli workspace (cd cli, npm install) and is not a root dependency. '
-      + 'The simple fix is a local Postgres: set DATABASE_URL in .env.local, then npm run db:migrate.',
+      `embedded Postgres could not start (${err.message}). `
+      + 'The embedded-postgres package belongs to the cli workspace and is not a root dependency: run npm install --prefix cli once. '
+      + 'Or use a local Postgres: set DATABASE_URL in .env.local, then npm run db:migrate.',
     );
   }
   log('[stack] migrating the embedded database');
@@ -622,6 +625,7 @@ async function cmdOnce(opts) {
     const args = [SELF, '--daemon', '--hub-port', String(opts.hubPort), '--port', String(opts.port), '--org', opts.org];
     if (opts.prod) args.push('--prod');
     if (opts.allowRemoteDb) args.push('--allow-remote-db');
+    if (opts.embedded) args.push('--embedded');
     if (!opts.warm) args.push('--no-warm');
     const out = fs.openSync(path.join(STATE_DIR, 'supervisor.out'), 'w');
     const daemon = spawn(process.execPath, args, {

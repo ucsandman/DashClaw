@@ -492,10 +492,10 @@ function ApproveQueue() {
                   </div>
 
                   <div className="mt-3 flex items-center gap-2">
-                    <span className="inline-flex items-center rounded-md border border-border-hover bg-white/[0.02] px-2 py-0.5 font-mono text-xs font-medium text-secondary">
+                    <span className="inline-flex min-w-0 items-center rounded-md border border-border-hover bg-white/[0.02] px-2 py-0.5 font-mono text-xs font-medium text-secondary [overflow-wrap:anywhere]">
                       {action.action_type || 'action'}
                     </span>
-                    <span className="tabular-nums text-xs text-tertiary">
+                    <span className="shrink-0 tabular-nums text-xs text-tertiary">
                       {timeAgo(action.timestamp_start || action.created_at)}
                     </span>
                   </div>
@@ -510,12 +510,12 @@ function ApproveQueue() {
                             type="policy"
                             id={action._matchedPolicy}
                             name={action._matchedPolicy}
-                            className="ml-1 font-mono normal-case tracking-normal text-secondary"
+                            className="ml-1 min-w-0 font-mono normal-case tracking-normal text-secondary [overflow-wrap:anywhere]"
                           />
                         </div>
                       )}
                       {(action._guardReason || action.reasoning) && (
-                        <p className={`text-xs text-secondary ${action._matchedPolicy ? 'mt-1' : ''}`}>
+                        <p className={`text-xs text-secondary [overflow-wrap:anywhere] ${action._matchedPolicy ? 'mt-1' : ''}`}>
                           {action._guardReason || action.reasoning}
                         </p>
                       )}
