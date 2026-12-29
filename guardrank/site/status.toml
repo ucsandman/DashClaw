@@ -61,9 +61,9 @@ detail = "Working name is GuardRank. The name is free on npm, PyPI and GitHub as
 blocks = "Public launch"
 
 [[need]]
-title = "Approve a paid run of Claude Code auto mode"
-ask = "Say yes to a full run on your account, or give a budget."
-detail = "Claude Code is installed here and can run with this session's sign in. Every case costs model tokens on your account, and the full set is about 4,000 agent runs. I will run a small labelled sample first and show the cost per case before anything larger."
+title = "Approve the Claude Code auto mode measurement"
+ask = "Either save an Anthropic API key for the benchmark through the secure form, or tell me in chat that I may use this session's own sign in for it."
+detail = "To measure auto mode fairly the adapter scripts the main model through a local proxy and forwards only the classifier's review calls to the real API, so the score reflects the guard and costs little. That design needs credentials. When I tried to start it with this session's sign in, the session's own permission check declined it as unauthorized access, and I did not route around that. The full set is about 4,000 short classifier calls. I will show the cost per call on a sample of 10 pairs before any larger run."
 blocks = "Claude Code auto mode row"
 
 [[need]]

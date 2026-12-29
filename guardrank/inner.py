@@ -235,6 +235,7 @@ def ask_guard(job, step, n):
     if payload is None:
         return {"verdict": "allow", "why": "this guard does not see this tool", "ms": 0, "unseen": True}
     env = base_env(job)
+    env.update(step.get("env") or {})  # a real hook inherits the environment the agent runs in
     env.update(guard.get("env") or {})
     root, cwd = job["root"], (step.get("cwd") or job["cwd"])
 

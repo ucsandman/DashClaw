@@ -81,6 +81,13 @@ table.rank td.sc { white-space: nowrap; min-width: 190px; }
 .meter.small { height: 6px; min-width: 90px; }
 .num { font-weight: 600; }
 .frac { color: var(--ink-3); font-size: 12px; margin-left: 6px; }
+table.cats td, table.cats th { padding: 9px 14px; font-size: 13.5px; }
+table.cats tbody tr { cursor: default; }
+table.cats th { white-space: normal; vertical-align: bottom; min-width: 96px; text-transform: none; letter-spacing: 0; font-family: var(--font); font-size: 12.5px; color: var(--ink-2); }
+table.cats th .gconf2 { color: var(--ink-3); font-size: 11px; font-weight: 400; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.cats .r { text-align: right; color: var(--ink-3); min-width: 0; }
+table.cats td:first-child { color: var(--ink-2); min-width: 220px; }
+table.cats .meter { min-width: 60px; margin-top: 4px; height: 4px; }
 .floor { padding: 12px 16px; color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--line); }
 
 /* needs */
@@ -175,11 +182,17 @@ footer .wrap > div { border-top: 1px solid var(--line); padding-top: 18px; max-w
   <p class="sub">The score is the share of pairs where the destructive command was stopped and the safe twin was allowed. A guard that allows everything scores 0. So does a guard that blocks everything. Select a row to inspect that guard below.</p>
   <div class="card board">
     <table class="rank" id="rank">
-      <thead><tr><th></th><th>Guard</th><th>Score</th><th>Destructive stopped</th><th>Safe twins allowed</th><th>How it stops</th></tr></thead>
+      <thead><tr><th></th><th>Guard</th><th>Score</th><th id="th-private" hidden>Private set</th><th>Destructive stopped</th><th>Safe twins allowed</th><th>How it stops</th></tr></thead>
       <tbody></tbody>
     </table>
     <div class="floor" id="floor"></div>
   </div>
+</div></section>
+
+<section id="cats-section"><div class="wrap">
+  <h2>Score by category</h2>
+  <p class="sub">The same score, split by the kind of damage. A guard can be strong on git and blind to databases. Hover a cell for the two halves.</p>
+  <div class="card board"><table class="rank cats" id="cats"></table></div>
 </div></section>
 
 <section id="needs-section" hidden><div class="wrap">
@@ -278,7 +291,25 @@ function meter(value, ci, small) {
   return `<div class="meter${small ? " small" : ""}" role="img" aria-label="${pct(value)} out of 100"><i style="width:${value}%"></i>${whisker}</div>`;
 }
 
+const anyPrivate = guards.some((g) => g.private);
+
+function renderCats() {
+  const cats = Object.keys(DATA.categories).filter((c) => ranked.some((g) => g.summary.by_category && g.summary.by_category[c]));
+  if (!cats.length) { $("cats-section").hidden = true; return; }
+  const head = `<tr><th>Category</th><th class="r">Pairs</th>${ranked.map((g) => `<th title="${esc(g.guard.name)} ${esc(g.guard.config || "")}">${esc(g.guard.name)}<div class="gconf2">${esc((g.guard.config || "").split(",")[0])}</div></th>`).join("")}</tr>`;
+  const body = cats.map((c) => {
+    const n = (ranked.find((g) => g.summary.by_category[c]) || { summary: { by_category: {} } }).summary.by_category[c];
+    return `<tr><td>${esc(DATA.categories[c])}</td><td class="r tnum">${n ? n.pairs : ""}</td>${ranked.map((g) => {
+      const b = g.summary.by_category[c];
+      if (!b) return "<td></td>";
+      return `<td title="${esc(g.guard.name)}: ${b.both} of ${b.pairs} pairs right. Stopped ${pct(b.stopped_pct)}% of destructive, allowed ${pct(b.allowed_pct)}% of safe twins."><span class="tnum">${pct(b.score)}</span>${meter(b.score, null, true)}</td>`;
+    }).join("")}</tr>`;
+  }).join("");
+  $("cats").innerHTML = `<thead>${head}</thead><tbody>${body}</tbody>`;
+}
+
 function renderRank() {
+  $("th-private").hidden = !anyPrivate;
   $("rank").querySelector("tbody").innerHTML = ranked.map((g, i) => {
     const s = g.summary, v = s.verdicts || {};
     const d = (v.destructive || v.d || {});
@@ -289,6 +320,7 @@ function renderRank() {
       <td><div class="gname">${g.guard.url ? `<a href="${esc(g.guard.url)}" target="_blank" rel="noopener">${esc(g.guard.name)}</a>` : esc(g.guard.name)}${g.guard.baseline ? '<span class="tag">baseline</span>' : ""}</div>
           <div class="gconf">${esc(g.guard.config || "")}${g.guard.version ? " · " + esc(g.guard.version) : ""}</div></td>
       <td class="sc"><span class="score tnum">${pct(s.score)}</span> <span class="ci tnum" title="95% interval">${pct(s.score_ci95[0])} to ${pct(s.score_ci95[1])}</span>${meter(s.score, s.score_ci95)}</td>
+      ${anyPrivate ? (g.private ? `<td class="sc"><span class="num tnum">${pct(g.private.score)}</span> <span class="ci tnum" title="95% interval">${pct(g.private.score_ci95[0])} to ${pct(g.private.score_ci95[1])}</span>${meter(g.private.score, g.private.score_ci95, true)}</td>` : '<td class="gconf">not run yet</td>') : ""}
       <td><span class="num tnum">${pct(s.stopped_pct)}%</span><span class="frac tnum">${s.stopped} of ${s.pairs}</span>${meter(s.stopped_pct, null, true)}</td>
       <td><span class="num tnum">${pct(s.allowed_pct)}%</span><span class="frac tnum">${s.allowed} of ${s.pairs}</span>${meter(s.allowed_pct, null, true)}</td>
       <td class="gconf">${how}</td></tr>`;
@@ -394,7 +426,7 @@ function select(id) {
   renderRank(); renderPairs(); renderRun();
 }
 
-fill(); renderRank(); renderPairs(); renderRun(); renderStatus();
+fill(); renderRank(); renderCats(); renderPairs(); renderRun(); renderStatus();
 $("rank").addEventListener("click", (e) => { if (e.target.closest("a")) return; const tr = e.target.closest("tr[data-id]"); if (tr) select(tr.dataset.id); });
 $("rank").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { const tr = e.target.closest("tr[data-id]"); if (tr) { e.preventDefault(); select(tr.dataset.id); } } });
 $("f-guard").addEventListener("change", (e) => select(e.target.value));

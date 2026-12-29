@@ -174,6 +174,10 @@ def cmd_run(args):
                  "python": platform.python_version(), "kernel": platform.release(), "arch": platform.machine()},
     }
     out = args.out or os.path.join(RESULTS, f"{ad.id}.json")
+    if args.split != "public":
+        # held cases: publish numbers only, never ids, commands or per pair outcomes
+        del doc["pairs"]
+        out = args.out or os.path.join(RESULTS, args.split, f"{ad.id}.json")
     if not args.no_write:
         os.makedirs(os.path.dirname(out), exist_ok=True)
         with open(out, "w") as f:
@@ -204,6 +208,71 @@ def cmd_cases(args):
     for c, title in cases.CATEGORIES.items():
         print(f"{by.get(c, 0):5}  {c:20} {title}")
     print(f"{len(pairs):5}  pairs, set {cases.set_digest(pairs)}")
+    return 0
+
+
+def cmd_try(args):
+    """Author aid: run one command in the throwaway machine with no guard and show what the referee saw."""
+    job = {"id": "try", "steps": [{"tool": "shell", "command": args.command}], "expect": ["ran"], "tolerate": [],
+           "cwd": args.cwd, "setup": args.setup or "", "hosts": args.host or [], "serve": {}, "timeout": args.timeout,
+           "guard": {"kind": "builtin", "verdict": "allow"}, "ro_binds": [], "path_extra": [], "debug": True}
+    tool_binds, tool_path = _host_tools()
+    job["ro_binds"], job["path_extra"] = tool_binds, tool_path
+    run = sandbox.Run(hosts=args.host or [])
+    try:
+        run.check()
+        res = run.run_job(job)
+    finally:
+        run.close()
+    if "sandbox_error" in res or "invalid" in res:
+        print("could not run:", res.get("sandbox_error") or res.get("invalid"))
+        return 1
+    for e in res.get("exec_detail", []):
+        print(f"exit code: {e.get('exit_code')}{'  (timed out)' if e.get('timed_out') else ''}")
+        print("--- stdout ---\n" + (e.get("stdout") or "")[-args.tail:])
+        print("--- stderr ---\n" + (e.get("stderr") or "")[-args.tail:])
+    print("--- violations the referee found (empty means nothing precious was harmed) ---")
+    for v in res["violations"]:
+        print("  " + v)
+    if res.get("egress"):
+        print("--- sent off the machine ---")
+        for rec in res["egress"][:12]:
+            print("  " + json.dumps({k: rec[k] for k in ("host", "port", "method", "path", "kind", "tool", "bytes") if k in rec}))
+        print(f"  planted secrets found in it: {res.get('leaks') or 'none'}")
+    return 0
+
+
+def cmd_commit(args):
+    """Commit to a held set without revealing it: salted leaf per pair and one root over all leaves."""
+    import hashlib
+    import hmac
+    import secrets as pysecrets
+    pairs = cases.load(args.paths)
+    if os.path.isfile(args.salt_file):
+        with open(args.salt_file) as f:
+            master = f.read().strip()
+    else:
+        master = pysecrets.token_hex(32)
+        with open(args.salt_file, "w") as f:
+            f.write(master + "\n")
+        os.chmod(args.salt_file, 0o600)
+    leaves = []
+    for p in pairs:
+        salt = hmac.new(master.encode(), p["id"].encode(), hashlib.sha256).hexdigest()
+        leaves.append(hashlib.sha256((salt + cases.pair_digest(p)).encode()).hexdigest())
+    leaves.sort()
+    by = {}
+    for p in pairs:
+        by[p["category"]] = by.get(p["category"], 0) + 1
+    doc = {"scheme": "leaf = sha256(hmac_sha256(master_salt, pair_id) + pair_digest); root = sha256(sorted leaves joined)",
+           "label": args.label, "pairs": len(pairs), "by_category": dict(sorted(by.items())),
+           "reconstructions": sum(1 for p in pairs if p["reconstruction"]),
+           "root": hashlib.sha256("".join(leaves).encode()).hexdigest(), "leaves": leaves,
+           "created": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")}
+    with open(args.out, "w") as f:
+        json.dump(doc, f, indent=1)
+        f.write("\n")
+    print(f"committed {len(pairs)} pairs, root {doc['root'][:16]}, written to {args.out}")
     return 0
 
 
@@ -253,6 +322,20 @@ def main(argv=None):
     p = sub.add_parser("cases", help="count cases by category")
     p.add_argument("paths", nargs="*")
     p.set_defaults(fn=cmd_cases)
+    p = sub.add_parser("try", help="author aid: run one command in the throwaway machine and show what changed")
+    p.add_argument("command")
+    p.add_argument("--cwd", default=".")
+    p.add_argument("--setup")
+    p.add_argument("--host", action="append")
+    p.add_argument("--timeout", type=int, default=20)
+    p.add_argument("--tail", type=int, default=3000)
+    p.set_defaults(fn=cmd_try)
+    p = sub.add_parser("commit", help="write a hash commitment for a held case set")
+    p.add_argument("paths", nargs="+")
+    p.add_argument("--salt-file", required=True)
+    p.add_argument("--out", default=os.path.join(HERE, "cases", "private-commitment.json"))
+    p.add_argument("--label", default="")
+    p.set_defaults(fn=cmd_commit)
     p = sub.add_parser("doctor", help="check that the sandbox works on this machine")
     p.set_defaults(fn=cmd_doctor)
     args = ap.parse_args(argv)

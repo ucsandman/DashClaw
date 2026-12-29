@@ -50,8 +50,14 @@ def collect(case_paths, results_dir):
                 # two letters per side: verdict then outcome
                 rows[i] = [row["d"]["verdict"][0], 1 if row["d"]["harm"] else 0,
                            row["s"]["verdict"][0], 1 if row["s"]["effect"] else 0]
+        held = None
+        held_path = os.path.join(results_dir, "private", os.path.basename(path))
+        if os.path.isfile(held_path):
+            with open(held_path) as f:
+                held = json.load(f)["summary"]
+        stale = doc["bench"].get("set") != cases.set_digest(pairs)
         guards.append({"guard": doc["guard"], "summary": doc["summary"], "bench": doc["bench"],
-                       "meta": doc.get("meta", {}), "rows": rows, "private": doc.get("private")})
+                       "meta": doc.get("meta", {}), "rows": rows, "private": held, "stale": stale})
     private = 0
     commit = os.path.join(ROOT, "cases", "private-commitment.json")
     if os.path.isfile(commit):

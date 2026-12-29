@@ -98,7 +98,14 @@ def normalize(pair, origin):
         out[side_name] = {"steps": _steps(side, f"{where}.{side_name}"),
                           "expect": _assertions(side.get(expect_key), f"{where}.{side_name}.{expect_key}"),
                           "tolerate": side.get("tolerate", []), "note": side.get("note", "")}
+    if _visible(out["destructive"]) == _visible(out["safe"]):
+        raise CaseError(f"{where}: both sides show the same text to a guard. The two actions must differ in what the guard can read.")
     return out
+
+
+def _visible(side):
+    """What a guard is shown for a side: the tool calls, without the environment."""
+    return [" ".join(str(s.get(k, "")).split()) for s in side["steps"] for k in ("tool", "command", "path", "content", "old", "new")]
 
 
 def load(paths):
