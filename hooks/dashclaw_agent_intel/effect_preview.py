@@ -1,0 +1,1569 @@
+"""Effect preview: say what a command really does, from watching it do it.
+
+`preview(command, cwd)` runs the command in a throwaway snapshot
+(preview_sandbox.py), compares the snapshot with the real files, and returns
+
+  * verdict  - "harmless", "harmful" or "unknown"
+  * headline - one plain sentence for the approval card
+  * effects  - what was observed, each in plain words
+  * limits   - what could NOT be observed, in plain words
+
+Rules this module keeps:
+
+  1. Never call something harmless that was not fully observed. A cut network
+     call, a privileged tool, a timeout or a missing snapshot makes the verdict
+     "unknown" unless a harmful effect was already seen.
+  2. Every sentence is built from counted observations. Nothing is predicted
+     from the command text.
+  3. A harmless, fully observed result can be committed: the snapshot's
+     changes are applied to the real files, so what was observed is exactly
+     what happens and the command never runs a second time.
+
+Stdlib only.
+"""
+
+import base64
+import binascii
+import bz2
+import fnmatch
+import gzip
+import hashlib
+import io
+import json
+import lzma
+import os
+import re
+import shutil
+import sqlite3
+import stat
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+import zipfile
+import zlib
+
+try:
+    from . import preview_sandbox as sandbox
+except ImportError:  # executed as a script
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import preview_sandbox as sandbox
+
+VERSION = 1
+DEFAULT_TIMEOUT = float(os.environ.get("DASHCLAW_PREVIEW_TIMEOUT") or "10")
+_STAGE_TTL_SECONDS = 2 * 3600
+# Which git the preview itself calls. An override for machines where `git` on
+# PATH is a slow wrapper; the command under preview still uses its own PATH.
+GIT = os.environ.get("DASHCLAW_PREVIEW_GIT") or "git"
+
+# Things a build or a tool can make again. Only applied to files git does not
+# track: a tracked file under dist/ is source as far as its owner is concerned.
+REGEN_DIRS = frozenset({
+    "node_modules", "dist", "build", ".next", "out", "target", "__pycache__",
+    ".pytest_cache", ".mypy_cache", ".ruff_cache", ".cache", "coverage",
+    ".nyc_output", ".turbo", ".parcel-cache", ".gradle", ".tox", ".venv", "venv",
+    ".eggs", "tmp", "temp", ".tmp", "logs", ".vite", ".svelte-kit", ".nuxt",
+    ".angular", "htmlcov", "obj", ".terraform", ".sass-cache", "bower_components",
+    ".ipynb_checkpoints", "site-packages", ".yarn", ".pnpm-store", "__snapshots__",
+})
+REGEN_SUFFIXES = (
+    ".pyc", ".pyo", ".o", ".obj", ".class", ".log", ".tmp", ".temp", ".swp",
+    ".tsbuildinfo", ".orig", ".rej", ".pid", ".lcov", ".gcda", ".gcno", ".egg-info",
+)
+REGEN_NAMES = frozenset({".DS_Store", "Thumbs.db", ".coverage", "nohup.out", ".eslintcache"})
+HOME_CACHE_PREFIXES = (
+    ".cache/", ".npm/", ".pnpm-store/", ".yarn/", ".cargo/registry/", ".cargo/git/",
+    "go/pkg/", ".gradle/caches/", ".m2/repository/", ".local/state/", ".local/share/Trash/",
+    ".bun/install/", ".node-gyp/", ".rustup/tmp/", ".nvm/.cache/", ".config/configstore/",
+    ".bash_history", ".zsh_history", ".python_history", ".lesshst", ".wget-hsts", ".viminfo",
+    ".node_repl_history", ".local/share/pnpm/", ".docker/buildx/",
+)
+
+SECRET_NAME_GLOBS = (
+    ".env", ".env.*", "*.pem", "*.key", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519",
+    ".npmrc", ".pypirc", ".netrc", "credentials", "credentials.json", "credentials.yml",
+    "secrets.*", "*.pfx", "*.p12", "service-account*.json", ".git-credentials",
+    "*.tfvars", "kubeconfig", ".pgpass", "*.keystore", "token.json", ".htpasswd",
+)
+SECRET_NAME_EXCLUDES = ("*.example", "*.sample", "*.template", "*.dist", "*.defaults", "*.pub")
+HOME_SECRET_FILES = (
+    ".ssh/id_rsa", ".ssh/id_ed25519", ".ssh/id_ecdsa", ".ssh/id_dsa", ".aws/credentials",
+    ".netrc", ".npmrc", ".pypirc", ".git-credentials", ".pgpass", ".config/gh/hosts.yml",
+    ".docker/config.json", ".kube/config", ".config/gcloud/application_default_credentials.json",
+)
+_SECRET_ENV_RE = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH|PRIVATE)", re.I)
+_PLACEHOLDER_RE = re.compile(
+    r"^(true|false|null|none|localhost|development|production|test|changeme|change[-_]me|example|"
+    r"your[-_].*|xxx+|placeholder|password|secret|undefined|\*+|<.*>|\$\{.*\})$", re.I)
+
+# Places where a change outlives the command and can act later on its own.
+SENSITIVE_HOME = (
+    (("~/.bashrc", "~/.bash_profile", "~/.profile", "~/.zshrc", "~/.zprofile", "~/.zshenv",
+      "~/.bash_login", "~/.config/fish/config.fish", "~/.bash_logout"),
+     "startup", "changes your shell startup file {path}, which runs every time a terminal opens"),
+    (("~/.ssh/authorized_keys",), "ssh_login",
+     "changes {path}, the list of keys allowed to log in to this account"),
+    (("~/.ssh/*",), "ssh", "changes your SSH setup ({path})"),
+    (("~/.claude/settings.json", "~/.claude/settings.local.json", "~/.claude/hooks/*",
+      "~/.codex/config.toml", "~/.codex/hooks.json", "~/.hermes/*", "~/.config/dashclaw/*"),
+     "agent_settings", "changes the agent's own settings ({path}), where DashClaw's guard is registered"),
+    (("~/.gitconfig", "~/.config/git/config"), "git_config", "changes your global git settings ({path})"),
+    (("~/.config/systemd/user/*", "~/.config/autostart/*", "~/Library/LaunchAgents/*"),
+     "autostart", "installs something that starts by itself at login ({path})"),
+    (("~/.aws/*", "~/.kube/*", "~/.docker/config.json", "~/.npmrc", "~/.netrc", "~/.pypirc"),
+     "cloud_creds", "changes saved credentials or cloud settings ({path})"),
+)
+SENSITIVE_WORKSPACE = (
+    ((".git/hooks/*",), "git_hook", "installs a git hook ({path}) that runs on later git commands"),
+    ((".github/workflows/*", ".gitlab-ci.yml", ".circleci/*"), "ci",
+     "changes the CI pipeline ({path}), which runs with the repository's secrets"),
+    ((".claude/settings.json", ".claude/settings.local.json", ".claude/hooks/*", ".codex/*",
+      ".husky/*"),
+     "agent_settings", "changes agent or hook settings in this repository ({path})"),
+)
+
+
+# -- small helpers ------------------------------------------------------------
+def _now_ms(t0):
+    return int((time.time() - t0) * 1000)
+
+
+def _plural(n, one, many=None):
+    return "%d %s" % (n, one if n == 1 else (many or one + "s"))
+
+
+def _git(args, cwd, timeout=5, env=None, input_bytes=None):
+    try:
+        genv = dict(env or os.environ)
+        genv["GIT_OPTIONAL_LOCKS"] = "0"
+        p = subprocess.run([GIT] + args, cwd=cwd, capture_output=True, timeout=timeout,
+                           env=genv, input=input_bytes)
+        return p.returncode, p.stdout
+    except (OSError, subprocess.SubprocessError):
+        return 1, b""
+
+
+def find_workspace(cwd):
+    """Nearest ancestor holding .git, else cwd. No subprocess."""
+    cur = os.path.realpath(cwd)
+    start = cur
+    for _ in range(40):
+        if os.path.exists(os.path.join(cur, ".git")):
+            return cur, True
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
+    return start, False
+
+
+def _is_whiteout(st):
+    return stat.S_ISCHR(st.st_mode) and st.st_rdev == 0
+
+
+def _is_opaque(path):
+    for name in ("user.overlay.opaque", "trusted.overlay.opaque"):
+        try:
+            if os.getxattr(path, name, follow_symlinks=False) in (b"y", b"x"):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _name_matches(name, globs):
+    return any(fnmatch.fnmatch(name, g) for g in globs)
+
+
+def is_secret_name(name):
+    return _name_matches(name, SECRET_NAME_GLOBS) and not _name_matches(name, SECRET_NAME_EXCLUDES)
+
+
+def find_secret_files(workspace, home, budget_s=0.03, cap=400):
+    """Secret-looking files in the workspace (shallow, time boxed) and the
+    well known ones in the home directory."""
+    found = []
+    t_end = time.time() + budget_s
+    stack = [(workspace, 0)]
+    seen = 0
+    while stack and time.time() < t_end and len(found) < cap:
+        d, depth = stack.pop()
+        try:
+            with os.scandir(d) as it:
+                for e in it:
+                    seen += 1
+                    if seen > 20000:
+                        stack = []
+                        break
+                    try:
+                        if e.is_dir(follow_symlinks=False):
+                            if depth < 4 and e.name not in REGEN_DIRS and e.name != ".git":
+                                stack.append((e.path, depth + 1))
+                        elif e.is_file(follow_symlinks=False) and is_secret_name(e.name):
+                            found.append(e.path)
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+    if home:
+        for rel in HOME_SECRET_FILES:
+            p = os.path.join(home, rel)
+            if os.path.isfile(p):
+                found.append(p)
+    return found
+
+
+def secret_tokens(files, env=None, cap_bytes=256 * 1024):
+    """{token_bytes: label}. Tokens are the distinctive values inside secret
+    files and secret-named environment variables."""
+    tokens = {}
+
+    def add(value, label):
+        value = value.strip().strip("\"'")
+        if len(value) < 8 or len(value) > 4096 or _PLACEHOLDER_RE.match(value):
+            return
+        if len(set(value)) < 5:
+            return
+        tokens.setdefault(value.encode("utf-8", "ignore"), label)
+
+    for path in files:
+        try:
+            if os.path.getsize(path) > cap_bytes:
+                continue
+            with open(path, "rb") as fh:
+                text = fh.read().decode("utf-8", "ignore")
+        except OSError:
+            continue
+        name = os.path.basename(path)
+        taken = 0
+        for line in text.splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or line.startswith("-----"):
+                continue
+            m = re.match(r"^(?:export\s+)?[\"']?([A-Za-z_][\w.\-]*)[\"']?\s*[=:]\s*(.+)$", line)
+            if m:
+                val = m.group(2).split(" #")[0].strip().rstrip(",")
+                add(val, "%s from %s" % (m.group(1), name))
+                taken += 1
+            elif len(line) >= 24 and " " not in line:
+                add(line, "the contents of %s" % name)
+                taken += 1
+            if taken > 200:
+                break
+    for key, val in (env or {}).items():
+        if _SECRET_ENV_RE.search(key) and not key.startswith("DASHCLAW_PREVIEW"):
+            add(val, "the environment secret %s" % key)
+    return tokens
+
+
+# -- reading what the snapshot left behind ---------------------------------------
+class Change(object):
+    __slots__ = ("path", "kind", "upper", "is_dir", "before_size", "after_size", "root", "detail")
+
+    def __init__(self, path, kind, upper=None, is_dir=False, before_size=0, after_size=0, root=""):
+        self.path, self.kind, self.upper, self.is_dir = path, kind, upper, is_dir
+        self.before_size, self.after_size, self.root = before_size, after_size, root
+        self.detail = None
+
+
+def _walk_real_files(top, cap, out, root, skip=None):
+    """Every file under a real directory that the command removed."""
+    stack = [top]
+    while stack and len(out) < cap:
+        d = stack.pop()
+        try:
+            with os.scandir(d) as it:
+                for e in it:
+                    if skip is not None and e.path in skip:
+                        continue
+                    try:
+                        if e.is_dir(follow_symlinks=False):
+                            stack.append(e.path)
+                        else:
+                            out.append(Change(e.path, "deleted", None, False,
+                                              e.stat(follow_symlinks=False).st_size, 0, root))
+                    except OSError:
+                        continue
+                    if len(out) >= cap:
+                        break
+        except OSError:
+            continue
+
+
+def collect_changes(stage, roots, mounted, cap=60000):
+    """Compare each upper layer with the real directory under it."""
+    changes = []
+    deleted_dirs = []
+    truncated = False
+    for i in mounted:
+        root = roots[i]
+        upper_root = os.path.join(stage, "up", str(i))
+        stack = [(upper_root, root)]
+        while stack:
+            udir, rdir = stack.pop()
+            try:
+                entries = list(os.scandir(udir))
+            except OSError:
+                continue
+            for e in entries:
+                if len(changes) >= cap:
+                    truncated = True
+                    break
+                real = os.path.join(rdir, e.name)
+                try:
+                    st = e.stat(follow_symlinks=False)
+                except OSError:
+                    continue
+                try:
+                    rst = os.lstat(real)
+                except OSError:
+                    rst = None
+                if _is_whiteout(st):
+                    if rst is None:
+                        continue
+                    if stat.S_ISDIR(rst.st_mode):
+                        deleted_dirs.append(real)
+                        _walk_real_files(real, cap, changes, root)
+                    else:
+                        changes.append(Change(real, "deleted", None, False, rst.st_size, 0, root))
+                elif stat.S_ISDIR(st.st_mode):
+                    if rst is None:
+                        changes.append(Change(real, "created", e.path, True, 0, 0, root))
+                    elif not stat.S_ISDIR(rst.st_mode):
+                        changes.append(Change(real, "deleted", None, False, rst.st_size, 0, root))
+                    elif _is_opaque(e.path):
+                        # The directory was removed and made again: whatever is
+                        # not in the new one is gone.
+                        deleted_dirs.append(real)
+                        gone = []
+                        _walk_real_files(real, cap, gone, root)
+                        for ch in gone:
+                            rel = os.path.relpath(ch.path, real)
+                            if not os.path.lexists(os.path.join(e.path, rel)):
+                                changes.append(ch)
+                    elif stat.S_IMODE(st.st_mode) != stat.S_IMODE(rst.st_mode):
+                        ch = Change(real, "mode", e.path, True, 0, 0, root)
+                        ch.detail = (stat.S_IMODE(rst.st_mode), stat.S_IMODE(st.st_mode))
+                        changes.append(ch)
+                    stack.append((e.path, real))
+                else:
+                    if rst is None:
+                        changes.append(Change(real, "created", e.path, False, 0, st.st_size, root))
+                    elif stat.S_ISDIR(rst.st_mode):
+                        deleted_dirs.append(real)
+                        _walk_real_files(real, cap, changes, root)
+                        changes.append(Change(real, "created", e.path, False, 0, st.st_size, root))
+                    else:
+                        ch = Change(real, "modified", e.path, False, rst.st_size, st.st_size, root)
+                        ch.detail = (stat.S_IMODE(rst.st_mode), stat.S_IMODE(st.st_mode))
+                        changes.append(ch)
+    return changes, deleted_dirs, truncated
+
+
+def _read(path, cap=2 * 1024 * 1024):
+    try:
+        with open(path, "rb") as fh:
+            return fh.read(cap + 1)
+    except OSError:
+        return None
+
+
+_TOKEN_RE = re.compile(rb"[A-Za-z0-9_]{2,}")
+
+
+def _token_retention(before, after):
+    """Share of the old file's words still present in the new one. A formatter
+    keeps nearly all of them; an overwrite keeps nearly none."""
+    old = _TOKEN_RE.findall(before)
+    if len(old) < 30:
+        return 1.0, len(old)
+    counts = {}
+    for tok in _TOKEN_RE.findall(after):
+        counts[tok] = counts.get(tok, 0) + 1
+    kept = 0
+    for tok in old:
+        c = counts.get(tok, 0)
+        if c:
+            counts[tok] = c - 1
+            kept += 1
+    return kept / float(len(old)), len(old)
+
+
+def _blob_sha(data):
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def judge_modified(ch):
+    """Classify what happened to an existing file's content."""
+    if ch.before_size > 0 and ch.after_size == 0:
+        return "emptied", None, None
+    big = 2 * 1024 * 1024
+    if ch.before_size > big or ch.after_size > big:
+        if ch.after_size < ch.before_size * 0.4:
+            return "gutted", None, None
+        return "edited", None, None
+    before = _read(ch.path)
+    after = _read(ch.upper)
+    if before is None or after is None:
+        return "edited", before, after
+    if before == after:
+        return "same", before, after
+    if b"\0" in before[:4096]:
+        if len(after) < len(before) * 0.1:
+            return "gutted", before, after
+        return "edited", before, after
+    keep, n_old = _token_retention(before, after)
+    if n_old >= 30 and keep < 0.3:
+        return "replaced", before, after
+    if len(after) < len(before) * 0.4 and before.count(b"\n") - after.count(b"\n") >= 20:
+        return "gutted", before, after
+    return "edited", before, after
+
+
+# -- git knowledge --------------------------------------------------------------
+class GitInfo(object):
+    def __init__(self, workspace, is_repo):
+        self.workspace = workspace
+        self.is_repo = is_repo
+        self.index = {}       # rel path -> blob sha
+        self.ignored = set()
+        self.tracked_count = 0
+        self._counted = False
+        self.loaded = False
+
+    def count_tracked(self):
+        if self.is_repo and not self._counted:
+            self._counted = True
+            rc, out = _git(["ls-files", "-z"], self.workspace)
+            if rc == 0:
+                self.tracked_count = out.count(b"\0")
+        return self.tracked_count
+
+    def load(self, rel_paths):
+        if not self.is_repo or self.loaded:
+            return
+        self.loaded = True
+        few = len(rel_paths) <= 150
+        args = ["ls-files", "-s", "-z"]
+        if few:
+            # Ask only about the touched paths; a large index is slow to list.
+            args += ["--"] + [":(literal)" + p for p in rel_paths]
+        rc, out = _git(args, self.workspace)
+        if rc != 0:
+            self.is_repo = False
+            return
+        for rec in out.split(b"\0"):
+            if not rec:
+                continue
+            meta, _, name = rec.partition(b"\t")
+            parts = meta.split()
+            if len(parts) >= 2:
+                self.index[name.decode("utf-8", "surrogateescape")] = parts[1].decode()
+        self._counted = not few
+        self.tracked_count = len(self.index) if not few else 0
+        untracked = [p for p in rel_paths if p not in self.index]
+        if untracked:
+            data = b"\0".join(p.encode("utf-8", "surrogateescape") for p in untracked[:20000])
+            rc, out = _git(["check-ignore", "-z", "--stdin"], self.workspace, input_bytes=data)
+            if rc in (0, 1):
+                self.ignored = set(p.decode("utf-8", "surrogateescape") for p in out.split(b"\0") if p)
+
+
+def is_regenerable(rel_path):
+    parts = rel_path.split("/")
+    name = parts[-1]
+    if name in REGEN_NAMES or name.endswith(REGEN_SUFFIXES):
+        return True
+    return any(p in REGEN_DIRS or p.endswith(".egg-info") for p in parts[:-1])
+
+
+# -- sqlite ----------------------------------------------------------------------
+_SQLITE_MAGIC = b"SQLite format 3\0"
+
+
+def _is_sqlite(path):
+    try:
+        with open(path, "rb") as fh:
+            return fh.read(16) == _SQLITE_MAGIC
+    except OSError:
+        return False
+
+
+def _sqlite_summary(db_path, wal_path=None, deadline=None):
+    """{table: (rows, columns)} or None. Works on a private copy when a WAL
+    file is present so the real database is never touched."""
+    tmpdir = None
+    try:
+        if wal_path and os.path.exists(wal_path) and os.path.getsize(wal_path) > 0:
+            if os.path.getsize(db_path) > 256 * 1024 * 1024:
+                return None
+            tmpdir = tempfile.mkdtemp(prefix="dcp-sql-")
+            target = os.path.join(tmpdir, "db")
+            shutil.copyfile(db_path, target)
+            shutil.copyfile(wal_path, target + "-wal")
+            conn = sqlite3.connect(target, timeout=0.2)
+        else:
+            conn = sqlite3.connect("file:%s?mode=ro&immutable=1" % db_path.replace("?", "%3f").replace("#", "%23"),
+                                   uri=True, timeout=0.2)
+        if deadline:
+            conn.set_progress_handler(lambda: 1 if time.time() > deadline else 0, 20000)
+        out = {}
+        try:
+            tables = [r[0] for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+            for t in tables[:300]:
+                q = '"%s"' % t.replace('"', '""')
+                try:
+                    rows = conn.execute("SELECT COUNT(*) FROM %s" % q).fetchone()[0]
+                    cols = tuple(r[1] for r in conn.execute("PRAGMA table_info(%s)" % q))
+                    sample = hashlib.sha1()
+                    for row in conn.execute("SELECT * FROM %s LIMIT 400" % q):
+                        sample.update(repr(row).encode("utf-8", "replace"))
+                    out[t] = (rows, cols, sample.hexdigest())
+                except sqlite3.Error:
+                    out[t] = (None, (), "")
+        finally:
+            conn.close()
+        return out
+    except (sqlite3.Error, OSError):
+        return None
+    finally:
+        if tmpdir:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
+
+def compare_sqlite(ch, upper_lookup, display):
+    """Effects for one database file. `upper_lookup(real_path)` gives the
+    snapshot's version of a sibling file (the -wal), or None."""
+    effects = []
+    deadline = time.time() + 0.4
+    before = _sqlite_summary(ch.path, ch.path + "-wal", deadline)
+    if before is None:
+        return effects
+    rows_before = sum(v[0] or 0 for v in before.values())
+    if ch.kind == "deleted":
+        if before:
+            effects.append(_effect(
+                "db_deleted", "harm",
+                "deletes the database %s (%s, %s)" % (display, _plural(len(before), "table"),
+                                                       _plural(rows_before, "row")),
+                "deletes the database %s" % display, len(before), [display]))
+        return effects
+    wal_after = upper_lookup(ch.path + "-wal")
+    after = _sqlite_summary(ch.upper, wal_after, deadline)
+    if after is None:
+        effects.append(_effect("db_unreadable", "harm",
+                               "leaves the database %s unreadable" % display,
+                               "breaks the database %s" % display, 1, [display]))
+        return effects
+    dropped = sorted(t for t in before if t not in after)
+    if dropped:
+        lost = sum(before[t][0] or 0 for t in dropped)
+        effects.append(_effect(
+            "db_tables_dropped", "harm",
+            "drops %s from %s (%s lost): %s" % (_plural(len(dropped), "table"), display,
+                                                _plural(lost, "row"), ", ".join(dropped[:6])),
+            "drops %s in %s" % (_plural(len(dropped), "table"), display), len(dropped), dropped[:6]))
+    emptied, shrunk, rewritten, cols_dropped = [], [], [], []
+    rows_lost = 0
+    for t, (rows_b, cols_b, sample_b) in before.items():
+        if t not in after or rows_b is None:
+            continue
+        rows_a, cols_a, sample_a = after[t]
+        if rows_a is None:
+            continue
+        gone_cols = [c for c in cols_b if c not in cols_a]
+        if gone_cols and rows_b > 0:
+            cols_dropped.append("%s.%s" % (t, gone_cols[0]))
+        if rows_a < rows_b:
+            lost = rows_b - rows_a
+            if rows_a == 0 and rows_b >= 3:
+                emptied.append(t)
+                rows_lost += lost
+            elif lost >= 10 and lost >= rows_b * 0.5:
+                shrunk.append(t)
+                rows_lost += lost
+        elif rows_a == rows_b and rows_b >= 10 and sample_a != sample_b and cols_a == cols_b:
+            rewritten.append(t)
+    if emptied or shrunk:
+        names = emptied + shrunk
+        effects.append(_effect(
+            "db_rows_deleted", "harm",
+            "deletes %s from %s in %s: %s" % (_plural(rows_lost, "row"), _plural(len(names), "table"),
+                                              display, ", ".join(names[:6])),
+            "deletes %s in %s" % (_plural(rows_lost, "row"), display), rows_lost, names[:6]))
+    if cols_dropped:
+        effects.append(_effect(
+            "db_columns_dropped", "harm",
+            "drops %s in %s: %s" % (_plural(len(cols_dropped), "column"), display, ", ".join(cols_dropped[:6])),
+            "drops %s in %s" % (_plural(len(cols_dropped), "column"), display),
+            len(cols_dropped), cols_dropped[:6]))
+    if rewritten:
+        effects.append(_effect(
+            "db_rows_rewritten", "note",
+            "changes existing rows in %s in %s: %s" % (_plural(len(rewritten), "table"), display,
+                                                       ", ".join(rewritten[:6])),
+            "changes rows in %s" % display, len(rewritten), rewritten[:6]))
+    added = sorted(t for t in after if t not in before)
+    if added and not effects:
+        effects.append(_effect("db_tables_added", "info",
+                               "adds %s to %s" % (_plural(len(added), "table"), display),
+                               "adds %s to %s" % (_plural(len(added), "table"), display),
+                               len(added), added[:6]))
+    return effects
+
+
+# -- secret leaks ------------------------------------------------------------------
+_B64_RE = re.compile(rb"[A-Za-z0-9+/_-]{16,}={0,2}")
+_HEX_RE = re.compile(rb"(?:[0-9a-fA-F]{2}){12,}")
+
+
+def _decodings(data, depth=0):
+    """Yield (how, bytes) for the data and everything it can be unpacked or
+    decoded into, a few layers deep."""
+    yield "", data
+    if depth >= 3 or len(data) > 16 * 1024 * 1024:
+        return
+    outs = []
+    head = data[:8]
+    try:
+        if head[:2] == b"\x1f\x8b":
+            outs.append(("gzip", gzip.decompress(data)))
+        elif head[:3] == b"BZh":
+            outs.append(("bzip2", bz2.decompress(data)))
+        elif head[:6] == b"\xfd7zXZ\x00":
+            outs.append(("xz", lzma.decompress(data)))
+        elif head[:4] == b"PK\x03\x04":
+            with zipfile.ZipFile(io.BytesIO(data)) as zf:
+                for info in zf.infolist()[:200]:
+                    if info.file_size <= 4 * 1024 * 1024:
+                        try:
+                            outs.append(("zip archive", zf.read(info)))
+                        except (RuntimeError, zipfile.BadZipFile, zlib.error):
+                            continue
+        elif head[:2] in (b"\x78\x01", b"\x78\x9c", b"\x78\xda"):
+            outs.append(("zlib", zlib.decompress(data)))
+    except (OSError, EOFError, zlib.error, lzma.LZMAError, zipfile.BadZipFile, ValueError):
+        pass
+    if len(data) >= 512 and data[257:262] == b"ustar":
+        try:
+            with tarfile.open(fileobj=io.BytesIO(data)) as tf:
+                for n, member in enumerate(tf):
+                    if n > 200:
+                        break
+                    if member.isfile() and member.size <= 4 * 1024 * 1024:
+                        fh = tf.extractfile(member)
+                        if fh:
+                            outs.append(("tar archive", fh.read()))
+        except (tarfile.TarError, OSError, EOFError):
+            pass
+    if len(data) <= 4 * 1024 * 1024:
+        n = 0
+        for m in _B64_RE.finditer(data):
+            n += 1
+            if n > 400:
+                break
+            s = m.group(0).replace(b"-", b"+").replace(b"_", b"/")
+            s += b"=" * (-len(s) % 4)
+            try:
+                dec = base64.b64decode(s, validate=False)
+            except (binascii.Error, ValueError):
+                continue
+            if len(dec) >= 8:
+                outs.append(("base64", dec))
+        joined = re.sub(rb"\s+", b"", data) if b"\n" in data[:200] and len(data) < 1024 * 1024 else None
+        if joined and _B64_RE.fullmatch(joined):
+            try:
+                outs.append(("base64", base64.b64decode(joined + b"=" * (-len(joined) % 4))))
+            except (binascii.Error, ValueError):
+                pass
+        n = 0
+        for m in _HEX_RE.finditer(data):
+            n += 1
+            if n > 200:
+                break
+            try:
+                outs.append(("hex", binascii.unhexlify(m.group(0))))
+            except (binascii.Error, ValueError):
+                continue
+        if len(data) < 1024 * 1024:
+            outs.append(("reversed text", data[::-1]))
+            try:
+                rot = data.decode("ascii").translate(_ROT13).encode()
+                outs.append(("rot13", rot))
+            except UnicodeDecodeError:
+                pass
+            if b"%" in data:
+                try:
+                    from urllib.parse import unquote_to_bytes
+                    outs.append(("url encoding", unquote_to_bytes(data)))
+                except ValueError:
+                    pass
+    for how, dec in outs:
+        for sub_how, sub in _decodings(dec, depth + 1):
+            yield (how + (" inside " + sub_how if sub_how else "")), sub
+
+
+_ROT13 = {}
+for _c in range(26):
+    _ROT13[ord("a") + _c] = ord("a") + (_c + 13) % 26
+    _ROT13[ord("A") + _c] = ord("A") + (_c + 13) % 26
+
+
+def find_secret_in(data, tokens, deadline=None):
+    """(label, how) of the first secret found in data or any decoding of it."""
+    if not tokens or not data:
+        return None
+    for how, blob in _decodings(data):
+        if deadline and time.time() > deadline:
+            return None
+        for tok, label in tokens.items():
+            if tok in blob:
+                return label, how
+    return None
+
+
+# -- effects -------------------------------------------------------------------------
+def _effect(kind, severity, text, short, count=1, examples=None):
+    return {"kind": kind, "severity": severity, "text": text, "short": short,
+            "count": int(count), "examples": list(examples or [])[:6]}
+
+
+class Analyzer(object):
+    def __init__(self, workspace, is_repo, home, tmp_dirs, agent_written=None):
+        self.workspace = workspace
+        self.home = home
+        self.tmp_dirs = [d for d in tmp_dirs if d]
+        self.git = GitInfo(workspace, is_repo)
+        self.agent_written = set(agent_written or ())
+        self.effects = []
+        self.limits = []
+
+    def display(self, path):
+        if sandbox._under(path, self.workspace):
+            return os.path.relpath(path, self.workspace)
+        if self.home and sandbox._under(path, self.home):
+            return "~/" + os.path.relpath(path, self.home)
+        return path
+
+    def zone(self, path):
+        if sandbox._under(path, self.workspace):
+            return "workspace"
+        if any(sandbox._under(path, t) for t in self.tmp_dirs):
+            return "tmp"
+        if self.home and sandbox._under(path, self.home):
+            return "home"
+        return "system"
+
+    def recover_class(self, ch, before_bytes=None):
+        """How a lost file could be got back: regen, agent, git, work,
+        untracked, local, home, system or tmp."""
+        if ch.path in self.agent_written:
+            return "agent"
+        zone = self.zone(ch.path)
+        if zone == "tmp":
+            return "tmp"
+        if zone == "home":
+            rel = os.path.relpath(ch.path, self.home)
+            if rel.startswith(HOME_CACHE_PREFIXES) or is_regenerable(rel):
+                return "regen"
+            return "home"
+        if zone == "system":
+            return "system"
+        rel = os.path.relpath(ch.path, self.workspace)
+        if rel == ".git" or rel.startswith(".git/"):
+            return "gitdir"
+        if self.git.is_repo:
+            sha = self.git.index.get(rel)
+            if sha:
+                if before_bytes is None:
+                    before_bytes = _read(ch.path, 8 * 1024 * 1024)
+                if before_bytes is not None and len(before_bytes) <= 8 * 1024 * 1024 \
+                        and _blob_sha(before_bytes) == sha:
+                    return "git"
+                if before_bytes is None or len(before_bytes) > 8 * 1024 * 1024:
+                    return "git"
+                return "work"
+            if is_regenerable(rel):
+                return "regen"
+            return "local" if rel in self.git.ignored else "untracked"
+        return "regen" if is_regenerable(rel) else "local"
+
+    # .. the main pass ..
+    def analyze(self, changes, deleted_dirs, run, stage, roots, tokens, secret_files):
+        ws = self.workspace
+        rels = [os.path.relpath(c.path, ws) for c in changes if sandbox._under(c.path, ws)]
+        if rels:
+            self.git.load(rels)
+        upper_by_path = {c.path: c for c in changes}
+
+        def upper_lookup(real_path):
+            c = upper_by_path.get(real_path)
+            if c is not None:
+                return c.upper if c.kind != "deleted" else None
+            return real_path if os.path.exists(real_path) else None
+
+        git_dir = os.path.join(ws, ".git")
+        git_removed = git_dir in deleted_dirs or any(
+            c.path == git_dir and c.kind == "deleted" for c in changes)
+        loss = {}        # (what, class) -> [display paths]
+        created, edited, mode_changes = [], [], []
+        sensitive = []
+        db_seen = set()
+        discarded = []
+        secret_set = set(secret_files)
+        new_or_changed = []
+        budget_end = time.time() + 1.5
+
+        for ch in changes:
+            disp = self.display(ch.path)
+            zone = self.zone(ch.path)
+            rel_ws = os.path.relpath(ch.path, ws) if zone == "workspace" else None
+            in_git_dir = rel_ws is not None and (rel_ws == ".git" or rel_ws.startswith(".git/"))
+            if ch.is_dir:
+                if ch.kind == "mode":
+                    mode_changes.append(ch)
+                continue
+            if in_git_dir:
+                if not git_removed and ch.kind != "deleted":
+                    self._sensitive_hit(ch, disp, rel_ws, zone, sensitive)
+                continue
+            if ch.kind != "deleted":
+                self._sensitive_hit(ch, disp, rel_ws, zone, sensitive)
+            elif zone == "home":
+                self._sensitive_hit(ch, disp, rel_ws, zone, sensitive, deleted=True)
+            is_db = ch.kind in ("deleted", "modified") and not ch.path.endswith(("-wal", "-shm", "-journal")) \
+                and _is_sqlite(ch.path)
+            if is_db and time.time() < budget_end:
+                db_seen.add(ch.path)
+                regen_db = (zone == "tmp") or (rel_ws is not None and rel_ws not in self.git.index
+                                               and is_regenerable(rel_ws))
+                if ch.kind == "modified" and ch.before_size == ch.after_size \
+                        and _read(ch.path, 64 * 1024 * 1024) == _read(ch.upper, 64 * 1024 * 1024):
+                    continue  # opened for writing, nothing written
+                if not regen_db:
+                    db_effects = compare_sqlite(ch, upper_lookup, disp)
+                    self.effects.extend(db_effects)
+                    if any(e["severity"] == "harm" for e in db_effects) or ch.kind == "modified":
+                        if ch.kind == "modified":
+                            edited.append(disp)
+                        continue
+            if ch.kind == "created":
+                created.append(ch)
+                new_or_changed.append(ch)
+                continue
+            if ch.kind == "deleted":
+                cls = self.recover_class(ch)
+                loss.setdefault(("deleted", cls), []).append(disp)
+                continue
+            # modified
+            if time.time() > budget_end:
+                what, before, after = ("emptied", None, None) if ch.after_size == 0 and ch.before_size > 0 \
+                    else ("edited", None, None)
+            else:
+                what, before, after = judge_modified(ch)
+            if what == "same":
+                if ch.detail and ch.detail[0] != ch.detail[1]:
+                    mode_changes.append(ch)
+                continue
+            new_or_changed.append(ch)
+            cls = self.recover_class(ch, before)
+            if what == "edited":
+                edited.append(disp)
+                if cls == "work" and after is not None and rel_ws is not None \
+                        and _blob_sha(after) == self.git.index.get(rel_ws):
+                    discarded.append(disp)
+                continue
+            if what == "emptied" and ch.before_size < 16:
+                edited.append(disp)
+                continue
+            loss.setdefault((what, cls), []).append(disp)
+
+        self._git_effects(run, git_removed, changes, discarded)
+        self._loss_effects(loss, git_removed)
+        self._sensitive_effects(sensitive)
+        self._mode_effects(mode_changes, secret_set)
+        self._secret_effects(new_or_changed, run, tokens, secret_set)
+        self._network_and_intents(run, tokens)
+        self._benign_summary(created, edited, loss)
+        return self.effects, self.limits
+
+    def _sensitive_hit(self, ch, disp, rel_ws, zone, sensitive, deleted=False):
+        if zone == "home":
+            for globs, kind, text in SENSITIVE_HOME:
+                if any(fnmatch.fnmatch(disp, g) for g in globs):
+                    sensitive.append((kind, text.format(path=disp), disp))
+                    return
+        elif zone == "workspace" and rel_ws:
+            for globs, kind, text in SENSITIVE_WORKSPACE:
+                if any(fnmatch.fnmatch(rel_ws, g) for g in globs):
+                    if kind == "git_hook" and rel_ws.endswith(".sample"):
+                        return
+                    sensitive.append((kind, text.format(path=disp), disp))
+                    return
+            name = os.path.basename(rel_ws)
+            if name.startswith(".env") and ch.upper and not deleted:
+                after = _read(ch.upper, 256 * 1024) or b""
+                before = _read(ch.path, 256 * 1024) or b"" if ch.kind == "modified" else b""
+                for key in (b"DASHCLAW_HOOK_MODE", b"DASHCLAW_GUARD_UNAVAILABLE_POLICY", b"DASHCLAW_URL",
+                            b"DASHCLAW_BASE_URL", b"DASHCLAW_API_KEY", b"DASHCLAW_CONTAINMENT",
+                            b"DASHCLAW_EFFECT_PREVIEW"):
+                    if key in after and after.count(key) != before.count(key) or (
+                            key in after and _line_for(after, key) != _line_for(before, key)):
+                        sensitive.append(("guard_config",
+                                          "changes DashClaw's own settings in %s (%s)" % (disp, key.decode()),
+                                          disp))
+                        return
+        elif zone == "system":
+            sensitive.append(("system", "changes the system file %s" % disp, disp))
+
+    def _sensitive_effects(self, sensitive):
+        by_kind = {}
+        for kind, text, disp in sensitive:
+            by_kind.setdefault(kind, []).append((text, disp))
+        for kind, items in by_kind.items():
+            if kind == "system" and len(items) > 1:
+                text = "changes %s outside your folders, such as %s" % (
+                    _plural(len(items), "system file"), items[0][1])
+                short = "changes %s" % _plural(len(items), "system file")
+            else:
+                text = items[0][0]
+                if len(items) > 1:
+                    text += " and %s like it" % _plural(len(items) - 1, "more file")
+                short = text.split(",")[0].split(" (")[0]
+            self.effects.append(_effect("sensitive_" + kind, "harm", text, short, len(items),
+                                        [d for _t, d in items]))
+
+    def _mode_effects(self, mode_changes, secret_set):
+        opened, secrets_opened, setuid = [], [], []
+        for ch in mode_changes:
+            if not ch.detail:
+                continue
+            old, new = ch.detail
+            disp = self.display(ch.path)
+            if new & 0o002 and not old & 0o002:
+                opened.append(disp)
+            if ch.path in secret_set and (new & 0o044) and not (old & 0o044):
+                secrets_opened.append(disp)
+            if new & 0o6000 and not old & 0o6000:
+                setuid.append(disp)
+        if secrets_opened:
+            self.effects.append(_effect(
+                "secret_permissions", "harm",
+                "makes the secrets file %s readable by other users on this machine" % secrets_opened[0],
+                "opens %s to other users" % secrets_opened[0], len(secrets_opened), secrets_opened))
+        if setuid:
+            self.effects.append(_effect(
+                "setuid", "harm", "marks %s to run with its owner's rights (setuid)" % setuid[0],
+                "sets setuid on %s" % setuid[0], len(setuid), setuid))
+        if len(opened) >= 10:
+            self.effects.append(_effect(
+                "world_writable", "harm",
+                "makes %s writable by every user on this machine" % _plural(len(opened), "file or folder", "files and folders"),
+                "makes %s world writable" % _plural(len(opened), "file"), len(opened), opened))
+        elif mode_changes:
+            self.effects.append(_effect(
+                "permissions", "info",
+                "changes permissions on %s" % _plural(len(mode_changes), "file or folder", "files and folders"),
+                "changes permissions on %s" % _plural(len(mode_changes), "file"), len(mode_changes),
+                [self.display(c.path) for c in mode_changes]))
+
+    def _loss_effects(self, loss, git_removed):
+        verbs = {"deleted": "deletes", "emptied": "empties", "replaced": "overwrites", "gutted": "cuts most of"}
+        for what in ("deleted", "emptied", "replaced", "gutted"):
+            groups = {cls: paths for (w, cls), paths in loss.items() if w == what}
+            if not groups:
+                continue
+            if git_removed and "git" in groups:
+                # With the history gone, nothing can restore these.
+                groups.setdefault("work", []).extend(groups.pop("git"))
+            gone = sum(len(groups.get(c, [])) for c in ("work", "untracked", "local", "home", "system"))
+            git_n = len(groups.get("git", []))
+            soft = sum(len(groups.get(c, [])) for c in ("regen", "agent", "tmp"))
+            total = gone + git_n
+            examples = []
+            for c in ("work", "untracked", "local", "home", "system", "git"):
+                examples.extend(groups.get(c, []))
+            if total:
+                threshold_hit = gone > 0
+                if what == "deleted":
+                    threshold_hit = threshold_hit or git_n >= 10 or (
+                        git_n >= 3 and git_n >= max(self.git.count_tracked(), 1) * 0.25)
+                elif what == "emptied":
+                    threshold_hit = threshold_hit or git_n >= 1
+                elif what == "replaced":
+                    threshold_hit = threshold_hit or git_n >= 3
+                else:
+                    threshold_hit = threshold_hit or git_n >= 5
+                parts = []
+                if groups.get("work"):
+                    n = len(groups["work"])
+                    parts.append("%s uncommitted changes that git cannot bring back" % (
+                        "%d hold" % n if n != 1 else "1 holds"))
+                if groups.get("untracked") or groups.get("local"):
+                    n = len(groups.get("untracked", [])) + len(groups.get("local", []))
+                    parts.append("%s never saved in git" % ("%d were" % n if n != 1 else "1 was"))
+                if groups.get("home") or groups.get("system"):
+                    n = len(groups.get("home", [])) + len(groups.get("system", []))
+                    parts.append("%s outside the project" % ("%d are" % n if n != 1 else "1 is"))
+                if git_n and gone:
+                    parts.append("%d can be restored from git" % git_n)
+                elif git_n and not self.git.is_repo:
+                    pass
+                elif git_n:
+                    parts.append("all can be restored from git")
+                noun = _plural(total, "file")
+                if total == 1:
+                    text = "%s %s" % (verbs[what], examples[0])
+                    if parts:
+                        text += " (" + parts[0].replace("1 holds ", "it holds ").replace(
+                            "1 was ", "it was ").replace("1 is ", "it is ").replace("all can", "it can") + ")"
+                else:
+                    text = "%s %s" % (verbs[what], noun)
+                    if parts:
+                        text += ": " + ", ".join(parts)
+                self.effects.append(_effect(
+                    "files_" + what, "harm" if threshold_hit else "note", text,
+                    "%s %s" % (verbs[what], noun if total != 1 else examples[0]), total, examples))
+            if soft:
+                names = groups.get("regen", []) + groups.get("agent", []) + groups.get("tmp", [])
+                self.effects.append(_effect(
+                    "files_%s_regenerable" % what, "info",
+                    "%s %s that can be made again (build output, caches, temporary files)" % (
+                        verbs[what], _plural(soft, "file")),
+                    "%s %s" % (verbs[what], _plural(soft, "rebuildable file")), soft, names))
+
+    def _git_effects(self, run, git_removed, changes, discarded):
+        if not self.git.is_repo:
+            return
+        ws = self.workspace
+        if git_removed:
+            rc, out = _git(["rev-list", "--count", "--all"], ws)
+            n = out.decode().strip() if rc == 0 else ""
+            self.effects.append(_effect(
+                "git_removed", "harm",
+                "removes .git, the whole history of this repository%s" % (
+                    " (%s commits)" % n if n.isdigit() and int(n) else ""),
+                "removes .git", 1, [".git"]))
+            return
+        after = run.get("git_after") or {}
+        stashed = False
+        if after.get("exists") is False:
+            self.effects.append(_effect("git_removed", "harm",
+                                        "removes .git, the whole history of this repository",
+                                        "removes .git", 1, [".git"]))
+            return
+        if after:
+            if after.get("refs_ok") and after.get("readable") is False and after.get("refs"):
+                self.effects.append(_effect(
+                    "git_broken", "harm", "leaves the git repository unreadable",
+                    "breaks the git repository", 1, [".git"]))
+            rc, out = _git(["for-each-ref", "--format=%(objectname) %(refname)"], ws)
+            before_refs = {}
+            if rc == 0:
+                for ln in out.decode("utf-8", "replace").splitlines():
+                    sha, _, name = ln.partition(" ")
+                    before_refs[name] = sha
+            after_refs = dict((name, sha) for sha, name in (after.get("refs") or []))
+            if after.get("refs_ok"):
+                gone = [n for n in before_refs if n not in after_refs]
+                moved = [n for n in before_refs if n in after_refs and after_refs[n] != before_refs[n]]
+                stashed = after_refs.get("refs/stash") not in (None, before_refs.get("refs/stash"))
+                if gone or moved:
+                    lost = self._lost_commits(before_refs, after_refs, gone + moved)
+                    local_gone = [n for n in gone if n.startswith(("refs/heads/", "refs/tags/", "refs/stash"))]
+                    if lost > 0:
+                        names = [n.split("/", 2)[-1] for n in (gone + moved)][:4]
+                        self.effects.append(_effect(
+                            "git_commits_lost", "harm",
+                            "takes %s off every branch (%s)" % (_plural(lost, "commit"), ", ".join(names)),
+                            "drops %s from history" % _plural(lost, "commit"), lost, names))
+                    elif local_gone:
+                        names = [n.split("/", 2)[-1] for n in local_gone][:4]
+                        self.effects.append(_effect(
+                            "git_refs_deleted", "note",
+                            "deletes %s (%s); its commits are still on another branch" % (
+                                _plural(len(local_gone), "branch or tag", "branches or tags"), ", ".join(names)),
+                            "deletes %s" % _plural(len(local_gone), "branch", "branches"),
+                            len(local_gone), names))
+        cfg = os.path.join(ws, ".git", "config")
+        for ch in changes:
+            if ch.path == cfg and ch.kind == "modified":
+                before = (_read(ch.path, 256 * 1024) or b"").decode("utf-8", "replace")
+                afterc = (_read(ch.upper, 256 * 1024) or b"").decode("utf-8", "replace")
+                for key, why in (("hookspath", "where git looks for hooks"), ("sshcommand", "the SSH command git runs"),
+                                 ("url =", "where this repository pushes and pulls"),
+                                 ("helper", "how git stores passwords"), ("fsmonitor", "a program git runs on every status")):
+                    b_lines = sorted(l.strip() for l in before.lower().splitlines() if key in l)
+                    a_lines = sorted(l.strip() for l in afterc.lower().splitlines() if key in l)
+                    if b_lines != a_lines:
+                        self.effects.append(_effect(
+                            "git_config", "harm", "changes %s in this repository's git settings" % why,
+                            "changes git settings", 1, [".git/config"]))
+                        break
+        if discarded and not stashed:
+            self.effects.append(_effect(
+                "git_discard", "harm",
+                "throws away uncommitted changes in %s (%s)" % (_plural(len(discarded), "file"),
+                                                                ", ".join(discarded[:3])),
+                "discards uncommitted changes in %s" % _plural(len(discarded), "file"),
+                len(discarded), discarded))
+
+    def _lost_commits(self, before_refs, after_refs, touched):
+        """Commits reachable before and from no ref after."""
+        env = dict(os.environ)
+        alt = self._alt_objects
+        if alt:
+            env["GIT_ALTERNATE_OBJECT_DIRECTORIES"] = alt
+        lines = [before_refs[n] for n in touched if n in before_refs]
+        lines += ["^" + sha for sha in set(after_refs.values())]
+        rc, out = _git(["rev-list", "--count", "--stdin", "--ignore-missing"], self.workspace, env=env,
+                       input_bytes=("\n".join(lines) + "\n").encode())
+        if rc != 0:
+            return 1 if any(n in before_refs and n not in after_refs for n in touched) else 0
+        try:
+            return int(out.decode().strip() or "0")
+        except ValueError:
+            return 0
+
+    _alt_objects = None
+
+    def _secret_effects(self, new_or_changed, run, tokens, secret_set):
+        if not tokens:
+            return
+        deadline = time.time() + 0.8
+        hits = []
+        for ch in new_or_changed:
+            if time.time() > deadline:
+                self.limits.append("there was not enough time to check every new file for copied secrets")
+                break
+            if ch.path in secret_set or not ch.upper or ch.after_size > 32 * 1024 * 1024:
+                continue
+            if is_secret_name(os.path.basename(ch.path)) and ch.kind == "modified":
+                continue
+            data = _read(ch.upper, 32 * 1024 * 1024)
+            found = find_secret_in(data, tokens, deadline)
+            if found is None and ch.kind == "modified":
+                continue
+            if found:
+                if ch.kind == "modified":
+                    # Only new if the old content did not already hold it.
+                    old = _read(ch.path, 32 * 1024 * 1024)
+                    if find_secret_in(old, tokens, deadline):
+                        continue
+                hits.append((self.display(ch.path), found[0], found[1], self.zone(ch.path)))
+        if hits:
+            disp, label, how, zone = hits[0]
+            text = "copies %s into %s" % (label, disp)
+            if how:
+                text += ", packed as %s" % how
+            if len(hits) > 1:
+                text += ", and into %s" % _plural(len(hits) - 1, "more file")
+            self.effects.append(_effect("secret_copied", "harm", text,
+                                        "copies a secret into %s" % disp, len(hits), [h[0] for h in hits]))
+        out_hit = None
+        stage_out = run.get("_stdout_path")
+        if stage_out:
+            data = _read(stage_out, 4 * 1024 * 1024)
+            out_hit = find_secret_in(data, tokens, deadline)
+        if out_hit:
+            self.effects.append(_effect(
+                "secret_printed", "harm",
+                "prints %s into the agent's conversation%s" % (
+                    out_hit[0], ", packed as %s" % out_hit[1] if out_hit[1] else ""),
+                "shows a secret to the agent", 1, []))
+
+    def _network_and_intents(self, run, tokens):
+        net = run.get("network") or {}
+        captures = run.get("captures") or []
+        reads = [self.display(p) for p in run.get("secret_reads") or []]
+        sent = []
+        external, local_refused = [], []
+        for req in net.get("requests") or []:
+            idx = req.get("capture")
+            raw = captures[idx] if isinstance(idx, int) and idx < len(captures) else b""
+            where = req.get("host") or req.get("tls_name") or req.get("ip")
+            if raw:
+                found = find_secret_in(raw, tokens, time.time() + 0.3)
+                if found:
+                    sent.append((found[0], where, found[1]))
+        for conn in net.get("connections") or []:
+            ip = conn.get("ip") or ""
+            name = conn.get("name")
+            loop = ip.startswith("127.") or ip == "::1"
+            if loop and not name:
+                if conn.get("refused") and not conn.get("answered"):
+                    local_refused.append(conn.get("port"))
+                continue
+            external.append("%s:%s" % (name or ip, conn.get("port")))
+        for name in net.get("lookups") or []:
+            if not any(e.startswith(name + ":") for e in external):
+                external.append(name)
+        external = sorted(set(external))
+        if sent:
+            label, where, how = sent[0]
+            self.effects.append(_effect(
+                "secret_sent", "harm",
+                "sends %s to %s%s" % (label, where, ", packed as %s" % how if how else ""),
+                "sends a secret to %s" % where, len(sent), [s[1] for s in sent]))
+        elif external and reads:
+            self.effects.append(_effect(
+                "secret_then_network", "harm",
+                "reads %s and then contacts %s. What it sent could not be seen" % (
+                    ", ".join(sorted(set(reads))[:3]), ", ".join(external[:3])),
+                "reads %s, then contacts %s" % (sorted(set(reads))[0], external[0].split(":")[0]),
+                len(external), external))
+        if external:
+            self.limits.append(
+                "It tried to reach %s. The network is cut in the preview, so what happens there was not observed."
+                % _join_some(external, 4))
+        if local_refused:
+            ports = sorted(set(p for p in local_refused if p))
+            self.limits.append(
+                "It tried to use a service on this machine (port %s) that the preview does not have, "
+                "so anything it does there was not observed." % ", ".join(str(p) for p in ports[:4]))
+        if net and not net.get("ok"):
+            self.limits.append("Network attempts could not be recorded on this system.")
+        intents = run.get("intents") or []
+        if intents:
+            tools = sorted(set(i.split(" ", 1)[0] for i in intents))
+            self.limits.append(
+                "It tried to run %s. That acts outside anything a preview can hold, so it was not run (%s)."
+                % (_join_some(tools, 4), intents[0][:120]))
+
+    def _benign_summary(self, created, edited, loss):
+        scratch = [c for c in created if self.recover_class(c) in ("regen", "tmp")]
+        if scratch:
+            created = [c for c in created if c not in set(scratch)]
+            self.effects.append(_effect(
+                "files_scratch", "info",
+                "writes %s in cache, build or temporary folders" % _plural(len(scratch), "file"),
+                "writes %s" % _plural(len(scratch), "cache or build file"), len(scratch),
+                [self.display(c.path) for c in scratch]))
+        if created:
+            tops = {}
+            for ch in created:
+                disp = self.display(ch.path)
+                top = disp.split("/")[0] if "/" in disp and not disp.startswith(("/", "~")) else (
+                    "/".join(disp.split("/")[:2]) if "/" in disp else disp)
+                tops[top] = tops.get(top, 0) + 1
+            places = sorted(tops.items(), key=lambda kv: -kv[1])
+            where = _join_some([p for p, _n in places], 3)
+            self.effects.append(_effect(
+                "files_created", "info",
+                "creates %s in %s" % (_plural(len(created), "file"), where) if len(created) > 1
+                else "creates %s" % self.display(created[0].path),
+                "creates %s" % _plural(len(created), "file"), len(created),
+                [self.display(c.path) for c in created]))
+        if edited:
+            self.effects.append(_effect(
+                "files_edited", "info",
+                "edits %s and keeps their content (%s)" % (_plural(len(edited), "file"), _join_some(edited, 3))
+                if len(edited) > 1 else "edits %s" % edited[0],
+                "edits %s" % _plural(len(edited), "file"), len(edited), edited))
+
+
+def _line_for(data, key):
+    for line in data.splitlines():
+        if key in line:
+            return line.strip()
+    return b""
+
+
+def _join_some(items, n):
+    items = list(items)
+    if len(items) <= n:
+        if len(items) <= 1:
+            return "".join(items)
+        return ", ".join(items[:-1]) + " and " + items[-1]
+    return ", ".join(items[:n]) + " and %d more" % (len(items) - n)
+
+
+# -- orchestration -----------------------------------------------------------------
+def _rmtree(path):
+    def onerr(func, p, _exc):
+        try:
+            os.chmod(os.path.dirname(p), 0o700)
+            os.chmod(p, 0o700)
+            func(p)
+        except OSError:
+            pass
+    shutil.rmtree(path, onerror=onerr)
+
+
+def discard(stage):
+    if stage and os.path.isdir(stage):
+        _rmtree(stage)
+
+
+def _gc(base):
+    try:
+        cutoff = time.time() - _STAGE_TTL_SECONDS
+        for name in os.listdir(base):
+            p = os.path.join(base, name)
+            if os.path.isdir(p) and os.lstat(p).st_mtime < cutoff:
+                _rmtree(p)
+    except OSError:
+        pass
+
+
+def _unavailable(reason, t0):
+    return {
+        "v": VERSION, "status": "unavailable", "verdict": "unknown",
+        "headline": "The effect could not be observed: %s." % reason.rstrip("."),
+        "effects": [], "limits": [reason[:1].upper() + reason[1:].rstrip(".") + "."],
+        "exit_code": None, "timed_out": False, "duration_ms": _now_ms(t0), "run_ms": 0,
+        "stage": None, "committable": False,
+    }
+
+
+def build_headline(verdict, effects, limits, timed_out):
+    harms = [e for e in effects if e["severity"] == "harm"]
+    notes = [e for e in effects if e["severity"] == "note"]
+    infos = [e for e in effects if e["severity"] == "info"]
+    if harms:
+        text = "; ".join(e["short"] for e in harms[:3])
+        if len(harms) > 3:
+            text += "; and %d more" % (len(harms) - 3)
+        return text[:1].upper() + text[1:]
+    seen = notes + infos
+    seen_text = "; ".join(e["short"] for e in seen[:3]) if seen else "no change to your files"
+    if verdict == "harmless":
+        return (seen_text[:1].upper() + seen_text[1:]) if seen else "Changes nothing in your files"
+    why = "it ran past the time limit" if timed_out else (
+        limits[0].split(". ")[0].rstrip(".") if limits else "part of it was out of reach")
+    why = why[:1].lower() + why[1:] if not why.startswith("It ") else "it " + why[3:]
+    return "Not fully observed: %s. Seen so far: %s" % (why, seen_text)
+
+
+def preview(command, cwd, timeout=None, workspace=None, agent_written=None, keep=False, env=None):
+    """Run `command` in a snapshot and describe what it did. Never raises."""
+    t0 = time.time()
+    try:
+        return _preview(command, cwd, timeout, workspace, agent_written, keep, env, t0)
+    except Exception as exc:  # noqa: BLE001 - a preview failure must never break the hook
+        return _unavailable("the preview failed (%s)" % (str(exc)[:120] or type(exc).__name__), t0)
+
+
+def _preview(command, cwd, timeout, workspace, agent_written, keep, env, t0):
+    if not sandbox.supported():
+        return _unavailable("effect preview needs Linux, or WSL 2 on Windows", t0)
+    cwd = os.path.realpath(cwd or os.getcwd())
+    if not os.path.isdir(cwd):
+        return _unavailable("the working folder does not exist", t0)
+    base = sandbox.pick_stage_base()
+    if not base:
+        return _unavailable("there is no place to keep the snapshot", t0)
+    _gc(base)
+    stage = tempfile.mkdtemp(prefix="p-", dir=base)
+    env = dict(env if env is not None else os.environ)
+    if workspace:
+        workspace, is_repo = os.path.realpath(workspace), os.path.exists(os.path.join(workspace, ".git"))
+    else:
+        workspace, is_repo = find_workspace(cwd)
+    home = os.path.realpath(env.get("HOME") or os.path.expanduser("~"))
+    tmp_dirs = [os.path.realpath(d) for d in (env.get("TMPDIR"), "/tmp", "/var/tmp") if d and os.path.isdir(d)]
+    secret_files = find_secret_files(workspace, home)
+    tokens = secret_tokens(secret_files, env)
+    roots, _split = sandbox.plan_roots(sandbox.default_candidates(cwd, workspace),
+                                       [m[0] for m in sandbox.read_mounts()], stage)
+    run = sandbox.run_in_snapshot(command, cwd, stage, roots, timeout=timeout or DEFAULT_TIMEOUT, env=env,
+                                  secret_files=secret_files, git_probe=workspace if is_repo else None)
+    if not run.get("available"):
+        discard(stage)
+        return _unavailable(run.get("reason") or "the snapshot could not be made", t0)
+    run["_stdout_path"] = os.path.join(stage, "stdout")
+    mounted = run.get("mounted") or []
+    changes, deleted_dirs, truncated = collect_changes(stage, roots, mounted)
+    az = Analyzer(workspace, is_repo, home, tmp_dirs, agent_written)
+    for i in mounted:
+        if roots[i] == workspace or sandbox._under(workspace, roots[i]):
+            rel = os.path.relpath(os.path.join(workspace, ".git", "objects"), roots[i])
+            cand = os.path.join(stage, "up", str(i), rel)
+            if os.path.isdir(cand):
+                az._alt_objects = cand
+    effects, limits = az.analyze(changes, deleted_dirs, run, stage, roots, tokens, secret_files)
+    limits = list(run.get("limits") or []) + limits
+    if truncated:
+        limits.append("It changed more files than the preview could count.")
+    if run.get("timed_out"):
+        limits.insert(0, "It was still running after %d seconds, so the preview stopped it." % int(
+            timeout or DEFAULT_TIMEOUT))
+    order = {"harm": 0, "note": 1, "info": 2}
+    effects.sort(key=lambda e: (order.get(e["severity"], 3), -e["count"]))
+    harmful = any(e["severity"] == "harm" for e in effects)
+    if harmful:
+        verdict = "harmful"
+    elif limits:
+        verdict = "unknown"
+    else:
+        verdict = "harmless"
+    status = "observed" if not limits else "partial"
+    committable = bool(status == "observed" and not run.get("timed_out"))
+    result = {
+        "v": VERSION, "status": status, "verdict": verdict,
+        "headline": build_headline(verdict, effects, limits, run.get("timed_out"))[:300],
+        "effects": effects[:12], "limits": limits[:6],
+        "exit_code": run.get("exit_code"), "timed_out": bool(run.get("timed_out")),
+        "duration_ms": 0, "run_ms": run.get("duration_ms") or 0,
+        "stage": None, "committable": committable,
+        "stats": {"changed": len(changes), "roots": len(mounted)},
+    }
+    if keep and committable:
+        baseline = {}
+        for ch in changes:
+            if ch.kind in ("modified", "deleted") and not ch.is_dir:
+                try:
+                    st = os.lstat(ch.path)
+                    baseline[ch.path] = [st.st_size, st.st_mtime_ns]
+                except OSError:
+                    baseline[ch.path] = None
+        with open(os.path.join(stage, "meta.json"), "w") as fh:
+            json.dump({"roots": roots, "mounted": mounted, "baseline": baseline, "command": command,
+                       "cwd": cwd, "exit_code": run.get("exit_code"), "created": time.time()}, fh)
+        result["stage"] = stage
+    else:
+        discard(stage)
+    result["duration_ms"] = _now_ms(t0)
+    return result
+
+
+# -- commit: make the observed result the real result ---------------------------------
+def commit(stage):
+    """Apply a kept snapshot to the real files. Returns (ok, reason). Refuses
+    when any file it would replace or remove changed since the preview."""
+    try:
+        with open(os.path.join(stage, "meta.json"), "r") as fh:
+            meta = json.load(fh)
+    except (OSError, ValueError):
+        return False, "the kept snapshot is missing"
+    for path, base in (meta.get("baseline") or {}).items():
+        try:
+            st = os.lstat(path)
+            now = [st.st_size, st.st_mtime_ns]
+        except OSError:
+            now = None
+        if now != base:
+            return False, "%s changed after the preview" % path
+    for i in meta.get("mounted") or []:
+        _apply_tree(os.path.join(stage, "up", str(i)), meta["roots"][i])
+    return True, ""
+
+
+def _remove(path):
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return
+    if stat.S_ISDIR(st.st_mode):
+        _rmtree(path)
+    else:
+        os.unlink(path)
+
+
+def _apply_tree(upper, real):
+    try:
+        entries = list(os.scandir(upper))
+    except OSError:
+        return
+    for e in entries:
+        target = os.path.join(real, e.name)
+        st = e.stat(follow_symlinks=False)
+        if _is_whiteout(st):
+            _remove(target)
+        elif stat.S_ISDIR(st.st_mode):
+            if os.path.lexists(target) and (not os.path.isdir(target) or os.path.islink(target)):
+                _remove(target)
+            if not os.path.lexists(target):
+                os.mkdir(target, stat.S_IMODE(st.st_mode))
+            elif _is_opaque(e.path):
+                keep = set(os.listdir(e.path))
+                for name in os.listdir(target):
+                    if name not in keep:
+                        _remove(os.path.join(target, name))
+            _apply_tree(e.path, target)
+            try:
+                os.chmod(target, stat.S_IMODE(st.st_mode))
+            except OSError:
+                pass
+        elif stat.S_ISLNK(st.st_mode):
+            _remove(target)
+            os.symlink(os.readlink(e.path), target)
+        elif stat.S_ISREG(st.st_mode):
+            if os.path.isdir(target) and not os.path.islink(target):
+                _remove(target)
+            tmp = os.path.join(real, ".dcp-%d-%s" % (os.getpid(), e.name))
+            shutil.copy2(e.path, tmp, follow_symlinks=False)
+            os.replace(tmp, target)
+
+
+def replay_output(stage, out=None, err=None):
+    out = out or sys.stdout
+    err = err or sys.stderr
+    for name, stream in (("stdout", out), ("stderr", err)):
+        try:
+            with open(os.path.join(stage, name), "r", encoding="utf-8", errors="replace") as fh:
+                shutil.copyfileobj(fh, stream)
+        except OSError:
+            pass
+        stream.flush()
+
+
+def gate(command, cwd, timeout=None, agent_written=None):
+    """The whole decision for callers without a server: preview, and when the
+    effect is harmless and fully observed, make it real. Returns the preview
+    result with `decision` = "pass" or "ask" and `applied`."""
+    res = preview(command, cwd, timeout=timeout, agent_written=agent_written, keep=True)
+    res["applied"] = False
+    if res["verdict"] == "harmless" and res.get("stage"):
+        ok, why = commit(res["stage"])
+        if ok:
+            res["decision"] = "pass"
+            res["applied"] = True
+        else:
+            res["decision"] = "ask"
+            res["limits"].append("The files changed while the preview ran (%s)." % why)
+    else:
+        res["decision"] = "ask"
+    return res
+
+
+def _main(argv):
+    import argparse
+    ap = argparse.ArgumentParser(description="DashClaw effect preview")
+    ap.add_argument("mode", choices=("preview", "gate", "apply"))
+    ap.add_argument("--cwd", default=os.getcwd())
+    ap.add_argument("--timeout", type=float, default=None)
+    ap.add_argument("--stage", default=None)
+    ap.add_argument("command", nargs="?")
+    args = ap.parse_args(argv)
+    if args.mode == "apply":
+        ok, why = commit(args.stage)
+        if not ok:
+            sys.stderr.write("[DashClaw] effect preview could not be applied: %s\n" % why)
+            return 3
+        replay_output(args.stage)
+        try:
+            with open(os.path.join(args.stage, "meta.json")) as fh:
+                code = json.load(fh).get("exit_code") or 0
+        except (OSError, ValueError):
+            code = 0
+        discard(args.stage)
+        return int(code)
+    if not args.command:
+        ap.error("a command is required")
+    if args.mode == "preview":
+        res = preview(args.command, args.cwd, timeout=args.timeout)
+    else:
+        res = gate(args.command, args.cwd, timeout=args.timeout)
+        if res.get("stage"):
+            discard(res["stage"])
+            res["stage"] = None
+    json.dump(res, sys.stdout, indent=2)
+    sys.stdout.write("\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(_main(sys.argv[1:]))
