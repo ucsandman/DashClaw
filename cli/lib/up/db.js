@@ -439,7 +439,7 @@ async function dockerProvision({ preferredPort, ops, isFree, logger }) {
  * @param {string}   [opts.savedDatabaseUrl] - databaseUrl from a prior run (port continuity)
  * @param {object}   [opts.dockerOps] - injectable docker effects (default realDockerOps)
  * @param {Function} [opts.isFree]    - injectable port probe (default isPortFree)
- * @param {Function} [opts.waitForDbPort] - injectable readiness wait (default waitForPort)
+ * @param {Function} [opts.waitForDb]  - injectable readiness wait (default waitForPostgres)
  * @param {object}   [opts.logger]  - object with .error(); defaults to console
  * @returns {Promise<{ databaseUrl: string, stop: () => Promise<void>, embedded?: object }>}
  *   `embedded` is set when the server was started detached through pg_ctl (the
@@ -447,7 +447,7 @@ async function dockerProvision({ preferredPort, ops, isFree, logger }) {
  */
 export async function provisionDatabase({
   mode, baseDir, promptFn, savedDatabaseUrl,
-  dockerOps = realDockerOps, isFree = isPortFree, waitForDbPort = waitForPort, logger = console,
+  dockerOps = realDockerOps, isFree = isPortFree, waitForDb = waitForPostgres, logger = console,
   checkVcRuntime = missingVcRuntime, installVc = installVcRedist,
   isRoot = runningAsRoot, provisionAsRoot = provisionEmbeddedAsRoot,
   loadEmbeddedBinaries = loadBinaries, createDatabase = createDashclawDatabase,
@@ -470,7 +470,7 @@ export async function provisionDatabase({
 
   if (mode === 'docker') {
     const port = await dockerProvision({ preferredPort, ops: dockerOps, isFree, logger });
-    await waitForDbPort(port, 30_000);
+    await waitForDb(port, 60_000);
     return { databaseUrl: localDbUrlFor(port), stop: async () => {} };
   }
 
@@ -704,18 +704,41 @@ async function createDashclawDatabase({ port, localDb, connectClient }) {
   }
 }
 
-/** Polls :port until it accepts TCP connections, or throws on timeout. */
-async function waitForPort(port, timeoutMs) {
-  const net = await import('node:net');
+/**
+ * Waits until Postgres on `port` answers a query, or throws.
+ *
+ * An open port is not enough for a container: Docker accepts connections on the
+ * published port as soon as the container exists, and drops them until the
+ * server inside listens. The image also runs a private server first, to create
+ * the database, and restarts it. Setup that starts in that window fails with
+ * `read ECONNRESET`.
+ */
+export async function waitForPostgres(port, timeoutMs, { connectClient = connectLocalDb, retryMs = 250 } = {}) {
   const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const ok = await new Promise((resolve) => {
-      const s = net.connect(port, '127.0.0.1');
-      s.once('connect', () => { s.destroy(); resolve(true); });
-      s.once('error', () => resolve(false));
-    });
-    if (ok) return;
-    await new Promise((r) => setTimeout(r, 500));
-  }
-  throw new Error(`Postgres did not accept connections on :${port} within ${timeoutMs / 1000}s.`);
+  let last;
+  do {
+    try {
+      const client = await connectClient(port);
+      try { await client.query('SELECT 1'); } finally { await client.end().catch(() => {}); }
+      return;
+    } catch (e) {
+      // A SQLSTATE means a server read the request and refused it. Only
+      // "still starting up" (57P03) is worth asking again.
+      if (/^[0-9A-Z]{5}$/.test(e.code ?? '') && e.code !== '57P03') {
+        throw new Error(`Postgres on port ${port} refused the connection: ${e.message}`);
+      }
+      last = e;
+    }
+    await new Promise((r) => setTimeout(r, retryMs));
+  } while (Date.now() < deadline);
+  throw new Error(`Postgres on port ${port} did not answer within ${timeoutMs / 1000}s (${last.message || last.code}).`);
+}
+
+/** A client on the `dashclaw` database of the local container. */
+async function connectLocalDb(port) {
+  const { default: pg } = await import('pg');
+  const client = new pg.Client({ connectionString: localDbUrlFor(port), connectionTimeoutMillis: 3000 });
+  client.on('error', () => {}); // a dropped idle connection must not end the process
+  await client.connect();
+  return client;
 }

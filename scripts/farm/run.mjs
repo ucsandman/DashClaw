@@ -680,6 +680,15 @@ async function main() {
     const times = `health ${result.t_health ?? '-'}s, simulated catch ${demo}, own hook ${result.t_first_catch ?? '-'}s`;
     const why = result.pass ? '' : ` [${result.failed_stage}] ${(result.blocked_reason || result.failure || '').slice(0, 150)}`;
     console.log(`[farm] ${verdict.padEnd(7)} ${label.padEnd(46)} ${times}, wall ${seconds}s, load ${loadStart} to ${result.runner.load_end}${why}`);
+    if (args.host) {
+      // On a hosted runner the job log is all there is to read without
+      // downloading an artifact. The driver has already masked every secret.
+      for (const { t, line } of result.timeline ?? []) console.log(`  ${String(t).padStart(6)}s  ${line}`);
+      if (!result.pass) {
+        if (result.failure || result.blocked_reason) console.log(`  why: ${result.failure || result.blocked_reason}`);
+        for (const [name, lines] of Object.entries(result.logs ?? {})) console.log(`  --- ${name}\n${[].concat(lines).map((l) => `  | ${l}`).join('\n')}`);
+      }
+    }
 
     if (result.infra && attempt <= args.retryInfra && !stopping) {
       console.log(`[farm] rerunning ${label} after an infrastructure failure (attempt ${attempt + 1})`);

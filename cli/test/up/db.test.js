@@ -6,13 +6,14 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 
 import {
   chooseDbMode, embeddedUnsupported, ownDatabaseUrl, dockerCommandFor, provisionDatabase, pickDbPort, DEFAULT_DB_PORT,
   missingVcRuntime, embeddedFailureMessage, installVcRedist,
   clusterInitialised, provisionEmbeddedWindows, startOnFreePort,
-  dockerStatusSync, dockerAvailableSync, dockerSkipNote,
+  dockerStatusSync, dockerAvailableSync, dockerSkipNote, waitForPostgres,
 } from '../../lib/up/db.js';
 
 const quietLogger = { error: () => {}, log: () => {} };
@@ -471,7 +472,7 @@ describe('provisionDatabase — docker mode port handling', () => {
     };
     const { databaseUrl } = await provisionDatabase({
       mode: 'docker', dockerOps: ops, isFree: async (p) => p !== DEFAULT_DB_PORT,
-      waitForDbPort: noWait, logger: quietLogger,
+      waitForDb: noWait, logger: quietLogger,
     });
     assert.deepStrictEqual(ran, [DEFAULT_DB_PORT + 1]);
     assert.ok(databaseUrl.includes(`:${DEFAULT_DB_PORT + 1}/`), `expected fallback port in ${databaseUrl}`);
@@ -486,7 +487,7 @@ describe('provisionDatabase — docker mode port handling', () => {
     };
     const { databaseUrl } = await provisionDatabase({
       mode: 'docker', dockerOps: ops, isFree: async () => false,
-      waitForDbPort: noWait, logger: quietLogger,
+      waitForDb: noWait, logger: quietLogger,
     });
     assert.ok(databaseUrl.includes(':5439/'), `expected the container's mapped port in ${databaseUrl}`);
   });
@@ -501,7 +502,7 @@ describe('provisionDatabase — docker mode port handling', () => {
     };
     const { databaseUrl } = await provisionDatabase({
       mode: 'docker', dockerOps: ops, isFree: async () => true,
-      waitForDbPort: noWait, logger: quietLogger,
+      waitForDb: noWait, logger: quietLogger,
     });
     assert.strictEqual(started, 1);
     assert.ok(databaseUrl.includes(':5433/'), `expected the recorded port in ${databaseUrl}`);
@@ -518,7 +519,7 @@ describe('provisionDatabase — docker mode port handling', () => {
     };
     const { databaseUrl } = await provisionDatabase({
       mode: 'docker', dockerOps: ops, isFree: async (p) => p !== 5433,
-      waitForDbPort: noWait, logger: quietLogger,
+      waitForDb: noWait, logger: quietLogger,
     });
     assert.strictEqual(removed, 1);
     assert.deepStrictEqual(ran, [5434]);
@@ -534,7 +535,7 @@ describe('provisionDatabase — docker mode port handling', () => {
     };
     await provisionDatabase({
       mode: 'docker', savedDatabaseUrl: 'postgresql://dashclaw:dashclaw@localhost:5440/dashclaw',
-      dockerOps: ops, isFree: async () => true, waitForDbPort: noWait, logger: quietLogger,
+      dockerOps: ops, isFree: async () => true, waitForDb: noWait, logger: quietLogger,
     });
     assert.deepStrictEqual(ran, [5440]);
   });
@@ -647,5 +648,48 @@ describe('DASHCLAW_DATABASE_URL', () => {
     await assert.rejects(provisionDatabase({
       mode: 'url', baseDir: '/x', promptFn: noPrompt, logger: quietLogger, env: { DASHCLAW_DATABASE_URL: 'mysql://x' },
     }), /DASHCLAW_DATABASE_URL is not a postgresql/);
+  });
+});
+
+describe('waitForPostgres', () => {
+  const answering = { query: async () => {}, end: async () => {} };
+  const failing = (props) => Object.assign(new Error(props.message ?? 'nope'), props);
+  // Each entry is one connection attempt: an error to throw, or null to answer.
+  const connecting = (outcomes) => {
+    let i = 0;
+    const connectClient = async () => {
+      const error = outcomes[Math.min(i++, outcomes.length - 1)];
+      if (error) throw error;
+      return answering;
+    };
+    return { connectClient, tries: () => i };
+  };
+
+  test('an open port that drops the connection is not a running database', async () => {
+    // What Docker does on a published port until Postgres listens.
+    let dropped = 0;
+    const server = net.createServer((socket) => { dropped++; socket.destroy(); });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    try {
+      await assert.rejects(waitForPostgres(server.address().port, 600, { retryMs: 50 }), /did not answer within 0\.6s \(.+\)/);
+      assert.ok(dropped > 1, 'it kept trying');
+    } finally {
+      server.close();
+    }
+  });
+
+  test('keeps asking while the server starts, then returns', async () => {
+    const { connectClient, tries } = connecting([
+      failing({ code: 'ECONNREFUSED' }), failing({ code: 'ECONNRESET' }),
+      failing({ message: 'Connection terminated unexpectedly' }), failing({ code: '57P03' }), null,
+    ]);
+    await waitForPostgres(5433, 5000, { connectClient, retryMs: 1 });
+    assert.strictEqual(tries(), 5);
+  });
+
+  test('a refusal from the server itself is reported at once', async () => {
+    const { connectClient, tries } = connecting([failing({ code: '28P01', message: 'password authentication failed' })]);
+    await assert.rejects(waitForPostgres(5433, 5000, { connectClient, retryMs: 1 }), /port 5433 refused the connection: password authentication failed/);
+    assert.strictEqual(tries(), 1);
   });
 });
