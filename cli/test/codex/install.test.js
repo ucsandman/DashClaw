@@ -111,7 +111,7 @@ describe('buildConfigTomlBlock', () => {
     assert.match(built, /\[\[hooks\.PostToolUse\]\]/);
     assert.match(built, /\[\[hooks\.Stop\]\]/);
     assert.match(built, /\[\[hooks\.SessionStart\]\]/);
-    assert.match(built, /matcher = "Bash\|Edit\|Write\|MultiEdit"/);
+    assert.match(built, /matcher = "Bash\|apply_patch\|Edit\|Write\|MultiEdit"/);
   });
 
   it('wires the SessionStart enforcement-liveness probe (v8.2)', () => {

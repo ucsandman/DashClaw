@@ -23,7 +23,8 @@ hold on the dangerous class. Every command still lands in the decision ledger.
 - OpenClaw 2026.7.x or newer with the codex plugin generation that vendors
   **codex ≥ 0.142** (older vendored codex runs no hooks at all — check with
   the version command in step 2).
-- Node 18+ and Python 3 on the machine (`node --version`, `python --version`).
+- Node 18+ and Python 3 on the machine (`node --version`, `python3 --version`;
+  on Windows `python --version`).
 - Your DashClaw instance URL and an API key for the workspace
   (dashboard → Settings → API keys).
 
@@ -31,8 +32,8 @@ hold on the dangerous class. Every command still lands in the decision ledger.
 
 ### 1. Get the DashClaw repo on the machine
 
-The governance hooks ship in the repo (the npm CLI package does not include
-them):
+This runbook runs the installer from a checkout, so that the hooks read their
+credentials from the workspace `.env` below:
 
 ```powershell
 git clone https://github.com/ucsandman/DashClaw C:\Projects\DashClaw

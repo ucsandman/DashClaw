@@ -6,8 +6,13 @@ risk profiles, and governance flags.
 Uses only the Python standard library.
 """
 
+import json
 import os
+import re
+import shlex
 from typing import Any
+
+from .file_scanner import scan_file_operation
 
 # ---------------------------------------------------------------------------
 # Permission levels (ordered from least to most permissive)
@@ -372,6 +377,152 @@ _UNKNOWN_DEFAULT = _tool(
 
 
 # ---------------------------------------------------------------------------
+# The same tool under another agent's name
+# ---------------------------------------------------------------------------
+
+SHELL_TOOLS = frozenset({"Bash", "PowerShell"})
+FILE_TOOLS = frozenset({"Write", "Edit", "MultiEdit", "NotebookEdit"})
+
+# What each agent calls its shell and file tools, next to the Claude Code tool
+# that does the same. A shell tool missing here is sent to the guard without its
+# command, so a force push scores like any harmless unknown tool and runs
+# (Hermes `terminal`, 2026-12-29). Codex sends its shell calls as `Bash`.
+# Only names seen in the agent's own code or hook payload belong here.
+# pretool_fallback.cjs has a copy, and a test compares the two.
+TOOL_ALIASES: dict[str, str] = {
+    "terminal": "Bash",      # Hermes
+    "exec": "Bash",          # OpenClaw
+    "bash": "Bash",          # OpenClaw
+    "write_file": "Write",   # Hermes
+    "write": "Write",        # OpenClaw
+    "edit": "Edit",          # OpenClaw
+    "patch": "Edit",         # Hermes: one replacement, or a patch over many files
+    "apply_patch": "Edit",   # Codex and OpenClaw: a patch over many files
+}
+# Hermes, OpenClaw and Codex, in that order, name the patch text differently.
+_PATCH_FIELDS = {"patch": ("patch",), "apply_patch": ("input", "command", "patch")}
+
+_SHELL_PROGRAM_RE = re.compile(r"^(?:(?:ba|z|da|k)?sh|pwsh|powershell|cmd)(?:\.exe)?$", re.IGNORECASE)
+_INLINE_SCRIPT_FLAG_RE = re.compile(r"^(?:-[a-z]*c|-command|/c)$", re.IGNORECASE)
+_PATCH_HEADER_RE = re.compile(r"^[ \t]*\*\*\*[ \t]*(?:(?:add|update|delete|move)[ \t]+file|move[ \t]+to)[ \t]*:(.*)$", re.IGNORECASE)
+
+
+def _as_text(value: Any) -> str:
+    if value is None:
+        return ""
+    return value if isinstance(value, str) else json.dumps(value)
+
+
+def command_text(command: Any) -> str:
+    """The command line of a shell call, given as text or as an argument list.
+
+    ["bash", "-lc", "git push"] is graded as `git push`, because a quoted script
+    reads as one harmless word. Extra arguments stay visible on their own line.
+    """
+    if not isinstance(command, (list, tuple)):
+        return _as_text(command)
+    argv = [_as_text(arg) for arg in command]
+    if argv and _SHELL_PROGRAM_RE.match(argv[0].replace("\\", "/").rsplit("/", 1)[-1]):
+        i = 1
+        while i + 1 < len(argv) and argv[i][:1] in ("-", "+", "/"):
+            if _INLINE_SCRIPT_FLAG_RE.match(argv[i]):
+                rest = argv[i + 2:]
+                return argv[i + 1] + ("\n" + shlex.join(rest) if rest else "")
+            i += 2 if argv[i] in ("-o", "-O", "+o", "+O") else 1
+    return shlex.join(argv)
+
+
+def _read_patch(patch: str) -> tuple[list[str], str]:
+    """Every file a `*** Begin Patch` text touches, and the lines it adds."""
+    paths: list[str] = []
+    added: list[str] = []
+    for line in patch.splitlines():
+        header = _PATCH_HEADER_RE.match(line)
+        if header:
+            # `*** Move File: old -> new` names two files.
+            paths.extend(p.strip() for p in header.group(1).split("->") if p.strip())
+            added.append(line.strip())
+        elif line.startswith("+"):
+            added.append(line[1:])
+    return paths, "\n".join(added)
+
+
+def _most_sensitive_first(paths: list[str], workspace: str) -> list[str]:
+    def concern(file: str) -> int:
+        scan = scan_file_operation(file, "", workspace=workspace)
+        return -2 * scan["sensitive_path"] - (scan["outside_workspace"] or scan["traversal_detected"])
+
+    return sorted(dict.fromkeys(paths), key=concern)
+
+
+def normalize_tool_call(tool_name: str, tool_input: Any, workspace: str = "/tmp") -> tuple[str, Any]:
+    """The Claude Code tool that does the same thing, with input in its shape.
+
+    `write_paths` lists the files of a patch, the most sensitive one first. For
+    a file tool, `file_path` is that first one. The input is None when a shell call has no
+    command or another agent's file call has no path: that agent uses a field
+    this module does not know, and the call must not pass as if it had been read.
+    """
+    name = TOOL_ALIASES.get(tool_name, tool_name)
+    if not isinstance(tool_input, dict):
+        tool_input = {"command" if name != tool_name or name in SHELL_TOOLS else "input": tool_input} if tool_input else {}
+
+    if name in SHELL_TOOLS:
+        if "command" not in tool_input:
+            return name, None
+        command = command_text(tool_input["command"])
+        call = {**tool_input, "command": command}
+        # Codex edits files with `apply_patch <<EOF` in its shell tool. Only
+        # recent versions (0.180, not 0.170) report that patch as its own call.
+        patched = _read_patch(command)[0] if "*** Begin Patch" in command else []
+        if patched:
+            call["write_paths"] = _most_sensitive_first(patched, workspace)
+        return name, call
+
+    if name in FILE_TOOLS:
+        path = tool_input.get("file_path") or tool_input.get("path") or tool_input.get("notebook_path")
+        paths = [_as_text(path)] if path else []
+        call = {**tool_input, "file_path": paths[0]} if paths else {}
+        if name == "Write":
+            call["content"] = _as_text(tool_input.get("content"))
+        elif name == "Edit" and isinstance(tool_input.get("edits"), list):
+            call["new_string"] = "\n".join(_as_text(e.get("newText")) for e in tool_input["edits"] if isinstance(e, dict))
+        patch = next((tool_input[f] for f in _PATCH_FIELDS.get(tool_name, ()) if tool_input.get(f)), None)
+        if patch:
+            patched, added = _read_patch(command_text(patch))
+            if not patched:
+                return name, None
+            paths = _most_sensitive_first(paths + patched, workspace)
+            call = {"file_path": paths[0], "new_string": added, "write_paths": paths}
+        if not paths and name == tool_name:
+            return name, tool_input  # Claude Code's own tool: sent as it is, without file evidence
+        return name, call if paths else None
+
+    return name, tool_input
+
+
+def tool_call_id(data: dict) -> str:
+    """The id shared by the hooks before and after one call. Hermes puts it in `extra`."""
+    extra = data.get("extra")
+    return str(data.get("tool_use_id") or (extra.get("tool_call_id") if isinstance(extra, dict) else "") or "")
+
+
+def tool_result(data: dict) -> Any:
+    """What the tool returned. Hermes puts it in `extra.result`, as JSON text."""
+    extra = data.get("extra")
+    if data.get("tool_response") is not None or not isinstance(extra, dict):
+        return data.get("tool_response") or {}
+    result = extra.get("result")
+    if isinstance(result, str):
+        try:
+            parsed = json.loads(result)
+        except ValueError:
+            return result
+        return parsed if isinstance(parsed, (dict, list)) else result
+    return result or {}
+
+
+# ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
 
@@ -391,8 +542,9 @@ def classify_tool(tool_name: str, tool_input: dict[str, Any]) -> dict:
         tool_name, category, required_permission, governed, risk_profile
     """
     # --- Look up in the static catalog ---
-    if tool_name in TOOL_CATALOG:
-        entry = TOOL_CATALOG[tool_name]
+    known_name = TOOL_ALIASES.get(tool_name, tool_name)
+    if known_name in TOOL_CATALOG:
+        entry = TOOL_CATALOG[known_name]
     elif tool_name.startswith("mcp__"):
         entry = _MCP_DEFAULT
     else:

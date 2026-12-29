@@ -2,10 +2,10 @@
 """
 Hermes Agent post_tool_call shell-hook adapter for DashClaw.
 
-The existing `.claude/hooks/dashclaw_posttool.py` records the action
-outcome and never blocks. Hermes shell-hook payload uses the same
-`tool_name`, `tool_input`, `tool_response`, and `session_id` keys, so we
-just pipe stdin through to it.
+The canonical `hooks/dashclaw_posttool.py` records the action outcome and
+never blocks. It reads Hermes's own payload: the call id and the result are
+in `extra`. So we just pipe stdin through to it. (Not the installed copy in
+`.claude/hooks`, which can be older.)
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-POSTTOOL_SCRIPT = REPO_ROOT / ".claude" / "hooks" / "dashclaw_posttool.py"
+POSTTOOL_SCRIPT = REPO_ROOT / "hooks" / "dashclaw_posttool.py"
 
 
 def main() -> int:
@@ -38,7 +38,7 @@ def main() -> int:
     env["DASHCLAW_AGENT_ID"] = agent_id
 
     subprocess.run(
-        ["python", str(POSTTOOL_SCRIPT), "--agent-id", agent_id],
+        [sys.executable, str(POSTTOOL_SCRIPT), "--agent-id", agent_id],
         input=json.dumps(payload).encode("utf-8"),
         capture_output=True,
         env=env,

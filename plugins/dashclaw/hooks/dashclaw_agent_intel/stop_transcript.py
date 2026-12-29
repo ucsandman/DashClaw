@@ -135,10 +135,10 @@ def collect_turn_usage(entries, last_uuid):
 # ---------------------------------------------------------------------------
 
 # The governed matcher mirrors the PreToolUse harness matcher in
-# hooks/settings.json ("Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|Skill|
+# hooks/settings.json ("Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|Skill|
 # mcp__.*") exactly, including how MCP tool names appear in the transcript
 # (mcp__<server>__<method>).
-GOVERNED_TOOL_RE = re.compile(r"^(?:Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|Skill|mcp__.*)$")
+GOVERNED_TOOL_RE = re.compile(r"^(?:Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|Skill|mcp__.*)$")
 
 
 def is_governed_tool_name(name):

@@ -16,9 +16,61 @@ Stdlib only. No third party dependencies.
 
 import json
 import os
+import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
+
+# ---------------------------------------------------------------------------
+# Proxies
+# ---------------------------------------------------------------------------
+
+_LOOPBACK_V4_RE = re.compile(r"127(\.\d{1,3}){1,3}\Z")
+
+# Built on first use: an opener that never talks to a proxy.
+_direct_opener = None
+
+
+def _host_of(url):
+    try:
+        return (urllib.parse.urlsplit(url).hostname or "").lower()
+    except (ValueError, AttributeError, TypeError):
+        return ""
+
+
+def is_loopback_url(url):
+    """True when the URL names this machine: localhost, 127.0.0.0/8 or ::1."""
+    host = _host_of(url)
+    return host in ("localhost", "::1") or bool(_LOOPBACK_V4_RE.match(host))
+
+
+def uses_proxy(url):
+    """True when open_url would send a request for this URL through a proxy."""
+    if is_loopback_url(url):
+        return False
+    try:
+        parts = urllib.parse.urlsplit(url)
+        return bool(urllib.request.getproxies().get(parts.scheme)
+                    and not urllib.request.proxy_bypass(parts.netloc.rpartition("@")[2]))
+    except Exception:
+        return False
+
+
+def open_url(req, timeout):
+    """urlopen, except that a request to this machine never uses a proxy.
+
+    Company machines often set HTTP_PROXY and HTTPS_PROXY for everything and
+    leave localhost out of NO_PROXY. urllib then hands http://localhost:3000 to
+    the proxy, which looks for a DashClaw server on ITS localhost, so every
+    guard call failed on a machine whose own server was running fine. For any
+    other host the environment decides, exactly as before."""
+    global _direct_opener
+    if not is_loopback_url(getattr(req, "full_url", "")):
+        return urllib.request.urlopen(req, timeout=timeout)
+    if _direct_opener is None:
+        _direct_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    return _direct_opener.open(req, timeout=timeout)
 
 
 def env_retries(name, default):
@@ -32,7 +84,7 @@ def env_retries(name, default):
 
 
 def request_with_retry(req, timeout, retries=2):
-    """urlopen the given Request with up to retries+1 attempts.
+    """open_url the given Request with up to retries+1 attempts.
 
     Returns the response body as bytes on success. Raises the final
     exception when every attempt fails. Sleeps 0.4 seconds after the
@@ -47,7 +99,7 @@ def request_with_retry(req, timeout, retries=2):
     last_exc = None
     for attempt in range(retries + 1):
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            with open_url(req, timeout=timeout) as resp:
                 return resp.read()
         except urllib.error.HTTPError as exc:
             # Transient-only retries: a non-transient 4xx (auth failure,

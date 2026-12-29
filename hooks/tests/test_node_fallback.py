@@ -1,0 +1,413 @@
+"""The Node guard that runs when a machine has no Python.
+
+run_hook.cjs is started exactly as an agent starts it, with a PATH that holds
+node and nothing else. Until 2026-12-29 that machine got exit 0 and one line on
+stderr nobody sees, so the person believed they were governed and was not.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+_TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, _TESTS_DIR)
+sys.path.insert(0, os.path.dirname(_TESTS_DIR))
+os.environ.setdefault("DASHCLAW_DISABLE_DOTENV", "1")
+
+import dashclaw_pretool as pretool  # noqa: E402
+from dashclaw_agent_intel import bash_classifier as classifier  # noqa: E402
+from dashclaw_agent_intel.command_parser import WRAPPERS  # noqa: E402
+from dashclaw_agent_intel.tool_recognizer import TOOL_CATALOG  # noqa: E402
+from hook_stub import (  # noqa: E402
+    API_KEY, HOOKS_DIR, NODE, StubServer, hook_env, payload, run_node_hook, run_python_hook,
+)
+
+FALLBACK = os.path.join(HOOKS_DIR, "dashclaw_agent_intel", "pretool_fallback.cjs")
+PLUGIN_HOOKS = os.path.join(os.path.dirname(HOOKS_DIR), "plugins", "dashclaw", "hooks")
+CLAIMS = {"execution_claim_required": True, "claim_protocol": 1}
+
+
+def verdict(decision, **extra):
+    return {"decision": decision, "recorded": True, "action_id": "act_1", **extra}
+
+
+@unittest.skipUnless(NODE and os.name != "nt", "needs node and a POSIX PATH")
+class NodeFallbackTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = temp.name
+
+    def stub(self, routes=None):
+        self.server = StubServer(routes)
+        self.addCleanup(self.server.close)
+        return self.server
+
+    def run_hook(self, data=None, script="dashclaw_pretool.py", hooks_dir=HOOKS_DIR, **env):
+        done = run_node_hook(hook_env(self.home, self.server.url, **env),
+                             payload() if data is None else data, script, hooks_dir)
+        self.out, self.err = done.stdout.decode(), done.stderr.decode()
+        # Every test doubles as a check that the key is never shown or stored.
+        self.assertNotIn(API_KEY, self.out + self.err)
+        for folder, _, files in os.walk(self.home):
+            for name in files:
+                if not os.path.islink(os.path.join(folder, name)):
+                    with open(os.path.join(folder, name), "rb") as handle:
+                        self.assertNotIn(API_KEY.encode(), handle.read(), name)
+        return done.returncode
+
+    def guard(self, body, status=200, **routes):
+        return self.stub({"POST /api/guard": (status, body), **routes})
+
+    # --- what the person is told ---------------------------------------------
+
+    def test_the_person_is_told_once_per_session(self):
+        self.guard(verdict("allow"))
+        self.assertEqual(self.run_hook(), 0)
+        message = json.loads(self.out)["systemMessage"]
+        self.assertIn("no Python 3.9 or newer", message)
+        self.assertIn("asks your DashClaw server", message)
+        self.assertEqual(self.run_hook(payload(tool_use_id="toolu_2")), 0)
+        self.assertEqual(self.out, "")
+        self.assertEqual(self.run_hook(payload(session_id="session-2")), 0)
+        self.assertIn("systemMessage", self.out)
+
+    def test_session_start_tells_them_before_the_first_tool_call(self):
+        self.guard(verdict("allow"))
+        start = {"hook_event_name": "SessionStart", "session_id": "session-1"}
+        self.assertEqual(self.run_hook(start, "enforcement_liveness_probe.py"), 0)
+        self.assertIn("systemMessage", self.out)
+        self.assertEqual(self.run_hook(start, "dashclaw_scope_sync.py"), 0)
+        self.assertEqual(self.out, "")
+        self.assertEqual(self.run_hook(), 0)
+        self.assertEqual(self.out, "")
+
+    def test_a_blocked_call_keeps_the_notice_for_the_next_one(self):
+        self.guard([])
+        self.server.routes["POST /api/guard"] = [(200, verdict("block")), (200, verdict("allow"))]
+        self.assertEqual(self.run_hook(), 2)
+        self.assertEqual(self.out, "")
+        self.assertEqual(self.run_hook(payload(tool_use_id="toolu_2")), 0)
+        self.assertIn("systemMessage", self.out)
+
+    def test_someone_who_never_set_it_up_sees_nothing(self):
+        self.stub()
+        self.assertEqual(self.run_hook(DASHCLAW_BASE_URL=None, DASHCLAW_API_KEY=None), 0)
+        self.assertEqual((self.out, self.err, self.server.requests), ("", "", []))
+
+    def test_a_half_finished_setup_says_what_is_missing(self):
+        self.stub()
+        self.assertEqual(self.run_hook(DASHCLAW_API_KEY=None), 0)
+        self.assertIn("DASHCLAW_API_KEY is not set", self.err)
+
+    def test_a_missing_fallback_says_nothing_is_checked(self):
+        self.stub()
+        partial = os.path.join(self.home, "partial")
+        os.makedirs(partial)
+        shutil.copy(os.path.join(HOOKS_DIR, "run_hook.cjs"), partial)
+        self.assertEqual(self.run_hook(hooks_dir=partial), 0)
+        self.assertIn("NOT checking anything", json.loads(self.out)["systemMessage"])
+
+    def test_a_python_too_old_for_the_hooks_counts_as_none(self):
+        # Below 3.9 the hooks crash on import, which lets every call through.
+        self.guard(verdict("block", reasons=["no"]))
+        old = os.path.join(self.home, "old")
+        os.makedirs(old)
+        with open(os.path.join(old, "python3"), "w", encoding="utf-8") as handle:
+            handle.write("#!/bin/sh\nexit 1\n")
+        os.chmod(os.path.join(old, "python3"), 0o755)
+        env = hook_env(self.home, self.server.url, TEST_PATH=old)
+        os.symlink(os.path.join(old, "python3"), os.path.join(old, "python"))
+        done = run_node_hook(env, payload())
+        self.assertEqual(done.returncode, 2, done.stderr.decode())
+        self.assertIn(b"Blocked by policy: no", done.stderr)
+
+    # --- verdicts ------------------------------------------------------------
+
+    def test_allow_claims_in_enforce_and_not_in_observe(self):
+        self.stub()
+        self.server.routes["POST /api/guard"] = (200, verdict("allow"))
+        self.assertEqual(self.run_hook(), 0)
+        self.assertEqual(self.run_hook(DASHCLAW_HOOK_MODE="observe"), 0)
+        enforce, observe = (r["body"] for r in self.server.sent("POST", "/api/guard"))
+        self.assertEqual(enforce["client_capabilities"], ["execution_claims"])
+        self.assertTrue(enforce["claim_execution"])
+        self.assertGreaterEqual(len(enforce["attempt_id"]), 16)
+        for key in ("client_capabilities", "claim_execution", "attempt_id"):
+            self.assertNotIn(key, observe)
+        self.assertEqual((enforce["enforcement_mode"], observe["enforcement_mode"]), ("enforce", "observe"))
+        self.assertEqual(self.err, "")
+
+    def test_warn_prints_the_warning_and_runs(self):
+        self.guard(verdict("warn", warnings=["careful"], recovery={"suggestion": "look first"}))
+        self.assertEqual(self.run_hook(), 0)
+        self.assertIn("Warning: careful", self.err)
+        self.assertIn("Recovery: look first", self.err)
+
+    def test_block_stops_in_enforce_and_runs_in_observe(self):
+        self.guard(verdict("block", reasons=["not today"], matched_policies=["p1"]))
+        self.assertEqual(self.run_hook(), 2)
+        self.assertIn("Blocked by policy: not today", self.err)
+        self.assertEqual(self.run_hook(DASHCLAW_HOOK_MODE="observe"), 0)
+        self.assertIn("Would block: not today", self.err)
+
+    def approval(self, action, **env):
+        self.guard(verdict("require_approval", **CLAIMS), **{
+            "GET /api/actions/act_1": (200, {"action": {"action_id": "act_1", **action}}),
+        })
+        self.server.routes["PATCH /api/actions/act_1"] = (200, {"claimed": False})
+        return self.run_hook(payload("git push --force origin main"),
+                             **{"DASHCLAW_APPROVAL_TIMEOUT": "10", **env})
+
+    def test_an_approval_releases_the_call_and_takes_the_claim(self):
+        self.assertEqual(self.approval({"status": "running", "approved_by": "wes"}), 0)
+        self.assertIn("Approval required", self.err)
+        claim = self.server.sent("PATCH", "/api/actions/act_1")[0]["body"]
+        self.assertTrue(claim["claim_execution"])
+        self.assertEqual(claim["act"]["command"], "git push --force origin main")
+
+    def test_a_denial_stops_the_call_and_shows_the_note(self):
+        code = self.approval({"status": "failed", "reasoning": "x\n[HITL Decision: DENY by wes]\nReason: use a branch\x1b[31m"})
+        self.assertEqual(code, 2)
+        self.assertIn("Denied by operator: use a branch[31m", self.err)
+        self.assertEqual(self.server.sent("PATCH", "/api/actions/act_1"), [])
+
+    def test_no_answer_stops_the_call(self):
+        self.assertEqual(self.approval({"status": "pending_approval"}, DASHCLAW_APPROVAL_TIMEOUT="0"), 2)
+        self.assertIn("Nobody answered in time", self.err)
+
+    def test_an_expired_approval_stops_the_call(self):
+        self.assertEqual(self.approval({"status": "expired"}), 2)
+
+    def test_observe_does_not_wait_for_an_approval(self):
+        self.assertEqual(self.approval({"status": "pending_approval"}, DASHCLAW_HOOK_MODE="observe"), 0)
+        self.assertIn("Would require approval", self.err)
+        self.assertEqual(self.server.sent("GET", "/api/actions/act_1"), [])
+
+    def test_a_verdict_it_does_not_know_goes_to_a_human(self):
+        for body in (verdict("allow_sideways"), {"recorded": True, "action_id": "act_1"}):
+            self.guard(body)
+            self.assertEqual(self.run_hook(DASHCLAW_APPROVAL_TIMEOUT="0"), 2, body)
+            self.assertIn("approval required", self.err.lower())
+
+    def test_a_staged_verdict_it_cannot_carry_out_stops_the_call(self):
+        self.guard(verdict("allow_contained"))
+        self.assertEqual(self.run_hook(), 2)
+
+    def test_a_claim_held_by_another_attempt_stops_the_call(self):
+        self.guard(verdict("allow", claimed=False, **CLAIMS), **{
+            "GET /api/actions/act_1": (200, {"action": {"execution_claimed_at": "t", "execution_attempt_id": "someone-else"}}),
+        })
+        self.assertEqual(self.run_hook(), 2)
+        self.assertIn("another attempt", self.err)
+
+    def test_an_unknown_claim_protocol_stops_the_call(self):
+        self.guard(verdict("allow", execution_claim_required=True, claim_protocol=9))
+        self.assertEqual(self.run_hook(), 2)
+
+    # --- no verdict is never a yes in enforce mode ------------------------------
+
+    def test_no_verdict_stops_the_call_in_enforce_mode(self):
+        cases = {
+            "server error": (500, {"error": "boom"}), "bad key": (401, {"error": "no"}),
+            "garbled": (200, "<html>hello"), "a list": (200, []), "null": (200, "null"),
+            "a refusal": (400, {"error": "Input rejected", "categories": ["role_override"]}),
+        }
+        for name, answer in cases.items():
+            with self.subTest(name):
+                self.stub({"POST /api/guard": answer})
+                self.assertEqual(self.run_hook(), 2)
+                self.assertIn("[DashClaw] Blocked:", self.err)
+                self.assertEqual(self.run_hook(DASHCLAW_HOOK_MODE="observe"), 0)
+                self.assertIn("[observe]", self.err)
+
+    def test_an_unreachable_server_stops_the_call_and_is_logged_for_backfill(self):
+        self.stub()
+        self.server.close()
+        self.assertEqual(self.run_hook(), 2)
+        self.assertIn("could not be reached", self.err)
+        with open(os.path.join(self.home, ".dashclaw", "orphan-actions.jsonl"), encoding="utf-8") as handle:
+            record = json.loads(handle.readline())
+        self.assertEqual((record["reason"], record["context"]["act"]["command"]), ("guard_unreachable", "ls"))
+        self.assertEqual(self.run_hook(DASHCLAW_GUARD_UNAVAILABLE_POLICY="warn"), 0)
+        self.assertIn("DASHCLAW_GUARD_UNAVAILABLE_POLICY is warn", self.err)
+
+    def test_the_outage_setting_cannot_turn_a_refusal_into_a_pass(self):
+        self.guard({"error": "Input rejected"}, status=400)
+        self.assertEqual(self.run_hook(DASHCLAW_GUARD_UNAVAILABLE_POLICY="allow"), 2)
+
+    def test_an_allowed_call_that_cannot_be_recorded_matches_the_python_hook(self):
+        for run in (run_node_hook, run_python_hook):
+            self.guard({"decision": "allow"})  # no row, and POST /api/actions answers 404
+            for mode, code in (("enforce", 2), ("observe", 0)):
+                env = hook_env(self.home, self.server.url, DASHCLAW_HOOK_MODE=mode, DASHCLAW_GUARD_UNAVAILABLE_POLICY="allow")
+                done = run(env, payload())
+                self.assertEqual(done.returncode, code, (run.__name__, mode, done.stderr.decode()))
+                self.assertIn(b"recorded" if run is run_node_hook or mode == "observe" else b"no action_id", done.stderr)
+
+    def test_a_payload_it_cannot_read_stops_the_call(self):
+        self.stub()
+        for raw in ("{not json", "[1]", '"text"'):
+            self.assertEqual(self.run_hook(raw), 2, raw)
+            self.assertEqual(self.run_hook(raw, DASHCLAW_HOOK_MODE="observe"), 0, raw)
+
+    # --- outcome ---------------------------------------------------------------
+
+    def test_the_outcome_closes_the_row(self):
+        self.guard(verdict("allow"))
+        self.server.routes["PATCH /api/actions/act_1"] = (200, {})
+        self.run_hook()
+        done = payload(hook_event_name="PostToolUse", tool_response={"stdout": "secret output"})
+        self.assertEqual(self.run_hook(done, "dashclaw_posttool.py"), 0)
+        self.assertEqual(self.run_hook(done, "dashclaw_posttool.py"), 0)
+        patches = self.server.sent("PATCH", "/api/actions/act_1")
+        self.assertEqual([p["body"]["status"] for p in patches], ["completed"])
+        self.assertNotIn("secret output", json.dumps(patches[0]["body"]))
+
+    def test_observe_leaves_the_same_witness_as_the_python_hook(self):
+        self.guard(verdict("block"))
+        self.server.routes["PATCH /api/actions/act_1"] = (200, {})
+        self.run_hook(DASHCLAW_HOOK_MODE="observe")
+        self.run_hook(payload(tool_response={}), "dashclaw_posttool.py", DASHCLAW_HOOK_MODE="observe")
+        self.assertEqual(self.server.sent("PATCH", "/api/actions/act_1")[0]["body"], {"executed_despite": "block"})
+
+    # --- what is sent ------------------------------------------------------------
+
+    def sent_for(self, data, **env):
+        self.guard(verdict("allow"))
+        self.run_hook(data, **env)
+        guard = self.server.sent("POST", "/api/guard")
+        return guard[0]["body"] if guard else None
+
+    def test_a_shell_command_is_sent_scrubbed_with_its_script_and_target(self):
+        with open(os.path.join(self.home, "buy.mjs"), "w", encoding="utf-8") as handle:
+            handle.write("fetch('https://x.test/buy', {token: 'sk-abcdefghijklmnop'})")
+        body = self.sent_for(payload("FOO=1 node ./buy.mjs --now 2>/dev/null > 'app/secrets/x y' # sk-abcdefghijklmnop",
+                                     cwd=self.home))
+        self.assertEqual(body["action_type"], "build")
+        self.assertNotIn("risk_score", body)
+        self.assertEqual(body["target"], "app/secrets/x y")
+        self.assertNotIn("sk-abc", json.dumps(body["act"]))
+        self.assertEqual(body["act"]["script"]["path"], os.path.join(self.home, "buy.mjs"))
+        self.assertIn("x.test/buy", body["act"]["script"]["content_excerpt"])
+
+    def test_every_governed_tool_reaches_the_guard_and_reads_do_not(self):
+        for tool in ("Agent", "Task", "Workflow", "Skill", "mcp__stripe__charge", "SomethingNew"):
+            self.assertIsNotNone(self.sent_for(payload(tool=tool, tool_input={"a": 1})), tool)
+        for tool in ("Read", "Grep", "ExitPlanMode"):
+            self.assertIsNone(self.sent_for(payload(tool=tool, tool_input={})), tool)
+
+    def test_the_governed_category_setting_is_honoured_and_reported(self):
+        narrowed = {"DASHCLAW_GOVERNED_CATEGORIES": "execution"}
+        self.assertIsNone(self.sent_for(payload(tool="Write", tool_input={"file_path": "a"}), **narrowed))
+        body = self.sent_for(payload(), **narrowed)
+        self.assertEqual(body["ungoverned_categories"], ["file_io", "interactive", "mcp", "orchestration"])
+
+    def test_file_tools_and_identity_match_the_python_hook(self):
+        paths = ["a.txt", "src/.env", ".env.example", "../up.txt", "/etc/passwd", "/tmp/x", "keys/id_rsa",
+                 "my_token.txt", "certs/a.pem", "certs/a.key", "db_credentials.json", "/etc/nginx/nginx.conf",
+                 "passwd.bak", "a/../b.txt", "PASSWORD.md"]
+        inputs = {
+            "Write": lambda p: {"file_path": p, "content": "password=hunter2 é\n"},
+            "Edit": lambda p: {"file_path": p, "old_string": "a", "new_string": "b"},
+            "MultiEdit": lambda p: {"file_path": p, "edits": [{"new_string": "x"}, {"new_string": "y"}]},
+        }
+        cases = [{"tool": t, "input": make(p), "data": d} for t, make in inputs.items() for p in paths
+                 for d in ({"tool_use_id": "t1", "session_id": "s"},
+                           {"tool_use_id": "t2", "agent_id": "u1", "agent_type": "Code Reviewer!"})]
+        ours = self.node("""
+            const f = require(process.argv[1]);
+            const cases = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+            const settings = { agentId: 'claude-code', mode: 'observe', workspace: process.argv[2],
+              approvalTimeout: 30, subagentIdentity: 'distinct' };
+            console.log(JSON.stringify(cases.map((c) =>
+              f.buildContext(settings, c.data, c.tool, c.input, f.lookupTool(c.tool), []))));
+        """, json.dumps(cases), FALLBACK, os.path.realpath(self.home))
+        pretool.WORKSPACE = os.path.realpath(self.home)
+        pretool.AGENT_ID = "claude-code"
+        self.addCleanup(setattr, pretool, "WORKSPACE", os.getcwd())
+        for case, node in zip(cases, ours):
+            info = pretool.classify_tool(case["tool"], case["input"])
+            theirs = pretool._build_guard_context(case["tool"], info,
+                                                  pretool._enrich_tool(case["tool"], case["input"], info), case["input"])
+            pretool._SESSION_ID = case["data"].get("session_id", "")
+            pretool._attach_harness_session(theirs)
+            pretool._attach_autoscan_content(theirs, case["tool"], case["input"])
+            pretool._attach_subagent_provenance(theirs, case["data"], case["tool"])
+            theirs["idempotency_key"] = pretool.derive_idempotency_key({
+                "agent_id": theirs["agent_id"], "action_type": theirs["action_type"],
+                "tool_use_id": case["data"]["tool_use_id"]})
+            theirs["harness"] = "claude-code"
+            theirs["enforcement_mode"] = "observe"
+            theirs.pop("approval_wait_seconds"), node.pop("approval_wait_seconds")
+            for extra in ("binary_detected",):
+                theirs["intel"]["file"].pop(extra)
+            # The Python hook measures only a Write's content here; `act.file.bytes` is exact in both.
+            theirs["intel"]["file"].pop("size_bytes"), node["intel"]["file"].pop("size_bytes")
+            self.assertEqual(node["intel"].pop("hook"), {"runtime": "node_fallback"})
+            self.assertEqual(node, theirs, case)
+        pretool._SESSION_ID = ""
+
+    def test_the_tool_table_matches_the_python_one(self):
+        table = self.node("console.log(JSON.stringify(require(process.argv[1]).CATALOG))", "", FALLBACK)
+        flat = {name: (category, permission, risk) for category, permission, tools in table for name, risk in tools.items()}
+        self.assertEqual(flat, {
+            name: (t["category"], t["required_permission"], t["risk_profile"]["base_risk"])
+            for name, t in TOOL_CATALOG.items()})
+
+    def test_the_word_lists_match_the_python_ones(self):
+        lists = self.node("""
+            const f = require(process.argv[1]);
+            const plain = (sets) => Object.fromEntries(Object.entries(sets).map(([k, v]) => [k, [...v].sort()]));
+            console.log(JSON.stringify({ ...plain(f.ACTION_BY_PROGRAM), wrappers: [...f.WRAPPERS].sort(),
+              graded: [...f.GRADED_BY_SERVER].sort(), gitReads: [...f.GIT_READS].sort() }));
+        """, "", FALLBACK)
+        self.assertEqual(lists, {
+            "deploy": sorted(classifier.SYSTEM_ADMIN_COMMANDS), "security": sorted(classifier.PROCESS_COMMANDS),
+            "api": sorted(classifier.NETWORK_COMMANDS), "apply": sorted(classifier.WRITE_COMMANDS),
+            "build": sorted(classifier.PACKAGE_COMMANDS | classifier.INTERPRETER_COMMANDS),
+            "review": sorted(classifier.READONLY_COMMANDS), "wrappers": sorted(WRAPPERS),
+            "graded": sorted(classifier.DESTRUCTIVE_COMMANDS), "gitReads": sorted(classifier.GIT_READONLY_SUBCOMMANDS)})
+
+    def test_a_policy_that_names_an_action_type_sees_the_same_type(self):
+        # "Hold every deploy" is matched on this field. When it said `other`,
+        # `systemctl stop nginx` was held with Python and allowed without it.
+        for command in ("systemctl stop nginx", "sudo -E npm install -g x", "FOO=1 npm ci", "cd a && npx vitest | tail",
+                        "/usr/bin/ssh host uptime", "kill -9 1", "cp a b", "timeout 5 curl https://x.test",
+                        "npm ci && systemctl restart app", "nice -n 5 python3 x.py", "echo hi; crontab -r", "git -C a push origin x",
+                        "ls | sort", "git -C a log", "sed -i s/a/b/ f"):
+            theirs = pretool._enrich_bash({"command": command}, pretool.classify_tool("Bash", {}))["action_type"]
+            self.assertEqual(self.sent_for(payload(command))["action_type"], theirs, command)
+
+    def test_a_command_nobody_knows_is_not_scored_as_harmless(self):
+        for command in ("./deploy.sh", "make build", "ls && kubectl delete ns prod", "sh -c 'x'", "echo eA== | bash", ""):
+            body = self.sent_for(payload(command))
+            self.assertEqual((body["action_type"], body["risk_score"]), ("other", 70), command)
+        for command in ("rm -rf build", "git commit -m x", "ls"):
+            self.assertNotIn("risk_score", self.sent_for(payload(command)), command)
+        self.assertNotIn("risk_score", self.sent_for(payload("Get-Content a.txt", tool="PowerShell")))
+        self.assertEqual(self.sent_for(payload("echo x > /etc/passwd"))["risk_score"], 75)
+
+    def node(self, source, stdin, *args):
+        done = subprocess.run([NODE, "-e", source, *args], input=stdin.encode(), capture_output=True, timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr.decode())
+        return json.loads(done.stdout)
+
+
+class DistributionTests(unittest.TestCase):
+    """The fallback helps nobody if it stays in the repository."""
+
+    def test_the_plugin_carries_the_same_launcher_and_fallback(self):
+        for name in ("run_hook.cjs", os.path.join("dashclaw_agent_intel", "pretool_fallback.cjs")):
+            with open(os.path.join(HOOKS_DIR, name), encoding="utf-8") as ours, \
+                    open(os.path.join(PLUGIN_HOOKS, name), encoding="utf-8") as theirs:
+                self.assertEqual(ours.read(), theirs.read(), name + ": run `npm run bundles:refresh`, "
+                                 "and copy hooks/run_hook.cjs to plugins/dashclaw/hooks/ by hand")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -213,14 +213,14 @@ describe('runUp — connect failure is non-fatal', () => {
     const baseDir = tempBase();
     const warnings = [];
     const { deps, calls } = makeDeps({
-      installClaude: async () => { throw new Error('No python3 or python found on PATH. Install Python 3.10+ and re-run.'); },
+      installClaude: async () => { throw new Error('No Python 3.9 or newer on this machine'); },
       logger: { error: (m) => warnings.push(m), log() {} },
     });
 
     await runUp({ args: { yes: true, db: 'embedded', noBrowser: false }, baseDir, deps });
 
     assert.strictEqual(calls.openBrowser, 1); // step 8 still runs
-    assert.ok(warnings.some((m) => /Claude Code not connected: No python3/.test(m)));
+    assert.ok(warnings.some((m) => /Claude Code not connected: No Python/.test(m)));
     let inst = loadInstance(baseDir);
     assert.ok(!inst.completed.includes('connected')); // failure ≠ completed decision
 

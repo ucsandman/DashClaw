@@ -8,6 +8,8 @@ Terminal client for [DashClaw](https://dashclaw.io) — approve agent actions an
 npm install -g @dashclaw/cli
 ```
 
+The CLI runs on Node 18 or newer. `dashclaw up`, which builds and runs the server, needs Node 20.9 or newer. The hooks that `install claude` and `install codex` set up run on Python 3.9 or newer. Without it a smaller checker written in Node guards the calls, and tool output and token use are not recorded.
+
 ## Configure
 
 The CLI resolves config in this order:
@@ -151,7 +153,7 @@ dashclaw install claude --endpoint <url> --key <oc_live_...>
 dashclaw install claude --trial                  # browser signup on hosted.dashclaw.io, paste the key
 ```
 
-Flow: preflight (`/api/health` + an authenticated read — nothing is written until it passes), hooks downloaded from your instance's `/downloads/dashclaw-claude-code-hooks.zip` (or copied from a repo checkout), `python3`/`python` resolved automatically, managed hook entries merged into `~/.claude/settings.json` (`.dashclaw-bak` backup, replace-on-reinstall), credentials written to `~/.dashclaw/claude-hooks/.env` (mode 600 — no secret lands in settings.json). Installs in **observe mode**; flip to enforce by setting `DASHCLAW_HOOK_MODE=enforce` in that `.env`. `--trial` defaults to the public trial at `https://hosted.dashclaw.io`; point it at your own hosted instance with `--endpoint <url>` (or `DASHCLAW_HOSTED_URL`).
+Flow: preflight (`/api/health` + an authenticated read — nothing is written until it passes), hooks downloaded from your instance's `/downloads/dashclaw-claude-code-hooks.zip` (or copied from a repo checkout), `python3`/`python` resolved automatically, managed hook entries merged into `~/.claude/settings.json` (`.dashclaw-bak` backup, replace-on-reinstall), credentials written to `~/.dashclaw/claude-hooks/.env` (mode 600 — no secret lands in settings.json). Fresh installs start in **enforce mode** (pass `--observe` to log without holding); a re-install keeps the mode already in that `.env`. On a machine without Python 3.9 or newer the entries run through node instead (`run_hook.cjs`), and switch to Python by themselves once it is installed. `--trial` defaults to the public trial at `https://hosted.dashclaw.io`; point it at your own hosted instance with `--endpoint <url>` (or `DASHCLAW_HOSTED_URL`).
 
 ### `dashclaw doctor`
 
@@ -172,9 +174,11 @@ Detect-only classes are never auto-fixed: leaked machine env vars (removal instr
 
 ### `dashclaw install codex`
 
-Provision DashClaw governance into the Codex CLI: copies the governance hooks, merges them into `config.toml`, writes an AGENTS.md governance block into the target project, and (optionally) wires Codex's notify config.
+Provision DashClaw governance into the Codex CLI: installs the governance hooks, merges them into `config.toml`, writes an AGENTS.md governance block into the target project, and (optionally) wires Codex's notify config. No clone is needed: the hooks are downloaded from your instance (or copied from a repo checkout), the MCP server runs through `npx @dashclaw/mcp-server`, and the URL and key are written to the `.env` beside the hooks and to the MCP server's `env` table (both files mode 600). Needs Codex CLI 0.142+; without Python 3.9 or newer the hooks run through node. The installer stops before writing anything when the credentials are missing.
 
 ```bash
+dashclaw install codex --endpoint <url> --key <oc_live_...>   # or DASHCLAW_BASE_URL / DASHCLAW_API_KEY / saved config
+dashclaw install codex --observe                 # log without holding (fresh installs default to enforce)
 dashclaw install codex --project <path>          # default: current directory
 dashclaw install codex --approval-policy on-request
 dashclaw install codex --include-notify          # also wire notify → dashclaw codex notify
@@ -182,7 +186,7 @@ dashclaw install codex --codex-bin <path>        # codex binary for the trust st
 dashclaw install codex --no-trust-hooks          # skip the hook-trust step
 ```
 
-The install ends with a **hook-trust step**: codex-cli 0.142+ silently skips hooks it has not been told to trust — no prompt, no log line, the hook just never fires — so an untrusted install looks governed but enforces nothing. The installer spawns `codex app-server`, reads each hook's trust hash via `hooks/list`, writes the matching `[hooks.state]` entries into `config.toml`, and re-lists to verify every hook reports `trusted`. Binary auto-detection checks `--codex-bin`, OpenClaw's vendored codex copies, then `PATH`, and uses the newest hook-capable (≥ 0.142) binary it finds. If none exists the install still succeeds but prints a loud warning with the fix.
+The install ends with a **hook-trust step**: codex-cli 0.142+ silently skips hooks it has not been told to trust — no prompt, no log line, the hook just never fires — so an untrusted install looks governed but enforces nothing. The installer spawns `codex app-server`, reads each hook's trust hash via `hooks/list`, writes the matching `[hooks.state]` entries into `config.toml`, and re-lists to verify every hook reports `trusted`. Binary auto-detection checks `--codex-bin`, OpenClaw's vendored codex copies, then `PATH`, and uses the newest hook-capable (≥ 0.142) binary it finds. If none exists, or trust fails, the files are left in place and the command says what to do and exits `1`.
 
 ### `dashclaw install openclaw`
 
@@ -209,6 +213,8 @@ The config write then lands **before** the plugin is enabled, and the payload go
 The API key is resolved in this order: `--api-key`, then `DASHCLAW_API_KEY` / saved config, then `DASHCLAW_API_KEY` in the profile's `.env`, then a plaintext `dashclawApiKey` left in `openclaw.json` — that last one is rewritten to `.env` and deleted from the config, so a re-install migrates a plaintext key out rather than preserving it. Paths follow `openclaw --profile`: the `.env` is resolved from the directory of whatever `openclaw config file` reports, never a hardcoded `~/.openclaw`.
 
 Re-running is the documented remedy for a broken agent, so the plugin install is **skipped when an equal-or-newer version is already installed** rather than pinning a newer plugin back down to the default version. That makes `--plugin-version` a **minimum, not a pin**: it will install *up* to the version you name and never downgrade past it.
+
+On a profile that was never onboarded, `AGENTS.md` goes to OpenClaw's default workspace. OpenClaw 2026.9 needs three extra things: it asks a person to approve an npm package and its declared capabilities (the installer never passes `--force` or `--accept-capabilities` for you: in a terminal you answer OpenClaw's own questions, and without one it prints the commands to run and exits `1`), it installs the downloaded tarball when `plugins install <npm spec>` fails with "no valid plugin manifest", and it sets `plugins.entries.dashclaw-governance.hooks.timeoutMs`, without which the gateway never loads the plugin. OpenClaw withholds conversation access from the plugin by default, so token cost is not recorded until you set `hooks.allowConversationAccess`.
 
 Unlike `install claude`/`install codex`, the target agent calls no DashClaw tools itself — the plugin intercepts every tool call automatically, so guard/record/session-start are already satisfied. The install ends with a verification step (`openclaw config validate`, `openclaw plugins doctor`, and a read-back of `plugins.entries.dashclaw-governance.enabled`, skippable with `--no-verify`): the install still completes and files are written even if verification fails, but the command exits `1` and prints what to check, because an install that looks done while governance silently isn't enforcing is the one failure mode this feature exists to prevent. The enabled flag is read back rather than inferred from `plugins enable` exiting 0.
 

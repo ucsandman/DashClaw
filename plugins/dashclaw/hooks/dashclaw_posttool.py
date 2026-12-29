@@ -30,6 +30,7 @@ from dashclaw_agent_intel.http_client import request_with_retry, encode_json_bod
 from dashclaw_agent_intel.stop_state import contained_turn_path as _contained_turn_path
 from dashclaw_agent_intel.command_parser import parse_command as _parse_command
 from dashclaw_agent_intel.written_paths_ledger import record_written_paths as _ledger_record
+from dashclaw_agent_intel.tool_recognizer import FILE_TOOLS, SHELL_TOOLS, normalize_tool_call, tool_call_id, tool_result
 
 # Database containment (basis db_branch, RFC 2026-09-04): schema diff + the
 # connection-URL scrub. Optional import for the same reason as in
@@ -955,7 +956,7 @@ def _require_configured():
 def _require_tool_use(data):
     """Return (tool_name, tool_use_id), exiting when the hook payload is unusable."""
     tool_name = data.get("tool_name") or ""
-    tool_use_id = data.get("tool_use_id") or ""
+    tool_use_id = tool_call_id(data)
     if tool_use_id:
         return tool_name, tool_use_id
     _log("exit_early", "no tool_use_id (tool_name=" + tool_name + ")")
@@ -983,7 +984,6 @@ def _patch_body(status, output_summary, outcome_metadata):
     }
 
 
-_WRITE_FILE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 _URL_SCHEME_RE = re.compile(r"^[a-z][a-z0-9+.-]*://", re.IGNORECASE)
 
 
@@ -1020,22 +1020,17 @@ def _record_written_paths(data):
         session_id = data.get("session_id") or ""
         if not session_id:
             return
-        tool_name = data.get("tool_name") or ""
-        tool_input = data.get("tool_input") or {}
+        tool_name, tool_input = normalize_tool_call(data.get("tool_name") or "", data.get("tool_input"))
+        if tool_input is None:
+            return
         cwd = data.get("cwd") or ""
+        if isinstance(tool_input.get("workdir"), str):
+            cwd = os.path.join(cwd, os.path.expanduser(tool_input["workdir"]))
         paths = []
-        if tool_name in _WRITE_FILE_TOOLS:
-            p = (
-                tool_input.get("file_path")
-                or tool_input.get("path")
-                or tool_input.get("notebook_path")
-            )
-            if p:
-                paths.append(p)
-        elif tool_name in ("Bash", "PowerShell"):
-            command = str(tool_input.get("command") or "")
-            if command:
-                paths = _written_paths_from_command(command)
+        if tool_name in FILE_TOOLS:
+            paths = tool_input.get("write_paths") or [p for p in [tool_input.get("file_path")] if p]
+        elif tool_name in SHELL_TOOLS and tool_input["command"]:
+            paths = _written_paths_from_command(tool_input["command"]) + (tool_input.get("write_paths") or [])
         if paths:
             _ledger_record(session_id, _INSTANCE_STATE_SUFFIX, paths, cwd)
     except Exception:
@@ -1074,7 +1069,7 @@ def main():
         sys.exit(0)
 
     # Extract structured outcome from tool_response
-    tool_response = data.get("tool_response") or {}
+    tool_response = tool_result(data)
     status, output_summary, outcome_metadata = _extract_outcome(tool_response)
 
     # v4.3 fleet attribution: an Agent/Task/Workflow spawn's tool_response

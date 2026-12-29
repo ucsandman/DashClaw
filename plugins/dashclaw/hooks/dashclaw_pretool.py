@@ -14,9 +14,8 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import socket
-import subprocess
+import stat
 import sys
 import tempfile
 import time
@@ -124,18 +123,37 @@ from dashclaw_agent_intel.written_paths_ledger import (
     lookup_written_path,
 )
 from dashclaw_agent_intel.file_scanner import is_placeholder_path
-from dashclaw_agent_intel.tool_recognizer import ungoverned_default_categories
-from dashclaw_agent_intel.http_client import request_with_retry, env_retries, encode_json_body
+from dashclaw_agent_intel.tool_recognizer import (
+    FILE_TOOLS, SHELL_TOOLS, normalize_tool_call, tool_call_id, ungoverned_default_categories,
+)
+from dashclaw_agent_intel.http_client import (
+    encode_json_body, env_retries, open_url, request_with_retry, uses_proxy,
+)
 
 # Database containment (basis db_branch, RFC 2026-09-04). Optional import: an
 # installation whose hook files predate this module (a partial copy, an older
 # `dashclaw install claude`) must keep governing every tool call, not fail
 # closed on all of them — a missing module simply means the db capability is
 # never advertised, which is exactly today's behavior.
-try:
-    import dashclaw_db_containment
-except Exception:  # pragma: no cover - only reachable on a partial install
-    dashclaw_db_containment = None
+#
+# Imported on first use, not at module load. The module costs about 4 ms to
+# import and is consulted only when NEON_API_KEY is set (see
+# _db_containment_available), so a machine without database containment no
+# longer pays for it on every tool call. `dashclaw_db_containment` stays a
+# module-level name: False = not tried yet, None = not installed.
+dashclaw_db_containment = False
+
+
+def _db_containment_module():
+    """The dashclaw_db_containment module, or None on a partial install."""
+    global dashclaw_db_containment
+    if dashclaw_db_containment is False:
+        try:
+            import dashclaw_db_containment as module
+        except Exception:  # pragma: no cover - only reachable on a partial install
+            module = None
+        dashclaw_db_containment = module
+    return dashclaw_db_containment
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -241,12 +259,6 @@ _INTENT_TO_ACTION: dict[str, str] = {
     "unknown": "other",
     "spend": "spend",
 }
-
-# ---------------------------------------------------------------------------
-# File-modifying tool names that trigger file scanning
-# ---------------------------------------------------------------------------
-
-_FILE_TOOLS = frozenset({"Write", "Edit", "MultiEdit", "NotebookEdit"})
 
 
 def log(msg):
@@ -382,7 +394,9 @@ def guard_check(context):
     full request timeout. A healthy cached verdict skips the preflight, so
     the steady-state happy path pays zero extra round-trips."""
     mode = _read_demo_check_cache(_demo_check_cache_path())
-    if mode is None or mode == "unreachable":
+    # Behind a proxy the preflight would test a direct route this machine may not
+    # have, and report a server the proxy reaches fine as unreachable.
+    if (mode is None or mode == "unreachable") and not uses_proxy(BASE_URL):
         if not _can_connect(BASE_URL, GUARD_CONNECT_TIMEOUT):
             return None
     # read_error_body keeps the guard's own refusal body (HTTP 400, e.g. the
@@ -436,6 +450,21 @@ def _require_execution_claim_protocol(decision, guard_resp):
     sys.exit(2)
 
 
+def _claims_in_force():
+    """True when this hook takes part in the execution-claim protocol.
+
+    The protocol is an enforce-mode contract, negotiated in three places that
+    must agree: _attach_client_capabilities advertises `execution_claims` only
+    when enforcing, the server stamps a claimable row (execution_protocol = 1)
+    only for a caller that advertised it, and _require_execution_claim_protocol
+    skips a non-enforcing hook. Asking for a claim the hook never negotiated
+    cannot succeed: the server finds no claimable row and answers
+    `claimed: false, claim_reason: no_candidate` on every call, which until
+    2026-12-29 made every allowed call in observe mode print "Execution claim
+    unresolved" and pay a readback GET for a fault that did not exist."""
+    return HOOK_MODE == "enforce"
+
+
 def _request_folded_claim(context):
     """Ask the guard call to claim the execution attempt in the same request.
 
@@ -445,7 +474,13 @@ def _request_folded_claim(context):
     per governed tool call instead of two (measured 2026-09-06: the two calls
     were 610 of the hook's 694 ms). An older server ignores both fields and
     answers with no claimed key; _folded_claim_outcome then returns None and
-    the PATCH runs as before."""
+    the PATCH runs as before.
+
+    Only when claims are in force (_claims_in_force): an observing hook never
+    advertised the capability, so its row is not claimable and there is
+    nothing to ask for."""
+    if not _claims_in_force():
+        return
     context["claim_execution"] = True
     context["attempt_id"] = str(uuid.uuid4())
 
@@ -687,11 +722,20 @@ def _enrich_bash(tool_input: dict, tool_info: dict, label: str = "Bash") -> dict
     # CONTENT grade into this call; a miss changes nothing.
     risk_score, stx_validations, stx_target = _apply_script_then_execute(parsed, risk_score)
 
+    # A patch applied from the shell writes files as surely as a file tool does.
+    patched = tool_input.get("write_paths") or []
+    if patched:
+        as_file = _enrich_file("Edit", {"file_path": patched[0]}, classify_tool("Edit", {}))
+        risk_score = max(risk_score, as_file["risk_score"])
+        if as_file["action_type"] == "security":
+            action_type = "security"
+
     risk_score = min(risk_score, 100)
 
     return {
         "action_type": action_type,
         "risk_score": risk_score,
+        "write_paths": patched,
         "reversible": bash_intel["reversible"],
         # Full command up to the server's declared_goal cap (validate.js maxLength
         # 2000). The old 120-char slice amputated the very thing the approval
@@ -702,7 +746,7 @@ def _enrich_bash(tool_input: dict, tool_info: dict, label: str = "Bash") -> dict
         # protected_path policy can gate `echo secret > app/secrets/x` style writes.
         # A script-then-execute hit forwards the script path instead, so
         # protected_path policies can match the file being executed.
-        "target": stx_target or (redirect_targets[0] if redirect_targets else None),
+        "target": stx_target or next(iter(patched + redirect_targets), None),
         "intel": {
             "bash": {
                 "intent": bash_intel["intent"],
@@ -718,6 +762,8 @@ def _enrich_file(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
     """Run file scanner and build enriched intel for a file tool call."""
     path = tool_input.get("file_path") or tool_input.get("path") or "unknown"
     content = tool_input.get("content") or ""
+    # One patch can change many files. The first is the most sensitive one.
+    write_paths = tool_input.get("write_paths") or [path]
 
     file_intel = scan_file_operation(path, content, workspace=WORKSPACE)
 
@@ -744,7 +790,9 @@ def _enrich_file(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
         "action_type": action_type,
         "risk_score": risk_score,
         "reversible": True,
-        "declared_goal": "%s: %s" % (tool_name, path),
+        "declared_goal": _clip_units("%s: %s" % (tool_name, path) + (
+            " (and %d more: %s)" % (len(write_paths) - 1, ", ".join(write_paths[1:])) if len(write_paths) > 1 else ""), 2000),
+        "write_paths": write_paths if len(write_paths) > 1 else None,
         # `target` is forwarded into the guard context so a protected_path policy
         # (Behavior Learning) can match the file being written. It is the only
         # path field that survives guard input validation.
@@ -984,13 +1032,23 @@ def append_turn_action(session_id, action_id):
 # capability advertisement, and the updatedInput rewrite.
 # ---------------------------------------------------------------------------
 
-_GIT_SUBPROCESS_KWARGS = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
+# subprocess.CREATE_NO_WINDOW, spelled as its value so the module does not have
+# to import subprocess to build this dict (see _run_git).
+_CREATE_NO_WINDOW = 0x08000000
+_GIT_SUBPROCESS_KWARGS = {"creationflags": _CREATE_NO_WINDOW} if os.name == "nt" else {}
 
 
 def _run_git(args, cwd, timeout=10):
     """Run `git <args>` in cwd. Returns a CompletedProcess, or None on any
     failure (missing git, spawn error, timeout) -- never raises. Windows:
-    CREATE_NO_WINDOW keeps a console from flashing on every git call."""
+    CREATE_NO_WINDOW keeps a console from flashing on every git call.
+
+    subprocess and shutil are imported here, not at module load: this hook is
+    a fresh process per tool call, most calls never run git (_is_git_repo
+    answers from the filesystem or its cache), and the two imports cost about
+    10 ms of every call's start (measured 2026-12-29)."""
+    import shutil
+    import subprocess
     git = shutil.which("git")
     if not git:
         return None
@@ -1008,17 +1066,115 @@ def _run_git(args, cwd, timeout=10):
 
 _is_git_repo_cache = None
 
+# How long one `git rev-parse` answer is reused across hook processes. Short on
+# purpose: the answer only gates a capability advertisement, and both stale
+# directions fail safe (see _is_git_repo).
+GIT_REPO_CACHE_TTL_SECONDS = 5 * 60
+
+
+def _git_marker_above(start):
+    """Path of the nearest `.git` entry at `start` or any directory above it,
+    or None. A directory for an ordinary checkout, a file for a linked
+    worktree or a submodule."""
+    try:
+        current = os.path.abspath(start)
+    except Exception:
+        return None
+    while True:
+        marker = os.path.join(current, ".git")
+        if os.path.lexists(marker):
+            return marker
+        parent = os.path.dirname(current)
+        if parent == current:
+            return None
+        current = parent
+
+
+def _git_repo_cache_path(marker):
+    key = hashlib.sha256((os.path.abspath(WORKSPACE) + "|" + marker).encode("utf-8")).hexdigest()[:16]
+    return os.path.join(tempfile.gettempdir(), "dashclaw_git_repo_" + key)
+
+
+def _read_git_repo_cache(path):
+    """Cached `git rev-parse --is-inside-work-tree` answer (True/False), or
+    None when missing, expired, unreadable or not ours.
+
+    The answer decides which verdicts the server may return, and the temp
+    directory is shared on Linux, so a file another local user left at this
+    path (or a symlink, theirs or not) is never read."""
+    try:
+        info = os.lstat(path)
+        if not stat.S_ISREG(info.st_mode) or (hasattr(os, "getuid") and info.st_uid != os.getuid()):
+            return None
+        with open(path, encoding="utf-8") as f:
+            ts_line, value = f.read().strip().split("\n", 1)
+        if value in ("1", "0") and 0 <= time.time() - float(ts_line) < GIT_REPO_CACHE_TTL_SECONDS:
+            return value == "1"
+    except Exception:
+        pass
+    return None
+
+
+def _write_git_repo_cache(path, inside):
+    """Best effort. Written to a new private file and renamed into place, so a
+    symlink planted at `path` is replaced rather than written through."""
+    tmp = path + "." + uuid.uuid4().hex
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(str(time.time()) + "\n" + ("1" if inside else "0") + "\n")
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+
+
+def _ask_git_inside_work_tree():
+    proc = _run_git(["rev-parse", "--is-inside-work-tree"], cwd=WORKSPACE, timeout=5)
+    return bool(
+        proc and proc.returncode == 0
+        and proc.stdout.decode("utf-8", "replace").strip() == "true"
+    )
+
 
 def _is_git_repo():
     """True if WORKSPACE is inside a git working tree. Cached per process --
-    every governed tool call in this invocation shares one answer."""
+    every governed tool call in this invocation shares one answer.
+
+    git stays the authority, but it is no longer spawned on every tool call.
+    Until 2026-12-29 each Bash/Write/Edit call ran `git rev-parse` just to
+    decide whether to advertise `allow_contained`: a few ms on Linux, and a
+    whole extra process on Windows, where a spawn is the expensive part.
+
+      1. No `.git` entry at WORKSPACE or above, and no GIT_DIR / GIT_WORK_TREE
+         override in the environment: git could only answer "not a work
+         tree", so that is the answer and nothing is spawned.
+      2. Otherwise the last answer git gave for this workspace is reused for
+         GIT_REPO_CACHE_TTL_SECONDS, then git is asked again.
+
+    Both stale directions fail safe. A stale "no" merely withholds the
+    capability, and the server then keeps the stricter require_approval. A
+    stale "yes" (git uninstalled or the repo broken within the TTL) lets the
+    server answer allow_contained, and handle_allow_contained fails toward
+    interruption when the worktree cannot be created. A removed `.git` is
+    caught immediately by step 1."""
     global _is_git_repo_cache
     if _is_git_repo_cache is None:
-        proc = _run_git(["rev-parse", "--is-inside-work-tree"], cwd=WORKSPACE, timeout=5)
-        _is_git_repo_cache = bool(
-            proc and proc.returncode == 0
-            and proc.stdout.decode("utf-8", "replace").strip() == "true"
-        )
+        if os.environ.get("GIT_DIR") or os.environ.get("GIT_WORK_TREE"):
+            _is_git_repo_cache = _ask_git_inside_work_tree()
+            return _is_git_repo_cache
+        marker = _git_marker_above(WORKSPACE)
+        if marker is None:
+            _is_git_repo_cache = False
+            return _is_git_repo_cache
+        cache_path = _git_repo_cache_path(marker)
+        cached = _read_git_repo_cache(cache_path)
+        if cached is None:
+            cached = _ask_git_inside_work_tree()
+            _write_git_repo_cache(cache_path, cached)
+        _is_git_repo_cache = cached
     return _is_git_repo_cache
 
 
@@ -1256,20 +1412,26 @@ def _db_containment_available(tool_name, tool_input):
     act, and promotion replays that recorded act byte-for-byte, so such an
     action could be staged and then never replayed. Those stay on the
     approval rail, which is today's behavior for them."""
-    if dashclaw_db_containment is None:
-        return False
     if tool_name != "Bash":
         return False
-    if not dashclaw_db_containment.db_containment_enabled():
+    # Cheapest gate first, and before the module is imported at all: without a
+    # Neon key neon_api_key() below answers "" for every command, so a machine
+    # that never set one skips the import on every tool call.
+    if not os.environ.get("NEON_API_KEY"):
         return False
-    if not dashclaw_db_containment.neon_api_key():
+    dbc = _db_containment_module()
+    if dbc is None:
+        return False
+    if not dbc.db_containment_enabled():
+        return False
+    if not dbc.neon_api_key():
         return False
     command = _bash_command(tool_input)
-    if not command or not dashclaw_db_containment.is_db_command(command):
+    if not command or not dbc.is_db_command(command):
         return False
-    if dashclaw_db_containment.has_pg_url_literal(command):
+    if dbc.has_pg_url_literal(command):
         return False
-    return dashclaw_db_containment.detect_db_target(command, WORKSPACE) is not None
+    return dbc.detect_db_target(command, WORKSPACE) is not None
 
 
 def _ensure_containment_branch(session_id, ref, prod_url):
@@ -1288,12 +1450,13 @@ def _ensure_containment_branch(session_id, ref, prod_url):
     -- staging it on the first database's branch would show the operator a
     diff from database A while Promote replays the statement against database
     B."""
-    endpoint = dashclaw_db_containment.endpoint_id(prod_url)
+    dbc = _db_containment_module()
+    endpoint = dbc.endpoint_id(prod_url)
     if not endpoint:
         return None, "the target is not a Neon endpoint"
-    db_name = dashclaw_db_containment.database_name(prod_url)
+    db_name = dbc.database_name(prod_url)
 
-    cached = dashclaw_db_containment.read_session_state(session_id, _INSTANCE_STATE_SUFFIX)
+    cached = dbc.read_session_state(session_id, _INSTANCE_STATE_SUFFIX)
     if cached:
         cached_endpoint = cached.get("endpoint_id")
         cached_db = cached.get("db_name")
@@ -1313,14 +1476,14 @@ def _ensure_containment_branch(session_id, ref, prod_url):
                 % (ref, cached.get("ref")))
         return cached, None
 
-    client = dashclaw_db_containment.NeonClient()
+    client = dbc.NeonClient()
     project_id = client.resolve_project(endpoint)
     if not project_id:
         return None, "no Neon project could be resolved for endpoint " + endpoint
     parent_branch_id = client.endpoint_branch_id(project_id, endpoint)
     if not parent_branch_id:
         return None, "endpoint " + endpoint + " has no resolvable parent branch"
-    expires_at = dashclaw_db_containment.expires_at_iso()
+    expires_at = dbc.expires_at_iso()
     created = client.create_branch(
         project_id, parent_branch_id, ref.replace("/", "-"), expires_at
     )
@@ -1337,10 +1500,10 @@ def _ensure_containment_branch(session_id, ref, prod_url):
         # The discriminator for the reuse check above: which database this
         # session is staging against.
         "endpoint_id": endpoint,
-        "created_at": dashclaw_db_containment.utc_now_iso(),
+        "created_at": dbc.utc_now_iso(),
         "expires_at": expires_at,
     }
-    dashclaw_db_containment.write_session_state(session_id, _INSTANCE_STATE_SUFFIX, state)
+    dbc.write_session_state(session_id, _INSTANCE_STATE_SUFFIX, state)
     return state, None
 
 
@@ -1598,12 +1761,20 @@ def _resolve_unclaimed_execution(action_id, guard_resp, attempt_ids, source):
 def _authorize_execution(action_id, context, tool_use_id, guard_resp, persist=True):
     """Claim the action, then expose it to PostToolUse/token attribution."""
     if not action_id:
+        if HOOK_MODE == "observe":
+            # The guard allowed the call and only the ledger row failed (a
+            # server error, or a plan at its action quota). Observe mode never
+            # blocks, so say what was lost and let the call run.
+            log("[DashClaw] [observe] This call was allowed but could not be recorded at " + BASE_URL + ".")
+            sys.exit(0)
         log("[DashClaw] Blocked: the governed action response contained no action_id.")
         sys.exit(2)
     # main() validates the protocol before dispatch. Keeping the condition here
     # lets focused handler tests construct legacy fixtures without bypassing the
-    # production entry point.
-    if guard_resp.get("execution_claim_required") is True:
+    # production entry point. A hook that is not enforcing never negotiated
+    # claims (_claims_in_force), so the server's blanket
+    # `execution_claim_required` does not apply to its rows.
+    if _claims_in_force() and guard_resp.get("execution_claim_required") is True:
         folded = _folded_claim_outcome(guard_resp, action_id, context)
         attempt_ids = [context.get("attempt_id") or ""]
         claimed = folded
@@ -1843,16 +2014,17 @@ def _handle_contained_db(guard_resp, tool_name, tool_input, tool_use_id, action_
     ref = _server_containment_ref(guard_resp)
     command = _bash_command(tool_input)
 
-    if dashclaw_db_containment is None:
+    dbc = _db_containment_module()
+    if dbc is None:
         _fail_db_containment(tool_use_id, action_id,
                              "hooks/dashclaw_db_containment.py is not installed next to this hook")
-    if not dashclaw_db_containment.db_containment_enabled():
+    if not dbc.db_containment_enabled():
         _fail_db_containment(tool_use_id, action_id, "DASHCLAW_DB_CONTAINMENT=0")
     if tool_name != "Bash" or not command:
         _fail_db_containment(tool_use_id, action_id,
                              "the verdict named a database basis for a " + str(tool_name)
                              + " call, which this hook cannot stage")
-    if dashclaw_db_containment is not None and dashclaw_db_containment.has_pg_url_literal(command):
+    if dbc is not None and dbc.has_pg_url_literal(command):
         # Defense in depth for version skew: this hook never advertises the db
         # capability for a literal-carrying command (see
         # _db_containment_available), so a conformant server cannot send this.
@@ -1867,7 +2039,7 @@ def _handle_contained_db(guard_resp, tool_name, tool_input, tool_use_id, action_
         _fail_db_containment(tool_use_id, action_id,
                              "the server stamped no usable containment ref")
 
-    prod_url = dashclaw_db_containment.detect_db_target(command, WORKSPACE)
+    prod_url = dbc.detect_db_target(command, WORKSPACE)
     if not prod_url:
         _fail_db_containment(tool_use_id, action_id,
                              "no Neon DATABASE_URL could be resolved for this command")
@@ -1879,8 +2051,8 @@ def _handle_contained_db(guard_resp, tool_name, tool_input, tool_use_id, action_
                              "(check NEON_API_KEY, NEON_PROJECT_ID and network reachability)")
 
     host = state.get("host") or ""
-    contained_url = dashclaw_db_containment.branch_url(prod_url, host)
-    rewritten = dashclaw_db_containment.rewrite_command(command, prod_url, contained_url, host)
+    contained_url = dbc.branch_url(prod_url, host)
+    rewritten = dbc.rewrite_command(command, prod_url, contained_url, host)
 
     # The statement is scrubbed HERE, before it is written anywhere: the
     # pretool->posttool state file lives in the tempdir and must never hold a
@@ -1892,7 +2064,7 @@ def _handle_contained_db(guard_resp, tool_name, tool_input, tool_use_id, action_
         "branch_id": state.get("branch_id"),
         "host": host,
         "db_name": state.get("db_name"),
-        "statement": dashclaw_db_containment.scrub_db_credentials(rewritten),
+        "statement": dbc.scrub_db_credentials(rewritten),
     })
 
     if CONTAINMENT_REWRITE:
@@ -2158,7 +2330,7 @@ def _probe_health_mode():
             BASE_URL + "/api/health",
             headers={"User-Agent": "dashclaw-hook-demo-check/1"},
         )
-        with urllib.request.urlopen(req, timeout=DEMO_CHECK_TIMEOUT_SECONDS) as resp:
+        with open_url(req, timeout=DEMO_CHECK_TIMEOUT_SECONDS) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
             mode = payload.get("mode")
             return mode if isinstance(mode, str) else "unknown"
@@ -2235,9 +2407,9 @@ def _read_hook_input():
 
 def _enrich_tool(tool_name, tool_input, tool_info):
     """Build enriched intel context based on tool type."""
-    if tool_name in ("Bash", "PowerShell"):
+    if tool_name in SHELL_TOOLS:
         return _enrich_bash(tool_input, tool_info, label=tool_name)
-    if tool_name in _FILE_TOOLS:
+    if tool_name in FILE_TOOLS:
         return _enrich_file(tool_name, tool_input, tool_info)
     if tool_name.startswith("mcp__"):
         return _enrich_mcp(tool_name, tool_input, tool_info)
@@ -2320,7 +2492,7 @@ def _build_act(tool_name, tool_input):
     tamperable) classification. PowerShell rides the same shell path as Bash
     (see _enrich_tool). See
     docs/superpowers/specs/2026-07-05-evidence-first-guard.md."""
-    if tool_name in ("Bash", "PowerShell"):
+    if tool_name in SHELL_TOOLS:
         command = str(tool_input.get("command") or "")
         if not command:
             return None
@@ -2373,7 +2545,8 @@ def _build_guard_context(tool_name, tool_info, enrichment, tool_input):
         "reversible": enrichment["reversible"],
         "systems_touched": list(CATEGORY_SYSTEMS.get(tool_info["category"], [])),
         "tool": {
-            "name": tool_name,
+            # The agent's own name for the tool, which is what a policy lists.
+            "name": tool_info.get("tool_name") or tool_name,
             "category": tool_info["category"],
             "required_permission": tool_info["required_permission"],
         },
@@ -2406,6 +2579,8 @@ def _build_guard_context(tool_name, tool_info, enrichment, tool_input):
     # protected_path guard policy can match it. Omitted when there is no path.
     if enrichment.get("target"):
         context["target"] = enrichment["target"]
+    if enrichment.get("write_paths"):
+        context["write_paths"] = enrichment["write_paths"]
     act = _build_act(tool_name, tool_input)
     if act:
         context["act"] = act
@@ -2664,20 +2839,30 @@ def main():
 
     data = _read_hook_input()
 
-    tool_name = data.get("tool_name", "")
-    tool_input = data.get("tool_input") or {}
-    tool_use_id = data.get("tool_use_id") or "unknown"
+    # `reported_name` is what the agent calls the tool. Everything that grades
+    # the call uses the Claude Code name and input shape for the same tool.
+    reported_name = str(data.get("tool_name") or "")
+    tool_name, tool_input = normalize_tool_call(reported_name, data.get("tool_input"), WORKSPACE)
+    call_id = tool_call_id(data)
+    tool_use_id = call_id or "unknown"
 
     global _SESSION_ID, _HOOK_CWD
     _SESSION_ID = data.get("session_id") or ""
     _HOOK_CWD = data.get("cwd") or ""
 
     # Step 1: Classify the tool using the intel module
-    tool_info = classify_tool(tool_name, tool_input)
+    tool_info = classify_tool(reported_name, tool_input or {})
 
     # Step 2: If not governed, exit 0 immediately
     if not tool_info["governed"]:
         sys.exit(0)
+    if tool_input is None:
+        _exit_ungovernable(
+            "the " + reported_name + " call names no "
+            + ("command" if tool_name in SHELL_TOOLS else "file") + " this hook could read, so it was NOT governed.",
+            "Check that the DashClaw hooks match your agent version, then retry.")
+    if isinstance(tool_input.get("workdir"), str):  # Hermes and OpenClaw shell calls
+        _HOOK_CWD = os.path.join(_HOOK_CWD, os.path.expanduser(tool_input["workdir"]))
 
     # Step 3: Build enriched intel context based on tool type
     enrichment = _enrich_tool(tool_name, tool_input, tool_info)
@@ -2688,18 +2873,20 @@ def main():
     _attach_attestation(context, data)
     _attach_autoscan_content(context, tool_name, tool_input)
     _attach_subagent_provenance(context, data, tool_name)
-    _attach_client_capabilities(context, tool_name, tool_input)
+    # By reported name: a staged change is answered in a form that only Claude
+    # Code carries out, so it is never offered to a tool of another agent.
+    _attach_client_capabilities(context, reported_name, tool_input)
 
     # Idempotency: tool_use_id is unique per tool call, so a blind retry of
     # the SAME call derives the same key (server dedupes the guard decision
     # and the ?record=true action row) while distinct calls never collide.
     # Skipped when the harness supplied no tool_use_id — a shared "unknown"
     # discriminator would wrongly dedupe distinct calls.
-    if data.get("tool_use_id"):
+    if call_id:
         context["idempotency_key"] = derive_idempotency_key({
             "agent_id": context.get("agent_id") or "",
             "action_type": context.get("action_type") or "",
-            "tool_use_id": data.get("tool_use_id"),
+            "tool_use_id": call_id,
         })
 
     # Step 5: POST /api/guard with enriched context. The body also asks the
@@ -2733,7 +2920,7 @@ def main():
     _require_execution_claim_protocol(decision, guard_resp)
     _warn_secret_scan(guard_resp, decision)
     _warn_assumption_alerts(guard_resp)
-    _dispatch_decision(decision, guard_resp, context, tool_use_id, tool_name, tool_input)
+    _dispatch_decision(decision, guard_resp, context, tool_use_id, reported_name, tool_input)
 
 
 if __name__ == "__main__":

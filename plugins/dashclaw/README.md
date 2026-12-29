@@ -28,13 +28,13 @@ server that does not advertise protocol 1.
 - **dashclaw-governance** skill: the governance protocol. When to call guard, how to read allow / warn / block / require_approval decisions, when to record actions, how to wait on approvals, and session lifecycle. Loads your org policies and capabilities from MCP at session start.
 - **MCP server** (`@dashclaw/mcp-server`): the tool surface for guard checks, governed capability invocation, action recording, approval waits, policy discovery, and session start / end.
 
-- **Governance hooks** (PreToolUse / PostToolUse / Stop guards over Bash, Edit, Write, MultiEdit, sub-agent spawns (Agent/Task), and MCP tool calls (mcp__*)). The plugin ships these and they fire automatically once the plugin is enabled. Their enforcement ends at the supported host interception seam; ordinary MCP tools remain cooperative unless the effect uses a registered `dashclaw_invoke` capability. They require Python on PATH (see Prerequisites). A standalone installer remains available as an alternative (see below).
+- **Governance hooks** (PreToolUse / PostToolUse / Stop guards over Bash, Edit, Write, MultiEdit, sub-agent spawns (Agent/Task), and MCP tool calls (mcp__*)). The plugin ships these and they fire automatically once the plugin is enabled. Their enforcement ends at the supported host interception seam; ordinary MCP tools remain cooperative unless the effect uses a registered `dashclaw_invoke` capability. They work best with Python on PATH (see Prerequisites). A standalone installer remains available as an alternative (see below).
 
 ## Prerequisites
 
 - Node.js 18+ on PATH (the MCP server runs via `npx -y @dashclaw/mcp-server`).
 - A DashClaw instance and an API key, either self hosted or a hosted workspace.
-- **Python on PATH** for the bundled governance hooks. The hook commands invoke `python`; on systems where the binary is `python3`, alias it or ensure `python` resolves. Without Python the hooks exit silently and govern nothing (MCP tools + skills still work).
+- **Python 3.9 or newer on PATH** for the full governance hooks. Either name works, `python3` or `python`. Without it a smaller checker written in Node guards the session: it asks the same server about each tool call and obeys the answer, and it tells you once per session that it is running. It does not record tool output or token use.
 
 ## Install (Claude Code)
 
@@ -105,7 +105,7 @@ The plugin ships the tool-layer governance hooks: PreToolUse / PostToolUse / Sto
 
 Requirements for the hooks to fire:
 
-- **Python on PATH.** The hook commands run `node "${CLAUDE_PLUGIN_ROOT}/hooks/run_hook.cjs" dashclaw_pretool.py` (and posttool / stop) — a Node shim that probes for `python3`, then `python`, and runs the script with whichever resolves. Either interpreter name works; if neither is on PATH the hook is skipped with a notice.
+- **Python on PATH.** The hook commands run `node "${CLAUDE_PLUGIN_ROOT}/hooks/run_hook.cjs" dashclaw_pretool.py` (and posttool / stop) — a Node shim that probes for `python3`, then `python`, and runs the script with whichever resolves. Either interpreter name works. If neither resolves to Python 3.9 or newer, the shim runs the smaller Node checker and tells you so once per session.
 - `DASHCLAW_BASE_URL` (or `DASHCLAW_URL` as a fallback) + `DASHCLAW_API_KEY` set in the environment Claude Code launches from. Without these the hooks exit silently.
 
 ### Alternative: the standalone installer
@@ -129,7 +129,7 @@ The installer paths also require Python on PATH plus the same env vars. **Folder
 
 - **MCP tools listed but every call returns 503 `SCHEMA_NOT_INITIALIZED`.** Your instance is on a stale schema. Run `npm run db:migrate` against it, then retry. (Instances older than v4.61.0 answer this as a misleading 401.)
 - **Tools don't appear after install.** Run `/reload-plugins`, then `/mcp`, and confirm `DASHCLAW_URL` + `DASHCLAW_API_KEY` are set in the environment the MCP server launches from.
-- **MCP works but the hooks govern nothing.** The bundled hooks need Python on PATH and `DASHCLAW_BASE_URL` (or `DASHCLAW_URL`) + `DASHCLAW_API_KEY` in the environment Claude Code launched from — without either they exit silently. The hooks launch via a Node shim (`hooks/run_hook.cjs`) that probes `python3` then `python`, so confirm `python3 --version` or `python --version` resolves and that the plugin is enabled (`/reload-plugins`). If you used the standalone installer instead, a per-project `.claude/settings.json` also has to pass Claude Code's folder-trust gate — the bundled plugin hooks do not.
+- **MCP works but the hooks govern nothing.** The bundled hooks need `DASHCLAW_BASE_URL` (or `DASHCLAW_URL`) + `DASHCLAW_API_KEY` in the environment Claude Code launched from. With neither set they exit silently. Also confirm that the plugin is enabled (`/reload-plugins`). If you used the standalone installer instead, a per-project `.claude/settings.json` also has to pass Claude Code's folder-trust gate — the bundled plugin hooks do not.
 - **Guard always allows, or you see a demo-mode warning.** `DASHCLAW_BASE_URL` points at the demo instance. Set it to your real instance.
 - **Fastest connectivity check.** Call the `dashclaw_capabilities_list` tool — the lightest way to confirm the connection is up.
 

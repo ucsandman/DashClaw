@@ -11,16 +11,18 @@
 #      $env:USERPROFILE\.hermes\plugins\dashclaw .
 #   3. Symlinks (or copies) plugins/dashclaw/skills into
 #      $env:USERPROFILE\.hermes\skills (with dashclaw/ prefix preserved).
-#   4. Appends the hooks block from hermes_config_snippet.yaml to
-#      $env:USERPROFILE\.hermes\config.yaml (with a sentinel marker so a
-#      re-run won't duplicate it).
-#   5. Prints the env-var checklist the user must complete.
+#   4. Runs scripts/hermes_install_config.py, which writes the DashClaw URL and
+#      key to $env:USERPROFILE\.hermes\.env, the hooks block to config.yaml and
+#      the hook consent entries. Needs Python 3.9+ and a URL and key
+#      (-Endpoint/-Key or DASHCLAW_BASE_URL/DASHCLAW_API_KEY).
 
 [CmdletBinding()]
 param(
     [switch]$Force,
     [ValidateSet('symlink','copy')]
-    [string]$Mode = 'symlink'
+    [string]$Mode = 'symlink',
+    [string]$Endpoint = '',
+    [string]$Key = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -77,11 +79,34 @@ $repoRoot = Resolve-RepoRoot
 $hermesHome = Get-HermesHome
 $pluginSource = Join-Path $repoRoot 'plugins\dashclaw\.hermes-plugin'
 $skillsSource = Join-Path $repoRoot 'plugins\dashclaw\skills'
-$snippetPath = Join-Path $pluginSource 'hermes_config_snippet.yaml'
+$configScript = Join-Path $repoRoot 'scripts\hermes_install_config.py'
 
 if (-not (Test-Path $pluginSource)) {
     throw "Plugin source not found at $pluginSource. Are you running this from inside the DashClaw checkout?"
 }
+
+$python = $null
+foreach ($candidate in @('python3', 'python')) {
+    if (Get-Command $candidate -ErrorAction SilentlyContinue) {
+        # The Microsoft Store alias exists but runs nothing, so run a check.
+        try {
+            & $candidate -c "import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)" 2>$null | Out-Null
+            if ($LASTEXITCODE -eq 0) { $python = $candidate; break }
+        } catch { }
+    }
+}
+if (-not $python) {
+    Write-Host "Error: Python 3.9 or newer was not found (tried python3 and python). The DashClaw hooks are Python scripts, so nothing was installed. Install Python 3 and run this again." -ForegroundColor Red
+    exit 1
+}
+
+# PowerShell 5 drops empty native arguments, so only pass flags that have a value.
+$configArgs = @('--repo', $repoRoot, '--hermes-home', $hermesHome, '--python', $python)
+if ($Endpoint) { $configArgs += @('--endpoint', $Endpoint) }
+if ($Key) { $configArgs += @('--key', $Key) }
+# Fail before writing anything when the hooks could not govern.
+& $python $configScript check @configArgs
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "DashClaw -> Hermes Agent plugin install" -ForegroundColor Cyan
 Write-Host "  repo root  : $repoRoot"
@@ -101,41 +126,15 @@ Place-Item -Source $skillsSource `
            -Destination (Join-Path $hermesHome 'skills\dashclaw') `
            -ItemMode $Mode | Out-Null
 
-Write-Host "`nStep 3: append hooks to config.yaml"
-$configPath = Join-Path $hermesHome 'config.yaml'
-$marker = '# >>> dashclaw hooks (auto-installed) >>>'
-$endMarker = '# <<< dashclaw hooks (auto-installed) <<<'
+Write-Host "`nStep 3: credentials, hooks and hook consent"
+& $python $configScript configure @configArgs
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-if (Test-Path $configPath) {
-    $existing = Get-Content $configPath -Raw
-    if ($existing -match [regex]::Escape($marker)) {
-        Write-Host "  = config.yaml already contains the dashclaw hooks block (skipping)"
-    } else {
-        $snippetText = Get-Content $snippetPath -Raw
-        # Substitute the absolute repo path for ${DASHCLAW_REPO}.
-        $resolvedSnippet = $snippetText.Replace('${DASHCLAW_REPO}', $repoRoot.Replace('\','/'))
-        Add-Content -Path $configPath -Value "`n$marker`n$resolvedSnippet`n$endMarker`n"
-        Write-Host "  + appended dashclaw hooks block to $configPath"
-    }
-} else {
-    $snippetText = Get-Content $snippetPath -Raw
-    $resolvedSnippet = $snippetText.Replace('${DASHCLAW_REPO}', $repoRoot.Replace('\','/'))
-    Set-Content -Path $configPath -Encoding UTF8 -Value "$marker`n$resolvedSnippet`n$endMarker`n"
-    Write-Host "  + created $configPath with dashclaw hooks block"
-}
-
-Write-Host "`nStep 4: env-var checklist" -ForegroundColor Cyan
-$missing = @()
-if (-not $env:DASHCLAW_BASE_URL) { $missing += 'DASHCLAW_BASE_URL' }
-if (-not $env:DASHCLAW_API_KEY)  { $missing += 'DASHCLAW_API_KEY' }
-if ($missing.Count -gt 0) {
-    Write-Host "  ! Missing: $($missing -join ', ')" -ForegroundColor Yellow
-    Write-Host "    Set them in your shell or under `plugins.dashclaw.env:` in $configPath."
-} else {
-    Write-Host "  = DASHCLAW_BASE_URL and DASHCLAW_API_KEY are set"
+if (-not (Get-Command hermes -ErrorAction SilentlyContinue)) {
+    Write-Host "  ! hermes is not on PATH yet. It reads the files above once installed." -ForegroundColor Yellow
 }
 
 Write-Host "`nNext steps:" -ForegroundColor Cyan
 Write-Host "  hermes plugins enable dashclaw"
-Write-Host "  hermes dashclaw doctor"
-Write-Host "  hermes               # starts a session; the dashclaw plugin is active"
+Write-Host "  hermes hooks list    # every dashclaw hook should read as allowed"
+Write-Host "  hermes               # starts a session; the dashclaw hooks are active"

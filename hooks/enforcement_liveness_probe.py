@@ -659,6 +659,12 @@ def api_request(method, path, body=None, timeout=10):
     key = os.environ.get("DASHCLAW_API_KEY") or ""
     if not base or not key:
         return None
+    # The module sits beside this file in every install. Shared so a loopback
+    # DashClaw server is never looked up through a company proxy.
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    from dashclaw_agent_intel.http_client import open_url
     req = urllib.request.Request(
         base + path,
         data=json.dumps(body).encode("utf-8") if body is not None else None,
@@ -666,7 +672,7 @@ def api_request(method, path, body=None, timeout=10):
         method=method,
     )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with open_url(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, json.JSONDecodeError, OSError):
         return None

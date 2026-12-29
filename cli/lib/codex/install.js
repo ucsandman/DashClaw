@@ -3,9 +3,12 @@
 // `dashclaw install codex` — provisions DashClaw governance into Codex CLI.
 //
 // What it does, idempotently:
-//   1. Copies the Python governance hooks (pretool, posttool, stop, session
+//   1. Installs the Python governance hooks (pretool, posttool, stop, session
 //      digest) and the vendored `dashclaw_agent_intel` module into
-//      ~/.codex/hooks/dashclaw/.
+//      ~/.codex/hooks/dashclaw/: copied from a repo checkout when the CLI runs
+//      inside one, otherwise downloaded from the instance's hooks bundle (the
+//      published npm package ships no hooks). Credentials go to the .env
+//      beside them.
 //   2. Merges a managed block into ~/.codex/config.toml that registers:
 //        - the DashClaw MCP server (stdio)
 //        - PreToolUse / PostToolUse / Stop / SessionStart hooks pointing at
@@ -35,6 +38,7 @@ import {
   copyFileSync,
   readdirSync,
   statSync,
+  chmodSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
@@ -42,6 +46,16 @@ import { homedir } from 'node:os';
 import { parse as parseToml } from 'smol-toml';
 
 import { autoTrustHooks } from './trust.js';
+import {
+  HOOK_SHIM,
+  NODE_GUARD_NOTE,
+  buildHookEnv,
+  downloadHooksBundle,
+  hookProgram,
+  preflight,
+  readExistingHookEnv,
+  resolvePythonCommand,
+} from '../claude/install.js';
 
 // -----------------------------------------------------------------------------
 // Constants
@@ -79,6 +93,7 @@ const HOOK_FILES = [
   // policy's blocked_tools into deny rules at session start (see
   // hooks/README.md). Wired the same way as the liveness probe above.
   'dashclaw_scope_sync.py',
+  HOOK_SHIM,
 ];
 const HOOK_INTEL_DIR = 'dashclaw_agent_intel';
 
@@ -309,6 +324,7 @@ export function buildRootKeysBlock({
   approvalPolicy = 'on-request',
   includeNotify = false,
   dashclawCliPath = null,
+  notifyArgv = null,
 }) {
   const lines = [
     ROOT_MANAGED_START,
@@ -318,14 +334,13 @@ export function buildRootKeysBlock({
   ];
 
   if (includeNotify) {
-    if (!dashclawCliPath) {
+    if (!dashclawCliPath && !notifyArgv) {
       throw new Error('dashclawCliPath is required when includeNotify=true');
     }
     // Codex's notify config takes a list of strings: argv prefix. Codex
     // appends the JSON payload as the final argument when it fires.
-    lines.push(
-      `notify = ["node", ${tomlString(dashclawCliPath)}, "codex", "notify"]`,
-    );
+    const argv = notifyArgv || ['node', dashclawCliPath, 'codex', 'notify'];
+    lines.push(`notify = [${argv.map(tomlString).join(', ')}]`);
   }
 
   lines.push(ROOT_MANAGED_END);
@@ -341,13 +356,27 @@ export function buildConfigTomlBlock({
   // to resolve to .claude/settings.json for every runtime, so a codex-wired
   // run reported the Claude Code hook's health under `runtime = codex`.
   configPath = null,
+  // null: no Python on this machine, so node runs the hooks.
+  python = pythonCommand(),
+  // { command, args } overrides the checkout's `node <mcpServerPath>`.
+  mcpCommand = null,
+  mcpEnv = null,
 }) {
-  const py = pythonCommand();
-  const pre = join(hooksDir, 'dashclaw_pretool.py');
-  const post = join(hooksDir, 'dashclaw_posttool.py');
-  const stop = join(hooksDir, 'dashclaw_stop.py');
-  const sessionStart = join(hooksDir, 'enforcement_liveness_probe.py');
-  const scopeSync = join(hooksDir, 'dashclaw_scope_sync.py');
+  // Hook commands are shell strings: quote only paths that need it, so an
+  // existing install keeps its command (and therefore its codex trust hash).
+  const shellPath = (p) => (/\s/.test(p) ? `"${p}"` : p);
+  const hook = (script) => {
+    const [program, file, ...rest] = hookProgram(python, hooksDir, script);
+    return [program, shellPath(file), ...rest].join(' ');
+  };
+  const pre = hook('dashclaw_pretool.py');
+  const post = hook('dashclaw_posttool.py');
+  const stop = hook('dashclaw_stop.py');
+  const sessionStart = hook('enforcement_liveness_probe.py');
+  const scopeSync = hook('dashclaw_scope_sync.py');
+  const mcp = mcpCommand || { command: 'node', args: [mcpServerPath] };
+  const mcpArgs = [...mcp.args, '--agent-id', agentId].map(tomlString).join(', ');
+  const envEntries = Object.entries(mcpEnv || {});
 
   const lines = [
     MANAGED_START,
@@ -358,32 +387,40 @@ export function buildConfigTomlBlock({
     '# codex will ask you to re-trust the hook on next use.',
     '',
     '[mcp_servers.dashclaw]',
-    'command = "node"',
-    `args = [${tomlString(mcpServerPath)}, "--agent-id", ${tomlString(agentId)}]`,
+    `command = ${tomlString(mcp.command)}`,
+    `args = [${mcpArgs}]`,
+    // A first `npx` run has to fetch the server, which can outlast codex's
+    // default startup timeout.
+    ...(mcpCommand ? ['startup_timeout_sec = 90'] : []),
+    // codex starts MCP servers with a trimmed environment, so they need the
+    // instance URL and key spelled out here.
+    ...(envEntries.length
+      ? ['', '[mcp_servers.dashclaw.env]', ...envEntries.map(([k, v]) => `${k} = ${tomlString(v)}`)]
+      : []),
     '',
     '[[hooks.PreToolUse]]',
-    'matcher = "Bash|Edit|Write|MultiEdit"',
+    'matcher = "Bash|apply_patch|Edit|Write|MultiEdit"',
     '[[hooks.PreToolUse.hooks]]',
     'type = "command"',
     // --agent-id on the hook command line mirrors the MCP server args above:
     // the hooks' argv identity beats the machine-ambient DASHCLAW_AGENT_ID
     // env var, so Codex tool calls are never mis-attributed to another
     // harness (roadmap v2.2).
-    `command = ${tomlString(`${py} ${pre} --agent-id ${agentId}`)}`,
+    `command = ${tomlString(`${pre} --agent-id ${agentId}`)}`,
     // serde renames codex's timeout_sec field to `timeout` in config.toml;
     // any other spelling is silently ignored and the 600s default applies.
     'timeout = 3600',
     '',
     '[[hooks.PostToolUse]]',
-    'matcher = "Bash|Edit|Write|MultiEdit"',
+    'matcher = "Bash|apply_patch|Edit|Write|MultiEdit"',
     '[[hooks.PostToolUse.hooks]]',
     'type = "command"',
-    `command = ${tomlString(`${py} ${post} --agent-id ${agentId}`)}`,
+    `command = ${tomlString(`${post} --agent-id ${agentId}`)}`,
     '',
     '[[hooks.Stop]]',
     '[[hooks.Stop.hooks]]',
     'type = "command"',
-    `command = ${tomlString(`${py} ${stop} --agent-id ${agentId}`)}`,
+    `command = ${tomlString(`${stop} --agent-id ${agentId}`)}`,
     '',
     // Codex CLI 0.139.0's hook-event enum contains SessionStart alongside
     // Pre/Post/Stop; wired once that lifecycle was verified to fire
@@ -402,8 +439,8 @@ export function buildConfigTomlBlock({
     '[[hooks.SessionStart.hooks]]',
     'type = "command"',
     `command = ${tomlString(
-      `${py} ${sessionStart} --source session-start --runtime codex` +
-        (configPath ? ` --settings ${configPath}` : ''),
+      `${sessionStart} --source session-start --runtime codex` +
+        (configPath ? ` --settings ${shellPath(configPath)}` : ''),
     )}`,
     '',
     // dashclaw_scope_sync.py: a second, independent SessionStart hook. Turns a
@@ -414,7 +451,7 @@ export function buildConfigTomlBlock({
     '[[hooks.SessionStart]]',
     '[[hooks.SessionStart.hooks]]',
     'type = "command"',
-    `command = ${tomlString(`${py} ${scopeSync}`)}`,
+    `command = ${tomlString(scopeSync)}`,
     MANAGED_END,
   ];
 
@@ -540,13 +577,20 @@ export function mergeConfigToml({
   agentId = 'codex',
   includeNotify = false,
   dashclawCliPath = null,
+  notifyArgv = null,
+  python = pythonCommand(),
+  mcpCommand = null,
+  mcpEnv = null,
 }) {
   const before = existsSync(configPath) ? readFileSync(configPath, 'utf8') : '';
-  const tablesBlock = buildConfigTomlBlock({ mcpServerPath, hooksDir, agentId, configPath });
+  const tablesBlock = buildConfigTomlBlock({
+    mcpServerPath, hooksDir, agentId, configPath, python, mcpCommand, mcpEnv,
+  });
   const rootBlock = buildRootKeysBlock({
     approvalPolicy,
     includeNotify,
     dashclawCliPath,
+    notifyArgv,
   });
   const manualTables = neutralizeManualDashclawTables(before);
   const manualRootKeys = neutralizeManualRootKeys(manualTables.source, {
@@ -598,10 +642,26 @@ export function mergeAgentsMd({ agentsMdPath, baseUrl }) {
 // Top-level install
 // -----------------------------------------------------------------------------
 
+/** True when `repoRoot` is a DashClaw checkout (not the installed npm package). */
+export function isCheckout(repoRoot) {
+  return Boolean(repoRoot) && existsSync(join(repoRoot, 'hooks', 'dashclaw_pretool.py'));
+}
+
+// The published package has no MCP server beside it, so codex fetches it from
+// npm. `npx` is a .cmd file on Windows, which codex can only start via cmd.
+function publishedCommand(pkgArgs, platform = process.platform) {
+  const argv = ['npx', '-y', ...pkgArgs];
+  return platform === 'win32'
+    ? { command: 'cmd', args: ['/c', ...argv] }
+    : { command: argv[0], args: argv.slice(1) };
+}
+
 export async function installCodex({
   repoRoot,
   projectDir = process.cwd(),
   baseUrl,
+  apiKey = null,
+  observe = false,
   approvalPolicy = 'on-request',
   agentId = 'codex',
   includeNotify = false,
@@ -609,39 +669,88 @@ export async function installCodex({
   codexBin = null,
   env = process.env,
   logger = console,
+  fetchImpl = fetch,
+  pythonProbe,
 }) {
-  if (!repoRoot) {
-    throw new Error('repoRoot is required (path to the DashClaw checkout)');
-  }
+  const checkout = isCheckout(repoRoot);
+  const hooksSrc = checkout ? join(repoRoot, 'hooks') : null;
+  const mcpServerPath = checkout ? join(repoRoot, 'mcp-server', 'bin', 'dashclaw-mcp.js') : null;
+  const dashclawCliPath = checkout ? join(repoRoot, 'cli', 'bin', 'dashclaw.js') : null;
+  const endpoint = (baseUrl || '').replace(/\/+$/, '');
 
-  const hooksSrc = join(repoRoot, 'hooks');
-  const mcpServerPath = join(repoRoot, 'mcp-server', 'bin', 'dashclaw-mcp.js');
-  const dashclawCliPath = join(repoRoot, 'cli', 'bin', 'dashclaw.js');
-
-  if (!existsSync(mcpServerPath)) {
+  if (checkout && !existsSync(mcpServerPath)) {
     throw new Error(`MCP server entrypoint missing: ${mcpServerPath}`);
   }
-  if (includeNotify && !existsSync(dashclawCliPath)) {
+  if (checkout && includeNotify && !existsSync(dashclawCliPath)) {
     throw new Error(`dashclaw CLI not found at ${dashclawCliPath} — can't wire notify`);
   }
+  if (!checkout && (!endpoint || !apiKey)) {
+    throw new Error(
+      'A DashClaw instance URL and API key are required. Pass --endpoint <url> --key <oc_live_...> ' +
+        '(or set DASHCLAW_BASE_URL and DASHCLAW_API_KEY). No instance yet? Run `npx @dashclaw/cli up`.',
+    );
+  }
+
+  // Everything that can fail is checked before the first write.
+  const python = resolvePythonCommand(pythonProbe);
+  if (endpoint && apiKey) await preflight(endpoint, apiKey, { fetchImpl });
 
   const hooksDst = codexHooksDir(env);
   const configPath = codexConfigPath(env);
   const agentsMdPath = join(projectDir, 'AGENTS.md');
 
-  logger.info(`Installing DashClaw hooks → ${hooksDst}`);
-  const hookResult = copyHooks({ hooksSrc, hooksDst });
+  let hookResult;
+  if (checkout) {
+    logger.info(`Installing DashClaw hooks → ${hooksDst}`);
+    hookResult = copyHooks({ hooksSrc, hooksDst });
+  } else {
+    logger.info(`Downloading DashClaw hooks from ${endpoint} → ${hooksDst}`);
+    await downloadHooksBundle(endpoint, hooksDst, { python, fetchImpl });
+    const missing = HOOK_FILES.filter((name) => !existsSync(join(hooksDst, name)));
+    if (missing.length) {
+      throw new Error(`The hooks bundle from ${endpoint} is missing ${missing.join(', ')}. Update the instance and re-run.`);
+    }
+    hookResult = { hooksDst, files: HOOK_FILES, intelDir: HOOK_INTEL_DIR };
+  }
+  if (!python) logger.info(NODE_GUARD_NOTE);
+
+  let hookEnvPath = null;
+  let hookMode = null;
+  if (endpoint && apiKey) {
+    hookEnvPath = join(hooksDst, '.env');
+    const prior = readExistingHookEnv(hookEnvPath);
+    hookMode = observe ? 'observe' : (prior.hookMode || 'enforce');
+    writeFileSync(
+      hookEnvPath,
+      buildHookEnv({
+        endpoint, apiKey, agentId, hookMode,
+        approvalTimeout: prior.approvalTimeout ?? 120,
+        installer: 'codex',
+      }),
+      { mode: 0o600 },
+    );
+  }
 
   logger.info(`Merging Codex config → ${configPath}`);
+  const published = checkout ? null : publishedCommand(['@dashclaw/mcp-server']);
+  const notify = !checkout && includeNotify
+    ? publishedCommand(['@dashclaw/cli', 'codex', 'notify'])
+    : null;
   const configResult = mergeConfigToml({
     configPath,
     mcpServerPath,
+    mcpCommand: published,
+    mcpEnv: endpoint && apiKey ? { DASHCLAW_URL: endpoint, DASHCLAW_API_KEY: apiKey } : null,
+    python,
     hooksDir: hooksDst,
     approvalPolicy,
     agentId,
     includeNotify,
     dashclawCliPath: includeNotify ? dashclawCliPath : null,
+    notifyArgv: notify ? [notify.command, ...notify.args] : null,
   });
+  // The file now holds the API key.
+  if (apiKey) chmodSync(configPath, 0o600);
   if (configResult.neutralizedManualTables) {
     logger.warn(
       'Found a hand-written [mcp_servers.dashclaw] table outside the managed block — ' +
@@ -656,7 +765,7 @@ export async function installCodex({
   }
 
   logger.info(`Merging governance protocol → ${agentsMdPath}`);
-  const agentsResult = mergeAgentsMd({ agentsMdPath, baseUrl });
+  const agentsResult = mergeAgentsMd({ agentsMdPath, baseUrl: endpoint || undefined });
 
   // codex >= 0.142 SILENTLY skips hooks it has not been told to trust, so an
   // install without this step looks governed but enforces nothing. Runs after
@@ -676,6 +785,8 @@ export async function installCodex({
 
   return {
     hooks: hookResult,
+    hookEnvPath,
+    hookMode,
     config: { path: configPath, ...configResult },
     agentsMd: { path: agentsMdPath, ...agentsResult },
     trust: trustResult,

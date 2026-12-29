@@ -30,6 +30,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync, readd
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { spawnSync } from 'node:child_process';
 
 process.on('unhandledRejection', (reason) => {
   console.error('Unhandled Rejection:', reason);
@@ -121,6 +122,27 @@ export function detectPythonCommand() {
   return process.platform === 'win32' ? 'python' : 'python3';
 }
 
+// detectPythonCommand(), or null when that Python cannot run the hooks (missing,
+// or older than 3.9). The hooks then run through run_hook.cjs, which checks the
+// calls in node and goes back to Python by itself once it is installed.
+function usablePython() {
+  const python = detectPythonCommand();
+  const probe = spawnSync(python, ['-c', 'import sys; sys.exit(sys.version_info < (3, 9))'], { stdio: 'ignore' });
+  if (!probe.error && probe.status === 0) return python;
+  console.log('No Python 3.9 or newer here, so a smaller checker written in Node guards your tool calls.');
+  console.log('Tool output and token use are not recorded. Install Python 3 to get both.');
+  console.log('');
+  return null;
+}
+
+/** The command that runs one hook script from `dir`. python null means node. */
+function hookCommand(python, dir, name) {
+  return python ? `${python} "${dir}/${name}"` : `node "${dir}/run_hook.cjs" ${name}`;
+}
+
+const PROJECT_HOOKS_DIR = '$CLAUDE_PROJECT_DIR/.claude/hooks';
+const GOVERNED_TOOLS = 'Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|mcp__.*';
+
 // Hook commands use $CLAUDE_PROJECT_DIR so they resolve correctly regardless
 // of what subdirectory an agent has cd'd into. Relative paths like
 // `.claude/hooks/dashclaw_pretool.py` break the moment any tool changes cwd
@@ -134,11 +156,11 @@ export function hookBlocks(python = 'python') {
   return {
     PreToolUse: [
       {
-        matcher: 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|mcp__.*',
+        matcher: GOVERNED_TOOLS,
         hooks: [
           {
             type: 'command',
-            command: `${python} "$CLAUDE_PROJECT_DIR/.claude/hooks/dashclaw_pretool.py" --agent-id claude-code`,
+            command: `${hookCommand(python, PROJECT_HOOKS_DIR, 'dashclaw_pretool.py')} --agent-id claude-code`,
             // Seconds, not ms. 3600000 (a ms value pasted into a seconds field)
             // overflows the harness's 32-bit timer, which cancels the hook
             // instantly and FAILS OPEN — blocks and approval waits are skipped.
@@ -150,11 +172,11 @@ export function hookBlocks(python = 'python') {
     ],
     PostToolUse: [
       {
-        matcher: 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|mcp__.*',
+        matcher: GOVERNED_TOOLS,
         hooks: [
           {
             type: 'command',
-            command: `${python} "$CLAUDE_PROJECT_DIR/.claude/hooks/dashclaw_posttool.py" --agent-id claude-code`,
+            command: `${hookCommand(python, PROJECT_HOOKS_DIR, 'dashclaw_posttool.py')} --agent-id claude-code`,
           },
         ],
       },
@@ -164,7 +186,7 @@ export function hookBlocks(python = 'python') {
         hooks: [
           {
             type: 'command',
-            command: `${python} "$CLAUDE_PROJECT_DIR/.claude/hooks/dashclaw_stop.py" --agent-id claude-code`,
+            command: `${hookCommand(python, PROJECT_HOOKS_DIR, 'dashclaw_stop.py')} --agent-id claude-code`,
           },
         ],
       },
@@ -178,7 +200,7 @@ export function hookBlocks(python = 'python') {
         hooks: [
           {
             type: 'command',
-            command: `${python} "$CLAUDE_PROJECT_DIR/.claude/hooks/enforcement_liveness_probe.py" --source session-start --runtime claude-code`,
+            command: `${hookCommand(python, PROJECT_HOOKS_DIR, 'enforcement_liveness_probe.py')} --source session-start --runtime claude-code`,
             timeout: 10,
           },
         ],
@@ -191,7 +213,7 @@ export function hookBlocks(python = 'python') {
         hooks: [
           {
             type: 'command',
-            command: `${python} "$CLAUDE_PROJECT_DIR/.claude/hooks/dashclaw_scope_sync.py"`,
+            command: hookCommand(python, PROJECT_HOOKS_DIR, 'dashclaw_scope_sync.py'),
             timeout: 10,
           },
         ],
@@ -200,8 +222,9 @@ export function hookBlocks(python = 'python') {
   };
 }
 
-// Only these exact filenames are considered managed. We match on
-// path-separator-bounded occurrences so user-authored wrappers with similar
+// Only these exact filenames are considered managed. We match on occurrences
+// bounded by a path separator (`python "dir/x.py"`) or a space
+// (`node "dir/run_hook.cjs" x.py`), so user-authored wrappers with similar
 // names (e.g. `my_dashclaw_pretool.py`, `dashclaw_metrics.py`) are NOT
 // silently removed on re-install. `dashclaw_session_digest.py` is retired (the
 // SessionStart hook is now enforcement_liveness_probe.py) but stays listed so a
@@ -211,14 +234,14 @@ export const MANAGED_HOOK_FILES = ['dashclaw_pretool.py', 'dashclaw_posttool.py'
 // alternation is always well-formed regardless of the filename contents.
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const MANAGED_HOOK_RE = new RegExp(
-  '(^|[\\\\/])(' + MANAGED_HOOK_FILES.map(escapeRe).join('|') + ')(["\'\\s]|$)'
+  '(^|[\\\\/\\s])(' + MANAGED_HOOK_FILES.map(escapeRe).join('|') + ')(["\'\\s]|$)'
 );
 
 export function isManagedHookCommand(cmd) {
   return MANAGED_HOOK_RE.test(cmd);
 }
 
-function mergeSettings(targetRoot, python = detectPythonCommand()) {
+function mergeSettings(targetRoot, python) {
   const settingsPath = join(targetRoot, '.claude', 'settings.json');
   let settings = { hooks: {} };
   if (existsSync(settingsPath)) {
@@ -267,7 +290,7 @@ export function globalStopCommand(repoRoot, python = 'python') {
   // --agent-id: the user-level install is by definition the Claude Code
   // harness; the argv declaration beats any machine-ambient
   // DASHCLAW_AGENT_ID export (roadmap v2.2 per-harness identity).
-  return `${python} "${toPosixPath(join(repoRoot, 'hooks', 'dashclaw_stop.py'))}" --agent-id claude-code`;
+  return `${hookCommand(python, toPosixPath(join(repoRoot, 'hooks')), 'dashclaw_stop.py')} --agent-id claude-code`;
 }
 
 // Capture-only: a single Stop entry, no PreToolUse/PostToolUse. Other projects
@@ -297,8 +320,8 @@ export function mergeGlobalStopHook(settings, repoRoot, { remove = false, python
 // hooks read creds from the env or this repo's .env.local at runtime.
 export function globalGovernanceBlocks(repoRoot, python = 'python') {
   // --agent-id: see globalStopCommand — per-harness identity via argv.
-  const cmd = (name) => `${python} "${toPosixPath(join(repoRoot, 'hooks', name))}" --agent-id claude-code`;
-  const matcher = 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|mcp__.*';
+  const cmd = (name) => `${hookCommand(python, toPosixPath(join(repoRoot, 'hooks')), name)} --agent-id claude-code`;
+  const matcher = GOVERNED_TOOLS;
   return {
     PreToolUse: [{ matcher, hooks: [{ type: 'command', command: cmd('dashclaw_pretool.py'), timeout: 3660 }] }],
     PostToolUse: [{ matcher, hooks: [{ type: 'command', command: cmd('dashclaw_posttool.py') }] }],
@@ -445,7 +468,7 @@ function runGlobalCapture({ settingsPath, settings, python, dryRun, uninstall })
 
 function runGlobal({ dryRun, uninstall, governance }) {
   const settingsPath = globalSettingsPath();
-  const python = detectPythonCommand();
+  const python = uninstall ? detectPythonCommand() : usablePython();
   const settings = readSettingsOrExit(settingsPath);
   const runner = governance ? runGlobalGovernance : runGlobalCapture;
   runner({ settingsPath, settings, python, dryRun, uninstall });
@@ -470,13 +493,14 @@ function main() {
 
   ensureDir(hooksDest);
 
-  // Copy the Python hook scripts. enforcement_liveness_probe.py is the
+  // Copy the hook scripts, and run_hook.cjs that starts them on a machine
+  // without Python. enforcement_liveness_probe.py is the
   // SessionStart hook (v8.2): wired with `--source session-start`, it throttles
   // to once/12h and runs detached so session start is never delayed.
   // dashclaw_db_containment.py is imported by pre/posttool for the db_branch
   // containment basis (RFC 2026-09-04); both import it defensively, so a stale
   // install degrades to no db containment rather than breaking.
-  for (const name of ['dashclaw_pretool.py', 'dashclaw_posttool.py', 'dashclaw_stop.py', 'dashclaw_db_containment.py', 'enforcement_liveness_probe.py', 'dashclaw_scope_sync.py']) {
+  for (const name of ['dashclaw_pretool.py', 'dashclaw_posttool.py', 'dashclaw_stop.py', 'dashclaw_db_containment.py', 'enforcement_liveness_probe.py', 'dashclaw_scope_sync.py', 'run_hook.cjs']) {
     const src = join(HOOKS_SRC, name);
     if (!existsSync(src)) {
       console.error(`✗ Missing hook script: ${src}`);
@@ -497,7 +521,7 @@ function main() {
   }
 
   // Merge hook entries into .claude/settings.json.
-  const settingsPath = mergeSettings(target);
+  const settingsPath = mergeSettings(target, usablePython());
   console.log(`✓ settings merged: ${settingsPath}`);
 
   console.log('');

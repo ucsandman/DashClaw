@@ -12,8 +12,10 @@
 //      (key validity). Failure exits non-zero with an actionable message.
 //   3. Acquire the hook scripts: copied from a repo checkout when the CLI is
 //      running inside one, otherwise downloaded from the instance's own
-//      /downloads/dashclaw-claude-code-hooks.zip bundle (version-matched).
-//   4. Resolve the Python command (python3, then python) and write the hook
+//      /downloads/dashclaw-claude-code-hooks.zip bundle (version-matched),
+//      unpacked in process (no `unzip` binary needed).
+//   4. Resolve the Python command (python3, then python; before any write), or
+//      node with the hooks' own checker on a machine without one, and write the hook
 //      entries into ~/.claude/settings.json (managed entries, replaced on
 //      re-install; backup created once).
 //   5. Write hook credentials to <hooksDir>/.env (mode 600 — the hooks load
@@ -34,11 +36,13 @@ import {
   statSync,
   rmSync,
   cpSync,
+  mkdtempSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { readConfigFile, writeConfigFile } from '../config.js';
+import { unzipTo } from './unzip.js';
 import { DEFAULT_HOSTED_TRIAL_URL, promptTrialKey, mustPrompt, defaultOpenUrl } from '../trial.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -58,6 +62,10 @@ const HOOK_FILES = [
 // same pattern.
 const OPTIONAL_HOOK_FILES = ['enforcement_liveness_probe.py', 'dashclaw_scope_sync.py'];
 const HOOK_INTEL_DIR = 'dashclaw_agent_intel';
+// Runs a hook script under Python, or checks the call itself in node when the
+// machine has no Python. The second part lives in NODE_GUARD.
+export const HOOK_SHIM = 'run_hook.cjs';
+const NODE_GUARD = join(HOOK_INTEL_DIR, 'pretool_fallback.cjs');
 const HOOKS_BUNDLE_PATH = '/downloads/dashclaw-claude-code-hooks.zip';
 
 export const DEFAULT_AGENT_ID = 'claude-code';
@@ -72,17 +80,42 @@ export { DEFAULT_HOSTED_TRIAL_URL };
 // ---------------------------------------------------------------------------
 
 /**
- * Resolve a working Python command: python3 first, then python. The Windows
- * Store `python3` alias exits non-zero without running anything, so we
- * require a successful `--version`, not just spawnability.
+ * Resolve a Python command the hooks can run under: python3 first, then
+ * python. It has to run a line of code: the Windows Store `python3` alias exits
+ * non-zero without running anything, and below 3.9 the hooks crash on import,
+ * which lets every tool call through.
  * @param {(cmd: string, args: string[]) => {error?: Error, status?: number}} probe
  */
 export function resolvePythonCommand(probe = (cmd, args) => spawnSync(cmd, args, { stdio: 'ignore' })) {
   for (const cmd of ['python3', 'python']) {
-    const result = probe(cmd, ['--version']);
+    const result = probe(cmd, ['-c', 'import sys; sys.exit(sys.version_info < (3, 9))']);
     if (!result.error && result.status === 0) return cmd;
   }
   return null;
+}
+
+export const PYTHON_MISSING_MESSAGE =
+  'No Python 3.9 or newer on this machine (tried python3 and python), and the hooks from this ' +
+  'DashClaw server need it, so nothing was installed. ' +
+  'Install Python 3 (Debian/Ubuntu: apt install python3, macOS: brew install python, ' +
+  'Windows: https://www.python.org/downloads/) or update the server, then run this command again.';
+
+export const NODE_GUARD_NOTE =
+  'No Python 3.9 or newer here, so a smaller checker written in Node guards your tool calls. ' +
+  'Tool output and token use are not recorded. Install Python 3 to get both; nothing else to change.';
+
+/**
+ * The start of a hook command, before its own arguments: [program, file, ...].
+ * Without Python (null) it is the node shim, which looks for Python again on
+ * later calls and uses it once it is there.
+ */
+export function hookProgram(python, hooksDir, script) {
+  return python ? [python, join(hooksDir, script)] : ['node', join(hooksDir, HOOK_SHIM), script];
+}
+
+/** Refuse hooks that could not run on a machine without Python. */
+function requireRunnableHooks(python, hooksDir) {
+  if (!python && !existsSync(join(hooksDir, NODE_GUARD))) throw new Error(PYTHON_MISSING_MESSAGE);
 }
 
 // ---------------------------------------------------------------------------
@@ -139,9 +172,10 @@ function copyDirRecursive(src, dst) {
   }
 }
 
-function copyHooksFromRepo(hooksSrc, hooksDst) {
+function copyHooksFromRepo(hooksSrc, hooksDst, { python }) {
+  requireRunnableHooks(python, hooksSrc);
   mkdirSync(hooksDst, { recursive: true });
-  for (const name of [...HOOK_FILES, 'run_hook.cjs']) {
+  for (const name of [...HOOK_FILES, HOOK_SHIM]) {
     const sp = join(hooksSrc, name);
     if (!existsSync(sp)) throw new Error(`Required hook script missing: ${sp}`);
     copyFileSync(sp, join(hooksDst, name));
@@ -157,38 +191,24 @@ function copyHooksFromRepo(hooksSrc, hooksDst) {
   copyDirRecursive(intelSrc, join(hooksDst, HOOK_INTEL_DIR));
 }
 
-function extractZip(zipPath, destDir) {
-  // tar on Windows 10+ and macOS is bsdtar (handles zip); GNU tar on most
-  // Linux does not, so try unzip there first. Whatever works first wins.
-  const attempts = process.platform === 'linux'
-    ? [['unzip', ['-o', zipPath, '-d', destDir]], ['tar', ['-xf', zipPath, '-C', destDir]]]
-    : [['tar', ['-xf', zipPath, '-C', destDir]], ['unzip', ['-o', zipPath, '-d', destDir]]];
-  for (const [cmd, args] of attempts) {
-    const result = spawnSync(cmd, args, { stdio: 'ignore' });
-    if (!result.error && result.status === 0) return true;
-  }
-  throw new Error(
-    'Could not extract the hooks bundle (need `tar` with zip support or `unzip` on PATH). ' +
-    'Alternative: clone https://github.com/ucsandman/DashClaw and re-run from the checkout.',
-  );
-}
-
-async function downloadHooksBundle(endpoint, hooksDst, { fetchImpl = fetch } = {}) {
+export async function downloadHooksBundle(endpoint, hooksDst, { python, fetchImpl = fetch }) {
   const res = await fetchImpl(`${endpoint}${HOOKS_BUNDLE_PATH}`, { signal: AbortSignal.timeout(30_000) });
   if (!res.ok) {
     throw new Error(`Hook bundle download failed (HTTP ${res.status} from ${HOOKS_BUNDLE_PATH}).`);
   }
   const buf = Buffer.from(await res.arrayBuffer());
-  const workDir = join(tmpdir(), `dashclaw-hooks-${Date.now()}`);
-  mkdirSync(workDir, { recursive: true });
+  const workDir = mkdtempSync(join(tmpdir(), 'dashclaw-hooks-'));
   try {
-    const zipPath = join(workDir, 'hooks.zip');
-    writeFileSync(zipPath, buf);
-    extractZip(zipPath, workDir);
+    try {
+      unzipTo(buf, workDir);
+    } catch (err) {
+      throw new Error(`Could not extract the hooks bundle from ${endpoint}: ${err.message}`);
+    }
     const extracted = join(workDir, 'hooks');
     if (!existsSync(join(extracted, 'dashclaw_pretool.py'))) {
       throw new Error('Hook bundle had an unexpected layout (no hooks/dashclaw_pretool.py).');
     }
+    requireRunnableHooks(python, extracted);
     mkdirSync(hooksDst, { recursive: true });
     cpSync(extracted, hooksDst, { recursive: true });
   } finally {
@@ -204,8 +224,8 @@ const HOOK_EVENTS = {
   // timeout is SECONDS (Claude Code hook schema). 3600000 was a ms value in a
   // seconds field: seconds*1000 overflows the harness's 32-bit timer, the hook
   // is cancelled instantly, and every block/approval wait FAILS OPEN.
-  PreToolUse: { matcher: 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|Skill|mcp__.*', script: 'dashclaw_pretool.py', timeout: 3660 },
-  PostToolUse: { matcher: 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|mcp__.*', script: 'dashclaw_posttool.py' },
+  PreToolUse: { matcher: 'Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|Skill|mcp__.*', script: 'dashclaw_pretool.py', timeout: 3660 },
+  PostToolUse: { matcher: 'Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|mcp__.*', script: 'dashclaw_posttool.py' },
   Stop: { script: 'dashclaw_stop.py' },
   // Enforcement-liveness probe (v8.2): runs once at session start, self-throttles
   // to once/12h, detaches, and files a verdict at /setup. `optional` means the
@@ -246,6 +266,7 @@ export function isManagedHookEntry(entry) {
 }
 
 function buildEntryForSpec(hooksDir, python, agentId, spec) {
+  const [program, file, ...script] = hookProgram(python, hooksDir, spec.script);
   const hook = {
     type: 'command',
     // --agent-id is the per-harness identity declaration (roadmap v2.2):
@@ -253,8 +274,9 @@ function buildEntryForSpec(hooksDir, python, agentId, spec) {
     // install keeps its identity even when another harness exports one.
     // spec.args (e.g. the probe's --source session-start) follow the id.
     command: [
-      python,
-      `"${join(hooksDir, spec.script)}"`,
+      program,
+      `"${file}"`,
+      ...script,
       '--agent-id',
       `"${agentId}"`,
       ...(spec.args || []),
@@ -264,7 +286,7 @@ function buildEntryForSpec(hooksDir, python, agentId, spec) {
   return { ...(spec.matcher ? { matcher: spec.matcher } : {}), hooks: [hook] };
 }
 
-/** Build the managed hook entries pointing at <hooksDir> via <python>. */
+/** Build the managed hook entries pointing at <hooksDir>, via <python> or node (null). */
 export function buildHookEntries(hooksDir, python, agentId = DEFAULT_AGENT_ID) {
   const entries = {};
   for (const [event, specOrSpecs] of Object.entries(HOOK_EVENTS)) {
@@ -312,9 +334,9 @@ export function mergeClaudeSettings(settingsPath, hooksDir, python, agentId = DE
 // Hook credentials (.env beside the scripts — never in settings.json)
 // ---------------------------------------------------------------------------
 
-export function buildHookEnv({ endpoint, apiKey, agentId, hookMode = 'observe', approvalTimeout = 120 }) {
+export function buildHookEnv({ endpoint, apiKey, agentId, hookMode = 'observe', approvalTimeout = 120, installer = 'claude' }) {
   return [
-    '# Written by `dashclaw install claude` — credentials for the governance hooks.',
+    `# Written by \`dashclaw install ${installer}\` — credentials for the governance hooks.`,
     '# The hooks load this file from beside their scripts; env vars override it.',
     `DASHCLAW_BASE_URL=${endpoint}`,
     `DASHCLAW_API_KEY=${apiKey}`,
@@ -427,27 +449,28 @@ export async function installClaude({
   await preflight(endpoint, apiKey, { fetchImpl });
   logger.log('  Preflight OK — instance reachable, key accepted.');
 
-  // 3. Hooks ------------------------------------------------------------------
+  // 3. Python. Resolved before any write: hooks that cannot run look installed
+  // and govern nothing.
+  const python = resolvePythonCommand(pythonProbe);
+
+  // 4. Hooks ------------------------------------------------------------------
   const hooksDir = join(homeDir, '.dashclaw', 'claude-hooks');
   const repoHooks = findRepoHooksDir();
   if (repoHooks) {
     logger.log(`  Installing hooks from repo checkout → ${hooksDir}`);
-    copyHooksFromRepo(repoHooks, hooksDir);
+    copyHooksFromRepo(repoHooks, hooksDir, { python });
   } else {
     logger.log(`  Downloading hooks bundle from ${endpoint} → ${hooksDir}`);
-    await downloadHooksBundle(endpoint, hooksDir, { fetchImpl });
+    await downloadHooksBundle(endpoint, hooksDir, { python, fetchImpl });
   }
+  if (!python) logger.log(`  [note] ${NODE_GUARD_NOTE}`);
 
-  // 4. Python + Claude Code settings -------------------------------------------
-  const python = resolvePythonCommand(pythonProbe);
-  if (!python) {
-    throw new Error('No python3 or python found on PATH. Install Python 3.10+ and re-run.');
-  }
+  // 5. Claude Code settings ----------------------------------------------------
   const settingsPath = join(homeDir, '.claude', 'settings.json');
-  logger.log(`  Wiring hooks into ${settingsPath} (python: ${python}, agent: ${agentId})`);
+  logger.log(`  Wiring hooks into ${settingsPath} (runs on: ${python ?? 'node'}, agent: ${agentId})`);
   mergeClaudeSettings(settingsPath, hooksDir, python, agentId);
 
-  // 5. Credentials -------------------------------------------------------------
+  // 6. Credentials -------------------------------------------------------------
   // Re-install ALWAYS preserves the operator's existing mode + approval timeout
   // (never clobber their choice). Only a genuinely-fresh install picks a
   // default: enforce, unless --observe was passed.
@@ -470,7 +493,7 @@ export async function installClaude({
     }
   }
 
-  // 6. Next steps ---------------------------------------------------------------
+  // 7. Next steps ---------------------------------------------------------------
   logger.log('');
   logger.log(`  Hooks:     ${hooksDir}`);
   logger.log(`  Settings:  ${settingsPath}`);

@@ -340,6 +340,100 @@ class PretoolExecutionClaimTests(unittest.TestCase):
         self.assertEqual(request.call_args.args[0], "PATCH")
         self.assertEqual(request.call_args.args[1], "/api/actions/act_1")
 
+    # --- claims are an enforce-mode contract (2026-12-29) -------------------------
+    #
+    # An observing hook never advertises `execution_claims`, so the server
+    # records its rows without execution_protocol and can never claim them. It
+    # still answers `execution_claim_required: true` to everyone. Before this,
+    # the hook asked for a folded claim anyway, was told `no_candidate`, paid a
+    # readback GET, and printed "Execution claim unresolved" on EVERY allowed
+    # call in observe mode. The fault did not exist; the line must not print.
+
+    def test_an_observing_hook_does_not_ask_for_a_folded_claim(self):
+        for mode in ("observe", "audit", ""):
+            context = {}
+            with mock.patch.object(self.hook, "HOOK_MODE", mode):
+                self.hook._request_folded_claim(context)
+            self.assertEqual(context, {}, mode)
+
+    def test_the_request_and_the_advertisement_always_agree(self):
+        # The claim is requested exactly when the capability was advertised:
+        # one without the other is what produced the every-call warning.
+        for mode in ("enforce", "observe"):
+            context = {}
+            with (
+                mock.patch.object(self.hook, "HOOK_MODE", mode),
+                mock.patch.object(self.hook, "CONTAINMENT_ENABLED", False),
+            ):
+                self.hook._attach_client_capabilities(context, "Bash", {"command": "ls"})
+                self.hook._request_folded_claim(context)
+            advertised = "execution_claims" in (context.get("client_capabilities") or [])
+            self.assertEqual(advertised, context.get("claim_execution") is True, mode)
+            self.assertEqual(advertised, mode == "enforce", mode)
+
+    def test_an_observing_hook_authorizes_without_claim_readback_or_warning(self):
+        # What a live server answers an observe-mode allow today (measured on
+        # 5.40.7): the blanket requirement, and no `claimed` key because the
+        # hook no longer asks.
+        guard_resp = {"decision": "allow", "execution_claim_required": True, "claim_protocol": 1,
+                      "action_id": "act_1", "recorded": True}
+        with (
+            mock.patch.object(self.hook, "HOOK_MODE", "observe"),
+            mock.patch.object(self.hook, "write_action_id") as write_action_id,
+            mock.patch.object(self.hook, "append_turn_action") as append_turn_action,
+            mock.patch.object(self.hook, "_log_hook_error") as logged,
+            mock.patch.object(self.hook, "get_action") as get_action,
+            mock.patch.object(self.hook, "api_request") as request,
+            mock.patch.object(self.hook, "log") as log,
+        ):
+            self.hook._authorize_execution("act_1", {}, "tool_1", guard_resp)
+        self.assertEqual(request.call_count, 0)      # no claim PATCH
+        self.assertEqual(get_action.call_count, 0)   # no readback GET
+        self.assertEqual(logged.call_count, 0)       # nothing in the error log
+        self.assertEqual(log.call_count, 0)          # nothing printed
+        # PostToolUse and token attribution still learn the action id.
+        write_action_id.assert_called_once_with("tool_1", "act_1")
+        append_turn_action.assert_called_once()
+
+    def test_an_old_observing_hook_reply_with_a_refused_claim_stays_quiet(self):
+        # A server answering `claimed: false` (for example a retried guard call
+        # replayed from before the hook was upgraded) is still not a fault for
+        # a hook that is not enforcing.
+        guard_resp = {"decision": "allow", "execution_claim_required": True, "claim_protocol": 1,
+                      "claimed": False, "claim_reason": "no_candidate", "action_id": "act_1"}
+        with (
+            mock.patch.object(self.hook, "HOOK_MODE", "observe"),
+            mock.patch.object(self.hook, "write_action_id"),
+            mock.patch.object(self.hook, "append_turn_action"),
+            mock.patch.object(self.hook, "get_action") as get_action,
+            mock.patch.object(self.hook, "api_request") as request,
+            mock.patch.object(self.hook, "log") as log,
+        ):
+            self.hook._authorize_execution("act_1", {}, "tool_1", guard_resp)
+        self.assertEqual((request.call_count, get_action.call_count, log.call_count), (0, 0, 0))
+
+    def test_an_enforcing_hook_still_surfaces_a_refused_claim(self):
+        # The fix must not hide the real signal: in enforce mode a refused
+        # claim is still read back, logged and printed.
+        guard_resp = {"decision": "allow", "execution_claim_required": True, "claim_protocol": 1,
+                      "claimed": False, "claim_reason": "no_candidate", "attempt_id": "attempt-1234567890"}
+        with (
+            mock.patch.object(self.hook, "HOOK_MODE", "enforce"),
+            mock.patch.object(self.hook, "EXECUTION_CLAIM_POLICY", "proceed"),
+            mock.patch.object(self.hook, "write_action_id"),
+            mock.patch.object(self.hook, "append_turn_action"),
+            mock.patch.object(self.hook, "_log_hook_error") as logged,
+            mock.patch.object(self.hook, "get_action", return_value={"action": {
+                "execution_claimed_at": None, "execution_attempt_id": None}}) as get_action,
+            mock.patch.object(self.hook, "api_request"),
+            mock.patch.object(self.hook, "log") as log,
+        ):
+            self.hook._authorize_execution("act_1", {"attempt_id": "attempt-1234567890"}, "tool_1", guard_resp)
+        self.assertEqual(get_action.call_count, 1)
+        self.assertEqual(logged.call_count, 1)
+        self.assertIn("Execution claim unresolved", log.call_args_list[0].args[0])
+
+
 
 class PretoolDenyNoteTests(unittest.TestCase):
     """A deny note typed on /approvals is stored as error_message; the denied
