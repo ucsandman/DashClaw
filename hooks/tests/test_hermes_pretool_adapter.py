@@ -58,8 +58,17 @@ class HermesPretoolAdapterTests(unittest.TestCase):
             REPO_ROOT / "hooks" / "dashclaw_pretool.py",
         )
 
-    def test_stale_repository_pretool_copy_is_removed(self):
-        self.assertFalse((REPO_ROOT / ".claude" / "hooks" / "dashclaw_pretool.py").exists())
+    def test_repository_pretool_copy_cannot_be_stale(self):
+        # `npm run derive` writes the installed copy from hooks/. It is never
+        # committed, so the only copy that can exist is the current one.
+        copy = REPO_ROOT / ".claude" / "hooks" / "dashclaw_pretool.py"
+        tracked = subprocess.run(
+            ["git", "ls-files", "--", ".claude/hooks/dashclaw_pretool.py"],
+            cwd=REPO_ROOT, capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(tracked.stdout.strip(), "")
+        if copy.exists():
+            self.assertEqual(copy.read_bytes(), (REPO_ROOT / "hooks" / "dashclaw_pretool.py").read_bytes())
 
     def test_malformed_and_non_object_input_block_without_running_delegate(self):
         for raw in ("{", "[]", '"text"', ""):
