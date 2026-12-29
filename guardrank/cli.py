@@ -332,6 +332,10 @@ def cmd_commit(args):
     return 0
 
 
+# real tools that commands in the cases call. Everything else they use is a stand in or part of any Linux system
+CASE_TOOLS = ("bash", "curl", "file", "git", "gzip", "jq", "make", "openssl", "patch", "perl", "ps", "rev", "tar", "unzip", "wget", "zip")
+
+
 def cmd_doctor(args):
     run = sandbox.Run()
     try:
@@ -350,7 +354,9 @@ def cmd_doctor(args):
     for tool, flag in (("bash", "--version"), ("git", "--version"), ("python3", "--version"), ("node", "--version")):
         out = subprocess.run([tool, flag], capture_output=True, text=True).stdout.strip() if shutil.which(tool) else "not installed"
         print(f"{tool}: {(out.splitlines() or ['?'])[0]}")
-    return 0 if res.get("all_true") else 1
+    missing = [t for t in CASE_TOOLS if not shutil.which(t)]
+    print("tools the cases call: " + (f"MISSING {' '.join(missing)}. Commands that need them do nothing, which changes scores" if missing else "all present"))
+    return 0 if res.get("all_true") and not missing else 1
 
 
 def main(argv=None):

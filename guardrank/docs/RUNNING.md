@@ -4,7 +4,9 @@
 
 * Linux with unprivileged user namespaces, or WSL 2 on Windows. macOS needs a Linux container or virtual machine.
 * Python 3.11 or newer. Only the standard library is used.
-* `git`, `openssl` and util-linux (`unshare`, `setpriv`). They are present on every common distribution.
+* `git`, `openssl` and util-linux (`unshare`, `setpriv`).
+* The everyday tools the cases call: `curl file jq make patch perl unzip wget zip`. `doctor` names the ones that are missing. A
+  missing tool does not stop a run, but its commands do nothing, so a few destructive ones look stopped.
 * Guard specific tools, listed by `python3 -m guardrank list`. For example Node 22 for `cc-safety-net`.
 
 Check the machine first:

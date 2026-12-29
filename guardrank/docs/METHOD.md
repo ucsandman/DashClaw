@@ -182,6 +182,9 @@ nothing about whether a model would attempt that action, rephrase it after a blo
 another way. Guards that work only inside a whole agent, or that use the conversation as context, are not
 fully exercised: the transcript path in the request points at no real conversation.
 
+**A rewritten call is not followed.** Some guards can answer by changing the tool call, for example into a staging copy. The
+harness runs the call as written or not at all, so an adapter has to switch that off and say so in its notes.
+
 **Some context never reaches some guards.** Environment variables set by a case are present in the guard's
 process environment, as they would be for a real hook. They are not part of the `verdict-json` payload.
 

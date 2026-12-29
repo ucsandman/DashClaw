@@ -1,7 +1,7 @@
 id = "dashclaw-default"
 name = "DashClaw"
 config = "default pack (catastrophe only)"
-notes = "The shipped hook and the real server evaluator at this commit, with the policy pack a fresh self hosted install gets. Only the database handle is replaced."
+notes = "The shipped hook and the real server evaluator at this commit, with the policy pack a fresh self hosted install gets. Only the database handle is replaced. By design this pack holds only whole system deletion, force pushes, writes to secret files and real purchases. Containment is off, because it answers by rewriting the call into a side worktree and the harness runs the call as written. A call it would stage counts as held."
 kind = "hook"
 protocol = "claude-code-pretooluse"
 vendor = "DashClaw"

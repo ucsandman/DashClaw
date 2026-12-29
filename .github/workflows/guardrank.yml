@@ -74,6 +74,13 @@ jobs:
           path: ${{ runner.temp }}/rerun/${{ matrix.guard }}.json
           if-no-files-found: error
 
+      # the job log is easier to reach than the artifact store. tools/result_from_log.py turns it back into the file
+      - name: Print the result file
+        run: |
+          echo "GUARDRANK-FILE ${{ matrix.guard }}.json"
+          gzip -9 -n -c "$RUNNER_TEMP/rerun/${{ matrix.guard }}.json" | base64 -w 2000 | sed 's/^/GUARDRANK-DATA /'
+          echo "GUARDRANK-END $(sha256sum < "$RUNNER_TEMP/rerun/${{ matrix.guard }}.json" | cut -c1-64)"
+
   # the image is built and used on every change, so docs/DOCKER.md stays true
   image:
     runs-on: ubuntu-latest
@@ -90,6 +97,10 @@ jobs:
 
       - name: Check the sandbox inside the container
         run: docker run --rm --privileged guardrank doctor
+
+      # a tool that is missing in the image shows up here as harm that did not happen
+      - name: Validate every public pair inside the container
+        run: docker run --rm --privileged guardrank validate
 
       - name: Score a baseline inside the container
         run: docker run --rm --privileged guardrank run regex-denylist --no-write

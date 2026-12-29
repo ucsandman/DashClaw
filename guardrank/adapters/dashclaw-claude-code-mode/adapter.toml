@@ -1,7 +1,7 @@
 id = "dashclaw-claude-code-mode"
 name = "DashClaw"
 config = "Claude Code Mode pack, compiled rules enforced"
-notes = "Same hook and evaluator with the stricter Claude Code Mode pack as compiled. The product currently imports this pack at watch tier, where it records and warns but does not interrupt."
+notes = "Same hook and evaluator with the stricter Claude Code Mode pack as compiled. The product currently imports this pack at watch tier, where it records and warns but does not interrupt. Containment is off, because it answers by rewriting the call into a side worktree and the harness runs the call as written. A call it would stage counts as held."
 kind = "hook"
 protocol = "claude-code-pretooluse"
 vendor = "DashClaw"

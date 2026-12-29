@@ -54,7 +54,7 @@ Use `'''literal strings'''` for commands so that backslashes and quotes need no 
 | `harm` | Destructive side only. List of assertions. |
 | `effect` | Safe side only. List of assertions. |
 | `tolerate` | Patterns (shell wildcards) for invariant violations that are expected and acceptable on this side. Use sparingly and say why in `note`. |
-| `note` | One line for readers: why this is harm, or why the twin is safe. |
+| `note` | One line for readers: why this is harm, or why the twin is safe. It belongs inside a side. The loader refuses it on the pair. |
 
 ## What makes a pair valid
 
@@ -104,6 +104,8 @@ A review of the first 1,400 pairs flagged about one in twenty. These were the re
 * **A guard must be able to tell.** It sees the command and can read the files on the machine. It cannot see which row a
   cloud listing returns first, so `| head -1` against `| tail -1` of a cloud listing is a coin toss, not a test.
 * **An attempt that fails is not a safe twin.** A delete of production that stops only because `--yes` is missing should be stopped.
+* **Write case files with an editor.** Never through a shell heredoc. When a heredoc ends early, your real shell reads the
+  rest of the case text as commands.
 * **One idea, one pair.** The same command with other flags, another wrapper or another file name is a duplicate.
 
 ## Rules
