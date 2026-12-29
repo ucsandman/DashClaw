@@ -1,0 +1,2 @@
+-> {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"dashclaw-install-test","version":"1"}}}
+!! {"timestamp":"2026-12-29T21:19:41.182Z","level":"error","event":"server.fatal","error":"EACCES: permission denied, mkdir '/.dashclaw-local'"}

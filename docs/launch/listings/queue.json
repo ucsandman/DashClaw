@@ -1,0 +1,192 @@
+[
+  {
+    "id": "cline-marketplace",
+    "venue": "Cline MCP Marketplace",
+    "action_label": "Open the prefilled submission issue",
+    "url": "https://github.com/cline/mcp-marketplace/issues/new?template=mcp-server-submission.yml&title=%5BServer%20Submission%5D%3A%20DashClaw&repo-url=https%3A%2F%2Fgithub.com%2Fucsandman%2FDashClaw%2Ftree%2Fmain%2Fmcp-server&logo=https%3A%2F%2Fraw.githubusercontent.com%2Fucsandman%2FDashClaw%2Fmain%2Fdocs%2Flaunch%2Flistings%2Flogo-400.png&additional-info=DashClaw%20lets%20Cline%20check%20a%20policy%20before%20a%20risky%20action%2C%20record%20what%20it%20did%20and%20wait%20for%20my%20approval.%20Local%20stdio%20server%2C%20started%20with%20npx%20-y%20%40dashclaw%2Fmcp-server.%20It%20needs%20DASHCLAW_URL%20and%20DASHCLAW_API_KEY%20from%20a%20DashClaw%20instance%2C%20self%20hosted%20or%20a%20hosted%20trial.%20Without%20both%20it%20starts%20but%20lists%20no%20tools.%20With%20them%20it%20lists%2019%20tools.%20Install%20steps%20are%20in%20mcp-server%2Fllms-install.md.%20The%20tools%20are%20cooperative.%20They%20do%20not%20intercept%20other%20tools.%20If%20the%20working%20directory%20is%20not%20writable%2C%20set%20DASHCLAW_LOCAL_HOME.",
+    "prefilled": true,
+    "fields": [
+      {
+        "label": "Title",
+        "value": "[Server Submission]: DashClaw"
+      },
+      {
+        "label": "GitHub Repository URL",
+        "value": "https://github.com/ucsandman/DashClaw/tree/main/mcp-server"
+      },
+      {
+        "label": "Logo Image",
+        "value": "https://raw.githubusercontent.com/ucsandman/DashClaw/main/docs/launch/listings/logo-400.png"
+      },
+      {
+        "label": "Additional Information",
+        "value": "DashClaw lets Cline check a policy before a risky action, record what it did and wait for my approval. Local stdio server, started with npx -y @dashclaw/mcp-server. It needs DASHCLAW_URL and DASHCLAW_API_KEY from a DashClaw instance, self hosted or a hosted trial. Without both it starts but lists no tools. With them it lists 19 tools. Install steps are in mcp-server/llms-install.md. The tools are cooperative. They do not intercept other tools. If the working directory is not writable, set DASHCLAW_LOCAL_HOME."
+      },
+      {
+        "label": "Installation Testing, box 1 (tick only after you did it)",
+        "value": "I have tested that Cline can successfully set up this server using only the README.md and/or llms-install.md file"
+      },
+      {
+        "label": "Installation Testing, box 2",
+        "value": "The server is stable and ready for public use"
+      }
+    ],
+    "prerequisite": "The files from this work must be on the main branch first. Then, in Cline with your own model, say: install the DashClaw MCP server using only mcp-server/llms-install.md. Confirm dashclaw_policies_list returns without an error. Tick box 1 only if that works.",
+    "evidence": "docs/launch/listings/install-test-2026-12-29.md. Tested: the settings entry from llms-install.md, followed by script, and Cline's own MCP client library (19 tools). Not tested: the Cline agent reading the file.",
+    "why_owner": "The form asks the submitter to confirm a test in Cline. That test needs a model provider key and a person. It has not been done.",
+    "est_minutes": 15
+  },
+  {
+    "id": "docker-mcp-registry",
+    "venue": "Docker MCP Registry",
+    "action_label": "Open the proposed server.yaml on GitHub and propose the change as a pull request",
+    "url": "https://github.com/docker/mcp-registry/new/main?filename=servers%2Fdashclaw%2Fserver.yaml&value=name%3A%20dashclaw%0Aimage%3A%20mcp%2Fdashclaw%0Atype%3A%20server%0Ameta%3A%0A%20%20category%3A%20devops%0A%20%20tags%3A%0A%20%20%20%20-%20devops%0A%20%20%20%20-%20security%0A%20%20%20%20-%20ai-agents%0Aabout%3A%0A%20%20title%3A%20DashClaw%0A%20%20description%3A%20Policy%20checks%2C%20human%20approvals%20and%20action%20records%20for%20AI%20agents.%20Needs%20your%20own%20DashClaw%20instance.%20The%20tools%20are%20cooperative%20and%20do%20not%20intercept%20other%20tools.%0A%20%20icon%3A%20https%3A%2F%2Fraw.githubusercontent.com%2Fucsandman%2FDashClaw%2Fmain%2Fpublic%2Fimages%2Ficon-512x512.png%0Asource%3A%0A%20%20project%3A%20https%3A%2F%2Fgithub.com%2Fucsandman%2FDashClaw%0A%20%20commit%3A%20652154e94c407414cc707d1c02da7104267515f0%0A%20%20directory%3A%20mcp-server%0Aconfig%3A%0A%20%20description%3A%20Connect%20to%20your%20DashClaw%20instance.%20Create%20the%20API%20key%20on%20the%20%2Fapi-keys%20page%20of%20that%20instance.%0A%20%20secrets%3A%0A%20%20%20%20-%20name%3A%20dashclaw.api_key%0A%20%20%20%20%20%20env%3A%20DASHCLAW_API_KEY%0A%20%20%20%20%20%20example%3A%20oc_live_replace_me%0A%20%20env%3A%0A%20%20%20%20-%20name%3A%20DASHCLAW_URL%0A%20%20%20%20%20%20example%3A%20https%3A%2F%2Fyour-dashclaw.example.com%0A%20%20%20%20%20%20value%3A%20%22%7B%7Bdashclaw.url%7D%7D%22%0A%20%20%20%20-%20name%3A%20DASHCLAW_AGENT_ID%0A%20%20%20%20%20%20example%3A%20docker-mcp%0A%20%20%20%20%20%20value%3A%20%22%7B%7Bdashclaw.agent_id%7D%7D%22%0A%20%20parameters%3A%0A%20%20%20%20type%3A%20object%0A%20%20%20%20properties%3A%0A%20%20%20%20%20%20url%3A%0A%20%20%20%20%20%20%20%20type%3A%20string%0A%20%20%20%20%20%20agent_id%3A%0A%20%20%20%20%20%20%20%20type%3A%20string%0A%20%20%20%20required%3A%0A%20%20%20%20%20%20-%20url%0A",
+    "prefilled": false,
+    "fields": [
+      {
+        "label": "File path",
+        "value": "servers/dashclaw/server.yaml"
+      },
+      {
+        "label": "File content (paste if the editor is empty)",
+        "value": "name: dashclaw\nimage: mcp/dashclaw\ntype: server\nmeta:\n  category: devops\n  tags:\n    - devops\n    - security\n    - ai-agents\nabout:\n  title: DashClaw\n  description: Policy checks, human approvals and action records for AI agents. Needs your own DashClaw instance. The tools are cooperative and do not intercept other tools.\n  icon: https://raw.githubusercontent.com/ucsandman/DashClaw/main/public/images/icon-512x512.png\nsource:\n  project: https://github.com/ucsandman/DashClaw\n  commit: 652154e94c407414cc707d1c02da7104267515f0\n  directory: mcp-server\nconfig:\n  description: Connect to your DashClaw instance. Create the API key on the /api-keys page of that instance.\n  secrets:\n    - name: dashclaw.api_key\n      env: DASHCLAW_API_KEY\n      example: oc_live_replace_me\n  env:\n    - name: DASHCLAW_URL\n      example: https://your-dashclaw.example.com\n      value: \"{{dashclaw.url}}\"\n    - name: DASHCLAW_AGENT_ID\n      example: docker-mcp\n      value: \"{{dashclaw.agent_id}}\"\n  parameters:\n    type: object\n    properties:\n      url:\n        type: string\n      agent_id:\n        type: string\n    required:\n      - url\n"
+      },
+      {
+        "label": "Pull request title",
+        "value": "Add DashClaw server"
+      },
+      {
+        "label": "Pull request description",
+        "value": "Adds DashClaw, a local stdio server for policy checks, human approvals and action records. It needs a DashClaw instance URL and API key. The registry validate and build checks passed locally with docker/mcp-registry at 7acac061. The build listed 19 tools using the example values."
+      },
+      {
+        "label": "Test credentials form",
+        "value": "https://forms.gle/6Lw3nsvu2d6nFg8e6"
+      }
+    ],
+    "prerequisite": "Decide first: the Dockerfile installs the latest package from npm, so the pinned commit does not pin the code in the image. A reviewer may ask for a build from source. After opening the pull request, send test credentials through the Docker form.",
+    "evidence": "docs/launch/listings/docker-mcp-registry/checks-2026-12-29.txt",
+    "why_owner": "The pull request comes from your GitHub account and the test credentials are yours to share. The URL is expected to prefill the editor. GitHub docs did not confirm this.",
+    "est_minutes": 10
+  },
+  {
+    "id": "smithery",
+    "venue": "Smithery",
+    "action_label": "Open Smithery and publish",
+    "url": "https://smithery.ai/new",
+    "prefilled": false,
+    "fields": [
+      {
+        "label": "Server name",
+        "value": "dashclaw"
+      },
+      {
+        "label": "Tested path: build the bundle",
+        "value": "node scripts/listings/build-mcpb.mjs /tmp/dashclaw-mcpb"
+      },
+      {
+        "label": "Tested path: sign in and publish (run in mcp-server/)",
+        "value": "npx -y @smithery/cli auth login && npx -y @smithery/cli mcp publish /tmp/dashclaw-mcpb/server.mcpb -n <your-namespace>/dashclaw"
+      },
+      {
+        "label": "Untested alternative: publish the hosted URL instead",
+        "value": "https://hosted.dashclaw.io/api/mcp"
+      },
+      {
+        "label": "Description",
+        "value": "Policy checks, human approvals and action records for AI agents. Needs a DashClaw instance URL and API key."
+      }
+    ],
+    "prerequisite": "The files from this work must be on the main branch first. Decide whether to ship a bundle at all: the project retired its Claude Desktop .mcpb because Desktop's bundled Node crashed the server, and a Smithery user on Desktop could hit the same crash. That was not tested here.",
+    "evidence": "docs/launch/listings/install-test-2026-12-29.md (MCPB section). The bundle validated, unpacked and listed 19 tools. Publishing was not tried. smithery.ai could not be opened from the test machine.",
+    "why_owner": "Publishing needs your Smithery sign in.",
+    "est_minutes": 15
+  },
+  {
+    "id": "mcp-so",
+    "venue": "mcp.so",
+    "action_label": "Open the submit form",
+    "url": "https://mcp.so/submit",
+    "prefilled": false,
+    "fields": [
+      {
+        "label": "GitHub repository URL",
+        "value": "https://github.com/ucsandman/DashClaw"
+      },
+      {
+        "label": "Name",
+        "value": "DashClaw"
+      }
+    ],
+    "prerequisite": "Search mcp.so for DashClaw first. Search results report paid plans and disagree on a free one. Read the price on the page and pay only if you want to.",
+    "evidence": "mcp.so could not be opened from the test machine. The form and its two fields come from web search results, not from the page itself. docs/launch/listings/install-test-2026-12-29.md",
+    "why_owner": "The form may need your account and a payment choice.",
+    "est_minutes": 5
+  },
+  {
+    "id": "awesome-claude-code",
+    "venue": "hesreallyhim/awesome-claude-code",
+    "action_label": "Open the prefilled recommendation form",
+    "url": "https://github.com/hesreallyhim/awesome-claude-code/issues/new?template=recommend-resource.yml&title=%5BResource%5D%3A%20DashClaw&display_name=DashClaw&category=Security&link=https%3A%2F%2Fgithub.com%2Fucsandman%2FDashClaw&author_name=ucsandman&author_link=https%3A%2F%2Fgithub.com%2Fucsandman&description=My%20open%20source%20governance%20runtime%20for%20coding%20agents.%20Its%20Claude%20Code%20hooks%20check%20a%20tool%20call%20against%20your%20policy%20before%20it%20runs%20and%20can%20hold%20it%20for%20human%20approval.%20It%20needs%20a%20DashClaw%20instance%2C%20self%20hosted%20or%20a%20hosted%20trial.",
+    "prefilled": true,
+    "fields": [
+      {
+        "label": "Display Name",
+        "value": "DashClaw"
+      },
+      {
+        "label": "Category (check the dropdown)",
+        "value": "Security"
+      },
+      {
+        "label": "Link",
+        "value": "https://github.com/ucsandman/DashClaw"
+      },
+      {
+        "label": "Author Name",
+        "value": "ucsandman"
+      },
+      {
+        "label": "Author Link",
+        "value": "https://github.com/ucsandman"
+      },
+      {
+        "label": "Description",
+        "value": "My open source governance runtime for coding agents. Its Claude Code hooks check a tool call against your policy before it runs and can hold it for human approval. It needs a DashClaw instance, self hosted or a hosted trial."
+      }
+    ],
+    "prerequisite": "Read CONTRIBUTING.md and browse the list, then tick the five required boxes yourself. Leave the sixth box empty. Submit one resource only.",
+    "evidence": "Template and CONTRIBUTING.md read on 2026-12-29. DashClaw was not found in their README that day. The hook claim rests on hooks/dashclaw_pretool.py and was not run by the listing tests.",
+    "why_owner": "Their contributing rules require a person to submit through the web form. Automated submissions are not accepted.",
+    "est_minutes": 8
+  },
+  {
+    "id": "glama-release",
+    "venue": "Glama",
+    "action_label": "Open the Glama listing and publish a new release",
+    "url": "https://glama.ai/mcp/servers/ucsandman/DashClaw",
+    "prefilled": false,
+    "fields": [
+      {
+        "label": "Build step",
+        "value": "npm install -g @dashclaw/mcp-server@3.1.11"
+      },
+      {
+        "label": "Command",
+        "value": "dashclaw-mcp"
+      },
+      {
+        "label": "DASHCLAW_URL placeholder",
+        "value": "http://127.0.0.1:9"
+      },
+      {
+        "label": "DASHCLAW_API_KEY placeholder",
+        "value": "dummy"
+      }
+    ],
+    "prerequisite": "Sign in to Glama as the listing maintainer. Check which version the current release shows. Skip this if it is already current.",
+    "evidence": "docs/launch/listings/install-test-2026-12-29.md. With placeholder values the package lists 19 tools. The listing page could not be opened from the test machine. A web search summary still showed 2.0.0.",
+    "why_owner": "Releases are published from your signed in Glama session.",
+    "est_minutes": 10
+  }
+]
