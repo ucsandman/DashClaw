@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { Fragment, useState, useEffect, useCallback, useRef } from 'react';
+import Link from 'next/link';
 import {
   AlertTriangle, ShieldAlert, Check, X, Clock, User, Zap,
   RefreshCw, Info, Ban, Hourglass, AppWindow, BellOff,
 } from 'lucide-react';
-import { IRREVERSIBLE_TEXT } from '../lib/plain-language/types';
+import { buildApprovalPreview, type ApprovalPreview } from '../lib/plain-language/approval-preview';
 import PageLayout from '../components/PageLayout';
 import { Card, CardContent } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
@@ -30,13 +31,16 @@ import ObserveModeBanner from '../components/ObserveModeBanner';
 import { RISK_HIGH_MIN } from '../lib/riskThresholds';
 import ObservedEffect from './_components/ObservedEffect';
 import { ACTION_STATE_LABELS, isActionState, nextStates, statusForDecision } from '../lib/action-lifecycle';
-import DontAskAgainPanel from './_components/DontAskAgainPanel';
+import DontAskAgainPanel, { type PermissionMode, type PermissionPreview } from './_components/DontAskAgainPanel';
 import ActiveGrantsStrip, { type GrantRow } from './_components/ActiveGrantsStrip';
 import PlanReviewCard from './_components/PlanReviewCard';
 import LivePlansSection from './_components/LivePlansSection';
 import ContainmentSection from './_components/ContainmentSection';
+import ActionReviewEvidence from './_components/ActionReviewEvidence';
+import ApprovalHistory from './_components/ApprovalHistory';
 
 type BannerTone = 'neutral' | 'warning';
+type ApprovalDecision = 'allow' | 'deny';
 
 interface BannerProps {
   icon: React.ElementType;
@@ -58,11 +62,6 @@ const resolvedColumns: ListColumn<any>[] = [
   { key: 'time', label: 'Requested', accessor: (a) => a.timestamp_start, sortable: true },
   { key: 'agent', label: 'Agent', accessor: (a) => a.agent_name || a.agent_id, sortable: true },
 ];
-
-function actionContext(action: any): Record<string, any> {
-  if (action?.context && typeof action.context === 'object') return action.context;
-  try { return JSON.parse(action?.context || '{}'); } catch { return {}; }
-}
 
 function Banner({ icon: Icon, tone, title, children, onDismiss }: BannerProps) {
   const tones: Record<BannerTone, string> = {
@@ -110,6 +109,8 @@ export default function ApprovalsPage() {
   const [queueError, setQueueError] = useState<string | null>(null);
   const [lastSuccessfulRefresh, setLastSuccessfulRefresh] = useState<string | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
+  const [linkedApproval, setLinkedApproval] = useState<string | null>(null);
+  const focusedApproval = useRef<string | null>(null);
   const [clearingExpired, setClearingExpired] = useState(false);
   // Bulk approve/deny fan out per-item requests (bulkAction); a partial
   // failure must never look like a clean sweep on the hero surface — the
@@ -118,12 +119,16 @@ export default function ApprovalsPage() {
   // "Don't ask again": which card has its scope panel open, the chosen lease,
   // and the live grants shown in the revoke strip.
   const [grantingId, setGrantingId] = useState<string | null>(null);
-  const [grantTtl, setGrantTtl] = useState(24);
-  const [grantPreview, setGrantPreview] = useState<{ actionId: string; target: string; matching_count: number; truncated: boolean } | null>(null);
+  const [grantMode, setGrantMode] = useState<PermissionMode>('duration');
+  const [grantTtl, setGrantTtl] = useState(1);
+  const [grantPreview, setGrantPreview] = useState<{ requestId: string; scope: PermissionPreview } | null>(null);
   const [grantPreviewError, setGrantPreviewError] = useState<string | null>(null);
-  const [grantPreviewLoading, setGrantPreviewLoading] = useState(false);
+  const [decisionError, setDecisionError] = useState<string | null>(null);
+  const [historyRevision, setHistoryRevision] = useState(0);
   const [grants, setGrants] = useState<GrantRow[]>([]);
   const { isAdmin, settled: sessionSettled } = useEffectiveRole();
+  const grantPreviewId = grantingId ? `${grantingId}:${grantMode}:${grantTtl}` : null;
+  const currentGrantPreview = grantPreview && grantPreview.requestId === grantPreviewId ? grantPreview.scope : null;
 
   const fetchPending = useCallback(async (opts?: { silent?: boolean }) => {
     try {
@@ -213,7 +218,8 @@ export default function ApprovalsPage() {
       const res = await fetch('/api/policies', { cache: 'no-store' });
       if (!res.ok) return;
       const json = await res.json();
-      const rows: GrantRow[] = (json.policies || json || [])
+      const policies = Array.isArray(json.policies) ? json.policies : Array.isArray(json) ? json : [];
+      const rows: GrantRow[] = policies
         .filter((p: { policy_type?: string; active?: unknown }) =>
           p.policy_type === 'allow_grant' && (p.active === 1 || p.active === true));
       setGrants(rows);
@@ -239,24 +245,42 @@ export default function ApprovalsPage() {
   }, [fetchPending, fetchPendingPlans, fetchAwaitingContainment, fetchGrants]);
 
   useEffect(() => {
-    if (!grantingId) {
+    const readHash = () => {
+      const hash = window.location.hash;
+      focusedApproval.current = null;
+      try { setLinkedApproval(hash.startsWith('#approval-') ? decodeURIComponent(hash.slice(1)) : null); }
+      catch { setLinkedApproval(null); }
+    };
+    readHash();
+    window.addEventListener('hashchange', readHash);
+    return () => window.removeEventListener('hashchange', readHash);
+  }, []);
+
+  useEffect(() => {
+    if (!grantingId || !grantPreviewId) {
       setGrantPreview(null);
       setGrantPreviewError(null);
       return;
     }
     let cancelled = false;
-    setGrantPreviewLoading(true);
     setGrantPreviewError(null);
-    fetch(`/api/approvals/${grantingId}/grant?ttl_hours=${grantTtl}`, { cache: 'no-store' })
+    const query = new URLSearchParams({ mode: grantMode, ttl_hours: String(grantTtl) });
+    fetch(`/api/approvals/${grantingId}/grant?${query}`, { cache: 'no-store' })
       .then(async (res) => {
         const json = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(json.error || 'Preview unavailable');
-        if (!cancelled) setGrantPreview({ actionId: grantingId, target: json.target, matching_count: json.matching_count, truncated: Boolean(json.truncated) });
+        if (json.mode !== grantMode || typeof json.preview_id !== 'string' || !json.preview_id
+          || typeof json.scope !== 'string' || typeof json.target !== 'string' || typeof json.agent_id !== 'string'
+          || !Number.isFinite(Date.parse(json.expires_at)) || !Number.isSafeInteger(json.matching_count) || json.matching_count < 1
+          || !Number.isSafeInteger(json.nonmatching_count) || json.nonmatching_count < 0
+          || (grantMode === 'task' && typeof json.task_id !== 'string')) {
+          throw new Error('The selected permission scope could not be verified');
+        }
+        if (!cancelled) setGrantPreview({ requestId: grantPreviewId, scope: json });
       })
-      .catch((error) => { if (!cancelled) setGrantPreviewError(error.message); })
-      .finally(() => { if (!cancelled) setGrantPreviewLoading(false); });
+      .catch((error) => { if (!cancelled) setGrantPreviewError(error.message); });
     return () => { cancelled = true; };
-  }, [grantingId, grantTtl]);
+  }, [grantingId, grantMode, grantPreviewId, grantTtl]);
 
   // Realtime: clear instantly when an approval is resolved anywhere (another
   // channel, /approve) rather than waiting up to 10s for the poll.
@@ -272,48 +296,35 @@ export default function ApprovalsPage() {
     }
   });
 
-  /**
-   * Approve this action, write the grant, release everything it covers.
-   *
-   * The release fans out over the SAME per-item approval route bulk approve
-   * uses, so each released action keeps its full audit / webhook / calibration
-   * chain. The server's release_ids is authoritative — the count shown in the
-   * panel before confirming is only a client-side preview.
-   */
   const handleGrant = async (actionId: string) => {
+    if (grantingId !== actionId || !currentGrantPreview || grantPreviewError || processingId) return;
     try {
       setProcessingId(actionId);
-      setBulkFailure(null);
+      setDecisionError(null);
       const res = await fetch(`/api/approvals/${actionId}/grant`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ttl_hours: grantTtl }),
+        body: JSON.stringify({ mode: grantMode, ttl_hours: grantTtl, preview_id: currentGrantPreview.preview_id }),
       });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'Failed to create the grant');
-
-      const ids: string[] = json.release_ids?.length ? json.release_ids : [actionId];
-      const { ok, failed } = await bulkAction(ids, (id) =>
-        fetch(`/api/approvals/${id}`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ decision: 'allow' }),
-        })
-      );
-      if (failed.length > 0) setBulkFailure({ verb: 'approve', ok: ok.length, failed: failed.length });
+      if (!res.ok) throw new Error(json.error || 'Failed to create permission');
       setGrantingId(null);
-      await fetchPending();
-      await fetchGrants();
-    } catch (err: any) {
-      alert(`Couldn't stop the interruptions: ${err.message}`);
+      await Promise.all([fetchPending({ silent: true }), fetchGrants()]);
+      if (json.approved !== true || json.mode !== grantMode) {
+        throw new Error('The server did not confirm permission creation and approval. Check the request and permissions before retrying.');
+      }
+      setHistoryRevision((revision) => revision + 1);
+    } catch (err) {
+      setDecisionError(err instanceof Error ? err.message : 'Failed to create permission');
     } finally {
       setProcessingId(null);
     }
   };
 
-  const handleDecision = async (actionId: string, decision: string, reasoning?: string) => {
+  const handleDecision = async (actionId: string, decision: ApprovalDecision, reasoning?: string) => {
     try {
       setProcessingId(actionId);
+      setDecisionError(null);
       const note = reasoning?.trim();
       const res = await fetch(`/api/approvals/${actionId}`, {
         method: 'POST',
@@ -334,8 +345,12 @@ export default function ApprovalsPage() {
       // malformed body still passed the ok check and the action was removed
       // locally, then re-appeared on the next 10s poll, confusing operators.
       await fetchPending();
-    } catch (err: any) {
-      alert(`Decision failed: ${err.message}`);
+      setHistoryRevision((revision) => revision + 1);
+      if (grantingId === actionId) setGrantingId(null);
+    } catch (err) {
+      const message = `Decision failed. ${err instanceof Error ? err.message : 'Unknown error'}`;
+      alert(message);
+      await fetchPending({ silent: true });
     } finally {
       setProcessingId(null);
     }
@@ -368,11 +383,38 @@ export default function ApprovalsPage() {
 
   const isDemo = isDemoMode();
   const canDecide = isAdmin && !isDemo;
+  const waitingByAgent = new Map<string, { name: string; count: number }>();
+  let busiestAgent: { name: string; count: number } | undefined;
+  for (const action of pendingActions) {
+    if (typeof action.agent_id !== 'string' || !action.agent_id) continue;
+    const entry = waitingByAgent.get(action.agent_id) ?? { name: action.agent_name || action.agent_id, count: 0 };
+    entry.count += 1;
+    waitingByAgent.set(action.agent_id, entry);
+    if (!busiestAgent || entry.count > busiestAgent.count) busiestAgent = entry;
+  }
 
   const pendingControls = useListControls(pendingActions, pendingColumns);
   const resolvedControls = useListControls(expiredActions, resolvedColumns);
 
-  const selection = useSelection<any>(pendingControls.rows, (a) => a.action_id);
+  useEffect(() => {
+    if (!linkedApproval || focusedApproval.current === linkedApproval) return;
+    const card = document.getElementById(linkedApproval);
+    if (!card) return;
+    focusedApproval.current = linkedApproval;
+    card.focus({ preventScroll: true });
+    card.scrollIntoView?.({ block: 'start' });
+  }, [linkedApproval, pendingControls.rows]);
+
+  const taskGroups = new Map<string | symbol, { taskId: string | null; actions: any[] }>();
+  for (const action of pendingControls.rows) {
+    const taskId = typeof action.approval_task?.id === "string" ? action.approval_task.id : null;
+    const groupId = taskId ?? Symbol();
+    const group = taskGroups.get(groupId);
+    if (group) group.actions.push(action);
+    else taskGroups.set(groupId, { taskId, actions: [action] });
+  }
+  const groupedRows = Array.from(taskGroups.values()).flatMap((group) => group.actions.map((action, index) => ({ action, taskId: index === 0 ? group.taskId : null, groupCount: group.actions.length })));
+  const selection = useSelection<any>(groupedRows.map(({ action }) => action), (a) => a.action_id);
   useSelectAllHotkey(selection.toggleAll);
 
   // The pending queue is sort/search-narrowed client-side; a selected id must
@@ -438,6 +480,11 @@ export default function ApprovalsPage() {
       maturity="stable"
       actions={
         <>
+          {canDecide && (
+            <Link href="/integrations#approval-routing" className="inline-flex items-center rounded-lg px-3 py-1.5 text-sm font-medium text-secondary underline-offset-4 hover:text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+              Approval routing
+            </Link>
+          )}
           <button
             onClick={() => window.open('/widget', 'dashclaw-pulse', 'popup,width=360,height=560')}
             className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-tertiary px-3 py-1.5 text-sm font-medium text-secondary transition-colors hover:border-border-hover hover:text-white"
@@ -484,6 +531,11 @@ export default function ApprovalsPage() {
             Only administrators can approve or deny actions. You are currently viewing as a member.
           </Banner>
         )}
+        {decisionError && (
+          <div className="mb-4" role="alert">
+            <Banner icon={AlertTriangle} tone="warning" title="Approval update" onDismiss={() => setDecisionError(null)}>{decisionError}</Banner>
+          </div>
+        )}
         {bulkFailure && (
           <Banner
             icon={AlertTriangle}
@@ -525,10 +577,24 @@ export default function ApprovalsPage() {
         {/* Undo surface for "don't ask again". It sits above the queue, on the
             same page the grant was created from — a mute you can make in one
             click but need /policies to undo is not a finished feature. */}
+        {!loading && !queueError && pendingActions.length > 0 && (
+          <dl aria-label="Pending supervision signals" className="mb-5 flex flex-wrap gap-x-6 gap-y-2 rounded-lg border border-border bg-surface-secondary px-4 py-3 text-xs">
+            <div className="flex gap-2"><dt className="text-tertiary">High risk{pendingOverflow > 0 ? " in loaded requests" : ""}</dt><dd className="tabular-nums text-primary">{pendingActions.filter((action) => action.risk_score >= RISK_HIGH_MIN).length}</dd></div>
+            <div className="flex gap-2"><dt className="text-tertiary">Durable{pendingOverflow > 0 ? " in loaded requests" : ""}</dt><dd className="tabular-nums text-primary">{pendingActions.filter((action) => action.execution_protocol === 2).length}</dd></div>
+            {busiestAgent && busiestAgent.count > 1 && (
+              <div className="flex min-w-0 flex-wrap gap-x-2">
+                <dt className="text-tertiary">Busiest agent</dt>
+                <dd className="min-w-0 break-all tabular-nums text-primary">{busiestAgent.name} · {busiestAgent.count} loaded requests</dd>
+              </div>
+            )}
+          </dl>
+        )}
         {isAdmin && <ActiveGrantsStrip grants={grants} onRevokedAction={fetchGrants} />}
 
         <CollapsibleSection
           id="approvals.pending"
+          forceOpen={Boolean(linkedApproval)}
+          onToggle={() => setLinkedApproval(null)}
           title={
             <>
               Pending approvals
@@ -570,32 +636,44 @@ export default function ApprovalsPage() {
           </div>
         ) : (
           <div className="space-y-4">
-            {pendingControls.rows.map((action) => {
+            {groupedRows.map(({ action, taskId, groupCount }) => {
+              const review: ApprovalPreview = action.approval_preview ?? buildApprovalPreview(isAdmin || isDemo ? action : {
+                action_id: action.action_id,
+                action_type: action.action_type,
+                risk_score: action.risk_score,
+                status: action.status,
+                gating_reason: action.gating_reason,
+              });
               const systems = safeJsonArray(action.systems_touched) as string[];
               const isProcessing = processingId === action.action_id;
-              const riskColor = action.risk_score >= 70 ? 'text-error' : 'text-warning';
+              const riskKnown = typeof action.risk_score === 'number' && Number.isFinite(action.risk_score);
+              const riskColor = !riskKnown ? 'text-tertiary' : action.risk_score >= RISK_HIGH_MIN ? 'text-error' : 'text-warning';
               // Buttons follow the lifecycle table: a row whose status moved
               // under the operator (SSE/poll) loses the decisions it no longer has.
               const operatorNext = nextStates(action.status, 'user');
-              const canAllow = operatorNext.includes(statusForDecision('allow'));
-              const canDeny = operatorNext.includes(statusForDecision('deny'));
+              const choices = review.request_id === action.action_id ? review.choices ?? [] : [];
+              const canAllow = operatorNext.includes(statusForDecision('allow')) && choices.some((choice) => choice.decision === 'approve_once');
+              const canDeny = operatorNext.includes(statusForDecision('deny')) && choices.some((choice) => choice.decision === 'deny');
+              const permissionModes = choices.flatMap((choice) => choice.decision === 'preview_grant' ? [choice.mode] : []);
               const currentStatus: unknown = action.status;
               const statusLabel = isActionState(currentStatus) ? ACTION_STATE_LABELS[currentStatus].toLowerCase() : String(currentStatus);
               return (
-                <Card key={action.action_id} data-entity-type="decision" data-entity-id={action.action_id} data-entity-status={action.status} data-entity-action-type={action.action_type} hover={false}>
+                <Fragment key={action.action_id}>
+                {taskId && <h3 className="break-all text-sm font-medium text-secondary">Task <span className="font-mono">{taskId}</span> · {groupCount} waiting</h3>}
+                <Card id={`approval-${action.action_id}`} className="scroll-mt-24 focus-visible:border-brand" data-entity-type="decision" data-entity-id={action.action_id} data-entity-status={action.status} data-entity-action-type={action.action_type} hover={false}>
                   <CardContent className="pt-5">
                     {isAdmin && (
                       <div className="mb-3">
                         <SelectCheckbox
                           checked={selection.isSelected(action.action_id)}
                           onToggle={(e) => { e.stopPropagation(); selection.selectClick(action.action_id, e.shiftKey); }}
-                          label={`Select ${action.declared_goal || action.action_id}`}
+                          label={`Select ${review.intent || review.summary || action.action_id}`}
                         />
                       </div>
                     )}
                     <div className="flex flex-col gap-6 md:flex-row">
                       {/* Action Content */}
-                      <div className="flex-1 space-y-4">
+                      <div className="min-w-0 flex-1 space-y-4">
                         <div className="flex items-start justify-between gap-4">
                           <div className="min-w-0">
                             <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -624,9 +702,7 @@ export default function ApprovalsPage() {
                                   </Badge>
                                 </span>
                               )}
-                              {action.plain?.confidence === 'unknown' && (
-                                <Badge variant="default" size="xs">Not translated</Badge>
-                              )}
+                              {action.execution_protocol === 2 && <Badge variant="info" size="xs">Durable request</Badge>}
                               <EntityLink
                                 type="decision"
                                 id={action.action_id}
@@ -637,80 +713,21 @@ export default function ApprovalsPage() {
                             {/* Effect preview (RFC 2026-12-29). Observed harm
                                 outranks every predicted line on the card, so it
                                 reads first; any other observation sits under
-                                the plain headline it qualifies. */}
+                                the evidence it qualifies. */}
                             {action.observed_effect?.verdict === 'harmful' && (
                               <ObservedEffect effect={action.observed_effect} className="mb-3" />
                             )}
-                            {action.plain?.headline ? (
-                              <>
-                                {action.plain?.reversible === false && (
-                                  <div className="mb-3 flex items-start gap-2 rounded-r-lg border-l-2 border-error bg-error/10 px-3 py-2 text-sm text-error">
-                                    <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-                                    <span><strong className="font-semibold">{IRREVERSIBLE_TEXT}</strong></span>
-                                  </div>
-                                )}
-                                <h3
-                                  className={`break-words text-lg font-semibold ${
-                                    action.plain?.confidence === 'unknown' ? 'text-tertiary' : 'text-white'
-                                  }`}
-                                >
-                                  {action.plain.headline}
-                                </h3>
-                                {action.plain?.detail && action.plain.confidence === 'unknown' && (
-                                  <p className="mt-1.5 text-sm text-tertiary">{action.plain.detail}</p>
-                                )}
-                                {(action.plain?.warnings || []).map((w: string) => (
-                                  <p key={w} className="mt-1.5 flex items-start gap-2 text-sm text-warning">
-                                    <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-                                    <span>{w}</span>
-                                  </p>
-                                ))}
-                                {/* A reassurance is the absence of a problem, so it must not
-                                    wear the attention colour: amber is reserved for when
-                                    attention is actually required (.impeccable.md). */}
-                                {action.plain?.reassurance && (
-                                  <p className="mt-1.5 flex items-start gap-2 text-sm text-tertiary">
-                                    <Check size={14} className="mt-0.5 shrink-0" />
-                                    <span>{action.plain.reassurance}</span>
-                                  </p>
-                                )}
-                              </>
-                            ) : null}
+                            <ActionReviewEvidence preview={review} boundActLabel={action.act_content_hash ? 'Bound act' : undefined} requestLabel="Recorded request" restricted={!isAdmin && !isDemo} />
                             {action.observed_effect && action.observed_effect.verdict !== 'harmful' && (
-                              <ObservedEffect showPassPolicy effect={action.observed_effect} className="mt-3" />
+                              <ObservedEffect showPassPolicy={isAdmin} effect={action.observed_effect} className="mt-3" />
                             )}
-                            {/* Why the GUARD held this — the matched rule's own
-                                sentence. Distinct from action.reasoning below,
-                                which is the agent's self-report. An
-                                assumption_hold names the stale assumption here. */}
-                            {action.gating_reason && (
-                              <p className="mt-2 break-words text-sm text-warning">
-                                Held because: {action.gating_reason}
-                              </p>
-                            )}
-                            <div className="mt-3">
-                              <div className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-tertiary">
-                                Bound act {actionContext(action).act ? '(redacted)' : '(unavailable)'}
-                              </div>
-                              {actionContext(action).act ? (
-                                <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap break-all rounded-lg border border-border bg-surface-tertiary px-3 py-2 font-mono text-xs leading-relaxed text-secondary">
-                                  {JSON.stringify(actionContext(action).act, null, 2)}
-                                </pre>
-                              ) : (
-                                <p className="text-xs text-warning">The canonical act was not recorded for this historical action.</p>
-                              )}
-                            </div>
-                            <div className="mt-3">
-                              <div className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-tertiary">Recorded request</div>
-                              <p className="break-words text-sm text-secondary">{action.declared_goal || 'No request supplied'}</p>
-                            </div>
                           </div>
                           <div className="shrink-0 text-right">
                             <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-tertiary">
                               Risk
                             </div>
                             <div className={`mt-0.5 text-2xl font-semibold tabular-nums ${riskColor}`}>
-                              {action.risk_score || 0}
+                              {riskKnown ? action.risk_score : '—'}
                             </div>
                           </div>
                         </div>
@@ -751,7 +768,7 @@ export default function ApprovalsPage() {
                           </div>
                           <div className="space-y-2 rounded-lg border border-border bg-surface-tertiary p-3">
                             <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-tertiary">
-                              <Info size={10} /> Systems Touched
+                              <Info size={10} /> Reported systems
                             </div>
                             {systems.length > 0 ? (
                               <div className="flex flex-wrap gap-1.5">
@@ -765,15 +782,10 @@ export default function ApprovalsPage() {
                           </div>
                         </div>
 
-                        {action.reasoning && (
-                          <blockquote className="rounded-lg border-l-2 border-border bg-surface-tertiary/50 px-4 py-2.5 text-sm italic text-secondary">
-                            &ldquo;{action.reasoning}&rdquo;
-                          </blockquote>
-                        )}
                       </div>
 
                       {/* Actions Panel */}
-                      <div className="flex flex-row justify-center gap-2 md:w-44 md:flex-col">
+                      <div className="flex flex-wrap justify-start gap-2 self-start md:w-44 md:flex-col">
                         {!canAllow && !canDeny && (
                           <div className="flex-1 rounded-lg border border-border/60 px-3 py-2 text-center text-[11px] leading-snug text-tertiary">
                             Now {statusLabel}; nothing to decide
@@ -785,20 +797,28 @@ export default function ApprovalsPage() {
                             disabled={!canDecide || isProcessing}
                             className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border border-success/20 bg-success-subtle px-4 py-2.5 text-sm font-semibold text-success transition-colors hover:border-success/40 hover:bg-success-subtle focus:border-success/40 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                           >
-                            <Check size={16} /> Allow
+                            <Check size={16} /> Allow once
                           </button>
                         )}
                         {/* Risk ceiling. Above RISK_HIGH_MIN there is no button
                             to press — a grant minted here could not cover such
                             an action anyway (applyAllowGrants refuses it), so
                             offering one would be a promise the guard breaks. */}
-                        {canAllow && (action.risk_score < RISK_HIGH_MIN ? (
+                        {canAllow && (riskKnown && action.risk_score < RISK_HIGH_MIN && permissionModes.length > 0 ? (
                           <button
-                            onClick={() => setGrantingId(grantingId === action.action_id ? null : action.action_id)}
+                            aria-label="Review permission (don't ask again)"
+                            aria-expanded={grantingId === action.action_id}
+                            onClick={() => {
+                              setGrantMode(action.approval_task && permissionModes.includes('task') ? 'task' : permissionModes[0] ?? 'duration');
+                              setGrantTtl(1);
+                              setGrantPreview(null);
+                              setGrantPreviewError(null);
+                              setGrantingId(grantingId === action.action_id ? null : action.action_id);
+                            }}
                             disabled={!canDecide || isProcessing}
                             className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border border-border bg-surface-tertiary px-4 py-2.5 text-sm font-semibold text-secondary transition-colors hover:border-success/40 hover:text-success focus:border-success/40 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                           >
-                            <BellOff size={16} /> Don&apos;t ask again
+                            <BellOff size={16} /> Review permission
                           </button>
                         ) : (
                           <div className="flex-1 rounded-lg border border-border/60 px-3 py-2 text-center text-[11px] leading-snug text-tertiary">
@@ -859,28 +879,31 @@ export default function ApprovalsPage() {
                       </div>
                     )}
 
-                    {grantingId === action.action_id && (
+                    {grantingId === action.action_id && canAllow && permissionModes.includes(grantMode) && (
                       <DontAskAgainPanel
-                        actionType={action.action_type}
-                        targetLabel={grantPreview?.actionId === action.action_id ? (grantPreview?.target ?? 'No target') : 'Loading scope…'}
+                        actionId={action.action_id}
+                        mode={grantMode}
+                        modes={permissionModes}
+                        onModeChange={setGrantMode}
+                        preview={currentGrantPreview}
                         ttlHours={grantTtl}
                         onTtlChange={setGrantTtl}
                         onConfirm={() => handleGrant(action.action_id)}
                         onCancel={() => setGrantingId(null)}
-                        matchCount={grantPreview?.actionId === action.action_id ? (grantPreview?.matching_count ?? 1) : 1}
-                        truncated={Boolean(grantPreview?.actionId === action.action_id && grantPreview?.truncated)}
                         previewError={grantPreviewError}
-                        previewPending={grantPreviewLoading || !grantPreview}
                         busy={isProcessing}
                       />
                     )}
                   </CardContent>
                 </Card>
+                </Fragment>
               );
             })}
           </div>
         )}
         </CollapsibleSection>
+
+        <ApprovalHistory revision={historyRevision} />
 
         {expiredActions.length > 0 && (
           <div className="mt-10">

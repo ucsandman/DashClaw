@@ -425,13 +425,15 @@ dashclaw approvals`}</CodeBlock>
                   <h3 className="text-base font-semibold text-text-primary">Discord bot</h3>
                 </div>
                 <p className="text-sm text-text-secondary leading-relaxed mb-4">
-                  Phone first via DM. Inline Approve and Deny buttons in a registered user DM. Fire and forget; action creation succeeds even if Discord is unreachable.
+                  Approval summaries and review links in direct messages. Linked DashClaw admins can decide eligible low-risk requests from Discord.
                 </p>
                 <div className="mt-auto">
                   <CodeBlock>{`DISCORD_BOT_TOKEN=<bot-token>
 DISCORD_APPROVER_USER_ID=<your-discord-user-id>
 DISCORD_APPROVER_ORG_ID=<your-org-id>
-DISCORD_PUBLIC_KEY=<discord-app-public-key>`}</CodeBlock>
+DISCORD_PUBLIC_KEY=<discord-app-public-key>
+# Optional for direct decisions
+DISCORD_APPROVER_DASHCLAW_USER_ID=<dashclaw-admin-user-id>`}</CodeBlock>
                   <p className="mt-3 text-[11px] text-text-tertiary leading-relaxed">
                     Also set the Interactions Endpoint URL in the Discord Developer Portal to{' '}
                     <code className="font-mono text-text-secondary">https://&lt;your-instance&gt;/api/discord/interactions</code>.
@@ -449,7 +451,7 @@ DISCORD_PUBLIC_KEY=<discord-app-public-key>`}</CodeBlock>
                   <h3 className="text-base font-semibold text-text-primary">Telegram bot</h3>
                 </div>
                 <p className="text-sm text-text-secondary leading-relaxed mb-4">
-                  Inline Approve and Deny buttons pushed to an admin chat. Warns and moves on if Telegram is unreachable.
+                  Approval summaries and review links in a private chat. Linked DashClaw admins can decide eligible low-risk requests from Telegram.
                 </p>
                 <div className="mt-auto">
                   <CodeBlock>{`dashclaw install telegram`}</CodeBlock>

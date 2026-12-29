@@ -17,6 +17,9 @@ import { statedConfidence, prepareRecordReads, recordRunningAction, attachAssump
 import { tryIdempotentReplay } from '../../lib/guard/route-replay';
 import { requestedAttemptId, attachExecutionClaim } from '../../lib/guard/route-claim';
 import { readObservedEffect } from '../../lib/guard/effect-preview';
+import { attachRecordedApproval, durableIntentDigest, MAX_APPROVAL_WINDOW_SECONDS } from '../../lib/guard/durable-approval';
+import { digestJson } from '../../lib/integrity/canonicalize';
+import { getActivePermissionTask } from '../../lib/repositories/scoped-permissions.repository';
 
 /**
  * POST /api/guard — Evaluate guard policies for a proposed action.
@@ -110,6 +113,22 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Validation failed', details: errors }, { status: 400 });
     }
 
+    const recordQuery = (request as Request & { nextUrl: URL }).nextUrl.searchParams.get('record');
+    const recordParam = recordQuery === 'true';
+    const principalId = getUserId(request) || null;
+    const approvalWindow = body?.approval_window_seconds;
+    if (approvalWindow !== undefined) {
+      if (!recordParam || !Number.isInteger(approvalWindow) || approvalWindow < 1
+        || approvalWindow > MAX_APPROVAL_WINDOW_SECONDS || !data.act || !data.declared_goal || !principalId
+        || JSON.stringify(body.act) !== JSON.stringify(data.act)) {
+        return NextResponse.json({
+          error: 'Durable approvals require record=true, a concrete act, a declared goal, an attributable principal, and approval_window_seconds from 1 to 604800.',
+          code: 'INVALID_APPROVAL_WINDOW',
+        }, { status: 400 });
+      }
+      data._durable_approval_context_digest = durableIntentDigest(data);
+    }
+
     // Fleet attribution (v4.3): the pretool hook stamps the harness session uuid
     // on every ?record=true guard payload, and the subagent instance uuid on a
     // leaf call. Threaded onto the validated field bag so recordRunningAction's
@@ -167,6 +186,28 @@ export async function POST(request: Request) {
     // place (app/lib/guard-identity.ts). Fail-soft: infrastructure errors fall
     // back to 'unverified', never 'failed'.
     await resolveAgentIdentity(request, data, sql);
+    if (principalId) data._execution_principal_id = principalId;
+    if (approvalWindow !== undefined) {
+      if (!data.agent_id) {
+        return NextResponse.json({ error: 'Durable approvals require agent identity', code: 'AGENT_IDENTITY_REQUIRED' }, { status: 403 });
+      }
+      if (data.task_id) {
+        const task = data.verification_status === 'verified'
+          ? await getActivePermissionTask(sql, orgId, data.task_id, data.agent_id)
+          : null;
+        if (!task) {
+          return NextResponse.json({
+            error: 'Durable task approval requires a verified agent assigned to an active task.',
+            code: 'APPROVAL_TASK_UNVERIFIED',
+          }, { status: 409 });
+        }
+        data._permission_task_revision = task.revision;
+      }
+      if (data.idempotency_key) {
+        data.idempotency_key = `durable:${digestJson([principalId, data.agent_id,
+          data._durable_approval_context_digest, data._permission_task_revision ?? null, approvalWindow, data.idempotency_key])}`;
+      }
+    }
 
     // SECURITY: auto-scan the outbound `content` for secrets/credentials so
     // protection is built in, not opt-in. Warn by default (advisory in the
@@ -201,8 +242,6 @@ export async function POST(request: Request) {
     // — and the original audit row stays untouched. The lookup window is
     // short (10 min, see repository): dedupe absorbs retries, not policy
     // changes. Lookup failures fall through to a normal evaluation.
-    const recordQuery = (request as Request & { nextUrl: URL }).nextUrl.searchParams.get('record');
-    const recordParam = recordQuery === 'true';
     // An approval ask must leave the operator something to answer. Without
     // ?record=true a require_approval verdict used to be evaluate-only, so a
     // caller that never followed up with POST /api/actions left an ask nobody
@@ -226,9 +265,10 @@ export async function POST(request: Request) {
     const replayResponse = await tryIdempotentReplay(sql, orgId, data, {
       secretScan,
       recordParam,
-      createdBy: getUserId(request) || null,
+      createdBy: principalId,
       prepared: preparedRecordReads,
       openApprovalRequest: mayOpenRequest,
+      approvalWindow,
     });
     stageTimings.replay = Date.now() - replayStart;
     if (replayResponse) {
@@ -266,7 +306,10 @@ export async function POST(request: Request) {
       const mutable = result as Record<string, unknown>;
       const recordStart = Date.now();
       try {
-        const rec = await recordRunningAction(sql, orgId, data, result, getUserId(request) || null, preparedRecordReads, { reuseOpenRequest: openRequest });
+        const rec = await recordRunningAction(sql, orgId, data, result, principalId, preparedRecordReads, {
+          reuseOpenRequest: openRequest,
+          approvalWindow,
+        });
         mutable.recorded = rec.recorded;
         if (rec.recorded && rec.action_id) {
           mutable.action_id = rec.action_id;
@@ -274,6 +317,7 @@ export async function POST(request: Request) {
           mutable.recorded_error = rec.reason;
         }
         if (rec.security) mutable.security = rec.security;
+        attachRecordedApproval(mutable, rec);
       } catch (err) {
         console.error('[Guard] record=true action creation failed:', (err as Error).message);
         mutable.recorded = false;
@@ -290,7 +334,7 @@ export async function POST(request: Request) {
         // same bytes. The raw body also still carries any character Postgres
         // cannot store (validate() strips those), which is what made this
         // claim 500 on 2026-09-14 — see app/lib/pg-text.js.
-        await attachExecutionClaim(sql, orgId, { attemptId, principalId: getUserId(request) || '', act: data?.act }, data, mutable);
+        await attachExecutionClaim(sql, orgId, { attemptId, principalId: principalId || '', act: data?.act }, data, mutable);
         stageTimings.claim = Date.now() - claimStart;
       }
     }

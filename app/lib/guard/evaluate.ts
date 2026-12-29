@@ -4,8 +4,10 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import type { GuardSql, GuardEvalContext } from './types';
-import { resolveDegradedAction } from './policy';
+import { computeActContentHash } from '../act-content-hash';
+import { digestJson } from '../integrity/canonicalize';
+import type { GuardSql, GuardEvalContext, PolicyRow, PolicyRules } from './types';
+import { evaluateExecutionPolicy, resolveDegradedAction } from './policy';
 import { getOrgHaltState, loadApplicablePolicies } from './caches';
 import type { ExternalVerdictEvidence } from './external-verdict';
 import type { CalibrationAssessment } from './calibration';
@@ -28,6 +30,7 @@ import type { GuardOptions, GuardPhaseDeps } from './evaluate.types';
 import {
   runLocalPolicies,
   applyAllowGrants,
+  applyScopedAllowGrants,
   applyApprovalPause,
   applyInterruptionBudget,
   applyOperatorApprovalGrant,
@@ -58,6 +61,34 @@ import type { GuardFinalizeInput } from './evaluate.finalize';
 export type { PromptInjectionShieldStatus, GuardAccumulator } from './evaluate.accumulator';
 export type { PlanGrantInfo } from './evaluate.grants';
 export type { PlanDeviationOutcome } from './evaluate.checks';
+
+function applyExecutionPolicies(policies: PolicyRow[], context: GuardEvalContext, acc: GuardAccumulator): void {
+  for (const policy of policies) {
+    if (policy.policy_type !== 'hard_deny' && policy.policy_type !== 'execution_profile') continue;
+    acc.strictExecutionClaim = true;
+    let rules: PolicyRules;
+    try { rules = JSON.parse(policy.rules); } catch { rules = { action: 'invalid' }; }
+    const result = evaluateExecutionPolicy(policy.policy_type, rules, context);
+    if (!result) continue;
+    acc.matchedPolicies.push(policy.id);
+    if (result.action === 'block') {
+      applyBlockOverride(acc, result.reason);
+    } else {
+      raiseDecision(acc, result.action);
+      acc.reasons.push(result.reason);
+      acc.gatingPolicies.push({ id: policy.id, name: 'Restrictive execution profile', ungrantable: true,
+        scopedGrantEligible: Array.isArray(context.evidence_flags) && computeActContentHash(context.act) !== null });
+    }
+  }
+}
+
+function reviewScope(policies: PolicyRow[], acc: GuardAccumulator): string {
+  const matched = new Set(acc.matchedPolicies);
+  const rules = policies.filter((policy) => matched.has(policy.id))
+    .map((policy) => [policy.id, policy.policy_type, policy.rules, policy.agent_ids ?? null])
+    .sort(([a], [b]) => String(a).localeCompare(String(b)));
+  return digestJson({ matched: [...matched].sort(), rules, reasons: [...acc.reasons].sort() });
+}
 
 export async function evaluateGuard(orgId: string, context: GuardEvalContext, sql: GuardSql, options: GuardOptions = {}) {
   // SECURITY: orgId is the tenant boundary. Without this guard a caller bug
@@ -156,15 +187,25 @@ export async function evaluateGuard(orgId: string, context: GuardEvalContext, sq
   // closure to stop itself short of the grant-consuming phases — its result
   // is never returned, so there is nothing left for a grant to protect.
   let evaluationAbandoned = false;
+  let executionPolicyVersions: string[] | null = null;
   const runEvaluation = async (): Promise<'completed'> => {
     // Independent lookups (served from the hot-path caches when warm — 3s for
     // policies, 30s for risk templates/settings; on a
     // cold instance this halves the lookup round trips). phase_in_flight is
     // diagnostic-only and may name either phase while they overlap.
     const [policies, riskAssessment] = await Promise.all([
-      timed('policies', () => loadApplicablePolicies(sql, orgId, context.agent_id || null)),
+      timed('policies', async () => {
+        const snapshot = await loadApplicablePolicies(sql, orgId, context.agent_id || null, context.verification_status === 'verified');
+        if (!evaluationAbandoned) {
+          executionPolicyVersions = snapshot.executionPolicyVersions;
+          applyExecutionPolicies(snapshot.applicable, context, liveAcc);
+        }
+        return snapshot.applicable;
+      }),
       timed('risk', () => computeRiskAssessment(sql, orgId, context, evidenceDerived)),
     ]);
+    // Stop before predictive, customer webhook, or approval authority phases.
+    if (liveAcc.highestDecision === 'block' || evaluationAbandoned) return 'completed';
     agentRiskScore = riskAssessment.agentRiskScore;
     const serverEvidenceScore = Math.max(
       riskAssessment.breakdownBase.server_total,
@@ -196,7 +237,10 @@ export async function evaluateGuard(orgId: string, context: GuardEvalContext, sq
     };
 
     const deps: GuardPhaseDeps = { context, sql, orgId };
-    await timed('local_policies', () => runLocalPolicies(policies, deps, adjustedRiskScore, liveAcc));
+    await timed('local_policies', () => runLocalPolicies(
+      policies.filter((policy) => policy.policy_type !== 'hard_deny' && policy.policy_type !== 'execution_profile'),
+      deps, adjustedRiskScore, liveAcc,
+    ));
     scanPromptInjection(context, liveAcc);
     // Containment promotions are always governed: the merge that lands staged
     // effects interrupts unless the operator's Promote click wrote the covering
@@ -238,13 +282,42 @@ export async function evaluateGuard(orgId: string, context: GuardEvalContext, sq
     // approval is consumed for a call that proceeds anyway. Pure and synchronous, so it runs under
     // simulate too.
     applyEffectPreview(context, liveAcc, riskBreakdown, policies);
+    const strictResume = Boolean(context._durable_approval_action_id || context._strict_approval_action_id);
+    const boundReview = !options.simulate && Boolean(context._durable_approval_context_digest || liveAcc.strictExecutionClaim ||
+      (strictResume && context._durable_review_scope));
+    // A bound receipt fingerprints the entire review, including any plan
+    // deviation, before an operator approval can cover it on the same row.
+    if (boundReview && !evaluationAbandoned) {
+      planDeviation = await timed('deviation', () => runDeviationCheck(deps, liveAcc, policies, null, adjustedRiskScore));
+    }
+    let reviewScopeChanged = false;
+    if (boundReview && !evaluationAbandoned && liveAcc.highestDecision === 'require_approval') {
+      const currentScope = reviewScope(policies, liveAcc);
+      if (strictResume) {
+        reviewScopeChanged = context._durable_review_scope !== currentScope;
+        if (reviewScopeChanged) {
+          liveAcc.strictExecutionClaim = true;
+          liveAcc.reasons.unshift('Approval policy requirements changed since the action was reviewed');
+          // Preserve the independent plan-denial lookup. Its authorization
+          // pass skips this marker, as it does for restrictive profile holds.
+          liveAcc.gatingPolicies.push({ id: 'builtin:review_scope_changed', name: 'Approval policy requirements changed', ungrantable: true, scopedGrantEligible: false });
+        }
+      } else {
+        context._durable_review_scope = currentScope;
+      }
+    }
     // Grants run after the LAST phase where org policies can raise warn /
     // require_approval (webhook_check, above). The later phases can only append
     // warnings (runSignalChecks) or raise to block (replay/act overrides), which
     // grants never touch — so a downgrade decided here is final. The operator-
     // approval pass runs after policy grants: it only fires when the decision
     // is still require_approval.
-    applyAllowGrants(policies, context, liveAcc, adjustedRiskScore);
+    const boundDeviationHold = boundReview && planDeviation?.policy_outcome === 'require_approval';
+    if (boundDeviationHold) {
+      liveAcc.gatingPolicies.push({ id: 'builtin:durable_deviation', name: 'Plan deviation review', ungrantable: true,
+        scopedGrantEligible: Array.isArray(context.evidence_flags) && computeActContentHash(context.act) !== null });
+    }
+    if (!reviewScopeChanged && !boundDeviationHold) applyAllowGrants(policies, context, liveAcc, adjustedRiskScore);
     // Before the CONSUMING grant passes below: when a pause is live there is
     // nothing to consume, and burning an operator's single-use approval for a
     // call that was going to proceed anyway would strand a real approval.
@@ -263,18 +336,23 @@ export async function evaluateGuard(orgId: string, context: GuardEvalContext, sq
       // operator's approval. Checked immediately before EACH grant call
       // (evaluationAbandoned can flip true while either call is in flight).
       if (evaluationAbandoned) return 'completed';
-      await timed('grants', () => applyOperatorApprovalGrant(deps, liveAcc));
+      if (!reviewScopeChanged) await timed('grants', () => applyOperatorApprovalGrant(deps, liveAcc));
       // Both grant passes select candidate authority only. Consumption is
       // deferred to the atomic execution claim after every blocking check
       // and durable action creation succeeds.
       if (evaluationAbandoned) return 'completed';
       planGrant = await timed('plan_grant', () => applyPlanStepGrant(deps, liveAcc));
+      if (evaluationAbandoned) return 'completed';
+      if (!reviewScopeChanged && !boundDeviationHold) {
+        await timed('scoped_grants', () => applyScopedAllowGrants(policies, deps, liveAcc, adjustedRiskScore));
+      }
       // Deviation detection (RFC 2026-08-11-plan-deviation-events): after the
       // grant passes so a consumed step reads as a confirmed match, inside the
       // simulate gate so a plan's own dry-run preview never deviates against
       // the plan being previewed. Fail-soft inside (D3).
-      planDeviation = await timed('deviation', () =>
-        runDeviationCheck(deps, liveAcc, policies, planGrant, adjustedRiskScore));
+      if (!boundReview) {
+        planDeviation = await timed('deviation', () => runDeviationCheck(deps, liveAcc, policies, planGrant, adjustedRiskScore));
+      }
     }
     await timed('signals', () => runSignalChecks(deps, options, liveAcc));
     return 'completed';
@@ -338,6 +416,7 @@ export async function evaluateGuard(orgId: string, context: GuardEvalContext, sq
         nonFabStripPaths: new Set(liveAcc.nonFabStripPaths),
         highestDecision: liveAcc.highestDecision,
         shields: { ...liveAcc.shields },
+        strictExecutionClaim: liveAcc.strictExecutionClaim,
         gatingPolicies: [...liveAcc.gatingPolicies],
       }
     : liveAcc;
@@ -400,6 +479,7 @@ export async function evaluateGuard(orgId: string, context: GuardEvalContext, sq
     adjustedRiskScore, agentRiskScore, evaluatedAt, predictiveRisk,
     riskBreakdown, intentSource, evidenceDerived, calibration, planGrant, planDeviation, externalVerdict, timings, degraded: degradedDetail,
     containment: containmentOut.containment ?? null,
+    executionPolicyVersions,
   };
 
   if (options.simulate) {

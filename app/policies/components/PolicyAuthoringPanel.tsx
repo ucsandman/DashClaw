@@ -240,6 +240,9 @@ function PolicyShortListSection({
   form: any;
   onChange: (field: string, value: any) => void;
 }) {
+  if (form.type === 'execution_profile' || form.type === 'hard_deny') {
+    return <p className="text-xs text-secondary">This rule occupies a Short List slot when enabled.</p>;
+  }
   const onShortList = form.shortList === true;
 
   return (

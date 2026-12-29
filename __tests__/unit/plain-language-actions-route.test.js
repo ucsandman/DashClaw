@@ -35,7 +35,7 @@ describe('enrichWithPlainLanguage', () => {
       _gating_reason: 'assumption "staging is a copy of prod" was invalidated 4 min ago (reseeded) — "Stale Assumption" holds this action until a human confirms',
     }]]));
 
-    const out = await enrichWithPlainLanguage({}, 'org_1', rows);
+    const out = await enrichWithPlainLanguage({}, 'org_1', rows, true);
     expect(out[0].gating_reason).toContain('Stale Assumption');
     expect(out[0].reasoning).toBe('shipping the fix');
   });
@@ -90,6 +90,23 @@ describe('enrichWithPlainLanguage', () => {
     const out = await enrichWithPlainLanguage({}, 'org_1', rows);
     expect(out[0].external_verdict).toBeUndefined();
   });
+
+  it('exposes detailed evidence only when the caller can review it', async () => {
+    const rows = [{ action_id: 'a1', guard_decision_id: 'gd_1', status: 'pending_approval', declared_goal: 'arbitrary agent instructions', reasoning: 'inspect record', risk_score: 30 }];
+    const context = { act: { kind: 'shell', command: 'cat report.md' }, _gating_reason: 'Shell requests require review' };
+    mockGetContexts.mockResolvedValue(new Map([['gd_1', context]]));
+
+    const [member] = await enrichWithPlainLanguage({}, 'org_1', rows);
+    const [admin] = await enrichWithPlainLanguage({}, 'org_1', rows, true);
+
+    expect(member.approval_preview.evidence).toEqual([]);
+    expect(member.approval_preview.reason).toBe('Shell requests require review');
+    expect(member.reasoning).toBeNull();
+    expect(JSON.stringify(member)).not.toContain('arbitrary agent instructions');
+    expect(JSON.stringify(member)).not.toContain('cat report.md');
+    expect(admin.approval_preview.evidence[0]).toMatchObject({ source: 'guard', text: 'cat report.md' });
+    expect(admin).not.toHaveProperty('context');
+  });
 });
 
 describe('enrichWithPlainLanguage: observed effect', () => {
@@ -102,8 +119,14 @@ describe('enrichWithPlainLanguage: observed effect', () => {
 
   it('carries the normalized observed effect from the guard context to the card row', async () => {
     mockGetContexts.mockResolvedValueOnce(new Map([['gd_1', { intel: {}, observed_effect: observed }]]));
-    const out = await enrichWithPlainLanguage({}, 'org_1', rows);
+    const out = await enrichWithPlainLanguage({}, 'org_1', rows, true);
     expect(out[0].observed_effect).toEqual(observed);
+  });
+
+  it('withholds the hook sentences from a reader who may not review evidence', async () => {
+    mockGetContexts.mockResolvedValueOnce(new Map([['gd_1', { intel: {}, observed_effect: observed }]]));
+    const out = await enrichWithPlainLanguage({}, 'org_1', rows);
+    expect(out[0].observed_effect).toMatchObject({ verdict: 'harmful', headline: 'Deleted 161 files when it ran in a throwaway copy', effects: [] });
   });
 
   it('is null when the decision carried none, or a shape the contract rejects', async () => {

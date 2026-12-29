@@ -14,6 +14,13 @@ export type GuardSql = {
 
 export interface GuardEvalContext {
   action_type?: string;
+  /** Set only by the authorized same-record durable claim. */
+  _durable_approval_action_id?: string;
+  /** Set only during fresh authorization of the same legacy action row. */
+  _strict_approval_action_id?: string;
+  _durable_approval_context_digest?: string;
+  /** Server-generated fingerprint of the policy requirements the operator reviewed. */
+  _durable_review_scope?: string;
   // Set only by the evidence mismatch swap (evaluate.ts): the caller's original
   // declared type, preserved so restrictive action-type policies still match it
   // after action_type is replaced by the derived type.
@@ -119,6 +126,7 @@ export interface PolicyRow {
   id: string;
   name: string;
   policy_type: string;
+  execution_policy_version?: string | null;
   rules: string;
   agent_ids?: string | null;
   [field: string]: unknown;
@@ -158,6 +166,7 @@ export interface PolicyRules {
    *  without one age out from the row's created_at. */
   expires_at?: string;
   paths?: string[];
+  routine_http_urls?: string[];
   max_actions?: number;
   /** rate_limit: warn cooldown in minutes (per policy per agent). One warn
    *  per cooldown window; defaults to window_minutes. Applies only when the

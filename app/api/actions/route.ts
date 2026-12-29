@@ -21,7 +21,8 @@ import { redactAny } from '../../lib/security';
 import { actionProvenance } from '../../lib/repositories/actions.repository.shared';
 import { incrementTrialActionCount } from '../../lib/repositories/hosted-workspace.repository';
 import { describeAction } from '../../lib/plain-language';
-import { normalizeObservedEffect } from '../../lib/guard/effect-preview';
+import { normalizeObservedEffect, withheldObservedEffect } from '../../lib/guard/effect-preview';
+import { buildApprovalPreview } from '../../lib/plain-language/approval-preview';
 import {
   createActionRecord,
   createBlockedActionRecord,
@@ -60,6 +61,7 @@ export async function enrichWithPlainLanguage(
   sql: unknown,
   orgId: string,
   rows: Array<Record<string, unknown>>,
+  canReviewEvidence = false,
 ): Promise<Array<Record<string, unknown>>> {
   const ids = rows
     .map((r) => r.guard_decision_id)
@@ -78,19 +80,41 @@ export async function enrichWithPlainLanguage(
     const xv = context?._external_verdict as
       | { regime?: string; raw_verdict?: string; provider_id?: string }
       | undefined;
+    const review = buildApprovalPreview({
+      action_id: typeof row.action_id === 'string' ? row.action_id : null,
+      status: typeof row.status === 'string' ? row.status : null,
+      action_type: typeof row.action_type === 'string' ? row.action_type : null,
+      declared_goal: typeof row.declared_goal === 'string' ? row.declared_goal : null,
+      risk_score: typeof row.risk_score === 'number' ? row.risk_score : null,
+      reasoning: typeof row.reasoning === 'string' ? row.reasoning : null,
+      context,
+    });
+    const taskId = context?.task_id;
+    const taskRevision = context?._permission_task_revision;
+    const plain = describeAction({
+      action_type: row.action_type as string | null,
+      declared_goal: row.declared_goal as string | null,
+      risk_score: row.risk_score as number | null,
+      target: (context?.target as string | null) ?? null,
+      intel: (context?.intel as never) ?? null,
+    });
     return {
       ...row,
-      context: context ? redactAny(context, []) : null,
+      ...(canReviewEvidence ? {} : { declared_goal: review.summary, reasoning: null }),
       provenance: actionProvenance(row),
-      // Why the guard held this action, as opposed to `row.reasoning`, which is
-      // the agent's own account of what it was doing. Carried on the context
-      // read as `_gating_reason` (actions.repository.create.ts).
-      gating_reason: typeof context?._gating_reason === 'string' ? context._gating_reason : null,
+      approval_preview: canReviewEvidence ? review : { ...review, intent: null, evidence: [] },
+      approval_task: typeof taskId === 'string' && typeof taskRevision === 'string'
+        ? { id: redactAny(taskId, []), revision: redactAny(taskRevision, []) }
+        : null,
+      gating_reason: review.reason,
       // Effect preview (RFC 2026-12-29): what the hook observed the command do
-      // in a throwaway snapshot, stored normalized and redacted in the guard
-      // context. Re-normalized on read so the card only ever renders the
-      // contract shape; null when the call carried no observation.
-      observed_effect: normalizeObservedEffect(context?.observed_effect),
+      // in a throwaway snapshot. Re-normalized on read so the card only ever
+      // renders the contract shape; null when the call carried no observation.
+      // Its sentences can name files, so a reader who may not see the evidence
+      // gets the fixed wording instead.
+      observed_effect: canReviewEvidence
+        ? normalizeObservedEffect(context?.observed_effect)
+        : withheldObservedEffect(context?.observed_effect),
       ...(xv
         ? {
             external_verdict: {
@@ -100,17 +124,7 @@ export async function enrichWithPlainLanguage(
             },
           }
         : {}),
-      plain: describeAction({
-        action_type: row.action_type as string | null,
-        declared_goal: row.declared_goal as string | null,
-        risk_score: row.risk_score as number | null,
-        // The guard context is the ONLY source of `target` here.
-        // action_records has no such column (schema/schema.js:165), so the
-        // row can never carry one and reading it first only made this look
-        // like it had a fallback it never had.
-        target: (context?.target as string | null) ?? null,
-        intel: (context?.intel as never) ?? null,
-      }),
+      plain: redactAny(canReviewEvidence ? plain : { ...plain, headline: review.summary, detail: undefined }, []),
     };
   });
 }
@@ -237,7 +251,7 @@ export async function GET(request: Request) {
     // enrich only the pending-approval queue — /approvals is the hero surface —
     // so every other list caller keeps today's payload and query count.
     if (status === 'pending_approval' && Array.isArray(actions)) {
-      actions = await enrichWithPlainLanguage(sql, orgId, actions);
+      actions = await enrichWithPlainLanguage(sql, orgId, actions, getOrgRole(request) === 'admin');
     }
 
     return NextResponse.json({

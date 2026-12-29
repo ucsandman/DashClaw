@@ -2,6 +2,7 @@ import { after } from 'next/server';
 import { fireTelegramApproval } from './telegramApprovals';
 import { fireDiscordApproval } from './discordApprovals';
 import { fireWebhooksForApproval } from './webhooks';
+import { getRemoteApprovalDestination, loadRemoteApprovalGuard } from './remoteApprovals';
 import type { SqlTag } from './types/db';
 
 /** The minimal shape this module reads off a created action record. */
@@ -14,9 +15,23 @@ interface CreatedAction {
 interface GuardDecisionLike {
   matched_policies?: unknown;
   reason?: unknown;
-  /** Normalized effect preview for the Telegram / Discord prompt line. */
-  observed_effect?: unknown;
   [key: string]: unknown;
+}
+
+/** Send one reminder after the lifecycle has claimed it for delivery. */
+export async function sendApprovalReminder(action: CreatedAction, sql: SqlTag, orgId: string): Promise<void> {
+  if ((!getRemoteApprovalDestination('telegram', orgId) && !getRemoteApprovalDestination('discord', orgId)) ||
+      action.status !== 'pending_approval') return;
+  const { evaluateApprovalFlood, matchedPolicyIds } = await import('./approval-flood');
+  const [flood, guard] = await Promise.all([
+    evaluateApprovalFlood(sql, orgId),
+    loadRemoteApprovalGuard(sql, orgId, action),
+  ]);
+  if (flood.fleetTripped || matchedPolicyIds(guard).some((id) => flood.suppressed.has(id))) return;
+  await Promise.allSettled([
+    fireTelegramApproval(action, sql, orgId, true),
+    fireDiscordApproval(action, sql, orgId, true),
+  ]);
 }
 
 /**
@@ -62,15 +77,9 @@ export function fireApprovalSurfaces(
       console.warn('[approval-flood] check failed — keeping per-action prompts:', (err as Error)?.message);
     }
     if (!suppress) {
-      // Effect preview (RFC 2026-12-29): the observation lives on the guard
-      // decision, not the action row, so it is attached for the two human
-      // prompts only. The outbound webhook payload below is unchanged.
-      const promptAction = guardDecision?.observed_effect
-        ? { ...createdAction, observed_effect: guardDecision.observed_effect }
-        : createdAction;
       await Promise.allSettled([
-        fireTelegramApproval(promptAction, sql, orgId),
-        fireDiscordApproval(promptAction, sql, orgId),
+        fireTelegramApproval(createdAction, sql, orgId),
+        fireDiscordApproval(createdAction, sql, orgId),
       ]);
     }
   });

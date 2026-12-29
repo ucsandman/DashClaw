@@ -22,6 +22,8 @@ const FORMS = {
   branch_freshness: { name: 'Branch', type: 'branch_freshness', actionTypes: ['deploy'], freshness: ['stale', 'diverged'], maxCommitsBehind: 0, action: 'block', agentIds: [] },
   non_fabrication: { name: 'NF', type: 'non_fabrication', actionTypes: ['message'], onViolation: 'block', agentIds: [] },
   protected_path: { name: 'PP', type: 'protected_path', protectedPaths: ['**/auth/**', '**/secrets/**'], action: 'require_approval', agentIds: [] },
+  execution_profile: { name: 'Production', type: 'execution_profile', routineHttpUrls: ['https://status.example.com/health'], agentIds: ['production-agent'] },
+  hard_deny: { name: 'Production exclusions', type: 'hard_deny', actionTypes: ['migrate'], protectedPaths: ['**/private/**'], agentIds: ['production-agent'] },
   agent_allowlist: { name: 'Envelope', type: 'agent_allowlist', allowedActionTypes: ['read', 'search'], action: 'warn', agentIds: [] },
   require_evidence: { name: 'Evidence', type: 'require_evidence', actionTypes: ['deploy'], enforcement: 'require_approval', agentIds: [] },
   delegation_constraint: { name: 'Subagent', type: 'delegation_constraint', parent: '*', childTypes: ['*'], maxRiskScore: 60, escalateAction: 'require_approval', agentIds: [] },
@@ -75,7 +77,7 @@ describe('policy type coverage (UI ↔ backend contract)', () => {
   });
 
   it('round-trips the added types through decompile', () => {
-    for (const type of ['permission_escalation', 'green_contract', 'branch_freshness', 'allow_grant', 'warn_action_type']) {
+    for (const type of ['permission_escalation', 'green_contract', 'branch_freshness', 'allow_grant', 'warn_action_type', 'execution_profile', 'hard_deny']) {
       const payload = compilePolicyPayload(FORMS[type]);
       const form = decompilePolicyForm({ ...payload, rules: payload.rules });
       expect(form.type).toBe(type);

@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ candidate: vi.fn(), claim: vi.fn(), evaluate: vi.fn(), invalidate: vi.fn(), cancelFacts: vi.fn() }));
-vi.mock('@/lib/repositories/actions.repository.execution', () => ({ getExecutionCandidate: mocks.candidate, claimActionExecution: mocks.claim, getActionCancelFacts: mocks.cancelFacts }));
+const mocks = vi.hoisted(() => ({ candidate: vi.fn(), claim: vi.fn(), evaluate: vi.fn(), invalidate: vi.fn(), cancel: vi.fn(), cancelFacts: vi.fn(), PolicyChanged: class extends Error {} }));
+vi.mock('@/lib/repositories/actions.repository.execution', () => ({ getExecutionCandidate: mocks.candidate, claimActionExecution: mocks.claim, cancelAction: mocks.cancel, getActionCancelFacts: mocks.cancelFacts, ExecutionPolicyChangedError: mocks.PolicyChanged }));
 vi.mock('@/lib/guard/evaluate', () => ({ evaluateGuard: mocks.evaluate }));
 vi.mock('@/lib/guard/caches', () => ({ invalidateGuardPolicyCache: mocks.invalidate, invalidateGuardSettingsCache: mocks.invalidate, invalidateGuardRiskTemplateCache: mocks.invalidate }));
 import { authorizeActionExecution, authorizeActionExecutionDetailed } from '@/lib/guard/execution';
@@ -65,6 +65,25 @@ it('a fresh decision from the same request is reused: no second evaluation, no c
   expect(mocks.evaluate).not.toHaveBeenCalled();
   expect(mocks.invalidate).not.toHaveBeenCalled();
   expect(mocks.claim).toHaveBeenCalledWith({}, expect.objectContaining({ decisionId: 'gd_same_request', attemptId: input.attemptId }));
+});
+
+it('an atomic policy-snapshot refusal becomes strict and invalidates the stale cache', async () => {
+  const fresh = { decision: 'allow', decision_id: 'gd_old_allow' };
+  mocks.claim.mockRejectedValueOnce(new mocks.PolicyChanged());
+  expect(await authorizeActionExecutionDetailed({} as never, { ...input, freshDecision: fresh }))
+    .toEqual({ claim: null, reason: 'execution_policy_changed', strict: true });
+  expect(mocks.invalidate).toHaveBeenCalledWith(input.orgId);
+  expect(mocks.cancel).toHaveBeenCalledWith({}, expect.objectContaining({ orgId: input.orgId, actionId: input.actionId }));
+  expect(mocks.evaluate).not.toHaveBeenCalled();
+});
+
+it('fails closed if an initially permissive claim cannot read its candidate', async () => {
+  const fresh = { decision: 'allow', decision_id: 'gd_old_allow' };
+  mocks.candidate.mockRejectedValueOnce(new Error('database unavailable'));
+  expect(await authorizeActionExecutionDetailed({} as never, { ...input, freshDecision: fresh }))
+    .toEqual({ claim: null, reason: 'execution_policy_unavailable', strict: true });
+  expect(mocks.claim).not.toHaveBeenCalled();
+  expect(mocks.cancel).not.toHaveBeenCalled();
 });
 it('a fresh decision still needs an eligible, identity-continuous record', async () => {
   const fresh = { decision: 'allow', decision_id: 'gd_same_request' };

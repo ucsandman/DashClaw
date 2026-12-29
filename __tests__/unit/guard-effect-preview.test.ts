@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Same mock set as guard-allow-grant.test.ts, so evaluateGuard runs without
 // external services and only the policy-load tagged query touches sql.
@@ -15,6 +15,7 @@ import {
   readObservedEffect,
   applyEffectPreview,
   observedNotificationLine,
+  withheldObservedEffect,
   EFFECT_PREVIEW_POLICY_ID,
   EFFECT_PREVIEW_PASS_POLICY_ID,
 } from '@/lib/guard/effect-preview';
@@ -23,6 +24,8 @@ import type { PolicyRow } from '@/lib/guard/types';
 import { newAccumulator } from '@/lib/guard/evaluate.accumulator';
 import { applyAllowGrants, applyApprovalPause, applyInterruptionBudget } from '@/lib/guard/evaluate.grants';
 import { buildTelegramMessage } from '@/lib/telegramApprovals';
+import { buildRemoteApprovalPreview } from '@/lib/remoteApprovals';
+import { computeActContentHash } from '@/lib/act-content-hash';
 import { buildEmbedPayload } from '@/lib/discordApprovals';
 import { createSqlMock } from '../helpers.js';
 
@@ -450,35 +453,53 @@ describe('evaluateGuard with an observed effect', () => {
 });
 
 describe('chat approval prompts', () => {
-  const action = { action_id: 'act_1', agent_id: 'a1', action_type: 'build', declared_goal: 'Bash: make clean', risk_score: 40, status: 'pending_approval' };
+  const actionId = 'act_550e8400-e29b-41d4-a716-446655440000';
+  const act = { kind: 'shell', command: 'pwd' };
+  const action = {
+    action_id: actionId, status: 'pending_approval', action_type: 'review', agent_id: 'codex', risk_score: 20, reversible: 1,
+    systems_touched: '["shell"]', side_effects: '[]', artifacts_created: '[]', approval_expires_at: '2099-09-01T00:00:00Z',
+    declared_goal: 'Bash: pwd', act_content_hash: computeActContentHash(act),
+  };
+  const guard = (observed_effect?: unknown) => ({
+    decision: 'require_approval', agent_id: 'codex',
+    context: { act, systems_touched: ['shell'], intel: { bash: { intent: 'readonly', reversible: true } }, observed_effect },
+  });
+  beforeEach(() => vi.stubEnv('NEXTAUTH_URL', 'https://dashclaw.example'));
+  afterEach(() => vi.unstubAllEnvs());
 
-  it('observedNotificationLine quotes the headline, or nothing', () => {
-    expect(observedNotificationLine(GOOD)).toBe('Observed: Deletes 161 files; drops 3 tables in data/app.db');
+  it('says what was seen in fixed wording and never quotes the hook', () => {
+    const line = observedNotificationLine(GOOD);
+    expect(line).toMatch(/^Deleted 161 files when it ran in a throwaway copy/);
+    expect(line).not.toContain('app.db');
+    expect(observedNotificationLine({ ...GOOD, effects: [{ kind: 'constructor', severity: 'harm', text: 'x' }] }))
+      .toBe('Did harm when it ran in a throwaway copy');
+    expect(observedNotificationLine({ ...GOOD, status: 'unavailable', verdict: 'unknown' })).toContain('could not be observed');
+    expect(observedNotificationLine({ ...GOOD, verdict: 'unknown', status: 'partial' })).toContain('Only part');
     expect(observedNotificationLine(undefined)).toBeNull();
     expect(observedNotificationLine({ ...GOOD, v: 2 })).toBeNull();
-    expect(observedNotificationLine({ ...GOOD, status: 'unavailable' })).toBeNull();
-    expect(observedNotificationLine({ ...GOOD, headline: '' })).toBeNull();
   });
 
-  it('Telegram carries one Observed line and stays inside its limit', () => {
-    const plainText = buildTelegramMessage(action).text;
-    expect(plainText).not.toContain('Observed:');
-    const text = buildTelegramMessage({ ...action, observed_effect: GOOD }).text;
-    expect(text.split('\n').filter((l: string) => l.startsWith('Observed: '))).toEqual(['Observed: Deletes 161 files; drops 3 tables in data/app.db']);
-    const long = buildTelegramMessage({
-      ...action,
-      declared_goal: 'Bash: ' + 'x'.repeat(9000),
-      observed_effect: { ...GOOD, headline: 'h'.repeat(300) },
-    }).text;
-    expect(long.length).toBeLessThanOrEqual(4096);
-    expect(long).toContain(`Observed: ${'h'.repeat(300)}`);
+  it('Telegram and Discord carry the observation and leave out the hook sentences', () => {
+    const preview = buildRemoteApprovalPreview(action, guard(GOOD), true);
+    const telegram = buildTelegramMessage(action, preview).text;
+    const discord = JSON.stringify(buildEmbedPayload(action, preview));
+    for (const message of [telegram, discord]) {
+      expect(message).toContain('Deleted 161 files when it ran in a throwaway copy');
+      expect(message).not.toContain('app.db');
+    }
   });
 
-  it('Discord carries the Observed line in the description, inside its limit', () => {
-    expect(JSON.stringify(buildEmbedPayload(action))).not.toContain('Observed:');
-    const payload = buildEmbedPayload({ ...action, observed_effect: { ...GOOD, headline: 'h'.repeat(300) } }) as { embeds: Array<{ description?: string }> };
-    const description = payload.embeds[0]?.description || '';
-    expect(description.split('\n').pop()).toBe(`Observed: ${'h'.repeat(300)}`);
-    expect(description.length).toBeLessThanOrEqual(4096);
+  it('offers chat buttons only when no harm was seen or left open', () => {
+    const interactive = (effect?: unknown) => buildRemoteApprovalPreview(action, guard(effect), true).interactive;
+    expect(interactive()).toBe(true);
+    expect(interactive({ ...GOOD, verdict: 'harmless', effects: [] })).toBe(true);
+    expect(interactive(GOOD)).toBe(false);
+    expect(interactive({ ...GOOD, verdict: 'unknown', status: 'partial' })).toBe(false);
+  });
+
+  it('a reader without evidence access gets the verdict and no hook sentences', () => {
+    expect(withheldObservedEffect(GOOD)).toMatchObject({ verdict: 'harmful', effects: [], limits: [] });
+    expect(JSON.stringify(withheldObservedEffect(GOOD))).not.toContain('app.db');
+    expect(withheldObservedEffect(undefined)).toBeNull();
   });
 });

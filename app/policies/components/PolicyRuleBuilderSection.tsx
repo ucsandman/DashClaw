@@ -1187,13 +1187,42 @@ export default function PolicyRuleBuilderSection({
         </div>
       )}
 
-      {form.type === 'protected_path' && (
+      {form.type === 'execution_profile' && (
+        <label className="block space-y-1 text-xs text-secondary">
+          <span>Routine HTTPS URLs (one exact URL per line)</span>
+          <textarea
+            value={(form.routineHttpUrls || []).join('\n')}
+            onChange={(event) => onChange('routineHttpUrls', event.target.value.split('\n'))}
+            placeholder="https://status.example.com/health"
+            rows={4}
+            className={inputClass}
+          />
+          <span className="block text-tertiary">Listed endpoints can receive GET and HEAD requests without this profile requiring approval. Leave blank to require approval for every action.</span>
+        </label>
+      )}
+
+      {form.type === 'hard_deny' && (
+        <label className="block space-y-1 text-xs text-secondary">
+          <span>Blocked action types (one exact type per line)</span>
+          <textarea
+            value={(form.actionTypes || []).join('\n')}
+            onChange={(event) => onChange('actionTypes', event.target.value.split('\n'))}
+            placeholder={'migrate\nspend'}
+            rows={3}
+            className={inputClass}
+          />
+          <span className="block text-tertiary">Set at least one action type or path glob. An approval cannot override a hard denial.</span>
+        </label>
+      )}
+
+      {(form.type === 'protected_path' || form.type === 'hard_deny') && (
         <div className="space-y-4">
           <p className="text-xs text-tertiary">
-            Warns or requires approval when an action&apos;s target path matches one of these globs.
+            {form.type === 'hard_deny'
+              ? 'Adding any path glob blocks every action except standalone HTTP requests. DashClaw cannot verify local paths on the executor.'
+              : 'Warns or requires approval when an action’s target path matches one of these globs.'}{' '}
             Patterns support <code className="text-secondary">**</code> (any depth) and{' '}
-            <code className="text-secondary">*</code> (one segment). The Policy Coach pre-fills these
-            from observed protected-path writes (auth, secrets, billing, middleware, cron/gateway).
+            <code className="text-secondary">*</code> (one segment){form.type === 'hard_deny' ? ', up to two wildcards per pattern.' : '.'}
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="sm:col-span-2">
@@ -1207,7 +1236,7 @@ export default function PolicyRuleBuilderSection({
                 className={inputClass}
               />
             </div>
-            <div>
+            {form.type === 'protected_path' && <div>
               <label className="block text-xs text-secondary mb-1">Action</label>
               <select
                 aria-label="Protected path action"
@@ -1219,7 +1248,7 @@ export default function PolicyRuleBuilderSection({
                   <option key={action.value} value={action.value}>{action.label}</option>
                 ))}
               </select>
-            </div>
+            </div>}
           </div>
         </div>
       )}

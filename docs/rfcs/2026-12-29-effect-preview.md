@@ -95,7 +95,7 @@ Lowering a verdict on a client's report is a change to the trust model, where cl
 
 ## Human surface (HUMAN-EXPERIENCE.md)
 
-1. **Where does a human see it?** On the pending card on `/approvals` (sidebar, Approvals) and on the phone page `/approve`, as an "Observed effect" block under the plain headline. Telegram and Discord asks carry the headline as one line. A pass is visible on `/decisions` in the action's detail as "passed after preview".
+1. **Where does a human see it?** On the pending card on `/approvals` (sidebar, Approvals) and on the phone page `/approve`, as an "Observed effect" block under the plain headline. Telegram and Discord asks say what was seen in one line of fixed wording and a count, without file names, and offer chat buttons only when no harm was seen or left open. Readers without evidence access get the same fixed wording on `/approvals`. A pass is visible on `/decisions` in the action's detail as "passed after preview".
 2. **Is it discoverable?** It appears on the card the owner is already looking at. Nothing new to find.
 3. **Is every human step a click?** Approve or Deny on the card. The opt-in is a policy added on `/policies`; a harmless card that the policy could have let through links there.
 4. **Was it verified rendered?** Required before ship; see the ship summary.

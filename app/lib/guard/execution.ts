@@ -1,18 +1,21 @@
 import { computeActContentHash } from '../act-content-hash';
-import { claimActionExecution, getActionCancelFacts, getExecutionCandidate } from '../repositories/actions.repository.execution';
+import { cancelAction, claimActionExecution, ExecutionPolicyChangedError, getActionCancelFacts, getExecutionCandidate } from '../repositories/actions.repository.execution';
 import type { SqlTag } from '../types/db';
 import { evaluateGuard } from './evaluate';
+import { normalizeObservedEffect } from './effect-preview';
 import { invalidateGuardPolicyCache, invalidateGuardSettingsCache, invalidateGuardRiskTemplateCache } from './caches';
 import type { GuardEvalContext } from './types';
+import { durableIntentDigest, DURABLE_APPROVAL_PROTOCOL } from './durable-approval';
+import { scanSensitiveData } from '../security';
+import { getSettings } from '../repositories/settings.repository';
 
 /** Current-policy authority for a recorded attempt. The database claim is the
  * only execution permission; the preceding reads never consume approval. */
 /** A verdict the calling request computed for this same act moments ago
  * (the folded claim in POST /api/guard?record=true). Reused instead of a
- * second evaluation: there is no window for a policy change between an
- * evaluation and a claim made inside the same request. The database claim
- * stays the only execution permission either way. */
-export type FreshDecision = { decision: string; decision_id?: string; degraded?: boolean; containment?: { ref?: string } | null };
+ * second evaluation on the ordinary folded path. The atomic claim verifies
+ * that execution policies still match the decision's snapshot. */
+export type FreshDecision = { decision: string; decision_id?: string; degraded?: boolean; containment?: { ref?: string } | null; strict_execution_claim?: boolean };
 
 /** Why a claim did not happen. Exactly one of these — `claim_conflict` — means
  * another attempt already holds this action's one execution slot; that is the
@@ -26,57 +29,130 @@ export type ClaimRefusalReason =
   | 'missing_principal'
   | 'no_candidate'
   | 'identity_unverified'
+  | 'fresh_context_required'
+  | 'intent_changed'
+  | 'task_changed'
   | 'no_decision'
   | 'degraded_decision'
   | 'decision_not_permissive'
+  | 'execution_policy_changed'
+  | 'execution_policy_unavailable'
   | 'containment_mismatch'
   | 'no_decision_id'
   | 'claim_conflict';
 
 export type ClaimOutcome =
-  | { claim: Awaited<ReturnType<typeof claimActionExecution>>; reason: null }
-  | { claim: null; reason: ClaimRefusalReason };
+  | { claim: NonNullable<Awaited<ReturnType<typeof claimActionExecution>>>; reason: null; durable?: true; strict?: true }
+  | { claim: null; reason: ClaimRefusalReason; strict?: true };
+
+function executionPolicyUnavailable(): ClaimOutcome {
+  console.warn('[Guard] execution claim could not verify current policy');
+  return { claim: null, reason: 'execution_policy_unavailable', strict: true };
+}
 
 export async function authorizeActionExecutionDetailed(sql: SqlTag, input: {
   orgId: string; actionId: string; principalId: string; attemptId: string; act: unknown;
   identity: { agent_id: string | null; verified: boolean; verification_status: string };
   freshDecision?: FreshDecision;
+  liveContext?: GuardEvalContext;
 }): Promise<ClaimOutcome> {
   if (!input.principalId || !input.identity.agent_id) return { claim: null, reason: 'missing_principal' };
   const binding = { orgId: input.orgId, actionId: input.actionId, principalId: input.principalId,
     agentId: input.identity.agent_id, actHash: computeActContentHash(input.act) };
-  const candidate = await getExecutionCandidate(sql, binding);
-  if (!candidate) {
-    // getExecutionCandidate already filters on execution_claimed_at IS NULL,
-    // so a genuine second claim arrives here as "no candidate" and never
-    // reaches claimActionExecution. Reading the row's claim state back is
-    // what keeps that case a conflict; without it a real double-claim would
-    // be reported as a runtime fault and let a second executor through.
-    const facts = await getActionCancelFacts(sql, input.orgId, input.actionId);
-    return { claim: null, reason: facts?.claimed === true ? 'claim_conflict' : 'no_candidate' };
+  let candidate: Awaited<ReturnType<typeof getExecutionCandidate>>;
+  try {
+    candidate = await getExecutionCandidate(sql, binding);
+    if (!candidate) {
+      // An already-claimed record never reaches the atomic claim statement.
+      const facts = await getActionCancelFacts(sql, input.orgId, input.actionId);
+      return { claim: null, reason: facts?.claimed === true ? 'claim_conflict' : 'no_candidate' };
+    }
+  } catch {
+    return executionPolicyUnavailable();
   }
   if (candidate.identity_verified === true && !input.identity.verified) {
     return { claim: null, reason: 'identity_unverified' };
   }
-  const decision = input.freshDecision ?? await reevaluateForClaim(sql, input, candidate);
-  if (!decision) return { claim: null, reason: 'no_decision' };
-  if (decision.degraded) return { claim: null, reason: 'degraded_decision' };
+  const durable = candidate.execution_protocol === DURABLE_APPROVAL_PROTOCOL;
+  let context: GuardEvalContext | undefined;
+  if (durable) {
+    if (!input.liveContext || input.freshDecision) {
+      return { claim: null, reason: 'fresh_context_required', strict: true };
+    }
+    const original = readGuardContext(candidate.guard_context);
+    if (!original || original._durable_approval_context_digest !== durableIntentDigest(input.liveContext)) {
+      return { claim: null, reason: 'intent_changed', strict: true };
+    }
+    if (input.liveContext.task_id && (original.task_id !== input.liveContext.task_id
+      || typeof original._permission_task_revision !== 'string' || !original._permission_task_revision
+      || !input.identity.verified)) {
+      return { claim: null, reason: 'task_changed', strict: true };
+    }
+    if (typeof input.liveContext.content === 'string' && !scanSensitiveData(input.liveContext.content).clean) {
+      const settings = await getSettings(sql, input.orgId, { key: 'DASHCLAW_AUTOSCAN_BLOCK', category: 'general' });
+      if (settings.some((s: Record<string, unknown>) => String(s.value).toLowerCase() === 'true')) {
+        return { claim: null, reason: 'decision_not_permissive', strict: true };
+      }
+    }
+    // Harm the reviewer saw on the card stays part of the act on resume. A
+    // harmless observation is not carried: its snapshot is long gone.
+    const seen = normalizeObservedEffect(original.observed_effect);
+    context = { ...input.liveContext, ...(seen?.verdict === 'harmful' && { observed_effect: seen }),
+      _durable_approval_action_id: input.actionId,
+      _durable_approval_context_digest: original._durable_approval_context_digest,
+      _durable_review_scope: original._durable_review_scope };
+  }
+  let decision: FreshDecision | null;
+  try {
+    decision = input.freshDecision ?? await reevaluateForClaim(sql, input, candidate, context);
+  } catch {
+    return executionPolicyUnavailable();
+  }
+  const strict = durable || decision?.strict_execution_claim === true;
+  const refuse = (reason: ClaimRefusalReason): ClaimOutcome => ({ claim: null, reason, ...(strict && { strict: true }) });
+  if (!decision) return refuse('no_decision');
+  if (decision.degraded) return refuse('degraded_decision');
   if (!['allow', 'warn', 'allow_contained'].includes(decision.decision)) {
-    return { claim: null, reason: 'decision_not_permissive' };
+    return refuse('decision_not_permissive');
   }
   if (decision.decision === 'allow_contained' && (candidate.containment_status !== 'contained'
     || !decision.containment?.ref || candidate.containment_ref !== decision.containment.ref)) {
-    return { claim: null, reason: 'containment_mismatch' };
+    return refuse('containment_mismatch');
   }
   // A claim is bound to the decision that authorized it; no id, no claim.
   if (typeof decision.decision_id !== 'string' || !decision.decision_id) {
-    return { claim: null, reason: 'no_decision_id' };
+    return refuse('no_decision_id');
   }
-  const claim = await claimActionExecution(sql, { ...binding, attemptId: input.attemptId,
-    decisionId: decision.decision_id, identityVerified: input.identity.verified });
+  let claim: Awaited<ReturnType<typeof claimActionExecution>>;
+  try {
+    claim = await claimActionExecution(sql, { ...binding, attemptId: input.attemptId,
+      decisionId: decision.decision_id, identityVerified: input.identity.verified,
+      ...(durable && { durable }) });
+  } catch (error) {
+    if (error instanceof ExecutionPolicyChangedError) {
+      invalidateGuardPolicyCache(input.orgId);
+      // The candidate lookup bound this action to the caller. Cancel only
+      // while it remains unclaimed, in case another attempt raced the refusal.
+      try {
+        await cancelAction(sql, { orgId: input.orgId, actionId: input.actionId,
+          reason: 'Execution policies changed before the action could be claimed' });
+      } catch {
+        console.warn('[Guard] could not close the unclaimed action after an execution policy change');
+      }
+      return { claim: null, reason: 'execution_policy_changed', strict: true };
+    }
+    return executionPolicyUnavailable();
+  }
   // The claim UPDATE gates on execution_claimed_at IS NULL, so a null here is
   // the one genuine lost race.
-  return claim ? { claim, reason: null } : { claim: null, reason: 'claim_conflict' };
+  if (claim) return { claim, reason: null, ...(durable && { durable }), ...(strict && { strict: true }) };
+  if (!strict) return refuse('claim_conflict');
+  try {
+    const facts = await getActionCancelFacts(sql, input.orgId, input.actionId);
+    return refuse(facts?.claimed ? 'claim_conflict' : 'decision_not_permissive');
+  } catch {
+    return executionPolicyUnavailable();
+  }
 }
 
 export async function authorizeActionExecution(sql: SqlTag, input: {
@@ -94,16 +170,14 @@ async function reevaluateForClaim(
   sql: SqlTag,
   input: { orgId: string; actionId: string; principalId: string; act: unknown; identity: { agent_id: string | null; verification_status: string } },
   candidate: Record<string, unknown>,
+  liveContext?: GuardEvalContext,
 ) {
-  let context: Record<string, unknown>;
-  try {
-    const parsed = typeof candidate.guard_context === 'string' ? JSON.parse(candidate.guard_context) : candidate.guard_context;
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-    context = { ...parsed };
-  } catch { return null; }
+  const context = liveContext ?? readGuardContext(candidate.guard_context);
+  if (!context) return null;
+  if (!liveContext) context._strict_approval_action_id = input.actionId;
   Object.assign(context, { action_id: input.actionId, agent_id: input.identity.agent_id,
     _execution_principal_id: input.principalId,
-    action_type: candidate.action_type, declared_goal: candidate.declared_goal,
+    ...(liveContext ? {} : { action_type: candidate.action_type, declared_goal: candidate.declared_goal }),
     act: input.act, verification_status: input.identity.verification_status,
     client_capabilities: Array.from(new Set([...(Array.isArray(context.client_capabilities) ? context.client_capabilities : []), 'execution_claims'])) });
   // Avoid replay-counting this internal evaluation as another client request.
@@ -112,4 +186,12 @@ async function reevaluateForClaim(
   invalidateGuardSettingsCache(input.orgId);
   invalidateGuardRiskTemplateCache(input.orgId);
   return evaluateGuard(input.orgId, context as GuardEvalContext, sql);
+}
+
+function readGuardContext(raw: unknown): GuardEvalContext | null {
+  try {
+    const parsed: unknown = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    return { ...parsed } as GuardEvalContext;
+  } catch { return null; }
 }

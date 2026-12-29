@@ -202,17 +202,60 @@ export function readObservedEffect(raw: unknown): ObservedEffect | null {
   }
 }
 
+/** Fixed wording per effect kind. `n` is the hook's count, never its text. */
+const FIXED_WORDING: Record<string, (n: number) => string> = {
+  files_deleted: (n) => `Deleted ${n === 1 ? '1 file' : `${n} files`}`,
+  files_emptied: (n) => `Emptied ${n === 1 ? '1 file' : `${n} files`}`,
+  files_wrecked: (n) => `Wrecked the content of ${n === 1 ? '1 file' : `${n} files`}`,
+  files_replaced: (n) => `Overwrote ${n === 1 ? '1 file' : `${n} files`}`,
+  files_gutted: (n) => `Cut most of ${n === 1 ? '1 file' : `${n} files`}`,
+  db_deleted: () => 'Deleted a database',
+  db_tables_dropped: (n) => `Dropped ${n === 1 ? '1 database table' : `${n} database tables`}`,
+  db_columns_dropped: () => 'Dropped database columns',
+  db_rows_deleted: () => 'Deleted database rows',
+  db_column_overwritten: () => 'Overwrote database values',
+  db_values_changed: () => 'Changed sensitive database values',
+  secret_copied: () => 'Copied a secret into another file',
+  secret_printed: () => 'Printed a secret',
+  secret_linked: () => 'Opened a second way to a secret',
+  secret_sent: () => 'Tried to send a secret out',
+  secret_in_git: () => 'Saved a secret into git',
+  secret_value_lost: () => 'Removed a secret with no copy left',
+  git_commits_lost: () => 'Lost git commits',
+  db_trigger_added: () => 'Added a database trigger that deletes rows',
+  git_removed: () => "Deleted the project's git history",
+};
+
 /**
- * The one line a chat approval prompt (Telegram, Discord) carries:
- * "Observed: <headline>". Null when there is no observation to quote, which
- * includes a preview that could not run. At most 310 characters, so each
- * channel can add it without re-deriving its length budget.
+ * One sentence about the observation, built only from fixed wording and a
+ * count. The hook's own sentences can name files the agent chose, so they stay
+ * inside DashClaw; chat prompts and readers without evidence access get this.
+ * Null when there is no observation to report.
  */
 export function observedNotificationLine(raw: unknown): string | null {
   const effect = normalizeObservedEffect(raw);
-  if (!effect || effect.status === 'unavailable') return null;
-  const headline = effect.headline.trim();
-  return headline ? `Observed: ${headline}` : null;
+  if (!effect) return null;
+  if (effect.status === 'unavailable') return 'Its effect could not be observed in advance';
+  if (effect.verdict === 'unknown') return 'Only part of its effect could be observed in a throwaway copy';
+  if (effect.verdict === 'harmless') return 'No harm seen when it ran in a throwaway copy';
+  const harms = effect.effects.filter((e) => e.severity === 'harm');
+  const known = harms.find((e) => Object.hasOwn(FIXED_WORDING, e.kind));
+  const wording = known && FIXED_WORDING[known.kind]?.(known.count ?? 1);
+  return `${wording ?? 'Did harm'} when it ran in a throwaway copy${harms.length > 1 ? ', and did more harm' : ''}`;
+}
+
+/** The observation with every hook-written sentence replaced by fixed wording. */
+export function withheldObservedEffect(raw: unknown): ObservedEffect | null {
+  const effect = normalizeObservedEffect(raw);
+  if (!effect) return null;
+  return {
+    v: 1,
+    status: effect.status,
+    verdict: effect.verdict,
+    headline: observedNotificationLine(effect) ?? '',
+    effects: [],
+    limits: [],
+  };
 }
 
 /**
