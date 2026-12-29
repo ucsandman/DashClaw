@@ -38,14 +38,35 @@ export function isCompleteWeek(weekStart, now = new Date()) {
 }
 
 /**
- * One row per weekly cohort, newest first. `split` is false when the instance
+ * The weeks the endpoint leaves out. It returns its newest non empty weeks
+ * and says nothing about the rest, so every week that is missing between the
+ * oldest one it returned and today had no mint at all. Those are known zeros.
+ * Without them the goal would be judged on the last week that had a mint, and
+ * one good week followed by silence would read as reached forever.
+ */
+export function emptyWeeks(weekStarts, now = new Date()) {
+  const starts = weekStarts.map((week) => Date.parse(`${week}T00:00:00Z`)).filter((ms) => !Number.isNaN(ms));
+  if (starts.length === 0) return [];
+  const known = new Set(starts);
+  const missing = [];
+  for (let ms = Math.min(...starts) + WEEK_MS; ms <= now.getTime(); ms += WEEK_MS) {
+    if (!known.has(ms)) missing.push(new Date(ms).toISOString().slice(0, 10));
+  }
+  return missing;
+}
+
+/**
+ * One row per week, newest first, with a zero row for each week the endpoint
+ * leaves out. `split` is false when the instance
  * does not publish that week's source split (a deployment older than the
  * weekly split); drill mints cannot be told apart then, so `strangers` is
  * null instead of a guess.
  */
 export function weeklyRows(funnel, now = new Date()) {
-  const cohorts = Array.isArray(funnel?.cohorts) ? funnel.cohorts : [];
-  return cohorts
+  const returned = Array.isArray(funnel?.cohorts) ? funnel.cohorts : [];
+  const empty = emptyWeeks(returned.map((cohort) => cohort.weekStart), now)
+    .map((weekStart) => ({ weekStart, minted: 0, bySource: [] }));
+  return [...returned, ...empty]
     .map((cohort) => {
       const minted = Number(cohort.minted) || 0;
       const complete = isCompleteWeek(cohort.weekStart, now);
@@ -74,7 +95,7 @@ export function weeklyRows(funnel, now = new Date()) {
 
 /**
  * The reading the goal is judged on: stranger mints in the newest week that
- * has fully ended and carries a source split. `reached` is null when no such
+ * has fully ended and has a known split (an empty week does: zero). `reached` is null when no such
  * week exists, never false by default.
  */
 export function readGoal(rows, target = DEFAULT_TARGET) {
@@ -151,7 +172,10 @@ async function main() {
   if (file) {
     funnel = JSON.parse(readFileSync(file, 'utf8'));
   } else {
-    const res = await fetch(url);
+    const res = await fetch(url).catch((err) => {
+      const cause = err?.cause?.code ?? err?.cause?.message ?? err?.message ?? 'unknown error';
+      throw new Error(`could not reach ${url}: ${cause}. Save the JSON from a browser and pass --file <path> instead.`);
+    });
     if (!res.ok) throw new Error(`funnel fetch failed: ${res.status} ${url}`);
     funnel = await res.json();
   }

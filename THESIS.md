@@ -357,8 +357,8 @@ recorded, deliberate act that falsifier #3 (Regrowth) watches for.
   tools or CLI commands.
 - **2026-12-29: API routes 136 to 137 (`POST /api/hosted/exit`).** The one
   question a hosted trial visitor is asked when the trial has ended: what
-  stopped you. 23 strangers minted a trial in 29 weeks and none came back in
-  week 1, and the product had no way to learn why. The route is public because
+  stopped you. 23 strangers minted a trial in 29 weeks, none was still active a
+  week later, and the product had no way to learn why. The route is public because
   the trial cookie expires with the trial, so the person who can answer is
   anonymous by then. It stores a reason code from a fixed list and an optional
   note of at most 500 characters under a sentinel org in the existing `feedback`

@@ -91,13 +91,24 @@ The public funnel now carries each week's mints by source and the exit
 reasons as counts. `npm run funnel:weekly` reads it and prints strangers per
 week with drill mints set aside. It is one GET and writes nothing.
 
+I read the live funnel once, late on 2026-12-29, after Wes allowed the host.
+31 trials minted since 2026-06-10, 8 of them drills, 23 strangers, which
+matches the brief. The recent weeks are worse than the average: no trial of
+any kind in the last four full weeks, and 5 in the last thirteen. The trial
+page loads and the instance reports 0 of 500 places in use, so this looks
+like nobody arriving and not like a closed door, but I did not mint a trial to
+prove that. The read also caught two mistakes of mine. The endpoint leaves
+out weeks with no mints, and my reader judged the goal on the newest week it
+was given, so one good week followed by silence would have read as reached
+for good. It now counts the missing weeks as zeros. And my drafts said nobody
+came back. Three did open their workspace again. What is zero is a trial
+still sending actions a week after it started, and the drafts now say that.
+
 The surface budget went up twice, each recorded in THESIS.md: two pages for
 `/stops` and one route for the exit question.
 
-What I did not do. I did not read the live funnel: this session's network
-cannot reach the hosted site, so the numbers above are from the brief. I did
-not run the Windows or macOS drills or the hosted drill. The Cline install
-was tested with Cline's own MCP library and not by a Cline agent, which needs
+What I did not do. I did not run the Windows or macOS drills or the hosted
+drill. The Cline install was tested with Cline's own MCP library and not by a Cline agent, which needs
 a model key and a person. mcp.so could not be opened. Three public incidents
 have entries with real verdicts, but their quotes were read from the issue
 pages by two fetch passes and not compared byte for byte, so they stay

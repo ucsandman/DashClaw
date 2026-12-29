@@ -71,6 +71,32 @@ describe('weeklyRows', () => {
   });
 });
 
+describe('weeks the endpoint leaves out', () => {
+  const NOW = new Date('2026-12-29T12:00:00Z');
+  const week = (weekStart, minted) => ({ weekStart, minted, bySource: [{ source: 'hn', minted }] });
+
+  it('fills every missing week up to today with a known zero', () => {
+    const rows = weeklyRows({ cohorts: [week('2026-12-07', 3), week('2026-11-23', 4)] }, NOW);
+    expect(rows.map((row) => [row.weekStart, row.strangers, row.complete])).toEqual([
+      ['2026-12-28', 0, false],
+      ['2026-12-21', 0, true],
+      ['2026-12-14', 0, true],
+      ['2026-12-07', 3, true],
+      ['2026-11-30', 0, true],
+      ['2026-11-23', 4, true],
+    ]);
+  });
+
+  it('does not call the goal reached on an old good week followed by silence', () => {
+    const goal = readGoal(weeklyRows({ cohorts: [week('2026-11-23', 40)] }, NOW), 25);
+    expect(goal).toEqual({ week: '2026-12-21', strangers: 0, target: 25, reached: false });
+  });
+
+  it('invents nothing when there are no cohorts at all', () => {
+    expect(weeklyRows({ cohorts: [] }, NOW)).toEqual([]);
+  });
+});
+
 describe('readGoal', () => {
   it('judges the newest ended week, not the open one', () => {
     expect(readGoal(weeklyRows(funnel, NOW), 25)).toEqual({ week: '2026-12-21', strangers: 26, target: 25, reached: true });

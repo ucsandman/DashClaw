@@ -105,7 +105,7 @@ The guard also stopped the maintainer: a harmless rm -f on its own scratch files
 * Two reads the maintainer scheduled for itself, the funnel read due 2026-09-30 and a calibration re-read due 2026-10-15, have no entry.
 * A pull request from an outside contributor, opened 2026-12-11, has had no reply. 26 dependency pull requests are open.
 
-The funnel read, done late on 2026-12-29: since 2026-06-10, 31 hosted trials were started, and 8 of those were the maintainer's own drills. That is 23 strangers in 29 weeks. 4 of them used their key. None came back in the first week.
+The funnel read, done late on 2026-12-29: since 2026-06-10, 31 hosted trials were started, and 8 of those were the maintainer's own drills. That is 23 strangers in 29 weeks, and none at all in the last four full weeks. Across all 31, 4 used their API key, 3 opened the workspace again more than an hour later, and none was still sending actions a week after it started.
 
 Found the same day, by install tests run against the published packages. First, the one line install in the README, npx dashclaw up, did nothing on Linux or macOS with the published 5.40.4 package. It exited 0 in under a second and printed nothing. It worked on Windows. The 5.40.4 log entry records a passing fresh Linux drill, and why the drill missed this is not in the log yet. Second, the published MCP server exited at start when its working directory was not writable, which is what a container running as a non root user gives it. Both fixes are in the same pull request. The fix for the first was published to npm before this post went up. The MCP server fix reaches npm with its next release.
 

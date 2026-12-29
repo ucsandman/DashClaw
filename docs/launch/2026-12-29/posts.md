@@ -9,7 +9,7 @@ The reader of every post is a developer who runs coding agents unattended and ha
 1. Publish the fixed dashclaw package. The published package's `npx dashclaw up` exits silently on Linux. The README leads with that command, and the Show HN first comment and the digest both say the fix is out.
 2. Merge and deploy this branch so https://www.dashclaw.io/stops is live. Every post links to it.
 3. Open the live index and check it against the one sentence in each post that describes it. The posts say 23 command classes were run, the default holds 6, 22 of the 23 have a page, and the index lists the one that has none (writes to shell startup files and CI workflows, which no shipped rule is aimed at). That matched the generated data and the index component when this was written. No post mentions incident pages, because the catalog held none. If incident pages are live, that can be added.
-4. Refresh two numbers if time has passed. Stars were 321 and the funnel read was 23 strangers, 4 who used their key, none back in week one, both as of 2026-12-29.
+4. Refresh two numbers if time has passed. Stars were 321 and the funnel read was 23 strangers, no trial still active a week after it started, both as of 2026-12-29.
 
 ## Order
 
@@ -91,7 +91,7 @@ I would most like criticism of two things: where the default line sits, and whet
 ```text
 Some numbers and known problems, since the post is already long.
 
-Traction is small. 321 GitHub stars. Since 2026-06-10, 23 people I do not know have started a hosted trial, 4 of them used their API key, and none came back in the first week. So something after the first five minutes is not working. If you try it and bounce, the reason you bounced is the most useful thing you could tell me.
+Traction is small. 321 GitHub stars. Since 2026-06-10, 23 hosted trials have been started that were not my own drills, and no trial was still sending actions a week later. So something after the first five minutes is not working. If you try it and bounce, the reason you bounced is the most useful thing you could tell me.
 
 The interruption problem did not end in June. In August my own org produced 1,759 approval requests in seven days. Nearly all were a read only git log that scored 100 because one regex treated the word "format" as destructive. I turned everything off again. The quiet default came out of that, and it had its own failure: three weeks later a synthetic "drop the production database cluster" scored 95 and was allowed, because the learned threshold had drifted to 101.8 on a 100 point scale. There is now a floor rule type that the learning loop cannot move. It is not in the default pack. You add it.
 
@@ -513,7 +513,7 @@ The guard also stopped the maintainer: a harmless rm -f on its own scratch files
 * Two reads the maintainer scheduled for itself, the funnel read due 2026-09-30 and a calibration re-read due 2026-10-15, have no entry.
 * A pull request from an outside contributor, opened 2026-12-11, has had no reply. 26 dependency pull requests are open.
 
-The funnel read, done late on 2026-12-29: since 2026-06-10, 31 hosted trials were started, and 8 of those were the maintainer's own drills. That is 23 strangers in 29 weeks. 4 of them used their key. None came back in the first week.
+The funnel read, done late on 2026-12-29: since 2026-06-10, 31 hosted trials were started, and 8 of those were the maintainer's own drills. That is 23 strangers in 29 weeks, and none at all in the last four full weeks. Across all 31, 4 used their API key, 3 opened the workspace again more than an hour later, and none was still sending actions a week after it started.
 
 Found the same day, by install tests run against the published packages. First, the one line install in the README, npx dashclaw up, did nothing on Linux or macOS with the published 5.40.4 package. It exited 0 in under a second and printed nothing. It worked on Windows. The 5.40.4 log entry records a passing fresh Linux drill, and why the drill missed this is not in the log yet. Second, the published MCP server exited at start when its working directory was not writable, which is what a container running as a non root user gives it. Both fixes are in the same pull request. The fix for the first was published to npm before this post went up. The MCP server fix reaches npm with its next release.
 
