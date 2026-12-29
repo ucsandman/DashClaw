@@ -40,9 +40,19 @@ function remaining(expires: Date | null, now: number): string {
   return `${Math.floor(hours / 24)}d left`;
 }
 
-function parseRules(raw: string): { action_type?: string; target_prefix?: string; expires_at?: string } {
+interface DisplayPermissionRules {
+  action_type?: string;
+  target_prefix?: string;
+  expires_at?: string;
+  resource?: string;
+  agent_id?: string;
+  mode?: 'duration' | 'task';
+  task?: { id?: string; revision?: string };
+}
+
+function parseRules(raw: string | DisplayPermissionRules): DisplayPermissionRules {
   try {
-    const parsed = JSON.parse(raw || '{}');
+    const parsed = typeof raw === 'string' ? JSON.parse(raw || '{}') : raw;
     return parsed && typeof parsed === 'object' ? parsed : {};
   } catch {
     return {};
@@ -97,7 +107,8 @@ export default function ActiveGrantsStrip({
 
   const collapsible = live.length > COMPACT_AT;
   const showList = !collapsible || open;
-  const label = `${live.length} ${live.length === 1 ? 'thing' : 'things'} you told me to stop asking about`;
+  const hasTaskPermissions = live.some((grant) => parseRules(grant.rules).mode === 'task');
+  const label = `${hasTaskPermissions ? 'Permissions' : 'Active permissions'} (${live.length})`;
 
   return (
     <div className="mb-6 rounded-lg border border-border bg-surface-secondary p-4">
@@ -106,7 +117,7 @@ export default function ActiveGrantsStrip({
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
-          className={`flex w-full items-center gap-2 text-left text-[11px] font-semibold uppercase tracking-[0.14em] text-tertiary transition-colors hover:text-secondary ${open ? 'mb-3' : ''}`}
+          className={`flex w-full items-center gap-2 rounded text-left text-xs font-semibold text-tertiary transition-colors hover:text-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${open ? 'mb-3' : ''}`}
         >
           <BellOff size={11} />
           <span className="min-w-0 flex-1 truncate">{label}</span>
@@ -124,15 +135,23 @@ export default function ActiveGrantsStrip({
             const rules = parseRules(g.rules);
             const exp = grantExpiresAt(rules, g.created_at);
             return (
-              <li key={g.id} className="flex items-center gap-3 text-xs">
-                <code className="min-w-0 flex-1 truncate font-mono text-secondary" title={`${rules.action_type} → ${rules.target_prefix}`}>
-                  {rules.action_type} → {rules.target_prefix}
-                </code>
-                <span className="shrink-0 tabular-nums text-tertiary">{remaining(exp, now)}</span>
+              <li key={g.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border border-border px-3 py-2 text-xs">
+                <div className="min-w-0 flex-1 basis-36">
+                  <code className="block break-all font-mono text-secondary">
+                    {rules.action_type || 'Action'} · {rules.resource || rules.target_prefix || 'Scope unavailable'}
+                  </code>
+                  <span className="break-all text-tertiary">
+                    {rules.agent_id && `${rules.agent_id} · `}
+                    {rules.mode === 'task' ? `Task ${rules.task?.id || 'unknown'} · until the task changes` : rules.mode === 'duration' ? 'Duration permission' : 'Legacy permission'}
+                  </span>
+                </div>
+                <span className="shrink-0 tabular-nums text-tertiary">{rules.mode === 'task' ? 'At most ' : ''}{remaining(exp, now)}</span>
                 <button
+                  type="button"
                   onClick={() => revoke(g.id)}
                   disabled={revoking === g.id}
-                  className="shrink-0 rounded border border-border px-2 py-1 font-medium text-secondary transition-colors hover:border-error/40 hover:text-error focus:outline-none disabled:opacity-50"
+                  aria-label={`Revoke permission ${g.name}`}
+                  className="shrink-0 rounded border border-border px-2 py-1 font-medium text-secondary transition-colors hover:border-error/40 hover:text-error focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50"
                 >
                   {revoking === g.id ? 'Revoking…' : 'Revoke'}
                 </button>

@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { DashClaw, GuardBlockedError, ApprovalDeniedError, scrubAct } from '../../sdk/dashclaw.js';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { DashClaw, GuardBlockedError, ApprovalDeniedError, ExecutionClaimError, scrubAct } from '../../sdk/dashclaw.js';
 
 /**
  * Evidence-first guard (v4.63.0): runGoverned / guardedFetch / scrubAct.
@@ -69,6 +69,99 @@ describe('scrubAct', () => {
   it('leaves benign text untouched', () => {
     const out = scrubAct({ kind: 'shell', command: 'ls -la /tmp' });
     expect(out.command).toBe('ls -la /tmp');
+  });
+});
+
+describe('durable governed approvals', () => {
+  const actionId = 'act_durable';
+  const approvalExpiresAt = '2030-01-02T00:00:00.000Z';
+  const act = { kind: 'file', file: { path: 'job-output.txt' } };
+  const context = { action_type: 'file_edit', declared_goal: 'Write reviewed output', target: 'job-output.txt' };
+  const decision = {
+    decision: 'require_approval', recorded: true, action_id: actionId,
+    approval_mode: 'durable', approval_expires_at: approvalExpiresAt,
+  };
+  const makeClient = () => new DashClaw({ baseUrl: 'http://localhost:3000', apiKey: 'k', agentId: 'agent-1' });
+
+  afterEach(() => vi.useRealTimers());
+
+  it('parks for a human, then resumes from the ID in a new worker after the default wait window', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2030-01-01T00:00:00.000Z'));
+    const firstWorker = makeClient();
+    const guard = vi.spyOn(firstWorker, '_post').mockResolvedValue(decision);
+    const wait = vi.spyOn(firstWorker, 'waitForApproval');
+    const fn = vi.fn().mockResolvedValue('done');
+    const request = { ...context, idempotency_key: 'job-42-request-1', approval_window_seconds: 86400 };
+    await expect(firstWorker.runGoverned(act, request, fn)).rejects.toMatchObject({ actionId, approvalExpiresAt });
+    expect(guard).toHaveBeenCalledWith('/api/guard', expect.objectContaining({
+      approval_wait_seconds: 300, approval_window_seconds: 86400, idempotency_key: 'job-42-request-1', act,
+    }), { record: true });
+    expect(wait).not.toHaveBeenCalled();
+    expect(fn).not.toHaveBeenCalled();
+
+    const secondWorker = makeClient();
+    const action = { action_id: actionId, status: 'pending_approval', approval_mode: 'durable', approval_expires_at: approvalExpiresAt };
+    vi.spyOn(secondWorker, 'getAction')
+      .mockResolvedValueOnce({ action })
+      .mockResolvedValueOnce({ action: { ...action, status: 'running', approved_by: 'operator' } });
+    vi.spyOn(secondWorker, '_patch').mockImplementation(async (_path, body) => ({
+      claimed: true, action_id: actionId, attempt_id: body.attempt_id, approval_mode: 'durable',
+    }));
+    const outcome = vi.spyOn(secondWorker, 'reportActionOutcome').mockResolvedValue({});
+    await expect(secondWorker.resumeGoverned(actionId, act, context, fn)).rejects.toMatchObject({ actionId, approvalExpiresAt });
+    expect(secondWorker._patch).not.toHaveBeenCalled();
+    expect(fn).not.toHaveBeenCalled();
+    vi.setSystemTime(new Date('2030-01-01T01:00:00.000Z'));
+    await expect(secondWorker.resumeGoverned(actionId, act, context, fn)).resolves.toBe('done');
+    expect(secondWorker._patch).toHaveBeenCalledWith(`/api/actions/${actionId}`, expect.objectContaining({
+      claim_execution: true, agent_id: 'agent-1', act,
+      guard_context: { ...context, client_capabilities: ['execution_claims'] },
+    }));
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(outcome).toHaveBeenCalledWith(actionId, { status: 'completed' });
+  });
+
+  it.each(['changed intent', 'changed policy', 'legacy claim confirmation'])('does not run on %s', async (scenario) => {
+    const claw = makeClient();
+    vi.spyOn(claw, 'getAction').mockResolvedValue({ action: {
+      action_id: actionId, status: 'running', approved_by: 'operator', approval_mode: 'durable',
+    } });
+    const patch = vi.spyOn(claw, '_patch');
+    if (scenario === 'legacy claim confirmation') {
+      patch.mockImplementation(async (_path, body) => ({ claimed: true, action_id: actionId, attempt_id: body.attempt_id }));
+    } else {
+      patch.mockRejectedValue(Object.assign(new Error(scenario), { status: 422 }));
+    }
+    const fn = vi.fn();
+    const current = scenario === 'changed intent' ? { ...context, target: 'changed-output.txt' } : context;
+    await expect(claw.resumeGoverned(actionId, act, current, fn)).rejects.toBeInstanceOf(ExecutionClaimError);
+    expect(patch).toHaveBeenCalledTimes(1);
+    expect(patch.mock.calls[0][1].guard_context.target).toBe(current.target);
+    expect(fn).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when an older server does not confirm the durable deadline', async () => {
+    const claw = makeClient();
+    vi.spyOn(claw, 'guard').mockResolvedValue({ decision: 'require_approval', recorded: true, action_id: actionId });
+    const fn = vi.fn();
+    await expect(claw.runGoverned(act, { ...context, approval_window_seconds: 86400 }, fn)).rejects.toThrow('did not confirm the durable approval deadline');
+    expect(fn).not.toHaveBeenCalled();
+  });
+
+  it('rejects evidence that redaction would make ambiguous before any durable request', async () => {
+    const claw = makeClient();
+    const request = vi.spyOn(claw, '_request');
+    const fn = vi.fn();
+    const credentialedAct = {
+      kind: 'http', request: { url: 'https://example.test', headers: { Cookie: 'fixture' } },
+    };
+    const submit = { ...context, approval_window_seconds: 86400 };
+    await expect(claw.runGoverned(credentialedAct, submit, fn)).rejects.toThrow('without credentials');
+    await expect(claw.resumeGoverned(actionId, credentialedAct, context, fn)).rejects.toThrow('without credentials');
+    await expect(claw.guardedFetch('https://example.test', {}, submit)).rejects.toThrow('complete act evidence');
+    expect(request).not.toHaveBeenCalled();
+    expect(fn).not.toHaveBeenCalled();
   });
 });
 
@@ -319,6 +412,74 @@ describe('guardedFetch', () => {
     const guardCtx = claw.guard.mock.calls[0][0];
     expect(guardCtx.action_type).toBe('deploy');
     expect(guardCtx.declared_goal).toBe('custom goal');
+  });
+
+  it.each(['guard', 'claim'])('sends the authenticated scoped HTTP intent and rejects redirects when %s is strict', async (strictStage) => {
+    const url = 'https://api.example.test/report';
+    const signed = new DashClaw({
+      baseUrl: 'http://localhost:3000', apiKey: 'test-key', agentId: 'agent-1', authToken: 'fixture-agent-jwt',
+    });
+    const stages = [];
+    global.fetch.mockImplementation(async (requestUrl, init) => {
+      if (requestUrl === url) {
+        stages.push('effect');
+        expect(init.redirect).toBe('error');
+        throw new TypeError('redirect refused');
+      }
+      expect(init.headers).toMatchObject({ 'x-api-key': 'test-key', Authorization: 'Bearer fixture-agent-jwt' });
+      const body = JSON.parse(init.body);
+      if (requestUrl.includes('/api/guard')) {
+        stages.push('guard');
+        expect(body.act.request).toMatchObject({ method: 'POST', url });
+        return new Response(JSON.stringify({
+          decision: 'allow', action_id: 'act_http_1', recorded: true, strict_execution_claim: strictStage === 'guard',
+        }));
+      }
+      if (init.method === 'PATCH') {
+        stages.push('claim');
+        expect(body.act.request).toMatchObject({ method: 'POST', url });
+        return new Response(JSON.stringify({
+          claimed: true, action_id: 'act_http_1', attempt_id: body.attempt_id, strict_execution_claim: strictStage === 'claim',
+        }));
+      }
+      stages.push('outcome');
+      expect(body.status).toBe('failed');
+      return new Response(JSON.stringify({ ok: true }));
+    });
+    await expect(signed.guardedFetch(url, { method: 'POST', redirect: 'follow' })).rejects.toThrow('redirect refused');
+    expect(stages).toEqual(['guard', 'claim', 'effect', 'outcome']);
+  });
+
+  it('refuses a strict HTTP effect when its URL or body lacks complete evidence', async () => {
+    claw.claimExecution.mockResolvedValue({ strict_execution_claim: true });
+    const url = 'https://api.example.test/report';
+    await expect(claw.guardedFetch(`${url}?x=${'x'.repeat(2048)}`)).rejects.toThrow('full URL');
+    await expect(claw.guardedFetch(url, { method: 'POST', body: 'x'.repeat(4097) })).rejects.toThrow('complete string body');
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('refuses strict requests with custom headers or transport options that guard did not review', async () => {
+    claw.claimExecution.mockResolvedValue({ strict_execution_claim: true });
+    const url = 'https://api.example.test/report';
+    await expect(claw.guardedFetch(url, { headers: { 'X-HTTP-Method-Override': 'DELETE' } })).rejects.toThrow('custom headers');
+    await expect(claw.guardedFetch(url, { dispatcher: {} })).rejects.toThrow('unreviewed fetch options');
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('executes the checked strict request when caller options change during guard', async () => {
+    const url = new URL('https://api.example.test/report');
+    const init = { method: 'POST', body: 'original', headers: new Headers(), redirect: 'follow' };
+    claw.guard.mockImplementation(async () => {
+      url.pathname = '/other-resource';
+      init.method = 'DELETE';
+      init.body = 'changed';
+      init.headers.set('X-HTTP-Method-Override', 'DELETE');
+      return { decision: 'allow', action_id: 'act_http_1', recorded: true, strict_execution_claim: true };
+    });
+    await claw.guardedFetch(url, init);
+    expect(global.fetch).toHaveBeenCalledWith('https://api.example.test/report', {
+      method: 'POST', body: 'original', signal: undefined, redirect: 'error', credentials: 'omit',
+    });
   });
 
   it('throws GuardBlockedError and never calls the real fetch when guard blocks', async () => {

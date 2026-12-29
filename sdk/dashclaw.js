@@ -26,10 +26,14 @@ class GuardBlockedError extends Error {
 }
 
 class ApprovalPendingError extends Error {
-  constructor(actionId) {
-    super(`Action ${actionId} is pending approval — the governed work was NOT executed. Poll waitForApproval('${actionId}') and re-run once approved.`);
+  constructor(actionId, approvalExpiresAt) {
+    const next = approvalExpiresAt
+      ? `The request expires at ${approvalExpiresAt}. Call resumeGoverned with its action ID and current intent.`
+      : `Poll waitForApproval('${actionId}') and re-run once approved.`;
+    super(`Action ${actionId} is pending approval. The governed work did not run. ${next}`);
     this.name = 'ApprovalPendingError';
     this.actionId = actionId;
+    if (approvalExpiresAt) this.approvalExpiresAt = approvalExpiresAt;
   }
 }
 
@@ -119,6 +123,7 @@ async function readBlockedStreamDecision(res) {
 // ---------------------------------------------------------------------------
 
 const SCRUB_HEADER_KEYS = new Set(['authorization', 'cookie', 'x-api-key']);
+const STRICT_EXECUTE = Symbol('strict execution callback');
 
 // V5: waitForPlanReview's terminal set. 'pending' and 'previewing' are both
 // non-terminal — a plan dry-running its steps ('previewing') hasn't reached
@@ -173,6 +178,14 @@ function scrubAct(act) {
     clone.file.content_excerpt = scrubActText(clone.file.content_excerpt);
   }
   return clone;
+}
+
+function scrubDurableAct(act) {
+  const scrubbed = scrubAct(act);
+  if (JSON.stringify(scrubbed) !== JSON.stringify(act)) {
+    throw new TypeError('Durable approvals require concrete act evidence without credentials or redacted fields.');
+  }
+  return scrubbed;
 }
 
 function withExecutionClaimCapability(capabilities) {
@@ -565,7 +578,8 @@ class DashClaw {
    *   declared_goal, risk_score, ...). `wait` (default true) controls whether
    *   to block on a pending approval; pass `wait: false` to get an
    *   ApprovalPendingError instead of blocking — the governed work is NEVER
-   *   run while the approval is pending. Poll and re-run once approved.
+   *   run while the approval is pending. Set `approval_window_seconds` to
+   *   park a pending action for explicit resumption with current intent.
    * @param {Function} fn - the real work to run once guard/approval clears.
    * @returns {Promise<*>} fn()'s return value.
    * @throws {GuardBlockedError} when guard blocks the action.
@@ -579,7 +593,11 @@ class DashClaw {
    */
   async runGoverned(act, params, fn) {
     const { wait, ...context } = params || {};
-    const scrubbedAct = scrubAct(act);
+    const durable = context.approval_window_seconds !== undefined;
+    if (durable && wait === true) {
+      throw new TypeError('Durable approvals park the work. Use resumeGoverned to execute after approval.');
+    }
+    const scrubbedAct = durable ? scrubDurableAct(act) : scrubAct(act);
     const guardContext = {
       ...context,
       act: scrubbedAct,
@@ -592,14 +610,33 @@ class DashClaw {
       'action_type', 'declared_goal', 'risk_score', 'agent_name', 'systems_touched',
       'reversible', 'target', 'content', 'source_of_truth', 'intel', 'tool',
       'write_paths', 'trigger', 'swarm_id', 'idempotency_key',
-      'approval_wait_seconds', 'client_capabilities', 'metadata', 'confidence',
+      'approval_wait_seconds', 'approval_window_seconds', 'client_capabilities',
+      'metadata', 'confidence', 'task_id',
     ]);
     const record = Object.keys(context).every((key) => recordFields.has(key));
+    if (durable && !record) throw new TypeError('Durable approvals require guard-recordable fields.');
     const decision = await this.guard(guardContext, { record });
     if (decision.decision === 'block') throw new GuardBlockedError(decision);
 
     let action_id = decision.action_id;
     let requiresApproval = decision.decision === 'require_approval';
+    if (decision.strict_execution_claim === true && (!record || decision.recorded !== true || !action_id)) {
+      throw new Error('Strict execution requires a recorded guard action.');
+    }
+    if (durable) {
+      if (decision.recorded !== true || !action_id) {
+        throw new Error('DashClaw did not confirm the durable guard record.');
+      }
+      if (requiresApproval) {
+        if (decision.approval_mode !== 'durable' || !decision.approval_expires_at) {
+          throw new Error('DashClaw did not confirm the durable approval deadline.');
+        }
+        throw new ApprovalPendingError(action_id, decision.approval_expires_at);
+      }
+      if (decision.decision !== 'allow' && decision.decision !== 'warn') {
+        throw new GuardBlockedError(decision);
+      }
+    }
     if (!record || decision.recorded !== true || !action_id) {
       // Server didn't record the action on the guard call — fall back to the
       // compatible two-call recording path. Governed execution still requires
@@ -618,8 +655,34 @@ class DashClaw {
       await this.waitForApproval(action_id);
     }
 
-    await this.claimExecution(action_id, scrubbedAct);
+    const claim = await this.claimExecution(action_id, scrubbedAct);
+    const strict = decision.strict_execution_claim === true || claim?.strict_execution_claim === true;
+    return this._runClaimed(action_id, strict && fn[STRICT_EXECUTE] ? fn[STRICT_EXECUTE] : fn);
+  }
 
+  /** Resume a durable request with the caller's current intent and exact act. */
+  async resumeGoverned(actionId, act, context, fn) {
+    const scrubbedAct = scrubDurableAct(act);
+    const { action } = await this.getAction(actionId);
+    if (action?.action_id !== actionId || action.approval_mode !== 'durable') {
+      throw new Error(`Action ${actionId} is not a confirmed durable approval request.`);
+    }
+    if (action.status === 'pending_approval' && action.approval_expires_at) {
+      throw new ApprovalPendingError(actionId, action.approval_expires_at);
+    }
+    if (action.status !== 'running' || !action.approved_by) {
+      const state = evaluateApprovalState(action);
+      throw state.error ?? new Error(`Action ${actionId} is not executable (status: ${action.status}).`);
+    }
+
+    await this.claimExecution(actionId, scrubbedAct, {
+      ...context,
+      client_capabilities: withExecutionClaimCapability(context?.client_capabilities),
+    });
+    return this._runClaimed(actionId, fn);
+  }
+
+  async _runClaimed(action_id, fn) {
     let result;
     try {
       result = await fn();
@@ -647,7 +710,7 @@ class DashClaw {
    * Claim one execution attempt before running governed work. A lost or
    * mismatched response never grants authority to execute and is not retried.
    */
-  async claimExecution(actionId, act) {
+  async claimExecution(actionId, act, guardContext) {
     const attemptId = randomUUID();
     let response;
     try {
@@ -656,6 +719,7 @@ class DashClaw {
         attempt_id: attemptId,
         agent_id: this.agentId,
         act,
+        ...(guardContext !== undefined && { guard_context: guardContext }),
       });
     } catch (cause) {
       const upgrade = cause?.status === 404
@@ -673,6 +737,7 @@ class DashClaw {
       response?.claimed !== true
       || response.action_id !== actionId
       || response.attempt_id !== attemptId
+      || (guardContext !== undefined && response.approval_mode !== 'durable')
     ) {
       throw new ExecutionClaimError(
         actionId,
@@ -695,21 +760,49 @@ class DashClaw {
    * @returns {Promise<Response>}
    */
   async guardedFetch(url, init = {}, params = {}) {
+    if (params?.approval_window_seconds !== undefined) {
+      throw new TypeError('Use runGoverned with complete act evidence for durable approvals.');
+    }
     const method = (init.method || 'GET').toUpperCase();
-    const bodyExcerpt = typeof init.body === 'string' ? init.body.slice(0, 4096) : undefined;
+    const requestUrl = String(url);
+    const body = init.body;
+    const bodyExcerpt = typeof body === 'string' ? body.slice(0, 4096) : undefined;
+    const strictInit = { method, body, signal: init.signal, redirect: 'error', credentials: 'omit' };
+    const strictOptions = new Set(['method', 'body', 'signal', 'redirect', 'credentials', 'headers']);
+    const hasUnreviewedOptions = (init.credentials !== undefined && init.credentials !== 'omit')
+      || Object.entries(init).some(([key, value]) => value !== undefined && !strictOptions.has(key));
+    let hasHeaders;
+    try {
+      hasHeaders = !new Headers(init.headers).keys().next().done;
+    } catch {
+      hasHeaders = true;
+    }
     const act = {
       kind: 'http',
       request: {
         method,
-        url: String(url).slice(0, 2048),
+        url: requestUrl.slice(0, 2048),
         ...(bodyExcerpt !== undefined ? { body_excerpt: bodyExcerpt } : {}),
       },
     };
+    const execute = () => fetch(url, init);
+    execute[STRICT_EXECUTE] = () => {
+      if (hasHeaders || hasUnreviewedOptions) {
+        throw new TypeError('Strict guardedFetch requires a request without custom headers or unreviewed fetch options.');
+      }
+      if (requestUrl !== act.request.url || (body != null && body !== act.request.body_excerpt)) {
+        throw new TypeError('Strict HTTP execution requires the full URL and a complete string body when present.');
+      }
+      if (body != null && scrubActText(body) !== body) {
+        throw new TypeError('Strict HTTP execution requires request-body evidence without redacted fields.');
+      }
+      return fetch(requestUrl, strictInit);
+    };
     return this.runGoverned(act, {
       action_type: 'api',
-      declared_goal: `HTTP ${method} ${url}`,
+      declared_goal: `HTTP ${method} ${requestUrl}`,
       ...params,
-    }, () => fetch(url, init));
+    }, execute);
   }
 
   /**

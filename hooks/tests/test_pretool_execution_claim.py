@@ -1,7 +1,9 @@
 import importlib.util
+import io
 import os
 import sys
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -10,7 +12,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 HOOK_PATH = REPO_ROOT / "hooks" / "dashclaw_pretool.py"
 
 
-def load_hook():
+def load_hook(hook_path=HOOK_PATH):
     old_env = os.environ.copy()
     old_argv = sys.argv[:]
     try:
@@ -20,8 +22,8 @@ def load_hook():
             "DASHCLAW_API_KEY": "test-key",
             "DASHCLAW_HOOK_MODE": "enforce",
         })
-        sys.argv = [str(HOOK_PATH)]
-        spec = importlib.util.spec_from_file_location("dashclaw_pretool_claim_test", HOOK_PATH)
+        sys.argv = [str(hook_path)]
+        spec = importlib.util.spec_from_file_location("dashclaw_pretool_claim_test", hook_path)
         module = importlib.util.module_from_spec(spec)
         assert spec.loader is not None
         spec.loader.exec_module(module)
@@ -339,6 +341,65 @@ class PretoolExecutionClaimTests(unittest.TestCase):
         self.assertEqual(request.call_count, 1)
         self.assertEqual(request.call_args.args[0], "PATCH")
         self.assertEqual(request.call_args.args[1], "/api/actions/act_1")
+
+
+class StrictClaimParityTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.hooks = {
+            'canonical': load_hook(),
+            'packaged': load_hook(REPO_ROOT / 'plugins' / 'dashclaw' / 'hooks' / 'dashclaw_pretool.py'),
+        }
+
+    def test_strict_guard_cannot_downgrade_to_legacy_protocol_or_recording(self):
+        for name, hook in self.hooks.items():
+            for receipt in ({}, {'execution_claim_required': True, 'claim_protocol': 1, 'recorded': False}):
+                with self.subTest(hook=name, receipt=receipt), self.assertRaises(SystemExit) as raised:
+                    hook._require_execution_claim_protocol('allow', dict(receipt, strict_execution_claim=True))
+                self.assertEqual(raised.exception.code, 2)
+
+    def test_strict_refused_folded_claim_blocks_without_patch(self):
+        for name, hook in self.hooks.items():
+            with (
+                self.subTest(hook=name),
+                mock.patch.object(hook, 'EXECUTION_CLAIM_POLICY', 'proceed'),
+                mock.patch.object(hook, '_abandon_unclaimed_action') as cancel,
+                mock.patch.object(hook, 'get_action'),
+                mock.patch.object(hook, '_claim_execution') as claim,
+                mock.patch.object(hook, 'write_action_id') as write,
+                self.assertRaises(SystemExit) as raised,
+            ):
+                hook._authorize_execution('act_1', {'attempt_id': 'attempt_1'}, 'tool_1', {
+                    'recorded': True, 'action_id': 'act_1', 'execution_claim_required': True,
+                    'claim_protocol': 1, 'strict_execution_claim': True, 'claimed': False,
+                })
+            self.assertEqual(raised.exception.code, 2)
+            claim.assert_not_called()
+            cancel.assert_called_once()
+            write.assert_not_called()
+
+    def test_patch_can_report_strict_refusal_after_a_legacy_guard(self):
+        for name, hook in self.hooks.items():
+            failure = urllib.error.HTTPError(
+                'https://dashclaw.test/api/actions/act_1', 422, 'claim refused', None,
+                io.BytesIO(b'{"strict_execution_claim":true,"code":"STRICT_EXECUTION_CLAIM_REFUSED"}'),
+            )
+            with (
+                self.subTest(hook=name),
+                mock.patch.object(hook, 'EXECUTION_CLAIM_POLICY', 'proceed'),
+                mock.patch.object(hook, 'request_with_retry', side_effect=failure) as request,
+                mock.patch.object(hook, '_abandon_unclaimed_action') as cancel,
+                mock.patch.object(hook, 'get_action'),
+                mock.patch.object(hook, 'write_action_id') as write,
+                self.assertRaises(SystemExit) as raised,
+            ):
+                hook._authorize_execution('act_1', {'attempt_id': 'attempt_1'}, 'tool_1', {
+                    'recorded': True, 'action_id': 'act_1', 'execution_claim_required': True, 'claim_protocol': 1,
+                })
+            self.assertEqual(raised.exception.code, 2)
+            request.assert_called_once()
+            cancel.assert_called_once()
+            write.assert_not_called()
 
 
 class PretoolDenyNoteTests(unittest.TestCase):

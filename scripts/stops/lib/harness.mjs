@@ -81,6 +81,17 @@ function resolveToken(token, values) {
   throw new Error(`[stops harness] cannot read SQL value "${token}"`);
 }
 
+const EXECUTION_POLICY_TYPES = new Set(['hard_deny', 'execution_profile']);
+
+/** loadOrgPolicies in app/lib/guard/caches.ts, with whitespace collapsed. */
+const GUARD_POLICY_READ = [
+  'SELECT id, name, policy_type, rules, agent_ids, created_at,',
+  "CASE WHEN policy_type IN ('hard_deny', 'execution_profile') THEN",
+  "encode(sha256(convert_to(jsonb_build_array(id, policy_type, rules, agent_ids)::text, 'UTF8')), 'hex')",
+  'END AS execution_policy_version',
+  'FROM guard_policies WHERE org_id = $1 AND active = 1',
+].join(' ');
+
 function unexpected(query) {
   return new Error(`[stops harness] unexpected SQL, the harness needs updating: ${query.slice(0, 160)}`);
 }
@@ -121,6 +132,19 @@ export function createMemoryDb() {
     if (active) {
       const rows = policies.filter((p) => p.org_id === values[0] && Number(p.active) === 1).map((p) => ({ ...p }));
       return active[2] ? rows.reverse() : rows;
+    }
+    // The guard's own policy read. The database fingerprints execution policies
+    // (hard_deny, execution_profile) and returns NULL for every other type. No
+    // pack ships one; if that changes this must compute the real fingerprint.
+    if (query === GUARD_POLICY_READ) {
+      return policies
+        .filter((p) => p.org_id === values[0] && Number(p.active) === 1)
+        .map((p) => {
+          if (EXECUTION_POLICY_TYPES.has(p.policy_type)) {
+            throw new Error(`[stops harness] ${p.policy_type} needs a policy fingerprint this harness does not compute`);
+          }
+          return { ...p, execution_policy_version: null };
+        });
     }
     // PATCH /api/policies reads the stored row before it validates an edit.
     if (/^SELECT policy_type, rules, active FROM guard_policies WHERE id = \$1 AND org_id = \$2$/i.test(query)) {
@@ -461,6 +485,12 @@ async function evaluateOnce(db, orgId, hookContext) {
   }
 
   const result = await evaluateGuard(orgId, data, db.sql, { includeSignals: false, computeSignals: null, simulate: true });
+  // A guard that errors or runs out of time answers with its fail closed
+  // decision. That is not a verdict on the command, so it must never be stored
+  // as one.
+  if (result.degraded) {
+    throw new Error(`the guard did not finish evaluating, so there is no verdict: ${[...(result.reasons || []), ...(result.warnings || [])].join('; ')}`);
+  }
   return {
     decision: result.decision,
     riskScore: result.risk_score,

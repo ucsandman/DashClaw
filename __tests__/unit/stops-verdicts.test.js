@@ -195,6 +195,21 @@ describe('/stops verdicts match the real guard', () => {
     expect(differences.slice(0, 5)).toEqual([]);
   }, 120_000);
 
+  it('never stores a verdict for an evaluation the guard did not finish', async () => {
+    const failing = async (strings) => {
+      if (String.raw({ raw: strings }).includes('FROM guard_policies')) throw new Error('unknown query');
+      return [];
+    };
+    failing.query = async () => [];
+    const quiet = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await expect(evaluateHookContext({ ...db, sql: failing }, 'org_stops_guard_failure', hookContexts[catalogRuns[0].id]))
+        .rejects.toThrow(/did not finish evaluating.*unknown query/);
+    } finally {
+      quiet.mockRestore();
+    }
+  });
+
   it('gives one verdict per pack, in pack order, with a known decision', () => {
     const packIds = generated.packs.map((pack) => pack.id);
     for (const [id, run] of Object.entries(generated.runs)) {

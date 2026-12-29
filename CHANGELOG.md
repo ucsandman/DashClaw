@@ -24,7 +24,7 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ### Fixed
 
-- **`npx dashclaw up` did nothing on Linux and macOS.** The `dashclaw` package's bin shim compared its own real path with the symlink npm runs it through, decided it was not the entry point, and exited 0 with no output. On Windows npm runs the real path, so it worked there. The shim now resolves both paths before comparing, finds npm in the POSIX layout as well as beside `node.exe`, and no longer hands npm's own `--package` and `--call` settings down to the CLI it starts. Proof: the fresh Linux drill fails on the published `dashclaw@5.40.4` at the health poll and passes end to end on a tarball of this source. The published package is fixed only when the next SDK release is published. The drill's default still runs `@dashclaw/cli` directly; `--cli dashclaw@latest` is the form that covers the documented command.
+- **`npx dashclaw up` did nothing on Linux and macOS.** The `dashclaw` package's bin shim compared its own real path with the symlink npm runs it through, decided it was not the entry point, and exited 0 with no output. On Windows npm runs the real path, so it worked there. The shim now resolves both paths before comparing, finds npm in the POSIX layout as well as beside `node.exe`, and no longer hands npm's own `--package` and `--call` settings down to the CLI it starts. Proof: the fresh Linux drill fails on the published `dashclaw@5.40.4` at the health poll and passes end to end on a tarball of this source. `dashclaw@5.41.0`, published on 2026-12-29, still carries the old shim. The published package is fixed only when the next SDK release is published. The drill's default still runs `@dashclaw/cli` directly; `--cli dashclaw@latest` is the form that covers the documented command.
 - **The MCP server crashed at start when its working directory was not writable.** Several MCP clients launch servers from `/` or another read only directory, and the server tried to create `.dashclaw-local` there. It now falls back to `~/.dashclaw-local`, then to a private directory under the system temp directory, and says which one it chose on stderr. An explicit `DASHCLAW_LOCAL_HOME` that cannot be written is still an error, with a clear message. Released as `@dashclaw/mcp-server` 3.1.12.
 - **`mcp-server/Dockerfile` and `docs/DISTRIBUTION-LISTINGS.md` said things the published package does not do.** The comment claimed tools list with no environment set (0 tools list without `DASHCLAW_URL` and `DASHCLAW_API_KEY`, 19 with them). The listings document is rewritten from what was tested on 2026-12-29.
 
@@ -33,6 +33,27 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 ### Changed
 
 - **Surface budget.** API routes 136 to 137 (`POST /api/hosted/exit`) and app pages 56 to 58 (`/stops`, `/stops/[slug]`), each recorded with its reason in the THESIS.md amendment log.
+
+## [5.41.1] - 2026-12-29
+
+### Fixed
+
+- Exact protocol-1 retries after approval can record a new execution attempt. The guard checks the existing approval ID independently of the new action record ID. Scoped, durable and restrictive review still require their approval and execution bindings.
+- This is a platform-only patch. The unified manifests advance to 5.41.1. The SDK and CLI packages stay on their existing release tracks.
+
+## [5.41.0] - 2026-12-29
+
+### Added
+
+- **Review what the agent is asking to do.** The Approvals inbox presents the guard reason, agent-stated intent, target, and consequences with explicit uncertainty. Administrators can inspect recorded commands, tool inputs, and supplied diffs, including redaction and completeness indicators. The inbox groups requests by verified task and shows recent individual decisions, expired requests, and revocable permissions.
+- **Grant narrow recurring permission.** Eligible task and duration grants cover bodyless GET or HEAD requests to one exact endpoint for the verified requesting agent. Confirmation binds to the reviewed preview. It approves the source request and creates the permission together. Matching siblings stay pending. Task updates, expiration, or revocation stop the permission from matching.
+- **Let a worker stop while a human reviews.** Integrated workers can request a durable approval window. The Node SDK exposes `ApprovalPendingError` and `resumeGoverned`. Python exposes `ApprovalPendingError` and `resume_governed`. Resumption rechecks current policy, identity, task binding, and recorded intent before claiming execution.
+- The execution profile can hold non-routine work for review. Hard-deny policies can block specified action types and paths regardless of grants. The public permission preview uses sample requests and creates no live permissions.
+
+### Changed
+
+- Telegram and Discord carry bounded approval summaries and links back to the dashboard. Inline approval and denial require a verified eligible request and an authorized private recipient. Administrators can route requests by agent, environment, category, risk, and policy.
+- CLI 0.13.3 updates Telegram setup for linked approvers. Governance plugin 3.5.0 includes the hook updates for durable approval and execution claims. The Node and Python SDK source changes are included in the version bump. Package publication is tracked separately.
 
 ## [5.40.7] - 2026-11-25
 

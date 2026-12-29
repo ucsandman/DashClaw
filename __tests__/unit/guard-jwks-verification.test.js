@@ -136,6 +136,16 @@ describe('verifyJwt — JWKS verification (Phase 2)', () => {
     expect(result.issuer).toBe(ISSUER);
   });
 
+  it.each([undefined, '', 123, {}, ' agent ', 'agent\u0000alias', 'x'.repeat(129)])(
+    'does not verify an ambiguous JWT subject %j', async (sub) => {
+      mockJwksResponse(pubJwk);
+      const token = await sign(keyPair.privateKey, validPayload({ sub }));
+      const result = await verifyJwt(token);
+      expect(result.verification_status).toBe('failed');
+      expect(result.agent_id).toBeNull();
+    },
+  );
+
   it('surfaces the Phase 2c action-binding claim on a verified token', async () => {
     mockJwksResponse(pubJwk);
     const token = await sign(keyPair.privateKey, validPayload({
@@ -351,6 +361,38 @@ describe('/api/guard — Phase 2 verification_status on no-token path', () => {
       mockSql,
       expect.any(Object)
     );
+  });
+
+  it('binds an SDK guard call to its verified subject and authenticated credential', async () => {
+    const keyPair = await generateKeyPair();
+    vi.stubEnv('DASHCLAW_ALLOWED_ISSUER', ISSUER);
+    _resetStateForTesting();
+    mockJwksResponse(await exportJwk(keyPair.publicKey));
+    const jwksFetch = mockFetch.getMockImplementation();
+    const token = await sign(keyPair.privateKey, validPayload());
+    mockValidateGuardInput.mockImplementation((b) => ({ valid: true, data: { ...b }, errors: [] }));
+    const { DashClaw } = await import('../../sdk/dashclaw.js');
+    const { makeRequest } = await import('../helpers.js');
+    const { POST } = await import('@/api/guard/route.js');
+    mockFetch.mockImplementation((url, options) => {
+      if (url !== 'http://localhost/api/guard') return jwksFetch(url, options);
+      const headers = new Headers(options.headers);
+      expect(headers.get('x-api-key')).toBe('fixture-key');
+      expect(headers.get('authorization')).toBe(`Bearer ${token}`);
+      // The middleware resolves the key to its stored identity before forwarding.
+      headers.set('x-org-id', 'org_1');
+      headers.set('x-user-id', 'key_fixture');
+      return POST(makeRequest(url, { headers, body: JSON.parse(options.body) }));
+    });
+    try {
+      const client = new DashClaw({ baseUrl: 'http://localhost', apiKey: 'fixture-key', agentId: 'untrusted-body-id', authToken: token });
+      await client.guard({ action_type: 'api', task_id: 'task_fixture' });
+      expect(mockEvaluateGuard).toHaveBeenCalledWith('org_1', expect.objectContaining({
+        agent_id: 'agt_abc123', verification_status: 'verified', _execution_principal_id: 'key_fixture', task_id: 'task_fixture',
+      }), mockSql, expect.any(Object));
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 

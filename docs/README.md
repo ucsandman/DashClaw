@@ -53,6 +53,7 @@ You connected an agent. Now you are the operator.
 | Read | What it covers |
 |---|---|
 | [Operating DashClaw](./operations.md) | The operator's day: policies, approvals across five surfaces, the decisions ledger, posture, the emergency halt, and doctor. |
+| [Local approval workflow](./local-approval-workflow.md) | Review evidence, scoped grants, restrictive policies, and durable worker resumption. |
 | [Policy modes](./policy-modes.md) | Named policy packs (Claude Code starter, SOC 2 alignment, Enterprise Strict…) that compile to guard policies. |
 | [OpenClaw embedded-codex governance](./openclaw-codex-governance.md) | Replace per-command approval pings with risk-tiered guard enforcement for `agentRuntime: codex` gateway agents. |
 | [Telegram approvals](./telegram-setup.md) | Inline Approve/Reject buttons in an admin chat. |

@@ -2,7 +2,7 @@
 /**
  * Dev-only: creates a synthetic pending_approval action against a local
  * DashClaw instance, then polls until the action is resolved. Operator
- * taps Approve/Reject on their phone; the script prints the round-trip
+ * opens the review link and decides in DashClaw; the script prints the round-trip
  * time once status flips.
  *
  * Usage:
@@ -60,7 +60,7 @@ if (!create.ok) {
   console.error(`Failed to create action: ${create.status} ${await create.text()}`);
   process.exit(1);
 }
-console.log(`Created ${action_id}. Approve/Reject on Telegram…`);
+console.log(`Created ${action_id}. Open the Telegram review link and decide in DashClaw.`);
 
 const start = Date.now();
 while (Date.now() - start < timeoutMs) {

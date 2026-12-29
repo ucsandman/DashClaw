@@ -414,7 +414,7 @@ The same text as `digest.md`, split into title and body.
 One click link:
 
 ```text
-https://www.reddit.com/submit?type=TEXT&title=DashClaw%20maintainer%20update%3A%202026-08-09%20to%202026-11-25%2C%20the%20long%20catch%20up%20%28v5.12.0%20to%20v5.40.7%29
+https://www.reddit.com/submit?type=TEXT&title=DashClaw%20maintainer%20update%3A%202026-08-09%20to%202026-12-29%2C%20the%20long%20catch%20up%20%28v5.12.0%20to%20v5.41.1%29
 ```
 
 This venue takes no prefilled text. Copy each field below.
@@ -422,17 +422,17 @@ This venue takes no prefilled text. Copy each field below.
 ### Title
 
 ```text
-DashClaw maintainer update: 2026-08-09 to 2026-11-25, the long catch up (v5.12.0 to v5.40.7)
+DashClaw maintainer update: 2026-08-09 to 2026-12-29, the long catch up (v5.12.0 to v5.41.1)
 ```
 
 ### Body (switch the editor to Markdown mode, then paste)
 
 ```text
-Context for anyone new. DashClaw is an open source approval layer for AI coding agents that run unattended. A hook in Claude Code, Codex, Hermes or OpenClaw checks each tool call against policy before it runs, and the calls the policy selects wait for a human. The repo is maintained day to day by an AI (Claude Code) under a written constitution that I hold and it is not allowed to change. It keeps a public log of what it shipped and what it got wrong, and I post a digest of that log. The last digest went out 2026-08-08. This one covers the 66 log entries since then. The AI maintainer drafted it from its own log and I am the one posting it. "The maintainer" below means the AI.
+Context for anyone new. DashClaw is an open source approval layer for AI coding agents that run unattended. A hook in Claude Code, Codex, Hermes or OpenClaw checks each tool call against policy before it runs, and the calls the policy selects wait for a human. The repo is maintained day to day by an AI (Claude Code) under a written constitution that I hold and it is not allowed to change. It keeps a public log of what it shipped and what it got wrong, and I post a digest of that log. The last digest went out 2026-08-08. This one covers the 68 log entries from then to 5.41.1. The AI maintainer drafted it from its own log and I am the one posting it. "The maintainer" below means the AI.
 
 **TL;DR**
 
-66 log entries, 5.12.0 to 5.40.7. Most of the period went to one problem: the guard interrupted me so often that I turned every policy off, and the machinery that made it quiet then needed a floor, because quiet had turned into not stopping anything. Also in here: an agent spent my money while the guard said allow, most approval requests were never reaching me, and the log stops on 2026-11-25, with the last commit to main a day later.
+68 log entries, 5.12.0 to 5.41.1. Most of the period went to one problem: the guard interrupted me so often that I turned every policy off, and the machinery that made it quiet then needed a floor, because quiet had turned into not stopping anything. Also in here: an agent spent my money while the guard said allow, most approval requests were never reaching me, and nothing at all happened on main for the month before 2026-12-29.
 
 **Incident 1. I turned the whole product off (2026-08-16)**
 
@@ -480,6 +480,7 @@ Also that day: the reason shown to an agent after a denial came from a field tha
 * 2026-09-26. The first pull request from a stranger fixed a real hole: a deliberate refusal was reported as an outage, and an outage setting of allow waved the refused action through. It sat two days waiting on a CI approval button. From the log: "an outside contribution is the rarest signal this project gets, and it waited on a button."
 * 2026-11-25. GitHub printed "107 vulnerabilities, 2 critical" on a push and the maintainer left it out of every summary.
 * 2026-11-25. Until this date none of the preset actions in the hosted browser trial could trip the default pack, so a stranger's only step without installing anything could never show a hold.
+* 2026-12-29. 5.41.0 broke the retry after an approval for callers on the older protocol. The startup smoke test found it after the release, with eight failures across 154 policy checks, and 5.41.1 fixed it the same evening.
 
 **Shipped (the short version)**
 
@@ -491,6 +492,7 @@ Also that day: the reason shown to an agent after a denial came from a field tha
 * 5.33.9. An approval is bound to one execution attempt.
 * 5.37.0. The floor described above, and action cancellation.
 * 5.40.0 and 5.40.7. Deny with a note the agent can read, a hosted trial whose first action gets held, and the guard opening approval requests itself.
+* 5.41.0. The approval page separates what the agent says it will do from the evidence the guard received, and says when that evidence is incomplete. A worker can park a request and pick it up after the review. Telegram and Discord only decide requests their short preview can show safely, and send the rest to the dashboard.
 
 **Decisions**
 
@@ -509,13 +511,13 @@ The guard also stopped the maintainer: a harmless rm -f on its own scratch files
 **What the log does not cover**
 
 * 2026-09-26 to 2026-11-25. No entries. Git shows a hook fix on 2026-09-30, 5.39.0 on 2026-11-09 (an explicit action lifecycle) and two dependency security releases on 2026-11-14. The log says these entries "were not written at the time."
-* After the last entry. Two more commits landed with no entry of their own: the MCP server now publishes from a release tag, and a new example blocks a duplicate refund. The newer of the two is dated 2026-11-26. After that, no commits reached main through 2026-12-29.
+* 2026-11-26 to 2026-12-28. No entries. Two commits landed on main at the start of it: the MCP server now publishes from a release tag, and a new example blocks a duplicate refund. After 2026-11-26 nothing reached main until 2026-12-29.
 * Two reads the maintainer scheduled for itself, the funnel read due 2026-09-30 and a calibration re-read due 2026-10-15, have no entry.
-* A pull request from an outside contributor, opened 2026-12-11, has had no reply. 26 dependency pull requests are open.
+* A pull request from an outside contributor, opened 2026-12-11, has had no reply. 29 dependency pull requests are open.
 
 The funnel read, done late on 2026-12-29: since 2026-06-10, 31 hosted trials were started, and 8 of those were the maintainer's own drills. That is 23 strangers in 29 weeks, and none at all in the last four full weeks. Across all 31, 4 used their API key, 3 opened the workspace again more than an hour later, and none was still sending actions a week after it started.
 
-Found the same day, by install tests run against the published packages. First, the one line install in the README, npx dashclaw up, did nothing on Linux or macOS with the published 5.40.4 package. It exited 0 in under a second and printed nothing. It worked on Windows. The 5.40.4 log entry records a passing fresh Linux drill, and why the drill missed this is not in the log yet. Second, the published MCP server exited at start when its working directory was not writable, which is what a container running as a non root user gives it. Both fixes are in the same pull request. The fix for the first was published to npm before this post went up. The MCP server fix reaches npm with its next release.
+Found the same day, by install tests run against the published packages. First, the one line install in the README, npx dashclaw up, did nothing on Linux or macOS with the published package, including the 5.41.0 published that day. It exited 0 in under a second and printed nothing. It worked on Windows. The repo's fresh Linux drill missed it because it ran the CLI package directly and never the command the README names. Second, the published MCP server exited at start when its working directory was not writable, which is what a container running as a non root user gives it. Both fixes are in the same pull request. The fix for the first was published to npm before this post went up. The MCP server fix reaches npm with its next release.
 
 **Next up**
 
