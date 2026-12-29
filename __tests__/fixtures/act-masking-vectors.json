@@ -1,0 +1,36 @@
+{
+  "about": "What every client mask must produce for a command: hooks/dashclaw_pretool.py, sdk/dashclaw.js, sdk/index.cjs, sdk-python/dashclaw/client.py and packages/openclaw-plugin. A person approves the masked copy, so a mask must never swallow a command. {V} is a value the tests make up at run time.",
+  "commands": [
+    { "command": "deploy --token=abc;reboot", "masked": "deploy --token=[REDACTED];reboot" },
+    { "command": "token=1 reboot", "masked": "token=[REDACTED] reboot" },
+    { "command": "token=1|reboot", "masked": "token=[REDACTED]|reboot" },
+    { "command": "token=1&&reboot", "masked": "token=[REDACTED]&&reboot" },
+    { "command": "token=1>/dev/sda", "masked": "token=[REDACTED]>/dev/sda" },
+    { "command": "token= reboot", "masked": "token= reboot" },
+    { "command": "token=\nreboot", "masked": "token=\nreboot" },
+    { "command": "token=$(reboot)", "masked": "token=$(reboot)" },
+    { "command": "token=`reboot`", "masked": "token=`reboot`" },
+    { "command": "(token=1)<(reboot)", "masked": "(token=[REDACTED])<(reboot)" },
+    { "command": "x=Bearer reboot", "masked": "x=Bearer reboot" },
+    { "command": "echo Bearer\nreboot", "masked": "echo Bearer\nreboot" },
+    { "command": "npm run task-drop-production-db", "masked": "npm run task-drop-production-db" },
+    { "command": "$token=Restart-Computer", "masked": "$token=Restart-Computer" },
+    { "command": "$env:MY_TOKEN = Restart-Computer", "masked": "$env:MY_TOKEN = Restart-Computer" }
+  ],
+  "secrets": [
+    { "text": "token={V}", "masked": "token=[REDACTED]" },
+    { "text": "MY_SECRET={V} run", "masked": "MY_SECRET=[REDACTED] run" },
+    { "text": "password = {V}", "masked": "password=[REDACTED]" },
+    { "text": "https://x.example.com/?token={V}&page=2", "masked": "https://x.example.com/?token=[REDACTED]&page=2" },
+    { "text": "curl -H 'Authorization: Bearer {V}'", "masked": "curl -H 'Authorization: Bearer [REDACTED]'" },
+    { "text": "curl -H 'Authorization: Bearer abc'", "masked": "curl -H 'Authorization: Bearer [REDACTED]'" },
+    { "text": "key: sk-{V}", "masked": "key: [REDACTED]" },
+    { "text": "key: ghp_{V}", "masked": "key: [REDACTED]" },
+    { "text": "key: oc_live_{V}", "masked": "key: [REDACTED]" }
+  ],
+  "fingerprint": {
+    "key": "test-key",
+    "act": { "kind": "shell", "command": "deploy --token=abc;reboot" },
+    "value": "hmac-sha256:927e788795e1ce992a576d97503212c57a988c6db3f38c16e50c936ce5f2d85e"
+  }
+}
