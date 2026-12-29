@@ -2,6 +2,7 @@ import { after } from 'next/server';
 import { fireTelegramApproval } from './telegramApprovals';
 import { fireDiscordApproval } from './discordApprovals';
 import { fireWebhooksForApproval } from './webhooks';
+import { getRemoteApprovalDestination, loadRemoteApprovalGuard } from './remoteApprovals';
 import type { SqlTag } from './types/db';
 
 /** The minimal shape this module reads off a created action record. */
@@ -15,6 +16,22 @@ interface GuardDecisionLike {
   matched_policies?: unknown;
   reason?: unknown;
   [key: string]: unknown;
+}
+
+/** Send one reminder after the lifecycle has claimed it for delivery. */
+export async function sendApprovalReminder(action: CreatedAction, sql: SqlTag, orgId: string): Promise<void> {
+  if ((!getRemoteApprovalDestination('telegram', orgId) && !getRemoteApprovalDestination('discord', orgId)) ||
+      action.status !== 'pending_approval') return;
+  const { evaluateApprovalFlood, matchedPolicyIds } = await import('./approval-flood');
+  const [flood, guard] = await Promise.all([
+    evaluateApprovalFlood(sql, orgId),
+    loadRemoteApprovalGuard(sql, orgId, action),
+  ]);
+  if (flood.fleetTripped || matchedPolicyIds(guard).some((id) => flood.suppressed.has(id))) return;
+  await Promise.allSettled([
+    fireTelegramApproval(action, sql, orgId, true),
+    fireDiscordApproval(action, sql, orgId, true),
+  ]);
 }
 
 /**

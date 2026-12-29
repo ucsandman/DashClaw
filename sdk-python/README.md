@@ -235,6 +235,55 @@ protocol-1 execution claim for the same action, principal, and act. A lost
 claim response is unknown authority and must be reconciled; the SDK does not
 automatically retry it or the callback.
 
+For an HTTP callback, disable automatic redirects in the HTTP client and use
+the method and URL submitted to guard. The claim covers the checked resource.
+
+### Durable approvals for unattended workers
+
+Set `approval_window_seconds` when calling `run_governed()` to give an operator
+a server-side review window from 1 second to 7 days. If approval is required,
+the SDK raises `ApprovalPendingError` immediately. Persist its action ID with
+the job's intent reference so a later worker can resume. Use a stable
+`idempotency_key` per request to recover the original request after a lost
+submission response. Use a client with `guard_mode="off"`, `hitl_mode="off"`
+and no action signing key so `run_governed()` can record directly through guard.
+
+Pass complete non-sensitive act evidence to `run_governed()` and
+`resume_governed()`. If the SDK would redact part of the act, it rejects the
+durable request. Include the inputs that determine the effect in evidence
+instead of relying on an excerpt to identify the operation.
+
+```python
+from dashclaw import ApprovalPendingError
+
+act, context, execute = load_current_intent(job.intent_ref)
+try:
+    claw.run_governed(act, {
+        **context,
+        "idempotency_key": job.request_key,
+        "approval_window_seconds": 86_400,
+    }, execute)
+except ApprovalPendingError as error:
+    park_job(intent_ref=job.intent_ref, action_id=error.action_id)
+```
+
+```python
+# Resume from the parked job after approval or during a scheduled check.
+act, context, execute = load_current_intent(parked_job.intent_ref)
+claw.resume_governed(parked_job.action_id, act, context, execute)
+```
+
+`resume_governed()` raises `ApprovalPendingError` while the request is pending.
+The error also carries the server deadline as `approval_expires_at`.
+Use `wait_for_approval(action_id, timeout=5)` to wait locally for up to five
+seconds. Polling has no effect on the server deadline. Supply fresh context
+and the exact act on resume so the server can check the original intent and
+reevaluate current policy before granting a one-shot execution claim. If the
+intent changed or the server rejects the claim on policy grounds, submit a
+fresh guarded request with a new request key. If a claim response is lost,
+reconcile the action before retrying. Use the same authenticated identity for
+both calls.
+
 ## Behavior Guard
 
 Guard is the heart of DashClaw. Every action is checked against policies before execution.

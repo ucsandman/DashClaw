@@ -1,5 +1,7 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { buildPlan, publishRefs } from '../../../scripts/release/plan.mjs';
+import { buildPlan, handTagProblem, publishRefs } from '../../../scripts/release/plan.mjs';
 import { cleanup, commitAll, git, initRepo, manifest, tempDir, touch, writeManifest } from './helpers.mjs';
 
 afterAll(cleanup);
@@ -61,6 +63,35 @@ describe('buildPlan --offline', () => {
     expect(byName(await buildPlan(root, { offline: true })).app).toMatchObject({ tagged: true, outdated: false });
     git(root, 'tag', 'v1.3.0');
     expect(byName(await buildPlan(root, { offline: true })).app).toMatchObject({ tagged: true, outdated: true, superseded: false });
+  });
+
+  it.each([
+    ['the computed version', 'v1.2.3'],
+    ['a newer version', 'v1.9.0'],
+  ])('reports a tag for %s that somebody made by hand', async (_what, tag) => {
+    const root = repo();
+    git(root, 'tag', tag);
+    const plan = await buildPlan(root, { offline: true });
+    expect(byName(plan).app).toMatchObject({ needsRelease: false, handTag: tag });
+    expect(byName(plan).lib).toMatchObject({ needsRelease: true, handTag: null });
+    expect(handTagProblem(plan)).toContain(`${tag} was tagged by hand`);
+  });
+
+  it('accepts a tag on a release commit, and an older tag made by hand', async () => {
+    const root = repo();
+    git(root, 'tag', 'v1.2.0');
+    expect(handTagProblem(await buildPlan(root, { offline: true }))).toBe(null);
+
+    const source = git(root, 'rev-parse', 'HEAD');
+    mkdirSync(join(root, 'release'), { recursive: true });
+    writeFileSync(join(root, 'release/stamp.json'), '{}\n');
+    git(root, 'add', '-f', 'release/stamp.json');
+    git(root, 'commit', '-q', '-m', 'release: v1.2.3');
+    git(root, 'tag', 'v1.2.3');
+    git(root, 'reset', '-q', '--hard', source);
+    const plan = await buildPlan(root, { offline: true });
+    expect(byName(plan).app).toMatchObject({ tagged: true, handTag: null });
+    expect(handTagProblem(plan)).toBe(null);
   });
 });
 

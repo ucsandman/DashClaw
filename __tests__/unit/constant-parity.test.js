@@ -261,7 +261,7 @@ const PAIRS = [
   ] },
   { holds: 'the largest script that is read', sides: [py(PRETOOL, '_ACT_SCRIPT_MAX_BYTES'), js(OPENCLAW, 'SCRIPT_CONTENT_MAX_BYTES')] },
   { holds: 'the longest file excerpt', sides: [js(VALIDATE, /act\.file\.content_excerpt\.length > /), py(PRETOOL, '_ACT_FILE_EXCERPT_CAP')] },
-  { holds: 'the longest request body excerpt', sides: [js(VALIDATE, /act\.request\.body_excerpt\.length > /), js(JS_SDK, /init\.body\.slice\(0, /)] },
+  { holds: 'the longest request body excerpt', sides: [js(VALIDATE, /act\.request\.body_excerpt\.length > /), js(JS_SDK, /\bbody\.slice\(0, /)] },
   { holds: 'the longest declared goal', sides: [
     guardInput('declared_goal', 'maxLength'),
     py(PRETOOL, /_clip_units\(label \+ ": " \+ command, /),
@@ -362,8 +362,6 @@ const PAIRS = [
     js('app/lib/types/governance.ts', 'GuardPolicyType'),
     but(js('app/lib/policyPackPreviews.ts', 'BUCKET_FALLBACK_BY_TYPE'), {
       webhook_check: 'the endpoint decides, so there is no default',
-      catastrophe_floor: 'Open: no pack uses it yet, and a preview would call it a warning',
-      verification_contract: 'Open: no pack uses it yet, and a preview would call it a warning',
     }),
   ] },
   { holds: 'policy modes', sides: [js('app/lib/policy-modes/catalog.ts', 'POLICY_MODE_CATALOG'), js('app/lib/policy-modes/compile.ts', 'MODE_BUILDERS')] },

@@ -28,6 +28,12 @@ Policy Modes let you pick a **named operating contract** for an agent — "Claud
 
 DashClaw governs only the actions an agent **reports** through the SDK or hooks. Routine work that is never reported is neither recorded nor gated. Destructiveness is derived from risk scoring of the declared goal (e.g. `rm -rf`, `drop table`) and the `reversible` flag — there is no dedicated "destructive" action type — so routine `cleanup` / `build` / `test` action types stay un-gated. Each mode's card lists its own visibility caveats.
 
+## Recorded execution and policy changes
+
+The atomic execution claim compares the active organization Hard Deny and Restrictive Execution Profile rules against the versions used for that guard decision. A change visible to the claim statement invalidates earlier authorization, including an allow served from a warm replica cache. DashClaw refuses the claim and attempts to close the caller’s still-unclaimed action. Retry through the guard to evaluate the new rules. A policy change after the claim statement takes its database snapshot cannot revoke an execution already authorized by that statement.
+
+The folded guard response blocks when strict enforcement cannot verify or claim the execution. For separate claim requests through `PATCH /api/actions/[actionId]`, use a current SDK or hook that stops on `STRICT_EXECUTION_CLAIM_REFUSED`. Older runtimes that apply local proceed-on-failure behavior to separate claims need an update before enforcing these policies. Actions outside the claim protocol depend on their integration honoring each guard response.
+
 ## Built-in modes
 
 | Mode | Interruption | Promise | Enforced (compiled policies) | Advisory only (surfaced, not enforced) |

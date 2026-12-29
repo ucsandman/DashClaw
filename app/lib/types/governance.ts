@@ -18,6 +18,8 @@ export type GuardPolicyType =
   | 'warn_action_type'
   | 'allow_grant'
   | 'protected_path'
+  | 'execution_profile'
+  | 'hard_deny'
   | 'rate_limit'
   | 'webhook_check'
   | 'non_fabrication'
@@ -46,6 +48,8 @@ export type GuardPolicy =
   | { policy_type: 'warn_action_type'; rules: { action_types: string[] } }
   | { policy_type: 'allow_grant'; rules: { action_type: string; target_prefix?: string } }
   | { policy_type: 'protected_path'; rules: { paths: string[]; action?: DecisionType } }
+  | { policy_type: 'execution_profile'; rules: { routine_http_urls?: string[]; short_list?: true } }
+  | { policy_type: 'hard_deny'; rules: { action_types?: string[]; paths?: string[]; short_list?: true } }
   | { policy_type: 'rate_limit'; rules: { max_actions?: number; window_minutes?: number; action?: DecisionType } }
   | { policy_type: 'webhook_check'; rules: { url: string; timeout_ms?: number; on_timeout?: 'allow' | 'block' | 'require_approval' } }
   | {

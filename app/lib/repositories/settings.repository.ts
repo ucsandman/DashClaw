@@ -3,6 +3,7 @@
  * Handles all database operations for settings table
  */
 import type { SqlTag } from '../types/db';
+import { parseRemoteApprovalRouting, REMOTE_APPROVAL_ROUTING_KEY } from '../remoteApprovalRouting';
 
 // Allowlist of valid setting keys (security: prevent arbitrary key injection)
 export const VALID_SETTING_KEYS = [
@@ -41,6 +42,7 @@ export const VALID_SETTING_KEYS = [
   // cost_estimate > threshold, the action.cost_exceeded event fires and
   // webhooks + native adapters deliver a signal. Empty/unset = disabled.
   'DASHCLAW_ACTION_COST_THRESHOLD',
+  REMOTE_APPROVAL_ROUTING_KEY,
   // System configuration
   'MODEL_PRICING',
   'ENFORCE_AGENT_SIGNATURES',
@@ -192,7 +194,7 @@ export async function ensureSettingsTable(sql: SqlTag): Promise<void> {
  * When agentId is provided, returns merged settings (agent overrides org defaults)
  */
 export async function getSettings(
-  sql: SqlTag,
+  sql: (strings: TemplateStringsArray, ...values: unknown[]) => Promise<Record<string, unknown>[]>,
   orgId: string,
   { key, category, agentId }: GetSettingsFilter = {}
 ): Promise<Record<string, unknown>[]> {
@@ -307,6 +309,10 @@ export async function upsertSetting(
   }
   if (!VALID_CATEGORIES.includes(category)) {
     throw new Error(`Invalid category: ${category}`);
+  }
+  if (key === REMOTE_APPROVAL_ROUTING_KEY &&
+      (category !== 'integration' || agent_id || encrypted || !parseRemoteApprovalRouting(value))) {
+    throw new Error('Invalid remote approval routing rules');
   }
   if (value && value.length > 10000) {
     throw new Error('Value too long (max 10000 chars)');

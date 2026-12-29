@@ -12,6 +12,10 @@ vi.mock('@/lib/repositories/approval-notifications.repository.js', () => ({
   markApprovalNotificationsCleared: mockMarkCleared,
 }));
 
+vi.mock('@/lib/repositories/actions.repository.js', () => ({
+  getActionStatus: vi.fn(async () => ({ status: 'pending_approval' })),
+}));
+
 import { recordSentApprovalNotification, clearApprovalNotifications } from '@/lib/approvalNotifications.js';
 
 const sql = {};
@@ -58,13 +62,13 @@ describe('clearApprovalNotifications', () => {
     const urls = global.fetch.mock.calls.map((c) => String(c[0]));
     expect(urls.some((u) => u.includes('discord.com') && u.includes('/messages/dm'))).toBe(true);
     expect(urls.some((u) => u.includes('api.telegram.org') && u.includes('editMessageText'))).toBe(true);
-    expect(mockMarkCleared).toHaveBeenCalledWith(sql, 'o1', 'act_1');
+    expect(mockMarkCleared).toHaveBeenCalledWith(sql, 'o1', 'act_1', ['1', '2']);
   });
 
-  it('skips the originating channel (resolved via telegram → only Discord edited)', async () => {
+  it('clears both the originating provider and the other channel', async () => {
     mockListOpen.mockResolvedValue(twoChannels());
     await clearApprovalNotifications(sql, { orgId: 'o1', actionId: 'act_1', decision: 'deny', resolvedBy: 'telegram:5', resolvedVia: 'telegram' });
-    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(global.fetch).toHaveBeenCalledTimes(2);
     expect(String(global.fetch.mock.calls[0][0])).toContain('discord.com');
     expect(mockMarkCleared).toHaveBeenCalled();
   });

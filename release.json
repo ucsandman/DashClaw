@@ -5,7 +5,7 @@
   "stableBranch": "stable",
   "units": {
     "platform": {
-      "start": "5.41.0",
+      "start": "5.42.0",
       "tagPrefix": "v",
       "about": "The server. `dashclaw up` installs the tarball of the newest v tag.",
       "paths": ["**"],
@@ -33,7 +33,7 @@
       "publish": [{ "to": "github-release" }]
     },
     "sdk": {
-      "start": "5.41.0",
+      "start": "5.42.0",
       "tagPrefix": "sdk-v",
       "about": "The Node and Python SDKs. They always carry the same version.",
       "paths": ["sdk/**", "sdk-python/**"],
@@ -76,7 +76,7 @@
       ]
     },
     "plugin": {
-      "start": "3.5.0",
+      "start": "3.6.0",
       "tagPrefix": "plugin-v",
       "about": "The plugin bundle for Claude Code, Codex and Hermes. The marketplace reads it from the stable branch.",
       "paths": ["plugins/dashclaw/**", "hooks/**", "scripts/release/steps/mirrors.mjs"],

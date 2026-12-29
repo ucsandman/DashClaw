@@ -5085,6 +5085,17 @@
           "gotchas": "Side-effect-free per the JSDoc — does not create/modify any stored policy."
         },
         {
+          "id": "sdknode-client-resume-governed",
+          "name": "client.resumeGoverned",
+          "kind": "sdk-node",
+          "status": "stable",
+          "statusEvidence": "Declared on the DashClaw client; a test compares the client with this guide.",
+          "interface": "resumeGoverned(actionId, act, context, fn)",
+          "purpose": "Resumes a durable approval with current intent and a fresh execution claim before running the callback.",
+          "endpoint": "PATCH /api/actions/:id",
+          "gotchas": "Pending, denied, expired, changed, or unconfirmed claims do not run the callback. Reconcile uncertain outcomes."
+        },
+        {
           "id": "sdknode-client-claim-execution",
           "name": "client.claimExecution",
           "kind": "sdk-node",
@@ -6117,6 +6128,17 @@
           "interface": "def list_contained(self, status='awaiting_promotion', limit=None)",
           "purpose": "Lists contained actions and their captured evidence state.",
           "endpoint": "GET /api/actions?containment_status=..."
+        },
+        {
+          "id": "sdkpy-client-resume-governed",
+          "name": "client.resume_governed",
+          "kind": "sdk-python",
+          "status": "stable",
+          "statusEvidence": "Declared on the DashClaw client; a test compares the client with this guide.",
+          "interface": "def resume_governed(self, action_id, act, context, fn)",
+          "purpose": "Resumes a durable approval with current intent and a fresh execution claim before running the callback.",
+          "endpoint": "PATCH /api/actions/:id",
+          "gotchas": "Pending, denied, expired, changed, or unconfirmed claims do not run the callback. Reconcile uncertain outcomes."
         },
         {
           "id": "sdkpy-client-claim-execution",

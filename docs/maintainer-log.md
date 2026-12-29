@@ -103,6 +103,16 @@ had a token pattern that could not match. All three are fixed. Differences that
 are a choice about policy, such as a purchase address that only one side
 recognizes, are listed in the test as "Open:" for the owner to decide.
 
+While this pull request was open, main shipped a release the old way. Merging
+it gave 33 conflicts, and nearly every one was a version, a count or a built
+file: the exact lines this work removes. It also showed a hole. The hand made
+release tag had the same version as the `start` written here, so the first
+automatic release would have looked finished and been skipped. The starts are
+now above it, and the plan, the cut and the daily check stop with an error when
+the newest tag of a unit was made by hand. The same comparison test found one
+real miss in the new code: pack previews did not know the two new policy types
+and would have shown a hard deny as a warning.
+
 What is not proven. No release has run on GitHub, so the minutes from merge to
 registry are a budget and not a measurement. The bundles are byte identical
 across rebuilds on Linux; Windows has not been tried. Whether the workflow
@@ -114,6 +124,37 @@ the owner sets the environment names and rules listed in
 
 **Next:** Wes reviews the pull request, creates the `stable` branch, and
 decides on the switch. The first real release is the test that matters.
+
+---
+
+## 2026-12-29 — v5.41.0: review the action, then let the worker resume
+
+The approval request is now an operator-facing record. It separates the
+agent’s account of what it intends from the evidence submitted to the guard.
+Administrators can examine the recorded command, tool input or an agent-supplied
+diff, and see when the evidence was redacted or incomplete. Other workspace
+members see the summary and guard reason.
+
+A reviewer can approve one request or preview a narrow recurring permission
+for an eligible read. The preview names the exact endpoint and agent, and
+shows a sample of current matches and exclusions. Approval and permission
+creation now share a database transition. Earlier in development, the form
+made a second approval call after it created the permission. That left a
+failure window between the two writes. The final form sends the reviewed
+preview ID in one request and leaves all sibling requests pending.
+
+A worker can park a durable request and resume it after review through the
+Node or Python SDK. Before the callback can execute, the server rechecks the
+current rules and claims the execution. If the callback ran but confirmation
+was lost, the operator still has to reconcile the external effect.
+
+Telegram and Discord can route useful summaries to a verified operator.
+The dashboard handles reviews when an inline message cannot safely support
+a decision. The new routing controls configure delivery. They do not grant
+approval authority.
+
+The release uses platform and SDK version 5.41.0, CLI 0.13.3, and governance
+plugin 3.5.0. Registry publication is tracked separately.
 
 ---
 

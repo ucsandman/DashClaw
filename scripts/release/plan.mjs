@@ -75,6 +75,22 @@ function newestVersion(tags, prefix) {
 }
 
 /**
+ * True for a tag that somebody made by hand. A release commit carries its stamp
+ * file, and no commit on main does. A tag this checkout does not have is not judged.
+ */
+function madeByHand(root, tag) {
+  const commit = tryGit(root, ['rev-parse', '--verify', '--quiet', `refs/tags/${tag}^{commit}`]);
+  return commit !== null && tryGit(root, ['cat-file', '-e', `${commit}:${STAMP_PATH}`]) === null;
+}
+
+/** What to tell the owner when a hand made tag stands in the way, or null. */
+export function handTagProblem(plan) {
+  const blocked = plan.units.filter((u) => u.handTag);
+  if (blocked.length === 0) return null;
+  return blocked.map((u) => `${u.handTag} was tagged by hand, so ${u.name} ${u.version} would be skipped without a word. Set "start" of ${u.name} in release.json above ${u.handTag.replace(/^.*?(?=\d+\.\d+\.\d+$)/, '')}.`).join('\n');
+}
+
+/**
  * @param {string} root
  * @param {{ offline?: boolean, remote?: string, registries?: boolean }} [opts] registries: false
  *   reads the remote's tags but asks no registry
@@ -101,6 +117,8 @@ export async function buildPlan(root, { offline = false, remote = 'origin', regi
     const newest = newestVersion(knownTags, unit.tagPrefix);
     const outdated = resolved.source === 'git' && newest !== null && compareVersions(newest, version) > 0;
     const superseded = !tagged && outdated;
+    // The tag that decides this unit needs no release. Only a real release may decide that.
+    const decidingTag = outdated ? `${unit.tagPrefix}${newest}` : tagged ? tag : null;
     const targets = [];
     for (const target of unit.publish || []) {
       const state = !registries || resolved.source !== 'git' ? 'unknown' : await registryState(target, version);
@@ -115,6 +133,7 @@ export async function buildPlan(root, { offline = false, remote = 'origin', regi
       superseded,
       outdated,
       newestTag: newest ? `${unit.tagPrefix}${newest}` : null,
+      handTag: decidingTag && madeByHand(root, decidingTag) ? decidingTag : null,
       commitsSinceBase: resolved.detail[name]?.commits ?? null,
       targets,
     });
@@ -166,6 +185,8 @@ function render(plan) {
     }
   }
   lines.push('');
+  const problem = handTagProblem(plan);
+  if (problem) lines.push(`PROBLEM: ${problem}`, '');
   lines.push(plan.release
     ? `A release of this commit would tag: ${plan.units.filter((u) => u.needsRelease).map((u) => u.tag).join(', ')}`
     : 'Nothing to release: every unit at this commit is already tagged.');
@@ -220,8 +241,19 @@ async function main() {
       `needs_publish=${Object.values(refs).some((tags) => tags.length > 0)}`,
       '',
     ].join('\n'));
+    const problem = handTagProblem(plan);
+    if (problem) {
+      // stderr, because the workflow sends stdout to a file.
+      for (const line of problem.split('\n')) process.stderr.write(`::error::${line}\n`);
+      process.exit(1);
+    }
   }
   if (args.has('--check')) {
+    const problem = handTagProblem(plan);
+    if (problem) {
+      process.stderr.write(`\n${problem}\n`);
+      process.exit(1);
+    }
     const untagged = plan.units.filter((u) => u.needsRelease).map((u) => u.tag);
     if (untagged.length || plan.trailing.length) {
       // A release that is still on its way is not a registry that trails.
