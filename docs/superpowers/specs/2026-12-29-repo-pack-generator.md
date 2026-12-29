@@ -195,12 +195,18 @@ owner's own history.
 3. **Every human step is a click.** Review lines and evidence, see the replay,
    turn on, or dismiss. The collector runs from the hook at session start; the
    owner never types a command.
+   The hook sends by itself, on by default, to the configured DashClaw server
+   only. The owner decided this on 2026-12-29, knowing what the security review
+   had found; the alternative was to wait for a click first.
+   `DASHCLAW_REPO_PACK=off` stops it. Since nobody looks at the data before it
+   leaves, a value in doubt is blanked.
 4. **Verified rendered.** Driven in a headless browser before ship.
 
 No new page and no new API route: the card lives on an existing page and the
 server work folds into `POST /api/policies/generate` (a repository digest in,
 a proposal out), `POST /api/policies/simulate` (replay) and
-`POST /api/policies/import` (apply), keeping the surface budget unchanged.
+`POST /api/policies/import` (apply). The surface budget grows by one guard
+policy type, 20 to 21, with the amendment in `THESIS.md`.
 
 ## Not in scope
 

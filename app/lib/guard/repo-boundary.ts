@@ -1113,7 +1113,7 @@ function rewritesSharedHistory(seg: CommandSegment, rules: RepoBoundaryRules, ws
   return null;
 }
 
-/** `gh release create v1.2.0` creates the tag on the remote. */
+/** `gh release create <tag>` creates the tag on the remote. */
 function releaseShips(seg: CommandSegment, rules: RepoBoundaryRules): string | null {
   const p = seg.program;
   if ((p !== 'gh' && p !== 'glab') || seg.subcommand[0] !== 'release' || seg.subcommand[1] !== 'create') return null;
