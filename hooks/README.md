@@ -108,7 +108,7 @@ node scripts/install-hooks.mjs
 node /path/to/DashClaw/scripts/install-hooks.mjs --target=.
 ```
 
-This copies the hook scripts (`dashclaw_pretool.py`, `dashclaw_posttool.py`, `dashclaw_stop.py`, `dashclaw_db_containment.py`, `enforcement_liveness_probe.py`, `dashclaw_scope_sync.py`) and the vendored `dashclaw_agent_intel/` Python module into `.claude/hooks/`, then merges the matching `PreToolUse` / `PostToolUse` / `Stop` / `SessionStart` entries into `.claude/settings.json`. Re-run after `git pull` to refresh.
+This copies the hook scripts (`dashclaw_pretool.py`, `dashclaw_posttool.py`, `dashclaw_stop.py`, `dashclaw_db_containment.py`, `enforcement_liveness_probe.py`, `dashclaw_scope_sync.py`, `dashclaw_repo_pack.py` with its two modules `dashclaw_repo_digest.py` and `dashclaw_replay.py`) and the vendored `dashclaw_agent_intel/` Python module into `.claude/hooks/`, then merges the matching `PreToolUse` / `PostToolUse` / `Stop` / `SessionStart` entries into `.claude/settings.json`. Re-run after `git pull` to refresh.
 
 ### Global capture across every project (capture-only)
 
@@ -140,6 +140,7 @@ cp hooks/dashclaw_stop.py    .claude/hooks/
 cp hooks/dashclaw_db_containment.py .claude/hooks/
 cp hooks/enforcement_liveness_probe.py .claude/hooks/
 cp hooks/dashclaw_scope_sync.py .claude/hooks/
+cp hooks/dashclaw_repo_pack.py hooks/dashclaw_repo_digest.py hooks/dashclaw_replay.py .claude/hooks/
 cp -r hooks/dashclaw_agent_intel .claude/hooks/
 ```
 
@@ -212,6 +213,23 @@ The hook **owns only the deny entries it wrote**, tracked in `.claude/.dashclaw-
 
 If the server is unreachable, the credentials are missing, or `settings.local.json` exists but can't be parsed, the hook leaves the existing deny list exactly as it is and exits cleanly; it never breaks a session on failure.
 
+### Repository pack (SessionStart hook)
+
+`dashclaw_repo_pack.py` is a third, independent SessionStart hook. It sends facts about the repository the session starts in to `POST /api/policies/generate`, and the server writes a policy pack that names that repository's own production targets, ship commands, secret files and the files git cannot bring back. You read the pack on `/policies/packs`, in the card "Written from this repository". **It never changes a policy.** Nothing turns on until an admin clicks "Turn on this pack".
+
+What leaves the machine, and only to the DashClaw instance you configured:
+
+- git facts: branch, remote (credentials removed) and tag names, and names of files and folders;
+- the text of config and script files such as `package.json`, CI workflows and deploy configs, capped, with secret values removed;
+- for env files, the variable names and the shape of each value (for example the host of a URL, or a length). A secret value is never sent;
+- up to 1,500 tool calls that Claude Code recorded in this repository in the last 14 days, in the form the PreToolUse hook sends live. The server tries the pack on them so the card can say how often it would have interrupted you. This can include calls from before DashClaw was installed. The server keeps at most 30 of them, the ones the pack would have stopped, with recognized tokens removed.
+
+The hook decides what to do in one small file read and does the work in a detached process, so session start is not delayed. It uploads only when the repository's facts changed or the last upload is more than 7 days old (state: `.claude/.dashclaw-repo-pack.json`). Any failure is silent and leaves the session alone.
+
+Set `DASHCLAW_REPO_PACK=off` to turn it off without uninstalling.
+
+Codex and Hermes register the same hook. The comparison with recorded calls reads Claude Code transcripts, so a repository that only Codex or Hermes works in gets a pack without it. An instance needs the `0080_repo_pack_proposals` migration (`npm run db:migrate`).
+
 ## Common setup failures
 
 - **Plugin installed but nothing is governed.** `claude plugin install dashclaw` ships MCP tools + skills **only** — not these hooks (they're Python files needing Python on PATH, so they're intentionally not bundled). Install the governance hooks separately: `node scripts/install-hooks.mjs` (per-project) or `--global --governance` (user-level, fires everywhere). "Install the plugin" ≠ "install governance."
@@ -229,6 +247,7 @@ If the server is unreachable, the credentials are missing, or `settings.local.js
 | `DASHCLAW_AGENT_ID` | No | `claude-code` | Identity for this agent in DashClaw. A `--agent-id <id>` flag on the hook command line (written by the harness installers since v2.2) takes precedence, so each harness on a machine reports its own identity even when this var is exported machine-wide. |
 | `DASHCLAW_SUBAGENT_IDENTITY` | No | `distinct` | `distinct` (default since v2.2) gives each sub-agent type its own composed agent_id (`<parent>:<type>`) — a distinct fleet agent; the server falls back to the parent's pairing/targeted policies and rolls agent-scoped x402 budgets up to the family base. `provenance` restores the legacy behavior (agent_id stays the parent; sub-agent identity rides the provenance fields only). |
 | `DASHCLAW_HOOK_MODE` | No | `enforce` | `enforce` blocks on policy violations. `observe` logs everything but never blocks. The hook reports this mode on every guard call and action record (`enforcement_mode`), so observe-mode agents surface as a **red** signal, a red banner on `/approvals` and `/decisions`, and a doctor warning with a fix. When an observe-mode block or approval gate executes anyway, PostToolUse stamps `executed_despite` on the row — the ledger renders it "Executed despite block," never identically to an enforced block. CAUTION: the hook loads `.env` files by walking up from the **hook file's** directory, so one `observe` override applies to every session using that hook install. |
+| `DASHCLAW_REPO_PACK` | No | on | Set `off` to stop the SessionStart hook that sends repository facts for the pack on `/policies/packs`. See [Repository pack](#repository-pack-sessionstart-hook). |
 | `DASHCLAW_REQUIRE_EXECUTION_CLAIMS` | No | `0` | Staged rollout pin. Set `1` after upgrading the server to execution claim protocol 1. Without the pin, a server that omits claim negotiation uses the existing guard and approval flow, which does not guarantee a single execution attempt. Advertised claims always require an exact acknowledgement; unsupported or malformed advertised protocols block. Install live hooks from a stable release, because editing a checkout used by a harness changes its next tool call immediately. |
 | `DASHCLAW_PERMISSION_MODE` | No | `danger` | Permission mode passed to the guard for policy evaluation |
 | `DASHCLAW_GOVERNED_CATEGORIES` | No | `execution,orchestration,file_io,interactive,mcp` | Comma-separated list of tool categories that are governed |

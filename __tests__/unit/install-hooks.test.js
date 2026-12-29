@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   isManagedHookCommand,
   MANAGED_HOOK_FILES,
@@ -78,6 +80,7 @@ describe('install-hooks isManagedHookCommand', () => {
       'dashclaw_session_digest.py',
       'enforcement_liveness_probe.py',
       'dashclaw_scope_sync.py',
+      'dashclaw_repo_pack.py',
     ]);
   });
 });
@@ -206,12 +209,41 @@ describe('SessionStart liveness probe hook', () => {
 
   it('hookBlocks wires dashclaw_scope_sync.py as a second SessionStart entry', () => {
     const blocks = hookBlocks('python');
-    expect(blocks.SessionStart).toHaveLength(2);
+    expect(blocks.SessionStart).toHaveLength(3);
     const cmd = blocks.SessionStart[1].hooks[0].command;
     expect(cmd).toContain('dashclaw_scope_sync.py');
     expect(cmd).toContain('$CLAUDE_PROJECT_DIR');
     expect(cmd).not.toContain('--source');
     expect(blocks.SessionStart[1].hooks[0].timeout).toBe(10);
+  });
+
+  it('wires dashclaw_repo_pack.py as a third SessionStart entry, per project and globally', () => {
+    const local = hookBlocks('python').SessionStart[2].hooks[0];
+    expect(local.command).toBe('python "$CLAUDE_PROJECT_DIR/.claude/hooks/dashclaw_repo_pack.py"');
+    expect(local.timeout).toBe(10);
+    const global = globalGovernanceBlocks('/repo', 'python3').SessionStart[2].hooks[0];
+    expect(global.command).toContain('/repo/hooks/dashclaw_repo_pack.py');
+    expect(global.timeout).toBe(10);
+  });
+
+  it('ships the modules dashclaw_repo_pack.py imports in every place the hook is shipped', () => {
+    // A hook registered without its modules fails silently at every session start.
+    for (const file of ['scripts/install-hooks.mjs', 'scripts/refresh-bundles.mjs', 'cli/lib/claude/install.js', 'cli/lib/codex/install.js']) {
+      const source = readFileSync(join(process.cwd(), file), 'utf8');
+      for (const name of ['dashclaw_repo_pack.py', 'dashclaw_repo_digest.py', 'dashclaw_replay.py']) {
+        expect(source, `${file} lists ${name}`).toContain(`'${name}'`);
+      }
+    }
+  });
+
+  it('the settings template, the plugin and Hermes register the same hook', () => {
+    for (const file of ['hooks/settings.json', 'plugins/dashclaw/hooks/hooks.json']) {
+      const commands = JSON.parse(readFileSync(join(process.cwd(), file), 'utf8'))
+        .hooks.SessionStart.flatMap((e) => e.hooks.map((h) => h.command));
+      expect(commands.filter((c) => c.endsWith(' dashclaw_repo_pack.py')), file).toHaveLength(1);
+    }
+    const hermes = readFileSync(join(process.cwd(), 'plugins/dashclaw/.hermes-plugin/hermes_config_snippet.yaml'), 'utf8');
+    expect(hermes).toContain('hooks/dashclaw_repo_pack.py"');
   });
 
   it('still recognises a retired digest command as managed (so re-install strips it)', () => {
@@ -237,12 +269,12 @@ describe('SessionStart liveness probe hook', () => {
   it('re-merge does not duplicate the SessionStart entries', () => {
     const once = mergeGlobalGovernanceHooks({}, '/repo', { python: 'python3' });
     const twice = mergeGlobalGovernanceHooks(once, '/repo', { python: 'python3' });
-    expect(twice.hooks.SessionStart).toHaveLength(2);
+    expect(twice.hooks.SessionStart).toHaveLength(3);
   });
 
   it('globalGovernanceBlocks wires dashclaw_scope_sync.py alongside the liveness probe', () => {
     const blocks = globalGovernanceBlocks('/repo', 'python3');
-    expect(blocks.SessionStart).toHaveLength(2);
+    expect(blocks.SessionStart).toHaveLength(3);
     const cmd = blocks.SessionStart[1].hooks[0].command;
     expect(cmd).toContain('/repo/hooks/dashclaw_scope_sync.py');
     expect(cmd).not.toContain('--source session-start');

@@ -97,7 +97,7 @@ const SUPPORT_SURFACES = [
   {
     icon: SlidersHorizontal,
     title: 'Policies',
-    desc: 'A short list of things that stop your agent, with other recorded traffic measured. The default pack holds only its explicit evidence-matched catastrophes.',
+    desc: 'A short list of things that stop your agent, with other recorded traffic measured. The default pack holds only its explicit evidence-matched catastrophes. A second one is written from your own repository and waits for your click.',
     href: '/policies',
   },
   {

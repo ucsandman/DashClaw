@@ -85,6 +85,9 @@ const DEFAULT_FORM_STATE = {
   // require_irreversible defaults true so only irreversible acts trip it.
   floorMinRisk: 85,
   floorRequireIrreversible: true,
+  // repo_boundary — the whole stored rules object, so editing a row never
+  // drops a name list (or a `_repo` marker) this form has no control for.
+  repoRules: { boundary: 'production', action: 'require_approval' },
   // optional inline test recipes (A1): [{ name, input, expect: { decision } }]
   tests: [],
 };
@@ -114,6 +117,7 @@ export const POLICY_TYPE_OPTIONS = [
   { value: 'assumption_hold', label: 'Assumption Hold', desc: 'Hold the next consequential action after one of the agent’s assumptions is invalidated — until a human confirms' },
   { value: 'catastrophe_floor', label: 'Catastrophe Floor', desc: 'Hold or block irreversible destructive action types at or above a risk floor — the backstop when the calibrated controller cannot interrupt' },
   { value: 'verification_contract', label: 'Verification Contract', desc: 'Refuse to let an unverified obligation read as a pass — block a failed or unrun check, and hold for a human when the spec never settled the question' },
+  { value: 'repo_boundary', label: 'Repository Boundary', desc: 'One line a repository draws around production, deploys, files git cannot restore, secrets or machine trust, with the names that belong to it' },
 ];
 
 function cleanString(value) {
@@ -181,6 +185,78 @@ function actionVerb(action) {
 
 function serializeAgentIds(agentIds) {
   return Array.isArray(agentIds) && agentIds.length > 0 ? JSON.stringify(agentIds) : null;
+}
+
+// --- repo_boundary ------------------------------------------------------------
+
+const REPO_BOUNDARY_SENTENCES = {
+  production: 'a command changes this repository\'s production (the hosts, apps, namespaces and other names listed in the rule)',
+  deploy: 'a command ships this repository to production (its deploy commands and deploy branches)',
+  irreplaceable: 'a delete reaches files git cannot bring back',
+  secret_egress: 'a real secret file is sent off this machine or staged for commit',
+  machine_trust: 'a command changes what this machine trusts (shell startup files, SSH keys, git hooks, agent settings)',
+  spend: 'a command creates a cloud resource that is billed until it is deleted',
+};
+
+// Kinds whose bare name would not say what it is.
+const REPO_KIND_PREFIX = {
+  db: 'database', var: 'variable', namespace: 'namespace', context: 'context', project: 'project',
+  stage: 'stage', bucket: 'bucket', remote: 'remote', dataset: 'dataset',
+};
+
+const SHOWN_NAMES = 2;
+
+function repoBoundaryNames(rules) {
+  const list = (field, prefix = '') =>
+    cleanStringList(rules[field]).map((name) => (prefix ? `${prefix} ${name}` : name));
+  switch (rules.boundary) {
+    case 'production':
+      return Object.entries(rules.targets || {}).flatMap(([kind, names]) =>
+        cleanStringList(names).map((name) => (REPO_KIND_PREFIX[kind] ? `${REPO_KIND_PREFIX[kind]} ${name}` : name)));
+    case 'deploy':
+      return [...list('commands'), ...list('branches', 'branch'), ...list('tags', 'tag')];
+    case 'secret_egress':
+      return [...list('paths'), ...list('vars')];
+    default:
+      return list('paths');
+  }
+}
+
+/**
+ * The plain sentence for one repository boundary, naming a few of its names
+ * when the rule carries any. Returns null for an unknown boundary. Shared by
+ * the form summary and the interruption contract (policy-modes/contract.ts).
+ */
+export function repoBoundarySentence(rules = {}) {
+  if (!Object.hasOwn(REPO_BOUNDARY_SENTENCES, rules.boundary)) return null;
+  const base = REPO_BOUNDARY_SENTENCES[rules.boundary];
+  const names = repoBoundaryNames(rules);
+  if (names.length === 0) return base;
+  const more = names.length > SHOWN_NAMES ? ` (+${names.length - SHOWN_NAMES} more)` : '';
+  const lead = rules.boundary === 'production' ? 'changes to production' : base.replace(/ \(.*\)$/, '');
+  return `${lead}: ${names.slice(0, SHOWN_NAMES).join(', ')}${more}`;
+}
+
+// Trim the name lists and drop empty ones; every other key passes through.
+function compileRepoRules(repoRules) {
+  const rules = {};
+  for (const [key, value] of Object.entries(repoRules || {})) {
+    if (Array.isArray(value)) {
+      const list = cleanStringList(value);
+      if (list.length > 0) rules[key] = list;
+    } else if ((key === 'targets' || key === 'safe') && value && typeof value === 'object') {
+      const set = compileRepoRules(value);
+      if (Object.keys(set).length > 0) rules[key] = set;
+    } else {
+      rules[key] = value;
+    }
+  }
+  return rules;
+}
+
+function decompileRepoRules(rules) {
+  const { tests, short_list: shortList, ungrantable, ...rest } = rules;
+  return { ...rest, action: rest.action ?? 'require_approval' };
 }
 
 // --- Per-type handlers --------------------------------------------------------
@@ -483,6 +559,16 @@ const POLICY_TYPE_HANDLERS = {
       return `On ${types}: ${violated} a violated contract item, ${unrun} one whose check never ran, and ${unsettled} an obligation the spec never settled${scoped}.${missing}`;
     },
   },
+  repo_boundary: {
+    compile: (form) => compileRepoRules(form.repoRules),
+    summary: (form, scoped) => {
+      const rules = compileRepoRules(form.repoRules);
+      const sentence = repoBoundarySentence(rules);
+      if (!sentence) return 'Configure a repository boundary.';
+      const verb = rules.action === 'block' ? 'Block' : rules.action === 'warn' ? 'Warn' : 'Require approval';
+      return `${verb} ${sentence.startsWith('changes to') ? 'for' : 'when'} ${sentence}${scoped}.`;
+    },
+  },
 };
 
 // --- Form state -> stored policy payload (compile) ---
@@ -580,6 +666,7 @@ export function decompilePolicyForm(policy) {
     onInsufficientSpec: orVal(rules.on_insufficient_spec, DEFAULT_FORM_STATE.onInsufficientSpec),
     shortList: rules.short_list === true,
     ungrantable: rules.ungrantable === true,
+    ...(policyType === 'repo_boundary' ? { repoRules: decompileRepoRules(rules) } : {}),
     tests: arrOr(rules.tests, []),
     agentIds: parseAgentIds(policy),
   };

@@ -134,6 +134,7 @@ function bucketFallback(policyType: string): RuleBucket {
     case 'protected_path': return 'block';
     case 'require_approval':
     case 'risk_threshold':
+    case 'repo_boundary':
     case 'rate_limit': return 'require_approval';
     case 'warn_action_type': return 'warn';
     case 'allow_grant': return 'allow';

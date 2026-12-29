@@ -30,6 +30,7 @@ const FORMS = {
   assumption_hold: { name: 'Stale Assumption', type: 'assumption_hold', windowMinutes: 120, minRiskScore: 40, escalateAction: 'require_approval', agentIds: ['agent-1'] },
   catastrophe_floor: { name: 'Floor', type: 'catastrophe_floor', actionTypes: ['delete', 'destroy'], floorMinRisk: 85, floorRequireIrreversible: true, action: 'require_approval', ungrantable: true, agentIds: [] },
   verification_contract: { name: 'Contract', type: 'verification_contract', actionTypes: ['deploy'], floorMinRisk: 0, requireContract: false, onViolation: 'block', onUncheckedTestTier: 'block', onInsufficientSpec: 'require_approval', escalateAction: 'require_approval', agentIds: [] },
+  repo_boundary: { name: 'Production', type: 'repo_boundary', repoRules: { boundary: 'production', action: 'require_approval', targets: { host: ['orders-db.internal'] } }, agentIds: [] },
 };
 
 describe('policy type coverage (UI ↔ backend contract)', () => {

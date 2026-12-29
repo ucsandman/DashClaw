@@ -7,6 +7,7 @@ import { shapeKey } from '../policy-shapes';
 import {
   buildPolicySummary as describeFormSummary,
   decompilePolicyForm,
+  repoBoundarySentence,
 } from '../../policies/lib/policyFormModel';
 
 export interface ContractSentence {
@@ -186,6 +187,14 @@ export function buildContract(
         }
         const txt = `an agent departs from its approved plan (${listTypes(kinds)})`;
         if (rules.escalate_action === 'block') view.blocks.push(s(txt));
+        else view.interrupts.push(s(txt));
+        break;
+      }
+      case 'repo_boundary': {
+        const txt = repoBoundarySentence(rules);
+        if (!txt) view.custom.push({ policy_id: row.id, name: row.name, policy_type: row.policy_type });
+        else if (rules.action === 'block') view.blocks.push(s(txt));
+        else if (rules.action === 'warn') view.silent.push(s(txt));
         else view.interrupts.push(s(txt));
         break;
       }

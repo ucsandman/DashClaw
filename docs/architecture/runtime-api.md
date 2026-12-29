@@ -185,6 +185,8 @@ Worked example: a `Reviewer` policy targets `agent_ids: ["review-bot"]` with `{ 
 
 On Claude Code, blocked tools become Claude Code deny rules at session start (the `dashclaw_scope_sync` SessionStart hook, see `hooks/README.md`), so a blocked tool can't even be chosen; allowlists (`allowed_tools`) are server-enforced only, since Claude Code's deny list cannot express "deny everything except".
 
+A second hook on the same event, `dashclaw_repo_pack`, sends repository facts to `POST /api/policies/generate`. The server stores a pack proposal and never a policy; an admin turns it on from `/policies/packs`.
+
 Attenuation is enforced against the identity the caller *asserts* in `agent_id`, not a cryptographically verified one. Combine `require_verified_parent: true` with the Phase-2 JWKS identity system for a cryptographic claim rather than a self-reported one.
 
 **Assumption hold (`assumption_hold` policy type, 2026-09-05).** Invalidating an assumption on `/assumptions` already notifies the agent — `assumption_alerts` rides on the guard response and the pretool hook prints it — but that notice is advisory and the verdict stays `allow`. This policy type makes it authority: the agent family's next action at or above a risk floor waits for a human, with the reason naming the stale assumption.

@@ -193,6 +193,7 @@ dashclaw doctor`}</pre>
                   'Decision audit trail with recorded action traces',
                   'Behavior guard -- no-code policy decisions, mechanically enforced through installed hooks, OpenClaw, and bounded invocation helpers',
                   'Policy pack gallery on /policies/packs -- curated packs for spend, outbound communications, unattended runs, infrastructure, fleets, and more, each previewable against recorded action history before installation',
+                  'A pack written from your own repository on /policies/packs: it names your production targets, ship commands and secret files, shows what it would have stopped in past calls, and turns on only when you click',
                   'Human-in-the-loop approval gates with expiry (a lapsed approval can never release work)',
                   'Preflight plan authorization -- an agent submits its plan, you review one card with per-step verdicts, approved steps become single-use act-bound grants',
                   'Plan attestation -- the plan\'s authority is pinned by a content hash at submission, and an unattended run checks at start-up that its pinned plan is still approved, unexpired and unrevoked before it spends its first model call, failing closed if it drifted',

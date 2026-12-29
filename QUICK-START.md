@@ -106,6 +106,8 @@ The starter uses `runGoverned`: policy check, action record, approval when requi
 
 A fresh self-hosted instance seeds the **catastrophe-only** pack. It holds classified protected-target destruction, real-money spend, force pushes, and secret-file writes. A high risk score or ordinary project deletion alone is not a protected-target event. For a harmless approval demonstration, configure a temporary Short List rule for the starter simulation in `/policies`, run it, and choose **Allow** or **Deny** at `/approvals`. Do not use real destructive operations or secret-file writes just to trigger a hold. Broader packs are available in `/policies/packs`; review their installed tier before expecting them to interrupt.
 
+After your first Claude Code, Codex or Hermes session with the hooks installed, `/policies/packs` also shows **Written from this repository**: a pack that names that repository's own production targets, ship commands and secret files. Read what it would have stopped, then click **Turn on this pack** or **Not now**. Nothing in it is on before you click.
+
 ### Connect your own agent
 
 Open `/connect` on your instance — the golden path for any real agent (OpenAI, LangChain, CrewAI, custom). Once connected, its governed actions land in the decisions ledger at `/decisions`, and anything held waits for you in the Approvals inbox at `/approvals`.

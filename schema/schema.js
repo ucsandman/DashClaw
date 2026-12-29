@@ -2237,3 +2237,31 @@ export const usageRollups = pgTable('usage_rollups', {
 }, (t) => ({
   pk: primaryKey({ columns: [t.orgId, t.period] }),
 }));
+
+// Repository pack proposals (drizzle/0080, spec
+// docs/superpowers/specs/2026-12-29-repo-pack-generator.md). ONE row per org
+// and checkout: the pack the generator wrote from that repository's digest,
+// the replay that proves it on the repository's own recorded sessions, and the
+// owner's verdict. A newer digest for the same checkout replaces the row.
+// The row is a PROPOSAL: writing it never creates or changes a guard policy;
+// the owner's click on /policies/packs does (POST /api/policies/import).
+// Why its own table and not `settings`: a proposal is tens of kilobytes and
+// keyed per repository, where settings values cap at 10,000 characters, keys
+// are a static allowlist, and the rows ride the guard's cached settings read.
+// FK cascade on purpose: the hosted-workspace cleanup sweep discovers child
+// tables from the catalog, and repository facts must not outlive their org.
+// @domain governance
+export const repoPackProposals = pgTable('repo_pack_proposals', {
+  id: text('id').primaryKey(), // rpp_<16hex>
+  orgId: text('org_id').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
+  rootHash: text('root_hash').notNull(), // RepoDigest.repo.root_hash (16 hex)
+  repoName: text('repo_name').notNull(),
+  status: text('status').notNull().default('proposed'), // 'proposed' | 'applied' | 'dismissed'
+  digestHash: text('digest_hash'), // sha256 of the digest the pack was written from
+  proposal: jsonb('proposal').notNull(), // { pack, replay, generated_at }
+  generatedAt: timestamp('generated_at', { withTimezone: true }).notNull().defaultNow(),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+  decidedBy: text('decided_by'),
+}, (t) => ({
+  orgRootUnique: unique('repo_pack_proposals_org_root_unique').on(t.orgId, t.rootHash),
+}));

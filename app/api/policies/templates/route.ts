@@ -35,6 +35,24 @@ async function loadInstalledPolicyNames(request: Request): Promise<Set<string>> 
   }
 }
 
+// Packs written from the org's own repositories (spec
+// docs/superpowers/specs/2026-12-29-repo-pack-generator.md). They ride this
+// response because /policies/packs already reads it: the card "Written from
+// this repository" sits above the catalog on that page, and a second route
+// would spend surface budget on one more read of the same page.
+// Best-effort for the same reason as the installed check: the catalog must
+// never fail because a proposal could not be read.
+async function loadRepoPacks(request: Request): Promise<unknown[]> {
+  if (request.headers.get('x-dashclaw-demo') === '1') return [];
+  try {
+    const { listRepoPackViews } = await import('../../../lib/repo-pack/proposal');
+    return await listRepoPackViews(getSql(), getOrgId(request));
+  } catch (err) {
+    console.warn('[POLICIES/TEMPLATES] repository packs unavailable:', err instanceof Error ? err.message : String(err));
+    return [];
+  }
+}
+
 export async function GET(request: Request) {
   try {
     const installedNames = await loadInstalledPolicyNames(request);
@@ -75,7 +93,7 @@ export async function GET(request: Request) {
       }
     }
 
-    return NextResponse.json({ templates });
+    return NextResponse.json({ templates, repo_packs: await loadRepoPacks(request) });
   } catch (error) {
     console.error('[POLICIES/TEMPLATES] GET error:', error);
     return NextResponse.json({ error: 'Failed to load templates' }, { status: 500 });

@@ -3,7 +3,7 @@ export const revalidate = 0;
 
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
-import { getOrgId, getOrgRole } from '../../../lib/org';
+import { getOrgId, getOrgRole, getUserId } from '../../../lib/org';
 import { getSql } from '../../../lib/db';
 import { apiErrorResponse } from '../../../lib/apiErrors';
 import { generatePolicies } from '../../../lib/policy-generator';
@@ -20,12 +20,38 @@ const MAX_INPUT_LENGTH = 5000;
  *
  * dry_run=true: Returns { drafts, assumptions, clarifications, warnings, input_hash }.
  * dry_run=false: Creates the drafts in the database (admin only).
+ *
+ * Generate a pack from a REPOSITORY instead of from a sentence
+ * (docs/superpowers/specs/2026-12-29-repo-pack-generator.md):
+ * Body: { repo_digest: RepoDigest, replay_bodies?: guard request bodies[] }
+ *   The SessionStart hook (hooks/dashclaw_repo_pack.py) posts the facts it
+ *   collected. The server writes a pack, replays it on the recorded calls, and
+ *   stores ONE proposal per org and checkout. Returns { repo_pack }. Open to
+ *   any org member, like a dry run: a proposal never creates or changes a
+ *   policy. The owner turns it on from /policies/packs
+ *   (POST /api/policies/import, admin).
+ * Body: { repo_pack: { root_hash, status: 'dismissed' | 'proposed' } }
+ *   The owner's "Not now" and "Show it again" on that card (admin only).
  */
 export async function POST(request: Request) {
   try {
     const orgId = getOrgId(request);
     const sql = getSql();
     const body = await request.json();
+
+    // Repository pack branch. Loaded on demand so the sentence path above does
+    // not pay for the profiler and the guard engine the replay runs on.
+    if (body && typeof body === 'object' && (body.repo_digest !== undefined || body.repo_pack !== undefined)) {
+      const declared = Number(request.headers.get('content-length') || 0);
+      const repoPack = await import('../../../lib/repo-pack/proposal');
+      if (declared > repoPack.MAX_REPO_PACK_BYTES) {
+        return NextResponse.json({ error: 'Request body too large' }, { status: 413 });
+      }
+      const outcome = body.repo_digest !== undefined
+        ? await repoPack.createRepoPackProposal(sql, orgId, body.repo_digest, body.replay_bodies)
+        : await repoPack.changeRepoPackStatus(sql, orgId, getOrgRole(request), body.repo_pack, getUserId(request) || null);
+      return NextResponse.json(outcome.body, { status: outcome.status });
+    }
 
     const { input_text, dry_run = true, answers = [] } = body;
 

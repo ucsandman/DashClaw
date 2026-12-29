@@ -6,6 +6,8 @@
  * drawer with the pack's policies, a simulate-against-my-history preview, and
  * a one-click install. Data: GET /api/policies/templates; preview: POST
  * /api/policies/simulate { pack }; install: POST /api/policies/import { pack }.
+ * The first card, "Written from this repository", is RepoPackCard.tsx; its data
+ * rides the same templates response as `repo_packs`.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -13,6 +15,8 @@ import Link from 'next/link';
 import { Check, ChevronRight, FlaskConical, Layers, Package } from 'lucide-react';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Skeleton } from '../../components/ui/Skeleton';
+import RepoPackSection, { REPO_PACK_ANCHOR } from './RepoPackCard';
+import type { RepoPackView } from '../../lib/repo-pack/proposal';
 
 const SECTION_LABEL = 'text-xs font-mono uppercase tracking-wider text-tertiary';
 
@@ -82,6 +86,7 @@ function bucketCounts(policies: PackPolicyRow[]) {
 
 export default function PackGallery() {
   const [templates, setTemplates] = useState<PackTemplate[]>([]);
+  const [repoPacks, setRepoPacks] = useState<RepoPackView[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [audience, setAudience] = useState<string>('all');
@@ -94,6 +99,7 @@ export default function PackGallery() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `Failed to load packs (${res.status})`);
       setTemplates(data.templates || []);
+      setRepoPacks(Array.isArray(data.repo_packs) ? data.repo_packs : []);
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -119,6 +125,13 @@ export default function PackGallery() {
 
   return (
     <div className="flex flex-col gap-4">
+      {/* The anchor is always in the page so /connect can link to it before the packs load. */}
+      <div id={REPO_PACK_ANCHOR} className="scroll-mt-20">
+        {loading
+          ? <Skeleton className="h-28 w-full rounded-xl" />
+          : !error && <RepoPackSection packs={repoPacks} onChanged={fetchTemplates} />}
+      </div>
+
       {/* Filter chips */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex flex-wrap items-center gap-1.5">

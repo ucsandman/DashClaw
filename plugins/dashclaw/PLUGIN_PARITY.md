@@ -46,10 +46,17 @@ authored `hooks.json` is not generated.
 The **Codex** manifest does not bundle hooks — Codex hooks are filesystem
 artifacts in `~/.codex/config.toml`. Use `dashclaw install codex`, which wires
 PreToolUse / PostToolUse / Stop / SessionStart with an explicit `--agent-id
-codex` and ships four hook scripts: `dashclaw_pretool.py`,
-`dashclaw_posttool.py`, `dashclaw_stop.py`, and `enforcement_liveness_probe.py`
-for the SessionStart enforcement-liveness probe (which replaced the retired
-Code-Sessions reporter and SessionStart-digest hooks in the v5 cull). The
+codex` and ships six hook scripts: `dashclaw_pretool.py`,
+`dashclaw_posttool.py`, `dashclaw_stop.py`, and three on SessionStart:
+`enforcement_liveness_probe.py` (which replaced the retired Code-Sessions
+reporter and SessionStart-digest hooks in the v5 cull), `dashclaw_scope_sync.py`
+and `dashclaw_repo_pack.py` (the pack on `/policies/packs`, written from the
+repository; its modules `dashclaw_repo_digest.py` and `dashclaw_replay.py` ship
+beside it). **Hermes** registers `dashclaw_repo_pack.py` under
+`on_session_start` in `hermes_config_snippet.yaml`. Its replay on recorded calls
+reads Claude Code transcripts, so a repository only Codex or Hermes works in
+gets a pack without that comparison (explicit decision: neither runtime has a
+transcript parser here). The
 SessionStart hook was verified live once the lifecycle was confirmed: the
 installed codex-cli 0.139.0 binary's hook-event enum contains `SessionStart`
 (PascalCase in `config.toml`, same convention as the other three), and a live,

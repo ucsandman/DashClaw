@@ -79,6 +79,13 @@ const HOOK_FILES = [
   // policy's blocked_tools into deny rules at session start (see
   // hooks/README.md). Wired the same way as the liveness probe above.
   'dashclaw_scope_sync.py',
+  // dashclaw_repo_pack.py: third SessionStart hook. Sends the repository's
+  // facts so the server can write a policy pack the owner reviews on
+  // /policies/packs (see hooks/README.md). The two files after it are modules
+  // it imports, not hooks of their own.
+  'dashclaw_repo_pack.py',
+  'dashclaw_repo_digest.py',
+  'dashclaw_replay.py',
 ];
 const HOOK_INTEL_DIR = 'dashclaw_agent_intel';
 
@@ -348,6 +355,7 @@ export function buildConfigTomlBlock({
   const stop = join(hooksDir, 'dashclaw_stop.py');
   const sessionStart = join(hooksDir, 'enforcement_liveness_probe.py');
   const scopeSync = join(hooksDir, 'dashclaw_scope_sync.py');
+  const repoPack = join(hooksDir, 'dashclaw_repo_pack.py');
 
   const lines = [
     MANAGED_START,
@@ -415,6 +423,16 @@ export function buildConfigTomlBlock({
     '[[hooks.SessionStart.hooks]]',
     'type = "command"',
     `command = ${tomlString(`${py} ${scopeSync}`)}`,
+    '',
+    // dashclaw_repo_pack.py: a third, independent SessionStart hook. Sends the
+    // repository's facts to the server, which writes a policy pack the owner
+    // reviews on /policies/packs. Replay on recorded calls reads Claude Code
+    // transcripts, so a repository only Codex works in gets a pack without
+    // that comparison. Works detached; takes no args.
+    '[[hooks.SessionStart]]',
+    '[[hooks.SessionStart.hooks]]',
+    'type = "command"',
+    `command = ${tomlString(`${py} ${repoPack}`)}`,
     MANAGED_END,
   ];
 

@@ -223,6 +223,26 @@ export interface PolicyRules {
   // other low-risk calls are never held; `escalate_action` (shared with the
   // constraint types above) is require_approval by default and only tightens.
   min_risk_score?: number;
+  // repo_boundary: a boundary one repository draws, with the names that belong
+  // to it (app/lib/guard/repo-boundary.ts). `boundary` picks the line:
+  // production | deploy | irreplaceable | secret_egress | machine_trust | spend.
+  // `paths` (above) carries path patterns; `reads` the repository's own read only runs.
+  reads?: Array<{ run: string; unless?: string[]; as?: string; skip?: number }>;
+  boundary?: string;
+  targets?: Record<string, string[]>;
+  safe?: Record<string, string[]>;
+  unscoped?: string[];
+  unproven_db?: boolean;
+  scoped?: string[];
+  local_config?: string[];
+  commands?: string[];
+  branches?: string[];
+  tags?: string[];
+  merges?: boolean;
+  free?: string[];
+  vars?: string[];
+  _repo?: string;
+  _repo_name?: string;
 }
 
 export interface PolicyResult {

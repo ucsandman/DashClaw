@@ -792,9 +792,26 @@ def _enrich_mcp(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
                 "status": health["status"],
                 "healthy": health["healthy"],
                 "error": health["error"],
+                # What the call is aimed at (project, branch, statement), with
+                # secret-shaped values scrubbed and the size capped, so a
+                # repository's own rules can tell a production change from a
+                # read. Without it the server sees only the tool's name.
+                "input": _mcp_input_excerpt(tool_input),
             },
         },
     }
+
+
+_MCP_INPUT_CAP = 2000
+
+
+def _mcp_input_excerpt(tool_input):
+    """Scrubbed, capped JSON of an MCP tool's arguments. Fail-soft: ''."""
+    try:
+        text = json.dumps(tool_input, ensure_ascii=False, sort_keys=True, default=str)
+        return _clip_units(_scrub_act_text(text), _MCP_INPUT_CAP)
+    except Exception:
+        return ""
 
 
 def _enrich_default(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
@@ -2252,7 +2269,8 @@ _ACT_SCRIPT_MAX_BYTES = 64 * 1024
 # Same pattern set as the SDKs' scrub_act (parity; the server re-redacts).
 _ACT_SCRUB_PATTERNS = [
     (re.compile(r"oc_live_[A-Za-z0-9_-]+"), "[REDACTED]"),
-    (re.compile(r"sk-[A-Za-z0-9_-]{10,}"), "[REDACTED]"),
+    # Not after two letters: `describe-task-definition` is not a key.
+    (re.compile(r"(?<![A-Za-z]{2})sk-[A-Za-z0-9_-]{10,}"), "[REDACTED]"),
     (re.compile(r"ghp_[A-Za-z0-9]{20,}"), "[REDACTED]"),
     (re.compile(r"Bearer\s+[A-Za-z0-9._-]+", re.IGNORECASE), "Bearer [REDACTED]"),
 ]
@@ -2363,6 +2381,82 @@ CATEGORY_SYSTEMS = {
 }
 
 
+# Set by a replay (dashclaw_replay.py) to the branch recorded with the call;
+# the live hook leaves it None and reads the checkout.
+_WORKSPACE_BRANCH_OVERRIDE = None
+
+
+def _git_dir_of(start):
+    """(<repo root>, <git dir>) for the checkout holding `start`, found by
+    walking up to the first `.git`. No subprocess: this runs on every governed
+    call. A linked worktree's `.git` is a FILE naming the real git dir."""
+    try:
+        here = os.path.abspath(start)
+    except Exception:
+        return None, None
+    for _ in range(64):
+        dot_git = os.path.join(here, ".git")
+        if os.path.isdir(dot_git):
+            return here, dot_git
+        if os.path.isfile(dot_git):
+            try:
+                with open(dot_git, encoding="utf-8", errors="replace") as f:
+                    line = f.readline().strip()
+            except OSError:
+                return here, None
+            if line.startswith("gitdir:"):
+                git_dir = line[len("gitdir:"):].strip()
+                if not os.path.isabs(git_dir):
+                    git_dir = os.path.join(here, git_dir)
+                return here, os.path.normpath(git_dir)
+            return here, None
+        parent = os.path.dirname(here)
+        if parent == here:
+            break
+        here = parent
+    return None, None
+
+
+def _workspace_intel():
+    """Where this call runs: repository root, working directory, home and
+    branch. Lets a repository's own rules (guard policy type `repo_boundary`)
+    place the paths a command names, tell a push of the deploy branch from a
+    push of a feature branch, and stay out of calls from other checkouts.
+    Paths and a branch name only; no file content. Fail-soft: any error means
+    no workspace key."""
+    try:
+        start = _HOOK_CWD or WORKSPACE
+        root, git_dir = _git_dir_of(start) if start else (None, None)
+        if not root:
+            root = os.path.abspath(WORKSPACE) if WORKSPACE else None
+        if not root:
+            return None
+        out = {
+            "root": root[:1024],
+            # Same value the repository digest reports as repo.root_hash.
+            "id": hashlib.sha256(root.encode("utf-8", "replace")).hexdigest()[:16],
+        }
+        if _HOOK_CWD:
+            out["cwd"] = os.path.abspath(_HOOK_CWD)[:1024]
+        home = os.path.expanduser("~")
+        if home and home != "~":
+            out["home"] = os.path.abspath(home)[:1024]
+        branch = _WORKSPACE_BRANCH_OVERRIDE
+        if branch is None and git_dir:
+            try:
+                with open(os.path.join(git_dir, "HEAD"), encoding="utf-8", errors="replace") as f:
+                    head = f.readline().strip()
+                if head.startswith("ref: refs/heads/"):
+                    branch = head[len("ref: refs/heads/"):]
+            except OSError:
+                branch = None
+        if branch:
+            out["branch"] = str(branch)[:255]
+        return out
+    except Exception:
+        return None
+
+
 def _build_guard_context(tool_name, tool_info, enrichment, tool_input):
     """Assemble the guard context dict and forward the resolved target path."""
     context = {
@@ -2409,6 +2503,11 @@ def _build_guard_context(tool_name, tool_info, enrichment, tool_input):
     act = _build_act(tool_name, tool_input)
     if act:
         context["act"] = act
+    workspace = _workspace_intel()
+    if workspace:
+        # A fresh dict: enrichment["intel"] may be shared with the caller.
+        context["intel"] = dict(context.get("intel") or {})
+        context["intel"]["workspace"] = workspace
     return context
 
 

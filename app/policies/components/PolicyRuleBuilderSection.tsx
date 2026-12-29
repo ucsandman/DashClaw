@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
+import { REPO_BOUNDARIES, REPO_TARGET_KINDS } from '../../lib/validate.js';
 
 const inputClass = 'w-full rounded-lg border border-border bg-surface-tertiary px-3 py-1.5 text-sm text-white placeholder-zinc-600 focus:border-brand/50 focus:outline-none';
 const selectClass = 'w-full rounded-lg border border-border bg-surface-tertiary px-3 py-1.5 text-sm text-white focus:border-brand/50 focus:outline-none';
@@ -779,6 +780,150 @@ function VerificationContractFields({
   );
 }
 
+const REPO_BOUNDARY_LABELS: Record<string, string> = {
+  production: 'Production changes',
+  deploy: 'Deploys',
+  irreplaceable: 'Files git cannot bring back',
+  secret_egress: 'Secrets leaving this machine',
+  machine_trust: 'What this machine trusts',
+  spend: 'New billed resources',
+};
+
+const REPO_LIST_LABELS: Record<string, string> = {
+  unscoped: 'Commands that reach production when nothing else is named',
+  scoped: 'Scripts that act on whichever environment is selected',
+  local_config: 'Local config files that can point at production',
+  commands: 'Deploy commands',
+  branches: 'Deploy branches',
+  tags: 'Deploy tag patterns',
+  paths: 'Path patterns',
+  free: 'Folders that are free to delete',
+  vars: 'Secret variable names',
+};
+
+const REPO_SET_LABELS: Record<string, string> = {
+  targets: 'Production names',
+  safe: 'Names proven local, test or staging',
+};
+
+// The fields each boundary reads. A field that already holds values is shown
+// whatever the boundary, so nothing stored is ever hidden.
+const REPO_BOUNDARY_FIELDS: Record<string, string[]> = {
+  production: ['targets', 'safe', 'unscoped', 'scoped', 'local_config'],
+  deploy: ['commands', 'branches', 'tags', 'safe'],
+  irreplaceable: ['paths', 'free'],
+  secret_egress: ['paths', 'vars'],
+  machine_trust: ['paths'],
+  spend: [],
+};
+
+function RepoNameList({ label, value, onChange }: { label: string; value: unknown; onChange: (next: string[]) => void }) {
+  return (
+    <div>
+      <label className="block text-xs text-secondary mb-1">{label} (one per line)</label>
+      <textarea
+        aria-label={label}
+        value={Array.isArray(value) ? value.join('\n') : ''}
+        onChange={(event) => onChange(event.target.value.split('\n'))}
+        rows={3}
+        className={inputClass}
+      />
+    </div>
+  );
+}
+
+// A boundary one repository draws. The editor writes into form.repoRules, the
+// whole stored rules object, so keys without a control survive a save.
+function RepoBoundaryFields({ form, onChange }: DelegationConstraintFieldsProps) {
+  const rules: Record<string, any> = form.repoRules || {};
+  const set = (field: string, value: unknown) => onChange('repoRules', { ...rules, [field]: value });
+  const boundaryFields = REPO_BOUNDARY_FIELDS[rules.boundary] ?? [];
+  const shows = (field: string) => {
+    const value = rules[field];
+    const filled = Array.isArray(value) ? value.length > 0 : !!value && Object.keys(value).length > 0;
+    return boundaryFields.includes(field) || filled;
+  };
+
+  return (
+    <div className="space-y-4">
+      <p className="text-xs text-tertiary">
+        One line this repository draws, with the names that belong to it. Reads never trigger it.
+      </p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label className="block text-xs text-secondary mb-1">Boundary</label>
+          <select
+            aria-label="Repository boundary"
+            value={rules.boundary ?? ''}
+            onChange={(event) => set('boundary', event.target.value)}
+            className={selectClass}
+          >
+            {REPO_BOUNDARIES.map((boundary) => (
+              <option key={boundary} value={boundary}>{REPO_BOUNDARY_LABELS[boundary]}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="block text-xs text-secondary mb-1">Action</label>
+          <select
+            aria-label="Repository boundary action"
+            value={rules.action ?? 'require_approval'}
+            onChange={(event) => set('action', event.target.value)}
+            className={selectClass}
+          >
+            <option value="require_approval">Require Approval</option>
+            <option value="block">Block</option>
+            <option value="warn">Warn</option>
+          </select>
+        </div>
+      </div>
+
+      {Object.entries(REPO_SET_LABELS).filter(([field]) => shows(field)).map(([field, label]) => {
+        const names: Record<string, string[]> = rules[field] || {};
+        const unused = REPO_TARGET_KINDS.filter((kind) => !(kind in names));
+        return (
+          <fieldset key={field} className="space-y-2">
+            <legend className="text-xs text-primary mb-1">{label}</legend>
+            {Object.keys(names).map((kind) => (
+              <RepoNameList
+                key={kind}
+                label={`${label}: ${kind}`}
+                value={names[kind]}
+                onChange={(next) => set(field, { ...names, [kind]: next })}
+              />
+            ))}
+            <select
+              aria-label={`Add a kind of name to ${label}`}
+              value=""
+              onChange={(event) => set(field, { ...names, [event.target.value]: [] })}
+              className={selectClass}
+            >
+              <option value="" disabled>Add a kind of name</option>
+              {unused.map((kind) => <option key={kind} value={kind}>{kind}</option>)}
+            </select>
+          </fieldset>
+        );
+      })}
+
+      {Object.entries(REPO_LIST_LABELS).filter(([field]) => shows(field)).map(([field, label]) => (
+        <RepoNameList key={field} label={label} value={rules[field]} onChange={(next) => set(field, next)} />
+      ))}
+
+      {(rules.boundary === 'deploy' || rules.merges === true) && (
+        <label className="flex items-start gap-2 text-xs text-secondary">
+          <input
+            type="checkbox"
+            checked={rules.merges === true}
+            onChange={(event) => set('merges', event.target.checked)}
+            className="mt-0.5"
+          />
+          <span>A merged pull request ships</span>
+        </label>
+      )}
+    </div>
+  );
+}
+
 interface PolicyRuleBuilderSectionProps {
   form: any;
   actionOptions: string[];
@@ -1282,6 +1427,10 @@ export default function PolicyRuleBuilderSection({
 
       {form.type === 'verification_contract' && (
         <VerificationContractFields form={form} actionOptions={actionOptions} onChange={onChange} />
+      )}
+
+      {form.type === 'repo_boundary' && (
+        <RepoBoundaryFields form={form} onChange={onChange} />
       )}
 
     </>

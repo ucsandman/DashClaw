@@ -80,6 +80,8 @@ Policies are declarative rules evaluated on every guard call: risk thresholds, d
 
 A fresh self-hosted instance seeds the **catastrophe-only** pack at its first migrate. Its explicit baseline covers mass-destructive protected targets, force-push, secret writes, and real-money spend; it is not a general high-risk approval policy. Layer broader controls when you are ready — see [Operating DashClaw](./operations.md).
 
+A general pack cannot know what production is in your repository. DashClaw also writes a pack from the repository itself, naming its production targets, ship commands and secret files, and offers it on `/policies/packs`. It is a proposal: an admin reads it, sees what it would have stopped in past calls, and turns it on or sets it aside.
+
 ## Identity: who is this agent, really?
 
 Two levels:

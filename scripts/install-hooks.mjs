@@ -196,6 +196,19 @@ export function hookBlocks(python = 'python') {
           },
         ],
       },
+      // dashclaw_repo_pack.py: sends the repository's facts and recorded calls
+      // so the server can write a policy pack the owner reviews on
+      // /policies/packs. Decides in one small file read and works detached, so
+      // session start is never delayed. Never changes a policy.
+      {
+        hooks: [
+          {
+            type: 'command',
+            command: `${python} "$CLAUDE_PROJECT_DIR/.claude/hooks/dashclaw_repo_pack.py"`,
+            timeout: 10,
+          },
+        ],
+      },
     ],
   };
 }
@@ -206,7 +219,7 @@ export function hookBlocks(python = 'python') {
 // silently removed on re-install. `dashclaw_session_digest.py` is retired (the
 // SessionStart hook is now enforcement_liveness_probe.py) but stays listed so a
 // re-install over a digest-era settings.json cleanly strips the stale entry.
-export const MANAGED_HOOK_FILES = ['dashclaw_pretool.py', 'dashclaw_posttool.py', 'dashclaw_stop.py', 'dashclaw_db_containment.py', 'dashclaw_session_digest.py', 'enforcement_liveness_probe.py', 'dashclaw_scope_sync.py'];
+export const MANAGED_HOOK_FILES = ['dashclaw_pretool.py', 'dashclaw_posttool.py', 'dashclaw_stop.py', 'dashclaw_db_containment.py', 'dashclaw_session_digest.py', 'enforcement_liveness_probe.py', 'dashclaw_scope_sync.py', 'dashclaw_repo_pack.py'];
 // Full regex-escape (every metacharacter incl. backslash), not just '.', so the
 // alternation is always well-formed regardless of the filename contents.
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -306,6 +319,7 @@ export function globalGovernanceBlocks(repoRoot, python = 'python') {
     SessionStart: [
       { hooks: [{ type: 'command', command: `${cmd('enforcement_liveness_probe.py')} --source session-start`, timeout: 10 }] },
       { hooks: [{ type: 'command', command: cmd('dashclaw_scope_sync.py'), timeout: 10 }] },
+      { hooks: [{ type: 'command', command: cmd('dashclaw_repo_pack.py'), timeout: 10 }] },
     ],
   };
 }
@@ -476,7 +490,9 @@ function main() {
   // dashclaw_db_containment.py is imported by pre/posttool for the db_branch
   // containment basis (RFC 2026-09-04); both import it defensively, so a stale
   // install degrades to no db containment rather than breaking.
-  for (const name of ['dashclaw_pretool.py', 'dashclaw_posttool.py', 'dashclaw_stop.py', 'dashclaw_db_containment.py', 'enforcement_liveness_probe.py', 'dashclaw_scope_sync.py']) {
+  // dashclaw_repo_digest.py and dashclaw_replay.py are modules of the
+  // dashclaw_repo_pack.py SessionStart hook, not hooks of their own.
+  for (const name of ['dashclaw_pretool.py', 'dashclaw_posttool.py', 'dashclaw_stop.py', 'dashclaw_db_containment.py', 'enforcement_liveness_probe.py', 'dashclaw_scope_sync.py', 'dashclaw_repo_pack.py', 'dashclaw_repo_digest.py', 'dashclaw_replay.py']) {
     const src = join(HOOKS_SRC, name);
     if (!existsSync(src)) {
       console.error(`✗ Missing hook script: ${src}`);
@@ -508,6 +524,7 @@ function main() {
   console.log('  DASHCLAW_AGENT_ID  (optional, default: claude-code)');
   console.log('  DASHCLAW_HOOK_MODE (optional: enforce | observe, default: enforce)');
   console.log('  DASHCLAW_LIVENESS_PROBE_DISABLED (optional: 1 disables the SessionStart liveness probe)');
+  console.log('  DASHCLAW_REPO_PACK (optional: off stops sending repository facts for the pack on /policies/packs)');
 }
 
 // Only run main() when executed directly via `node install-hooks.mjs`.

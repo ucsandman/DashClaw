@@ -24,6 +24,8 @@ import type { ShortListLine } from '../lib/policy-modes/summary';
 
 const PACK_LINE = 'Add a pack when you want more than catastrophe coverage. Pack rules start in Watch.';
 
+const REPO_PACK_LINE = 'DashClaw also writes a pack from your own repository, naming its production, its secrets and its ship commands.';
+
 const SEED_SENTENCE =
   'Three of these hold for your approval. Everything else runs and is recorded.';
 
@@ -64,6 +66,21 @@ function PackLine({ wrapper = 'mt-6 border-t border-border pt-4' }: { wrapper?: 
         className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-text-secondary transition-colors hover:text-text-primary"
       >
         Browse policy packs <ArrowRight size={14} aria-hidden="true" />
+      </Link>
+    </div>
+  );
+}
+
+/** Points at the card on /policies/packs. Not shown to a signed-out reader, who has no repository here. */
+function RepoPackLine() {
+  return (
+    <div className="mt-6 border-t border-border pt-4">
+      <p className="text-sm leading-relaxed text-text-tertiary">{REPO_PACK_LINE}</p>
+      <Link
+        href="/policies/packs#repository-pack"
+        className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-text-secondary transition-colors hover:text-text-primary"
+      >
+        Read the pack written from your repository <ArrowRight size={14} aria-hidden="true" />
       </Link>
     </div>
   );
@@ -147,6 +164,7 @@ export default function ShortListReceipt({ className = '' }: { className?: strin
             {installError}
           </p>
         ) : null}
+        <RepoPackLine />
         <PackLine />
       </section>
     );
@@ -184,6 +202,7 @@ export default function ShortListReceipt({ className = '' }: { className?: strin
         Review the Short List <ArrowRight size={14} aria-hidden="true" />
       </Link>
 
+      <RepoPackLine />
       <PackLine />
     </section>
   );

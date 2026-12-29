@@ -51,6 +51,15 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/run_hook.cjs\" dashclaw_repo_pack.py",
+            "timeout": 10
+          }
+        ]
       }
     ]
   }

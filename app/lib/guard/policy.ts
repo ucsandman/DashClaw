@@ -18,6 +18,7 @@ import { issueReceipt } from '../integrity/receipt';
 import { getServerSigningKey } from '../integrity/server-key';
 import { sevOf, hasSev } from './internal';
 import { parseVerificationContract, contractFindings, firstKind, summarize } from './verification-contract';
+import { evaluateRepoBoundary, boundaryInputOf } from './repo-boundary';
 import type { GuardSql, GuardEvalContext, PolicyRow, PolicyRules, PolicyResult, Preliminary } from './types';
 
 // ── Global guard-degradation contract ──
@@ -757,6 +758,21 @@ const POLICY_EVALUATORS: Record<string, PolicyEvaluator> = {
       action: rules.on_insufficient_spec === 'block' ? 'block' : 'require_approval',
       reason: `insufficient_spec: ${detail} — "${label}" holds this action for a human rather than passing on an obligation nothing can check`,
     };
+  },
+
+  // A boundary one repository draws, with the names its own files gave us:
+  // its production targets, ship commands, files git cannot bring back, real
+  // secret files (app/lib/guard/repo-boundary.ts; rows are written by the
+  // repository pack generator, app/lib/repo-pack/). Reads never fire. Tighten
+  // only: warn / require_approval / block, never a grant.
+  //
+  // Hot path: with no repo_boundary policy in the org this evaluator is never
+  // dispatched, and it issues no queries when it is.
+  repo_boundary: async ({ policy, rules, context }) => {
+    const hit = evaluateRepoBoundary(rules, boundaryInputOf(context));
+    if (!hit) return null;
+    const action = rules.action === 'block' || rules.action === 'warn' ? rules.action : 'require_approval';
+    return { action, reason: `${hit.reason} (rule "${policy.name || 'repository boundary'}")` };
   },
 };
 

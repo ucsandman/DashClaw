@@ -6,7 +6,7 @@ Policy Modes let you pick a **named operating contract** for an agent — "Claud
 
 1. **Catalog** — the built-in modes live in code at `app/lib/policy-modes/catalog.ts` (human-facing metadata) and `app/lib/policy-modes/compile.ts` (the compiler). This is the source of truth.
 2. **Compile** — `compileMode(modeId)` turns a mode into an array of guard policies in exactly the shape `validatePolicy` accepts and `insertPolicy` stores. Every compiled policy:
-   - uses one of the 20 live `policy_type` values (nothing is fabricated),
+   - uses one of the 21 live `policy_type` values (nothing is fabricated),
    - carries a `_mode: <id>` tag **inside its rules JSON** — mirroring the existing `_shield` tag, so mode-generated policies are recognizable **without a schema migration**,
    - is named `[<Mode Name>] <title>` and applied **active**.
 3. **Preview** — `POST /api/policies/modes/preview { mode_id }` returns the generated policy list, a decision summary, and a **best-effort friction simulation** (replays the mode's deterministic policies against recent action history). It writes nothing.
@@ -46,6 +46,8 @@ DashClaw governs only the actions an agent **reports** through the SDK or hooks.
 Packs are plain YAML bundles of ordinary guard policies you import from `/policies` (or that are seeded for you). Unlike modes, a pack does not compile — its policies land as-is and you edit or delete them individually.
 
 Browse the full catalog at **`/policies/packs`** (the Pack Gallery): every pack with its audience, strictness, and rules, a **"preview against my history"** dry run (what the pack would have blocked / held / warned on over your last 30 days), and one-click install. Packs are additive and stackable — installing two packs imports both rule sets, same-name rules are skipped, and the guard resolves overlaps at evaluation time (most severe outcome wins).
+
+**Written from this repository** is the gallery's first card and the one pack that is not a file in the catalog. When an agent session starts, a hook sends the repository's facts (secret values removed) and the server writes a pack that names that repository's own production targets, ship commands, secret files and the files git cannot bring back. The card shows what the pack would have stopped in the calls your agent already made there, next to what your rules stop today. It differs from a catalog pack in three ways: its lines go straight onto the Short List, so the ten line cap applies and the card names what to turn off when there is no room; turning on a newer version updates the lines the older one wrote instead of skipping them; and a line it did not write is never changed. Nothing turns on until an admin clicks. What the hook sends, and how to stop it, is in [`hooks/README.md`](../hooks/README.md#repository-pack-sessionstart-hook).
 
 The two baselines:
 

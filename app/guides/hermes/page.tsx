@@ -48,6 +48,8 @@ hooks:
       timeout: 10
     - command: "python \${DASHCLAW_REPO}/hooks/enforcement_liveness_probe.py --source session-start --runtime hermes"
       timeout: 10
+    - command: "python \${DASHCLAW_REPO}/hooks/dashclaw_repo_pack.py"
+      timeout: 10
 
   transform_tool_result:
     - command: "python \${DASHCLAW_REPO}/.hermes/hooks/dashclaw_transform_tool_result_hermes.py"

@@ -445,7 +445,12 @@ function validateClientCapabilities(context, addError) {
   }
 }
 
-const POLICY_TYPES = ['risk_threshold', 'require_approval', 'block_action_type', 'warn_action_type', 'allow_grant', 'rate_limit', 'webhook_check', 'permission_escalation', 'green_contract', 'branch_freshness', 'non_fabrication', 'protected_path', 'agent_allowlist', 'require_evidence', 'delegation_constraint', 'role_constraint', 'deviation_response', 'assumption_hold', 'catastrophe_floor', 'verification_contract'];
+const POLICY_TYPES = ['risk_threshold', 'require_approval', 'block_action_type', 'warn_action_type', 'allow_grant', 'rate_limit', 'webhook_check', 'permission_escalation', 'green_contract', 'branch_freshness', 'non_fabrication', 'protected_path', 'agent_allowlist', 'require_evidence', 'delegation_constraint', 'role_constraint', 'deviation_response', 'assumption_hold', 'catastrophe_floor', 'verification_contract', 'repo_boundary'];
+// Mirrors of BOUNDARIES and TARGET_KINDS in app/lib/guard/repo-boundary.ts,
+// pinned by a unit test. Plain JS on purpose: this file is imported by node
+// scripts that cannot load .ts.
+export const REPO_BOUNDARIES = ['production', 'deploy', 'irreplaceable', 'secret_egress', 'machine_trust', 'spend'];
+export const REPO_TARGET_KINDS = ['host', 'db', 'var', 'namespace', 'context', 'app', 'project', 'stage', 'bucket', 'path', 'remote', 'dataset'];
 const GUARD_ACTIONS = ['allow', 'warn', 'block', 'require_approval'];
 
 const POLICY_SCHEMA = {
@@ -631,6 +636,62 @@ const POLICY_TYPE_VALIDATORS = {
       typeof rules.expires_at !== 'string' || Number.isNaN(new Date(rules.expires_at).getTime())
     )) {
       addError('allow_grant rules.expires_at must be an ISO date string');
+    }
+  },
+  repo_boundary: (rules, addError) => {
+    // A boundary one repository draws, with the names that belong to it
+    // (app/lib/guard/repo-boundary.ts; REPO_BOUNDARIES and REPO_TARGET_KINDS
+    // above mirror BOUNDARIES and TARGET_KINDS there).
+    const NEEDS = {
+      production: ['targets', 'unscoped', 'scoped', 'local_config', 'unproven_db'],
+      deploy: ['commands', 'branches', 'tags'],
+      irreplaceable: ['paths'],
+      secret_egress: ['paths', 'vars'],
+      machine_trust: ['paths'],
+      spend: [],
+    };
+    const known = REPO_BOUNDARIES.includes(rules.boundary);
+    if (!known) addError(`repo_boundary rules.boundary must be one of: ${REPO_BOUNDARIES.join(', ')}`);
+    if (rules.action === 'allow') addError('repo_boundary rules.action must be warn, require_approval or block');
+    for (const field of ['targets', 'safe']) {
+      const set = rules[field];
+      if (set === undefined) continue;
+      if (!isPlainObject(set)) { addError(`repo_boundary rules.${field} must be an object of name lists by kind`); continue; }
+      for (const [kind, list] of Object.entries(set)) {
+        if (!REPO_TARGET_KINDS.includes(kind)) addError(`repo_boundary rules.${field}.${kind} is not a known kind (${REPO_TARGET_KINDS.join(', ')})`);
+        else if (!Array.isArray(list) || list.length > 60 || !list.every((v) => isNonEmptyString(v) && v.length <= 200)) {
+          addError(`repo_boundary rules.${field}.${kind} must be a list of at most 60 non-empty strings (<=200 chars)`);
+        }
+      }
+    }
+    for (const field of ['unscoped', 'scoped', 'local_config', 'commands', 'branches', 'tags', 'paths', 'free', 'vars']) {
+      const list = rules[field];
+      if (list === undefined) continue;
+      if (!Array.isArray(list) || list.length > 80 || !list.every((v) => isNonEmptyString(v) && v.length <= 300)) {
+        addError(`repo_boundary rules.${field} must be a list of at most 80 non-empty strings (<=300 chars)`);
+      }
+    }
+    if (rules.merges !== undefined && typeof rules.merges !== 'boolean') addError('repo_boundary rules.merges must be true or false');
+    if (rules.unproven_db !== undefined && typeof rules.unproven_db !== 'boolean') addError('repo_boundary rules.unproven_db must be true or false');
+    if (rules.reads !== undefined) {
+      const okRun = (r) => isPlainObject(r) && isNonEmptyString(r.run) && r.run.length <= 300
+        && (r.unless === undefined || (Array.isArray(r.unless) && r.unless.length <= 8 && r.unless.every((u) => isNonEmptyString(u) && u.length <= 80)))
+        && (r.as === undefined || (isNonEmptyString(r.as) && r.as.length <= 80))
+        && (r.skip === undefined || (Number.isInteger(r.skip) && r.skip >= 0 && r.skip <= 8));
+      if (!Array.isArray(rules.reads) || rules.reads.length > 60 || !rules.reads.every(okRun)) {
+        addError('repo_boundary rules.reads must be a list of at most 60 { run, unless?, as?, skip? } entries');
+      }
+    }
+    if (known) {
+      const has = (k) => {
+        const v = rules[k];
+        if (Array.isArray(v)) return v.length > 0;
+        if (v === true) return true;
+        return isPlainObject(v) && Object.values(v).some((list) => Array.isArray(list) && list.length > 0);
+      };
+      if (NEEDS[rules.boundary].length > 0 && !NEEDS[rules.boundary].some(has) && !(rules.boundary === 'deploy' && rules.merges === true)) {
+        addError(`repo_boundary "${rules.boundary}" needs at least one of: ${NEEDS[rules.boundary].join(', ')}`);
+      }
     }
   },
   protected_path: (rules, addError) => {

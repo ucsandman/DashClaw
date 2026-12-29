@@ -128,6 +128,14 @@ describe('installClaude', () => {
       .find((e) => e.hooks[0].command.includes('dashclaw_scope_sync.py'));
     assert.ok(scopeSync, 'managed SessionStart scope_sync entry present');
     assert.match(scopeSync.hooks[0].command, /dashclaw_scope_sync\.py" --agent-id "my-agent"$/);
+    // dashclaw_repo_pack.py: a third SessionStart entry, with the two modules
+    // it imports copied beside it.
+    const repoPack = settings.hooks.SessionStart.filter(isManagedHookEntry)
+      .find((e) => e.hooks[0].command.includes('dashclaw_repo_pack.py'));
+    assert.ok(repoPack, 'managed SessionStart repo_pack entry present');
+    for (const file of ['dashclaw_repo_pack.py', 'dashclaw_repo_digest.py', 'dashclaw_replay.py']) {
+      assert.ok(fs.existsSync(path.join(result.hooksDir, file)), `${file} installed`);
+    }
   });
 
   it('fresh install writes enforce + 120s timeout; --observe opts back to observe', async () => {
@@ -264,8 +272,8 @@ describe('installClaude', () => {
     const settings = JSON.parse(fs.readFileSync(again.settingsPath, 'utf8'));
     assert.equal(settings.hooks.PreToolUse.filter(isManagedHookEntry).length, 1);
     assert.equal(settings.hooks.Stop.filter(isManagedHookEntry).length, 1);
-    // The SessionStart probe + scope_sync entries are also deduped, not duplicated.
-    assert.equal(settings.hooks.SessionStart.filter(isManagedHookEntry).length, 2);
+    // The SessionStart probe, scope_sync and repo_pack entries are also deduped, not duplicated.
+    assert.equal(settings.hooks.SessionStart.filter(isManagedHookEntry).length, 3);
   });
 
   it('preserves user-authored hook entries and other settings keys', async () => {

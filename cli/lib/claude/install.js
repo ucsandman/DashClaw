@@ -55,8 +55,16 @@ const HOOK_FILES = [
 // a dangling command), so the enforcement-liveness verdict lands on /setup
 // automatically after the first governed session. dashclaw_scope_sync.py
 // (SessionStart, role_constraint blocked_tools -> permissions.deny) is the
-// same pattern.
-const OPTIONAL_HOOK_FILES = ['enforcement_liveness_probe.py', 'dashclaw_scope_sync.py'];
+// same pattern, and so is dashclaw_repo_pack.py (SessionStart, the pack written
+// from the repository); dashclaw_repo_digest.py and dashclaw_replay.py are
+// modules it imports, not hooks of their own.
+const OPTIONAL_HOOK_FILES = [
+  'enforcement_liveness_probe.py',
+  'dashclaw_scope_sync.py',
+  'dashclaw_repo_pack.py',
+  'dashclaw_repo_digest.py',
+  'dashclaw_replay.py',
+];
 const HOOK_INTEL_DIR = 'dashclaw_agent_intel';
 const HOOKS_BUNDLE_PATH = '/downloads/dashclaw-claude-code-hooks.zip';
 
@@ -216,7 +224,7 @@ const HOOK_EVENTS = {
   // probe with the same --source session-start, so without it both seams landed
   // as one indistinguishable stream and the newest run spoke for the fleet.
   // SessionStart carries an ARRAY of specs (unlike the other events): the
-  // liveness probe and dashclaw_scope_sync.py are two independent hooks on
+  // liveness probe, dashclaw_scope_sync.py and dashclaw_repo_pack.py are independent hooks on
   // the same event, each optional/skipped when its script is absent.
   SessionStart: [
     {
@@ -231,6 +239,15 @@ const HOOK_EVENTS = {
     // except").
     {
       script: 'dashclaw_scope_sync.py',
+      timeout: 10,
+      optional: true,
+    },
+    // dashclaw_repo_pack.py: sends the repository's facts (secret values
+    // removed) and its recorded calls, so the server can write a policy pack
+    // the owner reviews on /policies/packs. Works detached; never delays the
+    // session and never changes a policy.
+    {
+      script: 'dashclaw_repo_pack.py',
       timeout: 10,
       optional: true,
     },

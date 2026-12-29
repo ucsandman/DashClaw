@@ -66,6 +66,10 @@ describe('ShortListReceipt — the /connect receipt (B7)', () => {
       ),
     ).toBeTruthy();
 
+    // One sentence points at the pack written from the owner's repository.
+    expect(screen.getByRole('link', { name: /Read the pack written from your repository/ }).getAttribute('href'))
+      .toBe('/policies/packs#repository-pack');
+
     // The four active lines, in place, read-only.
     expect(screen.getByText('Mass destruction')).toBeTruthy();
     expect(screen.getByText('Secret-file writes')).toBeTruthy();
@@ -168,5 +172,6 @@ describe('ShortListReceipt — the /connect receipt (B7)', () => {
     // A lone line, not an empty card with a rule through it.
     const wrapper = screen.getByText(/Add a pack when you want more/).parentElement;
     expect(wrapper?.className).not.toMatch(/border-t|pt-4/);
+    expect(screen.queryByRole('link', { name: /written from your repository/ })).toBeNull();
   });
 });

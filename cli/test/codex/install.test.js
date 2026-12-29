@@ -126,7 +126,7 @@ describe('buildConfigTomlBlock', () => {
 
   it('wires dashclaw_scope_sync.py as a second, independent SessionStart hook', () => {
     const sessionStartBlocks = built.split('[[hooks.SessionStart]]');
-    assert.equal(sessionStartBlocks.length, 3, 'two [[hooks.SessionStart]] tables expected');
+    assert.equal(sessionStartBlocks.length, 4, 'three [[hooks.SessionStart]] tables expected');
     assert.match(built, /command = ".*dashclaw_scope_sync\.py"$/m);
     // No --source / --agent-id — the script takes no args.
     const scopeSyncLine = built.split('\n').find((l) => l.includes('dashclaw_scope_sync.py'));
@@ -134,14 +134,20 @@ describe('buildConfigTomlBlock', () => {
     assert.doesNotMatch(scopeSyncLine, /--agent-id/);
   });
 
+  it('wires dashclaw_repo_pack.py as a third, independent SessionStart hook', () => {
+    const line = built.split('\n').find((l) => l.includes('dashclaw_repo_pack.py'));
+    assert.match(line, /^command = ".*dashclaw_repo_pack\.py"$/);
+  });
+
   it('every dashclaw_ governance hook command declares the codex identity via --agent-id (roadmap v2.2)', () => {
     // The hooks' argv identity beats a machine-ambient DASHCLAW_AGENT_ID, so
     // Codex tool calls are never mis-attributed to another harness. The
-    // SessionStart probe and dashclaw_scope_sync.py are exempt (no --agent-id
-    // — the probe forces its own identity, scope_sync takes no args), so only
+    // SessionStart probe, dashclaw_scope_sync.py and dashclaw_repo_pack.py are
+    // exempt (the probe forces its own identity, the others take no args), so only
     // the three governance hooks (pre/post/stop) are matched here.
     const hookCommands = built.split('\n').filter(
-      (l) => l.startsWith('command = ') && l.includes('dashclaw_') && !l.includes('dashclaw_scope_sync.py'),
+      (l) => l.startsWith('command = ') && l.includes('dashclaw_')
+        && !l.includes('dashclaw_scope_sync.py') && !l.includes('dashclaw_repo_pack.py'),
     );
     assert.equal(hookCommands.length, 3);
     for (const line of hookCommands) {
@@ -381,6 +387,9 @@ describe('installCodex (end-to-end)', () => {
       'dashclaw_stop.py',
       'enforcement_liveness_probe.py',
       'dashclaw_scope_sync.py',
+      'dashclaw_repo_pack.py',
+      'dashclaw_repo_digest.py',
+      'dashclaw_replay.py',
     ]) {
       assert.equal(
         fs.existsSync(path.join(codexHomeDir, 'hooks', 'dashclaw', file)),

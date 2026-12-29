@@ -4,16 +4,19 @@
  * provisioning seeds the claude-code-starter pack — can reuse it.
  */
 
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { findPolicyByName, insertPolicy, getActivePolicies } from '../repositories/guardrails.repository';
+import {
+  findPolicyByName, insertPolicy, getActivePolicies, getAllPolicies, reactivateModePolicy,
+} from '../repositories/guardrails.repository';
 import { inferPolicyType } from '../policyPackPreviews';
 import {
   SHORT_LIST_CAP,
   countShortListLines,
   hasWatchTier,
   isShortListLine,
+  parseRules,
   toWatchTier,
   watchPolicyType,
 } from './short-list';
@@ -163,4 +166,311 @@ export async function importPolicies(
   // Every active insert that did not claim a Short List slot is in Watch, by
   // construction — no separate counter can drift away from that.
   return { imported, skipped, errors, watched: imported.length - claimed, short_listed: claimed, dormant };
+}
+
+// ── Repository packs ────────────────────────────────────────────────────────
+// A pack written from one repository (app/lib/repo-pack/generate.ts) is applied
+// by the owner's click on /policies/packs. It differs from a static pack in one
+// way: its rows are REWRITTEN as the repository changes, so a second apply must
+// update the rows the first one created instead of skipping them by name.
+// A row belongs to a repository when it carries that repository's `_repo`
+// marker in its rules; a row without the marker (the default pack's lines, a
+// line the owner wrote by hand under the same name) is never overwritten.
+//
+// Spec: docs/superpowers/specs/2026-12-29-repo-pack-generator.md
+
+export interface RepoPackRow {
+  name: string;
+  policy_type: string;
+  rules: Record<string, unknown>;
+}
+
+interface StoredPolicyLite {
+  id: string;
+  name: string;
+  policy_type: string;
+  rules: unknown;
+  active?: unknown;
+}
+
+export type RepoPackChange =
+  /** No row has this name: it will be created. */
+  | { name: string; change: 'add'; interrupts: boolean }
+  /** This repository's row exists and differs (or is switched off): it will be rewritten in place and turned on. */
+  | { name: string; change: 'update'; id: string; added: string[]; removed: string[]; turns_on: boolean; interrupts: boolean }
+  /** This repository's row exists, is on, and already says exactly this. */
+  | { name: string; change: 'same'; id: string }
+  /** A row with this name exists that this repository did not write: left as it is. */
+  | { name: string; change: 'kept'; id: string; active: boolean };
+
+export interface RepoPackPlan {
+  changes: RepoPackChange[];
+  /** This repository's rows that the pack no longer contains and that are still on. Never touched by an apply. */
+  stale: Array<{ id: string; name: string }>;
+  /** True when the org already holds at least one row this repository wrote. */
+  has_applied: boolean;
+  slots: {
+    cap: number;
+    used_now: number;
+    used_after: number;
+    /** How many interrupting lines must be turned off before this pack fits. 0 when it fits. */
+    over_by: number;
+    /** Lines the owner could turn off to make room: every live Short List line the pack does not itself write. */
+    candidates: Array<{ id: string; name: string }>;
+  };
+}
+
+export interface ImportRepoPackResult {
+  ok: boolean;
+  /** Set when ok is false. */
+  code?: 'SHORT_LIST_FULL';
+  error?: string;
+  plan: RepoPackPlan;
+  added: string[];
+  updated: string[];
+  unchanged: string[];
+  kept: string[];
+  /** Lines this repository did not write that are switched off, and were left off. Not in `kept`. */
+  kept_off: string[];
+  watched: number;
+  short_listed: number;
+  dormant: number;
+  errors: string[];
+}
+
+// Same reading of the column as countShortListLines: only an explicit off is off.
+const isActive = (row: { active?: unknown }) =>
+  !(row.active === 0 || row.active === false || row.active === '0');
+
+function stable(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`;
+  if (value && typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    return `{${Object.keys(obj).sort().map((k) => `${JSON.stringify(k)}:${stable(obj[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
+/** Identity of a pack's rows, unaffected by key order or a trip through JSON. */
+export function repoPackHash(rows: RepoPackRow[]): string {
+  const plain = rows.map(({ name, policy_type, rules }) => ({ name, policy_type, rules }));
+  return createHash('sha256').update(stable(JSON.parse(JSON.stringify(plain)))).digest('hex');
+}
+
+/**
+ * The name a row is stored under. Usually its own. A row is named after the
+ * repository's folder and marked with the checkout's id, so a teammate's clone
+ * (or a second one on another machine) asks for names the first one already
+ * holds. Skipping those by name would report the pack as on while none of its
+ * rules cover this checkout, so the second checkout gets its own names.
+ */
+function storedName(row: RepoPackRow, byName: Map<string, StoredPolicyLite>, rootHash: string): string {
+  if (row.rules._repo !== rootHash) return row.name;
+  const markerOf = (name: string) => {
+    const holder = byName.get(name);
+    return holder ? parseRules(holder.rules)._repo : undefined;
+  };
+  const own = `${row.name} (${rootHash.slice(0, 6)})`;
+  if (markerOf(own) === rootHash) return own; // written that way before
+  const holder = markerOf(row.name);
+  return typeof holder === 'string' && holder !== rootHash ? own : row.name;
+}
+
+/** Plain words for the lists a generated rule carries, used to say what a rewrite adds and drops. */
+const FIELD_WORDS: Record<string, string> = {
+  unscoped: 'production by default',
+  scoped: 'script that takes an environment',
+  local_config: 'local config file',
+  commands: 'ship command',
+  branches: 'branch',
+  tags: 'tag',
+  paths: 'path',
+  free: 'free to delete',
+  vars: 'secret variable',
+};
+
+/** Every name a rule lists, as "what: name", so two versions of a rule can be compared as sets. */
+function namedEntries(rules: Record<string, unknown>): Set<string> {
+  const out = new Set<string>();
+  for (const [key, value] of Object.entries(rules)) {
+    if (key.startsWith('_')) continue;
+    if (Array.isArray(value)) {
+      for (const v of value) if (typeof v === 'string') out.add(`${FIELD_WORDS[key] ?? key}: ${v}`);
+    } else if (value && typeof value === 'object' && (key === 'targets' || key === 'safe')) {
+      const word = key === 'targets' ? 'production' : 'safe';
+      for (const [kind, list] of Object.entries(value as Record<string, unknown>)) {
+        if (!Array.isArray(list)) continue;
+        for (const v of list) if (typeof v === 'string') out.add(`${word} ${kind}: ${v}`);
+      }
+    } else if (key === 'action' && typeof value === 'string') {
+      out.add(`when it fires: ${value === 'block' ? 'refuse' : value === 'warn' ? 'record only' : 'ask first'}`);
+    } else if (key === 'merges' && value === true) {
+      out.add('merging a pull request');
+    }
+  }
+  return out;
+}
+
+/**
+ * What applying `rows` for the checkout `rootHash` would do to `existing`.
+ * Pure: the card on /policies/packs shows this plan and the apply executes the
+ * same plan, so the preview and the write cannot disagree.
+ */
+export function planRepoPackImport(
+  existing: StoredPolicyLite[],
+  rows: RepoPackRow[],
+  rootHash: string,
+): RepoPackPlan {
+  const byName = new Map(existing.map((row) => [String(row.name), row]));
+  const ownedBy = (row: StoredPolicyLite) => parseRules(row.rules)._repo === rootHash;
+  const changes: RepoPackChange[] = [];
+  const written = new Set<string>();
+  let usedAfter = countShortListLines(existing.filter(isActive));
+  const usedNow = usedAfter;
+
+  for (const asked of rows) {
+    const row = { ...asked, name: storedName(asked, byName, rootHash) };
+    const current = byName.get(row.name);
+    if (!current) {
+      // importPolicies keeps an interrupting action only for an explicit opt-in.
+      const interrupts = row.rules.short_list === true;
+      if (interrupts) usedAfter += 1;
+      changes.push({ name: row.name, change: 'add', interrupts });
+      written.add(row.name);
+      continue;
+    }
+    if (!ownedBy(current)) {
+      changes.push({ name: row.name, change: 'kept', id: String(current.id), active: isActive(current) });
+      continue;
+    }
+    written.add(row.name);
+    const before = parseRules(current.rules);
+    const on = isActive(current);
+    if (on && current.policy_type === row.policy_type && stable(before) === stable(row.rules)) {
+      changes.push({ name: row.name, change: 'same', id: String(current.id) });
+      continue;
+    }
+    const was = namedEntries(before);
+    const now = namedEntries(row.rules);
+    const interrupts = isShortListLine(row.policy_type, row.rules);
+    if (on && isShortListLine(current.policy_type, before)) usedAfter -= 1;
+    if (interrupts) usedAfter += 1;
+    changes.push({
+      name: row.name,
+      change: 'update',
+      id: String(current.id),
+      added: [...now].filter((n) => !was.has(n)),
+      removed: [...was].filter((n) => !now.has(n)),
+      turns_on: !on,
+      interrupts,
+    });
+  }
+
+  const inPack = new Set(changes.map((c) => c.name));
+  const owned = existing.filter(ownedBy);
+  const stale = owned
+    .filter((row) => !inPack.has(String(row.name)) && isActive(row))
+    .map((row) => ({ id: String(row.id), name: String(row.name) }));
+
+  const candidates = existing
+    .filter((row) => isActive(row) && !written.has(String(row.name)) && isShortListLine(row.policy_type, parseRules(row.rules)))
+    .map((row) => ({ id: String(row.id), name: String(row.name) }));
+
+  return {
+    changes,
+    stale,
+    has_applied: owned.length > 0,
+    slots: {
+      cap: SHORT_LIST_CAP,
+      used_now: usedNow,
+      used_after: usedAfter,
+      over_by: Math.max(0, usedAfter - SHORT_LIST_CAP),
+      candidates,
+    },
+  };
+}
+
+/** The sentence an owner reads when a pack does not fit under the Short List cap. */
+export function shortListFullMessage(plan: RepoPackPlan): string {
+  const { cap, used_after: after, over_by: over, candidates } = plan.slots;
+  const lines = over === 1 ? '1 line' : `${over} lines`;
+  const named = candidates.slice(0, 6).map((c) => `"${c.name}"`).join(', ');
+  const more = candidates.length > 6 ? ` and ${candidates.length - 6} more` : '';
+  const which = candidates.length > 0
+    ? ` Lines you could turn off: ${named}${more}.`
+    : '';
+  return `The Short List holds ${cap} lines that can interrupt and this pack would bring it to ${after}. `
+    + `Turn off ${lines} on the Short List, then turn this pack on again.${which} Nothing was changed.`;
+}
+
+/**
+ * Apply a repository pack: create the rows that do not exist, rewrite in place
+ * the rows this repository wrote before (same id, so grants and decisions that
+ * point at them stay attached), and leave everything else alone.
+ *
+ * All or nothing against the Short List cap: when the pack would push the
+ * list past SHORT_LIST_CAP, nothing is written and the result names what to
+ * turn off. Rows the pack no longer contains are reported, never removed: an
+ * apply may add protection on a click, it never drops a line silently.
+ */
+export async function importRepoPack(
+  sql: SqlTag,
+  orgId: string,
+  rootHash: string,
+  rows: RepoPackRow[],
+): Promise<ImportRepoPackResult> {
+  const existing = await getAllPolicies(sql, orgId) as unknown as StoredPolicyLite[];
+  const plan = planRepoPackImport(existing, rows, rootHash);
+  const result: ImportRepoPackResult = {
+    ok: true, plan, added: [], updated: [], unchanged: [], kept: [], kept_off: [],
+    watched: 0, short_listed: 0, dormant: 0, errors: [],
+  };
+
+  if (plan.slots.over_by > 0) {
+    return { ...result, ok: false, code: 'SHORT_LIST_FULL', error: shortListFullMessage(plan) };
+  }
+
+  const toAdd: RepoPackRow[] = [];
+  for (const [i, change] of plan.changes.entries()) {
+    const asked = rows[i]; // the plan holds one change per row, in order
+    if (!asked) continue;
+    const row = { ...asked, name: change.name };
+    if (change.change === 'same') result.unchanged.push(change.name);
+    else if (change.change === 'kept') (change.active ? result.kept : result.kept_off).push(change.name);
+    else if (change.change === 'add') toAdd.push(row);
+    else {
+      try {
+        await reactivateModePolicy(sql, orgId, change.id, {
+          policyType: row.policy_type,
+          rules: JSON.stringify(row.rules),
+        });
+        result.updated.push(change.name);
+        if (change.interrupts) result.short_listed += 1;
+        else result.watched += 1;
+      } catch (err) {
+        result.errors.push(`Failed to update "${change.name}": ${(err as Error).message}`);
+      }
+    }
+  }
+
+  // New rows take the ordinary pack path, so the Watch demotion and dormant
+  // rules for a line that did not opt into the Short List stay in one place.
+  if (toAdd.length > 0) {
+    const imported = await importPolicies(
+      sql,
+      orgId,
+      toAdd.map((row) => ({ id: row.name, description: row.name, policy_type: row.policy_type, rules: row.rules })),
+    );
+    const landed = new Set(imported.imported.map((p) => String(p.name)));
+    for (const row of toAdd) if (landed.has(row.name)) result.added.push(row.name);
+    result.watched += imported.watched;
+    result.short_listed += imported.short_listed;
+    result.dormant += imported.dormant;
+    result.errors.push(...imported.errors);
+    // A row another writer created between the plan and the insert, or a slot
+    // taken in the same window, shows up here as a skip. Say so; never hide it.
+    for (const skipped of imported.skipped) result.errors.push(`Not added: ${skipped}`);
+  }
+
+  return result;
 }

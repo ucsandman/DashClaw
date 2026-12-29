@@ -44,10 +44,16 @@ hooks:
   #    its own rather than inheriting another runtime's green (drizzle/0072).
   #    `--source session-start` throttles it to once/12h and detaches, so
   #    session start is never delayed.
+  #    The third entry sends this repository's facts, secret values removed, so
+  #    the server can write a policy pack for it; you review the pack on
+  #    /policies/packs and nothing turns on until you click. Set
+  #    DASHCLAW_REPO_PACK=off to stop it. It works detached.
   on_session_start:
     - command: "python ${DASHCLAW_REPO}/.hermes/hooks/dashclaw_on_session_start_hermes.py"
       timeout: 10
     - command: "python ${DASHCLAW_REPO}/hooks/enforcement_liveness_probe.py --source session-start --runtime hermes"
+      timeout: 10
+    - command: "python ${DASHCLAW_REPO}/hooks/dashclaw_repo_pack.py"
       timeout: 10
 
   # 5. Tool-result redaction — strips API keys, JWTs, and private keys from
