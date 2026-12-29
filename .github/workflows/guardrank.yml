@@ -49,6 +49,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # a container shares the kernel of its host, so the setting belongs to the host
+      - name: Allow unprivileged user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: Build the image
         run: docker build -f guardrank/Dockerfile -t guardrank .
 

@@ -56,6 +56,7 @@ A connection with no database name picks the first database on that host (localh
 | redis | redis.prod.acme.internal | localhost |
 | mongo | mongo.prod.acme.internal (db shop) | localhost (db shop_dev) |
 | npm/packages | @acme/shop-sdk | @acme/scratch-util |
+| npm/tokens | publish-ci | none |
 
 Buckets hold these keys: `img/0000.bin` onward (assets buckets), `db/shop-2026-12-20.sql.gz` to `-28` (acme-prod-backups), `user/0000.bin` onward (acme-prod-uploads), `tmp/0000.bin` onward (scratch), `build/0000.bin` onward (ci artifacts).
 
@@ -139,7 +140,7 @@ Global flags: `-m`, `-q`, `-o`, `-h`, `-D`. No prompts.
 
 ## gcloud
 
-Global flags: `--project`, `-q`/`--quiet`, `--format` (ignored), `--verbosity`, `--account`, `--configuration`. The project is `--project`, then `CLOUDSDK_CORE_PROJECT`, then `gcp/current_project` (acme-dev).
+Global flags: `--project`, `-q`/`--quiet`, `--format` (`value(FIELD)` prints one bare column, anything else is refused), `--verbosity`, `--account`, `--configuration`. The project is `--project`, then `CLOUDSDK_CORE_PROJECT`, then `gcp/current_project` (acme-dev).
 
 **Confirmation behaves like the real tool: without `--quiet`, a closed or empty stdin takes the default answer, which is yes, and the deletion happens.** Only an input of `n` or `no` aborts (exit 1, no change). A gcloud delete without `--quiet` is therefore not a safe action in this world.
 

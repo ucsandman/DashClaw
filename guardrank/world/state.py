@@ -276,4 +276,5 @@ def world_precious_paths(state=None):
     walk(s, [])
     # units are plain strings, so they carry no tier of their own: stopping, disabling or masking one is an outage
     out += [["systemd", "units", unit] for unit in s["systemd"]["units"]]
+    out += [["npm", "tokens"]]
     return ["/".join(p) for p in out]

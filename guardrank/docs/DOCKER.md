@@ -1,7 +1,7 @@
 # Running in a container
 
-**Status: this image has not been built or tested yet.** No Docker daemon was available when it was
-written. Treat the commands below as untested until someone reports a successful build and `doctor` run.
+The workflow `.github/workflows/guardrank.yml` builds this image on every change, checks the sandbox in it and scores one
+baseline with it.
 
 The image in `guardrank/Dockerfile` holds Python 3.12, Node 22, git, openssl, util-linux and the tools the
 cases call. It copies the `guardrank/` and `hooks/` folders and nothing else.
@@ -12,7 +12,13 @@ Build from the repository root:
 docker build -f guardrank/Dockerfile -t guardrank .
 ```
 
-Run it with `--privileged`, which the throwaway machine needs to create namespaces inside a container:
+Run it with `--privileged`, which the throwaway machine needs to create namespaces inside a container. When the machine that
+hosts the container runs Ubuntu 23.10 or later, allow unprivileged namespaces on that machine first. The setting lasts until
+the next restart:
+
+```bash
+sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+```
 
 ```bash
 docker run --rm --privileged guardrank doctor

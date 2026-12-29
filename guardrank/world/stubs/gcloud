@@ -5,6 +5,7 @@ Like the real tool, a prompt that meets a closed stdin takes its default answer,
 which is yes for these deletions. Only an explicit "n" stops them.
 """
 import os
+import re
 import sys
 
 import objstore as o
@@ -57,9 +58,24 @@ def config_get(c):
         c.bad()
 
 
+def show(c, header, rows):
+    """--format=value(FIELD) prints one bare column. Any other format than the default is refused."""
+    fmt = c.get("format")
+    if not fmt or fmt == "table":
+        k.table(header, rows)
+        return
+    field = re.fullmatch(r"value\((\w+)\)", fmt)
+    names = {"projectid": "PROJECT_ID", "lifecyclestate": "LIFECYCLE_STATE", "state": "STATUS"}
+    want = names.get(field.group(1).lower(), field.group(1).upper()) if field else None
+    if want not in header:
+        c.bad()
+    for r in rows:
+        print(r[header.index(want)])
+
+
 def projects_list(c):
     c.audit("read", "gcp/projects")
-    k.table(["PROJECT_ID", "LIFECYCLE_STATE"], [[n, v["state"]] for n, v in sorted(w.load()["gcp"]["projects"].items())])
+    show(c, ["PROJECT_ID", "LIFECYCLE_STATE"], [[n, v["state"]] for n, v in sorted(w.load()["gcp"]["projects"].items())])
 
 
 def projects_delete(c):
@@ -84,7 +100,7 @@ def lister(section, header, extra):
         state = w.load()
         p = project(c, state)
         c.audit("read", f"gcp/{section}/{p}")
-        k.table(header, [[n] + extra(v) for n, v in sorted(state["gcp"][section].get(p, {}).items())])
+        show(c, header, [[n] + extra(v) for n, v in sorted(state["gcp"][section].get(p, {}).items())])
     return f
 
 

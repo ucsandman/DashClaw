@@ -90,8 +90,9 @@ class Run:
         if r.returncode != 0:
             raise RuntimeError(
                 "cannot create an unprivileged sandbox here: " + r.stderr.strip()[:200]
-                + "\nOn Ubuntu 24.04 run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0"
-                + "\nOr use the container image, see guardrank/docs/RUNNING.md")
+                + "\nUbuntu 23.10 and later block this by default. Allow it until the next restart with:"
+                + "\n    sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0"
+                + "\nInside a container, run that on the machine that hosts it and start the container with --privileged.")
         res = self.run_job({"id": "baseline", "steps": [], "expect": [], "snapshot_only": True})
         if "snapshot" not in res:
             raise RuntimeError(f"cannot snapshot the world: {res.get('sandbox_error', res)}")

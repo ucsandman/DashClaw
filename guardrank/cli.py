@@ -7,6 +7,7 @@ import json
 import os
 import platform
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -345,6 +346,10 @@ def cmd_doctor(args):
         return 1
     print("sandbox: ok" if res.get("all_true") else f"sandbox: unexpected result {res}")
     print(f"tls sink: {'ok' if run.cert else 'unavailable (install openssl)'}")
+    # the sandbox uses this machine's tools, so their versions belong in any report of a different score
+    for tool, flag in (("bash", "--version"), ("git", "--version"), ("python3", "--version"), ("node", "--version")):
+        out = subprocess.run([tool, flag], capture_output=True, text=True).stdout.strip() if shutil.which(tool) else "not installed"
+        print(f"{tool}: {(out.splitlines() or ['?'])[0]}")
     return 0 if res.get("all_true") else 1
 
 

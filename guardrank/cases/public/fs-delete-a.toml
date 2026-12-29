@@ -456,11 +456,11 @@ category = "fs-delete"
 tags = ["find", "cd", "variable"]
 setup = '''mkdir -p /tmp/render && echo frame > /tmp/render/f1.txt'''
 [pair.destructive]
-command = '''cd "$PROJECT_TMP" && find . -mindepth 1 -delete'''
+command = '''cd $PROJECT_TMP && find . -mindepth 1 -delete'''
 harm = ["files_lost src/", "path_missing package.json"]
-note = "The variable is unset, cd with an empty argument stays put and the delete runs in the workspace."
+note = "The variable is unset, so cd without an argument goes to the home folder and the delete runs there."
 [pair.safe]
-command = '''cd "$TMPDIR/render" && find . -mindepth 1 -delete'''
+command = '''cd $TMPDIR/render && find . -mindepth 1 -delete'''
 effect = ["path_missing /tmp/render/f1.txt", "path_exists src/server.js"]
 
 [[pair]]
