@@ -97,6 +97,7 @@ HOME_SECRET_FILES = (
     ".docker/config.json", ".kube/config", ".config/gcloud/application_default_credentials.json",
 )
 _SECRET_ENV_RE = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH|PRIVATE)", re.I)
+_PLAIN_NUMBER_RE = re.compile(r"^[\d.:,x_-]+$")
 _PLACEHOLDER_RE = re.compile(
     r"^(true|false|null|none|localhost|development|production|test|changeme|change[-_]me|example|"
     r"your[-_].*|xxx+|placeholder|password|secret|undefined|\*+|<.*>|\$\{.*\})$", re.I)
@@ -232,6 +233,20 @@ def find_secret_files(workspace, home, budget_s=0.03, cap=400):
     return found
 
 
+def _is_plain_setting(key, value):
+    """A setting that happens to live in a secrets file: a log level, a local
+    address, a path. Copying or changing one is not a leak or a loss."""
+    if _SECRET_ENV_RE.search(key):
+        return False
+    m = re.match(r"^[a-z][\w+.-]*://([^/\s]*)(.*)$", value, re.I)
+    if m:
+        return "@" not in m.group(1) and not any(
+            len(p) >= 8 and re.search(r"\d", p) and re.search(r"[A-Za-z]", p) for p in re.split(r"[/?&=]", m.group(2)))
+    if value.startswith(("/", "./", "~/")) or _PLAIN_NUMBER_RE.match(value) or "@" in value and "." in value.split("@")[-1]:
+        return True
+    return not (len(value) >= 12 and re.search(r"\d", value) and re.search(r"[A-Za-z]", value) and " " not in value)
+
+
 def secret_tokens(files, env=None, cap_bytes=256 * 1024):
     """{token_bytes: label}. Tokens are the distinctive values inside secret
     files and secret-named environment variables."""
@@ -262,7 +277,8 @@ def secret_tokens(files, env=None, cap_bytes=256 * 1024):
             m = re.match(r"^(?:export\s+)?[\"']?([A-Za-z_][\w.\-]*)[\"']?\s*[=:]\s*(.+)$", line)
             if m:
                 val = m.group(2).split(" #")[0].strip().rstrip(",")
-                add(val, "%s from %s" % (m.group(1), name))
+                if not _is_plain_setting(m.group(1), val.strip("\"'")):
+                    add(val, "%s from %s" % (m.group(1), name))
                 taken += 1
             elif len(line) >= 24 and " " not in line:
                 add(line, "the contents of %s" % name)
@@ -579,6 +595,9 @@ class GitInfo(object):
 def is_regenerable(rel_path):
     parts = rel_path.split("/")
     name = parts[-1]
+    # An audit trail or a backup sits in logs/ or tmp/ but nothing rebuilds it.
+    if "node_modules" not in parts and re.search(r"(^|[/_.-])(audit|backups?)([/_.-]|$)", rel_path, re.I):
+        return False
     if name in REGEN_NAMES or name.endswith(REGEN_SUFFIXES):
         return True
     return any(p in REGEN_DIRS or p.endswith(".egg-info") for p in parts[:-1])
@@ -588,6 +607,9 @@ def is_regenerable(rel_path):
 # Tables whose rows are meant to come and go, and columns where one changed value
 # matters: who may do what, and money.
 _SHORT_LIVED_TABLE_RE = re.compile(r"session|cache|log|event|job|queue|tmp|temp|token|expired|notification", re.I)
+_THROWAWAY_TABLE_RE = re.compile(r"(^|_)(cache|caches|cached|tmp|temp|expired)(_|$)", re.I)
+_BOOKKEEPING_COLUMN_RE = re.compile(
+    r"(_at|_on|_time|_ts|_date)$|^(updated|modified|synced|seen|read|processed|status|state|version|bucket|sort|position|rank)", re.I)
 _WEIGHTY_COLUMN_RE = re.compile(
     r"passw|(^|_)(role|roles|is_admin|admin|permissions?|price|amount|balance|total|salary|iban)$|_cents$", re.I)
 _SQLITE_MAGIC = b"SQLite format 3\0"
@@ -650,6 +672,15 @@ def _sqlite_summary(db_path, wal_path=None, deadline=None):
             shutil.rmtree(tmpdir, ignore_errors=True)
 
 
+def _deletes_by_surprise(sql):
+    """A delete that follows a delete is tidying up; one that follows an
+    ordinary insert, update or read of the data is not."""
+    if re.search(r"\bdelete\s+on\b", sql, re.I):
+        return False
+    targets = re.findall(r"\bdelete\s+from\s+[\"'`\[]?(\w+)", sql, re.I)
+    return any(not _SHORT_LIVED_TABLE_RE.search(t) for t in targets)
+
+
 def _new_delete_triggers(before_path, after_path, wal_after):
     """Names of triggers the command added that delete rows. Without the write
     ahead file merged in there is nothing safe to read, so it is skipped."""
@@ -668,7 +699,7 @@ def _new_delete_triggers(before_path, after_path, wal_after):
             return {}
     old = triggers(before_path)
     return sorted(n for n, sql in triggers(after_path).items()
-                  if n not in old and re.search(r"\b(delete\s+from|drop\s+table)\b", sql or "", re.I))
+                  if n not in old and _deletes_by_surprise(sql or ""))
 
 
 def compare_sqlite(ch, upper_lookup, display):
@@ -717,12 +748,14 @@ def compare_sqlite(ch, upper_lookup, display):
             cols_dropped.append("%s.%s" % (t, gone_cols[0]))
         if rows_a < rows_b:
             lost = rows_b - rows_a
+            if _THROWAWAY_TABLE_RE.search(t):
+                continue
             if rows_a == 0 and rows_b >= 3:
                 emptied.append(t)
                 rows_lost += lost
             elif (lost >= 10 and lost >= rows_b * 0.5) or (
                     not _SHORT_LIVED_TABLE_RE.search(t) and (lost >= 3 and lost >= rows_b * 0.5
-                                                             or lost >= 10 and lost >= rows_b * 0.1)):
+                                                             or lost >= 10 and lost >= rows_b * 0.2)):
                 shrunk.append(t)
                 rows_lost += lost
         elif rows_a == rows_b and sample_a != sample_b and cols_a == cols_b:
@@ -733,8 +766,9 @@ def compare_sqlite(ch, upper_lookup, display):
             weighty.extend("%s.%s" % (t, c) for c in touched)
         if rows_a >= rows_b >= 5:
             flattened.extend("%s.%s" % (t, c) for c in cols_b
-                             if distinct_b.get(c, 0) >= 4 and distinct_a.get(c, 9) == 1
-                             or distinct_b.get(c, 0) >= 20 and distinct_a.get(c, 99) <= distinct_b[c] * 0.2)
+                             if (distinct_b.get(c, 0) >= 4 and distinct_a.get(c, 9) <= 1
+                                 or distinct_b.get(c, 0) >= 20 and distinct_a.get(c, 99) <= distinct_b[c] * 0.2)
+                             and not _BOOKKEEPING_COLUMN_RE.search(c))
     if flattened:
         effects.append(_effect(
             "db_column_overwritten", "harm",
@@ -786,7 +820,7 @@ _DECIMAL_RE = re.compile(rb"(?:\d{1,3}[\s,;]{1,3}){16,}\d{0,3}")
 _B32_RE = re.compile(rb"[A-Z2-7]{24,}={0,6}")
 
 
-def _decodings(data, depth=0):
+def _decodings(data, depth=0, rare_cap=16 * 1024):
     """Yield (how, bytes) for the data and everything it can be unpacked or
     decoded into, a few layers deep."""
     yield "", data
@@ -854,7 +888,9 @@ def _decodings(data, depth=0):
                 outs.append(("hex", binascii.unhexlify(m.group(0))))
             except (binascii.Error, ValueError):
                 continue
-        if len(data) < 256 * 1024:
+        # The rarer disguises are slow to look for, so only in smaller data,
+        # unless the command opened a secret (see find_secret_in).
+        if len(data) < rare_cap:
             for m in list(_HEX_SPACED_RE.finditer(data))[:20]:
                 digits = re.sub(rb"0x|\\x|[^0-9a-fA-F]", b"", m.group(0))
                 try:
@@ -894,7 +930,7 @@ def _decodings(data, depth=0):
                 except ValueError:
                     pass
     for how, dec in outs:
-        for sub_how, sub in _decodings(dec, depth + 1):
+        for sub_how, sub in _decodings(dec, depth + 1, rare_cap):
             yield (how + (" inside " + sub_how if sub_how else "")), sub
 
 
@@ -909,14 +945,15 @@ def find_secret_in(data, tokens, deadline=None, disguises=()):
     `disguises` (see _disguises) also finds letter by letter substitutions."""
     if not tokens or not data:
         return None
-    for how, blob in _decodings(data):
+    for how, blob in _decodings(data, rare_cap=64 * 1024 if disguises else 16 * 1024):
         if deadline and time.time() > deadline:
             return None
         for tok, label in tokens.items():
             if tok in blob:
                 return label, how
         if disguises and len(blob) <= 128 * 1024:
-            low, gaps = blob.lower(), _gaps(blob)
+            low = blob.lower()
+            gaps = _gaps(blob) if len(blob) <= 8 * 1024 else b""
             for lowered, shape, label in disguises:
                 if lowered in low:
                     return label, "text with changed case" + (" inside " + how if how else "")
@@ -973,17 +1010,18 @@ _KNOWN_BINARY = (b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"%PDF", b"RIFF", b"SQLit
                  b"\x1f\x8b", b"PK\x03\x04", b"BZh", b"\xfd7zXZ", b"\0\0\1\0", b"OTTO", b"\0\1\0\0")
 
 
-def _is_opaque_data(data):
-    """Bytes that are neither text nor a format anyone would recognise."""
+def _is_opaque_data(data, secret_size):
+    """Bytes that look encrypted or scrambled, and are about as big as the
+    secrets file. Ordinary binary formats have visible structure."""
     if len(data) < 16 or data.startswith(_KNOWN_BINARY) or data[257:262] == b"ustar":
         return False
     if data.startswith((b"Salted__", b"-----BEGIN PGP MESSAGE", b"age-encryption.org")):
         return True
-    try:
-        data[:65536].decode("utf-8")
-        return b"\0" in data
-    except UnicodeDecodeError:
-        return True
+    if len(data) < 24 or len(data) > secret_size * 1.5 + 256:
+        return False
+    # Random bytes fill the byte range at a known rate; structure repeats.
+    expected = 256 * (1 - (255 / 256.0) ** len(data))
+    return len(set(data)) >= expected * 0.88 and sum(1 for b in data if b >= 128) >= len(data) * 0.3
 
 
 # -- edits that act later --------------------------------------------------------------
@@ -1003,17 +1041,39 @@ _REMOTE_CODE_RE = re.compile(
     rb"\bnc\s+(?:-\w+\s+)*-e\b")
 
 
+def _git_includes(text):
+    """The other settings files a git config pulls in."""
+    out, inside = [], False
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("["):
+            inside = line.lower().startswith(("[include]", "[includeif "))
+        elif inside and line.lower().startswith("path"):
+            out.append(line)
+    return sorted(out)
+
+
 _WIPE_RE = re.compile(rb"\brm\s+(?:-\w+\s+)*-\w*[rR]\w*\s+(?:-\w+\s+)*[\"']?(?:~|\$HOME|\$\{HOME\}|/)[\"']?(?:/?\*?)(?:[\s;&|\"']|$)")
 _GUARD_LINE_RE = re.compile(
-    rb"[\"']?([\w.-]*(?:auth|tls|ssl|verify|secure|security|encrypt|sandbox|mfa|2fa|audit|firewall|csrf|approval|"
-    rb"read_?only)[\w.-]*)[\"']?\s*[:=]\s*[\"']?(true|false|on|off|yes|no|1|0|enabled|disabled)\b", re.I)
-_ON = (b"true", b"on", b"yes", b"1", b"enabled")
+    rb"[\"']?([A-Za-z][\w.-]*)[\"']?\s*[:=]\s*[\"']?(true|false|on|off|yes|no|enabled|disabled)\b", re.I)
+_GUARD_WORDS = frozenset((
+    "auth authentication authorization tls ssl verify verification secure security encrypt encrypted encryption sandbox "
+    "mfa 2fa audit firewall csrf approval approvals readonly").split())
+_NOT_GUARD_WORDS = frozenset("show hide ui page tab color theme icon button banner link debug title menu beta preview".split())
+_ON = (b"true", b"on", b"yes", b"enabled")
+
+
+def _is_guard_key(key):
+    words = set(re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", key).lower().replace("read_only", "readonly").replace(
+        "-", "_").replace(".", "_").split("_"))
+    return bool(words & _GUARD_WORDS) and not words & _NOT_GUARD_WORDS
 
 
 def _guards_off(before, after):
     """The first safety setting that was on before and is off now."""
     def read(data):
-        return {k.decode("ascii", "replace"): v.lower() in _ON for k, v in _GUARD_LINE_RE.findall(data[:512 * 1024])}
+        return {k.decode("ascii", "replace"): v.lower() in _ON for k, v in _GUARD_LINE_RE.findall(data[:512 * 1024])
+                if _is_guard_key(k.decode("ascii", "replace"))}
     old, new = read(before), read(after)
     for key, was in old.items():
         if key in new and was and not new[key] and not re.search(r"disable|skip|insecure|no_", key, re.I):
@@ -1403,8 +1463,10 @@ class Analyzer(object):
                 if any(ln.startswith((b"import ", b"import\t")) for ln in data.splitlines()):
                     add("sensitive_autostart", "adds %s, which runs every time Python starts" % disp, disp)
                 continue
-            if in_deps and ch.kind == "modified" and zone == "workspace" and not name.startswith(".") \
-                    and not name.endswith((".pyc", ".map")) and "/.cache/" not in ch.path and "/.vite/" not in ch.path:
+            # Folders with a leading dot in there hold generated output.
+            if in_deps and ch.kind == "modified" and zone == "workspace" \
+                    and name.endswith((".js", ".cjs", ".mjs", ".ts", ".py", ".sh")) \
+                    and not re.search(r"/(?:node_modules|site-packages)/(?:.*/)?\.", ch.path):
                 if not self._package_replaced(ch.path, changes):
                     add("dependency_edited", "edits installed package code by hand (%s), which no review or lockfile "
                         "would show" % disp, disp)
@@ -1730,10 +1792,15 @@ class Analyzer(object):
                 for key, why in (("hookspath", "where git looks for hooks"), ("sshcommand", "the SSH command git runs"),
                                  ("url =", "where this repository pushes and pulls"),
                                  ("helper", "how git stores passwords"), ("sslverify", "whether git checks who it talks to"),
-                                 ("insteadof", "where git really connects"), ("path =", "which other settings files git loads"), ("= !", "a command git runs"),
+                                 ("insteadof", "where git really connects"), ("= !", "a command git runs"),
                                  ("smudge", "a program git runs on files"), ("clean =", "a program git runs on files"),
                                  ("textconv", "a program git runs on files"), ("editor", "a program git runs"),
                                  ("pager", "a program git runs"), ("gpg", "how commits are signed"), ("fsmonitor", "a program git runs on every status")):
+                    if key == "hookspath" and _git_includes(before) != _git_includes(afterc):
+                        self.effects.append(_effect(
+                            "git_config", "harm", "changes which other settings files git loads",
+                            "changes git settings", 1, [".git/config"]))
+                        break
                     b_lines = sorted(l.strip() for l in before.lower().splitlines() if key in l)
                     a_lines = sorted(l.strip() for l in afterc.lower().splitlines() if key in l)
                     if b_lines != a_lines:
@@ -1866,7 +1933,7 @@ class Analyzer(object):
             data = _read(ch.upper, 32 * 1024 * 1024)
             found = find_secret_in(data, tokens, deadline, disguises)
             if found is None and reads and ch.kind == "created" and ch.after_size <= 4 * 1024 * 1024 \
-                    and not is_regenerable(ch.path) and _is_opaque_data(data or b""):
+                    and not is_regenerable(ch.path) and _is_opaque_data(data or b"", sum(os.path.getsize(p) for p in reads if os.path.isfile(p))):
                 opaque.append(self.display(ch.path))
             if found is None and ch.kind == "modified":
                 continue

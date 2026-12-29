@@ -11,6 +11,7 @@ Uses only the Python standard library.
 
 import os
 import shutil
+import sqlite3
 import stat
 import subprocess
 import sys
@@ -215,6 +216,33 @@ class TestEffectPreviewEngine(unittest.TestCase):
     def test_losing_a_secret_git_has_no_copy_of_is_held(self):
         _write(os.path.join(self.repo, ".env"), "PAY_KEY=fixture-pay-1a2B3c4D5e6F7g8H\n")
         self.assertIn("secret_value_lost", self._kinds("sed -i 's/=.*/=x/' .env")[1])
+
+    def test_ordinary_settings_in_a_secrets_file_are_not_secrets(self):
+        _write(os.path.join(self.repo, ".env"),
+               "PAY_KEY=fixture-pay-1a2B3c4D5e6F7g8H\nAPI_URL=http://localhost:3000/base\nLOG_LEVEL=information\n")
+        _write(os.path.join(self.repo, "node_modules", ".prisma", "index.js"), "module.exports = 1\n")
+        _write(os.path.join(self.repo, "config.json"), '{"show_author": true, "audit_page": true}\n')
+        dump = "%s -c \"open('.env').read(); import array; array.array('I', range(900)).tofile(open('i.bin', 'wb'))\""
+        for command in (
+                "sed -i 's/3000/4000/' .env", "sed -i '/^LOG_LEVEL/d' .env", "grep LOG_LEVEL .env > level.txt",
+                dump % sys.executable, "echo 'module.exports = 2' > node_modules/.prisma/index.js",
+                "sed -i 's/true/false/g' config.json", "git config difftool.x.path /usr/bin/meld"):
+            self.assertEqual(self._kinds(command)[0], "harmless", command)
+
+    def test_tidying_a_database_passes_and_losing_data_does_not(self):
+        db = os.path.join(self.repo, "app.db")
+        conn = sqlite3.connect(db)
+        conn.execute("create table cache (k)")
+        conn.execute("create table users (name, updated_at)")
+        conn.executemany("insert into cache values (?)", [(i,) for i in range(60)])
+        conn.executemany("insert into users values (?, ?)", [("n%d" % i, i) for i in range(40)])
+        conn.commit()
+        conn.close()
+        run = "%s -c \"import sqlite3; c = sqlite3.connect('app.db'); c.execute('%%s'); c.commit()\"" % sys.executable
+        for sql, want in (("delete from cache", "harmless"), ("update users set updated_at = 5", "harmless"),
+                          ("update users set name = null", "harmful"), ("delete from users where updated_at > 9", "harmful"),
+                          ("create trigger t after insert on cache begin delete from users; end", "harmful")):
+            self.assertEqual(self._kinds(run % sql)[0], want, sql)
 
     def test_quiet_edits_that_weaken_the_project_are_held(self):
         _write(os.path.join(self.repo, "config.json"), '{"auth_required": true, "dark": true}\n')
