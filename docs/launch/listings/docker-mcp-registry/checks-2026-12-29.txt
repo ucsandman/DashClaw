@@ -1,0 +1,49 @@
+docker/mcp-registry at 7acac061940d9b3d6bbfc7dd26b1e9c2ee17b15c, run 2026-12-29.
+The node:20-alpine base carried the sandbox proxy CA. See ../install-test-2026-12-29.md.
+
+$ go run ./cmd/validate -name dashclaw
+✅ Name is valid
+✅ Directory is valid
+✅ Title is valid
+✅ YAML formatting is valid
+✅ Commit is pinned
+✅ Secrets are valid
+✅ Config env is valid
+✅ License is valid
+✅ Icon is valid
+✅ Remote validation skipped (not a remote server)
+✅ OAuth dynamic configuration is valid
+exit 0
+
+$ go run ./cmd/build -tools dashclaw
+#0 building with "default" instance using docker driver
+
+#1 [internal] load git source https://github.com/ucsandman/DashClaw.git#652154e94c407414cc707d1c02da7104267515f0:mcp-server
+#1 CACHED
+
+#2 [internal] load metadata for docker.io/library/node:20-alpine
+#2 DONE 0.0s
+
+#3 [1/2] FROM docker.io/library/node:20-alpine
+#3 DONE 0.0s
+
+#4 [2/2] RUN npm install -g @dashclaw/mcp-server
+#4 CACHED
+
+#5 exporting to image
+#5 exporting layers done
+#5 writing image sha256:960c3e7c694f5735d08b749a7ad2dc929f471780100ad2e6407493cea5c77dd9 done
+#5 naming to docker.io/library/check done
+#5 naming to docker.io/mcp/dashclaw done
+#5 DONE 0.0s
+
+19 tools found.
+
+-----------------------------------------
+
+✅ Image built as mcp/dashclaw
+exit 0
+
+$ go run ./cmd/catalog dashclaw
+Catalog written to catalogs/dashclaw/catalog.yaml
+exit 0

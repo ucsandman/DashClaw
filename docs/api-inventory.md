@@ -13,10 +13,10 @@ doc-type: architecture
 
 ## Summary
 
-- Total routes: `136`
+- Total routes: `137`
 - Stable routes: `43`
 - Beta routes: `18`
-- Experimental routes: `75`
+- Experimental routes: `76`
 
 ## Routes
 
@@ -76,6 +76,7 @@ doc-type: architecture
 | `/api/hosted/capacity` | `GET` | `experimental` | `(default)` | `app/api/hosted/capacity/route.ts` |
 | `/api/hosted/claim` | `GET, POST` | `experimental` | `(default)` | `app/api/hosted/claim/route.ts` |
 | `/api/hosted/cleanup` | `POST` | `experimental` | `(default)` | `app/api/hosted/cleanup/route.ts` |
+| `/api/hosted/exit` | `POST` | `experimental` | `(default)` | `app/api/hosted/exit/route.ts` |
 | `/api/hosted/funnel` | `GET` | `experimental` | `(default)` | `app/api/hosted/funnel/route.ts` |
 | `/api/hosted/workspaces` | `GET, POST` | `experimental` | `(default)` | `app/api/hosted/workspaces/route.ts` |
 | `/api/hosted/workspaces/{workspaceId}` | `DELETE, GET` | `experimental` | `(default)` | `app/api/hosted/workspaces/[workspaceId]/route.ts` |

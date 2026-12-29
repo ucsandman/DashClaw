@@ -7,8 +7,10 @@ import { GET as sitemapGET } from '@/sitemap.xml/route';
 import {
   MARKETING_ORIGIN,
   MARKETING_ROUTES,
+  STOPS_ROUTES,
   marketingPageMetadata,
 } from '@/lib/marketingSeo';
+import { getAllStopEntries, getStopEntries } from '@/lib/stops';
 
 function requestWithHost(path: string, host: string): Request {
   return new Request(`http://${host}${path}`, {
@@ -75,6 +77,39 @@ describe('/sitemap.xml (host-aware, v6.3)', () => {
     const body = await res.text();
     expect(body).toContain('<urlset');
     expect(body).not.toContain('<loc>');
+  });
+});
+
+describe('/stops routes (derived from the stops data module)', () => {
+  const published = (getStopEntries() as Array<{ slug: string }>).map((entry) => `/stops/${entry.slug}`);
+  const unpublished = (getAllStopEntries() as Array<{ slug: string; publishable: boolean }>)
+    .filter((entry) => !entry.publishable)
+    .map((entry) => `/stops/${entry.slug}`);
+
+  it('lists the index and exactly one route per published entry', () => {
+    expect(published.length).toBeGreaterThan(0);
+    expect([...STOPS_ROUTES]).toEqual(['/stops', ...published]);
+    for (const route of STOPS_ROUTES) expect(MARKETING_ROUTES).toContain(route);
+    // Nothing under /stops is listed by hand: every such route comes from the data module.
+    expect(MARKETING_ROUTES.filter((route) => route === '/stops' || route.startsWith('/stops/'))).toEqual([
+      ...STOPS_ROUTES,
+    ]);
+  });
+
+  it('never lists an entry the data module does not publish, which would be a 404', () => {
+    for (const route of unpublished) expect(MARKETING_ROUTES).not.toContain(route);
+  });
+
+  it('lists no route twice', () => {
+    expect(new Set(MARKETING_ROUTES).size).toBe(MARKETING_ROUTES.length);
+  });
+
+  it('puts every published page in the sitemap, and no unpublished one', async () => {
+    const res = await sitemapGET(requestWithHost('/sitemap.xml', 'www.dashclaw.io'));
+    const body = await res.text();
+    expect(body).toContain(`<loc>${MARKETING_ORIGIN}/stops</loc>`);
+    for (const route of published) expect(body).toContain(`<loc>${MARKETING_ORIGIN}${route}</loc>`);
+    for (const route of unpublished) expect(body).not.toContain(`<loc>${MARKETING_ORIGIN}${route}</loc>`);
   });
 });
 

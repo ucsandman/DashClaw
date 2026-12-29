@@ -13,6 +13,7 @@ export default function PublicNavbar() {
   const closeMobile = () => setMobileOpen(false);
 
   return (
+    <>
     <nav className="fixed top-0 w-full z-50 border-b border-border bg-surface-primary/80 backdrop-blur-sm">
       <div className="max-w-6xl mx-auto px-6 h-14 flex items-center justify-between">
         <Link href="/" className="flex items-center gap-2.5 hover:opacity-90 transition-opacity">
@@ -55,10 +56,14 @@ export default function PublicNavbar() {
           </button>
         </div>
       </div>
+    </nav>
 
-      {/* Mobile overlay */}
+      {/* Mobile overlay. It renders outside <nav> on purpose: the bar's
+          backdrop-filter makes it the containing block for fixed descendants,
+          which collapsed this overlay to the 56px bar and left every link in
+          it unreachable on a phone. */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 sm:hidden">
+        <div className="fixed inset-0 z-[60] sm:hidden">
           <div
             className="absolute inset-0 bg-black/70 backdrop-blur-sm"
             onClick={closeMobile}
@@ -76,7 +81,7 @@ export default function PublicNavbar() {
                 <X size={18} aria-hidden="true" />
               </button>
             </div>
-            <div className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-4">
+            <nav aria-label="Site" className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-4">
               <Link href="/#features" onClick={closeMobile} className="rounded-lg px-3 py-2.5 text-sm text-text-secondary transition-colors hover:bg-white/5 hover:text-text-primary">
                 Features
               </Link>
@@ -85,6 +90,9 @@ export default function PublicNavbar() {
               </a>
               <Link href="/proof" onClick={closeMobile} className="rounded-lg px-3 py-2.5 text-sm text-text-secondary transition-colors hover:bg-white/5 hover:text-text-primary">
                 Proof
+              </Link>
+              <Link href="/stops" onClick={closeMobile} className="rounded-lg px-3 py-2.5 text-sm text-text-secondary transition-colors hover:bg-white/5 hover:text-text-primary">
+                What it stops
               </Link>
               <Link href="/connect" onClick={closeMobile} className="rounded-lg px-3 py-2.5 text-sm text-text-secondary transition-colors hover:bg-white/5 hover:text-text-primary">
                 Connect an Agent
@@ -110,7 +118,7 @@ export default function PublicNavbar() {
               >
                 <GithubIcon size={14} aria-hidden="true" /> GitHub
               </a>
-            </div>
+            </nav>
             <div className="border-t border-border px-5 py-4">
               <Link
                 href="/self-host"
@@ -123,6 +131,6 @@ export default function PublicNavbar() {
           </div>
         </div>
       )}
-    </nav>
+    </>
   );
 }

@@ -2,6 +2,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { Store } from "./storage.js";
+import { localPaths, prepareLocalHome } from "./paths.js";
 import { ensureDefaultWorkspace } from "./service.js";
 import { composeServer, PACKAGE_VERSION } from "./server.js";
 import { logEvent } from "./logger.js";
@@ -61,7 +62,7 @@ function applyCliArgs(argv) {
 }
 async function main() {
     applyCliArgs(process.argv.slice(2));
-    const store = new Store();
+    const store = new Store(localPaths(prepareLocalHome()));
     ensureDefaultWorkspace(store);
     const server = new McpServer({
         name: "@dashclaw/mcp-server",
