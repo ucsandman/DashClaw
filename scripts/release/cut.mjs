@@ -28,7 +28,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { derive } from './derive.mjs';
-import { buildPlan, handTagProblem } from './plan.mjs';
+import { buildPlan, handReleaseProblem } from './plan.mjs';
 import { checkShape } from './shape.mjs';
 import { BUNDLE_FILE, CANDIDATE_REF, git, writeReleaseTree } from './lib/release-tree.mjs';
 
@@ -64,7 +64,7 @@ async function main() {
 
   const plan = await buildPlan(root, { offline: !bundleDir, registries: false });
   if (plan.source !== 'git') throw new Error('cannot compute versions from git history (shallow clone?). Use fetch-depth: 0.');
-  const problem = handTagProblem(plan);
+  const problem = handReleaseProblem(plan);
   if (problem) throw new Error(problem);
   for (const u of plan.units.filter((x) => x.superseded)) {
     process.stdout.write(`${u.name} ${u.version} is skipped: ${u.newestTag} is already released\n`);

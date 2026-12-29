@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { buildPlan, handTagProblem, publishRefs } from '../../../scripts/release/plan.mjs';
+import { buildPlan, handReleaseProblem, publishRefs } from '../../../scripts/release/plan.mjs';
 import { cleanup, commitAll, git, initRepo, manifest, tempDir, touch, writeManifest } from './helpers.mjs';
 
 afterAll(cleanup);
@@ -74,13 +74,32 @@ describe('buildPlan --offline', () => {
     const plan = await buildPlan(root, { offline: true });
     expect(byName(plan).app).toMatchObject({ needsRelease: false, handTag: tag });
     expect(byName(plan).lib).toMatchObject({ needsRelease: true, handTag: null });
-    expect(handTagProblem(plan)).toContain(`${tag} was tagged by hand`);
+    expect(handReleaseProblem(plan)).toContain(`${tag} was tagged by hand`);
+  });
+
+  it('watches the tag names that only hand made releases use', async () => {
+    const root = initRepo();
+    const m = manifest();
+    m.units.app.handTagPrefixes = ['app-by-hand-v'];
+    writeManifest(root, m);
+    commitAll(root, 'chore: init');
+    git(root, 'tag', 'app-by-hand-v1.2.2');
+    expect(handReleaseProblem(await buildPlan(root, { offline: true }))).toBe(null);
+    git(root, 'tag', 'app-by-hand-v1.2.3');
+    expect(handReleaseProblem(await buildPlan(root, { offline: true }))).toContain('app-by-hand-v1.2.3 was tagged by hand');
+  });
+
+  it('reports a version that a registry has and no release tag', () => {
+    const unit = (extra) => ({ name: 'lib', version: '2.0.0', tag: 'lib-v2.0.0', handTag: null, needsRelease: true, targets: [{ to: 'npm', name: 'lib', state: 'published' }], ...extra });
+    expect(handReleaseProblem({ units: [unit()] })).toContain('lib 2.0.0 is already on npm');
+    expect(handReleaseProblem({ units: [unit({ needsRelease: false })] })).toBe(null);
+    expect(handReleaseProblem({ units: [unit({ targets: [{ to: 'npm', name: 'lib', state: 'missing' }] })] })).toBe(null);
   });
 
   it('accepts a tag on a release commit, and an older tag made by hand', async () => {
     const root = repo();
     git(root, 'tag', 'v1.2.0');
-    expect(handTagProblem(await buildPlan(root, { offline: true }))).toBe(null);
+    expect(handReleaseProblem(await buildPlan(root, { offline: true }))).toBe(null);
 
     const source = git(root, 'rev-parse', 'HEAD');
     mkdirSync(join(root, 'release'), { recursive: true });
@@ -91,7 +110,7 @@ describe('buildPlan --offline', () => {
     git(root, 'reset', '-q', '--hard', source);
     const plan = await buildPlan(root, { offline: true });
     expect(byName(plan).app).toMatchObject({ tagged: true, handTag: null });
-    expect(handTagProblem(plan)).toBe(null);
+    expect(handReleaseProblem(plan)).toBe(null);
   });
 });
 

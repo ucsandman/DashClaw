@@ -83,11 +83,25 @@ function madeByHand(root, tag) {
   return commit !== null && tryGit(root, ['cat-file', '-e', `${commit}:${STAMP_PATH}`]) === null;
 }
 
-/** What to tell the owner when a hand made tag stands in the way, or null. */
-export function handTagProblem(plan) {
-  const blocked = plan.units.filter((u) => u.handTag);
-  if (blocked.length === 0) return null;
-  return blocked.map((u) => `${u.handTag} was tagged by hand, so ${u.name} ${u.version} would be skipped without a word. Set "start" of ${u.name} in release.json above ${u.handTag.replace(/^.*?(?=\d+\.\d+\.\d+$)/, '')}.`).join('\n');
+/** The newest version tagged under one of the prefixes only people use, as a tag, or null. */
+function newestHandTag(tags, prefixes) {
+  return prefixes
+    .map((prefix) => ({ prefix, version: newestVersion(tags, prefix) }))
+    .filter((t) => t.version !== null)
+    .sort((a, b) => compareVersions(b.version, a.version))[0] ?? null;
+}
+
+/** What to tell the owner when a release made by hand stands in the way, or null. */
+export function handReleaseProblem(plan) {
+  const lines = [];
+  for (const u of plan.units) {
+    // Tags are pushed before anything is published, so a registry that has a
+    // version without its tag got it from somewhere else.
+    const taken = u.needsRelease && u.targets.find((t) => t.state === 'published');
+    if (u.handTag) lines.push(`${u.handTag} was tagged by hand and is not older than ${u.name} ${u.version}, so this release would be wrong or skipped. Set "start" of ${u.name} in release.json above ${u.handTag.replace(/^.*?(?=\d+\.\d+\.\d+$)/, '')}.`);
+    else if (taken) lines.push(`${taken.name} ${u.version} is already on ${taken.to} but has no ${u.tag} tag, so it was published by hand. Set "start" of ${u.name} in release.json above ${u.version}.`);
+  }
+  return lines.length ? lines.join('\n') : null;
 }
 
 /**
@@ -119,6 +133,9 @@ export async function buildPlan(root, { offline = false, remote = 'origin', regi
     const superseded = !tagged && outdated;
     // The tag that decides this unit needs no release. Only a real release may decide that.
     const decidingTag = outdated ? `${unit.tagPrefix}${newest}` : tagged ? tag : null;
+    const byHand = newestHandTag(knownTags, unit.handTagPrefixes || []);
+    const handTag = decidingTag && madeByHand(root, decidingTag) ? decidingTag
+      : byHand && compareVersions(byHand.version, version) >= 0 ? `${byHand.prefix}${byHand.version}` : null;
     const targets = [];
     for (const target of unit.publish || []) {
       const state = !registries || resolved.source !== 'git' ? 'unknown' : await registryState(target, version);
@@ -133,7 +150,7 @@ export async function buildPlan(root, { offline = false, remote = 'origin', regi
       superseded,
       outdated,
       newestTag: newest ? `${unit.tagPrefix}${newest}` : null,
-      handTag: decidingTag && madeByHand(root, decidingTag) ? decidingTag : null,
+      handTag,
       commitsSinceBase: resolved.detail[name]?.commits ?? null,
       targets,
     });
@@ -185,7 +202,7 @@ function render(plan) {
     }
   }
   lines.push('');
-  const problem = handTagProblem(plan);
+  const problem = handReleaseProblem(plan);
   if (problem) lines.push(`PROBLEM: ${problem}`, '');
   lines.push(plan.release
     ? `A release of this commit would tag: ${plan.units.filter((u) => u.needsRelease).map((u) => u.tag).join(', ')}`
@@ -241,7 +258,7 @@ async function main() {
       `needs_publish=${Object.values(refs).some((tags) => tags.length > 0)}`,
       '',
     ].join('\n'));
-    const problem = handTagProblem(plan);
+    const problem = handReleaseProblem(plan);
     if (problem) {
       // stderr, because the workflow sends stdout to a file.
       for (const line of problem.split('\n')) process.stderr.write(`::error::${line}\n`);
@@ -249,7 +266,7 @@ async function main() {
     }
   }
   if (args.has('--check')) {
-    const problem = handTagProblem(plan);
+    const problem = handReleaseProblem(plan);
     if (problem) {
       process.stderr.write(`\n${problem}\n`);
       process.exit(1);

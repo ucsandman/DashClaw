@@ -7,6 +7,7 @@
     "platform": {
       "start": "5.42.0",
       "tagPrefix": "v",
+      "handTagPrefixes": ["platform-v"],
       "about": "The server. `dashclaw up` installs the tarball of the newest v tag.",
       "paths": ["**"],
       "exclude": [

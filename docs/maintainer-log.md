@@ -109,7 +109,8 @@ file: the exact lines this work removes. It also showed a hole. The hand made
 release tag had the same version as the `start` written here, so the first
 automatic release would have looked finished and been skipped. The starts are
 now above it, and the plan, the cut and the daily check stop with an error when
-the newest tag of a unit was made by hand. The same comparison test found one
+that version was already released by hand, under any of its tag names or
+straight to a registry. The same comparison test found one
 real miss in the new code: pack previews did not know the two new policy types
 and would have shown a hard deny as a warning.
 
