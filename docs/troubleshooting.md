@@ -78,9 +78,21 @@ Since v5.20 you do not have to catch this by hand: the hook declares the categor
 
 It needs Docker running — it pulls and runs the demo image. No Docker? The [hosted trial](https://hosted.dashclaw.io/connect) needs neither an install nor Docker.
 
+### PowerShell says "running scripts is disabled on this system"
+
+New Windows machines do not let PowerShell run script files, and `npx` is one there. Nothing is wrong with your Node install. Run the `.cmd` form, which is not a PowerShell script: `npx.cmd dashclaw up`. The Command Prompt (`cmd.exe`) is not affected.
+
+### `npx dashclaw up` behind a company proxy
+
+Set `HTTPS_PROXY` the way you do for npm. The CLI needs Node 22.21 or newer, or Node 24 or newer, to use it for its own downloads. On an older Node it says so.
+
+### `npx dashclaw up` picked another port
+
+Port 3000 or the database port was in use, so `up` moved to the next free one and printed it. Every link it printed uses the new port. To insist on one, pass `--port`.
+
 ### `npx dashclaw up` stalls or fails mid-provision
 
-The pipeline is checkpointed — re-running `npx dashclaw up` resumes from the failed step rather than starting over. `--db docker|embedded|url` forces a database strategy if auto-detection picked wrong.
+The pipeline is checkpointed — re-running `npx dashclaw up` resumes from the failed step rather than starting over. `--db docker|embedded|url` forces a database strategy if auto-detection picked wrong. `DASHCLAW_NO_PREBUILT=1` builds the app from source instead of using the prebuilt server.
 
 ## When the dashboard misbehaves
 

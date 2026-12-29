@@ -5,6 +5,8 @@
 
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 import {
   chooseDbMode, dockerCommandFor, provisionDatabase, pickDbPort, DEFAULT_DB_PORT,
@@ -580,5 +582,26 @@ describe('startOnFreePort', () => {
       /exited/,
     );
     assert.strictEqual(picks, 3);
+  });
+});
+
+describe('exit code of a failed run once embedded-postgres is loaded', () => {
+  // A real process, because the behaviour under test is Node's own exit path
+  // together with the hook embedded-postgres installs when it is imported.
+  const dbModule = new URL('../../lib/up/db.js', import.meta.url).href;
+  const cliDir = fileURLToPath(new URL('../..', import.meta.url));
+  const exitCodeOf = (body) => spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import 'embedded-postgres';
+    import { keepFailureExitCode } from ${JSON.stringify(dbModule)};
+    ${body}
+  `], { cwd: cliDir, encoding: 'utf8', timeout: 30_000 }).status;
+
+  test('the hook alone turns a failure into 0, which is why the guard exists', () => {
+    assert.strictEqual(exitCodeOf('void keepFailureExitCode; process.exitCode = 1;'), 0);
+  });
+
+  test('a failure keeps its code and a success stays 0', () => {
+    assert.strictEqual(exitCodeOf('keepFailureExitCode(); process.exitCode = 1;'), 1);
+    assert.strictEqual(exitCodeOf('keepFailureExitCode();'), 0);
   });
 });

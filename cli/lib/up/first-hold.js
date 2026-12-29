@@ -97,11 +97,12 @@ export async function fireFirstHold({ baseUrl, apiKey, fetchImpl = fetch, timeou
 
   const demo = await call('/api/approvals/demo', {});
   if (demo.status === 201 && demo.json?.action_id) {
-    // held_by 'demo' means the operator's own rules would have let the act
-    // through and the server held it for the demonstration anyway.
+    // held_by is what the operator's own rules said. Only 'policy' is a real
+    // catch: 'demo' would have been let through and 'blocked' would have been
+    // stopped outright. The server holds it for the demonstration either way.
     return {
       outcome: 'held', actionId: String(demo.json.action_id), reason: null, command: DEMO_COMMAND,
-      heldBy: demo.json.held_by === 'policy' ? 'policy' : 'demo',
+      heldBy: ['policy', 'blocked', 'demo'].includes(demo.json.held_by) ? demo.json.held_by : 'unknown',
     };
   }
 

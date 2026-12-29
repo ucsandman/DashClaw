@@ -86,6 +86,51 @@ describe('runUp — full pipeline', () => {
   });
 });
 
+describe('runUp: a failed run stops the database it started', () => {
+  const args = { yes: true, db: 'embedded', noBrowser: true };
+
+  test('setup fails: the database is stopped and the setup error is the one reported', async () => {
+    const { deps, calls } = makeDeps({ runSetupScript: async () => ({ ok: false, error: 'setup broke' }) });
+    await assert.rejects(runUp({ args, baseDir: tempBase(), deps }), /setup broke/);
+    assert.strictEqual(calls.stopDb, 1);
+  });
+
+  test('the server never gets healthy: the database is stopped', async () => {
+    const { deps, calls } = makeDeps({
+      waitForHealth: async () => { throw new Error('never healthy'); },
+      stopStartedServer: async () => {},
+    });
+    await assert.rejects(runUp({ args, baseDir: tempBase(), deps }), /never healthy/);
+    assert.strictEqual(calls.stopDb, 1);
+  });
+
+  test('a cleanup that fails does not hide the real error', async () => {
+    const { deps } = makeDeps({
+      provisionDatabase: async () => ({ databaseUrl: 'postgresql://x', stop: async () => { throw new Error('stop failed'); } }),
+      runSetupScript: async () => ({ ok: false, error: 'setup broke' }),
+    });
+    await assert.rejects(runUp({ args, baseDir: tempBase(), deps }), /setup broke/);
+  });
+
+  test('a healthy server keeps its database, even when a later step fails', async () => {
+    const { deps, calls } = makeDeps({ openBrowser: () => { throw new Error('no browser'); } });
+    await runUp({ args: { yes: true, db: 'embedded' }, baseDir: tempBase(), deps }).catch(() => {});
+    assert.strictEqual(calls.startServer, 1);
+    assert.strictEqual(calls.stopDb, 0);
+  });
+
+  test('a live server from an earlier run keeps the database it shares', async () => {
+    const baseDir = tempBase();
+    saveInstance(baseDir, { pid: 4242, port: 3000 });
+    const { deps, calls } = makeDeps({
+      processAlive: () => true,
+      runSetupScript: async () => ({ ok: false, error: 'setup broke' }),
+    });
+    await assert.rejects(runUp({ args, baseDir, deps }), /setup broke/);
+    assert.strictEqual(calls.stopDb, 0);
+  });
+});
+
 describe('runUp — resume', () => {
   test('skips already-completed steps, runs the rest', async () => {
     const baseDir = tempBase();
@@ -973,11 +1018,24 @@ describe('closingLines', () => {
   });
 
   test('no line uses a dash as punctuation', () => {
-    const lines = closingLines({
-      baseUrl: 'http://localhost:3000', firstHold: { command: 'git push --force origin main' },
-      signInUrl: 'http://localhost:3000/login?ott=t', browserOpened: true, claude: 'installed',
-    });
-    for (const line of lines) assert.ok(!/—| - /.test(line), line);
+    for (const heldBy of ['policy', 'demo', 'blocked', 'unknown']) {
+      const lines = closingLines({
+        baseUrl: 'http://localhost:3000', firstHold: { command: 'git push --force origin main', heldBy },
+        signInUrl: 'http://localhost:3000/login?ott=t', browserOpened: true, claude: 'installed',
+      });
+      for (const line of lines) assert.ok(!/—| - /.test(line), line);
+    }
+  });
+
+  test('only a hold by the operator\'s own rules is called a catch', () => {
+    const opening = (heldBy) => closingLines({
+      baseUrl: 'http://localhost:3000', firstHold: { command: 'git push --force origin main', heldBy },
+    })[1];
+    assert.match(opening('policy'), /^Caught: /);
+    assert.match(opening('demo'), /^Held as a demonstration: .*would have let it through/);
+    assert.match(opening('blocked'), /^Held as a demonstration: .*block this outright/);
+    assert.doesNotMatch(opening('blocked'), /let it through/);
+    assert.doesNotMatch(opening('unknown'), /Caught|rules/);
   });
 });
 

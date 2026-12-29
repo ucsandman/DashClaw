@@ -107,6 +107,30 @@ export function missingVcRuntime({ platform = process.platform, exists = existsS
 }
 
 /**
+ * embedded-postgres registers a `beforeExit` hook (async-exit-hook) that ends
+ * the process with a fixed code 0. A failed `up` sets process.exitCode = 1 and
+ * lets the process drain, so the hook turned every such failure into a success
+ * for scripts, CI and agents. This keeps the code the CLI chose. It must be
+ * registered so that it runs before that hook, hence prependListener.
+ */
+export function keepFailureExitCode(proc = process) {
+  let failed = 0;
+  proc.prependListener('beforeExit', () => { failed = Number(proc.exitCode) || 0; });
+  proc.on('exit', (code) => { if (failed && !code) proc.exitCode = failed; });
+}
+
+let exitCodeKept = false;
+
+async function loadEmbeddedPostgres() {
+  const { default: EmbeddedPostgres } = await import('embedded-postgres');
+  if (!exitCodeKept) {
+    exitCodeKept = true;
+    keepFailureExitCode();
+  }
+  return EmbeddedPostgres;
+}
+
+/**
  * Renders an embedded-postgres failure as an actionable message. Maps the
  * Windows DLL-not-found exit code to the VC++ runtime remediation even when
  * the preflight passed (a different DLL may be the missing one).
@@ -453,7 +477,7 @@ export async function provisionDatabase({
     }
     return { databaseUrl: localDbUrlFor(started.port), stop: started.stop, embedded: started.lifecycle };
   }
-  const { default: EmbeddedPostgres } = await import('embedded-postgres');
+  const EmbeddedPostgres = await loadEmbeddedPostgres();
   // Record whether the data dir existed BEFORE this run.
   // Only clean up on failure when WE created it (a pre-existing dir means
   // a working prior install whose data we must not delete).
@@ -582,7 +606,7 @@ export async function provisionEmbeddedWindows({
         if (initCluster) {
           await initCluster({ pgDir, user: localDb.username, password: localDb.password });
         } else {
-          const { default: EmbeddedPostgres } = await import('embedded-postgres');
+          const EmbeddedPostgres = await loadEmbeddedPostgres();
           await new EmbeddedPostgres({
             databaseDir: pgDir,
             user: localDb.username,

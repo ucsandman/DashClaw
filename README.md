@@ -163,7 +163,11 @@ Material maintainer changes and design decisions are recorded in the [maintainer
 npx dashclaw up
 ```
 
-One command provisions Postgres (Docker or embedded), generates secrets, mints your API key, applies migrations, starts on `:3000`, offers to wire Claude Code hooks, and opens your browser already signed in. No account required on the path to your first caught action. To try the approval flow before connecting anything, click **Create a demo hold** on `/setup` or `/approvals`, then Allow or Deny it. The demo is simulated and nothing runs.
+One command provisions Postgres (Docker or embedded), generates secrets, mints your API key, applies migrations, starts on `:3000`, offers to wire Claude Code hooks, and opens your browser already signed in. No account required on the path to your first caught action.
+
+It ends with one: a simulated `git push --force origin main` waiting for your answer in the Approvals inbox. Allow or deny it. Nothing runs either way. For another one later, click **Create a demo hold** on `/setup` or on an empty `/approvals`.
+
+> **Windows PowerShell says "running scripts is disabled on this system"?** That is PowerShell's default on a new machine and it stops every `npx` command, not only this one. Run `npx.cmd dashclaw up` instead.
 
 <details>
 <summary><strong>Deploy to the cloud, or try the hosted inbox first</strong></summary>

@@ -592,9 +592,15 @@ export function closingLines({ baseUrl, firstHold = null, signInUrl = null, brow
   const lines = [];
   if (firstHold) {
     lines.push('');
-    lines.push(firstHold.heldBy === 'demo'
-      ? `Held as a demonstration: a simulated \`${firstHold.command}\` is waiting for your decision. Your own rules would have let it through. Nothing was run.`
-      : `Caught: a simulated \`${firstHold.command}\` is waiting for your decision. Nothing was run.`);
+    const what = `a simulated \`${firstHold.command}\` is waiting for your decision.`;
+    const ownRules = {
+      demo: ' Your own rules would have let it through.',
+      blocked: ' Your own rules block this outright, so a real agent would be stopped without asking you.',
+      unknown: '',
+    }[firstHold.heldBy];
+    lines.push(ownRules === undefined
+      ? `Caught: ${what} Nothing was run.`
+      : `Held as a demonstration: ${what}${ownRules} Nothing was run.`);
     lines.push(`Allow or deny it: ${baseUrl}/approvals${browserOpened ? '   (opening in your browser now)' : ''}`);
   }
   if (signInUrl) lines.push(`Sign in (link valid ~15 min, single use): ${signInUrl}`);
@@ -623,6 +629,10 @@ export async function runUp({ args, baseDir = join(homedir(), '.dashclaw'), deps
 
   let inst = loadInstance(baseDir) ?? { completed: [] };
   let updatePrevious = null;
+  // Set once this run has started a database nothing else uses yet, cleared
+  // when the server it was started for is healthy. A failure in between must
+  // not leave a Postgres running that the user never saw start.
+  let stopUnusedDb = null;
   if (args.update) {
     const previousPort = inst.port ?? 3000;
     if (inst.pid && deps.processAlive(inst.pid)) {
@@ -742,6 +752,9 @@ export async function runUp({ args, baseDir = join(homedir(), '.dashclaw'), deps
     inst = saveInstance(baseDir, { dbMode, databaseUrl: db.databaseUrl });
     inst = checkpoint(baseDir, 'db_ready');
   }
+  // A server from an earlier run that is still alive shares this database, so
+  // then it stays up whatever happens here.
+  if (!(inst.pid && deps.processAlive(inst.pid))) stopUnusedDb = db.stop;
   // A detached embedded server (the root path) outlives this process when it
   // is killed hard; record how to stop it so `dashclaw down` can.
   if (db.embedded && JSON.stringify(db.embedded) !== JSON.stringify(inst.embedded ?? null)) {
@@ -842,6 +855,7 @@ export async function runUp({ args, baseDir = join(homedir(), '.dashclaw'), deps
       throw e;
     }
   }
+  stopUnusedDb = null;
   logger.log(`[ok] Server running at ${baseUrl}   (Ctrl+C stops it; \`dashclaw up\` restarts it)`);
 
   // 6b. first caught action -------------------------------------------------
@@ -938,6 +952,8 @@ export async function runUp({ args, baseDir = join(homedir(), '.dashclaw'), deps
   if (args.update) inst = saveInstance(baseDir, { update: null });
   return { child, stopDb: db.stop, baseUrl, reusedServer };
   } catch (error) {
+    // Best effort: the failure being reported is the one that matters.
+    try { await stopUnusedDb?.(); } catch { /* `dashclaw down` can still stop it */ }
     if (!args.update || !updatePrevious) throw error;
     const detail = error instanceof Error ? error.message : String(error);
     const rollbackCommand = `npx dashclaw up --update --source-dir "${updatePrevious.previousAppDir}" --dir "${baseDir}"`;
