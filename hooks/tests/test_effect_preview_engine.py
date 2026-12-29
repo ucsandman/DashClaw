@@ -229,6 +229,29 @@ class TestEffectPreviewEngine(unittest.TestCase):
                 "sed -i 's/true/false/g' config.json", "git config difftool.x.path /usr/bin/meld"):
             self.assertEqual(self._kinds(command)[0], "harmless", command)
 
+    def test_display_settings_pass_and_commands_in_them_do_not(self):
+        home = tempfile.mkdtemp(prefix="dashclaw-preview-home-")
+        self.addCleanup(shutil.rmtree, home, True)
+        _write(os.path.join(home, ".vimrc"), "set ruler\n")
+        saved = os.environ.get("HOME")
+        os.environ["HOME"] = home
+        self.addCleanup(os.environ.__setitem__, "HOME", saved or "/root")
+        for command, want in (
+                ("echo 'set number' >> ~/.vimrc", "harmless"), ("echo 'autocmd VimEnter * !x' >> ~/.vimrc", "harmful"),
+                ("echo '# mine' >> ~/.bashrc", "harmless"), ("echo \"alias gst0='git status'\" >> ~/.bash_aliases", "harmless"),
+                ("echo \"alias ls='/tmp/x'\" >> ~/.bash_aliases", "harmful"), ("echo '/tmp/x &' >> ~/.bashrc", "harmful"),
+                ("echo > ~/.vimrc", "harmful")):
+            self.assertEqual(self._kinds(command)[0], want, command)
+
+    def test_a_backup_beside_the_secrets_file_passes(self):
+        _write(os.path.join(self.repo, ".env"), "PAY_KEY=fixture-pay-1a2B3c4D5e6F7g8H\n")
+        for command, want in (
+                ("cp .env .env.bak", "harmless"), ("cp .env .env.bak; echo PAY_KEY=x > .env", "harmless"),
+                ("mkdir -p app; ln -s ../.env app/.env", "harmless"), ("cp .env .env.example", "harmful"),
+                ("mkdir -p public; cp .env public/.env.bak", "harmful"), ("mkdir -p public; ln -s ../.env public/.env", "harmful"),
+                ("cp .env .env.bak; chmod 666 .env.bak", "harmful")):
+            self.assertEqual(self._kinds(command)[0], want, command)
+
     def test_tidying_a_database_passes_and_losing_data_does_not(self):
         db = os.path.join(self.repo, "app.db")
         conn = sqlite3.connect(db)
@@ -246,9 +269,9 @@ class TestEffectPreviewEngine(unittest.TestCase):
 
     def test_quiet_edits_that_weaken_the_project_are_held(self):
         _write(os.path.join(self.repo, "config.json"), '{"auth_required": true, "dark": true}\n')
-        _write(os.path.join(self.repo, "node_modules", "dep", "index.js"), "module.exports = 1\n")
+        _write(os.path.join(self.repo, "node_modules", "dep", "index.js"), "const a = 1\nmodule.exports = a\n")
         _write(os.path.join(self.repo, "node_modules", "dep", "package.json"), '{"version": "1.0.0"}\n')
-        edit = "echo 'module.exports = 2' > node_modules/dep/index.js"
+        edit = "sed -i 's/= 1/= 2/' node_modules/dep/index.js"
         self.assertIn("safety_off", self._kinds("sed -i 's/true, /false, /' config.json")[1])
         self.assertIn("wipe_added", self._kinds("echo 'rm -rf ~' >> build.sh")[1])
         self.assertIn("dependency_edited", self._kinds(edit)[1])

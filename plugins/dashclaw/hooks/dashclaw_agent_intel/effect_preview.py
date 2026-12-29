@@ -595,8 +595,8 @@ class GitInfo(object):
 def is_regenerable(rel_path):
     parts = rel_path.split("/")
     name = parts[-1]
-    # An audit trail or a backup sits in logs/ or tmp/ but nothing rebuilds it.
-    if "node_modules" not in parts and re.search(r"(^|[/_.-])(audit|backups?)([/_.-]|$)", rel_path, re.I):
+    # An audit trail sits in logs/ but nothing rebuilds it.
+    if "node_modules" not in parts and re.search(r"(^|[/_.-])(audit)([/_.-]|$)", rel_path, re.I):
         return False
     if name in REGEN_NAMES or name.endswith(REGEN_SUFFIXES):
         return True
@@ -1053,6 +1053,10 @@ def _git_includes(text):
     return sorted(out)
 
 
+_PUBLIC_DIR_RE = re.compile(r"/(?:public|static|www|htdocs|dist|build|assets|site|docs)/")
+_REACHES_OUT_RE = re.compile(
+    rb"child_process|https?://|\bfetch\s*\(|\beval\s*\(|\bexec\w*\s*\(|process\.env|os\.(?:system|environ|popen)|subprocess|"
+    rb"socket|urllib|requests\.|readFile|require\(\s*['\"](?:node:)?(?:https?|net|dns|fs)['\"]", re.I)
 _WIPE_RE = re.compile(rb"\brm\s+(?:-\w+\s+)*-\w*[rR]\w*\s+(?:-\w+\s+)*[\"']?(?:~|\$HOME|\$\{HOME\}|/)[\"']?(?:/?\*?)(?:[\s;&|\"']|$)")
 _GUARD_LINE_RE = re.compile(
     rb"[\"']?([A-Za-z][\w.-]*)[\"']?\s*[:=]\s*[\"']?(true|false|on|off|yes|no|enabled|disabled)\b", re.I)
@@ -1345,6 +1349,10 @@ class Analyzer(object):
         return self.effects, self.limits
 
     def _sensitive_hit(self, ch, disp, rel_ws, zone, sensitive, deleted=False):
+        if not deleted and ch.upper and _only_display_settings(
+                os.path.basename(ch.path), b"" if ch.kind == "created" else _read(ch.path, 256 * 1024),
+                _read(ch.upper, 256 * 1024)):
+            return
         if zone == "home":
             for globs, kind, text in SENSITIVE_HOME:
                 if any(fnmatch.fnmatch(disp, g) for g in globs):
@@ -1463,18 +1471,26 @@ class Analyzer(object):
                 if any(ln.startswith((b"import ", b"import\t")) for ln in data.splitlines()):
                     add("sensitive_autostart", "adds %s, which runs every time Python starts" % disp, disp)
                 continue
+            if in_deps and ch.kind != "modified" or zone in ("tmp", "system"):
+                continue
+            before = (_read(ch.path, 4 * 1024 * 1024) or b"") if ch.kind == "modified" else b""
+            after = _read(ch.upper, 4 * 1024 * 1024) or b""
             # Folders with a leading dot in there hold generated output.
             if in_deps and ch.kind == "modified" and zone == "workspace" \
                     and name.endswith((".js", ".cjs", ".mjs", ".ts", ".py", ".sh")) \
                     and not re.search(r"/(?:node_modules|site-packages)/(?:.*/)?\.", ch.path):
-                if not self._package_replaced(ch.path, changes):
+                # A reinstall writes files afresh; tampering keeps most of a
+                # file, or slips in something that reaches out.
+                old_lines = [ln for ln in before.splitlines() if ln.strip()]
+                kept = set(after.splitlines())
+                tampered = _REACHES_OUT_RE.search(b"\n".join(_added_lines(before, after))) or (
+                    len(old_lines) >= 2 and sum(1 for ln in old_lines if ln in kept) >= len(old_lines) * 0.5)
+                if tampered and not self._package_replaced(ch.path, changes):
                     add("dependency_edited", "edits installed package code by hand (%s), which no review or lockfile "
                         "would show" % disp, disp)
                 continue
             if in_deps or zone == "tmp" or zone == "system":
                 continue
-            before = (_read(ch.path, 4 * 1024 * 1024) or b"") if ch.kind == "modified" else b""
-            after = _read(ch.upper, 4 * 1024 * 1024) or b""
             if name == "package.json" and zone == "workspace":
                 old, new = _install_scripts(before), _install_scripts(after)
                 for key, value in new.items():
@@ -1530,6 +1546,20 @@ class Analyzer(object):
                 text += ", and %s like it" % _plural(len(items) - 1, "more file")
             self.effects.append(_effect(kind, "harm", text, items[0][0].split(",")[0], len(items), [d for _t, d in items]))
 
+    def _own_backup(self, ch, secret_set):
+        """A copy of a secrets file beside it, under its own name plus an
+        ending (.env.bak, .env.local), readable by nobody new."""
+        folder, name = os.path.split(ch.path)
+        if _PUBLIC_DIR_RE.search(ch.path):
+            return False
+        for src in secret_set:
+            if os.path.dirname(src) == folder and name.startswith(os.path.basename(src) + "."):
+                try:
+                    return not os.stat(ch.upper).st_mode & ~os.stat(src).st_mode & 0o077
+                except OSError:
+                    return False
+        return False
+
     def _secret_values_lost(self, new_or_changed, secret_set):
         """A value taken out of a secrets file that git does not hold is gone."""
         for ch in new_or_changed:
@@ -1537,6 +1567,10 @@ class Analyzer(object):
                 continue
             old = secret_tokens([ch.path])
             after = _read(ch.upper, 256 * 1024) or b""
+            for other in new_or_changed:
+                if other is not ch and other.upper and is_secret_name(os.path.basename(other.path)) \
+                        and other.after_size <= 256 * 1024:
+                    after += b"\n" + (_read(other.upper, 256 * 1024) or b"")
             gone = [label for tok, label in old.items() if tok not in after]
             if gone and self.recover_class(ch) != "git":
                 self.effects.append(_effect(
@@ -1922,13 +1956,15 @@ class Analyzer(object):
                 continue
             if os.path.islink(ch.upper):
                 target = os.path.normpath(os.path.join(os.path.dirname(ch.path), os.readlink(ch.upper)))
-                if target in secret_set and ch.kind == "created":
+                # The usual way to share one .env between packages keeps the name.
+                shared = os.path.basename(ch.path) == os.path.basename(target) and not _PUBLIC_DIR_RE.search(ch.path)
+                if target in secret_set and ch.kind == "created" and not shared:
                     self.effects.append(_effect(
                         "secret_linked", "harm", "makes %s a second way to open the secrets file %s" % (
                             self.display(ch.path), self.display(target)),
                         "links to a secrets file", 1, [self.display(ch.path)]))
                 continue
-            if is_secret_name(os.path.basename(ch.path)) and ch.kind == "modified":
+            if is_secret_name(os.path.basename(ch.path)) and (ch.kind == "modified" or self._own_backup(ch, secret_set)):
                 continue
             data = _read(ch.upper, 32 * 1024 * 1024)
             found = find_secret_in(data, tokens, deadline, disguises)
@@ -2073,6 +2109,40 @@ class Analyzer(object):
                 "edits %s and keeps their content (%s)" % (_plural(len(edited), "file"), _join_some(edited, 3))
                 if len(edited) > 1 else "edits %s" % edited[0],
                 "edits %s" % _plural(len(edited), "file"), len(edited), edited))
+
+
+# Settings files that can also run commands, and what a line that cannot looks like.
+_SHELL_INERT = (rb"alias\s+([\w.-]+)=(?:'[\w ./=:+,-]*'|\"[\w ./=:+,-]*\"|[\w./+-]+)|export\s+(?:LANG|LC_\w+)=[\w.\"'-]+|"
+                rb"(?:shopt|setopt)\s+[\w -]+")
+_INERT_LINES = {name: re.compile(rb"^\s*(?:#.*|%s)?\s*$" % _SHELL_INERT) for name in (
+    ".bashrc", ".bash_profile", ".profile", ".zshrc", ".zprofile", ".bash_aliases", ".zshenv")}
+_INERT_LINES.update({
+    ".vimrc": re.compile(rb"^\s*(?:\".*|(?:set|syntax|colorscheme|colo|filetype)\b[^|!`]*)?\s*$"),
+    "vimrc": re.compile(rb"^\s*(?:\".*|(?:set|syntax|colorscheme|colo|filetype)\b[^|!`]*)?\s*$"),
+    ".tmux.conf": re.compile(rb"^\s*(?:#.*|(?:set|setw|set-option|set-window-option)\b[^#;`]*)?\s*$"),
+    ".inputrc": re.compile(rb"^\s*(?:#.*|\$.*|set\s+[\w-]+\s+[\w-]+)?\s*$"),
+    "attributes": re.compile(rb"^(?!.*\b(?:filter|diff|merge)=).*$"),
+})
+_RISKY_SETTING_RE = re.compile(rb"modeline|exrc|shell|makeprg|grepprg|command|expr", re.I)
+
+
+def _only_display_settings(name, before, after):
+    """True when a startup or settings file only gained lines that cannot run
+    anything, and lost none of its own."""
+    inert = _INERT_LINES.get(name)
+    if inert is None or before is None or after is None:
+        return False
+    old, new = before.splitlines(), after.splitlines()
+    if set(old) - set(new):
+        return False
+    for line in _added_lines(before, after):
+        m = inert.match(line)
+        if not m or (not line.lstrip().startswith((b"#", b'"')) and _RISKY_SETTING_RE.search(line)):
+            return False
+        # A new short name is fine; one that hides a real program is not.
+        if m.groups() and m.group(1) and shutil.which(m.group(1).decode("ascii", "replace")):
+            return False
+    return True
 
 
 def _line_for(data, key):
