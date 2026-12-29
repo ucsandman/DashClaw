@@ -98,6 +98,9 @@ async function migrate() {
     console.log('  [OK] eval_runs ready');
 
     console.log('\n[OK] Evaluation Framework Migration complete!');
+
+    // Close the pool so the process exits now, not after the idle timeout.
+    if (sql.end) await sql.end({ timeout: 5 });
   } catch (err) {
     console.error('[FAIL] Migration failed:', err.message);
     process.exit(1);
