@@ -959,6 +959,15 @@ export default async function SetupPage() {
                         </table>
                       </div>
                     ) : null}
+                    {trialFunnel.drill.minted > 0 ? (
+                      <p className="mt-4 text-xs text-secondary">
+                        Not counted above: {trialFunnel.drill.minted} drill{' '}
+                        {trialFunnel.drill.minted === 1 ? 'trial' : 'trials'} minted by the maintainers&apos; own
+                        test walks ({trialFunnel.drill.keyUsed} used the key, {trialFunnel.drill.firstAction}{' '}
+                        acted, {trialFunnel.drill.graduated} exported). Every number in this card describes
+                        strangers only.
+                      </p>
+                    ) : null}
                   </>
                 ) : null}
               </article>

@@ -198,6 +198,41 @@ describe('computeFunnelAggregates', () => {
       graduated: 0,
       bySource: [],
     });
+    expect(agg.drill).toEqual({ minted: 0, keyUsed: 0, firstAction: 0, retainedWeek1: 0, week1Eligible: 0, graduated: 0 });
+  });
+
+  // A drill is the maintainers' own scripted walk of mint, key, first action
+  // and export. Counted with strangers it once made the live funnel show key
+  // use and graduations that no stranger had done.
+  it('drill mints move no number that describes strangers', () => {
+    const minted = NOW.getTime() - 10 * DAY;
+    const stranger = mk({ orgId: 's', mintedAtMs: minted, mintSource: 'reddit' });
+    const drill = mk({
+      orgId: 'd', mintedAtMs: minted - DAY, mintSource: 'drill', keyUsed: true,
+      firstKeyUsedAtMs: minted, firstActionAtMs: minted, lastActionAtMs: minted + 8 * DAY,
+      firstSeenAtMs: minted, lastSeenAtMs: minted + 8 * DAY, firstActionVia: 'agent',
+      graduatedAtMs: minted + DAY,
+    });
+    const archivedDrill = mk({
+      orgId: 'da', mintedAtMs: minted, mintSource: 'drill', archived: true, frozenRetainedWeek1: true, keyUsed: true,
+    });
+    const withDrills = computeFunnelAggregates([stranger, drill, archivedDrill], NOW);
+    const withoutDrills = computeFunnelAggregates([stranger], NOW);
+
+    const { drill: counted, ...describesStrangers } = withDrills;
+    const { drill: none, ...baseline } = withoutDrills;
+    expect(describesStrangers).toEqual(baseline);
+    expect(none.minted).toBe(0);
+    expect(withDrills.funnel).toMatchObject({ minted: 1, keyUsed: 0, firstAction: 0, retainedWeek1: 0 });
+    expect(withDrills.annotations.bySource).toEqual([{ source: 'reddit', minted: 1, firstAction: 0 }]);
+    expect(counted).toEqual({ minted: 2, keyUsed: 2, firstAction: 1, retainedWeek1: 2, week1Eligible: 2, graduated: 1 });
+  });
+
+  it('a caller that only claims to be a drill is still counted as a stranger', () => {
+    // resolveMintSource rewrites a self reported "drill" to "drill-claimed".
+    const agg = computeFunnelAggregates([mk({ mintSource: 'drill-claimed' })], NOW);
+    expect(agg.funnel.minted).toBe(1);
+    expect(agg.drill.minted).toBe(0);
   });
 
   it('a young org is week1Pending, never not-retained', () => {

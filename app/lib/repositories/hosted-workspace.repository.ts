@@ -6,6 +6,7 @@ import {
   SYNTHETIC_ACTION_TYPE_LIKE_PATTERNS,
 } from '../calibration-mining.js';
 import { BROWSER_FIRST_ACTION_AGENT_ID } from '../hosted/browser-action.js';
+import { DRILL_MINT_SOURCE } from '../hosted/drill-mint';
 import type { SqlTag } from '../types/db';
 import {
   invalidateGuardPolicyCache,
@@ -442,6 +443,12 @@ export type TrialFunnel = {
   annotations: TrialFunnelAnnotations;
   cohorts: Array<TrialFunnelCounts & { weekStart: string }>;
   source: { live: number; archived: number; truthfulSince: string | null };
+  /**
+   * Drill mints: the maintainers' own scripted walks of the trial path,
+   * force-labelled at mint. Counted here and nowhere else, so a drill can
+   * never move a number that describes strangers.
+   */
+  drill: TrialFunnelCounts & { graduated: number };
 };
 
 /** A visit that starts more than this after mint counts as a return, not the mint sitting. */
@@ -460,7 +467,12 @@ function weekStartUtc(ms: number): string {
  * org younger than 7 days is week1Pending, never counted as not-retained.
  * Archived rows use the retained_week1 boolean frozen at deletion time.
  */
-export function computeFunnelAggregates(facts: TrialFunnelFacts[], now: Date): TrialFunnel {
+export function computeFunnelAggregates(allFacts: TrialFunnelFacts[], now: Date): TrialFunnel {
+  // A drill walks mint, key, first action and export on purpose. Counted with
+  // strangers it reads as activation that never happened, so every figure
+  // below is computed without drill mints and they are reported on their own.
+  const facts = allFacts.filter((f) => f.mintSource !== DRILL_MINT_SOURCE);
+  const drillFacts = allFacts.filter((f) => f.mintSource === DRILL_MINT_SOURCE);
   const nowMs = now.getTime();
   const isEligible = (f: TrialFunnelFacts) => nowMs - f.mintedAtMs >= WEEK_MS;
   const isRetained = (f: TrialFunnelFacts) =>
@@ -559,6 +571,10 @@ export function computeFunnelAggregates(facts: TrialFunnelFacts[], now: Date): T
       truthfulSince: facts.length
         ? new Date(Math.min(...facts.map((f) => f.mintedAtMs))).toISOString()
         : null,
+    },
+    drill: {
+      ...count(drillFacts),
+      graduated: drillFacts.filter((f) => f.graduatedAtMs !== null).length,
     },
   };
 }
