@@ -22,7 +22,7 @@ from typing import Any, Dict, List
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import dashclaw_seam as seam  # noqa: E402
-from dashclaw_pretool_cline import RUNTIME_ID, map_calls, parse_payload, use_bundle_config_only  # noqa: E402
+from dashclaw_pretool_cline import RUNTIME_ID, map_calls, parse_payload  # noqa: E402
 
 
 def _text(value: Any) -> str:
@@ -76,7 +76,6 @@ def main() -> int:
     data = seam.read_stdin_json()
     if data is None:
         return 0
-    use_bundle_config_only()
     call = parse_payload(data)
     calls = map_calls(call)
     for index, (canonical, response) in enumerate(zip(calls, tool_responses(data, len(calls)))):

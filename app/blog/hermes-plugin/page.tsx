@@ -212,7 +212,11 @@ bash scripts/install-hermes-plugin.sh
 # Windows
 powershell -File scripts/install-hermes-plugin.ps1
 
-# Sanity check
+hermes plugins enable dashclaw
+# Start hermes and accept each hook, once. Until you do, Hermes skips
+# the hooks and runs every tool call unchecked.
+hermes
+# Then check that the hooks are accepted and cover every tool
 hermes dashclaw doctor`}</code>
         </pre>
         <p className="mt-3 text-base text-text-secondary">

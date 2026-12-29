@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shlex
 import sys
 import tempfile
 import unittest
@@ -11,6 +12,7 @@ from seam_testkit import ADAPTERS_DIR, make_bundle, run_adapter
 
 sys.path.insert(0, ADAPTERS_DIR)
 
+N = os.path.normpath  # a path the adapter builds has the separators of this system
 PRE = "dashclaw_pretool_opencode.py"
 POST = "dashclaw_posttool_opencode.py"
 
@@ -49,7 +51,7 @@ class Mapping(OpencodeCase):
 
     def test_shell_workdir_is_part_of_the_command_that_is_judged(self):
         self.assertEqual(self.mapped("bash", {"command": "echo x > .env", "workdir": "other dir"}),
-                         [("Bash", {"command": "cd '/w/other dir' && echo x > .env"})])
+                         [("Bash", {"command": "cd %s && echo x > .env" % shlex.quote(N("/w/other dir"))})])
 
     def test_write_and_edit(self):
         self.assertEqual(self.mapped("write", {"filePath": "/w/a.txt", "content": "x"}),
@@ -58,7 +60,7 @@ class Mapping(OpencodeCase):
                          [("Edit", {"file_path": "/w/a.txt", "old_string": "o", "new_string": "n"})])
 
     def test_relative_path_is_resolved_like_opencode_does(self):
-        self.assertEqual(self.mapped("write", {"filePath": "sub/../.env", "content": ""})[0][1]["file_path"], "/w/.env")
+        self.assertEqual(self.mapped("write", {"filePath": "sub/../.env", "content": ""})[0][1]["file_path"], N("/w/.env"))
 
     def test_windows_absolute_path_is_left_alone(self):
         self.assertEqual(self.mapped("write", {"filePath": "C:\\w\\a.txt", "content": ""})[0][1]["file_path"], "C:\\w\\a.txt")
@@ -69,15 +71,16 @@ class Mapping(OpencodeCase):
             "*** Update File: src/a.py", "*** Move to: src/b.py", "@@ def f", " keep", "-old", "+new",
             "*** Delete File: gone file.txt", "*** End Patch"])
         self.assertEqual(self.mapped("apply_patch", {"patchText": patch}), [
-            ("Write", {"file_path": "/w/new.txt", "content": "one\ntwo"}),
-            ("MultiEdit", {"file_path": "/w/src/a.py", "edits": [{"old_string": "keep\nold", "new_string": "keep\nnew"}]}),
-            ("Write", {"file_path": "/w/src/b.py", "content": "keep\nnew"}),
-            ("Bash", {"command": "rm '/w/gone file.txt'"}),
+            ("Write", {"file_path": N("/w/new.txt"), "content": "one\ntwo"}),
+            ("MultiEdit", {"file_path": N("/w/src/a.py"), "edits": [{"old_string": "keep\nold", "new_string": "keep\nnew"}]}),
+            ("Write", {"file_path": N("/w/src/b.py"), "content": "keep\nnew"}),
+            # Not `rm <path>`: a protected path rule does not read its operand.
+            ("Edit", {"file_path": N("/w/gone file.txt"), "old_string": "(file deleted by apply_patch)", "new_string": ""}),
         ])
 
     def test_patch_with_windows_line_endings(self):
         calls = self.mapped("apply_patch", {"patchText": "*** Begin Patch\r\n*** Add File: .env\r\n+X\r\n*** End Patch"})
-        self.assertEqual(calls[0][1]["file_path"], "/w/.env")
+        self.assertEqual(calls[0][1]["file_path"], N("/w/.env"))
 
     def test_patch_that_names_no_file_is_still_governed(self):
         self.assertEqual(self.mapped("apply_patch", {"patchText": "???"}), [("apply_patch", {"patchText": "???"})])

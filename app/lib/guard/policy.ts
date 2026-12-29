@@ -291,9 +291,10 @@ function evaluateRequireEvidencePolicy({ rules, context }: PolicyEvalArgs): Poli
 // role_constraint tool-level scope: a pattern matches the harness tool name
 // (`Bash`, `Write`, `mcp__<server>__<tool>`) case-sensitively, `*` as the only
 // wildcard (validate.js rejects `**`/`?`), so `mcp__github__*` covers a server.
-function toolMatchesAny(patterns: unknown, toolName: string): boolean {
+// A tool that a harness calls by a name of its own is known under both names.
+function toolMatchesAny(patterns: unknown, toolNames: string[]): boolean {
   if (!Array.isArray(patterns)) return false;
-  return patterns.some((p) => typeof p === 'string' && p.length > 0 && globToRegex(p).test(toolName));
+  return patterns.some((p) => typeof p === 'string' && p.length > 0 && toolNames.some((name) => globToRegex(p).test(name)));
 }
 
 // One evaluator per policy type. evaluatePolicy is a thin dispatcher over this map.
@@ -558,11 +559,13 @@ const POLICY_EVALUATORS: Record<string, PolicyEvaluator> = {
     // the action-type/risk/path checks below still run.
     const toolName = typeof context.tool?.name === 'string' ? context.tool.name : '';
     if (toolName) {
-      if (toolMatchesAny(rules.blocked_tools, toolName)) {
+      const canonical = context.tool?.canonical_name;
+      const toolNames = typeof canonical === 'string' && canonical ? [toolName, canonical] : [toolName];
+      if (toolMatchesAny(rules.blocked_tools, toolNames)) {
         return { action: escalate, reason: `tool "${toolName}" is blocked for the "${role}" role` };
       }
       if (Array.isArray(rules.allowed_tools) && rules.allowed_tools.length > 0
-        && !toolMatchesAny(rules.allowed_tools, toolName)) {
+        && !toolMatchesAny(rules.allowed_tools, toolNames)) {
         return { action: escalate, reason: `tool "${toolName}" is outside the "${role}" role's tool allowlist` };
       }
     }

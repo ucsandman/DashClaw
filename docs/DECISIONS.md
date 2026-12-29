@@ -1,5 +1,60 @@
 # Decision log
 
+## 2026-12-29: Eight more coding agents get a real enforcement seam, before the 100 user mark
+
+**Decision.** DashClaw enforces policy inside Cursor, GitHub Copilot, Gemini CLI,
+Cline, Windsurf, opencode, Amp and OpenHands, next to Claude Code, Codex, Hermes
+and OpenClaw. The entry of 2026-04-11 said to expand past Claude Code only after
+100 active users. The owner set that rule aside for these eight agents on
+2026-12-29. It still holds for any agent beyond them.
+
+**What counts as enforced.** The real agent program, started headless, is asked to
+write a file that policy forbids. The agent counts only if the file is absent AND
+the ledger has a block row. A second case holds the call, approves it, and expects
+the file exactly once. A control case without the hook must produce the file, so a
+broken test cannot read as a pass. Everything else is reported as executed,
+inconclusive, error or needs credentials. None of those is a pass.
+
+**What the test found on day one.** Three of the four seams this repository already
+called enforced were not. The Codex hook let `apply_patch` through, the Hermes hook
+was not started for the tools Hermes writes files with and did not read shell
+commands, and the OpenClaw plugin missed shell writes. The Hermes liveness probe had been green the whole time, because it sent
+the tool name the hook expected and not the one the agent sends. A probe that is
+written from the hook's side proves the hook agrees with itself.
+
+**Design choices.**
+- One shared core and one thin adapter per agent, all in front of the canonical
+  hook. No second policy path.
+- One manifest per agent. The installer, the probe, the guide page and the nightly
+  run read the same file.
+- A scripted model drives the agents. No account, no cost, and the tool call is the
+  same every night, so a red cell means the seam and not the model.
+- Adapters ignore every `DASHCLAW_` variable they inherit. A repository can set the
+  environment of the agent, and one variable was enough to switch enforcement off.
+- The nightly job runs third party packages, so each job can report only on its own
+  agent, holds no secret it does not need, and cannot write the shared build cache.
+- The page ceiling moves from 55 to 57: one page for eight guides, one for the
+  results. The reason is in `THESIS.md`.
+
+**A gap closed for everyone.** The shell reader described only the first command of
+a line, so `cd secrets && echo x > config` reached the guard with no file name and a
+protected path rule never saw it. The hook now sends every path a command writes,
+moves or deletes. Rules that were silent before can now ask or block.
+
+**A hook that fails, blocks.** Claude Code reads any exit code but 2 as permission,
+so a command that crashes the hook would have been let through. The hook now blocks
+when it fails, when reading a call takes too long, and when a command names more
+files than it can check. Observe mode still only reports.
+
+**Known limits.** A path rule cannot see a write made inside a program, such as
+`python -c` or a build script. It is one layer and not a sandbox. A name the hook
+cannot work out, as in `xargs rm`, is marked on the record and sets a risk score of
+at least 50. After ten asks of
+the same shape in a day the interruption budget turns a hold into a warning unless
+the policy is marked ungrantable.
+
+Files: `hooks/adapters/`, `hooks/dashclaw_agent_intel/shell_write_paths.py`, `cli/lib/seams/`, `scripts/agent-compat/`, `.github/workflows/agent-compat.yml`, `app/compatibility/`, `app/guides/[runtime]/`
+
 ## 2026-09-05 - One positioning sentence everywhere: "the approval layer for unattended AI agents"
 
 Set while preparing the Product Hunt launch (v5.33.11). Three different framings were live at once: the site title said "approval layer for unattended AI agents", the OG card said "Agent decision infrastructure", and the README opened on "your AI coding agent". Wes's call, in order of what he rejected:

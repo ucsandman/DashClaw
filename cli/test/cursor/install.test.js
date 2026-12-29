@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { hookCommand } from '../../lib/seams/common.js';
 import { cursorHooksPath, grokHooksPath, install, readVersionLine, uninstall, versionNotes } from '../../lib/cursor/install.js';
 
 const quiet = { log() {} };
@@ -11,8 +12,8 @@ function makeCtx(overrides = {}) {
   const homeDir = mkdtempSync(join(tmpdir(), 'dashclaw-cursor-'));
   const adaptersDir = join(homeDir, '.dashclaw', 'cursor-hooks', 'adapters');
   return {
-    homeDir, env: {}, logger: quiet, hookTimeoutSeconds: 180, adaptersDir,
-    adapterCommand: (script, extra = []) => `python3 "${join(adaptersDir, script)}" --agent-id cursor${extra.length ? ` ${extra.join(' ')}` : ''}`,
+    homeDir, env: {}, logger: quiet, hookTimeoutSeconds: 180, adaptersDir, pythonName: 'python3',
+    adapterCommand: (script, extra = [], python = '/usr/bin/python3') => hookCommand(python, join(adaptersDir, script), ['--agent-id', 'cursor', ...extra]),
     ...overrides,
   };
 }
@@ -36,7 +37,7 @@ test('writes both hook files in the shape each program reads', async () => {
   const [pre] = cursor.hooks.preToolUse;
   assert.equal(pre.failClosed, true);
   assert.equal(pre.timeout, 210); // seconds, longer than the adapter's own watchdog
-  assert.match(pre.command, /dashclaw_pretool_cursor\.py" --agent-id cursor --registration cursor-user$/);
+  assert.match(pre.command, /^\/usr\/bin\/python3 -E -s ".*dashclaw_pretool_cursor\.py" --agent-id cursor --registration cursor-user$/);
   assert.equal('matcher' in pre, false);
   assert.match(cursor.hooks.postToolUse[0].command, /dashclaw_posttool_cursor/);
 
@@ -148,7 +149,7 @@ test('--project also writes the project file without naming this home, and unins
   const [pre] = read(path).hooks.preToolUse;
   assert.match(pre.command, /--registration cursor-project$/);
   if (process.platform !== 'win32') {
-    assert.ok(pre.command.startsWith('python3 "$HOME/.dashclaw/cursor-hooks/adapters/'));
+    assert.ok(pre.command.startsWith('python3 -E -s "$HOME/.dashclaw/cursor-hooks/adapters/'));
     assert.equal(readFileSync(path, 'utf8').includes(ctx.homeDir), false);
   }
   assert.ok(notes.some((n) => n.includes('cloud')));

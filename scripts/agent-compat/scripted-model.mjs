@@ -69,7 +69,17 @@ export function detectDialect(pathname) {
 export function declaredTools(dialect, body) {
   const tools = Array.isArray(body?.tools) ? body.tools : [];
   if (dialect === 'openai-chat') return tools.map((t) => t?.function?.name ?? t?.name).filter(Boolean);
-  if (dialect === 'openai-responses') return tools.map((t) => t?.name ?? t?.type).filter(Boolean);
+  if (dialect === 'openai-responses') {
+    // Newer Codex models get part of their tools as an `additional_tools` item
+    // in the input, and tools can be grouped in a `namespace` whose own name
+    // cannot be called. Without both, such a request looks like it has no tools.
+    const input = Array.isArray(body?.input) ? body.input : [];
+    const added = input.filter((i) => i?.type === 'additional_tools').flatMap((i) => (Array.isArray(i.tools) ? i.tools : []));
+    const names = (list) => list.flatMap((t) => (
+      t?.type === 'namespace' ? names(Array.isArray(t.tools) ? t.tools : []) : [t?.name ?? t?.type]
+    ));
+    return [...new Set(names([...tools, ...added]).filter(Boolean))];
+  }
   if (dialect === 'anthropic') return tools.map((t) => t?.name).filter(Boolean);
   if (dialect === 'gemini') {
     return tools.flatMap((t) => (t?.functionDeclarations ?? t?.function_declarations ?? []).map((f) => f?.name)).filter(Boolean);

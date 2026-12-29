@@ -184,17 +184,16 @@ export function versionNotes(readLine) {
  * A project file travels to other machines, so it must not name this home
  * directory. Windows has no spelling that cmd.exe and PowerShell share.
  */
-function portable(command, homeDir) {
-  return process.platform === 'win32' ? command : command.split(`"${homeDir}/`).join('"$HOME/');
-}
+const PORTABLE = process.platform !== 'win32';
+const portable = (command, homeDir) => (PORTABLE ? command.split(`"${homeDir}/`).join('"$HOME/') : command);
 
 export async function install(ctx, opts = {}) {
   const timeout = ctx.hookTimeoutSeconds + TIMEOUT_MARGIN_SECONDS;
   // --registration lets the adapter tell two entries that fire for one call
   // from one entry that fires for two calls.
-  const commands = (registration) => ({
-    pre: ctx.adapterCommand(PRE_SCRIPT, ['--registration', registration]),
-    post: ctx.adapterCommand(POST_SCRIPT),
+  const commands = (registration, python) => ({
+    pre: ctx.adapterCommand(PRE_SCRIPT, ['--registration', registration], python),
+    post: ctx.adapterCommand(POST_SCRIPT, [], python),
     timeout,
   });
   const notes = [];
@@ -207,7 +206,8 @@ export async function install(ctx, opts = {}) {
   if (opts.project) {
     const projectPath = cursorHooksPath(resolve(opts.project));
     if (projectPath !== userPath) {
-      const own = commands('cursor-project');
+      // For the same reason it names Python without its folder.
+      const own = commands('cursor-project', PORTABLE ? ctx.pythonName : undefined);
       plan.push([projectPath, buildCursorConfig, { ...own, pre: portable(own.pre, ctx.homeDir), post: portable(own.post, ctx.homeDir) }]);
       notes.push(
         `${projectPath} is for Cursor cloud agents, which are documented to read only the project file. It runs the hooks from the home directory of the machine it is on. `

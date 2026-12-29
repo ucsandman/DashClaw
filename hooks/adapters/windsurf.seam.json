@@ -16,7 +16,7 @@
       { "what": "Devin cloud sessions", "why": "they run on a remote machine that does not read this user's config files. This is an inference, it was not run" },
       { "what": "environment variables passed to a shell call", "why": "exec accepts an env map. Only the command and its working directory are sent for evaluation" },
       { "what": "a command typed into a running shell in several pieces", "why": "each piece is evaluated on its own, so a command split across calls is never seen whole" },
-      { "what": "paths that go through a symbolic link", "why": "policy is checked against the path the agent named, not the link target" }
+      { "what": "a relative path typed into a running shell that has changed folder", "why": "the payload names the folder of the session, not the folder of that shell, so the path may be judged against the wrong one" }
     ],
     "min_version": "3000.17.27",
     "verified_version": "3000.18.13",

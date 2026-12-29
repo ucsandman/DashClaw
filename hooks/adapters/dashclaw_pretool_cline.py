@@ -139,7 +139,10 @@ def _required(args: Dict[str, Any], tool: str, key: str) -> Any:
 
 
 def _absolute(path: Any, cwd: Optional[str]) -> str:
-    """Cline resolves relative paths against the workspace root."""
+    """Cline resolves relative paths against the workspace root.
+
+    It does not expand "~": the CLI (3.0.77) wrote `~/t.txt` to a folder named
+    "~" in the workspace, and the extension resolves paths the same way."""
     text = str(path)
     if not cwd or os.path.isabs(text) or posixpath.isabs(text) or ntpath.splitdrive(text)[0]:
         return text
@@ -380,18 +383,6 @@ def install_signal_handlers() -> None:
                 pass
 
 
-def use_bundle_config_only() -> None:
-    """Drop inherited DASHCLAW_ settings so the bundle's .env decides.
-
-    Cline can execute tools in a background daemon that keeps the environment of
-    the shell that first started it, possibly days ago. The liveness probe and
-    the test kit pass their settings through the environment on purpose."""
-    if os.environ.get("DASHCLAW_LIVENESS_PROBE_AGENT_ID") or os.environ.get("DASHCLAW_DISABLE_DOTENV"):
-        return
-    for key in [k for k in os.environ if k.startswith("DASHCLAW_")]:
-        del os.environ[key]
-
-
 def _approval_seconds() -> float:
     try:
         value = float(seam._read_hook_env_value("DASHCLAW_APPROVAL_TIMEOUT") or "")
@@ -440,7 +431,6 @@ def _explain(verdict: seam.Verdict, elapsed: float) -> str:
 def body() -> int:
     started = time.monotonic()
     install_signal_handlers()
-    use_bundle_config_only()
     # The host is unknown until stdin is read, so start with the shorter window.
     backstop = _start_backstop(EXTENSION_BUDGET_SECONDS)
     budget = EXTENSION_BUDGET_SECONDS

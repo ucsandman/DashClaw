@@ -11,8 +11,9 @@ import tempfile
 import time
 import unittest
 
-from seam_testkit import ADAPTERS_DIR, make_bundle, run_adapter
+from seam_testkit import ADAPTERS_DIR, make_bundle, run_adapter, trust_env
 
+N = os.path.normpath  # a path the adapter builds has the separators of this system
 PRE = "dashclaw_pretool_cline.py"
 POST = "dashclaw_posttool_cline.py"
 FAILED_CHECK = "could not finish its check"
@@ -87,7 +88,10 @@ class Mapping(ClineCase):
 
     def test_editor(self):
         self.assertEqual(self.mapped(cli("editor", {"path": "a.txt", "new_text": "n"})),
-                         [("Write", {"file_path": "/w/a.txt", "content": "n"})])
+                         [("Write", {"file_path": N("/w/a.txt"), "content": "n"})])
+        # Cline does not expand "~", so this really is a folder of that name.
+        self.assertEqual(self.mapped(cli("editor", {"path": "~/a.txt", "new_text": "n"})),
+                         [("Write", {"file_path": N("/w/~/a.txt"), "content": "n"})])
         self.assertEqual(self.mapped(cli("editor", {"path": "/a.txt", "old_text": None, "new_text": "n"})),
                          [("Write", {"file_path": "/a.txt", "content": "n"})])
         self.assertEqual(self.mapped(cli("editor", {"path": "/a.txt", "old_text": "o", "new_text": "n"})),
@@ -100,13 +104,13 @@ class Mapping(ClineCase):
                      "*** Update File: old.txt", "*** Move to: moved.txt", "@@", " keep", "-a", "+b",
                      "*** Delete File: gone.txt")
         expected = [
-            ("Write", {"file_path": "/w/new.txt", "content": "one\ntwo"}),
-            ("MultiEdit", {"file_path": "/w/moved.txt", "edits": [{"old_string": "keep\na", "new_string": "keep\nb"}]}),
+            ("Write", {"file_path": N("/w/new.txt"), "content": "one\ntwo"}),
+            ("MultiEdit", {"file_path": N("/w/moved.txt"), "edits": [{"old_string": "keep\na", "new_string": "keep\nb"}]}),
         ]
         for args in ({"input": text}, text):
             calls = self.mapped(cli("apply_patch", args))
             self.assertEqual(calls[:2], expected)
-            self.assertEqual([(n, i["file_path"]) for n, i in calls[2:]], [("Edit", "/w/old.txt"), ("Edit", "/w/gone.txt")])
+            self.assertEqual([(n, i["file_path"]) for n, i in calls[2:]], [("Edit", N("/w/old.txt")), ("Edit", N("/w/gone.txt"))])
 
     def test_mcp_agents_web_and_unknown_tools(self):
         self.assertEqual(self.mapped(cli("demo__write_thing", {"path": "x"})), [("mcp__demo__write_thing", {"path": "x"})])
@@ -122,9 +126,9 @@ class Mapping(ClineCase):
                          [("Bash", {"command": "[ -f x ] && rm x"})])
         self.assertEqual(self.mapped(extension("execute_command", {"command": "ls"})), [("Bash", {"command": "ls"})])
         self.assertEqual(self.mapped(extension("write_to_file", {"path": "a", "content": "c"})),
-                         [("Write", {"file_path": "/w/a", "content": "c"})])
+                         [("Write", {"file_path": N("/w/a"), "content": "c"})])
         self.assertEqual(self.mapped(extension("replace_in_file", {"path": "a", "diff": "d"})),
-                         [("Edit", {"file_path": "/w/a", "old_string": "", "new_string": "d"})])
+                         [("Edit", {"file_path": N("/w/a"), "old_string": "", "new_string": "d"})])
         self.assertEqual(self.mapped(extension("use_mcp_tool", {"server_name": "s", "tool_name": "t", "arguments": '{"k":1}'})),
                          [("mcp__s__t", {"k": 1})])
 
@@ -183,11 +187,15 @@ class Answers(ClineCase):
 
 
 class Budget(ClineCase):
-    def run_code(self, code, env=None):
+    def run_code(self, code, env=None, trusted=True):
+        """Run code in the adapters folder of an installed bundle."""
+        bundle = make_bundle(self.tmp)
         full = {k: v for k, v in os.environ.items() if not k.startswith("DASHCLAW_")}
         full.update(env or {})
+        if trusted:
+            full.update(trust_env(bundle))
         proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=full,
-                              cwd=ADAPTERS_DIR, timeout=30)
+                              cwd=os.path.join(bundle, "adapters"), timeout=30)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         return proc.stdout.strip()
 
@@ -204,9 +212,15 @@ class Budget(ClineCase):
         self.assertEqual(self.run_code(code % "True", env), "100 111")
 
     def test_inherited_settings_are_dropped(self):
-        code = "import os,dashclaw_pretool_cline as a; a.use_bundle_config_only(); print(sorted(k for k in os.environ if k.startswith('DASHCLAW_')))"
-        self.assertEqual(self.run_code(code, {"DASHCLAW_BASE_URL": "http://stale", "DASHCLAW_HOOK_MODE": "observe"}), "[]")
-        self.assertIn("DASHCLAW_BASE_URL", self.run_code(code, {"DASHCLAW_BASE_URL": "u", "DASHCLAW_LIVENESS_PROBE_AGENT_ID": "p"}))
+        # Cline can run tools in a background daemon that keeps the environment
+        # of the shell that first started it, possibly days ago.
+        stale = {"DASHCLAW_BASE_URL": "http://stale", "DASHCLAW_HOOK_MODE": "observe"}
+        for module in ("dashclaw_pretool_cline", "dashclaw_posttool_cline"):
+            code = "import os,%s; print(sorted(k for k in os.environ if k.startswith('DASHCLAW_')))" % module
+            # Neither of these may keep them: an agent's environment can hold both.
+            for extra in ({}, {"DASHCLAW_DISABLE_DOTENV": "1"}, {"DASHCLAW_LIVENESS_PROBE_AGENT_ID": "p"}):
+                self.assertEqual(self.run_code(code, {**stale, **extra}, trusted=False), "[]")
+            self.assertIn("DASHCLAW_BASE_URL", self.run_code(code, stale))
 
     def test_late_allow_and_backstop_cancel(self):
         head = "import sys,time,dashclaw_pretool_cline as a; a.EXTENSION_BUDGET_SECONDS=a.CLI_BUDGET_SECONDS=0.5;"

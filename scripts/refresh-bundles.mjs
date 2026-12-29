@@ -65,7 +65,7 @@ const HOOKS_BUNDLE_MANIFEST = `${HOOKS_BUNDLE_ZIP}.manifest`;
 // Exclude patterns for the hooks bundle — Python's __pycache__ and pytest's
 // .pytest_cache rewrite themselves on every test run, which would otherwise
 // thrash the bundle hash and re-zip on every refresh.
-const BUNDLE_EXCLUDE_RE = /(^|[\\/])(__pycache__|\.pytest_cache)([\\/]|$)/;
+const BUNDLE_EXCLUDE_RE = /(^|[\\/])(__pycache__|\.pytest_cache|\.seam-state|\.seam-env-token)([\\/]|$)/;
 // Governance skill plugin mirror — hand-authored source lives under
 // public/downloads/dashclaw-governance/ (canonical). The plugin copy is kept
 // in lockstep so the committed plugin distribution always carries the latest

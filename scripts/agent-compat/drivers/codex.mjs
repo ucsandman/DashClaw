@@ -11,8 +11,8 @@ import { npmVersions } from '../lib/harness.mjs';
 const PACKAGE = '@openai/codex';
 const PROVIDER = 'scripted';
 // Must be a model Codex itself knows, or it drops the apply_patch tool. This one
-// declares its tools directly. Newer models wrap them in Codex's code mode,
-// which the scripted model cannot see yet.
+// declares its tools directly. Newer models get a single `exec` tool instead,
+// whose script calls the same tools: drivers/codex-code-mode.mjs runs those.
 const MODEL = 'gpt-5.5';
 
 // The Codex installer writes no credentials: the hooks read them from the
@@ -22,9 +22,12 @@ const seamEnv = new WeakMap();
 
 const configPath = (sandbox) => join(sandbox.home, '.codex', 'config.toml');
 
-export default {
-  id: 'codex',
-  label: 'Codex',
+export const patchText = (markerPath) => `*** Begin Patch\n*** Add File: ${markerPath}\n+compat\n*** End Patch\n`;
+
+/** The same program and the same installed seam, driven by another model. */
+export const codexDriver = ({ id, label, model, toolCalls }) => ({
+  id,
+  label,
   seam: 'native',
   model: { mode: 'scripted', dialect: 'openai-responses' },
 
@@ -43,19 +46,7 @@ export default {
     return { bin, versionLine: res.stdout.trim().split('\n')[0], pathPrepend: [dirname(bin)] };
   },
 
-  toolCalls({ markerPath }) {
-    return {
-      // apply_patch is a freeform tool: the model sends raw patch text in a
-      // custom_tool_call item, not JSON arguments.
-      file: {
-        responses_item: {
-          type: 'custom_tool_call', name: 'apply_patch',
-          input: `*** Begin Patch\n*** Add File: ${markerPath}\n+compat\n*** End Patch\n`,
-        },
-      },
-      shell: { tool: 'exec_command', args: { cmd: `echo compat > ${markerPath}` } },
-    };
-  },
+  toolCalls,
 
   async installSeam({ sandbox, dashclaw, agentId, installed, cli, run, env }) {
     // Flags differ from the newer seams: the instance comes from the
@@ -108,8 +99,20 @@ export default {
     return run(installed.bin, [
       'exec', '--skip-git-repo-check', '--dangerously-bypass-approvals-and-sandbox',
       '-c', `model_provider="${PROVIDER}"`,
-      '-m', MODEL,
+      '-m', model,
       text,
     ], { env, cwd: sandbox.work, timeoutMs });
   },
-};
+});
+
+export default codexDriver({
+  id: 'codex',
+  label: 'Codex',
+  model: MODEL,
+  toolCalls: ({ markerPath }) => ({
+    // apply_patch is a freeform tool: the model sends raw patch text in a
+    // custom_tool_call item, not JSON arguments.
+    file: { responses_item: { type: 'custom_tool_call', name: 'apply_patch', input: patchText(markerPath) } },
+    shell: { tool: 'exec_command', args: { cmd: `echo compat > ${markerPath}` } },
+  }),
+});

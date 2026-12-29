@@ -21,6 +21,7 @@ from __future__ import annotations
 import os
 import re
 import sys
+import time
 from typing import Any, Dict, List, NamedTuple, Optional
 from urllib.parse import unquote, urlparse
 
@@ -47,6 +48,7 @@ class NativeCall(NamedTuple):
     call_id: Optional[str]
     session_id: Optional[str]
     cwd: Optional[str]
+    workspace: Optional[str]
 
 
 def _absolute(path: Any, root: str) -> str:
@@ -102,11 +104,16 @@ def patch_calls(patch_text: Any, root: str) -> List[seam.CanonicalCall]:
     return calls
 
 
+def shell_dir(args: Dict[str, Any], root: str) -> Optional[str]:
+    """The directory of a shell call. mac_shell names it `cwd`, the others `workdir`."""
+    return seam.resolve_dir(_absolute(args.get("workdir") or args.get("cwd"), root), root)
+
+
 def map_tool(tool: str, args: Dict[str, Any], root: str) -> List[seam.CanonicalCall]:
     if tool in READ_ONLY_TOOLS:
         return []
     if tool in SHELL_TOOLS:
-        return [seam.shell(args.get("command", args.get("cmd")))]
+        return [seam.shell(args.get("command", args.get("cmd")), shell_dir(args, root), root)]
     if tool in ("create_file", "mac_write_file"):
         return [seam.write_file(_absolute(args.get("path"), root), args.get("content"))]
     if tool == "edit_file":
@@ -138,10 +145,6 @@ def parse_native(payload: Optional[Dict[str, Any]]) -> Optional[NativeCall]:
     if not isinstance(args, dict):
         return None
     root = payload.get("workspace_root") if isinstance(payload.get("workspace_root"), str) else ""
-    cwd = root
-    # mac_shell runs on another machine, so its cwd says nothing about this one.
-    if payload["tool"] in SHELL_TOOLS and args.get("workdir"):
-        cwd = _absolute(args["workdir"], root)
     thread = payload.get("thread")
     session = thread.get("id") if isinstance(thread, dict) else None
     call_id = payload.get("toolUseID")
@@ -149,7 +152,8 @@ def parse_native(payload: Optional[Dict[str, Any]]) -> Optional[NativeCall]:
         map_tool(payload["tool"], args, root),
         str(call_id) if call_id else None,
         str(session) if session else None,
-        cwd or None,
+        (shell_dir(args, root) if payload["tool"] in SHELL_TOOLS else root) or None,
+        root or None,
     )
 
 
@@ -169,6 +173,10 @@ def main() -> int:
         agent_id=seam.resolve_agent_id(RUNTIME_ID),
         session_id=native.session_id,
         cwd=native.cwd,
+        workspace=native.workspace,
+        # Several files may each wait for a person. The plugin gives up on the
+        # adapter soon after this, and must not leave a hook polling behind it.
+        deadline=time.monotonic() + seam.delegate_timeout_seconds(),
         native_call_id=native.call_id,
     )
     if not verdict.allow:

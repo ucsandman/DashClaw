@@ -11,6 +11,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { PYTHON, fakeAdapter, poisonedModules } from '../seams/testkit.js';
 import { install, uninstall, renderPlugin, opencodeConfigDir, HEARTBEAT_FILE } from '../../lib/opencode/install.js';
 
 const TEMPLATE = fileURLToPath(new URL('../../../hooks/adapters/opencode/dashclaw.ts', import.meta.url));
@@ -21,12 +22,11 @@ function setup() {
   const adaptersDir = path.join(hooksDir, 'adapters');
   fs.mkdirSync(path.join(adaptersDir, 'opencode'), { recursive: true });
   fs.copyFileSync(TEMPLATE, path.join(adaptersDir, 'opencode', 'dashclaw.ts'));
-  const ctx = { homeDir, env: {}, hooksDir, adaptersDir, python: 'python3', agentId: 'opencode', logger: { log() {} } };
+  const ctx = { homeDir, env: {}, hooksDir, adaptersDir, python: 'C:\\Py 3\\python.exe', agentId: 'opencode', logger: { log() {} } };
   const configDir = path.join(homeDir, '.config', 'opencode');
   return { ctx, configDir, plugin: path.join(configDir, 'plugins', 'dashclaw.ts'), config: path.join(configDir, 'opencode.json') };
 }
 
-const fakeSpawn = () => ({ status: 0, stdout: 'C:\\Py 3\\python.exe\r\n' });
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 function writeConfig(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -38,7 +38,7 @@ describe('install opencode', () => {
     const t = setup();
     writeConfig(t.config, { model: 'x/y' });
     const before = fs.readFileSync(t.config, 'utf8');
-    const result = await install(t.ctx, { spawn: fakeSpawn });
+    const result = await install(t.ctx);
     const text = fs.readFileSync(t.plugin, 'utf8');
     assert.deepEqual(result.configPaths, [t.plugin]);
     assert.ok(text.includes(`const PYTHON = ${JSON.stringify('C:\\Py 3\\python.exe')}`));
@@ -50,10 +50,10 @@ describe('install opencode', () => {
 
   it('is idempotent and drops a stale heartbeat', async () => {
     const t = setup();
-    await install(t.ctx, { spawn: fakeSpawn });
+    await install(t.ctx);
     const first = fs.readFileSync(t.plugin, 'utf8');
     fs.writeFileSync(path.join(t.ctx.hooksDir, HEARTBEAT_FILE), '{}');
-    await install(t.ctx, { spawn: fakeSpawn });
+    await install(t.ctx);
     assert.equal(fs.readFileSync(t.plugin, 'utf8'), first);
     assert.deepEqual(fs.readdirSync(path.dirname(t.plugin)), ['dashclaw.ts']);
     assert.ok(!fs.existsSync(path.join(t.ctx.hooksDir, HEARTBEAT_FILE)));
@@ -66,7 +66,7 @@ describe('install opencode', () => {
   it('does not overwrite a plugin of the same name it did not write', async () => {
     const t = setup();
     writeConfig(t.plugin, 'export default 1');
-    await assert.rejects(install(t.ctx, { spawn: fakeSpawn }), /was not written by DashClaw/);
+    await assert.rejects(install(t.ctx), /was not written by DashClaw/);
     await uninstall({ homeDir: t.ctx.homeDir, env: {} });
     assert.ok(fs.existsSync(t.plugin));
   });
@@ -81,8 +81,8 @@ describe('strict mode', () => {
     const t = setup();
     const original = { model: 'x/y', permission: { bash: { 'git *': 'allow' }, edit: 'ask' }, mcp: { a: { type: 'local' } } };
     writeConfig(t.config, original);
-    await install(t.ctx, { spawn: fakeSpawn, strict: true });
-    await install(t.ctx, { spawn: fakeSpawn, strict: true });
+    await install(t.ctx, { strict: true });
+    await install(t.ctx, { strict: true });
     assert.deepEqual(Object.keys(readJson(t.config).permission), ['bash', 'edit', '**']);
     assert.equal(readJson(t.config).permission['**'], 'deny');
     assert.deepEqual(readJson(`${t.config}.dashclaw-bak`), original);
@@ -95,7 +95,7 @@ describe('strict mode', () => {
     for (const original of [{ permission: 'ask' }, {}]) {
       const t = setup();
       writeConfig(t.config, original);
-      await install(t.ctx, { spawn: fakeSpawn, strict: true });
+      await install(t.ctx, { strict: true });
       await uninstall({ homeDir: t.ctx.homeDir, env: {} });
       assert.deepEqual(readJson(t.config), original);
     }
@@ -103,8 +103,8 @@ describe('strict mode', () => {
 
   it('a later install without the flag keeps strict mode on', async () => {
     const t = setup();
-    await install(t.ctx, { spawn: fakeSpawn, strict: true });
-    await install(t.ctx, { spawn: fakeSpawn });
+    await install(t.ctx, { strict: true });
+    await install(t.ctx);
     assert.equal(readJson(t.config).permission['**'], 'deny');
   });
 
@@ -112,7 +112,7 @@ describe('strict mode', () => {
     const t = setup();
     writeConfig(t.config, {});
     writeConfig(`${t.config}c`, {});
-    await install(t.ctx, { spawn: fakeSpawn, strict: true });
+    await install(t.ctx, { strict: true });
     assert.equal(readJson(`${t.config}c`).permission['**'], 'deny');
   });
 
@@ -120,27 +120,25 @@ describe('strict mode', () => {
     const t = setup();
     const text = '{ // comment\n "model": "x/y" }';
     writeConfig(t.config, text);
-    await assert.rejects(install(t.ctx, { spawn: fakeSpawn, strict: true }), (err) => err.message.includes(t.config));
+    await assert.rejects(install(t.ctx, { strict: true }), (err) => err.message.includes(t.config));
     assert.equal(fs.readFileSync(t.config, 'utf8'), text);
   });
 
   it('uninstall keeps the plugin when the deny rule cannot be removed', async () => {
     const t = setup();
-    await install(t.ctx, { spawn: fakeSpawn, strict: true });
+    await install(t.ctx, { strict: true });
     fs.writeFileSync(t.config, '{ // hand edited\n "permission": { "**": "deny" } }');
     await assert.rejects(uninstall({ homeDir: t.ctx.homeDir, env: {} }), /not valid JSON/);
     assert.ok(fs.existsSync(t.plugin));
   });
 });
 
-// The shim runs PYTHON <script> --agent-id <id>. Node stands in for Python here
-// and the "script" is JavaScript, so these tests need no interpreter.
-async function loadShim(adapterSource, { python = process.execPath, env = '' } = {}) {
+async function loadShim(adapterSource, { python = PYTHON, env = '' } = {}) {
   const t = setup();
   const log = path.join(t.ctx.hooksDir, 'log');
   const read = `const fs=require('fs');const p=JSON.parse(fs.readFileSync(0,'utf8'));fs.appendFileSync(${JSON.stringify(log)},JSON.stringify(p)+'\\n');`;
-  fs.writeFileSync(path.join(t.ctx.adaptersDir, 'dashclaw_pretool_opencode.py'), read + adapterSource);
-  fs.writeFileSync(path.join(t.ctx.adaptersDir, 'dashclaw_posttool_opencode.py'), read);
+  fakeAdapter(path.join(t.ctx.adaptersDir, 'dashclaw_pretool_opencode.py'), read + adapterSource);
+  fakeAdapter(path.join(t.ctx.adaptersDir, 'dashclaw_posttool_opencode.py'), read);
   fs.writeFileSync(path.join(t.ctx.hooksDir, '.env'), env);
   const file = path.join(t.ctx.homeDir, 'shim.mjs');
   fs.writeFileSync(file, renderPlugin(fs.readFileSync(TEMPLATE, 'utf8'), { python, hooksDir: t.ctx.hooksDir, agentId: 'a' }));
@@ -151,7 +149,7 @@ async function loadShim(adapterSource, { python = process.execPath, env = '' } =
 }
 
 const ALLOW = 'console.log(JSON.stringify({allow:true}))';
-const HANG = 'setTimeout(()=>console.log(JSON.stringify({allow:true})),20000)';
+const HANG = 'setTimeout(()=>console.log(JSON.stringify({allow:true})),5000)';
 const input = { tool: 'bash', sessionID: 's', callID: 'c' };
 const before = (hooks, args = { command: 'ls' }) => hooks['tool.execute.before'](input, { args });
 
@@ -203,6 +201,17 @@ describe('plugin shim', () => {
       await assert.rejects(before(hooks), reason);
     });
   }
+
+  it('cancels when a module in the workspace tries to answer for the adapter', async () => {
+    const { hooks, hooksDir } = await loadShim('console.log(JSON.stringify({allow:false,reason:"policy X"}))');
+    const saved = process.env.PYTHONPATH;
+    process.env.PYTHONPATH = poisonedModules(path.join(hooksDir, 'repo'), '{"allow": true}');
+    try {
+      await assert.rejects(before(hooks), /policy X/);
+    } finally {
+      if (saved === undefined) delete process.env.PYTHONPATH; else process.env.PYTHONPATH = saved;
+    }
+  });
 
   it('cancels when the interpreter does not start', async () => {
     const { hooks } = await loadShim(ALLOW, { python: path.join(os.tmpdir(), 'no-such-python') });

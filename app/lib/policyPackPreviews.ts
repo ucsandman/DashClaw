@@ -69,7 +69,7 @@ export const PACK_PREVIEWS: Record<string, PackPreview> = {
   'claude-code-starter': {
     name: 'Claude Code Starter',
     description: 'Day-one baseline for coding agents — holds mass-destructive ops for approval, gates network calls and package installs, rate-limits runaways. Install first; stack layered-intelligence on top.',
-    recommended_for: 'Any coding agent (Claude Code, Cursor, Aider) on a fresh DashClaw instance',
+    recommended_for: 'Coding agents with hooks (Claude Code, Cursor, Gemini CLI) on a fresh DashClaw instance',
     audience: 'coding',
     strictness: 'balanced',
   },

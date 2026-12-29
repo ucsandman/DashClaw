@@ -82,6 +82,7 @@ def main() -> None:
         tool_response=tool_response(data),
         session_id=call.session_id,
         cwd=call.cwd,
+        workspace=call.workspace,
         native_call_id=call_id,
     )
 

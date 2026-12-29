@@ -92,6 +92,11 @@ TOOL_CATALOG: dict[str, dict] = {
         "file_io", "workspace_write",
         _risk(35, modify=True),
     ),
+    # Codex's file tool. One call can add, update, delete and move many files.
+    "apply_patch": _tool(
+        "file_io", "workspace_write",
+        _risk(40, modify=True),
+    ),
     "TodoWrite": _tool(
         "file_io", "workspace_write",
         _risk(20, modify=True),

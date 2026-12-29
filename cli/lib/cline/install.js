@@ -99,14 +99,6 @@ export function planTargets({ homeDir, env = {}, platform = process.platform, sp
   return { targets, scanned: [...new Set([cliDocs, cliHome, extension])], documents, cliHome };
 }
 
-/** The guard must start without PATH: VS Code opened from a dock has a short one. */
-function absolutePython(ctx, spawn) {
-  const result = spawn(ctx.python, ['-c', 'import sys; print(sys.executable)'], { encoding: 'utf8', timeout: 20_000, env: ctx.env });
-  const path = result.error || result.status !== 0 ? '' : String(result.stdout).trim();
-  if (!path) throw new Error(`Could not find the full path of ${ctx.python}. Check that it runs, then re-run the install.`);
-  return path;
-}
-
 const eventFiles = (dir) => (existsSync(dir) ? readdirSync(dir) : [])
   .filter((name) => /^(pre|post)tooluse(\.(sh|bash|zsh|[cm]?js|[cm]?ts|py|ps1))?$/i.test(name))
   .map((name) => join(dir, name));
@@ -142,7 +134,6 @@ export async function install(ctx, opts = {}) {
     }
   }
 
-  const python = absolutePython(ctx, spawn);
   const window = fitApprovalWindow(ctx, CLI_HOOK_LIMIT_SECONDS, { marginSeconds: APPROVAL_MARGIN_SECONDS });
   removeManaged(scanned);
 
@@ -156,7 +147,7 @@ export async function install(ctx, opts = {}) {
         continue;
       }
       const values = {
-        __DASHCLAW_PYTHON__: python,
+        __DASHCLAW_PYTHON__: ctx.python,
         __DASHCLAW_ADAPTER__: join(ctx.adaptersDir, script),
         __DASHCLAW_AGENT_ID__: ctx.agentId,
         __DASHCLAW_CLI_HOOK__: join(cliHome, `${event}.js`),

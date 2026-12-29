@@ -25,7 +25,8 @@ Promise.all([import('node:child_process'), import('node:fs')]).then(([{ spawn },
   writeSync = fs.writeSync;
   const child = spawn(
     __DASHCLAW_PYTHON__,
-    [__DASHCLAW_ADAPTER__, '--agent-id', __DASHCLAW_AGENT_ID__, ...process.argv.slice(2)],
+    // -E and -s: PYTHONPATH or HOME could point Python at modules in the repository.
+    ['-E', '-s', __DASHCLAW_ADAPTER__, '--agent-id', __DASHCLAW_AGENT_ID__, ...process.argv.slice(2)],
     { stdio: ['inherit', 'pipe', 'ignore'], windowsHide: true },
   );
   let out = '';

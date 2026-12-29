@@ -143,7 +143,9 @@ def scan_file_operation(
     binary_detected = _is_binary(content)
 
     # --- Size ---
-    size_bytes = len(content.encode("utf-8"))
+    # A lone surrogate is valid JSON but not valid UTF-8. A crash here would let
+    # the write run unchecked.
+    size_bytes = len(content.encode("utf-8", errors="surrogatepass"))
     size_exceeds_limit = size_bytes > MAX_FILE_SIZE
 
     # --- Sensitive patterns ---

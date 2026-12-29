@@ -31,26 +31,26 @@ export default async function CodexGuidePage() {
 approval_policy = "on-request"
 
 [mcp_servers.dashclaw]
-command = "python"
+command = "node"
 args = ["/path/to/DashClaw/mcp-server/bin/dashclaw-mcp.js", "--agent-id", "codex"]
 
 [[hooks.PreToolUse]]
 matcher = "Bash|Edit|Write|MultiEdit"
 [[hooks.PreToolUse.hooks]]
 type = "command"
-command = "python /Users/<you>/.codex/hooks/dashclaw/dashclaw_pretool.py"
-timeoutSec = 3600
+command = "python /Users/<you>/.codex/hooks/dashclaw/dashclaw_pretool.py --agent-id codex"
+timeout = 3600
 
 [[hooks.PostToolUse]]
 matcher = "Bash|Edit|Write|MultiEdit"
 [[hooks.PostToolUse.hooks]]
 type = "command"
-command = "python /Users/<you>/.codex/hooks/dashclaw/dashclaw_posttool.py"
+command = "python /Users/<you>/.codex/hooks/dashclaw/dashclaw_posttool.py --agent-id codex"
 
 [[hooks.Stop]]
 [[hooks.Stop.hooks]]
 type = "command"
-command = "python /Users/<you>/.codex/hooks/dashclaw/dashclaw_stop.py"
+command = "python /Users/<you>/.codex/hooks/dashclaw/dashclaw_stop.py --agent-id codex"
 # <<< dashclaw end`;
 
   const guardrailsYaml = `version: 1
@@ -168,7 +168,7 @@ codex hooks trust ~/.codex/config.toml:stop:0:0
       number: 7,
       title: 'Run Codex and trigger a tool call',
       summary:
-        'Ask Codex to do anything that uses local_shell, Bash, Edit, Write, or MultiEdit. The hook evaluates current policy, records one action, waits when approval is required, then claims the exact action and principal before releasing the host tool. Approval is consumed at the claim.',
+        'Ask Codex to run a shell command or change a file. The hook evaluates current policy, records one action, waits when approval is required, then claims the exact action and principal before releasing the host tool. Approval is consumed at the claim.',
       codeTitle: 'Example prompt',
       codeBody: 'Create a file called hello.txt with the contents "Hello from a governed agent"',
       note: 'Watch the terminal: you should see [DashClaw] messages as the hook evaluates the action. Codex shows hook output above each tool call. During a server-first upgrade, an absent claim advertisement keeps the legacy flow; a partial or invalid advertisement blocks. The strict flag rejects servers that omit protocol 1.',
@@ -210,10 +210,26 @@ codex hooks trust ~/.codex/config.toml:stop:0:0
   const codexNotesBlock = `## Codex-specific notes
 
 ### Tool surface
-Codex's main shell tool is local_shell (not Bash). DashClaw governs both names
-identically: the matcher in the managed config.toml block is
-"Bash|Edit|Write|MultiEdit" and applies to local_shell automatically because
-Codex's hook schema treats local_shell as a Bash-class tool.
+Codex reports every shell tool to hooks as Bash, and edits files with
+apply_patch. The matcher in the managed config.toml block is
+"Bash|Edit|Write|MultiEdit", and Codex lets Edit and Write match apply_patch,
+so both are checked. Newer models run their tools from a script (code mode).
+Those calls go through the same hook.
+
+One patch can add, update, delete and move many files. DashClaw reads every
+path out of the patch, and one protected path is enough to block all of it. A
+patch it cannot read is scored as high risk and marked as unreadable. A patch
+that touches more files than one check can hold is refused, and Codex is told
+to split it.
+
+### What the hook does not see
+- MCP tools and Codex's other built-in tools are outside the matcher. They are
+  governed only when Codex calls the DashClaw MCP tools itself.
+- Text typed into a command that is already running is not checked again. The
+  command was checked when it started.
+- Codex runs the tool call when a hook crashes or times out. DashClaw answers a
+  guard it cannot reach with a block, but it cannot answer for a hook that
+  never finished.
 
 ### Approval policy
 After install, approval_policy = "on-request" is set in the managed block.

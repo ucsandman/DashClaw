@@ -80,6 +80,11 @@ READ_ONLY_OPERATIONS = {
     "extensions_manage": frozenset({"guide", "list", "inspect"}),
 }
 
+# Text sent to a shell that is already running. In it {enter} is a line break,
+# {backspace} deletes, and the other names move the cursor or the history.
+SHELL_INPUT_TOOLS = {"write_bash": "bash", "write_powershell": "powershell"}
+_KEY_NAME = re.compile(r"\{(?:up|down|left|right|enter|backspace)\}")
+
 _PATCH_FILE = re.compile(r"^\s*\*\*\*\s*(Add|Update|Delete)\s+File:\s*(.+?)\s*$", re.IGNORECASE)
 _PATCH_MOVE = re.compile(r"^\s*\*\*\*\s*Move\s+to:\s*(.+?)\s*$", re.IGNORECASE)
 
@@ -154,7 +159,11 @@ def _required(args: Dict[str, Any], tool: str, *keys: str) -> Any:
 
 def _absolute(path: Any, cwd: Optional[str]) -> str:
     """Patch paths are relative to the workspace; path policies are easier to
-    match, and the ledger easier to read, when they are absolute."""
+    match, and the ledger easier to read, when they are absolute.
+
+    Copilot does not expand "~" or "$HOME" (run on 1.0.129): create and
+    apply_patch wrote `~/t.txt` to a folder named "~" in the workspace, and edit
+    refuses such a path."""
     text = str(path)
     if not cwd or os.path.isabs(text) or posixpath.isabs(text) or ntpath.splitdrive(text)[0]:
         return text
@@ -290,6 +299,24 @@ def _map_vscode(call: NativeCall) -> Optional[List[seam.CanonicalCall]]:
     return None
 
 
+def _typed_command(text: str) -> str:
+    """What a shell would run after this input. Key names leave the text, and
+    {enter} ends a line as it does on the terminal."""
+    out = ""
+    for part in re.split("(%s)" % _KEY_NAME.pattern, text):
+        if part == "{enter}":
+            out += "\n"
+        elif part == "{backspace}":
+            out = out[:-1]
+        elif not _KEY_NAME.fullmatch(part):
+            out += part
+    return out.strip()
+
+
+def _shell_call(shell: str, command: str) -> seam.CanonicalCall:
+    return seam.other_tool("PowerShell", {"command": command}) if shell == "powershell" else seam.shell(command)
+
+
 def map_calls(call: NativeCall) -> List[seam.CanonicalCall]:
     """Canonical calls for one native call. Empty means read only."""
     tool, cwd = call.tool, call.cwd
@@ -299,10 +326,15 @@ def map_calls(call: NativeCall) -> List[seam.CanonicalCall]:
     if operations and isinstance(call.args, dict) and call.args.get("operation") in operations:
         return []
 
-    if tool in ("bash", "Bash"):
-        return [seam.shell(_required(_object(call), tool, "command"))]
-    if tool == "powershell":
-        return [seam.other_tool("PowerShell", {"command": str(_required(_object(call), tool, "command"))})]
+    if tool in ("bash", "Bash", "powershell"):
+        return [_shell_call(tool, str(_required(_object(call), tool, "command")))]
+    if tool in SHELL_INPUT_TOOLS:
+        # Typing into a running shell runs commands just as the shell tool does.
+        # Input that holds only key names can still submit a line typed earlier,
+        # so it is governed too, under its own name.
+        args = _object(call)
+        command = _typed_command(str(_first(args, "input") or ""))
+        return [_shell_call(SHELL_INPUT_TOOLS[tool], command)] if command else [seam.other_tool(tool, args)]
 
     # Under the PascalCase event apply_patch is reported as Edit with a string.
     if tool == "apply_patch" or (tool == "Edit" and isinstance(call.args, str)):
@@ -363,6 +395,7 @@ def map_calls(call: NativeCall) -> List[seam.CanonicalCall]:
 # -------------------------------------------------------------------- answer --
 
 _answer_lock = threading.Lock()
+DEADLINE_REASON = "DashClaw did not get a decision before the hook deadline; the tool call was cancelled."
 
 
 def deny(reason: str) -> int:
@@ -390,7 +423,7 @@ def _expire() -> None:
     # Whoever takes the lock first answers. The process ends inside it, so the
     # main thread can never add a second answer.
     _answer_lock.acquire()
-    code = deny("DashClaw did not get a decision before the hook deadline; the tool call was cancelled.")
+    code = deny(DEADLINE_REASON)
     os._exit(code)
 
 
@@ -413,6 +446,9 @@ def body() -> int:
             session_id=call.session_id,
             cwd=call.cwd,
             native_call_id=call.call_id,
+            # Ends the canonical hook just before the timer above fires, so no
+            # approval poll outlives the call it was for.
+            deadline=started + _deadline_seconds() * 0.95,
             extra=call.subagent or None,
         )
     except Unreadable as exc:
@@ -422,7 +458,8 @@ def body() -> int:
     # that arrives after the deadline is not trusted either.
     if verdict.allow and time.monotonic() - started <= _deadline_seconds():
         return 0
-    return deny(verdict.reason or "DashClaw answered after the hook deadline; the tool call was cancelled.")
+    late = verdict.allow or verdict.fault == "delegate-timeout"
+    return deny(DEADLINE_REASON if late else verdict.reason)
 
 
 if __name__ == "__main__":

@@ -7,8 +7,8 @@ other runtime — through a **cooperative** integration. This guide sets it up.
 
 ## The honest contract
 
-DashClaw's mechanical enforcement lives at the execution seam: the Claude Code
-/ Codex / Hermes hooks, the OpenClaw gateway, `dashclaw_invoke`. The Muse
+DashClaw's mechanical enforcement lives at the execution seam: the coding agent
+hook and plugin seams, the OpenClaw gateway, `dashclaw_invoke`. The Muse
 runtime does not currently expose a pre-tool-call hook, so for Muse agents the
 integration is cooperative: the agent consults the guard and honors the
 verdict. A `block` is still absolute in the ledger — it is never downgraded —

@@ -13,7 +13,7 @@
       { "what": "programs built on @cursor/sdk", "why": "The SDK loads no hooks unless the program passes settingSources with \"user\"." },
       { "what": "a ~/.cursor/hooks.json that Cursor cannot read", "why": "One unknown event name, a missing version or // anywhere makes Cursor drop the whole file and run every call. The installer checks for these, but a later edit can bring them back." },
       { "what": "a hook switched off in the /hooks screen of grok, or by the allow_managed_hooks_only policy", "why": "The grok guide documents both. DashClaw is then not called." },
-      { "what": "a protected path deleted with a shell command such as rm", "why": "The server matches protected paths against files a command writes, not files it removes. The Delete tool in Cursor is matched, because it is judged as an edit." },
+      { "what": "a protected file that a program opens itself, for example python -c with code that writes", "why": "Path rules see the files a shell command names, also in rm, mv or a redirect. They cannot see inside the program. The command itself is judged and recorded." },
       { "what": "a grok session whose folder loses its trust", "why": "grok runs user hooks in an interactive session only in a trusted folder. It asks at the start, and answering No quits the program. Its guide says /hooks-untrust revokes the trust; that case was not run." },
       { "what": "text typed into a shell that is already running (WriteShellStdin in Cursor)", "why": "The hook receives only the number of characters, so the call is judged without its text." },
       { "what": "web fetch and web search", "why": "The canonical hook does not judge search tools unless DASHCLAW_GOVERNED_CATEGORIES includes them." },

@@ -21,18 +21,24 @@
 // config file with the helpers below.
 
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import {
   existsSync,
   readFileSync,
   writeFileSync,
   mkdirSync,
+  mkdtempSync,
   copyFileSync,
   readdirSync,
+  readlinkSync,
+  realpathSync,
+  renameSync,
   rmSync,
-  cpSync,
+  statSync,
   chmodSync,
+  chownSync,
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import {
   resolvePythonCommand,
@@ -44,8 +50,12 @@ import {
 import { DEFAULT_HOSTED_TRIAL_URL, promptTrialKey, mustPrompt, defaultOpenUrl } from '../trial.js';
 
 const HOOKS_BUNDLE_PATH = '/downloads/dashclaw-claude-code-hooks.zip';
-const BUNDLE_SKIP_DIRS = new Set(['__pycache__', '.pytest_cache', 'tests']);
-const BUNDLE_SKIP_FILES = new Set(['settings.json']);
+const BUNDLE_SKIP_DIRS = new Set(['__pycache__', '.pytest_cache', '.seam-state', 'tests']);
+// A developer's own hooks/.env must not decide the mode of an install.
+const BUNDLE_SKIP_FILES = new Set(['settings.json', '.seam-env-token', '.env', '.env.local']);
+// Both lists are also in hooks/adapters/dashclaw_seam.py.
+const PYTHON_FLAGS = ['-E', '-s'];
+const ROUTE_ENV = ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY', 'SSL_CERT_FILE', 'SSL_CERT_DIR'];
 export const DEFAULT_APPROVAL_TIMEOUT_SECONDS = 120;
 
 // ---------------------------------------------------------------------------
@@ -57,21 +67,89 @@ export function seamHooksDir(homeDir, runtimeId) {
   return join(homeDir, '.dashclaw', `${runtimeId}-hooks`);
 }
 
+// Double quotes do not stop any of these: sh runs $(...) and `...` inside them,
+// PowerShell expands $name, cmd.exe expands %NAME%, and a line break ends the
+// command. A backslash at the end would escape the closing quote.
+const UNQUOTABLE = [
+  ['"', 'a double quote (")'], ['$', 'a dollar sign ($)'], ['`', 'a backtick (`)'], ['%', 'a percent sign (%)'],
+  ['\n', 'a line break'], ['\r', 'a line break'],
+];
+
+function doubleQuoted(text) {
+  const found = UNQUOTABLE.find(([char]) => text.includes(char))?.[1] ?? (text.endsWith('\\') ? 'a backslash at the end' : null);
+  if (found) {
+    throw new Error(`Cannot write ${JSON.stringify(text)} into a hook command: it contains ${found}, which a shell acts on even inside quotes. `
+      + 'If this is your home folder, run the install with HOME (USERPROFILE on Windows) set to a folder without that character.');
+  }
+  return `"${text}"`;
+}
+
 /**
  * Quote one argument so the SAME string works in sh, cmd.exe and PowerShell.
- * Double quotes are the only quoting all three agree on. Paths under a home
- * directory never contain a double quote, so embedded quotes are refused
- * instead of guessed at.
+ * Double quotes are the only quoting all three agree on. What they do not make
+ * safe is refused.
  */
 export function quoteArg(value) {
   const text = String(value);
-  if (text.includes('"')) throw new Error(`Cannot safely quote an argument containing a double quote: ${text}`);
-  return /^[\w\-.:/@=+,]+$/.test(text) ? text : `"${text}"`;
+  return /^[\w\-.:/@=+,]+$/.test(text) ? text : doubleQuoted(text);
 }
 
-/** `python "<script>" --agent-id "<id>" ...` as one shell safe string. */
+/**
+ * The first word of a hook command: a full path, or a bare name with its own
+ * flags (`py -3`). cmd.exe and PowerShell share no quoting for a program, since
+ * PowerShell prints a quoted first word instead of running it. So a Windows
+ * path must be one that needs no quotes.
+ */
+function programWord(python) {
+  if (/^[A-Za-z]:[\\/]/.test(python)) {
+    if (/^[\p{L}\p{N}_\-.:~\\/]+$/u.test(python)) return python;
+    throw new Error(`Cannot start a Windows hook command with ${python}: the path would need quotes.`);
+  }
+  if (/^[\w.-]+( -[\w.]+)*$/.test(python)) return python;
+  return quoteArg(python);
+}
+
+/**
+ * `<python> -E -s "<script>" --agent-id <id> ...` as one shell safe string.
+ *
+ * -E ignores PYTHONPATH. Hooks run in the workspace, and with PYTHONPATH=. a
+ * file named uuid.py in the repository would be imported in place of the real
+ * module and could answer "allow". -s ignores the per user packages folder,
+ * which HOME can point into the repository.
+ */
 export function hookCommand(python, scriptPath, args = []) {
-  return [python, `"${scriptPath}"`, ...args.map(quoteArg)].join(' ');
+  return [programWord(python), ...PYTHON_FLAGS, doubleQuoted(scriptPath), ...args.map(quoteArg)].join(' ');
+}
+
+// The base interpreter, not that of an active virtual environment: that one may
+// live in a repository, where an agent can replace it. The short form of a
+// Windows path has no spaces, so it needs no quotes in a hook command.
+const PRINT_PYTHON_PATH = `
+import os, sys
+path = getattr(sys, '_base_executable', None) or ''
+path = path if os.path.isfile(path) else sys.executable
+if os.name == 'nt' and ' ' in path:
+    import ctypes
+    short = ctypes.create_unicode_buffer(1024)
+    if ctypes.windll.kernel32.GetShortPathNameW(path, short, 1024):
+        path = short.value
+print(path)
+`;
+
+/**
+ * The full path of a Python command, or null. Registered commands name the full
+ * path because a bare name is looked up again at every call: on Windows first
+ * in the current directory, where a repository can put its own python3.bat, and
+ * under pyenv through a .python-version file in the repository.
+ */
+export function pythonPath(python, { spawn = spawnSync, env = process.env, cwd } = {}) {
+  if (isAbsolute(python)) return python;
+  const [command, ...flags] = python.split(' ');
+  const result = spawn(command, [...flags, '-I', '-X', 'utf8', '-c', PRINT_PYTHON_PATH], {
+    encoding: 'utf8', timeout: 20_000, env, cwd, windowsHide: true,
+  });
+  const path = result.error || result.status !== 0 ? '' : String(result.stdout ?? '').trim();
+  return isAbsolute(path) || win32.isAbsolute(path) ? path : null;
 }
 
 /** True when a config entry (any JSON value) was written by a DashClaw installer. */
@@ -101,12 +179,50 @@ export function readJsonConfig(path) {
   }
 }
 
+/** The file a path stands for, through links, also when it does not exist yet. */
+function realTarget(path) {
+  try {
+    return realpathSync(path);
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+  }
+  let link;
+  try { link = readlinkSync(path); } catch { return path; }
+  return realTarget(resolve(dirname(path), link));
+}
+
+/**
+ * Write a file in one step, so no program reads half of it and a full disk does
+ * not empty it. A link stays a link (dotfile managers use them) and the file it
+ * points to is replaced. An existing file keeps its mode unless one is given.
+ */
+function replaceFile(path, content, mode) {
+  const target = realTarget(path);
+  mkdirSync(dirname(target), { recursive: true });
+  const existing = existsSync(target) ? statSync(target) : null;
+  const wanted = mode ?? (existing ? existing.mode & 0o777 : undefined);
+  const partial = `${target}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(partial, content, { flag: 'wx', ...(wanted !== undefined ? { mode: wanted } : {}) });
+    if (process.platform !== 'win32') {
+      if (wanted !== undefined) chmodSync(partial, wanted); // the umask may have taken bits away
+      if (existing) {
+        // Run with sudo, the operator must still own their file afterwards.
+        try { chownSync(partial, existing.uid, existing.gid); } catch { /* not ours to give away */ }
+      }
+    }
+    renameSync(partial, target);
+  } catch (err) {
+    rmSync(partial, { force: true });
+    throw err;
+  }
+}
+
 /** Write a JSON config, keeping a one time `.dashclaw-bak` copy of the original. */
 export function writeJsonConfig(path, value) {
-  mkdirSync(dirname(path), { recursive: true });
   const backup = `${path}.dashclaw-bak`;
   if (existsSync(path) && !existsSync(backup)) copyFileSync(path, backup);
-  writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
+  replaceFile(path, `${JSON.stringify(value, null, 2)}\n`);
 }
 
 /** read, mutate (in place or by return value), write. Returns the written value. */
@@ -119,9 +235,7 @@ export function updateJsonConfig(path, mutate) {
 
 /** Write a text file (a hook script, a plugin shim), optionally executable. */
 export function writeManagedFile(path, content, { executable = false } = {}) {
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, content);
-  if (executable && process.platform !== 'win32') chmodSync(path, 0o755);
+  replaceFile(path, content, executable ? 0o755 : undefined);
 }
 
 function readConfigForHome(homeDir) {
@@ -132,12 +246,27 @@ function readConfigForHome(homeDir) {
   }
 }
 
+/**
+ * What this machine needs to reach DashClaw. An adapter drops the proxy and
+ * certificate variables it inherits, because an agent or a repository can set
+ * them, so they are copied from the shell that runs the install.
+ */
+function routeSettings(env) {
+  const values = ROUTE_ENV.map((name) => [name, String(env[name.toLowerCase()] || env[name] || '').trim()]);
+  return Object.fromEntries(values.filter(([, value]) => value));
+}
+
+/** The text of the hook's own .env, its only source of settings. */
+function seamHookEnv(runtimeId, settings, route) {
+  const text = buildHookEnv(settings)
+    .replace('`dashclaw install claude` \u2014 credentials', `\`dashclaw install ${runtimeId}\`: credentials`)
+    .replace('env vars override it.', 'variables in a shell or a project do not change it.');
+  const lines = Object.entries(route).map(([name, value]) => `${name}=${value}\n`);
+  return lines.length > 0 ? `${text}# How to reach DashClaw, copied from the shell that ran the install.\n${lines.join('')}` : text;
+}
+
 function writeConfigForHome(homeDir, config) {
-  const dir = join(homeDir, '.dashclaw');
-  mkdirSync(dir, { recursive: true });
-  const path = join(dir, 'config.json');
-  writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
-  try { chmodSync(path, 0o600); } catch { /* Windows: best effort */ }
+  replaceFile(join(homeDir, '.dashclaw', 'config.json'), `${JSON.stringify(config, null, 2)}\n`, 0o600);
 }
 
 // ---------------------------------------------------------------------------
@@ -190,8 +319,9 @@ export async function installHookBundle({
   } else {
     const res = await fetchImpl(`${endpoint}${HOOKS_BUNDLE_PATH}`, { signal: AbortSignal.timeout(30_000) });
     if (!res.ok) throw new Error(`Hook bundle download failed (HTTP ${res.status} from ${HOOKS_BUNDLE_PATH}).`);
-    const workDir = join(tmpdir(), `dashclaw-hooks-${process.pid}-${Date.now()}`);
-    mkdirSync(workDir, { recursive: true });
+    // mkdtemp: a name another user can guess in the shared temp folder would let
+    // them put files there first, and those would be installed as hooks.
+    const workDir = mkdtempSync(join(tmpdir(), 'dashclaw-hooks-'));
     try {
       const zipPath = join(workDir, 'hooks.zip');
       writeFileSync(zipPath, Buffer.from(await res.arrayBuffer()));
@@ -200,8 +330,7 @@ export async function installHookBundle({
       if (!existsSync(join(extracted, 'dashclaw_pretool.py'))) {
         throw new Error('Hook bundle had an unexpected layout (no hooks/dashclaw_pretool.py).');
       }
-      mkdirSync(hooksDst, { recursive: true });
-      cpSync(extracted, hooksDst, { recursive: true });
+      copyBundleDir(extracted, hooksDst);
     } finally {
       rmSync(workDir, { recursive: true, force: true });
     }
@@ -252,6 +381,7 @@ export async function prepareSeamInstall({
   env = process.env,
   fetchImpl = fetch,
   pythonProbe,
+  pythonSpawn = spawnSync,
   prompt,
   promptSecret,
   openUrl = defaultOpenUrl,
@@ -276,16 +406,42 @@ export async function prepareSeamInstall({
       + 'or add --trial to use the hosted trial.',
     );
   }
-  endpoint = String(endpoint).replace(/\/+$/, '');
+  endpoint = String(endpoint).trim().replace(/\/+$/, '');
+  apiKey = String(apiKey).trim();
   agentId = (agentId || runtime.defaultAgentId || runtime.id).trim();
+  // The id becomes part of a shell command, and all of these become lines of the
+  // hook's .env file, where a line break would add a setting of its own.
+  if (!/^[\w.:@-]{1,128}$/.test(agentId)) {
+    throw new Error(`The agent id ${JSON.stringify(agentId)} cannot be used. Use 1 to 128 letters, digits, or any of . _ : @ - (no spaces).`);
+  }
+  const route = routeSettings(env);
+  for (const [name, value] of Object.entries({ endpoint, 'API key': apiKey, ...route })) {
+    // eslint-disable-next-line no-control-regex
+    if (/[\u0000-\u001f\u007f\u0085\u2028\u2029]/.test(value)) {
+      throw new Error(`The ${name} contains a line break or another control character. Check the value and re-run the install.`);
+    }
+  }
 
   logger.log(`  Preflight: ${endpoint}/api/health ...`);
   await preflight(endpoint, apiKey, { fetchImpl });
   logger.log('  Preflight OK. Instance reachable, key accepted.');
 
-  const python = resolvePythonCommand(pythonProbe);
-  if (!python) {
+  // Look Python up from the home folder: Windows searches the current one first,
+  // and that may be a repository with its own python3.exe.
+  const cwd = existsSync(homeDir) ? homeDir : undefined;
+  const pythonName = resolvePythonCommand(pythonProbe ?? ((cmd, args) => spawnSync(cmd, args, { stdio: 'ignore', cwd })));
+  if (!pythonName) {
     throw new Error('Python 3 was not found on PATH (tried python3, python). Install Python 3.10 or newer, then re-run.');
+  }
+  const fullPath = pythonPath(pythonName, { spawn: pythonSpawn, cwd });
+  if (!fullPath) {
+    // Plugins start one program by name, so a name with flags cannot be kept.
+    if (pythonName.includes(' ')) throw new Error(`Could not find the full path of \`${pythonName}\`. Check that it runs, then re-run the install.`);
+    logger.log(`  Note: could not find the full path of ${pythonName}. The hook will run whichever ${pythonName} is first on PATH at the time.`);
+  }
+  let commandPython = fullPath ?? pythonName;
+  try { programWord(commandPython); } catch {
+    commandPython = pythonName;
   }
 
   const hooksDir = seamHooksDir(homeDir, runtime.id);
@@ -302,18 +458,29 @@ export async function prepareSeamInstall({
   const previous = readExistingHookEnv(hookEnvPath);
   const hookMode = previous.hookMode || (observe ? 'observe' : 'enforce');
   const approvalTimeout = previous.approvalTimeout || DEFAULT_APPROVAL_TIMEOUT_SECONDS;
-  writeFileSync(
+  replaceFile(
     hookEnvPath,
-    buildHookEnv({ endpoint, apiKey, agentId, hookMode, approvalTimeout })
-      .replace('`dashclaw install claude`', `\`dashclaw install ${runtime.id}\``),
-    { mode: 0o600 },
+    seamHookEnv(runtime.id, { endpoint, apiKey, agentId, hookMode, approvalTimeout }, route),
+    0o600,
   );
-  try { chmodSync(hookEnvPath, 0o600); } catch { /* Windows: best effort */ }
+  if (Object.keys(route).length > 0) {
+    // Names only: a proxy address can hold a password.
+    logger.log(`  Copied from this shell into the hook's .env: ${Object.keys(route).join(', ')}`);
+  }
 
   // The saved agentId is the OPERATOR's CLI identity; an agent install never writes its own id there.
   writeConfigForHome(homeDir, { ...saved, baseUrl: endpoint, apiKey });
 
   const adaptersDir = join(hooksDir, 'adapters');
+  let saidWhy = false;
+  /** The interpreter for a shell command, with a line in the output when it cannot be pinned. */
+  const pinned = () => {
+    if (fullPath && commandPython !== fullPath && !saidWhy) {
+      saidWhy = true;
+      logger.log(`  Note: the hook command names ${pythonName} without its folder, because ${fullPath} cannot be written into one safely.`);
+    }
+    return commandPython;
+  };
   return {
     runtime,
     endpoint,
@@ -322,7 +489,10 @@ export async function prepareSeamInstall({
     homeDir,
     env,
     logger,
-    python,
+    /** Full path of the interpreter, for a program that starts it without a shell. The bare name when it is not known. */
+    python: fullPath ?? pythonName,
+    /** The bare name, for a file that is used on other machines too. */
+    pythonName,
     hooksDir,
     adaptersDir,
     hookEnvPath,
@@ -330,10 +500,10 @@ export async function prepareSeamInstall({
     approvalTimeout,
     /** Seconds the runtime must let the pre tool hook run: the approval window plus guard time. */
     hookTimeoutSeconds: approvalTimeout + 60,
-    /** `python "<adaptersDir>/<script>" --agent-id <id> ...` */
-    adapterCommand: (script, extraArgs = []) => hookCommand(python, join(adaptersDir, script), ['--agent-id', agentId, ...extraArgs]),
-    /** `python "<hooksDir>/<script>" ...` for the canonical scripts (probe, stop). */
-    canonicalCommand: (script, extraArgs = []) => hookCommand(python, join(hooksDir, script), extraArgs),
+    /** `<python> -E -s "<adaptersDir>/<script>" --agent-id <id> ...` */
+    adapterCommand: (script, extraArgs = [], python = pinned()) => hookCommand(python, join(adaptersDir, script), ['--agent-id', agentId, ...extraArgs]),
+    /** `<python> -E -s "<hooksDir>/<script>" ...` for the canonical scripts (probe, stop). */
+    canonicalCommand: (script, extraArgs = []) => hookCommand(pinned(), join(hooksDir, script), extraArgs),
   };
 }
 
@@ -357,7 +527,7 @@ export function fitApprovalWindow(ctx, runtimeMaxHookSeconds, { marginSeconds = 
   const approvalTimeout = Math.max(5, cap - marginSeconds);
   const text = readFileSync(ctx.hookEnvPath, 'utf8')
     .replace(/^DASHCLAW_APPROVAL_TIMEOUT=.*$/m, `DASHCLAW_APPROVAL_TIMEOUT=${approvalTimeout}`);
-  writeFileSync(ctx.hookEnvPath, text, { mode: 0o600 });
+  replaceFile(ctx.hookEnvPath, text, 0o600);
   ctx.approvalTimeout = approvalTimeout;
   ctx.hookTimeoutSeconds = cap;
   ctx.logger.log(`  ${ctx.runtime.label} cuts hooks off after ${cap}s, so the approval window is set to ${approvalTimeout}s.`);
@@ -374,19 +544,29 @@ export function removeSeamHooks({ homeDir = homedir(), runtimeId, logger = conso
   return hooksDir;
 }
 
+/** True when `path` is `folder` or lies inside it. */
+function contains(folder, path) {
+  const real = (name) => { try { return realpathSync(name); } catch { return resolve(name); } };
+  const rest = relative(real(folder), real(path));
+  return rest === '' || (rest.split(sep)[0] !== '..' && !isAbsolute(rest));
+}
+
 /**
  * Run the enforcement liveness probe once against the freshly wired seam and
  * return its verdict. This is the installer's proof: it feeds the runtime's
  * native payload through the command the runtime will run and checks a
  * forbidden write is refused. Never throws; an install is not undone by it.
  */
-export function runSeamProbe({ ctx, extraArgs = [], spawn = spawnSync }) {
+export function runSeamProbe({ ctx, extraArgs = [], spawn = spawnSync, cwd = process.cwd() }) {
   const probe = join(ctx.hooksDir, 'enforcement_liveness_probe.py');
   if (!existsSync(probe)) return { verdict: 'unprovable', detail: 'enforcement_liveness_probe.py is not in this hook bundle' };
-  const result = spawn(ctx.python, [probe, '--runtime', ctx.runtime.id, '--source', 'install', '--json', ...extraArgs], {
+  const result = spawn(ctx.python, [...PYTHON_FLAGS, probe, '--runtime', ctx.runtime.id, '--source', 'install', '--json', ...extraArgs], {
     encoding: 'utf8',
     timeout: 120_000,
     env: { ...ctx.env, HOME: ctx.homeDir, USERPROFILE: ctx.homeDir },
+    // The probe takes its folder for a project, and does not run a hook that a
+    // project supplies. Seen from the home folder, that would be our own.
+    cwd: contains(cwd, ctx.homeDir) ? ctx.hooksDir : cwd,
   });
   if (result.error) return { verdict: 'unprovable', detail: `probe could not run: ${result.error.message}` };
   // The probe prints its check lines, then the report as one pretty printed

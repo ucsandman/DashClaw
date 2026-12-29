@@ -9,6 +9,7 @@ import CopyDocsButton from '../components/CopyDocsButton';
 import ConnectAgentButton from '../components/ConnectAgentButton';
 import PublicNavbar from '../components/PublicNavbar';
 import PublicFooter from '../components/PublicFooter';
+import CodingAgentGrid from '../components/CodingAgentGrid';
 import DocsSidebarClient from './DocsSidebarClient';
 import DocsCodeTabs from './DocsCodeTabs';
 import type { Metadata } from 'next';
@@ -136,6 +137,7 @@ const navItems = [
   { href: '#codex-plugin', label: 'Codex Plugin', indent: true },
   { href: '#hermes-plugin', label: 'Hermes Agent Plugin', indent: true },
   { href: '#openclaw-plugin', label: 'OpenClaw Plugin', indent: true },
+  { href: '#other-coding-agents', label: 'Other coding agents', indent: true },
   { href: '#governance-skill', label: 'Governance Skill', indent: true },
   { href: '#constructor', label: 'Constructor' },
   { href: '#behavior-guard', label: 'Behavior Guard' },
@@ -500,7 +502,7 @@ tool, then saves the connection as a skill. Every guard decision lands in
 the ledger under agent id "muse". hosted.dashclaw.io is submitted to the
 Muse connector directory; a self-hosted instance works the same with its URL.`}</CodeBlock>
                 <p className="text-xs text-text-tertiary leading-relaxed">
-                  In chat clients the connector governs <span className="text-text-secondary">cooperatively</span>: the agent, guided by the governance skill, calls <code className="font-mono text-text-secondary">dashclaw_guard</code> / <code className="font-mono text-text-secondary">dashclaw_invoke</code> and records its decisions; it is not a kernel-level block, so a non-compliant model could still call a native tool without consulting guard. Hard <code className="font-mono text-text-secondary">PreToolUse</code> blocking (fail-closed deny) is a property of the CLI hook path (Claude Code / Codex / Hermes); Cowork hard-gating is not yet verified.
+                  In chat clients the connector governs <span className="text-text-secondary">cooperatively</span>: the agent, guided by the governance skill, calls <code className="font-mono text-text-secondary">dashclaw_guard</code> / <code className="font-mono text-text-secondary">dashclaw_invoke</code> and records its decisions; it is not a kernel-level block, so a non-compliant model could still call a native tool without consulting guard. Hard <code className="font-mono text-text-secondary">PreToolUse</code> blocking (fail-closed deny) is a property of the coding agent hook and plugin seams (see <a href="#other-coding-agents" className="text-brand hover:text-brand-hover">coding agents</a>); Cowork hard-gating is not yet verified.
                 </p>
               </div>
             </div>
@@ -597,7 +599,11 @@ bash scripts/install-hermes-plugin.sh
 # Windows
 powershell -File scripts/install-hermes-plugin.ps1
 
-# 4-section sanity check
+hermes plugins enable dashclaw
+# Start hermes and accept each hook, once. Until you do, Hermes skips
+# the hooks and runs every tool call unchecked.
+hermes
+# Then check that the hooks are accepted and cover every tool
 hermes dashclaw doctor`}</CodeBlock>
             </div>
 
@@ -609,6 +615,14 @@ hermes dashclaw doctor`}</CodeBlock>
               <CodeBlock title="Install">{`# Interactive: offers to create an instance (hosted trial or local
 # \`dashclaw up\`) and collect a key if you don't have them yet.
 dashclaw install openclaw`}</CodeBlock>
+            </div>
+
+            <div id="other-coding-agents" className="scroll-mt-20 mb-10">
+              <h3 className="text-lg font-semibold text-text-primary mb-4">Other coding agents</h3>
+              <p className="text-xs text-text-tertiary mb-3">
+                Cursor, GitHub Copilot, Gemini CLI, Cline, Windsurf, opencode, Amp and OpenHands each take a hook or plugin on your machine that fails closed. Install with <code className="font-mono text-text-secondary">dashclaw install &lt;agent&gt;</code>. Each guide lists its limits, and <Link href="/compatibility" className="text-brand hover:text-brand-hover">/compatibility</Link> shows results by agent and version.
+              </p>
+              <CodingAgentGrid className="!grid-cols-1 sm:!grid-cols-2" />
             </div>
 
             <div id="governance-skill" className="scroll-mt-20 mb-10">

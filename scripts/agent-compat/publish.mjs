@@ -17,14 +17,14 @@
 //   node scripts/agent-compat/publish.mjs --in results/ [--prev latest.json]
 //        [--out out/] [--source nightly] [--run-url URL] [--commit SHA]
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 /** Table rows, in display order. `programs` are driver ids that feed the row. */
 export const ROWS = [
   { id: 'claude', label: 'Claude Code', seam: 'native', guide: '/guides/claude-code', programs: ['claude'] },
-  { id: 'codex', label: 'Codex', seam: 'native', guide: '/guides/codex', programs: ['codex'] },
+  { id: 'codex', label: 'Codex', seam: 'native', guide: '/guides/codex', programs: ['codex', 'codex-code-mode'] },
   { id: 'hermes', label: 'Hermes', seam: 'native', guide: '/guides/hermes', programs: ['hermes'] },
   { id: 'openclaw', label: 'OpenClaw', seam: 'native', guide: '/guides/openclaw', programs: ['openclaw'] },
   { id: 'cursor', label: 'Cursor', seam: 'adapter', guide: '/guides/cursor', programs: ['cursor', 'cursor-agent'] },
@@ -65,7 +65,8 @@ const passOf = (c) => (c && typeof c.pass === 'boolean' ? c.pass : null);
 
 /** Notes are free text written by the run. Keep them short and key free. */
 function cleanNote(note) {
-  return String(note ?? '')
+  return (typeof note === 'string' ? note : '')
+    .slice(0, 4000)
     .replace(/oc_live_[A-Za-z0-9_]+/g, 'oc_live_[redacted]')
     .replace(/(sk-|ghp_|gho_|github_pat_|AIza)[A-Za-z0-9_-]{8,}/g, '$1[redacted]')
     .replace(/(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 [redacted]')
@@ -85,7 +86,7 @@ function toCell(raw, checkedAt, prevCell) {
   const since = prevCell && prevCell.verdict === verdict && prevCell.since ? prevCell.since : checkedAt;
   return {
     version: String(raw.version),
-    published: raw.published ?? null,
+    published: isDay(raw.published) || (isIso(raw.published) && raw.published.length <= 40) ? raw.published : null,
     checked_at: checkedAt,
     verdict,
     since,
@@ -95,7 +96,7 @@ function toCell(raw, checkedAt, prevCell) {
       block_shell: passOf(raw.cases?.block_shell),
       approve: passOf(raw.cases?.approve),
     },
-    notes: (raw.notes ?? []).map(cleanNote).filter(Boolean).slice(0, 4),
+    notes: (Array.isArray(raw.notes) ? raw.notes : []).slice(0, 20).map(cleanNote).filter(Boolean).slice(0, 4),
   };
 }
 
@@ -119,22 +120,21 @@ export function rowStatus(programs) {
 /**
  * Results from a file, or from a folder of them.
  *
- * In a folder, `<agent>.json` may only speak for `<agent>`, and a file inside
- * `agent-compat-<agent>/` must have that name. Each agent's job runs third
- * party code, so its artifact is untrusted: without this rule one compromised
- * package could report `held` for all the others. It can still lie about its
- * own row; only that agent's cell is worth as much as that agent's package.
+ * In a folder only two places count: `<agent>.json` directly in it, and
+ * `agent-compat-<agent>/<agent>.json`, the way the workflow downloads them. A
+ * file may only speak for the agent it is named after. Each agent's job runs
+ * third party code, so its artifact is untrusted: without this rule one
+ * compromised package could report `held` for all the others. It can still lie
+ * about its own row; that agent's cell is worth as much as that agent's package.
  */
 export function readResults(input) {
   const path = resolve(input);
   if (!existsSync(path)) return [];
   if (path.endsWith('.json')) return [parseResult(path)].filter(Boolean);
   const results = [];
-  for (const rel of readdirSync(path, { recursive: true }).map(String).filter((f) => f.endsWith('.json')).sort()) {
-    const agent = basename(rel, '.json');
-    const folder = basename(dirname(rel));
-    if (folder.startsWith('agent-compat-') && folder !== `agent-compat-${agent}`) continue;
-    const parsed = parseResult(join(path, rel));
+  for (const agent of ROWS.flatMap((row) => row.programs)) {
+    const file = [join(path, `agent-compat-${agent}`, `${agent}.json`), join(path, `${agent}.json`)].find((f) => existsSync(f));
+    const parsed = file ? parseResult(file) : null;
     if (parsed) results.push({ ...parsed, runtimes: parsed.runtimes.filter((entry) => entry?.id === agent) });
   }
   return results;
@@ -156,12 +156,24 @@ const cleanLabel = (value, fallback) => {
   return text || fallback;
 };
 
+function toProgram(driverId, { entry, checkedAt }, prevCells) {
+  return {
+    id: driverId,
+    label: cleanLabel(entry.program ?? entry.label, driverId),
+    model: cleanLabel(entry.model, 'scripted'),
+    model_label: cleanLabel(entry.model_label, null),
+    requires: (Array.isArray(entry.requires) ? entry.requires : []).filter((name) => /^[A-Z0-9_]{1,64}$/.test(name)),
+    ...(entry.error ? { error: cleanNote(entry.error) } : {}),
+    versions: (Array.isArray(entry.versions) ? entry.versions : []).filter((cell) => isVersion(cell?.version)).slice(0, MAX_VERSIONS).map((cell) => toCell(cell, checkedAt, prevCells.get(`${driverId}@${cell.version}`))),
+  };
+}
+
 export function buildTable({ results, prev = null, source = null, runUrl = null, commit = null, now = new Date() }) {
   const byDriver = new Map();
   let dashclawVersion = null;
   let newestRun = null;
   for (const result of results) {
-    dashclawVersion ??= result.dashclaw_version ?? null;
+    dashclawVersion ??= isVersion(result.dashclaw_version) ? result.dashclaw_version : null;
     // A run cannot be from the future, and a date that is not one would sort
     // last for good and freeze the page on it.
     const ranAt = isIso(result.generated_at) && Date.parse(result.generated_at) <= now.getTime() + 5 * 60_000
@@ -184,16 +196,12 @@ export function buildTable({ results, prev = null, source = null, runUrl = null,
     const programs = row.programs.map((driverId) => {
       const found = byDriver.get(driverId);
       if (!found) return null;
-      const { entry, checkedAt } = found;
-      return {
-        id: driverId,
-        label: cleanLabel(entry.program ?? entry.label, driverId),
-        model: cleanLabel(entry.model, 'scripted'),
-        model_label: cleanLabel(entry.model_label, null),
-        requires: (Array.isArray(entry.requires) ? entry.requires : []).filter((name) => /^[A-Z0-9_]{1,64}$/.test(name)),
-        ...(entry.error ? { error: cleanNote(entry.error) } : {}),
-        versions: (Array.isArray(entry.versions) ? entry.versions : []).filter((cell) => isVersion(cell?.version)).slice(0, MAX_VERSIONS).map((cell) => toCell(cell, checkedAt, prevCells.get(`${driverId}@${cell.version}`))),
-      };
+      try {
+        return toProgram(driverId, found, prevCells);
+      } catch {
+        // One unreadable artifact is that agent's error, not the end of the table.
+        return { id: driverId, label: row.label, model: 'scripted', model_label: null, requires: [], error: 'The result of this run could not be read.', versions: [] };
+      }
     }).filter(Boolean);
     // An expected runtime with no result at all is an error row, never a gap.
     // (A row with two programs where only one reported shows that one; the

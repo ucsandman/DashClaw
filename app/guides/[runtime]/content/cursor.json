@@ -44,7 +44,7 @@
     "Programs built on @cursor/sdk load no hooks unless they pass settingSources with \"user\".",
     "A hooks.json that Cursor cannot read is ignored as a whole, and every call runs. One unknown event name, a missing version or two slashes in a row are enough.",
     "A hook you switch off in the /hooks screen of grok is no longer called.",
-    "Deleting a protected file with a shell command such as rm does not match a protected path rule. The Delete tool in Cursor does, and it appears in the ledger as an edit.",
+    "A protected path rule sees the files a shell command names, also in rm, mv or a redirect. It does not see a file that a program opens itself, for example python -c with code that writes.",
     "Web fetch and web search are not checked by default.",
     "Text typed into a shell that is already running reaches the hook only as a character count in Cursor.",
     "If the DashClaw hook for Claude Code is installed too, one call can appear twice in the ledger, because Cursor and grok also run Claude Code hooks."

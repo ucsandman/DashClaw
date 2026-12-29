@@ -45,7 +45,7 @@
     "default_timeout_seconds": 180
   },
   "probe": {
-    "command": "{python} {hooks_dir}/adapters/dashclaw_pretool_amp.py --agent-id amp",
+    "command": "{python} -E -s {hooks_dir}/adapters/dashclaw_pretool_amp.py --agent-id amp",
     "stdin": {
       "thread": { "id": "{{session_id}}" },
       "toolUseID": "TU-{{run_id}}",

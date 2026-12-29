@@ -17,7 +17,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import dashclaw_seam as seam  # noqa: E402
-from dashclaw_pretool_opencode import RUNTIME_ID, canonical_calls  # noqa: E402
+from dashclaw_pretool_opencode import RUNTIME_ID, canonical_calls, working_dir  # noqa: E402
 
 
 def tool_response(payload):
@@ -48,7 +48,8 @@ def main():
         agent_id=seam.resolve_agent_id(RUNTIME_ID),
         tool_response=tool_response(payload),
         session_id=payload.get("sessionID"),
-        cwd=payload.get("cwd"),
+        cwd=working_dir(payload),
+        workspace=payload.get("cwd"),
         native_call_id=payload.get("callID"),
     )
 

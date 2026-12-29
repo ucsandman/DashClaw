@@ -41,8 +41,7 @@
     "A config.json that cannot be parsed makes Devin run without the hooks in it. The older hooks.json still blocks shell commands and file changes, but not text typed into a running shell.",
     "Devin cloud sessions run on another machine and are not expected to read these files. This was not run.",
     "Environment variables that the agent passes to a shell command are not evaluated.",
-    "A command typed into a running shell in several pieces is checked one piece at a time.",
-    "Symbolic links are not followed. Policy sees the path the agent named.",
+    "A command typed into a running shell in several pieces is checked one piece at a time, and against the folder of the session, not the folder that shell has changed to.",
     "Windows and macOS were not tested. The Windows hook command is written for PowerShell."
   ],
   "troubleshooting": [

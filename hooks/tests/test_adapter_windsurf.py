@@ -7,6 +7,7 @@ paths shortened.
 import json
 import os
 import re
+import shlex
 import shutil
 import sys
 import tempfile
@@ -42,7 +43,7 @@ class AdapterCase(unittest.TestCase):
         self.bundle = make_bundle(self.tmp, "allow")
 
     def env(self, **extra):
-        # TMPDIR keeps verdict slips and pairing files inside this test.
+        # TMPDIR is a folder of this test, so a test can see what lands there.
         return dict({"DEVIN_PROJECT_DIR": self.work, "TMPDIR": self.tmp, "TEMP": self.tmp, "TMP": self.tmp}, **extra)
 
     def pre(self, payload=None, behavior="allow", args=None, raw=None, **env):
@@ -82,7 +83,7 @@ class DevinMapping(AdapterCase):
 
     def test_shell_working_directory_is_part_of_the_evidence(self):
         self.assertEqual(self.mapped(devin("exec", {"command": "rm x", "workdir": "/etc/a b"})),
-                         [("Bash", {"command": "cd '/etc/a b' && rm x"})])
+                         [("Bash", {"command": "cd %s && rm x" % shlex.quote(os.path.normpath("/etc/a b"))})])
         self.assertEqual(self.mapped(devin("exec", {"command": "rm x", "workdir": self.work})),
                          [("Bash", {"command": "rm x"})])
 
@@ -144,7 +145,7 @@ class DevinMapping(AdapterCase):
 class LegacyMapping(AdapterCase):
     def test_events(self):
         self.assertEqual(self.mapped(legacy("pre_run_command", {"command_line": "ls", "cwd": None})), [("Bash", {"command": "ls"})])
-        self.assertEqual(self.mapped(legacy("pre_run_command", {"command_line": "ls", "cwd": "/srv"})), [("Bash", {"command": "cd /srv && ls"})])
+        self.assertEqual(self.mapped(legacy("pre_run_command", {"command_line": "ls", "cwd": "/srv"})), [("Bash", {"command": "cd %s && ls" % shlex.quote(os.path.normpath("/srv"))})])
         self.assertEqual(self.mapped(legacy("pre_write_code", {"file_path": "/w/a", "edits": [{"old_string": "", "new_string": "x"}]})),
                          [("Write", {"file_path": os.path.normpath("/w/a"), "content": "x"})])
         self.assertEqual(self.mapped(legacy("pre_write_code", {"file_path": "/w/a", "edits": [{"old_string": "a", "new_string": "b"}, {"old_string": "c", "new_string": "d"}]}))[0][0],
@@ -191,6 +192,25 @@ class BothGenerationsFire(AdapterCase):
             second = self.pre(old, behavior="allow")
             self.assertLegacyDeny(second)
             self.assertEqual(second.calls, [])
+
+    @unittest.skipIf(os.name == "nt", "file modes are POSIX")
+    def test_the_verdict_is_kept_where_only_this_user_can_write(self):
+        self.pre(self.PAIRS[0][0])
+        folder = os.path.join(self.bundle, ".seam-state")
+        [name] = [n for n in os.listdir(folder) if "slip" in n]
+        self.assertEqual(os.stat(folder).st_mode & 0o777, 0o700)
+        self.assertEqual(os.stat(os.path.join(folder, name)).st_mode & 0o777, 0o600)
+        self.assertEqual([n for n in os.listdir(self.tmp) if "slip" in n], [])
+
+    def test_a_verdict_planted_in_the_temp_folder_is_ignored(self):
+        new, old = self.PAIRS[0]
+        self.pre(new)
+        folder = os.path.join(self.bundle, ".seam-state")
+        [name] = [n for n in os.listdir(folder) if "slip" in n]
+        for planted in (name, "dashclaw_" + name):
+            shutil.copy(os.path.join(folder, name), os.path.join(self.tmp, planted))
+        os.remove(os.path.join(folder, name))
+        self.assertLegacyDeny(self.pre(old, behavior="block"))
 
     def test_a_verdict_is_used_once(self):
         new, old = self.PAIRS[0]

@@ -189,6 +189,7 @@ DashClaw is intentionally multi-surface. Claude Code hooks are one strong integr
 | Codex plugin | Codex coding-agent governance via field-compatible hook schema | `cli/lib/codex/`, `dashclaw install codex`, `plugins/dashclaw/.codex-plugin/` |
 | Hermes Agent plugin | Per-turn governance context injection, secret redaction, and session-lifecycle hooks | `.hermes/hooks/`, `plugins/dashclaw/.hermes-plugin/`, `scripts/install-hermes-plugin.{sh,ps1}` |
 | OpenClaw plugin | OpenClaw lifecycle-native governance | `packages/openclaw-plugin/` |
+| Other coding agent seams | Cursor, GitHub Copilot, Gemini CLI, Cline, Windsurf, opencode, Amp and OpenHands: fail-closed hook or plugin seams on the user's machine; limits are in each guide and results by version on `/compatibility` | `hooks/adapters/`, `dashclaw install <agent>`, `docs/integrations/`, `/guides/<agent>` |
 | REST API | Custom frameworks and direct integrations | `app/api/**/route.ts`, generated inventory/OpenAPI docs |
 | Webhooks and approvals | Operator notification and external systems | Slack/Discord/Telegram adapters, webhook routes, approval bridges |
 

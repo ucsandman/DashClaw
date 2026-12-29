@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shlex
 import shutil
 import tempfile
 import threading
@@ -10,6 +11,7 @@ import unittest
 
 from seam_testkit import ADAPTERS_DIR, make_bundle, run_adapter, _read_log
 
+N = os.path.normpath  # a path the adapter builds has the separators of this system
 PRE = "dashclaw_pretool_cursor.py"
 POST = "dashclaw_posttool_cursor.py"
 ALLOW = {"permission": "allow", "decision": "allow"}
@@ -58,9 +60,10 @@ class AdapterCase(unittest.TestCase):
 
 class Mapping(AdapterCase):
     CASES = [
-        (cursor("Shell", {"command": "ls", "cwd": "/ws/sub", "timeout": 1}, cwd=""), "Bash", {"command": "ls"}),
+        (cursor("Shell", {"command": "ls", "cwd": "/ws/sub", "timeout": 1}, cwd=""), "Bash", {"command": "cd %s && ls" % shlex.quote(N("/ws/sub"))}),
+        (cursor("Shell", {"command": "ls", "cwd": "/ws"}, cwd="/ws"), "Bash", {"command": "ls"}),
         (cursor("Write", {"file_path": "/ws/a", "content": "x"}), "Write", {"file_path": "/ws/a", "content": "x"}),
-        (cursor("Write", {"file_path": "a", "content": "x"}), "Write", {"file_path": "/ws/a", "content": "x"}),
+        (cursor("Write", {"file_path": "a", "content": "x"}), "Write", {"file_path": N("/ws/a"), "content": "x"}),
         (cursor("StrReplace", {"path": "/ws/a", "old_string": "x", "new_string": "y"}), "Edit", {"file_path": "/ws/a", "old_string": "x", "new_string": "y"}),
         (cursor("Delete", {"file_path": "/ws/a b"}), "Edit", {"file_path": "/ws/a b", "old_string": "", "new_string": ""}),
         (cursor("MCP:create", {"t": 1}, mcp_server_name="git"), "mcp__git__create", {"t": 1}),
@@ -88,6 +91,26 @@ class Mapping(AdapterCase):
                 self.assertEqual(len(result.calls), 1)
                 self.assertEqual(result.calls[0]["tool_name"], name)
                 self.assertEqual(result.calls[0]["tool_input"], tool_input)
+
+    def test_a_path_is_the_one_the_program_opens(self):
+        # Both programs get the raw text here and expand it later. Seen on
+        # Cursor's own executor and on grok 1.0.122.
+        home = os.path.join(self.tmp, "home")
+        # The last two are what these programs do NOT expand.
+        for make, tool in ((cursor, "Write"), (cursor, "Delete"), (grok, "write"), (grok, "search_replace")):
+            for text, expected in (("~/.env", home + "/.env"), ("~", home), ("~other/x", N("/ws/~other/x")), ("$HOME/x", N("/ws/$HOME/x"))):
+                with self.subTest(tool=tool, text=text):
+                    result = run_adapter(self.bundle(), PRE, make(tool, {"file_path": text}), env={"HOME": home, "USERPROFILE": home})
+                    self.assertEqual(result.calls[0]["tool_input"]["file_path"], expected)
+
+    def test_a_file_address_is_decoded_only_where_the_program_does_it(self):
+        for text in ("file:///ws/%2Eenv", "file://localhost/ws/%2Eenv", "file:///ws/.e\nnv", "file:///ws/.env#x"):
+            with self.subTest(text=text):
+                [call] = run_adapter(self.bundle(), PRE, cursor("Write", {"file_path": text})).calls
+                self.assertEqual(call["tool_input"]["file_path"], "/ws/.env")
+        # grok takes the same text as a relative path.
+        [call] = run_adapter(self.bundle(), PRE, grok("write", {"file_path": "file:///ws/%2Eenv"})).calls
+        self.assertEqual(call["tool_input"]["file_path"], N("/ws/file:/ws/%2Eenv"))
 
     def test_read_only_tools_ask_nothing_and_are_allowed(self):
         bundle = self.bundle("block")

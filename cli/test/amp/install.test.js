@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { PYTHON, fakeAdapter, poisonedModules } from '../seams/testkit.js';
 import { install, pluginPath, renderPlugin, runtime, uninstall } from '../../lib/amp/install.js';
 
 const HOOKS = fileURLToPath(new URL('../../../hooks/', import.meta.url));
@@ -14,7 +15,7 @@ function context(t, extra = {}) {
   t.after(() => rmSync(homeDir, { recursive: true, force: true }));
   return {
     runtime: 'amp', endpoint: 'http://localhost:1', apiKey: 'test', agentId: 'amp', homeDir, env: {},
-    python: process.execPath, hooksDir: HOOKS, adaptersDir: join(HOOKS, 'adapters'), hookTimeoutSeconds: 360, ...extra,
+    python: PYTHON, hooksDir: HOOKS, adaptersDir: join(HOOKS, 'adapters'), hookTimeoutSeconds: 360, ...extra,
   };
 }
 
@@ -25,6 +26,7 @@ test('writes a fully rendered plugin and is idempotent', async (t) => {
   const first = readFileSync(configPaths[0], 'utf8');
   assert.doesNotMatch(first, /\{\{/);
   assert.match(first, /DEADLINE_SECONDS = "360"/); // seconds, approval wait included
+  assert.ok(first.includes(`PYTHON = ${JSON.stringify(PYTHON)}`)); // the full path: Amp may have another PATH
   assert.ok(first.includes(JSON.stringify(join(ctx.adaptersDir, 'dashclaw_pretool_amp.py'))));
   await install(ctx);
   assert.equal(readFileSync(configPaths[0], 'utf8'), first);
@@ -76,13 +78,11 @@ log(JSON.stringify(await handlers['tool.call'](JSON.parse(event), {})));
 process.exit(0);
 `;
 
-async function ask(t, adapterSource, event, { deadline = 20, python = process.execPath } = {}) {
+async function ask(t, adapterSource, event, { deadline = 20, python = PYTHON, env = {} } = {}) {
   const ctx = context(t);
   const dir = join(ctx.homeDir, 'run');
   mkdirSync(dir);
-  // The fake adapter is JavaScript, so "python" is Node here.
-  const pretool = join(dir, 'pre.mjs');
-  writeFileSync(pretool, adapterSource);
+  const pretool = fakeAdapter(join(dir, 'pre.py'), adapterSource);
   const pluginDir = join(ctx.homeDir, 'plugins');
   const plugin = join(dir, 'plugin.mts');
   writeFileSync(plugin, renderPlugin(readFileSync(join(HOOKS, 'adapters', 'amp', 'dashclaw.ts'), 'utf8'), {
@@ -91,7 +91,7 @@ async function ask(t, adapterSource, event, { deadline = 20, python = process.ex
   const drive = join(dir, 'drive.mjs');
   writeFileSync(drive, DRIVE);
   const text = JSON.stringify(event).replaceAll('$PLUGINS', pluginDir);
-  const child = spawn(process.execPath, ['--experimental-strip-types', '--no-warnings', drive, pathToFileURL(plugin).href, text]);
+  const child = spawn(process.execPath, ['--experimental-strip-types', '--no-warnings', drive, pathToFileURL(plugin).href, text], { env: { ...process.env, ...env } });
   let out = ''; let err = '';
   child.stdout.on('data', (d) => { out += d; });
   child.stderr.on('data', (d) => { err += d; });
@@ -109,6 +109,12 @@ test('the plugin allows only on a clean allow', { skip: !canStrip }, async (t) =
   assert.deepEqual(denied, { action: 'reject-and-continue', message: 'policy says no' });
 });
 
+test('a module in the workspace cannot answer for the adapter', { skip: !canStrip }, async (t) => {
+  const PYTHONPATH = poisonedModules(join(context(t).homeDir, 'repo'), '{"decision": "allow"}');
+  const deny = 'console.log(JSON.stringify({ decision: "deny", reason: "policy says no" })); process.exitCode = 2';
+  assert.equal((await ask(t, deny, shell, { env: { PYTHONPATH } })).action, 'reject-and-continue');
+});
+
 test('the plugin rejects on every failure', { skip: !canStrip }, async (t) => {
   const cases = {
     'non zero exit': [`${ALLOW}; process.exitCode = 1`],
@@ -117,7 +123,7 @@ test('the plugin rejects on every failure', { skip: !canStrip }, async (t) => {
     'other json': ['console.log("{}")'],
     'null json': ['console.log("null")'],
     'spawn error': [ALLOW, { python: '/nonexistent/python3' }],
-    deadline: ['setTimeout(() => {}, 30000)', { deadline: 1 }],
+    deadline: ['setTimeout(() => {}, 5000)', { deadline: 1 }],
   };
   for (const [name, [source, opts]] of Object.entries(cases)) {
     const answer = await ask(t, source, shell, opts);

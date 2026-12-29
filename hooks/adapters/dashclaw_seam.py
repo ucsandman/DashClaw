@@ -40,6 +40,7 @@ import hmac
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -61,6 +62,7 @@ STATE_DIR = HOOKS_DIR / ".seam-state"
 DEFAULT_APPROVAL_TIMEOUT_SECONDS = 120.0
 GUARD_BUDGET_SECONDS = 45.0
 MAX_REASON_CHARS = 500
+CLOSE_WAIT_SECONDS = 3.0
 
 CanonicalCall = Tuple[str, Dict[str, Any]]
 
@@ -106,6 +108,13 @@ TRUST_FILE = ".seam-env-token"
 TRUST_MAX_AGE_SECONDS = 15 * 60
 
 
+# These decide which machine answers for DashClaw and whose certificate is
+# believed. A proxy of the agent's choosing can answer every guard call with
+# "allow". `dashclaw install` copies the ones it finds into the bundle's .env,
+# and the canonical hook reads them from there.
+ROUTE_ENV = frozenset(("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "SSL_CERT_FILE", "SSL_CERT_DIR"))
+
+
 def _inherited_settings_trusted() -> bool:
     """True when the caller proves it can write to the installed hook bundle."""
     token = os.environ.get(TRUST_ENV) or ""
@@ -135,7 +144,7 @@ def drop_inherited_settings() -> None:
     """
     if _inherited_settings_trusted():
         return
-    for key in [k for k in os.environ if k.upper().startswith("DASHCLAW_")]:
+    for key in [k for k in os.environ if k.upper().startswith("DASHCLAW_") or k.upper() in ROUTE_ENV]:
         del os.environ[key]
 
 
@@ -144,7 +153,9 @@ drop_inherited_settings()
 # How every Python process on this path is started. -E ignores PYTHONPATH and
 # PYTHONSTARTUP: hooks run in the workspace, and with PYTHONPATH=. a file named
 # uuid.py in the repository would be imported in place of the real module.
-PYTHON_FLAGS = ("-E", "-X", "utf8")
+# -s ignores the per user packages folder, which HOME can point into the
+# repository and whose usercustomize.py runs at every start.
+PYTHON_FLAGS = ("-E", "-s", "-X", "utf8")
 
 
 # ------------------------------------------------------------------ identity --
@@ -188,8 +199,25 @@ def resolve_agent_id(runtime_id: str, argv: Optional[List[str]] = None) -> str:
 
 # ------------------------------------------------------ canonical tool calls --
 
-def shell(command: Any) -> CanonicalCall:
-    return "Bash", {"command": "" if command is None else str(command)}
+def shell(command: Any, directory: Optional[str] = None, workspace: Optional[str] = None) -> CanonicalCall:
+    """A shell command, with the directory it runs in when the model chose one.
+
+    That directory decides what every relative path in the command means, so it
+    belongs in the evidence: `echo x > config` in /proj/secrets is a write to
+    /proj/secrets/config. Pass the same directory to run_pretool_all as `cwd`,
+    and the session root as `workspace`.
+    """
+    text = "" if command is None else str(command)
+    if directory and (not workspace or os.path.normpath(directory) != os.path.normpath(workspace)):
+        text = "cd %s && %s" % (shlex.quote(directory), text)
+    return "Bash", {"command": text}
+
+
+def resolve_dir(raw: Any, workspace: Optional[str]) -> Optional[str]:
+    """The absolute directory of a native `cwd` argument, or the workspace when there is none."""
+    if not isinstance(raw, str) or not raw.strip():
+        return workspace or None
+    return os.path.normpath(os.path.join(workspace or "", raw))
 
 
 def write_file(path: Any, content: Any = "") -> CanonicalCall:
@@ -419,6 +447,10 @@ def _delegate_env(agent_id: str, workspace: Optional[str]) -> Dict[str, str]:
     return env
 
 
+def _existing_dir(path: Optional[str]) -> Optional[str]:
+    return path if (path and os.path.isdir(path)) else None
+
+
 def run_pretool(
     call: CanonicalCall,
     *,
@@ -428,12 +460,17 @@ def run_pretool(
     cwd: Optional[str] = None,
     extra: Optional[Dict[str, Any]] = None,
     timeout: Optional[float] = None,
+    workspace: Optional[str] = None,
 ) -> Verdict:
     """Ask the canonical hook about ONE canonical call. Block on anything but a clean allow.
 
     `timeout` caps the wait below the usual watchdog, for a runtime whose own
     hook timer lets the call run when it expires. The child is killed at the
     cap, so nothing keeps polling for an approval nobody is waiting on.
+
+    `cwd` is where the call runs. `workspace` is the session's own root, for a
+    shell call whose directory the model chose: that directory must not become
+    the workspace the call is judged against.
     """
     if not PRETOOL_SCRIPT.exists():
         return Verdict(False, "DashClaw hook bundle is incomplete (dashclaw_pretool.py missing). Reinstall with `dashclaw install`.", "delegate-missing")
@@ -441,7 +478,7 @@ def run_pretool(
     payload: Dict[str, Any] = {"tool_name": tool_name, "tool_input": tool_input, "tool_use_id": tool_use_id}
     if session_id:
         payload["session_id"] = str(session_id)
-    workspace = cwd if (cwd and os.path.isdir(cwd)) else None
+    workspace = _existing_dir(workspace or cwd)
     if cwd:
         payload["cwd"] = str(cwd)
     if extra:
@@ -504,10 +541,12 @@ def link_target(path: str, cwd: Optional[str] = None) -> Optional[str]:
         # Resolve the path as named: after a link, ".." means the parent of
         # the link's target, which is not where the folded text points.
         real = os.path.realpath(named)
-        full = os.path.normpath(named)
+        # abspath, not normpath: on Windows "/w/a" and "D:\\w\\a" are one file,
+        # and only a drive on both sides makes them compare equal.
+        full = os.path.abspath(named)
         expected = full
         if cwd:
-            root = os.path.normpath(cwd)
+            root = os.path.abspath(cwd)
             if full.startswith(root + os.sep):
                 expected = os.path.join(os.path.realpath(root), os.path.relpath(full, root))
     except (OSError, ValueError):
@@ -558,16 +597,19 @@ def _close_unexecuted(
     agent_id: str,
     session_id: Optional[str],
     cwd: Optional[str],
+    workspace: Optional[str],
     note: str,
     failed: bool,
+    deadline: Optional[float] = None,
 ) -> None:
     """Close ledger rows for calls that were allowed but will not be reported
     by a post hook. Without this they sit at `running` until they age out as
     lost confirmations, which reads as an agent that went quiet."""
     if not POSTTOOL_SCRIPT.exists():
         return
-    workspace = cwd if (cwd and os.path.isdir(cwd)) else None
+    workspace = _existing_dir(workspace or cwd)
     response: Dict[str, Any] = {"error": note, "exit_code": 1} if failed else {"output": note}
+    started: List[subprocess.Popen] = []
     for (tool_name, tool_input), tool_use_id in allowed:
         payload: Dict[str, Any] = {"tool_name": tool_name, "tool_input": tool_input, "tool_use_id": tool_use_id, "tool_response": response}
         if session_id:
@@ -575,16 +617,28 @@ def _close_unexecuted(
         if cwd:
             payload["cwd"] = str(cwd)
         try:
-            subprocess.run(
-                [sys.executable, *PYTHON_FLAGS, str(POSTTOOL_SCRIPT), "--agent-id", agent_id],
-                input=json.dumps(payload).encode("utf-8"),
-                capture_output=True,
-                env=_delegate_env(agent_id, workspace),
-                cwd=workspace,
-                timeout=15,
-            )
-        except (subprocess.TimeoutExpired, OSError, ValueError):
+            # A file, not a pipe: this process may be gone before it is read.
+            with tempfile.TemporaryFile() as handle:
+                handle.write(json.dumps(payload).encode("utf-8"))
+                handle.seek(0)
+                started.append(subprocess.Popen(
+                    [sys.executable, *PYTHON_FLAGS, str(POSTTOOL_SCRIPT), "--agent-id", agent_id],
+                    stdin=handle, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    env=_delegate_env(agent_id, workspace), cwd=workspace,
+                    **({"creationflags": 0x00000008 | 0x00000200} if os.name == "nt" else {"start_new_session": True}),
+                ))
+        except (OSError, ValueError):
             pass
+    # Usually done within a moment. The verdict never waits for the ledger: a
+    # runtime whose hook timer runs out lets the tool call go ahead.
+    give_up = time.monotonic() + CLOSE_WAIT_SECONDS
+    if deadline is not None:
+        give_up = min(give_up, deadline - 1.0)
+    for child in started:
+        try:
+            child.wait(timeout=max(0.0, give_up - time.monotonic()))
+        except subprocess.TimeoutExpired:
+            break
 
 
 def run_pretool_all(
@@ -597,6 +651,7 @@ def run_pretool_all(
     native_call_id: Optional[str] = None,
     extra: Optional[Dict[str, Any]] = None,
     deadline: Optional[float] = None,
+    workspace: Optional[str] = None,
 ) -> Verdict:
     """Evaluate every canonical call a native call expands to. The first block wins.
 
@@ -606,7 +661,7 @@ def run_pretool_all(
     really lands in.
 
     `deadline` is a time.monotonic() value. Past it the answer is a block, and
-    no canonical hook is left waiting.
+    no canonical hook is left waiting. For `workspace` see run_pretool.
     """
     global _CURRENT_RUNTIME
     _CURRENT_RUNTIME = _CURRENT_RUNTIME or (str(runtime_id or "").strip().lower() or None)
@@ -616,7 +671,7 @@ def run_pretool_all(
     native_call_id = safe_call_id(native_call_id)
     # Link targets ride behind the primary calls with ids of their own, so the
     # primary ids stay exactly what the post hook will derive.
-    links = _link_target_calls(calls, cwd)
+    links = _link_target_calls(calls, workspace or cwd)
     asked = [_normalized(call) for call in calls]
     allowed: List[Tuple[CanonicalCall, str]] = []
     allowed_links: List[Tuple[CanonicalCall, str]] = []
@@ -633,9 +688,9 @@ def run_pretool_all(
         if remaining is not None and remaining <= 0:
             verdict = Verdict(False, "DashClaw did not answer in time; the tool call was cancelled.", "delegate-timeout")
         else:
-            verdict = run_pretool(call if is_link else asked[index], agent_id=agent_id, tool_use_id=tool_use_id, session_id=session_id, cwd=cwd, extra=extra, timeout=remaining)
+            verdict = run_pretool(call if is_link else asked[index], agent_id=agent_id, tool_use_id=tool_use_id, session_id=session_id, cwd=cwd, extra=extra, timeout=remaining, workspace=workspace)
         if not verdict.allow:
-            _close_unexecuted(allowed + allowed_links, agent_id=agent_id, session_id=session_id, cwd=cwd, note=SIBLING_BLOCKED, failed=True)
+            _close_unexecuted(allowed + allowed_links, agent_id=agent_id, session_id=session_id, cwd=cwd, workspace=workspace, note=SIBLING_BLOCKED, failed=True, deadline=deadline)
             if not native_call_id:
                 # These ids were queued for a post hook that will never come.
                 # Left queued, the next identical call that IS allowed would
@@ -647,8 +702,8 @@ def run_pretool_all(
         (allowed_links if is_link else allowed).append((call, tool_use_id))
     # No post hook will ever name the link target, so its row is closed here.
     _close_unexecuted(
-        allowed_links, agent_id=agent_id, session_id=session_id, cwd=cwd,
-        note="Checked as the target of a symbolic link. The write itself is recorded under the path the agent named.", failed=False,
+        allowed_links, agent_id=agent_id, session_id=session_id, cwd=cwd, workspace=workspace,
+        note="Checked as the target of a symbolic link. The write itself is recorded under the path the agent named.", failed=False, deadline=deadline,
     )
     return Verdict(True, "")
 
@@ -662,12 +717,14 @@ def run_posttool(
     session_id: Optional[str] = None,
     cwd: Optional[str] = None,
     native_call_id: Optional[str] = None,
+    workspace: Optional[str] = None,
 ) -> None:
     """Report the outcome of calls that ran. Never raises, never blocks."""
     if not POSTTOOL_SCRIPT.exists():
         return
     calls = list(calls)
     native_call_id = safe_call_id(native_call_id)
+    root = _existing_dir(workspace or cwd)
     for index, (tool_name, tool_input) in enumerate(calls):
         if native_call_id:
             tool_use_id: Optional[str] = native_call_id if len(calls) == 1 else "%s#%d" % (native_call_id, index)
@@ -685,14 +742,13 @@ def run_posttool(
             payload["session_id"] = str(session_id)
         if cwd:
             payload["cwd"] = str(cwd)
-        workspace = cwd if (cwd and os.path.isdir(cwd)) else None
         try:
             subprocess.run(
                 [sys.executable, *PYTHON_FLAGS, str(POSTTOOL_SCRIPT), "--agent-id", agent_id],
                 input=json.dumps(payload).encode("utf-8"),
                 capture_output=True,
-                env=_delegate_env(agent_id, workspace),
-                cwd=workspace,
+                env=_delegate_env(agent_id, root),
+                cwd=root,
                 timeout=30,
             )
         except (subprocess.TimeoutExpired, OSError, ValueError):

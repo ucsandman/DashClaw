@@ -38,6 +38,7 @@ Every path lands on the same governance primitives, ledger, and approval queue.
 | Your agent runs on | Guide |
 |---|---|
 | Claude Code | [Claude Code integration](./integrations/claude-code.md) — hooks govern every tool call; no SDK code in your agent |
+| Other coding agents | [Cursor](./integrations/cursor.md), [GitHub Copilot](./integrations/copilot.md), [Gemini CLI](./integrations/gemini.md), [Cline](./integrations/cline.md), [Windsurf](./integrations/windsurf.md), [opencode](./integrations/opencode.md), [Amp](./integrations/amp.md), [OpenHands](./integrations/openhands.md): `dashclaw install <agent>` |
 | Any MCP host (Claude Desktop, Managed Agents, Codex, custom) | [MCP integration](./integrations/mcp.md) — stdio server or Streamable HTTP at `/api/mcp` |
 | Node.js (custom agent, LangGraph, OpenAI Agents SDK) | [SDK instrumentation golden path](./agent-bootstrap.md) + [Node SDK reference](../sdk/README.md) |
 | Python (LangChain, CrewAI, AutoGen, custom) | [SDK instrumentation golden path](./agent-bootstrap.md) + [Python SDK reference](../sdk-python/README.md) |

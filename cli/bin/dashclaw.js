@@ -146,6 +146,10 @@ ${bold('Usage:')}
     --workspace <path>                   Override the workspace resolved from config
     --plugin-version <v>                 Minimum plugin version (default: ${OPENCLAW_PLUGIN_VERSION}); an
                                          equal-or-newer installed build is kept, never downgraded
+    --accept-capabilities                Accept what the plugin asks OpenClaw for, without the
+                                         question. Needed when there is no terminal to ask in
+    --no-conversation-access             Do not let the plugin read conversations. Blocking still
+                                         works; token counts are missing
     --no-verify                          Skip the post-install check (config validate, plugins
                                          doctor, and reading plugins.entries.*.enabled back)
   dashclaw install telegram              Wire Telegram approvals to your instance: BotFather
@@ -630,6 +634,10 @@ async function cmdInstallOpenclaw() {
       workspace,
       pluginVersion,
       verify,
+      acceptCapabilities: args.includes('--accept-capabilities'),
+      conversationAccess: !args.includes('--no-conversation-access'),
+      interactive: Boolean(process.stdin.isTTY),
+      prompt: ask,
       logger: console,
     });
 
@@ -696,7 +704,7 @@ async function cmdInstallTelegram() {
 
 async function cmdInstallSeam(runtimeId) {
   try {
-    await installSeam(runtimeId, {
+    const { probe } = await installSeam(runtimeId, {
       // Flags only here: the seam installer resolves env and saved config
       // itself, and --trial must not be shadowed by a saved instance.
       endpoint: getFlag('--endpoint') || undefined,
@@ -713,6 +721,8 @@ async function cmdInstallSeam(runtimeId) {
       promptSecret: askSecret,
       logger: console,
     });
+    // The hook is wired and let a forbidden write through. A script must see that.
+    if (probe?.verdict === 'executed') process.exitCode = 1;
   } catch (err) {
     console.error(red(`Error: ${err.message}`));
     process.exit(1);

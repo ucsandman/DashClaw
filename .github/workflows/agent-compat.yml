@@ -23,9 +23,15 @@ on:
         default: '3'
   push:
     paths:
-      - 'hooks/adapters/**'
-      - 'hooks/dashclaw_pretool.py'
-      - 'cli/lib/seams/**'
+      # Everything a seam is made of: the shared hook, the installers, and the
+      # three agents that do not go through hooks/adapters.
+      - 'hooks/**'
+      - 'cli/lib/**'
+      - '.hermes/hooks/**'
+      - 'plugins/dashclaw/.hermes-plugin/**'
+      - 'packages/openclaw-plugin/**'
+      - 'scripts/install-hermes-plugin.*'
+      - 'scripts/hermes_config_block.py'
       - 'scripts/agent-compat/**'
       - '.github/workflows/agent-compat.yml'
 
@@ -49,6 +55,7 @@ jobs:
         agent:
           - claude
           - codex
+          - codex-code-mode
           - hermes
           - openclaw
           - cursor
@@ -106,12 +113,12 @@ jobs:
         with:
           persist-credentials: false
 
+      # No npm cache: setup-node saves it when the job ends, after the agent ran.
       - name: Setup Node.js
         if: steps.gate.outputs.run == 'true'
         uses: actions/setup-node@v7
         with:
           node-version: '20'
-          cache: 'npm'
 
       - name: Setup Python
         if: steps.gate.outputs.run == 'true'
@@ -222,9 +229,27 @@ jobs:
         env:
           PYTHONPATH: ..
           PYTHONUTF8: '1'
+        # Both always run, so one failure does not hide the other's.
         run: |
-          python -m unittest test_seam_core
-          python -m unittest discover -s . -p 'test_adapter_*.py'
+          failed=0
+          python -m unittest test_seam_core || failed=1
+          python -m unittest discover -s . -p 'test_adapter_*.py' || failed=1
+          python -m unittest test_shell_write_paths test_hermes_config_block || failed=1
+          exit $failed
+
+      # Windows PowerShell 5, the version that ships with Windows. The second
+      # run must find the first one's work and change nothing.
+      - name: Hermes installer on Windows PowerShell
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $env:HERMES_HOME = Join-Path $env:RUNNER_TEMP 'hermes-home'
+          .\scripts\install-hermes-plugin.ps1 -Mode copy
+          $config = Join-Path $env:HERMES_HOME 'config.yaml'
+          $first = Get-Content $config -Raw
+          if ($first -notmatch 'fail_closed: true') { throw 'The hooks block is missing fail_closed.' }
+          .\scripts\install-hermes-plugin.ps1 -Mode copy
+          if ((Get-Content $config -Raw) -ne $first) { throw 'The second run changed the file.' }
 
   publish:
     name: publish the table

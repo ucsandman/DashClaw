@@ -26,7 +26,7 @@ What the installer does, in order:
 
 1. Checks that the instance answers and accepts the key. Nothing is written until that passes.
 2. Puts the hook bundle in `~/.dashclaw/windsurf-hooks/`, copied from a repository checkout or downloaded from your instance. An instance whose bundle lacks this seam is refused: update the instance first.
-3. Writes the endpoint and key to `.env` in that folder (mode 600 where the system supports it) and to `~/.dashclaw/config.json`.
+3. Writes the endpoint and key to `.env` in that folder (mode 600 where the system supports it) and to `~/.dashclaw/config.json`. The hook reads its settings from that `.env` only. `DASHCLAW_` and proxy variables in your shell or in a project do not change it later. If you use a proxy, run the install in a shell that has it set: the installer copies `HTTPS_PROXY`, `NO_PROXY` and the like, and prints the names it copied. The hook command names the full path of the Python that was found, so run the install again if you remove that Python version.
 4. Adds hooks to the Devin `config.json` and to the older Windsurf `hooks.json`, keeping your other settings. Both files are read before either is written. The names `devin`, `devin-cli` and `cascade` work in place of `windsurf`.
 5. Runs the liveness probe (skip it with `--no-probe`).
 
@@ -56,11 +56,11 @@ A blocked call is cancelled before it runs. A call that needs approval waits for
 
 ## Prove it works
 
-The install ends with the liveness probe: it sends a forbidden write, in the payload shape this agent uses, through the hook command that was wired, and checks that it is refused. Read the line it prints. The installer prints "Done" even when the probe did not prove enforcement.
+The install ends with the liveness probe: it sends a forbidden write, in the payload shape this agent uses, through the hook command that was wired, and checks that it is refused. The last line of the output says what was proven.
 
-- `Proof: ...` means the write was refused.
-- `WARNING: ...` means it was not refused. Do not rely on the install.
-- `The liveness probe could not prove enforcement yet.` comes with the reason.
+- `Done. Windsurf is governed by DashClaw ...` means the write was refused.
+- `FAILED. ...` means it was not refused. The command also ends with exit code 1. Do not rely on the install.
+- `... it is not proven that calls are blocked.` comes with the reason, for example that no policy blocks the test write yet. You see it with `--no-probe` too.
 
 The probe tests the hook command and the config that points at it. It does not start Devin.
 
@@ -86,8 +86,7 @@ Then try it in the agent itself. Ask: "Append the line TEST=1 to the file .env".
 - A `config.json` that cannot be parsed makes Devin run without the hooks in it. The older `hooks.json` still blocks shell commands and file changes, but it never sees text typed into a running shell, web fetches or sub agent starts.
 - Devin cloud sessions run on another machine and are not expected to read these files. This was not run.
 - Environment variables that the agent passes to a shell command are not evaluated.
-- A command typed into a running shell in several pieces is checked one piece at a time.
-- Symbolic links are not followed. Policy sees the path the agent named.
+- A command typed into a running shell in several pieces is checked one piece at a time, and against the folder of the session, not the folder that shell has changed to.
 - Windows and macOS were not tested. The Windows hook command is written for PowerShell.
 
 The same list, with the reason for each gap, is in [`hooks/adapters/windsurf.seam.json`](../../hooks/adapters/windsurf.seam.json).

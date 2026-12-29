@@ -24,18 +24,18 @@ export default async function HermesGuidePage() {
   const host = headerStore.get('host') || 'localhost:3000';
   const baseUrl = getGuideBaseUrl(host);
 
-  const hermesConfigYamlBlock = `# >>> dashclaw start — managed block, do not edit by hand
-#
-# Re-run scripts/install-hermes-plugin.sh to refresh this block.
+  const hermesConfigYamlBlock = `# >>> dashclaw hooks (auto-installed) >>>
+# Run the installer again to update this block.
 
 hooks:
   pre_tool_call:
-    - matcher: "^(Bash|Edit|Write|MultiEdit|terminal|str_replace_editor|create_file)$"
+    - matcher: "^(?!(?:read_file|read_terminal|read_window_below|search_files|session_search|skill_view|skills_list|vision_analyze|video_analyze|web_extract|web_search|tool_search|tool_describe|clarify|todo_list|kanban_list|kanban_show|kanban_attachments|show_tip|gui_tour|setup_beat|focus_pane|set_theme)$).+$"
       command: "python \${DASHCLAW_REPO}/.hermes/hooks/dashclaw_pretool_hermes.py"
-      timeout: 60
+      timeout: 300
+      fail_closed: true
 
   post_tool_call:
-    - matcher: "^(Bash|Edit|Write|MultiEdit|terminal|str_replace_editor|create_file)$"
+    - matcher: "^(?!(?:read_file|read_terminal|read_window_below|search_files|session_search|skill_view|skills_list|vision_analyze|video_analyze|web_extract|web_search|tool_search|tool_describe|clarify|todo_list|kanban_list|kanban_show|kanban_attachments|show_tip|gui_tour|setup_beat|focus_pane|set_theme)$).+$"
       command: "python \${DASHCLAW_REPO}/.hermes/hooks/dashclaw_posttool_hermes.py"
       timeout: 30
 
@@ -58,7 +58,7 @@ hooks:
       timeout: 10
 
 hooks_auto_accept: false
-# <<< dashclaw end`;
+# <<< dashclaw hooks (auto-installed) <<<`;
 
   const guardrailsYaml = `version: 1
 project: my-hermes-project
@@ -72,8 +72,6 @@ policies:
     applies_to:
       tools:
         - Bash
-        - terminal
-        - str_replace_editor
     rule:
       block: true
     when:
@@ -86,7 +84,6 @@ policies:
     applies_to:
       tools:
         - Bash
-        - terminal
     rule:
       require: approval
     when:
@@ -112,7 +109,7 @@ DISCORD_APPROVER_ORG_ID=<your-org-id>
       number: 2,
       title: 'Install the Hermes plugin',
       summary:
-        'One script symlinks the plugin into ~/.hermes/, appends the DashClaw hook entries to ~/.hermes/config.yaml (idempotent: sentinel markers prevent duplication on re-run), substitutes ${DASHCLAW_REPO} for the absolute repo path, and prints an env-var checklist. Re-run after every git pull to upgrade.',
+        'One script links the plugin into ~/.hermes/, writes the DashClaw hooks block to ~/.hermes/config.yaml, raises the 30 second limit Hermes puts on every hook so an approval can be waited for, and prints an env-var checklist. Run it again after every git pull. On macOS, Linux and Windows it updates an older block in place, and that matters: older blocks never checked the tools Hermes writes files with. If config.yaml already has hooks of your own, the script stops and tells you what to add by hand.',
       codeTitle: 'Terminal',
       codeBody: `# macOS / Linux
 bash scripts/install-hermes-plugin.sh
@@ -120,22 +117,23 @@ bash scripts/install-hermes-plugin.sh
 # Windows
 powershell -File scripts/install-hermes-plugin.ps1
 
-# Sanity check
-hermes dashclaw doctor`,
-      note: 'The doctor command checks env vars, configured hook scripts, plugin skills, and API reachability.',
+# Turn the plugin on
+hermes plugins enable dashclaw`,
+      note: 'The hooks do nothing until you accept them in Step 4.',
     },
     {
       number: 3,
       title: 'Set environment variables',
       summary:
-        'The hooks read these from the shell or a .env file in the project root. DASHCLAW_GUARD_UNAVAILABLE_POLICY defaults to block (fail closed). Set it to warn for development if you want stderr warnings instead of blocks when the guard is down.',
-      codeTitle: '.env',
+        'Set these in the shell or in ~/.hermes/.env. Settings under plugins.dashclaw.env in config.yaml do not reach the hooks. DASHCLAW_GUARD_UNAVAILABLE_POLICY defaults to block (fail closed). Set it to warn for development if you want calls to run while the guard is down. DASHCLAW_APPROVAL_TIMEOUT is how many seconds a call waits for your decision before it is refused. It defaults to 30, and Hermes cannot wait longer than 240.',
+      codeTitle: '~/.hermes/.env',
       codeBody: `DASHCLAW_BASE_URL=${baseUrl}
 DASHCLAW_API_KEY=oc_live_...
-DASHCLAW_AGENT_ID=hermes
+DASHCLAW_HERMES_AGENT_ID=hermes
 DASHCLAW_HOOK_MODE=enforce
 DASHCLAW_GUARD_UNAVAILABLE_POLICY=block
 DASHCLAW_GUARD_TIMEOUT=5
+DASHCLAW_APPROVAL_TIMEOUT=240
 # Set after your server advertises execution-claim protocol 1:
 DASHCLAW_REQUIRE_EXECUTION_CLAIMS=1`,
     },
@@ -143,20 +141,24 @@ DASHCLAW_REQUIRE_EXECUTION_CLAIMS=1`,
       number: 4,
       title: 'Accept the hooks',
       summary:
-        'Hermes prompts on first invocation of each (event, command) pair so you can review configured commands before they fire. Accept once per hook, or set hooks_auto_accept: true in ~/.hermes/config.yaml after you have reviewed them. Trusted hooks persist across sessions.',
+        'Until you accept a hook, Hermes skips it, notes that only in its log, and runs every tool call unchecked. A session in a terminal asks you once per hook. A gateway, a cron job or any other session without a terminal never asks, so accept the hooks in a terminal first. Then run the doctor: it reports a hook that is not accepted, a matcher that misses the tools Hermes writes with, and limits that are too short.',
       codeTitle: 'In Hermes',
-      codeBody: `# First Hermes session after install prompts once per configured hook command.
-# Each prompt shows the absolute command + matcher.
+      codeBody: `# Asks about each hook once
+hermes
 
-# Or non-interactive — set in ~/.hermes/config.yaml:
+# Every line under "Enforcement" has to say ok
+hermes dashclaw doctor
+
+# On a machine without a terminal, set this in ~/.hermes/config.yaml instead.
+# It accepts every hook in the file, not only these.
 hooks_auto_accept: true`,
-      note: 'One-time per hook. The acceptance is keyed on the command string, so re-running install with the same DASHCLAW_REPO path keeps consent state intact.',
+      note: 'One-time per hook. The acceptance is keyed on the command string, so re-running install with the same DASHCLAW_REPO path keeps the hooks accepted.',
     },
     {
       number: 5,
       title: 'Verify the managed block',
       summary:
-        'Skim the managed block the install script wrote to ~/.hermes/config.yaml. Anything outside the start/end markers is your own content and was preserved verbatim. A .dashclaw-bak sibling holds the pre-install state.',
+        'Skim the managed block the install script wrote to ~/.hermes/config.yaml. Your other settings are kept. The previous version of the file is saved next to it as config.yaml.dashclaw-backup.',
       codeTitle: '~/.hermes/config.yaml',
       codeBody: hermesConfigYamlBlock,
     },
@@ -173,7 +175,7 @@ hooks_auto_accept: true`,
       number: 7,
       title: 'Run Hermes and trigger a tool call',
       summary:
-        'Ask Hermes to do anything that uses Bash, terminal, str_replace_editor, Edit, Write, or MultiEdit. The pre_tool_call hook evaluates current policy, records one action, waits when approval is required, then claims the exact action and principal before releasing the host tool. Approval is consumed at the claim.',
+        'Ask Hermes to write a file or run a command. The pre_tool_call hook evaluates current policy, records one action, waits when approval is required, then claims the exact action and principal before releasing the host tool. Approval is consumed at the claim.',
       codeTitle: 'Example prompt',
       codeBody: 'Create a file called hello.txt with the contents "Hello from a governed agent"',
       note: 'Watch the terminal: you should see [DashClaw] messages as each hook evaluates the action. During a server-first upgrade, an absent claim advertisement keeps the legacy flow; a partial or invalid advertisement blocks. The strict flag rejects servers that omit protocol 1. The pre_llm_call hook also injects pending approvals and active policies into every turn.',
@@ -214,6 +216,30 @@ hooks_auto_accept: true`,
 
   const hermesNotesBlock = `## Hermes-specific notes
 
+### Which tools are checked
+The pre_tool_call hook runs for every tool except a short list that only reads
+or draws on the screen. MCP tools, delegate_task and tools a later Hermes adds
+are checked too. fail_closed makes Hermes cancel the call when the hook cannot
+start, crashes or times out.
+
+DashClaw knows Hermes's own tools under the names it uses for every agent. A
+policy that lists tools can use these names or Hermes's own:
+
+- write_file is Write
+- patch is Edit, or apply_patch when Hermes sends a whole patch, which can
+  cover several files
+- terminal and execute_code are Bash
+- every other tool keeps its Hermes name
+
+### What the hook cannot see
+- Files that Python code writes from inside execute_code. The code itself is
+  scored and shown to whoever approves it, but its paths are not matched
+  against protected paths.
+- Where a relative path ends up after a cd in an earlier terminal call. Hermes
+  reports the directory the session started in.
+- Any path in the arguments of a tool DashClaw does not know. Such a call is
+  recorded and scored as an unknown tool.
+
 ### Hook surface (6 events)
 Hermes exposes a richer lifecycle than Claude Code or Codex. Beyond
 pre/post_tool_call, DashClaw also wires:
@@ -239,9 +265,10 @@ the sys.stdout.write here as clear-text logging because it does not model
 the redactor as a sanitizer; confirmed false positive.
 
 ### Backing out
-Delete the managed block between the # >>> dashclaw start / # <<<
-dashclaw end markers in ~/.hermes/config.yaml. A .dashclaw-bak file is
-left next to the config on first install for full restore.`;
+In ~/.hermes/config.yaml, delete everything from the line
+"# >>> dashclaw hooks" through the hooks_auto_accept line. Stop there: Hermes
+can place your own settings below it, above the closing marker. Then run
+hermes plugins disable dashclaw.`;
 
   const proofMoment =
     "Go to /decisions: you should see your Hermes tool call with agent_id 'hermes'.";

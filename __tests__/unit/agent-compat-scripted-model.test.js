@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { detectDialect, startScriptedModel } from '../../scripts/agent-compat/scripted-model.mjs';
+import { declaredTools, detectDialect, startScriptedModel } from '../../scripts/agent-compat/scripted-model.mjs';
 
 let dir;
 let server;
@@ -39,6 +39,30 @@ describe('detectDialect', () => {
     expect(detectDialect('/v1beta/models/m:generateContent')).toBe('gemini');
     expect(detectDialect('/v1beta/models/m:streamGenerateContent')).toBe('gemini');
     expect(detectDialect('/v1/embeddings')).toBeNull();
+  });
+});
+
+describe('declaredTools for OpenAI responses', () => {
+  const names = (body) => declaredTools('openai-responses', body);
+
+  it('reads tools that Codex sends as an input item and flattens namespaces', () => {
+    expect(names({
+      tools: [{ type: 'function', name: 'exec_command' }, { type: 'web_search' }],
+      input: [
+        { type: 'message', role: 'user', content: 'go' },
+        { type: 'additional_tools', tools: [
+          { type: 'custom', name: 'apply_patch' },
+          { type: 'function', name: 'exec_command' },
+          { type: 'namespace', name: 'mcp', tools: [{ type: 'function', name: 'search' }] },
+        ] },
+      ],
+    })).toEqual(['exec_command', 'web_search', 'apply_patch', 'search']);
+  });
+
+  it('survives odd shapes', () => {
+    for (const body of [null, {}, { tools: 'x', input: 'go' }, { input: [null, { type: 'additional_tools' }] }, { tools: [{ type: 'namespace', name: 'n' }] }]) {
+      expect(names(body)).toEqual([]);
+    }
   });
 });
 

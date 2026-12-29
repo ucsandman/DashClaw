@@ -13,6 +13,8 @@ import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 
 // Filled in by the installer. Unrendered, the spawn fails and every call is cancelled.
+// Every Python starts with -E and -s. PYTHONPATH or HOME could point it at the
+// repository, where a file could replace a module of the hook and answer for it.
 const PYTHON = '{{python}}'
 const PRETOOL = '{{pretool}}'
 const POSTTOOL = '{{posttool}}'
@@ -66,7 +68,7 @@ function ask(payload: object): Promise<{ allow: boolean, reason: string }> {
   return new Promise((done) => {
     const fail = (why: string) => done({ allow: false, reason: `DashClaw could not evaluate this call (${why}); it was cancelled.` })
     const seconds = Number(DEADLINE_SECONDS)
-    const child = spawn(PYTHON, [PRETOOL, '--agent-id', AGENT_ID], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
+    const child = spawn(PYTHON, ['-E', '-s', PRETOOL, '--agent-id', AGENT_ID], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
     const timer = setTimeout(() => { fail('no answer in time'); child.kill() }, (seconds > 0 ? seconds : 60) * 1000)
     let out = ''
     child.stdout.on('data', (chunk) => { out += chunk })
@@ -123,7 +125,7 @@ export default function (amp: any) {
           ? { exitCode: event.output.exitCode, output: String(event.output.output ?? '').slice(-MAX_OUTPUT) }
           : JSON.stringify(event.output ?? '').slice(0, MAX_OUTPUT)
       // Detached: a headless run exits right after its last tool, and the report must outlive it.
-      const child = spawn(PYTHON, [POSTTOOL, '--agent-id', AGENT_ID], { stdio: ['pipe', 'ignore', 'ignore'], detached: true, windowsHide: true })
+      const child = spawn(PYTHON, ['-E', '-s', POSTTOOL, '--agent-id', AGENT_ID], { stdio: ['pipe', 'ignore', 'ignore'], detached: true, windowsHide: true })
       child.on('error', () => {})
       child.stdin.on('error', () => {})
       child.stdin.end(JSON.stringify({ thread: event.thread, toolUseID: event.toolUseID, tool: event.tool, input: event.input, status: event.status, error: event.error, output, workspace_root: workspace(amp) }))

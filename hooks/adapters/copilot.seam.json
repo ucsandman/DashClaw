@@ -14,6 +14,7 @@
       { "what": "a hook file Copilot cannot parse", "why": "Copilot skips it and lets every call run, with one line in its own log" },
       { "what": "file writes made inside a running dynamic workflow", "why": "they fire no hook of their own; DashClaw judges the workflow source as a shell command when it is authored, and path rules do not read inside that source" },
       { "what": "file paths inside MCP tool arguments", "why": "the MCP call itself is judged before it runs, but protected path rules do not read its arguments" },
+      { "what": "a command typed into a running shell in several pieces, or after that shell changed folder", "why": "each piece is judged on its own as a shell command, and the payload names the folder of the session, not the folder of that shell" },
       { "what": "GitHub Copilot cloud agent", "why": "it reads only .github/hooks/*.json on the default branch, which this installer does not write; never run by us" },
       { "what": "GitHub models, interactive mode and a working command sandbox", "why": "the verified runs are headless, with a scripted model and no sandbox; Copilot documents that user hooks run inside its sandbox, where the DashClaw server may be unreachable" }
     ],

@@ -5,6 +5,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import PublicNavbar from '../components/PublicNavbar';
 import PublicFooter from '../components/PublicFooter';
+import CodingAgentGrid from '../components/CodingAgentGrid';
 import type { Metadata } from 'next';
 import { marketingPageMetadata } from '../lib/marketingSeo';
 
@@ -245,10 +246,22 @@ bash scripts/install-hermes-plugin.sh
 # Windows
 powershell -File scripts/install-hermes-plugin.ps1
 
-# Sanity check
+hermes plugins enable dashclaw
+# Start hermes and accept each hook, once. Until you do, Hermes skips
+# the hooks and runs every tool call unchecked.
+hermes
+# Then check that the hooks are accepted and cover every tool
 hermes dashclaw doctor`}
             />
           </div>
+
+          <h3 className="mt-8 mb-2 text-sm font-semibold text-text-primary">Other coding agents</h3>
+          <p className="mb-3 text-xs text-text-tertiary">
+            Cursor, GitHub Copilot, Gemini CLI, Cline, Windsurf, opencode, Amp and OpenHands are not part of this bundle. Run{' '}
+            <code className="font-mono">dashclaw install &lt;agent&gt;</code> for a hook or plugin that fails closed. See{' '}
+            <Link href="/compatibility" className="text-brand hover:text-brand-hover">results by agent and version</Link>.
+          </p>
+          <CodingAgentGrid />
         </section>
 
         {/* ── MCP server ── */}

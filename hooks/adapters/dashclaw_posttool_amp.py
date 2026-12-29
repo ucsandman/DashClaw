@@ -49,6 +49,7 @@ def main() -> int:
         tool_response=tool_response(payload),
         session_id=native.session_id,
         cwd=native.cwd,
+        workspace=native.workspace,
         native_call_id=native.call_id,
     )
     return 0

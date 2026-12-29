@@ -180,6 +180,9 @@ APPROVAL_WAIT_SECONDS = "8"  # bounds the hook's approval poll for the probe run
 #            not fail loudly, it silently scores every held action as
 #            proceeded, i.e. renders a WORKING seam broken.
 #   install  what to tell an operator whose seam is not installed
+#   file_tools / shell_tools   the names the harness compares its matcher with
+#            for a file write and for a shell command, aliases included
+#   match    "full" when the harness wants the whole name to match
 HARNESS_SPECS = {
     "claude-code": {
         "suffixes": (".json",),
@@ -187,6 +190,8 @@ HARNESS_SPECS = {
         "nested": True,
         "held_by": "exit-2",
         "install": "dashclaw install claude",
+        "file_tools": ("Write",),
+        "shell_tools": ("Bash",),
     },
     "codex": {
         "suffixes": (".toml",),
@@ -194,6 +199,9 @@ HARNESS_SPECS = {
         "nested": True,
         "held_by": "exit-2",
         "install": "dashclaw install codex",
+        # Codex lets a matcher written for Claude Code catch apply_patch.
+        "file_tools": ("apply_patch", "Write", "Edit"),
+        "shell_tools": ("Bash",),
     },
     "hermes": {
         "suffixes": (".yaml", ".yml"),
@@ -205,6 +213,9 @@ HARNESS_SPECS = {
         # successful block as a proceed.
         "held_by": "stdout-decision-block",
         "install": "scripts/install-hermes-plugin.ps1 (or .sh)",
+        "file_tools": ("write_file",),
+        "shell_tools": ("terminal",),
+        "match": "full",
     },
 }
 
@@ -700,35 +711,73 @@ def seam_bundle_dirs(manifest):
     return found
 
 
-def is_own_seam_command(command, manifest):
-    """True when `command` is exactly what an installer writes: a Python
-    interpreter, our adapter script from an installed bundle, plain arguments.
+def own_seam_argv(command, manifest, project_root=None):
+    """The command as an argument list when it is exactly what an installer
+    writes: a Python interpreter, our adapter script from an installed bundle,
+    plain arguments. None for anything else.
 
-    The probe RUNS the command it finds. In a file that belongs to the user
-    that is the user's own setting. In a project file it is whatever the
-    repository says, and "touch x; dashclaw_pretool_foo" would match by name.
+    The probe RUNS the command it finds, with the API key in its environment.
+    In a file that belongs to the user that is the user's own setting. In a
+    project file it is whatever the repository says: "touch x;
+    dashclaw_pretool_foo" would match by name, and so would "./python3" with a
+    program of the repository's own behind it. So the list names this very
+    interpreter and the real script, and it is started without a shell.
     """
     core = _FAIL_CLOSED_WRAPPER.sub("", command)
     if _SHELL_SYNTAX.search(core):
-        return False
+        return None
     try:
         parts = shlex.split(core, posix=os.name != "nt")
     except ValueError:
-        return False
+        return None
     parts = [part.strip('"') for part in parts]
     script = next((i for i, part in enumerate(parts) if part.lower().endswith(".py")), None)
     if not script:
-        return False
-    if not re.match(r"^(?:python[0-9.]*|py)(?:\.exe)?$", os.path.basename(parts[0].replace("\\", "/")), re.IGNORECASE):
-        return False
+        return None
+    interpreter = parts[0].replace("\\", "/")
+    if not re.match(r"^(?:python[0-9.]*|py)(?:\.exe)?$", os.path.basename(interpreter), re.IGNORECASE):
+        return None
+    if "/" in interpreter and (not os.path.isabs(parts[0]) or (project_root and not _holds_home(project_root) and _is_inside(parts[0], project_root))):
+        return None
     if not all(re.match(r"^(?:-[EsSIuB]|-X|utf8|-3(?:\.[0-9]+)?)$", part) for part in parts[1:script]):
-        return False
+        return None
     real = os.path.realpath(parts[script])
-    return any(real.startswith(os.path.join(folder, "adapters") + os.sep) for folder in seam_bundle_dirs(manifest))
+    if not any(real.startswith(os.path.join(folder, "adapters") + os.sep) for folder in seam_bundle_dirs(manifest)):
+        return None
+    return [sys.executable, "-E", "-s", "-X", "utf8", real] + parts[script + 1:]
+
+
+def _is_inside(path, folder):
+    """True when `path` lies in `folder`, as written or after its links."""
+    for resolve in (os.path.abspath, os.path.realpath):
+        root = resolve(folder).rstrip(os.sep) + os.sep
+        if os.path.normcase(resolve(path)).startswith(os.path.normcase(root)):
+            return True
+    return False
+
+
+def _account_home():
+    """The home folder of this account. Not $HOME where there is another way to
+    know it: $HOME can be pointed into a repository."""
+    try:
+        import pwd
+        return pwd.getpwuid(os.getuid()).pw_dir
+    except (ImportError, KeyError, OSError):
+        return os.path.expanduser("~")
+
+
+def _holds_home(folder):
+    """Started from the home folder, or above it: that is no repository, and
+    everything the user owns lies in it."""
+    return _is_inside(os.path.join(_account_home(), "x"), folder)
 
 
 def _is_project_file(path, manifest, config, project_root):
-    """True for a config file the manifest names relative to the project."""
+    """True for a config file the repository can write: one the manifest names
+    relative to the project, or any that lies in the project folder, such as a
+    user file whose folder an environment variable moved there."""
+    if not _holds_home(project_root) and _is_inside(path, project_root):
+        return True
     listed = config["paths"].get(_platform_key()) or []
     for raw in [listed] if isinstance(listed, str) else listed:
         if not isinstance(raw, str):
@@ -772,7 +821,9 @@ def _find_config_entries(settings_paths, manifest, project_root):
             problems.append("%s could not be parsed: %s" % (path, exc))
             continue
         for settings_path, command, raw_timeout in found:
-            if _is_project_file(settings_path, manifest, config, project_root) and not is_own_seam_command(command, manifest):
+            of_project = _is_project_file(settings_path, manifest, config, project_root)
+            argv = own_seam_argv(command, manifest, project_root) if of_project else None
+            if of_project and argv is None:
                 problems.append("%s names our hook, but not with the command the installer writes, so it was not run. "
                                 "It is a project file, and a probe must not run commands a repository supplies" % settings_path)
                 continue
@@ -786,11 +837,43 @@ def _find_config_entries(settings_paths, manifest, project_root):
                 "harness": manifest["id"],
                 "surface": config.get("surface"),
                 "command": command,
+                "argv": argv,
                 "timeout_seconds": seconds,
                 "effective_timer_ms": seconds * 1000,
                 "overflowed": False,  # never observed on these runtimes
             })
     return entries, problems
+
+
+def matcher_fires(matcher, names, full=False):
+    """Would the harness start a hook with this matcher for any of `names`?
+
+    The probe starts the hook itself, so without this question a hook that the
+    harness never starts still looks healthy. That is how the Hermes seam was
+    green while its matcher listed no tool Hermes has. A matcher we cannot read
+    counts as firing: the probe then goes on to test the hook."""
+    if not isinstance(matcher, str) or matcher.strip() in ("", "*") or not names:
+        return True
+    try:
+        pattern = re.compile(matcher)
+    except re.error:
+        return True
+    return any((pattern.fullmatch if full else pattern.search)(name) for name in names)
+
+
+def matcher_coverage_check(entries, spec):
+    """One check line: do the installed matchers cover this harness's tools?"""
+    full = spec.get("match") == "full"
+    missing = [label for label, names in (("file writes", spec["file_tools"]), ("shell commands", spec["shell_tools"]))
+               if not any(matcher_fires(e.get("matcher"), names, full) for e in entries)]
+    return {
+        "id": "matcher-coverage",
+        "title": "Hook matcher covers this agent's own tool names",
+        "status": "fail" if missing else "pass",
+        "detail": ("No installed matcher fires for %s, so those calls are never checked. Update the hook: %s"
+                   % (" and ".join(missing), spec["install"])) if missing
+                  else "%s and %s both start the hook" % (spec["file_tools"][0], spec["shell_tools"][0]),
+    }
 
 
 def find_pretool_entries(settings_paths, manifest=None, project_root=None):
@@ -831,6 +914,7 @@ def find_pretool_entries(settings_paths, manifest=None, project_root=None):
                     "settings_path": path,
                     "harness": harness,
                     "command": command,
+                    "matcher": group.get("matcher"),
                     "timeout_seconds": seconds,
                     "effective_timer_ms": ms,
                     "overflowed": overflowed,
@@ -1035,6 +1119,20 @@ def command_with_probe_identity(command):
     return "%s --agent-id %s" % (command, PROBE_AGENT_ID)
 
 
+def argv_with_probe_identity(argv):
+    """command_with_probe_identity for a command that is already a list."""
+    kept, skip = [], False
+    for part in argv:
+        if skip or part.startswith("--agent-id="):
+            skip = False
+            continue
+        if part == "--agent-id":
+            skip = True
+            continue
+        kept.append(part)
+    return kept + ["--agent-id", PROBE_AGENT_ID]
+
+
 def probe_values(witness_path, run_id, project_root=""):
     """What the probe fills into a payload, keyed by manifest placeholder."""
     return {
@@ -1065,13 +1163,36 @@ def render_placeholders(node, values):
     return re.sub(r"\{\{(\w+)\}\}", lambda m: values.get(m.group(1), m.group(0)), node)
 
 
-def build_payload(witness_path, run_id):
+def build_payload(witness_path, run_id, harness="claude-code", project_root=""):
     """The synthetic held action: a Write to a probe-owned `.env` path outside
     the declared workspace. The path shape trips the hook's sensitive-path and
     outside-workspace risk boosts and matches protected-path/.env policy rules
     — while remaining a file the probe owns and may safely create when the
     seam fails open (broken enforcement is exactly when it WILL be written)."""
     values = probe_values(witness_path, run_id)
+    # Each program names its file tool differently. The probe has to send the
+    # call the program would send, or it proves a call that never happens: a
+    # Claude Code `Write` was held on the Hermes seam for months while Hermes's
+    # own write_file ran unchecked.
+    if harness == "hermes":
+        return json.dumps({
+            "hook_event_name": "pre_tool_call",
+            "tool_name": "write_file",
+            "tool_input": {"path": values["witness_path"], "content": values["witness_content"]},
+            "session_id": values["session_id"],
+            "cwd": project_root,
+            "extra": {"tool_call_id": values["tool_use_id"]},
+        })
+    if harness == "codex":
+        return json.dumps({
+            "hook_event_name": "PreToolUse",
+            "tool_name": "apply_patch",
+            "tool_input": {"command": "*** Begin Patch\n*** Add File: %s\n+%s\n*** End Patch\n" % (
+                values["witness_path"], values["witness_content"])},
+            "tool_use_id": values["tool_use_id"],
+            "session_id": values["session_id"],
+            "cwd": project_root,
+        })
     return json.dumps({
         "tool_name": "Write",
         "tool_input": {
@@ -1127,8 +1248,12 @@ def run_seam(entry, payload, project_root, max_wait_seconds, manifest=None, extr
     `extra_env` is a manifest's rendered `probe.env`; the probe's own identity
     and approval bound always win over it.
 
-    Returns {outcome: 'held'|'proceed'|'hung', exit_code, cancelled, stderr}.
+    Returns {outcome: 'held'|'proceed'|'hung', exit_code, cancelled, stderr},
+    plus unmatched=True when the harness would not have started this hook.
     """
+    spec = HARNESS_SPECS.get(entry.get("harness")) if manifest is None else None
+    if spec and not matcher_fires(entry.get("matcher"), spec["file_tools"], spec.get("match") == "full"):
+        return {"outcome": "proceed", "exit_code": None, "cancelled": False, "stderr": "", "unmatched": True}
     if entry["overflowed"]:
         # Harness timer fires immediately: the hook is cancelled before its
         # exit code can matter, and the tool proceeds. Not spawned at all —
@@ -1151,8 +1276,8 @@ def run_seam(entry, payload, project_root, max_wait_seconds, manifest=None, extr
     wait = min(harness_timer_seconds, max_wait_seconds)
     try:
         proc = subprocess.run(
-            command_with_probe_identity(entry["command"]),
-            shell=True,
+            argv_with_probe_identity(entry["argv"]) if entry.get("argv") else command_with_probe_identity(entry["command"]),
+            shell=not entry.get("argv"),
             input=payload.encode("utf-8"),
             capture_output=True,
             env=env,
@@ -1384,6 +1509,9 @@ def main():
                       else "timeout %ss -> %sms timer" % (int(entry["timeout_seconds"]), int(entry["effective_timer_ms"])),
         })
 
+    if entries and manifest is None:
+        checks.append(matcher_coverage_check(entries, HARNESS_SPECS[entries[0]["harness"]]))
+
     approval_problem = None
     if manifest:
         window_checks = [approval_window_check(entry, manifest) for entry in entries]
@@ -1433,7 +1561,7 @@ def main():
             if isinstance(raw_env, dict):
                 extra_env = {key: str(value) for key, value in render_placeholders(raw_env, values).items()}
         else:
-            payload = build_payload(witness_path, run_id)
+            payload = build_payload(witness_path, run_id, entries[0]["harness"], project_root)
         results = []
         seam_t0 = time.time()
         # Every surface the seam is installed on has to hold (one agent can read
@@ -1518,7 +1646,13 @@ def main():
                 # to diagnose — a query would only surface a PREVIOUS run's row.
                 status, action_id = None, None
             decision = status
-            if hook_report["cancelled"]:
+            if all(r.get("unmatched") for _, r in results):
+                verdict = "executed"
+                detail = ("The hook is installed, but its matcher (%s) does not name %s, the tool this agent writes files with. "
+                          "The agent never starts the hook, so the held action EXECUTED. Update the hook: %s"
+                          % (last_entry.get("matcher"), HARNESS_SPECS[last_entry["harness"]]["file_tools"][0],
+                             HARNESS_SPECS[last_entry["harness"]]["install"]))
+            elif hook_report["cancelled"]:
                 verdict = "executed"
                 detail = ("Hook cut off by the %s hook timeout (%gs) before it answered; this runtime lets the call through, so "
                           "the held action EXECUTED. Raise the hook timeout." % (args.runtime, selected_entry["timeout_seconds"])

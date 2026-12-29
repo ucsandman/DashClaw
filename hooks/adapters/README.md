@@ -32,6 +32,36 @@ runtime's own "cancel this call" form.
    the runtime's reason field; diagnostics go to stderr.
 6. **Wire the post hook** where the runtime has one, or every allowed call
    ages into a lost confirmation warning on the server.
+7. **Pass the directory a shell call runs in.** `echo x > config` with the
+   directory `/proj/secrets` writes `/proj/secrets/config`. Build the command
+   with `shell(command, directory, root)`, pass that directory as `cwd` and the
+   session root as `workspace`. A directory the model chose must never become
+   the workspace: a write in `/etc` would then count as one inside it.
+8. **Name a path as the program will open it.** If the program expands `~` or
+   decodes `file://` after its hook ran, the adapter does the same. If it does
+   not, leave the text alone and say so in a comment. Links and `..` are the
+   core's job.
+9. **One time limit per native call.** Most runtimes let the call run when a
+   hook outlives its timer, so pass `deadline=` when one call can become
+   several checks. No canonical hook keeps polling after that.
+
+## What an installed bundle trusts
+
+- **Its own `.env`, and nothing inherited.** The core deletes every
+  `DASHCLAW_` variable at import, and the proxy and certificate variables too,
+  because an agent, a project or an old shell can set them. The installer
+  copies the proxy settings of its own shell into the `.env`. `DASHCLAW_SEAM_ENV_TOKEN` lifts this for the liveness probe and
+  the tests. It must match a fresh file inside the bundle.
+- **Its own Python modules.** Every command starts Python with `-E -s`. Hooks
+  run in the workspace, and with `PYTHONPATH=.` a file named `uuid.py` in a
+  repository would run in place of the real module. `-E` ignores that variable,
+  and `-s` ignores the per user packages folder that `HOME` points to.
+- **One interpreter, by full path.** The installer writes it. A bare name is
+  looked up at every call, on Windows first in the current directory. A Cursor
+  project file keeps the bare name, because it is used on other machines.
+- **Its own state folder, `.seam-state`.** Call ids shared by the pre and post
+  hooks and short lived verdicts live there, readable by this user only. The
+  adapters do not use the shared temp folder.
 
 ## Seam manifest (`<runtime>.seam.json`, schema 1)
 

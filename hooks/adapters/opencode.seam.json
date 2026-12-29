@@ -42,7 +42,7 @@
     "match": "dashclaw_pretool_opencode"
   },
   "probe": {
-    "command": "{python} {hooks_dir}/adapters/dashclaw_pretool_opencode.py",
+    "command": "{python} -E -s {hooks_dir}/adapters/dashclaw_pretool_opencode.py",
     "stdin": {
       "tool": "write",
       "sessionID": "{{session_id}}",

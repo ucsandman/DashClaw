@@ -479,6 +479,9 @@ def _strip_quotes(value: str) -> str:
     return value
 
 
+_MAX_SUBSTITUTED = 65536
+
+
 def _resolve_static_chain_vars(segment_texts: list[str]) -> list[str]:
     """Substitute earlier literal `VAR=value` assignments into later chain
     segments, so `F=-rf; rm $F x` grades as `rm -rf x` and the hidden flags
@@ -493,6 +496,8 @@ def _resolve_static_chain_vars(segment_texts: list[str]) -> list[str]:
     for text in segment_texts:
         subbed = text
         for name, value in known.items():
+            if len(subbed) > _MAX_SUBSTITUTED:
+                break  # `a=$a$a` repeated doubles each time
             subbed = re.sub(
                 r"\$\{" + name + r"\}|\$" + name + r"(?![A-Za-z0-9_])",
                 lambda _m, v=value: v,
@@ -505,7 +510,7 @@ def _resolve_static_chain_vars(segment_texts: list[str]) -> list[str]:
         m = _STATIC_ASSIGNMENT_RE.match(assignment)
         if m:
             raw_val = m.group(2).strip()
-            if "$" not in raw_val and "`" not in raw_val:
+            if "$" not in raw_val and "`" not in raw_val and len(raw_val) <= 4096:
                 known[m.group(1)] = _strip_quotes(raw_val)
     return resolved
 

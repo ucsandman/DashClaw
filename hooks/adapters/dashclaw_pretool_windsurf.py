@@ -32,12 +32,9 @@ import hashlib
 import json
 import os
 import re
-import shlex
 import sys
-import tempfile
 import time
 import uuid
-from pathlib import Path
 from typing import Any, Dict, List, NamedTuple, Optional
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -87,14 +84,19 @@ def _absolute(path: Any, what: str = "file_path") -> str:
     return os.path.normpath(os.path.join(workspace_dir(), os.path.expanduser(path)))
 
 
-def _shell(command: Any, directory: Any) -> seam.CanonicalCall:
+def working_dir(payload: Dict[str, Any]) -> Optional[str]:
+    """Where the call runs: the directory a shell call names, else the workspace."""
+    if is_legacy(payload):
+        fields, key = payload.get("tool_info"), "cwd"
+    else:
+        fields, key = payload.get("tool_input") if payload.get("tool_name") in SHELL_TOOLS else None, "workdir"
+    return seam.resolve_dir(fields.get(key) if isinstance(fields, dict) else None, workspace_dir())
+
+
+def _shell(command: Any, directory: Optional[str] = None) -> seam.CanonicalCall:
     if not isinstance(command, str) or not command.strip():
         raise Unmappable("the shell call carries no command")
-    if isinstance(directory, str) and directory and os.path.normpath(directory) != os.path.normpath(workspace_dir()):
-        # The directory changes what a relative path in the command means, so
-        # it belongs in the evidence.
-        command = "cd %s && %s" % (shlex.quote(directory), command)
-    return seam.shell(command)
+    return seam.shell(command, directory, workspace_dir())
 
 
 def _strings(value: Any) -> List[str]:
@@ -140,12 +142,12 @@ def _map_devin(payload: Dict[str, Any]) -> List[seam.CanonicalCall]:
     if name in UNGOVERNED_TOOLS:
         return []
     if name in SHELL_TOOLS:
-        return [_shell(tool_input.get("command"), tool_input.get("workdir"))]
+        return [_shell(tool_input.get("command"), working_dir(payload))]
     if name == "write_to_process":
         # Typing into a running shell runs commands just as exec does. Key
         # presses such as <CR> count too: they submit a line typed earlier.
         typed = "".join(str(tool_input.get(key) or "") for key in ("text_input", "bytes_input"))
-        return [_shell(typed, None)] if typed.strip() else [seam.other_tool(name, tool_input)]
+        return [_shell(typed)] if typed.strip() else [seam.other_tool(name, tool_input)]
     if name == "write":
         return [seam.write_file(_absolute(tool_input.get("file_path")), tool_input.get("content"))]
     if name == "edit":
@@ -173,7 +175,7 @@ def _map_legacy(payload: Dict[str, Any]) -> List[seam.CanonicalCall]:
     if event in UNGOVERNED_LEGACY:
         return []
     if event == "pre_run_command":
-        return [_shell(info.get("command_line"), info.get("cwd"))]
+        return [_shell(info.get("command_line"), working_dir(payload))]
     if event == "pre_write_code":
         path = _absolute(info.get("file_path"))
         edits = [e for e in (info.get("edits") or []) if isinstance(e, dict)]
@@ -219,7 +221,9 @@ def native_call_id(payload: Dict[str, Any]) -> Optional[str]:
 # did not govern this call (for example because config.json is malformed, which
 # the program answers by running without those hooks), so the older event does.
 
-SLIP_PREFIX = "dashclaw_windsurf_slip_"
+# Slips live in the installed hook bundle, not in the shared temp folder: there
+# another user could plant one that says "allow" under a name they can work out.
+SLIP_PREFIX = "windsurf_slip_"
 SLIP_MAX_AGE_SECONDS = 600
 
 
@@ -264,7 +268,8 @@ def leave_slip(payload: Dict[str, Any], verdict: seam.Verdict) -> None:
         key = _slip_key(payload)
         if not key:
             return
-        folder = Path(tempfile.gettempdir())
+        folder = seam.STATE_DIR
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         for old in folder.glob(SLIP_PREFIX + "*"):
             try:
                 if time.time() - old.stat().st_mtime > SLIP_MAX_AGE_SECONDS:
@@ -289,7 +294,7 @@ def take_slip(payload: Dict[str, Any]) -> Optional[Slip]:
     key = _slip_key(payload)
     if not key:
         return None
-    for path in sorted(Path(tempfile.gettempdir()).glob("%s%s_*" % (SLIP_PREFIX, key))):
+    for path in sorted(seam.STATE_DIR.glob("%s%s_*" % (SLIP_PREFIX, key))):
         try:
             info = path.lstat()
             if path.suffix == ".tmp" or time.time() - info.st_mtime > SLIP_MAX_AGE_SECONDS:
@@ -336,7 +341,11 @@ def body() -> int:
         runtime_id=RUNTIME_ID,
         agent_id=seam.resolve_agent_id(RUNTIME_ID),
         session_id=session_id(payload),
-        cwd=workspace_dir(),
+        cwd=working_dir(payload),
+        workspace=workspace_dir(),
+        # Older builds let the call run when a hook outlives its timer, so
+        # several approvals for one call must not add up past it.
+        deadline=time.monotonic() + seam.delegate_timeout_seconds(),
         native_call_id=native_call_id(payload),
     )
     if not legacy and calls:

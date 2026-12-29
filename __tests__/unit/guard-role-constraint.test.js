@@ -29,6 +29,16 @@ describe('role_constraint evaluator', () => {
     expect(hit.reason).toMatch(/allowlist/i);
   });
 
+  it('a tool with a harness name of its own matches rules under both names', async () => {
+    const context = { agent_id: 'hermes', tool: { name: 'terminal', canonical_name: 'Bash' } };
+    for (const name of ['terminal', 'Bash']) {
+      expect((await ev({ blocked_tools: [name] }, context, 0)).reason).toMatch(/terminal/);
+      expect(await ev({ allowed_tools: [name] }, context, 0)).toBeNull();
+    }
+    expect(await ev({ blocked_tools: ['Write'] }, context, 0)).toBeNull();
+    expect((await ev({ allowed_tools: ['Write'] }, context, 0)).reason).toMatch(/allowlist/);
+  });
+
   it('missing action_type does not trip the allowlist', async () => {
     expect(await ev({ allowed_action_types: ['file_read'] }, { agent_id: 'a1' }, 0)).toBeNull();
   });

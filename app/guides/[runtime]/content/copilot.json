@@ -43,6 +43,7 @@
     "A hook file Copilot cannot parse is skipped without a warning, and every call then runs.",
     "File writes made inside a running dynamic workflow fire no hook of their own. DashClaw judges the workflow source when it is authored, but path rules do not read inside that source.",
     "File paths inside MCP tool arguments are not read by path rules. The MCP call itself is still judged.",
+    "A command typed into a running shell in several pieces is checked one piece at a time, and against the folder of the session, not the folder that shell has changed to.",
     "GitHub Copilot cloud agent is not covered by this install. It reads only .github/hooks files on the default branch, and we have not run it.",
     "Copilot Chat in VS Code is not verified. VS Code documents that it reads the same user hook folder, and we have not run it there.",
     "Copilot's own command sandbox is not verified. Copilot documents that user hooks run inside it, where the DashClaw address may be out of reach.",

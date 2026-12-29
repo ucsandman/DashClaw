@@ -114,6 +114,13 @@ export default function AgentsPage() {
                 <code className="font-mono">npx dashclaw install codex</code>.
               </li>
               <li>
+                <span className="text-text-primary font-medium">Other coding agents.</span>{' '}
+                <code className="font-mono">npx dashclaw install &lt;agent&gt;</code> for cursor,
+                copilot, gemini, cline, windsurf, opencode, amp or openhands. Read the limits at{' '}
+                <code className="font-mono">/guides/&lt;agent&gt;</code> and results by version on{' '}
+                <Link href="/compatibility" className="text-brand hover:underline">compatibility</Link>.
+              </li>
+              <li>
                 <span className="text-text-primary font-medium">MCP hosts.</span>{' '}
                 <code className="font-mono">npx @dashclaw/mcp-server</code> with{' '}
                 <code className="font-mono">DASHCLAW_URL</code> and{' '}

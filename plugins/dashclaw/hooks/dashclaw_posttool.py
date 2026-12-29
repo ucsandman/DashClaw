@@ -29,6 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dashclaw_agent_intel.http_client import request_with_retry, encode_json_body
 from dashclaw_agent_intel.stop_state import contained_turn_path as _contained_turn_path
 from dashclaw_agent_intel.command_parser import parse_command as _parse_command
+from dashclaw_agent_intel.patch_parser import parse_patch as _parse_patch
 from dashclaw_agent_intel.written_paths_ledger import record_written_paths as _ledger_record
 
 # Database containment (basis db_branch, RFC 2026-09-04): schema diff + the
@@ -1013,6 +1014,12 @@ def _written_paths_from_command(command):
     return paths
 
 
+def _written_paths_from_patch(text):
+    """Files a patch leaves on disk. A deleted file, or the old name of a moved
+    one, cannot be executed afterwards."""
+    return [item.path for item in _parse_patch(text).files if item.action in ("add", "update", "move to")]
+
+
 def _record_written_paths(data):
     """Write side of the script-then-execute ledger (spec §3.2): this hook
     firing is proof the write executed. Fail-soft — never blocks the PATCH."""
@@ -1032,6 +1039,8 @@ def _record_written_paths(data):
             )
             if p:
                 paths.append(p)
+        elif tool_name == "apply_patch":
+            paths = _written_paths_from_patch(tool_input.get("command"))
         elif tool_name in ("Bash", "PowerShell"):
             command = str(tool_input.get("command") or "")
             if command:

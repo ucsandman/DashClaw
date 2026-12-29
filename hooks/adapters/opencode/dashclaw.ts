@@ -50,7 +50,9 @@ process.once("exit", () => children.forEach(kill))
 
 function python(script, payload, deadlineMs, onStart) {
   return new Promise((resolve, reject) => {
-    const child = spawn(PYTHON, [script, "--agent-id", AGENT_ID], {
+    // -E and -s: PYTHONPATH or HOME could point Python at the repository, where
+    // a file could replace a module of the hook and answer for it.
+    const child = spawn(PYTHON, ["-E", "-s", script, "--agent-id", AGENT_ID], {
       stdio: ["pipe", "pipe", "ignore"],
       detached: process.platform !== "win32",
       windowsHide: true,
@@ -79,9 +81,9 @@ function python(script, payload, deadlineMs, onStart) {
 
 // Read per call: the operator may change the approval window in the hook .env.
 function approvalSeconds() {
-  let raw = process.env.DASHCLAW_APPROVAL_TIMEOUT
+  let raw
   try {
-    raw ||= readFileSync(join(HOOKS_DIR, ".env"), "utf8").match(/^DASHCLAW_APPROVAL_TIMEOUT=["']?([\d.]+)/m)?.[1]
+    raw = readFileSync(join(HOOKS_DIR, ".env"), "utf8").match(/^DASHCLAW_APPROVAL_TIMEOUT=["']?([\d.]+)/m)?.[1]
   } catch {}
   return Number(raw) > 0 ? Number(raw) : 120
 }

@@ -46,6 +46,7 @@ import time
 import uuid
 from pathlib import Path
 from typing import Any, Dict, List, NamedTuple, Optional
+from urllib.parse import unquote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -72,6 +73,7 @@ CANONICAL_NAMES = {
 }
 
 SHELL_TOOLS = frozenset({"Shell", "run_terminal_command", "monitor"})
+GROK_FILE_TOOLS = frozenset({"write", "search_replace"})
 
 
 class Unreadable(ValueError):
@@ -86,6 +88,7 @@ class NativeCall(NamedTuple):
     session_id: Optional[str]
     call_id: Optional[str]
     cwd: Optional[str]
+    workspace: Optional[str]
     subagent_type: Optional[str]
 
 
@@ -122,7 +125,10 @@ def parse_payload(data: Optional[Dict[str, Any]]) -> NativeCall:
     if not isinstance(args, dict):
         raise Unreadable("DashClaw could not read the arguments of %s" % tool)
     roots = data.get("workspace_roots")
-    root = roots[0] if isinstance(roots, list) and roots else None
+    root = _text(roots[0] if isinstance(roots, list) and roots else None) or _text(data.get("workspaceRoot"))
+    # Cursor sends "" when it has no cwd, and none at all for a file write. For
+    # its Shell tool both cwd fields hold the directory the model asked for.
+    cwd = seam.resolve_dir((_text(args.get("cwd")) if tool == "Shell" else None) or data.get("cwd"), root)
     return NativeCall(
         tool=tool.strip(),
         args=args,
@@ -130,17 +136,33 @@ def parse_payload(data: Optional[Dict[str, Any]]) -> NativeCall:
         mcp_server=_text(data.get("mcp_server_name")),
         session_id=_text(data.get("session_id")) or _text(data.get("sessionId")) or _text(data.get("conversation_id")),
         call_id=_text(data.get("tool_use_id")) or _text(data.get("toolUseId")),
-        # Cursor sends "" when it has no cwd, and none at all for a file write.
-        cwd=(_text(args.get("cwd")) if tool == "Shell" else None)
-        or _text(data.get("cwd")) or _text(data.get("workspaceRoot")) or _text(root),
+        cwd=cwd,
+        workspace=root,
         subagent_type=_text(data.get("subagentType")),
     )
+
+
+def _written_path(text: str, tool: str) -> str:
+    """The path the program opens for the text the model wrote.
+
+    Both programs send the raw text and expand a leading "~" only later (run on
+    Cursor's own executor and on grok 1.0.122). Cursor also decodes a file://
+    address, so file:///w/%2Eenv writes /w/.env. In grok that text is an
+    ordinary relative path."""
+    if tool not in GROK_FILE_TOOLS and text.startswith("file://"):
+        address = re.sub(r"[\t\r\n]", "", text).replace("\\", "/")
+        text = unquote(urlsplit(address).path)
+        return text[1:] if re.match(r"/[A-Za-z]:", text) else text
+    if text == "~" or text[:2] in ("~/", "~\\"):
+        return os.path.expanduser("~") + text[1:]
+    return text
 
 
 def _path(call: NativeCall) -> str:
     text = _text(call.args.get("file_path")) or _text(call.args.get("path"))
     if text is None:
         raise Unreadable("DashClaw could not read %s: no file_path" % call.tool)
+    text = _written_path(text, call.tool)
     if not call.cwd or os.path.isabs(text) or posixpath.isabs(text) or ntpath.splitdrive(text)[0]:
         return text
     return os.path.normpath(os.path.join(call.cwd, text))
@@ -161,7 +183,7 @@ def map_calls(call: NativeCall) -> List[seam.CanonicalCall]:
         if call.truncated:
             # The tail this hook was not given would run unseen.
             raise Unreadable("This command is too long for the hook payload, so DashClaw saw only part of it")
-        return [seam.shell(command)]
+        return [seam.shell(command, call.cwd, call.workspace)]
 
     # A truncated file write is still judged: its path is whole, and the part
     # of the content that arrives is longer than what the server scans.
@@ -278,6 +300,9 @@ def decide(call: NativeCall, calls: List[seam.CanonicalCall]) -> seam.Verdict:
             agent_id=seam.resolve_agent_id(RUNTIME_ID),
             session_id=call.session_id,
             cwd=call.cwd,
+            workspace=call.workspace,
+            # One limit for the whole call, also when a link adds a second check.
+            deadline=time.monotonic() + seam.delegate_timeout_seconds(),
             native_call_id=call_id,
             extra={"agent_type": call.subagent_type} if call.subagent_type else None,
         )

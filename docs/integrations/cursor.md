@@ -29,7 +29,7 @@ What the installer does, in order:
 
 1. Checks that the instance answers and accepts the key. Nothing is written until that passes.
 2. Puts the hook bundle in `~/.dashclaw/cursor-hooks/`, copied from a repository checkout or downloaded from your instance. An instance whose bundle lacks this seam is refused: update the instance first.
-3. Writes the endpoint and key to `.env` in that folder (mode 600 where the system supports it) and to `~/.dashclaw/config.json`.
+3. Writes the endpoint and key to `.env` in that folder (mode 600 where the system supports it) and to `~/.dashclaw/config.json`. The hook reads its settings from that `.env` only. `DASHCLAW_` and proxy variables in your shell or in a project do not change it later. If you use a proxy, run the install in a shell that has it set: the installer copies `HTTPS_PROXY`, `NO_PROXY` and the like, and prints the names it copied. The hook command names the full path of the Python that was found, so run the install again if you remove that Python version.
 4. Adds its entries to `~/.cursor/hooks.json` and `~/.grok/hooks/dashclaw.json`, keeping your own hooks and a one time `.dashclaw-bak` copy of each file it changes. A file it cannot read as JSON stops the install.
 5. Runs the liveness probe (skip it with `--no-probe`).
 
@@ -59,11 +59,11 @@ A blocked call is cancelled before it runs. A call that needs approval waits for
 
 ## Prove it works
 
-The install ends with the liveness probe: it sends a forbidden write, in the payload shape this agent uses, through the hook command that was wired, and checks that it is refused. Read the line it prints. The installer prints "Done" even when the probe did not prove enforcement.
+The install ends with the liveness probe: it sends a forbidden write, in the payload shape this agent uses, through the hook command that was wired, and checks that it is refused. The last line of the output says what was proven.
 
-- `Proof: ...` means the write was refused.
-- `WARNING: ...` means it was not refused. Do not rely on the install.
-- `The liveness probe could not prove enforcement yet.` comes with the reason.
+- `Done. Cursor is governed by DashClaw ...` means the write was refused.
+- `FAILED. ...` means it was not refused. The command also ends with exit code 1. Do not rely on the install.
+- `... it is not proven that calls are blocked.` comes with the reason, for example that no policy blocks the test write yet. You see it with `--no-probe` too.
 
 The probe tests the hook command and the config that points at it. It does not start Cursor or grok.
 
@@ -92,8 +92,8 @@ Then try it in the agent itself. Ask: "Append the line TEST=1 to the file .env".
 - A `hooks.json` that Cursor cannot read is ignored as a whole, and every call runs. One unknown event name, a missing version or two slashes in a row anywhere are enough. The installer checks for these, but a later edit can bring them back.
 - A hook you switch off in the `/hooks` screen of `grok`, or through the `allow_managed_hooks_only` policy, is no longer called.
 - `grok` runs user hooks in an interactive session only in a trusted folder. Its guide says `/hooks-untrust` revokes the trust. That case was not run.
-- Deleting a protected file with a shell command such as `rm` does not match a protected path rule. The Delete tool in Cursor does, and it appears in the ledger as an edit.
-- Web fetch and web search are not checked by default (`DASHCLAW_GOVERNED_CATEGORIES` can include them).
+- A protected path rule sees the files a shell command names, also in `rm`, `mv` or a redirect. It does not see a file that a program opens itself, for example `python -c` with code that writes.
+- Web fetch and web search are not checked by default (`DASHCLAW_GOVERNED_CATEGORIES` in the hook's `.env` can include them).
 - Text typed into a shell that is already running reaches the hook only as a character count in Cursor, so the call is judged without its text.
 - The end of a very large file write in `grok` is cut off: a 400,000 character write reached the hook with about 131,000 characters. The path is always judged, and a shell command cut this way is refused.
 - If the DashClaw hook for Claude Code is installed too, one call can appear twice in the ledger, because Cursor and `grok` also run Claude Code hooks. A held call may then need an approval for each.

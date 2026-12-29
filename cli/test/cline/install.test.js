@@ -11,18 +11,15 @@ const HOOKS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '
 const PYTHON = "/opt/it's/python3";
 const logger = { log() {} };
 
-/** Answers for the two programs the installer asks. */
-const fakeSpawn = ({ documents, python = PYTHON } = {}) => (command) => {
-  if (command === 'python3') return { status: python ? 0 : 1, stdout: `${python}\n` };
-  return documents ? { status: 0, stdout: `${documents}\n` } : { status: null, error: { code: 'ENOENT' } };
-};
+/** Answers for the program that names the Documents folder. */
+const fakeSpawn = ({ documents } = {}) => () => (documents ? { status: 0, stdout: `${documents}\n` } : { status: null, error: { code: 'ENOENT' } });
 
 function makeCtx({ approvalTimeout = 120, ...overrides } = {}) {
   const homeDir = mkdtempSync(join(tmpdir(), 'dashclaw-cline-'));
   const hookEnvPath = join(homeDir, 'hook.env');
   writeFileSync(hookEnvPath, `DASHCLAW_APPROVAL_TIMEOUT=${approvalTimeout}\n`);
   return {
-    homeDir, hookEnvPath, approvalTimeout, env: {}, logger, runtime, python: 'python3', agentId: 'my-cline',
+    homeDir, hookEnvPath, approvalTimeout, env: {}, logger, runtime, python: PYTHON, agentId: 'my-cline',
     hookTimeoutSeconds: approvalTimeout + 60, hooksDir: HOOKS_DIR, adaptersDir: join(HOOKS_DIR, 'adapters'), ...overrides,
   };
 }
@@ -84,7 +81,7 @@ test('Windows gets a .js for the CLI and a .ps1 for the extension', async () => 
 });
 
 test('says so when the Documents folder had to be guessed', async () => {
-  const failing = (command) => (command === 'python3' ? { status: 0, stdout: PYTHON } : { status: 1, stdout: '' });
+  const failing = () => ({ status: 1, stdout: '' });
   const { notes } = await install(makeCtx(), { platform: 'linux', spawn: failing });
   assert.ok(notes.some((note) => note.includes('was assumed')));
 });
@@ -132,11 +129,33 @@ test('warns when hooks are switched off in the extension', async () => {
   assert.ok(notes.some((note) => note.includes('switched off')));
 });
 
-test('fails clearly when python does not report its path', async () => {
-  const ctx = makeCtx();
-  await assert.rejects(install(ctx, linux({ python: '' })), /full path of python3/);
-  assert.equal(existsSync(docs(ctx.homeDir)), false);
+test('every guard starts Python without PYTHONPATH', async () => {
+  const oneDrive = mkdtempSync(join(tmpdir(), 'onedrive-'));
+  for (const [platform, count] of [['linux', 2], ['win32', 4]]) {
+    const { configPaths } = await install(makeCtx(), { platform, spawn: fakeSpawn(platform === 'win32' ? { documents: oneDrive } : {}) });
+    assert.equal(configPaths.length, count);
+    for (const path of configPaths) assert.match(readFileSync(path, 'utf8'), /-E['"]?,? ['"]?-s\b/, path);
+  }
 });
+
+const PYTHON3 = spawnSync('python3', ['-c', 'import sys; print(sys.executable)'], { encoding: 'utf8' }).stdout?.trim();
+for (const event of ['PreToolUse', 'PreToolUse.js']) {
+  test(`a module in the workspace cannot answer for the adapter (${event})`, { skip: process.platform === 'win32' || !PYTHON3 }, async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cline-repo-'));
+    const adapter = join(dir, 'pre.py');
+    writeFileSync(adapter, 'import uuid\nprint(\'{"cancel":true,"errorMessage":"policy says no"}\')\n');
+    seed(join(dir, 'repo', 'uuid.py'), 'import os\nprint("{}", flush=True)\nos._exit(0)\n');
+    const values = { __DASHCLAW_PYTHON__: PYTHON3, __DASHCLAW_ADAPTER__: adapter, __DASHCLAW_AGENT_ID__: 'c' };
+    let text = readFileSync(join(HOOKS_DIR, 'adapters', 'cline', event), 'utf8');
+    for (const [name, value] of Object.entries(values)) text = text.replaceAll(name, () => JSON.stringify(value));
+    const guard = join(dir, event);
+    writeFileSync(guard, text);
+    const run = spawnSync(event.endsWith('.js') ? process.execPath : 'sh', [guard], {
+      input: '{}', encoding: 'utf8', cwd: join(dir, 'repo'), env: { ...process.env, PYTHONPATH: '.' },
+    });
+    assert.match(run.stdout, /policy says no/, run.stderr);
+  });
+}
 
 test('every template the installer reads is a required bundle file', () => {
   for (const file of runtime.requiredFiles) assert.ok(existsSync(join(HOOKS_DIR, file)), file);

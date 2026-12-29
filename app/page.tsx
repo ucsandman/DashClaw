@@ -19,6 +19,7 @@ import PublicFooter from './components/PublicFooter';
 import InlineCopyCommand from './components/InlineCopyCommand';
 import LiveDemo from './components/LiveDemo';
 import UseCases from './components/UseCases';
+import CodingAgentGrid from './components/CodingAgentGrid';
 import TrackedLink from './components/TrackedLink';
 import MarketingViewObserver from './components/MarketingViewObserver';
 import SetupBanner from './components/SetupBanner';
@@ -57,7 +58,7 @@ await claw.runGoverned(
 const LOOP_STEPS = [
   {
     stage: 'Intercept',
-    text: 'A PreToolUse hook in Claude Code, Codex, or Hermes, the OpenClaw gateway, or bounded dashclaw_invoke can halt a supported tool call before it executes.',
+    text: 'A hook or plugin seam in a supported coding agent, the OpenClaw gateway, or bounded dashclaw_invoke can halt a supported tool call before it executes.',
   },
   {
     stage: 'Decide',
@@ -142,7 +143,7 @@ export default function LandingPage() {
               '@type': 'SoftwareApplication',
               name: 'DashClaw',
               description:
-                'An approval layer for unattended AI agents. Supported hooks and gateways (OpenClaw, Hermes, Claude Code, Codex, Meta Muse, MCP) halt risky actions for human approval before execution, and every decision is recorded in a signed ledger.',
+                'An approval layer for unattended AI agents. Supported hooks and gateways (OpenClaw, Hermes, Claude Code, Codex, Cursor, Gemini CLI and others) halt risky actions for human approval before execution, and every decision is recorded in a signed ledger.',
               url: 'https://www.dashclaw.io',
               applicationCategory: 'DeveloperApplication',
               operatingSystem: 'Any',
@@ -207,9 +208,12 @@ export default function LandingPage() {
               ) : null}
 
               <p className="mt-8 text-sm text-text-tertiary max-w-xl">
-                Enforced at the hook seam in Claude Code, Codex, and Hermes, and
-                at the OpenClaw gateway. Honored cooperatively by the Node and
-                Python SDKs, the MCP server, and REST.
+                Enforced at the hook seam in Claude Code, Codex, Hermes and{' '}
+                <a href="#agents" className="text-text-secondary underline underline-offset-4 decoration-border-hover hover:text-brand transition-colors">
+                  other supported coding agents
+                </a>
+                , and at the OpenClaw gateway. Honored cooperatively by the Node
+                and Python SDKs, the MCP server, and REST.
               </p>
 
               <div className="mt-4 text-xs text-text-tertiary flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -435,20 +439,25 @@ export default function LandingPage() {
         </section>
 
         {/* ── 6. Stack: quickstarts as tabs ── */}
-        <section className="py-20 px-6 border-t border-border bg-surface-secondary/40">
+        <section id="agents" className="py-20 px-6 border-t border-border bg-surface-secondary/40 scroll-mt-20">
           <div className="max-w-4xl mx-auto">
             <div className="max-w-2xl mb-10">
               <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">
                 It meets your agent where it already runs
               </h2>
               <p className="mt-3 text-text-secondary leading-relaxed">
-                Installers wire supported Claude Code, Codex, and Hermes hook
-                events. OpenClaw has a gateway plugin. The MCP server exposes
+                Installers wire supported hook or plugin events in the coding
+                agents listed below. OpenClaw has a gateway plugin. The MCP server exposes
                 17 tools and 3 resources to MCP clients, which still need to call them
                 and honor the result. Custom runtimes can use the Node or Python SDK.
               </p>
             </div>
             <StackQuickstarts />
+            <h3 className="mt-10 mb-3 text-sm font-semibold text-text-primary">Coding agents with an enforcement seam</h3>
+            <CodingAgentGrid />
+            <Link href="/compatibility" className="mt-5 inline-flex items-center gap-1.5 text-sm text-brand hover:text-brand-hover transition-colors">
+              See results by agent and version <ArrowRight size={14} aria-hidden="true" />
+            </Link>
           </div>
         </section>
 
@@ -472,8 +481,11 @@ export default function LandingPage() {
                 </div>
                 <p className="text-sm text-text-secondary leading-relaxed">
                   Claude Code, Codex, and Hermes lifecycle hooks (fail-closed,
-                  exit-2 on block), the OpenClaw gateway, and dashclaw_invoke.
-                  The action is stopped in the seam before it runs.
+                  exit-2 on block), the fail-closed hook or plugin seams for
+                  other supported coding agents, the OpenClaw gateway, and
+                  dashclaw_invoke. The action is stopped in the seam before it
+                  runs. Results by version are on{' '}
+                  <Link href="/compatibility" className="text-brand hover:text-brand-hover">/compatibility</Link>.
                 </p>
               </div>
               <div className="p-6 rounded-xl border border-border bg-surface-secondary">

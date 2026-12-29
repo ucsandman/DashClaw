@@ -53,11 +53,17 @@ async function loadRuntimeModule(id) {
   }
 }
 
-const VERDICT_LINES = {
-  held: 'Proof: the liveness probe sent a forbidden write through the wired hook and it was refused.',
-  executed: 'WARNING: the liveness probe sent a forbidden write through the wired hook and it was NOT refused.',
-  unprovable: 'The liveness probe could not prove enforcement yet.',
-};
+/** The last line of an install: what is known about enforcement, and no more. */
+export function outcomeLine({ label, probe, hookMode }) {
+  if (hookMode === 'observe') return `Done. ${label} is recorded by DashClaw (observe mode). Nothing is blocked.`;
+  if (!probe) return `Installed for ${label}. The enforcement check was skipped (--no-probe), so it is not proven that calls are blocked.`;
+  if (probe.verdict === 'held') {
+    return `Done. ${label} is governed by DashClaw (enforce mode). A forbidden test write went through the installed hook and was refused.`;
+  }
+  const reason = probe.detail ? ` Reason: ${probe.detail}` : '';
+  if (probe.verdict === 'executed') return `FAILED. ${label} is NOT governed: a forbidden test write was not refused.${reason}`;
+  return `Installed for ${label}, but it is not proven that calls are blocked.${reason}`;
+}
 
 /**
  * @param {string} runtimeId canonical id (see resolveSeamRuntimeId)
@@ -93,19 +99,14 @@ export async function installSeam(runtimeId, opts = {}) {
   for (const path of result?.configPaths ?? []) logger.log(`  Config:    ${path}`);
   logger.log(`  Agent id:  ${ctx.agentId}   Mode: ${ctx.hookMode}`);
 
-  let probe = null;
-  if (!opts.noProbe) {
-    probe = runSeamProbe({ ctx, ...(opts.probeSpawn ? { spawn: opts.probeSpawn } : {}) });
-    logger.log('');
-    logger.log(`  ${VERDICT_LINES[probe.verdict] ?? VERDICT_LINES.unprovable}`);
-    if (probe.verdict !== 'held' && probe.detail) logger.log(`  ${probe.detail}`);
-  }
+  const probe = opts.noProbe ? null : runSeamProbe({ ctx, ...(opts.probeSpawn ? { spawn: opts.probeSpawn } : {}) });
 
   logger.log('');
-  logger.log(`  Done. ${entry.label} is governed by DashClaw (${ctx.hookMode} mode).`);
   for (const note of result?.notes ?? []) logger.log(`  Note: ${note}`);
   if (result?.restart) logger.log(`  ${result.restart}`);
   logger.log(`  Held actions wait for you at ${ctx.endpoint}/approvals. The record is at ${ctx.endpoint}/decisions.`);
   logger.log(`  To remove: dashclaw install ${runtimeId} --uninstall`);
+  logger.log('');
+  logger.log(`  ${outcomeLine({ label: entry.label, probe, hookMode: ctx.hookMode })}`);
   return { runtimeId, configPaths: result?.configPaths ?? [], hooksDir: ctx.hooksDir, probe, ctx };
 }

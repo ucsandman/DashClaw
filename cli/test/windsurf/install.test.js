@@ -45,7 +45,7 @@ describe('dashclaw install windsurf', () => {
       matcher: '',
       hooks: [{
         type: 'command',
-        command: `python3 "${join(ctx.adaptersDir, 'dashclaw_pretool_windsurf.py')}" --agent-id windsurf || exit 2`,
+        command: `python3 -E -s "${join(ctx.adaptersDir, 'dashclaw_pretool_windsurf.py')}" --agent-id windsurf || exit 2`,
         timeout: 180,
         fail_closed: true,
       }],

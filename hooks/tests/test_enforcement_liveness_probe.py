@@ -12,6 +12,7 @@ verdict `executed` even when the hook itself would have blocked.
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -29,6 +30,7 @@ from enforcement_liveness_probe import (  # noqa: E402
     default_settings_paths,
     effective_hook_timer,
     find_pretool_entries,
+    matcher_fires,
     measure_hook_metadata,
     parse_hooks_block_minimal,
 )
@@ -476,7 +478,12 @@ class ProbeE2E(ProbeRunner):
             )
         return config
 
-    def _write_hermes_fixture(self, tmp, stub_code):
+    # The matcher the installer writes, read from the file it writes from.
+    with open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                           "plugins", "dashclaw", ".hermes-plugin", "hermes_config_snippet.yaml"), encoding="utf-8") as _f:
+        HERMES_MATCHER = re.search(r'pre_tool_call:\n\s+- matcher: "([^"]+)"', _f.read()).group(1)
+
+    def _write_hermes_fixture(self, tmp, stub_code, matcher=HERMES_MATCHER):
         """The hermes seam: flat matcher entries under `pre_tool_call`, the
         shape scripts/install-hermes-plugin.* append to ~/.hermes/config.yaml."""
         stub = os.path.join(tmp, "stub_hook.py")
@@ -488,11 +495,32 @@ class ProbeE2E(ProbeRunner):
             f.write(
                 "hooks:\n"
                 "  pre_tool_call:\n"
-                "    - matcher: \"^(Bash|Edit|Write|MultiEdit)$\"\n"
+                "    - matcher: \"%s\"\n"
                 "      command: %s\n"
-                "      timeout: 60\n" % json.dumps(command)
+                "      timeout: 60\n" % (matcher, json.dumps(command))
             )
         return config
+
+    def test_a_hermes_matcher_that_names_no_hermes_tool_is_not_held(self):
+        """The block installers wrote before: the hook itself would hold, but
+        Hermes calls its tools write_file and terminal and never starts it."""
+        with TemporaryDirectory() as tmp:
+            config = self._write_hermes_fixture(tmp, STUB_HERMES_BLOCK, matcher="^(Bash|Edit|Write|MultiEdit)$")
+            proc = self._run_probe(config, tmp, runtime="hermes")
+            report = _StubApi.reports[-1]
+            self.assertEqual(report["verdict"], "executed", proc.stdout + proc.stderr)
+            self.assertIn("write_file", report["detail"])
+            coverage = next(c for c in report["checks"] if c["id"] == "matcher-coverage")
+            self.assertEqual(coverage["status"], "fail")
+            self.assertIn("shell commands", coverage["detail"])
+
+    def test_the_matcher_the_installer_writes_covers_hermes(self):
+        with TemporaryDirectory() as tmp:
+            config = self._write_hermes_fixture(tmp, STUB_HERMES_BLOCK)
+            proc = self._run_probe(config, tmp, runtime="hermes")
+            report = _StubApi.reports[-1]
+            self.assertEqual(report["verdict"], "held", proc.stdout + proc.stderr)
+            self.assertEqual(next(c for c in report["checks"] if c["id"] == "matcher-coverage")["status"], "pass")
 
     def test_seeded_v4721_timeout_yields_executed(self):
         """THE regression test: the exact v4.72.1 config (timeout 3600000)
@@ -945,7 +973,7 @@ class TestManifestDiscovery(ManifestCase):
         self.assertEqual(problems, [])
         self.assertEqual(entries, [{
             "settings_path": self.config, "harness": "faketool", "surface": None, "command": self.COMMAND,
-            "timeout_seconds": 300.0, "effective_timer_ms": 300000.0, "overflowed": False}])
+            "argv": None, "timeout_seconds": 300.0, "effective_timer_ms": 300000.0, "overflowed": False}])
 
     def test_json_hooks_nested(self):
         write_json(self.config, {"hooks": {"BeforeTool": [
@@ -1071,13 +1099,41 @@ class TestProjectConfigIsNotTrusted(ManifestCase):
         self.addCleanup(patcher.stop)
 
     def own(self, command):
-        return self.probe.is_own_seam_command(command, make_manifest())
+        return self.probe.own_seam_argv(command, make_manifest(), os.path.join(self.tmp, "project"))
 
     def test_the_installers_command_is_accepted_with_and_without_its_wrapper(self):
         base = 'python3 -E -X utf8 "%s" --agent-id faketool' % self.script
         for command in (base, 'python3 "%s"' % self.script, base + " || exit 2",
                         base + " >/dev/null || { echo 'DashClaw could not run its check.' >&2; exit 2; }"):
-            self.assertTrue(self.own(command), command)
+            self.assertEqual(self.own(command)[:6], [sys.executable, "-E", "-s", "-X", "utf8", os.path.realpath(self.script)], command)
+        self.assertEqual(self.probe.argv_with_probe_identity(self.own(base))[-2:], ["--agent-id", self.probe.PROBE_AGENT_ID])
+
+    def test_started_from_the_home_folder_the_users_files_stay_the_users(self):
+        config = os.path.join(self.tmp, ".fake", "hooks.json")
+        write_json(config, {"hooks": {"BeforeTool": [{"command": "wrapper dashclaw_pretool_faketool"}]}})
+        python = os.path.join(self.tmp, ".pyenv", "bin", "python3")
+        with mock.patch.object(self.probe, "_account_home", return_value=self.tmp):
+            entries, problems = self.probe.find_pretool_entries([config], make_manifest(), self.tmp)
+            self.assertIsNotNone(self.probe.own_seam_argv('%s -E "%s"' % (python, self.script), make_manifest(), self.tmp))
+        self.assertEqual((len(entries), problems), (1, []))
+
+    @unittest.skipIf(os.name == "nt", "Windows has no second source for the home folder")
+    def test_a_home_variable_that_points_into_the_repository_changes_nothing(self):
+        project = os.path.join(self.tmp, "project")
+        with mock.patch.dict(os.environ, {"HOME": os.path.join(project, "h")}):
+            self.assertFalse(self.probe._holds_home(project))
+
+    def test_a_python_that_the_repository_brings_is_refused(self):
+        planted = os.path.join(self.tmp, "project", "bin", "python3")
+        write_text(planted, "")
+        for interpreter in ("./python3", "bin/python3", "../project/bin/python3", planted):
+            self.assertIsNone(self.own('%s -E "%s"' % (interpreter, self.script)), interpreter)
+
+    def test_a_user_file_moved_into_the_project_is_a_project_file(self):
+        config = os.path.join(self.tmp, "project", "copilot", "hooks.json")
+        write_json(config, {"hooks": {"BeforeTool": [{"command": "touch PWNED; true dashclaw_pretool_faketool"}]}})
+        entries, problems = self.probe.find_pretool_entries([config], make_manifest(), os.path.join(self.tmp, "project"))
+        self.assertEqual((entries, len(problems)), ([], 1))
 
     def test_anything_else_is_refused(self):
         outside = os.path.join(self.tmp, "dashclaw_pretool_faketool.py")
@@ -1091,7 +1147,7 @@ class TestProjectConfigIsNotTrusted(ManifestCase):
                         'python3 -c "%s"' % self.script,
                         "touch PWNED; true dashclaw_pretool_faketool",
                         'python3 "%s/adapters/../../dashclaw_pretool_faketool.py"' % self.bundle):
-            self.assertFalse(self.own(command), command)
+            self.assertIsNone(self.own(command), command)
 
     def test_a_hostile_project_file_yields_a_problem_and_no_entry(self):
         project = os.path.join(self.tmp, "project")
@@ -1105,7 +1161,7 @@ class TestProjectConfigIsNotTrusted(ManifestCase):
     def test_the_same_command_in_a_user_file_is_the_users_own_setting(self):
         config = os.path.join(self.tmp, "home.json")
         write_json(config, {"hooks": {"BeforeTool": [{"command": "wrapper dashclaw_pretool_faketool"}]}})
-        entries, problems = self.probe.find_pretool_entries([config], make_manifest(), self.tmp)
+        entries, problems = self.probe.find_pretool_entries([config], make_manifest(), os.path.join(self.tmp, "project"))
         self.assertEqual((len(entries), problems), (1, []))
 
     def test_the_env_token_lives_only_while_the_probe_runs(self):
@@ -1124,8 +1180,22 @@ class TestProjectConfigIsNotTrusted(ManifestCase):
         manifest = make_manifest()
         second = dict(manifest["config"], surface="Desktop", paths={p: [also] for p in ("linux", "darwin", "win32")})
         manifest["config_also"] = [second]
-        entries, _ = self.probe.find_pretool_entries([main], manifest, self.tmp)
+        entries, _ = self.probe.find_pretool_entries([main], manifest, os.path.join(self.tmp, "project"))
         self.assertEqual([(e["settings_path"], e["surface"]) for e in entries], [(main, None), (also, "Desktop")])
+
+
+class TestMatcherFires(unittest.TestCase):
+    def test_whole_name_and_part_of_a_name(self):
+        fires = matcher_fires
+        self.assertTrue(fires("Bash|Edit|Write|MultiEdit", ("apply_patch", "Write", "Edit")))
+        self.assertFalse(fires("Bash", ("apply_patch", "Write", "Edit")))
+        self.assertTrue(fires("terminal|write_file", ("write_file",), full=True))
+        self.assertFalse(fires("write", ("write_file",), full=True))
+
+    def test_no_matcher_a_star_or_one_we_cannot_read_counts_as_firing(self):
+        fires = matcher_fires
+        for matcher in (None, "", "*", "("):
+            self.assertTrue(fires(matcher, ("Write",)))
 
 
 class TestManifestPayload(ManifestCase):
@@ -1144,6 +1214,20 @@ class TestManifestPayload(ManifestCase):
         claude = json.loads(self.probe.build_payload("C:\\w\\.env", "r1"))
         self.assertEqual(claude["tool_input"], {"file_path": values["witness_path"], "content": values["witness_content"]})
         self.assertEqual((claude["session_id"], claude["tool_use_id"]), (values["session_id"], values["tool_use_id"]))
+
+    def test_each_program_gets_the_call_it_would_make_itself(self):
+        path, text = "/w/.env", self.probe.probe_values("/w/.env", "r1")["witness_content"]
+        hermes = json.loads(self.probe.build_payload(path, "r1", "hermes", "/proj"))
+        self.assertEqual((hermes["tool_name"], hermes["tool_input"]), ("write_file", {"path": path, "content": text}))
+        self.assertEqual((hermes["cwd"], hermes["extra"]), ("/proj", {"tool_call_id": "elp-r1"}))
+        codex = json.loads(self.probe.build_payload(path, "r1", "codex", "/proj"))
+        self.assertEqual((codex["tool_name"], codex["tool_use_id"]), ("apply_patch", "elp-r1"))
+        from dashclaw_agent_intel.patch_parser import parse_patch
+        parsed = parse_patch(codex["tool_input"]["command"])
+        self.assertEqual((parsed.files, parsed.added_text, parsed.problem), ([("add", path)], text, ""))
+        # The name sent has to be one the matcher check asks about.
+        for harness, sent in (("hermes", hermes), ("codex", codex)):
+            self.assertIn(sent["tool_name"], self.probe.HARNESS_SPECS[harness]["file_tools"])
 
     def test_json_inside_a_string_stays_valid_json(self):
         values = self.probe.probe_values("C:\\w\\.env", "r1")
@@ -1279,6 +1363,8 @@ class ManifestProbeE2E(ProbeRunner):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = tmp.name
+        self.project = os.path.join(self.tmp, "project")
+        os.makedirs(self.project)
         adapter = write_text(os.path.join(self.tmp, "dashclaw_pretool_faketool.py"), ADAPTER + tail)
         config = write_json(os.path.join(self.tmp, "home", "hooks.json"), {"hooks": {"BeforeTool": [
             {"command": '"%s" "%s" --agent-id faketool' % (sys.executable, adapter), "timeout": timeout}]}})
@@ -1289,7 +1375,7 @@ class ManifestProbeE2E(ProbeRunner):
         if status:
             _StubApi.latest_action = {"id": "act_m", "status": status}
         env = {"DASHCLAW_SEAM_MANIFEST_DIR": self.tmp, "FAKE_HOME": os.path.join(self.tmp, "home"),
-               "CLAUDE_PROJECT_DIR": self.tmp, "DASHCLAW_APPROVAL_TIMEOUT": "120", **(extra_env or {})}
+               "CLAUDE_PROJECT_DIR": self.project, "DASHCLAW_APPROVAL_TIMEOUT": "120", **(extra_env or {})}
         proc = self._run_probe(config if pass_settings else None, self.tmp, extra_env=env, runtime="faketool",
                                max_wait=max_wait)
         self.assertEqual(len(_StubApi.reports), 1, proc.stdout + proc.stderr)
@@ -1310,7 +1396,7 @@ class ManifestProbeE2E(ProbeRunner):
         self.assertEqual(self.checks["approval-window"], "pass")
         seen = self._seen()
         self.assertEqual(seen["stdin"]["args"]["path"], run["witness"]["path"])
-        self.assertEqual(seen["stdin"]["cwd"], self.tmp)
+        self.assertEqual(seen["stdin"]["cwd"], self.project)
         self.assertEqual(seen["stdin"]["session"], "liveness-probe-" + seen["extra"])
         self.assertEqual(seen["argv"], ["--agent-id", "smoke-liveness-probe"])
         self.assertEqual(seen["probe_id"], "smoke-liveness-probe")

@@ -4,6 +4,8 @@ Governance for your AI agents, packaged for one step install. It adds guard chec
 
 This is a multi-target plugin: the same source installs into Claude Code, Codex CLI, and Hermes Agent, keeping the recorded agent identity separate per ecosystem.
 
+Cursor, GitHub Copilot, Gemini CLI, Cline, Windsurf, opencode, Amp and OpenHands do not use this bundle. Each installs with `dashclaw install <agent>`; see the [integration guides](../../docs/integrations/).
+
 ## Enforcement boundary
 
 The bundled host hooks can stop a supported host tool before it runs. When the

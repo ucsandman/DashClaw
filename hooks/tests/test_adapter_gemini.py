@@ -2,6 +2,7 @@
 
 import json
 import os
+import shlex
 import shutil
 import sys
 import tempfile
@@ -11,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from seam_testkit import ADAPTERS_DIR, make_bundle, run_adapter  # noqa: E402
 
+N = os.path.normpath  # a path the adapter builds has the separators of this system
 PRE = "dashclaw_pretool_gemini.py"
 POST = "dashclaw_posttool_gemini.py"
 
@@ -54,11 +56,11 @@ class Mapping(GeminiAdapterCase):
 
     def test_shell_directory_is_part_of_the_evidence(self):
         [(name, tool_input)] = self.canonical("run_shell_command", {"command": "rm x", "dir_path": "a b"})
-        self.assertEqual((name, tool_input["command"]), ("Bash", "cd 'a b' && rm x"))
+        self.assertEqual((name, tool_input["command"]), ("Bash", "cd %s && rm x" % shlex.quote(os.path.join(self.work, "a b"))))
 
     def test_write_file(self):
         self.assertEqual(self.canonical("write_file", {"file_path": "/w/a.txt", "content": "x"}),
-                         [("Write", {"file_path": "/w/a.txt", "content": "x"})])
+                         [("Write", {"file_path": N("/w/a.txt"), "content": "x"})])
 
     def test_relative_path_is_resolved_against_cwd(self):
         [(_, tool_input)] = self.canonical("write_file", {"file_path": "../work/.env", "content": "x"})
@@ -66,9 +68,9 @@ class Mapping(GeminiAdapterCase):
 
     def test_percent_escapes_are_decoded_like_gemini(self):
         [(_, tool_input)] = self.canonical("write_file", {"file_path": "/w/%2Eenv", "content": "x"})
-        self.assertEqual(tool_input["file_path"], "/w/.env")
+        self.assertEqual(tool_input["file_path"], N("/w/.env"))
         [(_, tool_input)] = self.canonical("write_file", {"file_path": "/w/100%/%2Eenv", "content": "x"})
-        self.assertEqual(tool_input["file_path"], "/w/100%/%2Eenv")
+        self.assertEqual(tool_input["file_path"], N("/w/100%/%2Eenv"))
 
     def test_at_prefix_checks_both_names(self):
         paths = [i["file_path"] for _, i in self.canonical("write_file", {"file_path": "@.env", "content": "x"})]
@@ -96,7 +98,7 @@ class Mapping(GeminiAdapterCase):
         [(name, tool_input)] = self.canonical("replace", {"file_path": "/w/a", "instruction": "i", "old_string": "o", "new_string": "n"})
         self.assertEqual(name, "Edit")
         self.assertEqual({k: tool_input[k] for k in ("file_path", "old_string", "new_string")},
-                         {"file_path": "/w/a", "old_string": "o", "new_string": "n"})
+                         {"file_path": N("/w/a"), "old_string": "o", "new_string": "n"})
 
     def test_replace_on_a_path_gemini_would_search_for_is_denied(self):
         edit = {"file_path": "settings.json", "old_string": "o", "new_string": "n"}

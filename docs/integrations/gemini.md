@@ -27,7 +27,7 @@ What the installer does, in order:
 
 1. Checks that the instance answers and accepts the key. Nothing is written until that passes.
 2. Puts the hook bundle in `~/.dashclaw/gemini-hooks/`, copied from a repository checkout or downloaded from your instance. An instance whose bundle lacks this seam is refused: update the instance first.
-3. Writes the endpoint and key to `.env` in that folder (mode 600 where the system supports it) and to `~/.dashclaw/config.json`.
+3. Writes the endpoint and key to `.env` in that folder (mode 600 where the system supports it) and to `~/.dashclaw/config.json`. The hook reads its settings from that `.env` only. `DASHCLAW_` and proxy variables in your shell or in a project do not change it later. If you use a proxy, run the install in a shell that has it set: the installer copies `HTTPS_PROXY`, `NO_PROXY` and the like, and prints the names it copied. The hook command names the full path of the Python that was found, so run the install again if you remove that Python version.
 4. Installs the extension with `gemini extensions install`. An extension is used because Gemini CLI ignores `settings.json` hooks in folders marked as not trusted. If the `gemini` program is missing or refuses the extension, the hook goes into `~/.gemini/settings.json` instead and the installer says so. If hooks are switched off in that file, the install stops.
 5. Runs the liveness probe (skip it with `--no-probe`).
 
@@ -57,11 +57,11 @@ A blocked call is cancelled before it runs. A call that needs approval waits for
 
 ## Prove it works
 
-The install ends with the liveness probe: it sends a forbidden write, in the payload shape this agent uses, through the hook command that was wired, and checks that it is refused. Read the line it prints. The installer prints "Done" even when the probe did not prove enforcement.
+The install ends with the liveness probe: it sends a forbidden write, in the payload shape this agent uses, through the hook command that was wired, and checks that it is refused. The last line of the output says what was proven.
 
-- `Proof: ...` means the write was refused.
-- `WARNING: ...` means it was not refused. Do not rely on the install.
-- `The liveness probe could not prove enforcement yet.` comes with the reason.
+- `Done. Gemini CLI is governed by DashClaw ...` means the write was refused.
+- `FAILED. ...` means it was not refused. The command also ends with exit code 1. Do not rely on the install.
+- `... it is not proven that calls are blocked.` comes with the reason, for example that no policy blocks the test write yet. You see it with `--no-probe` too.
 
 The probe tests the hook command and the config that points at it. It does not start Gemini CLI.
 

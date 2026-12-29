@@ -4,9 +4,8 @@
 // level plugins. Amp has no hook config to edit. The file being in the folder
 // is the registration, and Amp asks for no trust step.
 
-import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { join } from 'node:path';
 import { isDashclawManaged, writeManagedFile } from '../seams/common.js';
 
 // A project plugin with the same name silently replaces a user plugin, so this
@@ -32,14 +31,6 @@ export function pluginPath({ homeDir, env = {} }) {
   return join(configHome, 'amp', 'plugins', PLUGIN_FILE);
 }
 
-/** Amp may start with a different PATH than this shell, so pin the interpreter. */
-function absolutePython(python) {
-  if (isAbsolute(python)) return python;
-  const found = spawnSync(python, ['-c', 'import sys; print(sys.executable)'], { encoding: 'utf8', timeout: 20_000 });
-  const path = String(found.stdout ?? '').trim();
-  return found.status === 0 && isAbsolute(path) ? path : python;
-}
-
 /** Replace each quoted placeholder with a JSON string, which is also a valid TypeScript one. */
 export function renderPlugin(template, values) {
   return template.replace(/'\{\{(\w+)\}\}'/g, (match, key) => {
@@ -56,7 +47,7 @@ export async function install(ctx) {
   }
   const template = readFileSync(join(ctx.adaptersDir, 'amp', 'dashclaw.ts'), 'utf8');
   writeManagedFile(path, renderPlugin(template, {
-    python: absolutePython(ctx.python),
+    python: ctx.python,
     pretool: join(ctx.adaptersDir, 'dashclaw_pretool_amp.py'),
     posttool: join(ctx.adaptersDir, 'dashclaw_posttool_amp.py'),
     agent_id: ctx.agentId,

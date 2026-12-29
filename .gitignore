@@ -208,3 +208,9 @@ marketing/assets/**/*.txt
 marketing/assets/**/.score-work/
 marketing/assets/**/public/
 marketing/assets/**/cache.json
+
+# Agent programs the compatibility run downloads (scripts/agent-compat)
+/.agent-compat-tools/
+# Per install state of the enforcement seams. The token file is a secret while it exists.
+.seam-state/
+.seam-env-token

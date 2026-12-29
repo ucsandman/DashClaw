@@ -7,8 +7,9 @@
 #   ./scripts/install-hermes-plugin.sh --force        # overwrite existing
 #   ./scripts/install-hermes-plugin.sh --copy         # copy instead of symlink
 #
-# Mirrors install-hermes-plugin.ps1 for macOS / Linux. Idempotent: re-runs
-# detect the existing install and skip unless --force is passed.
+# Mirrors install-hermes-plugin.ps1 for macOS / Linux. Safe to run again: the
+# plugin and skills are kept unless --force is passed, and the hooks block in
+# config.yaml is brought up to date.
 
 set -euo pipefail
 
@@ -32,6 +33,20 @@ HERMES_HOME="${HERMES_HOME:-$HOME/.hermes}"
 PLUGIN_SRC="$REPO_ROOT/plugins/dashclaw/.hermes-plugin"
 SKILLS_SRC="$REPO_ROOT/plugins/dashclaw/skills"
 SNIPPET_PATH="$PLUGIN_SRC/hermes_config_snippet.yaml"
+
+# The hooks run as `python <script>`. Many machines only have `python3`.
+PYTHON=""
+for candidate in python python3; do
+  if command -v "$candidate" >/dev/null 2>&1 \
+    && "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+    PYTHON="$candidate"
+    break
+  fi
+done
+if [[ -z "$PYTHON" ]]; then
+  echo "Python 3.9 or newer is required to run the DashClaw hooks. Install it and run this script again." >&2
+  exit 1
+fi
 
 if [[ ! -d "$PLUGIN_SRC" ]]; then
   echo "Plugin source not found at $PLUGIN_SRC. Run this from inside the DashClaw checkout." >&2
@@ -73,24 +88,34 @@ echo "Step 2: place skills (auto-discovery path)"
 place_item "$SKILLS_SRC" "$HERMES_HOME/skills/dashclaw"
 
 echo
-echo "Step 3: append hooks to config.yaml"
+echo "Step 3: write hooks to config.yaml"
 CONFIG_PATH="$HERMES_HOME/config.yaml"
-MARKER="# >>> dashclaw hooks (auto-installed) >>>"
-END_MARKER="# <<< dashclaw hooks (auto-installed) <<<"
 
-if [[ -f "$CONFIG_PATH" ]] && grep -qF "$MARKER" "$CONFIG_PATH"; then
-  echo "  = config.yaml already contains the dashclaw hooks block (skipping)"
-else
-  # Replace ${DASHCLAW_REPO} with the absolute path so the user does not
-  # need a shell-expanded snippet.
-  RESOLVED_SNIPPET="$(sed "s|\${DASHCLAW_REPO}|$REPO_ROOT|g" "$SNIPPET_PATH")"
-  {
-    [[ -f "$CONFIG_PATH" ]] && cat "$CONFIG_PATH"
-    printf '\n%s\n%s\n%s\n' "$MARKER" "$RESOLVED_SNIPPET" "$END_MARKER"
-  } > "$CONFIG_PATH.tmp"
-  mv "$CONFIG_PATH.tmp" "$CONFIG_PATH"
-  echo "  + appended dashclaw hooks block to $CONFIG_PATH"
+# Hermes stops every plugin hook after plugins.hook_callback_timeout seconds
+# (30 unless set), whatever the hook's own timeout says. Waiting for a person
+# to approve takes longer than that. Done before the block is added, so that
+# the `plugins:` key Hermes writes does not end up inside it.
+HOOK_LIMIT=330
+HOOK_LIMIT_SET=0
+if command -v hermes >/dev/null 2>&1; then
+  current="$(hermes config get plugins.hook_callback_timeout 2>/dev/null | tail -n 1 | tr -d '[:space:]' || true)"
+  if [[ "$current" =~ ^[0-9]+(\.[0-9]+)?$ ]] && { [[ "${current%%.*}" -eq 0 ]] || [[ "${current%%.*}" -ge "$HOOK_LIMIT" ]]; }; then
+    HOOK_LIMIT_SET=1
+    echo "  = plugins.hook_callback_timeout is $current"
+  elif hermes config set plugins.hook_callback_timeout "$HOOK_LIMIT" >/dev/null 2>&1; then
+    HOOK_LIMIT_SET=1
+    echo "  + set plugins.hook_callback_timeout to $HOOK_LIMIT so an approval can be waited for"
+  fi
 fi
+if [[ "$HOOK_LIMIT_SET" -eq 0 ]]; then
+  echo "  ! Could not raise Hermes's 30 second hook limit. Approvals that take longer are refused."
+  echo "    Run: hermes config set plugins.hook_callback_timeout $HOOK_LIMIT"
+fi
+
+# Fills in the repo path and the Python command, then adds the block or replaces
+# the one an earlier run wrote. An old block keeps its old matcher, and with it
+# the tools that were never checked, so leaving it alone is not an option.
+"$PYTHON" "$REPO_ROOT/scripts/hermes_config_block.py" "$CONFIG_PATH" "$SNIPPET_PATH" "$REPO_ROOT" "$PYTHON"
 
 echo
 echo "Step 4: env-var checklist"
@@ -99,7 +124,7 @@ missing=()
 [[ -z "${DASHCLAW_API_KEY:-}"  ]] && missing+=("DASHCLAW_API_KEY")
 if [[ ${#missing[@]} -gt 0 ]]; then
   echo "  ! Missing: ${missing[*]}"
-  echo "    Set them in your shell or under \`plugins.dashclaw.env:\` in $CONFIG_PATH."
+  echo "    Set them in your shell or in $HERMES_HOME/.env."
 else
   echo "  = DASHCLAW_BASE_URL and DASHCLAW_API_KEY are set"
 fi
@@ -108,6 +133,10 @@ cat <<EOF
 
 Next steps:
   hermes plugins enable dashclaw
-  hermes dashclaw doctor
-  hermes               # starts a session; the dashclaw plugin is active
+  hermes                    # asks you to accept each hook, once
+  hermes dashclaw doctor    # checks that the hooks are accepted and cover every tool
+
+Until you accept them, Hermes skips the hooks and runs every tool call unchecked.
+A gateway, a cron job or any other session without a terminal never asks. Accept
+the hooks in a terminal session first.
 EOF

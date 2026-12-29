@@ -16,16 +16,29 @@
 # Consent: first invocation of each (event, command) pair prompts you
 # unless you set `hooks_auto_accept: true` or run `hermes --accept-hooks`.
 
-hooks:
-  # 1. PreToolUse equivalent — block / require_approval / record.
-  pre_tool_call:
-    - matcher: "^(Bash|Edit|Write|MultiEdit|terminal|str_replace_editor|create_file)$"
-      command: "python ${DASHCLAW_REPO}/.hermes/hooks/dashclaw_pretool_hermes.py"
-      timeout: 60
+# An approval can only be waited for as long as Hermes lets a hook run, and
+# Hermes stops every hook after 30 seconds by default. The bash installer
+# raises that limit for you. By hand:
+#   hermes config set plugins.hook_callback_timeout 330
 
-  # 2. PostToolUse equivalent — outcome recording, MCP health update.
+hooks:
+  # 1. PreToolUse equivalent: block / require_approval / record.
+  #    The matcher names the tools that only read or only draw on the screen.
+  #    Every other tool is governed, including tools a later Hermes adds and
+  #    MCP tools, which reach the hook as mcp__server__tool.
+  #    `fail_closed` makes Hermes cancel the call when the hook cannot start,
+  #    crashes or times out. Without it the call would run unchecked.
+  #    300 seconds is the longest timeout Hermes accepts for a hook.
+  pre_tool_call:
+    - matcher: "^(?!(?:read_file|read_terminal|read_window_below|search_files|session_search|skill_view|skills_list|vision_analyze|video_analyze|web_extract|web_search|tool_search|tool_describe|clarify|todo_list|kanban_list|kanban_show|kanban_attachments|show_tip|gui_tour|setup_beat|focus_pane|set_theme)$).+$"
+      command: "python ${DASHCLAW_REPO}/.hermes/hooks/dashclaw_pretool_hermes.py"
+      timeout: 300
+      fail_closed: true
+
+  # 2. PostToolUse equivalent: outcome recording, MCP health update.
+  #    Same tools as above, so every governed call gets its outcome.
   post_tool_call:
-    - matcher: "^(Bash|Edit|Write|MultiEdit|terminal|str_replace_editor|create_file)$"
+    - matcher: "^(?!(?:read_file|read_terminal|read_window_below|search_files|session_search|skill_view|skills_list|vision_analyze|video_analyze|web_extract|web_search|tool_search|tool_describe|clarify|todo_list|kanban_list|kanban_show|kanban_attachments|show_tip|gui_tour|setup_beat|focus_pane|set_theme)$).+$"
       command: "python ${DASHCLAW_REPO}/.hermes/hooks/dashclaw_posttool_hermes.py"
       timeout: 30
 

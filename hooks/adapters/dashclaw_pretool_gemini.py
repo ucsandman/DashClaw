@@ -24,8 +24,8 @@ from __future__ import annotations
 
 import os
 import re
-import shlex
 import sys
+import time
 from typing import Any, Dict, List, Optional
 from urllib.parse import unquote
 
@@ -67,23 +67,9 @@ def _decode_like_gemini(path: str) -> str:
         return path
 
 
-def _link_target(path: str, cwd: Optional[str]) -> Optional[str]:
-    """Where a write really lands when `path` goes through a symbolic link.
-
-    Gemini follows links before it writes, so `notes.txt` linked to `.env`
-    changes `.env`. A link above the workspace (macOS `/tmp`) is not a detour
-    by the agent, and checking it too would put every call in the ledger twice."""
-    real = os.path.realpath(path)
-    expected = path
-    if cwd:
-        root = os.path.normpath(cwd)
-        if path.startswith(root + os.sep):
-            expected = os.path.join(os.path.realpath(root), os.path.relpath(path, root))
-    return None if os.path.normcase(real) == os.path.normcase(expected) else real
-
-
 def target_paths(raw: Any, cwd: Optional[str]) -> List[str]:
-    """Every file a native `file_path` may land in. Usually one."""
+    """Every name a native `file_path` may stand for. Usually one. The shared
+    core also checks the file behind a symbolic link."""
     if not isinstance(raw, str) or not raw:
         raise Unmappable("the tool call names no file_path")
     clean = raw.replace("\0", "")
@@ -99,20 +85,21 @@ def target_paths(raw: Any, cwd: Optional[str]) -> List[str]:
     for name in names:
         full = os.path.join(cwd, name) if cwd and not os.path.isabs(name) else name
         full = os.path.normpath(_decode_like_gemini(full))
-        for path in (full, _link_target(full, cwd)):
-            if path and path not in out:
-                out.append(path)
+        if full not in out:
+            out.append(full)
     return out
 
 
-def _shell_command(tool_input: Dict[str, Any]) -> str:
-    command = tool_input.get("command")
-    if not isinstance(command, str) or not command.strip():
-        raise Unmappable("the shell call carries no command")
-    directory = tool_input.get("dir_path")
-    # The working directory changes what a relative path in the command means,
-    # so it belongs in the evidence.
-    return "cd %s && %s" % (shlex.quote(str(directory)), command) if directory else command
+def workspace_dir(payload: Dict[str, Any]) -> Optional[str]:
+    cwd = payload.get("cwd")
+    return cwd if isinstance(cwd, str) and cwd else None
+
+
+def working_dir(payload: Dict[str, Any]) -> Optional[str]:
+    """Where the call runs: the `dir_path` of a shell call, else the workspace."""
+    tool_input = payload.get("tool_input")
+    is_shell = payload.get("tool_name") == "run_shell_command" and isinstance(tool_input, dict)
+    return seam.resolve_dir(tool_input.get("dir_path") if is_shell else None, workspace_dir(payload))
 
 
 def map_calls(payload: Dict[str, Any]) -> List[seam.CanonicalCall]:
@@ -126,7 +113,7 @@ def map_calls(payload: Dict[str, Any]) -> List[seam.CanonicalCall]:
         tool_input = {}
     if not isinstance(tool_input, dict):
         raise Unmappable("tool_input is not an object")
-    cwd = payload.get("cwd") if isinstance(payload.get("cwd"), str) else None
+    cwd = workspace_dir(payload)
 
     context = payload.get("mcp_context")
     if isinstance(context, dict):
@@ -139,7 +126,10 @@ def map_calls(payload: Dict[str, Any]) -> List[seam.CanonicalCall]:
     if name in UNGOVERNED_TOOLS:
         return []
     if name == "run_shell_command":
-        return [seam.shell(_shell_command(tool_input))]
+        command = tool_input.get("command")
+        if not isinstance(command, str) or not command.strip():
+            raise Unmappable("the shell call carries no command")
+        return [seam.shell(command, working_dir(payload), cwd)]
     if name == "write_file":
         return [seam.write_file(path, tool_input.get("content")) for path in target_paths(tool_input.get("file_path"), cwd)]
     if name == "replace":
@@ -166,8 +156,7 @@ def ambiguous_edit(payload: Dict[str, Any]) -> bool:
     raw = tool_input.get("file_path")
     if not isinstance(raw, str) or not raw or os.path.isabs(raw) or not tool_input.get("old_string"):
         return False
-    cwd = payload.get("cwd")
-    return not any(os.path.exists(path) for path in target_paths(raw, cwd if isinstance(cwd, str) else None))
+    return not any(os.path.exists(path) for path in target_paths(raw, workspace_dir(payload)))
 
 
 def deny(reason: str) -> int:
@@ -193,7 +182,11 @@ def body() -> int:
         runtime_id=RUNTIME_ID,
         agent_id=seam.resolve_agent_id(RUNTIME_ID),
         session_id=payload.get("session_id"),
-        cwd=payload.get("cwd") if isinstance(payload.get("cwd"), str) else None,
+        cwd=working_dir(payload),
+        workspace=workspace_dir(payload),
+        # Gemini lets the call run when a hook outlives its timer, so several
+        # approvals for one call must not add up past it.
+        deadline=time.monotonic() + seam.delegate_timeout_seconds(),
     )
     # Nothing on stderr for an allow: Gemini shows it to the user as a message.
     return 0 if verdict.allow else deny(verdict.reason)

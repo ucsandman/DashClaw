@@ -11,7 +11,8 @@ import { join, delimiter } from 'node:path';
 
 // ------------------------------------------------------------------- secrets --
 
-const SENSITIVE_PREFIX = /^(DASHCLAW_|ANTHROPIC_|OPENAI_|GEMINI_|GOOGLE_|CLAUDE_|CODEX_|CURSOR_|AMP_|COPILOT_|LLM_|OPENROUTER_|XAI_|MISTRAL_|GROQ_|DEEPSEEK_|COHERE_|AZURE_|DEVIN_|WINDSURF_|CODEIUM_|ACTIONS_|CLOUDSDK_AUTH_)/;
+// The GITHUB_ files are how one workflow step changes the next one.
+const SENSITIVE_PREFIX = /^(DASHCLAW_|ANTHROPIC_|OPENAI_|GEMINI_|GOOGLE_|CLAUDE_|CODEX_|CURSOR_|AMP_|COPILOT_|LLM_|OPENROUTER_|XAI_|MISTRAL_|GROQ_|DEEPSEEK_|COHERE_|AZURE_|DEVIN_|WINDSURF_|CODEIUM_|ACTIONS_|CLOUDSDK_AUTH_)|^GITHUB_(ENV|PATH|OUTPUT|STATE|STEP_SUMMARY)$/;
 // Certificate bundle paths (AWS_CA_BUNDLE and friends) are not secrets and the
 // proxy needs them, so the suffix list names credentials only.
 const SENSITIVE_SUFFIX = /(_TOKEN|_API_KEY|_APIKEY|_SECRET|_PASSWORD|_CREDENTIALS|_ACCESS_KEY_ID|_SECRET_ACCESS_KEY|_SECRET_KEY|_SESSION_TOKEN|_PRIVATE_KEY)$/;

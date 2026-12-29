@@ -137,11 +137,11 @@ describe('buildTable note scrubbing', () => {
 describe('readResults and renderSummary', () => {
   it('skips truncated and unrelated JSON and tolerates a missing input', () => {
     dir = mkdtempSync(join(tmpdir(), 'agent-compat-publish-'));
-    writeFileSync(join(dir, 'a.json'), JSON.stringify(result([])));
-    writeFileSync(join(dir, 'b.json'), '{"runtimes": [');
-    writeFileSync(join(dir, 'c.json'), '{"other": 1}');
+    writeFileSync(join(dir, 'claude.json'), JSON.stringify(result([])));
+    writeFileSync(join(dir, 'amp.json'), '{"runtimes": [');
+    writeFileSync(join(dir, 'gemini.json'), '{"other": 1}');
     expect(readResults(dir)).toHaveLength(1);
-    expect(readResults(join(dir, 'b.json'))).toEqual([]);
+    expect(readResults(join(dir, 'amp.json'))).toEqual([]);
     expect(readResults(join(dir, 'missing'))).toEqual([]);
   });
 
@@ -156,9 +156,22 @@ describe('readResults and renderSummary', () => {
     put('agent-compat-amp', 'amp.json', [entry('amp', [cell('1', 'held')]), entry('claude', [cell('1', 'held')])]);
     put('agent-compat-amp', 'claude.json', [entry('claude', [cell('1', 'held')])]);
     put('agent-compat-amp', 'zz.json', [entry('claude', [cell('1', 'held')])]);
+    put('agent-compat-amp/x', 'claude.json', [entry('claude', [cell('1', 'held')])]);
+    put('agent-compat-amp/agent-compat-claude', 'claude.json', [entry('claude', [cell('1', 'held')])]);
     const t = buildTable({ results: readResults(dir) });
     expect(rowOf(t, 'claude').status).toBe('executed');
     expect(rowOf(t, 'amp').status).toBe('held');
+  });
+
+  it('keeps the other rows when one result has values of the wrong kind', () => {
+    const t = buildTable({ results: [result([
+      entry('claude', [cell('1', 'held')]),
+      entry('amp', [{ ...cell('1', 'held'), notes: {}, published: 'x'.repeat(600_000), cases: null }]),
+      entry('gemini', [{ ...cell('1', 'held'), notes: [{ toString: null }, 7, 'fine'] }], { requires: [{ toString: null }] }),
+    ])] });
+    expect(rowOf(t, 'claude').status).toBe('held');
+    expect(rowOf(t, 'amp').programs[0].versions[0]).toMatchObject({ notes: [], published: null });
+    expect(JSON.stringify(t).length).toBeLessThan(50_000);
   });
 
   it('survives hostile dates, versions and labels in a result', () => {

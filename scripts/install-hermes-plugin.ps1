@@ -11,10 +11,10 @@
 #      $env:USERPROFILE\.hermes\plugins\dashclaw .
 #   3. Symlinks (or copies) plugins/dashclaw/skills into
 #      $env:USERPROFILE\.hermes\skills (with dashclaw/ prefix preserved).
-#   4. Appends the hooks block from hermes_config_snippet.yaml to
-#      $env:USERPROFILE\.hermes\config.yaml (with a sentinel marker so a
-#      re-run won't duplicate it).
-#   5. Prints the env-var checklist the user must complete.
+#   4. Raises Hermes's 30 second hook limit, so an approval can be waited for.
+#   5. Writes the hooks block from hermes_config_snippet.yaml to
+#      $env:USERPROFILE\.hermes\config.yaml, or brings an older block up to date.
+#   6. Prints the env-var checklist the user must complete.
 
 [CmdletBinding()]
 param(
@@ -73,6 +73,29 @@ function Place-Item {
     return $true
 }
 
+# Runs a program and returns its exit code and last line of output. Windows
+# PowerShell 5 turns anything a program writes to stderr into a terminating
+# error when $ErrorActionPreference is 'Stop', so it is relaxed in here only.
+function Invoke-Native {
+    param([scriptblock]$Command)
+    $ErrorActionPreference = 'Continue'
+    $global:LASTEXITCODE = 0
+    $output = & $Command 2>$null
+    return [pscustomobject]@{ Code = $LASTEXITCODE; Text = "$($output | Select-Object -Last 1)".Trim() }
+}
+
+# The hooks run as `python <script>`. Windows can have a `python` that only
+# opens the Microsoft Store, so the command has to prove that it runs.
+function Find-Python {
+    foreach ($candidate in @('python', 'py', 'python3')) {
+        if (-not (Get-Command $candidate -ErrorAction SilentlyContinue)) { continue }
+        $check = Invoke-Native { & $candidate -c 'import sys; sys.exit(sys.version_info < (3, 9))' }
+        if ($check.Code -eq 0) { return $candidate }
+    }
+    throw 'Python 3.9 or newer is required to run the DashClaw hooks. Install it and run this script again.'
+}
+
+$python = Find-Python
 $repoRoot = Resolve-RepoRoot
 $hermesHome = Get-HermesHome
 $pluginSource = Join-Path $repoRoot 'plugins\dashclaw\.hermes-plugin'
@@ -101,27 +124,38 @@ Place-Item -Source $skillsSource `
            -Destination (Join-Path $hermesHome 'skills\dashclaw') `
            -ItemMode $Mode | Out-Null
 
-Write-Host "`nStep 3: append hooks to config.yaml"
+Write-Host "`nStep 3: write hooks to config.yaml"
 $configPath = Join-Path $hermesHome 'config.yaml'
-$marker = '# >>> dashclaw hooks (auto-installed) >>>'
-$endMarker = '# <<< dashclaw hooks (auto-installed) <<<'
 
-if (Test-Path $configPath) {
-    $existing = Get-Content $configPath -Raw
-    if ($existing -match [regex]::Escape($marker)) {
-        Write-Host "  = config.yaml already contains the dashclaw hooks block (skipping)"
-    } else {
-        $snippetText = Get-Content $snippetPath -Raw
-        # Substitute the absolute repo path for ${DASHCLAW_REPO}.
-        $resolvedSnippet = $snippetText.Replace('${DASHCLAW_REPO}', $repoRoot.Replace('\','/'))
-        Add-Content -Path $configPath -Value "`n$marker`n$resolvedSnippet`n$endMarker`n"
-        Write-Host "  + appended dashclaw hooks block to $configPath"
+# Done before the block is added, so that the `plugins:` key Hermes writes does
+# not end up inside it.
+$hookLimit = 330
+$limitSet = $false
+if (Get-Command hermes -ErrorAction SilentlyContinue) {
+    $answer = Invoke-Native { hermes config get plugins.hook_callback_timeout }
+    $current = 0.0
+    $isNumber = $false
+    if ($answer.Code -eq 0 -and $answer.Text) {
+        $isNumber = [double]::TryParse($answer.Text, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$current)
     }
-} else {
-    $snippetText = Get-Content $snippetPath -Raw
-    $resolvedSnippet = $snippetText.Replace('${DASHCLAW_REPO}', $repoRoot.Replace('\','/'))
-    Set-Content -Path $configPath -Encoding UTF8 -Value "$marker`n$resolvedSnippet`n$endMarker`n"
-    Write-Host "  + created $configPath with dashclaw hooks block"
+    if ($isNumber -and ([int][math]::Floor($current) -eq 0 -or $current -ge $hookLimit)) {
+        $limitSet = $true
+        Write-Host "  = plugins.hook_callback_timeout is $current"
+    } elseif ((Invoke-Native { hermes config set plugins.hook_callback_timeout $hookLimit }).Code -eq 0) {
+        $limitSet = $true
+        Write-Host "  + set plugins.hook_callback_timeout to $hookLimit so an approval can be waited for"
+    }
+}
+if (-not $limitSet) {
+    Write-Host "  ! Could not raise Hermes's 30 second hook limit. Approvals that take longer are refused." -ForegroundColor Yellow
+    Write-Host "    Run: hermes config set plugins.hook_callback_timeout $hookLimit"
+}
+
+# The same script as on macOS and Linux. An older block keeps its old matcher,
+# and with it the tools that were never checked, so it has to be replaced.
+& $python (Join-Path $PSScriptRoot 'hermes_config_block.py') $configPath $snippetPath $repoRoot $python
+if ($LASTEXITCODE -ne 0) {
+    throw "The hooks block was not written. Hermes is not governed until this is fixed."
 }
 
 Write-Host "`nStep 4: env-var checklist" -ForegroundColor Cyan
@@ -130,12 +164,15 @@ if (-not $env:DASHCLAW_BASE_URL) { $missing += 'DASHCLAW_BASE_URL' }
 if (-not $env:DASHCLAW_API_KEY)  { $missing += 'DASHCLAW_API_KEY' }
 if ($missing.Count -gt 0) {
     Write-Host "  ! Missing: $($missing -join ', ')" -ForegroundColor Yellow
-    Write-Host "    Set them in your shell or under `plugins.dashclaw.env:` in $configPath."
+    Write-Host "    Set them in your shell or in $(Join-Path $hermesHome '.env')."
 } else {
     Write-Host "  = DASHCLAW_BASE_URL and DASHCLAW_API_KEY are set"
 }
 
 Write-Host "`nNext steps:" -ForegroundColor Cyan
 Write-Host "  hermes plugins enable dashclaw"
-Write-Host "  hermes dashclaw doctor"
-Write-Host "  hermes               # starts a session; the dashclaw plugin is active"
+Write-Host "  hermes                    # asks you to accept each hook, once"
+Write-Host "  hermes dashclaw doctor    # checks that the hooks are accepted and cover every tool"
+Write-Host "`nUntil you accept them, Hermes skips the hooks and runs every tool call unchecked." -ForegroundColor Yellow
+Write-Host "A gateway, a cron job or any other session without a terminal never asks. Accept"
+Write-Host "the hooks in a terminal session first."

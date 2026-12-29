@@ -4,5 +4,5 @@
 #
 # Reports the outcome of a call that already ran. It prints nothing, because a
 # Cline post hook could cancel the run, and reporting must never do that.
-__DASHCLAW_PYTHON__ __DASHCLAW_ADAPTER__ --agent-id __DASHCLAW_AGENT_ID__ "$@" >/dev/null 2>&1
+__DASHCLAW_PYTHON__ -E -s __DASHCLAW_ADAPTER__ --agent-id __DASHCLAW_AGENT_ID__ "$@" >/dev/null 2>&1
 exit 0

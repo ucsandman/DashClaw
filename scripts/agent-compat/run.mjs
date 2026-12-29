@@ -108,8 +108,9 @@ async function installSeam({ driver, sandbox, dashclaw, agentId, extraEnv, insta
   // install), so it gets the same PATH the agent itself will run with.
   const seamEnv = sandbox.env(extraEnv, { pathPrepend: installed?.pathPrepend ?? [] });
   if (driver.installSeam) {
-    await driver.installSeam({ sandbox, dashclaw, agentId, installed, cli: CLI, repoRoot: REPO_ROOT, run, env: seamEnv });
-    return null;
+    // A driver may return `{ note }`: something the cell must say about what
+    // was installed, for example "plugin built from this checkout".
+    return driver.installSeam({ sandbox, dashclaw, agentId, installed, cli: CLI, repoRoot: REPO_ROOT, run, env: seamEnv });
   }
   const args = [
     CLI, 'install', driver.id,
@@ -224,7 +225,8 @@ async function runCell({ driver, version, opts, dashclaw, toolsRoot }) {
     let sandbox = null;
     if (governed) {
       sandbox = newSandbox('seam');
-      await installSeam({ driver, sandbox, dashclaw, agentId, extraEnv: vendorEnv, installed });
+      const seam = await installSeam({ driver, sandbox, dashclaw, agentId, extraEnv: vendorEnv, installed });
+      if (typeof seam?.note === 'string') cell.notes.push(redact(seam.note).slice(0, 200));
       if (driver.afterSeamInstall) await driver.afterSeamInstall({ sandbox, installed, run });
     }
 
@@ -347,6 +349,17 @@ async function runCell({ driver, version, opts, dashclaw, toolsRoot }) {
   return cell;
 }
 
+/**
+ * 0 when every cell that could run was held. A cell without credentials is
+ * neutral, but an agent with no cell at all (its versions could not be listed)
+ * is a failure: silence must not look like a pass.
+ */
+export function exitCodeFor(runtimes) {
+  const ok = (entry) => !entry.error && entry.versions.length > 0
+    && entry.versions.every((cell) => cell.verdict === 'held' || cell.verdict === 'needs-credentials');
+  return runtimes.length > 0 && runtimes.every(ok) ? 0 : 1;
+}
+
 export async function main(argv = process.argv.slice(2)) {
   const opts = parseArgs(argv);
   const baseUrl = process.env.DASHCLAW_BASE_URL;
@@ -404,8 +417,7 @@ export async function main(argv = process.argv.slice(2)) {
   const text = `${JSON.stringify(results, null, 2)}\n`;
   if (opts.out) { mkdirSync(dirname(resolve(opts.out)), { recursive: true }); writeFileSync(opts.out, text); } else process.stdout.write(text);
 
-  const attempted = results.runtimes.flatMap((r) => r.versions).filter((c) => c.verdict !== 'needs-credentials');
-  return attempted.length > 0 && attempted.every((c) => c.verdict === 'held') ? 0 : 1;
+  return exitCodeFor(results.runtimes);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

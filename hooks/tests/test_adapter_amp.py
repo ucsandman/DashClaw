@@ -16,6 +16,7 @@ import dashclaw_posttool_amp as post  # noqa: E402
 PRE = "dashclaw_pretool_amp.py"
 POST = "dashclaw_posttool_amp.py"
 ROOT = "/work/project"
+N = os.path.normpath  # a path the adapter builds has the separators of this system
 PATCH = """*** Begin Patch
 *** Add File: new.txt
 +one
@@ -74,7 +75,7 @@ class Mapping(AmpCase):
 
     def test_edit_file_and_relative_and_uri_paths(self):
         name, args = self.one("edit_file", {"path": "../up.txt", "old_str": "a", "new_str": "b"})
-        self.assertEqual((name, args["file_path"], args["old_string"], args["new_string"]), ("Edit", "/work/up.txt", "a", "b"))
+        self.assertEqual((name, args["file_path"], args["old_string"], args["new_string"]), ("Edit", N("/work/up.txt"), "a", "b"))
         _, args = self.one("edit_file", {"path": "file:///w/a%20b.txt", "old_str": "a", "new_str": "b"})
         self.assertEqual(args["file_path"], "/w/a b.txt")
 
@@ -83,8 +84,8 @@ class Mapping(AmpCase):
         self.assertEqual((name, args), ("mcp__my_demo__send_mail", {"to": "x"}))
 
     def test_downloads_are_writes(self):
-        self.assertEqual(self.one("download_thread_file", {"destination": "out.bin"})[1]["file_path"], "/work/project/out.bin")
-        self.assertEqual(self.one("mac_download", {"local_dir": "/tmp/d"})[1]["file_path"], "/tmp/d")
+        self.assertEqual(self.one("download_thread_file", {"destination": "out.bin"})[1]["file_path"], N("/work/project/out.bin"))
+        self.assertEqual(self.one("mac_download", {"local_dir": "/downloads/d"})[1]["file_path"], "/downloads/d")
 
     def test_web_and_unknown_tools_are_governed(self):
         self.assertEqual(self.one("read_web_page", {"url": "https://example.com"})[0], "WebFetch")
@@ -97,15 +98,15 @@ class Mapping(AmpCase):
         self.assertEqual(result.json, {"decision": "allow"})
         got = [(c["tool_name"], c["tool_input"]["file_path"]) for c in result.calls]
         self.assertEqual(got, [
-            ("Write", ROOT + "/new.txt"), ("MultiEdit", ROOT + "/src/a.py"),
-            ("Write", ROOT + "/src/b.py"), ("Edit", "/abs/gone.txt"),
+            ("Write", N(ROOT + "/new.txt")), ("MultiEdit", N(ROOT + "/src/a.py")),
+            ("Write", N(ROOT + "/src/b.py")), ("Edit", "/abs/gone.txt"),
         ])
         self.assertEqual(result.calls[0]["tool_input"]["content"], "one\ntwo")
         self.assertEqual(result.calls[1]["tool_input"]["edits"][0], {"old_string": "keep\nold1", "new_string": "keep\nnew1"})
         self.assertEqual([c["tool_use_id"] for c in result.calls], ["TU-1#%d" % i for i in range(4)])
 
     def test_one_forbidden_file_denies_the_whole_patch(self):
-        self.assertDenied(self.pre(event("apply_patch", {"patchText": PATCH}), "block-if:src/b.py"))
+        self.assertDenied(self.pre(event("apply_patch", {"patchText": PATCH}), "block-if:b.py"))
         self.assertDenied(self.pre(event("apply_patch", {"patchText": PATCH}), "block-if:gone.txt"))
 
     def test_unreadable_patch_still_reaches_the_server(self):

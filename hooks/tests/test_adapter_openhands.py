@@ -97,6 +97,15 @@ class Mapping(OpenHandsAdapterCase):
         self.assertEqual([os.path.basename(i["file_path"]) for _, i in self.canonical("file_editor", edit)], ["notes.txt", ".env"])
         self.assertDenied(self.pre("file_editor", edit, behavior="block-if:/.env"))
 
+    @unittest.skipIf(os.name == "nt", "symbolic links need a privilege on Windows")
+    def test_dots_after_a_link_are_followed_like_openhands_does(self):
+        # <work>/link/../.env is <other>/.env when link points to <other>/sub.
+        other = os.path.join(os.path.realpath(self.tmp), "other")
+        os.makedirs(os.path.join(other, "sub"))
+        os.symlink(os.path.join(other, "sub"), os.path.join(self.work, "link"))
+        paths = [i["file_path"] for _, i in self.canonical("file_editor", editor("create", self.work + "/link/../.env", file_text=""))]
+        self.assertEqual(paths, [os.path.join(self.work, ".env"), os.path.join(other, ".env")])
+
     def test_agent_server_file_tools(self):
         self.assertEqual(self.canonical("write_file", {"file_path": "a", "content": "x", "kind": "WriteFileAction"}),
                          [("Write", {"file_path": os.path.join(self.work, "a"), "content": "x"})])

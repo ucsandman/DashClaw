@@ -14,6 +14,67 @@ Entries are newest-first.
 
 <!-- digest-posted: 2026-08-08 -->
 
+## 2026-12-29 — Eight more agents that really stop, and three of ours that did not
+
+On a branch, not on main yet. Wes asked for a real enforcement seam for
+Cursor, GitHub Copilot, Gemini CLI, Cline, Windsurf, opencode, Amp and
+OpenHands: a blocked call is cancelled before it runs. He set the "after 100
+active users" rule aside for these eight and agreed to two more pages.
+
+The test is the real program. A scripted model tells the agent to write a file
+that policy forbids. It counts only if the file is absent and the ledger has a
+block row. A second case holds the call, approves it, and expects the file
+once. A control case without the hook has to produce the file.
+
+I ran the same test on the four seams we already called enforced. Three of
+them were not. The Codex hook let `apply_patch` through. The Hermes hook was
+never started for `write_file` or `patch`, the tools Hermes writes files with,
+and it passed shell commands on without reading them, so a path rule had
+nothing to match. The OpenClaw plugin missed shell writes. The Hermes probe had
+been green all along, because it started the hook itself with a tool name
+Hermes does not have. It now sends the call the agent sends and asks whether
+the installed matcher would fire.
+
+I first told Wes the Hermes hook never ran at all. That was wrong: it did run
+for shell commands. I found out by running the released hook against a stub
+server, which I should have done before saying it. It mattered, because a
+policy that lists the tool `terminal` worked before and would have stopped
+matching. It now matches under both names.
+
+One gap was open for everyone, Claude Code included. The shell reader told the
+guard about the first command of a line only, so `cd secrets && echo x >
+config` went out with no file name and a rule for that path stayed silent. The
+hook now names every path a command writes, moves or deletes. Rules that were
+silent can now ask or block. That is the change most likely to be noticed by
+people who already run DashClaw.
+
+Two security reviews went over the new code, and both found real holes, some
+of them mine from the same day. The worst: the hook could be made to crash by
+the command it was reading, and Claude Code treats a crash as permission. One
+of those crashes is in the released hook too. A failure now blocks. My first
+version of the path list also stopped at 100 names, so a command with enough
+harmless files in front hid the one that mattered. Other findings: settings
+and proxies taken from the agent's environment could switch enforcement off or
+answer in our place, and the probe could be led to run a program a repository
+brought along.
+
+The Hermes installer could add a second `hooks:` key to a config that had one.
+Hermes then drops the whole file and runs on defaults. It now merges or stops.
+`hermes dashclaw doctor`, which our own docs tell people to run, had never
+worked on Hermes 1.1.2.
+
+Still open, and said so on the guide pages. A path rule does not see a write
+made inside a program such as `python -c`. A file name the hook cannot work out
+is marked on the record and raises the risk score, and that is all. After ten
+asks of one shape in a day a hold becomes a warning unless the policy is marked
+ungrantable. The agent programs are only started on Linux; on Windows and macOS
+the installers and adapters are tested without them. Amp runs against a stand
+in for its server, and Windsurf is proven on its command line engine, not on the
+desktop app.
+
+Left for Wes: the merge, and publishing the CLI and the OpenClaw plugin 1.7.0.
+Until that plugin is on npm, OpenClaw users keep the old behavior.
+
 ## 2026-11-25 — v5.40.7: an approval ask now opens the request, and a hook that counted characters wrong
 
 Four changes reached main today without a version of their own. This release

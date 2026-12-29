@@ -3,7 +3,7 @@
 
   <h1>DashClaw</h1>
 
-  <p><strong>With a supported enforcement integration, when your AI agent (OpenClaw, Hermes, Claude Code, Codex) tries something destructive or expensive, DashClaw catches it before it runs and asks you first, even when you are not at the keyboard. Every decision lands in a signed ledger.</strong></p>
+  <p><strong>With a supported enforcement integration, when your AI agent (for example OpenClaw, Hermes, Claude Code, Codex or Cursor) tries something destructive or expensive, DashClaw catches it before it runs and asks you first, even when you are not at the keyboard. Every decision lands in a signed ledger.</strong></p>
 
   <p>Run agents unattended without giving them unconditional authority.</p>
 
@@ -52,7 +52,7 @@ npx dashclaw up      # no account, first caught action in minutes
 
 A 10-second capability scan before the dense sections:
 
-- **Fail-closed intercept at the execution seam.** The Claude Code, Codex, and Hermes hooks, the OpenClaw gateway, and `dashclaw_invoke` can cancel a blocked call before execution. Bare SDK, API, and ordinary MCP integrations are cooperative: the caller must honor the verdict.
+- **Fail-closed intercept at the execution seam.** The Claude Code, Codex, and Hermes hooks, the OpenClaw gateway, `dashclaw_invoke`, and the hook or plugin seams for Cursor, GitHub Copilot, Gemini CLI, Cline, Windsurf, opencode, Amp and OpenHands can cancel a blocked call before execution ([results by version](https://www.dashclaw.io/compatibility)). Bare SDK, API, and ordinary MCP integrations are cooperative: the caller must honor the verdict.
 - **One-click remote approval.** Resolve from the `/approvals` inbox, the CLI, a phone PWA, Telegram, or Discord. No presence required.
 - **Approvals in plain English.** Every pending item leads with one sentence for what the command actually does, flags what cannot be undone, and warns when a file holds credentials. When no rule reads the command with confidence, it says so instead of guessing. The exact command is always shown underneath.
 - **"Allow, don't ask again."** Preview the target, lease, and matching pending items before creating a scoped standing grant. The UI resolves eligible items through the normal approval path and reports partial failures. High-risk, ungrantable, expired, or self-approved sources are rejected. Standing grants remain visible and revocable in the inbox.
@@ -61,12 +61,12 @@ A 10-second capability scan before the dense sections:
 - **Autonomy is a number, not a prompt.** How much your agent ships without a human looking is set by policy thresholds and checks, not by wording. Each action carries the agent's stated confidence — declared on the guard call, before the act, so it is a prediction and not a postscript — and the ledger scores it against the reported outcome, so an overconfident agent shows up as a number on /decisions, not as a surprise.
 - **Enforcement liveness.** A probe tests whether a synthetic held action executes through the installed hook path. Setup distinguishes stale, broken, and unavailable evidence and shows measured runtime versions and hook fingerprints as client-reported diagnostics, not attestation.
 - **Prompt-injection scanning on by default.** High-confidence system-override patterns force a `block` at guard time; weaker ones raise a `warn`.
-- **Multi-runtime.** Claude Code, Codex, Hermes, OpenClaw, MCP, Node and Python SDKs, plain REST.
+- **Multi-runtime.** Claude Code, Codex, Hermes, OpenClaw, Cursor, GitHub Copilot, Gemini CLI, Cline, Windsurf, opencode, Amp and OpenHands, MCP, Node and Python SDKs, plain REST.
 - **MIT-licensed self-hosting.** Run locally or deploy your own instance. Hosting and provider usage are subject to their plans and limits.
 
 ## What it actually stops
 
-At a supported enforcement seam, DashClaw is a fail-closed approval layer between an agent *deciding* to call a tool and the tool *actually running*. The Claude Code, Codex, and Hermes hooks, the OpenClaw gateway, and `dashclaw_invoke` can stop the call. Bare SDK, API, and ordinary MCP integrations still evaluate and record governance, but enforcement is cooperative: their caller must honor the result.
+At a supported enforcement seam, DashClaw is a fail-closed approval layer between an agent *deciding* to call a tool and the tool *actually running*. The Claude Code, Codex, and Hermes hooks, the OpenClaw gateway, `dashclaw_invoke`, and the [adapter seams for other coding agents](#connect-an-agent) can stop the call. Bare SDK, API, and ordinary MCP integrations still evaluate and record governance, but enforcement is cooperative: their caller must honor the result.
 
 These are the catches on the record, from the [maintainer log](docs/maintainer-log.md) and [THESIS.md](THESIS.md), each one the same loop firing:
 
@@ -92,7 +92,7 @@ The audience is narrow on purpose: a solo developer or small team running long, 
 
 It is 2am, the run is in hour three, and the agent reasons its way to `git push --force origin main`. With the hook installed, DashClaw freezes the call and pages you wherever you are; you tap deny, and the decision ledger records the resolution. A signed receipt exists only where the eligible evidence path issues one.
 
-The hook seam owns this lifecycle inside Claude Code, Codex, and Hermes. A bare SDK integration is cooperative, so application code must keep the real effect inside `runGoverned()` as shown here.
+The hook seam owns this lifecycle inside supported coding agents such as Claude Code, Codex, and Hermes. A bare SDK integration is cooperative, so application code must keep the real effect inside `runGoverned()` as shown here.
 
 ```javascript
 import { DashClaw } from 'dashclaw';
@@ -131,7 +131,7 @@ flowchart LR
 The decision lattice is `allow < warn < allow_contained < require_approval < block`. Join is `max`; a `block` is absolute and cannot be downgraded in the ledger. `allow_contained` only ever reaches a caller that advertised the capability string for the staging medium it would use — `client_capabilities: ['allow_contained']` for a git worktree, `['allow_contained:db']` for an ephemeral database branch; an older client sees `require_approval` instead (version skew only tightens).
 
 > [!IMPORTANT]
-> **Enforcement is mechanically real only where DashClaw sits in the seam between decide and execute:** the Claude Code, Codex, and Hermes PreToolUse hooks (fail-closed, exit-2 on block), the OpenClaw gateway, and `dashclaw_invoke`. Everywhere else (bare SDK, API, and MCP callers, desktop chat) governance is **cooperative**: the caller consults guard and honors the decision; recording requires the caller to use a recording path. A block is never downgraded in the ledger. DashClaw does not claim universal hard enforcement. Even at the mechanical seam, the hook runs at the agent's own privilege level. An agent with write access to the hook path can disable its governor; DashClaw can govern and report that write, but the tamper-resistant boundary belongs to the deployment: a container, separate OS user, or read-only hook path. Per-surface table and full threat model: [`docs/architecture/enforcement-boundary.md`](docs/architecture/enforcement-boundary.md).
+> **Enforcement is mechanically real only where DashClaw sits in the seam between decide and execute:** the Claude Code, Codex, and Hermes PreToolUse hooks (fail-closed, exit-2 on block), the fail-closed hook or plugin seams for Cursor, GitHub Copilot, Gemini CLI, Cline, Windsurf, opencode, Amp and OpenHands (on the versions shown at [/compatibility](https://www.dashclaw.io/compatibility)), the OpenClaw gateway, and `dashclaw_invoke`. Everywhere else (bare SDK, API, and MCP callers, desktop chat) governance is **cooperative**: the caller consults guard and honors the decision; recording requires the caller to use a recording path. A block is never downgraded in the ledger. DashClaw does not claim universal hard enforcement. Even at the mechanical seam, the hook runs at the agent's own privilege level. An agent with write access to the hook path can disable its governor; DashClaw can govern and report that write, but the tamper-resistant boundary belongs to the deployment: a container, separate OS user, or read-only hook path. Per-surface table and full threat model: [`docs/architecture/enforcement-boundary.md`](docs/architecture/enforcement-boundary.md).
 
 ## What DashClaw is not
 
@@ -188,6 +188,14 @@ Every path lands on the same guard engine, the same decision ledger, and the sam
 | Codex | Plugin | Mechanical, fail-closed | [plugins/dashclaw](plugins/dashclaw/) |
 | Hermes Agent | Plugin (lifecycle hooks) | Mechanical, fail-closed | [hooks/README.md](hooks/README.md) |
 | OpenClaw | Gateway plugin | Mechanical | [packages/openclaw-plugin](packages/openclaw-plugin) |
+| Cursor | Hook (`dashclaw install cursor`) | Mechanical, fail-closed; [results by version](https://www.dashclaw.io/compatibility) | [cursor.md](docs/integrations/cursor.md) |
+| GitHub Copilot | Hook (`dashclaw install copilot`) | Mechanical, fail-closed; [results by version](https://www.dashclaw.io/compatibility) | [copilot.md](docs/integrations/copilot.md) |
+| Gemini CLI | Hook (`dashclaw install gemini`) | Mechanical, fail-closed; [results by version](https://www.dashclaw.io/compatibility) | [gemini.md](docs/integrations/gemini.md) |
+| Cline | Hook (`dashclaw install cline`) | Mechanical, fail-closed; [results by version](https://www.dashclaw.io/compatibility) | [cline.md](docs/integrations/cline.md) |
+| Windsurf | Hook (`dashclaw install windsurf`) | Mechanical, fail-closed; [results by version](https://www.dashclaw.io/compatibility) | [windsurf.md](docs/integrations/windsurf.md) |
+| opencode | Plugin (`dashclaw install opencode`) | Mechanical, fail-closed; [results by version](https://www.dashclaw.io/compatibility) | [opencode.md](docs/integrations/opencode.md) |
+| Amp | Plugin (`dashclaw install amp`) | Mechanical, fail-closed; [results by version](https://www.dashclaw.io/compatibility) | [amp.md](docs/integrations/amp.md) |
+| OpenHands | Hook (`dashclaw install openhands`) | Mechanical, fail-closed; [results by version](https://www.dashclaw.io/compatibility) | [openhands.md](docs/integrations/openhands.md) |
 | `dashclaw_invoke` (MCP) | Guarded invoke | Mechanical | [mcp.md](docs/integrations/mcp.md) |
 | Claude Desktop (chat) | OAuth connector, no install | Cooperative | [CLAUDE-DESKTOP-PLUGIN.md](docs/CLAUDE-DESKTOP-PLUGIN.md) |
 | Any stdio / HTTP MCP host | MCP server | Cooperative | [mcp.md](docs/integrations/mcp.md) |
@@ -209,6 +217,12 @@ npm i -g @dashclaw/cli
 dashclaw install claude                          # wires ~/.claude/settings.json, fresh installs default to enforce
 dashclaw install codex --project /path/to/repo   # wires manifest, hooks, AGENTS.md protocol
 bash scripts/install-hermes-plugin.sh            # macOS / Linux (.ps1 on Windows)
+```
+
+**Other coding agents.** Each installs a hook or plugin on your machine, outside the plugin bundle. Each guide lists its limits.
+
+```bash
+dashclaw install <cursor|copilot|gemini|cline|windsurf|opencode|amp|openhands>
 ```
 
 This repo is also a native Claude Code plugin marketplace — no CLI needed:

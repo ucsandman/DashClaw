@@ -2,25 +2,37 @@
 """
 Hermes Agent pre_tool_call shell-hook adapter for DashClaw.
 
-Hermes shell hooks deliver `tool_name`, `tool_input`, `session_id`, and
-`extra` via JSON on stdin — the same field names Claude Code's PreToolUse
-hook uses. So this adapter simply pipes stdin into the canonical
-`hooks/dashclaw_pretool.py` script as a subprocess and translates
-its exit code to Hermes's JSON response shape.
+Hermes sends `tool_name`, `tool_input`, `session_id`, `cwd` and `extra` as JSON
+on stdin. The field names look like Claude Code's, the tool names and argument
+names are not: Hermes writes a file with `write_file {path, content}` and runs
+a command with `terminal {command}`. dashclaw_common translates the call, this
+script runs the canonical `hooks/dashclaw_pretool.py` on it and turns the exit
+code into Hermes's JSON answer.
 
 Hermes response contract (stdout):
   - allow:        empty or `{}`
   - block:        `{"decision": "block", "reason": "..."}`
   - inject:       `{"context": "..."}`  (unused here)
+
+Only a clean allow from the canonical hook allows the call. A crash, a timeout
+or an answer Hermes cannot carry out is a block.
 """
 
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from dashclaw_common import (  # noqa: E402
+    canonical_payload,
+    delegate_env,
+    forget_tool_use_id,
+    resolve_agent_id,
+    tool_use_id,
+)
 
 # Resolve the canonical hook bundle relative to this adapter. The repository
 # `.claude/hooks` directory is an installed copy and can drift; `hooks/` is the
@@ -28,11 +40,85 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PRETOOL_SCRIPT = REPO_ROOT / "hooks" / "dashclaw_pretool.py"
 
+# Each timer has to be shorter than the one around it, or an approval that is
+# still open gets cut off from outside and reads as a broken hook:
+#   approval wait (240) < this watchdog (285) < the hook's `timeout` in
+#   config.yaml (300, the most Hermes accepts) < plugins.hook_callback_timeout
+#   (330, written by the installer; Hermes's own default is 30).
+MAX_APPROVAL_WAIT_SECONDS = 240
+DELEGATE_TIMEOUT_SECONDS = 285
+
 
 def _block(reason: str) -> int:
-    first_line = (reason or "DashClaw governance adapter failed").strip().splitlines()[0]
-    sys.stdout.write(json.dumps({"decision": "block", "reason": first_line[:500]}))
+    lines = [line.strip() for line in (reason or "").splitlines() if line.strip()]
+    picked = next(
+        (line for marker in ("Blocked by policy", "Blocked", "Approval") for line in lines if marker in line),
+        lines[0] if lines else "DashClaw governance adapter failed",
+    )
+    sys.stdout.write(json.dumps({"decision": "block", "reason": picked[:500]}))
     return 0
+
+
+def _environment(agent_id: str) -> dict:
+    env = delegate_env(agent_id)
+    try:
+        too_long = float(env.get("DASHCLAW_APPROVAL_TIMEOUT") or 0) > MAX_APPROVAL_WAIT_SECONDS
+    except ValueError:
+        too_long = False
+    if too_long:
+        env["DASHCLAW_APPROVAL_TIMEOUT"] = str(MAX_APPROVAL_WAIT_SECONDS)
+    return env
+
+
+def _evaluate(payload: dict) -> str:
+    """Empty when the call may run, else the reason it may not."""
+    # --agent-id beats the machine-ambient DASHCLAW_AGENT_ID inside the target
+    # script, so Hermes calls stay attributed to Hermes. Operators customize
+    # with DASHCLAW_HERMES_AGENT_ID.
+    agent_id = resolve_agent_id()
+    use_id = tool_use_id(payload, claim=False)
+    reason = _run_delegate(payload, use_id, agent_id)
+    if reason:
+        forget_tool_use_id(payload, use_id)
+    return reason
+
+
+def _run_delegate(payload: dict, use_id: str, agent_id: str) -> str:
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(PRETOOL_SCRIPT), "--agent-id", agent_id],
+            input=json.dumps(canonical_payload(payload, use_id)).encode("utf-8"),
+            capture_output=True,
+            env=_environment(agent_id),
+            timeout=DELEGATE_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        return "DashClaw delegate timed out; tool execution was interrupted"
+    except (OSError, ValueError) as exc:
+        return "DashClaw delegate failed to start: " + str(exc)
+
+    # Existing script convention: exit 0 = allow, exit 2 = block.
+    # stderr carries the user-facing reason on a block.
+    stderr = proc.stderr.decode("utf-8", errors="replace").strip()
+    if proc.returncode == 2:
+        return stderr or "Blocked by DashClaw policy"
+    if proc.returncode != 0:
+        last_line = stderr.splitlines()[-1] if stderr else ""
+        return "DashClaw delegate exited unexpectedly" + ((": " + last_line) if last_line else "")
+
+    # Ordinary canonical allows emit no stdout. `{}` is accepted for forward
+    # compatibility with explicit no-op responses. Any other payload is not a
+    # Hermes response and must not be treated as permission; in particular,
+    # Claude's updatedInput containment response cannot safely be discarded.
+    delegate_stdout = proc.stdout.decode("utf-8", errors="replace").strip()
+    if delegate_stdout:
+        try:
+            delegate_result = json.loads(delegate_stdout)
+        except json.JSONDecodeError:
+            return "DashClaw delegate returned malformed output"
+        if delegate_result != {}:
+            return "DashClaw delegate returned an unsupported success response"
+    return ""
 
 
 def main() -> int:
@@ -47,55 +133,12 @@ def main() -> int:
     if not PRETOOL_SCRIPT.exists():
         return _block("DashClaw delegate is missing; reinstall or refresh the Hermes plugin")
 
-    # Declare the harness identity (roadmap v2.2): --agent-id beats the
-    # machine-ambient DASHCLAW_AGENT_ID env var inside the target script, so
-    # Hermes calls stay attributed to Hermes even when another harness
-    # exported an id in the shared environment. The env override (not
-    # setdefault) covers older target scripts without argv support.
-    # Operators customize with DASHCLAW_HERMES_AGENT_ID.
-    agent_id = os.environ.get("DASHCLAW_HERMES_AGENT_ID") or "hermes"
-    env = dict(os.environ)
-    env["DASHCLAW_AGENT_ID"] = agent_id
-
     try:
-        proc = subprocess.run(
-            ["python", str(PRETOOL_SCRIPT), "--agent-id", agent_id],
-            input=json.dumps(payload).encode("utf-8"),
-            capture_output=True,
-            env=env,
-            timeout=int(os.environ.get("DASHCLAW_GUARD_TIMEOUT") or "30"),
-        )
-    except subprocess.TimeoutExpired:
-        return _block("DashClaw delegate timed out; tool execution was interrupted")
-    except (OSError, ValueError) as exc:
-        return _block("DashClaw delegate failed to start: " + str(exc))
-
-    # Existing script convention: exit 0 = allow, exit 2 = block.
-    # stderr carries the user-facing reason on a block.
-    if proc.returncode == 2:
-        reason = (proc.stderr.decode("utf-8", errors="replace") or "Blocked by DashClaw policy").strip()
-        # Hermes truncates very long reasons; first line is the most useful.
+        reason = _evaluate(payload)
+    except Exception as exc:  # noqa: BLE001 - anything unexpected is a block
+        reason = "DashClaw adapter error (%s); the tool call was cancelled" % type(exc).__name__
+    if reason:
         return _block(reason)
-
-    if proc.returncode != 0:
-        reason = proc.stderr.decode("utf-8", errors="replace").strip()
-        return _block(
-            "DashClaw delegate exited unexpectedly"
-            + ((": " + reason) if reason else "")
-        )
-
-    # Ordinary canonical allows emit no stdout. `{}` is accepted for forward
-    # compatibility with explicit no-op responses. Any other payload is not a
-    # Hermes response and must not be treated as permission; in particular,
-    # Claude's updatedInput containment response cannot safely be discarded.
-    delegate_stdout = proc.stdout.decode("utf-8", errors="replace").strip()
-    if delegate_stdout:
-        try:
-            delegate_result = json.loads(delegate_stdout)
-        except json.JSONDecodeError:
-            return _block("DashClaw delegate returned malformed output")
-        if delegate_result != {}:
-            return _block("DashClaw delegate returned an unsupported success response")
 
     # Exact successful delegate completion is the only allow path.
     sys.stdout.write("{}")

@@ -87,7 +87,8 @@ a reason.
 > decision. On surfaces without a tool-interception layer (Claude Desktop, web
 > chat, bare MCP, or lower-level SDK guard/record calls) there is no mechanical
 > backstop behind it. The mechanical
-> half is the hook layer (Claude Code / Codex / Hermes in `enforce` mode) and
+> half is the hook layer (Claude Code, Codex, Hermes and the other coding agent
+> seams installed with `dashclaw install <agent>`, in `enforce` mode) and
 > server-executed capabilities (`dashclaw_invoke`). Per-surface table:
 > `docs/architecture/enforcement-boundary.md`.
 > An approval returned through the cooperative tools is policy state, not an

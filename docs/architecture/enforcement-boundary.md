@@ -28,6 +28,7 @@ product must say so.
 | Claude Code / Codex hooks, `enforce` mode | **Mechanical** | `PreToolUse` exit-2 halts the tool before it runs; current servers require a protocol-1 execution claim immediately before release. If an older server does not advertise claims, hooks retain the old enforcement behavior unless `DASHCLAW_REQUIRE_EXECUTION_CLAIMS=1`; an advertised malformed protocol always fails closed. |
 | Claude Code / Codex hooks, `observe` mode | Cooperative (by explicit operator choice) | Decisions logged, nothing blocked — `DASHCLAW_HOOK_MODE=enforce` flips it |
 | Hermes Agent plugin | **Mechanical** | `pre_tool_call` lifecycle veto |
+| Cursor, GitHub Copilot, Gemini CLI, Cline, Windsurf, opencode, Amp and OpenHands adapter seams | **Mechanical** where `/compatibility` shows it for the version | Hook or plugin on the user's machine that fails closed. What each one does not cover is listed in [its guide](../integrations/) and in `hooks/adapters/<agent>.seam.json`. |
 | OpenClaw gateway plugin | **Mechanical** | `before_tool_call` hard veto, fail-closed by default; tools the gateway never proxies fall back to self-report (cooperative). Its absent-claim-field compatibility matches the hooks during rollout; compatibility does not provide atomic claim guarantees. |
 | OpenClaw embedded-codex runtime (`agentRuntime: codex`) | **Mechanical** (with codex ≥ 0.142 + trusted hooks) | Native codex app-server tools (`shell`, `apply_patch`) never cross the gateway hook bus; enforcement comes from the codex `PreToolUse` hooks that `dashclaw install codex` provisions into the agent's codex-home and auto-trusts via app-server `hooks/list` (see `docs/openclaw-codex-governance.md`). On the vendored 0.13x codex line no hooks execute — that lane stays cooperative (recording only) via the Codex `notify` → `dashclaw codex notify` bridge, one `agent_turn` ledger row per turn (`cli/README.md`). The `agent_turn` rows are exactly the activity evidence the silent-lane witness posture watches for a missing governance witness (`/setup#silent-lane-witness`, `docs/plans/2026-08-06-silent-lane-witness-spec.md`) |
 | `dashclaw_invoke` / `POST /api/capabilities/:id/invoke` | **Mechanical** | DashClaw is the executor: it guards, claims the exact act and authenticated principal under current policy, then performs the registered `http_api` call. Approval authority is selected during evaluation and consumed only by the claim. |
@@ -132,7 +133,8 @@ buildable by DashClaw, and we stop carrying it as an unwritten possibility:
 
 1. **The interception point does not exist.** Enforcement requires a
    pre-execution veto inside the harness process. Claude Code, Codex, Hermes,
-   and OpenClaw expose one (hooks); consumer Claude Desktop and web chat do
+   OpenClaw and the adapter seam agents in the table above expose one (hooks
+   or plugins); consumer Claude Desktop and web chat do
    not, and Cowork hard-gating remains unverified. MCP is structurally
    incapable of providing it: an MCP server can *offer* tools, it can never
    *wrap* tools it doesn't own (the model's native web search, code execution,

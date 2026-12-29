@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -29,15 +30,21 @@ REQUIRED_HOOKS = (
     "dashclaw_subagent_stop_hermes.py",
 )
 
+# One tool of each kind that must not run before DashClaw has seen it.
+GOVERNED_TOOLS = ("write_file", "patch", "terminal", "execute_code")
+# The adapter waits up to 285 seconds for a person to decide. Both of Hermes's
+# own limits have to be longer, or it gives up first and refuses the call.
+MIN_HOOK_TIMEOUT = 300
+MIN_CALLBACK_TIMEOUT = 330
+
 
 def _dashclaw_env() -> dict:
     return {
         "base_url": (os.environ.get("DASHCLAW_BASE_URL") or "").rstrip("/"),
         "api_key": os.environ.get("DASHCLAW_API_KEY") or "",
-        # Harness-specific id first (roadmap v2.2) — mirrors dashclaw_common.py.
-        "agent_id": os.environ.get("DASHCLAW_HERMES_AGENT_ID")
-        or os.environ.get("DASHCLAW_AGENT_ID")
-        or "hermes",
+        # The id the pre and post tool hooks report under (resolve_agent_id in
+        # dashclaw_common.py): a machine wide DASHCLAW_AGENT_ID is not used.
+        "agent_id": (os.environ.get("DASHCLAW_HERMES_AGENT_ID") or "").strip() or "hermes",
         "workspace": os.environ.get("DASHCLAW_WORKSPACE") or os.getcwd(),
     }
 
@@ -122,7 +129,7 @@ def _cli_setup(args):
     print("DashClaw setup")
     print("  1. Provision a workspace key: run the `dashclaw:register-on-dashclaw` skill,")
     print("     or sign in at https://dashclaw.io and copy the workspace API key.")
-    print("  2. Export the env vars (shell or ~/.hermes/config.yaml under `plugins.dashclaw.env`):")
+    print("  2. Set these variables in your shell or in %s:" % (_hermes_home() / ".env"))
     print("       DASHCLAW_BASE_URL=https://<your-instance>.vercel.app")
     print("       DASHCLAW_API_KEY=oc_live_...")
     print("       DASHCLAW_HERMES_AGENT_ID=hermes # optional, defaults to hermes;")
@@ -142,6 +149,92 @@ def _check(label: str, ok: bool, detail: str = "") -> bool:
     return ok
 
 
+def _hermes_home() -> Path:
+    return Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes")
+
+
+def _seconds(value, default: float) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _seam_checks(config, accepted=frozenset()) -> list:
+    """What config.yaml says about the hook that can stop a tool call, as
+    (label, ok, detail). A hook file on disk proves nothing: Hermes only runs
+    what this file declares, for the tools its matcher names."""
+    config = config if isinstance(config, dict) else {}
+    hooks = config.get("hooks")
+    entries = (hooks if isinstance(hooks, dict) else {}).get("pre_tool_call")
+    entries = [e for e in (entries if isinstance(entries, list) else [])
+               if isinstance(e, dict) and "dashclaw_pretool_hermes.py" in str(e.get("command"))]
+    again = "run the DashClaw installer again"
+    if not entries:
+        return [("pre_tool_call hook configured", False, "no DashClaw entry, so nothing is checked; " + again)]
+
+    def runs_for(entry, tool):
+        matcher = entry.get("matcher")
+        if not matcher:
+            return True
+        try:
+            return re.fullmatch(str(matcher), tool) is not None
+        except re.error:
+            return False
+
+    missed = [t for t in GOVERNED_TOOLS if not any(runs_for(e, t) for e in entries)]
+    unaccepted = [] if config.get("hooks_auto_accept") is True else [
+        e for e in entries if ("pre_tool_call", e.get("command")) not in accepted]
+    closed = all(e.get("fail_closed") is True for e in entries)
+    timeout = min(_seconds(e.get("timeout"), 60) for e in entries)
+    plugins = config.get("plugins")
+    limit = _seconds((plugins if isinstance(plugins, dict) else {}).get("hook_callback_timeout"), 30)
+    return [
+        ("pre_tool_call hook configured", True, ""),
+        # Hermes skips a hook nobody accepted, says so only in its log, and runs
+        # the call. Only a session in a terminal asks.
+        ("hook accepted in Hermes", not unaccepted,
+         "Hermes skips it and runs every call unchecked; start `hermes` in a terminal and accept it"
+         if unaccepted else ""),
+        ("matcher covers Hermes's own tools", not missed,
+         "never checked: %s; %s" % (", ".join(missed), again) if missed else ""),
+        ("fail_closed is on", closed,
+         "" if closed else "a hook that crashes or times out lets the call run; " + again),
+        ("hook timeout covers the approval wait", timeout >= MIN_HOOK_TIMEOUT,
+         "" if timeout >= MIN_HOOK_TIMEOUT else "%g seconds, needs %d; %s" % (timeout, MIN_HOOK_TIMEOUT, again)),
+        ("plugins.hook_callback_timeout covers the approval wait", limit == 0 or limit >= MIN_CALLBACK_TIMEOUT,
+         "" if limit == 0 or limit >= MIN_CALLBACK_TIMEOUT
+         else "%g seconds; run: hermes config set plugins.hook_callback_timeout %d" % (limit, MIN_CALLBACK_TIMEOUT)),
+    ]
+
+
+def _read_config():
+    """Hermes's config.yaml as (data, problem). Hermes's own loader first: it
+    sees the file the way the running agent does."""
+    try:
+        from hermes_cli.config import load_config
+
+        return load_config(), ""
+    except Exception:
+        pass
+    path = _hermes_home() / "config.yaml"
+    try:
+        import yaml
+
+        return yaml.safe_load(path.read_text(encoding="utf-8-sig")), ""
+    except Exception as e:
+        return None, "%s could not be read: %s" % (path, type(e).__name__)
+
+
+def _accepted_hooks() -> set:
+    """The (event, command) pairs somebody accepted in Hermes."""
+    try:
+        data = json.loads((_hermes_home() / "shell-hooks-allowlist.json").read_text(encoding="utf-8-sig"))
+        return {(a.get("event"), a.get("command")) for a in data.get("approvals") or [] if isinstance(a, dict)}
+    except (OSError, ValueError, AttributeError, TypeError):
+        return set()
+
+
 def _cli_doctor(args):
     """`hermes dashclaw doctor` — environment + hooks + API sanity check."""
     print("DashClaw doctor")
@@ -159,6 +252,15 @@ def _cli_doctor(args):
     for name in REQUIRED_HOOKS:
         path = HOOKS_ROOT / name
         all_ok &= _check(name, path.exists(), str(path) if not path.exists() else "")
+
+    # What Hermes was told to run, and for which tools.
+    print("\n  Enforcement (config.yaml):")
+    config, problem = _read_config()
+    if problem:
+        all_ok &= _check("config.yaml", False, problem)
+    else:
+        for label, ok, detail in _seam_checks(config, _accepted_hooks()):
+            all_ok &= _check(label, ok, detail)
 
     # Section 3: skills on disk.
     print("\n  Skills:")
@@ -256,14 +358,22 @@ def register(ctx):
         ctx.register_cli_command(
             name="dashclaw",
             help="DashClaw governance and instrumentation",
-            setup_fn=None,
+            setup_fn=_setup_cli,
             handler_fn=lambda args: _dispatch_cli(args),
         )
 
 
+def _setup_cli(parser):
+    """Hermes calls this with the parser for `hermes dashclaw`. It has to be a
+    function: with None, Hermes gives up on the commands of every plugin."""
+    parser.add_argument("subcommand", nargs="?", default="",
+                        help="setup, status, doctor, skills or policies")
+
+
 def _dispatch_cli(args):
-    sub = (args[0] if args else "").strip()
-    rest = args[1:] if len(args) > 1 else []
+    # Hermes passes the parsed arguments, not a list.
+    sub = (getattr(args, "subcommand", "") or "").strip()
+    rest = []
     handlers = {
         "setup":    _cli_setup,
         "status":   _cli_status,

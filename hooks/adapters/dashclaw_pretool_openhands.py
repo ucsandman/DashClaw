@@ -24,6 +24,7 @@ from __future__ import annotations
 import os
 import re
 import sys
+import time
 from typing import Any, Dict, List, Optional
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -61,27 +62,15 @@ class Unmappable(ValueError):
     """The payload cannot be described truthfully, so it cannot be allowed."""
 
 
-def _link_target(path: str, cwd: Optional[str]) -> Optional[str]:
-    """Where a write really lands when `path` goes through a symbolic link.
+def target_path(raw: Any, cwd: Optional[str]) -> str:
+    """The absolute path of a native file argument.
 
-    A link above the workspace (macOS `/tmp`) is not a detour by the agent, and
-    checking it too would put every call in the ledger twice."""
-    real = os.path.realpath(path)
-    expected = path
-    if cwd:
-        root = os.path.normpath(cwd)
-        if path.startswith(root + os.sep):
-            expected = os.path.join(os.path.realpath(root), os.path.relpath(path, root))
-    return None if os.path.normcase(real) == os.path.normcase(expected) else real
-
-
-def target_paths(raw: Any, cwd: Optional[str]) -> List[str]:
-    """Every name of the file a native path lands in. Usually one."""
+    ".." stays in it on purpose. OpenHands does not fold it before it writes,
+    and after a symbolic link it means another folder. The shared core folds
+    the path policy reads, and also checks the file the write really lands in."""
     if not isinstance(raw, str) or not raw:
         raise Unmappable("the tool call names no file")
-    path = os.path.normpath(os.path.join(cwd, raw) if cwd else raw)
-    target = _link_target(path, cwd)
-    return [path, target] if target else [path]
+    return os.path.join(cwd, raw) if cwd else raw
 
 
 def patch_calls(patch: Any, cwd: Optional[str]) -> List[seam.CanonicalCall]:
@@ -106,16 +95,16 @@ def patch_calls(patch: Any, cwd: Optional[str]) -> List[seam.CanonicalCall]:
     calls: List[seam.CanonicalCall] = []
     for section in sections:
         old, new = "\n".join(section["old"]), "\n".join(section["new"])
-        for path in target_paths(section["path"], cwd):
-            if section["op"] == "Add":
-                calls.append(seam.write_file(path, new))
-            elif section["op"] == "Delete":
-                # No canonical delete exists. An edit to nothing keeps path policies in force.
-                calls.append(seam.edit_file(path, "(file deleted by apply_patch)", ""))
-            else:
-                calls.append(seam.edit_file(path, old, new))
+        path = target_path(section["path"], cwd)
+        if section["op"] == "Add":
+            calls.append(seam.write_file(path, new))
+        elif section["op"] == "Delete":
+            # No canonical delete exists. An edit to nothing keeps path policies in force.
+            calls.append(seam.edit_file(path, "(file deleted by apply_patch)", ""))
+        else:
+            calls.append(seam.edit_file(path, old, new))
         if section["move"]:
-            calls.extend(seam.write_file(path, new) for path in target_paths(section["move"], cwd))
+            calls.append(seam.write_file(target_path(section["move"], cwd), new))
     return calls
 
 
@@ -123,12 +112,12 @@ def _file_editor(tool_input: Dict[str, Any], cwd: Optional[str]) -> List[seam.Ca
     command = tool_input.get("command")
     if command == "view":
         return []
-    paths = target_paths(tool_input.get("path"), cwd)
+    path = target_path(tool_input.get("path"), cwd)
     if command == "create":
-        return [seam.write_file(path, tool_input.get("file_text")) for path in paths]
+        return [seam.write_file(path, tool_input.get("file_text"))]
     # str_replace, insert, and undo_edit, which writes an earlier version back.
     # A command added later is treated as an edit too.
-    return [seam.edit_file(path, tool_input.get("old_str"), tool_input.get("new_str")) for path in paths]
+    return [seam.edit_file(path, tool_input.get("old_str"), tool_input.get("new_str"))]
 
 
 def _terminal(tool_input: Dict[str, Any]) -> List[seam.CanonicalCall]:
@@ -163,12 +152,10 @@ def map_calls(payload: Dict[str, Any]) -> List[seam.CanonicalCall]:
     if name in ("file_editor", "planning_file_editor", "str_replace_editor"):
         return _file_editor(tool_input, cwd)
     if name == "write_file":
-        return [seam.write_file(path, tool_input.get("content")) for path in target_paths(tool_input.get("file_path"), cwd)]
+        return [seam.write_file(target_path(tool_input.get("file_path"), cwd), tool_input.get("content"))]
     if name == "edit":
-        return [
-            seam.edit_file(path, tool_input.get("old_string"), tool_input.get("new_string"))
-            for path in target_paths(tool_input.get("file_path"), cwd)
-        ]
+        path = target_path(tool_input.get("file_path"), cwd)
+        return [seam.edit_file(path, tool_input.get("old_string"), tool_input.get("new_string"))]
     if name == "apply_patch":
         return patch_calls(tool_input.get("patch"), cwd)
     if name == "task":
@@ -220,7 +207,9 @@ def body() -> int:
         # The call is evaluated only to put it in the ledger. Nobody should be
         # asked to approve something that is refused either way, so do not wait.
         os.environ["DASHCLAW_APPROVAL_TIMEOUT"] = "0"
-    verdict = seam.run_pretool_all(calls, **call)
+    # OpenHands lets the call run when a hook outlives its timer, so several
+    # approvals for one call must not add up past it.
+    verdict = seam.run_pretool_all(calls, deadline=time.monotonic() + seam.delegate_timeout_seconds(), **call)
     if refused:
         if verdict.allow:
             # OpenHands reports no outcome for a cancelled call. Without this

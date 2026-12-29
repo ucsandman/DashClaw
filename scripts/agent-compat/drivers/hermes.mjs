@@ -8,7 +8,7 @@
 //
 // The seam is the shipped one, installed by scripts/install-hermes-plugin.sh.
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { run as harnessRun } from '../lib/harness.mjs';
@@ -92,10 +92,16 @@ export default {
       // Python 3.14 is the only version upstream pins dependencies for.
       await must(run, 'uv', ['sync', '--frozen', '--no-dev', '--python', '3.14'], { cwd: src, timeoutMs: 900_000 });
     }
+    // On a real machine `hermes` is a command on PATH, and the seam installer
+    // calls it. Only that one link: the rest of .venv/bin would also replace
+    // the `python` the hooks run with.
+    const pathDir = join(toolsDir, 'bin');
+    mkdirSync(pathDir, { recursive: true });
+    if (!existsSync(join(pathDir, 'hermes'))) symlinkSync(bin, join(pathDir, 'hermes'));
     const home = mkdtempSync(join(tmpdir(), 'hermes-version-'));
     try {
       const res = await must(run, bin, ['--version'], { env: { ...process.env, HOME: home, HERMES_HOME: join(home, '.hermes') }, timeoutMs: 120_000 });
-      return { bin, versionLine: res.stdout.trim().split('\n')[0] };
+      return { bin, versionLine: res.stdout.trim().split('\n')[0], pathPrepend: [pathDir] };
     } finally {
       rmSync(home, { recursive: true, force: true });
     }

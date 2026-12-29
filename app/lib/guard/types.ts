@@ -50,7 +50,8 @@ export interface GuardEvalContext {
   provider_id?: string | null;
   cost_estimate?: number;
   cost?: number;
-  tool?: { required_permission?: string; name?: string };
+  /** `canonical_name` is set when the harness has a name of its own for a tool: Hermes `terminal` is `Bash`. */
+  tool?: { required_permission?: string; name?: string; canonical_name?: string };
   intel?: {
     branch?: { freshness: string; commits_behind?: number; name?: string };
     mcp?: { healthy?: boolean; server?: string };

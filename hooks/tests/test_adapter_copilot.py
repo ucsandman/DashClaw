@@ -9,6 +9,7 @@ import unittest
 
 from seam_testkit import ADAPTERS_DIR, make_bundle, run_adapter
 
+N = os.path.normpath  # a path the adapter builds has the separators of this system
 PRE = "dashclaw_pretool_copilot.py"
 POST = "dashclaw_posttool_copilot.py"
 
@@ -61,6 +62,23 @@ class Mapping(CopilotCase):
                          [("Bash", {"command": "ls > x"})])
         self.assertEqual(self.mapped(native("powershell", {"command": "dir"})), [("PowerShell", {"command": "dir"})])
 
+    def test_input_for_a_running_shell_is_a_shell_command(self):
+        for text, command in (("rm -rf x{enter}", "rm -rf x"), ("ls\n", "ls"), ("cd /s{enter}echo x > k{enter}", "cd /s\necho x > k"),
+                              ("rm k{backspace}{backspace}{backspace}{backspace}ls{enter}", "ls"), ("{up}{down}ls{left}{right}", "ls"),
+                              ("echo {other}", "echo {other}")):
+            with self.subTest(text=text):
+                args = {"shellId": "s1", "input": text, "delay": 1}
+                self.assertEqual(self.mapped(native("write_bash", args)), [("Bash", {"command": command})])
+                self.assertEqual(self.mapped(native("write_powershell", args)), [("PowerShell", {"command": command})])
+
+    def test_bare_keys_are_still_governed(self):
+        for text in ("{enter}", "{up}{enter}", ""):
+            args = {"shellId": "s1", "input": text}
+            self.assertEqual(self.mapped(native("write_bash", args)), [("write_bash", args)])
+
+    def test_a_tilde_stays_as_it_is_because_copilot_does_not_expand_it(self):
+        self.assertEqual(self.mapped(native("create", {"path": "~/.env", "file_text": ""}))[0][1]["file_path"], N("/w/~/.env"))
+
     def test_create_and_edit(self):
         self.assertEqual(self.mapped(native("create", {"path": "/w/a", "file_text": "hi"})),
                          [("Write", {"file_path": "/w/a", "content": "hi"})])
@@ -87,8 +105,8 @@ class Mapping(CopilotCase):
         for args in (text, {"input": text}):
             calls = self.mapped(native("apply_patch", args))
             self.assertEqual([(n, i["file_path"]) for n, i in calls], [
-                ("Write", "/w/new.txt"), ("MultiEdit", "/w/sub/a.txt"), ("Edit", "/abs/gone.txt"),
-                ("MultiEdit", "/w/to.txt"), ("Edit", "/w/from.txt")])
+                ("Write", N("/w/new.txt")), ("MultiEdit", N("/w/sub/a.txt")), ("Edit", "/abs/gone.txt"),
+                ("MultiEdit", N("/w/to.txt")), ("Edit", N("/w/from.txt"))])
             self.assertEqual(calls[0][1]["content"], "one\ntwo")
             self.assertEqual(calls[1][1]["edits"], [
                 {"old_string": "ctx\nold", "new_string": "ctx\nnew"}, {"old_string": "x", "new_string": "y"}])

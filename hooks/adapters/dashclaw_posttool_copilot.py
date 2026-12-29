@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dashclaw_seam as seam  # noqa: E402
 from dashclaw_pretool_copilot import RUNTIME_ID, map_calls, parse_payload  # noqa: E402
 
-SHELL_TOOLS = frozenset({"bash", "Bash", "powershell"})
+SHELL_TOOLS = frozenset({"bash", "Bash", "powershell", "write_bash", "write_powershell"})
 # Anchored to the end: command output earlier in the text may print anything.
 _EXIT_CODE = re.compile(r"exit code (-?\d+)>?\s*\Z")
 

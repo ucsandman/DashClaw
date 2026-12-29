@@ -18,7 +18,6 @@ The plugin cancels on any other output and on any non zero exit.
 
 import ntpath
 import os
-import shlex
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -75,7 +74,9 @@ def patch_calls(patch_text, cwd=None):
         if kind == "Add":
             calls.append(seam.write_file(path, "\n".join(b[1:] for b in body if b.startswith("+"))))
         elif kind == "Delete":
-            calls.append(seam.shell("rm %s" % shlex.quote(path)))
+            # No canonical tool deletes a file. An edit to nothing puts the path
+            # where protected path rules read it.
+            calls.append(seam.edit_file(path, "(file deleted by apply_patch)", ""))
         else:
             edits = _chunks(body)
             calls.append(seam.multi_edit(path, edits))
@@ -118,6 +119,13 @@ def _mcp_split(tool, servers):
     return None
 
 
+def working_dir(payload):
+    """Where the call runs: the `workdir` of a shell call, else the project."""
+    args = payload.get("args")
+    raw = args.get("workdir") if payload.get("tool") == "bash" and isinstance(args, dict) else None
+    return seam.resolve_dir(raw, payload.get("cwd"))
+
+
 def canonical_calls(payload):
     """Canonical calls for one opencode tool call. Empty means read only."""
     tool = str(payload.get("tool") or "")
@@ -129,13 +137,7 @@ def canonical_calls(payload):
     fields = args if isinstance(args, dict) else {}
     cwd = payload.get("cwd")
     if tool == "bash" and "command" in fields:
-        command = str(fields["command"])
-        workdir = fields.get("workdir")
-        if workdir:
-            # The command really runs there. Say so, or `echo x > .env` in
-            # another directory looks like a write in this one.
-            command = "cd %s && %s" % (shlex.quote(_resolve(workdir, cwd)), command)
-        return [seam.shell(command)]
+        return [seam.shell(fields["command"], working_dir(payload), cwd)]
     if tool == "write" and "filePath" in fields:
         return [seam.write_file(_resolve(fields["filePath"], cwd), fields.get("content"))]
     if tool == "edit" and "filePath" in fields:
@@ -175,7 +177,8 @@ def main():
         runtime_id=RUNTIME_ID,
         agent_id=seam.resolve_agent_id(RUNTIME_ID),
         session_id=payload.get("sessionID"),
-        cwd=payload.get("cwd"),
+        cwd=working_dir(payload),
+        workspace=payload.get("cwd"),
         native_call_id=payload.get("callID"),
     )
     return _answer(verdict.allow, verdict.reason)

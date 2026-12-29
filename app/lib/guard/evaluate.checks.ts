@@ -198,6 +198,24 @@ export async function runSignalChecks(
 export type PlanDeviationOutcome = DeviationFinding & { policy_outcome: string };
 
 /**
+ * The write paths to compare with a plan's declared paths. A hook lists a file
+ * in its workspace twice, `src/a.ts` and `/work/src/a.ts`, because a policy can
+ * be written either way. A plan that declares `src/**` must not be told that
+ * the second spelling is outside it, so the absolute twin is dropped here.
+ */
+export function declaredSpelling(writePaths: unknown): string[] {
+  if (!Array.isArray(writePaths)) return [];
+  const paths = writePaths.filter((p): p is string => typeof p === 'string');
+  const isAbsolute = (p: string) => /^(?:[a-zA-Z]:)?[\\/]/.test(p);
+  // Only right behind its twin: `/home/u/.ssh/config` also ends in `config`,
+  // and that one is a different file.
+  return paths.filter((p, at) => {
+    const before = at > 0 ? paths[at - 1] : '';
+    return !(isAbsolute(p) && before && !isAbsolute(before) && (p.endsWith(`/${before}`) || p.endsWith(`\\${before}`)));
+  });
+}
+
+/**
  * Plan deviation detection (RFC 2026-08-11-plan-deviation-events §8). Runs on
  * EVERY guarded action for all four decisions — NOT inside applyPlanStepGrant,
  * which is gated on require_approval and structurally cannot see an off-plan
@@ -236,9 +254,7 @@ export async function runDeviationCheck(
       declared_goal: context.declared_goal ?? null,
       act_hash: computeActContentHash(context.act),
       target: typeof context.target === 'string' && context.target ? context.target : null,
-      write_paths: Array.isArray(context.write_paths)
-        ? (context.write_paths as unknown[]).filter((p): p is string => typeof p === 'string')
-        : [],
+      write_paths: declaredSpelling(context.write_paths),
       systems_touched: Array.isArray(context.systems_touched)
         ? (context.systems_touched as unknown[]).filter((s): s is string => typeof s === 'string')
         : [],

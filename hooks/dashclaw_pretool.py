@@ -10,6 +10,7 @@ Exit codes:
   2 - Block the tool (Claude Code shows stderr to user)
 """
 
+import contextlib
 import hashlib
 import json
 import os
@@ -19,6 +20,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -118,6 +120,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dashclaw_agent_intel import classify_bash, scan_file_operation, classify_tool, McpHealthMonitor
 from dashclaw_agent_intel.bash_classifier import is_bounded_rm, is_regenerable_artifact_rm
 from dashclaw_agent_intel.command_parser import parse_command
+from dashclaw_agent_intel.patch_parser import PatchFile, parse_patch, resolve_patch_path
+from dashclaw_agent_intel.shell_write_paths import MAX_PATHS, shell_write_paths, through_link
 from dashclaw_agent_intel.written_paths_ledger import (
     extract_exec_candidates,
     grade_script_content,
@@ -186,6 +190,8 @@ GUARD_RETRIES = env_retries("DASHCLAW_GUARD_RETRIES", 0)
 # while a live-but-cold server still gets the full read window.
 GUARD_CONNECT_TIMEOUT = float(os.environ.get("DASHCLAW_GUARD_CONNECT_TIMEOUT") or "2")
 APPROVAL_TIMEOUT = float(os.environ.get("DASHCLAW_APPROVAL_TIMEOUT") or "30")
+# Most seconds spent on reading one tool call before asking the guard.
+ENRICH_TIMEOUT = 20
 GUARD_UNAVAILABLE_POLICY = (os.environ.get("DASHCLAW_GUARD_UNAVAILABLE_POLICY") or "block").lower()
 # What an UNRESOLVED execution claim means for the tool call. The guard has
 # already rendered a permissive verdict by this point; the claim is the
@@ -247,6 +253,16 @@ _INTENT_TO_ACTION: dict[str, str] = {
 # ---------------------------------------------------------------------------
 
 _FILE_TOOLS = frozenset({"Write", "Edit", "MultiEdit", "NotebookEdit"})
+
+# Codex's file writing tool. One call carries a whole patch, so one call can
+# touch many files. Hermes's multi file `patch` arrives under this name too.
+_PATCH_TOOL = "apply_patch"
+# A patch whose files we could not read is a write to an unknown place. It
+# scores above a shell command (70) and below the usual automatic block.
+_PATCH_UNREADABLE_RISK = 75
+# Mirrors CI_CONFIG_RE in app/lib/guard/evidence.ts.
+_CI_CONFIG_RE = re.compile(
+    r"(\.github/workflows|\.gitlab-ci|dockerfile|vercel\.json|\.circleci|jenkinsfile|\.deploy)", re.IGNORECASE)
 
 
 def log(msg):
@@ -392,6 +408,36 @@ def guard_check(context):
     return api_request("POST", "/api/guard?record=true", body=context,
                        retries=GUARD_RETRIES, distinguish_auth=True,
                        distinguish_transient=True, read_error_body=True)
+
+
+_BATCH_LIMIT = 30  # most guard calls one tool call may need
+_VERDICT_WEIGHT = {"allow": 0, "warn": 1, "require_approval": 3, "block": 4}
+
+
+def _deciding_paths(context):
+    """The MAX_PATHS names to send with the recorded guard call.
+
+    The guard reads MAX_PATHS names per call. Cutting the list there let
+    `touch a1 ... a50; echo x > config/prod.yml` past a rule for that file. So
+    every batch is asked about first (evaluate only, nothing recorded), and the
+    one with the strictest answer goes into the real call. A batch the guard
+    gave no verdict on counts as strict: the real call repeats that question
+    and its failure is handled there."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    paths = context["write_paths"]
+    batches = [paths[i:i + MAX_PATHS] for i in range(0, len(paths), MAX_PATHS)]
+
+    def ask(batch):
+        answer = api_request("POST", "/api/guard?record=false", body={**context, "write_paths": batch},
+                             retries=GUARD_RETRIES, read_error_body=True)
+        return answer.get("decision") if isinstance(answer, dict) else None
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        verdicts = list(pool.map(ask, batches))
+    unanswered = sum(1 for v in verdicts if not v)
+    weights = [_VERDICT_WEIGHT.get(v, 2) for v in verdicts]
+    return batches[weights.index(max(weights))], unanswered
 
 
 def create_action(context, status="running"):
@@ -651,6 +697,17 @@ def _enrich_bash(tool_input: dict, tool_info: dict, label: str = "Bash") -> dict
     PowerShell call fell to the blunt execution base (70) — which blocked a
     benign `Get-Content -Tail` at risk 100 (2026-07-02 incident)."""
     command = tool_input.get("command") or ""
+    # Read what the command writes first: it has limits of its own, and a
+    # command past them is refused without the other checks looking at it.
+    write_paths = shell_write_paths(command, _HOOK_CWD or WORKSPACE, powershell=label == "PowerShell")
+    if write_paths.refused:
+        return {
+            "action_type": "other",
+            "risk_score": 100,
+            "reversible": False,
+            "declared_goal": _clip_units(label + ": " + command[:4000], 2000),
+            "refused": "DashClaw cannot check this command because %s. Split it into smaller commands." % write_paths.refused,
+        }
     bash_intel = classify_bash(command, mode=PERMISSION_MODE, workspace=WORKSPACE)
 
     # Map bash intent to action_type. A bounded single-file rm — or a
@@ -687,11 +744,22 @@ def _enrich_bash(tool_input: dict, tool_info: dict, label: str = "Bash") -> dict
     # CONTENT grade into this call; a miss changes nothing.
     risk_score, stx_validations, stx_target = _apply_script_then_execute(parsed, risk_score)
 
+    if write_paths.unresolved:
+        # A path rule cannot match a file it was never told about. Say so on
+        # the record, and do not let the call pass as a harmless one.
+        risk_score = max(risk_score, 50)
+        stx_validations = stx_validations + [{
+            "check": "write_paths", "result": "warn",
+            "reason": "path rules did not see " + "; ".join(write_paths.unresolved)[:300]}]
+
     risk_score = min(risk_score, 100)
 
     return {
         "action_type": action_type,
         "risk_score": risk_score,
+        # Every file the command writes, moves or deletes. `target` below only
+        # describes the first command of the line.
+        "write_paths": write_paths,
         "reversible": bash_intel["reversible"],
         # Full command up to the server's declared_goal cap (validate.js maxLength
         # 2000). The old 120-char slice amputated the very thing the approval
@@ -749,6 +817,9 @@ def _enrich_file(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
         # (Behavior Learning) can match the file being written. It is the only
         # path field that survives guard input validation.
         "target": path,
+        # Set only when the path goes through a symbolic link: the agent will
+        # change the real file, so a rule that protects it has to see it.
+        "write_paths": [p for p in [through_link(path, _HOOK_CWD or WORKSPACE)] if p],
         "intel": {
             "file": {
                 "traversal_detected": file_intel["traversal_detected"],
@@ -760,6 +831,94 @@ def _enrich_file(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
                 "resolved_path": file_intel["resolved_path"],
             },
         },
+    }
+
+
+def _read_patch(tool_input: dict) -> dict:
+    """What an apply_patch call does, read from the patch text.
+
+    Returns {files, paths, scans, riskiest, text, added, problem}. `paths` holds
+    every absolute path the patch touches, in patch order. `riskiest` is the one
+    to show the server as the act: it grades a single path, so it must not be
+    handed a harmless one while a sensitive file sits further down the patch.
+    Never raises. A crash here would exit 1, and Codex runs the tool call on
+    any exit code but 2."""
+    text = next((tool_input[key] for key in ("command", "patch", "input") if tool_input.get(key)), "")
+    out = {"files": [], "paths": [], "scans": [], "riskiest": None,
+           "text": text if isinstance(text, str) else repr(text), "added": "", "problem": ""}
+    try:
+        parsed = parse_patch(text)
+        out["added"], out["problem"] = parsed.added_text, parsed.problem
+        out["files"] = list(parsed.files)
+        # A Hermes call can name one file next to the patch. Check it too.
+        named = tool_input.get("file_path")
+        if isinstance(named, str) and named:
+            out["files"].append(PatchFile("update", named))
+        best = -1
+        for item in out["files"]:
+            for path in resolve_patch_path(item, _HOOK_CWD or WORKSPACE):
+                if path in out["paths"]:
+                    continue
+                scan = scan_file_operation(path, "", workspace=WORKSPACE)
+                out["paths"].append(path)
+                out["scans"].append(scan)
+                rank = (4 * bool(scan["sensitive_path"]) + 2 * bool(scan["outside_workspace"])
+                        + bool(_CI_CONFIG_RE.search(path.replace("\\", "/"))))
+                if rank > best:
+                    best, out["riskiest"] = rank, path
+    except Exception as exc:
+        _log_hook_error("read_patch: " + type(exc).__name__ + ": " + str(exc))
+        out["problem"] = "it could not be analyzed (%s)" % type(exc).__name__
+    return out
+
+
+def _enrich_patch(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
+    """Build enriched intel for an apply_patch call: one governed file write
+    whose every touched path (add, update, delete, move) reaches the guard."""
+    patch = _read_patch(tool_input)
+    paths, scans = patch["paths"], patch["scans"]
+    outside = any(s["outside_workspace"] for s in scans)
+    sensitive = any(s["sensitive_path"] for s in scans)
+    deletes = sum(1 for item in patch["files"] if item.action == "delete")
+
+    risk_score = tool_info["risk_profile"]["base_risk"]
+    if outside:
+        risk_score += 20
+    if sensitive:
+        risk_score += 15
+    if patch["problem"]:
+        risk_score = max(risk_score, _PATCH_UNREADABLE_RISK)
+
+    goal = "%s: %s" % (tool_name, ", ".join("%s %s" % (item.action, item.path) for item in patch["files"]))
+    if patch["problem"]:
+        goal = "%s: UNREADABLE PATCH, %s. Files found: %s. Patch: %s" % (
+            tool_name, patch["problem"],
+            ", ".join(item.path for item in patch["files"]) or "none", patch["text"])
+
+    intel = {"patch": {
+        "files": len(patch["files"]),
+        "deletes": deletes,
+        "readable": not patch["problem"],
+        "problem": patch["problem"] or None,
+    }}
+    if scans:
+        intel["file"] = {
+            "traversal_detected": any(".." in re.split(r"[\\/]", item.path) for item in patch["files"]),
+            "outside_workspace": outside,
+            "sensitive_path": sensitive,
+            "sensitive_pattern": next((s["sensitive_pattern"] for s in scans if s["sensitive_pattern"]), None),
+            "binary_detected": False,
+            "size_bytes": len(patch["added"].encode("utf-8", errors="ignore")),
+            "resolved_path": patch["riskiest"],
+        }
+    return {
+        "action_type": "security" if sensitive else "apply",
+        "risk_score": min(risk_score, 100),
+        "reversible": not (deletes or patch["problem"]),
+        "declared_goal": _clip_units(goal, 2000),
+        "target": paths[0] if paths else None,
+        "write_paths": paths,
+        "intel": intel,
     }
 
 
@@ -2244,6 +2403,8 @@ def _enrich_tool(tool_name, tool_input, tool_info):
         return _enrich_bash(tool_input, tool_info, label=tool_name)
     if tool_name in _FILE_TOOLS:
         return _enrich_file(tool_name, tool_input, tool_info)
+    if tool_name == _PATCH_TOOL:
+        return _enrich_patch(tool_name, tool_input, tool_info)
     if tool_name.startswith("mcp__"):
         return _enrich_mcp(tool_name, tool_input, tool_info)
     return _enrich_default(tool_name, tool_input, tool_info)
@@ -2350,6 +2511,20 @@ def _build_act(tool_name, tool_input):
                 "bytes": len(content.encode("utf-8", errors="ignore")),
             },
         }
+    if tool_name == _PATCH_TOOL:
+        patch = _read_patch(tool_input)
+        if not patch["riskiest"]:
+            # No path to attach, and the field is required. The patch text is
+            # in the declared goal and in the scanned content instead.
+            return None
+        return {
+            "kind": "file",
+            "file": {
+                "path": patch["riskiest"],
+                "content_excerpt": _clip_units(_scrub_act_text(patch["text"]), _ACT_FILE_EXCERPT_CAP),
+                "bytes": len(patch["added"].encode("utf-8", errors="ignore")),
+            },
+        }
     return None
 
 
@@ -2411,6 +2586,9 @@ def _build_guard_context(tool_name, tool_info, enrichment, tool_input):
     # protected_path guard policy can match it. Omitted when there is no path.
     if enrichment.get("target"):
         context["target"] = enrichment["target"]
+    if enrichment.get("write_paths"):
+        # May be longer than the guard takes in one call; main() splits it.
+        context["write_paths"] = list(enrichment["write_paths"])
     act = _build_act(tool_name, tool_input)
     if act:
         context["act"] = act
@@ -2428,6 +2606,11 @@ def _outbound_content(tool_name, tool_input):
         return "\n".join(str(e.get("new_string", "")) for e in edits if isinstance(e, dict))
     if tool_name == "NotebookEdit":
         return tool_input.get("new_source")
+    if tool_name == _PATCH_TOOL:
+        # Added lines only: a patch that REMOVES a secret is not a leak. When
+        # the patch cannot be read, all of it is suspect.
+        patch = _read_patch(tool_input)
+        return patch["text"] if patch["problem"] else patch["added"]
     return None
 
 
@@ -2696,15 +2879,32 @@ def main():
         sys.exit(0)
 
     # Step 3: Build enriched intel context based on tool type
-    enrichment = _enrich_tool(tool_name, tool_input, tool_info)
+    with _time_limit(ENRICH_TIMEOUT):
+        enrichment = _enrich_tool(tool_name, tool_input, tool_info)
 
     # Step 4: Build guard context
     context = _build_guard_context(tool_name, tool_info, enrichment, tool_input)
+    # An adapter that translates tool names also says what its harness calls
+    # the tool. Policies that list tools match either name.
+    harness_name = data.get("harness_tool_name")
+    if isinstance(harness_name, str) and harness_name and harness_name != tool_name:
+        context["tool"].update(name=harness_name[:200], canonical_name=tool_name)
     _attach_harness_session(context)
     _attach_attestation(context, data)
     _attach_autoscan_content(context, tool_name, tool_input)
     _attach_subagent_provenance(context, data, tool_name)
     _attach_client_capabilities(context, tool_name, tool_input)
+
+    if enrichment.get("refused"):
+        handle_guard_unavailable(context, tool_use_id, reason="rejected", detail=enrichment["refused"])
+    if len(context.get("write_paths") or ()) > MAX_PATHS:
+        if len(context["write_paths"]) > MAX_PATHS * _BATCH_LIMIT:
+            context["write_paths"] = context["write_paths"][:MAX_PATHS]
+            handle_guard_unavailable(context, tool_use_id, reason="rejected",
+                                     detail="This call changes too many files to check at once. Split it into smaller steps.")
+        context["write_paths"], unanswered = _deciding_paths(context)
+        if unanswered:
+            handle_guard_unavailable(context, tool_use_id, reason="transient")
 
     # Idempotency: tool_use_id is unique per tool call, so a blind retry of
     # the SAME call derives the same key (server dedupes the guard decision
@@ -2752,5 +2952,41 @@ def main():
     _dispatch_decision(decision, guard_resp, context, tool_use_id, tool_name, tool_input)
 
 
+def _stop(message):
+    """Block and leave now, from any thread. Observe mode only reports."""
+    observe = HOOK_MODE == "observe"
+    text = "[DashClaw] %s%s\n" % ("[observe] " if observe else "Blocked: ", message)
+    try:
+        os.write(2, text.encode("utf-8", "replace"))
+    finally:
+        os._exit(0 if observe else 2)
+
+
+@contextlib.contextmanager
+def _time_limit(seconds):
+    """Reading a command must end. A harness that loses patience with this hook
+    runs the tool, so this hook has to lose patience first."""
+    timer = threading.Timer(seconds, _stop, ["reading this tool call took longer than %d seconds." % seconds])
+    timer.daemon = True
+    timer.start()
+    try:
+        yield
+    finally:
+        timer.cancel()
+
+
+def _run():
+    """main(), with every failure turned into a block. Claude Code reads any
+    exit code but 2 as "go ahead", so a crash would let the tool call through,
+    and a tool call can be written to cause one."""
+    try:
+        main()
+    except SystemExit:
+        raise
+    except BaseException as error:  # RecursionError and MemoryError included
+        _log_hook_error("crash: " + type(error).__name__ + ": " + str(error)[:300])
+        _stop("the DashClaw hook failed on this tool call (%s). If it fails on every call, set DASHCLAW_HOOK_MODE=observe and report it." % type(error).__name__)
+
+
 if __name__ == "__main__":
-    main()
+    _run()

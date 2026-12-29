@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import dashclaw_seam as seam  # noqa: E402
 from dashclaw_pretool_windsurf import (  # noqa: E402
-    RUNTIME_ID, SHELL_TOOLS, is_legacy, map_calls, native_call_id, session_id, workspace_dir,
+    RUNTIME_ID, SHELL_TOOLS, is_legacy, map_calls, native_call_id, session_id, working_dir, workspace_dir,
 )
 
 # The program states the exit code as the last line of the exec output. Anchored
@@ -60,7 +60,8 @@ def body() -> int:
         agent_id=seam.resolve_agent_id(RUNTIME_ID),
         tool_response=outcome(payload),
         session_id=session_id(payload),
-        cwd=workspace_dir(),
+        cwd=working_dir(payload),
+        workspace=workspace_dir(),
         native_call_id=native_call_id(payload),
     )
     return 0

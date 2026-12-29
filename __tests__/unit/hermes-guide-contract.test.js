@@ -30,7 +30,8 @@ describe('Hermes guide managed config', () => {
     const canonical = jsYaml.load(readFileSync(canonicalPath, 'utf8'));
     const guide = guideManagedBlock(readFileSync(guidePath, 'utf8'));
 
-    expect(configuredCommands(guide)).toEqual(configuredCommands(canonical));
+    // Matcher, timeout and fail_closed too: they decide what is enforced.
+    expect(guide).toEqual(canonical);
     for (const [, command] of configuredCommands(guide)) {
       expect(existsSync(repositoryScriptPath(command)), command).toBe(true);
     }

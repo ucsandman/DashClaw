@@ -55,7 +55,7 @@ The full derivation is returned on every decision as `risk_breakdown` and persis
 
 This is the most important honesty in the product. A `block` decision is absolute at the decision layer on every surface. Whether the blocked action is **mechanically halted** or **cooperatively honored** depends on where the agent runs:
 
-- **Mechanical** — something DashClaw controls sits between "the model decides" and "the tool executes": Claude Code / Codex hooks in enforce mode, the Hermes and OpenClaw plugin vetoes, and any capability DashClaw executes itself (`dashclaw_invoke` / `POST /api/capabilities/:id/invoke` — a block means the HTTP call never happens).
+- **Mechanical** — something DashClaw controls sits between "the model decides" and "the tool executes": Claude Code / Codex hooks in enforce mode, the Hermes and OpenClaw plugin vetoes, the hook or plugin seams for other [supported coding agents](./architecture/enforcement-boundary.md), and any capability DashClaw executes itself (`dashclaw_invoke` / `POST /api/capabilities/:id/invoke` — a block means the HTTP call never happens).
 - **Cooperative** — the SDK, bare MCP tools, and chat connectors receive the decision and the calling code must honor it. The server will refuse to *record* a blocked action (403), but it cannot reach into your process and stop an out-of-band act.
 
 The canonical per-surface table is [architecture/enforcement-boundary.md](./architecture/enforcement-boundary.md). Product copy that says "blocks" without qualification refers to mechanical surfaces only; where governance is cooperative, the docs say so.

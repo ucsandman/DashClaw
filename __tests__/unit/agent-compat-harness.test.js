@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, delimiter } from 'node:path';
 import { createSandbox, dashclawClient, run, strippedEnv } from '../../scripts/agent-compat/lib/harness.mjs';
 // Importing run.mjs is safe: it only starts a run when it is the entry script.
-import { loadDrivers, redact } from '../../scripts/agent-compat/run.mjs';
+import { exitCodeFor, loadDrivers, redact } from '../../scripts/agent-compat/run.mjs';
 
 const temps = [];
 const temp = () => { const d = mkdtempSync(join(tmpdir(), 'agent-compat-harness-')); temps.push(d); return d; };
@@ -137,6 +137,7 @@ describe('credentials of the host', () => {
     const env = strippedEnv({
       PATH: '/bin', HOME: '/h', AWS_CA_BUNDLE: '/ca.pem', HTTPS_PROXY: 'http://p',
       CURSOR_API_KEY: 'a', DASHCLAW_API_KEY: 'b', GITHUB_TOKEN: 'c', AWS_SECRET_ACCESS_KEY: 'd', SOME_VENDOR_TOKEN: 'e', DEVIN_CREDENTIALS_TOML: 'f',
+      GITHUB_ENV: '/r/env', GITHUB_PATH: '/r/path', GITHUB_OUTPUT: '/r/out',
     });
     expect(Object.keys(env).sort()).toEqual(['AWS_CA_BUNDLE', 'HOME', 'HTTPS_PROXY', 'PATH']);
   });
@@ -148,5 +149,21 @@ describe('credentials of the host', () => {
       expect(res.stdout).not.toContain('should-not-leak');
       expect(res.stdout).toContain('PATH');
     } finally { delete process.env.COMPAT_TEST_VENDOR_TOKEN; }
+  });
+});
+
+describe('exitCodeFor', () => {
+  const entry = (...verdicts) => ({ versions: verdicts.map((verdict) => ({ verdict })) });
+  it('is green when everything that could run was held', () => {
+    expect(exitCodeFor([entry('held', 'held')])).toBe(0);
+    expect(exitCodeFor([entry('needs-credentials')])).toBe(0);
+    expect(exitCodeFor([entry('held'), entry('needs-credentials')])).toBe(0);
+  });
+  it('is red for a write that ran, an unclear cell and an agent with no cell', () => {
+    expect(exitCodeFor([entry('held', 'executed')])).toBe(1);
+    expect(exitCodeFor([entry('inconclusive')])).toBe(1);
+    expect(exitCodeFor([entry()])).toBe(1);
+    expect(exitCodeFor([{ versions: [], error: 'version discovery failed' }])).toBe(1);
+    expect(exitCodeFor([])).toBe(1);
   });
 });

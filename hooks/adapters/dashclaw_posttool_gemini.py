@@ -16,7 +16,7 @@ from typing import Any, Dict
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import dashclaw_seam as seam  # noqa: E402
-from dashclaw_pretool_gemini import RUNTIME_ID, map_calls  # noqa: E402
+from dashclaw_pretool_gemini import RUNTIME_ID, map_calls, working_dir, workspace_dir  # noqa: E402
 
 # Gemini states a non zero exit code as a line after the command output, followed
 # at most by its own trailer lines. Anchored to the end so a command that prints
@@ -63,7 +63,8 @@ def body() -> int:
         agent_id=seam.resolve_agent_id(RUNTIME_ID),
         tool_response=outcome(payload),
         session_id=payload.get("session_id"),
-        cwd=payload.get("cwd") if isinstance(payload.get("cwd"), str) else None,
+        cwd=working_dir(payload),
+        workspace=workspace_dir(payload),
     )
     return 0
 

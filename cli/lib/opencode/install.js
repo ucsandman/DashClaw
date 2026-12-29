@@ -14,7 +14,6 @@
 // No plugin, no tools. The rule has its own key ("**"), so the operator's
 // permission rules stay where they are and removing ours restores the file.
 
-import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { readJsonConfig, writeJsonConfig, writeManagedFile, isDashclawManaged } from '../seams/common.js';
@@ -42,16 +41,6 @@ export function opencodeConfigDir(homeDir, env = {}) {
 /** Global config files in the order opencode merges them. The last one wins. */
 function globalConfigFiles(configDir) {
   return ['config.json', 'opencode.json', 'opencode.jsonc'].map((name) => join(configDir, name)).filter((path) => existsSync(path));
-}
-
-/**
- * The plugin is spawned from inside opencode, which may have been started from
- * a desktop launcher with a shorter PATH than this shell. Pin the interpreter.
- */
-function absolutePython(python, spawn) {
-  const result = spawn(python, ['-c', 'import sys; print(sys.executable)'], { encoding: 'utf8' });
-  const path = String(result?.stdout ?? '').trim();
-  return result?.status === 0 && path ? path : python;
 }
 
 /** Fill the shim template. Values go in as JSON strings, so Windows backslashes survive. */
@@ -108,7 +97,7 @@ export async function install(ctx, opts = {}) {
   }
   const template = readFileSync(join(ctx.adaptersDir, 'opencode', PLUGIN_FILE), 'utf8');
   writeManagedFile(pluginPath, renderPlugin(template, {
-    python: absolutePython(ctx.python, opts.spawn ?? spawnSync),
+    python: ctx.python,
     hooksDir: ctx.hooksDir,
     agentId: ctx.agentId,
   }));

@@ -24,7 +24,8 @@ try {
   } else {
     $info = New-Object System.Diagnostics.ProcessStartInfo
     $info.FileName = __DASHCLAW_PYTHON__
-    $info.Arguments = '"{0}" --agent-id "{1}"' -f __DASHCLAW_ADAPTER__, __DASHCLAW_AGENT_ID__
+    # -E and -s: PYTHONPATH or HOME could point Python at modules in the repository.
+    $info.Arguments = '-E -s "{0}" --agent-id "{1}"' -f __DASHCLAW_ADAPTER__, __DASHCLAW_AGENT_ID__
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
     $info.RedirectStandardInput = $true

@@ -85,7 +85,8 @@ v4.39.0.)*
 ## D5 — Enforcement and execution claims: distinguish authority from effects
 
 DashClaw has two enforcement classes. The Claude Code, Codex, and Hermes
-PreToolUse hooks, the OpenClaw gateway, and `dashclaw_invoke` sit on an
+PreToolUse hooks, the adapter seams for Cursor, GitHub Copilot, Gemini CLI, Cline, Windsurf, opencode, Amp and OpenHands, the OpenClaw gateway, and
+`dashclaw_invoke` sit on an
 execution seam and can mechanically stop or hold the operation they mediate.
 The bare Node and Python SDKs, ordinary MCP tools, direct REST calls, and
 desktop chat integrations are cooperative: they return and record governance,

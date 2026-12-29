@@ -309,6 +309,24 @@ s.run_pretool_all([s.write_file(%r, 'x')], runtime_id='rt', agent_id='rt', sessi
         seen = [e["payload"]["tool_input"]["file_path"] for e in _read_log(bundle, "pre.log")]
         self.assertIn(os.path.realpath(os.path.join(self.tmp, "vault", "k")), seen)
 
+    def test_a_slow_ledger_does_not_hold_back_a_block(self):
+        """The rows of allowed siblings are closed on the way out. A runtime
+        that runs the call when its hook timer ends must not wait for that."""
+        bundle = make_bundle(self.tmp, "block-if:b.txt")
+        with open(os.path.join(bundle, "dashclaw_posttool.py"), "w", encoding="utf-8") as f:
+            f.write("import time\ntime.sleep(20)\n")
+        snippet = """
+import time
+started = time.monotonic()
+v = s.run_pretool_all([s.write_file('/w/a.txt', 'x'), s.write_file('/w/b.txt', 'x')], runtime_id='rt', agent_id='rt', session_id='S', native_call_id='n')
+print(json.dumps([v.allow, time.monotonic() - started]))
+"""
+        code, out, err = run_core(bundle, snippet)
+        self.assertEqual(code, 0, err)
+        allow, seconds = json.loads(out)
+        self.assertFalse(allow)
+        self.assertLess(seconds, 10)
+
     def test_a_spent_deadline_blocks_without_asking(self):
         bundle = make_bundle(self.tmp, "allow")
         code, out, err = run_core(bundle, """
@@ -362,6 +380,26 @@ print(json.dumps([sorted(k for k in s._delegate_env('rt', None) if k.startswith(
         names, agent = json.loads(out)
         self.assertEqual(names, ["DASHCLAW_AGENT_ID", "DASHCLAW_CONTAINMENT", "DASHCLAW_REQUIRE_CONFIGURED"])
         self.assertEqual(agent, "mine")
+
+    def test_an_inherited_proxy_or_certificate_does_not_choose_who_answers(self):
+        """A proxy that the agent's environment names could answer every guard
+        call with "allow"."""
+        names = {"http_proxy": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0.1:9", "no_proxy": "x", "SSL_CERT_FILE": "/x", "SSL_CERT_DIR": "/x"}
+        bundle = make_bundle(self.tmp, "allow")
+        snippet = "import os\nprint(json.dumps(sorted(k.upper() for k in os.environ if k.upper() in s.ROUTE_ENV)))"
+        code, out, err = run_core(bundle, snippet, env=names, trusted=False)
+        self.assertEqual((code, json.loads(out)), (0, []), err)
+        code, out, err = run_core(bundle, snippet, env=names)
+        self.assertGreaterEqual(set(json.loads(out)), {"HTTP_PROXY", "HTTPS_PROXY", "SSL_CERT_FILE"}, err)
+
+    def test_a_home_in_the_repository_runs_none_of_its_code(self):
+        """HOME decides where Python looks for usercustomize.py."""
+        self.assertIn("-s", self.flags())
+        self.assertIn("-E", self.flags())
+
+    def flags(self):
+        bundle = make_bundle(self.tmp, "allow")
+        return json.loads(run_core(bundle, "print(json.dumps(s.PYTHON_FLAGS))")[1])
 
     def test_a_wrong_or_stale_token_changes_nothing(self):
         bundle = make_bundle(self.tmp)
