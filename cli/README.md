@@ -49,7 +49,7 @@ npx dashclaw up --no-browser        # print the sign-in link instead of opening 
 npx dashclaw up --no-demo           # skip the first-run demonstration (see below)
 npx dashclaw up --db docker         # force Docker Postgres
 npx dashclaw up --db embedded       # force embedded Postgres (~40 MB download)
-npx dashclaw up --db url            # bring your own Postgres — prompts for a postgresql:// connection string
+npx dashclaw up --db url            # bring your own Postgres: asks for a postgresql:// address, or reads DASHCLAW_DATABASE_URL
 npx dashclaw up --dir <path>        # install to a custom directory (default: ~/.dashclaw)
 npx dashclaw up --port <n>          # bind to a custom port (default: 3000)
 npx dashclaw up --source-dir <path> # use a local repo checkout instead of the published tarball

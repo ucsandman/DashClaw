@@ -199,12 +199,42 @@ export function dockerSkipNote(status) {
 }
 
 /**
+ * Why the built in Postgres cannot run on this system, or null when it can.
+ *
+ * The published binaries are linked against glibc. On a musl system (Alpine)
+ * they fail with a bare "ENOENT", after the app was already downloaded. Node
+ * reports a glibc version only when it is itself running on glibc.
+ */
+export function embeddedUnsupported({ platform = process.platform, glibcVersion = runtimeGlibc() } = {}) {
+  if (platform !== 'linux' || glibcVersion) return null;
+  return 'The built in Postgres needs glibc, and this system (Alpine Linux or similar) does not have it. '
+    + 'Start Docker and run this again, or use a Postgres you already have: '
+    + 'set DASHCLAW_DATABASE_URL to its postgresql:// address and run this again.';
+}
+
+function runtimeGlibc() {
+  if (process.platform !== 'linux' || !process.report) return 'unknown';
+  try {
+    process.report.excludeNetwork = true; // the network section can take seconds
+    return process.report.getReport().header.glibcVersionRuntime ?? null;
+  } catch {
+    return 'unknown'; // cannot tell, so do not stand in the way
+  }
+}
+
+/** The operator's own database, given without a prompt. */
+export function ownDatabaseUrl(env = process.env) {
+  return (env.DASHCLAW_DATABASE_URL ?? '').trim();
+}
+
+/**
  * Determines which database mode to use.
  *
  * Priority:
  *   1. Explicit --db flag
- *   2. Non-interactive (--yes): docker if available, otherwise embedded
- *   3. Interactive prompt
+ *   2. DASHCLAW_DATABASE_URL is set: url
+ *   3. Non-interactive (--yes): docker if available, otherwise embedded
+ *   4. Interactive prompt
  *
  * @param {object} opts
  * @param {string|null} opts.flagDb   - explicit --db value or null
@@ -213,8 +243,9 @@ export function dockerSkipNote(status) {
  * @param {Function}    [opts.promptFn] - async (message) => string
  * @returns {Promise<'docker'|'embedded'|'url'>}
  */
-export async function chooseDbMode({ flagDb, dockerAvailable, dockerStatus, yes = false, promptFn, logger = console }) {
+export async function chooseDbMode({ flagDb, dockerAvailable, dockerStatus, yes = false, promptFn, logger = console, env = process.env }) {
   if (flagDb) return flagDb;
+  if (ownDatabaseUrl(env)) return 'url';
   const skipNote = dockerAvailable ? '' : dockerSkipNote(dockerStatus);
   if (yes) {
     if (skipNote) logger.error(`[note] ${skipNote}`);
@@ -420,6 +451,7 @@ export async function provisionDatabase({
   checkVcRuntime = missingVcRuntime, installVc = installVcRedist,
   isRoot = runningAsRoot, provisionAsRoot = provisionEmbeddedAsRoot,
   loadEmbeddedBinaries = loadBinaries, createDatabase = createDashclawDatabase,
+  unsupported = embeddedUnsupported, env = process.env,
 }) {
   let preferredPort = DEFAULT_DB_PORT;
   if (savedDatabaseUrl) {
@@ -427,8 +459,12 @@ export async function provisionDatabase({
   }
 
   if (mode === 'url') {
-    const url = (await promptFn('postgresql:// connection string: ')).trim();
-    if (!url.startsWith('postgresql://')) throw new Error('That is not a postgresql:// URL.');
+    const given = ownDatabaseUrl(env);
+    const url = given || (await promptFn('postgresql:// connection string: ')).trim();
+    if (!url.startsWith('postgresql://')) {
+      throw new Error(`${given ? 'DASHCLAW_DATABASE_URL' : 'That'} is not a postgresql:// URL.`);
+    }
+    if (given) logger.log(`[ok] Using your own Postgres (${new URL(url).host}, from DASHCLAW_DATABASE_URL)`);
     return { databaseUrl: url, stop: async () => {} };
   }
 
@@ -439,6 +475,8 @@ export async function provisionDatabase({
   }
 
   // mode === 'embedded'
+  const cannotRun = unsupported();
+  if (cannotRun) throw new Error(cannotRun);
   if (checkVcRuntime()) {
     // Fresh Windows machines (and Windows Sandbox) don't ship the VC++
     // runtime the Postgres binaries link against. Install it in-flow instead

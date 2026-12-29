@@ -20,7 +20,7 @@ import { join } from 'node:path';
 
 import { STEPS, loadInstance, saveInstance, checkpoint } from './instance.js';
 import { resolveAppVersion, downloadAndExtract } from './fetch-app.js';
-import { dockerStatusSync, chooseDbMode, provisionDatabase } from './db.js';
+import { dockerStatusSync, chooseDbMode, embeddedUnsupported, ownDatabaseUrl, provisionDatabase } from './db.js';
 import { stopRecordedEmbedded } from './embedded-root.js';
 import {
   installDeps, buildApp, startServer, waitForHealth, probeServerHealth, openBrowser, winSafeSpawnArgs, choosePort,
@@ -554,6 +554,8 @@ export function realDeps() {
     installDeps,
     chooseDbMode,
     provisionDatabase,
+    embeddedUnsupported,
+    ownDatabaseUrl,
     runSetupScript: runSetupScriptReal,
     mintLoginToken,
     buildApp,
@@ -676,6 +678,13 @@ export async function runUp({ args, baseDir = join(homedir(), '.dashclaw'), deps
   const portMovedFromSaved = savedPort !== null && savedPort !== port;
 
   try {
+
+  // 0. Say so now, not after the download, when no database could be started.
+  if (!done('db_ready') && !inst.dbMode && !deps.dockerAvailable
+    && (args.db ?? 'embedded') === 'embedded' && !deps.ownDatabaseUrl?.()) {
+    const cannotRun = deps.embeddedUnsupported?.();
+    if (cannotRun) throw new Error(cannotRun);
+  }
 
   // 1. app_fetched ----------------------------------------------------------
   let appDir = inst.appDir;

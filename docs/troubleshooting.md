@@ -90,6 +90,10 @@ Set `HTTPS_PROXY` the way you do for npm. The CLI needs Node 22.21 or newer, or 
 
 Port 3000 or the database port was in use, so `up` moved to the next free one and printed it. Every link it printed uses the new port. To insist on one, pass `--port`.
 
+### "The built in Postgres needs glibc" (Alpine Linux)
+
+The built in Postgres is not published for Alpine. Start Docker, or use a Postgres you already have: set `DASHCLAW_DATABASE_URL` to its `postgresql://` address and run `npx dashclaw up` again. The same variable works on every system and skips the database question.
+
 ### `npx dashclaw up` stalls or fails mid-provision
 
 The pipeline is checkpointed — re-running `npx dashclaw up` resumes from the failed step rather than starting over. `--db docker|embedded|url` forces a database strategy if auto-detection picked wrong. `DASHCLAW_NO_PREBUILT=1` builds the app from source instead of using the prebuilt server.

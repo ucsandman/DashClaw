@@ -86,6 +86,32 @@ describe('runUp — full pipeline', () => {
   });
 });
 
+describe('runUp: no database can be started on this system', () => {
+  const args = { yes: true, noBrowser: true };
+  const refuse = { embeddedUnsupported: () => 'no glibc here' };
+
+  test('says so before downloading anything', async () => {
+    const { deps, calls } = makeDeps(refuse);
+    await assert.rejects(runUp({ args, baseDir: tempBase(), deps }), /no glibc here/);
+    assert.strictEqual(calls.downloadAndExtract, 0);
+  });
+
+  test('Docker, a chosen database or an existing install all carry on', async () => {
+    const existing = tempBase();
+    saveInstance(existing, { dbMode: 'url', databaseUrl: 'postgresql://x' });
+    for (const [extra, extraArgs, baseDir] of [
+      [{ dockerAvailable: true }, {}, tempBase()],
+      [{}, { db: 'url' }, tempBase()],
+      [{ ownDatabaseUrl: () => 'postgresql://x' }, {}, tempBase()],
+      [{}, {}, existing],
+    ]) {
+      const { deps, calls } = makeDeps({ ...refuse, ...extra });
+      await runUp({ args: { ...args, ...extraArgs }, baseDir, deps });
+      assert.strictEqual(calls.startServer, 1);
+    }
+  });
+});
+
 describe('runUp: a failed run stops the database it started', () => {
   const args = { yes: true, db: 'embedded', noBrowser: true };
 

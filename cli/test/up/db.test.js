@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import {
-  chooseDbMode, dockerCommandFor, provisionDatabase, pickDbPort, DEFAULT_DB_PORT,
+  chooseDbMode, embeddedUnsupported, ownDatabaseUrl, dockerCommandFor, provisionDatabase, pickDbPort, DEFAULT_DB_PORT,
   missingVcRuntime, embeddedFailureMessage, installVcRedist,
   clusterInitialised, provisionEmbeddedWindows, startOnFreePort,
   dockerStatusSync, dockerAvailableSync, dockerSkipNote,
@@ -603,5 +603,49 @@ describe('exit code of a failed run once embedded-postgres is loaded', () => {
   test('a failure keeps its code and a success stays 0', () => {
     assert.strictEqual(exitCodeOf('keepFailureExitCode(); process.exitCode = 1;'), 1);
     assert.strictEqual(exitCodeOf('keepFailureExitCode();'), 0);
+  });
+});
+
+describe('a system the built in Postgres cannot run on', () => {
+  test('only Linux without glibc is refused, with both ways on', () => {
+    const reason = embeddedUnsupported({ platform: 'linux', glibcVersion: null });
+    assert.match(reason, /Alpine/);
+    assert.match(reason, /Docker/);
+    assert.match(reason, /DASHCLAW_DATABASE_URL/);
+    assert.strictEqual(embeddedUnsupported({ platform: 'linux', glibcVersion: '2.39' }), null);
+    assert.strictEqual(embeddedUnsupported({ platform: 'darwin', glibcVersion: null }), null);
+    assert.strictEqual(embeddedUnsupported({ platform: 'win32', glibcVersion: null }), null);
+  });
+
+  test('embedded mode stops with that reason before touching anything', async () => {
+    await assert.rejects(provisionDatabase({
+      mode: 'embedded', baseDir: '/nonexistent', logger: quietLogger, unsupported: () => 'no glibc here',
+      checkVcRuntime: () => { throw new Error('must not get this far'); },
+    }), /no glibc here/);
+  });
+});
+
+describe('DASHCLAW_DATABASE_URL', () => {
+  const env = { DASHCLAW_DATABASE_URL: ' postgresql://me:secret@db.example:5432/app ' };
+  const noPrompt = async () => { throw new Error('must not prompt'); };
+
+  test('selects url mode without a prompt, and an explicit --db still wins', async () => {
+    assert.strictEqual(await chooseDbMode({ flagDb: null, dockerAvailable: true, yes: true, promptFn: noPrompt, logger: quietLogger, env }), 'url');
+    assert.strictEqual(await chooseDbMode({ flagDb: 'docker', dockerAvailable: true, promptFn: noPrompt, logger: quietLogger, env }), 'docker');
+    assert.strictEqual(ownDatabaseUrl({}), '');
+  });
+
+  test('is used as given, and the password is never printed', async () => {
+    const lines = [];
+    const db = await provisionDatabase({ mode: 'url', baseDir: '/x', promptFn: noPrompt, logger: { log: (l) => lines.push(l), error() {} }, env });
+    assert.strictEqual(db.databaseUrl, 'postgresql://me:secret@db.example:5432/app');
+    assert.match(lines.join(), /db\.example:5432/);
+    assert.doesNotMatch(lines.join(), /secret/);
+  });
+
+  test('a value that is not a Postgres address is refused by name', async () => {
+    await assert.rejects(provisionDatabase({
+      mode: 'url', baseDir: '/x', promptFn: noPrompt, logger: quietLogger, env: { DASHCLAW_DATABASE_URL: 'mysql://x' },
+    }), /DASHCLAW_DATABASE_URL is not a postgresql/);
   });
 });
