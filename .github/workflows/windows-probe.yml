@@ -1,0 +1,41 @@
+name: windows-probe
+# Temporary: finds out what a Windows runner offers. Removed before merge.
+on:
+  pull_request:
+    paths: ['.github/workflows/windows-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: What is there
+        shell: pwsh
+        run: |
+          $env:WSL_UTF8 = "1"
+          wsl --version; wsl --status; wsl -l -v
+          Get-ComputerInfo | Select-Object OsName, OsBuildNumber, HyperVisorPresent | Format-List
+          exit 0
+      - name: Get a distribution
+        shell: pwsh
+        run: |
+          $env:WSL_UTF8 = "1"
+          wsl --set-default-version 2
+          wsl --install -d Ubuntu-24.04 --no-launch
+          wsl -d Ubuntu-24.04 -u root -- uname -a
+          wsl -l -v
+          exit 0
+      - name: Can the Linux engine run on a Windows folder
+        shell: pwsh
+        run: |
+          $env:WSL_UTF8 = "1"
+          wsl -d Ubuntu-24.04 -u root -- bash -c 'id; which python3 git; ls /run/WSL; echo interop=$WSL_INTEROP; mount | grep -E "9p|drvfs|virtiofs" | head; cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns; ls /sys/kernel/security 2>&1'
+          wsl -d Ubuntu-24.04 -u root -- bash -c 'useradd -m tester; mkdir -p /mnt/c/probe && echo hello > /mnt/c/probe/a.txt; cp -r hooks /tmp/hooks; chmod -R a+rX /tmp/hooks'
+          foreach ($u in "tester","root") {
+            wsl -d Ubuntu-24.04 -u $u -- bash -c 'cd /mnt/c/probe && for i in 1 2 3; do python3 /tmp/hooks/dashclaw_agent_intel/effect_preview "rm a.txt; echo x > b.txt" 2>&1 | tail -30; done; ls -la /mnt/c/probe'
+          }
+          Measure-Command { wsl -d Ubuntu-24.04 -u tester -- true } | Select-Object TotalMilliseconds
+          Measure-Command { wsl -d Ubuntu-24.04 -u tester -- true } | Select-Object TotalMilliseconds
+          exit 0

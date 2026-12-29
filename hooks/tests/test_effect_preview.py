@@ -381,8 +381,10 @@ class StoppedHookTest(unittest.TestCase):
         self.check("")
 
     def test_copy(self):
+        if not sys.platform.startswith("linux"):
+            self.skipTest("no copy engine here")
         from dashclaw_agent_intel.effect_preview import sandbox_copy
-        if not sys.platform.startswith("linux") or sandbox_copy._LinuxJail.missing():
+        if sandbox_copy._LinuxJail.missing():
             self.skipTest("no copy engine here")
         self.check("from dashclaw_agent_intel.effect_preview import sandbox_linux as s\n"
                    "s.run_in_snapshot = lambda *a: {'status': 'unavailable', 'reason': 'setup_failed'}")

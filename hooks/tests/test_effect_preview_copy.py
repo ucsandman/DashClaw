@@ -16,6 +16,9 @@ import time
 import unittest
 from unittest import mock
 
+if sys.platform == "win32":
+    raise unittest.SkipTest("no copy engine on Windows")
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 from dashclaw_agent_intel import effect_preview  # noqa: E402

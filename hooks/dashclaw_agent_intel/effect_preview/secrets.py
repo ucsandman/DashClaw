@@ -124,7 +124,7 @@ def in_secret_folder(path):
 
 
 def for_tests(rel):
-    return bool(_TEST_FOLDERS.intersection(rel.lower().split("/")[:-1]))
+    return bool(_TEST_FOLDERS.intersection(rel.replace(os.sep, "/").lower().split("/")[:-1]))
 
 
 def _walk(workspace, depth_limit, max_entries):
