@@ -74,6 +74,56 @@ desktop app.
 
 Left for Wes: the merge, and publishing the CLI and the OpenClaw plugin 1.7.0.
 Until that plugin is on npm, OpenClaw users keep the old behavior.
+## 2026-12-29 — v5.41.1: recorded retries can use their original approval
+
+The GitHub startup smoke run after 5.41.0 reported eight failures across 154
+policy checks. Several checks use the protocol-1 flow: approve a request, then
+retry the same act with recording enabled. The approval belongs to the
+original request, and the retry asks the guard to record a new action. The guard
+compared the new action ID with the original approval ID and returned HTTP 422.
+
+The patch restores that handoff while preserving the recorded approval and
+execution bindings required for scoped, durable and restrictive review.
+Application and SDK manifests advance together. SDK and CLI registry
+publication are outside this patch.
+
+The release process should run the full `npm run startup:smoke` against an
+isolated instance before creating the release tag. Its policy smoke must cover
+a recorded retry that uses a new action ID after the original request was
+approved.
+
+---
+
+## 2026-12-29 — v5.41.0: review the action, then let the worker resume
+
+The approval request is now an operator-facing record. It separates the
+agent’s account of what it intends from the evidence submitted to the guard.
+Administrators can examine the recorded command, tool input or an agent-supplied
+diff, and see when the evidence was redacted or incomplete. Other workspace
+members see the summary and guard reason.
+
+A reviewer can approve one request or preview a narrow recurring permission
+for an eligible read. The preview names the exact endpoint and agent, and
+shows a sample of current matches and exclusions. Approval and permission
+creation now share a database transition. Earlier in development, the form
+made a second approval call after it created the permission. That left a
+failure window between the two writes. The final form sends the reviewed
+preview ID in one request and leaves all sibling requests pending.
+
+A worker can park a durable request and resume it after review through the
+Node or Python SDK. Before the callback can execute, the server rechecks the
+current rules and claims the execution. If the callback ran but confirmation
+was lost, the operator still has to reconcile the external effect.
+
+Telegram and Discord can route useful summaries to a verified operator.
+The dashboard handles reviews when an inline message cannot safely support
+a decision. The new routing controls configure delivery. They do not grant
+approval authority.
+
+The release uses platform and SDK version 5.41.0, CLI 0.13.3, and governance
+plugin 3.5.0. Registry publication is tracked separately.
+
+---
 
 ## 2026-11-25 — v5.40.7: an approval ask now opens the request, and a hook that counted characters wrong
 

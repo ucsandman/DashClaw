@@ -288,6 +288,7 @@ AUTH_FAILED = object()
 # refusal must block the tool call, a transient failure is worth one more
 # attempt (the database, not the hook, is what makes a claim one-shot).
 TRANSIENT_FAILED = object()
+STRICT_CLAIM_REFUSED = object()
 
 
 def derive_idempotency_key(parts):
@@ -309,7 +310,7 @@ def derive_idempotency_key(parts):
 
 
 def api_request(method, path, body=None, timeout=None, retries=2, distinguish_auth=False,
-                read_error_body=False, distinguish_transient=False):
+                read_error_body=False, distinguish_transient=False, detect_strict_claim_refusal=False):
     """Make an HTTP request to the DashClaw API. Returns parsed JSON or None.
 
     By default retries up to three times total with 0.4s then 0.8s backoff
@@ -325,6 +326,9 @@ def api_request(method, path, body=None, timeout=None, retries=2, distinguish_au
     returned instead of None. POST /api/actions answers 403 for a blocked
     create *with the created action in the body* — the observe-mode block
     path needs that action_id for the executed-despite witness (F0).
+
+    With detect_strict_claim_refusal, a structured strict claim refusal
+    returns STRICT_CLAIM_REFUSED instead of a generic claim failure.
     """
     if timeout is None:
         timeout = GUARD_TIMEOUT
@@ -350,11 +354,16 @@ def api_request(method, path, body=None, timeout=None, retries=2, distinguish_au
             return AUTH_FAILED
         if distinguish_transient and (exc.code >= 500 or exc.code in (408, 429)):
             return TRANSIENT_FAILED
-        if read_error_body:
+        if read_error_body or detect_strict_claim_refusal:
             try:
-                return json.loads(exc.read().decode("utf-8"))
+                error_body = json.loads(exc.read().decode("utf-8"))
             except Exception:
                 return None
+            if (detect_strict_claim_refusal and isinstance(error_body, dict)
+                    and error_body.get("strict_execution_claim") is True):
+                return STRICT_CLAIM_REFUSED
+            if read_error_body:
+                return error_body
         return None
     except Exception:
         # No HTTP status at all: DNS, connect refused, reset, timeout, or a
@@ -466,6 +475,10 @@ def _require_execution_claim_protocol(decision, guard_resp):
     if (isinstance(guard_resp, dict)
             and guard_resp.get("execution_claim_required") is True
             and guard_resp.get("claim_protocol") == 1):
+        if (guard_resp.get("strict_execution_claim") is True
+                and (guard_resp.get("recorded") is not True or not guard_resp.get("action_id"))):
+            log("[DashClaw] Blocked: strict execution requires a recorded guard action.")
+            sys.exit(2)
         return
     # Source checkouts can also be live harness installations. Until the
     # server is upgraded, retain the existing guard/approval enforcement.
@@ -474,6 +487,7 @@ def _require_execution_claim_protocol(decision, guard_resp):
     strict = os.environ.get("DASHCLAW_REQUIRE_EXECUTION_CLAIMS", "").lower() in ("1", "true")
     advertised = isinstance(guard_resp, dict) and (
         "claim_protocol" in guard_resp or "execution_claim_required" in guard_resp
+        or guard_resp.get("strict_execution_claim") is True
     )
     if not strict and not advertised:
         return
@@ -572,7 +586,10 @@ def _claim_execution(action_id, context, attempt_ids=None):
             body=_claim_body(context, attempt_id),
             retries=0,
             distinguish_transient=True,
+            detect_strict_claim_refusal=True,
         )
+        if response is STRICT_CLAIM_REFUSED:
+            return response
         if response is TRANSIENT_FAILED:
             transient_ids.append(attempt_id)
             continue
@@ -1710,9 +1727,9 @@ def _claim_held_by_other(action_id, attempt_ids):
 def _resolve_unclaimed_execution(action_id, guard_resp, attempt_ids, source):
     """Decide what an unresolved execution claim means for THIS tool call.
 
-    The guard rendered a permissive verdict before this point; the claim is
-    the ledger's exactly-once stamp on that verdict, not the authorization for
-    it. So exactly one outcome justifies taking the operator's tool call away:
+    Strict decisions require confirmed claim authority. For legacy decisions,
+    the claim stamps an already permissive guard verdict, and one outcome
+    justifies taking the operator's tool call away:
     another attempt already holds this action's execution slot, where
     proceeding could double-execute. Every other refusal is the runtime
     failing to stamp a verdict it had already granted -- blocking there buys
@@ -1732,6 +1749,12 @@ def _resolve_unclaimed_execution(action_id, guard_resp, attempt_ids, source):
     not worth trusting for the one decision that could double-execute, and the
     readback costs a single GET on a path that has already failed.
     """
+    if guard_resp.get("strict_execution_claim") is True:
+        _abandon_unclaimed_action(action_id, "strict execution claim unresolved (" + source + ")")
+        log("[DashClaw] Blocked: the current policy requires a confirmed execution claim.")
+        log("Action ID: " + action_id + ". Reconcile this attempt before retrying.")
+        sys.exit(2)
+
     conflict = _claim_held_by_other(action_id, attempt_ids)
 
     if conflict:
@@ -1762,12 +1785,14 @@ def _authorize_execution(action_id, context, tool_use_id, guard_resp, persist=Tr
     # main() validates the protocol before dispatch. Keeping the condition here
     # lets focused handler tests construct legacy fixtures without bypassing the
     # production entry point.
-    if guard_resp.get("execution_claim_required") is True:
+    if guard_resp.get("execution_claim_required") is True or guard_resp.get("strict_execution_claim") is True:
         folded = _folded_claim_outcome(guard_resp, action_id, context)
         attempt_ids = [context.get("attempt_id") or ""]
         claimed = folded
         if folded is None:
             claimed = _claim_execution(action_id, context, attempt_ids=attempt_ids)
+        if claimed is STRICT_CLAIM_REFUSED:
+            guard_resp = {**guard_resp, "strict_execution_claim": True}
         if claimed is not True:
             source = "folded claim refused" if folded is False else "claim PATCH unresolved"
             _resolve_unclaimed_execution(action_id, guard_resp, attempt_ids, source)

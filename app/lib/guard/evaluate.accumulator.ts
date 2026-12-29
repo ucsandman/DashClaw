@@ -79,12 +79,13 @@ export interface GuardAccumulator {
   nonFabStripPaths: Set<string>;
   highestDecision: string;
   shields: GuardShields;
+  strictExecutionClaim?: boolean;
   /** Policies whose result raised warn/require_approval this evaluation (F1):
    *  the grant post-pass consults these so a rule marked ungrantable can
    *  never have its verdict cleared by an allow_grant. */
-  gatingPolicies: Array<{ id: string; name: string; ungrantable: boolean }>;
+  gatingPolicies: Array<{ id: string; name: string; ungrantable: boolean; scopedGrantEligible?: boolean }>;
   /** Candidate authority; consumed only with an atomic execution claim. */
-  executionAuthorization?: { kind: 'operator' | 'plan'; id: string };
+  executionAuthorization?: { kind: 'operator' | 'plan' | 'scoped_policy'; id: string };
 }
 
 export function newAccumulator(): GuardAccumulator {

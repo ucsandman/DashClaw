@@ -1,234 +1,94 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const { mockFetch } = vi.hoisted(() => ({ mockFetch: vi.fn() }));
-vi.stubGlobal('fetch', mockFetch);
+const { prepare, track } = vi.hoisted(() => ({ prepare: vi.fn(), track: vi.fn() }));
+vi.mock('../../app/lib/remoteApprovals', async (load) => ({
+  ...await load(), prepareRemoteApproval: prepare,
+}));
+vi.mock('../../app/lib/approvalNotifications', () => ({ recordSentApprovalNotification: track }));
 
-const { fireTelegramApproval } = await import('../../app/lib/telegramApprovals.js');
+const transport = vi.fn();
+const sql = {};
+const action = {
+  action_id: 'act_abc12345', status: 'pending_approval', action_type: 'deploy',
+  risk_score: 80, reversible: false, declared_goal: 'Private deploy example',
+};
 
-describe('fireTelegramApproval — config gate', () => {
-  const originalEnv = { ...process.env };
+let send;
 
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    process.env.TELEGRAM_BOT_TOKEN = 'test-token';
-    process.env.TELEGRAM_ADMIN_CHAT_ID = '12345';
-    delete process.env.DASHCLAW_ALERTS_TELEGRAM;
+beforeEach(async () => {
+  vi.resetAllMocks();
+  vi.resetModules();
+  ({ fireTelegramApproval: send } = await import('../../app/lib/telegramApprovals.js'));
+  vi.stubGlobal('fetch', transport);
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.stubEnv('TELEGRAM_BOT_TOKEN', '<bot-proof>');
+  vi.stubEnv('TELEGRAM_ADMIN_CHAT_ID', '42');
+  vi.stubEnv('TELEGRAM_APPROVER_ORG_ID', 'org_1');
+  vi.stubEnv('DASHCLAW_ALERTS_TELEGRAM', 'true');
+  vi.stubEnv('NEXTAUTH_URL', 'https://dashclaw.example');
+  prepare.mockResolvedValue({
+    action,
+    preview: {
+      actionId: action.action_id, summary: 'Recorded action', category: 'deploy', risk: 80,
+      reviewUrl: 'https://dashclaw.example/approvals#approval-' + action.action_id,
+      interactive: false, target: 'See DashClaw', agent: 'See DashClaw',
+      consequence: 'Review effects in DashClaw', reason: 'Guard requires operator review', choices: [],
+    },
   });
+  transport.mockResolvedValue({ ok: true, json: async () => ({ result: { message_id: 300 } }) });
+});
 
-  afterEach(() => {
-    process.env = { ...originalEnv };
-    vi.restoreAllMocks();
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+it.each([
+  ['TELEGRAM_BOT_TOKEN', undefined], ['TELEGRAM_ADMIN_CHAT_ID', undefined],
+  ['TELEGRAM_APPROVER_ORG_ID', undefined], ['TELEGRAM_APPROVER_ORG_ID', 'org_other'],
+  ['DASHCLAW_ALERTS_TELEGRAM', 'false'],
+])('does not send when %s is unavailable or incompatible', async (name, value) => {
+  vi.stubEnv(name, value);
+  await send(action, sql, 'org_1');
+  expect(prepare).not.toHaveBeenCalled();
+  expect(transport).not.toHaveBeenCalled();
+});
+
+it('leaves non-pending, untracked, and excluded actions in the dashboard', async () => {
+  await send({ ...action, status: 'running' }, sql, 'org_1');
+  await send(action, null, 'org_1');
+  prepare.mockResolvedValue(null);
+  await send(action, sql, 'org_1');
+  expect(transport).not.toHaveBeenCalled();
+});
+
+it('uses the configured direct destination and tracks the delivered message', async () => {
+  await send(action, sql, 'org_1');
+  expect(transport).toHaveBeenCalledTimes(1);
+  const [url, request] = transport.mock.calls[0];
+  expect(url).toContain('/sendMessage');
+  expect(JSON.parse(request.body)).toMatchObject({
+    chat_id: '42', text: expect.stringContaining('Full review required'),
+    reply_markup: { inline_keyboard: [[{ text: 'Review in DashClaw', url: expect.stringContaining('/approvals') }]] },
   });
-
-  const pendingAction = {
-    action_id: 'act_abc123def',
-    status: 'pending_approval',
-    agent_id: 'openclaw-telegram',
-    action_type: 'deploy',
-    risk_score: 80,
-    reversible: false,
-    declared_goal: 'Push release/v0.4.2 to production',
-  };
-
-  it('returns silently when TELEGRAM_BOT_TOKEN is missing', async () => {
-    delete process.env.TELEGRAM_BOT_TOKEN;
-    fireTelegramApproval(pendingAction, null, 'org_1');
-    await new Promise((r) => setImmediate(r));
-    expect(mockFetch).not.toHaveBeenCalled();
-  });
-
-  it("returns silently when DASHCLAW_ALERTS_TELEGRAM === 'false'", async () => {
-    process.env.DASHCLAW_ALERTS_TELEGRAM = 'false';
-    fireTelegramApproval(pendingAction, null, 'org_1');
-    await new Promise((r) => setImmediate(r));
-    expect(mockFetch).not.toHaveBeenCalled();
-  });
-
-  it('returns silently when action status is not pending_approval', async () => {
-    fireTelegramApproval({ ...pendingAction, status: 'running' }, null, 'org_1');
-    await new Promise((r) => setImmediate(r));
-    expect(mockFetch).not.toHaveBeenCalled();
+  expect(request.body).not.toContain(action.declared_goal);
+  expect(track).toHaveBeenCalledWith(sql, {
+    orgId: 'org_1', actionId: action.action_id, messageId: '300', channel: 'telegram', channelRef: '42',
   });
 });
 
-describe('fireTelegramApproval — payload', () => {
-  const originalEnv = { ...process.env };
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    process.env.TELEGRAM_BOT_TOKEN = 'TBOT';
-    process.env.TELEGRAM_ADMIN_CHAT_ID = '42';
-    delete process.env.DASHCLAW_ALERTS_TELEGRAM;
-    mockFetch.mockResolvedValue({ ok: true, status: 200 });
-  });
-
-  afterEach(() => {
-    process.env = { ...originalEnv };
-    vi.restoreAllMocks();
-  });
-
-  it('POSTs to /sendMessage with chat_id, text, and inline keyboard', async () => {
-    const action = {
-      action_id: 'act_abc12345',
-      status: 'pending_approval',
-      agent_id: 'openclaw-telegram',
-      action_type: 'deploy',
-      risk_score: 80,
-      reversible: false,
-      declared_goal: 'Push release/v0.4.2 to production',
-    };
-
-    fireTelegramApproval(action, null, 'org_1');
-    await new Promise((r) => setImmediate(r));
-
-    expect(mockFetch).toHaveBeenCalledTimes(1);
-    const [url, init] = mockFetch.mock.calls[0];
-    expect(url).toBe('https://api.telegram.org/botTBOT/sendMessage');
-    expect(init.method).toBe('POST');
-    expect(init.headers['Content-Type']).toBe('application/json');
-
-    const body = JSON.parse(init.body);
-    expect(body.chat_id).toBe('42');
-    expect(body.text).toContain('openclaw-telegram');
-    expect(body.text).toContain('deploy');
-    expect(body.text).toContain('80');
-    expect(body.text).toContain('irreversible');
-    expect(body.text).toContain('Push release/v0.4.2 to production');
-    expect(body.text).toContain('act_abc12345');
-
-    expect(body.reply_markup.inline_keyboard).toEqual([[
-      { text: '✅ Approve', callback_data: 'ap:act_abc12345' },
-      { text: '❌ Reject',  callback_data: 'dn:act_abc12345' },
-    ]]);
-  });
-
-  it('renders reversible actions with the reversible label', async () => {
-    fireTelegramApproval({
-      action_id: 'act_rev0001x',
-      status: 'pending_approval',
-      agent_id: 'a', action_type: 'review',
-      risk_score: 10, reversible: true, declared_goal: 'read files',
-    }, null, 'org_1');
-    await new Promise((r) => setImmediate(r));
-
-    const body = JSON.parse(mockFetch.mock.calls[0][1].body);
-    expect(body.text).toContain('reversible');
-    expect(body.text).not.toContain('irreversible');
-  });
-
-  it('puts the plain-language headline before the Goal line, exact command still present', async () => {
-    fireTelegramApproval({
-      action_id: 'act_plain0001',
-      status: 'pending_approval',
-      agent_id: 'a', action_type: 'deploy',
-      risk_score: 50, reversible: false,
-      declared_goal: 'Bash: rm -rf /tmp/build',
-    }, null, 'org_1');
-    await new Promise((r) => setImmediate(r));
-
-    const body = JSON.parse(mockFetch.mock.calls[0][1].body);
-    const headlineIdx = body.text.indexOf('Deletes /tmp/build and everything inside it.');
-    const goalIdx = body.text.indexOf('Goal: Bash: rm -rf /tmp/build');
-    expect(headlineIdx).toBeGreaterThan(-1);
-    expect(goalIdx).toBeGreaterThan(-1);
-    expect(headlineIdx).toBeLessThan(goalIdx);
-  });
-
-  it('leaves the message exactly as today when the translator has no confident read', async () => {
-    fireTelegramApproval({
-      action_id: 'act_plain0002',
-      status: 'pending_approval',
-      agent_id: 'a', action_type: 'deploy',
-      risk_score: 50, reversible: false,
-      declared_goal: 'Bash: some-tool --mystery-flag',
-    }, null, 'org_1');
-    await new Promise((r) => setImmediate(r));
-
-    const body = JSON.parse(mockFetch.mock.calls[0][1].body);
-    expect(body.text).toBe([
-      '⏳ DashClaw approval needed',
-      '',
-      'Agent:   a',
-      'Action:  deploy',
-      'Risk:    50 • irreversible',
-      '',
-      'Goal: Bash: some-tool --mystery-flag',
-      '',
-      'act_plain0002',
-    ].join('\n'));
-  });
-
-  it('keeps the headline intact even when the raw command is long enough to be truncated (field report 2026-08-07)', async () => {
-    const longPath = '/tmp/' + 'a'.repeat(4000);
-    fireTelegramApproval({
-      action_id: 'act_plain0003',
-      status: 'pending_approval',
-      agent_id: 'a', action_type: 'deploy',
-      risk_score: 50, reversible: false,
-      declared_goal: `Bash: rm -rf ${longPath}`,
-    }, null, 'org_1');
-    await new Promise((r) => setImmediate(r));
-
-    const body = JSON.parse(mockFetch.mock.calls[0][1].body);
-    const expectedHeadline = `Deletes /tmp/${'a'.repeat(75)}… and everything inside it.`;
-    expect(body.text).toContain(expectedHeadline);
-    expect(body.text).toContain('more chars — open the action link for the rest');
-
-    const headlineIdx = body.text.indexOf(expectedHeadline);
-    const goalIdx = body.text.indexOf('Goal: ');
-    expect(headlineIdx).toBeGreaterThan(-1);
-    expect(headlineIdx).toBeLessThan(goalIdx);
-  });
+it('leaves a failed delivery available in the inbox and omits provider details from logs', async () => {
+  transport.mockResolvedValueOnce({ ok: false, status: 503 });
+  transport.mockRejectedValueOnce(new Error('request failed with <bot-proof>'));
+  transport.mockRejectedValueOnce(new DOMException('timed out', 'AbortError'));
+  for (let attempt = 0; attempt < 3; attempt += 1) await expect(send(action, sql, 'org_1')).resolves.toBeUndefined();
+  expect(transport).toHaveBeenCalledTimes(3);
+  expect(track).not.toHaveBeenCalled();
+  expect(JSON.stringify(console.warn.mock.calls)).not.toContain('<bot-proof>');
 });
 
-describe('fireTelegramApproval — fail-open', () => {
-  const originalEnv = { ...process.env };
-  const action = {
-    action_id: 'act_foo12345',
-    status: 'pending_approval',
-    agent_id: 'a', action_type: 'deploy',
-    risk_score: 80, reversible: false, declared_goal: 'g',
-  };
-  let warnSpy;
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    process.env.TELEGRAM_BOT_TOKEN = 'TBOT';
-    process.env.TELEGRAM_ADMIN_CHAT_ID = '42';
-    delete process.env.DASHCLAW_ALERTS_TELEGRAM;
-  });
-
-  afterEach(() => {
-    process.env = { ...originalEnv };
-    vi.restoreAllMocks();
-  });
-
-  it('does not throw when Telegram returns 500', async () => {
-    mockFetch.mockResolvedValue({ ok: false, status: 500 });
-    expect(() => fireTelegramApproval(action, null, 'org_1')).not.toThrow();
-    await new Promise((r) => setImmediate(r));
-    expect(warnSpy).toHaveBeenCalledWith(
-      expect.stringContaining('sendMessage returned 500')
-    );
-  });
-
-  it('does not throw when fetch rejects', async () => {
-    mockFetch.mockRejectedValue(new Error('network down'));
-    expect(() => fireTelegramApproval(action, null, 'org_1')).not.toThrow();
-    await new Promise((r) => setImmediate(r));
-    expect(warnSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Failed to send approval'),
-      expect.any(String),
-    );
-  });
-
-  it('does not throw when fetch aborts (timeout)', async () => {
-    mockFetch.mockRejectedValue(Object.assign(new Error('aborted'), { name: 'AbortError' }));
-    expect(() => fireTelegramApproval(action, null, 'org_1')).not.toThrow();
-    await new Promise((r) => setImmediate(r));
-    expect(warnSpy).toHaveBeenCalled();
-  });
+it('labels reminder messages', async () => {
+  await send(action, sql, 'org_1', true);
+  expect(JSON.parse(transport.mock.calls[0][1].body).text).toContain('DashClaw approval reminder');
 });

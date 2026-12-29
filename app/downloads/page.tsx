@@ -372,7 +372,7 @@ hermes dashclaw doctor`}
                 </a>
               </div>
               <p className="text-xs text-text-secondary leading-relaxed mb-3">
-                Canonical 41-method surface for core governance, protocol-1 bounded invocation, execution outcomes, security scanning, sessions and action graphs, agent identity, risk signals, policy simulation, plan authorization, containment, and team tasks.
+                Canonical 42-method surface for core governance, protocol-1 bounded invocation, execution outcomes, security scanning, sessions and action graphs, agent identity, risk signals, policy simulation, plan authorization, containment, and team tasks.
               </p>
               <CommandBlock label="Install">{`npm install dashclaw`}</CommandBlock>
             </div>
@@ -390,7 +390,7 @@ hermes dashclaw doctor`}
                 </a>
               </div>
               <p className="text-xs text-text-secondary leading-relaxed mb-3">
-                Broader Python surface (61 methods) with protocol-1 bounded invocation and framework integrations for CrewAI task instrumentation and AutoGen conversation monitoring.
+                Broader Python surface (62 methods) with protocol-1 bounded invocation and framework integrations for CrewAI task instrumentation and AutoGen conversation monitoring.
               </p>
               <CommandBlock label="Install">{`pip install dashclaw`}</CommandBlock>
             </div>

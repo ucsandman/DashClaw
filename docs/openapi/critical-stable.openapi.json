@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "DashClaw Critical Stable API",
-    "version": "5.40.7",
+    "version": "5.41.1",
     "description": "Generated OpenAPI spec for critical stable DashClaw endpoints. Source: app/api/**/route.js"
   },
   "servers": [
@@ -74,6 +74,163 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
+                  "properties": {
+                    "actions": {
+                      "items": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "approval_preview": {
+                            "description": "Present on pending-approval list items.",
+                            "properties": {
+                              "choices": {
+                                "description": "Available review actions. Grant choices open a server preview without asserting eligibility.",
+                                "items": {
+                                  "oneOf": [
+                                    {
+                                      "properties": {
+                                        "decision": {
+                                          "enum": [
+                                            "approve_once"
+                                          ],
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "decision"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "properties": {
+                                        "decision": {
+                                          "enum": [
+                                            "deny"
+                                          ],
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "decision"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "properties": {
+                                        "decision": {
+                                          "enum": [
+                                            "preview_grant"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "mode": {
+                                          "enum": [
+                                            "duration",
+                                            "task"
+                                          ],
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "decision",
+                                        "mode"
+                                      ],
+                                      "type": "object"
+                                    }
+                                  ]
+                                },
+                                "type": "array"
+                              },
+                              "confidence": {
+                                "type": "string"
+                              },
+                              "consequences": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "evidence": {
+                                "items": {
+                                  "properties": {
+                                    "incomplete": {
+                                      "type": "boolean"
+                                    },
+                                    "kind": {
+                                      "enum": [
+                                        "command",
+                                        "tool",
+                                        "diff",
+                                        "record"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "redacted": {
+                                      "type": "boolean"
+                                    },
+                                    "source": {
+                                      "enum": [
+                                        "guard",
+                                        "agent"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "text": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "intent": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "reason": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "request_id": {
+                                "description": "Exact recorded action ID.",
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "reversibility": {
+                                "enum": [
+                                  "reversible",
+                                  "irreversible",
+                                  "unknown"
+                                ],
+                                "type": "string"
+                              },
+                              "summary": {
+                                "type": "string"
+                              },
+                              "target": {
+                                "nullable": true,
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "approval_task": {
+                            "nullable": true,
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "revision": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
                   "type": "object"
                 }
               }
@@ -222,6 +379,25 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
+                  "properties": {
+                    "action": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "approval_expires_at": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "approval_mode": {
+                          "enum": [
+                            "durable"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
                   "type": "object"
                 }
               }
@@ -270,6 +446,35 @@
             "application/json": {
               "schema": {
                 "additionalProperties": true,
+                "properties": {
+                  "act": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "attempt_id": {
+                    "type": "string"
+                  },
+                  "claim_execution": {
+                    "type": "boolean"
+                  },
+                  "guard_context": {
+                    "additionalProperties": true,
+                    "description": "Current guard inputs for a durable execution claim.",
+                    "properties": {
+                      "action_type": {
+                        "type": "string"
+                      },
+                      "declared_goal": {
+                        "type": "string"
+                      },
+                      "task_id": {
+                        "maxLength": 128,
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
                 "type": "object"
               }
             }
@@ -282,6 +487,17 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
+                  "properties": {
+                    "approval_mode": {
+                      "enum": [
+                        "durable"
+                      ],
+                      "type": "string"
+                    },
+                    "strict_execution_claim": {
+                      "type": "boolean"
+                    }
+                  },
                   "type": "object"
                 }
               }
@@ -296,6 +512,35 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "409": {
+            "description": "Execution claim conflicts with an existing attempt or action state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "claim_reason": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "enum": [
+                        "EXECUTION_CLAIM_UNAVAILABLE",
+                        "STRICT_EXECUTION_CLAIM_REFUSED"
+                      ],
+                      "type": "string"
+                    },
+                    "strict_execution_claim": {
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Execution claim was refused without authorizing an effect"
           },
           "500": {
             "description": "Internal server error"
@@ -761,12 +1006,38 @@
       },
       "post": {
         "operationId": "post_api_guard",
-        "parameters": [],
+        "parameters": [
+          {
+            "description": "Persist the guard decision and eligible action.",
+            "in": "query",
+            "name": "record",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
                 "additionalProperties": true,
+                "properties": {
+                  "act": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "approval_window_seconds": {
+                    "description": "Opt in to a durable approval request when recording a concrete action.",
+                    "maximum": 604800,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "task_id": {
+                    "maxLength": 128,
+                    "type": "string"
+                  }
+                },
                 "type": "object"
               }
             }
@@ -779,6 +1050,22 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
+                  "properties": {
+                    "approval_expires_at": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "approval_mode": {
+                      "enum": [
+                        "durable"
+                      ],
+                      "type": "string"
+                    },
+                    "strict_execution_claim": {
+                      "description": "Execution requires a confirmed claim even when guard allows the action.",
+                      "type": "boolean"
+                    }
+                  },
                   "type": "object"
                 }
               }

@@ -1,7 +1,7 @@
 ---
 source-of-truth: false
 owner: API Governance Lead
-last-verified: 2026-11-25
+last-verified: 2026-12-29
 doc-type: architecture
 ---
 

@@ -121,6 +121,14 @@ describe('/api/guard idempotency replay', () => {
     expect(mockEvaluateGuard).not.toHaveBeenCalled();
   });
 
+  it('keeps strict claim requirements when replaying a pending legacy-protocol approval', async () => {
+    mockGetPriorDecision.mockResolvedValue({ ...PRIOR_ROW,
+      context: JSON.stringify({ ...JSON.parse(PRIOR_ROW.context), _strict_execution_claim: true }) });
+    const body = await (await post()).json();
+    expect(body).toMatchObject({ decision: 'require_approval', idempotent_replay: true,
+      claim_protocol: 1, strict_execution_claim: true });
+  });
+
   // The CRITICAL half of idempotency: the key says "this is the same call",
   // but only the act can prove it. Reusing a key across different acts was a
   // full governance bypass — an `allow` minted for `ls` was served to

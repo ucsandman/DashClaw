@@ -164,7 +164,7 @@ describe('/api/policies', () => {
 
     it('updates and returns policy', async () => {
       const updated = { id: 'gp_1', name: 'Updated' };
-      mockSql.query.mockResolvedValueOnce([updated]);
+      mockSql.query.mockResolvedValueOnce([{ policy_type: 'block_action_type' }]).mockResolvedValueOnce([updated]);
       const res = await PATCH(makeRequest('http://localhost/api/policies', {
         headers: { 'x-org-id': 'org_1', 'x-org-role': 'admin' },
         body: { id: 'gp_1', name: 'Updated' },
@@ -172,6 +172,16 @@ describe('/api/policies', () => {
       expect(res.status).toBe(200);
       const data = await res.json();
       expect(data.policy.name).toBe('Updated');
+    });
+
+    it.each([{ rules: { action_type: 'api' } }, { active: true }, { agent_ids: [] }, { name: 'Renamed' }])('refuses to mutate scoped authority (%#)', async (patch) => {
+      mockSql.query.mockResolvedValueOnce([{ policy_type: 'allow_grant', rules: '{"mode":"task"}' }]);
+      const res = await PATCH(makeRequest('http://localhost/api/policies', {
+        headers: { 'x-org-id': 'org_1', 'x-org-role': 'admin' },
+        body: { id: 'gp_scoped', ...patch },
+      }));
+      expect(res.status).toBe(409);
+      expect(mockSql.query).toHaveBeenCalledTimes(1);
     });
 
     it('validates rules through validatePolicy on update', async () => {
@@ -186,7 +196,7 @@ describe('/api/policies', () => {
 
     it('publishes POLICY_UPDATED event on update', async () => {
       const updated = { id: 'gp_1', name: 'New' };
-      mockSql.query.mockResolvedValueOnce([updated]);
+      mockSql.query.mockResolvedValueOnce([{ policy_type: 'block_action_type' }]).mockResolvedValueOnce([updated]);
       await PATCH(makeRequest('http://localhost/api/policies', {
         headers: { 'x-org-id': 'org_1', 'x-org-role': 'admin' },
         body: { id: 'gp_1', name: 'New' },
