@@ -78,12 +78,12 @@ describe('runSetupScriptReal — streaming', () => {
     const spawn = fakeSpawn({
       status: 0,
       stdout: '{"ok":true,"apiKey":"k","adminPassword":null}\n',
-      stderr: '  [1/6] Database connection\n    oc_live_deadbeef1234\n  Local admin password: hunter2hunter2 (printed ONCE)\n',
+      stderr: '  [1/6] Database connection\n    oc_live_deadbeef1234\n  [warn] key oc_live_deadbeef1234 was replaced\n  Local admin password: hunter2hunter2 (printed ONCE)\n',
     });
     await runSetupScriptReal({ ...runArgs, logger, spawn });
     const joined = seen.join('\n');
     assert.match(joined, /\[1\/6\] Database connection/);
-    assert.match(joined, /oc_live_\*\*\*/);
+    assert.match(joined, /key oc_live_\*\*\* was replaced/);
     assert.doesNotMatch(joined, /deadbeef/);
     assert.match(joined, /password: \*\*\*/);
     assert.doesNotMatch(joined, /hunter2/);
