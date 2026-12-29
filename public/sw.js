@@ -195,7 +195,8 @@ async function clearApproval(message) {
   const tag = notificationTag(message.actionId);
   const open = await self.registration.getNotifications({ tag });
   if (mustShowEveryPush()) {
-    // Replaces the open request (same tag), then is closed below if there was one.
+    // Where tags work this replaces the open request. Safari ignores them and
+    // shows a second notification, so both are closed below if there was one.
     await self.registration.showNotification('DashClaw', {
       body: typeof message.text === 'string' ? message.text : 'This approval was answered.',
       tag,

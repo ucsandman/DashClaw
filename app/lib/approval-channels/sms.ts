@@ -206,9 +206,10 @@ async function clear(ctx: ClearContext): Promise<void> {
 // Inbound
 // ---------------------------------------------------------------------------
 
-/** Fields sorted by name. The sort is stable, so repeated names keep their order. */
+/** Fields the way Twilio signs them: names sorted, and under one name each distinct value once, sorted. */
 function sortedFields(params: URLSearchParams): [string, string][] {
-  return [...params.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return [...new Set(params.keys())].sort()
+    .flatMap((name) => [...new Set(params.getAll(name))].sort().map((value): [string, string] => [name, value]));
 }
 
 /** X-Twilio-Signature for a form post: base64(HMAC-SHA1(token, url + name1 + value1 + ...)). */

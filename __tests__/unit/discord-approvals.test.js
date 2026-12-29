@@ -102,6 +102,8 @@ describe('fireDiscordApproval — fetch shape', () => {
     expect(msgUrl).toBe('https://discord.com/api/v10/channels/dm_channel_1/messages');
     expect(msgInit.method).toBe('POST');
     expect(msgInit.headers.Authorization).toBe('Bot DBOT');
+    // Discord may block requests without a User-Agent in this form.
+    for (const { headers } of [openInit, msgInit]) expect(headers['User-Agent']).toMatch(/^DiscordBot \(https:\/\/\S+, \S+\)$/);
     const msgBody = JSON.parse(msgInit.body);
     expect(msgBody.embeds).toBeDefined();
     expect(Array.isArray(msgBody.embeds)).toBe(true);

@@ -497,7 +497,8 @@ async function verifyCallback(req: CallbackRequest, ctx: CallbackContext): Promi
   const aadId = asAadId(from?.aadObjectId);
   const approverId = aadId && approverIds(config).has(aadId) ? aadId : null;
   const conversation = asObject(activity.conversation);
-  const conversationId = asId(conversation?.id);
+  // Teams may add ";messageid=..." to name one thread of the same chat.
+  const conversationId = asId(asText(conversation?.id)?.split(';messageid=')[0]);
 
   if (!value || !('dashclaw' in value)) {
     if (!isBotInstall(activity) || conversation?.conversationType !== 'personal' || !conversationId || !approverId) {
@@ -514,7 +515,7 @@ async function verifyCallback(req: CallbackRequest, ctx: CallbackContext): Promi
   if (activity.type !== 'message') return reject('card submit on an unexpected activity type');
   if (!approverId) return reject('sender is not an approver');
   const ref = approverRefs(config).get(approverId);
-  if (!ref || !conversationId || ref.conversationId !== conversationId || ref.serviceUrl !== serviceUrl) {
+  if (!ref || !conversationId || ref.conversationId !== conversationId) {
     return reject('click did not come from this approver\'s own chat');
   }
   if (submit?.v !== CARD_VERSION || (submit.d !== 'allow' && submit.d !== 'deny') || !buttonToken) {
@@ -536,7 +537,13 @@ async function verifyCallback(req: CallbackRequest, ctx: CallbackContext): Promi
       try {
         const updated = outcomeCard(outcome, personName);
         if (updated && clickedCardId) {
-          await updateCard(respondCtx.config, { ...ref, activityId: clickedCardId }, updated, RESPOND_TIMEOUT_MS);
+          await updateCard(respondCtx.config, { ...ref, serviceUrl, activityId: clickedCardId }, updated, RESPOND_TIMEOUT_MS);
+        }
+        // Microsoft moves chats between service URLs. The new one is taken from
+        // the signed token, only after a click that carried a valid one time
+        // button, and only once Microsoft confirms the chat under it.
+        if (outcome.status === 'resolved' && serviceUrl !== ref.serviceUrl) {
+          await confirmInstall(ctx, { serviceUrl, conversationId, tenantId, aadId: approverId });
         }
       } catch (err) {
         console.warn('[approval-channels] teams card update failed:', describeError(err));

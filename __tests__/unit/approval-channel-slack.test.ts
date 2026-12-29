@@ -306,6 +306,12 @@ describe('send', () => {
     expect(blocks.some((b: Any) => b.type === 'actions')).toBe(false);
     expect(JSON.stringify(blocks)).toContain('Open DashClaw');
   });
+  it('sends no dead buttons for an id that does not fit one', () => {
+    const json = JSON.stringify(buildSlackBlocks(buildApprovalContent({ ...ACTION, action_id: `act_${'b'.repeat(124)}` })));
+    expect(json).not.toContain('"button"');
+    expect(json).toContain('Open DashClaw to answer it');
+  });
+
   it('stays under the section limit and names the cut, even when escaping grows the text', () => {
     for (const goal of ['x'.repeat(9000), '<&>'.repeat(3000), '`'.repeat(9000), '😀'.repeat(4000)]) {
       const blocks: Any[] = buildSlackBlocks(buildApprovalContent({ ...ACTION, declared_goal: goal }));

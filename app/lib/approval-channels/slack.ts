@@ -10,7 +10,7 @@
 import crypto from 'node:crypto';
 import { listSetting } from './config';
 import { providerApiBase } from './endpoints';
-import { buildApprovalContent, describeError, fitText, outcomeText } from './message';
+import { buildApprovalContent, describeError, fitText, isAnswerableActionId, outcomeText } from './message';
 import type {
   ApprovalActionView,
   ApprovalMessageContent,
@@ -38,7 +38,7 @@ const FIELD_LIMIT = 300;
 const ACTION_APPROVE = 'dashclaw_approve';
 const ACTION_DENY = 'dashclaw_deny';
 const NOTICE_BLOCK_ID = 'dashclaw_notice';
-const VALUE_RE = /^(ap|dn):(act_[A-Za-z0-9_-]{1,80})$/;
+const VALUE_RE = /^(ap|dn):(.+)$/;
 // Lowercase only. The signature is also the replay nonce, so there must be
 // exactly one accepted spelling of it.
 const SIGNATURE_RE = /^v0=[0-9a-f]{64}$/;
@@ -147,6 +147,8 @@ export function buildSlackBlocks(content: ApprovalMessageContent, opts: { intera
 
   if (opts.interactive === false) {
     blocks.push(section('Slack buttons are not set up yet. Open DashClaw to answer this approval.'));
+  } else if (!isAnswerableActionId(content.actionId)) {
+    blocks.push(section('This approval cannot be answered from Slack. Open DashClaw to answer it.'));
   } else {
     const approve: Json = {
       type: 'button',
@@ -318,9 +320,9 @@ async function verifyCallback(req: CallbackRequest, config: ChannelConfig): Prom
   let decision: Decision | null = null;
   if (button.action_id === ACTION_APPROVE && match?.[1] === 'ap') decision = 'allow';
   if (button.action_id === ACTION_DENY && match?.[1] === 'dn') decision = 'deny';
-  if (!decision || !match) return { kind: 'ack', response: emptyOk() };
+  if (!decision || !match || !isAnswerableActionId(match[2])) return { kind: 'ack', response: emptyOk() };
 
-  const actionId = match[2] as string;
+  const actionId = match[2];
   const container = asObject(payload.container);
   const message = asObject(payload.message);
   const channel = asString(container.channel_id) || asString(asObject(payload.channel).id);

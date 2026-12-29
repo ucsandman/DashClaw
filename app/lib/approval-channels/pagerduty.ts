@@ -191,8 +191,12 @@ export const pagerdutyAdapter: ChannelAdapter = {
 
     const occurredAt = typeof event.occurred_at === 'string' ? Date.parse(event.occurred_at) : NaN;
     if (!Number.isFinite(occurredAt)) return { kind: 'reject', reason: 'missing or unreadable occurred_at' };
+    // Heard, but never acted on. PagerDuty redelivers for up to 48 hours and
+    // counts a 4xx as a dropped webhook: a few in a row and it switches the
+    // subscription off for a day. So an old event is acknowledged, not refused.
     if (Math.abs(Date.now() - occurredAt) > MAX_EVENT_AGE_MS) {
-      return { kind: 'reject', reason: 'occurred_at outside the accepted window' };
+      console.warn('[approval-channels] pagerduty event ignored: occurred_at outside the accepted window');
+      return { kind: 'ack', response: ok() };
     }
 
     // Acknowledged, resolved, pings and everything else: heard, no effect.

@@ -127,4 +127,10 @@ describe('buildEmbedPayload', () => {
     ].join('\n'));
     expect(embed.fields[3].value).toContain('more chars'); // the existing honest-cut marker
   });
+
+  it.each([`act_${'b'.repeat(124)}`, 'my-own-id', 'act_with space'])('sends no dead buttons for the caller chosen id %j', (action_id) => {
+    const payload = buildEmbedPayload({ ...baseAction, action_id });
+    expect(payload.components).toEqual([]);
+    expect(payload.embeds[0].fields.at(-1).value).toMatch(/Open DashClaw/);
+  });
 });

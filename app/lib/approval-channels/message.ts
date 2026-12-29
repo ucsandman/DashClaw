@@ -139,3 +139,12 @@ export function outcomeText(outcome: { status: string; decision?: string; curren
       return 'Something went wrong and nothing was changed. Open DashClaw to answer this approval.';
   }
 }
+
+/**
+ * True when an action id can travel inside a Slack or Discord button. A caller
+ * may choose its own id, up to 128 characters of anything; one that does not
+ * fit gets a message without buttons, not buttons that do nothing.
+ */
+export function isAnswerableActionId(actionId: unknown): actionId is string {
+  return typeof actionId === 'string' && /^act_[A-Za-z0-9_-]{1,80}$/.test(actionId);
+}

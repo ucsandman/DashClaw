@@ -4,13 +4,13 @@ export const revalidate = 0;
 import { NextResponse, after } from 'next/server';
 import { createPublicKey, verify as verifyEd25519 } from 'node:crypto';
 import { getSql } from '../../../lib/db';
-import { providerApiBase } from '../../../lib/approval-channels/endpoints';
+import { DISCORD_USER_AGENT, providerApiBase } from '../../../lib/approval-channels/endpoints';
 import { claimCallbackNonce } from '../../../lib/approval-channels/replay';
 import { resolveApprovalFromChannel } from '../../../lib/approval-channels/resolve';
-import { describeError } from '../../../lib/approval-channels/message';
+import { describeError, isAnswerableActionId } from '../../../lib/approval-channels/message';
 
 // custom_id shape: verb:action_id. Strict regex mitigates T-02-02-03.
-const CALLBACK_DATA_RE = /^(ap|dn):(act_[a-z0-9_-]{1,57})$/;
+const CALLBACK_DATA_RE = /^(ap|dn):(.+)$/;
 
 const FETCH_TIMEOUT_MS = 1500;
 
@@ -145,7 +145,7 @@ async function editOriginal(
       `${providerApiBase('discord')}/webhooks/${encodeURIComponent(appId)}/${encodeURIComponent(interactionToken)}/messages/@original`,
       {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'User-Agent': DISCORD_USER_AGENT },
         body: JSON.stringify(options.keepButtons ? { content } : { content, components: [] }),
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       },
@@ -211,12 +211,12 @@ export async function POST(request: Request) {
 
   const customId = body.data?.custom_id ?? '';
   const match = customId.match(CALLBACK_DATA_RE);
-  if (!match) {
+  if (!match || !isAnswerableActionId(match[2])) {
     // Unknown button — silent ack (type 6). No repo work.
     return NextResponse.json({ type: DEFERRED_UPDATE_MESSAGE });
   }
   const verb = match[1] as string;
-  const actionId = match[2] as string;
+  const actionId = match[2];
 
   const appId = body.application_id;
   const interactionToken = body.token;

@@ -125,8 +125,7 @@ const TEAMS_SERVICE_HOST_SUFFIXES = [
   'smba.trafficmanager.net',
   'botframework.com',
   'teams.microsoft.com',
-  'teams.microsoft.us',
-  'botframework.azure.us',
+  // No US government hosts: that cloud signs with another issuer, which teams.ts does not accept.
 ];
 
 /** True when `serviceUrl` is an https URL on a known Bot Framework host (or the loopback emulator). */
@@ -143,3 +142,6 @@ export function isAllowedTeamsServiceUrl(serviceUrl: string): boolean {
   const host = url.hostname.toLowerCase();
   return TEAMS_SERVICE_HOST_SUFFIXES.some((s) => host === s || host.endsWith(`.${s}`));
 }
+
+/** Discord may block API requests whose User-Agent is not in this form. */
+export const DISCORD_USER_AGENT = `DiscordBot (https://github.com/ucsandman/DashClaw, ${process.env.NEXT_PUBLIC_DASHCLAW_VERSION || '1'})`;

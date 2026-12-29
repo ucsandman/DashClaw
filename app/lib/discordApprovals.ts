@@ -11,10 +11,10 @@
  */
 
 import { recordSentApprovalNotification } from './approvalNotifications';
-import { providerApiBase } from './approval-channels/endpoints';
+import { DISCORD_USER_AGENT, providerApiBase } from './approval-channels/endpoints';
 import { describeAction, plainNotificationLines } from './plain-language';
 import type { SqlTag } from './types/db';
-import { describeError } from './approval-channels/message';
+import { describeError, isAnswerableActionId } from './approval-channels/message';
 
 interface ApprovalAction {
   action_id?: string | null;
@@ -132,6 +132,11 @@ export function buildEmbedPayload(action: ApprovalAction): DiscordMessagePayload
     footer: { text: action.action_id || '' },
   };
 
+  if (!isAnswerableActionId(action.action_id)) {
+    embed.fields.push({ name: 'Answer', value: 'This approval cannot be answered from Discord. Open DashClaw to answer it.', inline: false });
+    return { embeds: [embed], components: [] };
+  }
+
   const components: DiscordComponent[] = [{
     type: 1, // ACTION_ROW
     components: [
@@ -162,6 +167,7 @@ async function openDmChannel(approverUserId: string, token: string): Promise<str
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bot ${token}`,
+      'User-Agent': DISCORD_USER_AGENT,
     },
     body: JSON.stringify({ recipient_id: approverUserId }),
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
@@ -189,6 +195,7 @@ async function sendApprovalMessage(action: ApprovalAction, sql?: SqlTag, orgId?:
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bot ${token}`,
+      'User-Agent': DISCORD_USER_AGENT,
     },
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),

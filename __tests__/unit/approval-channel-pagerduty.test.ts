@@ -163,9 +163,9 @@ describe('pagerduty verifyCallback', () => {
     expect((await verify(body, sign(body), { ...CONFIG, PAGERDUTY_APPROVER_USER_IDS: '' })).kind).toBe('reject');
   });
 
-  it.each([-16, 16])('rejects occurred_at %i minutes from now', async (minutes) => {
+  it.each([-16, 16])('acknowledges occurred_at %i minutes from now without acting on it', async (minutes) => {
     const occurred_at = new Date(Date.now() + minutes * 60_000).toISOString();
-    expect((await verify(note('approve K7FMQ3', { occurred_at }))).kind).toBe('reject');
+    expect((await verify(note('approve K7FMQ3', { occurred_at }))).kind).toBe('ack');
   });
 
   it.each([-14, 14])('accepts occurred_at %i minutes from now', async (minutes) => {

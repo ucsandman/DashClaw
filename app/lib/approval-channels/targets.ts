@@ -13,13 +13,13 @@ import {
 } from '../repositories/approval-channel-tokens.repository';
 import type { SqlTag } from '../types/db';
 import { hashLinkToken, hashesMatch, rowIdOfButtonToken, verifyButtonToken, verifyLinkToken } from './tokens';
+import { isAnswerableActionId } from './message';
 import type { Decision, DecisionTarget } from './types';
 
 export type ClaimedTarget =
   | { ok: true; actionId: string; row: ApprovalChannelTokenRow | null; release: () => Promise<void> }
   | { ok: false };
 
-const ACTION_ID_RE = /^act_[A-Za-z0-9_-]{1,80}$/;
 
 /**
  * Look up a signed link token without spending it. Returns the stored row only
@@ -43,7 +43,7 @@ export async function claimTarget(
   const { orgId, channel, target, decision } = input;
 
   if ('actionId' in target) {
-    if (typeof target.actionId !== 'string' || !ACTION_ID_RE.test(target.actionId)) return { ok: false };
+    if (!isAnswerableActionId(target.actionId)) return { ok: false };
     return { ok: true, actionId: target.actionId, row: null, release: async () => {} };
   }
 

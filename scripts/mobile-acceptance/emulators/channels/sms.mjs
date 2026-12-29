@@ -96,9 +96,13 @@ function safeEqual(a, b) {
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 }
 
-/** X-Twilio-Signature: base64(HMAC-SHA1(token, url + every field sorted by name, name then value, nothing between)). */
+/**
+ * X-Twilio-Signature: base64(HMAC-SHA1(token, url + every field sorted by name, name then value, nothing between)).
+ * A repeated name is signed once per distinct value, values sorted.
+ */
 function twilioSignature(authToken, url, params) {
-  const sorted = [...params.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const sorted = [...new Set(params.keys())].sort()
+    .flatMap((name) => [...new Set(params.getAll(name))].sort().map((value) => [name, value]));
   const signed = url + sorted.map(([name, value]) => name + value).join('');
   return crypto.createHmac('sha1', authToken).update(signed, 'utf8').digest('base64');
 }

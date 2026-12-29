@@ -15,7 +15,7 @@ import {
   listOpenApprovalNotifications,
   markApprovalNotificationsCleared,
 } from './repositories/approval-notifications.repository';
-import { providerApiBase } from './approval-channels/endpoints';
+import { DISCORD_USER_AGENT, providerApiBase } from './approval-channels/endpoints';
 import { publicActorLabel } from './approval-channels/message';
 import type { SqlTag } from './types/db';
 
@@ -61,7 +61,7 @@ async function editDiscordMessage(channelId: string, messageId: string, content:
       `${providerApiBase('discord')}/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(messageId)}`,
       {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bot ${token}` },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bot ${token}`, 'User-Agent': DISCORD_USER_AGENT },
         body: JSON.stringify({ content, embeds: [], components: [] }),
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       },

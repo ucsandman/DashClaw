@@ -76,6 +76,8 @@ Settings: `TEAMS_APP_ID`, `TEAMS_APP_PASSWORD`, `TEAMS_TENANT_ID`, `TEAMS_APPROV
 7. In the Teams Developer Portal, create the app with this bot in **personal scope only** and publish it. A Teams admin may need to allow custom apps.
 8. Each approver installs the app in their own 1:1 chat. Group and channel installs are ignored.
 
+Only the public Microsoft cloud is supported. US government tenants use another token issuer and are refused.
+
 ## Email
 
 Settings: `RESEND_API_KEY` or `SENDGRID_API_KEY` (Resend wins when both are set), `APPROVAL_EMAIL_TO`, `APPROVAL_EMAIL_FROM` (falls back to `ALERT_FROM_EMAIL`, then `SENDGRID_FROM_EMAIL` for SendGrid).
@@ -89,7 +91,7 @@ Settings: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`, `SMS
 
 1. Copy the Account SID and the primary Auth Token.
 2. Buy or choose an SMS capable number. US numbers need A2P 10DLC or toll free verification before carriers deliver reliably. A trial account can only text verified numbers.
-3. On that number, under **Messaging**, "A message comes in": choose Webhook, HTTP POST, and enter the SMS callback URL. The host must match `NEXTAUTH_URL` exactly, because Twilio signs the URL.
+3. On that number, under **Messaging**, "A message comes in": choose Webhook, HTTP POST, and enter the SMS callback URL. The host must match `NEXTAUTH_URL` exactly, because Twilio signs the URL. Leave "Primary handler fails" empty: a call to the fallback URL is always refused.
 4. Enter approver numbers with the country code.
 
 A code only works from the phone it was sent to, and the code is always required. A bare `YES` is answered with a reminder and decides nothing, because a sender number can be spoofed and the code is the proof that you received the request.
@@ -117,6 +119,8 @@ Only a signed in person can register a device. API keys, the operator key and OA
 - **Android:** open `/approve` as an admin and tap **Turn on notifications**.
 - **iPhone (iOS 16.4 or later):** open `/approve`, tap Share, then **Add to Home Screen**. Open it from the icon, then turn on notifications. Apple only allows web push for an installed home screen app.
 
+On Android and on a computer the notification has its own Approve and Deny buttons. An iPhone shows none, because Apple does not support them: tap the notification to open that request in DashClaw and answer there.
+
 A notification button calls the normal signed in API, so push adds no unauthenticated entry point.
 
 ## Turning a channel off
@@ -139,7 +143,7 @@ Every rejected signed callback gets the same 401 with no detail. The reason is i
 2. The `?org=` value on the registered URL names the org that holds the settings.
 3. The signing secret is the one for this app or webhook.
 4. The approver list contains the id of the person who answered.
-5. Slack and PagerDuty reject old requests (5 minutes and 15 minutes), so check the server clock.
+5. Slack rejects requests older than 5 minutes, so check the server clock. PagerDuty events older than 15 minutes answer 200 and do nothing, because PagerDuty switches a webhook off for a day after a few refusals. Look for `occurred_at outside the accepted window` in the log.
 6. Slack: the workspace id, if you set one. Teams: the tenant id, and that the tap came from that approver's own chat with the bot.
 
 A `503` means the replay store or the org's settings could not be read. The answer is refused, never trusted, and settings never fall back to environment values. Check the database and that migrations ran.
@@ -162,12 +166,8 @@ Links work once, die when the approval is answered anywhere, and expire with the
 
 ## Not yet verified live
 
-The provider documentation was not reachable while these were built, so the wire formats were written from memory and tested only against the local emulators:
+No message has been sent to, or received from, a live provider account. What stands behind each wire format:
 
-- Slack: the `block_actions` payload fields and `chat.update` behaviour.
-- Teams: the `serviceurl` claim spelling, key endorsements, the members API response shape, `conversationType` `personal`, `replyToId` on a card submit, and destructive button styling.
-- Twilio: signature construction over the console URL, parameter order, and the `OptOutType` field.
-- PagerDuty v3: the `incident.annotated` payload shape and the `X-PagerDuty-Signature` header format.
-- Resend and SendGrid request shapes, and rendering in real mail clients.
-- Web Push on real Safari and iOS.
-- Telegram: that a retry reuses `update_id`.
+- **Run against the provider's own code or published test vector:** the Slack, Twilio, PagerDuty and Discord signatures, the Bot Framework token checks for Teams, Slack block limits, the Teams card, the PagerDuty Events API body, the Resend and SendGrid bodies, and the Web Push headers. `__tests__/unit/approval-channels-provider-vectors.test.ts` keeps the vectors.
+- **Compared with the documentation only:** the PagerDuty note payload (`event.data.content`, `event.agent.id`), Twilio's `OptOutType` field, and that a Teams card button arrives as a message.
+- **Not checked at all:** a real iPhone, how real mail clients draw the email, and how fast a cold server answers. Slack and Discord wait 3 seconds, PagerDuty 5.

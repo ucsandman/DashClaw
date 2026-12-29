@@ -495,8 +495,6 @@ describe('isAllowedTeamsServiceUrl', () => {
     'https://api.botframework.com/',
     'https://webchat.botframework.com/',
     'https://smba.infra.gcc.teams.microsoft.com/',
-    'https://smba.infra.gov.teams.microsoft.us/',
-    'https://api.botframework.azure.us/',
     'https://SMBA.TrafficManager.net/amer/',
   ])('allows the Bot Framework host %s', (url) => {
     expect(isAllowedTeamsServiceUrl(url)).toBe(true);
@@ -504,6 +502,8 @@ describe('isAllowedTeamsServiceUrl', () => {
 
   it.each([
     ['the bare trafficmanager.net', 'https://trafficmanager.net/'],
+    ['the US government Teams host, whose tokens have another issuer', 'https://smba.infra.gov.teams.microsoft.us/'],
+    ['the US government Bot Framework host', 'https://api.botframework.azure.us/'],
     ['a name anyone can register under trafficmanager.net', 'https://evil.trafficmanager.net/'],
     ['a look alike of smba under trafficmanager.net', 'https://evil-smba.trafficmanager.net/'],
     ['smba glued to another label', 'https://xsmba.trafficmanager.net/'],

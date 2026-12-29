@@ -154,10 +154,11 @@ describe('verifyCallback: authenticity', () => {
     expect((await verify(fields({ NumMedia: null }), { signature })).kind).toBe('reject');
   });
 
-  it('signs every value of a repeated field, but refuses repeats of fields it acts on', async () => {
-    const extra: Fields = [...fields(), ['Tag', 'b'], ['Tag', 'a']];
-    expect((await verify(extra)).kind).toBe('decision');
-    expect((await verify([...fields(), ['Tag', 'a'], ['Tag', 'b']], { signature: sign(extra) })).kind).toBe('reject');
+  it('signs each distinct value of a repeated field in sorted order, as Twilio does, but refuses repeats of fields it acts on', async () => {
+    const signature = sign([...fields(), ['Tag', 'a'], ['Tag', 'b']]);
+    const arrived: Fields = [...fields(), ['Tag', 'b'], ['Tag', 'a'], ['Tag', 'b']];
+    expect((await verify(arrived, { signature })).kind).toBe('decision');
+    expect((await verify([...arrived, ['Tag', 'c']], { signature })).kind).toBe('reject');
     for (const [name, value] of fields().filter(([n]) => ['From', 'To', 'Body', 'MessageSid', 'AccountSid'].includes(n))) {
       expect((await verify([...fields(), [name, value]])).kind).toBe('reject');
     }

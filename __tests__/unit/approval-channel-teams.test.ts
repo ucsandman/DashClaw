@@ -348,10 +348,18 @@ describe('teams callback: decisions', () => {
     }
   });
 
-  it('rejects a click when the approver has no stored chat, or the stored service URL differs', async () => {
+  it('rejects a click when the approver has no stored chat, or another one', async () => {
     await expectReject(verify(submit(), { config: { ...config, TEAMS_CONVERSATION_REF: undefined } }), /own chat/);
-    const moved = JSON.stringify({ [APPROVER]: { serviceUrl: `${EMULATOR}/other`, conversationId: CONVERSATION, tenantId: TENANT } });
-    await expectReject(verify(submit(), { config: { ...config, TEAMS_CONVERSATION_REF: moved } }), /own chat/);
+    const other = JSON.stringify({ [APPROVER]: { serviceUrl: SERVICE_URL, conversationId: BO_CONVERSATION, tenantId: TENANT } });
+    await expectReject(verify(submit(), { config: { ...config, TEAMS_CONVERSATION_REF: other } }), /own chat/);
+  });
+
+  it('accepts a click from a thread of the same chat, and one activity id is still one nonce', async () => {
+    const plain = await verify(submit());
+    const thread = await verify(submit({ conversation: { id: `${CONVERSATION};messageid=1700000000000`, conversationType: 'personal' } }));
+    if (plain.kind !== 'decision' || thread.kind !== 'decision') throw new Error('expected decisions');
+    expect(thread.replay.nonce).toBe(plain.replay.nonce);
+    await expectReject(verify(submit({ conversation: { id: `${BO_CONVERSATION};messageid=1`, conversationType: 'personal' } })), /own chat/);
   });
 
   it('acknowledges ordinary chat without deciding, even when it says approve', async () => {
@@ -556,6 +564,37 @@ describe('teams respond', () => {
     await respond({ status });
     expect(fetchMock).not.toHaveBeenCalled();
   });
+  describe('after Microsoft moved the chat to another service URL', () => {
+    const OLD = `${EMULATOR}/old-region`;
+    const movedConfig = {
+      ...config,
+      TEAMS_CONVERSATION_REF: JSON.stringify({ [APPROVER]: { serviceUrl: OLD, conversationId: CONVERSATION, tenantId: TENANT } }),
+    };
+    async function click(outcome: ResolveOutcome) {
+      const r = await verify(submit(), { config: movedConfig });
+      if (r.kind !== 'decision') throw new Error('expected a decision');
+      await r.respond(outcome, ctx(movedConfig));
+    }
+
+    it('answers there, and remembers it once Microsoft confirms the chat', async () => {
+      await click({ status: 'resolved', decision: 'allow', action } as ResolveOutcome);
+      expect(calls(OLD)).toHaveLength(0);
+      expect(calls('/activities/card-1')).toHaveLength(1);
+      expect(upsertSetting).toHaveBeenCalledWith(sql, 'org_default', expect.objectContaining({
+        entryKey: APPROVER, entry: { serviceUrl: SERVICE_URL, conversationId: CONVERSATION, tenantId: TENANT },
+      }));
+    });
+
+    it('remembers nothing when the button was not valid, or Microsoft does not confirm', async () => {
+      await click({ status: 'invalid_target' });
+      expect(calls('/members')).toHaveLength(0);
+      members = [{ aadObjectId: STRANGER }];
+      await click({ status: 'resolved', decision: 'allow', action } as ResolveOutcome);
+      expect(calls('/members')).toHaveLength(1);
+      expect(upsertSetting).not.toHaveBeenCalled();
+    });
+  });
+
   it('still answers 200 when the update fails or there is no card id', async () => {
     connectorStatus = 500;
     await respond({ status: 'expired' });
