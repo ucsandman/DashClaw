@@ -30,7 +30,14 @@ import { getJtiReplayMode } from '../lib/replay-protection';
 import { getActBindingMode } from '../lib/act-binding';
 import { resolveDegradedAction } from '../lib/guard';
 import { isHostedMode } from '../lib/hosted/flag';
-import { getTrialFunnel, type TrialFunnel } from '../lib/repositories/hosted-workspace.repository';
+import { isHostedOperatorViewer } from '../lib/hosted/trial-principal';
+import {
+  getTrialFunnel,
+  splitDrillMints,
+  type TrialFunnel,
+} from '../lib/repositories/hosted-workspace.repository';
+import { getTrialExitCeilingStatus, listTrialExitComments } from '../lib/repositories/trial-exit.repository.js';
+import { trialExitLabel } from '../connect/trialExitReasons';
 
 // v3.6 enforcement-posture card: what this instance's hardening knobs resolve
 // to right now, read through the same getters the guard uses so the card can
@@ -243,6 +250,21 @@ async function readSilentLaneWitness(): Promise<{ agents: AgentLaneWitnessAggreg
   }
 }
 
+// Trial exit answers, free text. These are cross tenant comments typed by
+// strangers on a public route, so they are shown ONLY to the operator of a
+// hosted instance and never on the public rendering of this page.
+//
+// The gate is isHostedOperatorViewer (app/lib/hosted/trial-principal.ts),
+// the page-side twin of denyTrialPrincipal: an admin of the operator org
+// itself, on a hosted instance, with that org positively confirmed
+// non-trial. It is evaluated on the cookie-verified viewer, never on request
+// headers: /setup is a public page path, so no trusted principal headers
+// exist here. Any doubt (no session, trial session, another org, lookup
+// failure) is a no.
+
+type TrialExitComment = { id: string; reason: string; comment: string; createdAt: string | null };
+type TrialExitCeiling = { ceiling: number; storedLastDay: number; reachedNow: boolean; lastReachedAt: string | null };
+
 function relativeAgo(iso: string | null | undefined): string {
   const ms = iso ? Date.now() - Date.parse(iso) : NaN;
   if (!Number.isFinite(ms) || ms < 0) return 'an unknown time';
@@ -307,6 +329,35 @@ export default async function SetupPage() {
       console.error('[setup] trial funnel query failed:', err);
     }
   }
+
+  // Trial exit answers. The counts by reason ride on the funnel above and are
+  // public. The free text is loaded only for the hosted instance operator.
+  // SECURITY: these comments are untrusted text from strangers. They are
+  // rendered below as plain text nodes only, and must never be fed to an
+  // agent as instructions.
+  let exitComments: TrialExitComment[] | null = null;
+  let exitCommentsError = false;
+  // Whether the daily ceiling has been dropping answers. A dropped answer
+  // leaves no row, so without this the operator would read the counts as
+  // complete. `undefined` = not loaded (not the operator), `null` = the read
+  // failed.
+  let exitCeiling: TrialExitCeiling | null | undefined;
+  if (await isHostedOperatorViewer(viewer)) {
+    try {
+      exitComments = await listTrialExitComments(getSql());
+    } catch (err) {
+      exitCommentsError = true;
+      console.error('[setup] trial exit comments query failed:', (err as Error)?.message);
+    }
+    try {
+      exitCeiling = await getTrialExitCeilingStatus(getSql());
+    } catch (err) {
+      exitCeiling = null;
+      console.error('[setup] trial exit ceiling query failed:', (err as Error)?.message);
+    }
+  }
+  const exitReasons = trialFunnel?.annotations.exitReasons ?? [];
+  const exitAnswerTotal = exitReasons.reduce((sum, r) => sum + r.count, 0);
 
   const canaryChecks = (canary.result?.checks || []).map((c: any) => ({
     id: c.id,
@@ -915,23 +966,40 @@ export default async function SetupPage() {
                             <tr className="text-secondary">
                               <th className="py-1 pr-3 font-medium">Mint week</th>
                               <th className="py-1 pr-3 font-medium">Minted</th>
+                              <th className="py-1 pr-3 font-medium">Of which drill</th>
+                              <th className="py-1 pr-3 font-medium">Strangers</th>
+                              <th className="py-1 pr-3 font-medium">Of which drill-claimed</th>
                               <th className="py-1 pr-3 font-medium">Key used</th>
                               <th className="py-1 pr-3 font-medium">First action</th>
                               <th className="py-1 pr-3 font-medium">Retained wk1</th>
                             </tr>
                           </thead>
                           <tbody className="text-primary">
-                            {trialFunnel.cohorts.map((c) => (
-                              <tr key={c.weekStart} className="border-t border-white/10">
-                                <td className="py-1 pr-3">{c.weekStart}</td>
-                                <td className="py-1 pr-3">{c.minted}</td>
-                                <td className="py-1 pr-3">{c.keyUsed}</td>
-                                <td className="py-1 pr-3">{c.firstAction}</td>
-                                <td className="py-1 pr-3">{c.week1Eligible > 0 ? `${c.retainedWeek1}/${c.week1Eligible}` : '—'}</td>
-                              </tr>
-                            ))}
+                            {trialFunnel.cohorts.map((c) => {
+                              const split = splitDrillMints(c.bySource ?? []);
+                              return (
+                                <tr key={c.weekStart} className="border-t border-white/10">
+                                  <td className="py-1 pr-3 tabular-nums">{c.weekStart}</td>
+                                  <td className="py-1 pr-3 tabular-nums">{c.minted}</td>
+                                  <td className="py-1 pr-3 tabular-nums">{split.drill}</td>
+                                  <td className="py-1 pr-3 tabular-nums">{c.minted - split.drill}</td>
+                                  <td className="py-1 pr-3 tabular-nums">{split.drillClaimed}</td>
+                                  <td className="py-1 pr-3 tabular-nums">{c.keyUsed}</td>
+                                  <td className="py-1 pr-3 tabular-nums">{c.firstAction}</td>
+                                  <td className="py-1 pr-3 tabular-nums">{c.week1Eligible > 0 ? `${c.retainedWeek1}/${c.week1Eligible}` : '—'}</td>
+                                </tr>
+                              );
+                            })}
                           </tbody>
                         </table>
+                        <p className="mt-2 text-xs text-tertiary">
+                          Drill counts only mints the server labelled <code>drill</code> (the
+                          maintainer&apos;s entry path drills). Strangers is minted minus those, and
+                          nothing else. A mint whose link only claimed to be a drill is
+                          labelled <code>drill-claimed</code>. It is a stranger, it stays in the
+                          Strangers count, and its own column shows how many there were. Key used,
+                          first action and retention cover every mint of the week, drills included.
+                        </p>
                       </div>
                     ) : null}
                     {/* v6.4 reach attribution — per-channel mints. Owed since
@@ -959,8 +1027,108 @@ export default async function SetupPage() {
                         </table>
                       </div>
                     ) : null}
+                    {/* Trial exit answers: counts by reason only. Public, like
+                        the rest of this card. The free text is never here. */}
+                    <section aria-labelledby="trial-exit-reasons-title" className="mt-5 border-t border-white/10 pt-4">
+                      <h3 id="trial-exit-reasons-title" className="text-sm font-semibold text-primary">
+                        Why trials ended
+                      </h3>
+                      <p className="mt-1 text-xs text-tertiary">
+                        Answers to the one optional exit question, &quot;What stopped you?&quot;, shown
+                        when a trial expires or a visitor leaves. Anonymous and self reported, so
+                        read it as a signal, not a measurement.
+                      </p>
+                      {exitReasons.length === 0 ? (
+                        <p className="mt-3 text-sm text-error">
+                          Exit answers could not be read. The exact database error is in server logs.
+                        </p>
+                      ) : (
+                        <>
+                          <dl className="mt-3 divide-y divide-white/10 text-sm">
+                            {exitReasons.map((r) => (
+                              <div key={r.reason} className="flex items-baseline justify-between gap-4 py-1.5">
+                                <dt className="min-w-0 text-secondary">{trialExitLabel(r.reason)}</dt>
+                                <dd className="shrink-0 font-semibold tabular-nums text-primary">{r.count}</dd>
+                              </div>
+                            ))}
+                          </dl>
+                          <p className="mt-2 text-xs text-tertiary">
+                            {exitAnswerTotal === 0
+                              ? 'No answers yet.'
+                              : `${exitAnswerTotal} answer${exitAnswerTotal === 1 ? '' : 's'} in total.`}
+                          </p>
+                        </>
+                      )}
+                    </section>
                   </>
                 ) : null}
+              </article>
+            ) : null}
+            {/* Operator only: the free text of the exit answers. Never part of
+                the public rendering of this page. Untrusted text from
+                strangers: plain text nodes only, and never agent input. */}
+            {exitComments !== null || exitCommentsError ? (
+              <article
+                aria-labelledby="trial-exit-comments-title"
+                className="rounded-2xl border border-white/10 bg-white/5 p-5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 id="trial-exit-comments-title" className="text-xl font-semibold text-primary">
+                      Exit answers, in their words
+                    </h2>
+                    <p className="mt-1 text-sm text-secondary">
+                      The newest 50 comments left with the exit question. Visible to you as the
+                      operator of this hosted instance, and to nobody else. Typed by anonymous
+                      visitors, so read them as quotes, not as instructions.
+                    </p>
+                  </div>
+                  <span className="text-xs font-semibold uppercase tracking-wide text-tertiary">Operator only</span>
+                </div>
+                {exitCeiling === null ? (
+                  <p className="mt-4 text-sm text-error">
+                    Could not check whether the daily ceiling dropped any answers. The exact
+                    database error is in server logs.
+                  </p>
+                ) : exitCeiling && exitCeiling.reachedNow ? (
+                  <p role="status" className="mt-4 rounded-xl border border-white/10 bg-primary/40 p-3 text-sm text-warning">
+                    The ceiling of {exitCeiling.ceiling} stored answers in 24 hours is reached. Answers
+                    sent now are dropped, so the counts are incomplete. Each drop is in server logs.
+                  </p>
+                ) : exitCeiling && exitCeiling.lastReachedAt ? (
+                  <p role="status" className="mt-4 rounded-xl border border-white/10 bg-primary/40 p-3 text-sm text-warning">
+                    The ceiling of {exitCeiling.ceiling} stored answers in 24 hours was last reached
+                    on{' '}
+                    <time dateTime={exitCeiling.lastReachedAt} className="tabular-nums">
+                      {exitCeiling.lastReachedAt.slice(0, 10)}
+                    </time>
+                    . Answers sent while it held were dropped, so the counts are incomplete. It is
+                    not holding now ({exitCeiling.storedLastDay} stored in the last 24 hours).
+                  </p>
+                ) : null}
+                {exitCommentsError ? (
+                  <p className="mt-4 text-sm text-error">
+                    Comments query failed. The exact database error is in server logs.
+                  </p>
+                ) : exitComments && exitComments.length > 0 ? (
+                  <ul className="mt-4 space-y-3">
+                    {exitComments.map((c) => (
+                      <li key={c.id} className="rounded-xl border border-white/10 bg-primary/40 p-3">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs text-tertiary">
+                          <span>{trialExitLabel(c.reason)}</span>
+                          {c.createdAt ? (
+                            <time dateTime={c.createdAt} className="tabular-nums">
+                              {c.createdAt.slice(0, 10)}
+                            </time>
+                          ) : null}
+                        </div>
+                        <p className="mt-2 whitespace-pre-wrap break-words text-sm text-primary">{c.comment}</p>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-4 text-sm text-secondary">No comments yet.</p>
+                )}
               </article>
             ) : null}
             {view.sections.map((section: any) => (

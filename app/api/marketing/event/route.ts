@@ -37,6 +37,8 @@ const ALLOWED_EVENTS = new Set([
   'marketing_self_host_visited',
   'marketing_proof_visited',
   'marketing_vs_section_viewed',
+  'marketing_stops_visited',
+  'marketing_stops_trial_clicked',
 ]);
 
 const MAX_PROPERTY_KEYS = 8;
