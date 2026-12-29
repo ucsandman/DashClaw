@@ -130,8 +130,8 @@ For bash/exec tools, the plugin parses the command to classify intent. For file 
 the `action_records` table. `waitForApproval()` polls
 `GET /api/actions/:id`, which resolves against `action_records` — so the
 plugin always waits using the `createAction()` ID, never the `guard()` ID.
-Plugin builds at `1.0.0` had this wrong and the PWA approval queue stayed
-empty because the wait target didn't exist. Fixed in `1.0.1`.
+Plugin builds before `1.0.1` had this wrong and the PWA approval queue stayed
+empty because the wait target didn't exist.
 
 ## Configuration reference
 

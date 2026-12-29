@@ -20,6 +20,7 @@ import { ListControlsBar } from '../components/ListControlsBar';
 import { SelectCheckbox } from '../components/selection/SelectCheckbox';
 import { BulkActionBar } from '../components/selection/BulkActionBar';
 import { bulkAction } from '../lib/bulkAction';
+import { WEBHOOK_EVENT_TYPES } from '../lib/webhook-event-types';
 
 const WEBHOOK_TEMPLATES = [
   {
@@ -53,21 +54,6 @@ const WEBHOOK_TEMPLATES = [
     urlPlaceholder: 'https://your-api.example.com/webhook',
     defaultEvents: ['all'],
   },
-];
-
-// Mirrors VALID_EVENT_TYPES in app/api/webhooks/route.ts — keep in sync.
-const EVENT_TYPES = [
-  { value: 'all', label: 'All events' },
-  { value: 'autonomy_spike', label: 'Autonomy spike' },
-  { value: 'high_impact_low_oversight', label: 'High impact, low oversight' },
-  { value: 'repeated_failures', label: 'Repeated failures' },
-  { value: 'stale_loop', label: 'Stale loop' },
-  { value: 'assumption_drift', label: 'Assumption drift' },
-  { value: 'stale_assumption', label: 'Stale assumption' },
-  { value: 'stale_running_action', label: 'Stale running action' },
-  { value: 'approval_pending', label: 'Approval pending' },
-  { value: 'approval_granted', label: 'Approval granted' },
-  { value: 'approval_denied', label: 'Approval denied' },
 ];
 
 export default function WebhooksPage() {
@@ -448,7 +434,7 @@ export default function WebhooksPage() {
               <div>
                 <div className={fieldLabel}>Event types</div>
                 <div className="grid grid-cols-2 gap-2">
-                  {EVENT_TYPES.map((event) => (
+                  {WEBHOOK_EVENT_TYPES.map((event) => (
                     <label
                       key={event.value}
                       className="flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-surface-tertiary px-3 py-2 transition-colors hover:border-border-hover"
@@ -566,7 +552,7 @@ export default function WebhooksPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         {events.map((event: any) => (
                           <Badge key={event} variant="default" size="xs">
-                            {EVENT_TYPES.find((e) => e.value === event)?.label || event}
+                            {WEBHOOK_EVENT_TYPES.find((e) => e.value === event)?.label || event}
                           </Badge>
                         ))}
                       </div>
@@ -661,7 +647,7 @@ export default function WebhooksPage() {
                                   data-testid="delivery-row"
                                 >
                                   <td className="py-2 text-secondary">
-                                    {EVENT_TYPES.find((e) => e.value === delivery.event_type)?.label ||
+                                    {WEBHOOK_EVENT_TYPES.find((e) => e.value === delivery.event_type)?.label ||
                                       delivery.event_type}
                                   </td>
                                   <td className="py-2">

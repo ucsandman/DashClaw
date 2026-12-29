@@ -4,7 +4,6 @@ description: Set up compliance exports, drift detection, evaluations, scoring, a
 license: MIT
 metadata:
   author: ucsandman
-  version: "1.0.0"
   category: analytics
 ---
 

@@ -9,19 +9,19 @@
 import { readFileSync } from 'fs';
 import { basename } from 'path';
 
-// ─── DLP Helpers (mirror bootstrap-agent.mjs patterns) ──────
+// ─── DLP Helpers (bootstrap-agent.mjs imports the first three) ──────
 
-function isWindowsPathLike(s) {
+export function isWindowsPathLike(s) {
   if (!s || typeof s !== 'string') return false;
   return /^[a-zA-Z]:\\/.test(s) || s.includes('\\Users\\') || s.includes('\\AppData\\');
 }
 
-function isUnixPathLike(s) {
+export function isUnixPathLike(s) {
   if (!s || typeof s !== 'string') return false;
   return s.startsWith('/home/') || s.startsWith('/Users/') || s.startsWith('/var/') || s.startsWith('/etc/');
 }
 
-function isSecretLike(s) {
+export function isSecretLike(s) {
   if (!s || typeof s !== 'string') return false;
   const v = s.trim();
   if (v.length < 12) return false;

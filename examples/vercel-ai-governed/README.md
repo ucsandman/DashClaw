@@ -31,7 +31,7 @@ binds each tool's exact act to its `execute` function.
 
 ## What It Does
 
-Two AI SDK tools (`lookupOrder`, `refundOrder`) get governed `execute` functions:
+The AI SDK tools `lookupOrder` and `refundOrder` get governed `execute` functions:
 1. **Order lookup** (low risk): current policy is evaluated and one action is recorded.
 2. **Refund** (high risk): policy may require approval or block the callback.
 

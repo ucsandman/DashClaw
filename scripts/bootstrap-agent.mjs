@@ -24,6 +24,9 @@ import { fileURLToPath } from 'url';
 import { discoverFiles } from './lib/discovery.mjs';
 import { classifyAll, groupByCategory, CATEGORIES } from './lib/classifiers.mjs';
 import {
+  isWindowsPathLike,
+  isUnixPathLike,
+  isSecretLike,
   extractIdentity,
   extractUserProfile,
   extractRelationships,
@@ -104,31 +107,6 @@ function safeStat(filePath) {
 
 function uniq(arr) {
   return [...new Set((arr || []).filter(Boolean))];
-}
-
-function isWindowsPathLike(s) {
-  if (!s || typeof s !== 'string') return false;
-  return /^[a-zA-Z]:\\/.test(s) || s.includes('\\Users\\') || s.includes('\\AppData\\');
-}
-
-function isUnixPathLike(s) {
-  if (!s || typeof s !== 'string') return false;
-  return s.startsWith('/home/') || s.startsWith('/Users/') || s.startsWith('/var/') || s.startsWith('/etc/');
-}
-
-function isSecretLike(s) {
-  if (!s || typeof s !== 'string') return false;
-  const v = s.trim();
-  if (v.length < 12) return false;
-  if (v.includes('-----BEGIN') && v.includes('PRIVATE KEY')) return true;
-  if (/^oc_(live|test)_[a-zA-Z0-9]{12,}/.test(v)) return true;
-  if (/^sk_(live|test)_[a-zA-Z0-9]{12,}/.test(v)) return true;
-  if (/^ghp_[a-zA-Z0-9]{20,}/.test(v)) return true;
-  if (/^xox[baprs]-/.test(v)) return true;
-  if (/^AIza[0-9A-Za-z-_]{30,}/.test(v)) return true;
-  if (/^AKIA[0-9A-Z]{16}/.test(v)) return true;
-  if (/^eyJ[a-zA-Z0-9_-]{20,}\\.[a-zA-Z0-9_-]{10,}\\.[a-zA-Z0-9_-]{10,}$/.test(v)) return true; // JWT-ish
-  return false;
 }
 
 function isDailyMemoryLogPath(filePath) {

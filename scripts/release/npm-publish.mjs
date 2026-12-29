@@ -3,8 +3,9 @@
  * Publish one npm package from a release commit, unless that exact version is
  * already on the registry.
  *
- *   node scripts/release/npm-publish.mjs <dir>           publish (CI, trusted publishing)
- *   node scripts/release/npm-publish.mjs <dir> --dry-run say what would happen
+ *   node scripts/release/npm-publish.mjs <dir>            publish (CI, trusted publishing)
+ *   node scripts/release/npm-publish.mjs --tag sdk-v1.2.3 the package that this release tag is for
+ *   node scripts/release/npm-publish.mjs <dir> --dry-run  say what would happen
  *
  * It refuses to run anywhere but a release commit: the manifest must carry the
  * version that release/stamp.json records for that package, never the
@@ -28,13 +29,21 @@ function due(value) {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `due=${value}\n`);
 }
 
+/** The npm package that a release tag is for: `cli-v1.2.3` is the unit with the prefix `cli-v`. */
+export function dirForTag(manifest, tag) {
+  const unit = Object.values(manifest.units).find((u) => tag.startsWith(u.tagPrefix) && /^\d+\.\d+\.\d+$/.test(tag.slice(u.tagPrefix.length)));
+  const target = (unit?.publish || []).find((t) => t.to === 'npm');
+  if (!target) throw new Error(`release.json has no npm package for the tag "${tag}"`);
+  return target.dir;
+}
+
 async function main() {
   const argv = process.argv.slice(2);
   const dry = argv.includes('--dry-run');
-  const dir = argv.find((a) => !a.startsWith('--'));
-  if (!dir) throw new Error('usage: npm-publish.mjs <package dir> [--dry-run]');
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
   const manifest = loadManifest(root);
+  const dir = argv.includes('--tag') ? dirForTag(manifest, String(argv[argv.indexOf('--tag') + 1])) : argv.find((a) => !a.startsWith('--'));
+  if (!dir) throw new Error('usage: npm-publish.mjs <package dir> | --tag <release tag> [--dry-run]');
   const entry = Object.entries(manifest.units).find(([, u]) => (u.publish || []).some((t) => t.to === 'npm' && t.dir === dir));
   if (!entry) throw new Error(`release.json has no npm package in "${dir}"`);
   const [unit] = entry;
@@ -65,7 +74,9 @@ async function main() {
   process.stdout.write(`Published ${pkg.name}@${pkg.version}.\n`);
 }
 
-main().catch((err) => {
-  process.stderr.write(`npm publish step failed: ${err.message}\n`);
-  process.exit(1);
-});
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((err) => {
+    process.stderr.write(`npm publish step failed: ${err.message}\n`);
+    process.exit(1);
+  });
+}

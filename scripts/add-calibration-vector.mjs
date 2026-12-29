@@ -37,6 +37,7 @@ const INTENT_TO_ACTION = {
   system_admin: 'deploy',
   interpreter: 'build',
   unknown: 'other',
+  spend: 'spend',
 };
 
 function arg(name, fallback = null) {

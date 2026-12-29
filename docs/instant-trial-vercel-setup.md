@@ -6,7 +6,7 @@ doc-type: quickstart
 
 # Activate Instant Hosted Trials on Vercel — quick checklist
 
-This turns on the **Instant Hosted Trial** flow (shipped in v4.5.0): a visitor clicks
+This turns on the **Instant Hosted Trial** flow (added in v4.5.0): a visitor clicks
 **"Govern your Claude — free"** on the landing page, signs in with Google, and gets an
 isolated, usage‑capped governed trial workspace — then connects Claude with a keyless
 OAuth connector. Until you do the steps below, the feature is **inert** (the CTA is

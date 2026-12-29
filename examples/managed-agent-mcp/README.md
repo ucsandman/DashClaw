@@ -94,7 +94,7 @@ While the agent runs, open your DashClaw instance:
 
 ## vs Custom Tools
 
-| | MCP (this example) | Custom Tools |
+| | MCP (this example) | Custom code |
 |---|---|---|
 | Lines of code | ~80 | ~410 |
 | Tool handling | Automatic (MCP protocol) | Manual (HTTP + result routing) |

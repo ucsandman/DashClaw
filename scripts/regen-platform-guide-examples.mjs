@@ -7,19 +7,24 @@
  * sdkPython). The catalog (areas) is authored by hand and covered by
  * __tests__/unit/platform-guide-coverage.test.js. Versions, counts and
  * meta.generatedAt are filled in by scripts/release/steps/guide.mjs when
- * `npm run derive` builds public/guides/platform-guide-data.json. Run this when
- * the shape of a captured response has changed.
+ * `npm run derive` builds public/guides/platform-guide-data.json.
+ *
+ * With --check it writes nothing. It asks the running server the same questions
+ * and fails when an answer has another shape than the captured example. CI does
+ * this on every push, against the server it starts for the live smoke tests, so
+ * run this script without --check when that step says an example is out of date.
  *
  * Prereqs: a built instance running locally (npx next build && npx next start -p 3001)
- * and DASHCLAW_API_KEY in .env.local. Python 3 on PATH for the sdkPython examples
- * (skip with --skip-python).
+ * and DASHCLAW_API_KEY in the environment or in .env.local. Python 3 on PATH for
+ * the sdkPython examples (skip with --skip-python).
  *
- * Usage: node scripts/regen-platform-guide-examples.mjs [--base-url http://localhost:3001] [--skip-python]
+ * Usage: node scripts/regen-platform-guide-examples.mjs [--check] [--base-url http://localhost:3001] [--skip-python]
  */
 import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { shapeDiff } from './lib/example-shape.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -29,9 +34,12 @@ const argVal = (flag, fallback) => {
 };
 const BASE = argVal('--base-url', 'http://localhost:3001');
 const SKIP_PY = args.includes('--skip-python');
+const CHECK = args.includes('--check');
 const TRUNC = 4000;
 const today = new Date().toISOString().slice(0, 10);
-const AGENT = 'guide-capture-agent';
+// A check may meet the same database again. A new agent each time keeps the server
+// from answering that it has seen these actions before.
+const AGENT = CHECK ? `guide-check-${Date.now()}` : 'guide-capture-agent';
 
 const sanitizeText = (s) => s
   .replace(/act_gd_[a-f0-9]{8,}/g, 'act_gd_<ID>')
@@ -65,12 +73,14 @@ const sanitizeResponse = (raw) => {
 };
 
 const env = {};
-for (const line of readFileSync(resolve(ROOT, '.env.local'), 'utf8').split(/\r?\n/)) {
+const envFile = resolve(ROOT, '.env.local');
+for (const line of existsSync(envFile) ? readFileSync(envFile, 'utf8').split(/\r?\n/) : []) {
   const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
   if (m) env[m[1]] = m[2].replace(/^"|"$/g, '');
 }
+if (process.env.DASHCLAW_API_KEY) env.DASHCLAW_API_KEY = process.env.DASHCLAW_API_KEY;
 if (!env.DASHCLAW_API_KEY) {
-  console.error('DASHCLAW_API_KEY missing from .env.local');
+  console.error('DASHCLAW_API_KEY is missing from the environment and from .env.local');
   process.exit(1);
 }
 
@@ -134,7 +144,7 @@ async function captureHttp() {
 // ─── MCP examples (repo mcp-server driven over stdio) ───────────────────────
 async function captureMcp() {
   const child = spawn('node', [resolve(ROOT, 'mcp-server/bin/dashclaw-mcp.js')], {
-    env: { ...process.env, DASHCLAW_URL: BASE, DASHCLAW_API_KEY: env.DASHCLAW_API_KEY, DASHCLAW_AGENT_ID: 'claude-code' },
+    env: { ...process.env, DASHCLAW_URL: BASE, DASHCLAW_API_KEY: env.DASHCLAW_API_KEY, DASHCLAW_AGENT_ID: CHECK ? AGENT : 'claude-code' },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   let buf = '';
@@ -253,8 +263,9 @@ async function captureSdkNode() {
 
 function captureSdkPython() {
   return new Promise((resolvePromise, reject) => {
-    const child = spawn('python', [resolve(ROOT, 'scripts/regen-platform-guide-examples.py'), '--base-url', BASE], {
+    const child = spawn(process.platform === 'win32' ? 'python' : 'python3', [resolve(ROOT, 'scripts/regen-platform-guide-examples.py'), '--base-url', BASE, '--agent', AGENT], {
       stdio: ['ignore', 'pipe', 'inherit'],
+      env: { ...process.env, DASHCLAW_API_KEY: env.DASHCLAW_API_KEY },
     });
     let stdout = '';
     child.stdout.on('data', (d) => { stdout += d; });
@@ -279,16 +290,52 @@ if (!health) {
 }
 console.log(`capturing against ${BASE} (v${health.version})`);
 
-const [http, mcp, sdkNode, sdkPython] = [
+const captureAll = async () => [
   await captureHttp(),
   await captureMcp(),
   await captureSdkNode(),
   SKIP_PY ? [] : await captureSdkPython(),
 ];
+// The smoke tests before a check can use up this minute's requests.
+const [http, mcp, sdkNode, sdkPython] = await captureAll().catch(async (err) => {
+  if (!CHECK || !/429|rate limit/i.test(err.message)) throw err;
+  console.log('rate limited, trying once more in a minute');
+  await new Promise((r) => setTimeout(r, 61_000));
+  return captureAll();
+});
 if (SKIP_PY) console.log('sdkPython: SKIPPED (--skip-python) — existing entries kept');
 
 const datasetPath = resolve(ROOT, 'app/guides/platform/guide-source.json');
 const dataset = JSON.parse(readFileSync(datasetPath, 'utf8'));
+
+if (CHECK) {
+  const parse = (text) => {
+    try {
+      return JSON.parse(text);
+    } catch {
+      return text;
+    }
+  };
+  const live = { http, mcp, sdkNode, ...(SKIP_PY ? {} : { sdkPython }) };
+  const problems = [];
+  for (const [group, answers] of Object.entries(live)) {
+    const inGuide = new Map(dataset.liveExamples[group].map((e) => [e.id, e]));
+    for (const answer of answers) {
+      const example = inGuide.get(answer.id);
+      inGuide.delete(answer.id);
+      if (!example) problems.push(`${group} ${answer.id}: not in the guide`);
+      else for (const line of shapeDiff(parse(example.response), parse(answer.response))) problems.push(`${group} ${answer.id}: ${line}`);
+    }
+    for (const id of inGuide.keys()) problems.push(`${group} ${id}: in the guide, but this script does not capture it`);
+  }
+  if (problems.length) {
+    console.error(`\nThe platform guide shows responses that this server no longer gives:\n  ${problems.join('\n  ')}`);
+    console.error('\nCapture them again: node scripts/regen-platform-guide-examples.mjs (against a local instance).');
+    process.exit(1);
+  }
+  console.log(`every captured example matches the running server (${Object.values(live).flat().length} checked)`);
+  process.exit(0);
+}
 const le = { http, mcp, sdkNode, sdkPython: SKIP_PY ? dataset.liveExamples.sdkPython : sdkPython };
 // the concrete local org id has no business in a published example
 dataset.liveExamples = JSON.parse(sanitizeText(JSON.stringify(le)));

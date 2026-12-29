@@ -131,8 +131,12 @@ export async function buildPlan(root, { offline = false, remote = 'origin', regi
   };
 }
 
-/** Which registry target is published by which workflow. */
-const WORKFLOW_FOR = { sdk: 'release', cli: 'release', mcp: 'release-mcp-server' };
+/** The workflow that publishes a unit, or null when no registry serves it. */
+function workflowFor(unit) {
+  const to = unit.targets.map((t) => t.to);
+  if (to.includes('mcp-registry')) return 'release-mcp-server';
+  return to.includes('npm') || to.includes('pypi') ? 'release' : null;
+}
 
 /**
  * For each publish workflow, the tags it must run on: the own tag of every
@@ -143,7 +147,7 @@ const WORKFLOW_FOR = { sdk: 'release', cli: 'release', mcp: 'release-mcp-server'
 export function publishRefs(plan) {
   const refs = { release: [], 'release-mcp-server': [] };
   for (const u of plan.units) {
-    const workflow = WORKFLOW_FOR[u.name];
+    const workflow = workflowFor(u);
     if (!workflow || !u.tagged || u.outdated) continue;
     if (u.targets.some((t) => t.state === 'missing') && !refs[workflow].includes(u.tag)) refs[workflow].push(u.tag);
   }

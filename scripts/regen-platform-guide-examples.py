@@ -7,7 +7,6 @@ Uses the repo's sdk-python source directly (no install needed).
 import argparse
 import json
 import os
-import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -16,16 +15,12 @@ from dashclaw import DashClaw  # noqa: E402
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--base-url", default="http://localhost:3001")
+parser.add_argument("--agent", default="guide-capture-agent")
 args = parser.parse_args()
 
-env = {}
-with open(os.path.join(ROOT, ".env.local"), encoding="utf-8") as f:
-    for line in f:
-        m = re.match(r"^([A-Z0-9_]+)=(.*)$", line.strip())
-        if m:
-            env[m.group(1)] = m.group(2).strip('"')
-
-claw = DashClaw(base_url=args.base_url, api_key=env["DASHCLAW_API_KEY"], agent_id="guide-capture-agent")
+# regen-platform-guide-examples.mjs passes the key it uses in the environment.
+api_key = os.environ["DASHCLAW_API_KEY"]
+claw = DashClaw(base_url=args.base_url, api_key=api_key, agent_id=args.agent)
 
 
 def trim(obj):

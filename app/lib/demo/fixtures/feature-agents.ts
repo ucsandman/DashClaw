@@ -103,9 +103,9 @@ const stepsByAgent: Record<string, AgentStep[]> = {
   /* ── Guard area ───────────────────────────────────────────────── */
   'guard-policies': [
     {
-      declared_goal: 'Understand the four policy types: risk_threshold, require_approval, rate_limit, block_action_type',
+      declared_goal: 'Understand the first policies to set: risk_threshold, require_approval, rate_limit, block_action_type',
       reasoning: 'Policies are the building blocks of guard enforcement',
-      output_summary: 'DashClaw supports four policy types. risk_threshold blocks or warns when risk_score exceeds a value. require_approval forces operator review for matching actions. rate_limit caps action frequency or cost per window. block_action_type prevents specific action types entirely.',
+      output_summary: 'Four policies cover most first setups. risk_threshold blocks or warns when risk_score exceeds a value. require_approval forces operator review for matching actions. rate_limit caps action frequency or cost per window. block_action_type prevents specific action types entirely.',
       risk_score: 10,
     },
     {

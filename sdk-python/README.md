@@ -321,7 +321,7 @@ path.
 ```python
 claw.run_governed(
     {"kind": "shell", "command": "vercel deploy --prod"},
-    {"action_type": "deploy", "declared_goal": "Ship release 2.13.4 to production", "risk_score": 75},
+    {"action_type": "deploy", "declared_goal": "Ship v2.4.0 to production", "risk_score": 75},
     lambda: subprocess.run(["vercel", "deploy", "--prod"], check=True),
 )
 ```
@@ -490,7 +490,7 @@ claw.create_delegation_constraint(
 | `test_policies()` | Run guardrails tests against all active policies |
 | `get_proof_report(format="json")` | Generate compliance proof report. Format: "json" or "md" |
 | `import_policies(pack=None, yaml=None)` | Import a policy pack or raw YAML. Packs: enterprise-strict, smb-safe, startup-growth, development |
-| `create_delegation_constraint(rules, name=None, agent_ids=None)` | Create a `delegation_constraint` policy: caps a composed subagent's (`parent:child` identity) risk ceiling, action types, path scope, and spawn depth. Attenuation only tightens. The sibling `role_constraint` type (v5.17.0, per-role authority bundles for top-level agents) has no dedicated wrapper by design — create it via `POST /api/policies` with `policy_type: "role_constraint"` or in the `/policies` UI. |
+| `create_delegation_constraint(rules, name=None, agent_ids=None)` | Create a `delegation_constraint` policy: caps a composed subagent's (`parent:child` identity) risk ceiling, action types, path scope, and spawn depth. Attenuation only tightens. The sibling `role_constraint` type (since v5.17.0, per-role authority bundles for top-level agents) has no dedicated wrapper by design — create it via `POST /api/policies` with `policy_type: "role_constraint"` or in the `/policies` UI. |
 
 ## Security Scanning
 
@@ -732,7 +732,7 @@ run_the_agent()                                # only now does a model get calle
 
 ## Containment Verdicts (RFC 2026-07-06)
 
-A provably file-scoped act can come back from `guard()` as `decision: "allow_contained"` — the server lets it proceed but holds it for an operator promote/discard verdict, **only when the caller declared `client_capabilities: ["allow_contained"]`** in the guard context. The SDK never adds that capability itself; `run_governed()` only adds `"execution_claims"` while preserving caller-supplied capabilities. These two methods manage rows that reached `awaiting_promotion` through an opted-in caller or the dashboard.
+A provably file-scoped act can come back from `guard()` as `decision: "allow_contained"` — the server lets it proceed but holds it for an operator promote/discard verdict, **only when the caller declared `client_capabilities: ["allow_contained"]`** in the guard context. The SDK never adds that capability itself; `run_governed()` only adds `"execution_claims"` while preserving caller-supplied capabilities. These methods manage rows that reached `awaiting_promotion` through an opted-in caller or the dashboard.
 
 - `resolve_containment(action_id, verdict)` -- `POST /api/actions/:id/containment`. Operator verdict on a contained action awaiting promotion (admin credential required). `verdict`: `"promote" | "discard"`, validated client-side before the request is sent. Returns `{"action": ..., "promotion_action_id": ...}` -- `promotion_action_id` is present only on `"promote"`.
 - `list_contained(status="awaiting_promotion", limit=None)` -- `GET /api/actions?containment_status=...`. List actions by containment status.
@@ -764,10 +764,10 @@ Every approved action carries an outcome state: `pending`, `completed`, `partial
 
 ```python
 # Report success
-claw.report_action_outcome(action_id, "completed", summary="Deployed dashclaw 2.13.4")
+claw.report_action_outcome(action_id, "completed", summary="Deployed billing-api")
 
 # Convenience wrappers
-claw.report_action_success(action_id, summary="Deployed dashclaw 2.13.4")
+claw.report_action_success(action_id, summary="Deployed billing-api")
 claw.report_action_failure(action_id, error_message="Downstream API returned 503")
 claw.report_action_partial(action_id, progress={"step": 2, "of": 5})
 

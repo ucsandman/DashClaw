@@ -21,15 +21,15 @@ nothing was tagged and nothing was published. Wes set that boundary for the
 session and it held.
 
 The problem was measured before it was touched. Of the last 1,000 commits on
-main, 44 percent changed a file that is computed from another file: a version
+main, 45 percent changed a file that is computed from another file: a version
 number in a manifest, a plugin bundle, a copy of a hook, the API inventory, a
 count in a README. Fourteen checks ran before any test, most of them to notice
 when one of those copies had gone stale. The registries trailed the repo
 anyway, because a publish waited for a person at a terminal.
 
 The change has one idea. A derived file is built, never committed.
-`release.json` is now the single list: five units with a starting version
-each, and every derived path with the source it comes from. `npm run derive`
+`release.json` is now the single list: every unit with its starting version,
+and every derived path with the source it comes from. `npm run derive`
 builds all of them on install, on dev start, on build and before the tests.
 Versions are computed from history: a `feat` commit that touches a unit raises
 its minor, any other commit raises its patch. Manifests on main hold a
@@ -57,7 +57,7 @@ agent, told to trust only the code, found that a change to one unit's starting
 version alone would be tagged but never published, because the workflow
 dispatched on the wrong tag. Each package is now published from its own tag.
 The first measurement of the baseline was also wrong: an early path list gave
-32 percent where the careful count gives 44.
+32 percent where the careful count gives 45.
 
 A security review came after the pull request opened, and it stopped the merge.
 The first version of the release job installed npm packages while holding a
@@ -69,6 +69,39 @@ The review also found that a branch named `release` can never exist here,
 because `release/5.40.7` does, so the branch is called `stable`. The owner had
 already been told to create it under the wrong name. The lesson: test an
 instruction before giving it, the same as code.
+
+Then the hidden test. A separate agent took 42 past drift incidents from this
+log and seeded them again. Of those, 20 could no longer happen, 9 were caught,
+12 went through and one no longer applied. Two of the twelve were regressions:
+the guide check that this work deleted had still guarded typed versions in the
+guide data and the age of its captured examples. The author of the fix never
+saw the seeds, only the kind of hole behind each miss, and closed each kind:
+
+- Two published packages, the OpenClaw plugin and the demo launcher, were not
+  in `release.json` at all. They are units now, and a test wants every package
+  that is not private to be one.
+- The build script and the compiler count as part of the package they build.
+- What used to surface only at publish time (an entry that points at source, a
+  `files` list that forgets a file, a missing repository field) is a test.
+- The installed hook copies in `.claude/hooks/` had fallen behind `hooks/`.
+  They are derived now, and a test finds any other tracked copy, also one that
+  has already drifted.
+- CI asks a running server for every captured example in the guide and
+  compares the shape, so an example is current or the run is red.
+- The version and count checks read every current doc, the guide data and all
+  shipped code, where they used to read a list of files. An install command may
+  not name a version at all.
+- Tables that two files keep by hand, often one in Python and one in JavaScript,
+  are compared from their real sources in `constant-parity.test.js`. Where two
+  files can import one list, they do, and there is no row.
+
+The last one paid for itself at once. Both CLI installers forgot to copy
+`dashclaw_db_containment.py`, so an install made with the CLI skipped database
+containment and the database credential scrub without a word. `npm run doctor`
+ran two checks and never printed them. The secret filter of the agent importer
+had a token pattern that could not match. All three are fixed. Differences that
+are a choice about policy, such as a purchase address that only one side
+recognizes, are listed in the test as "Open:" for the owner to decide.
 
 What is not proven. No release has run on GitHub, so the minutes from merge to
 registry are a budget and not a measurement. The bundles are byte identical

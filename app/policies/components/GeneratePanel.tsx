@@ -10,12 +10,7 @@ import {
   buildPolicySummary,
   POLICY_TYPE_OPTIONS as POLICY_TYPES,
 } from '../lib/policyFormModel';
-
-const ACTION_OPTIONS = [
-  'build', 'deploy', 'post', 'apply', 'security', 'message', 'api',
-  'calendar', 'research', 'review', 'fix', 'refactor', 'test', 'config',
-  'monitor', 'alert', 'cleanup', 'sync', 'migrate', 'other',
-];
+import { ACTION_TYPES } from '../../lib/validate.js';
 
 interface GeneratePanelProps {
   open: boolean;
@@ -195,7 +190,7 @@ export default function GeneratePanel({ open, onClose, onCreated, agents }: Gene
                   form={genDraftForm}
                   setForm={setGenDraftForm}
                   policyTypes={POLICY_TYPES}
-                  actionOptions={ACTION_OPTIONS}
+                  actionOptions={ACTION_TYPES}
                   agents={agents}
                   summary={buildPolicySummary(genDraftForm)}
                   saving={genLoading}

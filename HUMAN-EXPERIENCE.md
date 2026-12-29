@@ -7,7 +7,7 @@ terminals, JSON, GitHub — and forgets that the people operating DashClaw are
 **visual humans** who need buttons, toggles, and surfaces they can read at a
 glance. This file is the standing correction.
 
-**The founding incident (v4.33.0, calibration flywheel):** the feature
+**The founding incident (the calibration flywheel, added in v4.33.0):** the feature
 worked, the data was right, the automation was elegant — and the human's
 role required opening a GitHub Actions run, copying a shell command out of a
 table, and pasting it into a terminal. The operator's verdict: *"I do not
@@ -91,16 +91,16 @@ Vercel, Grafana — not decoration.
 ## Known debt under this contract
 
 Retroactive audit, oldest first. Each item gets a roadmap entry and dies.
-The full era audit (v4.22.0–v4.33.0, run 2026-07-02 at Wes's direction)
+The full era audit (every ship since v4.22.0, run 2026-07-02 at Wes's direction)
 lives in `docs/plans/2026-07-02-human-experience-retro-audit.md` — five
 surgical gaps were fixed in that audit's own commit; these remain:
 
-- **Calibration proposals (v4.33.0):** review + ratification currently
+- **Calibration proposals (added in v4.33.0):** review + ratification currently
   lives in a GitHub Actions summary with copy-paste forge commands. Needs
   an in-product surface: proposals rendered as cards with evidence, ratify
   /dismiss as buttons (roadmap v2.6b). The mechanical fixture commit stays
   with the maintainer; the *judgment* becomes a click.
-- **x402 budget consumption (v4.23.0):** the window budget is enforced and
+- **x402 budget consumption (added in v4.23.0):** the window budget is enforced and
   now described on /policies, but "spent $X of $Y this window" renders
   nowhere — the state guard computes is invisible until a purchase blocks
   (roadmap v2.6c).

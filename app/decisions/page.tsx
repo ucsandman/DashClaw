@@ -30,6 +30,7 @@ import { useRealtime } from '../hooks/useRealtime';
 import { OutcomeBadge } from '../components/OutcomeBadge';
 import { ACTION_STATES, ACTION_STATE_LABELS } from '../lib/action-lifecycle';
 import { parseJsonArray } from '../lib/parseJson';
+import { ACTION_TYPES } from '../lib/validate.js';
 import {
   Zap, Hammer, Rocket, FileText, Briefcase, Shield, MessageSquare,
   Link as LinkIcon, Calendar, Search, Eye, Wrench, RefreshCw, FlaskConical,
@@ -609,7 +610,7 @@ function DecisionsLedgerInner() {
           <div className="flex flex-col gap-3 md:flex-row md:items-center">
             <select aria-label="Filter by action type" value={filterType} onChange={(e) => { setFilterType(e.target.value); setPage(0); }} className={`${selectClass} md:flex-1`}>
               <option value="">All types</option>
-              {['build','deploy','post','apply','security','message','api','calendar','research','review','fix','refactor','test','config','monitor','alert','cleanup','sync','migrate','other'].map(t => (
+              {ACTION_TYPES.map(t => (
                 <option key={t} value={t}>{t}</option>
               ))}
             </select>

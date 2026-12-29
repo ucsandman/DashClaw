@@ -1,6 +1,7 @@
 {
   "name": "openai-deploy-pipeline",
   "version": "1.0.0",
+  "private": true,
   "description": "DashClaw: OpenAI deploy pipeline with terminal approval gate",
   "type": "module",
   "scripts": {

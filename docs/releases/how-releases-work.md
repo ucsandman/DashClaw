@@ -7,7 +7,7 @@ This page is the one full explanation. The settings it describes live in [`relea
 Some terms used below:
 
 - **Derived file**: a file that a script can build from other files in the repo, such as a download zip or the API inventory.
-- **Unit**: a part of the repo with its own version number. The units are `platform`, `sdk`, `cli`, `mcp` and `plugin`.
+- **Unit**: a part of the repo with its own version number. The units are `platform`, `sdk`, `cli`, `mcp`, `plugin`, `openclaw` (the OpenClaw plugin) and `demo` (the `npx dashclaw-demo` launcher).
 - **Registry**: a public place that serves a package. DashClaw uses npm, PyPI and the MCP Registry.
 - **Release commit**: a commit made by the release workflow. It holds one commit from main plus the derived files and the real version numbers.
 - **Trusted publishing**: the registry accepts a package from a named GitHub workflow in a named repository. GitHub gives the running workflow a short lived identity token (this mechanism is called OIDC), so there is no saved registry token.
@@ -31,7 +31,7 @@ Manifests on main, such as `package.json`, hold a placeholder instead of a versi
 node scripts/release/derive.mjs --list
 ```
 
-The list covers the compiled MCP server library, the plugin's copies of the hook scripts, the copies of the governance skill, the API inventory and OpenAPI file, the platform guide data, the counts file that pages read, the download zips, and `release/stamp.json`, which records the computed versions.
+The list covers the compiled MCP server library and OpenClaw plugin, the copies of the hook scripts in the plugin and in `.claude/hooks/`, the copies of the governance skill, the API inventory and OpenAPI file, the platform guide data, the counts file that pages read, the download zips, and `release/stamp.json`, which records the computed versions.
 
 To build them all:
 
@@ -42,6 +42,8 @@ npm run derive
 You rarely need to run it. It also runs on `npm install`, before `npm run dev` and `npm run build`, in the Vercel build, before the test suite, and after a merge or rebase through the git hooks.
 
 Derived files are ignored by git on main. `npm run derive:check` fails if one is tracked, or if the managed block in `.gitignore` does not match `release.json`. The pre-commit hook and CI both run it, so a file added with `git add -f` turns CI red. CI does not block a direct push to main, so it stops the release, not the push.
+
+A copy that git tracks is the same problem under another name. A test (`copies.test.js`) fails when a tracked file is mostly another tracked file, unless the pair is declared there and identical.
 
 To add a derived file, add it to `derived` in `release.json`, build it in a step under `scripts/release/steps/`, then run `node scripts/release/gitignore.mjs --write`.
 
@@ -58,7 +60,9 @@ An example with invented numbers. The CLI's `start` is `1.4.0`, and these commit
 | `feat(cli): add a status command` | yes | `1.5.0` |
 | `chore(cli): tidy the help text` | yes | `1.5.1` |
 
-Each unit is numbered on its own. The platform covers most of the repo, so a change to the SDK, CLI, MCP server or plugin normally moves the platform too. Tests, documentation and workflow changes move only the units whose path list includes them, and `release.json` states the exact lists.
+**The build is part of a package.** A unit's paths include the script that builds its files, so a change to that script gives the package a new version. The compiler counts too: `packages.test.js` wants the TypeScript in the root lock file to be the one in the package's own lock file, so raising it touches the package.
+
+Each unit is numbered on its own. The platform covers most of the repo, so a change to the SDK, CLI, MCP server or a plugin normally moves the platform too. Tests, documentation and workflow changes move only the units whose path list includes them, and `release.json` states the exact lists.
 
 The scripts find a version in this order:
 
@@ -76,7 +80,7 @@ A merge to main starts the site's own Vercel deployment as it always has. That i
 2. When CI succeeds, the [`release-on-merge`](../../.github/workflows/release-on-merge.yml) workflow computes the versions and prints the release plan in its run summary.
 3. If the switch is off, it stops there. If the switch is on, or if the owner clicked **Run workflow**, it goes on.
 4. A job that can only read the repository installs the packages, builds the derived files and makes one release commit. It rebuilds that commit from scratch and compares the two.
-5. A second job that installs nothing checks what the commit contains, then pushes a tag for each unit that has a new version: `v*` for the platform, `sdk-v*`, `cli-v*`, `mcp-v*` and `plugin-v*`. It moves the `stable` branch to the release commit.
+5. A second job that installs nothing checks what the commit contains, then pushes a tag for each unit that has a new version: `v*` for the platform, and `sdk-v*`, `cli-v*`, `mcp-v*`, `plugin-v*`, `openclaw-v*` and `demo-v*` for the rest. It moves the `stable` branch to the release commit.
 6. It creates the GitHub Release. The notes are generated from the commit subjects since the previous release. The download zips and their checksums are attached.
 7. It starts [`release.yml`](../../.github/workflows/release.yml) (npm and PyPI) and [`release-mcp-server.yml`](../../.github/workflows/release-mcp-server.yml) (npm and the MCP Registry) on each package's own new tag. Each one runs the checks again, then publishes that package if its registry does not have the version yet.
 8. A last job waits for the registries to serve the new versions and records the minutes from merge to registry.
@@ -109,6 +113,12 @@ The checks have limits:
 - They do not judge whether the change on main is good. That is the job of CI and review. A bad dependency that is merged can still change a derived file, because both builds would run it.
 - They guard against mistakes, drift and a bad dependency, not against a person or a program with write access that sets out to defeat them. The publish workflows run the copy of the checks that is on main, but the workflow file itself comes from the tag or branch being run. An older copy on an old branch has no checks at all. The settings in the last part of the setup below close that gap, and only the owner can make them.
 - The Python package is built after the checks, from the verified commit, with pinned build tools.
+
+## Is the package itself in order?
+
+Some mistakes used to surface only when somebody ran the publish. `packages.test.js` finds them in the pull request instead. Every package in the repository that is not marked `private` must be a unit in `release.json`. Each one must ship the files that its manifest points at and that its code imports, built and not source, and must name this repository, which npm requires for provenance.
+
+The platform guide shows real responses that were captured once. CI starts a server on every push and asks it the same questions. An example whose shape has changed fails the run, and the message says how to capture it again.
 
 ## The switch and the one click path
 
@@ -153,7 +163,7 @@ node scripts/release/touch-rate.mjs --until 652154e --last 1000
 
 **A run stopped half way.** Run `release-on-merge` again on main. It does not cut a version that is already tagged or publish a version that is already on a registry, so it finishes what is left. If main has moved on, it releases the newer commit instead.
 
-**A registry is missing a version that is tagged.** In Actions, choose `release` for the SDKs and the CLI, or `release-mcp-server` for the MCP server. Choose **Run workflow** and pick the release tag instead of `main`. Pick the tag of the unit that is missing, for example a `cli-v*` tag for the CLI. Do not do this for an older version when a newer one is already published. Running `release-on-merge` again skips a version that a newer one has overtaken.
+**A registry is missing a version that is tagged.** In Actions, choose `release-mcp-server` for the MCP server, or `release` for every other package. Choose **Run workflow** and pick the release tag instead of `main`. Pick the tag of the unit that is missing, for example a `cli-v*` tag for the CLI. Do not do this for an older version when a newer one is already published. Running `release-on-merge` again skips a version that a newer one has overtaken.
 
 **The reproducibility check failed.** Nothing was published. The log lists the files that differ. Fix the build step on main and release the new commit.
 
@@ -173,14 +183,16 @@ The npm and PyPI settings are on the registries' own websites.
    |---|---|
    | `dashclaw` | `release.yml` |
    | `@dashclaw/cli` | `release.yml` |
+   | `@dashclaw/openclaw-plugin` | `release.yml` |
+   | `dashclaw-demo` | `release.yml` |
    | `@dashclaw/mcp-server` | `release-mcp-server.yml` |
 
 2. **PyPI.** For the project `dashclaw`, open Publishing and add the same repository with workflow `release.yml` and environment `pypi`. An older entry without the environment name should be updated to match.
 3. **The MCP Registry** needs no setup. It accepts this repository's workflow by its GitHub identity.
 4. **The `stable` branch.** Create it from main before this design is merged, because the marketplace entry reads it from that moment. After that the release workflow moves it. The branch delivers code to users, so limit who can push to it if GitHub lets you except the release workflow. A rule that blocks force pushes for everyone stops the workflow too.
 5. **Before you turn the switch on.** Without these, anyone or anything with write access can publish around the checks.
-   - In Settings, Environments, limit `npm` and `pypi` to the tags `sdk-v*`, `cli-v*` and `mcp-v*`. A required reviewer on them adds one click to each publish and is the strongest protection.
-   - In Settings, Rules, add a tag rule that limits who can create `v*`, `sdk-v*`, `cli-v*`, `mcp-v*` and `plugin-v*`. The release workflow needs an exception.
+   - In Settings, Environments, limit `npm` and `pypi` to the tags `sdk-v*`, `cli-v*`, `mcp-v*`, `openclaw-v*` and `demo-v*`. A required reviewer on them adds one click to each publish and is the strongest protection.
+   - In Settings, Rules, add a tag rule that limits who can create any of the release tags: those five, `v*` and `plugin-v*`. The release workflow needs an exception.
    - Require a pull request and a passing CI run on `main`. Today a direct push to main is possible, and with the switch on it would be published once CI is green.
 6. **The switch.** Leave `RELEASE_ON_MERGE` unset until you decide to turn it on. It is under Settings, Secrets and variables, Actions, Variables.
 7. **Vercel, optional.** Set the environment variable `VERCEL_DEEP_CLONE` to `true` in the project. Vercel then clones the full history, and its builds can compute real versions. Without it, a build that cannot fetch the history shows `<start>-dev`.

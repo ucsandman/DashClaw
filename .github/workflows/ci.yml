@@ -185,6 +185,11 @@ jobs:
       - name: Run cross-org smoke (live org-isolation proof)
         run: node scripts/cross-org-smoke.mjs http://127.0.0.1:3000
 
+      # The platform guide shows real responses that were captured once. Ask this
+      # server the same questions: an example that has gone stale fails here.
+      - name: Guide examples match the running server
+        run: node scripts/regen-platform-guide-examples.mjs --check --base-url http://127.0.0.1:3000
+
       - name: Stop live claims proof server
         if: always()
         run: |

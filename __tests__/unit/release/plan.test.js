@@ -65,21 +65,23 @@ describe('buildPlan --offline', () => {
 });
 
 describe('publishRefs', () => {
-  const unit = (name, tag, tagged, states) => ({ name, tag, tagged, targets: states.map((state) => ({ to: 'npm', state })) });
+  const unit = (name, tag, tagged, states, to = ['npm']) => ({ name, tag, tagged, targets: states.map((state, i) => ({ to: to[i] ?? to[0], state })) });
 
   it('publishes each package from its own tag, only when a registry lacks it', () => {
     const refs = publishRefs({
       units: [
-        unit('platform', 'v5.41.2', true, ['n/a']),
-        unit('sdk', 'sdk-v5.41.0', true, ['published', 'published']),
+        unit('platform', 'v5.41.2', true, ['n/a'], ['github-release']),
+        unit('sdk', 'sdk-v5.41.0', true, ['published', 'published'], ['npm', 'pypi']),
         unit('cli', 'cli-v1.0.0', true, ['missing']),
-        unit('mcp', 'mcp-v3.2.1', true, ['published', 'missing']),
-        unit('plugin', 'plugin-v3.5.0', true, ['n/a']),
+        unit('mcp', 'mcp-v3.2.1', true, ['published', 'missing'], ['npm', 'mcp-registry']),
+        unit('plugin', 'plugin-v3.5.0', true, ['n/a'], ['stable-branch']),
+        // A unit that this file has never heard of still finds its workflow.
+        unit('new', 'new-v1.0.0', true, ['missing']),
       ],
     });
     // The platform tag is never used to publish a package: after a change of
     // one unit's start alone it still points at an older release commit.
-    expect(refs).toEqual({ release: ['cli-v1.0.0'], 'release-mcp-server': ['mcp-v3.2.1'] });
+    expect(refs).toEqual({ release: ['cli-v1.0.0', 'new-v1.0.0'], 'release-mcp-server': ['mcp-v3.2.1'] });
   });
 
   it('never publishes a version that a newer one has overtaken', () => {

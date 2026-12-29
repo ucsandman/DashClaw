@@ -1312,7 +1312,7 @@ const { rootActionId, nodes, edges } = await res.json();
   headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json' },
   body: JSON.stringify({
     status: 'completed',
-    summary: 'Deployed dashclaw 2.13.4 to production'
+    summary: 'Deployed billing-api to production'
   })
 });`}
                   </CodeBlock>

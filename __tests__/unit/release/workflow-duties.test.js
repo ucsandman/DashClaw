@@ -27,7 +27,6 @@ describe('release workflows keep power and package code apart', () => {
     expect(powerful.map((j) => j.id).sort()).toEqual([
       'release-mcp-server.yml publish',
       'release-on-merge.yml push',
-      'release.yml publish-cli',
       'release.yml publish-npm',
       'release.yml publish-pypi',
     ]);
@@ -69,6 +68,17 @@ describe('release workflows keep power and package code apart', () => {
     const action = parse(readFileSync('.github/actions/verify-release/action.yml', 'utf8'));
     const all = [...jobs.flatMap((j) => j.uses), ...action.runs.steps.map((s) => s.uses).filter(Boolean)];
     expect(all.filter((u) => !u.startsWith('./') && !/@[0-9a-f]{40}$/.test(u))).toEqual([]);
+  });
+
+  it('publishes every unit that a registry serves, from its own tag', () => {
+    const { units } = JSON.parse(readFileSync('release.json', 'utf8'));
+    const to = (unit, ...names) => (unit.publish || []).some((t) => names.includes(t.to));
+    const inRelease = Object.entries(units).filter(([, u]) => to(u, 'npm', 'pypi') && !to(u, 'mcp-registry'));
+    const wf = load('release.yml');
+    expect(wf.on.push.tags).toEqual(inRelease.map(([, u]) => `${u.tagPrefix}[0-9]*`));
+    expect(wf.jobs.verify.steps.at(-1).with.units).toBe(inRelease.map(([name]) => name).join(','));
+    expect(wf.jobs['publish-pypi'].needs).toBe('build-pypi');
+    expect(wf.jobs['build-pypi'].if).toContain(units.sdk.tagPrefix);
   });
 
   it('puts no workflow expression inside a script', () => {

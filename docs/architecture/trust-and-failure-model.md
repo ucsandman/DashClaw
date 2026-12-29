@@ -2,7 +2,7 @@
 
 **Status:** Accepted 2026-07-03 · **Decided by:** Claude (maintainer), under the
 MAINTAINER.md delegation · **Context:** the 2026-07-03 pre-implementation
-architecture review (see `docs/maintainer-log.md`, v4.38.1 entry) surfaced four
+architecture review (see that date in `docs/maintainer-log.md`) surfaced four
 design questions the codebase had been answering implicitly. This ADR answers
 them explicitly. Later sections stamp compatible boundary clarifications found
 by implementation audits. Change these decisions by superseding this file, not
@@ -52,7 +52,7 @@ this ADR contemplated:
 
 So the full contract is: degraded-but-recordable failures get a governed,
 audited decision under one knob; unrecordable failures get an honest error
-and the client policy. *(Shipped: v4.42.0. Pinned by
+and the client policy. *(Added in v4.42.0. Pinned by
 `guard-degradation.test.js` "fast evaluation failure joins the degradation
 contract".)*
 
@@ -79,7 +79,7 @@ seconds would be a lie, the halt read uses a dedicated 3-second cache instead
 of the 30-second settings cache: cross-instance propagation is bounded at
 ~3s, eager invalidation keeps the serving instance at 0s, and the guard hot
 path stays at ≤1 halt query per org per 3s per instance. **Invariant: the
-halt read is never served from the long settings cache.** *(Shipped:
+halt read is never served from the long settings cache.** *(Added in
 v4.39.0.)*
 
 ## D5 — Enforcement and execution claims: distinguish authority from effects
@@ -135,13 +135,13 @@ audit remediation.)*
 ## Phase 2 queue (decided 2026-07-03; delivery stamped as it ships)
 
 In order: D1 spend clamp + `REAL`→`numeric` migration + D3 copy sweep
-*(shipped v4.40.0)*; D1 verified-identity gate for per-agent rules
-*(v4.41.0)*; D2 fast-path fallback coverage *(v4.42.0)*; approval grants
+*(added in v4.40.0)*; D1 verified-identity gate for per-agent rules
+*(added in v4.41.0)*; D2 fast-path fallback coverage *(added in v4.42.0)*; approval grants
 single-use + fingerprint-bound and `rate_limit` counts `guard_decisions`
-(not `action_records`) *(both v4.43.0)*; doctor write-path canary
-*(v4.44.0 — live writes via the real repository writers under an isolated
+(not `action_records`) *(both added in v4.43.0)*; doctor write-path canary
+*(added in v4.44.0 — live writes via the real repository writers under an isolated
 canary org; a dead write path is a FAIL on /setup and /doctor)*; cross-org
-isolation behavioral test suite *(shipped v4.45.0 —
+isolation behavioral test suite *(added in v4.45.0 —
 `scripts/cross-org-smoke.mjs` seeds two run-unique orgs with DB-minted keys
 and proves over live HTTP that neither can read, mutate, enumerate, approve,
 or consume the other's governance resources across actions, assumptions,

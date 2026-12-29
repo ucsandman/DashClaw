@@ -56,7 +56,12 @@ const HOOK_FILES = [
 // automatically after the first governed session. dashclaw_scope_sync.py
 // (SessionStart, role_constraint blocked_tools -> permissions.deny) is the
 // same pattern.
-const OPTIONAL_HOOK_FILES = ['enforcement_liveness_probe.py', 'dashclaw_scope_sync.py'];
+// dashclaw_db_containment.py is not wired as a hook. The pretool and posttool
+// scripts import it when it is there, and without it they skip database
+// containment.
+const OPTIONAL_HOOK_FILES = [
+  'enforcement_liveness_probe.py', 'dashclaw_scope_sync.py', 'dashclaw_db_containment.py',
+];
 const HOOK_INTEL_DIR = 'dashclaw_agent_intel';
 const HOOKS_BUNDLE_PATH = '/downloads/dashclaw-claude-code-hooks.zip';
 

@@ -12,12 +12,12 @@ You check that DashClaw's derived facts stay derived. Counts, version numbers, A
 
 1. `npm run derive:check`: no derived file is tracked, and the `.gitignore` block matches `release.json`.
 2. `npm run release:plan -- --offline`: every unit has a plain `x.y.z` version and the first line says `versions from git`. `versions from fallback` means the clone has too little history, so report the versions as not checked. "NOT released yet" is normal and is not drift.
-3. `npm run version:check`: no version literal in shipped code.
-4. `npx vitest run __tests__/unit/derived-counts.test.js __tests__/unit/release/derived-guard.test.js`: the two guard tests. The first fails if a hand kept count returns to a file that used to carry one. The second guards the derived files list.
+3. `npm run version:check`: no typed version in shipped code or in a current doc, and no install command that names one.
+4. `npx vitest run __tests__/unit/derived-counts.test.js __tests__/unit/release/derived-guard.test.js`: the two guard tests. The first fails on a typed count in any current doc, manifest, example or shipped page. The second guards the derived files list.
 
 ## Then read what no script can judge
 
-The count test covers a fixed list of files and a fixed set of phrasings. In the prose files changed by this work, look for:
+The two scans read every current doc and all shipped code, but they know a limited set of phrasings, and they accept a version worded as history ("since v5.0.0"). In the prose changed by this work, look for:
 
 - a count or a DashClaw version written by hand (the source of every count is `app/lib/derived/counts.json`)
 - a route, SDK method, MCP tool or npm script that no longer exists

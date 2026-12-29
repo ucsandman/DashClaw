@@ -4,7 +4,6 @@ description: Contribute to the DashClaw codebase — architecture, scaffolding, 
 license: MIT
 metadata:
   author: ucsandman
-  version: "1.0.0"
   category: development
 ---
 
@@ -17,7 +16,7 @@ Guide for contributing to the DashClaw codebase. Covers architecture, adding new
 DashClaw is organized into 3 tiers:
 
 ### Tier 1: Core Runtime (`app/api/`)
-7 mandatory endpoints that define DashClaw's governance category:
+The mandatory endpoints that define DashClaw's governance category:
 
 | Route | Method | Purpose |
 |-------|--------|---------|
@@ -97,7 +96,7 @@ When adding a new feature to DashClaw:
 
 ## Legacy SDK Promotion
 
-The v1 SDK has 187 methods across 31 categories. When promoting to v2:
+The v1 SDK was removed in v5.0.0. When bringing one of its methods to v2:
 
 **High priority (core governance):**
 - `registerOpenLoop()` + `resolveOpenLoop()` — Decision integrity
@@ -162,7 +161,6 @@ file: see `docs/releases/how-releases-work.md`.
 | `app/lib/guard.js` | Risk scoring engine |
 | `app/lib/signals.js` | Anomaly detection logic |
 | `sdk/dashclaw.js` | V2 SDK implementation |
-| `sdk/legacy/dashclaw-v1.js` | V1 SDK (187 methods) |
 | `schema/schema.js` | Database schema (Drizzle) |
 | `middleware.js` | Auth chain |
 | `docs/sdk-parity.md` | SDK method parity matrix |

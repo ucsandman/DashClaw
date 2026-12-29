@@ -7,6 +7,7 @@
  *           -> .agents/, .claude/, .hermes/ skills        (repo-local agents)
  *   hooks   hooks/                                        (authored, the source)
  *           -> plugins/dashclaw/hooks/                    (the plugin's own copy)
+ *           -> .claude/hooks/                             (this repo's installed copy)
  */
 const SKILL_SOURCE = 'plugins/dashclaw/skills/dashclaw-governance';
 const SKILL_COPIES = [
@@ -15,8 +16,10 @@ const SKILL_COPIES = [
   '.claude/skills/dashclaw-governance',
   '.hermes/skills/dashclaw-governance',
 ];
-// hooks.json and run_hook.cjs in the plugin are authored and differ from hooks/.
-const PLUGIN_HOOK_SCRIPTS = [
+// Only these are copies. hooks.json and run_hook.cjs in the plugin, and the
+// reminder hooks in .claude/hooks, are authored where they are.
+const HOOK_COPIES = ['plugins/dashclaw/hooks', '.claude/hooks'];
+const HOOK_SCRIPTS = [
   'dashclaw_pretool.py',
   'dashclaw_posttool.py',
   'dashclaw_stop.py',
@@ -29,9 +32,9 @@ export default {
   name: 'mirrors',
   run(ctx) {
     for (const copy of SKILL_COPIES) ctx.mirrorDir(SKILL_SOURCE, copy);
-    for (const script of PLUGIN_HOOK_SCRIPTS) {
-      ctx.write(`plugins/dashclaw/hooks/${script}`, ctx.shippedBytes(`hooks/${script}`));
+    for (const copy of HOOK_COPIES) {
+      for (const script of HOOK_SCRIPTS) ctx.write(`${copy}/${script}`, ctx.shippedBytes(`hooks/${script}`));
+      ctx.mirrorDir('hooks/dashclaw_agent_intel', `${copy}/dashclaw_agent_intel`);
     }
-    ctx.mirrorDir('hooks/dashclaw_agent_intel', 'plugins/dashclaw/hooks/dashclaw_agent_intel');
   },
 };

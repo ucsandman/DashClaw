@@ -16,7 +16,7 @@ Add the following environment variables to your `.env` file or container environ
 | `OIDC_TOKEN_URL` | (Optional) Explicit token endpoint. Required for Authentik — see note below. |
 | `OIDC_USERINFO_URL` | (Optional) Explicit userinfo endpoint. Required for Authentik — see note below. |
 
-> **Note on Authentik:** Authentik uses a single global authorization endpoint (`/application/o/authorize/`) shared across all applications, rather than a per-application path. NextAuth does not correctly infer this from the discovery document and instead constructs `{issuer}/authorize/`, which results in a 404. Setting all three endpoint overrides bypasses discovery for the URL construction step while still using the issuer for token validation.
+> **Note on Authentik:** Authentik uses a single global authorization endpoint (`/application/o/authorize/`) shared across all applications, rather than a per-application path. NextAuth does not correctly infer this from the discovery document and instead constructs `{issuer}/authorize/`, which results in a 404. Setting all three overrides bypasses discovery for the URL construction step while still using the issuer for token validation.
 
 ## Authentik Setup Guide
 

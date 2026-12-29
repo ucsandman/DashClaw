@@ -23,6 +23,7 @@ const CATEGORY_LABELS = {
   deployment: 'Deployment',
   sdk: 'SDK Connectivity',
   governance: 'Governance',
+  'write-canary': 'Write Canary',
   'openclaw-plugin': 'OpenClaw Plugin',
   hosted: 'Hosted',
   'data-hygiene': 'Data Hygiene',
@@ -32,7 +33,7 @@ const CATEGORY_LABELS = {
 
 const CATEGORY_ORDER = [
   'database', 'config', 'auth', 'deployment', 'sdk', 'governance',
-  'openclaw-plugin', 'hosted', 'data-hygiene', 'local-repo', 'local-machine',
+  'write-canary', 'openclaw-plugin', 'hosted', 'data-hygiene', 'local-repo', 'local-machine',
 ];
 
 // Next-step guidance by check ID, used when the check has no auto-fix.

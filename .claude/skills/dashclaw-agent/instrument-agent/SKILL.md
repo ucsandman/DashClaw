@@ -4,7 +4,6 @@ description: Integrate DashClaw SDK into any agent using the 4-step governance l
 license: MIT
 metadata:
   author: ucsandman
-  version: "1.0.0"
   category: integration
 ---
 

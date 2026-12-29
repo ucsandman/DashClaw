@@ -4,7 +4,6 @@ description: Set up a DashClaw instance, install the CLI tool, and configure Cla
 license: MIT
 metadata:
   author: ucsandman
-  version: "1.0.0"
   category: setup
 ---
 
@@ -129,7 +128,7 @@ Risk scores are color-coded: green (<40), yellow (40-70), red (70+).
 
 ## Claude Code Hooks
 
-DashClaw provides pre/post tool hooks for Claude Code that create a policy-enforced execution pipeline. Hooks v2 govern 40+ tool types (not just Bash/Edit/Write/MultiEdit) with semantic classification via the bundled `dashclaw_agent_intel` module.
+DashClaw provides pre/post tool hooks for Claude Code that create a policy-enforced execution pipeline. Hooks v2 govern many tool types (not just Bash/Edit/Write/MultiEdit) with semantic classification via the bundled `dashclaw_agent_intel` module.
 
 ### How It Works
 

@@ -11,6 +11,7 @@ import PageLayout from '../../components/PageLayout';
 import SessionRetroCard, { SessionRetroChip } from '../../components/SessionRetroCard';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Skeleton } from '../../components/ui/Skeleton';
+import { TERMINAL_STATUSES } from '../../lib/session-statuses';
 
 function timeAgo(dateString: string): string {
   const seconds = Math.floor((Date.now() - new Date(dateString).getTime()) / 1000);
@@ -43,8 +44,6 @@ const eventIcons: Record<string, typeof Circle> = {
   closed: Flag,
   failed: XCircle,
 };
-
-const TERMINAL_STATUSES = ['finished', 'failed', 'closed', 'completed', 'cancelled'];
 
 const ACTIONS_PAGE_SIZE = 50;
 

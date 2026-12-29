@@ -22,7 +22,7 @@ export const CHECKS = [
   { script: 'docs:check', file: 'scripts/validate-docs.mjs', about: 'markdown links resolve' },
   { script: 'route-sql:check', file: 'scripts/check-route-sql-guard.mjs', about: 'no new direct SQL in routes' },
   { script: 'surface:check', file: 'scripts/check-surface-budget.mjs', about: 'surface stays within budget' },
-  { script: 'version:check', file: 'scripts/check-version-hardcodes.mjs', about: 'no version literals in shipped code' },
+  { script: 'version:check', file: 'scripts/check-version-hardcodes.mjs', about: 'no typed versions in shipped code or docs' },
   { script: 'contracts:check', file: 'scripts/check-contracts.mjs', about: 'code matches contracts/' },
 ];
 

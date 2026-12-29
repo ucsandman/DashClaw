@@ -26,7 +26,7 @@ guard  →  record  →  (wait for approval)  →  do the work  →  outcome
  "may I?"   "I am."        if required            external act  "reported result"
 ```
 
-Assumptions attach anywhere between record and outcome. The full HTTP contract for these four endpoints is [architecture/runtime-api.md](./architecture/runtime-api.md); the same loop in SDK form is [agent-bootstrap.md](./agent-bootstrap.md).
+Assumptions attach anywhere between record and outcome. The full HTTP contract for these endpoints is [architecture/runtime-api.md](./architecture/runtime-api.md); the same loop in SDK form is [agent-bootstrap.md](./agent-bootstrap.md).
 
 ## Decisions: the five verdicts
 
@@ -76,7 +76,7 @@ Approved is not the same as done. An action starts with a `pending` outcome and 
 
 ## Policies
 
-Policies are declarative rules evaluated on every guard call: risk thresholds, deploy gates, rate limiters, evidence requirements, capability access rules, semantic checks, and a `non_fabrication` verifier that blocks outbound content stating facts not traceable to a source of truth. You can build them in the dashboard's policy builder (ten pre-built safety switches), generate them with AI, import YAML, or adopt a [policy mode](./policy-modes.md) — a named pack like the Claude Code starter that compiles to guard policies.
+Policies are declarative rules evaluated on every guard call: risk thresholds, deploy gates, rate limiters, evidence requirements, capability access rules, semantic checks, and a `non_fabrication` verifier that blocks outbound content stating facts not traceable to a source of truth. You can build them in the dashboard's policy builder (pre-built safety switches), generate them with AI, import YAML, or adopt a [policy mode](./policy-modes.md) — a named pack like the Claude Code starter that compiles to guard policies.
 
 A fresh self-hosted instance seeds the **catastrophe-only** pack at its first migrate. Its explicit baseline covers mass-destructive protected targets, force-push, secret writes, and real-money spend; it is not a general high-risk approval policy. Layer broader controls when you are ready — see [Operating DashClaw](./operations.md).
 

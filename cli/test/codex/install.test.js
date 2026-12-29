@@ -394,6 +394,7 @@ describe('installCodex (end-to-end)', () => {
       'dashclaw_stop.py',
       'enforcement_liveness_probe.py',
       'dashclaw_scope_sync.py',
+      'dashclaw_db_containment.py',
     ]) {
       assert.equal(
         fs.existsSync(path.join(codexHomeDir, 'hooks', 'dashclaw', file)),

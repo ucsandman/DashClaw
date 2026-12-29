@@ -1,52 +1,17 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { findCounts, findHandKeptCounts, visibleText } from '../../scripts/lib/hand-kept-counts.mjs';
 import { computeCounts } from '../../scripts/release/lib/counts.mjs';
 
 const ROOT = process.cwd();
 
-// Files that used to carry hand-kept counts. App code imports
-// app/lib/derived/counts.json; prose states no number at all.
-const FILES = [
-  'README.md',
-  'docs/README.md',
-  'docs/integrations/mcp.md',
-  'docs/CLAUDE-DESKTOP-PLUGIN.md',
-  'PROJECT_DETAILS.md',
-  'docs/policy-modes.md',
-  'docs/monetization-plan.md',
-  'docs/sdk-reference.md',
-  'docs/architecture/runtime-api.md',
-  'docs/sdk-parity.md',
-  'mcp-server/README.md',
-  'sdk/README.md',
-  'sdk-python/README.md',
-  'examples/README.md',
-  'examples/managed-agent-mcp/README.md',
-  'examples/managed-agent-mcp/main.py',
-  'app/docs/page.tsx',
-  'app/downloads/page.tsx',
-  'app/page.tsx',
-  'app/landingData.js',
-];
-
-// Each pattern is one shape a count was written in. `[*` ]*` allows markdown
-// bold or code marks between the number and its noun.
-const HAND_KEPT = [
-  // "N routes", "N stable", "N governance MCP tools", "N read-only resources",
-  // "N-method", "N public methods", "N policy types", "N live `policy_type`"
-  /\b\d+[- ](?:(?:stable|governance|governance-core|MCP|guard|public|read-only|live)[- ])*[*`]*(?:routes?|stable|beta|experimental|tools?|resources|methods?|policy[ _]types?)\b/i,
-  // Headings, nav labels and table rows: "Tools (N)", "Resources (N)"
-  /\b(?:Tools|Resources) \(\d+/,
-  // Group bullets: "**Core governance (N)**"
-  /\*\*(?:Core governance|Retrospection|Agent identity|Team Tasks|Plans) \(\d+\)/,
-  // "across N groups", "in N groups"
-  /\b(?:across|in) \d+ groups\b/,
-  // "N pre-built safety switches", spelled or in digits
-  /\b(?:\d+|seven|eight|nine|ten|eleven|twelve) pre-built safety switches/i,
-  // "the Python SDK **N**", "method_count": N
-  /Python SDK \*\*\d+\*\*|"method_count":\s*\d+/,
+// App code imports app/lib/derived/counts.json; prose states no number at all.
+// The only typed counts allowed, by file and exact text.
+const ALLOWED = [
+  { file: 'app/practical-systems/page.tsx', match: '40+ custom AI tools', reason: "the founder's work at an earlier company" },
 ];
 
 describe('derived counts', () => {
@@ -72,16 +37,131 @@ describe('derived counts', () => {
     expect(counts.mcp.toolNames).toHaveLength(counts.mcp.tools);
   }, 60_000);
 
-  it('finds no hand-kept count in the files that used to carry one', () => {
-    const found = [];
-    for (const file of FILES) {
-      readFileSync(join(ROOT, file), 'utf8').split('\n').forEach((line, i) => {
-        for (const pattern of HAND_KEPT) {
-          const match = pattern.exec(line);
-          if (match) found.push(`${file}:${i + 1}: ${match[0]}`);
-        }
-      });
-    }
+  it('finds no typed count in any current doc, manifest, example or shipped file', () => {
+    const found = findHandKeptCounts(ROOT)
+      .filter((f) => !ALLOWED.some((a) => a.file === f.file && a.match === f.match))
+      .map((f) => `${f.file}:${f.line}: ${f.match}`);
     expect(found).toEqual([]);
+  }, 60_000);
+});
+
+describe('findCounts', () => {
+  it.each([
+    '41 tools',
+    'Forty-one governed tools',
+    'forty one tools',
+    'a set of 41 governance tools',
+    'tools: 41',
+    'MCP tools exposed over HTTP: 17',
+    'The tool count is 17.',
+    '## Tools (17)',
+    '17 (seventeen) MCP tools',
+    'The server exposes seventeen carefully scoped tools.',
+    'The server ships with **17**\nMCP tools.',
+    '41+ tools',
+    'over 200 API routes',
+    'more than two hundred HTTP endpoints',
+    'nearly 1,136 routes',
+    'a 41-method SDK',
+    'The SDK has 41 public functions.',
+    'The Python client has 61 methods',
+    'the Python SDK **61**',
+    'three read-only MCP resources',
+    'twenty policy types',
+    '20 kinds of guard policy',
+    '20 live `policy_type` values',
+    'ten one-click shields',
+    'nine pre-built safety switches',
+    'a dozen MCP tools',
+    '43 stable, 18 beta',
+    'Routes 136 · Tools 17',
+    '| MCP tools | 41 |',
+    '| 41 | MCP tools |',
+    '| Routes | Shields |\n|---|---|\n| 136 | 10 |',
+    '![tools](https://img.shields.io/badge/MCP_tools-17-orange)',
+    '"description": "17 MCP tools for governance"',
+    '**Core governance (5)**',
+    'across 6 groups',
+  ])('catches %j', (text) => {
+    expect(findCounts(text)).not.toEqual([]);
+  });
+
+  it.each([
+    'dozens of tools',
+    'one tool call',
+    'Two transports, one tool surface',
+    'five tool calls were blocked',
+    'a six-hour run, cannot watch every tool',
+    '3 minutes per tool',
+    'It returns 200 from every route.',
+    '401 on protected routes',
+    'RFC 9728 OAuth Protected Resource',
+    'step 2 of the tools guide',
+    'Resources (512 MB)',
+    'In 2026 the tools moved.',
+    'every route on port 3000',
+    'v2 tools',
+    '1. Open the tools\n2. Pick a route\n3. Read the resources',
+    'timeout: 60\n\npost_tool_call: true',
+    '| Tools | 80% |',
+  ])('accepts %j', (text) => {
+    expect(findCounts(text)).toEqual([]);
+  });
+});
+
+describe('visibleText', () => {
+  it.each([
+    '<p><strong>41</strong> MCP tools</p>',
+    '<p>\n  The server exposes seventeen\n  MCP tools.\n</p>',
+    '<p>{41} tools</p>',
+    '<p>17{" "}<em>tools</em></p>',
+    '<Stat value="41" label="MCP tools" />',
+    '<Stat label="MCP tools" value={41} />',
+    '<dl><dt>Policy types</dt><dd>20</dd></dl>',
+    "const stats = [{ value: 41, label: 'MCP tools' }];",
+    "const stats = [['Policy types', 20]];",
+    "const text = 'DashClaw ships 41 ' +\n  'SDK methods';",
+    'const text = `${name} has 17 MCP tools`;',
+    "export const metadata = { description: 'Seventeen MCP tools' };",
+  ])('leaves the count in %j', (source) => {
+    expect(findCounts(visibleText(source))).not.toEqual([]);
+  });
+
+  it.each([
+    '<p>{counts.mcp.tools} MCP tools</p>',
+    'const text = `${counts.sdk.node} methods`;',
+    '// 17 tools\nconst x = 1;',
+    "import tools from '17-tools';",
+    '<div><Icon size={16} />Tools</div>',
+    '<p className="mt-10">Tools</p>',
+    'const first = tools.slice(0, 5);',
+    "json({ error: 'No such route' }, { status: 404 });",
+  ])('hides what no visitor reads in %j', (source) => {
+    expect(findCounts(visibleText(source))).toEqual([]);
+  });
+});
+
+describe('findHandKeptCounts', () => {
+  it('reads docs, manifests, examples and code, and leaves history and tests alone', () => {
+    const root = mkdtempSync(join(tmpdir(), 'counts-'));
+    try {
+      const put = (file, text) => {
+        mkdirSync(dirname(join(root, file)), { recursive: true });
+        writeFileSync(join(root, file), text);
+      };
+      const read = [
+        '.claude-plugin/marketplace.json', 'README.md', 'app/page.tsx', 'docs/a-new-guide.md', 'examples/demo/main.py',
+        'glama.json', 'mcp-server/server.json', 'plugins/dashclaw/.hermes-plugin/plugin.yaml',
+        'plugins/dashclaw/skills/dashclaw-governance/SKILL.md', 'sdk-python/pyproject.toml', 'sdk/README.md',
+      ];
+      for (const file of read) put(file, file.endsWith('.tsx') ? '\n<p>17 MCP tools</p>' : '\n"17 MCP tools"');
+      put('app/stats.js', 'const TOOL_COUNT = 17;');
+      for (const file of ['CHANGELOG.md', 'docs/releases/v5.md', 'app/page.test.tsx']) put(file, '<p>17 MCP tools</p>');
+
+      const found = findHandKeptCounts(root).map((f) => `${f.file}:${f.line}`);
+      expect(found.sort()).toEqual([...read.map((f) => `${f}:2`), 'app/stats.js:1'].sort());
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

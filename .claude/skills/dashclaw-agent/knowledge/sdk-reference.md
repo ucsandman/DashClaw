@@ -36,7 +36,7 @@ claw = DashClaw(
 )
 ```
 
-## Core Methods (5)
+## Core Methods
 
 ### 1. guard(context) — Check Policy
 
@@ -215,9 +215,4 @@ try {
 
 ## Legacy SDK Access
 
-For the full 187-method surface (v1):
-```javascript
-import { DashClaw } from 'dashclaw/legacy';
-```
-
-See `legacy-sdk-reference.md` for the complete v1 method inventory.
+The `dashclaw/legacy` subpath was removed in v5.0.0. See `legacy-sdk-reference.md` for what it offered, when you migrate old code.

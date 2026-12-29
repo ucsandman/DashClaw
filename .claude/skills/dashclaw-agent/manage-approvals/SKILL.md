@@ -4,7 +4,6 @@ description: Human-in-the-loop approval workflows for governed agent actions
 license: MIT
 metadata:
   author: ucsandman
-  version: "1.0.0"
   category: operations
 ---
 

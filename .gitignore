@@ -7,15 +7,9 @@ out/
 build/
 dist/
 
-# Exception: the OpenClaw plugin ships compiled JS in its tarball,
-# and ClawHub's ClawScan verifies tarball contents against the source
-# commit — so the plugin's dist/ must live in git.
-!packages/openclaw-plugin/dist/
-!packages/openclaw-plugin/dist/**
-
-# npm pack output for the OpenClaw plugin — versioned tarballs are
-# distributed via NPM registry, not git. The plugin's dist/ source is
-# tracked (see exception above); the packaged .tgz is a build artifact.
+# npm pack output for the OpenClaw plugin. ClawHub's ClawScan compares the
+# published package with its source commit. That commit is the release commit,
+# which holds the plugin's built dist/ (see the derived files block below).
 packages/openclaw-plugin/*.tgz
 
 # Fuzz / test reports (schemathesis, playwright, etc.)
@@ -214,6 +208,7 @@ marketing/assets/**/cache.json
 # these on main; the release workflow commits them only on the release commit.
 /release/stamp.json
 /mcp-server/lib/
+/packages/openclaw-plugin/dist/
 /public/downloads/dashclaw-governance.zip
 /public/downloads/dashclaw-governance-plugin.zip
 /public/downloads/dashclaw-claude-code-hooks.zip
@@ -228,6 +223,13 @@ marketing/assets/**/cache.json
 /plugins/dashclaw/hooks/enforcement_liveness_probe.py
 /plugins/dashclaw/hooks/dashclaw_scope_sync.py
 /plugins/dashclaw/hooks/dashclaw_agent_intel/
+/.claude/hooks/dashclaw_pretool.py
+/.claude/hooks/dashclaw_posttool.py
+/.claude/hooks/dashclaw_stop.py
+/.claude/hooks/dashclaw_db_containment.py
+/.claude/hooks/enforcement_liveness_probe.py
+/.claude/hooks/dashclaw_scope_sync.py
+/.claude/hooks/dashclaw_agent_intel/
 /docs/api-inventory.json
 /docs/api-inventory.md
 /docs/openapi/critical-stable.openapi.json

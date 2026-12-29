@@ -102,7 +102,7 @@ describe('platform guide covers exactly what the code has', () => {
 
 describe('platform guide source', () => {
   const facts = {
-    versions: { platform: '9.8.7', sdk: '9.8.6', cli: '9.8.5', mcp: '9.8.4', plugin: '9.8.3', openclaw: '9.8.2' },
+    versions: { platform: '9.8.7', sdk: '9.8.6', cli: '9.8.5', mcp: '9.8.4', plugin: '9.8.3', openclaw: '9.8.2', demo: '9.8.1' },
     counts: { sdk: { node: 901, python: 902 }, mcp: { tools: 903, resources: 904, registered: 905 } },
   };
 
@@ -113,6 +113,28 @@ describe('platform guide source', () => {
     expect(JSON.parse(built.liveExamples.http.find((e) => e.id === 'health').response).version).toBe('9.8.7');
     expect(builtArea('sdk-node').package.version).toBe('9.8.6');
     expect(builtArea('sdk-python').package.method_count).toBe(902);
+  });
+
+  it.each([
+    ['a package version', (g) => { g.areas.find((a) => a.id === 'cli').package.version = '0.13.0'; }, 'cli.package.version is "0.13.0"'],
+    ['a nested package version', (g) => { g.areas.find((a) => a.id === 'plugins').package.bundle.version = '3.4.9'; }, 'plugins.package.bundle.version is "3.4.9"'],
+    ['a version next to a placeholder', (g) => { g.areas.find((a) => a.id === 'mcp').package.version = '{{versions.mcp}} (3.1.0)'; }, 'mcp.package.version'],
+    ['a count', (g) => { g.areas.find((a) => a.id === 'sdk-python').package.method_count = 97; }, 'sdk-python.package.method_count is 97'],
+    ['the version in the health example', (g) => {
+      const health = g.liveExamples.http.find((e) => e.id === 'health');
+      health.response = health.response.replace('{{versions.platform}}', '4.67.0');
+    }, 'liveExamples health says version "4.67.0"'],
+  ])('refuses %s that somebody typed', (_what, change, message) => {
+    const source = structuredClone(guide);
+    change(source);
+    expect(() => buildGuide(source, facts)).toThrow(message);
+  });
+
+  it('labels no captured example with the version it was captured on', () => {
+    // An example is as current as the last CI run, which asks a running server
+    // the same questions (regen-platform-guide-examples.mjs --check).
+    const text = JSON.stringify(guide.liveExamples).replaceAll('{{versions.platform}}', '');
+    expect([...text.matchAll(/(?<![\d.])v?\d+\.\d+\.\d+(?![\d.])/g)].map((m) => m[0])).toEqual([]);
   });
 
   it('refuses an unknown placeholder', () => {

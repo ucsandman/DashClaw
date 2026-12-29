@@ -79,6 +79,9 @@ const HOOK_FILES = [
   // policy's blocked_tools into deny rules at session start (see
   // hooks/README.md). Wired the same way as the liveness probe above.
   'dashclaw_scope_sync.py',
+  // Not wired as a hook. The pretool and posttool scripts import it, and without
+  // it they skip database containment.
+  'dashclaw_db_containment.py',
 ];
 const HOOK_INTEL_DIR = 'dashclaw_agent_intel';
 

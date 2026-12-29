@@ -42,7 +42,7 @@ Every path lands on the same governance primitives, ledger, and approval queue.
 | Node.js (custom agent, LangGraph, OpenAI Agents SDK) | [SDK instrumentation golden path](./agent-bootstrap.md) + [Node SDK reference](../sdk/README.md) |
 | Python (LangChain, CrewAI, AutoGen, custom) | [SDK instrumentation golden path](./agent-bootstrap.md) + [Python SDK reference](../sdk-python/README.md) |
 | Hermes Agent / OpenClaw | Plugin install commands in the [README integration table](../README.md#choose-your-integration-path) |
-| Anything that speaks HTTP | [Runtime API contract](./architecture/runtime-api.md) — the 4-endpoint governance loop |
+| Anything that speaks HTTP | [Runtime API contract](./architecture/runtime-api.md) — the governance loop over HTTP |
 
 Working end-to-end examples for each runtime live in [`examples/`](../examples/README.md).
 

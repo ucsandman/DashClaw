@@ -47,7 +47,7 @@ Session discipline (from usage-log audit, 2026-08-03):
 - **After pulling changes that touch `schema/schema.js` or `drizzle/*.sql`, run `npm run db:migrate`.** Otherwise your local DB stays on the old schema while middleware/routes expect new columns; the auth lookup fails and **every authenticated request answers 503 `SCHEMA_NOT_INITIALIZED` naming the migrate fix** (before v4.61.0 this surfaced as a misleading 401 "Invalid or missing API key"). One-command fix.
 - **No direct SQL in route files.** `app/api/**/route.js` must go through repositories (`app/lib/repositories/*.repository.js`); `npm run route-sql:check` blocks any increase in per-file direct SQL. Repositories are exempt.
 - **`.gitattributes` should no longer drift.** The living-merge install stopped writing a block into it, and removes the old block once if a branch still has it. The file only pins LF, for `hooks/` and `plugins/dashclaw/` (their bytes go into the download zips) and for `.claude/workflows/*.js`. If it shows as modified, read the diff: a removed living-merge block is that cleanup and can be committed, and anything else is a real edit.
-- **Counts are derived, so never write one in prose.** Route totals, SDK methods, MCP tools and resources, policy types and shields are computed from source into `app/lib/derived/counts.json` by `npm run derive`. Pages import that file. Docs name the thing without a number, and `__tests__/unit/derived-counts.test.js` fails if a count returns to a file that used to carry one. MCP tool **enumerations** (the group taxonomy is editorial) and `last-verified` **date stamps** stay manual on purpose: advancing a stamp asserts that a human verified the doc.
+- **Counts are derived, so never write one in prose.** Route totals, SDK methods, MCP tools and resources, policy types and shields are computed from source into `app/lib/derived/counts.json` by `npm run derive`. Pages import that file. Docs name the thing without a number, and `__tests__/unit/derived-counts.test.js` fails on a typed count, in digits or spelled out, in any current doc, manifest, example or page. MCP tool **enumerations** (the group taxonomy is editorial) and `last-verified` **date stamps** stay manual on purpose: advancing a stamp asserts that a human verified the doc.
 
 ## Governance boundary
 
@@ -74,7 +74,7 @@ Read these for depth instead of duplicating them here:
 ## Tech stack
 
 - Node 20+, Next.js 16 (App Router), Postgres (Neon recommended).
-- Versions are **computed, never bumped by hand**. `release.json` gives each unit (platform, SDKs, CLI, MCP server, plugin) a `start`, and commits on main that touch the unit's paths raise it: a `feat` subject raises the minor, anything else the patch. Manifests on main hold a placeholder. The only version edit is `start`, for a major. **Units are numbered separately**: the platform and the SDKs no longer share one version, while the Node and Python SDKs still match each other. UI strings get versions through `next.config.js`. **Never hardcode a version number**: `npm run version:check` fails on a literal in `app/` or the SDK clients, and nothing scans this file, so keep it clean yourself. A DEPRECATED `dashclaw/legacy` SDK subpath exists for older integrations (removed in v5.0.0; see `docs/sdk-parity.md`).
+- Versions are **computed, never bumped by hand**. `release.json` gives each unit (platform, SDKs, CLI, MCP server, plugin, OpenClaw plugin, demo launcher) a `start`, and commits on main that touch the unit's paths raise it: a `feat` subject raises the minor, anything else the patch. Manifests on main hold a placeholder. The only version edit is `start`, for a major. **Units are numbered separately**: the platform and the SDKs no longer share one version, while the Node and Python SDKs still match each other. UI strings get versions through `next.config.js`. **Never hardcode a version number**: `npm run version:check` fails on a typed version in shipped code or in any current doc, this file included, and on an install command that names a version. A DEPRECATED `dashclaw/legacy` SDK subpath exists for older integrations (removed in v5.0.0; see `docs/sdk-parity.md`).
 - The release workflow is prepared by agents and **published by the owner**, by one click or by the `RELEASE_ON_MERGE` switch. Agents never publish, push release tags or change the switch. Full explanation: `docs/releases/how-releases-work.md`.
 
 ## Definition of done includes a human-visible, human-OPERABLE surface
@@ -111,8 +111,8 @@ is updated with new features **in the same ship** (`HUMAN-EXPERIENCE.md` clause 
 Derived files are **not committed on main at all**. `release.json` lists each one with its source, and `npm run derive` builds them. Edit the source:
 
 - governance skill copies: `plugins/dashclaw/skills/dashclaw-governance/`
-- plugin hook scripts: `hooks/`
-- `mcp-server/lib/`: `mcp-server/src/`
+- plugin hook scripts and `.claude/hooks/dashclaw_*`: `hooks/`
+- `mcp-server/lib/` and `packages/openclaw-plugin/dist/`: the `src/` next to them
 - platform guide data: `app/guides/platform/guide-source.json`
 - API inventory, OpenAPI and counts: the code itself
 - `public/downloads/*.zip`: the skill, plugin and hook sources above

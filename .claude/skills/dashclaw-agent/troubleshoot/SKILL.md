@@ -4,7 +4,6 @@ description: Debug DashClaw errors, signal issues, and misconfigurations
 license: MIT
 metadata:
   author: ucsandman
-  version: "1.0.0"
   category: debugging
 ---
 

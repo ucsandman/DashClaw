@@ -3,7 +3,7 @@
 > A trust spine that fails open isn't a trust spine. This document is the
 > canonical reference for how the guard behaves when things go wrong:
 > degradation, deadlines, unreachable instances, blind retries, and the org
-> kill switch. Shipped by the Organ 3 program (v4.20.0).
+> kill switch. Added in v4.20.0 by the Organ 3 program.
 
 The guard evaluation engine (`app/lib/guard.ts` `evaluateGuard`) is the single
 chokepoint every governed surface flows through — the Claude Code hooks, the

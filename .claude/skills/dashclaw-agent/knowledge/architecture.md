@@ -13,10 +13,10 @@ Decision infrastructure / policy firewall for AI agents. Sits between agents and
 ## 3-Tier Architecture
 
 ### Tier 1: Core Runtime (`app/api/`)
-7 mandatory API endpoints defining DashClaw's governance category:
+The mandatory API endpoints defining DashClaw's governance category:
 - Guard, Actions, Approvals, Assumptions, Signals, Policies, Health
 
-**The 7-route boundary is CI-enforced.** No new core routes without justification.
+**The surface budget is CI-enforced** (`npm run surface:check`). No new core routes without justification.
 
 ### Tier 2: Extensions (`app/(extensions)/`)
 Modular operational intelligence (not required for core governance):
@@ -125,7 +125,7 @@ Read-only with fixture data.
 
 ```
 app/
-├── api/                    ← 7 core routes + extensions
+├── api/                    ← Core routes + extensions
 ├── lib/                    ← Shared services
 │   ├── guard.js            ← Risk scoring engine
 │   ├── signals.js          ← 8-type anomaly detection
@@ -153,9 +153,7 @@ app/
 └── setup/                  ← Instance readiness
 
 sdk/
-├── dashclaw.js             ← V2 SDK (80 methods, zero deps)
-└── legacy/
-    └── dashclaw-v1.js      ← V1 SDK (187 methods)
+└── dashclaw.js             ← Node SDK (zero deps)
 
 cli/
 ├── bin/dashclaw.js         ← CLI entry point

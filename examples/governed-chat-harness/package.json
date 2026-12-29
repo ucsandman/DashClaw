@@ -1,6 +1,7 @@
 {
   "name": "governed-chat-harness",
   "version": "1.0.0",
+  "private": true,
   "description": "DashClaw + Anthropic Claude SDK: a chat runtime that governs and records EVERY tool call into the Decisions Ledger",
   "type": "module",
   "scripts": {

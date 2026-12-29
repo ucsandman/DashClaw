@@ -1,5 +1,6 @@
-# Publishes the SDKs (npm and PyPI) or the CLI (npm) from a release tag. An
-# sdk-v* tag publishes the SDKs and nothing else, a cli-v* tag the CLI.
+# Publishes one unit of release.json from its release tag: sdk-v* the SDKs (npm
+# and PyPI), cli-v* the CLI, openclaw-v* the OpenClaw plugin and demo-v* the
+# demo launcher (npm). A tag publishes its own unit and nothing else.
 #
 # A release tag is created by release-on-merge.yml and points at a release
 # commit: a commit on top of main that adds only derived files and real version
@@ -15,16 +16,14 @@
 # Registry side setup (one time, owner):
 #   PyPI:  project dashclaw -> Manage -> Publishing -> add GitHub publisher
 #          (ucsandman/DashClaw, workflow release.yml, environment pypi)
-#   npm:   package dashclaw -> Settings -> Trusted Publisher
-#          (ucsandman/DashClaw, workflow release.yml, environment npm)
-#   npm:   package @dashclaw/cli -> Settings -> Trusted Publisher
+#   npm:   packages dashclaw, @dashclaw/cli, @dashclaw/openclaw-plugin and
+#          dashclaw-demo -> Settings -> Trusted Publisher
 #          (ucsandman/DashClaw, workflow release.yml, environment npm)
 # Naming the environment is what makes npm refuse an older copy of this file on
 # an old branch or tag, which has no environment and no verify job.
 #
 # Started by release-on-merge.yml (workflow_dispatch on the tag), by the "Run
-# workflow" button on a release tag, or by an sdk-v* or cli-v* tag pushed by a
-# person.
+# workflow" button on a release tag, or by one of these tags pushed by a person.
 
 name: release
 
@@ -33,6 +32,8 @@ on:
     tags:
       - 'sdk-v[0-9]*'
       - 'cli-v[0-9]*'
+      - 'openclaw-v[0-9]*'
+      - 'demo-v[0-9]*'
   workflow_dispatch:
 
 permissions:
@@ -62,12 +63,11 @@ jobs:
       - id: verify
         uses: ./.trusted/.github/actions/verify-release
         with:
-          units: sdk,cli
+          units: sdk,cli,openclaw,demo
 
   publish-npm:
-    name: dashclaw on npm
+    name: npm package of this tag
     needs: verify
-    if: startsWith(github.ref, 'refs/tags/sdk-v')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: npm
@@ -84,31 +84,8 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
       - name: Install an npm that supports trusted publishing
         run: npm install -g --ignore-scripts npm@11.21.3
-      - name: Publish dashclaw (skips a version that is already there)
-        run: node scripts/release/npm-publish.mjs sdk
-
-  publish-cli:
-    name: '@dashclaw/cli on npm'
-    needs: verify
-    if: startsWith(github.ref, 'refs/tags/cli-v')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    environment: npm
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '22'
-          registry-url: 'https://registry.npmjs.org'
-      - name: Install an npm that supports trusted publishing
-        run: npm install -g --ignore-scripts npm@11.21.3
-      - name: Publish @dashclaw/cli (skips a version that is already there)
-        run: node scripts/release/npm-publish.mjs cli
+      - name: Publish the package (skips a version that is already there)
+        run: node scripts/release/npm-publish.mjs --tag "$GITHUB_REF_NAME"
 
   # Built here, without the right to publish, from pinned build tools.
   build-pypi:
@@ -166,8 +143,8 @@ jobs:
 
   confirm:
     name: Registries serve this release
-    needs: [verify, publish-npm, publish-cli, publish-pypi]
-    # The jobs of the other package are skipped, which is not a failure.
+    needs: [verify, publish-npm, publish-pypi]
+    # Only the SDK has a PyPI job. For the rest it is skipped, not failed.
     if: ${{ !cancelled() && !failure() && needs.verify.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 8

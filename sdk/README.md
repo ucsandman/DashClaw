@@ -222,7 +222,7 @@ command line. Attach the path alone for a script on a sensitive path.
 ```javascript
 await claw.runGoverned(
   { kind: 'shell', command: 'vercel deploy --prod' },
-  { action_type: 'deploy', declared_goal: 'Ship release 2.13.4 to production', risk_score: 75 },
+  { action_type: 'deploy', declared_goal: 'Ship v2.4.0 to production', risk_score: 75 },
   async () => {
     return execSync('vercel deploy --prod');
   },
@@ -316,7 +316,7 @@ The v2 SDK exposes the stable governance runtime plus promoted execution domains
 
 ### Policies
 - `simulatePolicy({ policy_type, rules, days })` -- Side-effect-free dry-run of a proposed policy against recent historical actions before committing it (pairs with `guard()` for live enforcement). `policy_type` and `rules` are required; `days` is optional. Returns `{ summary: { total, matches, block, warn, require_approval, allow }, matches, sample_size, window_days }`. Persists nothing.
-- `createDelegationConstraint(rules, opts?)` -- Create a `delegation_constraint` policy: caps what a composed subagent (`parent:child` identity) may do — risk ceiling, action-type allow/block lists, path scope, spawn depth, optional verified-identity requirement. Thin wrapper over `POST /api/policies`. `opts` accepts `{ name?, agent_ids? }`. The sibling `role_constraint` type (v5.17.0, a named per-role authority bundle for top-level agents) has no dedicated wrapper by design — create it with the same `POST /api/policies` shape (`policy_type: 'role_constraint'`) or in the `/policies` UI.
+- `createDelegationConstraint(rules, opts?)` -- Create a `delegation_constraint` policy: caps what a composed subagent (`parent:child` identity) may do — risk ceiling, action-type allow/block lists, path scope, spawn depth, optional verified-identity requirement. Thin wrapper over `POST /api/policies`. `opts` accepts `{ name?, agent_ids? }`. The sibling `role_constraint` type (since v5.17.0, a named per-role authority bundle for top-level agents) has no dedicated wrapper by design — create it with the same `POST /api/policies` shape (`policy_type: 'role_constraint'`) or in the `/policies` UI.
 
 ### Durable Execution Finality
 Terminal outcome reporting is one-shot and immutable once non-pending. This is separate from `updateOutcome`, which remains the lifecycle-PATCH path. Outcome state supports reconciliation; it does not make external effects exactly once. Full spec: [`docs/architecture/durable-execution-finality.md`](../docs/architecture/durable-execution-finality.md). Detailed examples are in the [Action Outcome](#action-outcome-durable-execution-finality) subsection of Execution Studio below.
@@ -360,7 +360,7 @@ await runTheAgent();                                  // only now does a model g
 ```
 
 ### Containment Verdicts (RFC 2026-07-06)
-A provably file-scoped act can come back from `guard()` as `decision: 'allow_contained'` — the server lets it proceed but holds it for an operator promote/discard verdict, **only when the caller declared `client_capabilities: ['allow_contained']`** in the guard context. The SDK never adds that capability itself; `runGoverned()` only adds `execution_claims` while preserving caller-supplied capabilities. These two methods manage rows that reached `awaiting_promotion` through an opted-in caller or the dashboard.
+A provably file-scoped act can come back from `guard()` as `decision: 'allow_contained'` — the server lets it proceed but holds it for an operator promote/discard verdict, **only when the caller declared `client_capabilities: ['allow_contained']`** in the guard context. The SDK never adds that capability itself; `runGoverned()` only adds `execution_claims` while preserving caller-supplied capabilities. These methods manage rows that reached `awaiting_promotion` through an opted-in caller or the dashboard.
 - `resolveContainment(actionId, verdict)` -- `POST /api/actions/:id/containment`. Operator verdict on a contained action awaiting promotion (admin credential required). `verdict`: `'promote' | 'discard'`, validated client-side before the request is sent. Returns `{ action, promotion_action_id? }` — `promotion_action_id` is present only on `'promote'`.
 - `listContained(opts?)` -- `GET /api/actions?containment_status=...`. List actions by containment status. `opts`: `{ status = 'awaiting_promotion', limit? }`.
 
@@ -630,7 +630,7 @@ Set `DASHCLAW_BASE_URL`, `DASHCLAW_API_KEY`, and optionally `DASHCLAW_HOOK_MODE=
 
 ## Legacy SDK (v1)
 
-> **Removed in v5.0.0.** The `dashclaw/legacy` compatibility subpath (`import { DashClaw } from 'dashclaw/legacy'`) has been deleted. Its removal was announced with the v4.4.x deprecation notice; v5.0.0 is the SemVer major that honors it. Migrate to the canonical `dashclaw` client — the governance-core surface documented above.
+> **Removed in v5.0.0.** The `dashclaw/legacy` compatibility subpath (`import { DashClaw } from 'dashclaw/legacy'`) has been deleted. Its removal was announced with the v4.4.x deprecation notice, and the next SemVer major honored it. Migrate to the canonical `dashclaw` client — the governance-core surface documented above.
 
 ---
 
@@ -655,11 +655,11 @@ Every approved action carries an outcome state: `pending`, `completed`, `partial
 // Report success
 await claw.reportActionOutcome(actionId, {
   status: 'completed',
-  summary: 'Deployed dashclaw 2.13.4 to production'
+  summary: 'Deployed billing-api to production'
 });
 
 // Convenience wrappers
-await claw.reportActionSuccess(actionId, 'Deployed dashclaw 2.13.4');
+await claw.reportActionSuccess(actionId, 'Deployed billing-api');
 await claw.reportActionFailure(actionId, 'Downstream API returned 503');
 await claw.reportActionPartial(actionId, { step: 2, of: 5 });
 

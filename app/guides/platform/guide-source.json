@@ -1,6 +1,6 @@
 {
   "meta": {
-    "archiveNote": "UNREACHABLE at runtime, independent of auth/middleware. Next.js App Router treats any path segment starting with an underscore as a private folder (https://nextjs.org/docs/app/building-your-application/routing/colocation#private-folders) and excludes it from route generation entirely. So app/api/_archive/**/route.js files never become live endpoints — a request to /api/_archive/anything 404s before middleware.js or next.config.js are even consulted for that path. Confirmed by reading next.config.js (no rewrites() or redirects() entry references '_archive') and middleware.js in full (zero string matches for '_archive'; its matcher config only lists '/api/:path*' plus specific pages, and none of the demo-mode dispatch tables, PUBLIC_ROUTES, or hosted-public-path checks mention _archive). scripts/lib/route-sql-guard.mjs explicitly skips the '_archive' directory when walking route files, confirming the team already treats it as inert/excluded tooling-side. Net effect: these 48 archived route files are dead code from a routing standpoint — the handlers themselves are syntactically intact and mostly still reference live schema tables (verified goals, milestones, ideas, contacts, interactions, agent_messages, message_threads, shared_docs, context_points, context_entries, calendar_events, snippets, user_observations/preferences/moods/approaches, notification_preferences, workflows, executions, scheduled_jobs, agent_pairings, agent_identities, content, health_snapshots, entities, topics, and feedback all still exist in schema/schema.js), but none of that matters because the folder is never mounted as a route. Un-archiving (renaming _archive -> something routable) would make most of them functional again since they read live tables."
+    "archiveNote": "UNREACHABLE at runtime, independent of auth/middleware. Next.js App Router treats any path segment starting with an underscore as a private folder (https://nextjs.org/docs/app/building-your-application/routing/colocation#private-folders) and excludes it from route generation entirely. So app/api/_archive/**/route.js files never become live endpoints — a request to /api/_archive/anything 404s before middleware.js or next.config.js are even consulted for that path. Confirmed by reading next.config.js (no rewrites() or redirects() entry references '_archive') and middleware.js in full (zero string matches for '_archive'; its matcher config only lists '/api/:path*' plus specific pages, and none of the demo-mode dispatch tables, PUBLIC_ROUTES, or hosted-public-path checks mention _archive). scripts/lib/route-sql-guard.mjs explicitly skips the '_archive' directory when walking route files, confirming the team already treats it as inert/excluded tooling-side. Net effect: these archived route files are dead code from a routing standpoint — the handlers themselves are syntactically intact and mostly still reference live schema tables (verified goals, milestones, ideas, contacts, interactions, agent_messages, message_threads, shared_docs, context_points, context_entries, calendar_events, snippets, user_observations/preferences/moods/approaches, notification_preferences, workflows, executions, scheduled_jobs, agent_pairings, agent_identities, content, health_snapshots, entities, topics, and feedback all still exist in schema/schema.js), but none of that matters because the folder is never mounted as a route. Un-archiving (renaming _archive -> something routable) would make most of them functional again since they read live tables."
   },
   "liveExamples": {
     "http": [
@@ -143,7 +143,7 @@
         "tool": "dashclaw_status",
         "request": {},
         "response": "{\n  \"status\": \"ok\",\n  \"dashclaw\": {\n    \"configured\": true,\n    \"baseUrl\": \"https://<YOUR_INSTANCE>\",\n    \"mode\": \"authoritative\",\n    \"reachable\": true\n  }\n}",
-        "verified": "live (local v5.40.0 instance, 2026-11-25)"
+        "verified": "live (local instance, 2026-11-25)"
       },
       {
         "id": "mcp-guard",
@@ -164,7 +164,7 @@
           }
         },
         "response": "{\n  \"decision\": \"allow\",\n  \"decision_id\": \"act_gd_<ID>\",\n  \"execution_claim_required\": true,\n  \"claim_protocol\": 1,\n  \"action_id\": \"act_gd_<ID>\",\n  \"reason\": null,\n  \"signals\": [],\n  \"matched_policies\": [],\n  \"risk_score\": 60,\n  \"agent_risk_score\": 20,\n  \"risk_breakdown\": {\n    \"base\": {\n      \"action_type\": \"apply\",\n      \"score\": 60\n    },\n    \"modifiers\": [],\n    \"server_total\": 60,\n    \"template\": null,\n    \"client_reported\": 20,\n    \"effective\": 60,\n    \"evidence_derived\": {\n      \"derived_action_type\": \"apply\",\n      \"base_risk\": 35,\n      \"modifiers\": [\n        {\n          \"reason\": \"declared/derived mismatch (declared docs → derived apply)\",\n          \"delta\": 10\n        }\n      ],\n      \"total\": 45,\n      \"mismatch\": true,\n      \"flags\": []\n    },\n    \"predictive\": null,\n    \"final\": 60\n  },\n  \"intent_source\": \"evidence\",\n  \"derived_action_type\": \"apply\",\n  \"evidence_mismatch\": true,\n  \"verification_status\": \"unverified\",\n  \"agent_id\": \"claude-code\",\n  \"agent_name\": null,\n  \"evaluated_at\": \"2026-11-25T18:38:53.349Z\",\n  \"calibration\": {\n    \"mode\": \"shadow\",\n    \"theta\": 77.59999999999994,\n    \"would_interrupt\": false,\n    \"agent_alarmed\": false,\n    \"relief_ceiling\": -1,\n    \"would_relieve\": false,\n    \"applied\": false,\n    \"relieved\": false\n  },\n  \"reasons\": [],\n  \"warnings\": []\n}",
-        "verified": "live (local v5.40.0 instance, 2026-11-25)"
+        "verified": "live (local instance, 2026-11-25)"
       },
       {
         "id": "mcp-record",
@@ -178,7 +178,7 @@
           "reversible": true
         },
         "response": "{\n  \"action\": {\n    \"id\": 1441,\n    \"action_id\": \"act_<UUID>\",\n    \"org_id\": \"org_<ID>\",\n    \"agent_id\": \"claude-code\",\n    \"agent_name\": null,\n    \"swarm_id\": null,\n    \"parent_action_id\": null,\n    \"action_type\": \"docs\",\n    \"declared_goal\": \"Recorded example: building the DashClaw interactive platform guide\",\n    \"reasoning\": null,\n    \"authorization_scope\": null,\n    \"trigger\": null,\n    \"systems_touched\": \"[]\",\n    \"input_summary\": null,\n    \"status\": \"completed\",\n    \"reversible\": 1,\n    \"risk_score\": 20,\n    \"confidence\": 50,\n    \"recommendation_id\": null,\n    \"recommendation_applied\": 0,\n    \"recommendation_override_reason\": null,\n    \"output_summary\": \"Captured live guard/record examples for the /guides/platform reference\",\n    \"side_effects\": \"[]\",\n    \"artifacts_created\": \"[]\",\n    \"error_message\": null,\n    \"timestamp_start\": \"2026-11-25T18:38:53.431Z\",\n    \"timestamp_end\": null,\n    \"duration_ms\": null,\n    \"cost_estimate\": 0,\n    \"tokens_in\": 0,\n    \"tokens_out\": 0,\n    \"signature\": null,\n    \"verified\": false,\n    \"approved_at\": null,\n    \"approved_by\": null,\n    \"created_at\": \"2026-11-25T23:38:53.192Z\",\n    \"updated_at\": \"2026-11-25T23:38:53.192Z\",\n    \"outcome_status\": \"pending\",\n    \"outcome_at\": null,\n    \"outcome_summary\": null,\n    \"outcome_error\": null,\n    \"outcome_progress\": null,\n    \"idempotency_key\": \"f2077a071723ea9d12bc4d286092bcca31cfb452b5a46b323143349efab2b3ef\",\n    \"session_id\": null,\n    \"model\": null,\n    \"guard_decision_id\": \"act_gd_<ID>\",\n    \"approval_expires_at\": null,\n    \"approval_grant_used_at\": null,\n    \"close_source\": \"direct\",\n    \"harness_session_id\": null,\n    \"subagent_uuid\": null,\n    \"created_by\": \"key_<ID>\",\n    \"act_content_hash\": null,\n    \"containment_status\": null,\n    \"containment_ref\": null,\n    \"containment_resolved_by\": null,\n    \"containment_resolved_at\": null,\n    \"enforcement_mode\": null,\n    \"executed_despite\": null,\n    \"execution_claimed_at\": null,\n    \"execution_protocol\": null,\n    \"execution_guard_decision_id\": null,\n    \"execution_attempt_id\": null,\n    \"identity_verified\": false,\n    \"payload_signature_status\": \"missing\"\n  },\n  \"action_id\": \"act_<UUID>\",\n  \"decision\": {\n    \"decision\": \"allow\",\n    \"decision_id\": \"act_gd_<ID>\",\n    \"execution_claim_required\": true,\n    \"claim_protocol\": 1,\n    \"action_id\": \"act_gd_<ID>\",\n    \"reason\": null,\n    \"signals\": [],\n    \"matched_policies\": [],\n    \"risk_score\": 20,\n    \"agent_risk_score\": 10,\n    \"risk_breakdown\": {\n      \"base\": {\n        \"action_type\": \"docs\",\n        \"score\": 20\n      },\n      \"modifiers\": [],\n      \"server_total\": 20,\n      \"template\": null,\n      \"client_reported\": 10,\n      \"effective\": 20,\n      \"evidence_derived\": null,\n      \"predictive\": null,\n      \"final\": 20\n    },\n    \"intent_source\": \"declared\",\n    \"verification_status\": \"unverified\",\n    \"agent_id\": \"claude-code\",\n    \"agent_name\": null,\n    \"evaluated_at\": \"2026-11-25T18:38:53.436Z\",\n    \"calibration\": {\n      \"mode\": \"shadow\",\n      \"theta\": 77.59999999999994,\n      \"would_interrupt\": false,\n      \"agent_alarmed\": false,\n      \"relief_ceiling\": -1,\n      \"would_relieve\": false,\n      \"applied\": false,\n      \"relieved\": false\n    },\n    \"reasons\": [],\n    \"warnings\": []\n  },\n  \"security\": {\n    \"clean\": true,\n    \"findings_count\": 0,\n    \"critical_count\": 0,\n    \"categories\": []\n  }\n}",
-        "verified": "live (local v5.40.0 instance, 2026-11-25)"
+        "verified": "live (local instance, 2026-11-25)"
       },
       {
         "id": "mcp-decisions-recent",
@@ -187,21 +187,21 @@
           "limit": 2
         },
         "response": "{\n  \"decisions\": [\n    {\n      \"id\": \"act_gd_<ID>\",\n      \"decision\": \"allow\",\n      \"risk_score\": 20,\n      \"agent_id\": \"claude-code\",\n      \"action_type\": \"docs\",\n      \"reason\": null,\n      \"matched_policies\": [],\n      \"created_at\": \"2026-11-25T23:38:53.436Z\",\n      \"verification_status\": \"unverified\",\n      \"replay_status\": \"not_applicable\",\n      \"act_status\": \"not_applicable\",\n      \"declared_goal\": \"Recorded example: building the DashClaw interactive platform guide\",\n      \"agent_name\": null,\n      \"attested_model\": null,\n      \"harness\": null,\n      \"harness_version\": null\n    },\n    {\n      \"id\": \"act_gd_<ID>\",\n      \"decision\": \"allow\",\n      \"risk_score\": 60,\n      \"agent_id\": \"claude-code\",\n      \"action_type\": \"apply\",\n      \"reason\": null,\n      \"matched_policies\": [],\n      \"created_at\": \"2026-11-25T23:38:53.349Z\",\n      \"verification_status\": \"unverified\",\n      \"replay_status\": \"not_applicable\",\n      \"act_status\": \"not_applicable\",\n      \"declared_goal\": \"Capture a real guard decision example for the DashClaw platform guide\",\n      \"agent_name\": null,\n      \"attested_model\": null,\n      \"harness\": null,\n      \"harness_version\": null\n    }\n  ],\n  \"total\": 64,\n  \"filters\": {\n    \"agent_id\": \"claude-code\"\n  },\n  \"stats\": {\n    \"blocks\": 0,\n    \"approvals\": 2,\n    \"warns\": 0\n  },\n  \"stats_scope\": \"org-wide, last 7 days, unfiltered\"\n}",
-        "verified": "live (local v5.40.0 instance, 2026-11-25)"
+        "verified": "live (local instance, 2026-11-25)"
       },
       {
         "id": "mcp-policies-list",
         "tool": "dashclaw_policies_list",
         "request": {},
         "response": "{\n  \"policies\": [\n    {\n      \"id\": \"gp_<ID>\",\n      \"org_id\": \"org_<ID>\",\n      \"name\": \"Catastrophe Pack — Hold Force-Push Over Protected Branches\",\n      \"policy_type\": \"require_approval\",\n      \"rules\": \"{\\\"action\\\":\\\"require_approval\\\",\\\"git_push\\\":{\\\"force\\\":true,\\\"branches\\\":[\\\"main\\\",\\\"master\\\",\\\"trunk\\\",\\\"production\\\",\\\"release/*\\\"]},\\\"short_list\\\":true}\",\n      \"active\": 1,\n      \"agent_ids\": null,\n      \"created_by\": null,\n      \"created_at\": \"2026-11-25T22:57:10.829Z\",\n      \"updated_at\": \"2026-11-25T22:57:10.829Z\"\n    },\n    {\n      \"id\": \"gp_<ID>\",\n      \"org_id\": \"org_<ID>\",\n      \"name\": \"Catastrophe Pack — Hold Real-Money Spend for Approval\",\n      \"policy_type\": \"risk_threshold\",\n      \"rules\": \"{\\\"threshold\\\":70,\\\"action\\\":\\\"require_approval\\\",\\\"ungrantable\\\":true,\\\"only_evidence_flags\\\":[\\\"spend\\\"],\\\"short_list\\\":true}\",\n      \"active\": 1,\n      \"agent_ids\": null,\n      \"created_by\": null,\n      \"created_at\": \"2026-09-05T00:19:13.402Z\",\n      \"updated_at\": \"2026-09-05T00:19:13.402Z\"\n    }\n  ]\n}",
-        "verified": "live (local v5.40.0 instance, 2026-11-25)"
+        "verified": "live (local instance, 2026-11-25)"
       },
       {
         "id": "mcp-capabilities-list",
         "tool": "dashclaw_capabilities_list",
         "request": {},
         "response": "{\n  \"capabilities\": []\n}",
-        "verified": "live (local v5.40.0 instance, 2026-11-25)"
+        "verified": "live (local instance, 2026-11-25)"
       }
     ],
     "sdkNode": [
@@ -538,7 +538,7 @@
           "name": "/docs",
           "kind": "page",
           "status": "stable",
-          "statusEvidence": "Published marketing/reference route; version numbers are injected from env (NEXT_PUBLIC_SDK_NODE_VERSION/PYTHON_VERSION), consistent with the project's no-hardcoded-version rule. The page itself is enormous and clearly the living canonical reference…",
+          "statusEvidence": "Published marketing/reference route; shows no version numbers, consistent with the project's no-hardcoded-version rule. The page itself is enormous and clearly the living canonical reference…",
           "interface": "/docs",
           "purpose": "The canonical, exhaustive SDK/API/MCP reference: quick start, MCP server ({{counts.mcp.tools}} tools/{{counts.mcp.resources}} resources), CLI & doctor, every plugin (Claude Code/Codex/Hermes/OpenClaw), and dozens of method-level sections (guard, action recording, signals, learning, prompts, evaluation, policies, messaging, handoffs, security, identity, execution studio, analytics, …",
           "clickPath": "PublicNavbar top link + PublicFooter link + /settings page quick links panel ('API documentation')",
@@ -707,7 +707,7 @@
           "status": "stable",
           "statusEvidence": "Complete guide page matching the other 10 frameworks' structure; listed in /docs and /connect alongside the other guides as part of the 8→11 framework expansion noted in the latest release commit.",
           "interface": "/guides/autogen",
-          "purpose": "Guide for governing AutoGen tool calls with the 4-step loop using the Python SDK, added as part of the guides-expansion release (v4.67.0, per recent commit history).",
+          "purpose": "Guide for governing AutoGen tool calls with the 4-step loop using the Python SDK, added in v4.67.0 with the other framework guides.",
           "clickPath": "Linked from /connect page and /self-host page",
           "gotchas": "Newest of the 11 guides (shipped in the framework-expansion release) — worth a quick manual click-through to confirm parity with the older guides.",
           "file": "app/guides/autogen/page.tsx"
@@ -2298,7 +2298,7 @@
           "kind": "api",
           "status": "experimental",
           "interface": "GET /api/enforcement-liveness",
-          "purpose": "Latest enforcement-liveness probe runs for the caller's org plus the derived surface state. The probe (hooks/enforcement_liveness_probe.py, auto-spawned by the SessionStart digest at most every 12h) drives a synthetic held action through the real PreToolUse hook seam and verdicts by whether the action executed — never by reading the decision ledger (the v4.72.1 lesson). Human surfaces: /setup#enforcement-liveness card and the global status bar posture tile.",
+          "purpose": "Latest enforcement-liveness probe runs for the caller's org plus the derived surface state. The probe (hooks/enforcement_liveness_probe.py, auto-spawned by the SessionStart digest at most every 12h) drives a synthetic held action through the real PreToolUse hook seam and verdicts by whether the action executed — never by reading the decision ledger (the lesson of the v4.72.1 incident). Human surfaces: /setup#enforcement-liveness card and the global status bar posture tile.",
           "auth": "x-api-key resolved to org via middleware",
           "inputs": {
             "query.limit": "int, 1-20, default 1"
@@ -3420,7 +3420,7 @@
           "kind": "api",
           "status": "experimental",
           "interface": "POST /api/plans/{planId}/attest",
-          "purpose": "Run-start attestation seam (Plan Attestation, v5.28.0): an unattended runner posts the plan_hash it is about to act under and gets a yes/no before its first model call, proving the pinned plan is still approved, unexpired and unrevoked.",
+          "purpose": "Run-start attestation seam (Plan Attestation, since v5.28.0): an unattended runner posts the plan_hash it is about to act under and gets a yes/no before its first model call, proving the pinned plan is still approved, unexpired and unrevoked.",
           "auth": "Agent-facing: x-api-key resolved by middleware to org_id (or session cookie), the same credential the GET poll uses. Deliberately NOT the admin + attributable-principal auth an operator verdict requires -- attesting is a read of one’s own authority, not a grant of it.",
           "inputs": {
             "pathParams.planId": "string, required",
@@ -3755,7 +3755,7 @@
           "kind": "api",
           "status": "stable",
           "interface": "GET /api/policies/summary",
-          "purpose": "Read-only posture summary for the /policies cockpit page: current mode(s), enforcement rule buckets, compiled rule list, shield states, 30-day decision outcomes, agent count, and pending-approval count.",
+          "purpose": "Read-only posture summary for the /policies cockpit page: current mode(s), enforcement rule buckets, compiled rule list, decision outcomes over 30 days, shield states, agent count, and pending-approval count.",
           "auth": "x-api-key/session; no admin gate (read-only).",
           "response": "PolicySummary: { governed: boolean, modes: [{id, name, interruptionLevel}], primaryMode: mode|null, enforcement: {total, warn, require_approval, block}, rules: [{id, name, bucket: allow|warn|require_approval|block, fired30d, lastFiredAt}], shields: [{id, name, description, on, fired30d, lastFiredAt}], decisions30d: {total, allow, warn, require_approval, block}, scope: {allAgents: boolean}, agents…",
           "errors": "apiErrorResponse (500) only for the un-caught getActivePolicies call; the other four queries (agents, fire counts, outcome counts, action stats) are each individually .catch()'d to zero/empty defaults so a failing analytics query degrades gracefully…",
@@ -3849,7 +3849,7 @@
           "auth": "public — explicitly listed in middleware.js PUBLIC_ROUTES ('/api/prompts/agent-connect/raw')",
           "response": "200 text/markdown body of docs/prompts/dashclaw-agent-connect.md",
           "errors": "404 JSON { error: 'Prompt not found' } if the file can't be read",
-          "gotchas": "Reads directly from the filesystem (readFileSync) at request time, not from the DB — content updates only via a code/docs deploy; note the bare '/api/prompts' prefix is explicitly NOT public (a prior version leaked the whole prompts API) — only this and two sibling /raw routes are allowlisted.",
+          "gotchas": "Reads directly from the filesystem (readFileSync) at request time, not from the DB — content updates only via a code/docs deploy; note the bare '/api/prompts' prefix is explicitly NOT public (a prior version leaked the whole prompts API) — only this route and its /raw siblings are allowlisted.",
           "file": "app/api/prompts/agent-connect/raw/route.ts"
         },
         {
@@ -6215,13 +6215,6 @@
         "engines": {
           "node": ">=18.0.0"
         },
-        "dependencies": {
-          "dashclaw": "^2.2.1",
-          "embedded-postgres": "18.4.0-beta.17",
-          "pg": "^8.22.0",
-          "smol-toml": "^1.8.0",
-          "tar": "^7.4.0"
-        },
         "type": "module",
         "install": "npm install -g @dashclaw/cli   (or run ad hoc via `npx dashclaw <command>` / `npx dashclaw up` without a global install)",
         "configResolutionOrder": [
@@ -6273,7 +6266,7 @@
           "name": "dashclaw import <bundle.json>",
           "kind": "cli",
           "status": "stable",
-          "statusEvidence": "Comment in bin/dashclaw.js labels it 'v7.2 graduation path'; MEMORY.md confirms 'v7.2 graduation path SHIPPED v4.65.0'.",
+          "statusEvidence": "Comment in bin/dashclaw.js labels it 'v7.2 graduation path'; added in v4.65.0.",
           "interface": "dashclaw import <bundle.json>",
           "purpose": "Imports policies, guard decisions, action records, open loops, assumptions, and agent identities from an exported bundle into the configured instance via POST /api/workspace/import.",
           "envVars": [
@@ -6562,7 +6555,7 @@
           "RESEND_API_KEY",
           "TWILIO_AUTH_TOKEN"
         ],
-        "note": "org_id is not required for MCP. The public core surface is ({{counts.mcp.tools}} MCP tools / {{counts.mcp.resources}} resources), sourced from TOOL_DEFINITIONS and RESOURCE_DEFINITIONS. dashclaw_status and export_dashclaw_evidence are two additional gated tools registered when both DASHCLAW_URL and DASHCLAW_API_KEY are configured, for {{counts.mcp.registered}} registered governed tools total. Provider tools register only when their credential or stored connection is available.",
+        "note": "org_id is not required for MCP. The public core surface is ({{counts.mcp.tools}} MCP tools / {{counts.mcp.resources}} resources), sourced from TOOL_DEFINITIONS and RESOURCE_DEFINITIONS. dashclaw_status and export_dashclaw_evidence are gated tools, registered in addition when both DASHCLAW_URL and DASHCLAW_API_KEY are configured, for {{counts.mcp.registered}} registered governed tools total. Provider tools register only when their credential or stored connection is available.",
         "registration": {
           "claude_code_stdio": "npx -y @dashclaw/mcp-server --url https://your-dashclaw.vercel.app --key oc_live_xxx --agent-id claude-code   — or in .mcp.json: { \"mcpServers\": { \"dashclaw\": { \"command\": \"npx\", \"args\": [\"-y\", \"@dashclaw/mcp-server\"], \"env\": { \"DASHCLAW_URL\": \"https://your-dashclaw.vercel.app\", \"DASHCLAW_API_KEY\": \"oc_live_xxx\", \"DASHCLAW_AGENT_ID\": \"claude-code\" } } } }",
           "claude_desktop": "stdio is NOT supported for Desktop main chat (crashes on Desktop's bundled Node; the old one-click .mcpb bundle is retired). Use the OAuth custom connector instead: Settings → Connectors → Add custom connector → paste https://<instance>/api/mcp; Claude discovers /.well-known/oauth-protected-resource, registers via DCR, and opens the DashClaw login + consent screen. No API key entered in the UI. Works on Free (capped at 1 custom connector)/Pro/Max/Team/Enterprise.",
@@ -6576,7 +6569,7 @@
           "name": "dashclaw_guard",
           "kind": "mcp-tool",
           "status": "stable",
-          "statusEvidence": "no explicit status marker found; one of the 9 core-governance tools",
+          "statusEvidence": "no explicit status marker found; one of the core governance tools",
           "interface": "dashclaw_guard",
           "purpose": "Evaluate DashClaw governance policies before a risky action; returns allow/warn/block/require_approval.",
           "inputs": {
@@ -7195,7 +7188,7 @@
           "status": "experimental",
           "statusEvidence": "PLUGIN_PARITY.md lists it as the 4th surface with 'none' for manifest ('OAuth custom connector' instead) — the only surface with no plugin.json/plugin.yaml of its own; explicitly documented as cooperative-only governance, never a hard kernel block, …",
           "interface": "Settings → Connectors → paste `https://<instance>/api/mcp` (remote type:http MCP); skills additionally loadable via a marketplace ZIP built by scripts/build-desktop-plugin.mjs",
-          "purpose": "Lets Claude Desktop consume the two DashClaw skills and MCP tools without a local install; the hosted /api/mcp route pins the `claude-desktop` server-level identity for OAuth callers.",
+          "purpose": "Lets Claude Desktop consume the DashClaw skills and MCP tools without a local install; the hosted /api/mcp route pins the `claude-desktop` server-level identity for OAuth callers.",
           "gotchas": "Cannot run local hooks at all, so enforcement depends entirely on the model calling dashclaw_guard as taught by the governance skill — see docs/architecture/enforcement-boundary.md for the recorded enforced-vs-cooperative decision (a universal enforcing proxy for such surfaces was considered and killed). Full walkthrough: docs/CLAUDE-DESKTOP-PLUGIN.md."
         },
         {
@@ -7223,7 +7216,7 @@
           "name": "dashclaw_pretool.py",
           "kind": "plugin",
           "status": "stable",
-          "statusEvidence": "Docstring labeled 'PreToolUse Hook v2 for Claude Code'; evaluates 40+ tool calls via the dashclaw_agent_intel classifier; wired in hooks.json with a 3660s timeout (the field is seconds; a ms-scale value overflows the harness timer and cancels the hook, failing open - fixed v4.72.1) so the hook's own 3600s approval wait always resolves first.",
+          "statusEvidence": "Docstring labeled 'PreToolUse Hook v2 for Claude Code'; evaluates tool calls via the dashclaw_agent_intel classifier; wired in hooks.json with a 3660s timeout (the field is seconds; a ms-scale value overflows the harness timer and cancels the hook, failing open - fixed in v4.72.1) so the hook's own 3600s approval wait always resolves first.",
           "interface": "hooks.json PreToolUse, matcher `Agent|Task|Bash|Edit|Write|MultiEdit|Skill|mcp__.*`, invoked via `node run_hook.cjs dashclaw_pretool.py`",
           "purpose": "Guards every governed tool call against DashClaw policy: calls guard(), blocks (exit 2) on `block`, waits on `require_approval`, and records the opened action_id for the Stop hook to close out.",
           "envVars": [
@@ -7260,14 +7253,14 @@
             "DASHCLAW_HOOK_DEBUG",
             "DASHCLAW_WORKSPACE"
           ],
-          "gotchas": "Never blocks — always exits 0, even on internal failure, so it can't be used to enforce policy after the fact. Imports dashclaw_agent_intel.http_client and .behavior_recorder from the sibling module."
+          "gotchas": "Never blocks — always exits 0, even on internal failure, so it can't be used to enforce policy after the fact. Imports the http_client, stop_state, command_parser and written_paths_ledger modules of dashclaw_agent_intel."
         },
         {
           "id": "plugin-hook-stop",
           "name": "dashclaw_stop.py",
           "kind": "plugin",
           "status": "stable",
-          "statusEvidence": "Decomposed in the v4.71.0 health pass into dashclaw_agent_intel.stop_transcript / stop_state / stop_uploads with 67 dedicated unit tests plus the existing subprocess suites (never-block, fail-silent, coverage, assumptions).",
+          "statusEvidence": "Since v4.71.0 split into dashclaw_agent_intel.stop_transcript / stop_state / stop_uploads with dedicated unit tests plus the existing subprocess suites (never-block, fail-silent, coverage, assumptions).",
           "interface": "hooks.json Stop (no matcher — fires on every turn end), invoked via `node run_hook.cjs dashclaw_stop.py`",
           "purpose": "Sums assistant-turn LLM token usage from the session transcript and PATCHes tokens_in/tokens_out/model onto every action_id opened during the turn (evenly distributed); optionally triggers Code Sessions ingest and behavior-insight recording.",
           "envVars": [
@@ -7299,9 +7292,9 @@
           "name": "dashclaw_agent_intel/ (shared hook library)",
           "kind": "plugin",
           "status": "stable",
-          "statusEvidence": "7 stdlib-only submodules (bash_classifier, behavior_recorder, command_parser, file_scanner, http_client, mcp_monitor, session_tracker, tool_recognizer) each carry a docstring stating 'Uses only the Python standard library' — a deliberate no-dependen…",
+          "statusEvidence": "The submodules (bash_classifier, command_parser, file_scanner, http_client, mcp_monitor, session_tracker, stop_state, stop_transcript, tool_recognizer, written_paths_ledger) each carry a docstring stating 'Uses only the Python standard library' — a deliberate no-dependen…",
           "interface": "Imported by dashclaw_pretool.py / dashclaw_posttool.py / dashclaw_stop.py / dashclaw_code_session_reporter.py via `sys.path.insert(0, ...)`; not independently wired to any lifecycle event",
-          "purpose": "Shared classification/plumbing library: tool_recognizer catalogs 40+ agent tools with risk profiles; bash_classifier + command_parser + file_scanner classify Bash/Edit/Write intent and risk; session_tracker is an agent-session state machine; mcp_monitor tracks MCP server health; http_client is the retry-with-backoff HTTP helper (absorbs Vercel/Neo…",
+          "purpose": "Shared classification/plumbing library: tool_recognizer catalogs agent tools with risk profiles; bash_classifier + command_parser + file_scanner classify Bash/Edit/Write intent and risk; session_tracker is an agent-session state machine; mcp_monitor tracks MCP server health; http_client is the retry-with-backoff HTTP helper (absorbs Vercel/Neo…",
           "envVars": [
             "DASHCLAW_BASE_URL",
             "DASHCLAW_URL",

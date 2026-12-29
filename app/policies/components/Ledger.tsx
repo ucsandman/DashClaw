@@ -41,13 +41,7 @@ import {
 } from '../lib/policyFormModel';
 import type { PolicySummary, RuleBucket } from '../lib/modesClient';
 import { isShortListLine } from '../../lib/guardrails/short-list';
-
-// ACTION_OPTIONS mirrors app/lib/guard action namespaces (copied from CustomTab).
-const ACTION_OPTIONS = [
-  'build', 'deploy', 'post', 'apply', 'security', 'message', 'api',
-  'calendar', 'research', 'review', 'fix', 'refactor', 'test', 'config',
-  'monitor', 'alert', 'cleanup', 'sync', 'migrate', 'other',
-];
+import { ACTION_TYPES } from '../../lib/validate.js';
 
 const KNOWN_POLICY_TYPE_SET = new Set(
   (POLICY_TYPE_OPTIONS as Array<{ value: string }>).map((t) => t.value),
@@ -1290,7 +1284,7 @@ export default function Ledger({
               <PolicyAuthoringPanel
                 form={form}
                 policyTypes={POLICY_TYPE_OPTIONS as any}
-                actionOptions={ACTION_OPTIONS}
+                actionOptions={ACTION_TYPES}
                 agents={agents}
                 summary={buildPolicySummary(form)}
                 onChange={setForm}
