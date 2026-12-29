@@ -412,11 +412,14 @@ export async function applyOperatorApprovalGrant(deps: GuardPhaseDeps, acc: Guar
   try {
     const actionType = context.action_type ?? null;
     const durableId = typeof context._durable_approval_action_id === 'string' ? context._durable_approval_action_id : null;
-    const strictLegacyId = typeof context._strict_approval_action_id === 'string' ? context._strict_approval_action_id : null;
+    const restrictiveGate = acc.gatingPolicies.find((gate) => gate.scopedGrantEligible !== undefined);
+    // Every protocol-1 claim supplies its action ID during reevaluation. Only
+    // a restrictive or previously bound review requires approval on that row.
+    const strictLegacyId = (restrictiveGate || typeof context._durable_review_scope === 'string')
+      && typeof context._strict_approval_action_id === 'string' ? context._strict_approval_action_id : null;
     // Recomputed server-side from the retry's act — a NULL here (no act on
     // the retry) can only match rows that were never act-stamped.
     const retryActHash = computeActContentHash(context.act);
-    const restrictiveGate = acc.gatingPolicies.find((gate) => gate.scopedGrantEligible !== undefined);
     if (restrictiveGate && (!restrictiveGate.scopedGrantEligible || (!durableId && !strictLegacyId) || !retryActHash || !context._execution_principal_id)) return;
     const rows = await sql`
         SELECT action_id, approved_by, act_content_hash
@@ -429,6 +432,11 @@ export async function applyOperatorApprovalGrant(deps: GuardPhaseDeps, acc: Guar
           AND ((${durableId}::text IS NULL AND execution_protocol = 1
                 AND (${strictLegacyId}::text IS NULL OR action_id = ${strictLegacyId}))
                OR (execution_protocol = 2 AND action_id = ${durableId}))
+          AND (execution_protocol = 2 OR action_id = ${context.action_id ?? null}::text OR NOT EXISTS (
+            SELECT 1 FROM guard_decisions original
+            WHERE original.id = approval.guard_decision_id AND original.org_id = approval.org_id
+              AND original.context::jsonb ->> '_durable_review_scope' IS NOT NULL
+          ))
           AND (${context._execution_principal_id ?? null}::text IS NULL
             OR created_by = ${context._execution_principal_id ?? null}
             OR (action_type = 'containment_promote' AND EXISTS (

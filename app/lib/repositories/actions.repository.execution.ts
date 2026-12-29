@@ -111,15 +111,16 @@ export async function claimActionExecution(sql: SqlTag, input: {
         AND NOT EXISTS (
           SELECT 1 FROM guard_decisions original
           WHERE original.id = source.guard_decision_id AND original.org_id = source.org_id
-            AND original.context::jsonb ->> '_permission_task_revision' IS NOT NULL
-            AND NOT ($8::boolean AND EXISTS (
-              SELECT 1 FROM team_tasks t
-              WHERE t.org_id = source.org_id AND t.lead_agent = source.agent_id
-                AND t.id = original.context::jsonb ->> 'task_id' AND t.id = c.decision_task_id
-                AND t.status IN ('in_progress', 'awaiting_approval')
-                AND t.updated_at::text = original.context::jsonb ->> '_permission_task_revision'
-              FOR SHARE OF t
-            ))
+            AND (original.context::jsonb ->> '_durable_review_scope' IS NOT NULL
+              OR (original.context::jsonb ->> '_permission_task_revision' IS NOT NULL
+                AND NOT ($8::boolean AND EXISTS (
+                  SELECT 1 FROM team_tasks t
+                  WHERE t.org_id = source.org_id AND t.lead_agent = source.agent_id
+                    AND t.id = original.context::jsonb ->> 'task_id' AND t.id = c.decision_task_id
+                    AND t.status IN ('in_progress', 'awaiting_approval')
+                    AND t.updated_at::text = original.context::jsonb ->> '_permission_task_revision'
+                  FOR SHARE OF t
+                ))))
         )
       FOR UPDATE OF source
     ), operator_authority AS (
