@@ -90,6 +90,20 @@ beforeEach(() => {
   mockCreateApprovalGrant.mockImplementation(async (_sql, _org, _action, _actor, data) => ({ id: 'gp_1', ...data }));
 });
 
+describe('demo hold', () => {
+  const demoNames = { agent_id: 'dashclaw-demo', action_type: 'demo.first_hold' };
+
+  it('refuses the demo the server created', async () => {
+    mockGetActionForGrant.mockResolvedValue({ ...ACTION, ...demoNames, created_by: 'system:demo-hold' });
+    expect((await get()).body.code).toBe('DEMO_HOLD');
+  });
+
+  it('never calls a real action a demo because an agent borrowed its names', async () => {
+    mockGetActionForGrant.mockResolvedValue({ ...ACTION, ...demoNames, created_by: 'key_1' });
+    expect((await get()).body.code).not.toBe('DEMO_HOLD');
+  });
+});
+
 describe('POST /api/approvals/[actionId]/grant — refusals', () => {
   it('refuses a non-admin', async () => {
     expect((await post({}, { 'x-org-role': 'member' })).status).toBe(403);

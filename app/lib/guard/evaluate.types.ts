@@ -7,6 +7,12 @@ import type { GuardEvalContext, GuardSql } from './types';
 
 export interface GuardOptions {
   includeSignals?: boolean;
+  /**
+   * Grade and persist as usual, but make no HTTP call to a customer endpoint
+   * (webhook_check policies, the external verdict provider). For the built-in
+   * demo hold, whose pretend act must not reach anyone's systems.
+   */
+  skipOutbound?: boolean;
   computeSignals?: (orgId: string, agentId: string | null, sql: GuardSql) => Promise<Array<{ type: string; label: string }>>;
   /**
    * Side-effect-free dry-run (preflight plan preview). Skips exactly:

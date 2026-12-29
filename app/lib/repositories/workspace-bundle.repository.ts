@@ -208,9 +208,14 @@ export async function importWorkspaceBundle(
       }
       const present = allowed.filter((c) => row[c.name] !== undefined);
       const insertCols = ['org_id', ...present.map((c) => `"${c.name}"`)].join(', ');
-      const values = present.map((c) =>
-        c.sqlType === 'jsonb' && row[c.name] !== null ? JSON.stringify(row[c.name]) : row[c.name],
-      );
+      const values = present.map((c) => {
+        const value = row[c.name];
+        // `system:*` principals are this server's own word about a row (the demo
+        // hold is recognised by one). A bundle is a file a person can edit, so
+        // it cannot speak for the server.
+        if (c.name === 'created_by' && typeof value === 'string' && value.trim().toLowerCase().startsWith('system:')) return null;
+        return c.sqlType === 'jsonb' && value !== null ? JSON.stringify(value) : value;
+      });
       // Explicit ::casts keep jsonb/timestamptz round-trips driver-agnostic.
       // Every declared placeholder must be referenced, so the two branches
       // lay out their params differently.

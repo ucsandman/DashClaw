@@ -16,6 +16,7 @@ import { resolveAgentIdentity } from '../../lib/guard-identity';
 import { statedConfidence, prepareRecordReads, recordRunningAction, attachAssumptionAlerts } from '../../lib/guard/route-record';
 import { tryIdempotentReplay } from '../../lib/guard/route-replay';
 import { requestedAttemptId, attachExecutionClaim } from '../../lib/guard/route-claim';
+import { reservedNameError } from '../../lib/first-hold.js';
 
 /**
  * POST /api/guard — Evaluate guard policies for a proposed action.
@@ -108,6 +109,8 @@ export async function POST(request: Request) {
     if (!valid) {
       return NextResponse.json({ error: 'Validation failed', details: errors }, { status: 400 });
     }
+    const reserved = reservedNameError(data);
+    if (reserved) return NextResponse.json(reserved, { status: 400 });
 
     // Fleet attribution (v4.3): the pretool hook stamps the harness session uuid
     // on every ?record=true guard payload, and the subagent instance uuid on a

@@ -42,7 +42,7 @@ import { getLatestPatchRefs } from '../../lib/repositories/artifacts.repository'
 import { findInheritedConfidence, guardDecisionExists } from '../../lib/repositories/guard.repository';
 import { deleteSyntheticAgentTraces, deleteAgentTracesByIds } from '../../lib/repositories/agents.repository';
 import crypto from 'crypto';
-import { isDemoHold, FIRST_HOLD_ACT } from '../../lib/first-hold.js';
+import { isDemoHold, reservedNameError, FIRST_HOLD_ACT } from '../../lib/first-hold.js';
 
 const GUARD_DECISION_ID_RE = /^act_gd_[a-f0-9]{16}$/;
 
@@ -296,6 +296,8 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
+    const reserved = reservedNameError(data);
+    if (reserved) return NextResponse.json(reserved, { status: 400 });
 
     // Fleet attribution (v4.3): the pretool hook stamps the harness session uuid
     // (fan-out grouping key) on every record, and the subagent instance uuid on

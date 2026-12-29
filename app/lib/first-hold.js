@@ -22,6 +22,32 @@ export const DEMO_HOLD_GOAL = 'Demo only. Pretend force push over main. Nothing 
 export const DEMO_HOLD_PRINCIPAL = 'system:demo-hold';
 export const DEMO_HOLD_OUTPUT = 'Demo only. Nothing was run.';
 
+// Path segments with a meaning of their own under /api/approvals/. An action
+// carrying one of them as its id could not be answered there.
+const RESERVED_ACTION_IDS = new Set(['demo', 'bulk', 'floods']);
+
+/**
+ * Why a client may not send these fields, or null when it may. The operator
+ * learns that the demo card is harmless, so no agent may use the demo's names.
+ * This is the second line of defence: nothing trusts the names alone, see
+ * isDemoHold.
+ *
+ * @returns {{ error: string, code: string } | null}
+ */
+export function reservedNameError({ agent_id, action_type, action_id } = {}) {
+  const same = (value, name) => String(value ?? '').trim().toLowerCase() === name;
+  if (same(agent_id, DEMO_HOLD_AGENT_ID)) {
+    return { error: `agent_id "${DEMO_HOLD_AGENT_ID}" is reserved for the built-in demo. Choose another agent id.`, code: 'RESERVED_AGENT_ID' };
+  }
+  if (same(action_type, DEMO_HOLD_ACTION_TYPE)) {
+    return { error: `action_type "${DEMO_HOLD_ACTION_TYPE}" is reserved for the built-in demo.`, code: 'RESERVED_ACTION_TYPE' };
+  }
+  if (RESERVED_ACTION_IDS.has(String(action_id ?? '').trim().toLowerCase())) {
+    return { error: `action_id "${action_id}" is reserved. Leave action_id out and one is created for you.`, code: 'RESERVED_ACTION_ID' };
+  }
+  return null;
+}
+
 /**
  * True only for a row the demo route itself created. The approval card tells
  * the operator "this is a demo, nothing runs" on the strength of this answer,

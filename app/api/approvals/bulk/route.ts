@@ -8,6 +8,7 @@ import { getSql } from '../../../lib/db';
 import { apiErrorResponse } from '../../../lib/apiErrors';
 import { logActivity } from '../../../lib/audit';
 import { listPendingApprovalIdsByPolicy, recordBulkApprovals, sweepExpiredApprovals, listActionApprovalFacts, settleApprovedDemoHolds } from '../../../lib/repositories/actions.repository';
+import { isDemoHold } from '../../../lib/first-hold.js';
 import { ingestApprovalAdjudicationBatch } from '../../../lib/guard/calibration-feedback';
 import { getPolicyById } from '../../../lib/repositories/guardrails.repository';
 import { clearApprovalNotifications } from '../../../lib/approvalNotifications';
@@ -135,7 +136,8 @@ export async function POST(request: Request) {
             console.warn('[APPROVALS_BULK] calibration fact lookup failed:', (err as Error)?.message);
             return [];
           });
-        await ingestApprovalAdjudicationBatch(sql, orgId, facts.map((f) => ({
+        // A verdict on the demo hold is practice, not a label.
+        await ingestApprovalAdjudicationBatch(sql, orgId, facts.filter((f) => !isDemoHold(f)).map((f) => ({
           actionId: f.action_id,
           agentId: f.agent_id,
           riskScore: f.risk_score,

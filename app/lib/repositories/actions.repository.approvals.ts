@@ -177,10 +177,10 @@ export async function listActionApprovalFacts(
   sql: SqlClient,
   orgId: string,
   actionIds: string[],
-): Promise<Array<{ action_id: string; agent_id: string | null; risk_score: number }>> {
+): Promise<Array<{ action_id: string; agent_id: string | null; action_type: string | null; created_by: string | null; risk_score: number }>> {
   if (actionIds.length === 0) return [];
   const rows = await sql.query(
-    `SELECT action_id, agent_id, risk_score
+    `SELECT action_id, agent_id, action_type, created_by, risk_score
      FROM action_records
      WHERE org_id = $1 AND action_id = ANY($2)`,
     [orgId, actionIds],
@@ -188,6 +188,8 @@ export async function listActionApprovalFacts(
   return rows.map((r: Row) => ({
     action_id: String(r.action_id ?? ''),
     agent_id: (r.agent_id as string | null) ?? null,
+    action_type: (r.action_type as string | null) ?? null,
+    created_by: (r.created_by as string | null) ?? null,
     risk_score: Number(r.risk_score) || 0,
   }));
 }
@@ -536,9 +538,9 @@ export async function getActionForGrant(
   sql: SqlClient,
   orgId: string,
   actionId: string,
-): Promise<{ action_id: string; action_type: string; status: string; risk_score: number; context: string | null; guard_decision_id: string | null; created_by: string | null; approval_expires_at: string | null; created_at: string | null } | null> {
+): Promise<{ action_id: string; agent_id: string | null; action_type: string; status: string; risk_score: number; context: string | null; guard_decision_id: string | null; created_by: string | null; approval_expires_at: string | null; created_at: string | null } | null> {
   const rows = await sql`
-    SELECT ar.action_id, ar.action_type, ar.status, ar.risk_score, gd.context,
+    SELECT ar.action_id, ar.agent_id, ar.action_type, ar.status, ar.risk_score, gd.context,
            ar.guard_decision_id, ar.created_by, ar.approval_expires_at, ar.created_at
     FROM action_records ar
     LEFT JOIN guard_decisions gd
@@ -550,6 +552,7 @@ export async function getActionForGrant(
   if (!r) return null;
   return {
     action_id: String(r.action_id),
+    agent_id: r.agent_id == null ? null : String(r.agent_id),
     action_type: String(r.action_type ?? ''),
     status: String(r.status ?? ''),
     risk_score: Number(r.risk_score) || 0,

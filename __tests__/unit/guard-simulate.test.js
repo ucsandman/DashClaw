@@ -94,6 +94,18 @@ describe('evaluateGuard simulate mode', () => {
   // paired: __tests__/unit/guard-engine.test.js "escalates decision on
   // webhook response" already proves deliverGuardWebhook fires (and is
   // honored) outside simulate mode.
+  it('skipOutbound skips the webhook too, but grades and records the decision as usual', async () => {
+    const sql = createSqlMock({
+      taggedResponses: [[makePolicy('webhook_check', { url: 'https://example.com/hook' })]],
+    });
+    const result = await evaluateGuard('org_1', {
+      agent_id: 'agent-a', action_type: 'deploy', declared_goal: 'deploy the thing', risk_score: 20,
+    }, sql, { skipOutbound: true });
+    expect(mockDeliverGuardWebhook).not.toHaveBeenCalled();
+    expect(result.simulated).toBeUndefined();
+    expect(sql.taggedCalls.some((c) => /INSERT INTO guard_decisions/i.test(c.text))).toBe(true);
+  });
+
   it('T2: still calls deliverGuardWebhook for a webhook_check policy outside simulate mode', async () => {
     mockDeliverGuardWebhook.mockResolvedValue({
       success: true,

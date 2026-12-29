@@ -213,7 +213,7 @@ export async function evaluateGuard(orgId: string, context: GuardEvalContext, sq
     // (preflight plan preview) must never do either for a preview the
     // operator hasn't reviewed yet. Same gating shape as the grant passes
     // below (options.simulate short-circuits before any side effect).
-    if (!options.simulate) {
+    if (!options.simulate && !options.skipOutbound) {
       await timed('webhooks', () => runWebhookPolicies(policies, deps, liveAcc));
       // External policy verdict (RFC 2026-08-13, #219) — same slot rationale
       // as the calibration controller below: after the last phase where

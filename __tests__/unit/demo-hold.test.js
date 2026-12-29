@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 
-const { evaluateGuard, createActionRecord, findOpenApprovalRequest, incrementTrialActionCount, fireApprovalSurfaces, fireActionAlert, getSettings } = vi.hoisted(() => ({
+const { evaluateGuard, createActionRecord, findOpenApprovalRequest, incrementTrialActionCount, fireApprovalSurfaces, fireActionAlert, getSettings, recordApproval, getActionStatus, getActionSummary, settleApprovedDemoHolds, getGuardDecisionById, ingestApprovalAdjudication } = vi.hoisted(() => ({
   evaluateGuard: vi.fn(),
   createActionRecord: vi.fn(),
   findOpenApprovalRequest: vi.fn(),
@@ -8,6 +8,12 @@ const { evaluateGuard, createActionRecord, findOpenApprovalRequest, incrementTri
   fireApprovalSurfaces: vi.fn(),
   fireActionAlert: vi.fn(),
   getSettings: vi.fn(),
+  recordApproval: vi.fn(),
+  getActionStatus: vi.fn(),
+  getActionSummary: vi.fn(),
+  settleApprovedDemoHolds: vi.fn(),
+  getGuardDecisionById: vi.fn(),
+  ingestApprovalAdjudication: vi.fn(),
 }));
 
 vi.mock('next/server', async (importOriginal) => ({
@@ -21,8 +27,17 @@ vi.mock('@/lib/repositories/actions.repository', async (importOriginal) => ({
   createActionRecord,
   createBlockedActionRecord: vi.fn(),
   getActionIdByIdempotencyKey: vi.fn(),
+  recordApproval,
+  getActionStatus,
+  getActionSummary,
+  settleApprovedDemoHolds,
 }));
-vi.mock('@/lib/repositories/actions.repository.approvals', () => ({ findOpenApprovalRequest }));
+vi.mock('@/lib/repositories/guardrails.repository', async (importOriginal) => ({ ...(await importOriginal()), getGuardDecisionById }));
+vi.mock('@/lib/guard/calibration-feedback', () => ({ ingestApprovalAdjudication }));
+vi.mock('@/lib/audit', () => ({ logActivity: vi.fn() }));
+vi.mock('@/lib/webhooks', () => ({ fireWebhooksForApproval: vi.fn(async () => {}) }));
+vi.mock('@/lib/approvalNotifications', () => ({ clearApprovalNotifications: vi.fn() }));
+vi.mock('@/lib/repositories/actions.repository.approvals', async (importOriginal) => ({ ...(await importOriginal()), findOpenApprovalRequest }));
 vi.mock('@/lib/repositories/hosted-workspace.repository', () => ({ incrementTrialActionCount }));
 vi.mock('@/lib/repositories/settings.repository', () => ({ getSettings }));
 vi.mock('@/lib/approvalSurfaces', () => ({ fireApprovalSurfaces }));
@@ -31,8 +46,7 @@ vi.mock('@/lib/events', () => ({ EVENTS: { ACTION_CREATED: 'action.created' }, p
 
 import { GET as routeGet, POST as routePost } from '@/api/approvals/[actionId]/route';
 import { isSyntheticEvent } from '@/lib/calibration-mining.js';
-import { ingestApprovalAdjudication, ingestApprovalAdjudicationBatch } from '@/lib/guard/calibration-feedback';
-import { DEMO_HOLD_AGENT_ID, DEMO_HOLD_ACTION_TYPE, DEMO_HOLD_PRINCIPAL, FIRST_HOLD_ACT, isDemoHold } from '@/lib/first-hold.js';
+import { DEMO_HOLD_AGENT_ID, DEMO_HOLD_ACTION_TYPE, DEMO_HOLD_PRINCIPAL, FIRST_HOLD_ACT, isDemoHold, reservedNameError } from '@/lib/first-hold.js';
 import { BROWSER_HELD_ACTION } from '@/lib/hosted/browser-action.js';
 import { enrichWithPlainLanguage } from '@/api/actions/route';
 
@@ -123,13 +137,6 @@ describe('demo hold stays out of the learning loops', () => {
     expect(isSyntheticEvent({ agent_id: DEMO_HOLD_AGENT_ID })).toBe(true);
   });
 
-  it('is never ingested as an approval verdict', async () => {
-    const verdict = { actionId: 'a', agentId: DEMO_HOLD_AGENT_ID, riskScore: 90, approved: true, source: 'approval' };
-    expect(await ingestApprovalAdjudication({}, 'org_default', verdict)).toBeNull();
-    expect(await ingestApprovalAdjudicationBatch({}, 'org_default', [verdict])).toBe(0);
-    expect(getSettings).not.toHaveBeenCalled();
-  });
-
   it('shares the simulated act with the hosted trial card', () => {
     expect(BROWSER_HELD_ACTION.act).toBe(FIRST_HOLD_ACT);
   });
@@ -164,5 +171,107 @@ describe('demo hold on the approval card', () => {
     expect(isDemoHold({ ...spoof, created_by: DEMO_HOLD_PRINCIPAL })).toBe(true);
     const [row] = await enrichWithPlainLanguage(async () => [], 'org_default', [spoof]);
     expect(row.plain.headline).not.toMatch(/GitHub/i);
+  });
+});
+
+// Findings of the 2026-12-29 security review of the demo hold.
+describe('the demo never gets between a human and a real action', () => {
+  const answer = (body, id = 'demo') => routePost(new Request(`http://localhost/api/approvals/${id}`, {
+    method: 'POST',
+    headers: { 'x-org-id': 'org_default', 'x-org-role': 'admin', 'x-user-id': 'usr_local_admin', 'content-type': 'application/json' },
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  }), params(id));
+  const real = { action_id: 'demo', agent_id: 'agent-x', action_type: 'deploy', created_by: 'key_1', status: 'pending_approval' };
+  const demoRow = { action_id: 'act_d', agent_id: DEMO_HOLD_AGENT_ID, action_type: DEMO_HOLD_ACTION_TYPE, created_by: DEMO_HOLD_PRINCIPAL, status: 'pending_approval' };
+
+  beforeEach(() => {
+    getActionStatus.mockResolvedValue({ ...real });
+    recordApproval.mockImplementation(async (_s, _o, id, p) => ({ ...real, action_id: id, status: p.newStatus }));
+    getActionSummary.mockResolvedValue({ ...real, risk_score: 80 });
+  });
+
+  it.each(['deny', 'allow'])('%s on an action whose id is "demo" reaches that action', async (decision) => {
+    const res = await answer({ decision });
+    expect(res.status).toBe(200);
+    expect(recordApproval).toHaveBeenCalledWith(expect.anything(), 'org_default', 'demo', expect.objectContaining({ decision }));
+    expect(createActionRecord).not.toHaveBeenCalled();
+  });
+
+  it('a malformed or unusable answer is refused, never turned into a demo', async () => {
+    expect((await answer('{"decision":')).status).toBe(400);
+    expect((await answer({ decision: 'maybe' })).status).toBe(400);
+    expect((await answer({ decision: null })).status).toBe(400);
+    expect(createActionRecord).not.toHaveBeenCalled();
+  });
+
+  it('an empty object still asks for the demo, which is what the CLI sends', async () => {
+    expect((await answer({})).status).toBe(201);
+    expect(recordApproval).not.toHaveBeenCalled();
+  });
+
+  it('a denial of an agent that borrows the demo names still teaches calibration', async () => {
+    const lookalike = { ...real, agent_id: DEMO_HOLD_AGENT_ID, action_type: DEMO_HOLD_ACTION_TYPE };
+    recordApproval.mockResolvedValue({ ...lookalike, status: 'failed' });
+    getActionSummary.mockResolvedValue({ ...lookalike, risk_score: 80 });
+    await answer({ decision: 'deny' }, 'act_1');
+    expect(ingestApprovalAdjudication).toHaveBeenCalledTimes(1);
+  });
+
+  it('a verdict on the real demo teaches nothing', async () => {
+    getActionStatus.mockResolvedValue({ ...demoRow });
+    recordApproval.mockResolvedValue({ ...demoRow, status: 'failed' });
+    getActionSummary.mockResolvedValue({ ...demoRow, risk_score: 90 });
+    expect((await answer({ decision: 'deny' }, 'act_d')).status).toBe(200);
+    expect(ingestApprovalAdjudication).not.toHaveBeenCalled();
+  });
+
+  it('a saved approval survives a failure to finish the demo', async () => {
+    getActionStatus.mockResolvedValue({ ...demoRow });
+    recordApproval.mockResolvedValue({ ...demoRow, status: 'running' });
+    settleApprovedDemoHolds.mockRejectedValue(new Error('db gone'));
+    expect((await answer({ decision: 'allow' }, 'act_d')).status).toBe(200);
+  });
+});
+
+describe('what the demo says about the rules is true', () => {
+  it.each([
+    ['require_approval', 'policy'], ['block', 'blocked'], ['allow', 'demo'], ['warn', 'demo'],
+  ])('verdict %s is reported as %s', async (decision, expected) => {
+    evaluateGuard.mockResolvedValue({ decision, decision_id: 'gd', risk_score: 90 });
+    expect((await (await POST(request())).json()).held_by).toBe(expected);
+  });
+
+  it('a repeat reads the stored verdict, runs no guard and writes nothing', async () => {
+    findOpenApprovalRequest.mockResolvedValue({ action_id: 'act_open', guard_decision_id: 'gd_1' });
+    getGuardDecisionById.mockResolvedValue({ decision: 'block' });
+    expect(await (await POST(request())).json()).toMatchObject({ action_id: 'act_open', held_by: 'blocked' });
+    getGuardDecisionById.mockResolvedValue(null);
+    expect((await (await POST(request())).json()).held_by).toBe('unknown');
+    expect(evaluateGuard).not.toHaveBeenCalled();
+    expect(createActionRecord).not.toHaveBeenCalled();
+  });
+
+  it('calls no customer endpoint', async () => {
+    await POST(request());
+    expect(evaluateGuard.mock.calls[0][3]).toEqual({ skipOutbound: true });
+  });
+});
+
+describe('reserved names', () => {
+  it.each([
+    [{ agent_id: 'dashclaw-demo' }, 'RESERVED_AGENT_ID'],
+    [{ agent_id: ' DashClaw-Demo ' }, 'RESERVED_AGENT_ID'],
+    [{ action_type: 'demo.first_hold' }, 'RESERVED_ACTION_TYPE'],
+    [{ action_id: 'demo' }, 'RESERVED_ACTION_ID'],
+    [{ action_id: 'bulk' }, 'RESERVED_ACTION_ID'],
+    [{ action_id: 'floods' }, 'RESERVED_ACTION_ID'],
+  ])('%o is refused', (fields, code) => {
+    expect(reservedNameError({ agent_id: 'a', action_type: 'deploy', ...fields })?.code).toBe(code);
+  });
+
+  it('ordinary agents pass, the CLI fallback agent included', () => {
+    expect(reservedNameError({ agent_id: 'dashclaw-up-demo', action_type: 'security' })).toBeNull();
+    expect(reservedNameError({ agent_id: 'claude-code', action_type: 'demo', action_id: 'act_demo' })).toBeNull();
+    expect(reservedNameError({})).toBeNull();
   });
 });
