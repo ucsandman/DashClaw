@@ -3,10 +3,10 @@
     "generatedAt": "2026-11-25",
     "archiveNote": "UNREACHABLE at runtime, independent of auth/middleware. Next.js App Router treats any path segment starting with an underscore as a private folder (https://nextjs.org/docs/app/building-your-application/routing/colocation#private-folders) and excludes it from route generation entirely. So app/api/_archive/**/route.js files never become live endpoints — a request to /api/_archive/anything 404s before middleware.js or next.config.js are even consulted for that path. Confirmed by reading next.config.js (no rewrites() or redirects() entry references '_archive') and middleware.js in full (zero string matches for '_archive'; its matcher config only lists '/api/:path*' plus specific pages, and none of the demo-mode dispatch tables, PUBLIC_ROUTES, or hosted-public-path checks mention _archive). scripts/lib/route-sql-guard.mjs explicitly skips the '_archive' directory when walking route files, confirming the team already treats it as inert/excluded tooling-side. Net effect: these 48 archived route files are dead code from a routing standpoint — the handlers themselves are syntactically intact and mostly still reference live schema tables (verified goals, milestones, ideas, contacts, interactions, agent_messages, message_threads, shared_docs, context_points, context_entries, calendar_events, snippets, user_observations/preferences/moods/approaches, notification_preferences, workflows, executions, scheduled_jobs, agent_pairings, agent_identities, content, health_snapshots, entities, topics, and feedback all still exist in schema/schema.js), but none of that matters because the folder is never mounted as a route. Un-archiving (renaming _archive -> something routable) would make most of them functional again since they read live tables.",
     "counts": {
-      "total": 476,
+      "total": 477,
       "stable": 339,
       "beta": 25,
-      "experimental": 111,
+      "experimental": 112,
       "archived": 0,
       "deprecated": 1
     }
@@ -2568,6 +2568,19 @@
           "file": "app/api/hosted/cleanup/route.ts"
         },
         {
+          "id": "post-api-hosted-exit",
+          "name": "POST /api/hosted/exit",
+          "kind": "api",
+          "status": "experimental",
+          "interface": "POST /api/hosted/exit",
+          "purpose": "Stores one anonymous answer to the hosted trial exit question, \"What stopped you?\": an allowlisted reason code and an optional comment of at most 500 characters. Body: { reason, comment? }.",
+          "auth": "public (middleware isHostedPublicRequest allows POST on this exact path; route also self-guards with isHostedMode)",
+          "response": "{ ok: true } with status 202",
+          "errors": "404 if not hosted mode; 403 { error: 'cross_site_request' } when the browser marks the request Sec-Fetch-Site: cross-site (an absent header passes); 415 { error: 'unsupported_media_type' } unless the content type is application/json; 413 { error: 'payload_too_large' } when the body is over 8192 bytes, declared or streamed; 400 { error: 'invalid_request' } when the body is not a JSON object or the reason is outside the allowlist",
+          "gotchas": "The 202 is the same whether the answer was stored, rate limited (5 per IP per day, in memory) or dropped by the instance wide ceiling of 200 a day, so the response says nothing about server state. A ceiling drop is logged with the reason code only, and the operator card on /setup says when the ceiling was reached. No IP, user agent, cookie or workspace id is stored. Reason counts surface in GET /api/hosted/funnel as annotations.exitReasons. The comment text is never public: only the hosted instance operator sees it, on /setup.",
+          "file": "app/api/hosted/exit/route.ts"
+        },
+        {
           "id": "get-api-hosted-funnel",
           "name": "GET /api/hosted/funnel",
           "kind": "api",
@@ -2575,7 +2588,7 @@
           "interface": "GET /api/hosted/funnel",
           "purpose": "Returns the aggregate trial activation funnel (conversion rates, cohort trends) with a 60s in-memory cache.",
           "auth": "public (middleware isHostedPublicRequest allows GET on this exact path; route also self-guards with isHostedMode)",
-          "response": "{ hosted: true, ...funnel data from getTrialFunnel }",
+          "response": "{ hosted: true, ...funnel data from getTrialFunnel }. annotations.exitReasons holds the exit answer counts by reason code (never the comment text); each cohorts[] week carries bySource [{ source, minted }], with the drill and drill-claimed labels never folded into other. Stranger mints per week are minted minus the drill label only; drill-claimed is a stranger",
           "errors": "404 if not hosted mode",
           "gotchas": "60-second per-instance in-memory cache (module-level variable, not per-request) so an unauthenticated hot loop hits memory, not the DB; discloses more than /api/hosted/capacity (conversion rates/trends) but no org ids, slugs, or key prefixes.",
           "file": "app/api/hosted/funnel/route.ts"
@@ -6530,7 +6543,7 @@
       "title": "MCP Server",
       "package": {
         "name": "@dashclaw/mcp-server",
-        "version": "3.1.11",
+        "version": "3.1.12",
         "bin": {
           "dashclaw-mcp": "bin/dashclaw-mcp.js"
         },
