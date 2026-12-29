@@ -106,9 +106,40 @@ follow from that, and every result says so:
 * Codex and Hermes hooks read the server address and key from the environment.
   The driver first replays with nothing exported, then with the two documented
   exports. `hook.needs_manual_exports` records which one caught the call.
-* OpenClaw is an in-process gateway plugin with no command-line hook. The cell
-  runs the real installer against the real `openclaw` binary, then stops as
-  `blocked`. A blocked cell is never counted as a pass.
+* OpenClaw is a plugin inside the gateway, with no command to pipe a payload to.
+  Its cell works differently, see the next section. No agent turn runs in the
+  gateway, because that needs a model login.
+
+### OpenClaw
+
+The cell runs the real installer against the real `openclaw` binary, then does
+three things in this order:
+
+1. **Approve by hand.** OpenClaw wants a person to approve a plugin that does not
+   come from ClawHub. Without a terminal the installer cannot ask, so it exits 1
+   and prints two commands for that person. The machine is thrown away and the
+   package is ours, so the driver types exactly those two commands and then runs
+   the installer again. It accepts only those two shapes, for our own package,
+   and lists the step under `deviations`. The time a person needs to read and
+   decide is not in the timing.
+2. **Start the gateway.** The driver runs `openclaw gateway run` and reads the
+   plugins from the line the gateway prints once it listens. Our plugin must be
+   in it, or the cell fails at stage `gateway`. `openclaw plugins list` is
+   recorded beside it and decides nothing: OpenClaw 2026.9.2 answers "loaded"
+   there even when its gateway leaves the plugin out. If the gateway does not
+   start at all, nobody can tell, and the cell is `blocked`.
+3. **Call the handler.** The plugin is loaded from the folder OpenClaw installed
+   it to, never from this repository. It gets the config and the `.env` that the
+   installer wrote. A small stand-in for the plugin API collects its handlers,
+   and `before_tool_call` receives the event the gateway sends for `exec`. The
+   one value the driver changes is `approvalWaitMs`, one second instead of a
+   minute, as `DASHCLAW_APPROVAL_TIMEOUT=0` does for the hooks.
+
+It passes only when the handler returns a block and a new pending approval is on
+the server, the same rule as for the other agents. `t_first_catch` includes the
+install, the approval commands and the start of the gateway. The plugin comes
+from npm at the version the installer pins, so a change to
+`packages/openclaw-plugin` is not tested before it is published.
 
 Each run ends with one line, `FARM_RESULT <json>`: cell id, os, node, user,
 entry, agent, source, app form, pass, blocked, failed_stage, t_health,

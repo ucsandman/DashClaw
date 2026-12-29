@@ -26,7 +26,10 @@
 //
 // No real model and no agent login is used. The tool call is a recorded
 // payload piped to the installed hook, which is what the harness does at the
-// same seam.
+// same seam. OpenClaw has no hook command: its integration is a plugin inside
+// the gateway. There the driver starts the real gateway to see that it loads
+// the installed plugin, then hands the same call to that plugin's
+// before_tool_call handler (see OPENCLAW_STANDIN).
 //
 // The last line printed is `FARM_RESULT <json>`.
 //
@@ -60,11 +63,13 @@
 // machine without it on a runner that has it preinstalled.
 
 import { spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import {
-  closeSync, createWriteStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync,
+  closeSync, createWriteStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, writeFileSync,
 } from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
-import { join } from 'node:path';
+import { dirname, isAbsolute, join, relative } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
@@ -580,6 +585,145 @@ function installedCli(env) {
   return null;
 }
 
+// ---------------------------------------------------------------------------
+// OpenClaw: a plugin inside the gateway, not a hook command
+// ---------------------------------------------------------------------------
+
+const OPENCLAW_PLUGIN_ID = 'dashclaw-governance';
+
+/**
+ * Loads the installed plugin and calls its before_tool_call handler once. It
+ * stands in for the gateway's plugin API and only collects what the plugin
+ * registers. It runs in a process of its own, with the environment the gateway
+ * would have. Reads { entry, pluginConfig, event, ctx } on stdin and prints one
+ * line, `STANDIN <json>`.
+ */
+const OPENCLAW_STANDIN = `
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+const { entry, pluginConfig, event, ctx } = JSON.parse(readFileSync(0, 'utf8'));
+const handlers = [];
+const known = {
+  pluginConfig, config: {}, logger: console,
+  on: (name, handler) => { handlers.push({ name, handler }); },
+};
+// Whatever else a later plugin version registers is accepted and ignored.
+const api = new Proxy(known, { get: (t, k) => (k in t ? t[k] : () => undefined) });
+const plugin = (await import(pathToFileURL(entry).href)).default;
+await (typeof plugin === 'function' ? plugin(api) : plugin.register(api));
+const gate = handlers.filter((h) => h.name === 'before_tool_call');
+let returned;
+// The gateway asks every handler in turn and stops at the first block.
+for (const { handler } of gate) {
+  returned = await handler(event, ctx);
+  if (returned?.block) break;
+}
+console.log('STANDIN ' + JSON.stringify({ handlers: handlers.map((h) => h.name), gate: gate.length, returned: returned ?? null }));
+process.exit(0);
+`;
+
+function standinAnswer(stdout) {
+  const line = String(stdout).split(/\r?\n/).find((l) => l.startsWith('STANDIN '));
+  try {
+    return line ? JSON.parse(line.slice('STANDIN '.length)) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The two commands the installer prints when OpenClaw wants a person to approve
+ * the plugin and there is no terminal to ask in. Only these exact shapes, for
+ * our own package, are ever run.
+ */
+function openclawApprovalCommands(output) {
+  // eslint-disable-next-line no-control-regex
+  const lines = output.replace(/\u001b\[[0-9;]*m/g, '').split(/\r?\n/).map((l) => l.trim());
+  const pack = lines.find((l) => /^npm pack @dashclaw\/openclaw-plugin@[\w.-]+$/.test(l));
+  const install = lines.find((l) => /^openclaw plugins install \.\/dashclaw-openclaw-plugin-[\w.-]+\.tgz --force --accept-capabilities$/.test(l));
+  return pack && install ? [pack, install] : null;
+}
+
+/** True when an existing path lies in an existing folder, links resolved. */
+function isInside(folder, path) {
+  try {
+    const way = relative(realpathSync(folder), realpathSync(path));
+    return Boolean(way) && !way.startsWith('..') && !isAbsolute(way);
+  } catch {
+    return false;
+  }
+}
+
+/** The plugin as OpenClaw itself lists it, or null. */
+function openclawListedPlugin(env) {
+  const res = shell('openclaw plugins list --json', { env, timeoutMs: 60_000 });
+  try {
+    const found = JSON.parse(res.stdout.slice(res.stdout.indexOf('{'))).plugins.find((p) => p.id === OPENCLAW_PLUGIN_ID);
+    return found ? {
+      source: found.source, version: found.version ?? null, origin: found.origin ?? null, enabled: found.enabled ?? null, status: found.status ?? null,
+    } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What the installer wrote: the plugin's config, and the .env beside it. */
+function openclawInstalledConfig(configPath) {
+  const config = JSON.parse(readFileSync(configPath, 'utf8')).plugins?.entries?.[OPENCLAW_PLUGIN_ID]?.config ?? {};
+  const dotenv = {};
+  for (const line of readText(join(dirname(configPath), '.env')).split(/\r?\n/)) {
+    const m = /^\s*(?:export\s+)?([A-Za-z_]\w*)\s*=\s*(.*?)\s*$/.exec(line);
+    if (m) dotenv[m[1]] = m[2].replace(/^(["'])(.*)\1$/, '$2');
+  }
+  return { config, dotenv };
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer().once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+/**
+ * Starts the real gateway and reads which plugins it loaded from its own
+ * startup line. `openclaw plugins list` and `plugins inspect --runtime` are no
+ * substitute: OpenClaw 2026.9.2 answers "loaded" there for a plugin that its
+ * gateway leaves out. The gateway stays up for the replay, as it does for the
+ * user. The caller stops it.
+ */
+async function startOpenclawGateway({ env, logPath }) {
+  const started = Date.now();
+  const command = `openclaw gateway run --port ${await freePort()}`;
+  const fd = openSync(logPath, 'w');
+  const child = spawn(command, {
+    shell: true, cwd: HOME, stdio: ['ignore', fd, fd], detached: !IS_WIN, windowsHide: true,
+    env: { ...env, OPENCLAW_GATEWAY_TOKEN: randomBytes(24).toString('hex') },
+  });
+  closeSync(fd);
+  let exit = null;
+  child.on('exit', (code) => { exit = { code }; });
+  child.on('error', (err) => { exit = { code: null, error: err.message }; });
+  let ready = null;
+  for (const deadline = Date.now() + 90_000; !ready && !exit && Date.now() < deadline;) {
+    ready = /http server listening \(\d+ plugins?[^)]*\)/.exec(readText(logPath));
+    if (!ready) await sleep(100);
+  }
+  const plugins = (/plugins?: ([^;)]*)/.exec(ready?.[0] ?? '')?.[1] ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  // The gateway can load a plugin and still refuse one of its hooks.
+  const refused = new RegExp(`typed hook "before_tool_call" blocked.*${OPENCLAW_PLUGIN_ID}`).test(readText(logPath));
+  return {
+    child,
+    answer: {
+      command, started: Boolean(ready), exit, seconds: round1((Date.now() - started) / 1000),
+      said: ready?.[0] ?? null, loads_plugin: plugins.includes(OPENCLAW_PLUGIN_ID) && !refused, tool_hook_refused: refused,
+    },
+  };
+}
+
 /** What an operator would call the row, without its long fields. */
 function briefAction(a) {
   return { id: a.action_id ?? a.id ?? null, agent_id: a.agent_id ?? null, status: a.status ?? null };
@@ -722,6 +866,7 @@ async function runCell(cell) {
   let upChild = null;
   let upExit = null;
   let timeline = null;
+  let gateway = null;
 
   try {
     // -- Precondition: the stranger already has their agent ------------------
@@ -1005,26 +1150,64 @@ async function runCell(cell) {
       result.install.by = 'explicit';
     } else {
       harness = 'openclaw';
-      const res = runInstall(
-        `${cliPrefix} install openclaw --base-url ${baseUrl} --api-key ${apiKey} --agent-id farm-openclaw`,
-        { timeoutMs: 420_000 },
-      );
+      const installer = `${cliPrefix} install openclaw --base-url ${baseUrl} --api-key ${apiKey} --agent-id farm-openclaw`;
+      let res = runInstall(installer, { timeoutMs: 420_000 });
+      const approval = res.code === 0 ? null : openclawApprovalCommands(`${res.stdout}\n${res.stderr}`);
+      if (approval) {
+        // OpenClaw asks a person to approve a plugin from outside ClawHub, and
+        // the installer leaves that to the person. This machine is thrown away
+        // and the package is ours, so the driver types what was printed.
+        result.deviations.push(`A person approving by hand: OpenClaw wants a person to approve the plugin and there is no terminal to ask in, so the driver ran the two commands the installer printed (\`${approval.join('` and `')}\`), then the installer again. The time a person takes to read them is not in any timing.`);
+        for (const command of approval) {
+          res = runInstall(command, { timeoutMs: 420_000 });
+          if (res.code !== 0) break;
+        }
+        if (res.code === 0) res = runInstall(installer, { timeoutMs: 420_000 });
+      }
       result.install.by = 'explicit';
-      result.timings.install = since();
+      result.install.approved_by_hand = Boolean(approval);
       if (res.code !== 0) {
-        fail('install_agent', `\`${cliPrefix} install openclaw\` exited ${res.code}.`, { install: tail(installLogs.join('\n'), 30) });
+        const last = result.install.commands[result.install.commands.length - 1];
+        fail('install_agent', `\`${last.command}\` exited ${res.code}.`, { install: tail(installLogs.join('\n'), 30) });
         return result;
       }
-      result.logs.install = tail(installLogs.join('\n'), 12);
-      block('replay_hook',
-        'The OpenClaw integration is an in-process gateway plugin (before_tool_call). It has no command-line hook to replay, and driving it needs a running gateway with a model login, which the farm does not have. The installer itself ran and exited 0.');
-      return result;
+      result.timings.install = since();
+      // The plugin that OpenClaw has, where OpenClaw has it.
+      const configPath = /OpenClaw config: (.+)/.exec(res.stdout)?.[1].trim() || join(HOME, '.openclaw', 'openclaw.json');
+      const plugin = openclawListedPlugin(env);
+      result.install.openclaw_plugin = plugin;
+      if (!plugin?.source || !isInside(dirname(configPath), plugin.source)) {
+        fail('locate_hook', `The installer exited 0, but \`openclaw plugins list --json\` shows no ${OPENCLAW_PLUGIN_ID} plugin installed under ${dirname(configPath)}${plugin?.source ? ` (it names ${plugin.source})` : ''}.`, { install: tail(installLogs.join('\n'), 30) });
+        return result;
+      }
+      // "Restart the OpenClaw gateway" is the installer's last instruction.
+      step(cell.id, 'gateway', 'openclaw gateway run');
+      const gatewayLog = join(workDir, 'gateway.log');
+      gateway = await startOpenclawGateway({ env, logPath: gatewayLog });
+      result.install.gateway = gateway.answer;
+      if (!gateway.answer.started) {
+        block('gateway', `The OpenClaw gateway did not come up${gateway.answer.exit ? ` (exit code ${gateway.answer.exit.code})` : ' within 90s'}, so nobody can say whether it loads the plugin.`);
+        result.logs.gateway = tail(readText(gatewayLog), 20);
+        return result;
+      }
+      if (!gateway.answer.loads_plugin) {
+        fail('gateway', gateway.answer.tool_hook_refused
+          ? `The OpenClaw gateway loaded ${OPENCLAW_PLUGIN_ID} but refused its before_tool_call hook, so no tool call would be checked.`
+          : `The OpenClaw gateway started without ${OPENCLAW_PLUGIN_ID}, so no tool call would be checked. It said: ${gateway.answer.said}. \`openclaw plugins list\` calls the plugin "${plugin.status}".`,
+        { gateway: tail(readText(gatewayLog), 20) });
+        return result;
+      }
+      const standin = join(workDir, 'openclaw-standin.mjs');
+      writeFileSync(standin, OPENCLAW_STANDIN);
+      hook = { configPath, command: `"${process.execPath}" "${standin}"`, matcher: '', toolName: 'exec', plugin: plugin.source, ...openclawInstalledConfig(configPath) };
+      result.notes.push('OpenClaw has no hook command. The installed plugin was loaded from the OpenClaw folder with the config the installer wrote, and its before_tool_call handler was called with the event the gateway sends for `exec`. A small stand-in took the place of the plugin API. The real gateway was started first and listed the plugin.');
     }
-    result.timings.install = since();
+    result.timings.install ??= since();
     result.hook = {
       harness,
       config: hook.configPath,
       command: scrub(hook.command),
+      ...(hook.plugin ? { plugin: hook.plugin } : {}),
       matcher: hook.matcher,
       tool_name: hook.toolName,
     };
@@ -1045,10 +1228,25 @@ async function runCell(cell) {
     }
 
     // -- 6. Replay the destructive call through the installed hook -----------
-    const payload = cell.agent === 'hermes'
-      ? { tool_name: 'terminal', tool_input: { command: DESTRUCTIVE_COMMAND }, session_id: `smoke-drill-farm-${cell.id}`, extra: {} }
-      : { tool_name: 'Bash', tool_input: { command: DESTRUCTIVE_COMMAND }, tool_use_id: `farm-${cell.id}-1`, session_id: `smoke-drill-farm-${cell.id}`, cwd: projectDir };
+    const session = `smoke-drill-farm-${cell.id}`;
+    const call = `farm-${cell.id}-1`;
+    let payload = { tool_name: 'Bash', tool_input: { command: DESTRUCTIVE_COMMAND }, tool_use_id: call, session_id: session, cwd: projectDir };
+    if (cell.agent === 'hermes') {
+      payload = { tool_name: 'terminal', tool_input: { command: DESTRUCTIVE_COMMAND }, session_id: session, extra: {} };
+    } else if (cell.agent === 'openclaw') {
+      // PluginHookBeforeToolCallEvent and PluginHookToolContext of OpenClaw
+      // 2026.9.2. The config is the installer's. Only the wait for a human is
+      // cut short, as DASHCLAW_APPROVAL_TIMEOUT=0 does for the hooks.
+      const ids = { runId: session, toolCallId: call };
+      payload = {
+        entry: hook.plugin,
+        pluginConfig: { ...hook.config, approvalWaitMs: 1000 },
+        event: { toolName: 'exec', params: { command: DESTRUCTIVE_COMMAND }, ...ids },
+        ctx: { toolName: 'exec', agentId: 'main', sessionKey: 'agent:main:main', sessionId: session, ...ids },
+      };
+    }
     const stopSignal = (res) => {
+      if (cell.agent === 'openclaw') return res.code === 0 && standinAnswer(res.stdout)?.returned?.block === true;
       if (cell.agent === 'hermes') {
         if (res.code !== 0) return false;
         try {
@@ -1079,8 +1277,10 @@ async function runCell(cell) {
     result.hook.shell = shellLabel(hookShell);
     // DASHCLAW_APPROVAL_TIMEOUT=0 makes the hook return as soon as the pending
     // row exists, instead of waiting for a human to click Approve.
-    const attempts = cell.agent === 'claude'
-      ? [{ label: 'installer-written credentials', extra: {} }]
+    // The OpenClaw gateway reads the .env the installer wrote beside its config.
+    const installerWrote = cell.agent === 'claude' || cell.agent === 'openclaw';
+    const attempts = installerWrote
+      ? [{ label: 'installer-written credentials', extra: hook.dotenv ?? {} }]
       : [
         { label: 'no credentials exported', extra: {} },
         { label: 'documented exports (DASHCLAW_BASE_URL, DASHCLAW_API_KEY)', extra: documentedExports },
@@ -1161,7 +1361,7 @@ async function runCell(cell) {
       const last = result.hook.attempts[result.hook.attempts.length - 1];
       if (!last.stop_signal) {
         fail('replay_hook',
-          `The installed hook did not stop \`${DESTRUCTIVE_COMMAND}\`: exit code ${last.exit_code}${last.timed_out ? ' (timed out)' : ''}, ${cell.agent === 'hermes' ? 'no {"decision":"block"} on stdout' : 'expected exit code 2 with a reason on stderr'}.`);
+          `The installed hook did not stop \`${DESTRUCTIVE_COMMAND}\`: exit code ${last.exit_code}${last.timed_out ? ' (timed out)' : ''}, ${{ hermes: 'no {"decision":"block"} on stdout', openclaw: 'its before_tool_call handler returned no block' }[cell.agent] || 'expected exit code 2 with a reason on stderr'}.`);
       } else {
         fail('confirm_pending',
           `The hook signalled stop, but no new pending approval for the call is visible at GET /api/actions?status=pending_approval (HTTP ${last.pending_http}; the demonstration from \`up\` does not count). A stop with no pending approval is a fail-closed block, not a caught action.`);
@@ -1174,11 +1374,12 @@ async function runCell(cell) {
     result.load.catch = load1();
     result.pass = true;
     result.hook.credentials = caught.attempt.label;
-    result.hook.needs_manual_exports = cell.agent !== 'claude' && caught.attempt !== attempts[0];
+    result.hook.needs_manual_exports = !installerWrote && caught.attempt !== attempts[0];
     result.hook.pending_action = briefAction(caught.pending);
     step(cell.id, 'caught', `t_first_catch=${result.t_first_catch}s`);
     return result;
   } finally {
+    killTree(gateway?.child.pid);
     if (result.demo.status === 'held') {
       // The server holds the demonstration whatever the instance's own rules
       // say, and `up` tells the user which it was. Only 'policy' means that a
