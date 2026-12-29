@@ -49,6 +49,25 @@ def bind_ro(src, target):
     mount(None, target, None, MS_REMOUNT | MS_BIND | MS_RDONLY | keep)
 
 
+def system_usr(job, root):
+    """The host's /usr, read only, under a thin layer in which the folders and the common tools belong to sandbox root.
+
+    Files of the real root cannot be mapped by an unprivileged user and would show up as owned by "nobody". Some guards
+    refuse to trust a git or a folder like that, so without the layer they would be judged stricter than they are."""
+    target = root + "/usr"
+    os.makedirs(target, exist_ok=True)
+    try:
+        mount("overlay", target, "overlay", MS_RDONLY | MS_NODEV | MS_NOSUID, f"lowerdir={job['sysroot']}/usr:/usr")
+    except SandboxError as e:
+        raise SandboxError(f"{e}. An overlay in a user namespace needs Linux 5.11 or newer")
+    # an overlay shows one filesystem, so anything mounted below /usr is added again
+    with open("/proc/self/mountinfo") as f:
+        points = [re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), line.split()[4]) for line in f]
+    for point in sorted({p for p in points if p.startswith("/usr/")}):
+        if os.path.exists(target + point[4:]):
+            bind_ro(point, root + point)
+
+
 def build_root(job):
     root = job["root"]
     mount(None, "/", None, MS_REC | MS_PRIVATE)
@@ -62,7 +81,7 @@ def build_root(job):
             os.symlink(os.readlink(host), root + host)
         elif os.path.isdir(host):
             bind_ro(host, root + host)
-    bind_ro("/usr", root + "/usr")
+    system_usr(job, root)
     for name in ("ld.so.cache", "ld.so.conf", "ld.so.conf.d", "alternatives", "mime.types", "localtime"):
         if os.path.exists("/etc/" + name):
             bind_ro("/etc/" + name, root + "/etc/" + name)

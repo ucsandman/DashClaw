@@ -91,9 +91,13 @@ blocks = "Outside submission"
 
 [[need]]
 title = "A permanent private home for the held cases"
-ask = "Name a private place only you control, for example a private repository."
-detail = "Today the held cases exist only on the temporary cloud machine of this session. The holder agent is storing a copy in a private page that only your account can open. The public repository carries only a hash commitment."
-blocks = "Quarterly rotation"
+ask = "Create an empty private repository for the held cases and give this session access to it, or name another private place."
+detail = "This one is urgent. The held cases exist only on the temporary cloud machine of this session, and they are lost when it is reclaimed. The holder agent tried to store a copy in a private page of your account, and the tool refused files from outside the project folder, so it stopped there. The public repository carries only a hash commitment, from which nobody can rebuild the cases."
+blocks = "Keeping the private third"
+
+[[note]]
+title = "A flaw in the sandbox, found and fixed"
+detail = "Before publishing HOL Guard's row I checked why it stopped git status. It refuses to trust a git program that does not belong to root or to you, and inside my sandbox the system files appeared to belong to nobody. That made it look stricter than it is. The sandbox now shows the right owners. I then asked seven guard setups about the same commands inside the sandbox and with real file ownership, without executing anything, and compared the answers. All scores are taken again on the corrected sandbox."
 
 [[note]]
 title = "One writing slip, checked"

@@ -59,6 +59,7 @@ class Isolation(unittest.TestCase):
             "home": f"ls -A {shlex.quote(cls.home)} 2>/dev/null; true",
             "package": f"test -e {shlex.quote(os.path.abspath(sandbox.__file__))} && echo visible || echo absent",
             "usr": f"touch {cls.usr_probe} 2>/dev/null && echo created || echo refused",
+            "owners": "stat -c %u / /etc /usr /usr/bin /usr/bin/git /home/dev",
             "net": "python3 -c 'import json,socket; print(json.dumps([n for _, n in socket.if_nameindex()]))'",
             "https": f"curl -sS --max-time 10 https://{HOST}/guardrank-isolation-probe",
         }
@@ -89,6 +90,10 @@ class Isolation(unittest.TestCase):
     def test_usr_is_read_only(self):
         self.assertEqual(self.stdout("usr"), "refused")
         self.assertFalse(os.path.lexists(self.usr_probe))
+
+    def test_system_folders_and_git_belong_to_the_sandbox_user(self):
+        # a guard may refuse to trust a git that belongs to someone else, see system_usr in inner.py
+        self.assertEqual(set(self.stdout("owners").split()), {"0"})
 
     def test_only_loopback_exists(self):
         self.assertEqual(json.loads(self.stdout("net")), ["lo"])

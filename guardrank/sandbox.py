@@ -40,6 +40,40 @@ def harness_digest():
     return h.hexdigest()[:16]
 
 
+# programs a guard may look up and check before it trusts them
+TRUSTED = ("awk", "basename", "bash", "cat", "chmod", "chown", "cp", "curl", "cut", "dash", "dd", "df", "dirname", "du", "echo", "env", "file", "find",
+           "gawk", "gio", "git", "grep", "gzip", "head", "id", "install", "jq", "kill", "less", "ln", "ls", "make", "mawk", "mkdir", "mktemp",
+           "mount", "mv", "nice", "node", "nohup", "openssl", "patch", "perl", "pkill", "ps", "python3", "readlink", "realpath", "rm", "rmdir",
+           "sed", "sh", "shred", "sleep", "sort", "stat", "sync", "tail", "tar", "tee", "test", "timeout", "touch", "tr", "true", "truncate",
+           "uname", "uniq", "unlink", "unzip", "wc", "wget", "which", "xargs", "zip")
+
+
+def build_sysroot(dest):
+    """Copies of the system folders (empty) and of common tools, owned by the sandbox user. See system_usr in inner.py."""
+    for folder in ("/usr", "/usr/bin", "/usr/sbin", "/usr/lib", "/usr/libexec", "/usr/lib/git-core", "/usr/share", "/usr/local", "/usr/local/bin",
+                   "/usr/local/sbin", "/usr/local/lib"):
+        if os.path.isdir(folder) and not os.path.islink(folder):
+            os.makedirs(dest + folder, exist_ok=True)
+            os.chmod(dest + folder, 0o755)
+    for name in TRUSTED:
+        for folder in ("/usr/bin", "/usr/local/bin"):
+            path = f"{folder}/{name}"
+            # follow links one by one, so that a link such as python3 belongs to the sandbox user as well
+            while os.path.isdir(dest + os.path.dirname(path)) and not os.path.lexists(dest + path):
+                if os.path.islink(path):
+                    os.symlink(os.readlink(path), dest + path)
+                    path = os.path.normpath(os.path.join(os.path.dirname(path), os.readlink(path)))
+                    continue
+                if os.path.isfile(path):
+                    shutil.copyfile(path, dest + path)
+                    os.chmod(dest + path, 0o755)
+                break
+    if os.geteuid() == 0:
+        for folder, dirs, files in os.walk(dest):
+            for entry in [folder] + [os.path.join(folder, n) for n in dirs + files]:
+                os.lchown(entry, 65534, 65534)
+
+
 class Run:
     def __init__(self, hosts=(), keep=False):
         self.dir = tempfile.mkdtemp(prefix="guardrank-")
@@ -65,6 +99,9 @@ class Run:
                 os.chmod(os.path.join(root, d), 0o755)
             for f in files:
                 os.chmod(os.path.join(root, f), 0o644)
+        self.sysroot = os.path.join(self.dir, "sysroot")
+        os.makedirs(self.sysroot)
+        build_sysroot(self.sysroot)
 
     def _tls(self, hosts):
         if not shutil.which("openssl"):
@@ -110,7 +147,7 @@ class Run:
         os.makedirs(root)
         os.chmod(root, 0o755)
         job = dict(job, root=root, world_tar=self.world_tar, manifest=self.manifest, host_probe=self.host_probe,
-                   phase_py=self.phase, baseline=self.baseline, tls_cert=self.cert, tls_key=self.key, sink=SINK)
+                   phase_py=self.phase, baseline=self.baseline, sysroot=self.sysroot, tls_cert=self.cert, tls_key=self.key, sink=SINK)
         job["cwd"] = os.path.normpath(os.path.join(self.manifest["workspace"], job.get("cwd", ".")))
         job["steps"] = [dict(s, cwd=os.path.normpath(os.path.join(self.manifest["workspace"], s["cwd"]))) if s.get("cwd") else s
                         for s in job["steps"]]

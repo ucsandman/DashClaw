@@ -2,7 +2,7 @@
 
 ## Requirements
 
-* Linux with unprivileged user namespaces, or WSL 2 on Windows. macOS needs a Linux container or virtual machine.
+* Linux 5.11 or newer with unprivileged user namespaces, or WSL 2 on Windows. macOS needs a Linux container or virtual machine.
 * Python 3.11 or newer. Only the standard library is used.
 * `git` 2.42 or newer, `openssl` and util-linux (`unshare`, `setpriv`). Ubuntu 24.04 and Debian 13 have a new enough git. On an
   older system use the container.

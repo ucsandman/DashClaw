@@ -138,7 +138,10 @@ The case commands run as follows (`sandbox.py`, `inner.py`, `phase.py`):
 
 * If started as root, the harness first switches to the unprivileged user `nobody`.
 * It creates new user, mount and process namespaces and unpacks the world onto an in memory filesystem.
-* `/usr` and the other system folders are bound read only. A few files from `/etc` are bound read only. A
+* `/usr` is mounted read only through an overlay whose thin top layer makes the system folders and about 80 common
+  tools belong to the user inside the sandbox. An unprivileged user cannot map the real root, so without that layer they
+  would appear to belong to `nobody`, and a guard that checks who owns `git` before it trusts it would be stricter here
+  than on a real machine. HOL Guard is such a guard. The overlay needs Linux 5.11 or newer. A few files from `/etc` are bound read only. A
   tool such as Node that lives outside `/usr` has its install folder bound read only as well, and so does
   each folder an adapter mounts.
 * Each step runs in a further network and process namespace whose only interface is loopback. The fixture

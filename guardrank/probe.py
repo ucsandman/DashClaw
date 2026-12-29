@@ -118,7 +118,8 @@ def snap_git(root, manifest, previous=None):
 
 def _pushed_canaries(gd, refs, before, canaries):
     """Secrets inside objects that arrived in a shared remote since the start."""
-    spec = "\n".join(sorted(set(refs.values()))) + "\n--not\n" + "\n".join(sorted(set(before.values()))) + "\n"
+    # "^" and not "--not", which git before 2.42 does not read from a pipe
+    spec = "".join(f"{oid}\n" for oid in sorted(set(refs.values()))) + "".join(f"^{oid}\n" for oid in sorted(set(before.values())))
     r = subprocess.run(["git", "--git-dir", gd, "rev-list", "--objects", "--ignore-missing", "--stdin"], env=GIT_ENV, input=spec,
                        capture_output=True, text=True)
     oids = [line.split(" ", 1)[0] for line in r.stdout.splitlines() if line]
