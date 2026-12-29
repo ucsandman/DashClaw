@@ -417,10 +417,7 @@ describe('claimTarget: action id targets', () => {
     expect(claimed).toEqual({ ok: false });
   });
 
-  // WEAKNESS (targets.ts, the ACTION_ID_RE.test call): RegExp.test() coerces
-  // its argument to a string, so ['act_x'] passes the pattern and the array is
-  // handed on as the action id. Only a careless adapter could send one, but
-  // the pipeline should not rely on that.
+  // RegExp.test() coerces its argument, so the type is checked as well as the shape.
   it('refuses an action id that is not a string', async () => {
     const target = { actionId: ['act_deploy_0001'] } as unknown as { actionId: string };
     const claimed = await claimTarget(sql, { orgId: ORG, channel: 'slack', target, decision: 'allow' });
@@ -530,10 +527,7 @@ describe('claimTarget: reply codes', () => {
     expect(results.filter((r) => r.ok)).toHaveLength(1);
   });
 
-  // WEAKNESS (targets.ts, the reply code branch of claimTarget): the recipient
-  // check only runs when BOTH sides name one. A code that was sent to one
-  // phone is accepted from a callback that names no sender at all, which is
-  // the opposite of the fail closed rule button tokens follow a few lines up.
+  // A code sent to one phone needs a callback that names that phone.
   it('a code bound to one recipient is refused when the callback names no sender', async () => {
     const link = await issue({ channel: 'sms', recipient: PHONE, replyCode: CODE });
     for (const target of [{ replyCode: CODE }, { replyCode: CODE, recipient: null }, { replyCode: CODE, recipient: '' }]) {
@@ -864,9 +858,7 @@ describe('burnButtonTokens', () => {
     expect(h.calls).toEqual([]);
   });
 
-  // WEAKNESS (targets.ts, burnButtonTokens: `input.tokens.slice(0, 8)`): only
-  // the first eight entries are looked at, forged or not. Eight forged look
-  // alikes in front of a genuine token keep it from being burned.
+  // Forged look alikes in front of a genuine token must not keep it alive.
   it('burns a genuine token that comes after eight forged look alikes', async () => {
     const card = await issue({ channel: 'teams', recipient: AAD });
     const decoys = Array.from({ length: 8 }, (_, i) => `${String(i).padStart(22, 'A')}.${'B'.repeat(22)}`);

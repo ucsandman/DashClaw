@@ -1171,11 +1171,7 @@ describe('POST /api/approval-channels/teams: button tokens are burned on every f
     expect(await res.text()).toBe(UNAUTHORIZED);
   });
 
-  // WEAKNESS (route.ts buttonTokenCandidates + targets.ts burnButtonTokens,
-  // both `.slice(0, 8)`): the raw body candidates are put in front of the
-  // adapter's burn list and only the first eight entries are ever checked.
-  // Eight token shaped strings in a body are enough for the adapter's list
-  // to be dropped, so "that list is still honoured" does not hold.
+  // The adapter's own list goes first, so decoys in the body cannot crowd it out.
   it('reject: the adapter\'s burn list is honoured even when the body holds eight token shaped strings', async () => {
     const card = await issue({ channel: 'teams', recipient: AAD });
     const decoys = Array.from({ length: 8 }, (_, i) => `${String(i).padStart(22, 'A')}.${'B'.repeat(22)}`);
@@ -1184,9 +1180,7 @@ describe('POST /api/approval-channels/teams: button tokens are burned on every f
     expect(burned(card.rowId)).toBe(true);
   });
 
-  // WEAKNESS (route.ts buttonTokenCandidates, `.slice(0, 8)`): on the paths
-  // where the adapter is never asked (not ready, verify threw, 503, 500) a
-  // genuine token that follows eight token shaped strings is not burned.
+  // On paths where the adapter is never asked, decoys must not hide a genuine token.
   it('verify threw: a genuine token after eight token shaped strings in the body is still burned', async () => {
     const card = await issue({ channel: 'teams', recipient: AAD });
     const decoys = Array.from({ length: 8 }, (_, i) => `${String(i).padStart(22, 'A')}.${'B'.repeat(22)}`);
@@ -1195,10 +1189,7 @@ describe('POST /api/approval-channels/teams: button tokens are burned on every f
     expect(burned(card.rowId)).toBe(true);
   });
 
-  // WEAKNESS (route.ts BUTTON_TOKEN_SHAPE): the scan reads the raw bytes, the
-  // adapter reads the parsed JSON. A token written with a JSON escape
-  // (\u002e for the dot) is a normal token to the adapter and invisible to
-  // the scan, so it survives every failure path that does not ask the adapter.
+  // The scan reads raw bytes and parsed JSON, so an escaped dot cannot hide a token.
   it('verify threw: a genuine token written with a JSON escape is still burned', async () => {
     const card = await issue({ channel: 'teams', recipient: AAD });
     const body = `{"value":{"t":"${card.buttons.allow.replace('.', '\\u002e')}"}}`;

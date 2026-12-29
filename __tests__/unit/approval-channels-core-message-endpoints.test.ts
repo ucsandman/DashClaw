@@ -66,9 +66,7 @@ describe('fitText', () => {
     expect(fitted.length).toBeGreaterThan(150);
   });
 
-  // WEAKNESS (message.ts:15-20): when the budget is smaller than the cut
-  // notice itself (about 52 characters) the notice alone is returned, which is
-  // longer than the budget the caller asked for.
+  // The cut notice alone is about 52 characters, so a tiny budget must cut that too.
   it('never returns more than a small budget either', () => {
     for (const budget of [0, 1, 10, 30, 50]) {
       expect(fitText('x'.repeat(200), budget).length).toBeLessThanOrEqual(budget);
@@ -219,9 +217,7 @@ describe('publicActorLabel', () => {
     }
   });
 
-  // WEAKNESS (message.ts:64-67): masking is keyed on an exact lower case
-  // "sms:" or "email:" prefix, not on what the id looks like. Any other
-  // spelling of the same actor is echoed to every other channel in full.
+  // Masking goes by what the id looks like, so an unexpected prefix cannot leak it.
   it('masks a phone number or mailbox whatever prefix it arrives with', () => {
     for (const actor of ['SMS:+15551230199', 'sms :+15551230199', '+15551230199', 'twilio:+15551230199']) {
       expect(publicActorLabel(actor)).not.toContain('5551230199');
@@ -338,10 +334,7 @@ describe('channelEmulatorUrl', () => {
     expect(base).not.toContain('@');
   });
 
-  // FINDING (endpoints.ts:26): a loopback URL that carries credentials is
-  // accepted and the credentials are silently dropped (the origin is what is
-  // returned). The brief for this module says such a URL is refused. Nothing
-  // leaks, so this is a strictness gap rather than a hole.
+  // Credentials in the URL are refused, not silently dropped.
   it('refuses a loopback URL that carries credentials', () => {
     for (const raw of ['http://user:secret@127.0.0.1:4010', 'http://evil.example@127.0.0.1:4010', 'http://:pw@localhost:4010']) {
       process.env.DASHCLAW_CHANNEL_EMULATOR_URL = raw;

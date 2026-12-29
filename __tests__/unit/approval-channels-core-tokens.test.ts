@@ -749,17 +749,13 @@ describe('parseReplyCommand', () => {
     expect(Date.now() - started).toBeLessThan(2000);
   });
 
-  // WEAKNESS (tokens.ts:206-216): words are matched after toLowerCase() and
-  // toUpperCase(), and Unicode case mapping folds some non ASCII characters
-  // onto ASCII letters. The Kelvin sign (U+212A) lowercases to "k", so
-  // "O<KELVIN>" is read as "ok" and "BLOC<KELVIN>" as "block".
+  // Unicode case mapping folds the Kelvin sign (U+212A) onto "k". Only ASCII counts.
   it('refuses a decision word spelled with the Kelvin sign look alike', () => {
     expect(parseReplyCommand('O\u212a K7FMQ3')).toBeNull();
     expect(parseReplyCommand('BLOC\u212a K7FMQ3')).toBeNull();
   });
 
-  // WEAKNESS (tokens.ts:207,214): the "ff" ligature (U+FB00) uppercases to
-  // "FF", so five typed characters are read as a six character code.
+  // The "ff" ligature (U+FB00) uppercases to "FF", turning five characters into six.
   it('refuses a code spelled with the ff ligature look alike', () => {
     expect(parseReplyCommand('yes \ufb00CDGH')).toBeNull();
   });
