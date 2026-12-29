@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Same mock set as guard-allow-grant.test.ts, so evaluateGuard runs without
 // external services and only the policy-load tagged query touches sql.
@@ -19,6 +19,7 @@ import {
   EFFECT_PREVIEW_PASS_POLICY_ID,
 } from '@/lib/guard/effect-preview';
 import type { EffectPreviewOutcome } from '@/lib/guard/effect-preview';
+import type { PolicyRow } from '@/lib/guard/types';
 import { newAccumulator } from '@/lib/guard/evaluate.accumulator';
 import { applyAllowGrants, applyApprovalPause, applyInterruptionBudget } from '@/lib/guard/evaluate.grants';
 import { buildTelegramMessage } from '@/lib/telegramApprovals';
@@ -148,11 +149,8 @@ describe('readObservedEffect (route boundary)', () => {
 });
 
 describe('applyEffectPreview', () => {
-  const OLD = process.env.DASHCLAW_EFFECT_PREVIEW_RELAX;
-  afterEach(() => {
-    if (OLD === undefined) delete process.env.DASHCLAW_EFFECT_PREVIEW_RELAX;
-    else process.env.DASHCLAW_EFFECT_PREVIEW_RELAX = OLD;
-  });
+  // The owner's opt-in. Without this row a harmless effect lowers nothing.
+  const PASS = [{ id: 'gp_pass', name: 'Preview pass', policy_type: 'effect_preview_pass', rules: '{}' }] as unknown as PolicyRow[];
 
   const ctx = (observed: unknown, over: Record<string, unknown> = {}) => ({
     agent_id: 'a1', action_type: 'build', declared_goal: 'Bash: make clean', act: SHELL, observed_effect: observed, ...over,
@@ -201,12 +199,13 @@ describe('applyEffectPreview', () => {
     expect(out?.action).toBe('none');
   });
 
-  it('harmless + observed lowers a policy-raised require_approval to warn', () => {
+  it('with the opt-in policy, harmless + observed lowers a policy-raised require_approval to warn', () => {
     const acc = accAt('require_approval', [GATE]);
     const rb: { _effect_preview?: EffectPreviewOutcome } = {};
-    const out = applyEffectPreview(ctx(harmless()), acc, rb);
+    const out = applyEffectPreview(ctx(harmless()), acc, rb, PASS);
     expect(acc.highestDecision).toBe('warn');
     expect(acc.matchedPolicies).toContain(EFFECT_PREVIEW_PASS_POLICY_ID);
+    expect(acc.matchedPolicies).toContain('gp_pass');
     expect(acc.reasons).toEqual([]);
     expect(acc.warnings.some((w) => w.includes('WITHOUT human review'))).toBe(true);
     expect(acc.warnings).toContain('passed after preview: P0: needs a human');
@@ -216,7 +215,7 @@ describe('applyEffectPreview', () => {
 
   it('harmless never clears a block', () => {
     const acc = accAt('block', [GATE]);
-    const out = applyEffectPreview(ctx(harmless()), acc, {});
+    const out = applyEffectPreview(ctx(harmless()), acc, {}, PASS);
     expect(acc.highestDecision).toBe('block');
     expect(acc.reasons).toEqual(['P0: needs a human']);
     expect(out?.action).toBe('none');
@@ -224,7 +223,7 @@ describe('applyEffectPreview', () => {
 
   it('harmless does not lower past an ungrantable policy', () => {
     const acc = accAt('require_approval', [GATE, { id: 'gp_2', name: 'Catastrophe floor', ungrantable: true }]);
-    const out = applyEffectPreview(ctx(harmless()), acc, {});
+    const out = applyEffectPreview(ctx(harmless()), acc, {}, PASS);
     expect(acc.highestDecision).toBe('require_approval');
     expect(out?.action).toBe('none');
     expect(acc.warnings.join(' ')).toContain('Catastrophe floor: marked ungrantable');
@@ -232,44 +231,59 @@ describe('applyEffectPreview', () => {
 
   it('harmless does not lower when no org policy raised the verdict', () => {
     const acc = accAt('require_approval');
-    expect(applyEffectPreview(ctx(harmless()), acc, {})?.action).toBe('none');
+    expect(applyEffectPreview(ctx(harmless()), acc, {}, PASS)?.action).toBe('none');
     expect(acc.highestDecision).toBe('require_approval');
   });
 
   it('harmless but only partially observed does not lower', () => {
     const acc = accAt('require_approval', [GATE]);
-    expect(applyEffectPreview(ctx(harmless({ status: 'partial' })), acc, {})?.action).toBe('none');
+    expect(applyEffectPreview(ctx(harmless({ status: 'partial' })), acc, {}, PASS)?.action).toBe('none');
     expect(acc.highestDecision).toBe('require_approval');
   });
 
   it('harmless does not lower when the snapshot will not be applied', () => {
     const acc = accAt('require_approval', [GATE]);
-    expect(applyEffectPreview(ctx(harmless({ applies_snapshot: false })), acc, {})?.action).toBe('none');
+    expect(applyEffectPreview(ctx(harmless({ applies_snapshot: false })), acc, {}, PASS)?.action).toBe('none');
     expect(acc.highestDecision).toBe('require_approval');
   });
 
   it('harmless leaves allow and warn alone', () => {
     for (const start of ['allow', 'warn']) {
       const acc = accAt(start, [GATE]);
-      expect(applyEffectPreview(ctx(harmless()), acc, {})?.action).toBe('none');
+      expect(applyEffectPreview(ctx(harmless()), acc, {}, PASS)?.action).toBe('none');
       expect(acc.highestDecision).toBe(start);
       expect(acc.matchedPolicies).toEqual([]);
     }
   });
 
-  it('DASHCLAW_EFFECT_PREVIEW_RELAX=0 switches the lowering off, and only the lowering', () => {
-    process.env.DASHCLAW_EFFECT_PREVIEW_RELAX = '0';
-    const acc = accAt('require_approval', [GATE]);
-    expect(applyEffectPreview(ctx(harmless()), acc, {})?.action).toBe('none');
-    expect(acc.highestDecision).toBe('require_approval');
-    const raised = accAt('allow');
-    expect(applyEffectPreview(ctx(GOOD), raised, {})?.action).toBe('raised');
+  it('by default a harmless effect never lowers a verdict, whatever the environment says', () => {
+    const OLD = process.env.DASHCLAW_EFFECT_PREVIEW_RELAX;
+    try {
+      for (const env of [undefined, '0', '1']) {
+        if (env === undefined) delete process.env.DASHCLAW_EFFECT_PREVIEW_RELAX;
+        else process.env.DASHCLAW_EFFECT_PREVIEW_RELAX = env;
+        const acc = accAt('require_approval', [GATE]);
+        expect(applyEffectPreview(ctx(harmless()), acc, {}, [])?.action).toBe('none');
+        expect(acc.highestDecision).toBe('require_approval');
+        expect(acc.reasons).toEqual(['P0: needs a human']);
+      }
+    } finally {
+      if (OLD === undefined) delete process.env.DASHCLAW_EFFECT_PREVIEW_RELAX;
+      else process.env.DASHCLAW_EFFECT_PREVIEW_RELAX = OLD;
+    }
   });
 
-  it('any other DASHCLAW_EFFECT_PREVIEW_RELAX value keeps the lowering on', () => {
-    process.env.DASHCLAW_EFFECT_PREVIEW_RELAX = '1';
+  it('an opt-in row with unreadable rules does not count as a yes', () => {
     const acc = accAt('require_approval', [GATE]);
-    expect(applyEffectPreview(ctx(harmless()), acc, {})?.action).toBe('lowered');
+    const broken = [{ ...PASS[0], rules: 'not json' }] as PolicyRow[];
+    expect(applyEffectPreview(ctx(harmless()), acc, {}, broken)?.action).toBe('none');
+    expect(acc.highestDecision).toBe('require_approval');
+  });
+
+  it('the opt-in changes nothing about a harmful effect', () => {
+    const acc = accAt('allow');
+    expect(applyEffectPreview(ctx(GOOD), acc, {}, PASS)?.action).toBe('raised');
+    expect(acc.highestDecision).toBe('require_approval');
   });
 
   it.each([
@@ -392,9 +406,28 @@ describe('evaluateGuard with an observed effect', () => {
     expect(res.decision).toBe('require_approval');
   });
 
-  it('a harmless, fully observed effect lowers a policy-raised approval to warn', async () => {
+  it('a harmless, fully observed effect still asks by default', async () => {
     const sql = createSqlMock({ taggedResponses: [rows([
       { policy_type: 'require_approval', rules: { action_types: ['build'] } },
+    ])] });
+    const res = await evaluateGuard(freshOrg(), { ...CTX, observed_effect: harmless() }, sql);
+    expect(res.decision).toBe('require_approval');
+    expect(res.matched_policies).not.toContain(EFFECT_PREVIEW_PASS_POLICY_ID);
+  });
+
+  it('an ungrantable rule still asks with the opt-in policy on', async () => {
+    const sql = createSqlMock({ taggedResponses: [rows([
+      { policy_type: 'require_approval', rules: { action_types: ['build'], ungrantable: true } },
+      { policy_type: 'effect_preview_pass', rules: {} },
+    ])] });
+    const res = await evaluateGuard(freshOrg(), { ...CTX, observed_effect: harmless() }, sql);
+    expect(res.decision).toBe('require_approval');
+  });
+
+  it('with the opt-in policy on, a harmless effect lowers a policy-raised approval to warn', async () => {
+    const sql = createSqlMock({ taggedResponses: [rows([
+      { policy_type: 'require_approval', rules: { action_types: ['build'] } },
+      { policy_type: 'effect_preview_pass', rules: {} },
     ])] });
     const res = await evaluateGuard(freshOrg(), { ...CTX, observed_effect: harmless() }, sql);
     expect(res.decision).toBe('warn');

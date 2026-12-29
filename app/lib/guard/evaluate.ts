@@ -232,11 +232,12 @@ export async function evaluateGuard(orgId: string, context: GuardEvalContext, sq
     // Effect preview (RFC 2026-12-29): what the hook observed when it ran the
     // command in a throwaway snapshot. After every phase that raises through
     // policies and the controller, BEFORE the grant passes: a harmful
-    // observation adds an ungrantable gate the passes below must see, and a
-    // harmless one lowers to warn so no single-use approval is consumed for a
-    // call that proceeds anyway. Pure and synchronous, so it runs under
+    // observation adds an ungrantable gate the passes below must see. A
+    // harmless one changes nothing unless the org turned on an
+    // effect_preview_pass policy; then it lowers to warn here, so no single-use
+    // approval is consumed for a call that proceeds anyway. Pure and synchronous, so it runs under
     // simulate too.
-    applyEffectPreview(context, liveAcc, riskBreakdown);
+    applyEffectPreview(context, liveAcc, riskBreakdown, policies);
     // Grants run after the LAST phase where org policies can raise warn /
     // require_approval (webhook_check, above). The later phases can only append
     // warnings (runSignalChecks) or raise to block (replay/act overrides), which

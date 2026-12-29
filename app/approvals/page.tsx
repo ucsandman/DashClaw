@@ -677,7 +677,7 @@ export default function ApprovalsPage() {
                               </>
                             ) : null}
                             {action.observed_effect && action.observed_effect.verdict !== 'harmful' && (
-                              <ObservedEffect effect={action.observed_effect} className="mt-3" />
+                              <ObservedEffect showPassPolicy effect={action.observed_effect} className="mt-3" />
                             )}
                             {/* Why the GUARD held this — the matched rule's own
                                 sentence. Distinct from action.reasoning below,

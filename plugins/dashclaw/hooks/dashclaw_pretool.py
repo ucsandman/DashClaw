@@ -1524,13 +1524,12 @@ def _session_written_paths():
 def _attach_effect_preview(context, tool_name, tool_input, enrichment, data):
     """Preview a Bash command the classifier cannot vouch for and attach what
     it did as context["observed_effect"]. Bash only (not PowerShell), enforce
-    mode only, Linux only. ANY failure degrades to "no preview": this runs
+    mode only. Off Linux nothing can be observed, and the card says so. ANY
+    failure degrades to "not observed": this runs
     before the guard call, and a crashed PreToolUse hook lets the tool call
     through, so nothing in here may raise or exit."""
     global _PREVIEW_STAGE, _PREVIEW_TOOL_INPUT, _PREVIEW_ATEXIT_ARMED, _PREVIEW_AUTO_APPLY
     if tool_name != "Bash" or not EFFECT_PREVIEW_ENABLED or HOOK_MODE != "enforce":
-        return
-    if not sys.platform.startswith("linux"):
         return
     stage = None
     try:
@@ -1543,7 +1542,10 @@ def _attach_effect_preview(context, tool_name, tool_input, enrichment, data):
                 command, bash_intel.get("intent"), enrichment.get("risk_score")):
             return
         cwd = data.get("cwd") or os.getcwd()
-        if preview_trigger.timed_out_recently(command, cwd):
+        if not sys.platform.startswith("linux"):
+            result = preview_trigger.not_run_result(
+                "the preview needs Linux, or WSL 2 on Windows")
+        elif preview_trigger.timed_out_recently(command, cwd):
             result = preview_trigger.timeout_skip_result()
         else:
             from dashclaw_agent_intel import effect_preview
@@ -1579,6 +1581,13 @@ def _attach_effect_preview(context, tool_name, tool_input, enrichment, data):
         context.pop("observed_effect", None)
         _PREVIEW_STAGE = stage
         _discard_preview_stage()
+        try:
+            # The card says it was not observed rather than staying silent.
+            from dashclaw_agent_intel import preview_trigger as trigger
+            context["observed_effect"] = trigger.public_effect(
+                trigger.not_run_result("the preview could not run"), applies_snapshot=False)
+        except Exception:
+            context.pop("observed_effect", None)
 
 
 def _emit_preview_apply(approved=False):

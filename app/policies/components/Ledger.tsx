@@ -136,7 +136,8 @@ function bucketFallback(policyType: string): RuleBucket {
     case 'risk_threshold':
     case 'rate_limit': return 'require_approval';
     case 'warn_action_type': return 'warn';
-    case 'allow_grant': return 'allow';
+    case 'allow_grant':
+    case 'effect_preview_pass': return 'allow';
     default: return 'warn';
   }
 }

@@ -114,6 +114,7 @@ export const POLICY_TYPE_OPTIONS = [
   { value: 'assumption_hold', label: 'Assumption Hold', desc: 'Hold the next consequential action after one of the agent’s assumptions is invalidated — until a human confirms' },
   { value: 'catastrophe_floor', label: 'Catastrophe Floor', desc: 'Hold or block irreversible destructive action types at or above a risk floor — the backstop when the calibrated controller cannot interrupt' },
   { value: 'verification_contract', label: 'Verification Contract', desc: 'Refuse to let an unverified obligation read as a pass — block a failed or unrun check, and hold for a human when the spec never settled the question' },
+  { value: 'effect_preview_pass', label: 'Effect Preview Pass', desc: 'Let a command run without asking when a preview in a throwaway copy saw its whole effect and nothing harmful. Off until you add it' },
 ];
 
 function cleanString(value) {
@@ -440,6 +441,12 @@ const POLICY_TYPE_HANDLERS = {
   // Catastrophe floor: destructive action types at/above min_risk, optionally
   // irreversible-only, held for approval (or blocked). ungrantable rides
   // along when set so a grant can never disarm the floor.
+  // The row being active is the whole setting, so the rules stay empty.
+  effect_preview_pass: {
+    compile: () => ({}),
+    summary: (_form, scoped) =>
+      `Let a command run without asking when a preview saw its whole effect and nothing harmful${scoped}. Blocks and ungrantable rules still apply.`,
+  },
   catastrophe_floor: {
     compile: (form) => {
       const rules = {

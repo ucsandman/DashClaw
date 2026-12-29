@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { AlertTriangle, Check, EyeOff } from 'lucide-react';
 import type { ObservedEffect as ObservedEffectData, EffectPreviewOutcome } from '../../lib/guard/effect-preview';
 
@@ -61,6 +62,7 @@ function asEffect(value: unknown): ObservedEffectData | null {
         )
       : [],
     limits: Array.isArray(v.limits) ? (v.limits as unknown[]).filter((l): l is string => typeof l === 'string') : [],
+    applies_snapshot: v.applies_snapshot === true,
   };
 }
 
@@ -72,11 +74,14 @@ function ToneIcon({ tone, className }: { tone: Tone; className: string }) {
 export default function ObservedEffect({
   effect: raw,
   outcome,
+  showPassPolicy = false,
   className = '',
 }: {
   effect: unknown;
   /** `_risk_breakdown._effect_preview.action`, for a decided action's detail. */
   outcome?: EffectPreviewOutcome['action'] | null;
+  /** On a pending card: point at the policy that lets harmless effects pass. */
+  showPassPolicy?: boolean;
   className?: string;
 }) {
   const effect = asEffect(raw);
@@ -90,6 +95,8 @@ export default function ObservedEffect({
       ? ['The effect preview did not run for this command.']
       : [];
   const shown = unavailable ? [] : effect.effects.slice(0, MAX_SHOWN_EFFECTS);
+  // Only where the policy could really have let this one pass.
+  const offerPass = showPassPolicy && tone === 'success' && effect.applies_snapshot === true;
   const hidden = unavailable ? 0 : effect.effects.length - shown.length;
 
   return (
@@ -146,6 +153,15 @@ export default function ObservedEffect({
           </span>
         </p>
       ))}
+      {offerPass && (
+        <p className="mt-1.5 text-xs text-tertiary">
+          You are asked even when no harm was seen.{' '}
+          <Link href="/policies" className="text-secondary underline underline-offset-2 hover:text-primary">
+            Add an Effect Preview Pass policy
+          </Link>{' '}
+          to let these run without asking.
+        </p>
+      )}
     </section>
   );
 }

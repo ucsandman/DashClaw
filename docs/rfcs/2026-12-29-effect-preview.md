@@ -4,13 +4,13 @@
 - **Date:** 2026-12-29
 - **Builds on:** RFC 2026-07-06-containment-verdicts (staging an act before it lands) and RFC 2026-09-04-database-containment. Containment stages an act the guard already decided to contain. Effect preview runs first and feeds the decision.
 - **Constrained by:** `docs/architecture/enforcement-boundary.md`. v1 exists only at the hook seam (the `Bash` tool on Claude Code, Codex and Hermes). Bare SDK and MCP callers never send an observed effect.
-- **Surface budget:** no new route, page, MCP tool, SDK method, CLI command or policy type. Two new hook modules (mirrored into the plugin bundle), one optional field on the guard payload, one block on the existing approval card.
+- **Surface budget:** no new route, page, MCP tool, SDK method or CLI command. One new policy type, `effect_preview_pass`, which is the opt-in described below. Two new hook modules (mirrored into the plugin bundle), one optional field on the guard payload, one block on the existing approval card.
 
 ## Summary
 
 Today the approval card shows a prediction: fixed text rules read the command string. A command that hides its effect inside a script, a Makefile target or a package script reads as calm (`make clean`, `npm run format`, `./scripts/tidy.sh`), so the owner is asked to approve something nobody has looked at, or is not asked at all.
 
-Effect preview runs the command first in a throwaway snapshot of every folder it could write to, with the network cut, and reports what it did in counted, plain words: "deletes 161 files; drops 3 tables in data/app.db". That observation rides to the guard with the call and is shown on the approval card. A harmless, fully observed effect passes without a question. An effect that could not be observed is reported as exactly that.
+Effect preview runs the command first in a throwaway snapshot of every folder it could write to, with the network cut, and reports what it did in counted, plain words: "deletes 161 files; drops 3 tables in data/app.db". That observation rides to the guard with the call and is shown on the approval card. By default the preview can only make a verdict stricter. An owner can opt in to letting harmless, fully observed effects pass without a question. An effect that could not be observed is reported as exactly that.
 
 ## The three rules
 
@@ -75,11 +75,12 @@ Caps: `headline` 300 characters, at most 12 effects with `text` up to 400, at mo
 |---|---|---|
 | `harmful` | allow or warn | raised to `require_approval`, reason "Effect preview: <headline>", matched policy `builtin:effect_preview`. Marked ungrantable, so a standing "do not ask again" grant written for the command's text cannot clear a harm nobody had seen when the grant was given. An operator approval of this same act still covers the retry. |
 | `harmful` | require_approval or block | verdict unchanged; the observed block is added to the card, and the same ungrantable gate is added so a standing grant cannot clear the harm |
-| `harmless`, `status: observed`, `applies_snapshot: true` | require_approval, and no gating policy is ungrantable | lowered to `warn` with marker `builtin:effect_preview_pass`, so the call proceeds and the ledger shows why |
+| `harmless` | any, by default | unchanged; the card shows what was observed |
+| `harmless`, `status: observed`, `applies_snapshot: true`, and an active `effect_preview_pass` policy covers the agent | require_approval, and no gating policy is ungrantable | lowered to `warn` with marker `builtin:effect_preview_pass` and the policy's id, so the call proceeds and the ledger shows why |
 | `harmless` | block | unchanged. A preview never clears a block. |
 | `unknown` or `unavailable` | any | unchanged; the card says what could not be observed |
 
-Lowering a verdict on a client's report is a change to the trust model, where client evidence only raises (`docs/architecture/trust-and-failure-model.md`, D1). The justification: the hook that reports the observation is the same hook that enforces the verdict, so a tampered hook gains nothing it did not already have. The lowering is still bounded: never from `block`, never past an ungrantable policy, and switched off entirely with `DASHCLAW_EFFECT_PREVIEW_RELAX=0` on the server.
+Lowering a verdict on a client's report is a change to the trust model, where client evidence only raises (`docs/architecture/trust-and-failure-model.md`, D1). So it is off by default (owner decision, 2026-12-29). An admin turns it on by adding an **Effect Preview Pass** policy on `/policies`, for every agent or for named ones, and turns it off with the same switch. No pack or mode ships it, and no environment variable changes it. Even when it is on, it never lifts a `block` and never overrides an ungrantable policy. A policy whose rules cannot be read counts as off.
 
 ## What the hook does
 
@@ -88,7 +89,7 @@ Lowering a verdict on a client's report is a change to the trust model, where cl
 - Previews only `Bash` calls the local classifier cannot read with confidence or grades as risky: intent `unknown`, risk 50 or higher, or a command that hands control to something opaque (a script path, `make`, a package script, an interpreter with a file). `git status` and other commands it already reads never pay for a preview.
 - Advertises `effect_preview` in `client_capabilities` and attaches `observed_effect`.
 - When a person approves the call in DashClaw, or on `allow` or `warn` while Claude Code is in `bypassPermissions` mode, and the effect was fully observed: rewrites the tool input (the same `updatedInput` seam containment uses) to a command that applies the kept snapshot and replays the output. If any file it would touch changed since the preview, it refuses with exit 3 and the agent can try again.
-- In every other Claude Code permission mode an ordinary allow is not rewritten. The rewrite needs `permissionDecision: "allow"`, which skips Claude Code's own permission prompt, and a preview must not remove a question that DashClaw did not ask. `applies_snapshot` is false there, so the server does not lower a verdict either.
+- In every other Claude Code permission mode an ordinary allow is not rewritten. The rewrite needs `permissionDecision: "allow"`, which skips Claude Code's own permission prompt, and a preview must not remove a question that DashClaw did not ask. `applies_snapshot` is false there, so the server does not lower a verdict either, even with the opt-in policy on.
 - On `block`, a denial or a timeout: discards the snapshot.
 - Off with `DASHCLAW_EFFECT_PREVIEW=0`. Time limit `DASHCLAW_PREVIEW_TIMEOUT` seconds (default 10). A command that hit the limit is not previewed again for a day.
 
@@ -96,12 +97,12 @@ Lowering a verdict on a client's report is a change to the trust model, where cl
 
 1. **Where does a human see it?** On the pending card on `/approvals` (sidebar, Approvals) and on the phone page `/approve`, as an "Observed effect" block under the plain headline. Telegram and Discord asks carry the headline as one line. A pass is visible on `/decisions` in the action's detail as "passed after preview".
 2. **Is it discoverable?** It appears on the card the owner is already looking at. Nothing new to find.
-3. **Is every human step a click?** The only human step is the existing Approve or Deny.
+3. **Is every human step a click?** Approve or Deny on the card. The opt-in is a policy added on `/policies`; a harmless card that the policy could have let through links there.
 4. **Was it verified rendered?** Required before ship; see the ship summary.
 
 ## Scope honesty
 
-- **Linux only in v1.** macOS has no unprivileged overlay or network namespace; Windows needs a different mechanism entirely (WSL 2 works, on files inside the WSL filesystem). On those systems the hook sends no observation and the card is the same as today.
+- **Linux only in v1.** macOS has no unprivileged overlay or network namespace; Windows needs a different mechanism entirely (WSL 2 works, on files inside the WSL filesystem). On those systems nothing is previewed and the card says the effect could not be observed.
 - **Systems that forbid unprivileged user namespaces** (default Docker seccomp, Ubuntu 24.04's AppArmor restriction) get the same "could not be observed" sentence until the operator allows it.
 - **Remote effects are not observed.** Cloud APIs, remote databases, pushes and deploys show as recorded network intent. Dry-run modes and scoped credentials are future work.
 - **A local database server is not observed.** A connection to a service on the machine is refused inside the snapshot and reported as a limit. SQLite files are observed.

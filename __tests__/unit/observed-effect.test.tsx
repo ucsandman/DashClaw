@@ -42,6 +42,20 @@ describe('ObservedEffect', () => {
     expect(block.textContent).toContain('Could not observe. It tried to reach github.com:443.');
   });
 
+  it('points at the pass policy only where that policy could have let the command through', () => {
+    const clean = { v: 1, status: 'observed', verdict: 'harmless', headline: 'rewrites 2 files', effects: [], limits: [], applies_snapshot: true };
+    const link = (props: Record<string, unknown>) => {
+      const r = render(<ObservedEffect effect={clean} {...props} />);
+      const href = r.queryByText('Add an Effect Preview Pass policy')?.getAttribute('href') ?? null;
+      r.unmount();
+      return href;
+    };
+    expect(link({ showPassPolicy: true })).toBe('/policies');
+    expect(link({})).toBeNull();
+    expect(link({ showPassPolicy: true, effect: { ...clean, applies_snapshot: false } })).toBeNull();
+    expect(link({ showPassPolicy: true, effect: { ...HARMFUL, applies_snapshot: true } })).toBeNull();
+  });
+
   it('colours by verdict with the status tokens, and says the verdict in words', () => {
     const harmful = render(<ObservedEffect effect={HARMFUL} />);
     expect(harmful.getByTestId('observed-effect').className).toContain('border-error');

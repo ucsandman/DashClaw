@@ -15,16 +15,18 @@
  *    and before every grant pass.
  *
  * Trust model. Client evidence normally only RAISES
- * (docs/architecture/trust-and-failure-model.md, D1). The harmless row below is
- * the one place a client report LOWERS a verdict, bounded four ways: never from
+ * (docs/architecture/trust-and-failure-model.md, D1), and by default that holds
+ * here too: a preview can raise a verdict and never lowers one. The one
+ * exception is opt-in. An org admin can turn on an `effect_preview_pass` policy,
+ * and then a harmless report LOWERS a verdict, bounded three ways: never from
  * `block`, never past an ungrantable rule, never to `allow` (it lands on `warn`
- * through the shared `demoteToWarn`, so the ledger keeps the evidence), and off
- * entirely with DASHCLAW_EFFECT_PREVIEW_RELAX=0.
+ * through the shared `demoteToWarn`, so the ledger keeps the evidence). No
+ * default pack or mode ships that policy, and there is no environment switch.
  */
 
 import { stripUnstorableString } from '../pg-text.js';
 import { redactAny } from '../security';
-import type { GuardEvalContext } from './types';
+import type { GuardEvalContext, PolicyRow } from './types';
 import type { GuardAccumulator } from './evaluate.accumulator';
 import { raiseDecision } from './evaluate.accumulator';
 import { demoteToWarn } from './evaluate.grants';
@@ -65,6 +67,8 @@ export interface EffectPreviewOutcome {
 
 export const EFFECT_PREVIEW_POLICY_ID = 'builtin:effect_preview';
 export const EFFECT_PREVIEW_PASS_POLICY_ID = 'builtin:effect_preview_pass';
+/** The opt-in policy type. Off until an org admin creates and activates one. */
+export const EFFECT_PREVIEW_PASS_POLICY_TYPE = 'effect_preview_pass';
 /** Name the grant passes print when they refuse to clear the gate. */
 const EFFECT_PREVIEW_GATE_NAME = 'Effect preview';
 
@@ -211,7 +215,21 @@ export function observedNotificationLine(raw: unknown): string | null {
   return headline ? `Observed: ${headline}` : null;
 }
 
-const relaxEnabled = (): boolean => process.env.DASHCLAW_EFFECT_PREVIEW_RELAX !== '0';
+/**
+ * The org's active opt-in for this agent, or null. `policies` is the same
+ * active, agent-scoped list the evaluators ran over. A row whose rules cannot
+ * be read is not a clear yes, so it does not count.
+ */
+function passPolicy(policies: readonly PolicyRow[]): PolicyRow | null {
+  return policies.find((p) => {
+    if (p.policy_type !== EFFECT_PREVIEW_PASS_POLICY_TYPE) return false;
+    try {
+      return isPlainRecord(JSON.parse(p.rules));
+    } catch {
+      return false;
+    }
+  }) ?? null;
+}
 
 /**
  * Post-pass over the accumulator. Pure and synchronous (no reads, nothing
@@ -222,7 +240,7 @@ const relaxEnabled = (): boolean => process.env.DASHCLAW_EFFECT_PREVIEW_RELAX !=
  * | harmful                       | allow / warn / allow_contained          | raised to require_approval, ungrantable gate |
  * | harmful                       | require_approval                        | verdict unchanged, ungrantable gate added |
  * | harmful                       | block                                   | untouched |
- * | harmless, observed and applied | require_approval raised by a grantable policy | lowered to warn |
+ * | harmless, observed and applied | require_approval raised by grantable policies | untouched, or lowered to warn if an `effect_preview_pass` policy is active |
  * | harmless                      | anything else                           | untouched |
  * | unknown, or status unavailable| any                                     | untouched |
  *
@@ -242,6 +260,7 @@ export function applyEffectPreview(
   context: GuardEvalContext,
   acc: GuardAccumulator,
   riskBreakdown: { _effect_preview?: EffectPreviewOutcome },
+  policies: readonly PolicyRow[] = [],
 ): EffectPreviewOutcome | null {
   const bag = context as Record<string, unknown>;
   if (bag.observed_effect === undefined) return null;
@@ -289,10 +308,8 @@ export function applyEffectPreview(
   if (effect.applies_snapshot !== true) return outcome;
   if (acc.highestDecision !== 'require_approval') return outcome;
   if (acc.gatingPolicies.length === 0) return outcome; // not raised by an org policy
-  if (!relaxEnabled()) {
-    acc.warnings.push('Effect preview observed a harmless effect, but DASHCLAW_EFFECT_PREVIEW_RELAX=0 keeps the approval');
-    return outcome;
-  }
+  const optIn = passPolicy(policies);
+  if (!optIn) return outcome; // the default: a preview never lowers a verdict
   const ungrantable = acc.gatingPolicies.find((g) => g.ungrantable);
   if (ungrantable) {
     acc.warnings.push(`${ungrantable.name}: marked ungrantable — a harmless effect preview cannot downgrade this verdict`);
@@ -304,6 +321,7 @@ export function applyEffectPreview(
     surface: '/decisions',
     pastPrefix: 'passed after preview',
   });
+  acc.matchedPolicies.push(optIn.id); // which switch the owner turned on
   outcome.action = 'lowered';
   return outcome;
 }

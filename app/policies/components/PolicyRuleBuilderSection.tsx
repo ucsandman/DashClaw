@@ -1272,6 +1272,16 @@ export default function PolicyRuleBuilderSection({
         <DeviationResponseFields form={form} onChange={onChange} />
       )}
 
+      {form.type === 'effect_preview_pass' && (
+        <p className="text-sm text-secondary">
+          DashClaw first runs the command in a throwaway copy with the network cut. While this policy
+          is on, a command whose whole effect was seen and was harmless goes ahead without asking you,
+          and that same result is applied. It never lifts a block or an ungrantable rule. Anything
+          harmful, or not fully seen, still follows your other rules. Turn the policy off at any time
+          to be asked again.
+        </p>
+      )}
+
       {form.type === 'assumption_hold' && (
         <AssumptionHoldFields form={form} onChange={onChange} />
       )}

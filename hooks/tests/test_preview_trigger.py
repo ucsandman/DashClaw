@@ -346,6 +346,11 @@ class TestPublicEffect(unittest.TestCase):
         for leaked in ("p-secret", "dashclaw-preview-0", "stage", "stats", "committable", "short"):
             self.assertNotIn(leaked, raw)
 
+    def test_not_run_result_says_so_and_claims_nothing(self):
+        out = pt.public_effect(pt.not_run_result("the preview needs Linux, or WSL 2 on Windows"))
+        self.assertEqual((out["status"], out["verdict"], out["effects"]), ("unavailable", "unknown", []))
+        self.assertIn("needs Linux", out["limits"][0])
+
     def test_applies_snapshot_defaults_to_false(self):
         self.assertIs(pt.public_effect(_engine_result())["applies_snapshot"], False)
         self.assertIs(pt.public_effect(_engine_result(applies_snapshot=True))["applies_snapshot"], True)

@@ -167,6 +167,5 @@ One audited switch halts every governed surface for an org.
 |---|---|---|---|
 | `DASHCLAW_GUARD_FALLBACK` | server | `require_approval` | Global degradation action (`allow` \| `block` \| `require_approval`) |
 | `DASHCLAW_GUARD_DEADLINE_MS` | server | `3500` | Policy-evaluation deadline (keep safely under the hooks' 5 s budget) |
-| `DASHCLAW_EFFECT_PREVIEW_RELAX` | server | on | `0` stops a harmless effect preview from lowering `require_approval` to `warn`. A harmful preview still raises. |
 | `DASHCLAW_GUARD_UNAVAILABLE_POLICY` | hooks + MCP server | `block` | What clients do when the instance is unreachable (`allow` = escape hatch) |
 | `DASHCLAW_GUARD_TIMEOUT` / `DASHCLAW_GUARD_RETRIES` / `DASHCLAW_GUARD_CONNECT_TIMEOUT` | hooks | `5` / `0` / `2` | The hook-side guard HTTP budget the server deadline must fit inside |

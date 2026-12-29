@@ -509,7 +509,10 @@ class TestPretoolEffectPreviewOff(_HookCase):
         self.assertEqual((rc, stdout), (0, ""))
         self.assertNotIn("Traceback", stderr)
         context = self._guard_context()
-        self.assertNotIn("observed_effect", context)
+        self.assertEqual(context["observed_effect"]["status"], "unavailable")
+        self.assertEqual(context["observed_effect"]["limits"],
+                         ["The effect was not observed: the preview could not run."])
+        self.assertIs(context["observed_effect"]["applies_snapshot"], False)
         for key in ("action_type", "risk_score", "declared_goal", "client_capabilities", "tool"):
             self.assertEqual(context[key], baseline_context[key], key)
         self.assertEqual(self._stages(), [])

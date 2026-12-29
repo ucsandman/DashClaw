@@ -221,6 +221,7 @@ const BUCKET_FALLBACK_BY_TYPE: Record<string, PackPolicyBucket> = {
   rate_limit: 'warn',
   require_evidence: 'warn',
   allow_grant: 'allow',
+  effect_preview_pass: 'allow',
 };
 
 export function bucketForPackPolicy(policy: PolicyLike): PackPolicyBucket {

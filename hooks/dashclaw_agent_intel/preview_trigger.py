@@ -389,6 +389,17 @@ def public_effect(result, applies_snapshot=None):
     }
 
 
+def not_run_result(reason):
+    """What to report when no preview ran, so the card can say so."""
+    return {
+        "v": 1, "status": "unavailable", "verdict": "unknown",
+        "headline": "The effect could not be observed: %s." % reason,
+        "effects": [], "limits": ["The effect was not observed: %s." % reason],
+        "exit_code": None, "timed_out": False, "duration_ms": 0, "run_ms": 0,
+        "stage": None, "committable": False,
+    }
+
+
 def timeout_skip_result():
     """What to report for a command that is in the timeout memory."""
     return {

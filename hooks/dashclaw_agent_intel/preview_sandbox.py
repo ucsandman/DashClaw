@@ -821,7 +821,7 @@ def _child_main(spec, result_fd):
                         code = (os.WEXITSTATUS(status) if os.WIFEXITED(status)
                                 else 128 + os.WTERMSIG(status))
                         break
-                info = {"exit_code": code, "git_after": None}
+                info = {"exit_code": code, "git_after": None, "leftover": _leftover_processes()}
                 if spec.get("git_probe"):
                     info["git_after"] = _git_probe(spec["git_probe"], spec["env"])
                 os.write(probe_w, json.dumps(info).encode())
@@ -896,6 +896,7 @@ def _child_main(spec, result_fd):
         except OSError:
             pass
         git_after = None
+        leftover = []
         blob = b""
         try:
             os.set_blocking(probe_r, False)
@@ -910,6 +911,7 @@ def _child_main(spec, result_fd):
             try:
                 info = json.loads(blob.decode())
                 exit_code, git_after = info.get("exit_code"), info.get("git_after")
+                leftover = info.get("leftover") or []
             except ValueError:
                 pass
         mark("probe")
@@ -917,7 +919,7 @@ def _child_main(spec, result_fd):
             "available": True, "exit_code": exit_code, "timed_out": timed_out,
             "duration_ms": int(duration * 1000), "network": net,
             "secret_reads": sorted(set(secret_reads)), "intents": intents,
-            "git_after": git_after, "captures": len(raws), "phases": marks,
+            "git_after": git_after, "leftover": leftover, "captures": len(raws), "phases": marks,
         })
         payload = json.dumps(out).encode()
         os.write(result_fd, struct.pack("!I", len(payload)) + payload)
@@ -953,6 +955,32 @@ def _drain_inotify(ino, watches, sink_list):
         path = watches.get(wd)
         if path:
             sink_list.append(path)
+
+
+def _leftover_processes(grace=0.25):
+    """Names of programs still running after the command ended. A helper that
+    is only finishing up gets a short grace; whatever stays was left behind on
+    purpose, and what it would do later is not in the snapshot."""
+    end = time.time() + grace
+    while True:
+        try:
+            while os.waitpid(-1, os.WNOHANG)[0]:
+                pass
+        except ChildProcessError:
+            return []  # everything in this namespace descends from here
+        names = []
+        try:
+            for pid in os.listdir("/proc"):
+                if pid.isdigit() and int(pid) != os.getpid():
+                    with open("/proc/%s/stat" % pid) as fh:
+                        text = fh.read()
+                    if text[text.rindex(")") + 2] not in "ZX":
+                        names.append(text[text.index("(") + 1:text.rindex(")")])
+        except (OSError, ValueError, IndexError):
+            pass
+        if time.time() >= end:
+            return sorted(set(names)) or ["a program"]
+        time.sleep(0.005)
 
 
 def _git_probe(repo, env):

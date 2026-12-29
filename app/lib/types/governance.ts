@@ -30,7 +30,8 @@ export type GuardPolicyType =
   | 'deviation_response'
   | 'assumption_hold'
   | 'catastrophe_floor'
-  | 'verification_contract';
+  | 'verification_contract'
+  | 'effect_preview_pass';
 
 export type GreenLevel = 'targeted' | 'package' | 'workspace' | 'merge_ready';
 

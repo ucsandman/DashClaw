@@ -325,6 +325,7 @@ export function nominalDecision(policy: CompiledModePolicy): DecisionType {
     case 'warn_action_type':
       return 'warn';
     case 'allow_grant':
+    case 'effect_preview_pass':
       return 'allow';
     case 'non_fabrication':
       return r.on_violation === 'require_approval' ? 'require_approval' : 'block';

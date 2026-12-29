@@ -375,6 +375,7 @@ const POLICY_EVALUATORS: Record<string, PolicyEvaluator> = {
   warn_action_type: ({ rules, context }) =>
     matchActionType(rules, context, 'warn', (t) => `Action type "${t}" recorded for review`),
   allow_grant: () => null, // grants run as a post-pass (applyAllowGrants), not as a raising evaluator
+  effect_preview_pass: () => null, // opt-in read by the effect preview post-pass (applyEffectPreview); never raises
   protected_path: ({ rules, context }) => {
     const paths = Array.isArray(rules.paths) ? rules.paths : [];
     if (paths.length === 0) return null;
