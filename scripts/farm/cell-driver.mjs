@@ -882,11 +882,11 @@ async function runCell(cell) {
     if (agentPackage) {
       const prefix = join(HOME, '.farm-agent');
       step(cell.id, 'agent_binary', `npm i -g --prefix ${prefix} ${agentPackage}`);
-      const res = shell(`npm i -g --prefix "${prefix}" ${agentPackage}`, { env, timeoutMs: 300_000 });
+      const res = shell(`npm i -g --prefix "${prefix}" ${agentPackage}`, { env, timeoutMs: 900_000 }); // OpenClaw takes over 5 minutes on Windows
       const binDir = IS_WIN ? prefix : join(prefix, 'bin');
       env.PATH = `${binDir}${IS_WIN ? ';' : ':'}${env.PATH || env.Path || ''}`;
       if (IS_WIN) env.Path = env.PATH;
-      const version = res.code === 0 ? shell(`${cell.agent} --version`, { env, timeoutMs: 30_000 }) : null;
+      const version = res.code === 0 ? shell(`${cell.agent} --version`, { env, timeoutMs: 120_000 }) : null;
       result.install.agent_binary = {
         package: agentPackage,
         installed: res.code === 0,
