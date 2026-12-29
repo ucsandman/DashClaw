@@ -82,19 +82,28 @@ text names.
 ### The policy type (`repo_boundary`, `app/lib/guard/repo-boundary.ts`)
 
 One new guard policy type, parallel to `protected_path`: a boundary this
-repository draws, with the names that belong to it. Five boundaries:
+repository draws, with the names that belong to it. Six boundaries:
 
 | `boundary` | Fires when | Carries |
 |---|---|---|
-| `production` | a command that is not read only and not local names a production target; or is a change by a program whose default here is production and names no safe target; or runs something on the far side of such a program that is not provably a read; or a local config file is edited to point at production; or an MCP tool call that is not a read names a production target | `targets`, `safe`, `unscoped`, `scoped`, `local_config` |
+| `production` | a command that is not read only and not local names a production target; or is a change by a program whose default here is production and names no safe target; or runs something on the far side of such a program that is not provably a read; or a local config file is edited to point at production; or an MCP tool call that is not a read names a production target | `targets`, `safe`, `unscoped`, `scoped`, `local_config`, `reads`, `unproven_db` |
 | `deploy` | a command is one of this repository's ship commands; a push lands on a branch or tag that ships; a pull request is merged into a branch that ships | `commands`, `branches`, `tags`, `merges`, `safe` |
 | `irreplaceable` | a delete reaches something git cannot restore, the whole checkout, or a path outside the checkout that is not a temp or cache folder; or a forced or deleting push lands on a protected branch or release tag | `paths`, `free`, `branches`, `tags` |
-| `secret_egress` | a real secret file is sent off the machine, piped to a network program, staged for commit, or overwritten by a command; or the whole environment is piped to a network program | `paths`, `vars` |
+| `secret_egress` | a real secret file is sent off the machine, piped to a network program, staged for commit, or overwritten; or the whole environment is piped to a network program | `paths`, `vars` |
 | `machine_trust` | a write or delete reaches a file that decides what this machine runs or trusts (shell profiles, `~/.ssh`, git hooks, the agent's own settings), `crontab` is changed, global git config is changed, or a command changes which account the machine's tools act as | `paths` |
+| `spend` | a command creates something a cloud bills for until it is deleted (a server, a cluster, a database, a phone number) | |
 
 `rules.action` is `require_approval` (default), `block` or `warn`. Reads never
-fire. Help, version and dry run flags never fire. Writes to secret files by a
-file tool stay on the existing `protected_path` type.
+fire. Help, version and dry run flags never fire. Template files such as
+`.env.example` are never secret files.
+
+`reads` lists this repository's own scripts that change nothing: `run` is the
+script, `unless` names the flag, variable or word that turns it into a change
+(`close_period` prints a report until it gets `--commit`), and `as` with `skip`
+marks a script that hands its arguments to a tool, which is then judged as that
+tool (`tf.sh live plan` is `terraform plan`). `unproven_db` is set when no file
+shows that the database the environment points at is a local one: only deletes
+through it are held, and the pack asks the owner where it points.
 
 Names are matched in the places a name can sit: option values, environment
 assignments, positionals and the working directory, split on the usual
@@ -143,6 +152,19 @@ At most 10 interrupting lines (the Short List cap), each a plain sentence with
 its names and its evidence. The base lines of the catastrophe pack (mass
 destruction, real money) are kept. Build folders are listed as free: facts, not
 rules.
+
+### The owner's choices (`app/lib/repo-pack/choices.ts`)
+
+A push to a branch that deploys is a ship, so the pack asks. An owner who ships
+that way many times a day can click "Only record pushes to main" on the card.
+The ship row is then split in two: commands and release tags still ask, and
+pushes and merges to that branch become a `warn` row that takes no Short List
+slot. A forced push over the branch still asks, through the `irreplaceable`
+row. The choice belongs to one checkout, is stored with its proposal, and is
+applied again whenever the pack is rewritten. It never changes a live policy by
+itself: the changed rows wait for "Turn on this pack" like any others.
+
+DashClaw's own owner chose to record pushes to main (29 Dec 2026).
 
 ### Replay (`app/lib/repo-pack/replay.ts`)
 
