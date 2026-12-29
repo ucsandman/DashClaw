@@ -47,19 +47,21 @@ _SEPARATORS = frozenset(("&&", "||", "|&", "|", "&", ";", "\n"))
 
 _SHELLS = frozenset(("sh", "bash", "zsh", "dash", "ksh", "ash"))
 _POWERSHELLS = frozenset(("powershell", "pwsh"))
-_KEYWORDS = frozenset(("if", "then", "else", "elif", "do", "while", "until", "!", "{", "}", "fi", "done", "esac"))
+_KEYWORDS = frozenset(("if", "then", "else", "elif", "do", "while", "until", "!", "{", "}", "fi", "done", "esac", "coproc"))
 # Wrapper name -> its flags that take a separate value.
 _WRAPPERS = {
     "sudo": ("-u", "-g", "-h", "-p", "-C", "-T", "-U", "--user", "--group"), "doas": ("-u", "-C"),
     "env": ("-u", "--unset", "-C", "--chdir"), "nohup": (), "time": ("-f", "-o"), "nice": ("-n",),
     "ionice": ("-c", "-n", "-p"), "timeout": ("-s", "-k", "--signal", "--kill-after"), "command": (), "builtin": (),
     "exec": ("-a",), "stdbuf": ("-i", "-o", "-e"), "xargs": ("-n", "-I", "-P", "-L", "-d", "-a", "-s", "-E"), "setsid": (),
+    "busybox": (), "toybox": (),
 }
 # Every operand is written or removed. Value: flags that take a separate value.
 _ALL_OPERANDS = {
     "tee": (), "touch": ("-d", "-r", "-t", "--date", "--reference"), "rm": (), "rmdir": (), "unlink": (),
     "shred": ("-n", "-s", "--iterations", "--size"), "truncate": ("-s", "-r", "--size", "--reference"),
     "del": (), "erase": (),
+    "gzip": ("-S", "--suffix"), "gunzip": ("-S", "--suffix"), "bzip2": (), "bunzip2": (), "xz": (), "unxz": (),
 }
 # Last operand (or -t DIR) is written. "mv" also removes its sources.
 _TO_DESTINATION = {
@@ -97,6 +99,33 @@ class _Word(str):
 _HEREDOC = re.compile(r"<<-?[ \t]*(?:'([^'\n]*)'|\"([^\"\n]*)\"|\\\\?([^\s;&|<>()'\"]+))")
 
 
+_ANSI_ESCAPE = re.compile(r"\\(x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{1,4}|U[0-9a-fA-F]{1,8}|[0-7]{1,3}|c.|.)", re.DOTALL)
+_ANSI_LETTERS = {"n": "\n", "t": "\t", "r": "\r", "a": "\a", "b": "\b", "f": "\f", "v": "\v", "e": "\x1b", "E": "\x1b"}
+
+
+def _ansi_end(text, start):
+    """Index after the quote that closes the `$'` just before `start`."""
+    i = start
+    while i < len(text) and text[i] != "'":
+        i += 2 if text[i] == "\\" else 1
+    return min(i + 1, len(text))
+
+
+def _ansi(text):
+    """`\\x2eenv` as the shell reads it between $' and '."""
+    def one(found):
+        code = found.group(1)
+        if code[0] in "xuU" and len(code) > 1:
+            value = int(code[1:], 16)
+            return chr(value) if value <= 0x10FFFF and not 0xD800 <= value <= 0xDFFF else ""
+        if code[0] in "01234567":
+            return chr(int(code, 8) & 0xFF)
+        if code[0] == "c" and len(code) > 1:
+            return chr(ord(code[1]) & 0x1F)
+        return _ANSI_LETTERS.get(code, code)
+    return _ANSI_ESCAPE.sub(one, text).partition("\0")[0]  # the shell stops there too
+
+
 def _matching_paren(text, start):
     """Index after the ")" that closes the "(" just before `start`.
 
@@ -110,6 +139,9 @@ def _matching_paren(text, start):
             continue
         if quote:
             quote = None if ch == quote else quote
+        elif ch == "$" and text.startswith("$'", i):
+            i = _ansi_end(text, i + 2)
+            continue
         elif ch in "'\"":
             quote = ch
         elif ch == "<" and text.startswith("<<", i) and not text.startswith("<<<", i):
@@ -144,6 +176,38 @@ def _arithmetic_end(text, start):
     return end if text[end - 2:end] == "))" else None
 
 
+def _substitution(text, at, inner, powershell=False):
+    """Handles $( ), $(( )), and ` ` at `at`: adds the commands in it to `inner`
+    and returns the index after it, or None when there is none."""
+    if text.startswith("$((", at):
+        end = _arithmetic_end(text, at + 1)
+        if end is not None:
+            _add_quoted(text[at + 3:end - 2], inner)
+            return end
+    if text.startswith("$(", at):
+        end = _matching_paren(text, at + 2)
+        inner.append(text[at + 2:end - 1])
+        return end
+    if not powershell and text[at] == "`":
+        end = text.find("`", at + 1)
+        end = len(text) if end < 0 else end
+        inner.append(text[at + 1:end])
+        return min(end + 1, len(text))
+    return None
+
+
+def _add_quoted(text, inner):
+    """The commands in text that is no command itself: arithmetic, or a here
+    document whose marker is not quoted."""
+    i = 0
+    while i < len(text):
+        if text[i] == "\\":
+            i += 2
+            continue
+        after = _substitution(text, i, inner) if text[i] in "$`" else None
+        i = after if after is not None else i + 1
+
+
 def _lex(text, powershell, stop_at=None):
     """Words, operators, here documents and command substitutions.
 
@@ -160,26 +224,12 @@ def _lex(text, powershell, stop_at=None):
             word = _Word("".join(buf))
             word.quoted = quoted
             if tokens and tokens[-1] in (("op", "<<"), ("op", "<<-")):
-                pending.append(str(word))
+                pending.append((str(word), quoted))
             tokens.append(("word", word))
         buf, started, quoted = [], False, False
 
     def substitution(at):
-        """Handles $( ) and ` ` at `at`; returns the index after it, or None."""
-        if text.startswith("$((", at):
-            end = _arithmetic_end(text, at + 1)
-            if end is not None:
-                return end
-        if text.startswith("$(", at):
-            end = _matching_paren(text, at + 2)
-            inner.append(text[at + 2:end - 1])
-            return end
-        if not powershell and text[at] == "`":
-            end = text.find("`", at + 1)
-            end = n if end < 0 else end
-            inner.append(text[at + 1:end])
-            return min(end + 1, n)
-        return None
+        return _substitution(text, at, inner, powershell)
 
     while i < n:
         if stop_at and time.monotonic() > stop_at:
@@ -192,6 +242,22 @@ def _lex(text, powershell, stop_at=None):
             buf.append(text[i + 1])
             started = quoted = True
             i += 2
+            continue
+        if ch == "$" and not powershell and text[i + 1:i + 2] in ("'", '"'):
+            if text[i + 1] == '"':  # $"..." is translated text, else as "..."
+                i += 1
+                continue
+            end = _ansi_end(text, i + 2)
+            buf.append(_ansi(text[i + 2:end - 1]))
+            started = quoted = True
+            i = end
+            continue
+        if ch in "<>" and not powershell and text.startswith("(", i + 1):
+            end = _matching_paren(text, i + 2)  # <(command) is a file name
+            inner.append(text[i + 2:end - 1])
+            buf.append("/dev/fd/63")
+            started = True
+            i = end
             continue
         if ch == "'":
             end = text.find("'", i + 1)
@@ -235,6 +301,7 @@ def _lex(text, powershell, stop_at=None):
         if ch == "(" and not started and text.startswith("((", i):
             end = _arithmetic_end(text, i)
             if end is not None:  # (( a > b )) compares, it does not write
+                _add_quoted(text[i + 2:end - 2], inner)
                 i = end
                 continue
         op = next((o for o in _OPS if text.startswith(o, i)), None)
@@ -246,8 +313,10 @@ def _lex(text, powershell, stop_at=None):
             i += len(op)
             tokens.append(("op", op))
             if op == "\n":
-                for marker in pending:
+                for marker, literal in pending:
                     body, i = _here_document(text, i, marker)
+                    if not literal:
+                        _add_quoted(body, inner)
                     tokens.append(("heredoc", body))
                 pending.clear()
             continue
@@ -308,7 +377,8 @@ class _Reader:
         self.folders = []
         self.vars = {"HOME": home, "PWD": cwd or ""}
         self.loops = {}
-        self.last_was_shell = False
+        self.input = None  # what a pipe or <<< hands to the command being read
+        self.reads_script = False  # it is a shell that takes its script from there
         self.stop_at = time.monotonic() + _MAX_SECONDS
 
     def add(self, path):
@@ -425,39 +495,83 @@ class _Reader:
         for part in inner:
             self.nested(part, powershell, depth)
         words, stack, i = [], [], 0
+        given, chain, waiting = None, [[False]], []
+
+        def finish():
+            """Read the command in `words`, with the input it is given."""
+            nonlocal words
+            self.input, self.reads_script = given, False
+            self.command(words, powershell, depth)
+            if self.reads_script:  # so is what stands before it in the pipe
+                for each in chain:
+                    each[0] = True
+            words = []
+
         while i < len(tokens):
             kind, value = tokens[i]
             i += 1
             if kind == "word":
                 words.append(value)
             elif kind == "heredoc":
-                if self.last_was_shell:
+                if waiting and waiting.pop(0)[0]:
                     self.nested(value, False, depth)
-            elif value in ("<<", "<<-") or value in _READ_OPS:
-                i += 1  # the marker or the file that is read
+            elif value in ("<<", "<<-"):
+                waiting.append(chain[-1])
+                i += 1  # the marker
+            elif value in _READ_OPS:
+                if value == "<<<" and i < len(tokens) and tokens[i][0] == "word":
+                    given = self.expand(tokens[i][1])
+                i += 1  # the file that is read
             elif value in _WRITE_OPS:
                 if i < len(tokens) and tokens[i][0] == "word":
-                    if not ("[[" in words and "]]" not in words):
+                    if not self.in_test(words):
                         target = tokens[i][1]
                         if not (value == ">&" and re.match(r"^\d+-?$|^-$", target)):
                             self.write(target)
                     i += 1
             elif value == "(":
-                self.command(words, powershell, depth)
-                words = []
+                finish()
                 stack.append((list(self.cwds), list(self.folders)))
             elif value == ")":
-                self.command(words, powershell, depth)
-                words = []
+                finish()
                 if stack:
                     self.cwds, self.folders = stack.pop()
+            elif value in ("|", "|&"):
+                output = self.output(words)
+                finish()
+                given = output
+                chain.append([False])
             elif value in _SEPARATORS:
-                self.command(words, powershell, depth)
-                words = []
-        self.command(words, powershell, depth)
+                finish()
+                given, chain = None, [[False]]
+        finish()
+
+    @staticmethod
+    def in_test(words):
+        """Between [[ and ]] a > compares. `echo [[ > file` still writes."""
+        first = next((w for w in words if w not in _KEYWORDS), None)
+        return first == "[[" and "]]" not in words
+
+    def output(self, words):
+        """What a command prints into a pipe, if the line itself says so."""
+        words = [w for w in words if w not in _KEYWORDS]
+        name = self.program(words[0]) if words else ""
+        args = [self.expand(w) for w in words[1:]]
+        if name == "echo":
+            while args and re.match(r"^-[neE]+$", args[0]):
+                args = args[1:]
+            return _ansi(" ".join(args)) if any("\\" in a for a in args) else " ".join(args)
+        if name == "printf" and args:
+            text, rest = _ansi(args[0]), args[1:]
+            while rest and re.search(r"%[a-z]", text):
+                text, rest = re.sub(r"%[a-z]", lambda _: rest[0], text, count=1), rest[1:]
+            return " ".join([text] + rest)
+        return _UNKNOWN if name else None
 
     def command(self, words, powershell, depth):
         words = list(words)
+        if not powershell and words[:1] == ["function"]:  # function f { rm x; }
+            words = words[2:]
         while words:  # each round takes off a keyword, an assignment or a wrapper
             if time.monotonic() > self.stop_at:
                 raise TooMuch(_TOO_SLOW)
@@ -497,14 +611,18 @@ class _Reader:
                     self.cannot_name("the files xargs hands to %s" % str(words[0])[:40])
                 return
         if words:
-            self.run(self.program(words[0]), words[1:], powershell, depth)
+            name = self.program(words[0])
+            if len(words) > 1 and name.startswith("$") and not powershell:
+                self.cannot_name("the files %s changes" % name[:40])
+            self.run(name, words[1:], powershell, depth)
 
     def program(self, word):
-        name = re.split(r"[\\/]", self.expand(word))[-1].lower()
+        text = self.expand(word)
+        found = _WHICH.match(text)  # $(which rm) x
+        name = re.split(r"[\\/]", found.group(1) if found else text)[-1].lower()
         return name[:-4] if name.endswith((".exe", ".cmd")) else name
 
     def run(self, name, args, powershell, depth):
-        self.last_was_shell = name in _SHELLS
         if name == "for" and len(args) > 2 and args[1] == "in":
             values = []
             for value in args[2:]:
@@ -527,8 +645,18 @@ class _Reader:
             if self.folders:
                 self.cwds = self.folders.pop()
         elif name in ("eval", "iex", "invoke-expression"):
-            self.read(" ".join(self.expand(a) for a in args), powershell, depth + 1)
+            script = " ".join(self.expand(a) for a in args)
+            if not powershell and ("$(" in script or "`" in script):
+                self.cannot_name("what eval runs")
+            self.read(script, powershell, depth + 1)
+        elif name == "trap" and args:
+            self.nested(self.expand(args[0]), False, depth)
         elif name in _SHELLS:
+            self.reads_script = _from_input(args)
+            if self.reads_script and self.input is _UNKNOWN:
+                self.cannot_name("what %s reads from the pipe" % name)
+            elif self.reads_script and self.input:
+                self.nested(self.input, False, depth)
             for i, arg in enumerate(args):
                 if re.match(r"^-[a-z]*c[a-z]*$", arg) and i + 1 < len(args):
                     script = next((a for a in args[i + 1:] if not a.startswith("-")), "")
@@ -548,10 +676,15 @@ class _Reader:
             self.cmdlet(alias, args)
         elif name in _ALL_OPERANDS:
             operands, flags = _operands(args, _ALL_OPERANDS[name])
+            if name in _PACKERS and any(re.match(r"^(?:-[a-zA-Z0-9]*[cklt][a-zA-Z0-9]*|--stdout|--keep|--list|--test)$", f) for f in flags):
+                return
             whole = name == "rmdir" or (name == "rm" and any(re.match(r"^(?:-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)$", f) for f in flags))
             for operand in operands:
                 if not (name in ("del", "erase") and re.match(r"^/[a-zA-Z]$", operand)):
                     self.write(operand, folder=whole)
+                if name in _PACKERS:  # gunzip x.gz writes x
+                    plain = re.sub(r"\.(?:gz|bz2|xz)$", "", operand)
+                    self.write(_Word(plain if plain != operand else operand + ".gz"))
         elif name in _TO_DESTINATION:
             self.to_destination(name, args)
         elif name in ("sed", "perl"):
@@ -566,12 +699,40 @@ class _Reader:
             self.download(name, args)
         elif name == "git":
             self.git(args)
+        elif name == "sort":
+            _, flags = _operands(args, ("-o", "--output", "-k", "-t", "-T", "-S"))
+            for word in (flags.get("-o"), flags.get("--output"), *(_Word(a[2:]) for a in args if re.match(r"^-o.", a))):
+                if word:
+                    self.write(word)
+        elif name in ("tar", "bsdtar", "gtar"):
+            self.tar(args)
+        elif name in ("unzip", "patch", "cpio"):
+            if not any(re.match(r"^(?:-[lptvZ]+|--dry-run|--list)$", a) for a in args):
+                self.cannot_name("the files %s writes" % name)
+
+    def tar(self, args):
+        """tar -cf OUT files, tar czf OUT files. What x unpacks has no name here."""
+        if not args:
+            return
+        letters = "".join(a.lstrip("-") for i, a in enumerate(args) if (i == 0 and not a.startswith("--")) or re.match(r"^-[a-zA-Z]+$", a))
+        if "x" in letters or any(a in ("--extract", "--get") for a in args):
+            self.cannot_name("the files tar unpacks")
+            return
+        if not (set("cru") & set(letters)) and not any(a in ("--create", "--append", "--update") for a in args):
+            return
+        for i, arg in enumerate(args):
+            glued = re.match(r"^--file=(.+)$", arg, re.DOTALL)
+            if glued:
+                self.write(_Word(glued.group(1)))
+            elif i + 1 < len(args) and (arg == "--file" or re.match(r"^-[a-zA-Z]*f$", arg) or (i == 0 and re.match(r"^[a-zA-Z]*f[a-zA-Z]*$", arg))):
+                self.write(args[i + 1])
 
     def find(self, args, powershell, depth):
         """find ROOTS [-name PATTERN] -delete | -exec COMMAND {} ;"""
         at = next((i for i, a in enumerate(args) if a.startswith("-") or a in ("(", "!")), len(args))
         roots, tests = args[:at] or [_Word(".")], args[at:]
         names = [tests[i + 1] for i, a in enumerate(tests[:-1]) if a in ("-name", "-iname")]
+        spelled = [tests[i + 1] for i, a in enumerate(tests[:-1]) if a in ("-path", "-wholename", "-ipath")]
         action = next((i for i, a in enumerate(tests) if a in ("-exec", "-execdir", "-ok", "-okdir")), None)
         if "-delete" in tests:
             command = None
@@ -583,6 +744,8 @@ class _Reader:
                 return
         else:
             return
+        for word in spelled:
+            self.write(word)
         for root in roots:
             for name in self.names(root):
                 for path in self.resolve(name):
@@ -595,9 +758,9 @@ class _Reader:
             self.cannot_name("the files find hands to %s" % str(command[0])[:40])
 
     def nested(self, script, powershell, depth):
-        saved = (list(self.cwds), list(self.folders))
+        saved = (list(self.cwds), list(self.folders), self.input, self.reads_script)
         self.read(script, powershell, depth + 1)
-        self.cwds, self.folders = saved
+        self.cwds, self.folders, self.input, self.reads_script = saved
 
     def change_folder(self, args):
         target = self.expand(args[0]) if args else self.home
@@ -701,6 +864,8 @@ class _Reader:
                 self.write(operand)
         elif sub == "clean" and not any(f in ("-n", "--dry-run") for f in flags):
             self.cannot_name("the untracked files git clean deletes")
+        elif (sub == "reset" and "--hard" in flags) or sub == "apply":
+            self.cannot_name("the files git %s changes" % sub)
         self.cwds = saved
 
     def cmdlet(self, name, args):
@@ -726,6 +891,23 @@ class _Reader:
         for word in chosen + rest:
             for part in str(word).split(","):
                 self.write(_Word(part.strip()) if "," in word else word, folder=whole)
+
+
+_UNKNOWN = "\0"  # a pipe whose text the line does not show
+_WHICH = re.compile(r"^(?:\$\(|`)\s*(?:which|command\s+-v|type\s+-p)\s+([\w./\\-]+)\s*(?:\)|`)$")
+_PACKERS = frozenset(("gzip", "gunzip", "bzip2", "bunzip2", "xz", "unxz"))
+
+
+def _from_input(args):
+    """Does a shell started with these arguments read its script from a pipe?"""
+    for arg in args:
+        if re.match(r"^-[a-z]*c[a-z]*$", arg):
+            return False
+        if arg == "-s" or arg == "-":
+            return True
+        if not arg.startswith("-"):
+            return False
+    return True
 
 
 # Programs that change the files they are given, for xargs and find -exec.

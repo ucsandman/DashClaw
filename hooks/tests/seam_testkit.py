@@ -56,7 +56,7 @@ if "__KIND__" == "post":
     sys.exit(0)
 behavior = os.environ.get("SEAM_STUB_BEHAVIOR") or "__BEHAVIOR__"
 if behavior.startswith("block-if:"):
-    needle = behavior.split(":", 1)[1]
+    needle = behavior.split(":", 1)[1].replace("\\\\", "/")  # as JSON text spells a Windows path
     behavior = "block" if needle in json.dumps(payload.get("tool_input")).replace("\\\\", "/") else "allow"
 if behavior == "allow":
     sys.exit(0)

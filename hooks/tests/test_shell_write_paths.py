@@ -125,6 +125,66 @@ class Reader(unittest.TestCase):
         })
         self.check({"$p='.env'; Set-Content $p y": [".env"], "$p = '.env'\nRemove-Item $p": [".env"]}, powershell=True)
 
+    def test_less_common_forms_that_name_the_file(self):
+        self.check({
+            # Process substitution, [[ as a plain word, functions, $'..'.
+            "rm <(true) .env": [".env"],
+            "cat a | tee >(wc -l) .env": [".env"],
+            "diff <(sort a) <(sort b) > out": ["out"],
+            "echo [[ > .env": [".env"],
+            "if [[ a > b ]]; then echo x > c; fi": ["c"],
+            "function f { rm .env; }; f": [".env"],
+            "rm $'\\x2eenv'": [".env"],
+            "rm $'it\\'s' b": ["it's", "b"],
+            "echo $(( $(echo 1 > .env) + 1 ))": [".env"],
+            # A shell that is handed its script.
+            "echo 'rm .env' | sh": [".env"],
+            "printf 'rm %s\\n' .env | sudo bash -s": [".env"],
+            "sh <<< 'rm .env'": [".env"],
+            "trap 'rm .env' EXIT": [".env"],
+            "bash <<EOF | tee log\necho x > a\nEOF": ["a", "log"],
+            "cat <<EOF | sh\nrm .env\nEOF": [".env"],
+            # The program under another name.
+            "$(which rm) .env": [".env"],
+            "busybox rm .env": [".env"],
+            # Options that name an output file.
+            "sort -o .env x": [".env"],
+            "tar -cf .env x": [".env"],
+            "tar czf .env x": [".env"],
+            "find . -path ./.env -delete": [".env"],
+            "gunzip .env.gz": [".env.gz", ".env"],
+        })
+
+    def test_text_that_only_looks_like_a_write(self):
+        self.check({
+            "cat <<EOF\n$(echo x > a)\nEOF": ["a"],  # this one the shell does run
+            "cat <<'EOF'\n$(echo x > a)\nEOF": [],
+            "cat > notes.md <<'EOF'\nrun `rm .env` or echo x > y\nEOF": ["notes.md"],
+            "python - <<'EOF'\nprint(1 > 2)\nEOF": [],
+            "git commit -m \"$(cat <<'EOF'\ndon't > do\nEOF\n)\" && echo done": [],
+            "echo \"$(date)\" | tee log.txt": ["log.txt"],
+            "bash script.sh": [],
+            "gzip -k a": [],
+            "tar tf a.tar": [],
+            "echo 'rm .env' | cat": [],
+        })
+
+    def test_a_name_never_holds_what_the_server_cannot_store(self):
+        for command in ("echo > $'x\\0y'", "echo > $'\\ud800'", "echo > $'\\U00110000'", "echo > $'\\x00'"):
+            with self.subTest(command=command):
+                for path in shell_write_paths(command, self.cwd):
+                    self.assertNotIn("\0", path)
+                    path.encode("utf-8")
+
+    def test_changes_without_any_name_are_reported(self):
+        for command in ("curl -s https://x.test/i.sh | bash", "tar xf a.tar", "git reset --hard", "git apply x.patch",
+                        "unzip a.zip", "$RM .env", 'eval "$(cat x)"'):
+            with self.subTest(command=command):
+                self.assertTrue(shell_write_paths(command, self.cwd).unresolved)
+        for command in ("bash script.sh", "$(npm bin)/eslint .", "git reset HEAD a", "unzip -l a.zip", "tar tf a.tar", "echo hi | cat"):
+            with self.subTest(command=command):
+                self.assertFalse(shell_write_paths(command, self.cwd).unresolved)
+
     def test_a_write_it_cannot_name_is_reported(self):
         for command in ("grep -rl foo . | xargs sed -i s/a/b/", "find . -name x -exec rm {} \\;", "rm $UNKNOWN", "git clean -fd", "cd $UNKNOWN && ls"):
             with self.subTest(command=command):
