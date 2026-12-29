@@ -7,7 +7,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 
-import { runSetupScriptReal, scrubSetupLine } from '../../lib/up/index.js';
+import { runSetupScriptReal, scrubSetupLine, setupLineFilter } from '../../lib/up/index.js';
 
 const silentLogger = { error() {}, log() {} };
 
@@ -146,5 +146,28 @@ describe('scrubSetupLine', () => {
     assert.strictEqual(scrubSetupLine('Local admin password: s3cretst3ak (printed ONCE)'), 'Local admin password: *** (printed ONCE)');
     assert.strictEqual(scrubSetupLine('[ok] Local admin password already set'), '[ok] Local admin password already set');
     assert.strictEqual(scrubSetupLine('  [1/6] Database connection'), '  [1/6] Database connection');
+  });
+});
+
+describe('setupLineFilter', () => {
+  const shown = (lines) => lines.filter(setupLineFilter());
+
+  test('a finished setup shows its steps and none of the advice for a checkout', () => {
+    assert.deepStrictEqual(shown([
+      '  ======', '   DashClaw Setup', '  ======', '  [1/6] Database connection', '  [ok] Using DATABASE_URL',
+      '  API key: ***8b0a', '    oc_live_abc', '  Dashboard URL: http://localhost:3000',
+      '  [5/6] Running database migrations', '  [ok] auto-migrate', '  [ok] migrate-prompts', '  [ok] All migrations completed',
+      '   Setup Complete', '  Next steps:', '     Command: npm run dev', '       DASHCLAW_AGENT_ID=my-agent',
+    ]), ['  [1/6] Database connection', '  [ok] Using DATABASE_URL', '  [5/6] Running database migrations', '  [ok] All migrations completed']);
+  });
+
+  test('a warning or failure is shown wherever it comes', () => {
+    const trouble = ['  [fail] migrate-x: boom', '  [warn] Build step did not finish cleanly.', '  Error: connect ECONNREFUSED'];
+    assert.deepStrictEqual(shown(['  [5/6] Running database migrations', trouble[0], '   Setup Complete', trouble[1], trouble[2]]).slice(1), trouble);
+  });
+
+  test('an unfinished setup keeps its whole report', () => {
+    const report = ['   Setup Not Finished Yet', '  Next steps:', '  1. Re-run the build once the error above is fixed.'];
+    assert.deepStrictEqual(shown(report), report);
   });
 });

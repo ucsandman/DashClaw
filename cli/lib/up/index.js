@@ -175,6 +175,34 @@ function parseSetupResult({ status, stdout, stderrTail }) {
 }
 
 /**
+ * Which lines of setup's output `up` repeats. Setup also serves people who run
+ * it by hand from a checkout, so it closes with a summary, "Start the app:
+ * npm run dev" and a key snippet. Inside `up` that is 40 lines of wrong advice
+ * right above the one line that matters. Progress, warnings and failures all
+ * stay, and so does the whole closing report when setup did not finish.
+ *
+ * @returns {(line: string) => boolean} stateful: feed it every line in order
+ */
+export function setupLineFilter() {
+  let finished = false;
+  let migrating = false;
+  return (line) => {
+    const text = line.trim();
+    if (/^Setup Complete$/.test(text)) finished = true;
+    if (/^\[(warn|fail|error)\]|\b(error|failed)\b/i.test(text)) return true;
+    if (finished) return false;
+    if (/^=+$/.test(text) || text === 'DashClaw Setup') return false;
+    if (/^(API Key|API key|Dashboard URL)\b|^oc_live_|^DashClaw needs a dashboard sign-in method/.test(text)) return false;
+    if (/Running database migrations/.test(text)) migrating = true;
+    else if (/All migrations completed/.test(text)) migrating = false;
+    // One line per migration is noise when they pass. A stuck one is named by
+    // the watchdog, a failed one by its own line.
+    else if (migrating && /^\[ok\] /.test(text)) return false;
+    return true;
+  };
+}
+
+/**
  * Run the app's setup script as a streamed async child, contract:
  *   node --import tsx scripts/setup.mjs --yes --json --database-url <url>
  * prints EXACTLY ONE JSON line on stdout: {ok:true, apiKey, adminPassword} or
@@ -232,6 +260,7 @@ export function runSetupScriptReal({
     let stdout = '';
     let stderrTail = '';
     let pending = '';
+    const wanted = setupLineFilter();
     const logStderr = (data) => {
       stderrTail = (stderrTail + data).slice(-4000);
       pending += data;
@@ -241,7 +270,7 @@ export function runSetupScriptReal({
         // A carriage return without a newline is a spinner frame updating in
         // place; only the part after the last \r is what a terminal shows.
         const line = raw.slice(raw.lastIndexOf('\r') + 1).trimEnd();
-        if (line) logger.error(`   ${scrubSetupLine(line)}`);
+        if (line && wanted(line)) logger.error(`   ${scrubSetupLine(line)}`);
       }
     };
     child.stdout?.on('data', (d) => { stdout += d; });
