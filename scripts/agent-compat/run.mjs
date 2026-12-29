@@ -210,7 +210,7 @@ async function runCell({ driver, version, opts, dashclaw, toolsRoot }) {
   const calls = (markerPath) => driver.toolCalls({ markerPath });
   // An interrupted earlier cell of this agent may have left its policy on the
   // Short List, which holds only ten lines.
-  await dashclaw.sweepPolicies(`agent-compat compat-${driver.id}-`).catch(() => 0);
+  await dashclaw.sweepPolicies(driver.id).catch(() => 0);
 
   try {
     // -- control: no seam. The write must happen. --------------------------

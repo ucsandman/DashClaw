@@ -230,6 +230,9 @@ to split it.
 - Codex runs the tool call when a hook crashes or times out. DashClaw answers a
   guard it cannot reach with a block, but it cannot answer for a hook that
   never finished.
+- A standing grant for one folder also clears the approval for other files in
+  the same patch or command. A rule that blocks, and a rule marked ungrantable,
+  is not cleared by a grant.
 
 ### Approval policy
 After install, approval_policy = "on-request" is set in the managed block.

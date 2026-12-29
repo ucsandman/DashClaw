@@ -67,6 +67,8 @@ function Fact({ term, children }: { term: string; children: React.ReactNode }) {
   );
 }
 
+// The same for every agent: it is how grants match, not how a seam works.
+const GRANT_LIMIT = 'A standing grant for one folder also clears the approval for other files in the same call. A rule that blocks, or a rule marked ungrantable, is not cleared by a grant.';
 const LIST_CLASS = 'list-disc space-y-2 pl-5 text-sm leading-relaxed text-secondary marker:text-tertiary';
 
 export default async function SeamGuidePage({ params }: PageProps) {
@@ -233,7 +235,7 @@ export default async function SeamGuidePage({ params }: PageProps) {
                 These cases are outside what DashClaw stops here, or have not been tested. Plan for them before you leave the agent unattended.
               </p>
               <ul className={`mt-4 ${LIST_CLASS}`}>
-                {guide.limits.map((item) => <li key={item}>{item}</li>)}
+                {[...guide.limits, GRANT_LIMIT].map((item) => <li key={item}>{item}</li>)}
               </ul>
               {gaps.length > 0 && (
                 <details className="mt-5 border-t border-border pt-4 text-sm">

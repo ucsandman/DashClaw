@@ -327,7 +327,7 @@ source of truth for the gate, live in `contracts/surface-budget.json`:
 | Surface | Ceiling | Counted from |
 |---|---|---|
 | Active API routes | 136 | `app/api/**/route.{js,ts,tsx}` (must export ≥1 HTTP method) |
-| App pages | 57 | `app/**/page.{js,jsx,ts,tsx}` |
+| App pages | 58 | `app/**/page.{js,jsx,ts,tsx}` |
 | MCP tools | 17 | `mcp-server/src/tools.ts` |
 | MCP resources | 3 | `mcp-server/src/resources.ts` |
 | Node SDK methods | 42 | `sdk/dashclaw.js` (`scripts/count-sdk-methods.mjs`) |
@@ -344,7 +344,9 @@ Raising any ceiling requires amending this section **and**
 recorded, deliberate act that falsifier #3 (Regrowth) watches for.
 
 **Amendment log:**
-- **2026-12-29 — App pages 55 → 57 (`/guides/[runtime]`, `/compatibility`).**
+- **2026-12-29 — App pages 56 → 58 (`/guides/[runtime]`, `/compatibility`).**
+  Approved by the owner. The step from 55 to 56 is `/permission-preview`, which
+  shipped in 5.41.0 the same day.
   Eight more runtimes gained a real enforcement seam (Cursor, GitHub Copilot,
   Gemini CLI, Cline, Windsurf, opencode, Amp, OpenHands), each with an
   installer, a liveness probe entry and a guide. Every supported runtime gets a

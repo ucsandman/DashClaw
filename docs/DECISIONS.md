@@ -33,7 +33,7 @@ written from the hook's side proves the hook agrees with itself.
   environment of the agent, and one variable was enough to switch enforcement off.
 - The nightly job runs third party packages, so each job can report only on its own
   agent, holds no secret it does not need, and cannot write the shared build cache.
-- The page ceiling moves from 55 to 57: one page for eight guides, one for the
+- The page ceiling moves from 56 to 58 (5.41.0 took it from 55 to 56 the same day): one page for eight guides, one for the
   results. The reason is in `THESIS.md`.
 
 **A gap closed for everyone.** The shell reader described only the first command of

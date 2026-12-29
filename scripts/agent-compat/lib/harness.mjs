@@ -197,12 +197,22 @@ export function dashclawClient({ baseUrl, apiKey, fetchImpl = fetch }) {
       const list = Array.isArray(json) ? json : (json?.actions ?? []);
       return Array.isArray(list) ? list : [];
     },
-    /** Policies this run left behind in an earlier, interrupted cell. */
-    async sweepPolicies(namePrefix) {
+    /**
+     * Remove policies an interrupted earlier cell of this agent left behind.
+     * Only the ids this runner makes (`compat-<driver>-<six hex digits>`), and
+     * only old ones: a run of `openhands` once deleted the live policy of
+     * `openhands-server` next to it, and that cell then read "executed".
+     */
+    async sweepPolicies(driverId, { olderThanMs = 60 * 60_000, now = Date.now() } = {}) {
       const { status, json } = await api('GET', '/api/policies');
       if (status !== 200) return 0;
       const list = Array.isArray(json) ? json : (json?.policies ?? []);
-      const stale = list.filter((p) => String(p?.name ?? '').startsWith(namePrefix));
+      const prefix = `agent-compat compat-${driverId}-`;
+      const stale = list.filter((p) => {
+        const name = String(p?.name ?? '');
+        return name.startsWith(prefix) && /^[0-9a-f]{6}: /.test(name.slice(prefix.length))
+          && now - Date.parse(p.created_at) > olderThanMs;
+      });
       for (const p of stale) await this.deletePolicy(p.id);
       return stale.length;
     },

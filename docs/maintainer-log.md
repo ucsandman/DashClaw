@@ -63,17 +63,29 @@ Hermes then drops the whole file and runs on defaults. It now merges or stops.
 `hermes dashclaw doctor`, which our own docs tell people to run, had never
 worked on Hermes 1.1.2.
 
-Still open, and said so on the guide pages. A path rule does not see a write
-made inside a program such as `python -c`. A file name the hook cannot work out
-is marked on the record and raises the risk score, and that is all. After ten
-asks of one shape in a day a hold becomes a warning unless the policy is marked
-ungrantable. The agent programs are only started on Linux; on Windows and macOS
-the installers and adapters are tested without them. Amp runs against a stand
-in for its server, and Windsurf is proven on its command line engine, not on the
+Still open. A path rule does not see a write made inside a program such as
+`python -c`. A file name the hook cannot work out is marked on the record and
+raises the risk score, and that is all. After ten asks of one shape in a day a
+hold becomes a warning unless the policy is marked ungrantable. A standing grant
+for one folder also clears the approval for any other file in the same call.
+Codex runs the call when a hook never finishes. An agent package that was
+tampered with could report a false result for its own row in the table.
+
+The agent programs are only started on Linux. On Windows and macOS the
+installers and adapters are tested without them. Amp runs against a stand in for
+its server, and Windsurf is proven on its command line engine, not on the
 desktop app.
+
+The runner had a fault of its own. Its cleanup matched policies by name prefix,
+so a run of `openhands` deleted the live policy of `openhands-server` next to it,
+and a version that holds was reported as "executed". It now removes only its own
+old leftovers.
 
 Left for Wes: the merge, and publishing the CLI and the OpenClaw plugin 1.7.0.
 Until that plugin is on npm, OpenClaw users keep the old behavior.
+
+---
+
 ## 2026-12-29 — v5.41.1: recorded retries can use their original approval
 
 The GitHub startup smoke run after 5.41.0 reported eight failures across 154

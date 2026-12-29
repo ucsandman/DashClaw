@@ -96,17 +96,26 @@ describe('dashclawClient', () => {
     await expect(client(async () => reply(400, { error: 'bad' })).createPathPolicy({ name: 'n', paths: [], agentId: 'a' })).rejects.toThrow('HTTP 400');
   });
 
-  it('sweeps only the policies whose name starts with the prefix', async () => {
+  it('sweeps only its own old policies, never those of a program with a longer name', async () => {
+    const now = Date.parse('2026-01-02T12:00:00Z');
+    const old = '2026-01-02T09:00:00Z';
+    const policy = (id, agent, created_at = old) => ({ id, name: `agent-compat ${agent}: block marker`, created_at });
     const calls = [];
     const fetchImpl = async (url, { method, body }) => {
       calls.push([method, url, body]);
       return method === 'GET'
-        ? reply(200, { policies: [{ id: 'p1', name: 'compat-a' }, { id: 'p2', name: 'mine compat-' }, { id: 'p3' }, { id: 'p4', name: 'compat-b' }] })
+        ? reply(200, { policies: [
+          policy('mine', 'compat-openhands-0a1b2c'),
+          policy('live', 'compat-openhands-0a1b2d', '2026-01-02T11:59:00Z'),
+          { ...policy('undated', 'compat-openhands-0a1b2e'), created_at: null },
+          policy('neighbour', 'compat-openhands-server-0a1b2c'),
+          { id: 'owner', name: 'agent-compat compat-openhands-notes', created_at: old },
+          { id: 'nameless' },
+        ] })
         : reply(200);
     };
-    await expect(client(fetchImpl).sweepPolicies('compat-')).resolves.toBe(2);
-    expect(calls.filter(([m]) => m === 'DELETE').map(([, url]) => url)).toEqual(['https://d.test/api/policies?id=p1', 'https://d.test/api/policies?id=p4']);
-    expect(calls.filter(([m]) => m === 'PATCH').map(([, , b]) => JSON.parse(b).id)).toEqual(['p1', 'p4']);
+    await expect(client(fetchImpl).sweepPolicies('openhands', { now })).resolves.toBe(1);
+    expect(calls.filter(([m]) => m === 'DELETE').map(([, url]) => url.split('id=')[1])).toEqual(['mine']);
   });
 });
 
