@@ -67,7 +67,7 @@ jobs:
           NAME=$(node -p "require('./package.json').name")
           VERSION=$(node -p "require('./package.json').version")
           SERVER=$(node -p "require('./package.json').mcpName")
-          if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::mcp-server/package.json says $VERSION, which is not a release version. Nothing was published."
             exit 1
           fi

@@ -115,7 +115,7 @@ jobs:
           python -m build
           # The build must carry this release's version, never the placeholder.
           ls dist
-          ls dist | grep -q "dashclaw-$VERSION\.tar\.gz" || { echo "::error::The built package is not version $VERSION. Nothing was published."; exit 1; }
+          [ -f "dist/dashclaw-$VERSION.tar.gz" ] || { echo "::error::The built package is not version $VERSION. Nothing was published."; exit 1; }
       - name: Publish dashclaw to PyPI (skips a version that is already there)
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
