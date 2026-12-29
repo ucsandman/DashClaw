@@ -592,7 +592,9 @@ export function closingLines({ baseUrl, firstHold = null, signInUrl = null, brow
   const lines = [];
   if (firstHold) {
     lines.push('');
-    lines.push(`Caught: a simulated \`${firstHold.command}\` is waiting for your decision. Nothing was run.`);
+    lines.push(firstHold.heldBy === 'demo'
+      ? `Held as a demonstration: a simulated \`${firstHold.command}\` is waiting for your decision. Your own rules would have let it through. Nothing was run.`
+      : `Caught: a simulated \`${firstHold.command}\` is waiting for your decision. Nothing was run.`);
     lines.push(`Allow or deny it: ${baseUrl}/approvals${browserOpened ? '   (opening in your browser now)' : ''}`);
   }
   if (signInUrl) lines.push(`Sign in (link valid ~15 min, single use): ${signInUrl}`);

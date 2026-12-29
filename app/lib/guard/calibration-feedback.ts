@@ -17,6 +17,7 @@
 
 import { baseAgentId } from '../agent-identity-resolve';
 import type { GuardSql } from './types';
+import { DEMO_HOLD_AGENT_ID } from '../first-hold.js';
 import { applyAdjudication, parseCalibrationSettings } from './calibration';
 import type { AdjudicationOutcome } from './calibration';
 import { invalidateGuardCalibrationCache } from './caches';
@@ -81,6 +82,8 @@ export async function ingestApprovalAdjudication(
   orgId: string,
   input: ApprovalAdjudication,
 ): Promise<AdjudicationOutcome | null> {
+  // A verdict on the demo hold is practice, not a label.
+  if (input.agentId === DEMO_HOLD_AGENT_ID) return null;
   try {
     const { getSettings } = await import('../repositories/settings.repository');
     const settingRows = (await getSettings(sql, orgId, { category: 'general' })) as Array<{ key?: unknown; value?: unknown }>;
@@ -150,6 +153,7 @@ export async function ingestApprovalAdjudicationBatch(
   orgId: string,
   inputs: ApprovalAdjudication[],
 ): Promise<number> {
+  inputs = inputs.filter((i) => i.agentId !== DEMO_HOLD_AGENT_ID);
   if (inputs.length === 0) return 0;
   try {
     const { getSettings } = await import('../repositories/settings.repository');

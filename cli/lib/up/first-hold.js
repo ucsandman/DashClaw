@@ -58,8 +58,12 @@ export function buildFirstHoldRequest() {
 }
 
 /**
- * Fire the demonstration through POST /api/guard. Resolves one of:
- *   { outcome: 'held', actionId, reason, command }   a request is waiting in /approvals
+ * Fire the demonstration. The server's own demo route comes first
+ * (POST /api/approvals/demo, the one behind the "Create a demo hold" button):
+ * it labels the record as a demo everywhere it shows, sends no alerts and
+ * finishes the record itself once it is answered. A server without that route
+ * gets the same act through POST /api/guard. Resolves one of:
+ *   { outcome: 'held', actionId, reason, command, heldBy }   a request is waiting in /approvals
  *   { outcome: 'no_policies' }                       nothing seeded, nothing sent
  *   { outcome: 'not_held', decision }                the policies let it through
  * Throws on anything else (unreachable server, rejected key, no record).
@@ -91,6 +95,16 @@ export async function fireFirstHold({ baseUrl, apiKey, fetchImpl = fetch, timeou
     .filter((p) => p && p.active !== 0 && p.active !== false);
   if (active.length === 0) return { outcome: 'no_policies' };
 
+  const demo = await call('/api/approvals/demo', {});
+  if (demo.status === 201 && demo.json?.action_id) {
+    // held_by 'demo' means the operator's own rules would have let the act
+    // through and the server held it for the demonstration anyway.
+    return {
+      outcome: 'held', actionId: String(demo.json.action_id), reason: null, command: DEMO_COMMAND,
+      heldBy: demo.json.held_by === 'policy' ? 'policy' : 'demo',
+    };
+  }
+
   const request = buildFirstHoldRequest();
   // No ?record=true on purpose: a plain guard call records ONLY a held verdict
   // (it opens the approval request) and answers a repeat of the same open ask
@@ -109,7 +123,7 @@ export async function fireFirstHold({ baseUrl, apiKey, fetchImpl = fetch, timeou
       ? guard.json.action_id : null;
   }
   if (!actionId) throw new Error('the guard held the action but did not open an approval request');
-  return { outcome: 'held', actionId: String(actionId), reason: guard.json.reason ?? null, command: DEMO_COMMAND };
+  return { outcome: 'held', actionId: String(actionId), reason: guard.json.reason ?? null, command: DEMO_COMMAND, heldBy: 'policy' };
 }
 
 const CLOSE_REASON = 'First-run demonstration from dashclaw up. Approved by the operator. Nothing was run.';
@@ -117,11 +131,13 @@ const CLOSE_REASON = 'First-run demonstration from dashclaw up. Approved by the 
 /**
  * Where the demonstration stands, from the action's lifecycle status
  * (app/lib/action-lifecycle.ts): an approval moves pending_approval to
- * running, a denial moves it to failed.
+ * running, a denial moves it to failed. The server's demo route goes one step
+ * further and completes an approved demonstration by itself.
  */
 export function firstHoldState(status) {
   if (status === 'pending_approval') return 'pending';
   if (status === 'running') return 'approved';
+  if (status === 'completed') return 'finished';
   if (status === 'failed') return 'denied';
   return 'closed'; // expired, cancelled, deleted, or anything unforeseen
 }
@@ -133,7 +149,8 @@ export function firstHoldState(status) {
  * `running` until the outcome sweep called it a lost confirmation: a false
  * alarm on a brand new instance. Approval is therefore answered with
  * POST /api/actions/:id/cancel ("recorded but never executed"), which is what
- * happened.
+ * happened. A server with the demo route has already completed it by then, and
+ * there is nothing left to close.
  *
  * Timers are unref'd: the watcher never keeps `up` alive and needs no cleanup
  * on exit. Returns { stop() }.
@@ -174,11 +191,12 @@ export function watchFirstHold({
     if (res.status !== 200) return undefined; // not answering right now: look again later
     const state = firstHoldState((res.json?.action ?? res.json)?.status);
     if (state === 'pending') return undefined;
-    if (state === 'approved') {
+    if (state === 'approved' || state === 'finished') {
       if (!announced) {
         announced = true;
         logger.log('[ok] Demonstration approved. A real agent would run its command now. This one stops here and nothing was run.');
       }
+      if (state === 'finished') return settle('approved');
       const closed = await call(`/api/actions/${encodeURIComponent(actionId)}/cancel`, {
         method: 'POST', body: JSON.stringify({ reason: CLOSE_REASON }),
       });

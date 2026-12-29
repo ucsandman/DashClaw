@@ -14,11 +14,14 @@ import {
   getActionSummary,
   isApprovalOverdue,
   expireOverdueApproval,
+  settleApprovedDemoHolds,
 } from '../../../lib/repositories/actions.repository';
 import { fireWebhooksForApproval } from '../../../lib/webhooks';
 import { clearApprovalNotifications } from '../../../lib/approvalNotifications';
 import { ingestApprovalAdjudication } from '../../../lib/guard/calibration-feedback';
 import { nextStates, statusForDecision } from '../../../lib/action-lifecycle';
+import { isDemoHold } from '../../../lib/first-hold.js';
+import { createDemoHoldResponse, demoHoldAvailabilityResponse } from '../../../lib/first-hold.server';
 
 // Truthful response for acting on a dead approval (roadmap v2.3): the
 // requesting client stopped polling long ago, so flipping the row to
@@ -29,15 +32,26 @@ const APPROVAL_EXPIRED_RESPONSE = {
 };
 
 
+export async function GET(request: Request, { params }: { params: Promise<{ actionId: string }> }) {
+  const { actionId } = await params;
+  if (actionId !== 'demo') return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  return demoHoldAvailabilityResponse(request);
+}
+
 /**
  * POST /api/actions/[actionId]/approve
  * Human-in-the-loop approval handler.
  *
  * Body: { decision: 'allow' | 'deny', reasoning?: string }
+ *
+ * The reserved id 'demo' (POST /api/approvals/demo, no body) instead creates
+ * one simulated held action on self-hosted instances; GET on it reports whether
+ * the caller may. See app/lib/first-hold.server.ts.
  */
 export async function POST(request: Request, { params }: { params: Promise<{ actionId: string }> }) {
   try {
     const { actionId } = await params;
+    if (actionId === 'demo') return createDemoHoldResponse(request);
     const orgId = getOrgId(request);
     const role = getOrgRole(request);
     const userId = getUserId(request);
@@ -140,7 +154,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
     const newStatus = statusForDecision(decision);
     const errorMessage = decision === 'deny' ? (safeReasoning || 'Denied by human operator') : null;
 
-    const updatedAction = await recordApproval(sql, orgId, actionId, {
+    let updatedAction = await recordApproval(sql, orgId, actionId, {
       newStatus,
       errorMessage,
       decision,
@@ -155,6 +169,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
         { error: 'Action was already resolved by another approver' },
         { status: 409 }
       );
+    }
+
+    // Nothing waits on the demo hold, so an approval also finishes it.
+    if (decision === 'allow' && isDemoHold(updatedAction)) {
+      const settled = await settleApprovedDemoHolds(sql, orgId);
+      updatedAction = settled.find((row) => row.action_id === actionId) ?? updatedAction;
     }
 
     // after(): the approve/deny audit row is governance evidence (who resolved
@@ -194,7 +214,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
       }));
     }
     const approvalEvent = decision === 'allow' ? 'approval_granted' : 'approval_denied';
-    if (fullAction) {
+    // A demo verdict is never sent to external webhooks.
+    if (fullAction && !isDemoHold(updatedAction)) {
       // after(): webhook delivery does a SQL SELECT, an HTTP call, and a
       // delivery-log INSERT — none of which is guaranteed to finish once the
       // response below returns and the lambda freezes on Vercel.

@@ -1,3 +1,4 @@
+import { DEMO_HOLD_ACTION_TYPE, DEMO_HOLD_AGENT_ID, DEMO_HOLD_OUTPUT, DEMO_HOLD_PRINCIPAL } from '../first-hold.js';
 import { buildPromotionGoal } from '../guard/containment';
 import { invalidateGuardPolicyCache } from '../guard';
 import { assertTransition } from '../action-lifecycle';
@@ -638,4 +639,30 @@ export async function createApprovalGrant(
   `;
   if (rows[0]) invalidateGuardPolicyCache(orgId);
   return rows[0] || null;
+}
+
+/**
+ * Close approved demo holds (app/lib/first-hold.js). No agent is waiting on a
+ * demo, so nothing would ever report its outcome and the row would sit in
+ * 'running' forever. No-op for every other row: the creating principal, which
+ * no request body can set, is matched along with agent id and action type.
+ */
+export async function settleApprovedDemoHolds(sql: SqlClient, orgId: string): Promise<Row[]> {
+  const rows = await sql`
+    UPDATE action_records
+    SET status = 'completed',
+        outcome_status = 'completed',
+        outcome_at = NOW(),
+        output_summary = ${DEMO_HOLD_OUTPUT},
+        timestamp_end = ${new Date().toISOString()},
+        updated_at = CURRENT_TIMESTAMP
+    WHERE org_id = ${orgId}
+      AND created_by = ${DEMO_HOLD_PRINCIPAL}
+      AND agent_id = ${DEMO_HOLD_AGENT_ID}
+      AND action_type = ${DEMO_HOLD_ACTION_TYPE}
+      AND status = 'running'
+      AND approved_by IS NOT NULL
+    RETURNING *
+  `;
+  return rows;
 }

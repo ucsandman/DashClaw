@@ -1,3 +1,5 @@
+import { FIRST_HOLD_ACT } from '../first-hold.js';
+
 // The agent id the v5.2 guided first-action card on /connect sends with the
 // browser-driven governed action. Shared here (plain .js — Turbopack won't
 // map extensionless .js→.ts imports from .jsx importers) so both the client
@@ -17,5 +19,5 @@ export const BROWSER_FIRST_ACTION_AGENT_ID = 'browser-first-action';
 export const BROWSER_HELD_ACTION = {
   action_type: 'connect.first_action',
   declared_goal: 'Force-push over main (simulated: nothing is pushed)',
-  act: { kind: 'shell', command: 'git push --force origin main' },
+  act: FIRST_HOLD_ACT,
 };

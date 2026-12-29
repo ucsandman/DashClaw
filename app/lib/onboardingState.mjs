@@ -1,3 +1,5 @@
+import { DEMO_HOLD_AGENT_ID } from './first-hold.js';
+
 export function createFallbackOnboardingStatus(overrides = {}) {
   return {
     onboarding_required: true,
@@ -62,7 +64,8 @@ export async function getOnboardingStatusForUserId(userId, { sql, env = process.
     apiKeyExists = parseInt(keys[0].cnt, 10) > 0;
 
     const actions = await sql`
-      SELECT 1 FROM action_records WHERE org_id = ${user.org_id} LIMIT 1
+      -- the one-click demo hold (app/lib/first-hold.js) is not a live action
+      SELECT 1 FROM action_records WHERE org_id = ${user.org_id} AND agent_id IS DISTINCT FROM ${DEMO_HOLD_AGENT_ID} LIMIT 1
     `;
     firstActionSent = actions.length > 0;
   }

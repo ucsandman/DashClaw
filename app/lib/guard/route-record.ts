@@ -88,7 +88,9 @@ export async function recordRunningAction(
   result: GuardResult,
   createdBy: string | null,
   prepared?: Promise<PreparedRecordReads | null> | null,
-  opts: { reuseOpenRequest?: boolean } = {},
+  // quiet: a demo hold (app/lib/first-hold.server.ts). No hosted trial
+  // accounting and no external alerts; the row and the live event only.
+  opts: { reuseOpenRequest?: boolean; quiet?: boolean } = {},
 ): Promise<{ recorded: boolean; action_id?: string; reason?: string; security?: Record<string, unknown> }> {
   if (!data.agent_id || !data.declared_goal) {
     return { recorded: false, reason: 'agent_id and declared_goal are required to record an action' };
@@ -232,7 +234,7 @@ export async function recordRunningAction(
   // moment the response returns, dropping the increment.
   after(() => Promise.allSettled([
     publishOrgEvent(EVENTS.ACTION_CREATED, { orgId, action: createdAction }),
-    incrementTrialActionCount(sql, orgId).catch((err: unknown) => {
+    opts.quiet ? null : incrementTrialActionCount(sql, orgId).catch((err: unknown) => {
       console.warn('[Guard] record=true background updates failed:', (err as Error).message);
     }),
   ]));
@@ -241,7 +243,7 @@ export async function recordRunningAction(
   // /api/actions does — fireApprovalSurfaces (Telegram / Discord / webhook,
   // flood-budgeted) plus the pending_approval action alert. Without this the
   // single-call hook path parks approvals on /approvals silently.
-  if (result.decision === 'require_approval' && createdAction) {
+  if (result.decision === 'require_approval' && createdAction && !opts.quiet) {
     fireApprovalSurfaces(createdAction as Record<string, unknown>, sql, orgId, {
       matched_policies: result.matched_policies ?? [],
       reason: result.reason ?? null,

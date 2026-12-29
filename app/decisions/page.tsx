@@ -30,6 +30,7 @@ import { useRealtime } from '../hooks/useRealtime';
 import { OutcomeBadge } from '../components/OutcomeBadge';
 import { ACTION_STATES, ACTION_STATE_LABELS } from '../lib/action-lifecycle';
 import { parseJsonArray } from '../lib/parseJson';
+import { isDemoHold } from '../lib/first-hold.js';
 import {
   Zap, Hammer, Rocket, FileText, Briefcase, Shield, MessageSquare,
   Link as LinkIcon, Calendar, Search, Eye, Wrench, RefreshCw, FlaskConical,
@@ -778,6 +779,7 @@ function DecisionsLedgerInner() {
                               className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] ${getAgentColor(action.agent_id)}`}
                             />
 
+                            {isDemoHold(action) && <Badge variant="info" size="xs">Demo</Badge>}
                             {action.model && (
                               <span className="rounded border border-white/10 px-1.5 py-0.5 text-[10px] font-medium text-tertiary" title="Model">{action.model}</span>
                             )}

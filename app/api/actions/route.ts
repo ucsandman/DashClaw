@@ -42,6 +42,7 @@ import { getLatestPatchRefs } from '../../lib/repositories/artifacts.repository'
 import { findInheritedConfidence, guardDecisionExists } from '../../lib/repositories/guard.repository';
 import { deleteSyntheticAgentTraces, deleteAgentTracesByIds } from '../../lib/repositories/agents.repository';
 import crypto from 'crypto';
+import { isDemoHold, FIRST_HOLD_ACT } from '../../lib/first-hold.js';
 
 const GUARD_DECISION_ID_RE = /^act_gd_[a-f0-9]{16}$/;
 
@@ -96,7 +97,9 @@ export async function enrichWithPlainLanguage(
         : {}),
       plain: describeAction({
         action_type: row.action_type as string | null,
-        declared_goal: row.declared_goal as string | null,
+        // The demo hold's goal says it is a demo; its sentence is read from the
+        // pretend command so the card shows what a real hold would say.
+        declared_goal: isDemoHold(row) ? `Bash: ${FIRST_HOLD_ACT.command}` : (row.declared_goal as string | null),
         risk_score: row.risk_score as number | null,
         // The guard context is the ONLY source of `target` here.
         // action_records has no such column (schema/schema.js:165), so the

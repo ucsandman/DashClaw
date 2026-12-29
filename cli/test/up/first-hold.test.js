@@ -25,7 +25,8 @@ function fakeServer(routes) {
     const { pathname, search } = new URL(url);
     const key = `${init.method || 'GET'} ${pathname}${search}`;
     calls.push({ key, headers: init.headers, body: init.body ? JSON.parse(init.body) : null, signal: init.signal });
-    const route = routes[key];
+    // A server from before the demo route existed answers 404 there.
+    const route = routes[key] ?? (key === 'POST /api/approvals/demo' ? { status: 404, json: { error: 'Action not found' } } : undefined);
     if (!route) throw new Error(`unexpected request ${key}`);
     const { status = 200, json } = typeof route === 'function' ? route(calls) : route;
     return { status, json: async () => json };
@@ -79,7 +80,27 @@ describe('buildFirstHoldRequest', () => {
 });
 
 describe('fireFirstHold', () => {
-  test('held: one plain guard call, authenticated with the instance key, returns the recorded action', async () => {
+  test('the server demo route comes first, and the guard is not called as well', async () => {
+    const { fetchImpl, calls } = fakeServer({
+      'GET /api/policies': { json: PACK },
+      'POST /api/approvals/demo': { status: 201, json: { action_id: 'act_9', held_by: 'policy', demo: true } },
+    });
+    assert.deepStrictEqual(await fireFirstHold({ ...opts, fetchImpl }), {
+      outcome: 'held', actionId: 'act_9', reason: null, command: DEMO_COMMAND, heldBy: 'policy',
+    });
+    assert.deepStrictEqual(calls.map((c) => c.key), ['GET /api/policies', 'POST /api/approvals/demo']);
+    assert.strictEqual(calls[1].headers['x-api-key'], 'oc_live_test');
+  });
+
+  test('says so when the rules would have let the act through', async () => {
+    const { fetchImpl } = fakeServer({
+      'GET /api/policies': { json: PACK },
+      'POST /api/approvals/demo': { status: 201, json: { action_id: 'act_9', held_by: 'demo', demo: true } },
+    });
+    assert.strictEqual((await fireFirstHold({ ...opts, fetchImpl })).heldBy, 'demo');
+  });
+
+  test('without the demo route: one plain guard call, authenticated with the instance key, returns the recorded action', async () => {
     const { fetchImpl, calls } = fakeServer({
       'GET /api/policies': { json: PACK },
       'POST /api/guard': { json: { decision: 'require_approval', recorded: true, action_id: 'act_1', reason: 'Force-push over "main" requires approval' } },
@@ -88,12 +109,12 @@ describe('fireFirstHold', () => {
     const result = await fireFirstHold({ ...opts, fetchImpl });
 
     assert.deepStrictEqual(result, {
-      outcome: 'held', actionId: 'act_1', reason: 'Force-push over "main" requires approval', command: DEMO_COMMAND,
+      outcome: 'held', actionId: 'act_1', reason: 'Force-push over "main" requires approval', command: DEMO_COMMAND, heldBy: 'policy',
     });
-    assert.deepStrictEqual(calls.map((c) => c.key), ['GET /api/policies', 'POST /api/guard']);
+    assert.deepStrictEqual(calls.map((c) => c.key), ['GET /api/policies', 'POST /api/approvals/demo', 'POST /api/guard']);
     for (const call of calls) assert.strictEqual(call.headers['x-api-key'], 'oc_live_test');
-    assert.deepStrictEqual(calls[1].body, buildFirstHoldRequest());
-    assert.ok(calls[1].signal, 'the request must carry a timeout signal');
+    assert.deepStrictEqual(calls[2].body, buildFirstHoldRequest());
+    assert.ok(calls[2].signal, 'the request must carry a timeout signal');
   });
 
   test('no policies: nothing is sent to the guard', async () => {
@@ -113,7 +134,7 @@ describe('fireFirstHold', () => {
       'POST /api/guard': { json: { decision: 'allow' } },
     });
     assert.deepStrictEqual(await fireFirstHold({ ...opts, fetchImpl }), { outcome: 'not_held', decision: 'allow' });
-    assert.strictEqual(calls.length, 2);
+    assert.strictEqual(calls.length, 3);
   });
 
   test('an evaluate-only action_id (no recorded flag) is not taken for an approval request', async () => {
@@ -126,7 +147,7 @@ describe('fireFirstHold', () => {
     const result = await fireFirstHold({ ...opts, fetchImpl });
     assert.strictEqual(result.outcome, 'held');
     assert.strictEqual(result.actionId, 'act_2');
-    assert.strictEqual(calls[2].key, 'POST /api/guard?record=true');
+    assert.strictEqual(calls[3].key, 'POST /api/guard?record=true');
   });
 
   test('a hold that is never recorded is an error, not a success', async () => {
@@ -159,8 +180,9 @@ describe('firstHoldState', () => {
   test('maps the action lifecycle onto what the human did', () => {
     assert.strictEqual(firstHoldState('pending_approval'), 'pending');
     assert.strictEqual(firstHoldState('running'), 'approved');
+    assert.strictEqual(firstHoldState('completed'), 'finished');
     assert.strictEqual(firstHoldState('failed'), 'denied');
-    for (const status of ['expired', 'cancelled', 'completed', undefined]) {
+    for (const status of ['expired', 'cancelled', undefined]) {
       assert.strictEqual(firstHoldState(status), 'closed');
     }
   });
@@ -198,6 +220,14 @@ describe('watchFirstHold', () => {
     assert.ok(cancel, 'the approved action must be cancelled, not left running');
     assert.match(cancel.body.reason, /demonstration from dashclaw up.*Nothing was run/);
     assert.strictEqual(cancel.headers['x-api-key'], 'oc_live_test');
+  });
+
+  test('approved on a server that completes its own demo: says so and cancels nothing', async () => {
+    const { watcher, lines, settled, calls } = watched(['pending_approval', 'completed']);
+    await watcher.done;
+    assert.deepStrictEqual(settled, ['approved']);
+    assert.match(lines[0], /^\[ok\] Demonstration approved\./);
+    assert.ok(!calls.some((c) => c.key.includes('/cancel')));
   });
 
   test('denied: says so and cancels nothing', async () => {

@@ -7,7 +7,7 @@ import { getOrgId, getOrgRole, getUserId } from '../../../lib/org';
 import { getSql } from '../../../lib/db';
 import { apiErrorResponse } from '../../../lib/apiErrors';
 import { logActivity } from '../../../lib/audit';
-import { listPendingApprovalIdsByPolicy, recordBulkApprovals, sweepExpiredApprovals, listActionApprovalFacts } from '../../../lib/repositories/actions.repository';
+import { listPendingApprovalIdsByPolicy, recordBulkApprovals, sweepExpiredApprovals, listActionApprovalFacts, settleApprovedDemoHolds } from '../../../lib/repositories/actions.repository';
 import { ingestApprovalAdjudicationBatch } from '../../../lib/guard/calibration-feedback';
 import { getPolicyById } from '../../../lib/repositories/guardrails.repository';
 import { clearApprovalNotifications } from '../../../lib/approvalNotifications';
@@ -106,6 +106,15 @@ export async function POST(request: Request) {
         orgId,
         bulk: { decision, resolved, policy_id: policyId, action_ids: resolvedIds },
       });
+    }
+
+    // Nothing waits on the demo hold, so an approval also finishes it.
+    if (decision === 'allow' && resolved > 0) {
+      try {
+        await settleApprovedDemoHolds(sql, orgId);
+      } catch (err) {
+        console.warn('[APPROVALS_BULK] demo hold settle failed:', (err as Error)?.message);
+      }
     }
 
     after(async () => {

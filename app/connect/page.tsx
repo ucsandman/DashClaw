@@ -22,6 +22,7 @@ import HostedProvisionSection from './HostedProvisionSection';
 import TrialWorkspaceCard from './TrialWorkspaceCard';
 import FirstGovernedActionCard from './FirstGovernedActionCard';
 import ShortListReceipt from './ShortListReceipt';
+import DemoHoldCard from '../components/DemoHoldCard';
 import { getViewerContextFromCookieHeader } from '../lib/sessionViewer.mjs';
 import { getSql } from '../lib/db';
 import { getHostedWorkspace } from '../lib/repositories/hosted-workspace.repository';
@@ -687,6 +688,22 @@ async function getTrialWorkspaceForViewer(): Promise<Record<string, unknown> | n
   }
 }
 
+// A signed-in operator of a self-hosted instance gets the one-click demo hold.
+// Hosted instances have the trial card instead.
+async function isSelfHostOperator(): Promise<boolean> {
+  if (process.env.DASHCLAW_HOSTED === 'true' || process.env.DASHCLAW_MODE === 'demo') return false;
+  try {
+    const headerStore = await headers();
+    const cookieHeader = headerStore.get('cookie') || '';
+    // /connect is public and high-traffic: no session cookie, no verification.
+    if (!/dashclaw-local-session=|next-auth\.session-token/.test(cookieHeader)) return false;
+    const viewer = await getViewerContextFromCookieHeader(cookieHeader, process.env);
+    return viewer?.isAuthenticated === true;
+  } catch {
+    return false;
+  }
+}
+
 function TrialExpiredNotice() {
   return (
     <section className="mb-10 rounded-3xl border border-border bg-surface-secondary p-6 sm:p-8">
@@ -803,6 +820,7 @@ export default async function ConnectPage({ searchParams }: ConnectPageProps = {
   // one lookup, and only on the path that uses it.
   const trialExpired = params?.trial === 'expired';
   const trialWorkspace = await getTrialWorkspaceForViewer();
+  const selfHostOperator = await isSelfHostOperator();
 
   return (
     <div className="min-h-screen bg-surface-primary text-text-primary">
@@ -830,6 +848,7 @@ export default async function ConnectPage({ searchParams }: ConnectPageProps = {
               <FirstGovernedActionCard />
             </>
           ) : null}
+          {selfHostOperator ? <DemoHoldCard className="mb-10" /> : null}
           {/* Hosted instances only: anonymous trial mint (Turnstile-gated).
               Renders nothing when DASHCLAW_HOSTED is unset (self-host).
               Always rendered — even for a signed-in trial visitor — so a

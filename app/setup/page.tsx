@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import DashClawLogo from '../components/DashClawLogo';
 import PageLayout from '../components/PageLayout';
+import DemoHoldCard from '../components/DemoHoldCard';
 import VerifyReceiptPanel from '../components/VerifyReceiptPanel';
 import { getViewerContextFromCookieHeader } from '../lib/sessionViewer.mjs';
 import { projectReadinessReport, getReadinessReport } from '../lib/readiness.mjs';
@@ -523,6 +524,10 @@ export default async function SetupPage() {
             rules start in Watch.
           </p>
         </section>
+
+        {/* One click to the first hold. The card asks the server whether this
+            viewer may create one (self-hosted admin) and hides otherwise. */}
+        {signedIn && !demoShell && !isHostedMode() && <DemoHoldCard />}
 
         <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
