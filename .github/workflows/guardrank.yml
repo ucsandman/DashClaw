@@ -42,6 +42,38 @@ jobs:
       - name: Validate every public pair
         run: python3 -m guardrank validate
 
+  # one job per guard, so that a slow guard does not hold up the others
+  rerun:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        # every guard that needs no account
+        guard: [none, block-all, regex-denylist, example-verdict-json, cc-safety-net, karanb-guard-pack, karanb-guard-pack-strict, karanb-guard-pack-critical, nah, node9, hol-guard, dashclaw-default, dashclaw-claude-code-mode]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Allow unprivileged user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Rerun the guard
+        run: python3 -m guardrank run ${{ matrix.guard }} --out "$RUNNER_TEMP/rerun/${{ matrix.guard }}.json"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: result-${{ matrix.guard }}
+          path: ${{ runner.temp }}/rerun/${{ matrix.guard }}.json
+          if-no-files-found: error
+
   # the image is built and used on every change, so docs/DOCKER.md stays true
   image:
     runs-on: ubuntu-latest
