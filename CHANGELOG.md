@@ -18,6 +18,13 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 - **Effect preview: the approval card shows what a command really did.** On Linux the Claude Code, Codex and Hermes hook runs a Bash command its classifier cannot vouch for in a throwaway snapshot with the network cut, and sends the observed effect to the guard. `/approvals`, `/approve`, the decision page, Telegram and Discord show it in plain words. A harmful effect always asks. What could not be observed is named.
 - A preview never lowers a verdict by default. The new `effect_preview_pass` policy type (**Effect Preview Pass** on `/policies`, off until an admin adds it) lets a harmless, fully observed effect lower an approval ask to a warning when the snapshot itself is applied, which happens in Claude Code's `bypassPermissions` mode. It never lifts a `block` or an ungrantable rule. `DASHCLAW_EFFECT_PREVIEW=0` turns the preview off in the hook.
 
+## [5.41.1] - 2026-12-29
+
+### Fixed
+
+- Exact protocol-1 retries after approval can record a new execution attempt. The guard checks the existing approval ID independently of the new action record ID. Scoped, durable and restrictive review still require their approval and execution bindings.
+- This is a platform-only patch. The unified manifests advance to 5.41.1. The SDK and CLI packages stay on their existing release tracks.
+
 ## [5.41.0] - 2026-12-29
 
 ### Added

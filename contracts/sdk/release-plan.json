@@ -1,29 +1,24 @@
 {
   "node": {
-    "current_version": "5.41.0",
+    "current_version": "5.41.1",
     "next_bump": "none",
-    "reason": "The Node SDK adds durable approval windows, ApprovalPendingError, and resumeGoverned for workers that restart before execution. SDK source changed and is eligible for publication at 5.41.0.",
+    "reason": "5.41.1 restores platform compatibility for exact protocol-1 recorded retries after approval. No SDK source changed. The SDK registry release remains 5.41.0.",
     "domains": [
-      "approvals",
-      "execution"
+      "platform"
     ]
   },
   "python": {
-    "current_version": "5.41.0",
+    "current_version": "5.41.1",
     "next_bump": "none",
-    "reason": "The Python SDK adds durable approval windows, ApprovalPendingError, and resume_governed for workers that restart before execution. SDK source changed and is eligible for publication at 5.41.0.",
+    "reason": "5.41.1 restores platform compatibility for exact protocol-1 recorded retries after approval. No SDK source changed. The SDK registry release remains 5.41.0.",
     "domains": [
-      "approvals",
-      "execution"
+      "platform"
     ]
   },
-  "reason": "5.41.0 adds durable approvals, exact scoped permissions, and approval routing. Both SDKs changed. Registry publication is a separate step. Companion manifests are CLI 0.13.3 and governance plugin 3.5.0.",
+  "reason": "5.41.1 is a platform-only fix for exact protocol-1 recorded retries after approval. The unified manifests advance, and SDK and CLI publication remain on their 5.41.0 and 0.13.3 release tracks, respectively.",
   "domains": [
     "approvals",
-    "execution",
     "guard",
-    "hooks",
-    "sdk",
     "platform"
   ]
 }

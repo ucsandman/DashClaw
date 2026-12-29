@@ -10,8 +10,11 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import postgres from 'postgres';
+import { computeActContentHash } from '../../app/lib/act-content-hash';
 import { claimActionExecution, ExecutionPolicyChangedError } from '../../app/lib/repositories/actions.repository.execution';
 import { invalidateGuardPolicyCache, loadApplicablePolicies } from '../../app/lib/guard/caches';
+import { newAccumulator } from '../../app/lib/guard/evaluate.accumulator';
+import { applyOperatorApprovalGrant } from '../../app/lib/guard/evaluate.grants';
 import type { GuardSql } from '../../app/lib/guard/types';
 import type { SqlTag } from '../../app/lib/types/db';
 
@@ -306,6 +309,45 @@ describe.runIf(SHOULD_RUN)('execution claims against PostgreSQL', () => {
     } finally {
       await scopedDb!.unsafe('ALTER TABLE action_records DROP CONSTRAINT IF EXISTS reject_failed_attempt');
     }
+  });
+
+  it('keeps a source approval bound to its reviewed row after restrictive policy is removed', async () => {
+    const act = { kind: 'http', request: { method: 'GET', url: 'https://example.test/' } };
+    const sameIntent = { declaredGoal: 'bound review fixture', actHash: computeActContentHash(act)! };
+    const source = await recordAction('bound_review_source', { ...sameIntent, decision: 'require_approval' });
+    await scopedDb!`
+      UPDATE guard_decisions
+      SET context = (context::jsonb || '{"_durable_review_scope":"reviewed-scope"}'::jsonb)::text
+      WHERE id = ${source.decisionId} AND org_id = ${source.orgId}
+    `;
+    await approve(source);
+    const retry = await recordAction('bound_review_retry', {
+      ...sameIntent, authority: { kind: 'operator', id: source.actionId },
+    });
+    async function selectApproval(actionId: string) {
+      const acc = newAccumulator();
+      acc.highestDecision = 'require_approval';
+      await applyOperatorApprovalGrant({
+        orgId: source.orgId, sql: scopedDb as unknown as GuardSql,
+        context: {
+          action_id: actionId, agent_id: source.agentId, action_type: source.actionType,
+          declared_goal: source.declaredGoal, act,
+          _execution_principal_id: source.principalId, client_capabilities: ['execution_claims'],
+        },
+      }, acc);
+      return acc.executionAuthorization;
+    }
+
+    expect(await selectApproval(retry.actionId)).toBeUndefined();
+    expect(await claim(retry)).toBeNull();
+    const [unspent] = await scopedDb!`
+      SELECT approval_grant_used_at FROM action_records WHERE action_id = ${source.actionId}
+    `;
+    expect(unspent?.approval_grant_used_at).toBeNull();
+
+    expect(await selectApproval(source.actionId)).toEqual({ kind: 'operator', id: source.actionId });
+    const self = await addDecision(source, { authority: 'self' });
+    expect(await claim(self)).toMatchObject({ action_id: source.actionId });
   });
 
   it('consumes one live plan step once and rejects expired or revoked plans', async () => {
