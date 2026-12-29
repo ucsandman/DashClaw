@@ -1,0 +1,32 @@
+name: speed-probe
+
+# Temporary, see scripts/farm/speed-probe.mjs. Removed with it.
+
+on:
+  push:
+    branches: ['claude/admiring-lovelace-70woyp']
+    paths:
+      - 'scripts/farm/speed-probe.mjs'
+      - '.github/workflows/speed-probe.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: windows-x64 }
+          - { os: macos-latest, target: darwin-arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: node scripts/farm/speed-probe.mjs ${{ matrix.target }}
