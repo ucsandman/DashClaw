@@ -1,16 +1,82 @@
 // cli/lib/up/fetch-app.js
 //
 // Version resolve + tarball fetch/extract for `dashclaw up`.
-// Fetches the latest platform version from npm and downloads the corresponding
-// GitHub release tarball, extracting it into ${baseDir}/app/${version}/.
+// Finds the latest platform release on GitHub and downloads that tag's
+// tarball, extracting it into ${baseDir}/app/${version}/.
 
 import { createReadStream, mkdirSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
 import * as tar from 'tar';
+import { proxyHint } from '../env-proxy.js';
 
 const REPO = 'ucsandman/DashClaw';
+
+// A release that also publishes the SDKs is tagged `v5.40.4`; a platform only
+// release is tagged `platform-v5.40.7`. Both name the app version.
+const RELEASE_TAG = /^(?:platform-)?v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)$/;
+
+/**
+ * The app version a release tag names, or null when it is not a release tag.
+ *
+ * @param {unknown} tag
+ * @returns {string | null}
+ */
+export function versionFromTag(tag) {
+  const match = typeof tag === 'string' ? RELEASE_TAG.exec(tag) : null;
+  return match ? match[1] : null;
+}
+
+/**
+ * The tags a version can be published under, most likely first.
+ *
+ * @param {string} version
+ * @returns {string[]}
+ */
+export function releaseTagCandidates(version) {
+  return [`v${version}`, `platform-v${version}`];
+}
+
+/** The tag whose tarball exists for `version`, or null. */
+async function findTarballTag(version, fetchImpl) {
+  for (const tag of releaseTagCandidates(version)) {
+    const head = await fetchImpl(tarballUrl(version, tag), { method: 'HEAD' });
+    if (head.ok) return tag;
+  }
+  return null;
+}
+
+/**
+ * The tag of the latest GitHub release, or null when GitHub cannot be asked.
+ *
+ * The `releases/latest` page redirect comes first: it is one small request and
+ * is not counted against the API's limit of 60 calls an hour per address,
+ * which a shared address (an office, a cloud machine, CI) has usually spent.
+ * The API is the second source.
+ */
+async function latestReleaseTag(fetchImpl) {
+  try {
+    const page = await fetchImpl(`https://github.com/${REPO}/releases/latest`, { redirect: 'manual' });
+    const location = page.headers?.get?.('location') ?? '';
+    const match = /\/releases\/tag\/([^/?#]+)$/.exec(location);
+    if (match) return decodeURIComponent(match[1]);
+  } catch {
+    // Fall through to the API.
+  }
+  try {
+    const rel = await fetchImpl(`https://api.github.com/repos/${REPO}/releases/latest`, {
+      headers: { accept: 'application/vnd.github+json' },
+    });
+    if (rel.ok) {
+      const tag = (await rel.json()).tag_name;
+      if (typeof tag === 'string') return tag;
+    }
+  } catch {
+    // Network or API failure: the caller falls back to npm.
+  }
+  return null;
+}
 
 /**
  * An app source that replaces the GitHub release download.
@@ -72,22 +138,28 @@ export async function resolveAppVersion(fetchImpl = fetch, logger = console, env
     return override.version;
   }
   try {
-    const rel = await fetchImpl(`https://api.github.com/repos/${REPO}/releases/latest`, {
-      headers: { accept: 'application/vnd.github+json' },
-    });
-    if (rel.ok) {
-      const tagName = (await rel.json()).tag_name;
-      const version = typeof tagName === 'string' ? tagName.replace(/^v/, '') : null;
-      if (version) {
-        const head = await fetchImpl(tarballUrl(version), { method: 'HEAD' });
-        if (head.ok) return version;
-      }
+    const tag = await latestReleaseTag(fetchImpl);
+    const version = versionFromTag(tag);
+    if (version) {
+      const head = await fetchImpl(tarballUrl(version, tag), { method: 'HEAD' });
+      if (head.ok) return version;
     }
   } catch {
-    // Network/API failure — fall through to the npm path below.
+    // Network failure on the tarball check: fall through to the npm path below.
   }
 
-  const res = await fetchImpl('https://registry.npmjs.org/dashclaw/latest');
+  let res;
+  try {
+    res = await fetchImpl('https://registry.npmjs.org/dashclaw/latest');
+  } catch (err) {
+    // Neither GitHub nor npm answered: this machine cannot reach the internet
+    // the way Node tries to. "fetch failed" alone tells the user nothing.
+    const cause = err?.cause?.code || err?.cause?.message || err?.message || 'network error';
+    const hint = proxyHint({ env });
+    throw new Error(
+      `Version lookup failed: could not reach GitHub or the npm registry (${cause}).${hint ? ` ${hint}` : ' Check your network and retry.'}`,
+    );
+  }
   if (!res.ok) {
     throw new Error(
       `Version lookup failed: GitHub releases unavailable and npm registry answered ${res.status} — check your network and retry.`,
@@ -96,8 +168,7 @@ export async function resolveAppVersion(fetchImpl = fetch, logger = console, env
   const { version } = await res.json();
   if (!version) throw new Error('npm registry returned no version for dashclaw.');
 
-  const head = await fetchImpl(tarballUrl(version), { method: 'HEAD' });
-  if (!head.ok) {
+  if (!(await findTarballTag(version, fetchImpl))) {
     throw new Error(
       `No installable version found: GitHub releases lookup failed and tag v${version} (npm latest) is missing on GitHub — report this at https://github.com/${REPO}/issues.`,
     );
@@ -107,13 +178,14 @@ export async function resolveAppVersion(fetchImpl = fetch, logger = console, env
 }
 
 /**
- * Build the GitHub codeload tarball URL for a given version tag.
+ * Build the GitHub codeload tarball URL for a release tag.
  *
  * @param {string} version - semver string e.g. '4.21.0'
+ * @param {string} [tag] - the release tag; `v<version>` when not given
  * @returns {string}
  */
-export function tarballUrl(version) {
-  return `https://codeload.github.com/${REPO}/tar.gz/refs/tags/v${version}`;
+export function tarballUrl(version, tag = `v${version}`) {
+  return `https://codeload.github.com/${REPO}/tar.gz/refs/tags/${tag}`;
 }
 
 /**
@@ -143,13 +215,23 @@ export async function downloadAndExtract({ version, baseDir, fetchImpl = fetch, 
     if (override) {
       source = await openTarballOverride(override.source, fetchImpl);
     } else {
-      const res = await fetchImpl(tarballUrl(version));
-      if (!res.ok || !res.body) {
+      // The version alone is what a resumed run remembers, so try each tag
+      // form it can be published under.
+      const tried = [];
+      for (const tag of releaseTagCandidates(version)) {
+        const res = await fetchImpl(tarballUrl(version, tag));
+        if (res.ok && res.body) {
+          source = Readable.fromWeb(res.body);
+          break;
+        }
+        tried.push(`${tag} (${res.status})`);
+        await res.body?.cancel?.().catch(() => {});
+      }
+      if (!source) {
         throw new Error(
-          `Download failed (${res.status}) for ${tarballUrl(version)} — does tag v${version} exist?`,
+          `Download failed for version ${version}: no tarball on GitHub under ${tried.join(' or ')}. Does that release exist?`,
         );
       }
-      source = Readable.fromWeb(res.body);
     }
   } catch (e) {
     rmSync(target, { recursive: true, force: true });
