@@ -1,0 +1,107 @@
+{
+  "tool": "biome",
+  "noun": "Biome",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks code with Biome",
+    "when": [
+      {
+        "flag": [
+          "--write",
+          "--apply",
+          "--apply-unsafe",
+          "--fix"
+        ],
+        "kind": "change",
+        "say": "fixes and formats files with Biome"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks code with Biome",
+      "when": [
+        {
+          "flag": [
+            "--write",
+            "--apply",
+            "--apply-unsafe",
+            "--fix"
+          ],
+          "kind": "change",
+          "say": "fixes and formats files with Biome"
+        }
+      ]
+    },
+    "check": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks code with Biome",
+      "when": [
+        {
+          "flag": [
+            "--write",
+            "--apply",
+            "--apply-unsafe",
+            "--fix"
+          ],
+          "kind": "change",
+          "say": "fixes and formats files with Biome"
+        }
+      ]
+    },
+    "lint": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks code style with Biome",
+      "when": [
+        {
+          "flag": [
+            "--write",
+            "--apply",
+            "--apply-unsafe",
+            "--fix"
+          ],
+          "kind": "change",
+          "say": "fixes and formats files with Biome"
+        }
+      ]
+    },
+    "ci": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks code with Biome"
+    },
+    "format": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks formatting with Biome",
+      "when": [
+        {
+          "flag": [
+            "--write",
+            "--apply",
+            "--apply-unsafe",
+            "--fix"
+          ],
+          "kind": "change",
+          "say": "fixes and formats files with Biome"
+        }
+      ]
+    },
+    "init": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a Biome settings file"
+    },
+    "migrate": {
+      "kind": "change",
+      "level": 0,
+      "say": "updates the Biome settings"
+    }
+  }
+}

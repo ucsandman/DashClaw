@@ -1,0 +1,245 @@
+{
+ "tool": "rpk",
+ "noun": "Redpanda",
+ "domain": "db",
+ "valueFlags": [
+  "--brokers",
+  "-X",
+  "--profile",
+  "--config",
+  "-p",
+  "--partitions",
+  "-r",
+  "--replicas",
+  "-c",
+  "--topic-config",
+  "-g",
+  "--group",
+  "-n",
+  "--num",
+  "-f",
+  "--format",
+  "-o",
+  "--offset"
+ ],
+ "env": {
+  "flags": [
+   "--brokers",
+   "--profile"
+  ],
+  "vars": [
+   "RPK_BROKERS"
+  ]
+ },
+ "sub": {
+  "topic delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_topic",
+   "say": "deletes the Redpanda topics {target}",
+   "target": {
+    "rest": true
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rpk",
+     "sayNoTarget": "shows help for rpk"
+    }
+   ]
+  },
+  "topic trim-prefix": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.delete_records",
+   "say": "deletes records from the Redpanda topic {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rpk",
+     "sayNoTarget": "shows help for rpk"
+    }
+   ]
+  },
+  "topic create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Redpanda topics {target}",
+   "target": {
+    "rest": true
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "topic list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Redpanda topics",
+   "flags": [
+    "database"
+   ]
+  },
+  "topic describe": {
+   "kind": "read",
+   "level": 0,
+   "say": "describes the Redpanda topic {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "topic consume": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Redpanda topic {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "topic produce": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes to the Redpanda topic {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "topic alter-config": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.config_change",
+   "say": "changes the Redpanda topic {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "group delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.group_delete",
+   "say": "deletes the Redpanda group {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "group list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Redpanda groups",
+   "flags": [
+    "database"
+   ]
+  },
+  "group describe": {
+   "kind": "read",
+   "level": 0,
+   "say": "describes the Redpanda group {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "cluster info": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Redpanda cluster",
+   "flags": [
+    "database"
+   ]
+  },
+  "cluster health": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the Redpanda cluster",
+   "flags": [
+    "database"
+   ]
+  },
+  "cluster config set": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.config_change",
+   "say": "changes the Redpanda cluster configuration",
+   "flags": [
+    "database"
+   ]
+  },
+  "cluster config get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Redpanda cluster configuration",
+   "flags": [
+    "database"
+   ]
+  },
+  "container start": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts a local Redpanda cluster",
+   "flags": [
+    "database"
+   ]
+  },
+  "container stop": {
+   "kind": "change",
+   "level": 0,
+   "say": "stops a local Redpanda cluster",
+   "flags": [
+    "database"
+   ]
+  },
+  "container purge": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.local_db_delete",
+   "say": "deletes the local Redpanda cluster",
+   "flags": [
+    "database"
+   ]
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Redpanda version",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

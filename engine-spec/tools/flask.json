@@ -1,0 +1,68 @@
+{
+  "tool": "flask",
+  "noun": "Flask",
+  "domain": "lang",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a Flask command"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a Flask command"
+    },
+    "run": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Flask web server"
+    },
+    "routes": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the web routes"
+    },
+    "shell": {
+      "kind": "exec",
+      "level": 0,
+      "say": "opens a Flask shell"
+    },
+    "db upgrade": {
+      "kind": "change",
+      "level": 0,
+      "say": "applies database migrations"
+    },
+    "db migrate": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a database migration"
+    },
+    "db init": {
+      "kind": "change",
+      "level": 0,
+      "say": "sets up database migrations"
+    },
+    "db downgrade": {
+      "kind": "change",
+      "level": 1,
+      "say": "rolls back database migrations",
+      "rule": "G.db_migrate",
+      "envSensitive": true,
+      "when": [
+        {
+          "pos": 0,
+          "re": "^base$",
+          "kind": "destroy",
+          "level": 2,
+          "rule": "H2.reset",
+          "say": "rolls back every database migration"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "--app",
+    "-A"
+  ]
+}

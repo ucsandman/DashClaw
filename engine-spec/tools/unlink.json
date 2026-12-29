@@ -1,0 +1,11 @@
+{
+  "tool": "unlink",
+  "noun": "unlink",
+  "domain": "fs",
+  "fallback": {
+    "kind": "destroy",
+    "level": 0,
+    "say": "deletes a file",
+    "handler": "rm"
+  }
+}

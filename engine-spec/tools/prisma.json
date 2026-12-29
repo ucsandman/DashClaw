@@ -1,0 +1,375 @@
+{
+ "tool": "prisma",
+ "noun": "Prisma",
+ "domain": "db",
+ "valueFlags": [
+  "--schema",
+  "--url",
+  "--name",
+  "-n",
+  "--file",
+  "--from-url",
+  "--to-url",
+  "--from-schema",
+  "--to-schema",
+  "--from-schema-datamodel",
+  "--to-schema-datamodel",
+  "--from-migrations",
+  "--to-migrations",
+  "--shadow-database-url",
+  "--applied",
+  "--rolled-back",
+  "--generator",
+  "--datasource-provider",
+  "--port",
+  "-p",
+  "--config",
+  "--output"
+ ],
+ "env": {
+  "flags": [
+   "--url",
+   "--schema"
+  ],
+  "vars": [
+   "DATABASE_URL",
+   "DIRECT_URL",
+   "NODE_ENV"
+  ]
+ },
+ "sub": {
+  "migrate reset": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "erases the database and runs every Prisma migration again",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for prisma",
+     "sayNoTarget": "shows help for prisma"
+    }
+   ]
+  },
+  "migrate dev": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates and runs Prisma migrations on the development database",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate deploy": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending Prisma migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Prisma migration status",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate diff": {
+   "kind": "read",
+   "level": 0,
+   "say": "compares two Prisma schemas",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate resolve": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.migration_history",
+   "say": "marks a Prisma migration as applied or rolled back",
+   "flags": [
+    "database"
+   ]
+  },
+  "db push": {
+   "kind": "change",
+   "level": 0,
+   "say": "pushes the Prisma schema to the database",
+   "when": [
+    {
+     "flag": [
+      "--accept-data-loss"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.data_loss",
+     "say": "pushes the Prisma schema to the database and accepts data loss",
+     "sayNoTarget": "pushes the Prisma schema to the database and accepts data loss"
+    },
+    {
+     "flag": [
+      "--force-reset"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "erases the database and pushes the Prisma schema to it",
+     "sayNoTarget": "erases the database and pushes the Prisma schema to it"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for prisma",
+     "sayNoTarget": "shows help for prisma"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db pull": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the database schema into the Prisma schema file",
+   "flags": [
+    "database"
+   ]
+  },
+  "db seed": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Prisma seed script",
+   "flags": [
+    "database"
+   ]
+  },
+  "db execute": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a SQL script on the database with Prisma",
+   "sql": {
+    "fileFlags": [
+     "--file"
+    ],
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "generate": {
+   "kind": "change",
+   "level": 0,
+   "say": "generates the Prisma client",
+   "flags": [
+    "database"
+   ]
+  },
+  "studio": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens Prisma Studio",
+   "flags": [
+    "database"
+   ]
+  },
+  "validate": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the Prisma schema",
+   "flags": [
+    "database"
+   ]
+  },
+  "format": {
+   "kind": "change",
+   "level": 0,
+   "say": "formats the Prisma schema",
+   "flags": [
+    "database"
+   ]
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets up Prisma in the project",
+   "flags": [
+    "database"
+   ]
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Prisma version",
+   "flags": [
+    "database"
+   ]
+  },
+  "debug": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows Prisma debug information",
+   "flags": [
+    "database"
+   ]
+  },
+  "dev": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts a local Prisma database",
+   "flags": [
+    "database"
+   ]
+  },
+  "dev start": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts a local Prisma database",
+   "flags": [
+    "database"
+   ]
+  },
+  "dev stop": {
+   "kind": "change",
+   "level": 0,
+   "say": "stops a local Prisma database",
+   "flags": [
+    "database"
+   ]
+  },
+  "dev ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the local Prisma databases",
+   "flags": [
+    "database"
+   ]
+  },
+  "dev rm": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.local_db_delete",
+   "say": "deletes a local Prisma database",
+   "flags": [
+    "database"
+   ]
+  },
+  "introspect": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the database schema into the Prisma schema file",
+   "flags": [
+    "database"
+   ]
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Prisma",
+   "flags": [
+    "database"
+   ]
+  },
+  "mcp": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts the Prisma MCP server",
+   "flags": [
+    "database"
+   ]
+  },
+  "telemetry": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Prisma telemetry status",
+   "flags": [
+    "database"
+   ]
+  },
+  "platform": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.platform_change",
+   "say": "changes the Prisma platform account",
+   "flags": [
+    "database"
+   ]
+  },
+  "platform project delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.project_delete",
+   "say": "deletes a Prisma project",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for prisma",
+     "sayNoTarget": "shows help for prisma"
+    }
+   ]
+  },
+  "platform environment delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.environment_delete",
+   "say": "deletes a Prisma environment",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for prisma",
+     "sayNoTarget": "shows help for prisma"
+    }
+   ]
+  },
+  "platform apikey delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.key_delete",
+   "say": "deletes a Prisma API key",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for prisma",
+     "sayNoTarget": "shows help for prisma"
+    }
+   ]
+  }
+ }
+}

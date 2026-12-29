@@ -1,0 +1,151 @@
+{
+ "tool": "ansible-galaxy",
+ "noun": "Ansible Galaxy",
+ "domain": "pkg",
+ "valueFlags": [
+  "-r",
+  "--role-file",
+  "--requirements-file",
+  "-p",
+  "--roles-path",
+  "--collections-path",
+  "--server",
+  "--token",
+  "--api-key",
+  "--output-path"
+ ],
+ "sub": {
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Ansible Galaxy information"
+  },
+  "search": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Ansible Galaxy information"
+  },
+  "info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Ansible Galaxy information"
+  },
+  "collection list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Ansible Galaxy information"
+  },
+  "collection verify": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Ansible Galaxy information"
+  },
+  "role list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Ansible Galaxy information"
+  },
+  "role search": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Ansible Galaxy information"
+  },
+  "role info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Ansible Galaxy information"
+  },
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs Ansible roles or collections"
+  },
+  "collection install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs Ansible roles or collections"
+  },
+  "role install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs Ansible roles or collections"
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates Ansible role or collection files"
+  },
+  "collection init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates Ansible role or collection files"
+  },
+  "role init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates Ansible role or collection files"
+  },
+  "collection build": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates Ansible role or collection files"
+  },
+  "collection download": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates Ansible role or collection files"
+  },
+  "remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the Ansible role {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the Ansible role"
+  },
+  "role remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the Ansible role {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the Ansible role"
+  },
+  "collection publish": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "publishes to Ansible Galaxy"
+  },
+  "role import": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "publishes to Ansible Galaxy"
+  },
+  "role delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.registry",
+   "say": "removes a role from Ansible Galaxy"
+  },
+  "role setup": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes an Ansible Galaxy integration"
+  }
+ }
+}

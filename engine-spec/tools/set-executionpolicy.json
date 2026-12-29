@@ -1,0 +1,11 @@
+{
+  "tool": "set-executionpolicy",
+  "noun": "PowerShell",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes which PowerShell scripts may run",
+    "rule": "G.execution_policy"
+  }
+}

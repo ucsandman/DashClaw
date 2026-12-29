@@ -1,0 +1,17 @@
+{
+  "tool": "ar",
+  "noun": "ar",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "packs object files into a library"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "packs object files into a library"
+    }
+  }
+}

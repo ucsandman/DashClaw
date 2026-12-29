@@ -1,0 +1,37 @@
+{
+ "tool": "pastebinit",
+ "noun": "a paste service",
+ "domain": "net",
+ "sub": {
+  "": {
+   "kind": "send",
+   "level": 1,
+   "say": "uploads {target} to a paste service",
+   "rule": "G.share",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "uploads standard input to a paste service"
+  }
+ },
+ "valueFlags": [
+  "-b",
+  "-a",
+  "-f",
+  "-m",
+  "-t",
+  "-u",
+  "-p",
+  "-i"
+ ],
+ "fallback": {
+  "kind": "send",
+  "level": 1,
+  "say": "uploads {target} to a paste service",
+  "rule": "G.share",
+  "target": {
+   "rest": true
+  },
+  "sayNoTarget": "uploads standard input to a paste service"
+ }
+}

@@ -1,0 +1,87 @@
+{
+ "tool": "corepack",
+ "noun": "Corepack",
+ "domain": "pkg",
+ "sub": {
+  "enable": {
+   "kind": "change",
+   "level": 0,
+   "say": "enables Corepack package manager shims"
+  },
+  "disable": {
+   "kind": "change",
+   "level": 0,
+   "say": "disables Corepack shims"
+  },
+  "prepare": {
+   "kind": "change",
+   "level": 0,
+   "say": "downloads a package manager",
+   "flags": [
+    "package"
+   ]
+  },
+  "use": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets the package manager of this project",
+   "flags": [
+    "package"
+   ]
+  },
+  "up": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the package manager of this project",
+   "flags": [
+    "package"
+   ]
+  },
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs a package manager",
+   "flags": [
+    "package"
+   ]
+  },
+  "pack": {
+   "kind": "change",
+   "level": 0,
+   "say": "packs a package manager"
+  },
+  "yarn": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Yarn through Corepack",
+   "exec": {
+    "fromPos": 0,
+    "prefix": [
+     "yarn"
+    ]
+   }
+  },
+  "npm": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs npm through Corepack",
+   "exec": {
+    "fromPos": 0,
+    "prefix": [
+     "npm"
+    ]
+   }
+  },
+  "pnpm": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs pnpm through Corepack",
+   "exec": {
+    "fromPos": 0,
+    "prefix": [
+     "pnpm"
+    ]
+   }
+  }
+ }
+}

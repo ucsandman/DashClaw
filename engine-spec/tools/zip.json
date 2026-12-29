@@ -1,0 +1,31 @@
+{
+  "tool": "zip",
+  "aliases": [
+    "7z",
+    "7za",
+    "rar"
+  ],
+  "noun": "zip",
+  "domain": "fs",
+  "valueFlags": [
+    "-x",
+    "--exclude",
+    "-i",
+    "--include",
+    "-b",
+    "-t",
+    "-tt",
+    "-n",
+    "-s",
+    "-O",
+    "--out",
+    "-P",
+    "-TT"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "creates a zip archive",
+    "handler": "archive"
+  }
+}

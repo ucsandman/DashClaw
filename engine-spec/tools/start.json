@@ -1,0 +1,25 @@
+{
+  "tool": "start",
+  "noun": "start",
+  "domain": "misc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "opens {target} with the default application",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "opens something with the default application"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "opens {target} with the default application",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "opens something with the default application"
+    }
+  }
+}

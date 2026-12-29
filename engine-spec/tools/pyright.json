@@ -1,0 +1,30 @@
+{
+  "tool": "pyright",
+  "noun": "Pyright",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks code with Pyright"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks code with Pyright"
+    }
+  },
+  "valueFlags": [
+    "-c",
+    "--config",
+    "-f",
+    "--format",
+    "-o",
+    "--output",
+    "--ext",
+    "--max-warnings"
+  ],
+  "aliases": [
+    "basedpyright"
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "tool": "shellcheck",
+  "noun": "ShellCheck",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks code with ShellCheck"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks code with ShellCheck"
+    }
+  },
+  "valueFlags": [
+    "-c",
+    "--config",
+    "-f",
+    "--format",
+    "-o",
+    "--output",
+    "--ext",
+    "--max-warnings"
+  ]
+}

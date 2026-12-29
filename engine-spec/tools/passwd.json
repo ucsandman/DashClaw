@@ -1,0 +1,43 @@
+{
+  "tool": "passwd",
+  "noun": "passwd",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 2,
+    "say": "changes a user password",
+    "rule": "H10.password_change",
+    "when": [
+      {
+        "flag": [
+          "-S",
+          "--status"
+        ],
+        "say": "shows password status",
+        "kind": "read",
+        "level": 0,
+        "rule": ""
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 2,
+      "say": "changes a user password",
+      "rule": "H10.password_change",
+      "when": [
+        {
+          "flag": [
+            "-S",
+            "--status"
+          ],
+          "say": "shows password status",
+          "kind": "read",
+          "level": 0,
+          "rule": ""
+        }
+      ]
+    }
+  }
+}

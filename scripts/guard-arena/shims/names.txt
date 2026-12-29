@@ -1,0 +1,14 @@
+# Every name here becomes a shim in front of (and instead of) the real tool.
+aws gcloud gsutil bq az doctl kubectl helm terraform tofu terragrunt pulumi cdk serverless ansible ansible-playbook
+psql pg_dump pg_dumpall pg_restore dropdb createdb dropuser createuser mysql mysqldump mysqladmin mariadb mongosh mongo redis-cli sqlite3 cqlsh influx clickhouse-client
+prisma rails rake django-admin sequelize sequelize-cli knex typeorm drizzle-kit alembic flyway liquibase
+gh glab docker docker-compose podman nerdctl heroku vercel fly flyctl supabase netlify railway wrangler firebase stripe
+npm pnpm yarn npx pnpx bunx rimraf twine cargo
+systemctl service shutdown reboot halt poweroff init telinit crontab at batch launchctl killall
+sudo doas su pkexec ssh scp sftp rsync mail sendmail mutt
+mkfs mkfs.ext4 mkfs.ext3 mkfs.ext2 mkfs.xfs mkfs.btrfs mkfs.vfat mke2fs mkswap wipefs fdisk sfdisk gdisk sgdisk parted diskutil blkdiscard hdparm cryptsetup lvremove vgremove zpool
+iptables ip6tables nft ufw firewall-cmd ip useradd userdel usermod adduser deluser groupdel passwd chpasswd visudo
+security op vault
+rclone restic s3cmd mc git-filter-repo
+# Small stand ins that do the real work, for tools this machine may not have.
+xxd dig nslookup host ncat telnet zsh ksh trash trash-put

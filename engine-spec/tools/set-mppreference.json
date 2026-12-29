@@ -1,0 +1,19 @@
+{
+  "tool": "set-mppreference",
+  "noun": "Windows Defender",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes Windows Defender settings",
+    "rule": "G.defender",
+    "when": [
+      {
+        "re": "^-(?:[Dd]isable|[Ee]xclusion|[Ss]ubmit|MAPS|[Uu][Ii][Ll])",
+        "level": 2,
+        "rule": "H6.security_off",
+        "say": "weakens Windows Defender protection"
+      }
+    ]
+  }
+}

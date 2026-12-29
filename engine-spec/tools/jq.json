@@ -1,0 +1,29 @@
+{
+  "tool": "jq",
+  "noun": "jq",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads and filters JSON",
+    "target": {
+      "pos": 1
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads and filters JSON",
+      "target": {
+        "pos": 1
+      }
+    }
+  },
+  "valueFlags": [
+    "-f",
+    "--from-file",
+    "--indent",
+    "-L"
+  ]
+}

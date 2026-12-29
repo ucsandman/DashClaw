@@ -1,0 +1,681 @@
+{
+ "tool": "atlas",
+ "noun": "Atlas",
+ "domain": "db",
+ "valueFlags": [
+  "-u",
+  "--url",
+  "--env",
+  "--dev-url",
+  "--to",
+  "--from",
+  "--dir",
+  "-c",
+  "--config",
+  "--var",
+  "-s",
+  "--schema",
+  "--format",
+  "--tx-mode",
+  "--projectId",
+  "--orgId",
+  "--clusterName",
+  "--tier",
+  "--region",
+  "--provider",
+  "--username",
+  "--password",
+  "--role",
+  "--profile",
+  "-P",
+  "-o",
+  "--output",
+  "--baseline",
+  "--revisions-schema"
+ ],
+ "env": {
+  "flags": [
+   "-u",
+   "--url",
+   "--env",
+   "--profile"
+  ],
+  "vars": [
+   "DATABASE_URL",
+   "MONGODB_ATLAS_PROFILE"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "schema clean": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "drops every object in the database with Atlas",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for atlas",
+     "sayNoTarget": "shows help for atlas"
+    }
+   ]
+  },
+  "schema apply": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.schema_sync",
+   "say": "changes the database schema to match the Atlas schema",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "say": "shows an Atlas schema change without running it",
+     "rule": "",
+     "sayNoTarget": "shows an Atlas schema change without running it"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "schema inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints the database schema",
+   "flags": [
+    "database"
+   ]
+  },
+  "schema diff": {
+   "kind": "read",
+   "level": 0,
+   "say": "compares two database schemas",
+   "flags": [
+    "database"
+   ]
+  },
+  "schema fmt": {
+   "kind": "change",
+   "level": 0,
+   "say": "formats the Atlas schema files",
+   "flags": [
+    "database"
+   ]
+  },
+  "schema push": {
+   "kind": "change",
+   "level": 0,
+   "say": "uploads the Atlas schema",
+   "flags": [
+    "database"
+   ]
+  },
+  "schema plan": {
+   "kind": "read",
+   "level": 0,
+   "say": "plans an Atlas schema change",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate apply": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending Atlas migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate down": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back Atlas migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate diff": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates an Atlas migration",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate new": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates an Atlas migration",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate lint": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the Atlas migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate hash": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the Atlas migration checksum file",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Atlas migration status",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate validate": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the Atlas migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate push": {
+   "kind": "change",
+   "level": 0,
+   "say": "uploads the Atlas migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate set": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.migration_history",
+   "say": "sets the Atlas migration version",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate rm": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes an Atlas migration file",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate test": {
+   "kind": "exec",
+   "level": 0,
+   "say": "tests the Atlas migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Atlas",
+   "flags": [
+    "database"
+   ]
+  },
+  "logout": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs out of Atlas",
+   "flags": [
+    "database"
+   ]
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Atlas version",
+   "flags": [
+    "database"
+   ]
+  },
+  "clusters delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.cluster_delete",
+   "say": "deletes the MongoDB Atlas cluster {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for atlas",
+     "sayNoTarget": "shows help for atlas"
+    }
+   ]
+  },
+  "clusters create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.paid_resource",
+   "say": "creates the MongoDB Atlas cluster {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "clusters pause": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.pause",
+   "say": "pauses the MongoDB Atlas cluster {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "clusters start": {
+   "kind": "change",
+   "level": 0,
+   "say": "resumes the MongoDB Atlas cluster {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "clusters update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.config_change",
+   "say": "changes the MongoDB Atlas cluster {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "clusters upgrade": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.paid_resource",
+   "say": "upgrades the MongoDB Atlas cluster {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "serverless delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.cluster_delete",
+   "say": "deletes the MongoDB Atlas serverless instance {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for atlas",
+     "sayNoTarget": "shows help for atlas"
+    }
+   ]
+  },
+  "projects delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.project_delete",
+   "say": "deletes the MongoDB Atlas project {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for atlas",
+     "sayNoTarget": "shows help for atlas"
+    }
+   ]
+  },
+  "project delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.project_delete",
+   "say": "deletes the MongoDB Atlas project {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for atlas",
+     "sayNoTarget": "shows help for atlas"
+    }
+   ]
+  },
+  "organizations delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.org_delete",
+   "say": "deletes a MongoDB Atlas organization",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for atlas",
+     "sayNoTarget": "shows help for atlas"
+    }
+   ]
+  },
+  "dbusers delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.db_user",
+   "say": "deletes the MongoDB Atlas database user {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for atlas",
+     "sayNoTarget": "shows help for atlas"
+    }
+   ]
+  },
+  "dbusers create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access_grant",
+   "say": "creates a MongoDB Atlas database user",
+   "flags": [
+    "database"
+   ]
+  },
+  "accessLists create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access_change",
+   "say": "adds {target} to the MongoDB Atlas access list",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "^0[.]0[.]0[.]0(?:/0)?$",
+     "kind": "change",
+     "level": 2,
+     "rule": "H10.public_access",
+     "say": "opens the MongoDB Atlas project to every address",
+     "sayNoTarget": "opens the MongoDB Atlas project to every address"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for atlas",
+     "sayNoTarget": "shows help for atlas"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "accessLists delete": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access_change",
+   "say": "removes {target} from the MongoDB Atlas access list",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "backups restores start": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.restore_overwrite",
+   "say": "restores a backup over a MongoDB Atlas cluster",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for atlas",
+     "sayNoTarget": "shows help for atlas"
+    }
+   ]
+  },
+  "backups snapshots create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a MongoDB Atlas snapshot",
+   "flags": [
+    "database"
+   ]
+  },
+  "backups snapshots delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.snapshot_delete",
+   "say": "deletes the MongoDB Atlas snapshot {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for atlas",
+     "sayNoTarget": "shows help for atlas"
+    }
+   ]
+  },
+  "deployments delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.local_db_delete",
+   "say": "deletes the local MongoDB Atlas deployment {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "deployments setup": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a local MongoDB Atlas deployment",
+   "flags": [
+    "database"
+   ]
+  },
+  "deployments start": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts a local MongoDB Atlas deployment",
+   "flags": [
+    "database"
+   ]
+  },
+  "deployments pause": {
+   "kind": "change",
+   "level": 0,
+   "say": "pauses a local MongoDB Atlas deployment",
+   "flags": [
+    "database"
+   ]
+  },
+  "deployments connect": {
+   "kind": "change",
+   "level": 0,
+   "say": "connects to a MongoDB Atlas deployment",
+   "flags": [
+    "database"
+   ]
+  },
+  "auth login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to MongoDB Atlas",
+   "flags": [
+    "database"
+   ]
+  },
+  "auth logout": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs out of MongoDB Atlas",
+   "flags": [
+    "database"
+   ]
+  },
+  "auth whoami": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the MongoDB Atlas account",
+   "flags": [
+    "database"
+   ]
+  },
+  "setup": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.paid_resource",
+   "say": "creates a MongoDB Atlas cluster and database user",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "verbs": [
+  {
+   "re": "^(?:delete|remove)$",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.resource_delete",
+   "say": "deletes a MongoDB Atlas resource",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for atlas",
+     "sayNoTarget": "shows help for atlas"
+    }
+   ]
+  },
+  {
+   "re": "^(?:list|ls|describe|get|connectionStrings|status|logs|download)$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads MongoDB Atlas resources",
+   "flags": [
+    "database"
+   ]
+  },
+  {
+   "re": "^(?:create|update|watch|enable|disable)$",
+   "kind": "change",
+   "level": 1,
+   "rule": "G.config_change",
+   "say": "changes a MongoDB Atlas resource",
+   "flags": [
+    "database"
+   ]
+  }
+ ]
+}

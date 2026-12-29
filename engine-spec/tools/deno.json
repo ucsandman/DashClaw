@@ -1,0 +1,11 @@
+{
+  "tool": "deno",
+  "noun": "Deno",
+  "domain": "lang",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs Deno",
+    "handler": "interp"
+  }
+}

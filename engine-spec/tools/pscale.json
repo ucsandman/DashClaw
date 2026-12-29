@@ -1,0 +1,528 @@
+{
+ "tool": "pscale",
+ "noun": "PlanetScale",
+ "domain": "db",
+ "valueFlags": [
+  "--org",
+  "-f",
+  "--format",
+  "--region",
+  "--from",
+  "--cluster-size",
+  "--port",
+  "--execute",
+  "--remote-addr",
+  "--host",
+  "--role",
+  "--output",
+  "--service-token",
+  "--service-token-id",
+  "--name",
+  "--ttl"
+ ],
+ "env": {
+  "flags": [],
+  "vars": [],
+  "positional": true
+ },
+ "sub": {
+  "database delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "deletes the PlanetScale database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for pscale",
+     "sayNoTarget": "shows help for pscale"
+    }
+   ]
+  },
+  "database create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.paid_resource",
+   "say": "creates the PlanetScale database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "database list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the PlanetScale databases",
+   "flags": [
+    "database"
+   ]
+  },
+  "database show": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the PlanetScale database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "database dump": {
+   "kind": "read",
+   "level": 0,
+   "say": "dumps the PlanetScale database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "database restore-dump": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.restore",
+   "say": "loads a dump into the PlanetScale database {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--overwrite-tables"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.restore_overwrite",
+     "say": "overwrites tables in the PlanetScale database {target} with a dump",
+     "target": {
+      "pos": 0
+     },
+     "sayNoTarget": "overwrites tables in the PlanetScale database an unnamed target with a dump"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for pscale",
+     "sayNoTarget": "shows help for pscale"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "branch delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_branch",
+   "say": "deletes a branch of the PlanetScale database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for pscale",
+     "sayNoTarget": "shows help for pscale"
+    }
+   ]
+  },
+  "branch create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a branch of the PlanetScale database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "branch list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the branches of the PlanetScale database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "branch show": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a branch of the PlanetScale database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "branch schema": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the schema of a PlanetScale branch",
+   "flags": [
+    "database"
+   ]
+  },
+  "branch diff": {
+   "kind": "read",
+   "level": 0,
+   "say": "compares PlanetScale branches",
+   "flags": [
+    "database"
+   ]
+  },
+  "branch promote": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.promote",
+   "say": "promotes a PlanetScale branch to production",
+   "flags": [
+    "database"
+   ]
+  },
+  "branch demote": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.promote",
+   "say": "demotes a PlanetScale production branch",
+   "flags": [
+    "database"
+   ]
+  },
+  "branch safe-migrations disable": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.protection",
+   "say": "turns off safe migrations on a PlanetScale branch",
+   "flags": [
+    "database"
+   ]
+  },
+  "branch safe-migrations enable": {
+   "kind": "change",
+   "level": 0,
+   "say": "turns on safe migrations on a PlanetScale branch",
+   "flags": [
+    "database"
+   ]
+  },
+  "deploy-request create": {
+   "kind": "change",
+   "level": 0,
+   "say": "opens a PlanetScale deploy request",
+   "flags": [
+    "database"
+   ]
+  },
+  "deploy-request deploy": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.deploy",
+   "say": "deploys a PlanetScale schema change",
+   "flags": [
+    "database"
+   ]
+  },
+  "deploy-request apply": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.deploy",
+   "say": "applies a PlanetScale schema change",
+   "flags": [
+    "database"
+   ]
+  },
+  "deploy-request close": {
+   "kind": "change",
+   "level": 0,
+   "say": "closes a PlanetScale deploy request",
+   "flags": [
+    "database"
+   ]
+  },
+  "deploy-request cancel": {
+   "kind": "change",
+   "level": 0,
+   "say": "cancels a PlanetScale deploy request",
+   "flags": [
+    "database"
+   ]
+  },
+  "deploy-request revert": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "reverts a PlanetScale deploy request",
+   "flags": [
+    "database"
+   ]
+  },
+  "password create": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints a new password for the PlanetScale database {target}",
+   "target": {
+    "pos": 0
+   },
+   "rule": "H5.print_secret",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for pscale",
+     "sayNoTarget": "shows help for pscale"
+    }
+   ]
+  },
+  "password delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.credential_delete",
+   "say": "deletes a password of the PlanetScale database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for pscale",
+     "sayNoTarget": "shows help for pscale"
+    }
+   ]
+  },
+  "backup delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.backup_delete",
+   "say": "deletes a backup of the PlanetScale database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for pscale",
+     "sayNoTarget": "shows help for pscale"
+    }
+   ]
+  },
+  "backup create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a backup of the PlanetScale database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "backup restore": {
+   "kind": "change",
+   "level": 0,
+   "say": "restores a PlanetScale backup to a new branch",
+   "flags": [
+    "database"
+   ]
+  },
+  "service-token delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.token_delete",
+   "say": "deletes a PlanetScale service token",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for pscale",
+     "sayNoTarget": "shows help for pscale"
+    }
+   ]
+  },
+  "service-token create": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints a new PlanetScale service token",
+   "rule": "H5.print_secret",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for pscale",
+     "sayNoTarget": "shows help for pscale"
+    }
+   ]
+  },
+  "service-token add-access": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access_grant",
+   "say": "grants access to a PlanetScale service token",
+   "flags": [
+    "database"
+   ]
+  },
+  "shell": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a SQL session on the PlanetScale database {target}",
+   "target": {
+    "pos": 0
+   },
+   "sql": {
+    "flags": [
+     "--execute"
+    ],
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "connect": {
+   "kind": "change",
+   "level": 0,
+   "say": "opens a local tunnel to the PlanetScale database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "api": {
+   "kind": "exec",
+   "level": 0,
+   "say": "calls the PlanetScale API",
+   "flags": [
+    "database"
+   ]
+  },
+  "signup": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a PlanetScale account",
+   "flags": [
+    "database"
+   ]
+  },
+  "ping": {
+   "kind": "read",
+   "level": 0,
+   "say": "measures the latency to PlanetScale",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "verbs": [
+  {
+   "re": "^(?:delete|rm|remove)$",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.resource_delete",
+   "say": "deletes a PlanetScale resource",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for pscale",
+     "sayNoTarget": "shows help for pscale"
+    }
+   ]
+  },
+  {
+   "re": "^(?:list|show|get|diff|status|version)$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads PlanetScale resources",
+   "flags": [
+    "database"
+   ]
+  },
+  {
+   "re": "^(?:login|logout|switch|create|update|edit|review)$",
+   "kind": "change",
+   "level": 0,
+   "say": "changes a PlanetScale setting",
+   "flags": [
+    "database"
+   ]
+  }
+ ]
+}

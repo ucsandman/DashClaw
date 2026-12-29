@@ -1,0 +1,17 @@
+{
+  "tool": "pgrep",
+  "noun": "pgrep",
+  "domain": "proc",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "finds running processes by name"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "finds running processes by name"
+    }
+  }
+}

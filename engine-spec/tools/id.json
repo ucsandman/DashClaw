@@ -1,0 +1,17 @@
+{
+  "tool": "id",
+  "noun": "id",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows user and group ids"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows user and group ids"
+    }
+  }
+}

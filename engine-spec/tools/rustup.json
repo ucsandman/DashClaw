@@ -1,0 +1,171 @@
+{
+ "tool": "rustup",
+ "noun": "rustup",
+ "domain": "pkg",
+ "sub": {
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes installed Rust toolchains",
+   "flags": [
+    "package"
+   ]
+  },
+  "update": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes installed Rust toolchains",
+   "flags": [
+    "package"
+   ]
+  },
+  "default": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes installed Rust toolchains",
+   "flags": [
+    "package"
+   ]
+  },
+  "component add": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes installed Rust toolchains",
+   "flags": [
+    "package"
+   ]
+  },
+  "target add": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes installed Rust toolchains",
+   "flags": [
+    "package"
+   ]
+  },
+  "override set": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes installed Rust toolchains",
+   "flags": [
+    "package"
+   ]
+  },
+  "toolchain install": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes installed Rust toolchains",
+   "flags": [
+    "package"
+   ]
+  },
+  "self update": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes installed Rust toolchains",
+   "flags": [
+    "package"
+   ]
+  },
+  "toolchain uninstall": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes Rust toolchain parts",
+   "flags": [
+    "package"
+   ]
+  },
+  "component remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes Rust toolchain parts",
+   "flags": [
+    "package"
+   ]
+  },
+  "target remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes Rust toolchain parts",
+   "flags": [
+    "package"
+   ]
+  },
+  "uninstall": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes Rust toolchain parts",
+   "flags": [
+    "package"
+   ]
+  },
+  "override unset": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes Rust toolchain parts",
+   "flags": [
+    "package"
+   ]
+  },
+  "show": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Rust toolchain information"
+  },
+  "which": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Rust toolchain information"
+  },
+  "doc": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Rust toolchain information"
+  },
+  "check": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Rust toolchain information"
+  },
+  "toolchain list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Rust toolchain information"
+  },
+  "component list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Rust toolchain information"
+  },
+  "target list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Rust toolchain information"
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command with a Rust toolchain",
+   "exec": {
+    "fromPos": 1
+   }
+  },
+  "self uninstall": {
+   "kind": "change",
+   "level": 1,
+   "say": "uninstalls Rust and all its toolchains",
+   "rule": "G.pkg_remove",
+   "flags": [
+    "package"
+   ]
+  }
+ },
+ "valueFlags": [
+  "--toolchain",
+  "--profile",
+  "-c",
+  "--component",
+  "-t",
+  "--target"
+ ]
+}

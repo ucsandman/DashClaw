@@ -1,0 +1,210 @@
+{
+ "tool": "doppler",
+ "noun": "Doppler",
+ "domain": "platform",
+ "sub": {
+  "secrets": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints Doppler secrets",
+   "rule": "H5.secret_print",
+   "when": [
+    {
+     "say": "lists Doppler secret names",
+     "level": 0,
+     "flag": [
+      "--only-names"
+     ],
+     "flags": []
+    }
+   ],
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "secrets get": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the Doppler secret {target}",
+   "rule": "H5.secret_print",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "secrets download": {
+   "kind": "read",
+   "level": 2,
+   "say": "downloads all Doppler secrets",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "secrets substitute": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints a template filled with Doppler secrets",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "secrets set": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes Doppler secrets",
+   "rule": "G.prod_change"
+  },
+  "secrets upload": {
+   "kind": "change",
+   "level": 1,
+   "say": "uploads secrets to Doppler",
+   "rule": "G.prod_change"
+  },
+  "secrets delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Doppler secret {target}",
+   "rule": "H3.secret_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command with Doppler secrets",
+   "exec": {
+    "afterDashes": true,
+    "flag": [
+     "--command"
+    ]
+   }
+  },
+  "projects delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Doppler project {target}",
+   "rule": "H3.project_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "configs delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Doppler config",
+   "rule": "H3.config_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "environments delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Doppler environment",
+   "rule": "H3.environment_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Doppler"
+  },
+  "setup": {
+   "kind": "change",
+   "level": 0,
+   "say": "links this folder to a Doppler project"
+  },
+  "configure": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes Doppler CLI settings"
+  },
+  "configure get": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints a Doppler CLI setting, which can be the token",
+   "rule": "H5.secret_print",
+   "when": [
+    {
+     "say": "reads a Doppler CLI setting",
+     "level": 0,
+     "noflag": [],
+     "re": "^(?:project|config)$",
+     "flags": []
+    }
+   ],
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "configs tokens create": {
+   "kind": "read",
+   "level": 2,
+   "say": "creates and prints a Doppler service token",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "me": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Doppler account"
+  },
+  "projects": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Doppler projects"
+  },
+  "configs": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Doppler configs"
+  }
+ },
+ "valueFlags": [
+  "-p",
+  "--project",
+  "-c",
+  "--config",
+  "-t",
+  "--token",
+  "--command",
+  "--format",
+  "--api-host",
+  "--scope"
+ ],
+ "env": {
+  "flags": [
+   "-c",
+   "--config",
+   "-p",
+   "--project"
+  ]
+ },
+ "verbs": [
+  {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Doppler resource through {sub}",
+   "rule": "H3.platform_delete",
+   "target": {
+    "pos": 0
+   },
+   "re": "(?:^|:)(?:delete|destroy|remove|rm|purge)$"
+  },
+  {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Doppler information",
+   "re": "(?:^|:)(?:list|ls|view|show|status|get|info|search|logs|describe|whoami|version|help|inspect)$"
+  }
+ ]
+}

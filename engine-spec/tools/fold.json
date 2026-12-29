@@ -1,0 +1,26 @@
+{
+  "tool": "fold",
+  "noun": "fold",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "wraps long lines",
+    "target": {
+      "rest": true
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "wraps long lines",
+      "target": {
+        "rest": true
+      }
+    }
+  },
+  "valueFlags": [
+    "-w"
+  ]
+}

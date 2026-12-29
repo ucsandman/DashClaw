@@ -1,0 +1,17 @@
+{
+  "tool": "exiftool",
+  "noun": "ExifTool",
+  "domain": "misc",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "reads or edits file metadata"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "reads or edits file metadata"
+    }
+  }
+}

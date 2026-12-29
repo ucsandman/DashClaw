@@ -1,0 +1,15 @@
+{
+  "tool": "chronic",
+  "aliases": [
+    "retry",
+    "ts-retry"
+  ],
+  "noun": "chronic",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs chronic with no command",
+    "handler": "wrap"
+  }
+}

@@ -1,0 +1,63 @@
+{
+ "tool": "litecli",
+ "noun": "SQLite",
+ "domain": "db",
+ "valueFlags": [
+  "-e",
+  "--execute",
+  "-D",
+  "--database",
+  "-R",
+  "--prompt",
+  "-l",
+  "--logfile",
+  "--liteclirc"
+ ],
+ "env": {
+  "flags": [],
+  "vars": [
+   "DATABASE_URL"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens the SQLite database {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "opens a SQLite session in memory",
+   "sql": {
+    "flags": [
+     "-e",
+     "--execute"
+    ],
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "opens the SQLite database {target}",
+  "target": {
+   "pos": 0
+  },
+  "sayNoTarget": "opens a SQLite session in memory",
+  "sql": {
+   "flags": [
+    "-e",
+    "--execute"
+   ],
+   "stdin": true
+  },
+  "flags": [
+   "database"
+  ]
+ }
+}

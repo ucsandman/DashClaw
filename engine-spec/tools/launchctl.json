@@ -1,0 +1,254 @@
+{
+ "tool": "launchctl",
+ "noun": "launchd",
+ "domain": "sys",
+ "sub": {
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information",
+   "envSensitive": false
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information",
+   "envSensitive": false
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads launchd service information",
+   "envSensitive": false
+  },
+  "print": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads launchd service information",
+   "envSensitive": false
+  },
+  "print-disabled": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads launchd service information",
+   "envSensitive": false
+  },
+  "blame": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads launchd service information",
+   "envSensitive": false
+  },
+  "dumpstate": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads launchd service information",
+   "envSensitive": false
+  },
+  "getenv": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads launchd service information",
+   "envSensitive": false
+  },
+  "error": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads launchd service information",
+   "envSensitive": false
+  },
+  "hostinfo": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads launchd service information",
+   "envSensitive": false
+  },
+  "managername": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads launchd service information",
+   "envSensitive": false
+  },
+  "manageruid": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads launchd service information",
+   "envSensitive": false
+  },
+  "procinfo": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads launchd service information",
+   "envSensitive": false
+  },
+  "dumpjpcategory": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads launchd service information",
+   "envSensitive": false
+  },
+  "start": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts the launchd job {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "starts the launchd job",
+   "envSensitive": false
+  },
+  "kickstart": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts the launchd service {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "starts the launchd service",
+   "envSensitive": false
+  },
+  "enable": {
+   "kind": "change",
+   "level": 0,
+   "say": "enables the launchd service {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "enables the launchd service",
+   "envSensitive": false
+  },
+  "stop": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "stops the launchd job {target}",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "stops the launchd job"
+  },
+  "kill": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "signals the launchd service {target}",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "signals the launchd service"
+  },
+  "disable": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "disables the launchd service {target}",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "disables the launchd service"
+  },
+  "unload": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "unloads the launchd job {target}",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "unloads the launchd job"
+  },
+  "bootout": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "removes the launchd service {target} from its domain",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the launchd service from its domain"
+  },
+  "remove": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "removes the launchd job {target}",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the launchd job"
+  },
+  "load": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.persistence",
+   "say": "loads the launchd job {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "loads the launchd job",
+   "envSensitive": false
+  },
+  "bootstrap": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.persistence",
+   "say": "loads a launchd service into {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "loads a launchd service",
+   "envSensitive": false
+  },
+  "submit": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.persistence",
+   "say": "submits a launchd job",
+   "envSensitive": false
+  },
+  "setenv": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets a launchd environment variable",
+   "envSensitive": false
+  },
+  "unsetenv": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes a launchd environment variable",
+   "envSensitive": false
+  },
+  "config": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.persistence",
+   "say": "changes launchd configuration",
+   "envSensitive": false
+  },
+  "asuser": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command as another user session",
+   "exec": {
+    "fromPos": 1
+   },
+   "envSensitive": false
+  },
+  "reboot": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.power",
+   "say": "reboots the machine",
+   "envSensitive": false,
+   "flags": [
+    "destructive"
+   ]
+  }
+ }
+}

@@ -1,0 +1,25 @@
+{
+  "tool": "cursor",
+  "noun": "Cursor",
+  "domain": "misc",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "opens {target} in Cursor",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "opens Cursor"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "opens {target} in Cursor",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "opens Cursor"
+    }
+  }
+}

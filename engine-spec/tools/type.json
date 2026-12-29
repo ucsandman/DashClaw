@@ -1,0 +1,25 @@
+{
+  "tool": "type",
+  "noun": "the shell",
+  "domain": "proc",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "looks up what {target} refers to",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "looks up what a name refers to"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "looks up what {target} refers to",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "looks up what a name refers to"
+    }
+  }
+}

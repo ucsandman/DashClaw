@@ -1,0 +1,17 @@
+{
+  "tool": "shift",
+  "noun": "the shell",
+  "domain": "misc",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "shifts the script arguments"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "shifts the script arguments"
+    }
+  }
+}

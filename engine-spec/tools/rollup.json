@@ -1,0 +1,32 @@
+{
+  "tool": "rollup",
+  "noun": "Rollup",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "bundles or compiles code with Rollup"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "bundles or compiles code with Rollup"
+    },
+    "serve": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts a development server with Rollup"
+    },
+    "watch": {
+      "kind": "exec",
+      "level": 0,
+      "say": "rebuilds code on changes with Rollup"
+    },
+    "build": {
+      "kind": "change",
+      "level": 0,
+      "say": "builds the code with Rollup"
+    }
+  }
+}

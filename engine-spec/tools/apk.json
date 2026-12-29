@@ -1,0 +1,102 @@
+{
+ "tool": "apk",
+ "noun": "apk",
+ "domain": "pkg",
+ "sub": {
+  "add": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates apk packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "update": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates apk packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "upgrade": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates apk packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "fix": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates apk packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "fetch": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates apk packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "del": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "removes apk packages",
+   "rule": "G.pkg_remove",
+   "target": {
+    "rest": true
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads apk package information"
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads apk package information"
+  },
+  "search": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads apk package information"
+  },
+  "policy": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads apk package information"
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads apk package information"
+  },
+  "stats": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads apk package information"
+  },
+  "cache": {
+   "kind": "change",
+   "level": 0,
+   "say": "manages the apk cache"
+  }
+ },
+ "valueFlags": [
+  "-X",
+  "--repository",
+  "-p",
+  "--root",
+  "-t",
+  "--virtual"
+ ]
+}

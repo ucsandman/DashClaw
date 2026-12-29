@@ -1,0 +1,21 @@
+{
+  "tool": "python",
+  "aliases": [
+    "python3",
+    "python2",
+    "py",
+    "pypy",
+    "pypy3",
+    "ipython",
+    "ipython3",
+    "pythonw"
+  ],
+  "noun": "Python",
+  "domain": "lang",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs Python",
+    "handler": "interp"
+  }
+}

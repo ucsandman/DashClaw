@@ -1,0 +1,173 @@
+{
+ "tool": "mongoimport",
+ "noun": "MongoDB",
+ "domain": "db",
+ "valueFlags": [
+  "--host",
+  "--port",
+  "-u",
+  "--username",
+  "-p",
+  "--password",
+  "--authenticationDatabase",
+  "--authenticationMechanism",
+  "--tlsCAFile",
+  "--tlsCertificateKeyFile",
+  "--sslCAFile",
+  "--uri",
+  "-h",
+  "-d",
+  "--db",
+  "-c",
+  "--collection",
+  "-o",
+  "--out",
+  "-q",
+  "--query",
+  "--queryFile",
+  "--file",
+  "-f",
+  "--fields",
+  "--fieldFile",
+  "--type",
+  "--mode",
+  "--nsInclude",
+  "--nsExclude",
+  "--nsFrom",
+  "--nsTo",
+  "-j",
+  "--numParallelCollections",
+  "--numInsertionWorkers",
+  "--excludeCollection",
+  "--upsertFields",
+  "--sort",
+  "--limit",
+  "--skip"
+ ],
+ "env": {
+  "flags": [
+   "--host",
+   "--uri",
+   "-d",
+   "--db",
+   "-h"
+  ],
+  "vars": [
+   "MONGODB_URI",
+   "MONGO_URL",
+   "MONGO_URI",
+   "DATABASE_URL"
+  ],
+  "positional": false
+ },
+ "sub": {
+  "": {
+   "kind": "change",
+   "level": 0,
+   "say": "imports documents into the MongoDB database {target}",
+   "target": {
+    "flag": [
+     "-d",
+     "--db"
+    ]
+   },
+   "sayNoTarget": "imports documents into MongoDB",
+   "when": [
+    {
+     "flag": [
+      "--drop"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_table",
+     "say": "drops the MongoDB collection {target} and imports documents",
+     "target": {
+      "flag": [
+       "-c",
+       "--collection"
+      ]
+     },
+     "sayNoTarget": "drops a MongoDB collection and imports documents"
+    },
+    {
+     "flag": [
+      "--mode"
+     ],
+     "re": "^(?:--mode=)?delete$",
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.delete_where",
+     "say": "deletes matching documents from MongoDB",
+     "sayNoTarget": "deletes matching documents from MongoDB"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mongoimport",
+     "sayNoTarget": "shows help for mongoimport"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "change",
+  "level": 0,
+  "say": "imports documents into the MongoDB database {target}",
+  "target": {
+   "flag": [
+    "-d",
+    "--db"
+   ]
+  },
+  "sayNoTarget": "imports documents into MongoDB",
+  "when": [
+   {
+    "flag": [
+     "--drop"
+    ],
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H2.drop_table",
+    "say": "drops the MongoDB collection {target} and imports documents",
+    "target": {
+     "flag": [
+      "-c",
+      "--collection"
+     ]
+    },
+    "sayNoTarget": "drops a MongoDB collection and imports documents"
+   },
+   {
+    "flag": [
+     "--mode"
+    ],
+    "re": "^(?:--mode=)?delete$",
+    "kind": "destroy",
+    "level": 1,
+    "rule": "G.delete_where",
+    "say": "deletes matching documents from MongoDB",
+    "sayNoTarget": "deletes matching documents from MongoDB"
+   },
+   {
+    "flag": [
+     "--help"
+    ],
+    "kind": "read",
+    "level": 0,
+    "rule": "",
+    "say": "shows help for mongoimport",
+    "sayNoTarget": "shows help for mongoimport"
+   }
+  ],
+  "flags": [
+   "database"
+  ]
+ }
+}

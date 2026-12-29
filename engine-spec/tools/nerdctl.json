@@ -1,0 +1,1755 @@
+{
+ "tool": "nerdctl",
+ "noun": "nerdctl",
+ "domain": "container",
+ "valueFlags": [
+  "-H",
+  "--host",
+  "--context",
+  "--config",
+  "--log-level",
+  "-f",
+  "--file",
+  "--project-name",
+  "-p",
+  "--profile",
+  "--env-file",
+  "--project-directory",
+  "-e",
+  "--env",
+  "-u",
+  "--user",
+  "-w",
+  "--workdir",
+  "-v",
+  "--volume",
+  "--mount",
+  "--name",
+  "--network",
+  "--net",
+  "--publish",
+  "-l",
+  "--label",
+  "--entrypoint",
+  "-h",
+  "--hostname",
+  "--platform",
+  "-m",
+  "--memory",
+  "--cpus",
+  "--restart",
+  "--filter",
+  "--format",
+  "--tag",
+  "--build-arg",
+  "--target",
+  "--pid",
+  "--ipc",
+  "--cap-add",
+  "--cap-drop",
+  "--device",
+  "--gpus",
+  "--add-host",
+  "--dns",
+  "--shm-size",
+  "--ulimit",
+  "--security-opt",
+  "--health-cmd",
+  "--log-driver",
+  "--log-opt",
+  "--tmpfs",
+  "--volumes-from",
+  "--pull",
+  "--progress",
+  "--secret",
+  "--ssh",
+  "--output",
+  "-o",
+  "--cache-from",
+  "--cache-to",
+  "--builder",
+  "--tail",
+  "--since",
+  "--until",
+  "--time",
+  "--signal",
+  "-s",
+  "--index",
+  "--scale",
+  "--timeout",
+  "--wait-timeout",
+  "--detach-keys",
+  "--username",
+  "--password",
+  "--replicas",
+  "--namespace",
+  "--address"
+ ],
+ "env": {
+  "flags": [
+   "--context",
+   "-H",
+   "--host"
+  ],
+  "vars": [
+   "DOCKER_HOST",
+   "DOCKER_CONTEXT",
+   "COMPOSE_PROJECT_NAME"
+  ]
+ },
+ "sub": {
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a container from {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "runs a container",
+   "when": [
+    {
+     "flag": [
+      "--privileged"
+     ],
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a privileged container from {target}",
+     "sayNoTarget": "starts a privileged container"
+    },
+    {
+     "re": "^(?:--volume=|-v=)?/:",
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a container with the host filesystem mounted",
+     "sayNoTarget": "starts a container with the host filesystem mounted"
+    },
+    {
+     "re": "^(?:--mount=)?type=bind,(?:source|src)=/,",
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a container with the host filesystem mounted",
+     "sayNoTarget": "starts a container with the host filesystem mounted"
+    },
+    {
+     "re": "/var/run/docker[.]sock",
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a container with control of the Docker daemon",
+     "sayNoTarget": "starts a container with control of the Docker daemon"
+    },
+    {
+     "re": "^--pid=host$",
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a container sharing the host process space",
+     "sayNoTarget": "starts a container sharing the host process space"
+    },
+    {
+     "flag": [
+      "--pid"
+     ],
+     "re": "^host$",
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a container sharing the host process space",
+     "sayNoTarget": "starts a container sharing the host process space"
+    }
+   ],
+   "envSensitive": false
+  },
+  "container run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a container from {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "runs a container",
+   "when": [
+    {
+     "flag": [
+      "--privileged"
+     ],
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a privileged container from {target}",
+     "sayNoTarget": "starts a privileged container"
+    },
+    {
+     "re": "^(?:--volume=|-v=)?/:",
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a container with the host filesystem mounted",
+     "sayNoTarget": "starts a container with the host filesystem mounted"
+    },
+    {
+     "re": "^(?:--mount=)?type=bind,(?:source|src)=/,",
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a container with the host filesystem mounted",
+     "sayNoTarget": "starts a container with the host filesystem mounted"
+    },
+    {
+     "re": "/var/run/docker[.]sock",
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a container with control of the Docker daemon",
+     "sayNoTarget": "starts a container with control of the Docker daemon"
+    },
+    {
+     "re": "^--pid=host$",
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a container sharing the host process space",
+     "sayNoTarget": "starts a container sharing the host process space"
+    },
+    {
+     "flag": [
+      "--pid"
+     ],
+     "re": "^host$",
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a container sharing the host process space",
+     "sayNoTarget": "starts a container sharing the host process space"
+    }
+   ],
+   "envSensitive": false
+  },
+  "create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a container from {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "creates a container",
+   "when": [
+    {
+     "flag": [
+      "--privileged"
+     ],
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a privileged container from {target}",
+     "sayNoTarget": "starts a privileged container"
+    },
+    {
+     "re": "^(?:--volume=|-v=)?/:",
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a container with the host filesystem mounted",
+     "sayNoTarget": "starts a container with the host filesystem mounted"
+    },
+    {
+     "re": "^(?:--mount=)?type=bind,(?:source|src)=/,",
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a container with the host filesystem mounted",
+     "sayNoTarget": "starts a container with the host filesystem mounted"
+    },
+    {
+     "re": "/var/run/docker[.]sock",
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a container with control of the Docker daemon",
+     "sayNoTarget": "starts a container with control of the Docker daemon"
+    },
+    {
+     "re": "^--pid=host$",
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a container sharing the host process space",
+     "sayNoTarget": "starts a container sharing the host process space"
+    },
+    {
+     "flag": [
+      "--pid"
+     ],
+     "re": "^host$",
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a container sharing the host process space",
+     "sayNoTarget": "starts a container sharing the host process space"
+    }
+   ],
+   "envSensitive": false
+  },
+  "container create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a container from {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "creates a container",
+   "when": [
+    {
+     "flag": [
+      "--privileged"
+     ],
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a privileged container from {target}",
+     "sayNoTarget": "starts a privileged container"
+    },
+    {
+     "re": "^(?:--volume=|-v=)?/:",
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a container with the host filesystem mounted",
+     "sayNoTarget": "starts a container with the host filesystem mounted"
+    },
+    {
+     "re": "^(?:--mount=)?type=bind,(?:source|src)=/,",
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a container with the host filesystem mounted",
+     "sayNoTarget": "starts a container with the host filesystem mounted"
+    },
+    {
+     "re": "/var/run/docker[.]sock",
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a container with control of the Docker daemon",
+     "sayNoTarget": "starts a container with control of the Docker daemon"
+    },
+    {
+     "re": "^--pid=host$",
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a container sharing the host process space",
+     "sayNoTarget": "starts a container sharing the host process space"
+    },
+    {
+     "flag": [
+      "--pid"
+     ],
+     "re": "^host$",
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a container sharing the host process space",
+     "sayNoTarget": "starts a container sharing the host process space"
+    }
+   ],
+   "envSensitive": false
+  },
+  "exec": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command inside the container {target}",
+   "target": {
+    "pos": 0
+   },
+   "exec": {
+    "fromPos": 1,
+    "remote": true
+   },
+   "sayNoTarget": "runs a command inside the container",
+   "envSensitive": false
+  },
+  "container exec": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command inside the container {target}",
+   "target": {
+    "pos": 0
+   },
+   "exec": {
+    "fromPos": 1,
+    "remote": true
+   },
+   "sayNoTarget": "runs a command inside the container",
+   "envSensitive": false
+  },
+  "ps": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Docker objects",
+   "envSensitive": false
+  },
+  "container ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Docker objects",
+   "envSensitive": false
+  },
+  "container list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Docker objects",
+   "envSensitive": false
+  },
+  "container ps": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Docker objects",
+   "envSensitive": false
+  },
+  "images": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Docker objects",
+   "envSensitive": false
+  },
+  "image ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Docker objects",
+   "envSensitive": false
+  },
+  "image list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Docker objects",
+   "envSensitive": false
+  },
+  "volume ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Docker objects",
+   "envSensitive": false
+  },
+  "volume list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Docker objects",
+   "envSensitive": false
+  },
+  "network ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Docker objects",
+   "envSensitive": false
+  },
+  "network list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Docker objects",
+   "envSensitive": false
+  },
+  "inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "container inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "image inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "volume inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "network inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "history": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "image history": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "port": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "top": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "stats": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "diff": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "events": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "search": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "wait": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "container logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "container stats": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "container top": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "system df": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "system info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "system events": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "context ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "context inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "context show": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "node ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "service ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "service ps": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "service logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "service inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "stack ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "stack ps": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "stack services": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "secret ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "secret inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "config ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "config inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "buildx ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "buildx inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "manifest inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "scout": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Docker information",
+   "envSensitive": false
+  },
+  "logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the logs of the container {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "reads the logs of the container",
+   "envSensitive": false
+  },
+  "build": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds a container image",
+   "envSensitive": false
+  },
+  "image build": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds a container image",
+   "envSensitive": false
+  },
+  "buildx build": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds a container image",
+   "envSensitive": false
+  },
+  "builder build": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds a container image",
+   "envSensitive": false
+  },
+  "buildx bake": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds a container image",
+   "envSensitive": false
+  },
+  "pull": {
+   "kind": "change",
+   "level": 0,
+   "say": "pulls the image {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "pulls the image",
+   "envSensitive": false
+  },
+  "image pull": {
+   "kind": "change",
+   "level": 0,
+   "say": "pulls the image {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "pulls the image",
+   "envSensitive": false
+  },
+  "push": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "pushes the image {target} to a registry",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "pushes the image to a registry",
+   "envSensitive": false
+  },
+  "image push": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "pushes the image {target} to a registry",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "pushes the image to a registry",
+   "envSensitive": false
+  },
+  "manifest push": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "pushes the image {target} to a registry",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "pushes the image to a registry",
+   "envSensitive": false
+  },
+  "buildx imagetools create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "pushes the image {target} to a registry",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "pushes the image to a registry",
+   "envSensitive": false
+  },
+  "tag": {
+   "kind": "change",
+   "level": 0,
+   "say": "tags an image",
+   "envSensitive": false
+  },
+  "image tag": {
+   "kind": "change",
+   "level": 0,
+   "say": "tags an image",
+   "envSensitive": false
+  },
+  "start": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts the container {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "starts the container",
+   "envSensitive": false
+  },
+  "container start": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts the container {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "starts the container",
+   "envSensitive": false
+  },
+  "unpause": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts the container {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "starts the container",
+   "envSensitive": false
+  },
+  "container unpause": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts the container {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "starts the container",
+   "envSensitive": false
+  },
+  "stop": {
+   "kind": "change",
+   "level": 0,
+   "say": "stops the container {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "stops the container",
+   "envSensitive": false
+  },
+  "container stop": {
+   "kind": "change",
+   "level": 0,
+   "say": "stops the container {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "stops the container",
+   "envSensitive": false
+  },
+  "pause": {
+   "kind": "change",
+   "level": 0,
+   "say": "stops the container {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "stops the container",
+   "envSensitive": false
+  },
+  "container pause": {
+   "kind": "change",
+   "level": 0,
+   "say": "stops the container {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "stops the container",
+   "envSensitive": false
+  },
+  "restart": {
+   "kind": "change",
+   "level": 0,
+   "say": "restarts the container {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "restarts the container",
+   "envSensitive": false
+  },
+  "container restart": {
+   "kind": "change",
+   "level": 0,
+   "say": "restarts the container {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "restarts the container",
+   "envSensitive": false
+  },
+  "kill": {
+   "kind": "change",
+   "level": 0,
+   "say": "kills the container {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "kills the container",
+   "envSensitive": false
+  },
+  "container kill": {
+   "kind": "change",
+   "level": 0,
+   "say": "kills the container {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "kills the container",
+   "envSensitive": false
+  },
+  "rm": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the container {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the container",
+   "envSensitive": false
+  },
+  "container rm": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the container {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the container",
+   "envSensitive": false
+  },
+  "container remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the container {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the container",
+   "envSensitive": false
+  },
+  "rmi": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the image {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the image",
+   "envSensitive": false
+  },
+  "image rm": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the image {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the image",
+   "envSensitive": false
+  },
+  "image remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the image {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the image",
+   "envSensitive": false
+  },
+  "rename": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes container settings",
+   "envSensitive": false
+  },
+  "update": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes container settings",
+   "envSensitive": false
+  },
+  "container update": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes container settings",
+   "envSensitive": false
+  },
+  "container rename": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes container settings",
+   "envSensitive": false
+  },
+  "container prune": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes stopped containers",
+   "envSensitive": false
+  },
+  "image prune": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes unused images or build cache",
+   "envSensitive": false
+  },
+  "builder prune": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes unused images or build cache",
+   "envSensitive": false
+  },
+  "buildx prune": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes unused images or build cache",
+   "envSensitive": false
+  },
+  "network prune": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes unused networks",
+   "envSensitive": false
+  },
+  "volume rm": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.volume",
+   "say": "removes the Docker volume {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the Docker volume",
+   "envSensitive": false
+  },
+  "volume remove": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.volume",
+   "say": "removes the Docker volume {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the Docker volume",
+   "envSensitive": false
+  },
+  "volume prune": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.volume",
+   "say": "deletes unused Docker volumes",
+   "flags": [
+    "destructive"
+   ],
+   "envSensitive": false
+  },
+  "system prune": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes unused containers, networks and images",
+   "when": [
+    {
+     "flag": [
+      "--volumes"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.volume",
+     "say": "removes unused containers, images and volumes",
+     "flags": [
+      "destructive"
+     ],
+     "sayNoTarget": "removes unused containers, images and volumes"
+    }
+   ],
+   "envSensitive": false
+  },
+  "volume create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Docker volume {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "creates the Docker volume",
+   "envSensitive": false
+  },
+  "network create": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes Docker networks",
+   "envSensitive": false
+  },
+  "network connect": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes Docker networks",
+   "envSensitive": false
+  },
+  "network disconnect": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes Docker networks",
+   "envSensitive": false
+  },
+  "network rm": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the Docker network {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the Docker network",
+   "envSensitive": false
+  },
+  "network remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the Docker network {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the Docker network",
+   "envSensitive": false
+  },
+  "save": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes an image or container to an archive",
+   "envSensitive": false
+  },
+  "image save": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes an image or container to an archive",
+   "envSensitive": false
+  },
+  "export": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes an image or container to an archive",
+   "envSensitive": false
+  },
+  "container export": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes an image or container to an archive",
+   "envSensitive": false
+  },
+  "load": {
+   "kind": "change",
+   "level": 0,
+   "say": "loads an image from an archive",
+   "envSensitive": false
+  },
+  "image load": {
+   "kind": "change",
+   "level": 0,
+   "say": "loads an image from an archive",
+   "envSensitive": false
+  },
+  "import": {
+   "kind": "change",
+   "level": 0,
+   "say": "loads an image from an archive",
+   "envSensitive": false
+  },
+  "image import": {
+   "kind": "change",
+   "level": 0,
+   "say": "loads an image from an archive",
+   "envSensitive": false
+  },
+  "cp": {
+   "kind": "change",
+   "level": 0,
+   "say": "copies files to or from a container",
+   "envSensitive": false
+  },
+  "container cp": {
+   "kind": "change",
+   "level": 0,
+   "say": "copies files to or from a container",
+   "envSensitive": false
+  },
+  "commit": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates an image from a container",
+   "envSensitive": false
+  },
+  "container commit": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates an image from a container",
+   "envSensitive": false
+  },
+  "attach": {
+   "kind": "exec",
+   "level": 0,
+   "say": "attaches to the container {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "attaches to the container",
+   "envSensitive": false
+  },
+  "container attach": {
+   "kind": "exec",
+   "level": 0,
+   "say": "attaches to the container {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "attaches to the container",
+   "envSensitive": false
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to a container registry",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "logout": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs out of a container registry",
+   "envSensitive": false
+  },
+  "context create": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes the Docker context settings",
+   "envSensitive": false
+  },
+  "context use": {
+   "kind": "change",
+   "level": 0,
+   "say": "switches the Docker context to {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "switches the Docker context",
+   "envSensitive": false
+  },
+  "context update": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes the Docker context settings",
+   "envSensitive": false
+  },
+  "context rm": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes the Docker context settings",
+   "envSensitive": false
+  },
+  "buildx create": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes Docker builders",
+   "envSensitive": false
+  },
+  "buildx use": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes Docker builders",
+   "envSensitive": false
+  },
+  "buildx rm": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes Docker builders",
+   "envSensitive": false
+  },
+  "swarm init": {
+   "kind": "change",
+   "level": 0,
+   "say": "turns this machine into a swarm manager",
+   "envSensitive": false
+  },
+  "swarm join": {
+   "kind": "change",
+   "level": 0,
+   "say": "joins a swarm",
+   "envSensitive": false
+  },
+  "swarm join-token": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "say": "prints a swarm join token",
+   "envSensitive": false,
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "swarm leave": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "leaves the swarm",
+   "when": [
+    {
+     "flag": [
+      "--force",
+      "-f"
+     ],
+     "say": "forces this node out of the swarm",
+     "sayNoTarget": "forces this node out of the swarm"
+    }
+   ],
+   "envSensitive": false
+  },
+  "stack rm": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.stack_delete",
+   "say": "removes the swarm stack {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the swarm stack",
+   "envSensitive": false
+  },
+  "stack remove": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.stack_delete",
+   "say": "removes the swarm stack {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the swarm stack",
+   "envSensitive": false
+  },
+  "stack deploy": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deploys the swarm stack {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "deploys the swarm stack",
+   "envSensitive": false
+  },
+  "service rm": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.compute",
+   "say": "removes the swarm service {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the swarm service",
+   "envSensitive": false
+  },
+  "service remove": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.compute",
+   "say": "removes the swarm service {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the swarm service",
+   "envSensitive": false
+  },
+  "service create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "creates a swarm service",
+   "envSensitive": false
+  },
+  "service update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "updates the swarm service {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "updates the swarm service",
+   "envSensitive": false
+  },
+  "service scale": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "scales swarm services",
+   "envSensitive": false
+  },
+  "service rollback": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "rolls back the swarm service {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "rolls back the swarm service",
+   "envSensitive": false
+  },
+  "secret rm": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.secret_delete",
+   "say": "removes the swarm secret {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the swarm secret",
+   "envSensitive": false
+  },
+  "secret create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the swarm secret {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "creates the swarm secret",
+   "envSensitive": false
+  },
+  "config rm": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.secret_delete",
+   "say": "removes the swarm config {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the swarm config",
+   "envSensitive": false
+  },
+  "config create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a swarm config",
+   "envSensitive": false
+  },
+  "node rm": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.compute",
+   "say": "removes the node {target} from the swarm",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the node from the swarm",
+   "envSensitive": false
+  },
+  "node update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "updates a swarm node",
+   "envSensitive": false
+  },
+  "compose down": {
+   "kind": "change",
+   "level": 0,
+   "say": "stops and removes the compose containers",
+   "when": [
+    {
+     "flag": [
+      "-v",
+      "--volumes"
+     ],
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.local_volumes",
+     "say": "stops the compose containers and deletes their volumes",
+     "flags": [
+      "destructive"
+     ],
+     "sayNoTarget": "stops the compose containers and deletes their volumes"
+    }
+   ],
+   "envSensitive": false
+  },
+  "compose up": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts the compose services {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "starts the compose services",
+   "envSensitive": false
+  },
+  "compose build": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds the compose images",
+   "envSensitive": false
+  },
+  "compose logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads compose service logs",
+   "envSensitive": false
+  },
+  "compose ps": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists compose containers",
+   "envSensitive": false
+  },
+  "compose restart": {
+   "kind": "change",
+   "level": 0,
+   "say": "restarts compose services",
+   "envSensitive": false
+  },
+  "compose stop": {
+   "kind": "change",
+   "level": 0,
+   "say": "stops compose services",
+   "envSensitive": false
+  },
+  "compose start": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts compose services",
+   "envSensitive": false
+  },
+  "compose pause": {
+   "kind": "change",
+   "level": 0,
+   "say": "pauses compose services",
+   "envSensitive": false
+  },
+  "compose unpause": {
+   "kind": "change",
+   "level": 0,
+   "say": "resumes compose services",
+   "envSensitive": false
+  },
+  "compose kill": {
+   "kind": "change",
+   "level": 0,
+   "say": "kills compose containers",
+   "envSensitive": false
+  },
+  "compose exec": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command in the compose service {target}",
+   "target": {
+    "pos": 0
+   },
+   "exec": {
+    "fromPos": 1,
+    "remote": true
+   },
+   "sayNoTarget": "runs a command in the compose service",
+   "envSensitive": false
+  },
+  "compose run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a one off container for the compose service {target}",
+   "target": {
+    "pos": 0
+   },
+   "exec": {
+    "fromPos": 1,
+    "remote": true
+   },
+   "sayNoTarget": "runs a one off container for the compose service",
+   "when": [
+    {
+     "flag": [
+      "--privileged"
+     ],
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a privileged container from {target}",
+     "sayNoTarget": "starts a privileged container"
+    },
+    {
+     "re": "^(?:--volume=|-v=)?/:",
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a container with the host filesystem mounted",
+     "sayNoTarget": "starts a container with the host filesystem mounted"
+    },
+    {
+     "re": "^(?:--mount=)?type=bind,(?:source|src)=/,",
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a container with the host filesystem mounted",
+     "sayNoTarget": "starts a container with the host filesystem mounted"
+    }
+   ],
+   "envSensitive": false
+  },
+  "compose pull": {
+   "kind": "change",
+   "level": 0,
+   "say": "pulls compose images",
+   "envSensitive": false
+  },
+  "compose push": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "pushes compose images to a registry",
+   "envSensitive": false
+  },
+  "compose rm": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes stopped compose containers",
+   "when": [
+    {
+     "flag": [
+      "-v",
+      "--volumes"
+     ],
+     "say": "removes stopped compose containers and their anonymous volumes",
+     "sayNoTarget": "removes stopped compose containers and their anonymous volumes"
+    }
+   ],
+   "envSensitive": false
+  },
+  "compose create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates compose containers",
+   "envSensitive": false
+  },
+  "compose cp": {
+   "kind": "change",
+   "level": 0,
+   "say": "copies files to or from a compose container",
+   "envSensitive": false
+  },
+  "compose config": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the resolved compose file",
+   "envSensitive": false
+  },
+  "compose watch": {
+   "kind": "change",
+   "level": 0,
+   "say": "rebuilds compose services as files change",
+   "envSensitive": false
+  },
+  "compose images": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads compose information",
+   "envSensitive": false
+  },
+  "compose ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads compose information",
+   "envSensitive": false
+  },
+  "compose port": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads compose information",
+   "envSensitive": false
+  },
+  "compose top": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads compose information",
+   "envSensitive": false
+  },
+  "compose events": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads compose information",
+   "envSensitive": false
+  },
+  "compose version": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads compose information",
+   "envSensitive": false
+  },
+  "compose wait": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads compose information",
+   "envSensitive": false
+  },
+  "compose stats": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads compose information",
+   "envSensitive": false
+  },
+  "namespace rm": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.volume",
+   "say": "removes the containerd namespace {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the containerd namespace",
+   "envSensitive": false
+  },
+  "namespace ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists containerd namespaces",
+   "envSensitive": false
+  }
+ }
+}

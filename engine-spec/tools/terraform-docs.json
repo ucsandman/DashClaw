@@ -1,0 +1,17 @@
+{
+  "tool": "terraform-docs",
+  "noun": "terraform-docs",
+  "domain": "iac",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "generates documentation for Terraform code"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates documentation for Terraform code"
+    }
+  }
+}

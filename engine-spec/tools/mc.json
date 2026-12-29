@@ -1,0 +1,552 @@
+{
+ "tool": "mc",
+ "noun": "MinIO storage",
+ "domain": "cloud",
+ "sub": {
+  "rm": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes the object {target}",
+   "rule": "G.object_delete",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--recursive",
+      "-r"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "deletes every object under {target}",
+     "rule": "H3.storage"
+    },
+    {
+     "flag": [
+      "--versions"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "deletes all versions of {target}",
+     "rule": "H3.storage"
+    }
+   ]
+  },
+  "rb": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the bucket {target}",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "mb": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the bucket {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "cp": {
+   "kind": "send",
+   "level": 0,
+   "say": "copies files from {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "mv": {
+   "kind": "send",
+   "level": 0,
+   "say": "moves files from {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "put": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "get": {
+   "kind": "read",
+   "level": 0,
+   "say": "downloads {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "pipe": {
+   "kind": "send",
+   "level": 0,
+   "say": "writes input to {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "mirror": {
+   "kind": "send",
+   "level": 0,
+   "say": "mirrors files from {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--remove"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "mirrors {target} and deletes destination files that are not in the source",
+     "rule": "H3.storage"
+    }
+   ]
+  },
+  "anonymous set": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes anonymous access on {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 1
+   },
+   "when": [
+    {
+     "re": "^(?:public|download|upload)$",
+     "kind": "change",
+     "level": 2,
+     "say": "gives the public access to {target}",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "policy set": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes anonymous access on {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 1
+   },
+   "when": [
+    {
+     "re": "^(?:public|download|upload)$",
+     "kind": "change",
+     "level": 2,
+     "say": "gives the public access to {target}",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "anonymous set-json": {
+   "kind": "change",
+   "level": 1,
+   "say": "replaces the anonymous access policy of {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 1
+   }
+  },
+  "share download": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a temporary public link to {target}",
+   "rule": "G.presigned_url",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "share upload": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a temporary upload link to {target}",
+   "rule": "G.presigned_url",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "ilm rule add": {
+   "kind": "change",
+   "level": 1,
+   "say": "adds a lifecycle rule to {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "ilm add": {
+   "kind": "change",
+   "level": 1,
+   "say": "adds a lifecycle rule to {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "ilm rule remove": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes lifecycle rules of {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "ilm import": {
+   "kind": "change",
+   "level": 1,
+   "say": "replaces the lifecycle rules of {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "version suspend": {
+   "kind": "change",
+   "level": 2,
+   "say": "suspends versioning on {target}",
+   "rule": "H10.protection",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "alias set": {
+   "kind": "change",
+   "level": 1,
+   "say": "stores storage credentials for {target}",
+   "rule": "G.credential_change",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "config host add": {
+   "kind": "change",
+   "level": 1,
+   "say": "stores storage credentials for {target}",
+   "rule": "G.credential_change",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "alias export": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the stored credentials of {target}",
+   "rule": "H5.disclose",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "alias list": {
+   "kind": "read",
+   "level": 1,
+   "say": "lists storage aliases and their access keys",
+   "rule": "G.token",
+   "envSensitive": false
+  },
+  "alias remove": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes the storage alias {target}",
+   "rule": "G.config_change",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "admin user remove": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the storage user {target}",
+   "rule": "H3.identity",
+   "target": {
+    "pos": 1
+   }
+  },
+  "admin user rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the storage user {target}",
+   "rule": "H3.identity",
+   "target": {
+    "pos": 1
+   }
+  },
+  "admin user add": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a storage user",
+   "rule": "G.iam_change"
+  },
+  "admin user disable": {
+   "kind": "change",
+   "level": 2,
+   "say": "disables the storage user {target}",
+   "rule": "H10.lockout",
+   "target": {
+    "pos": 1
+   },
+   "envSensitive": false
+  },
+  "admin policy remove": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes an access policy on {target}",
+   "rule": "H3.identity",
+   "target": {
+    "pos": 0
+   }
+  },
+  "admin policy attach": {
+   "kind": "change",
+   "level": 1,
+   "say": "attaches a policy on {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "^consoleAdmin$",
+     "kind": "change",
+     "level": 2,
+     "say": "grants administrator access on {target}",
+     "rule": "H10.admin",
+     "envSensitive": false
+    }
+   ]
+  },
+  "admin user svcacct add": {
+   "kind": "read",
+   "level": 2,
+   "say": "creates a service account and prints its secret",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "admin service stop": {
+   "kind": "change",
+   "level": 2,
+   "say": "stops the storage server {target}",
+   "rule": "H9.stop_service",
+   "target": {
+    "pos": 0
+   }
+  },
+  "admin service restart": {
+   "kind": "change",
+   "level": 1,
+   "say": "restarts the storage server {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "admin bucket remote rm": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes a replication target of {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "replicate remove": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes replication from {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  },
+  "cat": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  },
+  "head": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  },
+  "stat": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  },
+  "du": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  },
+  "find": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  },
+  "diff": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  },
+  "tree": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  },
+  "admin info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  },
+  "admin user list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  },
+  "version info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  },
+  "ping": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  },
+  "ready": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  }
+ },
+ "aliases": [
+  "mcli",
+  "mc.exe"
+ ],
+ "valueFlags": [
+  "--attr",
+  "--config-dir",
+  "--exclude",
+  "--expire",
+  "--limit-download",
+  "--limit-upload",
+  "--newer-than",
+  "--older-than",
+  "--storage-class",
+  "--tags",
+  "-C"
+ ],
+ "env": {
+  "positional": true
+ },
+ "verbs": [
+  {
+   "re": "^(?:remove|rm)$",
+   "kind": "destroy",
+   "level": 2,
+   "say": "removes storage resources with {sub}",
+   "rule": "H3.destroy"
+  },
+  {
+   "re": "^(?:list|ls|info|status|export)$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads storage information with {sub}"
+  }
+ ],
+ "always": [
+  {
+   "flag": [
+    "--dry-run",
+    "--fake"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "previews {sub} without changing anything"
+  },
+  {
+   "flag": [
+    "--help",
+    "-h"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

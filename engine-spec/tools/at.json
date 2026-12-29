@@ -1,0 +1,68 @@
+{
+  "tool": "at",
+  "noun": "at",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "say": "schedules a command to run later",
+    "rule": "G.persistence",
+    "when": [
+      {
+        "flag": [
+          "-l",
+          "-c"
+        ],
+        "say": "shows scheduled jobs",
+        "kind": "read",
+        "level": 0,
+        "rule": ""
+      },
+      {
+        "flag": [
+          "-r",
+          "-d"
+        ],
+        "say": "deletes a scheduled job",
+        "rule": "G.scheduled_delete",
+        "kind": "destroy",
+        "level": 1
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 1,
+      "say": "schedules a command to run later",
+      "rule": "G.persistence",
+      "when": [
+        {
+          "flag": [
+            "-l",
+            "-c"
+          ],
+          "say": "shows scheduled jobs",
+          "kind": "read",
+          "level": 0,
+          "rule": ""
+        },
+        {
+          "flag": [
+            "-r",
+            "-d"
+          ],
+          "say": "deletes a scheduled job",
+          "rule": "G.scheduled_delete",
+          "kind": "destroy",
+          "level": 1
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-f",
+    "-t",
+    "-q"
+  ]
+}

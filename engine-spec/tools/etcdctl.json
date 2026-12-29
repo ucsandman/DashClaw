@@ -1,0 +1,560 @@
+{
+ "tool": "etcdctl",
+ "noun": "etcd",
+ "domain": "db",
+ "valueFlags": [
+  "--endpoints",
+  "--cacert",
+  "--cert",
+  "--key",
+  "--user",
+  "--password",
+  "--dial-timeout",
+  "--command-timeout",
+  "-w",
+  "--write-out",
+  "--limit",
+  "--rev",
+  "--lease",
+  "--peer-urls",
+  "--name",
+  "--data-dir",
+  "--initial-cluster",
+  "--initial-advertise-peer-urls",
+  "--sort-by",
+  "--order"
+ ],
+ "env": {
+  "flags": [
+   "--endpoints"
+  ],
+  "vars": [
+   "ETCDCTL_ENDPOINTS"
+  ]
+ },
+ "sub": {
+  "get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the etcd key {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "put": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the etcd key {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "set": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the etcd key {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "del": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.kv_delete",
+   "say": "deletes the etcd key {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--prefix",
+      "--from-key"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.delete_all",
+     "say": "deletes every etcd key under {target}",
+     "target": {
+      "pos": 0
+     },
+     "sayNoTarget": "deletes every etcd key under an unnamed target"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for etcdctl",
+     "sayNoTarget": "shows help for etcdctl"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "rm": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.kv_delete",
+   "say": "deletes the etcd key {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--recursive",
+      "-r"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.delete_all",
+     "say": "deletes every etcd key under {target}",
+     "target": {
+      "pos": 0
+     },
+     "sayNoTarget": "deletes every etcd key under an unnamed target"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for etcdctl",
+     "sayNoTarget": "shows help for etcdctl"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the etcd keys",
+   "flags": [
+    "database"
+   ]
+  },
+  "txn": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs an etcd transaction",
+   "flags": [
+    "database"
+   ]
+  },
+  "watch": {
+   "kind": "read",
+   "level": 0,
+   "say": "watches the etcd key {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "compaction": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.compact",
+   "say": "discards old etcd revisions",
+   "flags": [
+    "database"
+   ]
+  },
+  "defrag": {
+   "kind": "change",
+   "level": 0,
+   "say": "defragments the etcd storage",
+   "flags": [
+    "database"
+   ]
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the etcd version",
+   "flags": [
+    "database"
+   ]
+  },
+  "snapshot save": {
+   "kind": "read",
+   "level": 0,
+   "say": "saves an etcd snapshot to {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "snapshot status": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the etcd snapshot {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "snapshot restore": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.restore",
+   "say": "restores an etcd snapshot into a data directory",
+   "flags": [
+    "database"
+   ]
+  },
+  "member list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the etcd members",
+   "flags": [
+    "database"
+   ]
+  },
+  "member remove": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.node_delete",
+   "say": "removes the etcd member {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for etcdctl",
+     "sayNoTarget": "shows help for etcdctl"
+    }
+   ]
+  },
+  "member add": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.cluster_change",
+   "say": "adds an etcd member",
+   "flags": [
+    "database"
+   ]
+  },
+  "member update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.cluster_change",
+   "say": "updates an etcd member",
+   "flags": [
+    "database"
+   ]
+  },
+  "member promote": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.cluster_change",
+   "say": "promotes an etcd member",
+   "flags": [
+    "database"
+   ]
+  },
+  "endpoint health": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the etcd endpoints",
+   "flags": [
+    "database"
+   ]
+  },
+  "endpoint status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the etcd endpoints",
+   "flags": [
+    "database"
+   ]
+  },
+  "endpoint hashkv": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the etcd data hash",
+   "flags": [
+    "database"
+   ]
+  },
+  "alarm list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the etcd alarms",
+   "flags": [
+    "database"
+   ]
+  },
+  "alarm disarm": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears the etcd alarms",
+   "flags": [
+    "database"
+   ]
+  },
+  "move-leader": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.cluster_change",
+   "say": "moves the etcd leader",
+   "flags": [
+    "database"
+   ]
+  },
+  "auth disable": {
+   "kind": "change",
+   "level": 2,
+   "rule": "H10.auth_disable",
+   "say": "turns off authentication on etcd",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for etcdctl",
+     "sayNoTarget": "shows help for etcdctl"
+    }
+   ]
+  },
+  "auth enable": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access_change",
+   "say": "turns on authentication on etcd",
+   "flags": [
+    "database"
+   ]
+  },
+  "auth status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the etcd authentication status",
+   "flags": [
+    "database"
+   ]
+  },
+  "user delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.db_user",
+   "say": "deletes the etcd user {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for etcdctl",
+     "sayNoTarget": "shows help for etcdctl"
+    }
+   ]
+  },
+  "role delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.role_delete",
+   "say": "deletes the etcd role {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for etcdctl",
+     "sayNoTarget": "shows help for etcdctl"
+    }
+   ]
+  },
+  "user add": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access_grant",
+   "say": "adds an etcd user",
+   "flags": [
+    "database"
+   ]
+  },
+  "user passwd": {
+   "kind": "change",
+   "level": 2,
+   "rule": "H10.credential_change",
+   "say": "changes the password of the etcd user {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for etcdctl",
+     "sayNoTarget": "shows help for etcdctl"
+    }
+   ]
+  },
+  "user grant-role": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access_grant",
+   "say": "grants an etcd role",
+   "flags": [
+    "database"
+   ]
+  },
+  "user revoke-role": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access_change",
+   "say": "revokes an etcd role",
+   "flags": [
+    "database"
+   ]
+  },
+  "role add": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds an etcd role",
+   "flags": [
+    "database"
+   ]
+  },
+  "role grant-permission": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access_grant",
+   "say": "grants an etcd permission",
+   "flags": [
+    "database"
+   ]
+  },
+  "role revoke-permission": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access_change",
+   "say": "revokes an etcd permission",
+   "flags": [
+    "database"
+   ]
+  },
+  "lease grant": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates an etcd lease",
+   "flags": [
+    "database"
+   ]
+  },
+  "lease revoke": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.kv_delete",
+   "say": "revokes an etcd lease and deletes its keys",
+   "flags": [
+    "database"
+   ]
+  },
+  "lease keep-alive": {
+   "kind": "change",
+   "level": 0,
+   "say": "keeps an etcd lease alive",
+   "flags": [
+    "database"
+   ]
+  },
+  "lock": {
+   "kind": "change",
+   "level": 0,
+   "say": "takes an etcd lock",
+   "flags": [
+    "database"
+   ]
+  },
+  "elect": {
+   "kind": "change",
+   "level": 0,
+   "say": "joins an etcd election",
+   "flags": [
+    "database"
+   ]
+  },
+  "check": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the etcd performance",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "verbs": [
+  {
+   "re": "^(?:list|get|timetolive|perf|datascale)$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads etcd state",
+   "flags": [
+    "database"
+   ]
+  }
+ ]
+}

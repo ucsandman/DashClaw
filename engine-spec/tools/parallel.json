@@ -1,0 +1,43 @@
+{
+  "tool": "parallel",
+  "aliases": [
+    "rush"
+  ],
+  "noun": "GNU parallel",
+  "domain": "proc",
+  "valueFlags": [
+    "-j",
+    "--jobs",
+    "-a",
+    "--arg-file",
+    "-S",
+    "--sshlogin",
+    "--joblog",
+    "--results",
+    "--timeout",
+    "--delay",
+    "--retries",
+    "--colsep",
+    "-C",
+    "-n",
+    "-N",
+    "-L",
+    "--max-args",
+    "-I",
+    "--tmpdir",
+    "--workdir",
+    "--wd",
+    "--halt",
+    "--load",
+    "--memfree",
+    "--env",
+    "--tagstring",
+    "-P"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs commands in parallel",
+    "handler": "parallel"
+  }
+}

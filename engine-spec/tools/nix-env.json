@@ -1,0 +1,85 @@
+{
+ "tool": "nix-env",
+ "noun": "Nix",
+ "domain": "pkg",
+ "sub": {
+  "": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or queries packages with nix-env",
+   "when": [
+    {
+     "say": "reads Nix package information",
+     "level": 0,
+     "kind": "read",
+     "flag": [
+      "-q",
+      "--query",
+      "--list-generations"
+     ]
+    },
+    {
+     "say": "removes Nix packages",
+     "level": 1,
+     "rule": "G.pkg_remove",
+     "kind": "destroy",
+     "flag": [
+      "-e",
+      "--uninstall"
+     ]
+    },
+    {
+     "say": "deletes old Nix generations",
+     "level": 1,
+     "rule": "G.pkg_remove",
+     "kind": "destroy",
+     "flag": [
+      "--delete-generations"
+     ]
+    }
+   ],
+   "flags": [
+    "package"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "change",
+  "level": 0,
+  "say": "installs or queries packages with nix-env",
+  "when": [
+   {
+    "say": "reads Nix package information",
+    "level": 0,
+    "kind": "read",
+    "flag": [
+     "-q",
+     "--query",
+     "--list-generations"
+    ]
+   },
+   {
+    "say": "removes Nix packages",
+    "level": 1,
+    "rule": "G.pkg_remove",
+    "kind": "destroy",
+    "flag": [
+     "-e",
+     "--uninstall"
+    ]
+   },
+   {
+    "say": "deletes old Nix generations",
+    "level": 1,
+    "rule": "G.pkg_remove",
+    "kind": "destroy",
+    "flag": [
+     "--delete-generations"
+    ]
+   }
+  ],
+  "flags": [
+   "package"
+  ]
+ }
+}

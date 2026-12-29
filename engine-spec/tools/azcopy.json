@@ -1,0 +1,167 @@
+{
+ "tool": "azcopy",
+ "noun": "Azure storage",
+ "domain": "cloud",
+ "sub": {
+  "copy": {
+   "kind": "send",
+   "level": 0,
+   "say": "copies files from {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "cp": {
+   "kind": "send",
+   "level": 0,
+   "say": "copies files from {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "sync": {
+   "kind": "send",
+   "level": 0,
+   "say": "syncs files from {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--delete-destination"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "syncs from {target} and deletes destination files that are not in the source",
+     "rule": "H3.storage"
+    },
+    {
+     "re": "^--delete-destination=false$",
+     "kind": "send",
+     "level": 0,
+     "say": "syncs files from {target}"
+    }
+   ]
+  },
+  "remove": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes the storage content {target}",
+   "rule": "G.object_delete",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--recursive"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "deletes everything under {target}",
+     "rule": "H3.storage"
+    }
+   ]
+  },
+  "rm": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes the storage content {target}",
+   "rule": "G.object_delete",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--recursive"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "deletes everything under {target}",
+     "rule": "H3.storage"
+    }
+   ]
+  },
+  "make": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the storage container {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists storage {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "signs in to Azure storage"
+  },
+  "logout": {
+   "kind": "change",
+   "level": 0,
+   "say": "signs out of Azure storage"
+  },
+  "jobs list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists transfer jobs"
+  },
+  "jobs show": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a transfer job"
+  },
+  "jobs resume": {
+   "kind": "send",
+   "level": 0,
+   "say": "resumes a transfer job"
+  }
+ },
+ "aliases": [
+  "azcopy.exe"
+ ],
+ "valueFlags": [
+  "--block-size-mb",
+  "--cap-mbps",
+  "--exclude-path",
+  "--exclude-pattern",
+  "--from-to",
+  "--include-path",
+  "--include-pattern",
+  "--log-level",
+  "--output-type"
+ ],
+ "env": {
+  "positional": true
+ },
+ "always": [
+  {
+   "flag": [
+    "--dry-run"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "previews {sub} without changing anything"
+  },
+  {
+   "flag": [
+    "--help",
+    "-h"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

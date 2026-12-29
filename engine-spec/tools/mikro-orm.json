@@ -1,0 +1,241 @@
+{
+ "tool": "mikro-orm",
+ "noun": "MikroORM",
+ "domain": "db",
+ "valueFlags": [
+  "--config",
+  "--contextName",
+  "--to",
+  "--from",
+  "--only",
+  "--name",
+  "--class"
+ ],
+ "env": {
+  "flags": [
+   "--config",
+   "--contextName"
+  ],
+  "vars": [
+   "DATABASE_URL",
+   "NODE_ENV",
+   "DB_HOST",
+   "DB_NAME"
+  ]
+ },
+ "sub": {
+  "schema:drop": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the SQL that drops the schema with MikroORM",
+   "when": [
+    {
+     "flag": [
+      "-r",
+      "--run"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every table with MikroORM",
+     "sayNoTarget": "drops every table with MikroORM"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mikro-orm",
+     "sayNoTarget": "shows help for mikro-orm"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "schema:fresh": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the SQL that recreates the schema with MikroORM",
+   "when": [
+    {
+     "flag": [
+      "-r",
+      "--run"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every table and creates the schema again with MikroORM",
+     "sayNoTarget": "drops every table and creates the schema again with MikroORM"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mikro-orm",
+     "sayNoTarget": "shows help for mikro-orm"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "schema:create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the schema with MikroORM",
+   "flags": [
+    "database"
+   ]
+  },
+  "schema:update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.schema_sync",
+   "say": "changes the database schema to match the MikroORM entities",
+   "flags": [
+    "database"
+   ]
+  },
+  "migration:fresh": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "drops every table and runs all MikroORM migrations again",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mikro-orm",
+     "sayNoTarget": "shows help for mikro-orm"
+    }
+   ]
+  },
+  "migration:up": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending MikroORM migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "migration:down": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back the last MikroORM migration",
+   "flags": [
+    "database"
+   ]
+  },
+  "migration:create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a MikroORM migration",
+   "flags": [
+    "database"
+   ]
+  },
+  "migration:list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the MikroORM migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "migration:pending": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the pending MikroORM migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "migration:check": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks for missing MikroORM migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "seeder:run": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the MikroORM seeders",
+   "flags": [
+    "database"
+   ]
+  },
+  "seeder:create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a MikroORM seeder",
+   "flags": [
+    "database"
+   ]
+  },
+  "database:create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the database with MikroORM",
+   "flags": [
+    "database"
+   ]
+  },
+  "database:import": {
+   "kind": "exec",
+   "level": 0,
+   "say": "imports a SQL file with MikroORM",
+   "flags": [
+    "database"
+   ]
+  },
+  "cache:clear": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears the MikroORM cache",
+   "flags": [
+    "database"
+   ]
+  },
+  "cache:generate": {
+   "kind": "change",
+   "level": 0,
+   "say": "generates the MikroORM cache",
+   "flags": [
+    "database"
+   ]
+  },
+  "generate-entities": {
+   "kind": "change",
+   "level": 0,
+   "say": "generates MikroORM entities",
+   "flags": [
+    "database"
+   ]
+  },
+  "debug": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the MikroORM configuration",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

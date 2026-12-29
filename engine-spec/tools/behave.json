@@ -1,0 +1,29 @@
+{
+  "tool": "behave",
+  "noun": "behave",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the project's tests with behave"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the project's tests with behave"
+    }
+  },
+  "valueFlags": [
+    "-k",
+    "-m",
+    "-c",
+    "--config",
+    "-t",
+    "-n",
+    "--maxfail",
+    "--rootdir",
+    "-R",
+    "-C"
+  ]
+}

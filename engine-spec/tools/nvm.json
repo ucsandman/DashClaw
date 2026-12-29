@@ -1,0 +1,136 @@
+{
+ "tool": "nvm",
+ "noun": "nvm",
+ "domain": "pkg",
+ "sub": {
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with nvm",
+   "flags": [
+    "package"
+   ]
+  },
+  "use": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with nvm",
+   "flags": [
+    "package"
+   ]
+  },
+  "i": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with nvm",
+   "flags": [
+    "package"
+   ]
+  },
+  "add": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with nvm",
+   "flags": [
+    "package"
+   ]
+  },
+  "uninstall": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls a tool version with nvm",
+   "flags": [
+    "package"
+   ]
+  },
+  "remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls a tool version with nvm",
+   "flags": [
+    "package"
+   ]
+  },
+  "rm": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls a tool version with nvm",
+   "flags": [
+    "package"
+   ]
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads nvm version information"
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads nvm version information"
+  },
+  "current": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads nvm version information"
+  },
+  "which": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads nvm version information"
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads nvm version information"
+  },
+  "list-remote": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads nvm version information"
+  },
+  "ls-remote": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads nvm version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads nvm version information"
+  },
+  "doctor": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads nvm version information"
+  },
+  "where": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads nvm version information"
+  },
+  "alias": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets an nvm alias"
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Node with a chosen version"
+  },
+  "exec": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command with a chosen Node version",
+   "exec": {
+    "fromPos": 1
+   }
+  },
+  "deactivate": {
+   "kind": "change",
+   "level": 0,
+   "say": "leaves nvm"
+  }
+ }
+}

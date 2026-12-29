@@ -1,0 +1,53 @@
+{
+ "tool": "kustomize",
+ "noun": "Kustomize",
+ "domain": "k8s",
+ "valueFlags": [
+  "-o",
+  "--output",
+  "--load-restrictor",
+  "--reorder",
+  "--helm-command"
+ ],
+ "sub": {
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "build": {
+   "kind": "read",
+   "level": 0,
+   "say": "renders Kubernetes manifests from {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "renders Kubernetes manifests"
+  },
+  "create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a kustomization file"
+  },
+  "edit": {
+   "kind": "change",
+   "level": 0,
+   "say": "edits the kustomization file"
+  },
+  "cfg": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Kubernetes manifests"
+  },
+  "localize": {
+   "kind": "change",
+   "level": 0,
+   "say": "copies a kustomization locally"
+  }
+ }
+}

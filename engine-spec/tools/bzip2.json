@@ -1,0 +1,23 @@
+{
+  "tool": "bzip2",
+  "aliases": [
+    "pbzip2"
+  ],
+  "noun": "bzip2",
+  "domain": "fs",
+  "valueFlags": [
+    "-S",
+    "--suffix",
+    "-T",
+    "--threads",
+    "-o",
+    "-D",
+    "-M"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "compresses files",
+    "handler": "archive"
+  }
+}

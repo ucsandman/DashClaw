@@ -1,0 +1,30 @@
+{
+  "tool": "dig",
+  "noun": "dig",
+  "domain": "net",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "looks up domain information for {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "looks up domain information"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "looks up domain information for {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "looks up domain information"
+    }
+  },
+  "valueFlags": [
+    "-t",
+    "-p",
+    "-x"
+  ]
+}

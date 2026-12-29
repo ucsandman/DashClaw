@@ -1,0 +1,113 @@
+{
+  "tool": "ng",
+  "noun": "Angular",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a Angular command"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a Angular command"
+    },
+    "build": {
+      "kind": "change",
+      "level": 0,
+      "say": "builds the app with Angular"
+    },
+    "dev": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Angular development server"
+    },
+    "develop": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Angular development server"
+    },
+    "start": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Angular server"
+    },
+    "preview": {
+      "kind": "exec",
+      "level": 0,
+      "say": "serves the built app for preview"
+    },
+    "lint": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks code style with Angular"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Angular environment details"
+    },
+    "clean": {
+      "kind": "destroy",
+      "level": 0,
+      "say": "removes the build cache"
+    },
+    "generate": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates files with Angular"
+    },
+    "g": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates files with Angular"
+    },
+    "add": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds a feature to the project with Angular"
+    },
+    "check": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks the project with Angular"
+    },
+    "sync": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates project types with Angular"
+    },
+    "test": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the project's tests with Angular"
+    },
+    "serve": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Angular development server"
+    },
+    "export": {
+      "kind": "change",
+      "level": 0,
+      "say": "exports the site as static files with Angular"
+    },
+    "typegen": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates types with Angular"
+    },
+    "deploy": {
+      "kind": "change",
+      "level": 1,
+      "say": "deploys the app with Angular",
+      "rule": "G.deploy"
+    },
+    "update": {
+      "kind": "change",
+      "level": 0,
+      "say": "updates the Angular project"
+    }
+  }
+}

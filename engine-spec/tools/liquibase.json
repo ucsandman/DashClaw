@@ -1,0 +1,1549 @@
+{
+ "tool": "liquibase",
+ "noun": "Liquibase",
+ "domain": "db",
+ "valueFlags": [
+  "--url",
+  "--username",
+  "--password",
+  "--changelog-file",
+  "--changeLogFile",
+  "--defaults-file",
+  "--defaultsFile",
+  "--contexts",
+  "--labels",
+  "--driver",
+  "--classpath",
+  "--search-path",
+  "--tag",
+  "--count",
+  "--date",
+  "--sql",
+  "--sql-file",
+  "--reference-url"
+ ],
+ "env": {
+  "flags": [
+   "--url",
+   "--defaults-file",
+   "--defaultsFile"
+  ],
+  "vars": [
+   "LIQUIBASE_COMMAND_URL",
+   "LIQUIBASE_COMMAND_CHANGELOG_FILE"
+  ]
+ },
+ "sub": {
+  "drop-all": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "drops every object in the schema with Liquibase",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "dropAll": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "drops every object in the schema with Liquibase",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "update": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending Liquibase changes",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "update-count": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending Liquibase changes",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "update-to-tag": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending Liquibase changes",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "updateCount": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending Liquibase changes",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "updateToTag": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending Liquibase changes",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "update-one-changeset": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending Liquibase changes",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "update-testing-rollback": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "runs the Liquibase changes, rolls them back and runs them again",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "updateTestingRollback": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "runs the Liquibase changes, rolls them back and runs them again",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "rollback": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back Liquibase changes",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "rollback-count": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back Liquibase changes",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "rollback-to-date": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back Liquibase changes",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "rollbackCount": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back Liquibase changes",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "rollbackToDate": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back Liquibase changes",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "rollback-one-changeset": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back Liquibase changes",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "rollback-one-update": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back Liquibase changes",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "update-sql": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Liquibase change state",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "updateSQL": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Liquibase change state",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "rollback-sql": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Liquibase change state",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "rollbackSQL": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Liquibase change state",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "rollback-count-sql": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Liquibase change state",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "future-rollback-sql": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Liquibase change state",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Liquibase change state",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "validate": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Liquibase change state",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "diff": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Liquibase change state",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "diff-changelog": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Liquibase change state",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "diffChangeLog": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Liquibase change state",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "history": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Liquibase change state",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db-doc": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Liquibase change state",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "dbDoc": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Liquibase change state",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "snapshot": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Liquibase change state",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "list-locks": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Liquibase change state",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "listLocks": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Liquibase change state",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "calculate-checksum": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Liquibase change state",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "checks": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Liquibase change state",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "connect": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Liquibase change state",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "unexpected-changesets": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Liquibase change state",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "generate-changelog": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the Liquibase bookkeeping",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "generateChangeLog": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the Liquibase bookkeeping",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "tag": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the Liquibase bookkeeping",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "tag-exists": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the Liquibase bookkeeping",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "changelog-sync": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the Liquibase bookkeeping",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "changelogSync": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the Liquibase bookkeeping",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "mark-next-changeset-ran": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the Liquibase bookkeeping",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "clear-checksums": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the Liquibase bookkeeping",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "clearCheckSums": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the Liquibase bookkeeping",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "release-locks": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the Liquibase bookkeeping",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "releaseLocks": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the Liquibase bookkeeping",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the Liquibase bookkeeping",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "flow": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the Liquibase bookkeeping",
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "execute-sql": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs SQL with Liquibase",
+   "sql": {
+    "flags": [
+     "--sql"
+    ],
+    "fileFlags": [
+     "--sql-file"
+    ]
+   },
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "executeSql": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs SQL with Liquibase",
+   "sql": {
+    "flags": [
+     "--sql"
+    ],
+    "fileFlags": [
+     "--sql-file"
+    ]
+   },
+   "when": [
+    {
+     "re": "^(?:drop-all|dropAll)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Liquibase",
+     "sayNoTarget": "drops every object in the schema with Liquibase"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for liquibase",
+     "sayNoTarget": "shows help for liquibase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

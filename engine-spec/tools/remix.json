@@ -1,0 +1,102 @@
+{
+  "tool": "remix",
+  "noun": "Remix",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a Remix command"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a Remix command"
+    },
+    "build": {
+      "kind": "change",
+      "level": 0,
+      "say": "builds the app with Remix"
+    },
+    "dev": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Remix development server"
+    },
+    "develop": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Remix development server"
+    },
+    "start": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Remix server"
+    },
+    "preview": {
+      "kind": "exec",
+      "level": 0,
+      "say": "serves the built app for preview"
+    },
+    "lint": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks code style with Remix"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Remix environment details"
+    },
+    "clean": {
+      "kind": "destroy",
+      "level": 0,
+      "say": "removes the build cache"
+    },
+    "generate": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates files with Remix"
+    },
+    "g": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates files with Remix"
+    },
+    "add": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds a feature to the project with Remix"
+    },
+    "check": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks the project with Remix"
+    },
+    "sync": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates project types with Remix"
+    },
+    "test": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the project's tests with Remix"
+    },
+    "serve": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Remix development server"
+    },
+    "export": {
+      "kind": "change",
+      "level": 0,
+      "say": "exports the site as static files with Remix"
+    },
+    "typegen": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates types with Remix"
+    }
+  }
+}

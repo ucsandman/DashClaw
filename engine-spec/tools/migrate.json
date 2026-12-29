@@ -1,0 +1,130 @@
+{
+ "tool": "migrate",
+ "noun": "golang-migrate",
+ "domain": "db",
+ "valueFlags": [
+  "-database",
+  "--database",
+  "-path",
+  "--path",
+  "-source",
+  "--source",
+  "-lock-timeout",
+  "-prefetch",
+  "-ext",
+  "-dir",
+  "-digits",
+  "-format"
+ ],
+ "env": {
+  "flags": [
+   "-database",
+   "--database"
+  ],
+  "vars": [
+   "DATABASE_URL",
+   "POSTGRESQL_URL"
+  ]
+ },
+ "sub": {
+  "up": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "down": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "rolls back every migration",
+   "when": [
+    {
+     "pos": 0,
+     "re": "^[0-9]+$",
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.rollback",
+     "say": "rolls back some migrations",
+     "sayNoTarget": "rolls back some migrations"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for migrate",
+     "sayNoTarget": "shows help for migrate"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "drop": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "drops everything in the database",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for migrate",
+     "sayNoTarget": "shows help for migrate"
+    }
+   ]
+  },
+  "goto": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "moves the database to the migration version {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "force": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.migration_history",
+   "say": "sets the migration version to {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the migration version",
+   "flags": [
+    "database"
+   ]
+  },
+  "create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a migration",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

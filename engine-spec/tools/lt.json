@@ -1,0 +1,32 @@
+{
+ "tool": "lt",
+ "noun": "localtunnel",
+ "domain": "net",
+ "sub": {
+  "": {
+   "kind": "send",
+   "level": 1,
+   "say": "exposes a local port to the internet",
+   "rule": "G.tunnel"
+  }
+ },
+ "aliases": [
+  "localtunnel"
+ ],
+ "valueFlags": [
+  "-p",
+  "--port",
+  "-s",
+  "--subdomain",
+  "-h",
+  "--host",
+  "-l",
+  "--local-host"
+ ],
+ "fallback": {
+  "kind": "send",
+  "level": 1,
+  "say": "exposes a local port to the internet",
+  "rule": "G.tunnel"
+ }
+}

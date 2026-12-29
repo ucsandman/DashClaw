@@ -1,0 +1,58 @@
+{
+  "tool": "buf",
+  "noun": "Buf",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks protocol definitions"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks protocol definitions"
+    },
+    "lint": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks protocol definitions"
+    },
+    "breaking": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks protocol definitions for breaking changes"
+    },
+    "build": {
+      "kind": "change",
+      "level": 0,
+      "say": "builds protocol definitions"
+    },
+    "generate": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates code from protocol definitions"
+    },
+    "format": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks formatting with Buf",
+      "when": [
+        {
+          "flag": [
+            "-w",
+            "--write"
+          ],
+          "kind": "change",
+          "say": "formats files with Buf"
+        }
+      ]
+    },
+    "push": {
+      "kind": "send",
+      "level": 1,
+      "say": "publishes protocol definitions to a registry",
+      "rule": "G.publish"
+    }
+  }
+}

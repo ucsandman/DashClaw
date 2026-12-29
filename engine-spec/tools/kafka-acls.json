@@ -1,0 +1,109 @@
+{
+ "tool": "kafka-acls",
+ "aliases": [
+  "kafka-acls.sh"
+ ],
+ "noun": "Kafka",
+ "domain": "db",
+ "valueFlags": [
+  "--bootstrap-server",
+  "--zookeeper",
+  "--topic",
+  "--partitions",
+  "--replication-factor",
+  "--config",
+  "--command-config",
+  "--group",
+  "--from-file",
+  "--broker-list",
+  "--consumer.config",
+  "--producer.config",
+  "--entity-type",
+  "--entity-name",
+  "--add-config",
+  "--delete-config",
+  "--offset-json-file",
+  "--principal",
+  "--operation",
+  "--max-messages",
+  "--to-offset",
+  "--to-datetime",
+  "--partition",
+  "--offset",
+  "--property",
+  "--delete-config"
+ ],
+ "env": {
+  "flags": [
+   "--bootstrap-server",
+   "--broker-list",
+   "--zookeeper"
+  ],
+  "vars": [
+   "KAFKA_BROKERS",
+   "BOOTSTRAP_SERVERS"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Kafka access rules",
+   "when": [
+    {
+     "flag": [
+      "--add"
+     ],
+     "kind": "change",
+     "level": 1,
+     "rule": "G.access_grant",
+     "say": "adds Kafka access rules",
+     "sayNoTarget": "adds Kafka access rules"
+    },
+    {
+     "flag": [
+      "--remove"
+     ],
+     "kind": "change",
+     "level": 1,
+     "rule": "G.access_change",
+     "say": "removes Kafka access rules",
+     "sayNoTarget": "removes Kafka access rules"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "read",
+  "level": 0,
+  "say": "lists the Kafka access rules",
+  "when": [
+   {
+    "flag": [
+     "--add"
+    ],
+    "kind": "change",
+    "level": 1,
+    "rule": "G.access_grant",
+    "say": "adds Kafka access rules",
+    "sayNoTarget": "adds Kafka access rules"
+   },
+   {
+    "flag": [
+     "--remove"
+    ],
+    "kind": "change",
+    "level": 1,
+    "rule": "G.access_change",
+    "say": "removes Kafka access rules",
+    "sayNoTarget": "removes Kafka access rules"
+   }
+  ],
+  "flags": [
+   "database"
+  ]
+ }
+}

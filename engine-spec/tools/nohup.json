@@ -1,0 +1,11 @@
+{
+  "tool": "nohup",
+  "noun": "nohup",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs nohup with no command",
+    "handler": "wrap"
+  }
+}

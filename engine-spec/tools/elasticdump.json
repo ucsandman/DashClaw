@@ -1,0 +1,84 @@
+{
+ "tool": "elasticdump",
+ "noun": "Elasticsearch",
+ "domain": "db",
+ "valueFlags": [
+  "--input",
+  "--output",
+  "--type",
+  "--limit",
+  "--searchBody",
+  "--input-index",
+  "--output-index",
+  "--size",
+  "--transform"
+ ],
+ "env": {
+  "flags": [
+   "--input",
+   "--output"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "change",
+   "level": 0,
+   "say": "copies data between Elasticsearch and a file or another index",
+   "when": [
+    {
+     "flag": [
+      "--delete"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.delete_all",
+     "say": "copies documents out of Elasticsearch and deletes them from the source",
+     "sayNoTarget": "copies documents out of Elasticsearch and deletes them from the source"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for elasticdump",
+     "sayNoTarget": "shows help for elasticdump"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "change",
+  "level": 0,
+  "say": "copies data between Elasticsearch and a file or another index",
+  "when": [
+   {
+    "flag": [
+     "--delete"
+    ],
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H2.delete_all",
+    "say": "copies documents out of Elasticsearch and deletes them from the source",
+    "sayNoTarget": "copies documents out of Elasticsearch and deletes them from the source"
+   },
+   {
+    "flag": [
+     "--help"
+    ],
+    "kind": "read",
+    "level": 0,
+    "rule": "",
+    "say": "shows help for elasticdump",
+    "sayNoTarget": "shows help for elasticdump"
+   }
+  ],
+  "flags": [
+   "database"
+  ]
+ }
+}

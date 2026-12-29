@@ -1,0 +1,80 @@
+{
+  "tool": "defaults",
+  "noun": "macOS settings",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads macOS settings"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads macOS settings"
+    },
+    "read": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads macOS settings"
+    },
+    "read-type": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads macOS settings"
+    },
+    "domains": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads macOS settings"
+    },
+    "find": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads macOS settings"
+    },
+    "export": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads macOS settings"
+    },
+    "help": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads macOS settings"
+    },
+    "write": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes macOS settings",
+      "rule": "G.os_setting"
+    },
+    "import": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes macOS settings",
+      "rule": "G.os_setting"
+    },
+    "rename": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes macOS settings",
+      "rule": "G.os_setting"
+    },
+    "delete": {
+      "kind": "destroy",
+      "level": 1,
+      "say": "deletes macOS settings",
+      "rule": "G.os_setting"
+    },
+    "delete-all": {
+      "kind": "destroy",
+      "level": 1,
+      "say": "deletes macOS settings",
+      "rule": "G.os_setting"
+    }
+  },
+  "valueFlags": [
+    "-host"
+  ]
+}

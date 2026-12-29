@@ -1,0 +1,111 @@
+{
+ "tool": "skopeo",
+ "noun": "Skopeo",
+ "domain": "container",
+ "valueFlags": [
+  "--authfile",
+  "--creds",
+  "--src-creds",
+  "--dest-creds",
+  "--override-arch",
+  "--override-os",
+  "--policy",
+  "--format",
+  "--src",
+  "--dest",
+  "--retry-times"
+ ],
+ "env": {
+  "positional": true
+ },
+ "sub": {
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads details of the image {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "reads details of the image",
+   "when": []
+  },
+  "list-tags": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the tags of {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "lists the tags"
+  },
+  "copy": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "copies the image {target}",
+   "flags": [
+    "deploy"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "copies the image"
+  },
+  "sync": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "synchronises images between locations"
+  },
+  "delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.registry",
+   "say": "deletes the image {target} from its registry",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "deletes the image from its registry"
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to a container registry",
+   "envSensitive": false
+  },
+  "logout": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs out of a container registry",
+   "envSensitive": false
+  },
+  "standalone-sign": {
+   "kind": "change",
+   "level": 0,
+   "say": "signs an image manifest"
+  },
+  "standalone-verify": {
+   "kind": "read",
+   "level": 0,
+   "say": "verifies an image signature"
+  },
+  "manifest-digest": {
+   "kind": "read",
+   "level": 0,
+   "say": "computes a manifest digest"
+  }
+ }
+}

@@ -1,0 +1,14 @@
+{
+  "tool": "perl",
+  "aliases": [
+    "perl5"
+  ],
+  "noun": "Perl",
+  "domain": "lang",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs Perl",
+    "handler": "interp"
+  }
+}

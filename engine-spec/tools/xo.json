@@ -1,0 +1,45 @@
+{
+  "tool": "xo",
+  "noun": "XO",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks code with XO",
+    "when": [
+      {
+        "flag": [
+          "--fix"
+        ],
+        "kind": "change",
+        "say": "fixes code problems with XO"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks code with XO",
+      "when": [
+        {
+          "flag": [
+            "--fix"
+          ],
+          "kind": "change",
+          "say": "fixes code problems with XO"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-c",
+    "--config",
+    "-f",
+    "--format",
+    "-o",
+    "--output",
+    "--ext",
+    "--max-warnings"
+  ]
+}

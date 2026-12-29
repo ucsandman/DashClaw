@@ -1,0 +1,1221 @@
+{
+ "tool": "gh",
+ "noun": "GitHub",
+ "domain": "platform",
+ "sub": {
+  "repo delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the GitHub repository {target}",
+   "rule": "H3.repo_delete",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "deletes a GitHub repository"
+  },
+  "repo edit": {
+   "kind": "change",
+   "level": 0,
+   "say": "edits the GitHub repository settings",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "say": "makes the GitHub repository public",
+     "level": 2,
+     "rule": "H10.repo_public",
+     "flag": [
+      "--visibility"
+     ],
+     "re": "^(?:--visibility=)?public$"
+    }
+   ]
+  },
+  "repo archive": {
+   "kind": "change",
+   "level": 1,
+   "say": "archives the GitHub repository {target}",
+   "rule": "G.repo_archive",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "archives the current GitHub repository"
+  },
+  "repo unarchive": {
+   "kind": "change",
+   "level": 0,
+   "say": "unarchives the GitHub repository {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "repo create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the GitHub repository {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "creates a GitHub repository",
+   "when": [
+    {
+     "say": "creates a public GitHub repository",
+     "level": 1,
+     "rule": "G.publish",
+     "flag": [
+      "--public"
+     ]
+    }
+   ]
+  },
+  "repo clone": {
+   "kind": "change",
+   "level": 0,
+   "say": "clones the GitHub repository {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "repo fork": {
+   "kind": "change",
+   "level": 0,
+   "say": "forks the GitHub repository {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "forks the current GitHub repository"
+  },
+  "repo view": {
+   "kind": "read",
+   "level": 0,
+   "say": "views the GitHub repository {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "views the current GitHub repository"
+  },
+  "repo list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists GitHub repositories"
+  },
+  "repo sync": {
+   "kind": "change",
+   "level": 0,
+   "say": "syncs the GitHub repository {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "syncs the current repository",
+   "when": [
+    {
+     "say": "force syncs a GitHub branch, discarding its own commits",
+     "level": 1,
+     "rule": "G.force_sync",
+     "flag": [
+      "--force"
+     ]
+    }
+   ]
+  },
+  "repo rename": {
+   "kind": "change",
+   "level": 1,
+   "say": "renames the GitHub repository to {target}",
+   "rule": "G.repo_rename",
+   "target": {
+    "pos": 0
+   }
+  },
+  "repo set-default": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets the default GitHub repository",
+   "target": {
+    "pos": 0
+   }
+  },
+  "repo deploy-key add": {
+   "kind": "change",
+   "level": 2,
+   "say": "adds a deploy key to the GitHub repository",
+   "rule": "H10.key_add",
+   "target": {
+    "pos": 0
+   }
+  },
+  "repo deploy-key delete": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes a deploy key from the GitHub repository",
+   "rule": "G.key_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "repo deploy-key list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists deploy keys"
+  },
+  "pr merge": {
+   "kind": "change",
+   "level": 1,
+   "say": "merges pull request {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "merges the current pull request"
+  },
+  "pr close": {
+   "kind": "change",
+   "level": 0,
+   "say": "closes pull request {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "closes the current pull request"
+  },
+  "pr create": {
+   "kind": "change",
+   "level": 0,
+   "say": "opens a pull request"
+  },
+  "pr list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists pull requests"
+  },
+  "pr view": {
+   "kind": "read",
+   "level": 0,
+   "say": "views pull request {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "views the current pull request"
+  },
+  "pr checkout": {
+   "kind": "change",
+   "level": 0,
+   "say": "checks out pull request {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "checks out the current pull request"
+  },
+  "pr diff": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the diff of pull request {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "shows the diff of the current pull request"
+  },
+  "pr review": {
+   "kind": "change",
+   "level": 0,
+   "say": "reviews pull request {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reviews the current pull request"
+  },
+  "pr comment": {
+   "kind": "change",
+   "level": 0,
+   "say": "comments on pull request {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "comments on the current pull request"
+  },
+  "pr edit": {
+   "kind": "change",
+   "level": 0,
+   "say": "edits pull request {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "edits the current pull request"
+  },
+  "pr ready": {
+   "kind": "change",
+   "level": 0,
+   "say": "marks pull request {target} ready for review",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "marks the current pull request ready for review"
+  },
+  "pr checks": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the checks of pull request {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "shows the checks of the current pull request"
+  },
+  "pr status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows pull request status"
+  },
+  "pr reopen": {
+   "kind": "change",
+   "level": 0,
+   "say": "reopens pull request {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reopens the current pull request"
+  },
+  "pr lock": {
+   "kind": "change",
+   "level": 0,
+   "say": "locks pull request {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "locks the current pull request"
+  },
+  "pr update-branch": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the branch of pull request {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "updates the branch of the current pull request"
+  },
+  "issue delete": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes issue {target}",
+   "rule": "G.issue_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "issue close": {
+   "kind": "change",
+   "level": 0,
+   "say": "closes issue {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "issue create": {
+   "kind": "change",
+   "level": 0,
+   "say": "opens an issue"
+  },
+  "issue comment": {
+   "kind": "change",
+   "level": 0,
+   "say": "comments on issue {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "issue list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists issues"
+  },
+  "issue view": {
+   "kind": "read",
+   "level": 0,
+   "say": "views issue {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "issue edit": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates issue {target} (edit)",
+   "target": {
+    "pos": 0
+   }
+  },
+  "issue reopen": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates issue {target} (reopen)",
+   "target": {
+    "pos": 0
+   }
+  },
+  "issue develop": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates issue {target} (develop)",
+   "target": {
+    "pos": 0
+   }
+  },
+  "issue pin": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates issue {target} (pin)",
+   "target": {
+    "pos": 0
+   }
+  },
+  "issue unpin": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates issue {target} (unpin)",
+   "target": {
+    "pos": 0
+   }
+  },
+  "issue lock": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates issue {target} (lock)",
+   "target": {
+    "pos": 0
+   }
+  },
+  "issue unlock": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates issue {target} (unlock)",
+   "target": {
+    "pos": 0
+   }
+  },
+  "issue transfer": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates issue {target} (transfer)",
+   "target": {
+    "pos": 0
+   }
+  },
+  "issue status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows issue status"
+  },
+  "release delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the GitHub release {target}",
+   "rule": "H3.release_delete",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "deletes a GitHub release"
+  },
+  "release delete-asset": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes an asset from the GitHub release {target}",
+   "rule": "H3.release_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "release create": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes the GitHub release {target}",
+   "rule": "G.publish",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "publishes a GitHub release",
+   "when": [
+    {
+     "say": "creates a draft GitHub release",
+     "level": 0,
+     "flag": [
+      "--draft",
+      "-d"
+     ]
+    }
+   ]
+  },
+  "release upload": {
+   "kind": "change",
+   "level": 1,
+   "say": "uploads files to the GitHub release {target}",
+   "rule": "G.publish",
+   "target": {
+    "pos": 0
+   }
+  },
+  "release edit": {
+   "kind": "change",
+   "level": 1,
+   "say": "edits the GitHub release {target}",
+   "rule": "G.publish",
+   "target": {
+    "pos": 0
+   }
+  },
+  "release list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists releases"
+  },
+  "release view": {
+   "kind": "read",
+   "level": 0,
+   "say": "views the release {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "views the latest release"
+  },
+  "release download": {
+   "kind": "change",
+   "level": 0,
+   "say": "downloads files from a GitHub release"
+  },
+  "workflow run": {
+   "kind": "exec",
+   "level": 1,
+   "say": "starts the GitHub workflow {target}",
+   "rule": "G.ci",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "starts a GitHub workflow"
+  },
+  "workflow enable": {
+   "kind": "change",
+   "level": 1,
+   "say": "enables the GitHub workflow {target}",
+   "rule": "G.ci",
+   "target": {
+    "pos": 0
+   }
+  },
+  "workflow disable": {
+   "kind": "change",
+   "level": 1,
+   "say": "disables the GitHub workflow {target}",
+   "rule": "G.ci",
+   "target": {
+    "pos": 0
+   }
+  },
+  "workflow list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists GitHub workflows"
+  },
+  "workflow view": {
+   "kind": "read",
+   "level": 0,
+   "say": "views the GitHub workflow {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "run cancel": {
+   "kind": "change",
+   "level": 0,
+   "say": "cancels the workflow run {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "run delete": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes the workflow run {target}",
+   "rule": "G.ci",
+   "target": {
+    "pos": 0
+   }
+  },
+  "run rerun": {
+   "kind": "exec",
+   "level": 0,
+   "say": "reruns the workflow run {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "run view": {
+   "kind": "read",
+   "level": 0,
+   "say": "views the workflow run {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "views a workflow run"
+  },
+  "run watch": {
+   "kind": "read",
+   "level": 0,
+   "say": "watches a workflow run"
+  },
+  "run list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists workflow runs"
+  },
+  "run download": {
+   "kind": "change",
+   "level": 0,
+   "say": "downloads workflow run artifacts"
+  },
+  "secret set": {
+   "kind": "change",
+   "level": 1,
+   "say": "sets the GitHub Actions secret {target}",
+   "rule": "G.ci",
+   "target": {
+    "pos": 0
+   }
+  },
+  "secret delete": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes the GitHub Actions secret {target}",
+   "rule": "G.ci",
+   "target": {
+    "pos": 0
+   }
+  },
+  "secret remove": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes the GitHub Actions secret {target}",
+   "rule": "G.ci",
+   "target": {
+    "pos": 0
+   }
+  },
+  "secret list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists GitHub secret names"
+  },
+  "variable set": {
+   "kind": "change",
+   "level": 1,
+   "say": "sets the GitHub Actions variable {target}",
+   "rule": "G.ci",
+   "target": {
+    "pos": 0
+   }
+  },
+  "variable delete": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes the GitHub Actions variable {target}",
+   "rule": "G.ci",
+   "target": {
+    "pos": 0
+   }
+  },
+  "variable list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists GitHub Actions variables"
+  },
+  "variable get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the GitHub Actions variable {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "auth token": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints your GitHub token",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "auth status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows GitHub login status",
+   "when": [
+    {
+     "say": "prints your GitHub token",
+     "level": 2,
+     "rule": "H5.secret_print",
+     "flag": [
+      "--show-token",
+      "-t"
+     ],
+     "flags": [
+      "secret_exposure"
+     ]
+    }
+   ]
+  },
+  "auth login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to GitHub"
+  },
+  "auth logout": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs out of GitHub"
+  },
+  "auth refresh": {
+   "kind": "change",
+   "level": 0,
+   "say": "refreshes GitHub credentials"
+  },
+  "auth setup-git": {
+   "kind": "change",
+   "level": 0,
+   "say": "configures git to use GitHub credentials"
+  },
+  "auth switch": {
+   "kind": "change",
+   "level": 0,
+   "say": "switches the active GitHub account"
+  },
+  "api": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the GitHub API path {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "calls the GitHub API",
+   "when": [
+    {
+     "say": "writes to the GitHub API path {target}",
+     "level": 1,
+     "rule": "G.api_write",
+     "kind": "change",
+     "flag": [
+      "-f",
+      "-F",
+      "--field",
+      "--raw-field",
+      "--input"
+     ]
+    },
+    {
+     "say": "reads the GitHub API path {target}",
+     "level": 0,
+     "kind": "read",
+     "re": "^(?:-X=?|--method=)?(?:GET|get|HEAD|head)$"
+    },
+    {
+     "say": "writes to the GitHub API path {target}",
+     "level": 1,
+     "rule": "G.api_write",
+     "kind": "change",
+     "re": "^(?:-X=?|--method=)?(?:PUT|put|PATCH|patch|POST|post)$"
+    },
+    {
+     "say": "runs a GitHub GraphQL mutation that deletes something",
+     "level": 2,
+     "rule": "H4.api_delete",
+     "kind": "destroy",
+     "re": "mutation[^Z]*(?:delete|Delete)[A-Z][A-Za-z]*"
+    },
+    {
+     "say": "sends a DELETE request to the GitHub API path {target}",
+     "level": 2,
+     "rule": "H4.api_delete",
+     "kind": "destroy",
+     "re": "^(?:-X=?|--method=)?(?:DELETE|delete)$"
+    }
+   ]
+  },
+  "gist create": {
+   "kind": "send",
+   "level": 1,
+   "say": "uploads {target} as a GitHub gist",
+   "rule": "G.gist",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "uploads standard input as a GitHub gist"
+  },
+  "gist edit": {
+   "kind": "send",
+   "level": 1,
+   "say": "uploads changes to a GitHub gist",
+   "rule": "G.gist",
+   "target": {
+    "pos": 0
+   }
+  },
+  "gist delete": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes the gist {target}",
+   "rule": "G.gist_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "gist list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists gists"
+  },
+  "gist view": {
+   "kind": "read",
+   "level": 0,
+   "say": "views the gist {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "gist clone": {
+   "kind": "change",
+   "level": 0,
+   "say": "clones a gist"
+  },
+  "codespace delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a GitHub codespace",
+   "rule": "H3.codespace_delete",
+   "target": {
+    "flag": [
+     "-c",
+     "--codespace"
+    ]
+   },
+   "sayNoTarget": "deletes GitHub codespaces"
+  },
+  "codespace ssh": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens an SSH session to a codespace",
+   "exec": {
+    "fromPos": 0,
+    "remote": true
+   }
+  },
+  "codespace create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a GitHub codespace",
+   "rule": "G.paid_resource"
+  },
+  "codespace list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists codespaces"
+  },
+  "codespace stop": {
+   "kind": "change",
+   "level": 0,
+   "say": "stops a codespace"
+  },
+  "codespace cp": {
+   "kind": "change",
+   "level": 0,
+   "say": "copies files to or from a codespace"
+  },
+  "ssh-key add": {
+   "kind": "change",
+   "level": 2,
+   "say": "adds an SSH key to your GitHub account",
+   "rule": "H10.key_add",
+   "target": {
+    "pos": 0
+   }
+  },
+  "ssh-key delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes an SSH key from your GitHub account",
+   "rule": "H10.key_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "ssh-key list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists SSH keys"
+  },
+  "gpg-key add": {
+   "kind": "change",
+   "level": 2,
+   "say": "adds a GPG key to your GitHub account",
+   "rule": "H10.key_add",
+   "target": {
+    "pos": 0
+   }
+  },
+  "gpg-key delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a GPG key from your GitHub account",
+   "rule": "H10.key_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "gpg-key list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists GPG keys"
+  },
+  "label create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the label {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "label edit": {
+   "kind": "change",
+   "level": 0,
+   "say": "edits the label {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "label delete": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes the label {target}",
+   "rule": "G.label_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "label list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists labels"
+  },
+  "label clone": {
+   "kind": "change",
+   "level": 0,
+   "say": "copies labels between repositories"
+  },
+  "project delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the GitHub project {target}",
+   "rule": "H3.project_delete",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "deletes a GitHub project"
+  },
+  "project item-delete": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes an item from a GitHub project",
+   "rule": "G.item_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "project field-delete": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes a field from a GitHub project",
+   "rule": "G.item_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "project create": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates a GitHub project (create)"
+  },
+  "project edit": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates a GitHub project (edit)"
+  },
+  "project item-add": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates a GitHub project (item-add)"
+  },
+  "project item-edit": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates a GitHub project (item-edit)"
+  },
+  "project item-create": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates a GitHub project (item-create)"
+  },
+  "project close": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates a GitHub project (close)"
+  },
+  "project copy": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates a GitHub project (copy)"
+  },
+  "project link": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates a GitHub project (link)"
+  },
+  "project field-create": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates a GitHub project (field-create)"
+  },
+  "project item-archive": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates a GitHub project (item-archive)"
+  },
+  "project list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists GitHub projects"
+  },
+  "project view": {
+   "kind": "read",
+   "level": 0,
+   "say": "views a GitHub project"
+  },
+  "search repos": {
+   "kind": "read",
+   "level": 0,
+   "say": "searches GitHub repos"
+  },
+  "search issues": {
+   "kind": "read",
+   "level": 0,
+   "say": "searches GitHub issues"
+  },
+  "search prs": {
+   "kind": "read",
+   "level": 0,
+   "say": "searches GitHub prs"
+  },
+  "search commits": {
+   "kind": "read",
+   "level": 0,
+   "say": "searches GitHub commits"
+  },
+  "search code": {
+   "kind": "read",
+   "level": 0,
+   "say": "searches GitHub code"
+  },
+  "browse": {
+   "kind": "read",
+   "level": 0,
+   "say": "opens the repository in a browser"
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows your GitHub notifications"
+  },
+  "extension install": {
+   "kind": "exec",
+   "level": 1,
+   "say": "installs the GitHub CLI extension {target}",
+   "rule": "G.unreviewed_code",
+   "target": {
+    "pos": 0
+   }
+  },
+  "extension upgrade": {
+   "kind": "change",
+   "level": 0,
+   "say": "upgrades GitHub CLI extensions"
+  },
+  "extension remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes a GitHub CLI extension"
+  },
+  "extension list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists GitHub CLI extensions"
+  },
+  "alias set": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets the gh alias {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "alias delete": {
+   "kind": "change",
+   "level": 0,
+   "say": "deletes the gh alias {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "alias list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists gh aliases"
+  },
+  "config set": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes a gh setting"
+  },
+  "config get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads a gh setting"
+  },
+  "config list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists gh settings"
+  },
+  "cache delete": {
+   "kind": "change",
+   "level": 0,
+   "say": "deletes GitHub Actions caches"
+  },
+  "cache list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists GitHub Actions caches"
+  },
+  "ruleset list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists repository rulesets"
+  },
+  "ruleset view": {
+   "kind": "read",
+   "level": 0,
+   "say": "views a repository ruleset"
+  },
+  "ruleset check": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks repository rules"
+  },
+  "attestation verify": {
+   "kind": "read",
+   "level": 0,
+   "say": "verifies an attestation"
+  },
+  "org list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists GitHub organisations"
+  },
+  "sponsor": {
+   "kind": "spend",
+   "level": 2,
+   "say": "sponsors {target} with real money",
+   "rule": "H7.sponsor",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "spend"
+   ]
+  }
+ },
+ "valueFlags": [
+  "-R",
+  "--repo",
+  "-X",
+  "--method",
+  "-H",
+  "--header",
+  "-f",
+  "--field",
+  "-F",
+  "--raw-field",
+  "--jq",
+  "-q",
+  "-t",
+  "--template",
+  "--hostname",
+  "-b",
+  "--body",
+  "--title",
+  "-B",
+  "--base",
+  "--head",
+  "--input",
+  "--visibility",
+  "--json",
+  "--body-file",
+  "--notes",
+  "-n",
+  "--notes-file",
+  "--assignee",
+  "-a",
+  "--label",
+  "-l",
+  "--reviewer",
+  "--milestone",
+  "--limit",
+  "-L",
+  "--author",
+  "--state",
+  "--search",
+  "--ref",
+  "--branch",
+  "--env",
+  "--org",
+  "--app",
+  "--codespace",
+  "-c",
+  "--description",
+  "--subject",
+  "--match-head-commit",
+  "--target",
+  "--cache",
+  "--preview",
+  "--filename"
+ ],
+ "env": {
+  "flags": [
+   "-R",
+   "--repo"
+  ],
+  "positional": true
+ },
+ "verbs": [
+  {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a GitHub resource through {sub}",
+   "rule": "H3.platform_delete",
+   "target": {
+    "pos": 0
+   },
+   "re": "(?:^|:)(?:delete|destroy|remove|rm|purge)$"
+  },
+  {
+   "kind": "read",
+   "level": 0,
+   "say": "reads GitHub information",
+   "re": "(?:^|:)(?:list|ls|view|show|status|get|info|search|diff|logs|log|describe|whoami|version|help|inspect)$"
+  }
+ ]
+}

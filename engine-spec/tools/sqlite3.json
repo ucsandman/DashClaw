@@ -1,0 +1,80 @@
+{
+ "tool": "sqlite3",
+ "noun": "SQLite",
+ "domain": "db",
+ "valueFlags": [
+  "-cmd",
+  "-init",
+  "-separator",
+  "-newline",
+  "-nullvalue",
+  "-vfs",
+  "-maxsize",
+  "-mmap",
+  "-heap",
+  "-lookaside",
+  "-pagecache",
+  "--separator",
+  "--newline",
+  "--nullvalue",
+  "--init",
+  "--cmd"
+ ],
+ "env": {
+  "flags": [],
+  "vars": [
+   "DATABASE_URL"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens the SQLite database {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "opens a SQLite session in memory",
+   "sql": {
+    "flags": [
+     "-cmd",
+     "--cmd"
+    ],
+    "fileFlags": [
+     "-init",
+     "--init"
+    ],
+    "pos": 1,
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "opens the SQLite database {target}",
+  "target": {
+   "pos": 0
+  },
+  "sayNoTarget": "opens a SQLite session in memory",
+  "sql": {
+   "flags": [
+    "-cmd",
+    "--cmd"
+   ],
+   "fileFlags": [
+    "-init",
+    "--init"
+   ],
+   "pos": 1,
+   "stdin": true
+  },
+  "flags": [
+   "database"
+  ]
+ }
+}

@@ -1,0 +1,17 @@
+{
+  "tool": "meson",
+  "noun": "Meson",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "configures or builds the project with Meson"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "configures or builds the project with Meson"
+    }
+  }
+}

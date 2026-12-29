@@ -1,0 +1,23 @@
+{
+  "tool": "rev",
+  "noun": "rev",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reverses each line of text",
+    "target": {
+      "rest": true
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "reverses each line of text",
+      "target": {
+        "rest": true
+      }
+    }
+  }
+}

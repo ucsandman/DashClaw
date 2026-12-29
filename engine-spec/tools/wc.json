@@ -1,0 +1,25 @@
+{
+  "tool": "wc",
+  "noun": "wc",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "counts lines and words in {target}",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "counts lines and words in the input"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "counts lines and words in {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "counts lines and words in the input"
+    }
+  }
+}

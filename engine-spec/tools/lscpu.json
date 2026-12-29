@@ -1,0 +1,17 @@
+{
+  "tool": "lscpu",
+  "noun": "lscpu",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows processor details"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows processor details"
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "tool": "ld",
+  "noun": "the linker",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "links compiled code"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "links compiled code"
+    }
+  },
+  "valueFlags": [
+    "-o",
+    "-L",
+    "-l"
+  ]
+}

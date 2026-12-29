@@ -1,0 +1,125 @@
+{
+ "tool": "rush",
+ "noun": "Rush",
+ "domain": "build",
+ "sub": {
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs monorepo dependencies with Rush",
+   "flags": [
+    "package"
+   ]
+  },
+  "update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates monorepo dependencies with Rush",
+   "flags": [
+    "package"
+   ]
+  },
+  "build": {
+   "kind": "exec",
+   "level": 0,
+   "say": "builds the monorepo with Rush"
+  },
+  "rebuild": {
+   "kind": "exec",
+   "level": 0,
+   "say": "rebuilds the monorepo with Rush"
+  },
+  "test": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs monorepo tests with Rush"
+  },
+  "add": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds a dependency with Rush",
+   "flags": [
+    "package"
+   ]
+  },
+  "remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes a dependency with Rush",
+   "flags": [
+    "package"
+   ]
+  },
+  "purge": {
+   "kind": "change",
+   "level": 0,
+   "say": "deletes Rush temporary files"
+  },
+  "unlink": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes Rush links"
+  },
+  "change": {
+   "kind": "change",
+   "level": 0,
+   "say": "records a change file"
+  },
+  "check": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks dependency versions"
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists monorepo projects"
+  },
+  "publish": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes monorepo packages with Rush",
+   "rule": "G.publish",
+   "when": [
+    {
+     "say": "previews publishing with Rush",
+     "level": 0,
+     "kind": "read",
+     "noflag": [
+      "--publish",
+      "-p",
+      "--apply",
+      "-a"
+     ]
+    }
+   ],
+   "flags": [
+    "deploy"
+   ]
+  },
+  "version": {
+   "kind": "change",
+   "level": 0,
+   "say": "bumps package versions with Rush"
+  }
+ },
+ "valueFlags": [
+  "-t",
+  "--to",
+  "-f",
+  "--from",
+  "-o",
+  "--only",
+  "-p",
+  "--parallelism"
+ ],
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "runs the Rush command {target}",
+  "target": {
+   "pos": 0
+  },
+  "sayNoTarget": "runs Rush"
+ }
+}

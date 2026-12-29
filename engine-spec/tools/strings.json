@@ -1,0 +1,27 @@
+{
+  "tool": "strings",
+  "noun": "strings",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "extracts readable text from a file",
+    "target": {
+      "rest": true
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "extracts readable text from a file",
+      "target": {
+        "rest": true
+      }
+    }
+  },
+  "valueFlags": [
+    "-n",
+    "-t"
+  ]
+}

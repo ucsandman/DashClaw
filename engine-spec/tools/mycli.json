@@ -1,0 +1,108 @@
+{
+ "tool": "mycli",
+ "noun": "MySQL",
+ "domain": "db",
+ "valueFlags": [
+  "-u",
+  "--user",
+  "-h",
+  "--host",
+  "-P",
+  "--port",
+  "-D",
+  "--database",
+  "-e",
+  "--execute",
+  "-S",
+  "--socket",
+  "--defaults-file",
+  "--defaults-extra-file",
+  "--defaults-group-suffix",
+  "--ssl-ca",
+  "--ssl-cert",
+  "--ssl-key",
+  "--ssl-mode",
+  "--default-character-set",
+  "--protocol",
+  "--login-path",
+  "--init-command",
+  "--delimiter",
+  "--max-allowed-packet",
+  "--connect-timeout",
+  "--dsn",
+  "-d",
+  "--myclirc",
+  "--logfile",
+  "-R",
+  "--prompt"
+ ],
+ "env": {
+  "flags": [
+   "-h",
+   "--host",
+   "-D",
+   "--database",
+   "--defaults-group-suffix",
+   "--login-path",
+   "-d",
+   "--dsn"
+  ],
+  "vars": [
+   "MYSQL_HOST",
+   "MYSQL_DATABASE",
+   "MYSQL_URL",
+   "DATABASE_URL"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a MySQL session on {target}",
+   "target": {
+    "pos": 0,
+    "flag": [
+     "-D",
+     "--database"
+    ]
+   },
+   "sayNoTarget": "opens a MySQL session",
+   "sql": {
+    "flags": [
+     "-e",
+     "--execute",
+     "--init-command"
+    ],
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "opens a MySQL session on {target}",
+  "target": {
+   "pos": 0,
+   "flag": [
+    "-D",
+    "--database"
+   ]
+  },
+  "sayNoTarget": "opens a MySQL session",
+  "sql": {
+   "flags": [
+    "-e",
+    "--execute",
+    "--init-command"
+   ],
+   "stdin": true
+  },
+  "flags": [
+   "database"
+  ]
+ }
+}

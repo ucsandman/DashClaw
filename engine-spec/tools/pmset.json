@@ -1,0 +1,41 @@
+{
+  "tool": "pmset",
+  "noun": "pmset",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes power settings",
+    "rule": "G.os_setting",
+    "when": [
+      {
+        "flag": [
+          "-g"
+        ],
+        "say": "shows power settings",
+        "kind": "read",
+        "level": 0,
+        "rule": ""
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes power settings",
+      "rule": "G.os_setting",
+      "when": [
+        {
+          "flag": [
+            "-g"
+          ],
+          "say": "shows power settings",
+          "kind": "read",
+          "level": 0,
+          "rule": ""
+        }
+      ]
+    }
+  }
+}

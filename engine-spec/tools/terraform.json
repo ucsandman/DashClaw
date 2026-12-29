@@ -1,0 +1,407 @@
+{
+ "tool": "terraform",
+ "noun": "Terraform",
+ "domain": "iac",
+ "aliases": [
+  "terraform.exe",
+  "tf"
+ ],
+ "valueFlags": [
+  "-var",
+  "-var-file",
+  "-target",
+  "-out",
+  "-state",
+  "-state-out",
+  "-backup",
+  "-backend-config",
+  "-parallelism",
+  "-lock-timeout",
+  "-replace",
+  "-exclude",
+  "-plugin-dir",
+  "--terragrunt-working-dir",
+  "--terragrunt-config",
+  "--working-dir",
+  "--config",
+  "--queue-include-dir",
+  "--queue-exclude-dir",
+  "--filter",
+  "--log-level",
+  "--terragrunt-log-level"
+ ],
+ "env": {
+  "flags": [
+   "-var-file",
+   "-var",
+   "-chdir",
+   "-target",
+   "-state",
+   "-backend-config"
+  ],
+  "vars": [
+   "TF_WORKSPACE",
+   "TF_VAR_environment",
+   "TF_VAR_env",
+   "AWS_PROFILE"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "apply": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "applies the Terraform configuration to real infrastructure",
+   "flags": [
+    "deploy"
+   ],
+   "when": [
+    {
+     "flag": [
+      "-auto-approve",
+      "--auto-approve"
+     ],
+     "say": "applies the Terraform configuration to real infrastructure without asking",
+     "sayNoTarget": "applies the Terraform configuration to real infrastructure without asking"
+    },
+    {
+     "flag": [
+      "-destroy",
+      "--destroy"
+     ],
+     "level": 2,
+     "rule": "H3.tf_destroy",
+     "kind": "destroy",
+     "flags": [
+      "destructive"
+     ],
+     "say": "destroys all infrastructure managed by this Terraform configuration",
+     "sayNoTarget": "destroys all infrastructure managed by this Terraform configuration"
+    }
+   ]
+  },
+  "destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.tf_destroy",
+   "say": "destroys all infrastructure managed by this Terraform configuration",
+   "flags": [
+    "destructive"
+   ],
+   "when": [
+    {
+     "flag": [
+      "-auto-approve",
+      "--auto-approve"
+     ],
+     "say": "destroys all infrastructure managed by this Terraform configuration without asking",
+     "sayNoTarget": "destroys all infrastructure managed by this Terraform configuration without asking"
+    },
+    {
+     "flag": [
+      "-target"
+     ],
+     "say": "destroys the targeted Terraform resources",
+     "sayNoTarget": "destroys the targeted Terraform resources"
+    }
+   ]
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "initialises the Terraform working directory"
+  },
+  "get": {
+   "kind": "change",
+   "level": 0,
+   "say": "initialises the Terraform working directory"
+  },
+  "plan": {
+   "kind": "read",
+   "level": 0,
+   "say": "previews Terraform changes",
+   "when": [
+    {
+     "flag": [
+      "-destroy",
+      "--destroy"
+     ],
+     "say": "previews destroying the Terraform infrastructure",
+     "sayNoTarget": "previews destroying the Terraform infrastructure"
+    },
+    {
+     "flag": [
+      "-refresh-only"
+     ],
+     "say": "previews refreshing the Terraform state",
+     "sayNoTarget": "previews refreshing the Terraform state"
+    }
+   ]
+  },
+  "validate": {
+   "kind": "read",
+   "level": 0,
+   "say": "validates the Terraform configuration"
+  },
+  "fmt": {
+   "kind": "change",
+   "level": 0,
+   "say": "formats Terraform files",
+   "envSensitive": false
+  },
+  "show": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows Terraform state or a saved plan"
+  },
+  "output": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Terraform outputs"
+  },
+  "graph": {
+   "kind": "read",
+   "level": 0,
+   "say": "draws the Terraform dependency graph"
+  },
+  "providers": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Terraform providers"
+  },
+  "providers lock": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the provider lock file",
+   "envSensitive": false
+  },
+  "providers mirror": {
+   "kind": "change",
+   "level": 0,
+   "say": "downloads Terraform providers",
+   "envSensitive": false
+  },
+  "providers schema": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads provider schemas"
+  },
+  "console": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens the Terraform expression console"
+  },
+  "test": {
+   "kind": "exec",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "runs Terraform tests, which can create temporary infrastructure"
+  },
+  "refresh": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "updates the Terraform state from real infrastructure"
+  },
+  "import": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "imports the existing resource {target} into Terraform state",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "imports the existing resource into Terraform state"
+  },
+  "taint": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "marks {target} to be replaced on the next apply",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "marks to be replaced on the next apply"
+  },
+  "untaint": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "clears the replacement mark on {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "clears the replacement mark"
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to a Terraform registry host",
+   "envSensitive": false
+  },
+  "logout": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes stored Terraform credentials",
+   "envSensitive": false
+  },
+  "force-unlock": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.tf_unlock",
+   "say": "releases the Terraform state lock {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "releases the Terraform state lock"
+  },
+  "state": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Terraform state"
+  },
+  "state list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists resources in the Terraform state"
+  },
+  "state show": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Terraform state of {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "shows the Terraform state"
+  },
+  "state pull": {
+   "kind": "read",
+   "level": 0,
+   "say": "downloads the Terraform state"
+  },
+  "state identities": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Terraform resource identities"
+  },
+  "state rm": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.tf_state",
+   "say": "removes {target} from the Terraform state",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes from the Terraform state",
+   "when": [
+    {
+     "flag": [
+      "-dry-run",
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews removing resources from the Terraform state",
+     "sayNoTarget": "previews removing resources from the Terraform state"
+    }
+   ]
+  },
+  "state mv": {
+   "kind": "change",
+   "level": 2,
+   "rule": "H3.tf_state",
+   "say": "moves {target} within the Terraform state",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "moves within the Terraform state",
+   "when": [
+    {
+     "flag": [
+      "-dry-run",
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews moving resources in the Terraform state",
+     "sayNoTarget": "previews moving resources in the Terraform state"
+    }
+   ]
+  },
+  "state push": {
+   "kind": "change",
+   "level": 2,
+   "rule": "H3.tf_state",
+   "say": "overwrites the remote Terraform state with a local file"
+  },
+  "state replace-provider": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "rewrites provider addresses in the Terraform state"
+  },
+  "workspace": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Terraform workspaces"
+  },
+  "workspace list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Terraform workspaces"
+  },
+  "workspace show": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the current Terraform workspace"
+  },
+  "workspace select": {
+   "kind": "change",
+   "level": 0,
+   "say": "switches to the Terraform workspace {target}",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "switches to the Terraform workspace"
+  },
+  "workspace new": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Terraform workspace {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "creates the Terraform workspace"
+  },
+  "workspace delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.tf_workspace",
+   "say": "deletes the Terraform workspace {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "deletes the Terraform workspace"
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  }
+ }
+}

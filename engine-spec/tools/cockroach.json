@@ -1,0 +1,277 @@
+{
+ "tool": "cockroach",
+ "noun": "CockroachDB",
+ "domain": "db",
+ "valueFlags": [
+  "--url",
+  "--host",
+  "--port",
+  "-p",
+  "--user",
+  "-u",
+  "--database",
+  "-d",
+  "-e",
+  "--execute",
+  "-f",
+  "--file",
+  "--certs-dir",
+  "--format",
+  "--store",
+  "-s",
+  "--join",
+  "--listen-addr",
+  "--http-addr",
+  "--background",
+  "--set",
+  "--cluster-name",
+  "--locality",
+  "--cache",
+  "--max-sql-memory"
+ ],
+ "env": {
+  "flags": [
+   "--url",
+   "--host",
+   "-d",
+   "--database"
+  ],
+  "vars": [
+   "COCKROACH_URL",
+   "COCKROACH_HOST",
+   "DATABASE_URL"
+  ]
+ },
+ "sub": {
+  "sql": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a CockroachDB session on {target}",
+   "target": {
+    "flag": [
+     "--host",
+     "-d",
+     "--database"
+    ]
+   },
+   "sayNoTarget": "opens a CockroachDB session",
+   "sql": {
+    "flags": [
+     "-e",
+     "--execute"
+    ],
+    "fileFlags": [
+     "-f",
+     "--file"
+    ],
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "demo": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts a temporary CockroachDB cluster",
+   "envSensitive": false,
+   "flags": [
+    "database"
+   ]
+  },
+  "start": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts a CockroachDB node",
+   "flags": [
+    "database"
+   ]
+  },
+  "start-single-node": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts a single CockroachDB node",
+   "flags": [
+    "database"
+   ]
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "initializes a CockroachDB cluster",
+   "flags": [
+    "database"
+   ]
+  },
+  "node status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the CockroachDB nodes",
+   "flags": [
+    "database"
+   ]
+  },
+  "node ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the CockroachDB nodes",
+   "flags": [
+    "database"
+   ]
+  },
+  "node drain": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.node_drain",
+   "say": "drains a CockroachDB node",
+   "flags": [
+    "database"
+   ]
+  },
+  "node decommission": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.node_delete",
+   "say": "decommissions the CockroachDB node {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for cockroach",
+     "sayNoTarget": "shows help for cockroach"
+    }
+   ]
+  },
+  "node recommission": {
+   "kind": "change",
+   "level": 0,
+   "say": "brings a CockroachDB node back",
+   "flags": [
+    "database"
+   ]
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the CockroachDB version",
+   "flags": [
+    "database"
+   ]
+  },
+  "workload init": {
+   "kind": "change",
+   "level": 0,
+   "say": "loads sample data into CockroachDB",
+   "flags": [
+    "database"
+   ]
+  },
+  "workload run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a CockroachDB workload",
+   "flags": [
+    "database"
+   ]
+  },
+  "debug zip": {
+   "kind": "read",
+   "level": 0,
+   "say": "collects CockroachDB debug data",
+   "flags": [
+    "database"
+   ]
+  },
+  "nodelocal upload": {
+   "kind": "change",
+   "level": 0,
+   "say": "uploads a file to a CockroachDB node",
+   "flags": [
+    "database"
+   ]
+  },
+  "userfile upload": {
+   "kind": "change",
+   "level": 0,
+   "say": "uploads a file to CockroachDB",
+   "flags": [
+    "database"
+   ]
+  },
+  "userfile list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists files stored in CockroachDB",
+   "flags": [
+    "database"
+   ]
+  },
+  "userfile delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.file_delete",
+   "say": "deletes files stored in CockroachDB",
+   "flags": [
+    "database"
+   ]
+  },
+  "statement-diag list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists CockroachDB statement diagnostics",
+   "flags": [
+    "database"
+   ]
+  },
+  "sqlfmt": {
+   "kind": "read",
+   "level": 0,
+   "say": "formats SQL text",
+   "flags": [
+    "database"
+   ]
+  },
+  "quit": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.db_shutdown",
+   "say": "shuts down a CockroachDB node",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for cockroach",
+     "sayNoTarget": "shows help for cockroach"
+    }
+   ]
+  }
+ },
+ "verbs": [
+  {
+   "re": "^(?:cert|gen|auth-session|encode-uri)$",
+   "kind": "change",
+   "level": 0,
+   "say": "creates CockroachDB certificates or helper files",
+   "flags": [
+    "database"
+   ]
+  }
+ ]
+}

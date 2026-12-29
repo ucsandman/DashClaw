@@ -1,0 +1,28 @@
+{
+  "tool": "strip",
+  "noun": "strip",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "removes debug symbols from {target}",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "removes debug symbols from a program"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes debug symbols from {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "removes debug symbols from a program"
+    }
+  },
+  "valueFlags": [
+    "-o"
+  ]
+}

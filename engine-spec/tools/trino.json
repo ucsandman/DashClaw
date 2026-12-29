@@ -1,0 +1,77 @@
+{
+ "tool": "trino",
+ "aliases": [
+  "presto"
+ ],
+ "noun": "Trino",
+ "domain": "db",
+ "valueFlags": [
+  "--server",
+  "--catalog",
+  "--schema",
+  "--user",
+  "--execute",
+  "-f",
+  "--file",
+  "--output-format"
+ ],
+ "env": {
+  "flags": [
+   "--server",
+   "--catalog",
+   "--schema"
+  ],
+  "vars": [],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a Trino session on {target}",
+   "target": {
+    "flag": [
+     "--server"
+    ]
+   },
+   "sayNoTarget": "opens a Trino session",
+   "sql": {
+    "flags": [
+     "--execute"
+    ],
+    "fileFlags": [
+     "-f",
+     "--file"
+    ],
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "opens a Trino session on {target}",
+  "target": {
+   "flag": [
+    "--server"
+   ]
+  },
+  "sayNoTarget": "opens a Trino session",
+  "sql": {
+   "flags": [
+    "--execute"
+   ],
+   "fileFlags": [
+    "-f",
+    "--file"
+   ],
+   "stdin": true
+  },
+  "flags": [
+   "database"
+  ]
+ }
+}

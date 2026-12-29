@@ -1,0 +1,38 @@
+{
+ "tool": "keyring",
+ "noun": "the system keyring",
+ "domain": "platform",
+ "sub": {
+  "get": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints a password from the system keyring",
+   "rule": "H5.secret_print",
+   "target": {
+    "rest": true
+   },
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "set": {
+   "kind": "change",
+   "level": 1,
+   "say": "stores a password in the system keyring",
+   "rule": "G.credential_change"
+  },
+  "del": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a password from the system keyring",
+   "rule": "H3.secret_delete",
+   "target": {
+    "rest": true
+   }
+  }
+ },
+ "valueFlags": [
+  "-b",
+  "--keyring-backend"
+ ]
+}

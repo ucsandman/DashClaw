@@ -1,0 +1,28 @@
+{
+  "tool": "uniq",
+  "noun": "uniq",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "removes repeated lines",
+    "target": {
+      "pos": 0
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "removes repeated lines",
+      "target": {
+        "pos": 0
+      }
+    }
+  },
+  "valueFlags": [
+    "-f",
+    "-s",
+    "-w"
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "tool": "rundll32",
+  "noun": "rundll32",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "say": "runs code through the Windows tool rundll32",
+    "rule": "G.lolbin"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 1,
+      "say": "runs code through the Windows tool rundll32",
+      "rule": "G.lolbin"
+    }
+  }
+}

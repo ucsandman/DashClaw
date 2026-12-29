@@ -1,0 +1,45 @@
+{
+ "tool": "memccat",
+ "noun": "Memcached",
+ "domain": "db",
+ "valueFlags": [
+  "--servers",
+  "-s",
+  "--file",
+  "--expire",
+  "--username",
+  "--password"
+ ],
+ "env": {
+  "flags": [
+   "--servers"
+  ],
+  "vars": [
+   "MEMCACHED_SERVERS"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Memcached key {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "read",
+  "level": 0,
+  "say": "reads the Memcached key {target}",
+  "target": {
+   "pos": 0
+  },
+  "flags": [
+   "database"
+  ]
+ }
+}

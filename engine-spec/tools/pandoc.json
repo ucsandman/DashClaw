@@ -1,0 +1,25 @@
+{
+  "tool": "pandoc",
+  "noun": "Pandoc",
+  "domain": "misc",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "converts documents between formats"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "converts documents between formats"
+    }
+  },
+  "valueFlags": [
+    "-o",
+    "-f",
+    "-t",
+    "--from",
+    "--to",
+    "--output"
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "tool": "vitest",
+  "noun": "Vitest",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the project's tests with Vitest"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the project's tests with Vitest"
+    },
+    "run": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the project's tests with Vitest"
+    },
+    "watch": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the project's tests with Vitest"
+    },
+    "bench": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the project's benchmarks with Vitest"
+    },
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the tests"
+    }
+  }
+}

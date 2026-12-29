@@ -1,0 +1,39 @@
+{
+  "tool": "scutil",
+  "noun": "scutil",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads macOS system configuration",
+    "when": [
+      {
+        "flag": [
+          "--set"
+        ],
+        "say": "changes macOS system configuration",
+        "rule": "G.os_setting",
+        "kind": "change",
+        "level": 1
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads macOS system configuration",
+      "when": [
+        {
+          "flag": [
+            "--set"
+          ],
+          "say": "changes macOS system configuration",
+          "rule": "G.os_setting",
+          "kind": "change",
+          "level": 1
+        }
+      ]
+    }
+  }
+}

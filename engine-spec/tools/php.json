@@ -1,0 +1,11 @@
+{
+  "tool": "php",
+  "noun": "PHP",
+  "domain": "lang",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs PHP",
+    "handler": "interp"
+  }
+}

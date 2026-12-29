@@ -1,0 +1,84 @@
+{
+ "tool": "packer",
+ "noun": "Packer",
+ "domain": "iac",
+ "valueFlags": [
+  "-var",
+  "-var-file",
+  "-only",
+  "-except",
+  "-on-error",
+  "-parallel-builds"
+ ],
+ "env": {
+  "flags": [
+   "-var-file",
+   "-var",
+   "-only"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "build": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.paid_resource",
+   "say": "builds machine images with Packer, which can create paid resources"
+  },
+  "validate": {
+   "kind": "read",
+   "level": 0,
+   "say": "validates the Packer template"
+  },
+  "inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Packer template"
+  },
+  "fmt": {
+   "kind": "change",
+   "level": 0,
+   "say": "formats Packer files"
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs Packer plugins"
+  },
+  "fix": {
+   "kind": "read",
+   "level": 0,
+   "say": "rewrites an old Packer template"
+  },
+  "hcl2_upgrade": {
+   "kind": "change",
+   "level": 0,
+   "say": "converts a Packer template"
+  },
+  "console": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens the Packer console"
+  },
+  "plugins": {
+   "kind": "change",
+   "level": 0,
+   "say": "manages Packer plugins"
+  },
+  "plugins installed": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Packer plugins"
+  }
+ }
+}

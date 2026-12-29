@@ -1,0 +1,118 @@
+{
+ "tool": "saml2aws",
+ "noun": "saml2aws",
+ "domain": "cloud",
+ "sub": {
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "signs in and stores temporary AWS credentials",
+   "when": [
+    {
+     "flag": [
+      "--credential-process"
+     ],
+     "kind": "read",
+     "level": 2,
+     "say": "prints temporary AWS credentials",
+     "rule": "H5.disclose",
+     "envSensitive": false
+    }
+   ]
+  },
+  "exec": {
+   "kind": "exec",
+   "level": 1,
+   "say": "runs with temporary AWS credentials",
+   "rule": "G.temp_credentials",
+   "envSensitive": false,
+   "exec": {
+    "afterDashes": true,
+    "fromPos": 0
+   }
+  },
+  "script": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints temporary AWS credentials",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "credential-process": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints temporary AWS credentials",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "console": {
+   "kind": "change",
+   "level": 1,
+   "say": "opens a signed in AWS console session",
+   "rule": "G.temp_credentials",
+   "envSensitive": false,
+   "when": [
+    {
+     "flag": [
+      "--link"
+     ],
+     "kind": "read",
+     "level": 2,
+     "say": "prints a signed in console link",
+     "rule": "H5.disclose",
+     "envSensitive": false
+    }
+   ]
+  },
+  "configure": {
+   "kind": "change",
+   "level": 0,
+   "say": "configures saml2aws"
+  },
+  "list-roles": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists available AWS roles"
+  }
+ },
+ "aliases": [
+  "saml2aws.exe"
+ ],
+ "valueFlags": [
+  "--config",
+  "--credentials-file",
+  "--exec-profile",
+  "--idp-account",
+  "--mfa",
+  "--mfa-token",
+  "--password",
+  "--profile",
+  "--region",
+  "--role",
+  "--session-duration",
+  "--shell",
+  "--url",
+  "--username",
+  "-a",
+  "-p"
+ ],
+ "env": {
+  "flags": [
+   "--profile",
+   "-p",
+   "--idp-account",
+   "-a"
+  ]
+ },
+ "always": [
+  {
+   "flag": [
+    "--help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for saml2aws"
+  }
+ ]
+}

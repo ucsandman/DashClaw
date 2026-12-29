@@ -1,0 +1,131 @@
+{
+ "tool": "fnm",
+ "noun": "fnm",
+ "domain": "pkg",
+ "sub": {
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with fnm",
+   "flags": [
+    "package"
+   ]
+  },
+  "use": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with fnm",
+   "flags": [
+    "package"
+   ]
+  },
+  "i": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with fnm",
+   "flags": [
+    "package"
+   ]
+  },
+  "add": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with fnm",
+   "flags": [
+    "package"
+   ]
+  },
+  "uninstall": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls a tool version with fnm",
+   "flags": [
+    "package"
+   ]
+  },
+  "remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls a tool version with fnm",
+   "flags": [
+    "package"
+   ]
+  },
+  "rm": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls a tool version with fnm",
+   "flags": [
+    "package"
+   ]
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads fnm version information"
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads fnm version information"
+  },
+  "current": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads fnm version information"
+  },
+  "which": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads fnm version information"
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads fnm version information"
+  },
+  "list-remote": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads fnm version information"
+  },
+  "ls-remote": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads fnm version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads fnm version information"
+  },
+  "doctor": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads fnm version information"
+  },
+  "where": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads fnm version information"
+  },
+  "default": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets the default Node version"
+  },
+  "env": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints the fnm environment"
+  },
+  "exec": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command with a chosen Node version",
+   "exec": {
+    "afterDashes": true
+   }
+  }
+ }
+}

@@ -1,0 +1,43 @@
+{
+ "tool": "initdb",
+ "noun": "Postgres",
+ "domain": "db",
+ "valueFlags": [
+  "-D",
+  "--pgdata",
+  "-U",
+  "--username",
+  "-E",
+  "--encoding",
+  "--locale",
+  "-A",
+  "--auth"
+ ],
+ "env": {
+  "flags": [
+   "-D",
+   "--pgdata"
+  ],
+  "vars": [
+   "PGDATA"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a new Postgres data directory",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "change",
+  "level": 0,
+  "say": "creates a new Postgres data directory",
+  "flags": [
+   "database"
+  ]
+ }
+}

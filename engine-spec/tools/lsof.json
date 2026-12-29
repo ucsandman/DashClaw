@@ -1,0 +1,17 @@
+{
+  "tool": "lsof",
+  "noun": "lsof",
+  "domain": "proc",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "lists open files and network connections"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists open files and network connections"
+    }
+  }
+}

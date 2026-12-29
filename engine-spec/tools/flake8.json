@@ -1,0 +1,27 @@
+{
+  "tool": "flake8",
+  "noun": "Flake8",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks code with Flake8"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks code with Flake8"
+    }
+  },
+  "valueFlags": [
+    "-c",
+    "--config",
+    "-f",
+    "--format",
+    "-o",
+    "--output",
+    "--ext",
+    "--max-warnings"
+  ]
+}

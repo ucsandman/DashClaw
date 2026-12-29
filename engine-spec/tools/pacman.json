@@ -1,0 +1,73 @@
+{
+ "tool": "pacman",
+ "noun": "pacman",
+ "domain": "pkg",
+ "sub": {
+  "": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or queries packages with pacman",
+   "when": [
+    {
+     "say": "reads pacman package information",
+     "level": 0,
+     "kind": "read",
+     "flag": [
+      "-Q",
+      "--query",
+      "-F",
+      "--files"
+     ]
+    },
+    {
+     "say": "removes pacman packages",
+     "level": 1,
+     "rule": "G.pkg_remove",
+     "kind": "destroy",
+     "flag": [
+      "-R",
+      "--remove"
+     ]
+    }
+   ],
+   "flags": [
+    "package"
+   ]
+  }
+ },
+ "aliases": [
+  "yay",
+  "paru"
+ ],
+ "fallback": {
+  "kind": "change",
+  "level": 0,
+  "say": "installs or queries packages with pacman",
+  "when": [
+   {
+    "say": "reads pacman package information",
+    "level": 0,
+    "kind": "read",
+    "flag": [
+     "-Q",
+     "--query",
+     "-F",
+     "--files"
+    ]
+   },
+   {
+    "say": "removes pacman packages",
+    "level": 1,
+    "rule": "G.pkg_remove",
+    "kind": "destroy",
+    "flag": [
+     "-R",
+     "--remove"
+    ]
+   }
+  ],
+  "flags": [
+   "package"
+  ]
+ }
+}

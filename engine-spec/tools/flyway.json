@@ -1,0 +1,390 @@
+{
+ "tool": "flyway",
+ "noun": "Flyway",
+ "domain": "db",
+ "valueFlags": [
+  "--color"
+ ],
+ "env": {
+  "flags": [
+   "-url",
+   "--url",
+   "-environment",
+   "--environment"
+  ],
+  "vars": [
+   "FLYWAY_URL",
+   "DATABASE_URL",
+   "FLYWAY_ENVIRONMENT"
+  ]
+ },
+ "sub": {
+  "clean": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "drops every object in the schema with Flyway",
+   "when": [
+    {
+     "re": "^clean$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Flyway",
+     "sayNoTarget": "drops every object in the schema with Flyway"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for flyway",
+     "sayNoTarget": "shows help for flyway"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending Flyway migrations",
+   "when": [
+    {
+     "re": "^clean$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Flyway",
+     "sayNoTarget": "drops every object in the schema with Flyway"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for flyway",
+     "sayNoTarget": "shows help for flyway"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "info": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Flyway migrations",
+   "when": [
+    {
+     "re": "^clean$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Flyway",
+     "sayNoTarget": "drops every object in the schema with Flyway"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for flyway",
+     "sayNoTarget": "shows help for flyway"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "validate": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the Flyway migrations",
+   "when": [
+    {
+     "re": "^clean$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Flyway",
+     "sayNoTarget": "drops every object in the schema with Flyway"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for flyway",
+     "sayNoTarget": "shows help for flyway"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "baseline": {
+   "kind": "change",
+   "level": 0,
+   "say": "marks the database as a Flyway baseline",
+   "when": [
+    {
+     "re": "^clean$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Flyway",
+     "sayNoTarget": "drops every object in the schema with Flyway"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for flyway",
+     "sayNoTarget": "shows help for flyway"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "repair": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.migration_history",
+   "say": "repairs the Flyway migration history",
+   "when": [
+    {
+     "re": "^clean$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Flyway",
+     "sayNoTarget": "drops every object in the schema with Flyway"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for flyway",
+     "sayNoTarget": "shows help for flyway"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "undo": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back the last Flyway migration",
+   "when": [
+    {
+     "re": "^clean$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Flyway",
+     "sayNoTarget": "drops every object in the schema with Flyway"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for flyway",
+     "sayNoTarget": "shows help for flyway"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "check": {
+   "kind": "read",
+   "level": 0,
+   "say": "reports on the pending Flyway migrations",
+   "when": [
+    {
+     "re": "^clean$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Flyway",
+     "sayNoTarget": "drops every object in the schema with Flyway"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for flyway",
+     "sayNoTarget": "shows help for flyway"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "snapshot": {
+   "kind": "read",
+   "level": 0,
+   "say": "takes a snapshot of the database schema",
+   "when": [
+    {
+     "re": "^clean$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Flyway",
+     "sayNoTarget": "drops every object in the schema with Flyway"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for flyway",
+     "sayNoTarget": "shows help for flyway"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Flyway version",
+   "when": [
+    {
+     "re": "^clean$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Flyway",
+     "sayNoTarget": "drops every object in the schema with Flyway"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for flyway",
+     "sayNoTarget": "shows help for flyway"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "generate": {
+   "kind": "change",
+   "level": 0,
+   "say": "generates a Flyway migration",
+   "when": [
+    {
+     "re": "^clean$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Flyway",
+     "sayNoTarget": "drops every object in the schema with Flyway"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for flyway",
+     "sayNoTarget": "shows help for flyway"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "diff": {
+   "kind": "read",
+   "level": 0,
+   "say": "compares database schemas with Flyway",
+   "when": [
+    {
+     "re": "^clean$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Flyway",
+     "sayNoTarget": "drops every object in the schema with Flyway"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for flyway",
+     "sayNoTarget": "shows help for flyway"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help for Flyway",
+   "when": [
+    {
+     "re": "^clean$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops every object in the schema with Flyway",
+     "sayNoTarget": "drops every object in the schema with Flyway"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for flyway",
+     "sayNoTarget": "shows help for flyway"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

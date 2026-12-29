@@ -1,0 +1,463 @@
+{
+ "tool": "ibmcloud",
+ "noun": "IBM Cloud",
+ "domain": "cloud",
+ "sub": {
+  "resource service-instance-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the service instance {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "pos": 0
+   }
+  },
+  "resource group-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the resource group {target}",
+   "rule": "H3.stack",
+   "target": {
+    "pos": 0
+   }
+  },
+  "resource service-key-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the service key {target}",
+   "rule": "H3.identity",
+   "target": {
+    "pos": 0
+   }
+  },
+  "is instance-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the virtual server {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "is volume-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the volume {target}",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "is vpc-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the VPC {target}",
+   "rule": "H3.network",
+   "target": {
+    "pos": 0
+   }
+  },
+  "is snapshot-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the snapshot {target}",
+   "rule": "H3.backup",
+   "target": {
+    "pos": 0
+   }
+  },
+  "is key-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the SSH key {target}",
+   "rule": "H3.identity",
+   "target": {
+    "pos": 0
+   }
+  },
+  "ks cluster rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Kubernetes cluster {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "oc cluster rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the OpenShift cluster {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "cf delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Cloud Foundry app {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "cf delete-service": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the service instance {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "pos": 0
+   }
+  },
+  "cf delete-space": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the space {target}",
+   "rule": "H3.stack",
+   "target": {
+    "pos": 0
+   }
+  },
+  "cf delete-org": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the organization {target}",
+   "rule": "H3.account",
+   "target": {
+    "pos": 0
+   }
+  },
+  "ce app delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Code Engine app {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "ce project delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Code Engine project {target}",
+   "rule": "H3.project",
+   "target": {
+    "pos": 0
+   }
+  },
+  "iam api-key-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the API key {target}",
+   "rule": "H3.identity",
+   "target": {
+    "pos": 0
+   }
+  },
+  "iam service-id-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the service ID {target}",
+   "rule": "H3.identity",
+   "target": {
+    "pos": 0
+   }
+  },
+  "iam service-api-key-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the service API key {target}",
+   "rule": "H3.identity",
+   "target": {
+    "pos": 0
+   }
+  },
+  "cdb deployment-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the database deployment {target}",
+   "rule": "H3.database",
+   "target": {
+    "pos": 0
+   }
+  },
+  "cr image-rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the container image {target}",
+   "rule": "H3.registry",
+   "target": {
+    "pos": 0
+   }
+  },
+  "cr namespace-rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the registry namespace {target}",
+   "rule": "H3.registry",
+   "target": {
+    "pos": 0
+   }
+  },
+  "fn action delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the cloud function {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "cos object-delete": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes an object from bucket {target}",
+   "rule": "G.object_delete",
+   "target": {
+    "flag": [
+     "--bucket"
+    ]
+   }
+  },
+  "cos delete-object": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes an object from bucket {target}",
+   "rule": "G.object_delete",
+   "target": {
+    "flag": [
+     "--bucket"
+    ]
+   }
+  },
+  "cos objects-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes objects in bulk from bucket {target}",
+   "rule": "H3.storage",
+   "target": {
+    "flag": [
+     "--bucket"
+    ]
+   }
+  },
+  "cos delete-objects": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes objects in bulk from bucket {target}",
+   "rule": "H3.storage",
+   "target": {
+    "flag": [
+     "--bucket"
+    ]
+   }
+  },
+  "cos bucket-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the storage bucket {target}",
+   "rule": "H3.storage",
+   "target": {
+    "flag": [
+     "--bucket"
+    ]
+   }
+  },
+  "cos delete-bucket": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the storage bucket {target}",
+   "rule": "H3.storage",
+   "target": {
+    "flag": [
+     "--bucket"
+    ]
+   }
+  },
+  "iam api-key-create": {
+   "kind": "read",
+   "level": 2,
+   "say": "creates an API key and prints it",
+   "rule": "H5.disclose",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "iam service-api-key-create": {
+   "kind": "read",
+   "level": 2,
+   "say": "creates a service API key and prints it",
+   "rule": "H5.disclose",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "iam oauth-tokens": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints a cloud access token",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "resource service-key": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the credentials of service key {target}",
+   "rule": "H5.disclose",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "secrets-manager secret": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints a stored secret",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "is instance-stop": {
+   "kind": "change",
+   "level": 2,
+   "say": "stops virtual server {target}",
+   "rule": "H9.stop_service",
+   "target": {
+    "pos": 0
+   }
+  },
+  "is instance-create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a virtual server",
+   "rule": "G.paid_resource"
+  },
+  "ks cluster create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a Kubernetes cluster",
+   "rule": "G.paid_resource"
+  },
+  "resource service-instance-create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the service instance {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "pos": 0
+   }
+  },
+  "cf push": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys an application {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "ce app update": {
+   "kind": "change",
+   "level": 1,
+   "say": "updates the app {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "signs in to IBM Cloud"
+  },
+  "target": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes the targeted account or region"
+  }
+ },
+ "aliases": [
+  "ibmcloud.exe"
+ ],
+ "valueFlags": [
+  "--apikey",
+  "--body",
+  "--bucket",
+  "--file",
+  "--key",
+  "--name",
+  "--output",
+  "--region",
+  "--resource-group",
+  "-a",
+  "-c",
+  "-g",
+  "-n",
+  "-r"
+ ],
+ "env": {
+  "flags": [
+   "-g",
+   "--resource-group",
+   "--bucket",
+   "--name",
+   "-r"
+  ],
+  "positional": true
+ },
+ "verbs": [
+  {
+   "re": "^(?:list|ls|get|show|view|describe|logs|status|info)$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^(?:delete|rm|purge|[a-z0-9-]+-delete|[a-z0-9-]+-rm|delete-[a-z0-9-]+)$",
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes {noun} resources with {sub}",
+   "rule": "H3.destroy"
+  },
+  {
+   "re": "^(?:poweroff|power-off|shutdown|stop|halt|disable|detach|reset|reboot|power-cycle|power-reset)$",
+   "kind": "change",
+   "level": 1,
+   "say": "stops or detaches {noun} resources with {sub}",
+   "rule": "G.prod_change"
+  },
+  {
+   "re": "^(?:create|update|add|set|start|attach|resize|apply|upload|enable|poweron|power-on|deploy)$",
+   "kind": "change",
+   "level": 0,
+   "say": "changes {noun} resources with {sub}"
+  }
+ ],
+ "always": [
+  {
+   "flag": [
+    "--dry-run"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "previews {sub} without changing anything"
+  },
+  {
+   "flag": [
+    "--help",
+    "-h"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

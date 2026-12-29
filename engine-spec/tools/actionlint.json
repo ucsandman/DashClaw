@@ -1,0 +1,27 @@
+{
+  "tool": "actionlint",
+  "noun": "actionlint",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks code with actionlint"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks code with actionlint"
+    }
+  },
+  "valueFlags": [
+    "-c",
+    "--config",
+    "-f",
+    "--format",
+    "-o",
+    "--output",
+    "--ext",
+    "--max-warnings"
+  ]
+}

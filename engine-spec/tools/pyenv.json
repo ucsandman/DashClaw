@@ -1,0 +1,156 @@
+{
+ "tool": "pyenv",
+ "noun": "pyenv",
+ "domain": "pkg",
+ "sub": {
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with pyenv",
+   "flags": [
+    "package"
+   ]
+  },
+  "use": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with pyenv",
+   "flags": [
+    "package"
+   ]
+  },
+  "i": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with pyenv",
+   "flags": [
+    "package"
+   ]
+  },
+  "add": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with pyenv",
+   "flags": [
+    "package"
+   ]
+  },
+  "uninstall": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls a tool version with pyenv",
+   "flags": [
+    "package"
+   ]
+  },
+  "remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls a tool version with pyenv",
+   "flags": [
+    "package"
+   ]
+  },
+  "rm": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls a tool version with pyenv",
+   "flags": [
+    "package"
+   ]
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads pyenv version information"
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads pyenv version information"
+  },
+  "current": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads pyenv version information"
+  },
+  "which": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads pyenv version information"
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads pyenv version information"
+  },
+  "list-remote": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads pyenv version information"
+  },
+  "ls-remote": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads pyenv version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads pyenv version information"
+  },
+  "doctor": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads pyenv version information"
+  },
+  "where": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads pyenv version information"
+  },
+  "global": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets the global Python version"
+  },
+  "local": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets the folder Python version"
+  },
+  "shell": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets the shell Python version"
+  },
+  "versions": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Python versions"
+  },
+  "rehash": {
+   "kind": "change",
+   "level": 0,
+   "say": "rebuilds shims"
+  },
+  "exec": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command through pyenv",
+   "exec": {
+    "fromPos": 0
+   }
+  },
+  "virtualenv": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a virtual environment"
+  },
+  "init": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints pyenv shell setup"
+  }
+ }
+}

@@ -1,0 +1,19 @@
+{
+  "tool": "batch",
+  "noun": "batch",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "say": "schedules a command to run later",
+    "rule": "G.persistence"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 1,
+      "say": "schedules a command to run later",
+      "rule": "G.persistence"
+    }
+  }
+}

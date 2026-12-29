@@ -1,0 +1,41 @@
+{
+  "tool": "mkcert",
+  "noun": "mkcert",
+  "domain": "net",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "creates a local development certificate",
+    "when": [
+      {
+        "flag": [
+          "-install",
+          "-uninstall"
+        ],
+        "say": "changes the trusted certificates of this machine",
+        "rule": "G.trust_store",
+        "kind": "change",
+        "level": 1
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a local development certificate",
+      "when": [
+        {
+          "flag": [
+            "-install",
+            "-uninstall"
+          ],
+          "say": "changes the trusted certificates of this machine",
+          "rule": "G.trust_store",
+          "kind": "change",
+          "level": 1
+        }
+      ]
+    }
+  }
+}

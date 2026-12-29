@@ -1,0 +1,170 @@
+{
+ "tool": "amplify",
+ "noun": "AWS Amplify",
+ "domain": "platform",
+ "sub": {
+  "delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Amplify project and its cloud resources",
+   "rule": "H3.stack"
+  },
+  "env remove": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "removes the Amplify environment {target}",
+   "rule": "H3.stack",
+   "target": {
+    "pos": 0
+   }
+  },
+  "push": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys backend changes to the cloud",
+   "rule": "G.prod_change"
+  },
+  "publish": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys the backend and frontend",
+   "rule": "G.prod_change"
+  },
+  "remove": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes the {target} category from the project configuration",
+   "rule": "G.config_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "add": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds {target} to the project configuration",
+   "target": {
+    "pos": 0
+   }
+  },
+  "update": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes {target} in the project configuration",
+   "target": {
+    "pos": 0
+   }
+  },
+  "init": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates an Amplify project in the cloud",
+   "rule": "G.paid_resource"
+  },
+  "env add": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a new environment",
+   "rule": "G.paid_resource"
+  },
+  "env checkout": {
+   "kind": "change",
+   "level": 0,
+   "say": "switches to environment {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "env pull": {
+   "kind": "change",
+   "level": 0,
+   "say": "pulls the environment configuration"
+  },
+  "env list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists environments"
+  },
+  "env get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads environment {target}",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   }
+  },
+  "pull": {
+   "kind": "change",
+   "level": 0,
+   "say": "pulls the backend configuration"
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the project status"
+  },
+  "console": {
+   "kind": "read",
+   "level": 0,
+   "say": "opens the console"
+  },
+  "configure": {
+   "kind": "change",
+   "level": 0,
+   "say": "configures Amplify credentials"
+  },
+  "mock": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs local mock services"
+  },
+  "serve": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts the development server"
+  },
+  "codegen": {
+   "kind": "change",
+   "level": 0,
+   "say": "generates code"
+  },
+  "build": {
+   "kind": "exec",
+   "level": 0,
+   "say": "builds the backend"
+  }
+ },
+ "aliases": [
+  "amplify.exe",
+  "amplify.cmd"
+ ],
+ "valueFlags": [
+  "--amplify",
+  "--appId",
+  "--envName",
+  "--name",
+  "--profile",
+  "--providers"
+ ],
+ "env": {
+  "flags": [
+   "--profile",
+   "--envName",
+   "--name"
+  ],
+  "positional": true
+ },
+ "always": [
+  {
+   "flag": [
+    "--help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for amplify"
+  }
+ ]
+}

@@ -1,0 +1,360 @@
+{
+ "tool": "eksctl",
+ "noun": "eksctl",
+ "domain": "cloud",
+ "valueFlags": [
+  "--name",
+  "-n",
+  "--region",
+  "-r",
+  "--cluster",
+  "--profile",
+  "-p",
+  "-f",
+  "--config-file",
+  "--nodegroup-name",
+  "--namespace",
+  "-o",
+  "--output",
+  "--nodes",
+  "-N",
+  "--nodes-min",
+  "-m",
+  "--nodes-max",
+  "-M",
+  "--node-type",
+  "-t",
+  "--version",
+  "--timeout",
+  "--kubeconfig",
+  "--zones",
+  "--tags",
+  "--arn",
+  "--group",
+  "--username",
+  "--role",
+  "--approve-arn"
+ ],
+ "env": {
+  "flags": [
+   "--name",
+   "-n",
+   "--cluster",
+   "--profile",
+   "-p",
+   "-f",
+   "--config-file"
+  ],
+  "vars": [
+   "AWS_PROFILE"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "delete cluster": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.cluster",
+   "say": "deletes the EKS cluster {target}",
+   "target": {
+    "flag": [
+     "--name",
+     "-n",
+     "-f",
+     "--config-file"
+    ],
+    "pos": 0
+   },
+   "flags": [
+    "destructive"
+   ],
+   "sayNoTarget": "deletes the EKS cluster",
+   "when": []
+  },
+  "delete nodegroup": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.compute",
+   "say": "deletes the EKS node group {target}",
+   "target": {
+    "flag": [
+     "--name",
+     "-n",
+     "-f",
+     "--config-file"
+    ],
+    "pos": 0
+   },
+   "flags": [
+    "destructive"
+   ],
+   "sayNoTarget": "deletes the EKS node group",
+   "when": []
+  },
+  "delete fargateprofile": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.compute",
+   "say": "deletes the EKS Fargate profile {target}",
+   "target": {
+    "flag": [
+     "--name",
+     "-n",
+     "-f",
+     "--config-file"
+    ],
+    "pos": 0
+   },
+   "flags": [
+    "destructive"
+   ],
+   "sayNoTarget": "deletes the EKS Fargate profile",
+   "when": []
+  },
+  "delete addon": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "removes an EKS add on"
+  },
+  "delete iamserviceaccount": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.identity",
+   "say": "deletes an EKS IAM service account"
+  },
+  "delete iamidentitymapping": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H10.lockout",
+   "say": "removes an IAM identity mapping from the cluster"
+  },
+  "delete accessentry": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H10.lockout",
+   "say": "removes an EKS access entry"
+  },
+  "delete podidentityassociation": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.identity",
+   "say": "deletes a pod identity association"
+  },
+  "get": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists EKS resources"
+  },
+  "get cluster": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists EKS resources"
+  },
+  "get clusters": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists EKS resources"
+  },
+  "get nodegroup": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists EKS resources"
+  },
+  "get addon": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists EKS resources"
+  },
+  "get iamserviceaccount": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists EKS resources"
+  },
+  "get iamidentitymapping": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists EKS resources"
+  },
+  "get fargateprofile": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists EKS resources"
+  },
+  "get accessentry": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists EKS resources"
+  },
+  "info": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists EKS resources"
+  },
+  "create cluster": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.paid_resource",
+   "say": "creates paid EKS resources",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews the EKS resources without creating them",
+     "sayNoTarget": "previews the EKS resources without creating them"
+    }
+   ]
+  },
+  "create nodegroup": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.paid_resource",
+   "say": "creates paid EKS resources",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews the EKS resources without creating them",
+     "sayNoTarget": "previews the EKS resources without creating them"
+    }
+   ]
+  },
+  "create fargateprofile": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.paid_resource",
+   "say": "creates paid EKS resources",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews the EKS resources without creating them",
+     "sayNoTarget": "previews the EKS resources without creating them"
+    }
+   ]
+  },
+  "create addon": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes EKS cluster access or add ons"
+  },
+  "create iamserviceaccount": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes EKS cluster access or add ons"
+  },
+  "create iamidentitymapping": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes EKS cluster access or add ons"
+  },
+  "create accessentry": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes EKS cluster access or add ons"
+  },
+  "create podidentityassociation": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes EKS cluster access or add ons"
+  },
+  "scale nodegroup": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "scales an EKS node group"
+  },
+  "upgrade cluster": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "upgrades the EKS cluster"
+  },
+  "upgrade nodegroup": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "upgrades an EKS node group"
+  },
+  "upgrade addon": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "upgrades an EKS add on"
+  },
+  "drain nodegroup": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "drains an EKS node group"
+  },
+  "update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "updates EKS resources"
+  },
+  "utils": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes EKS cluster settings"
+  },
+  "utils describe-stacks": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the EKS CloudFormation stacks"
+  },
+  "utils write-kubeconfig": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the kubeconfig",
+   "envSensitive": false
+  },
+  "register cluster": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "registers a cluster with EKS"
+  },
+  "deregister cluster": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deregisters a cluster from EKS"
+  },
+  "enable": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "enables an EKS cluster feature"
+  }
+ }
+}

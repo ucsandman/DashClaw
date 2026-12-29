@@ -1,0 +1,20 @@
+{
+  "tool": "mv",
+  "noun": "mv",
+  "domain": "fs",
+  "valueFlags": [
+    "-t",
+    "--target-directory",
+    "-S",
+    "--suffix",
+    "--exclude",
+    "--include",
+    "--filter"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "moves files",
+    "handler": "mv"
+  }
+}

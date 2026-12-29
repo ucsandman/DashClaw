@@ -1,0 +1,17 @@
+{
+  "tool": "tsort",
+  "noun": "tsort",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "orders items by their dependencies"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "orders items by their dependencies"
+    }
+  }
+}

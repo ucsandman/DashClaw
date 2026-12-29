@@ -1,0 +1,17 @@
+{
+  "tool": "uptime",
+  "noun": "uptime",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows how long the machine has been running"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows how long the machine has been running"
+    }
+  }
+}

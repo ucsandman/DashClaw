@@ -1,0 +1,27 @@
+{
+  "tool": "pvremove",
+  "noun": "pvremove",
+  "domain": "sys",
+  "fallback": {
+    "kind": "destroy",
+    "level": 2,
+    "say": "removes the disk physical volume {target}",
+    "rule": "H1.device",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "removes a disk physical volume"
+  },
+  "sub": {
+    "": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "removes the disk physical volume {target}",
+      "rule": "H1.device",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "removes a disk physical volume"
+    }
+  }
+}

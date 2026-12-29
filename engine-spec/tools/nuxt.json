@@ -1,0 +1,108 @@
+{
+  "tool": "nuxt",
+  "noun": "Nuxt",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a Nuxt command"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a Nuxt command"
+    },
+    "build": {
+      "kind": "change",
+      "level": 0,
+      "say": "builds the app with Nuxt"
+    },
+    "dev": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Nuxt development server"
+    },
+    "develop": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Nuxt development server"
+    },
+    "start": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Nuxt server"
+    },
+    "preview": {
+      "kind": "exec",
+      "level": 0,
+      "say": "serves the built app for preview"
+    },
+    "lint": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks code style with Nuxt"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Nuxt environment details"
+    },
+    "clean": {
+      "kind": "destroy",
+      "level": 0,
+      "say": "removes the build cache"
+    },
+    "generate": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates files with Nuxt"
+    },
+    "g": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates files with Nuxt"
+    },
+    "add": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds a feature to the project with Nuxt"
+    },
+    "check": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks the project with Nuxt"
+    },
+    "sync": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates project types with Nuxt"
+    },
+    "test": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the project's tests with Nuxt"
+    },
+    "serve": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Nuxt development server"
+    },
+    "export": {
+      "kind": "change",
+      "level": 0,
+      "say": "exports the site as static files with Nuxt"
+    },
+    "typegen": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates types with Nuxt"
+    },
+    "deploy": {
+      "kind": "change",
+      "level": 1,
+      "say": "deploys the app with Nuxt",
+      "rule": "G.deploy"
+    }
+  }
+}

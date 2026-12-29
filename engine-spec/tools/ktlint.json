@@ -1,0 +1,37 @@
+{
+  "tool": "ktlint",
+  "noun": "ktlint",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks code style with ktlint",
+    "when": [
+      {
+        "flag": [
+          "-F",
+          "--format"
+        ],
+        "kind": "change",
+        "say": "formats files with ktlint"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks code style with ktlint",
+      "when": [
+        {
+          "flag": [
+            "-F",
+            "--format"
+          ],
+          "kind": "change",
+          "say": "formats files with ktlint"
+        }
+      ]
+    }
+  }
+}

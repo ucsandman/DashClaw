@@ -1,0 +1,17 @@
+{
+  "tool": "trufflehog",
+  "noun": "TruffleHog",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "scans for leaked secrets"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "scans for leaked secrets"
+    }
+  }
+}

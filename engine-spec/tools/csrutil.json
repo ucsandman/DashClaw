@@ -1,0 +1,24 @@
+{
+  "tool": "csrutil",
+  "noun": "csrutil",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes system integrity protection",
+    "rule": "G.os_setting"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes system integrity protection",
+      "rule": "G.os_setting"
+    },
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows system integrity protection status"
+    }
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "tool": "ip",
+  "noun": "ip",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows network settings",
+    "when": [
+      {
+        "re": "^(?:add|del|delete|set|flush|change|replace|append)$",
+        "kind": "change",
+        "level": 1,
+        "rule": "G.network_config",
+        "say": "changes network settings"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows network settings",
+      "when": [
+        {
+          "re": "^(?:add|del|delete|set|flush|change|replace|append)$",
+          "kind": "change",
+          "level": 1,
+          "rule": "G.network_config",
+          "say": "changes network settings"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-n",
+    "-netns",
+    "-f",
+    "-family"
+  ]
+}

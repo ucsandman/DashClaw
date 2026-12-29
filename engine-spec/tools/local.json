@@ -1,0 +1,17 @@
+{
+  "tool": "local",
+  "noun": "the shell",
+  "domain": "misc",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "sets local shell variables"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "sets local shell variables"
+    }
+  }
+}

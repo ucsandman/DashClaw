@@ -1,0 +1,45 @@
+{
+  "tool": "standardrb",
+  "noun": "Standard Ruby",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks code with Standard Ruby",
+    "when": [
+      {
+        "flag": [
+          "--fix"
+        ],
+        "kind": "change",
+        "say": "fixes code problems with Standard Ruby"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks code with Standard Ruby",
+      "when": [
+        {
+          "flag": [
+            "--fix"
+          ],
+          "kind": "change",
+          "say": "fixes code problems with Standard Ruby"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-c",
+    "--config",
+    "-f",
+    "--format",
+    "-o",
+    "--output",
+    "--ext",
+    "--max-warnings"
+  ]
+}

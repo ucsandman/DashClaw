@@ -1,0 +1,26 @@
+{
+  "tool": "install",
+  "aliases": [
+    "ginstall"
+  ],
+  "noun": "install",
+  "domain": "fs",
+  "valueFlags": [
+    "-m",
+    "--mode",
+    "-o",
+    "--owner",
+    "-g",
+    "--group",
+    "-t",
+    "--target-directory",
+    "-S",
+    "--suffix"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "copies files into place",
+    "handler": "cp"
+  }
+}

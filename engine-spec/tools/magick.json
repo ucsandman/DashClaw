@@ -1,0 +1,17 @@
+{
+  "tool": "magick",
+  "noun": "ImageMagick",
+  "domain": "misc",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "converts or edits images"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "converts or edits images"
+    }
+  }
+}

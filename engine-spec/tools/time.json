@@ -1,0 +1,20 @@
+{
+  "tool": "time",
+  "aliases": [
+    "gtime"
+  ],
+  "noun": "time",
+  "domain": "proc",
+  "valueFlags": [
+    "-f",
+    "--format",
+    "-o",
+    "--output"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "measures nothing",
+    "handler": "wrap"
+  }
+}

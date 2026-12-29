@@ -1,0 +1,58 @@
+{
+  "tool": "nft",
+  "noun": "the firewall",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes firewall rules",
+    "rule": "G.firewall"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes firewall rules",
+      "rule": "G.firewall"
+    },
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists firewall rules"
+    },
+    "flush": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "removes firewall rules",
+      "rule": "H9.firewall"
+    },
+    "delete": {
+      "kind": "destroy",
+      "level": 1,
+      "say": "deletes a firewall rule",
+      "rule": "G.firewall"
+    },
+    "delete table": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "removes a firewall table",
+      "rule": "H9.firewall"
+    },
+    "add": {
+      "kind": "change",
+      "level": 1,
+      "say": "adds a firewall rule",
+      "rule": "G.firewall"
+    },
+    "insert": {
+      "kind": "change",
+      "level": 1,
+      "say": "adds a firewall rule",
+      "rule": "G.firewall"
+    }
+  },
+  "valueFlags": [
+    "-f",
+    "--file"
+  ]
+}

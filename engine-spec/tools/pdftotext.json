@@ -1,0 +1,23 @@
+{
+  "tool": "pdftotext",
+  "noun": "pdftotext",
+  "domain": "misc",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "extracts text from a PDF",
+    "target": {
+      "pos": 0
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "extracts text from a PDF",
+      "target": {
+        "pos": 0
+      }
+    }
+  }
+}

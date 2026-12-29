@@ -1,0 +1,17 @@
+{
+  "tool": "vmstat",
+  "noun": "vmstat",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows memory and processor statistics"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows memory and processor statistics"
+    }
+  }
+}

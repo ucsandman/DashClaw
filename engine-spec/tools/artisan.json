@@ -1,0 +1,818 @@
+{
+ "tool": "artisan",
+ "noun": "Laravel",
+ "domain": "db",
+ "valueFlags": [
+  "--env",
+  "--database",
+  "--path",
+  "--class",
+  "--seeder",
+  "--step",
+  "--port",
+  "--host",
+  "--queue",
+  "--execute",
+  "--tries",
+  "--timeout",
+  "--memory",
+  "--sleep",
+  "--name",
+  "--schema-path",
+  "--hours",
+  "--only",
+  "--filter"
+ ],
+ "env": {
+  "flags": [
+   "--env",
+   "--database"
+  ],
+  "vars": [
+   "APP_ENV",
+   "DB_CONNECTION",
+   "DB_DATABASE",
+   "DB_HOST",
+   "DATABASE_URL"
+  ]
+ },
+ "sub": {
+  "migrate:fresh": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "drops every table and runs all Laravel migrations again",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for artisan",
+     "sayNoTarget": "shows help for artisan"
+    }
+   ]
+  },
+  "migrate:refresh": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "rolls back every Laravel migration and runs them again",
+   "when": [
+    {
+     "flag": [
+      "--step"
+     ],
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.rollback",
+     "say": "rolls back some Laravel migrations and runs them again",
+     "sayNoTarget": "rolls back some Laravel migrations and runs them again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for artisan",
+     "sayNoTarget": "shows help for artisan"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate:reset": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "rolls back every Laravel migration",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for artisan",
+     "sayNoTarget": "shows help for artisan"
+    }
+   ]
+  },
+  "db:wipe": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "drops every table in the Laravel database",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for artisan",
+     "sayNoTarget": "shows help for artisan"
+    }
+   ]
+  },
+  "migrate:rollback": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back the last batch of Laravel migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending Laravel migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate:install": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Laravel migration table",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate:status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Laravel migration status",
+   "flags": [
+    "database"
+   ]
+  },
+  "db:seed": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the Laravel database seeders",
+   "flags": [
+    "database"
+   ]
+  },
+  "db:show": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Laravel app",
+   "flags": [
+    "database"
+   ]
+  },
+  "db:table": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Laravel app",
+   "flags": [
+    "database"
+   ]
+  },
+  "db:monitor": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Laravel app",
+   "flags": [
+    "database"
+   ]
+  },
+  "model:show": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Laravel app",
+   "flags": [
+    "database"
+   ]
+  },
+  "route:list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Laravel app",
+   "flags": [
+    "database"
+   ]
+  },
+  "event:list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Laravel app",
+   "flags": [
+    "database"
+   ]
+  },
+  "schedule:list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Laravel app",
+   "flags": [
+    "database"
+   ]
+  },
+  "queue:failed": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Laravel app",
+   "flags": [
+    "database"
+   ]
+  },
+  "queue:monitor": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Laravel app",
+   "flags": [
+    "database"
+   ]
+  },
+  "config:show": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Laravel app",
+   "flags": [
+    "database"
+   ]
+  },
+  "about": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Laravel app",
+   "flags": [
+    "database"
+   ]
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Laravel app",
+   "flags": [
+    "database"
+   ]
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Laravel app",
+   "flags": [
+    "database"
+   ]
+  },
+  "env": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Laravel app",
+   "flags": [
+    "database"
+   ]
+  },
+  "channel:list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Laravel app",
+   "flags": [
+    "database"
+   ]
+  },
+  "db": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a database session for the Laravel app",
+   "sql": {
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "schema:dump": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the Laravel schema file",
+   "when": [
+    {
+     "flag": [
+      "--prune"
+     ],
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.file_delete",
+     "say": "writes the Laravel schema file and deletes the migration files",
+     "sayNoTarget": "writes the Laravel schema file and deletes the migration files"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "tinker": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs PHP code in the Laravel app",
+   "when": [
+    {
+     "re": "(?:[:][:]truncate[(]|[)]->truncate[(]|dropAllTables[(]|Schema::drop)",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties or drops a table from PHP code",
+     "sayNoTarget": "empties or drops a table from PHP code"
+    },
+    {
+     "re": "(?:::query[(][)]->delete[(]|table[(][^()]*[)]->delete[(])",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.delete_all",
+     "say": "deletes every row of a table from PHP code",
+     "sayNoTarget": "deletes every row of a table from PHP code"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for artisan",
+     "sayNoTarget": "shows help for artisan"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "serve": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts the Laravel development server",
+   "flags": [
+    "database"
+   ]
+  },
+  "test": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Laravel tests",
+   "flags": [
+    "database"
+   ]
+  },
+  "dusk": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Laravel browser tests",
+   "flags": [
+    "database"
+   ]
+  },
+  "key:generate": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.key_rotate",
+   "say": "replaces the Laravel application key",
+   "when": [
+    {
+     "flag": [
+      "--show"
+     ],
+     "kind": "read",
+     "level": 0,
+     "say": "prints a new Laravel application key",
+     "rule": "",
+     "sayNoTarget": "prints a new Laravel application key"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "storage:link": {
+   "kind": "change",
+   "level": 0,
+   "say": "links the Laravel storage folder",
+   "flags": [
+    "database"
+   ]
+  },
+  "storage:unlink": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the Laravel storage link",
+   "flags": [
+    "database"
+   ]
+  },
+  "down": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.maintenance",
+   "say": "puts the Laravel app in maintenance mode",
+   "flags": [
+    "database"
+   ]
+  },
+  "up": {
+   "kind": "change",
+   "level": 0,
+   "say": "takes the Laravel app out of maintenance mode",
+   "flags": [
+    "database"
+   ]
+  },
+  "queue:flush": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.queue_purge",
+   "say": "deletes the failed Laravel jobs",
+   "flags": [
+    "database"
+   ]
+  },
+  "queue:clear": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.queue_purge",
+   "say": "deletes every job in the Laravel queue",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for artisan",
+     "sayNoTarget": "shows help for artisan"
+    }
+   ]
+  },
+  "queue:forget": {
+   "kind": "change",
+   "level": 0,
+   "say": "deletes a failed Laravel job",
+   "flags": [
+    "database"
+   ]
+  },
+  "queue:prune-failed": {
+   "kind": "change",
+   "level": 0,
+   "say": "deletes old failed Laravel jobs",
+   "flags": [
+    "database"
+   ]
+  },
+  "queue:prune-batches": {
+   "kind": "change",
+   "level": 0,
+   "say": "deletes old Laravel job batches",
+   "flags": [
+    "database"
+   ]
+  },
+  "queue:work": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Laravel background jobs",
+   "flags": [
+    "database"
+   ]
+  },
+  "queue:listen": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Laravel background jobs",
+   "flags": [
+    "database"
+   ]
+  },
+  "queue:restart": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Laravel background jobs",
+   "flags": [
+    "database"
+   ]
+  },
+  "queue:retry": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Laravel background jobs",
+   "flags": [
+    "database"
+   ]
+  },
+  "queue:table": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Laravel background jobs",
+   "flags": [
+    "database"
+   ]
+  },
+  "schedule:run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Laravel background jobs",
+   "flags": [
+    "database"
+   ]
+  },
+  "schedule:work": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Laravel background jobs",
+   "flags": [
+    "database"
+   ]
+  },
+  "schedule:test": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Laravel background jobs",
+   "flags": [
+    "database"
+   ]
+  },
+  "horizon": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Laravel background jobs",
+   "flags": [
+    "database"
+   ]
+  },
+  "horizon:terminate": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Laravel background jobs",
+   "flags": [
+    "database"
+   ]
+  },
+  "horizon:pause": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Laravel background jobs",
+   "flags": [
+    "database"
+   ]
+  },
+  "horizon:continue": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Laravel background jobs",
+   "flags": [
+    "database"
+   ]
+  },
+  "octane:start": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Laravel background jobs",
+   "flags": [
+    "database"
+   ]
+  },
+  "reverb:start": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Laravel background jobs",
+   "flags": [
+    "database"
+   ]
+  },
+  "horizon:clear": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.queue_purge",
+   "say": "deletes every job in the Laravel queue",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for artisan",
+     "sayNoTarget": "shows help for artisan"
+    }
+   ]
+  },
+  "model:prune": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.delete_where",
+   "say": "deletes old Laravel records",
+   "when": [
+    {
+     "flag": [
+      "--pretend"
+     ],
+     "kind": "read",
+     "level": 0,
+     "say": "counts the Laravel records that would be deleted",
+     "rule": "",
+     "sayNoTarget": "counts the Laravel records that would be deleted"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "telescope:clear": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears the Laravel Telescope entries",
+   "flags": [
+    "database"
+   ]
+  },
+  "telescope:prune": {
+   "kind": "change",
+   "level": 0,
+   "say": "deletes old Laravel Telescope entries",
+   "flags": [
+    "database"
+   ]
+  },
+  "env:encrypt": {
+   "kind": "change",
+   "level": 0,
+   "say": "encrypts the Laravel environment file",
+   "flags": [
+    "database"
+   ]
+  },
+  "env:decrypt": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.secret_write",
+   "say": "decrypts the Laravel environment file",
+   "flags": [
+    "database"
+   ]
+  },
+  "auth:clear-resets": {
+   "kind": "change",
+   "level": 0,
+   "say": "deletes expired password reset tokens",
+   "flags": [
+    "database"
+   ]
+  },
+  "vendor:publish": {
+   "kind": "change",
+   "level": 0,
+   "say": "copies package files into the Laravel app",
+   "flags": [
+    "database"
+   ]
+  },
+  "package:discover": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the Laravel package list",
+   "flags": [
+    "database"
+   ]
+  },
+  "passport:install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs Laravel Passport",
+   "flags": [
+    "database"
+   ]
+  },
+  "passport:keys": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Laravel Passport keys",
+   "flags": [
+    "database"
+   ]
+  },
+  "install:api": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds API support to the Laravel app",
+   "flags": [
+    "database"
+   ]
+  },
+  "install:broadcasting": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds broadcasting to the Laravel app",
+   "flags": [
+    "database"
+   ]
+  },
+  "scout:flush": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.index_clear",
+   "say": "deletes the search index of the Laravel model {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "scout:import": {
+   "kind": "change",
+   "level": 0,
+   "say": "imports a Laravel model into the search index",
+   "flags": [
+    "database"
+   ]
+  },
+  "ide-helper:generate": {
+   "kind": "change",
+   "level": 0,
+   "say": "generates Laravel IDE helper files",
+   "flags": [
+    "database"
+   ]
+  },
+  "": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Laravel commands",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "verbs": [
+  {
+   "re": "^make:[a-z:-]+$",
+   "kind": "change",
+   "level": 0,
+   "say": "creates Laravel code: {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "creates Laravel code",
+   "flags": [
+    "database"
+   ]
+  },
+  {
+   "re": "^(?:optimize|cache|config|route|view|event|package|permission|debugbar)(?::(?:cache|clear|forget|table|cache-reset|prune-stale-tags|clear-compiled))?$",
+   "kind": "change",
+   "level": 0,
+   "say": "refreshes the Laravel caches",
+   "flags": [
+    "database"
+   ]
+  },
+  {
+   "re": "^stub:publish$|^lang:publish$|^config:publish$",
+   "kind": "change",
+   "level": 0,
+   "say": "copies Laravel files into the app",
+   "flags": [
+    "database"
+   ]
+  }
+ ],
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "runs the Laravel command {target}",
+  "target": {
+   "pos": 0
+  },
+  "flags": [
+   "database"
+  ]
+ }
+}

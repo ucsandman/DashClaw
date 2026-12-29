@@ -1,0 +1,49 @@
+{
+  "tool": "modprobe",
+  "noun": "modprobe",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "loads or removes a kernel module",
+    "rule": "G.kernel_module",
+    "when": [
+      {
+        "flag": [
+          "-n",
+          "--dry-run",
+          "--show",
+          "--show-depends",
+          "-c"
+        ],
+        "say": "shows kernel module information",
+        "kind": "read",
+        "level": 0,
+        "rule": ""
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "loads or removes a kernel module",
+      "rule": "G.kernel_module",
+      "when": [
+        {
+          "flag": [
+            "-n",
+            "--dry-run",
+            "--show",
+            "--show-depends",
+            "-c"
+          ],
+          "say": "shows kernel module information",
+          "kind": "read",
+          "level": 0,
+          "rule": ""
+        }
+      ]
+    }
+  }
+}

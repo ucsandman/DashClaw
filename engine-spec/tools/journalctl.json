@@ -1,0 +1,93 @@
+{
+ "tool": "journalctl",
+ "noun": "journalctl",
+ "domain": "sys",
+ "fallback": {
+  "kind": "read",
+  "level": 0,
+  "say": "reads system logs",
+  "envSensitive": false,
+  "when": [
+   {
+    "flag": [
+     "--vacuum-size",
+     "--vacuum-time",
+     "--vacuum-files",
+     "--rotate"
+    ],
+    "kind": "change",
+    "say": "rotates or trims the system journal",
+    "sayNoTarget": "rotates or trims the system journal"
+   },
+   {
+    "flag": [
+     "--flush",
+     "--sync",
+     "--relinquish-var",
+     "--smart-relinquish-var"
+    ],
+    "kind": "change",
+    "say": "flushes the system journal",
+    "sayNoTarget": "flushes the system journal"
+   }
+  ]
+ },
+ "valueFlags": [
+  "-u",
+  "--unit",
+  "--user-unit",
+  "-n",
+  "--lines",
+  "-p",
+  "--priority",
+  "--since",
+  "-S",
+  "--until",
+  "-U",
+  "-o",
+  "--output",
+  "-t",
+  "--identifier",
+  "-g",
+  "--grep",
+  "-D",
+  "--directory",
+  "--file",
+  "-b",
+  "--boot",
+  "-M",
+  "--machine"
+ ],
+ "sub": {
+  "": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads system logs",
+   "envSensitive": false,
+   "when": [
+    {
+     "flag": [
+      "--vacuum-size",
+      "--vacuum-time",
+      "--vacuum-files",
+      "--rotate"
+     ],
+     "kind": "change",
+     "say": "rotates or trims the system journal",
+     "sayNoTarget": "rotates or trims the system journal"
+    },
+    {
+     "flag": [
+      "--flush",
+      "--sync",
+      "--relinquish-var",
+      "--smart-relinquish-var"
+     ],
+     "kind": "change",
+     "say": "flushes the system journal",
+     "sayNoTarget": "flushes the system journal"
+    }
+   ]
+  }
+ }
+}

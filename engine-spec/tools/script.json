@@ -1,0 +1,33 @@
+{
+  "tool": "script",
+  "noun": "script",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "records a terminal session",
+    "exec": {
+      "flag": [
+        "-c",
+        "--command"
+      ]
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "records a terminal session",
+      "exec": {
+        "flag": [
+          "-c",
+          "--command"
+        ]
+      }
+    }
+  },
+  "valueFlags": [
+    "-c",
+    "--command"
+  ]
+}

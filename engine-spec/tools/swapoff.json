@@ -1,0 +1,19 @@
+{
+  "tool": "swapoff",
+  "noun": "swapoff",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "turns off swap space",
+    "rule": "G.swap"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "turns off swap space",
+      "rule": "G.swap"
+    }
+  }
+}

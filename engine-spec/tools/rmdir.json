@@ -1,0 +1,11 @@
+{
+  "tool": "rmdir",
+  "noun": "rmdir",
+  "domain": "fs",
+  "fallback": {
+    "kind": "destroy",
+    "level": 0,
+    "say": "removes empty folders",
+    "handler": "rm"
+  }
+}

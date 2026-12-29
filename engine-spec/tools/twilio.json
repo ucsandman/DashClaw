@@ -1,0 +1,171 @@
+{
+ "tool": "twilio",
+ "noun": "Twilio",
+ "domain": "platform",
+ "sub": {
+  "api core messages create": {
+   "kind": "send",
+   "level": 1,
+   "say": "sends a message or places a call through Twilio",
+   "rule": "G.send"
+  },
+  "api core calls create": {
+   "kind": "send",
+   "level": 1,
+   "say": "sends a message or places a call through Twilio",
+   "rule": "G.send"
+  },
+  "api:core:messages:create": {
+   "kind": "send",
+   "level": 1,
+   "say": "sends a message or places a call through Twilio",
+   "rule": "G.send"
+  },
+  "api:core:calls:create": {
+   "kind": "send",
+   "level": 1,
+   "say": "sends a message or places a call through Twilio",
+   "rule": "G.send"
+  },
+  "phone-numbers list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Twilio phone numbers"
+  },
+  "phone-numbers:list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Twilio phone numbers"
+  },
+  "phone-numbers update": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes a Twilio phone number",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "phone-numbers:update": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes a Twilio phone number",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "phone-numbers:buy:local": {
+   "kind": "spend",
+   "level": 2,
+   "say": "buys a Twilio phone number",
+   "rule": "H7.purchase",
+   "flags": [
+    "spend"
+   ]
+  },
+  "phone-numbers:buy:mobile": {
+   "kind": "spend",
+   "level": 2,
+   "say": "buys a Twilio phone number",
+   "rule": "H7.purchase",
+   "flags": [
+    "spend"
+   ]
+  },
+  "phone-numbers:buy:toll-free": {
+   "kind": "spend",
+   "level": 2,
+   "say": "buys a Twilio phone number",
+   "rule": "H7.purchase",
+   "flags": [
+    "spend"
+   ]
+  },
+  "api:core:incoming-phone-numbers:create": {
+   "kind": "spend",
+   "level": 2,
+   "say": "buys a Twilio phone number",
+   "rule": "H7.purchase",
+   "flags": [
+    "spend"
+   ]
+  },
+  "api:core:incoming-phone-numbers:remove": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "releases a Twilio phone number",
+   "rule": "H3.number_release"
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Twilio"
+  },
+  "profiles:list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Twilio profiles"
+  },
+  "debugger:logs:list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Twilio debugger logs"
+  },
+  "serverless:deploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys Twilio serverless code",
+   "rule": "G.prod_change",
+   "flags": [
+    "deploy"
+   ]
+  },
+  "serverless:start": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Twilio functions locally"
+  }
+ },
+ "valueFlags": [
+  "--to",
+  "--from",
+  "--body",
+  "--url",
+  "--sid",
+  "-p",
+  "--profile",
+  "-o",
+  "--properties",
+  "--friendly-name",
+  "--account-sid"
+ ],
+ "env": {
+  "flags": [
+   "-p",
+   "--profile"
+  ]
+ },
+ "verbs": [
+  {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Twilio resource with {sub}",
+   "rule": "H3.platform_delete",
+   "re": ":(?:remove|delete)$"
+  },
+  {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Twilio data",
+   "re": ":(?:list|fetch)$"
+  },
+  {
+   "kind": "send",
+   "level": 1,
+   "say": "writes through the Twilio API with {sub}",
+   "rule": "G.send",
+   "re": ":(?:create|update)$"
+  }
+ ]
+}

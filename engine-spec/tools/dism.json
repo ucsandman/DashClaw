@@ -1,0 +1,19 @@
+{
+  "tool": "dism",
+  "noun": "Windows",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes the Windows system image",
+    "rule": "G.system_image",
+    "when": [
+      {
+        "re": "^/(?:[Gg]et-|[Cc]heck|[Ss]can)",
+        "kind": "read",
+        "level": 0,
+        "say": "reads information about the Windows system image"
+      }
+    ]
+  }
+}

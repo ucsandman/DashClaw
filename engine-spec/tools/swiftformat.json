@@ -1,0 +1,37 @@
+{
+  "tool": "swiftformat",
+  "noun": "SwiftFormat",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "formats files with SwiftFormat",
+    "when": [
+      {
+        "flag": [
+          "--lint",
+          "--dryrun"
+        ],
+        "kind": "read",
+        "say": "checks formatting with SwiftFormat"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "formats files with SwiftFormat",
+      "when": [
+        {
+          "flag": [
+            "--lint",
+            "--dryrun"
+          ],
+          "kind": "read",
+          "say": "checks formatting with SwiftFormat"
+        }
+      ]
+    }
+  }
+}

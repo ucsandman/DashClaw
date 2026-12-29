@@ -1,0 +1,42 @@
+{
+  "tool": "sudo",
+  "aliases": [
+    "gosu",
+    "sudoedit",
+    "pkexec",
+    "gsudo",
+    "run0"
+  ],
+  "noun": "sudo",
+  "domain": "sys",
+  "valueFlags": [
+    "-u",
+    "--user",
+    "-g",
+    "--group",
+    "-h",
+    "--host",
+    "-p",
+    "--prompt",
+    "-C",
+    "--close-from",
+    "-r",
+    "--role",
+    "-t",
+    "--type",
+    "-T",
+    "--command-timeout",
+    "-U",
+    "--other-user",
+    "-D",
+    "--chdir",
+    "-R",
+    "--chroot"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs sudo with no command",
+    "handler": "wrap"
+  }
+}

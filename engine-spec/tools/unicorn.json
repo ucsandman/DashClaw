@@ -1,0 +1,35 @@
+{
+  "tool": "unicorn",
+  "noun": "Unicorn",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "starts the web server for {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "starts the web server"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the web server for {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "starts the web server"
+    }
+  },
+  "valueFlags": [
+    "-b",
+    "--bind",
+    "-w",
+    "--workers",
+    "--port",
+    "--host",
+    "-p",
+    "-c"
+  ]
+}

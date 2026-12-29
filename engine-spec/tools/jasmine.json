@@ -1,0 +1,29 @@
+{
+  "tool": "jasmine",
+  "noun": "Jasmine",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the project's tests with Jasmine"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the project's tests with Jasmine"
+    }
+  },
+  "valueFlags": [
+    "-k",
+    "-m",
+    "-c",
+    "--config",
+    "-t",
+    "-n",
+    "--maxfail",
+    "--rootdir",
+    "-R",
+    "-C"
+  ]
+}

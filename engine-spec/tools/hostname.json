@@ -1,0 +1,43 @@
+{
+  "tool": "hostname",
+  "noun": "hostname",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows the machine name",
+    "when": [
+      {
+        "pos": 0,
+        "re": "^[^ ]",
+        "kind": "change",
+        "level": 1,
+        "rule": "G.os_setting",
+        "say": "renames the machine to {target}",
+        "target": {
+          "pos": 0
+        }
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the machine name",
+      "when": [
+        {
+          "pos": 0,
+          "re": "^[^ ]",
+          "kind": "change",
+          "level": 1,
+          "rule": "G.os_setting",
+          "say": "renames the machine to {target}",
+          "target": {
+            "pos": 0
+          }
+        }
+      ]
+    }
+  }
+}

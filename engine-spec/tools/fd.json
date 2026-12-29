@@ -1,0 +1,78 @@
+{
+  "tool": "fd",
+  "noun": "fd",
+  "domain": "fs",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "searches for files by name",
+    "when": [
+      {
+        "flag": [
+          "-x",
+          "--exec",
+          "-X",
+          "--exec-batch"
+        ],
+        "kind": "exec",
+        "level": 1,
+        "rule": "G.exec_each",
+        "say": "runs a command on every file it finds",
+        "exec": {
+          "flag": [
+            "-x",
+            "--exec",
+            "-X",
+            "--exec-batch"
+          ]
+        }
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "searches for files by name",
+      "when": [
+        {
+          "flag": [
+            "-x",
+            "--exec",
+            "-X",
+            "--exec-batch"
+          ],
+          "kind": "exec",
+          "level": 1,
+          "rule": "G.exec_each",
+          "say": "runs a command on every file it finds",
+          "exec": {
+            "flag": [
+              "-x",
+              "--exec",
+              "-X",
+              "--exec-batch"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-e",
+    "--extension",
+    "-t",
+    "--type",
+    "-d",
+    "--max-depth",
+    "-E",
+    "--exclude",
+    "-c",
+    "--color",
+    "-j",
+    "--base-directory"
+  ],
+  "aliases": [
+    "fdfind"
+  ]
+}

@@ -1,0 +1,247 @@
+{
+ "tool": "netlify",
+ "noun": "Netlify",
+ "domain": "platform",
+ "sub": {
+  "deploy": {
+   "kind": "change",
+   "level": 0,
+   "say": "deploys a draft to Netlify",
+   "when": [
+    {
+     "say": "deploys to Netlify production",
+     "level": 1,
+     "rule": "G.prod_change",
+     "flag": [
+      "--prod",
+      "-p",
+      "--prod-if-unlocked"
+     ]
+    }
+   ],
+   "flags": [
+    "deploy"
+   ]
+  },
+  "sites:delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Netlify site {target}",
+   "rule": "H3.site_delete",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "deletes a Netlify site"
+  },
+  "sites:create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Netlify site"
+  },
+  "sites:list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Netlify sites"
+  },
+  "env:unset": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "removes the Netlify environment variable {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "env:set": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the Netlify environment variable {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "env:import": {
+   "kind": "change",
+   "level": 1,
+   "say": "imports Netlify environment variables",
+   "rule": "G.prod_change"
+  },
+  "env:clone": {
+   "kind": "change",
+   "level": 1,
+   "say": "copies environment variables between Netlify sites",
+   "rule": "G.prod_change"
+  },
+  "env:list": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the Netlify environment variables",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "env:get": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the Netlify environment variable {target}",
+   "rule": "H5.secret_print",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "blobs:delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Netlify blob",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "blobs:set": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes a Netlify blob"
+  },
+  "blobs:list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Netlify blobs"
+  },
+  "blobs:get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads a Netlify blob"
+  },
+  "api": {
+   "kind": "change",
+   "level": 1,
+   "say": "calls the Netlify API method {target}",
+   "rule": "G.api_write",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "say": "reads with the Netlify API method {target}",
+     "level": 0,
+     "kind": "read",
+     "pos": 0,
+     "re": "^(?:list|get|show)"
+    },
+    {
+     "say": "calls the Netlify API method {target}, which deletes",
+     "level": 2,
+     "rule": "H4.api_delete",
+     "kind": "destroy",
+     "pos": 0,
+     "re": "^(?:delete|destroy|remove|purge)"
+    }
+   ]
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows Netlify status"
+  },
+  "logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Netlify logs"
+  },
+  "watch": {
+   "kind": "read",
+   "level": 0,
+   "say": "watches a Netlify deploy"
+  },
+  "dev": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Netlify dev server"
+  },
+  "build": {
+   "kind": "exec",
+   "level": 0,
+   "say": "builds the project with Netlify"
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Netlify"
+  },
+  "link": {
+   "kind": "change",
+   "level": 0,
+   "say": "links this folder to a Netlify site"
+  },
+  "unlink": {
+   "kind": "change",
+   "level": 0,
+   "say": "unlinks this folder from a Netlify site"
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets up a Netlify site"
+  },
+  "open": {
+   "kind": "read",
+   "level": 0,
+   "say": "opens the Netlify dashboard"
+  },
+  "functions:invoke": {
+   "kind": "exec",
+   "level": 0,
+   "say": "invokes the Netlify function {target}",
+   "target": {
+    "pos": 0
+   }
+  }
+ },
+ "aliases": [
+  "ntl"
+ ],
+ "valueFlags": [
+  "--site",
+  "-s",
+  "--auth",
+  "--dir",
+  "-d",
+  "--message",
+  "-m",
+  "--context",
+  "--filter",
+  "--alias",
+  "--data"
+ ],
+ "env": {
+  "flags": [
+   "--site",
+   "-s",
+   "--context"
+  ]
+ },
+ "verbs": [
+  {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Netlify resource through {sub}",
+   "rule": "H3.platform_delete",
+   "target": {
+    "pos": 0
+   },
+   "re": "(?:^|:)(?:delete|destroy|remove|rm|purge)$"
+  },
+  {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Netlify information",
+   "re": "(?:^|:)(?:list|ls|view|show|status|get|info|search|diff|logs|log|describe|whoami|version|help|inspect)$"
+  }
+ ]
+}

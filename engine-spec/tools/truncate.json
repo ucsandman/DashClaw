@@ -1,0 +1,17 @@
+{
+  "tool": "truncate",
+  "noun": "truncate",
+  "domain": "fs",
+  "valueFlags": [
+    "-s",
+    "--size",
+    "-r",
+    "--reference"
+  ],
+  "fallback": {
+    "kind": "destroy",
+    "level": 0,
+    "say": "empties files",
+    "handler": "rm"
+  }
+}

@@ -1,0 +1,161 @@
+{
+ "tool": "mamba",
+ "noun": "mamba",
+ "domain": "pkg",
+ "sub": {
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs conda packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes conda packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "uninstall": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes conda packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates conda packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "upgrade": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates conda packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a conda environment"
+  },
+  "clean": {
+   "kind": "change",
+   "level": 0,
+   "say": "cleans the conda cache"
+  },
+  "activate": {
+   "kind": "change",
+   "level": 0,
+   "say": "activates a conda environment"
+  },
+  "deactivate": {
+   "kind": "change",
+   "level": 0,
+   "say": "leaves the conda environment"
+  },
+  "init": {
+   "kind": "change",
+   "level": 2,
+   "say": "adds conda to your shell startup file",
+   "rule": "H6.persistence"
+  },
+  "env create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a conda environment"
+  },
+  "env update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates a conda environment",
+   "flags": [
+    "package"
+   ]
+  },
+  "env remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "deletes the conda environment {target}",
+   "target": {
+    "flag": [
+     "-n",
+     "--name"
+    ]
+   }
+  },
+  "env list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists conda environments"
+  },
+  "env export": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints a conda environment"
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command in a conda environment",
+   "exec": {
+    "fromPos": 0
+   }
+  },
+  "config": {
+   "kind": "change",
+   "level": 0,
+   "say": "reads or changes conda settings"
+  },
+  "build": {
+   "kind": "exec",
+   "level": 0,
+   "say": "builds a conda package"
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads conda package information"
+  },
+  "info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads conda package information"
+  },
+  "search": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads conda package information"
+  },
+  "doctor": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads conda package information"
+  }
+ },
+ "valueFlags": [
+  "-n",
+  "--name",
+  "-p",
+  "--prefix",
+  "-c",
+  "--channel",
+  "-f",
+  "--file"
+ ],
+ "env": {
+  "flags": [
+   "-n",
+   "--name"
+  ]
+ }
+}

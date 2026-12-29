@@ -1,0 +1,49 @@
+{
+  "tool": "husky",
+  "noun": "Husky",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "installs git hooks with Husky",
+    "rule": "G.githook"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "installs git hooks with Husky",
+      "rule": "G.githook"
+    },
+    "install": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes git hooks with Husky",
+      "rule": "G.githook"
+    },
+    "init": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes git hooks with Husky",
+      "rule": "G.githook"
+    },
+    "add": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes git hooks with Husky",
+      "rule": "G.githook"
+    },
+    "set": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes git hooks with Husky",
+      "rule": "G.githook"
+    },
+    "uninstall": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes git hooks with Husky",
+      "rule": "G.githook"
+    }
+  }
+}

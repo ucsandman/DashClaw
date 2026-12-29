@@ -1,0 +1,102 @@
+{
+ "tool": "yoyo",
+ "noun": "yoyo",
+ "domain": "db",
+ "valueFlags": [
+  "-d",
+  "--database",
+  "-c",
+  "--config",
+  "-m",
+  "--message",
+  "-r",
+  "--revision"
+ ],
+ "env": {
+  "flags": [
+   "-d",
+   "--database"
+  ],
+  "vars": [
+   "DATABASE_URL"
+  ]
+ },
+ "sub": {
+  "apply": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending yoyo migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "develop": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending yoyo migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "rollback": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back yoyo migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "reapply": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back yoyo migrations and runs them again",
+   "flags": [
+    "database"
+   ]
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the yoyo migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "new": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a yoyo migration",
+   "flags": [
+    "database"
+   ]
+  },
+  "mark": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.migration_history",
+   "say": "marks yoyo migrations as applied",
+   "flags": [
+    "database"
+   ]
+  },
+  "unmark": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.migration_history",
+   "say": "marks yoyo migrations as not applied",
+   "flags": [
+    "database"
+   ]
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets up yoyo",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

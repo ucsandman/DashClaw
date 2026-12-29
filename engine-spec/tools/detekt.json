@@ -1,0 +1,45 @@
+{
+  "tool": "detekt",
+  "noun": "detekt",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks code with detekt",
+    "when": [
+      {
+        "flag": [
+          "--auto-correct"
+        ],
+        "kind": "change",
+        "say": "fixes code problems with detekt"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks code with detekt",
+      "when": [
+        {
+          "flag": [
+            "--auto-correct"
+          ],
+          "kind": "change",
+          "say": "fixes code problems with detekt"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-c",
+    "--config",
+    "-f",
+    "--format",
+    "-o",
+    "--output",
+    "--ext",
+    "--max-warnings"
+  ]
+}

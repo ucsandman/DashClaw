@@ -1,0 +1,378 @@
+{
+ "tool": "firebase",
+ "noun": "Firebase",
+ "domain": "platform",
+ "sub": {
+  "deploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys to Firebase",
+   "rule": "G.prod_change",
+   "flags": [
+    "deploy"
+   ]
+  },
+  "hosting:disable": {
+   "kind": "change",
+   "level": 2,
+   "say": "takes the Firebase hosting site offline",
+   "rule": "H9.service_stop"
+  },
+  "hosting:sites:delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Firebase hosting site {target}",
+   "rule": "H3.site_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "hosting:channel:delete": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes the Firebase preview channel {target}",
+   "rule": "G.channel_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "hosting:channel:deploy": {
+   "kind": "change",
+   "level": 0,
+   "say": "deploys a Firebase preview channel",
+   "flags": [
+    "deploy"
+   ]
+  },
+  "hosting:clone": {
+   "kind": "change",
+   "level": 1,
+   "say": "copies a Firebase hosting version to another site",
+   "rule": "G.prod_change"
+  },
+  "firestore:delete": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes the Firestore document or collection {target}",
+   "rule": "G.data_delete",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "deletes Firestore data",
+   "when": [
+    {
+     "say": "deletes Firestore data recursively",
+     "level": 2,
+     "rule": "H2.firestore",
+     "flag": [
+      "--recursive",
+      "-r"
+     ]
+    },
+    {
+     "say": "deletes every Firestore collection",
+     "level": 2,
+     "rule": "H2.firestore",
+     "flag": [
+      "--all-collections"
+     ]
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "firestore:databases:delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Firestore database {target}",
+   "rule": "H2.firestore",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "database:remove": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "removes the Realtime Database data at {target}",
+   "rule": "H2.realtime_database",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "database:set": {
+   "kind": "change",
+   "level": 2,
+   "say": "overwrites the Realtime Database data at {target}",
+   "rule": "H2.overwrite",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "database:update": {
+   "kind": "change",
+   "level": 1,
+   "say": "updates the Realtime Database at {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "database:push": {
+   "kind": "change",
+   "level": 1,
+   "say": "adds data to the Realtime Database at {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "database:get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Realtime Database path {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "database:instances:create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a Realtime Database instance",
+   "rule": "G.paid_resource"
+  },
+  "functions:delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Firebase function {target}",
+   "rule": "H3.function_delete",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "deletes Firebase functions"
+  },
+  "functions:config:unset": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes Firebase function config",
+   "rule": "G.prod_change"
+  },
+  "functions:config:set": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes Firebase function config",
+   "rule": "G.prod_change"
+  },
+  "functions:config:get": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints Firebase function config values",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "functions:list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Firebase functions"
+  },
+  "functions:log": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Firebase function logs"
+  },
+  "functions:secrets:access": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the Firebase secret {target}",
+   "rule": "H5.secret_print",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "functions:secrets:destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "destroys the Firebase secret {target}",
+   "rule": "H3.secret_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "functions:secrets:set": {
+   "kind": "change",
+   "level": 1,
+   "say": "sets the Firebase secret {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "auth:import": {
+   "kind": "change",
+   "level": 1,
+   "say": "imports user accounts into Firebase",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "auth:export": {
+   "kind": "read",
+   "level": 1,
+   "say": "exports Firebase user accounts to {target}",
+   "rule": "G.user_export",
+   "target": {
+    "pos": 0
+   }
+  },
+  "projects:list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Firebase projects"
+  },
+  "projects:create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Firebase project"
+  },
+  "projects:addfirebase": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds Firebase to a cloud project"
+  },
+  "apps:delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Firebase app",
+   "rule": "H3.app_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "apps:list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Firebase apps"
+  },
+  "apps:sdkconfig": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints the Firebase app config"
+  },
+  "extensions:uninstall": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "uninstalls the Firebase extension {target}",
+   "rule": "H3.extension_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Firebase"
+  },
+  "login:ci": {
+   "kind": "read",
+   "level": 2,
+   "say": "creates and prints a Firebase token",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "logout": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs out of Firebase"
+  },
+  "use": {
+   "kind": "change",
+   "level": 0,
+   "say": "selects the Firebase project {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets up Firebase files"
+  },
+  "serve": {
+   "kind": "exec",
+   "level": 0,
+   "say": "serves the Firebase project locally"
+  },
+  "emulators:start": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts the Firebase emulators"
+  },
+  "emulators:exec": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command against the Firebase emulators",
+   "exec": {
+    "fromPos": 0
+   }
+  }
+ },
+ "valueFlags": [
+  "-P",
+  "--project",
+  "--token",
+  "--only",
+  "--except",
+  "-m",
+  "--message",
+  "--instance",
+  "--database",
+  "--config",
+  "--site",
+  "--region",
+  "--expires"
+ ],
+ "env": {
+  "flags": [
+   "-P",
+   "--project",
+   "--instance",
+   "--site"
+  ],
+  "positional": true
+ },
+ "verbs": [
+  {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Firebase resource with {sub}",
+   "rule": "H3.platform_delete",
+   "target": {
+    "pos": 0
+   },
+   "re": ":(?:delete|destroy|remove|uninstall)$"
+  },
+  {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Firebase information",
+   "re": ":(?:list|get|log)$"
+  }
+ ]
+}

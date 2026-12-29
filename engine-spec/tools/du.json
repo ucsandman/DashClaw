@@ -1,0 +1,30 @@
+{
+  "tool": "du",
+  "noun": "du",
+  "domain": "fs",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "measures the size of {target}",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "measures the size of the working directory"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "measures the size of {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "measures the size of the working directory"
+    }
+  },
+  "valueFlags": [
+    "-d",
+    "--max-depth",
+    "--exclude"
+  ]
+}

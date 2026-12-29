@@ -1,0 +1,132 @@
+{
+ "tool": "volta",
+ "noun": "Volta",
+ "domain": "pkg",
+ "sub": {
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with Volta",
+   "flags": [
+    "package"
+   ]
+  },
+  "use": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with Volta",
+   "flags": [
+    "package"
+   ]
+  },
+  "i": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with Volta",
+   "flags": [
+    "package"
+   ]
+  },
+  "add": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with Volta",
+   "flags": [
+    "package"
+   ]
+  },
+  "uninstall": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls a tool version with Volta",
+   "flags": [
+    "package"
+   ]
+  },
+  "remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls a tool version with Volta",
+   "flags": [
+    "package"
+   ]
+  },
+  "rm": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls a tool version with Volta",
+   "flags": [
+    "package"
+   ]
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Volta version information"
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Volta version information"
+  },
+  "current": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Volta version information"
+  },
+  "which": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Volta version information"
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Volta version information"
+  },
+  "list-remote": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Volta version information"
+  },
+  "ls-remote": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Volta version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Volta version information"
+  },
+  "doctor": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Volta version information"
+  },
+  "where": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Volta version information"
+  },
+  "pin": {
+   "kind": "change",
+   "level": 0,
+   "say": "pins a tool version"
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command with Volta",
+   "exec": {
+    "fromPos": 0
+   }
+  },
+  "setup": {
+   "kind": "change",
+   "level": 2,
+   "say": "adds Volta to your shell startup file",
+   "rule": "H6.persistence"
+  }
+ }
+}

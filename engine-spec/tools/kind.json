@@ -1,0 +1,97 @@
+{
+ "tool": "kind",
+ "noun": "kind",
+ "domain": "k8s",
+ "valueFlags": [
+  "--name",
+  "-n",
+  "--config",
+  "--image",
+  "--kubeconfig",
+  "--wait",
+  "--nodes",
+  "--loglevel",
+  "-v",
+  "--verbosity"
+ ],
+ "sub": {
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information",
+   "envSensitive": false
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information",
+   "envSensitive": false
+  },
+  "create cluster": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a local kind cluster",
+   "envSensitive": false
+  },
+  "delete cluster": {
+   "kind": "change",
+   "level": 0,
+   "say": "deletes a local kind cluster",
+   "envSensitive": false
+  },
+  "delete clusters": {
+   "kind": "change",
+   "level": 0,
+   "say": "deletes local kind clusters",
+   "envSensitive": false
+  },
+  "get clusters": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists kind clusters",
+   "envSensitive": false
+  },
+  "get nodes": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists kind nodes",
+   "envSensitive": false
+  },
+  "get kubeconfig": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints the local kind kubeconfig",
+   "envSensitive": false
+  },
+  "load docker-image": {
+   "kind": "change",
+   "level": 0,
+   "say": "loads an image into the kind cluster",
+   "envSensitive": false
+  },
+  "load image-archive": {
+   "kind": "change",
+   "level": 0,
+   "say": "loads an image archive into the kind cluster",
+   "envSensitive": false
+  },
+  "build node-image": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds a kind node image",
+   "envSensitive": false
+  },
+  "export logs": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes kind cluster logs to disk",
+   "envSensitive": false
+  },
+  "export kubeconfig": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds the kind cluster to the kubeconfig",
+   "envSensitive": false
+  }
+ }
+}

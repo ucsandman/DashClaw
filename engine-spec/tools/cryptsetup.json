@@ -1,0 +1,135 @@
+{
+  "tool": "cryptsetup",
+  "noun": "cryptsetup",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "manages encrypted disks",
+    "rule": "G.disk"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "manages encrypted disks",
+      "rule": "G.disk"
+    },
+    "luksFormat": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "erases the encrypted disk {target}",
+      "rule": "H1.device",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "erases an encrypted disk"
+    },
+    "erase": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "erases the encrypted disk {target}",
+      "rule": "H1.device",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "erases an encrypted disk"
+    },
+    "luksErase": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "erases the encrypted disk {target}",
+      "rule": "H1.device",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "erases an encrypted disk"
+    },
+    "reencrypt": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "erases the encrypted disk {target}",
+      "rule": "H1.device",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "erases an encrypted disk"
+    },
+    "luksRemoveKey": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "erases the encrypted disk {target}",
+      "rule": "H1.device",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "erases an encrypted disk"
+    },
+    "luksKillSlot": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "erases the encrypted disk {target}",
+      "rule": "H1.device",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "erases an encrypted disk"
+    },
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows encrypted disk details"
+    },
+    "luksDump": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows encrypted disk details"
+    },
+    "isLuks": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows encrypted disk details"
+    },
+    "luksUUID": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows encrypted disk details"
+    },
+    "benchmark": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows encrypted disk details"
+    },
+    "open": {
+      "kind": "change",
+      "level": 1,
+      "say": "opens or closes an encrypted disk",
+      "rule": "G.disk"
+    },
+    "close": {
+      "kind": "change",
+      "level": 1,
+      "say": "opens or closes an encrypted disk",
+      "rule": "G.disk"
+    },
+    "luksOpen": {
+      "kind": "change",
+      "level": 1,
+      "say": "opens or closes an encrypted disk",
+      "rule": "G.disk"
+    },
+    "luksClose": {
+      "kind": "change",
+      "level": 1,
+      "say": "opens or closes an encrypted disk",
+      "rule": "G.disk"
+    }
+  },
+  "valueFlags": [
+    "--type",
+    "--key-file",
+    "-d",
+    "--cipher",
+    "--key-size"
+  ]
+}

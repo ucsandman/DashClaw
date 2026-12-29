@@ -1,0 +1,17 @@
+{
+  "tool": "swc",
+  "noun": "SWC",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "bundles or compiles code with SWC"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "bundles or compiles code with SWC"
+    }
+  }
+}

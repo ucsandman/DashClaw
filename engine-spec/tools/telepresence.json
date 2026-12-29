@@ -1,0 +1,137 @@
+{
+ "tool": "telepresence",
+ "noun": "Telepresence",
+ "domain": "k8s",
+ "valueFlags": [
+  "--context",
+  "-n",
+  "--namespace",
+  "--kubeconfig",
+  "--port",
+  "-p",
+  "--service",
+  "--workload",
+  "--env-file",
+  "--mount"
+ ],
+ "env": {
+  "flags": [
+   "--context",
+   "-n",
+   "--namespace",
+   "--kubeconfig",
+   "--cluster"
+  ],
+  "vars": [
+   "KUBECONFIG"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Telepresence state"
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Telepresence state"
+  },
+  "current-context": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Telepresence state"
+  },
+  "gather-logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Telepresence state"
+  },
+  "connect": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.cluster_tunnel",
+   "say": "connects this machine to the cluster network"
+  },
+  "quit": {
+   "kind": "change",
+   "level": 0,
+   "say": "disconnects Telepresence"
+  },
+  "intercept": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "intercepts traffic of the cluster service {target}",
+   "target": {
+    "pos": 0
+   },
+   "exec": {
+    "afterDashes": true
+   },
+   "sayNoTarget": "intercepts traffic of the cluster service"
+  },
+  "replace": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "replaces a cluster workload with a local process",
+   "exec": {
+    "afterDashes": true
+   }
+  },
+  "ingest": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.cluster_tunnel",
+   "say": "ingests a cluster container locally",
+   "exec": {
+    "afterDashes": true
+   }
+  },
+  "leave": {
+   "kind": "change",
+   "level": 0,
+   "say": "stops the intercept {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "stops the intercept"
+  },
+  "helm install": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "installs the Telepresence traffic manager"
+  },
+  "helm upgrade": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "upgrades the Telepresence traffic manager"
+  },
+  "helm uninstall": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.helm_uninstall",
+   "say": "uninstalls the Telepresence traffic manager"
+  },
+  "uninstall": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "removes Telepresence agents from the cluster"
+  }
+ }
+}

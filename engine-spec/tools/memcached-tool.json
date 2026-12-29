@@ -1,0 +1,68 @@
+{
+ "tool": "memcached-tool",
+ "noun": "Memcached",
+ "domain": "db",
+ "env": {
+  "flags": [],
+  "vars": [],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows Memcached statistics",
+   "when": [
+    {
+     "re": "^flush_all$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.flush",
+     "say": "erases every key in Memcached",
+     "sayNoTarget": "erases every key in Memcached"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for memcached-tool",
+     "sayNoTarget": "shows help for memcached-tool"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "read",
+  "level": 0,
+  "say": "shows Memcached statistics",
+  "when": [
+   {
+    "re": "^flush_all$",
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H2.flush",
+    "say": "erases every key in Memcached",
+    "sayNoTarget": "erases every key in Memcached"
+   },
+   {
+    "flag": [
+     "--help"
+    ],
+    "kind": "read",
+    "level": 0,
+    "rule": "",
+    "say": "shows help for memcached-tool",
+    "sayNoTarget": "shows help for memcached-tool"
+   }
+  ],
+  "flags": [
+   "database"
+  ]
+ }
+}

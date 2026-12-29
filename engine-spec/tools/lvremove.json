@@ -1,0 +1,27 @@
+{
+  "tool": "lvremove",
+  "noun": "lvremove",
+  "domain": "sys",
+  "fallback": {
+    "kind": "destroy",
+    "level": 2,
+    "say": "removes the disk logical volume {target}",
+    "rule": "H1.device",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "removes a disk logical volume"
+  },
+  "sub": {
+    "": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "removes the disk logical volume {target}",
+      "rule": "H1.device",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "removes a disk logical volume"
+    }
+  }
+}

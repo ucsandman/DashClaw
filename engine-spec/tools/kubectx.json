@@ -1,0 +1,85 @@
+{
+ "tool": "kubectx",
+ "noun": "kubectx",
+ "domain": "k8s",
+ "fallback": {
+  "kind": "change",
+  "level": 0,
+  "say": "switches the kube context to {target}",
+  "envSensitive": false,
+  "sayNoTarget": "lists or picks the kube context",
+  "when": [
+   {
+    "flag": [
+     "-c",
+     "--current",
+     "-h",
+     "--help"
+    ],
+    "kind": "read",
+    "level": 0,
+    "say": "shows the current kube context",
+    "sayNoTarget": "shows the current kube context"
+   },
+   {
+    "flag": [
+     "-d"
+    ],
+    "say": "removes {target} from the kubeconfig",
+    "sayNoTarget": "removes from the kubeconfig"
+   },
+   {
+    "flag": [
+     "-u",
+     "--unset"
+    ],
+    "say": "unsets the kube context",
+    "sayNoTarget": "unsets the kube context"
+   }
+  ],
+  "target": {
+   "rest": true
+  }
+ },
+ "sub": {
+  "": {
+   "kind": "change",
+   "level": 0,
+   "say": "switches the kube context to {target}",
+   "envSensitive": false,
+   "sayNoTarget": "lists or picks the kube context",
+   "when": [
+    {
+     "flag": [
+      "-c",
+      "--current",
+      "-h",
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "say": "shows the current kube context",
+     "sayNoTarget": "shows the current kube context"
+    },
+    {
+     "flag": [
+      "-d"
+     ],
+     "say": "removes {target} from the kubeconfig",
+     "sayNoTarget": "removes from the kubeconfig"
+    },
+    {
+     "flag": [
+      "-u",
+      "--unset"
+     ],
+     "say": "unsets the kube context",
+     "sayNoTarget": "unsets the kube context"
+    }
+   ],
+   "target": {
+    "rest": true
+   }
+  }
+ }
+}

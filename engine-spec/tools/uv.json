@@ -1,0 +1,288 @@
+{
+  "tool": "uv",
+  "noun": "uv",
+  "domain": "pkg",
+  "sub": {
+    "add": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds Python packages with uv",
+      "flags": [
+        "package"
+      ]
+    },
+    "remove": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes the Python package {target}",
+      "target": {
+        "pos": 0
+      },
+      "flags": [
+        "package"
+      ]
+    },
+    "sync": {
+      "kind": "change",
+      "level": 0,
+      "say": "syncs the Python environment",
+      "flags": [
+        "package"
+      ]
+    },
+    "lock": {
+      "kind": "change",
+      "level": 0,
+      "say": "writes the uv lock file"
+    },
+    "venv": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a virtual environment"
+    },
+    "init": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a Python project"
+    },
+    "run": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a command in the uv environment",
+      "exec": {
+        "fromPos": 0
+      }
+    },
+    "build": {
+      "kind": "change",
+      "level": 0,
+      "say": "builds the Python package"
+    },
+    "publish": {
+      "kind": "change",
+      "level": 1,
+      "say": "publishes this package to a Python package index",
+      "rule": "G.publish",
+      "when": [
+        {
+          "say": "previews publishing without uploading anything",
+          "level": 0,
+          "kind": "read",
+          "flag": [
+            "--dry-run"
+          ]
+        }
+      ],
+      "flags": [
+        "package",
+        "deploy"
+      ]
+    },
+    "tree": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the dependency tree"
+    },
+    "export": {
+      "kind": "change",
+      "level": 0,
+      "say": "exports the lock file"
+    },
+    "version": {
+      "kind": "change",
+      "level": 0,
+      "say": "reads or changes the project version"
+    },
+    "pip install": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs Python packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "pip uninstall": {
+      "kind": "change",
+      "level": 0,
+      "say": "uninstalls Python packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "pip sync": {
+      "kind": "change",
+      "level": 0,
+      "say": "syncs Python packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "pip compile": {
+      "kind": "change",
+      "level": 0,
+      "say": "compiles a requirements file"
+    },
+    "pip list": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads uv information"
+    },
+    "pip show": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads uv information"
+    },
+    "pip freeze": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads uv information"
+    },
+    "pip check": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads uv information"
+    },
+    "pip tree": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads uv information"
+    },
+    "tool list": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads uv information"
+    },
+    "python list": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads uv information"
+    },
+    "python find": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads uv information"
+    },
+    "tool install": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs the Python tool {target}",
+      "target": {
+        "pos": 0
+      },
+      "flags": [
+        "package"
+      ]
+    },
+    "tool uninstall": {
+      "kind": "change",
+      "level": 0,
+      "say": "uninstalls the Python tool {target}",
+      "target": {
+        "pos": 0
+      },
+      "flags": [
+        "package"
+      ]
+    },
+    "tool run": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the Python tool {target}",
+      "target": {
+        "pos": 0
+      },
+      "flags": [
+        "package"
+      ],
+      "handler": "runner"
+    },
+    "tool upgrade": {
+      "kind": "change",
+      "level": 0,
+      "say": "upgrades Python tools",
+      "flags": [
+        "package"
+      ]
+    },
+    "python install": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs a Python version",
+      "flags": [
+        "package"
+      ]
+    },
+    "python uninstall": {
+      "kind": "change",
+      "level": 0,
+      "say": "uninstalls a Python version",
+      "flags": [
+        "package"
+      ]
+    },
+    "python pin": {
+      "kind": "change",
+      "level": 0,
+      "say": "pins the Python version"
+    },
+    "cache clean": {
+      "kind": "change",
+      "level": 0,
+      "say": "clears the uv cache"
+    },
+    "cache prune": {
+      "kind": "change",
+      "level": 0,
+      "say": "prunes the uv cache"
+    },
+    "self update": {
+      "kind": "change",
+      "level": 0,
+      "say": "updates uv",
+      "flags": [
+        "package"
+      ]
+    },
+    "auth token": {
+      "kind": "read",
+      "level": 2,
+      "say": "prints a package index token",
+      "rule": "H5.secret_print",
+      "flags": [
+        "secret_exposure"
+      ]
+    }
+  },
+  "valueFlags": [
+    "-r",
+    "--requirement",
+    "-c",
+    "--constraint",
+    "-i",
+    "--index-url",
+    "--extra-index-url",
+    "-t",
+    "--target",
+    "-d",
+    "--dest",
+    "--prefix",
+    "--root",
+    "-f",
+    "--find-links",
+    "--python",
+    "--proxy",
+    "-e",
+    "--editable",
+    "--trusted-host",
+    "-p",
+    "--project",
+    "--directory",
+    "--with",
+    "--token",
+    "--publish-url",
+    "--index",
+    "--from",
+    "--group",
+    "--extra"
+  ]
+}

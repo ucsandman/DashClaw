@@ -1,0 +1,85 @@
+{
+  "tool": "zpool",
+  "noun": "ZFS",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "manages ZFS pools",
+    "rule": "G.disk"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "manages ZFS pools",
+      "rule": "G.disk"
+    },
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows ZFS pool details"
+    },
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows ZFS pool details"
+    },
+    "get": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows ZFS pool details"
+    },
+    "iostat": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows ZFS pool details"
+    },
+    "history": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows ZFS pool details"
+    },
+    "destroy": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "destroys the ZFS pool {target}",
+      "rule": "H1.zfs",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "destroys a ZFS pool"
+    },
+    "labelclear": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "erases ZFS labels from {target}",
+      "rule": "H1.zfs",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "erases ZFS labels"
+    },
+    "scrub": {
+      "kind": "change",
+      "level": 0,
+      "say": "checks a ZFS pool for errors"
+    },
+    "create": {
+      "kind": "change",
+      "level": 1,
+      "say": "creates a ZFS pool",
+      "rule": "G.disk"
+    },
+    "remove": {
+      "kind": "destroy",
+      "level": 1,
+      "say": "removes a device from a ZFS pool",
+      "rule": "G.disk"
+    }
+  },
+  "valueFlags": [
+    "-o",
+    "-d"
+  ]
+}

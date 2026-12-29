@@ -1,0 +1,102 @@
+{
+  "tool": "jekyll",
+  "noun": "Jekyll",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a Jekyll command"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a Jekyll command"
+    },
+    "build": {
+      "kind": "change",
+      "level": 0,
+      "say": "builds the app with Jekyll"
+    },
+    "dev": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Jekyll development server"
+    },
+    "develop": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Jekyll development server"
+    },
+    "start": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Jekyll server"
+    },
+    "preview": {
+      "kind": "exec",
+      "level": 0,
+      "say": "serves the built app for preview"
+    },
+    "lint": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks code style with Jekyll"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Jekyll environment details"
+    },
+    "clean": {
+      "kind": "destroy",
+      "level": 0,
+      "say": "removes the build cache"
+    },
+    "generate": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates files with Jekyll"
+    },
+    "g": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates files with Jekyll"
+    },
+    "add": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds a feature to the project with Jekyll"
+    },
+    "check": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks the project with Jekyll"
+    },
+    "sync": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates project types with Jekyll"
+    },
+    "test": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the project's tests with Jekyll"
+    },
+    "serve": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Jekyll development server"
+    },
+    "export": {
+      "kind": "change",
+      "level": 0,
+      "say": "exports the site as static files with Jekyll"
+    },
+    "typegen": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates types with Jekyll"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "tool": "bunx",
+  "noun": "bunx",
+  "domain": "pkg",
+  "valueFlags": [
+    "-p",
+    "--package"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a package",
+    "handler": "runner",
+    "flags": [
+      "package"
+    ]
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "tool": "ssh",
+  "aliases": [
+    "autossh",
+    "mosh",
+    "sshpass-ssh"
+  ],
+  "noun": "SSH",
+  "domain": "net",
+  "valueFlags": [
+    "-b",
+    "-c",
+    "-D",
+    "-E",
+    "-e",
+    "-F",
+    "-I",
+    "-i",
+    "-J",
+    "-L",
+    "-l",
+    "-m",
+    "-O",
+    "-o",
+    "-p",
+    "-Q",
+    "-R",
+    "-S",
+    "-W",
+    "-w",
+    "-B"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "opens a remote session",
+    "handler": "ssh"
+  }
+}

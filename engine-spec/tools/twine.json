@@ -1,0 +1,55 @@
+{
+ "tool": "twine",
+ "noun": "twine",
+ "domain": "pkg",
+ "sub": {
+  "upload": {
+   "kind": "change",
+   "level": 1,
+   "say": "uploads packages to a Python package index",
+   "rule": "G.publish",
+   "when": [
+    {
+     "say": "previews publishing without uploading anything",
+     "level": 0,
+     "kind": "read",
+     "flag": [
+      "--dry-run"
+     ]
+    }
+   ],
+   "flags": [
+    "package",
+    "deploy"
+   ]
+  },
+  "register": {
+   "kind": "change",
+   "level": 1,
+   "say": "registers a package on a Python package index",
+   "rule": "G.publish"
+  },
+  "check": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks package files"
+  }
+ },
+ "valueFlags": [
+  "-r",
+  "--repository",
+  "--repository-url",
+  "-u",
+  "--username",
+  "-p",
+  "--password",
+  "--config-file",
+  "--cert"
+ ],
+ "env": {
+  "flags": [
+   "-r",
+   "--repository"
+  ]
+ }
+}

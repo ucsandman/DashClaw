@@ -1,0 +1,165 @@
+{
+ "tool": "asdf",
+ "noun": "asdf",
+ "domain": "pkg",
+ "sub": {
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with asdf",
+   "flags": [
+    "package"
+   ]
+  },
+  "use": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with asdf",
+   "flags": [
+    "package"
+   ]
+  },
+  "i": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with asdf",
+   "flags": [
+    "package"
+   ]
+  },
+  "add": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with asdf",
+   "flags": [
+    "package"
+   ]
+  },
+  "uninstall": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls a tool version with asdf",
+   "flags": [
+    "package"
+   ]
+  },
+  "remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls a tool version with asdf",
+   "flags": [
+    "package"
+   ]
+  },
+  "rm": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls a tool version with asdf",
+   "flags": [
+    "package"
+   ]
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads asdf version information"
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads asdf version information"
+  },
+  "current": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads asdf version information"
+  },
+  "which": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads asdf version information"
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads asdf version information"
+  },
+  "list-remote": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads asdf version information"
+  },
+  "ls-remote": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads asdf version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads asdf version information"
+  },
+  "doctor": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads asdf version information"
+  },
+  "where": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads asdf version information"
+  },
+  "global": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets a tool version"
+  },
+  "local": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets a tool version"
+  },
+  "set": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets a tool version"
+  },
+  "plugin add": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds an asdf plugin",
+   "flags": [
+    "package"
+   ]
+  },
+  "plugin remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes an asdf plugin",
+   "flags": [
+    "package"
+   ]
+  },
+  "plugin update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates asdf plugins",
+   "flags": [
+    "package"
+   ]
+  },
+  "reshim": {
+   "kind": "change",
+   "level": 0,
+   "say": "rebuilds shims"
+  },
+  "exec": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command through asdf",
+   "exec": {
+    "fromPos": 0
+   }
+  }
+ }
+}

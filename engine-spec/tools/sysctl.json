@@ -1,0 +1,61 @@
+{
+  "tool": "sysctl",
+  "noun": "sysctl",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads kernel settings",
+    "when": [
+      {
+        "flag": [
+          "-w",
+          "--write",
+          "-p",
+          "--load",
+          "--system"
+        ],
+        "say": "changes kernel settings",
+        "rule": "G.os_setting",
+        "kind": "change",
+        "level": 1
+      },
+      {
+        "re": "=",
+        "say": "changes kernel settings",
+        "rule": "G.os_setting",
+        "kind": "change",
+        "level": 1
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads kernel settings",
+      "when": [
+        {
+          "flag": [
+            "-w",
+            "--write",
+            "-p",
+            "--load",
+            "--system"
+          ],
+          "say": "changes kernel settings",
+          "rule": "G.os_setting",
+          "kind": "change",
+          "level": 1
+        },
+        {
+          "re": "=",
+          "say": "changes kernel settings",
+          "rule": "G.os_setting",
+          "kind": "change",
+          "level": 1
+        }
+      ]
+    }
+  }
+}

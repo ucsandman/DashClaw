@@ -1,0 +1,170 @@
+{
+ "tool": "kubeadm",
+ "noun": "kubeadm",
+ "domain": "k8s",
+ "valueFlags": [
+  "--config",
+  "--kubeconfig",
+  "--token",
+  "--pod-network-cidr",
+  "--control-plane-endpoint",
+  "--apiserver-advertise-address",
+  "--kubernetes-version",
+  "--discovery-token-ca-cert-hash"
+ ],
+ "env": {
+  "flags": [
+   "--config",
+   "--kubeconfig"
+  ]
+ },
+ "sub": {
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "config print": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads kubeadm information"
+  },
+  "config images list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads kubeadm information"
+  },
+  "certs check-expiration": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads kubeadm information"
+  },
+  "upgrade plan": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads kubeadm information"
+  },
+  "upgrade diff": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads kubeadm information"
+  },
+  "token list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads kubeadm information"
+  },
+  "reset": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.cluster_reset",
+   "say": "resets this Kubernetes node and removes its cluster state",
+   "flags": [
+    "destructive"
+   ],
+   "envSensitive": false,
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews resetting the node without changing anything",
+     "sayNoTarget": "previews resetting the node without changing anything"
+    }
+   ]
+  },
+  "init": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "initialises a Kubernetes control plane on this machine",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews initialising a control plane",
+     "sayNoTarget": "previews initialising a control plane"
+    }
+   ]
+  },
+  "join": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "joins this machine to a Kubernetes cluster"
+  },
+  "upgrade apply": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "upgrades the Kubernetes control plane",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a control plane upgrade",
+     "sayNoTarget": "previews a control plane upgrade"
+    }
+   ]
+  },
+  "upgrade node": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "upgrades this Kubernetes node"
+  },
+  "token create": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "say": "prints a new cluster join token",
+   "envSensitive": false,
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "token delete": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deletes a cluster join token"
+  },
+  "certs renew": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "renews cluster certificates"
+  },
+  "config images pull": {
+   "kind": "change",
+   "level": 0,
+   "say": "pulls control plane images"
+  },
+  "kubeconfig user": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "say": "prints a kubeconfig with client credentials",
+   "envSensitive": false,
+   "flags": [
+    "secret_exposure"
+   ]
+  }
+ }
+}

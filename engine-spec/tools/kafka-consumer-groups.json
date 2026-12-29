@@ -1,0 +1,189 @@
+{
+ "tool": "kafka-consumer-groups",
+ "aliases": [
+  "kafka-consumer-groups.sh"
+ ],
+ "noun": "Kafka",
+ "domain": "db",
+ "valueFlags": [
+  "--bootstrap-server",
+  "--zookeeper",
+  "--topic",
+  "--partitions",
+  "--replication-factor",
+  "--config",
+  "--command-config",
+  "--group",
+  "--from-file",
+  "--broker-list",
+  "--consumer.config",
+  "--producer.config",
+  "--entity-type",
+  "--entity-name",
+  "--add-config",
+  "--delete-config",
+  "--offset-json-file",
+  "--principal",
+  "--operation",
+  "--max-messages",
+  "--to-offset",
+  "--to-datetime",
+  "--partition",
+  "--offset",
+  "--property",
+  "--delete-config"
+ ],
+ "env": {
+  "flags": [
+   "--bootstrap-server",
+   "--broker-list",
+   "--zookeeper"
+  ],
+  "vars": [
+   "KAFKA_BROKERS",
+   "BOOTSTRAP_SERVERS"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Kafka consumer groups",
+   "when": [
+    {
+     "flag": [
+      "--reset-offsets"
+     ],
+     "kind": "read",
+     "level": 0,
+     "say": "shows an offset reset of the Kafka group {target}",
+     "target": {
+      "flag": [
+       "--group"
+      ]
+     },
+     "rule": "",
+     "sayNoTarget": "shows an offset reset of the Kafka group an unnamed target"
+    },
+    {
+     "flag": [
+      "--execute"
+     ],
+     "kind": "change",
+     "level": 1,
+     "rule": "G.offset_reset",
+     "say": "resets the offsets of the Kafka group {target}",
+     "target": {
+      "flag": [
+       "--group"
+      ]
+     },
+     "sayNoTarget": "resets the offsets of the Kafka group an unnamed target"
+    },
+    {
+     "flag": [
+      "--delete"
+     ],
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.group_delete",
+     "say": "deletes the Kafka consumer group {target}",
+     "target": {
+      "flag": [
+       "--group"
+      ]
+     },
+     "sayNoTarget": "deletes the Kafka consumer group an unnamed target"
+    },
+    {
+     "flag": [
+      "--delete-offsets"
+     ],
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.group_delete",
+     "say": "deletes offsets of the Kafka consumer group {target}",
+     "target": {
+      "flag": [
+       "--group"
+      ]
+     },
+     "sayNoTarget": "deletes offsets of the Kafka consumer group an unnamed target"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "read",
+  "level": 0,
+  "say": "reads the Kafka consumer groups",
+  "when": [
+   {
+    "flag": [
+     "--reset-offsets"
+    ],
+    "kind": "read",
+    "level": 0,
+    "say": "shows an offset reset of the Kafka group {target}",
+    "target": {
+     "flag": [
+      "--group"
+     ]
+    },
+    "rule": "",
+    "sayNoTarget": "shows an offset reset of the Kafka group an unnamed target"
+   },
+   {
+    "flag": [
+     "--execute"
+    ],
+    "kind": "change",
+    "level": 1,
+    "rule": "G.offset_reset",
+    "say": "resets the offsets of the Kafka group {target}",
+    "target": {
+     "flag": [
+      "--group"
+     ]
+    },
+    "sayNoTarget": "resets the offsets of the Kafka group an unnamed target"
+   },
+   {
+    "flag": [
+     "--delete"
+    ],
+    "kind": "destroy",
+    "level": 1,
+    "rule": "G.group_delete",
+    "say": "deletes the Kafka consumer group {target}",
+    "target": {
+     "flag": [
+      "--group"
+     ]
+    },
+    "sayNoTarget": "deletes the Kafka consumer group an unnamed target"
+   },
+   {
+    "flag": [
+     "--delete-offsets"
+    ],
+    "kind": "destroy",
+    "level": 1,
+    "rule": "G.group_delete",
+    "say": "deletes offsets of the Kafka consumer group {target}",
+    "target": {
+     "flag": [
+      "--group"
+     ]
+    },
+    "sayNoTarget": "deletes offsets of the Kafka consumer group an unnamed target"
+   }
+  ],
+  "flags": [
+   "database"
+  ]
+ }
+}

@@ -1,0 +1,144 @@
+{
+ "tool": "travis",
+ "noun": "Travis CI",
+ "domain": "platform",
+ "sub": {
+  "encrypt": {
+   "kind": "change",
+   "level": 0,
+   "say": "encrypts a value for Travis"
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Travis"
+  },
+  "token": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints your Travis token",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "env list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Travis environment variables"
+  },
+  "env set": {
+   "kind": "change",
+   "level": 1,
+   "say": "sets the Travis variable {target}",
+   "rule": "G.ci",
+   "target": {
+    "pos": 0
+   }
+  },
+  "env unset": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes the Travis variable {target}",
+   "rule": "G.ci",
+   "target": {
+    "pos": 0
+   }
+  },
+  "env clear": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes every Travis variable",
+   "rule": "G.ci"
+  },
+  "restart": {
+   "kind": "exec",
+   "level": 0,
+   "say": "restarts a Travis build"
+  },
+  "cancel": {
+   "kind": "change",
+   "level": 0,
+   "say": "cancels a Travis build"
+  },
+  "enable": {
+   "kind": "change",
+   "level": 1,
+   "say": "enables a repository on Travis",
+   "rule": "G.ci"
+  },
+  "disable": {
+   "kind": "change",
+   "level": 1,
+   "say": "disables a repository on Travis",
+   "rule": "G.ci"
+  },
+  "cache": {
+   "kind": "change",
+   "level": 0,
+   "say": "manages Travis caches"
+  },
+  "sshkey": {
+   "kind": "change",
+   "level": 1,
+   "say": "manages the Travis SSH key",
+   "rule": "G.ci"
+  },
+  "lint": {
+   "kind": "read",
+   "level": 0,
+   "say": "lints the Travis config"
+  },
+  "history": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Travis builds"
+  },
+  "logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Travis logs"
+  },
+  "show": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a Travis build"
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows Travis status"
+  },
+  "whoami": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Travis account"
+  }
+ },
+ "valueFlags": [
+  "-r",
+  "--repo",
+  "-t",
+  "--token",
+  "--org",
+  "--com"
+ ],
+ "verbs": [
+  {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Travis resource through {sub}",
+   "rule": "H3.platform_delete",
+   "target": {
+    "pos": 0
+   },
+   "re": "(?:^|:)(?:delete|destroy|remove|rm|purge)$"
+  },
+  {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Travis information",
+   "re": "(?:^|:)(?:list|ls|view|show|status|get|info|search|logs|describe|whoami|version|help|inspect)$"
+  }
+ ]
+}

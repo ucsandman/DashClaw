@@ -1,0 +1,17 @@
+{
+  "tool": "lsb_release",
+  "noun": "lsb_release",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows the Linux version"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the Linux version"
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "tool": "subl",
+  "noun": "Sublime Text",
+  "domain": "misc",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "opens {target} in Sublime Text",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "opens Sublime Text"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "opens {target} in Sublime Text",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "opens Sublime Text"
+    }
+  }
+}

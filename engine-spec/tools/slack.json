@@ -1,0 +1,172 @@
+{
+ "tool": "slack",
+ "noun": "Slack",
+ "domain": "platform",
+ "sub": {
+  "deploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys the Slack app",
+   "rule": "G.prod_change",
+   "flags": [
+    "deploy"
+   ]
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Slack app locally"
+  },
+  "create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Slack app project"
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets up a Slack project"
+  },
+  "delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Slack app",
+   "rule": "H3.app_delete"
+  },
+  "uninstall": {
+   "kind": "change",
+   "level": 1,
+   "say": "uninstalls the Slack app from the workspace",
+   "rule": "G.app_uninstall"
+  },
+  "datastore delete": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes a Slack datastore item",
+   "rule": "G.data_delete"
+  },
+  "datastore bulk-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "bulk deletes Slack datastore items",
+   "rule": "H2.bulk_delete",
+   "flags": [
+    "database"
+   ]
+  },
+  "datastore query": {
+   "kind": "read",
+   "level": 0,
+   "say": "queries a Slack datastore"
+  },
+  "datastore get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads a Slack datastore item"
+  },
+  "datastore put": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes a Slack datastore item"
+  },
+  "env add": {
+   "kind": "change",
+   "level": 1,
+   "say": "adds a Slack app variable {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "env remove": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes the Slack app variable {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "env list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Slack app variable names"
+  },
+  "auth token": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints a Slack token",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Slack"
+  },
+  "auth login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Slack"
+  },
+  "logout": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs out of Slack"
+  },
+  "chat send": {
+   "kind": "send",
+   "level": 1,
+   "say": "posts a Slack message",
+   "rule": "G.send"
+  },
+  "file upload": {
+   "kind": "send",
+   "level": 1,
+   "say": "uploads a file to Slack",
+   "rule": "G.share"
+  },
+  "activity": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Slack app logs"
+  },
+  "doctor": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the Slack CLI"
+  },
+  "manifest": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Slack app manifest"
+  }
+ },
+ "valueFlags": [
+  "--app",
+  "--team",
+  "--workspace",
+  "--token",
+  "--datastore"
+ ],
+ "verbs": [
+  {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Slack resource through {sub}",
+   "rule": "H3.platform_delete",
+   "target": {
+    "pos": 0
+   },
+   "re": "(?:^|:)(?:delete|destroy|remove|rm|purge)$"
+  },
+  {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Slack information",
+   "re": "(?:^|:)(?:list|ls|view|show|status|get|info|search|logs|describe|whoami|version|help|inspect)$"
+  }
+ ]
+}

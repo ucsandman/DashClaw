@@ -1,0 +1,23 @@
+{
+ "tool": "rabbitmq-diagnostics",
+ "noun": "RabbitMQ",
+ "domain": "db",
+ "valueFlags": [
+  "-n",
+  "--node"
+ ],
+ "env": {
+  "flags": [
+   "-n",
+   "--node"
+  ]
+ },
+ "fallback": {
+  "kind": "read",
+  "level": 0,
+  "say": "checks the state of RabbitMQ",
+  "flags": [
+   "database"
+  ]
+ }
+}

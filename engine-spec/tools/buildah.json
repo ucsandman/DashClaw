@@ -1,0 +1,244 @@
+{
+ "tool": "buildah",
+ "noun": "Buildah",
+ "domain": "container",
+ "valueFlags": [
+  "-f",
+  "--file",
+  "-t",
+  "--tag",
+  "--build-arg",
+  "-v",
+  "--volume",
+  "--format",
+  "--authfile",
+  "--creds",
+  "--platform",
+  "--target",
+  "--name",
+  "-e",
+  "--env",
+  "-u",
+  "--user",
+  "--workingdir"
+ ],
+ "sub": {
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information",
+   "envSensitive": false
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information",
+   "envSensitive": false
+  },
+  "images": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Buildah information",
+   "envSensitive": false
+  },
+  "containers": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Buildah information",
+   "envSensitive": false
+  },
+  "ps": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Buildah information",
+   "envSensitive": false
+  },
+  "inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Buildah information",
+   "envSensitive": false
+  },
+  "info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Buildah information",
+   "envSensitive": false
+  },
+  "mount": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Buildah information",
+   "envSensitive": false
+  },
+  "bud": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds a container image",
+   "envSensitive": false
+  },
+  "build": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds a container image",
+   "envSensitive": false
+  },
+  "build-using-dockerfile": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds a container image",
+   "envSensitive": false
+  },
+  "commit": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds a container image",
+   "envSensitive": false
+  },
+  "from": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes local build containers or images",
+   "envSensitive": false
+  },
+  "add": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes local build containers or images",
+   "envSensitive": false
+  },
+  "copy": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes local build containers or images",
+   "envSensitive": false
+  },
+  "config": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes local build containers or images",
+   "envSensitive": false
+  },
+  "tag": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes local build containers or images",
+   "envSensitive": false
+  },
+  "pull": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes local build containers or images",
+   "envSensitive": false
+  },
+  "umount": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes local build containers or images",
+   "envSensitive": false
+  },
+  "unmount": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes local build containers or images",
+   "envSensitive": false
+  },
+  "rename": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes local build containers or images",
+   "envSensitive": false
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command in the build container {target}",
+   "target": {
+    "pos": 0
+   },
+   "exec": {
+    "fromPos": 1,
+    "remote": true
+   },
+   "sayNoTarget": "runs a command in the build container",
+   "envSensitive": false
+  },
+  "rm": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the build container {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the build container",
+   "envSensitive": false
+  },
+  "rmi": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the image {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the image",
+   "envSensitive": false
+  },
+  "prune": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes unused images",
+   "envSensitive": false
+  },
+  "push": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "pushes the image {target} to a registry",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "pushes the image to a registry",
+   "envSensitive": false
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to a container registry",
+   "envSensitive": false
+  },
+  "logout": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs out of a container registry",
+   "envSensitive": false
+  },
+  "manifest push": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "pushes a manifest to a registry",
+   "envSensitive": false
+  },
+  "manifest create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a manifest list",
+   "envSensitive": false
+  },
+  "manifest add": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds to a manifest list",
+   "envSensitive": false
+  },
+  "unshare": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command in the user namespace",
+   "exec": {
+    "fromPos": 0
+   },
+   "envSensitive": false
+  }
+ }
+}

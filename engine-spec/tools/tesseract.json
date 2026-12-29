@@ -1,0 +1,23 @@
+{
+  "tool": "tesseract",
+  "noun": "Tesseract",
+  "domain": "misc",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "reads text from an image",
+    "target": {
+      "pos": 0
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "reads text from an image",
+      "target": {
+        "pos": 0
+      }
+    }
+  }
+}

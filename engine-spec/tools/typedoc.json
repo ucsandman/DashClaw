@@ -1,0 +1,17 @@
+{
+  "tool": "typedoc",
+  "noun": "TypeDoc",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "generates API documentation"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates API documentation"
+    }
+  }
+}

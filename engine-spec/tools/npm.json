@@ -1,0 +1,1133 @@
+{
+  "tool": "npm",
+  "noun": "npm",
+  "domain": "pkg",
+  "sub": {
+    "install": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs npm packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "i": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs npm packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "add": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs npm packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "ci": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs npm packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "in": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs npm packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "isntall": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs npm packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "it": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs npm packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "cit": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs npm packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "install-ci-test": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs npm packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "install-test": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs npm packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "remove": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes the npm package {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "removes npm packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "rm": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes the npm package {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "removes npm packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "r": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes the npm package {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "removes npm packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "uninstall": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes the npm package {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "removes npm packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "un": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes the npm package {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "removes npm packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "unlink": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes the npm package {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "removes npm packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "update": {
+      "kind": "change",
+      "level": 0,
+      "say": "updates npm packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "up": {
+      "kind": "change",
+      "level": 0,
+      "say": "updates npm packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "upgrade": {
+      "kind": "change",
+      "level": 0,
+      "say": "updates npm packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "upgrade-interactive": {
+      "kind": "change",
+      "level": 0,
+      "say": "updates npm packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "dedupe": {
+      "kind": "change",
+      "level": 0,
+      "say": "deduplicates npm packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "ddp": {
+      "kind": "change",
+      "level": 0,
+      "say": "deduplicates npm packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "prune": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes unused npm packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "rebuild": {
+      "kind": "change",
+      "level": 0,
+      "say": "rebuilds npm packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "link": {
+      "kind": "change",
+      "level": 0,
+      "say": "links a local package",
+      "flags": [
+        "package"
+      ]
+    },
+    "ln": {
+      "kind": "change",
+      "level": 0,
+      "say": "links a local package",
+      "flags": [
+        "package"
+      ]
+    },
+    "import": {
+      "kind": "change",
+      "level": 0,
+      "say": "converts another lockfile"
+    },
+    "dlx": {
+      "kind": "exec",
+      "level": 0,
+      "say": "downloads and runs the package {target}",
+      "target": {
+        "pos": 0
+      },
+      "flags": [
+        "package"
+      ]
+    },
+    "audit": {
+      "kind": "read",
+      "level": 0,
+      "say": "audits dependencies for vulnerabilities",
+      "when": [
+        {
+          "say": "force upgrades vulnerable dependencies, including breaking versions",
+          "level": 1,
+          "rule": "G.dep_change",
+          "kind": "change",
+          "flag": [
+            "--force"
+          ],
+          "pos": 0,
+          "re": "^fix$"
+        },
+        {
+          "say": "upgrades vulnerable dependencies",
+          "level": 0,
+          "kind": "change",
+          "pos": 0,
+          "re": "^fix$"
+        }
+      ]
+    },
+    "audit fix": {
+      "kind": "change",
+      "level": 0,
+      "say": "upgrades vulnerable dependencies",
+      "when": [
+        {
+          "say": "force upgrades vulnerable dependencies, including breaking versions",
+          "level": 1,
+          "rule": "G.dep_change",
+          "flag": [
+            "--force",
+            "-f"
+          ]
+        }
+      ],
+      "flags": [
+        "package"
+      ]
+    },
+    "outdated": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads package information"
+    },
+    "ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads package information"
+    },
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads package information"
+    },
+    "ll": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads package information"
+    },
+    "la": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads package information"
+    },
+    "view": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads package information"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads package information"
+    },
+    "show": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads package information"
+    },
+    "v": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads package information"
+    },
+    "explain": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads package information"
+    },
+    "why": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads package information"
+    },
+    "fund": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads package information"
+    },
+    "search": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads package information"
+    },
+    "ping": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads package information"
+    },
+    "doctor": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads package information"
+    },
+    "help": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads package information"
+    },
+    "bin": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads package information"
+    },
+    "root": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads package information"
+    },
+    "prefix": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads package information"
+    },
+    "query": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads package information"
+    },
+    "licenses": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads package information"
+    },
+    "sbom": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads package information"
+    },
+    "pack": {
+      "kind": "change",
+      "level": 0,
+      "say": "packs the package into a tarball"
+    },
+    "run": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the npm script {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "lists npm scripts"
+    },
+    "run-script": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the npm script {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "lists npm scripts"
+    },
+    "rum": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the npm script {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "lists npm scripts"
+    },
+    "urn": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the npm script {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "lists npm scripts"
+    },
+    "test": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the npm test script"
+    },
+    "t": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the npm test script"
+    },
+    "tst": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the npm test script"
+    },
+    "start": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the npm start script"
+    },
+    "stop": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the npm stop script"
+    },
+    "restart": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the npm restart script"
+    },
+    "exec": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the package binary {target}",
+      "target": {
+        "pos": 0
+      },
+      "flags": [
+        "package"
+      ],
+      "handler": "runner"
+    },
+    "x": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the package binary {target}",
+      "target": {
+        "pos": 0
+      },
+      "flags": [
+        "package"
+      ],
+      "handler": "runner"
+    },
+    "create": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a project initialiser",
+      "flags": [
+        "package"
+      ]
+    },
+    "init": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a project initialiser",
+      "flags": [
+        "package"
+      ]
+    },
+    "innit": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a project initialiser",
+      "flags": [
+        "package"
+      ]
+    },
+    "publish": {
+      "kind": "change",
+      "level": 1,
+      "say": "publishes this package to the npm registry",
+      "rule": "G.publish",
+      "when": [
+        {
+          "say": "previews publishing without uploading anything",
+          "level": 0,
+          "kind": "read",
+          "flag": [
+            "--dry-run",
+            "-n"
+          ]
+        }
+      ],
+      "flags": [
+        "package",
+        "deploy"
+      ]
+    },
+    "unpublish": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "removes the package {target} from the npm registry",
+      "rule": "H3.unpublish",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "removes this package from the npm registry",
+      "when": [
+        {
+          "say": "previews unpublishing",
+          "level": 0,
+          "kind": "read",
+          "flag": [
+            "--dry-run"
+          ]
+        }
+      ],
+      "flags": [
+        "package"
+      ]
+    },
+    "deprecate": {
+      "kind": "change",
+      "level": 2,
+      "say": "marks the published package {target} as deprecated",
+      "rule": "H3.unpublish",
+      "target": {
+        "pos": 0
+      },
+      "when": [
+        {
+          "say": "previews deprecating",
+          "level": 0,
+          "kind": "read",
+          "flag": [
+            "--dry-run"
+          ]
+        }
+      ],
+      "flags": [
+        "package"
+      ]
+    },
+    "undeprecate": {
+      "kind": "change",
+      "level": 1,
+      "say": "removes a deprecation notice from the npm registry",
+      "rule": "G.publish",
+      "target": {
+        "pos": 0
+      }
+    },
+    "dist-tag": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists package distribution tags"
+    },
+    "dist-tag add": {
+      "kind": "change",
+      "level": 1,
+      "say": "moves a distribution tag on the npm registry",
+      "rule": "G.publish",
+      "target": {
+        "pos": 0
+      }
+    },
+    "dist-tags add": {
+      "kind": "change",
+      "level": 1,
+      "say": "moves a distribution tag on the npm registry",
+      "rule": "G.publish",
+      "target": {
+        "pos": 0
+      }
+    },
+    "dist-tag rm": {
+      "kind": "destroy",
+      "level": 1,
+      "say": "removes a distribution tag from the npm registry",
+      "rule": "G.publish",
+      "target": {
+        "pos": 0
+      }
+    },
+    "dist-tags rm": {
+      "kind": "destroy",
+      "level": 1,
+      "say": "removes a distribution tag from the npm registry",
+      "rule": "G.publish",
+      "target": {
+        "pos": 0
+      }
+    },
+    "dist-tag ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists package distribution tags"
+    },
+    "tag": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes a distribution tag on the npm registry",
+      "rule": "G.publish"
+    },
+    "owner": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists package owners"
+    },
+    "owner ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists package owners"
+    },
+    "owner add": {
+      "kind": "change",
+      "level": 1,
+      "say": "adds {target} as a package owner",
+      "rule": "G.owner",
+      "target": {
+        "pos": 0
+      }
+    },
+    "author add": {
+      "kind": "change",
+      "level": 1,
+      "say": "adds {target} as a package owner",
+      "rule": "G.owner",
+      "target": {
+        "pos": 0
+      }
+    },
+    "owner rm": {
+      "kind": "change",
+      "level": 2,
+      "say": "removes {target} from the package owners",
+      "rule": "H10.owner",
+      "target": {
+        "pos": 0
+      }
+    },
+    "owner remove": {
+      "kind": "change",
+      "level": 2,
+      "say": "removes {target} from the package owners",
+      "rule": "H10.owner",
+      "target": {
+        "pos": 0
+      }
+    },
+    "author rm": {
+      "kind": "change",
+      "level": 2,
+      "say": "removes {target} from the package owners",
+      "rule": "H10.owner",
+      "target": {
+        "pos": 0
+      }
+    },
+    "access": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes package access on the npm registry",
+      "rule": "G.access",
+      "when": [
+        {
+          "say": "lists package access",
+          "level": 0,
+          "kind": "read",
+          "pos": 0,
+          "re": "^(?:ls|list|get)"
+        }
+      ]
+    },
+    "access set": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes package access on the npm registry",
+      "rule": "G.access",
+      "when": [
+        {
+          "say": "makes a package public on the npm registry",
+          "level": 2,
+          "rule": "H10.package_public",
+          "re": "^(?:status=public|public)$"
+        }
+      ]
+    },
+    "access public": {
+      "kind": "change",
+      "level": 2,
+      "say": "makes the package {target} public",
+      "rule": "H10.package_public",
+      "target": {
+        "pos": 0
+      }
+    },
+    "token": {
+      "kind": "read",
+      "level": 2,
+      "say": "prints npm access tokens",
+      "rule": "H5.secret_print",
+      "flags": [
+        "secret_exposure"
+      ]
+    },
+    "token list": {
+      "kind": "read",
+      "level": 2,
+      "say": "lists npm access tokens",
+      "rule": "H5.secret_print",
+      "flags": [
+        "secret_exposure"
+      ]
+    },
+    "token create": {
+      "kind": "read",
+      "level": 2,
+      "say": "creates and prints an npm access token",
+      "rule": "H5.secret_print",
+      "flags": [
+        "secret_exposure"
+      ]
+    },
+    "token revoke": {
+      "kind": "destroy",
+      "level": 1,
+      "say": "revokes an npm token",
+      "rule": "G.token_revoke",
+      "target": {
+        "pos": 0
+      }
+    },
+    "token delete": {
+      "kind": "destroy",
+      "level": 1,
+      "say": "revokes an npm token",
+      "rule": "G.token_revoke",
+      "target": {
+        "pos": 0
+      }
+    },
+    "config get": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads the npm setting {target}",
+      "target": {
+        "pos": 0
+      },
+      "when": [
+        {
+          "say": "prints a registry credential from the npm config",
+          "level": 1,
+          "rule": "G.secret_config",
+          "re": "(?:_authToken|_auth$|_password)",
+          "flags": [
+            "secret_exposure"
+          ]
+        }
+      ]
+    },
+    "c get": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads the npm setting {target}",
+      "target": {
+        "pos": 0
+      },
+      "when": [
+        {
+          "say": "prints a registry credential from the npm config",
+          "level": 1,
+          "rule": "G.secret_config",
+          "re": "(?:_authToken|_auth$|_password)",
+          "flags": [
+            "secret_exposure"
+          ]
+        }
+      ]
+    },
+    "get": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads the npm setting {target}",
+      "target": {
+        "pos": 0
+      },
+      "when": [
+        {
+          "say": "prints a registry credential from the npm config",
+          "level": 1,
+          "rule": "G.secret_config",
+          "re": "(?:_authToken|_auth$|_password)",
+          "flags": [
+            "secret_exposure"
+          ]
+        }
+      ]
+    },
+    "config list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists npm settings",
+      "when": [
+        {
+          "say": "lists every npm setting, which can include the auth token",
+          "level": 1,
+          "rule": "G.secret_config",
+          "flag": [
+            "-l",
+            "--long"
+          ],
+          "flags": [
+            "secret_exposure"
+          ]
+        }
+      ]
+    },
+    "config ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists npm settings",
+      "when": [
+        {
+          "say": "lists every npm setting, which can include the auth token",
+          "level": 1,
+          "rule": "G.secret_config",
+          "flag": [
+            "-l",
+            "--long"
+          ],
+          "flags": [
+            "secret_exposure"
+          ]
+        }
+      ]
+    },
+    "c list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists npm settings",
+      "when": [
+        {
+          "say": "lists every npm setting, which can include the auth token",
+          "level": 1,
+          "rule": "G.secret_config",
+          "flag": [
+            "-l",
+            "--long"
+          ],
+          "flags": [
+            "secret_exposure"
+          ]
+        }
+      ]
+    },
+    "c ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists npm settings",
+      "when": [
+        {
+          "say": "lists every npm setting, which can include the auth token",
+          "level": 1,
+          "rule": "G.secret_config",
+          "flag": [
+            "-l",
+            "--long"
+          ],
+          "flags": [
+            "secret_exposure"
+          ]
+        }
+      ]
+    },
+    "config set": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the npm setting {target}",
+      "target": {
+        "pos": 0
+      },
+      "when": [
+        {
+          "say": "changes the package registry",
+          "level": 1,
+          "rule": "G.registry",
+          "re": "(?:^|:)(?:registry|npmRegistryServer)(?:=|$)"
+        }
+      ]
+    },
+    "c set": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the npm setting {target}",
+      "target": {
+        "pos": 0
+      },
+      "when": [
+        {
+          "say": "changes the package registry",
+          "level": 1,
+          "rule": "G.registry",
+          "re": "(?:^|:)(?:registry|npmRegistryServer)(?:=|$)"
+        }
+      ]
+    },
+    "set": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the npm setting {target}",
+      "target": {
+        "pos": 0
+      },
+      "when": [
+        {
+          "say": "changes the package registry",
+          "level": 1,
+          "rule": "G.registry",
+          "re": "(?:^|:)(?:registry|npmRegistryServer)(?:=|$)"
+        }
+      ]
+    },
+    "config delete": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes a npm setting",
+      "target": {
+        "pos": 0
+      }
+    },
+    "config rm": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes a npm setting",
+      "target": {
+        "pos": 0
+      }
+    },
+    "config unset": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes a npm setting",
+      "target": {
+        "pos": 0
+      }
+    },
+    "c delete": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes a npm setting",
+      "target": {
+        "pos": 0
+      }
+    },
+    "config edit": {
+      "kind": "change",
+      "level": 0,
+      "say": "edits the npm config"
+    },
+    "config": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists npm settings",
+      "when": [
+        {
+          "say": "lists every npm setting, which can include the auth token",
+          "level": 1,
+          "rule": "G.secret_config",
+          "flag": [
+            "-l",
+            "--long"
+          ],
+          "flags": [
+            "secret_exposure"
+          ]
+        }
+      ]
+    },
+    "c": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists npm settings",
+      "when": [
+        {
+          "say": "lists every npm setting, which can include the auth token",
+          "level": 1,
+          "rule": "G.secret_config",
+          "flag": [
+            "-l",
+            "--long"
+          ],
+          "flags": [
+            "secret_exposure"
+          ]
+        }
+      ]
+    },
+    "login": {
+      "kind": "change",
+      "level": 0,
+      "say": "logs in to the npm registry"
+    },
+    "adduser": {
+      "kind": "change",
+      "level": 0,
+      "say": "logs in to the npm registry"
+    },
+    "add-user": {
+      "kind": "change",
+      "level": 0,
+      "say": "logs in to the npm registry"
+    },
+    "logout": {
+      "kind": "change",
+      "level": 0,
+      "say": "logs out of the npm registry"
+    },
+    "whoami": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the npm account"
+    },
+    "cache clean": {
+      "kind": "change",
+      "level": 0,
+      "say": "clears the npm package cache"
+    },
+    "cache clear": {
+      "kind": "change",
+      "level": 0,
+      "say": "clears the npm package cache"
+    },
+    "cache": {
+      "kind": "change",
+      "level": 0,
+      "say": "manages the npm package cache"
+    },
+    "version": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the package version"
+    },
+    "pkg": {
+      "kind": "change",
+      "level": 0,
+      "say": "reads or edits package.json"
+    },
+    "set-script": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds a script to package.json"
+    }
+  },
+  "valueFlags": [
+    "--prefix",
+    "-C",
+    "--registry",
+    "--tag",
+    "--otp",
+    "--workspace",
+    "--userconfig",
+    "--cache",
+    "--filter",
+    "--cwd",
+    "--dir",
+    "--access",
+    "--omit",
+    "--include",
+    "--loglevel",
+    "--depth",
+    "--scope",
+    "-w"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the npm script {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "runs a npm command"
+  }
+}

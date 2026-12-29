@@ -1,0 +1,17 @@
+{
+  "tool": "gradio",
+  "noun": "Gradio",
+  "domain": "lang",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a Gradio app"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a Gradio app"
+    }
+  }
+}

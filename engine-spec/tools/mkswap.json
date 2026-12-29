@@ -1,0 +1,27 @@
+{
+  "tool": "mkswap",
+  "noun": "mkswap",
+  "domain": "sys",
+  "fallback": {
+    "kind": "destroy",
+    "level": 2,
+    "say": "formats {target} as swap space",
+    "rule": "H1.device",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "formats a disk as swap space"
+  },
+  "sub": {
+    "": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "formats {target} as swap space",
+      "rule": "H1.device",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "formats a disk as swap space"
+    }
+  }
+}

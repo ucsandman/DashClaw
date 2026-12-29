@@ -1,0 +1,69 @@
+{
+ "tool": "rpm",
+ "noun": "rpm",
+ "domain": "pkg",
+ "sub": {
+  "": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or queries RPM packages",
+   "when": [
+    {
+     "say": "reads RPM package information",
+     "level": 0,
+     "kind": "read",
+     "flag": [
+      "-q",
+      "--query",
+      "-V",
+      "--verify"
+     ]
+    },
+    {
+     "say": "removes RPM packages",
+     "level": 1,
+     "rule": "G.pkg_remove",
+     "kind": "destroy",
+     "flag": [
+      "-e",
+      "--erase"
+     ]
+    }
+   ],
+   "flags": [
+    "package"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "change",
+  "level": 0,
+  "say": "installs or queries RPM packages",
+  "when": [
+   {
+    "say": "reads RPM package information",
+    "level": 0,
+    "kind": "read",
+    "flag": [
+     "-q",
+     "--query",
+     "-V",
+     "--verify"
+    ]
+   },
+   {
+    "say": "removes RPM packages",
+    "level": 1,
+    "rule": "G.pkg_remove",
+    "kind": "destroy",
+    "flag": [
+     "-e",
+     "--erase"
+    ]
+   }
+  ],
+  "flags": [
+   "package"
+  ]
+ }
+}

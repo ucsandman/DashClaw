@@ -1,0 +1,14 @@
+{
+  "tool": "busybox",
+  "aliases": [
+    "toybox"
+  ],
+  "noun": "busybox",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs busybox with no command",
+    "handler": "wrap"
+  }
+}

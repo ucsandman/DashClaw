@@ -1,0 +1,112 @@
+{
+ "tool": "expo",
+ "noun": "Expo",
+ "domain": "platform",
+ "sub": {
+  "start": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts the Expo dev server"
+  },
+  "export": {
+   "kind": "change",
+   "level": 0,
+   "say": "exports the app bundle"
+  },
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs packages with Expo"
+  },
+  "prebuild": {
+   "kind": "change",
+   "level": 0,
+   "say": "generates native project files"
+  },
+  "run:ios": {
+   "kind": "exec",
+   "level": 0,
+   "say": "builds and runs the iOS app"
+  },
+  "run:android": {
+   "kind": "exec",
+   "level": 0,
+   "say": "builds and runs the Android app"
+  },
+  "publish": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes an Expo update",
+   "rule": "G.publish",
+   "flags": [
+    "deploy"
+   ]
+  },
+  "doctor": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the Expo project"
+  },
+  "config": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints the Expo config"
+  },
+  "customize": {
+   "kind": "change",
+   "level": 0,
+   "say": "generates config files"
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Expo"
+  },
+  "whoami": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Expo account"
+  },
+  "lint": {
+   "kind": "exec",
+   "level": 0,
+   "say": "lints the project"
+  },
+  "upload:ios": {
+   "kind": "change",
+   "level": 1,
+   "say": "submits the app to the App Store",
+   "rule": "G.publish"
+  },
+  "upload:android": {
+   "kind": "change",
+   "level": 1,
+   "say": "submits the app to Google Play",
+   "rule": "G.publish"
+  }
+ },
+ "valueFlags": [
+  "--platform",
+  "-p",
+  "--port",
+  "--output-dir"
+ ],
+ "verbs": [
+  {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Expo resource through {sub}",
+   "rule": "H3.platform_delete",
+   "target": {
+    "pos": 0
+   },
+   "re": "(?:^|:)(?:delete|destroy|remove|rm|purge)$"
+  },
+  {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Expo information",
+   "re": "(?:^|:)(?:list|ls|view|show|status|get|info|search|diff|logs|log|describe|whoami|version|help|inspect)$"
+  }
+ ]
+}

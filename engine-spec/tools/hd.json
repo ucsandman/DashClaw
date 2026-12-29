@@ -1,0 +1,27 @@
+{
+  "tool": "hd",
+  "noun": "hd",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows the raw bytes of a file",
+    "target": {
+      "rest": true
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the raw bytes of a file",
+      "target": {
+        "rest": true
+      }
+    }
+  },
+  "valueFlags": [
+    "-n",
+    "-s"
+  ]
+}

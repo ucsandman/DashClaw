@@ -1,0 +1,111 @@
+{
+ "tool": "pgbackrest",
+ "noun": "Postgres backups",
+ "domain": "db",
+ "env": {
+  "flags": [
+   "--stanza"
+  ]
+ },
+ "sub": {
+  "backup": {
+   "kind": "change",
+   "level": 0,
+   "say": "takes a Postgres backup",
+   "flags": [
+    "database"
+   ]
+  },
+  "check": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the Postgres backup setup",
+   "flags": [
+    "database"
+   ]
+  },
+  "info": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Postgres backups",
+   "flags": [
+    "database"
+   ]
+  },
+  "verify": {
+   "kind": "read",
+   "level": 0,
+   "say": "verifies the Postgres backups",
+   "flags": [
+    "database"
+   ]
+  },
+  "expire": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.backup_expire",
+   "say": "removes expired Postgres backups",
+   "flags": [
+    "database"
+   ]
+  },
+  "stanza-create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Postgres backup stanza",
+   "flags": [
+    "database"
+   ]
+  },
+  "stanza-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.backup_delete",
+   "say": "deletes every Postgres backup of a stanza",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for pgbackrest",
+     "sayNoTarget": "shows help for pgbackrest"
+    }
+   ]
+  },
+  "restore": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.restore_overwrite",
+   "say": "restores a backup over the Postgres data directory",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for pgbackrest",
+     "sayNoTarget": "shows help for pgbackrest"
+    }
+   ]
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the pgBackRest version",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

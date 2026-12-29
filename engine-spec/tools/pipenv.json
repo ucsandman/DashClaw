@@ -1,0 +1,96 @@
+{
+ "tool": "pipenv",
+ "noun": "Pipenv",
+ "domain": "pkg",
+ "sub": {
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs Python packages with Pipenv",
+   "flags": [
+    "package"
+   ]
+  },
+  "uninstall": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls Python packages with Pipenv",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates Python packages with Pipenv",
+   "flags": [
+    "package"
+   ]
+  },
+  "upgrade": {
+   "kind": "change",
+   "level": 0,
+   "say": "upgrades Python packages with Pipenv",
+   "flags": [
+    "package"
+   ]
+  },
+  "sync": {
+   "kind": "change",
+   "level": 0,
+   "say": "syncs the Python environment",
+   "flags": [
+    "package"
+   ]
+  },
+  "lock": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the Pipenv lock file"
+  },
+  "clean": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes packages not in the lock file"
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command in the Pipenv environment",
+   "exec": {
+    "fromPos": 0
+   }
+  },
+  "shell": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a shell in the Pipenv environment"
+  },
+  "graph": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the dependency graph"
+  },
+  "check": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks dependencies for vulnerabilities"
+  },
+  "requirements": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints requirements"
+  },
+  "": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs pipenv"
+  }
+ },
+ "valueFlags": [
+  "--python"
+ ]
+}

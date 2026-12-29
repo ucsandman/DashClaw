@@ -1,0 +1,37 @@
+{
+  "tool": "diff",
+  "noun": "diff",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "compares files",
+    "target": {
+      "rest": true
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "compares files",
+      "target": {
+        "rest": true
+      }
+    }
+  },
+  "valueFlags": [
+    "-U",
+    "-C",
+    "--label",
+    "-x",
+    "--exclude"
+  ],
+  "aliases": [
+    "colordiff",
+    "delta",
+    "cmp",
+    "sdiff",
+    "diff3"
+  ]
+}

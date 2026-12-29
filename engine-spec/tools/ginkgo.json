@@ -1,0 +1,29 @@
+{
+  "tool": "ginkgo",
+  "noun": "Ginkgo",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the project's tests with Ginkgo"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the project's tests with Ginkgo"
+    }
+  },
+  "valueFlags": [
+    "-k",
+    "-m",
+    "-c",
+    "--config",
+    "-t",
+    "-n",
+    "--maxfail",
+    "--rootdir",
+    "-R",
+    "-C"
+  ]
+}

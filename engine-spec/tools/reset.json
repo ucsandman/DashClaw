@@ -1,0 +1,17 @@
+{
+  "tool": "reset",
+  "noun": "reset",
+  "domain": "misc",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "resets the terminal"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "resets the terminal"
+    }
+  }
+}

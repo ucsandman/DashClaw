@@ -1,0 +1,30 @@
+{
+ "tool": "pgloader",
+ "noun": "Postgres",
+ "domain": "db",
+ "env": {
+  "flags": [],
+  "vars": [],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.data_load",
+   "say": "loads data from another source into Postgres",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "change",
+  "level": 1,
+  "rule": "G.data_load",
+  "say": "loads data from another source into Postgres",
+  "flags": [
+   "database"
+  ]
+ }
+}

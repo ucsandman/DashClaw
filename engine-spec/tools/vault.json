@@ -1,0 +1,563 @@
+{
+ "tool": "vault",
+ "noun": "Vault",
+ "domain": "platform",
+ "aliases": [
+  "vault.exe"
+ ],
+ "valueFlags": [
+  "-address",
+  "-namespace",
+  "-ns",
+  "-format",
+  "-field",
+  "-token",
+  "-mount",
+  "-path",
+  "-method",
+  "-ca-cert",
+  "-client-cert",
+  "-client-key",
+  "-tls-server-name",
+  "-wrap-ttl",
+  "-description",
+  "-ttl",
+  "-policy",
+  "-period",
+  "-version",
+  "-versions"
+ ],
+ "env": {
+  "flags": [
+   "-address",
+   "-namespace",
+   "-ns",
+   "-mount",
+   "-path"
+  ],
+  "vars": [
+   "VAULT_ADDR",
+   "VAULT_NAMESPACE"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vault information"
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vault information"
+  },
+  "kv list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vault information"
+  },
+  "kv metadata get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vault information"
+  },
+  "secrets list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vault information"
+  },
+  "auth list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vault information"
+  },
+  "policy list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vault information"
+  },
+  "policy read": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vault information"
+  },
+  "token lookup": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vault information"
+  },
+  "token capabilities": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vault information"
+  },
+  "audit list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vault information"
+  },
+  "namespace list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vault information"
+  },
+  "lease lookup": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vault information"
+  },
+  "operator raft list-peers": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vault information"
+  },
+  "operator members": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vault information"
+  },
+  "path-help": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vault information"
+  },
+  "plugin list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vault information"
+  },
+  "plugin info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vault information"
+  },
+  "server": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts a Vault server"
+  },
+  "read": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "say": "prints the Vault secret at {target}",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false,
+   "flags": [
+    "secret_exposure"
+   ],
+   "sayNoTarget": "prints the Vault secret"
+  },
+  "kv get": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "say": "prints the Vault secret {target}",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false,
+   "flags": [
+    "secret_exposure"
+   ],
+   "sayNoTarget": "prints the Vault secret"
+  },
+  "print token": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "say": "prints the Vault token",
+   "envSensitive": false,
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "token create": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "say": "prints a new Vault token",
+   "envSensitive": false,
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "unwrap": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "say": "prints the wrapped Vault secret",
+   "envSensitive": false,
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "kv put": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the Vault secret {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "writes the Vault secret"
+  },
+  "kv patch": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the Vault secret {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "updates the Vault secret"
+  },
+  "write": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes to the Vault path {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "writes to the Vault path"
+  },
+  "kv undelete": {
+   "kind": "change",
+   "level": 0,
+   "say": "restores a deleted Vault secret"
+  },
+  "kv rollback": {
+   "kind": "change",
+   "level": 0,
+   "say": "restores an earlier Vault secret version"
+  },
+  "kv enable-versioning": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "enables secret versioning"
+  },
+  "kv delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.vault",
+   "say": "deletes the Vault secret {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "deletes the Vault secret"
+  },
+  "kv destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.vault",
+   "say": "permanently destroys versions of the Vault secret {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "permanently destroys versions of the Vault secret"
+  },
+  "kv metadata delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.vault",
+   "say": "permanently deletes all versions of the Vault secret {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "permanently deletes all versions of the Vault secret"
+  },
+  "kv metadata put": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes Vault secret settings"
+  },
+  "kv metadata patch": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes Vault secret settings"
+  },
+  "delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.vault",
+   "say": "deletes the Vault data at {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "deletes the Vault data"
+  },
+  "secrets disable": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.vault",
+   "say": "disables the Vault secrets engine {target} and deletes its data",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "disables the Vault secrets engine and deletes its data"
+  },
+  "secrets enable": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "enables a Vault secrets engine"
+  },
+  "secrets move": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "moves a Vault secrets engine"
+  },
+  "secrets tune": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "tunes a Vault secrets engine"
+  },
+  "auth disable": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H10.lockout",
+   "say": "disables the Vault auth method {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "disables the Vault auth method"
+  },
+  "auth enable": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "enables a Vault auth method"
+  },
+  "auth tune": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "tunes a Vault auth method"
+  },
+  "token revoke": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H10.credential_delete",
+   "say": "revokes a Vault token"
+  },
+  "token renew": {
+   "kind": "change",
+   "level": 0,
+   "say": "renews a Vault token"
+  },
+  "lease revoke": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H10.credential_delete",
+   "say": "revokes Vault leases under {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "revokes Vault leases under"
+  },
+  "lease renew": {
+   "kind": "change",
+   "level": 0,
+   "say": "renews a Vault lease"
+  },
+  "policy write": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "writes the Vault policy {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "writes the Vault policy"
+  },
+  "policy delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H10.lockout",
+   "say": "deletes the Vault policy {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "deletes the Vault policy"
+  },
+  "policy fmt": {
+   "kind": "change",
+   "level": 0,
+   "say": "formats a policy file"
+  },
+  "audit disable": {
+   "kind": "change",
+   "level": 2,
+   "rule": "H10.audit_off",
+   "say": "disables the Vault audit device {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "disables the Vault audit device"
+  },
+  "audit enable": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "enables a Vault audit device"
+  },
+  "namespace delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.vault",
+   "say": "deletes the Vault namespace {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "deletes the Vault namespace"
+  },
+  "namespace create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "creates a Vault namespace"
+  },
+  "operator seal": {
+   "kind": "change",
+   "level": 2,
+   "rule": "H10.lockout",
+   "say": "seals Vault, blocking all access to secrets"
+  },
+  "operator step-down": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "makes the Vault leader step down"
+  },
+  "operator unseal": {
+   "kind": "change",
+   "level": 0,
+   "say": "submits an unseal key to Vault"
+  },
+  "operator init": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "say": "initialises Vault and prints its unseal keys and root token",
+   "envSensitive": false,
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "operator rotate": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "rotates the Vault encryption key"
+  },
+  "operator rekey": {
+   "kind": "change",
+   "level": 2,
+   "rule": "H10.credential_rotate",
+   "say": "replaces the Vault unseal keys"
+  },
+  "operator generate-root": {
+   "kind": "change",
+   "level": 2,
+   "rule": "H10.admin_grant",
+   "say": "generates a Vault root token"
+  },
+  "operator raft snapshot save": {
+   "kind": "change",
+   "level": 0,
+   "say": "saves a Vault snapshot"
+  },
+  "operator raft snapshot restore": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.vault",
+   "say": "overwrites Vault data from a snapshot",
+   "flags": [
+    "destructive"
+   ]
+  },
+  "operator raft remove-peer": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "removes a Vault cluster member"
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Vault",
+   "envSensitive": false
+  },
+  "agent": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts the Vault agent"
+  },
+  "proxy": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts the Vault proxy"
+  },
+  "ssh": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens an SSH session with Vault credentials"
+  },
+  "plugin deregister": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "removes a Vault plugin"
+  },
+  "plugin register": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "registers a Vault plugin"
+  },
+  "monitor": {
+   "kind": "read",
+   "level": 0,
+   "say": "streams Vault logs"
+  },
+  "debug": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes a Vault debug bundle"
+  }
+ }
+}

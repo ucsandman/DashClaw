@@ -1,0 +1,15 @@
+{
+  "tool": "nice",
+  "noun": "nice",
+  "domain": "proc",
+  "valueFlags": [
+    "-n",
+    "--adjustment"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "shows the scheduling priority",
+    "handler": "wrap"
+  }
+}

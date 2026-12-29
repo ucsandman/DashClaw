@@ -1,0 +1,25 @@
+{
+  "tool": "cksum",
+  "noun": "cksum",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "computes a checksum of {target}",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "computes a checksum of the input"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "computes a checksum of {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "computes a checksum of the input"
+    }
+  }
+}

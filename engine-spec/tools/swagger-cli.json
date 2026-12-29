@@ -1,0 +1,27 @@
+{
+  "tool": "swagger-cli",
+  "noun": "Swagger",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks an API description"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks an API description"
+    },
+    "validate": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks an API description"
+    },
+    "bundle": {
+      "kind": "change",
+      "level": 0,
+      "say": "combines an API description into one file"
+    }
+  }
+}

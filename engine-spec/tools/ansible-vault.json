@@ -1,0 +1,106 @@
+{
+ "tool": "ansible-vault",
+ "noun": "Ansible Vault",
+ "domain": "misc",
+ "valueFlags": [
+  "--vault-password-file",
+  "--vault-id",
+  "--output",
+  "--encrypt-vault-id",
+  "--new-vault-password-file",
+  "--new-vault-id",
+  "--name",
+  "--stdin-name"
+ ],
+ "sub": {
+  "view": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "say": "prints the decrypted contents of {target}",
+   "envSensitive": false,
+   "flags": [
+    "secret_exposure"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "prints the decrypted contents"
+  },
+  "decrypt": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "say": "decrypts the secrets file {target}",
+   "envSensitive": false,
+   "flags": [
+    "secret_exposure"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "decrypts the secrets file",
+   "when": [
+    {
+     "flag": [
+      "--output"
+     ],
+     "flags": [
+      "secret_exposure"
+     ]
+    }
+   ]
+  },
+  "encrypt": {
+   "kind": "change",
+   "level": 0,
+   "say": "encrypts the file {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "encrypts the file"
+  },
+  "encrypt_string": {
+   "kind": "change",
+   "level": 0,
+   "say": "encrypts a value"
+  },
+  "edit": {
+   "kind": "change",
+   "level": 0,
+   "say": "edits the encrypted file {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "edits the encrypted file"
+  },
+  "create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the encrypted file {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "creates the encrypted file"
+  },
+  "rekey": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes the vault password of {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "changes the vault password"
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  }
+ }
+}

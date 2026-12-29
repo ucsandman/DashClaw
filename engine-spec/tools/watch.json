@@ -1,0 +1,21 @@
+{
+  "tool": "watch",
+  "aliases": [
+    "viddy",
+    "hwatch"
+  ],
+  "noun": "watch",
+  "domain": "proc",
+  "valueFlags": [
+    "-n",
+    "--interval",
+    "-q",
+    "--equexit"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs watch with no command",
+    "handler": "wrap"
+  }
+}

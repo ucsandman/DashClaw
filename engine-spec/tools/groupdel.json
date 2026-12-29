@@ -1,0 +1,22 @@
+{
+  "tool": "groupdel",
+  "noun": "groupdel",
+  "domain": "sys",
+  "fallback": {
+    "kind": "destroy",
+    "level": 1,
+    "say": "deletes a user group",
+    "rule": "G.user_change"
+  },
+  "sub": {
+    "": {
+      "kind": "destroy",
+      "level": 1,
+      "say": "deletes a user group",
+      "rule": "G.user_change"
+    }
+  },
+  "aliases": [
+    "delgroup"
+  ]
+}

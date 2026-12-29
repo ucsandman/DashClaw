@@ -1,0 +1,14 @@
+{
+  "tool": "pwsh",
+  "aliases": [
+    "pwsh-preview"
+  ],
+  "noun": "PowerShell",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "starts PowerShell",
+    "handler": "winshell"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "tool": "trash",
+  "aliases": [
+    "trash-put",
+    "trash-cli",
+    "gio-trash"
+  ],
+  "noun": "the trash",
+  "domain": "fs",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "moves {target} to the trash",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "moves files to the trash"
+  }
+}

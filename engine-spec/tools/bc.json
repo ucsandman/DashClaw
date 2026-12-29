@@ -1,0 +1,20 @@
+{
+  "tool": "bc",
+  "noun": "bc",
+  "domain": "misc",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "calculates a value"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "calculates a value"
+    }
+  },
+  "aliases": [
+    "dc"
+  ]
+}

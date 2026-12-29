@@ -1,0 +1,51 @@
+{
+  "tool": "awk",
+  "noun": "awk",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "processes text with awk",
+    "target": {
+      "pos": 1
+    },
+    "when": [
+      {
+        "re": "system[ \\t]*\\(",
+        "kind": "exec",
+        "level": 1,
+        "rule": "G.awk_system",
+        "say": "runs shell commands from an awk program"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "processes text with awk",
+      "target": {
+        "pos": 1
+      },
+      "when": [
+        {
+          "re": "system[ \\t]*\\(",
+          "kind": "exec",
+          "level": 1,
+          "rule": "G.awk_system",
+          "say": "runs shell commands from an awk program"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-F",
+    "-v",
+    "-f"
+  ],
+  "aliases": [
+    "gawk",
+    "mawk",
+    "nawk"
+  ]
+}

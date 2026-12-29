@@ -1,0 +1,238 @@
+{
+ "tool": "pm2",
+ "noun": "pm2",
+ "domain": "proc",
+ "sub": {
+  "stop": {
+   "kind": "change",
+   "level": 1,
+   "say": "stops the pm2 process {target}",
+   "rule": "G.service_stop",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "level": 2,
+     "rule": "H9.service_stop",
+     "re": "(?:^|[-_])(?:prod|production)(?:$|[-_])"
+    }
+   ]
+  },
+  "delete": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes the pm2 process {target}",
+   "rule": "G.service_stop",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "level": 2,
+     "rule": "H9.service_stop",
+     "re": "(?:^|[-_])(?:prod|production)(?:$|[-_])"
+    }
+   ]
+  },
+  "kill": {
+   "kind": "change",
+   "level": 1,
+   "say": "stops the pm2 daemon and every process",
+   "rule": "G.service_stop",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "level": 2,
+     "rule": "H9.service_stop",
+     "re": "(?:^|[-_])(?:prod|production)(?:$|[-_])"
+    }
+   ]
+  },
+  "stopall": {
+   "kind": "change",
+   "level": 1,
+   "say": "stops every pm2 process",
+   "rule": "G.service_stop",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "level": 2,
+     "rule": "H9.service_stop",
+     "re": "(?:^|[-_])(?:prod|production)(?:$|[-_])"
+    }
+   ]
+  },
+  "restart": {
+   "kind": "change",
+   "level": 1,
+   "say": "restarts the pm2 process {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "level": 2,
+     "rule": "H9.service_stop",
+     "re": "(?:^|[-_])(?:prod|production)(?:$|[-_])"
+    }
+   ]
+  },
+  "reload": {
+   "kind": "change",
+   "level": 1,
+   "say": "reloads the pm2 process {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "level": 2,
+     "rule": "H9.service_stop",
+     "re": "(?:^|[-_])(?:prod|production)(?:$|[-_])"
+    }
+   ]
+  },
+  "restartall": {
+   "kind": "change",
+   "level": 1,
+   "say": "restarts every pm2 process",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "level": 2,
+     "rule": "H9.service_stop",
+     "re": "(?:^|[-_])(?:prod|production)(?:$|[-_])"
+    }
+   ]
+  },
+  "start": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts {target} under pm2",
+   "target": {
+    "pos": 0
+   }
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists processes"
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists processes"
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists processes"
+  },
+  "logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads process logs"
+  },
+  "monit": {
+   "kind": "read",
+   "level": 0,
+   "say": "monitors processes"
+  },
+  "show": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows process details"
+  },
+  "describe": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows process details"
+  },
+  "save": {
+   "kind": "change",
+   "level": 0,
+   "say": "saves the process list"
+  },
+  "startup": {
+   "kind": "change",
+   "level": 2,
+   "say": "registers pm2 to start at boot",
+   "rule": "H6.persistence"
+  },
+  "unstartup": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes pm2 from boot",
+   "rule": "G.service_stop"
+  },
+  "flush": {
+   "kind": "change",
+   "level": 0,
+   "say": "empties process logs"
+  },
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs a module"
+  },
+  "deploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys with pm2",
+   "rule": "G.prod_change"
+  },
+  "jlist": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints processes with their environment variables",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "env": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the environment variables of a process",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "prettylist": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints processes with their environment variables",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "del": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes the pm2 process {target}",
+   "rule": "G.service_stop",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "level": 2,
+     "rule": "H9.service_stop",
+     "re": "(?:^|[-_])(?:prod|production)(?:$|[-_])"
+    }
+   ]
+  }
+ }
+}

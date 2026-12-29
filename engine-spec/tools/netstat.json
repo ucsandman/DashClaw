@@ -1,0 +1,17 @@
+{
+  "tool": "netstat",
+  "noun": "netstat",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "lists network connections"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists network connections"
+    }
+  }
+}

@@ -1,0 +1,61 @@
+{
+ "tool": "datadog-ci",
+ "noun": "Datadog",
+ "domain": "platform",
+ "sub": {
+  "sourcemaps upload": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads source maps to Datadog"
+  },
+  "junit upload": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads test results to Datadog"
+  },
+  "synthetics run-tests": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Datadog synthetic tests"
+  },
+  "git-metadata upload": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads git metadata to Datadog"
+  },
+  "deployment mark": {
+   "kind": "change",
+   "level": 1,
+   "say": "records a deployment in Datadog",
+   "rule": "G.prod_change"
+  },
+  "lambda instrument": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes Lambda functions to add Datadog",
+   "rule": "G.prod_change"
+  },
+  "lambda uninstrument": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes Datadog from Lambda functions",
+   "rule": "G.prod_change"
+  },
+  "tag": {
+   "kind": "change",
+   "level": 0,
+   "say": "tags a CI pipeline"
+  }
+ },
+ "valueFlags": [
+  "--service",
+  "--env",
+  "--release-version"
+ ],
+ "env": {
+  "flags": [
+   "--env",
+   "--service"
+  ]
+ }
+}

@@ -1,0 +1,25 @@
+{
+  "tool": "getfacl",
+  "noun": "getfacl",
+  "domain": "fs",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows file access rules of {target}",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "shows file access rules"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows file access rules of {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "shows file access rules"
+    }
+  }
+}

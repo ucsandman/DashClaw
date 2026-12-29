@@ -1,0 +1,52 @@
+{
+ "tool": "pg_isready",
+ "noun": "Postgres",
+ "domain": "db",
+ "valueFlags": [
+  "-h",
+  "--host",
+  "-p",
+  "--port",
+  "-U",
+  "--username",
+  "-d",
+  "--dbname",
+  "-l",
+  "--maintenance-db",
+  "-t",
+  "--timeout"
+ ],
+ "env": {
+  "flags": [
+   "-h",
+   "--host",
+   "-d",
+   "--dbname"
+  ],
+  "vars": [
+   "PGHOST",
+   "PGDATABASE",
+   "PGSERVICE",
+   "PGHOSTADDR",
+   "DATABASE_URL"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks whether the Postgres server accepts connections",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "read",
+  "level": 0,
+  "say": "checks whether the Postgres server accepts connections",
+  "flags": [
+   "database"
+  ]
+ }
+}

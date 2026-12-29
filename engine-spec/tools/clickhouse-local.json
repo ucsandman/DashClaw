@@ -1,0 +1,74 @@
+{
+ "tool": "clickhouse-local",
+ "noun": "ClickHouse",
+ "domain": "db",
+ "valueFlags": [
+  "-h",
+  "--host",
+  "--port",
+  "-u",
+  "--user",
+  "--password",
+  "-d",
+  "--database",
+  "-q",
+  "--query",
+  "--queries-file",
+  "--multiquery",
+  "-f",
+  "--format",
+  "--input-format",
+  "--output-format",
+  "--param",
+  "-c",
+  "--config",
+  "--config-file",
+  "--max_threads",
+  "-N",
+  "-S",
+  "--structure",
+  "--file",
+  "-s",
+  "--path"
+ ],
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs SQL on local files with ClickHouse",
+   "sql": {
+    "flags": [
+     "-q",
+     "--query",
+     "--multiquery"
+    ],
+    "fileFlags": [
+     "--queries-file"
+    ],
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "runs SQL on local files with ClickHouse",
+  "sql": {
+   "flags": [
+    "-q",
+    "--query",
+    "--multiquery"
+   ],
+   "fileFlags": [
+    "--queries-file"
+   ],
+   "stdin": true
+  },
+  "flags": [
+   "database"
+  ]
+ }
+}

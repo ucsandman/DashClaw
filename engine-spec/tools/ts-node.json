@@ -1,0 +1,28 @@
+{
+  "tool": "ts-node",
+  "noun": "ts-node",
+  "domain": "lang",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the TypeScript file {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "runs TypeScript code"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the TypeScript file {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "runs TypeScript code"
+    }
+  },
+  "aliases": [
+    "ts-node-esm"
+  ]
+}

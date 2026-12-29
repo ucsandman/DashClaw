@@ -1,0 +1,30 @@
+{
+  "tool": "join",
+  "noun": "join",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "joins matching lines of two files",
+    "target": {
+      "rest": true
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "joins matching lines of two files",
+      "target": {
+        "rest": true
+      }
+    }
+  },
+  "valueFlags": [
+    "-t",
+    "-1",
+    "-2",
+    "-j",
+    "-o"
+  ]
+}

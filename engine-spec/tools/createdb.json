@@ -1,0 +1,63 @@
+{
+ "tool": "createdb",
+ "noun": "Postgres",
+ "domain": "db",
+ "valueFlags": [
+  "-h",
+  "--host",
+  "-p",
+  "--port",
+  "-U",
+  "--username",
+  "-d",
+  "--dbname",
+  "-l",
+  "--maintenance-db",
+  "-D",
+  "--tablespace",
+  "-E",
+  "--encoding",
+  "-l",
+  "--locale",
+  "-O",
+  "--owner",
+  "-T",
+  "--template"
+ ],
+ "env": {
+  "flags": [
+   "-h",
+   "--host"
+  ],
+  "vars": [
+   "PGHOST"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Postgres database {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "creates a Postgres database",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "change",
+  "level": 0,
+  "say": "creates the Postgres database {target}",
+  "target": {
+   "pos": 0
+  },
+  "sayNoTarget": "creates a Postgres database",
+  "flags": [
+   "database"
+  ]
+ }
+}

@@ -1,0 +1,45 @@
+{
+  "tool": "stylelint",
+  "noun": "Stylelint",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks code with Stylelint",
+    "when": [
+      {
+        "flag": [
+          "--fix"
+        ],
+        "kind": "change",
+        "say": "fixes code problems with Stylelint"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks code with Stylelint",
+      "when": [
+        {
+          "flag": [
+            "--fix"
+          ],
+          "kind": "change",
+          "say": "fixes code problems with Stylelint"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-c",
+    "--config",
+    "-f",
+    "--format",
+    "-o",
+    "--output",
+    "--ext",
+    "--max-warnings"
+  ]
+}

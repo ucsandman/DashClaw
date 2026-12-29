@@ -1,0 +1,25 @@
+{
+  "tool": "dos2unix",
+  "noun": "dos2unix",
+  "domain": "text",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "converts line endings in {target}",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "converts line endings"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "converts line endings in {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "converts line endings"
+    }
+  }
+}

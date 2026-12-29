@@ -1,0 +1,49 @@
+{
+  "tool": "cipher",
+  "noun": "cipher",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows file encryption status",
+    "when": [
+      {
+        "re": "^/[wW]",
+        "say": "wipes the free space of a drive",
+        "rule": "H1.device",
+        "kind": "destroy",
+        "level": 2
+      },
+      {
+        "re": "^/[eEdDkK]",
+        "say": "changes file encryption",
+        "rule": "G.disk",
+        "kind": "change",
+        "level": 1
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows file encryption status",
+      "when": [
+        {
+          "re": "^/[wW]",
+          "say": "wipes the free space of a drive",
+          "rule": "H1.device",
+          "kind": "destroy",
+          "level": 2
+        },
+        {
+          "re": "^/[eEdDkK]",
+          "say": "changes file encryption",
+          "rule": "G.disk",
+          "kind": "change",
+          "level": 1
+        }
+      ]
+    }
+  }
+}

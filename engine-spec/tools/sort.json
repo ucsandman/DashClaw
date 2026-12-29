@@ -1,0 +1,68 @@
+{
+  "tool": "sort",
+  "noun": "sort",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "sorts {target}",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "sorts lines of text",
+    "when": [
+      {
+        "flag": [
+          "-o",
+          "--output"
+        ],
+        "kind": "change",
+        "say": "sorts lines into a file",
+        "target": {
+          "flag": [
+            "-o",
+            "--output"
+          ]
+        }
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "sorts {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "sorts lines of text",
+      "when": [
+        {
+          "flag": [
+            "-o",
+            "--output"
+          ],
+          "kind": "change",
+          "say": "sorts lines into a file",
+          "target": {
+            "flag": [
+              "-o",
+              "--output"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-o",
+    "--output",
+    "-k",
+    "--key",
+    "-t",
+    "--field-separator",
+    "-S",
+    "--buffer-size",
+    "-T"
+  ]
+}

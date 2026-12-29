@@ -1,0 +1,36 @@
+{
+  "tool": "nc",
+  "aliases": [
+    "netcat"
+  ],
+  "noun": "nc",
+  "domain": "net",
+  "valueFlags": [
+    "-w",
+    "-p",
+    "-s",
+    "-e",
+    "--exec",
+    "-c",
+    "--sh-exec",
+    "-X",
+    "-x",
+    "-i",
+    "-I",
+    "-O",
+    "-P",
+    "-q",
+    "-T",
+    "-g",
+    "-G",
+    "-m",
+    "--proxy",
+    "--proxy-type"
+  ],
+  "fallback": {
+    "kind": "send",
+    "level": 0,
+    "say": "opens a network connection",
+    "handler": "nc"
+  }
+}

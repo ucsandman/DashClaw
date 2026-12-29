@@ -1,0 +1,45 @@
+{
+  "tool": "standard",
+  "noun": "Standard",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks code with Standard",
+    "when": [
+      {
+        "flag": [
+          "--fix"
+        ],
+        "kind": "change",
+        "say": "fixes code problems with Standard"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks code with Standard",
+      "when": [
+        {
+          "flag": [
+            "--fix"
+          ],
+          "kind": "change",
+          "say": "fixes code problems with Standard"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-c",
+    "--config",
+    "-f",
+    "--format",
+    "-o",
+    "--output",
+    "--ext",
+    "--max-warnings"
+  ]
+}

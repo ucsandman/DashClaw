@@ -1,0 +1,39 @@
+{
+ "tool": "croc",
+ "noun": "croc",
+ "domain": "net",
+ "sub": {
+  "send": {
+   "kind": "send",
+   "level": 1,
+   "say": "sends {target} to another machine with croc",
+   "rule": "G.share",
+   "target": {
+    "rest": true
+   }
+  },
+  "": {
+   "kind": "change",
+   "level": 0,
+   "say": "receives a file with croc"
+  },
+  "relay": {
+   "kind": "send",
+   "level": 1,
+   "say": "runs a croc relay",
+   "rule": "G.tunnel"
+  }
+ },
+ "valueFlags": [
+  "--code",
+  "--relay",
+  "--pass",
+  "--out",
+  "-c"
+ ],
+ "fallback": {
+  "kind": "change",
+  "level": 0,
+  "say": "receives a file with croc"
+ }
+}

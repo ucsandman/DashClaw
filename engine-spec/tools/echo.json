@@ -1,0 +1,11 @@
+{
+  "tool": "echo",
+  "noun": "echo",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "prints text",
+    "handler": "echo"
+  }
+}

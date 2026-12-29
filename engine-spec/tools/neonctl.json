@@ -1,0 +1,837 @@
+{
+ "tool": "neonctl",
+ "aliases": [
+  "neon"
+ ],
+ "noun": "Neon",
+ "domain": "db",
+ "valueFlags": [
+  "--project-id",
+  "--org-id",
+  "--api-key",
+  "--config-dir",
+  "-o",
+  "--output",
+  "--name",
+  "--branch",
+  "--parent",
+  "--role-name",
+  "--database-name",
+  "--compute",
+  "--region-id",
+  "--context-file",
+  "--preserve-under-name",
+  "--owner-name",
+  "--timestamp",
+  "--database",
+  "--cu",
+  "--expires-at",
+  "--suspend-timeout"
+ ],
+ "env": {
+  "flags": [
+   "--name",
+   "--branch",
+   "--database-name"
+  ],
+  "vars": [],
+  "positional": true
+ },
+ "sub": {
+  "projects delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.project_delete",
+   "say": "deletes the Neon project {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for neonctl",
+     "sayNoTarget": "shows help for neonctl"
+    }
+   ]
+  },
+  "projects create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.paid_resource",
+   "say": "creates a Neon project",
+   "flags": [
+    "database"
+   ]
+  },
+  "projects list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Neon projects",
+   "flags": [
+    "database"
+   ]
+  },
+  "projects get": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Neon project {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "projects update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.config_change",
+   "say": "updates the Neon project {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "project delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.project_delete",
+   "say": "deletes the Neon project {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for neonctl",
+     "sayNoTarget": "shows help for neonctl"
+    }
+   ]
+  },
+  "project create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.paid_resource",
+   "say": "creates a Neon project",
+   "flags": [
+    "database"
+   ]
+  },
+  "project list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Neon projects",
+   "flags": [
+    "database"
+   ]
+  },
+  "project get": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Neon project {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "project update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.config_change",
+   "say": "updates the Neon project {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "branches delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_branch",
+   "say": "deletes the Neon branch {target} and its data",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for neonctl",
+     "sayNoTarget": "shows help for neonctl"
+    }
+   ]
+  },
+  "branches reset": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "replaces the data of the Neon branch {target} with its parent",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for neonctl",
+     "sayNoTarget": "shows help for neonctl"
+    }
+   ]
+  },
+  "branches restore": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.restore_overwrite",
+   "say": "replaces the data of the Neon branch {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for neonctl",
+     "sayNoTarget": "shows help for neonctl"
+    }
+   ]
+  },
+  "branches create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Neon branch {target}",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   },
+   "sayNoTarget": "creates a Neon branch",
+   "flags": [
+    "database"
+   ]
+  },
+  "branches list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Neon branches",
+   "flags": [
+    "database"
+   ]
+  },
+  "branches get": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Neon branch {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "branches rename": {
+   "kind": "change",
+   "level": 0,
+   "say": "renames the Neon branch {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "branches set-default": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.config_change",
+   "say": "makes {target} the default Neon branch",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "branches add-compute": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.paid_resource",
+   "say": "adds compute to the Neon branch {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "branches set-expiration": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.config_change",
+   "say": "sets when the Neon branch {target} expires",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "branches schema-diff": {
+   "kind": "read",
+   "level": 0,
+   "say": "compares the schema of Neon branches",
+   "flags": [
+    "database"
+   ]
+  },
+  "branch delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_branch",
+   "say": "deletes the Neon branch {target} and its data",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for neonctl",
+     "sayNoTarget": "shows help for neonctl"
+    }
+   ]
+  },
+  "branch reset": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "replaces the data of the Neon branch {target} with its parent",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for neonctl",
+     "sayNoTarget": "shows help for neonctl"
+    }
+   ]
+  },
+  "branch restore": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.restore_overwrite",
+   "say": "replaces the data of the Neon branch {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for neonctl",
+     "sayNoTarget": "shows help for neonctl"
+    }
+   ]
+  },
+  "branch create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Neon branch {target}",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   },
+   "sayNoTarget": "creates a Neon branch",
+   "flags": [
+    "database"
+   ]
+  },
+  "branch list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Neon branches",
+   "flags": [
+    "database"
+   ]
+  },
+  "branch get": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Neon branch {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "branch rename": {
+   "kind": "change",
+   "level": 0,
+   "say": "renames the Neon branch {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "branch set-default": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.config_change",
+   "say": "makes {target} the default Neon branch",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "branch add-compute": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.paid_resource",
+   "say": "adds compute to the Neon branch {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "branch set-expiration": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.config_change",
+   "say": "sets when the Neon branch {target} expires",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "branch schema-diff": {
+   "kind": "read",
+   "level": 0,
+   "say": "compares the schema of Neon branches",
+   "flags": [
+    "database"
+   ]
+  },
+  "databases delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "deletes the Neon database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for neonctl",
+     "sayNoTarget": "shows help for neonctl"
+    }
+   ]
+  },
+  "databases create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Neon database",
+   "flags": [
+    "database"
+   ]
+  },
+  "databases list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Neon databases",
+   "flags": [
+    "database"
+   ]
+  },
+  "database delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "deletes the Neon database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for neonctl",
+     "sayNoTarget": "shows help for neonctl"
+    }
+   ]
+  },
+  "database create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Neon database",
+   "flags": [
+    "database"
+   ]
+  },
+  "database list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Neon databases",
+   "flags": [
+    "database"
+   ]
+  },
+  "db delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "deletes the Neon database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for neonctl",
+     "sayNoTarget": "shows help for neonctl"
+    }
+   ]
+  },
+  "db create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Neon database",
+   "flags": [
+    "database"
+   ]
+  },
+  "db list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Neon databases",
+   "flags": [
+    "database"
+   ]
+  },
+  "roles delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.db_user",
+   "say": "deletes the Neon role {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for neonctl",
+     "sayNoTarget": "shows help for neonctl"
+    }
+   ]
+  },
+  "roles create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Neon role",
+   "flags": [
+    "database"
+   ]
+  },
+  "roles list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Neon roles",
+   "flags": [
+    "database"
+   ]
+  },
+  "role delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.db_user",
+   "say": "deletes the Neon role {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for neonctl",
+     "sayNoTarget": "shows help for neonctl"
+    }
+   ]
+  },
+  "role create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Neon role",
+   "flags": [
+    "database"
+   ]
+  },
+  "role list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Neon roles",
+   "flags": [
+    "database"
+   ]
+  },
+  "connection-string": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints a Neon connection string with its password",
+   "rule": "H5.print_secret",
+   "when": [
+    {
+     "flag": [
+      "--psql"
+     ],
+     "kind": "exec",
+     "level": 0,
+     "say": "opens a Postgres session on Neon",
+     "rule": "",
+     "sayNoTarget": "opens a Postgres session on Neon"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for neonctl",
+     "sayNoTarget": "shows help for neonctl"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "operations list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Neon operations",
+   "flags": [
+    "database"
+   ]
+  },
+  "operations": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Neon operations",
+   "flags": [
+    "database"
+   ]
+  },
+  "me": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Neon account",
+   "flags": [
+    "database"
+   ]
+  },
+  "orgs list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Neon organizations",
+   "flags": [
+    "database"
+   ]
+  },
+  "ip-allow list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Neon IP allow list",
+   "flags": [
+    "database"
+   ]
+  },
+  "ip-allow add": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access_change",
+   "say": "adds an address to the Neon IP allow list",
+   "flags": [
+    "database"
+   ]
+  },
+  "ip-allow remove": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access_change",
+   "say": "removes an address from the Neon IP allow list",
+   "flags": [
+    "database"
+   ]
+  },
+  "ip-allow reset": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access_change",
+   "say": "replaces the Neon IP allow list",
+   "flags": [
+    "database"
+   ]
+  },
+  "vpc remove": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access_change",
+   "say": "removes a Neon VPC endpoint",
+   "flags": [
+    "database"
+   ]
+  },
+  "set-context": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets the default Neon project",
+   "flags": [
+    "database"
+   ]
+  },
+  "auth": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Neon",
+   "flags": [
+    "database"
+   ]
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Neon",
+   "flags": [
+    "database"
+   ]
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets up Neon in the project",
+   "flags": [
+    "database"
+   ]
+  },
+  "completion": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints a shell completion script",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

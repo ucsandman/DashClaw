@@ -1,0 +1,11 @@
+{
+  "tool": "setsid",
+  "noun": "setsid",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs setsid with no command",
+    "handler": "wrap"
+  }
+}

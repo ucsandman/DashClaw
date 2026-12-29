@@ -1,0 +1,378 @@
+{
+ "tool": "linode-cli",
+ "noun": "Linode",
+ "domain": "cloud",
+ "sub": {
+  "linodes delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Linode server {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "volumes delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the volume {target}",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "domains delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the DNS domain {target}",
+   "rule": "H3.dns",
+   "target": {
+    "pos": 0
+   }
+  },
+  "domains records-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the DNS record {target}",
+   "rule": "H3.dns",
+   "target": {
+    "pos": 0
+   }
+  },
+  "lke cluster-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Kubernetes cluster {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "lke pool-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the node pool {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "databases mysql-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the database {target}",
+   "rule": "H3.database",
+   "target": {
+    "pos": 0
+   }
+  },
+  "databases postgresql-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the database {target}",
+   "rule": "H3.database",
+   "target": {
+    "pos": 0
+   }
+  },
+  "nodebalancers delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the load balancer {target}",
+   "rule": "H3.network",
+   "target": {
+    "pos": 0
+   }
+  },
+  "firewalls delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the firewall {target}",
+   "rule": "H3.network",
+   "target": {
+    "pos": 0
+   }
+  },
+  "images delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the image {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "pos": 0
+   }
+  },
+  "stackscripts delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the stack script {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "pos": 0
+   }
+  },
+  "users delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the account user {target}",
+   "rule": "H3.identity",
+   "target": {
+    "pos": 0
+   }
+  },
+  "sshkeys delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the SSH key {target}",
+   "rule": "H3.identity",
+   "target": {
+    "pos": 0
+   }
+  },
+  "linodes shutdown": {
+   "kind": "change",
+   "level": 2,
+   "say": "shuts down Linode server {target}",
+   "rule": "H9.stop_service",
+   "target": {
+    "pos": 0
+   }
+  },
+  "linodes rebuild": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "rebuilds Linode server {target}, erasing its disks",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "linodes create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a Linode server",
+   "rule": "G.paid_resource"
+  },
+  "volumes create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a volume",
+   "rule": "G.paid_resource"
+  },
+  "lke cluster-create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a Kubernetes cluster",
+   "rule": "G.paid_resource"
+  },
+  "databases mysql-create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a database",
+   "rule": "G.paid_resource"
+  },
+  "databases postgresql-create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a database",
+   "rule": "G.paid_resource"
+  },
+  "obj rb": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the object storage bucket {target}",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "obj rm": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes an object from bucket {target}",
+   "rule": "G.object_delete",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--recursive"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "deletes every object in {target}",
+     "rule": "H3.storage"
+    }
+   ]
+  },
+  "obj del": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes an object from bucket {target}",
+   "rule": "G.object_delete",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--recursive"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "deletes every object in {target}",
+     "rule": "H3.storage"
+    }
+   ]
+  },
+  "obj put": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads {target} to object storage",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--acl-public"
+     ],
+     "kind": "change",
+     "level": 2,
+     "say": "uploads {target} with public access",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "obj setacl": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes access to {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--acl-public"
+     ],
+     "kind": "change",
+     "level": 2,
+     "say": "makes {target} public",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "obj ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists object storage {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "lists object storage buckets"
+  },
+  "lke kubeconfig-view": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the kube config of cluster {target}",
+   "rule": "H5.disclose",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "object-storage keys-create": {
+   "kind": "read",
+   "level": 2,
+   "say": "creates an object storage key and prints its secret",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "profile token-create": {
+   "kind": "read",
+   "level": 2,
+   "say": "creates an API token and prints it",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  }
+ },
+ "aliases": [
+  "linode",
+  "lin"
+ ],
+ "valueFlags": [
+  "--acl",
+  "--as-user",
+  "--authorized_keys",
+  "--cluster",
+  "--format",
+  "--image",
+  "--label",
+  "--region",
+  "--root_pass",
+  "--size",
+  "--tags",
+  "--target",
+  "--type"
+ ],
+ "env": {
+  "flags": [
+   "--label",
+   "--as-user"
+  ],
+  "positional": true
+ },
+ "verbs": [
+  {
+   "re": "^(?:list|ls|get|show|view|describe|logs|status|info)$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^(?:delete|rm|del|rb|[a-z0-9-]+-delete)$",
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes {noun} resources with {sub}",
+   "rule": "H3.destroy"
+  },
+  {
+   "re": "^(?:poweroff|power-off|shutdown|stop|halt|disable|detach|reset|reboot|power-cycle|power-reset)$",
+   "kind": "change",
+   "level": 1,
+   "say": "stops or detaches {noun} resources with {sub}",
+   "rule": "G.prod_change"
+  },
+  {
+   "re": "^(?:create|update|add|set|start|attach|resize|apply|upload|enable|poweron|power-on|deploy)$",
+   "kind": "change",
+   "level": 0,
+   "say": "changes {noun} resources with {sub}"
+  }
+ ],
+ "always": [
+  {
+   "flag": [
+    "--dry-run"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "previews {sub} without changing anything"
+  },
+  {
+   "flag": [
+    "--help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

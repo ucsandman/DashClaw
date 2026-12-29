@@ -1,0 +1,23 @@
+{
+  "tool": "cross-env",
+  "noun": "cross-env",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a command with extra settings",
+    "exec": {
+      "fromPos": 0
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a command with extra settings",
+      "exec": {
+        "fromPos": 0
+      }
+    }
+  }
+}

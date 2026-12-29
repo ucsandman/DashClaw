@@ -1,0 +1,160 @@
+{
+ "tool": "barman",
+ "noun": "Postgres backups",
+ "domain": "db",
+ "sub": {
+  "backup": {
+   "kind": "change",
+   "level": 0,
+   "say": "takes a Postgres backup of {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "check": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the backup setup of {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "list-backup": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Postgres backups",
+   "flags": [
+    "database"
+   ]
+  },
+  "list-backups": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Postgres backups",
+   "flags": [
+    "database"
+   ]
+  },
+  "list-server": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the backed up Postgres servers",
+   "flags": [
+    "database"
+   ]
+  },
+  "list-servers": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the backed up Postgres servers",
+   "flags": [
+    "database"
+   ]
+  },
+  "show-backup": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a Postgres backup",
+   "flags": [
+    "database"
+   ]
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the backup status of {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.backup_delete",
+   "say": "deletes a Postgres backup of {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for barman",
+     "sayNoTarget": "shows help for barman"
+    }
+   ]
+  },
+  "recover": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.restore_overwrite",
+   "say": "restores a backup of {target} over a Postgres data directory",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for barman",
+     "sayNoTarget": "shows help for barman"
+    }
+   ]
+  },
+  "restore": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.restore_overwrite",
+   "say": "restores a backup of {target} over a Postgres data directory",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for barman",
+     "sayNoTarget": "shows help for barman"
+    }
+   ]
+  },
+  "cron": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs Postgres backup maintenance",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

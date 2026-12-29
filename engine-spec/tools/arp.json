@@ -1,0 +1,43 @@
+{
+  "tool": "arp",
+  "noun": "arp",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows the network neighbour table",
+    "when": [
+      {
+        "flag": [
+          "-d",
+          "-s",
+          "-f"
+        ],
+        "kind": "change",
+        "level": 1,
+        "rule": "G.network_config",
+        "say": "changes network settings"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the network neighbour table",
+      "when": [
+        {
+          "flag": [
+            "-d",
+            "-s",
+            "-f"
+          ],
+          "kind": "change",
+          "level": 1,
+          "rule": "G.network_config",
+          "say": "changes network settings"
+        }
+      ]
+    }
+  }
+}

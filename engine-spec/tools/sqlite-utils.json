@@ -1,0 +1,258 @@
+{
+  "tool": "sqlite-utils",
+  "noun": "sqlite-utils",
+  "domain": "db",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "works with a local SQLite database"
+  },
+  "sub": {
+    "query": {
+      "kind": "read",
+      "level": 0,
+      "say": "runs a database query on {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "runs a query on a local database",
+      "sql": {
+        "pos": 1
+      }
+    },
+    "memory": {
+      "kind": "read",
+      "level": 0,
+      "say": "queries data held in memory"
+    },
+    "tables": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads from the database {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "reads from a local database"
+    },
+    "views": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads from the database {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "reads from a local database"
+    },
+    "rows": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads from the database {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "reads from a local database"
+    },
+    "schema": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads from the database {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "reads from a local database"
+    },
+    "search": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads from the database {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "reads from a local database"
+    },
+    "indexes": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads from the database {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "reads from a local database"
+    },
+    "triggers": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads from the database {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "reads from a local database"
+    },
+    "analyze-tables": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads from the database {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "reads from a local database"
+    },
+    "insert": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the database {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "changes a local database"
+    },
+    "upsert": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the database {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "changes a local database"
+    },
+    "create-table": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the database {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "changes a local database"
+    },
+    "create-index": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the database {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "changes a local database"
+    },
+    "add-column": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the database {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "changes a local database"
+    },
+    "transform": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the database {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "changes a local database"
+    },
+    "convert": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the database {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "changes a local database"
+    },
+    "create-view": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the database {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "changes a local database"
+    },
+    "enable-fts": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the database {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "changes a local database"
+    },
+    "vacuum": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the database {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "changes a local database"
+    },
+    "optimize": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the database {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "changes a local database"
+    },
+    "create-database": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the database {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "changes a local database"
+    },
+    "bulk": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the database {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "changes a local database"
+    },
+    "extract": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the database {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "changes a local database"
+    },
+    "enable-wal": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the database {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "changes a local database"
+    },
+    "drop-table": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "drops data from the database {target}",
+      "rule": "H2.drop",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "drops data from a database",
+      "envSensitive": true
+    },
+    "drop-view": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "drops data from the database {target}",
+      "rule": "H2.drop",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "drops data from a database",
+      "envSensitive": true
+    }
+  }
+}

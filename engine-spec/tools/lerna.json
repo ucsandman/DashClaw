@@ -1,0 +1,112 @@
+{
+ "tool": "lerna",
+ "noun": "Lerna",
+ "domain": "build",
+ "sub": {
+  "publish": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes the monorepo packages to the npm registry",
+   "rule": "G.publish",
+   "when": [
+    {
+     "say": "previews publishing without uploading anything",
+     "level": 0,
+     "kind": "read",
+     "flag": [
+      "--dry-run"
+     ]
+    }
+   ],
+   "flags": [
+    "package",
+    "deploy"
+   ]
+  },
+  "version": {
+   "kind": "change",
+   "level": 1,
+   "say": "bumps package versions, then commits, tags and pushes",
+   "rule": "G.publish",
+   "when": [
+    {
+     "say": "bumps package versions without pushing",
+     "level": 0,
+     "flag": [
+      "--no-push",
+      "--no-git-tag-version"
+     ]
+    }
+   ]
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the package script {target} across the monorepo",
+   "target": {
+    "pos": 0
+   }
+  },
+  "exec": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command across the monorepo",
+   "exec": {
+    "afterDashes": true
+   }
+  },
+  "bootstrap": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs monorepo dependencies",
+   "flags": [
+    "package"
+   ]
+  },
+  "clean": {
+   "kind": "change",
+   "level": 0,
+   "say": "deletes node_modules across the monorepo"
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists monorepo packages"
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists monorepo packages"
+  },
+  "changed": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists changed packages"
+  },
+  "diff": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows package changes"
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets up lerna"
+  },
+  "add": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds a dependency across the monorepo",
+   "flags": [
+    "package"
+   ]
+  }
+ },
+ "valueFlags": [
+  "--scope",
+  "--ignore",
+  "--concurrency",
+  "--registry",
+  "--dist-tag"
+ ]
+}

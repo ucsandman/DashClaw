@@ -1,0 +1,566 @@
+{
+ "tool": "glab",
+ "noun": "GitLab",
+ "domain": "platform",
+ "sub": {
+  "repo delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the GitLab project {target}",
+   "rule": "H3.repo_delete",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "deletes a GitLab project"
+  },
+  "repo archive": {
+   "kind": "change",
+   "level": 0,
+   "say": "downloads an archive of a GitLab project"
+  },
+  "repo edit": {
+   "kind": "change",
+   "level": 0,
+   "say": "edits the GitLab project settings",
+   "when": [
+    {
+     "say": "makes the GitLab project public",
+     "level": 2,
+     "rule": "H10.repo_public",
+     "flag": [
+      "--visibility"
+     ],
+     "re": "^(?:--visibility=)?public$"
+    }
+   ]
+  },
+  "repo create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a GitLab project",
+   "when": [
+    {
+     "say": "creates a public GitLab project",
+     "level": 1,
+     "rule": "G.publish",
+     "flag": [
+      "--public",
+      "-P"
+     ]
+    }
+   ]
+  },
+  "repo clone": {
+   "kind": "change",
+   "level": 0,
+   "say": "clones a GitLab project"
+  },
+  "repo fork": {
+   "kind": "change",
+   "level": 0,
+   "say": "forks a GitLab project"
+  },
+  "repo view": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads GitLab project information"
+  },
+  "repo list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads GitLab project information"
+  },
+  "repo search": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads GitLab project information"
+  },
+  "repo contributors": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads GitLab project information"
+  },
+  "mr merge": {
+   "kind": "change",
+   "level": 1,
+   "say": "merges merge request {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "merges the current merge request"
+  },
+  "mr accept": {
+   "kind": "change",
+   "level": 1,
+   "say": "merges merge request {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "merges the current merge request"
+  },
+  "mr delete": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes merge request {target}",
+   "rule": "G.mr_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "mr create": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates a merge request (create)"
+  },
+  "mr close": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates a merge request (close)"
+  },
+  "mr reopen": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates a merge request (reopen)"
+  },
+  "mr approve": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates a merge request (approve)"
+  },
+  "mr revoke": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates a merge request (revoke)"
+  },
+  "mr note": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates a merge request (note)"
+  },
+  "mr update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates a merge request (update)"
+  },
+  "mr checkout": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates a merge request (checkout)"
+  },
+  "mr rebase": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates a merge request (rebase)"
+  },
+  "mr subscribe": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates a merge request (subscribe)"
+  },
+  "mr todo": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates a merge request (todo)"
+  },
+  "mr list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads merge request information"
+  },
+  "mr view": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads merge request information"
+  },
+  "mr diff": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads merge request information"
+  },
+  "mr issues": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads merge request information"
+  },
+  "mr approvers": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads merge request information"
+  },
+  "issue delete": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes issue {target}",
+   "rule": "G.issue_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "issue create": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates an issue (create)"
+  },
+  "issue close": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates an issue (close)"
+  },
+  "issue reopen": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates an issue (reopen)"
+  },
+  "issue note": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates an issue (note)"
+  },
+  "issue update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates an issue (update)"
+  },
+  "issue list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists issues"
+  },
+  "issue view": {
+   "kind": "read",
+   "level": 0,
+   "say": "views issue {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "release delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the GitLab release {target}",
+   "rule": "H3.release_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "release create": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes the GitLab release {target}",
+   "rule": "G.publish",
+   "target": {
+    "pos": 0
+   }
+  },
+  "release upload": {
+   "kind": "change",
+   "level": 1,
+   "say": "uploads files to the GitLab release {target}",
+   "rule": "G.publish",
+   "target": {
+    "pos": 0
+   }
+  },
+  "release list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists releases"
+  },
+  "release view": {
+   "kind": "read",
+   "level": 0,
+   "say": "views a release"
+  },
+  "ci run": {
+   "kind": "exec",
+   "level": 1,
+   "say": "starts a GitLab pipeline",
+   "rule": "G.ci"
+  },
+  "ci trigger": {
+   "kind": "exec",
+   "level": 1,
+   "say": "starts a manual GitLab job",
+   "rule": "G.ci"
+  },
+  "ci retry": {
+   "kind": "exec",
+   "level": 0,
+   "say": "retries a GitLab job"
+  },
+  "ci cancel": {
+   "kind": "change",
+   "level": 0,
+   "say": "cancels a GitLab pipeline"
+  },
+  "ci delete": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes a GitLab pipeline",
+   "rule": "G.ci"
+  },
+  "ci list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads GitLab CI information"
+  },
+  "ci view": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads GitLab CI information"
+  },
+  "ci status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads GitLab CI information"
+  },
+  "ci trace": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads GitLab CI information"
+  },
+  "ci lint": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads GitLab CI information"
+  },
+  "ci get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads GitLab CI information"
+  },
+  "ci artifact": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads GitLab CI information"
+  },
+  "variable set": {
+   "kind": "change",
+   "level": 1,
+   "say": "sets the GitLab CI variable {target}",
+   "rule": "G.ci",
+   "target": {
+    "pos": 0
+   }
+  },
+  "variable update": {
+   "kind": "change",
+   "level": 1,
+   "say": "sets the GitLab CI variable {target}",
+   "rule": "G.ci",
+   "target": {
+    "pos": 0
+   }
+  },
+  "variable delete": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes the GitLab CI variable {target}",
+   "rule": "G.ci",
+   "target": {
+    "pos": 0
+   }
+  },
+  "variable get": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints GitLab CI variable values",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "variable list": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints GitLab CI variable values",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "variable export": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints GitLab CI variable values",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "api": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the GitLab API path {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "calls the GitLab API",
+   "when": [
+    {
+     "say": "writes to the GitLab API path {target}",
+     "level": 1,
+     "rule": "G.api_write",
+     "kind": "change",
+     "flag": [
+      "-f",
+      "-F",
+      "--field",
+      "--raw-field",
+      "--input"
+     ]
+    },
+    {
+     "say": "reads the GitLab API path {target}",
+     "level": 0,
+     "kind": "read",
+     "re": "^(?:-X=?|--method=)?(?:GET|get|HEAD|head)$"
+    },
+    {
+     "say": "writes to the GitLab API path {target}",
+     "level": 1,
+     "rule": "G.api_write",
+     "kind": "change",
+     "re": "^(?:-X=?|--method=)?(?:PUT|put|PATCH|patch|POST|post)$"
+    },
+    {
+     "say": "runs a GitLab GraphQL mutation that deletes something",
+     "level": 2,
+     "rule": "H4.api_delete",
+     "kind": "destroy",
+     "re": "mutation[^Z]*(?:delete|Delete)[A-Z][A-Za-z]*"
+    },
+    {
+     "say": "sends a DELETE request to the GitLab API path {target}",
+     "level": 2,
+     "rule": "H4.api_delete",
+     "kind": "destroy",
+     "re": "^(?:-X=?|--method=)?(?:DELETE|delete)$"
+    }
+   ]
+  },
+  "auth status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows GitLab login status",
+   "when": [
+    {
+     "say": "prints your GitLab token",
+     "level": 2,
+     "rule": "H5.secret_print",
+     "flag": [
+      "--show-token",
+      "-t"
+     ],
+     "flags": [
+      "secret_exposure"
+     ]
+    }
+   ]
+  },
+  "auth login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to GitLab"
+  },
+  "auth logout": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs out of GitLab"
+  },
+  "config get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads a glab setting",
+   "when": [
+    {
+     "say": "prints your GitLab token",
+     "level": 2,
+     "rule": "H5.secret_print",
+     "re": "^token$",
+     "flags": [
+      "secret_exposure"
+     ]
+    }
+   ]
+  },
+  "config set": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes a glab setting"
+  },
+  "ssh-key add": {
+   "kind": "change",
+   "level": 2,
+   "say": "adds an SSH key to your GitLab account",
+   "rule": "H10.key_add",
+   "target": {
+    "pos": 0
+   }
+  },
+  "ssh-key delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes an SSH key from your GitLab account",
+   "rule": "H10.key_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "snippet create": {
+   "kind": "send",
+   "level": 1,
+   "say": "uploads a GitLab snippet",
+   "rule": "G.gist"
+  }
+ },
+ "valueFlags": [
+  "-R",
+  "--repo",
+  "-X",
+  "--method",
+  "-H",
+  "--header",
+  "-f",
+  "--field",
+  "-F",
+  "--raw-field",
+  "--hostname",
+  "-h",
+  "-t",
+  "--title",
+  "-d",
+  "--description",
+  "-b",
+  "--branch",
+  "--visibility",
+  "--input"
+ ],
+ "env": {
+  "flags": [
+   "-R",
+   "--repo"
+  ],
+  "positional": true
+ },
+ "verbs": [
+  {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a GitLab resource through {sub}",
+   "rule": "H3.platform_delete",
+   "target": {
+    "pos": 0
+   },
+   "re": "(?:^|:)(?:delete|destroy|remove|rm|purge)$"
+  },
+  {
+   "kind": "read",
+   "level": 0,
+   "say": "reads GitLab information",
+   "re": "(?:^|:)(?:list|ls|view|show|status|get|info|search|diff|logs|log|describe|whoami|version|help|inspect)$"
+  }
+ ]
+}

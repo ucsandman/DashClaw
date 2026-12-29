@@ -1,0 +1,34 @@
+{
+ "tool": "mailx",
+ "noun": "email",
+ "domain": "net",
+ "sub": {
+  "": {
+   "kind": "send",
+   "level": 0,
+   "say": "sends an email to {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "sends an email"
+  }
+ },
+ "valueFlags": [
+  "-s",
+  "-a",
+  "-c",
+  "-b",
+  "-r",
+  "-S",
+  "-A"
+ ],
+ "fallback": {
+  "kind": "send",
+  "level": 0,
+  "say": "sends an email to {target}",
+  "target": {
+   "pos": 0
+  },
+  "sayNoTarget": "sends an email"
+ }
+}

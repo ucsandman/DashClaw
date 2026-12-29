@@ -1,0 +1,17 @@
+{
+  "tool": "getopts",
+  "noun": "the shell",
+  "domain": "misc",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads script options"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads script options"
+    }
+  }
+}

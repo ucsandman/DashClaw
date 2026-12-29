@@ -1,0 +1,91 @@
+{
+ "tool": "kafka-delete-records",
+ "aliases": [
+  "kafka-delete-records.sh"
+ ],
+ "noun": "Kafka",
+ "domain": "db",
+ "valueFlags": [
+  "--bootstrap-server",
+  "--zookeeper",
+  "--topic",
+  "--partitions",
+  "--replication-factor",
+  "--config",
+  "--command-config",
+  "--group",
+  "--from-file",
+  "--broker-list",
+  "--consumer.config",
+  "--producer.config",
+  "--entity-type",
+  "--entity-name",
+  "--add-config",
+  "--delete-config",
+  "--offset-json-file",
+  "--principal",
+  "--operation",
+  "--max-messages",
+  "--to-offset",
+  "--to-datetime",
+  "--partition",
+  "--offset",
+  "--property",
+  "--delete-config"
+ ],
+ "env": {
+  "flags": [
+   "--bootstrap-server",
+   "--broker-list",
+   "--zookeeper"
+  ],
+  "vars": [
+   "KAFKA_BROKERS",
+   "BOOTSTRAP_SERVERS"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.delete_records",
+   "say": "deletes records from Kafka topics",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for kafka-delete-records",
+     "sayNoTarget": "shows help for kafka-delete-records"
+    }
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "destroy",
+  "level": 2,
+  "rule": "H2.delete_records",
+  "say": "deletes records from Kafka topics",
+  "flags": [
+   "database"
+  ],
+  "when": [
+   {
+    "flag": [
+     "--help"
+    ],
+    "kind": "read",
+    "level": 0,
+    "rule": "",
+    "say": "shows help for kafka-delete-records",
+    "sayNoTarget": "shows help for kafka-delete-records"
+   }
+  ]
+ }
+}

@@ -1,0 +1,280 @@
+{
+ "tool": "dotnet",
+ "noun": ".NET",
+ "domain": "build",
+ "sub": {
+  "build": {
+   "kind": "exec",
+   "level": 0,
+   "say": "builds the .NET project"
+  },
+  "test": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the .NET tests"
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "builds and runs the .NET program"
+  },
+  "watch": {
+   "kind": "exec",
+   "level": 0,
+   "say": "reruns the .NET project on changes"
+  },
+  "msbuild": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs MSBuild"
+  },
+  "vstest": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs .NET tests"
+  },
+  "restore": {
+   "kind": "change",
+   "level": 0,
+   "say": "restores .NET packages"
+  },
+  "publish": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds the .NET app into an output folder"
+  },
+  "pack": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a NuGet package"
+  },
+  "clean": {
+   "kind": "change",
+   "level": 0,
+   "say": "deletes .NET build output"
+  },
+  "format": {
+   "kind": "change",
+   "level": 0,
+   "say": "formats .NET code"
+  },
+  "new": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a .NET project from a template"
+  },
+  "sln": {
+   "kind": "change",
+   "level": 0,
+   "say": "edits a solution file"
+  },
+  "add package": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds a NuGet package"
+  },
+  "add reference": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds a project reference"
+  },
+  "remove package": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes a NuGet package"
+  },
+  "remove reference": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes a project reference"
+  },
+  "tool install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs a .NET tool"
+  },
+  "tool update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates a .NET tool"
+  },
+  "tool uninstall": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls a .NET tool"
+  },
+  "tool restore": {
+   "kind": "change",
+   "level": 0,
+   "say": "restores .NET tools"
+  },
+  "workload install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs a .NET workload"
+  },
+  "workload update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates .NET workloads"
+  },
+  "dev-certs": {
+   "kind": "change",
+   "level": 0,
+   "say": "manages development certificates"
+  },
+  "user-secrets set": {
+   "kind": "change",
+   "level": 0,
+   "say": "stores a development secret"
+  },
+  "user-secrets remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes a development secret"
+  },
+  "user-secrets clear": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears development secrets"
+  },
+  "nuget locals": {
+   "kind": "change",
+   "level": 0,
+   "say": "manages the NuGet cache"
+  },
+  "nuget add source": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds a NuGet source"
+  },
+  "user-secrets list": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints .NET development secrets",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "tool run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the .NET tool {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads .NET project information"
+  },
+  "tool list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads .NET project information"
+  },
+  "nuget list source": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads .NET project information"
+  },
+  "nuget push": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes the package {target} to a NuGet feed",
+   "rule": "G.publish",
+   "when": [
+    {
+     "say": "previews publishing without uploading anything",
+     "level": 0,
+     "kind": "read",
+     "flag": [
+      "--dry-run"
+     ]
+    }
+   ],
+   "flags": [
+    "package",
+    "deploy"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "nuget delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "removes a package from a NuGet feed",
+   "rule": "H3.unpublish",
+   "target": {
+    "pos": 0
+   }
+  },
+  "ef database drop": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "drops the database of this .NET project",
+   "rule": "H2.drop_database",
+   "when": [
+    {
+     "say": "previews a database drop",
+     "level": 0,
+     "kind": "read",
+     "flag": [
+      "--dry-run"
+     ]
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "ef database update": {
+   "kind": "change",
+   "level": 1,
+   "say": "runs database migrations",
+   "rule": "G.prod_change",
+   "flags": [
+    "database"
+   ]
+  },
+  "ef migrations add": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a migration"
+  },
+  "ef migrations remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the last migration"
+  }
+ },
+ "valueFlags": [
+  "-c",
+  "--configuration",
+  "-f",
+  "--framework",
+  "-r",
+  "--runtime",
+  "-o",
+  "--output",
+  "--project",
+  "-p",
+  "--source",
+  "-s",
+  "--api-key",
+  "-k",
+  "--connection",
+  "--filter",
+  "-v",
+  "--verbosity"
+ ],
+ "env": {
+  "flags": [
+   "--connection",
+   "--environment"
+  ]
+ }
+}

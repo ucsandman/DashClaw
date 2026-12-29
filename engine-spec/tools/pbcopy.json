@@ -1,0 +1,22 @@
+{
+  "tool": "pbcopy",
+  "noun": "the clipboard",
+  "domain": "misc",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "copies text to the clipboard"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "copies text to the clipboard"
+    }
+  },
+  "aliases": [
+    "wl-copy",
+    "clip",
+    "clip.exe"
+  ]
+}

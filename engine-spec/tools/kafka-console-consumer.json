@@ -1,0 +1,75 @@
+{
+ "tool": "kafka-console-consumer",
+ "aliases": [
+  "kafka-console-consumer.sh"
+ ],
+ "noun": "Kafka",
+ "domain": "db",
+ "valueFlags": [
+  "--bootstrap-server",
+  "--zookeeper",
+  "--topic",
+  "--partitions",
+  "--replication-factor",
+  "--config",
+  "--command-config",
+  "--group",
+  "--from-file",
+  "--broker-list",
+  "--consumer.config",
+  "--producer.config",
+  "--entity-type",
+  "--entity-name",
+  "--add-config",
+  "--delete-config",
+  "--offset-json-file",
+  "--principal",
+  "--operation",
+  "--max-messages",
+  "--to-offset",
+  "--to-datetime",
+  "--partition",
+  "--offset",
+  "--property",
+  "--delete-config"
+ ],
+ "env": {
+  "flags": [
+   "--bootstrap-server",
+   "--broker-list",
+   "--zookeeper"
+  ],
+  "vars": [
+   "KAFKA_BROKERS",
+   "BOOTSTRAP_SERVERS"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads messages from the Kafka topic {target}",
+   "target": {
+    "flag": [
+     "--topic"
+    ]
+   },
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "read",
+  "level": 0,
+  "say": "reads messages from the Kafka topic {target}",
+  "target": {
+   "flag": [
+    "--topic"
+   ]
+  },
+  "flags": [
+   "database"
+  ]
+ }
+}

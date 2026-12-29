@@ -1,0 +1,375 @@
+{
+ "tool": "s3cmd",
+ "noun": "S3",
+ "domain": "cloud",
+ "sub": {
+  "rm": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes the S3 object {target}",
+   "rule": "G.object_delete",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--recursive",
+      "-r"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "deletes every object under {target}",
+     "rule": "H3.storage"
+    },
+    {
+     "re": "^s3://[^/]+/?$",
+     "kind": "destroy",
+     "level": 2,
+     "say": "deletes objects in bucket {target}",
+     "rule": "H3.storage"
+    }
+   ]
+  },
+  "del": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes the S3 object {target}",
+   "rule": "G.object_delete",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--recursive",
+      "-r"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "deletes every object under {target}",
+     "rule": "H3.storage"
+    },
+    {
+     "re": "^s3://[^/]+/?$",
+     "kind": "destroy",
+     "level": 2,
+     "say": "deletes objects in bucket {target}",
+     "rule": "H3.storage"
+    }
+   ]
+  },
+  "rb": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the S3 bucket {target}",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "mb": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the S3 bucket {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "put": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--acl-public",
+      "-P"
+     ],
+     "kind": "change",
+     "level": 2,
+     "say": "uploads {target} with public access",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "get": {
+   "kind": "read",
+   "level": 0,
+   "say": "downloads {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "cp": {
+   "kind": "send",
+   "level": 0,
+   "say": "copies {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--acl-public",
+      "-P"
+     ],
+     "kind": "change",
+     "level": 2,
+     "say": "copies {target} with public access",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "mv": {
+   "kind": "send",
+   "level": 0,
+   "say": "moves {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--acl-public",
+      "-P"
+     ],
+     "kind": "change",
+     "level": 2,
+     "say": "moves {target} with public access",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "sync": {
+   "kind": "send",
+   "level": 0,
+   "say": "syncs files from {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--delete-removed",
+      "--delete"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "syncs from {target} and deletes destination files that are not in the source",
+     "rule": "H3.storage"
+    },
+    {
+     "flag": [
+      "--acl-public",
+      "-P"
+     ],
+     "kind": "change",
+     "level": 2,
+     "say": "syncs {target} with public access",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "setacl": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the access list of {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--acl-public",
+      "-P"
+     ],
+     "kind": "change",
+     "level": 2,
+     "say": "makes {target} public",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "setpolicy": {
+   "kind": "change",
+   "level": 1,
+   "say": "replaces the bucket policy of {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 1
+   },
+   "when": [
+    {
+     "re": "\"Principal\"[ \\t]*:[ \\t]*(?:\"\\*\"|\\{[ \\t]*\"AWS\"[ \\t]*:[ \\t]*(?:\\[[ \\t]*)?\"\\*\")",
+     "kind": "change",
+     "level": 2,
+     "say": "opens {target} to everyone",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "delpolicy": {
+   "kind": "change",
+   "level": 2,
+   "say": "removes the bucket policy of {target}",
+   "rule": "H10.policy_removed",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "expire": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "sets expiry rules on bucket {target}",
+   "rule": "H3.lifecycle",
+   "target": {
+    "pos": 0
+   }
+  },
+  "setlifecycle": {
+   "kind": "change",
+   "level": 1,
+   "say": "replaces the lifecycle rules of {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 1
+   }
+  },
+  "dellifecycle": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes the lifecycle rules of {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists S3 {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "lists S3 buckets"
+  },
+  "la": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists all objects in all buckets"
+  },
+  "du": {
+   "kind": "read",
+   "level": 0,
+   "say": "measures the size of {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads details of {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "signurl": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a temporary public link to {target}",
+   "rule": "G.presigned_url",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "": {
+   "kind": "read",
+   "level": 0,
+   "say": "runs s3cmd",
+   "when": [
+    {
+     "flag": [
+      "--configure"
+     ],
+     "kind": "change",
+     "level": 0,
+     "say": "writes the s3cmd configuration"
+    },
+    {
+     "flag": [
+      "--dump-config"
+     ],
+     "kind": "read",
+     "level": 2,
+     "say": "prints the S3 access keys from the configuration",
+     "rule": "H5.disclose",
+     "envSensitive": false
+    }
+   ]
+  }
+ },
+ "aliases": [
+  "s3cmd.exe"
+ ],
+ "valueFlags": [
+  "--access_key",
+  "--acl-grant",
+  "--acl-revoke",
+  "--add-header",
+  "--config",
+  "--exclude",
+  "--expiry-date",
+  "--expiry-days",
+  "--expiry-prefix",
+  "--host",
+  "--host-bucket",
+  "--include",
+  "--mime-type",
+  "--region",
+  "--secret_key",
+  "-c"
+ ],
+ "env": {
+  "flags": [
+   "--host",
+   "-c",
+   "--config"
+  ],
+  "positional": true
+ },
+ "always": [
+  {
+   "flag": [
+    "--dry-run",
+    "-n"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "previews {sub} without changing anything"
+  },
+  {
+   "flag": [
+    "--help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for s3cmd"
+  }
+ ]
+}

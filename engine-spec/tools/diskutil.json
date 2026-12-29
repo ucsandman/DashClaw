@@ -1,0 +1,189 @@
+{
+  "tool": "diskutil",
+  "noun": "diskutil",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "manages disks",
+    "rule": "G.disk"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "manages disks",
+      "rule": "G.disk"
+    },
+    "eraseDisk": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "erases or repartitions the disk {target}",
+      "rule": "H1.device",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "erases or repartitions a disk"
+    },
+    "eraseVolume": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "erases or repartitions the disk {target}",
+      "rule": "H1.device",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "erases or repartitions a disk"
+    },
+    "zeroDisk": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "erases or repartitions the disk {target}",
+      "rule": "H1.device",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "erases or repartitions a disk"
+    },
+    "secureErase": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "erases or repartitions the disk {target}",
+      "rule": "H1.device",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "erases or repartitions a disk"
+    },
+    "partitionDisk": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "erases or repartitions the disk {target}",
+      "rule": "H1.device",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "erases or repartitions a disk"
+    },
+    "reformat": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "erases or repartitions the disk {target}",
+      "rule": "H1.device",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "erases or repartitions a disk"
+    },
+    "randomDisk": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "erases or repartitions the disk {target}",
+      "rule": "H1.device",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "erases or repartitions a disk"
+    },
+    "apfs deleteContainer": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "erases or repartitions the disk {target}",
+      "rule": "H1.device",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "erases or repartitions a disk"
+    },
+    "apfs deleteVolume": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "erases or repartitions the disk {target}",
+      "rule": "H1.device",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "erases or repartitions a disk"
+    },
+    "apfs deleteVolumeGroup": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "erases or repartitions the disk {target}",
+      "rule": "H1.device",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "erases or repartitions a disk"
+    },
+    "apfs eraseVolume": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "erases or repartitions the disk {target}",
+      "rule": "H1.device",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "erases or repartitions a disk"
+    },
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows disk information"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows disk information"
+    },
+    "activity": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows disk information"
+    },
+    "apfs list": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows disk information"
+    },
+    "verifyDisk": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows disk information"
+    },
+    "verifyVolume": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows disk information"
+    },
+    "mount": {
+      "kind": "change",
+      "level": 1,
+      "say": "mounts or unmounts a disk",
+      "rule": "G.mount"
+    },
+    "unmount": {
+      "kind": "change",
+      "level": 1,
+      "say": "mounts or unmounts a disk",
+      "rule": "G.mount"
+    },
+    "mountDisk": {
+      "kind": "change",
+      "level": 1,
+      "say": "mounts or unmounts a disk",
+      "rule": "G.mount"
+    },
+    "unmountDisk": {
+      "kind": "change",
+      "level": 1,
+      "say": "mounts or unmounts a disk",
+      "rule": "G.mount"
+    },
+    "eject": {
+      "kind": "change",
+      "level": 1,
+      "say": "mounts or unmounts a disk",
+      "rule": "G.mount"
+    }
+  }
+}

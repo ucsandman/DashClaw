@@ -1,0 +1,201 @@
+{
+ "tool": "security",
+ "noun": "the macOS keychain",
+ "domain": "sys",
+ "sub": {
+  "find-generic-password": {
+   "kind": "read",
+   "level": 0,
+   "say": "looks up a keychain entry",
+   "when": [
+    {
+     "say": "prints a password from the macOS keychain",
+     "level": 2,
+     "rule": "H5.secret_print",
+     "flag": [
+      "-w",
+      "-g"
+     ],
+     "flags": [
+      "secret_exposure"
+     ]
+    }
+   ]
+  },
+  "find-internet-password": {
+   "kind": "read",
+   "level": 0,
+   "say": "looks up a keychain entry",
+   "when": [
+    {
+     "say": "prints a password from the macOS keychain",
+     "level": 2,
+     "rule": "H5.secret_print",
+     "flag": [
+      "-w",
+      "-g"
+     ],
+     "flags": [
+      "secret_exposure"
+     ]
+    }
+   ]
+  },
+  "dump-keychain": {
+   "kind": "read",
+   "level": 2,
+   "say": "dumps the macOS keychain",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "export": {
+   "kind": "read",
+   "level": 2,
+   "say": "exports keys from the macOS keychain",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "delete-keychain": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the keychain {target}",
+   "rule": "H3.secret_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "delete-generic-password": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a keychain password",
+   "rule": "H3.secret_delete"
+  },
+  "delete-internet-password": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a keychain password",
+   "rule": "H3.secret_delete"
+  },
+  "delete-certificate": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a keychain certificate",
+   "rule": "H3.secret_delete"
+  },
+  "delete-identity": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a keychain identity",
+   "rule": "H3.secret_delete"
+  },
+  "add-generic-password": {
+   "kind": "change",
+   "level": 1,
+   "say": "stores a password in the macOS keychain",
+   "rule": "G.credential_change",
+   "valueFlags": [
+    "-w",
+    "-s",
+    "-a",
+    "-l",
+    "-D",
+    "-j",
+    "-G",
+    "-T",
+    "-p",
+    "-r",
+    "-P"
+   ]
+  },
+  "add-internet-password": {
+   "kind": "change",
+   "level": 1,
+   "say": "stores a password in the macOS keychain",
+   "rule": "G.credential_change",
+   "valueFlags": [
+    "-w",
+    "-s",
+    "-a",
+    "-l",
+    "-D",
+    "-j",
+    "-G",
+    "-T",
+    "-p",
+    "-r",
+    "-P"
+   ]
+  },
+  "add-trusted-cert": {
+   "kind": "change",
+   "level": 2,
+   "say": "trusts a certificate system wide",
+   "rule": "H10.trust_cert",
+   "target": {
+    "pos": 0
+   }
+  },
+  "unlock-keychain": {
+   "kind": "change",
+   "level": 1,
+   "say": "unlocks a keychain",
+   "rule": "G.vault_unlock"
+  },
+  "lock-keychain": {
+   "kind": "change",
+   "level": 0,
+   "say": "locks a keychain"
+  },
+  "set-keychain-settings": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes keychain settings",
+   "rule": "G.credential_change"
+  },
+  "import": {
+   "kind": "change",
+   "level": 1,
+   "say": "imports keys into the keychain",
+   "rule": "G.credential_change"
+  },
+  "list-keychains": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads keychain information"
+  },
+  "default-keychain": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads keychain information"
+  },
+  "find-certificate": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads keychain information"
+  },
+  "find-identity": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads keychain information"
+  },
+  "verify-cert": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads keychain information"
+  },
+  "show-keychain-info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads keychain information"
+  },
+  "cms": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads keychain information"
+  }
+ }
+}

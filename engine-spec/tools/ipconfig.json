@@ -1,0 +1,18 @@
+{
+  "tool": "ipconfig",
+  "noun": "Windows",
+  "domain": "net",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows network settings",
+    "when": [
+      {
+        "re": "^/(?:release|flushdns|renew|registerdns)$",
+        "kind": "change",
+        "level": 0,
+        "say": "refreshes network settings"
+      }
+    ]
+  }
+}

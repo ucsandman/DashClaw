@@ -1,0 +1,213 @@
+{
+ "tool": "vagrant",
+ "noun": "Vagrant",
+ "domain": "container",
+ "valueFlags": [
+  "-c",
+  "--command",
+  "--provider",
+  "--name",
+  "--box-version",
+  "--provision-with",
+  "-o",
+  "--output",
+  "--base"
+ ],
+ "sub": {
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information",
+   "envSensitive": false
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information",
+   "envSensitive": false
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vagrant information",
+   "envSensitive": false
+  },
+  "global-status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vagrant information",
+   "envSensitive": false
+  },
+  "validate": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vagrant information",
+   "envSensitive": false
+  },
+  "port": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vagrant information",
+   "envSensitive": false
+  },
+  "ssh-config": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vagrant information",
+   "envSensitive": false
+  },
+  "box list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vagrant information",
+   "envSensitive": false
+  },
+  "plugin list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vagrant information",
+   "envSensitive": false
+  },
+  "snapshot list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vagrant information",
+   "envSensitive": false
+  },
+  "destroy": {
+   "kind": "change",
+   "level": 0,
+   "say": "destroys the local Vagrant machine",
+   "envSensitive": false
+  },
+  "up": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts the Vagrant machine",
+   "envSensitive": false
+  },
+  "halt": {
+   "kind": "change",
+   "level": 0,
+   "say": "stops the Vagrant machine",
+   "envSensitive": false
+  },
+  "suspend": {
+   "kind": "change",
+   "level": 0,
+   "say": "suspends the Vagrant machine",
+   "envSensitive": false
+  },
+  "resume": {
+   "kind": "change",
+   "level": 0,
+   "say": "resumes the Vagrant machine",
+   "envSensitive": false
+  },
+  "reload": {
+   "kind": "change",
+   "level": 0,
+   "say": "restarts the Vagrant machine",
+   "envSensitive": false
+  },
+  "provision": {
+   "kind": "change",
+   "level": 0,
+   "say": "provisions the Vagrant machine",
+   "envSensitive": false
+  },
+  "ssh": {
+   "kind": "exec",
+   "level": 0,
+   "say": "connects to the Vagrant machine",
+   "exec": {
+    "flag": [
+     "-c",
+     "--command"
+    ],
+    "remote": true
+   },
+   "when": [],
+   "envSensitive": false
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Vagrantfile",
+   "envSensitive": false
+  },
+  "package": {
+   "kind": "change",
+   "level": 0,
+   "say": "packages the Vagrant machine",
+   "envSensitive": false
+  },
+  "box add": {
+   "kind": "change",
+   "level": 0,
+   "say": "downloads a Vagrant box",
+   "envSensitive": false
+  },
+  "box remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes a local Vagrant box",
+   "envSensitive": false
+  },
+  "box update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates a Vagrant box",
+   "envSensitive": false
+  },
+  "box prune": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes old Vagrant boxes",
+   "envSensitive": false
+  },
+  "plugin install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs a Vagrant plugin",
+   "envSensitive": false
+  },
+  "plugin uninstall": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes a Vagrant plugin",
+   "envSensitive": false
+  },
+  "snapshot save": {
+   "kind": "change",
+   "level": 0,
+   "say": "saves a machine snapshot",
+   "envSensitive": false
+  },
+  "snapshot restore": {
+   "kind": "change",
+   "level": 0,
+   "say": "restores a machine snapshot",
+   "envSensitive": false
+  },
+  "snapshot delete": {
+   "kind": "change",
+   "level": 0,
+   "say": "deletes a local machine snapshot",
+   "envSensitive": false
+  },
+  "rsync": {
+   "kind": "change",
+   "level": 0,
+   "say": "synchronises files to the Vagrant machine",
+   "envSensitive": false
+  },
+  "cloud publish": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "publishes a Vagrant box",
+   "envSensitive": false
+  }
+ }
+}

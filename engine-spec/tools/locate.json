@@ -1,0 +1,21 @@
+{
+  "tool": "locate",
+  "noun": "locate",
+  "domain": "fs",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "searches for files by name"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "searches for files by name"
+    }
+  },
+  "aliases": [
+    "mlocate",
+    "plocate"
+  ]
+}

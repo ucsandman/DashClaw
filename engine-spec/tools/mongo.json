@@ -1,0 +1,82 @@
+{
+ "tool": "mongo",
+ "noun": "MongoDB",
+ "domain": "db",
+ "valueFlags": [
+  "--host",
+  "--port",
+  "-u",
+  "--username",
+  "-p",
+  "--password",
+  "--authenticationDatabase",
+  "--authenticationMechanism",
+  "--tlsCAFile",
+  "--tlsCertificateKeyFile",
+  "--sslCAFile",
+  "--eval"
+ ],
+ "env": {
+  "flags": [
+   "--host",
+   "--uri",
+   "-d",
+   "--db"
+  ],
+  "vars": [
+   "MONGODB_URI",
+   "MONGO_URL",
+   "MONGO_URI",
+   "DATABASE_URL"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a MongoDB session on {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "opens a MongoDB session",
+   "sql": {
+    "flags": [
+     "--eval"
+    ],
+    "fileFlags": [
+     "-f",
+     "--file"
+    ],
+    "stdin": true,
+    "dialect": "mongo"
+   },
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "opens a MongoDB session on {target}",
+  "target": {
+   "pos": 0
+  },
+  "sayNoTarget": "opens a MongoDB session",
+  "sql": {
+   "flags": [
+    "--eval"
+   ],
+   "fileFlags": [
+    "-f",
+    "--file"
+   ],
+   "stdin": true,
+   "dialect": "mongo"
+  },
+  "flags": [
+   "database"
+  ]
+ }
+}

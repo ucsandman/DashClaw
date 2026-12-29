@@ -1,0 +1,17 @@
+{
+  "tool": "uname",
+  "noun": "uname",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows operating system details"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows operating system details"
+    }
+  }
+}

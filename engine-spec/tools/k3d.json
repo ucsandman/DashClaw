@@ -1,0 +1,143 @@
+{
+ "tool": "k3d",
+ "noun": "k3d",
+ "domain": "k8s",
+ "valueFlags": [
+  "-c",
+  "--config",
+  "--image",
+  "--agents",
+  "--servers",
+  "-p",
+  "--port",
+  "-o",
+  "--output",
+  "--cluster",
+  "--k3s-arg",
+  "--api-port",
+  "--volume",
+  "-v"
+ ],
+ "sub": {
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information",
+   "envSensitive": false
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information",
+   "envSensitive": false
+  },
+  "cluster create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a local k3d cluster",
+   "envSensitive": false
+  },
+  "cluster delete": {
+   "kind": "change",
+   "level": 0,
+   "say": "deletes a local k3d cluster",
+   "envSensitive": false
+  },
+  "cluster start": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts a local k3d cluster",
+   "envSensitive": false
+  },
+  "cluster stop": {
+   "kind": "change",
+   "level": 0,
+   "say": "stops a local k3d cluster",
+   "envSensitive": false
+  },
+  "cluster list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists k3d clusters",
+   "envSensitive": false
+  },
+  "cluster ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists k3d clusters",
+   "envSensitive": false
+  },
+  "cluster edit": {
+   "kind": "change",
+   "level": 0,
+   "say": "edits a k3d cluster",
+   "envSensitive": false
+  },
+  "node create": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds a k3d node",
+   "envSensitive": false
+  },
+  "node delete": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes a k3d node",
+   "envSensitive": false
+  },
+  "node list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists k3d nodes",
+   "envSensitive": false
+  },
+  "node start": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts a k3d node",
+   "envSensitive": false
+  },
+  "node stop": {
+   "kind": "change",
+   "level": 0,
+   "say": "stops a k3d node",
+   "envSensitive": false
+  },
+  "registry create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a local registry",
+   "envSensitive": false
+  },
+  "registry delete": {
+   "kind": "change",
+   "level": 0,
+   "say": "deletes a local registry",
+   "envSensitive": false
+  },
+  "registry list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists local registries",
+   "envSensitive": false
+  },
+  "image import": {
+   "kind": "change",
+   "level": 0,
+   "say": "imports images into the k3d cluster",
+   "envSensitive": false
+  },
+  "kubeconfig get": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints the local k3d kubeconfig",
+   "envSensitive": false
+  },
+  "kubeconfig merge": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds the k3d cluster to the kubeconfig",
+   "envSensitive": false
+  }
+ }
+}

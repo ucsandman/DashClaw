@@ -1,0 +1,17 @@
+{
+  "tool": "break",
+  "noun": "the shell",
+  "domain": "misc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "leaves a loop"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "leaves a loop"
+    }
+  }
+}

@@ -1,0 +1,49 @@
+{
+ "tool": "wormhole",
+ "noun": "Magic Wormhole",
+ "domain": "net",
+ "sub": {
+  "send": {
+   "kind": "send",
+   "level": 1,
+   "say": "sends {target} to another machine with Magic Wormhole",
+   "rule": "G.share",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "sends text to another machine with Magic Wormhole"
+  },
+  "receive": {
+   "kind": "change",
+   "level": 0,
+   "say": "receives a file with Magic Wormhole"
+  },
+  "recv": {
+   "kind": "change",
+   "level": 0,
+   "say": "receives a file with Magic Wormhole"
+  },
+  "rx": {
+   "kind": "change",
+   "level": 0,
+   "say": "receives a file with Magic Wormhole"
+  },
+  "tx": {
+   "kind": "send",
+   "level": 1,
+   "say": "sends {target} to another machine with Magic Wormhole",
+   "rule": "G.share",
+   "target": {
+    "rest": true
+   }
+  }
+ },
+ "valueFlags": [
+  "--text",
+  "--code",
+  "-c",
+  "--relay-url",
+  "-o",
+  "--output-file"
+ ]
+}

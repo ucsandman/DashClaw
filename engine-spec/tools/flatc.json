@@ -1,0 +1,17 @@
+{
+  "tool": "flatc",
+  "noun": "flatc",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "generates code from schema files"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates code from schema files"
+    }
+  }
+}

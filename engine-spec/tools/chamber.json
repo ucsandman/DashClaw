@@ -1,0 +1,126 @@
+{
+ "tool": "chamber",
+ "noun": "chamber",
+ "domain": "platform",
+ "sub": {
+  "read": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the chamber secret {target}",
+   "rule": "H5.secret_print",
+   "target": {
+    "pos": 1
+   },
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "export": {
+   "kind": "read",
+   "level": 2,
+   "say": "exports all secrets of {target}",
+   "rule": "H5.secret_print",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "env": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the secrets of {target} as environment variables",
+   "rule": "H5.secret_print",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists chamber secret names",
+   "when": [
+    {
+     "say": "prints chamber secret values",
+     "level": 2,
+     "rule": "H5.secret_print",
+     "flag": [
+      "-e",
+      "--expand"
+     ],
+     "flags": [
+      "secret_exposure"
+     ]
+    }
+   ]
+  },
+  "list-services": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists chamber services"
+  },
+  "history": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the history of a chamber secret"
+  },
+  "find": {
+   "kind": "read",
+   "level": 0,
+   "say": "finds chamber keys"
+  },
+  "write": {
+   "kind": "change",
+   "level": 1,
+   "say": "writes the chamber secret {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 1
+   }
+  },
+  "import": {
+   "kind": "change",
+   "level": 1,
+   "say": "imports secrets into {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a chamber secret from {target}",
+   "rule": "H3.secret_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "exec": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command with chamber secrets",
+   "exec": {
+    "afterDashes": true
+   }
+  }
+ },
+ "valueFlags": [
+  "--backend",
+  "-b",
+  "--kms-key-alias",
+  "--format",
+  "-f",
+  "--output-file",
+  "-o",
+  "--retries",
+  "-r"
+ ],
+ "env": {
+  "positional": true
+ }
+}

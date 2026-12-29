@@ -1,0 +1,35 @@
+{
+  "tool": "honcho",
+  "noun": "Honcho",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the project's processes with Honcho"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the project's processes with Honcho"
+    },
+    "start": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the project's processes with Honcho"
+    },
+    "run": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a command with Honcho",
+      "exec": {
+        "fromPos": 0
+      }
+    },
+    "check": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks the process file"
+    }
+  }
+}

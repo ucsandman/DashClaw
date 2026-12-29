@@ -1,0 +1,100 @@
+{
+ "tool": "mysqlcheck",
+ "noun": "MySQL",
+ "domain": "db",
+ "valueFlags": [
+  "-u",
+  "--user",
+  "-h",
+  "--host",
+  "-P",
+  "--port",
+  "-D",
+  "--database",
+  "-e",
+  "--execute",
+  "-S",
+  "--socket",
+  "--defaults-file",
+  "--defaults-extra-file",
+  "--defaults-group-suffix",
+  "--ssl-ca",
+  "--ssl-cert",
+  "--ssl-key",
+  "--ssl-mode",
+  "--default-character-set",
+  "--protocol",
+  "--login-path",
+  "--init-command",
+  "--delimiter",
+  "--max-allowed-packet",
+  "--connect-timeout"
+ ],
+ "env": {
+  "flags": [
+   "-h",
+   "--host",
+   "-D",
+   "--database",
+   "--defaults-group-suffix",
+   "--login-path"
+  ],
+  "vars": [
+   "MYSQL_HOST",
+   "MYSQL_DATABASE",
+   "MYSQL_URL",
+   "DATABASE_URL"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks MySQL tables",
+   "when": [
+    {
+     "flag": [
+      "-r",
+      "--repair",
+      "--auto-repair",
+      "-o",
+      "--optimize"
+     ],
+     "kind": "change",
+     "level": 0,
+     "say": "repairs or optimizes MySQL tables",
+     "rule": "",
+     "sayNoTarget": "repairs or optimizes MySQL tables"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "read",
+  "level": 0,
+  "say": "checks MySQL tables",
+  "when": [
+   {
+    "flag": [
+     "-r",
+     "--repair",
+     "--auto-repair",
+     "-o",
+     "--optimize"
+    ],
+    "kind": "change",
+    "level": 0,
+    "say": "repairs or optimizes MySQL tables",
+    "rule": "",
+    "sayNoTarget": "repairs or optimizes MySQL tables"
+   }
+  ],
+  "flags": [
+   "database"
+  ]
+ }
+}

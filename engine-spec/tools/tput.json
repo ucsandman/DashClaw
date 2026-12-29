@@ -1,0 +1,17 @@
+{
+  "tool": "tput",
+  "noun": "tput",
+  "domain": "misc",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "formats terminal output"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "formats terminal output"
+    }
+  }
+}

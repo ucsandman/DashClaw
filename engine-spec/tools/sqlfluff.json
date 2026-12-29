@@ -1,0 +1,45 @@
+{
+  "tool": "sqlfluff",
+  "noun": "SQLFluff",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks code with SQLFluff",
+    "when": [
+      {
+        "flag": [
+          "--fix"
+        ],
+        "kind": "change",
+        "say": "fixes code problems with SQLFluff"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks code with SQLFluff",
+      "when": [
+        {
+          "flag": [
+            "--fix"
+          ],
+          "kind": "change",
+          "say": "fixes code problems with SQLFluff"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-c",
+    "--config",
+    "-f",
+    "--format",
+    "-o",
+    "--output",
+    "--ext",
+    "--max-warnings"
+  ]
+}

@@ -1,0 +1,234 @@
+{
+ "tool": "railway",
+ "noun": "Railway",
+ "domain": "platform",
+ "sub": {
+  "down": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes the latest Railway deployment",
+   "rule": "G.prod_change"
+  },
+  "delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Railway project",
+   "rule": "H3.project_delete",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "deletes a Railway project"
+  },
+  "up": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys to Railway",
+   "rule": "G.prod_change",
+   "flags": [
+    "deploy"
+   ]
+  },
+  "redeploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "redeploys on Railway",
+   "rule": "G.prod_change"
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command with Railway variables",
+   "exec": {
+    "fromPos": 0
+   }
+  },
+  "shell": {
+   "kind": "read",
+   "level": 2,
+   "say": "opens a shell loaded with Railway variables",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "variables": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the Railway variables, including secrets",
+   "rule": "H5.secret_print",
+   "when": [
+    {
+     "say": "changes Railway variables",
+     "level": 1,
+     "rule": "G.prod_change",
+     "kind": "change",
+     "flag": [
+      "--set"
+     ]
+    }
+   ],
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "connect": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a session on a Railway database",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "sql": {
+    "stdin": true,
+    "dialect": "sql"
+   }
+  },
+  "ssh": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a shell on a Railway service",
+   "flags": [
+    "remote_exec"
+   ],
+   "exec": {
+    "fromPos": 0,
+    "remote": true
+   }
+  },
+  "environment delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Railway environment {target}",
+   "rule": "H3.environment_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "volume delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Railway volume",
+   "rule": "H3.volume_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "service delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Railway service",
+   "rule": "H3.service_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "add": {
+   "kind": "change",
+   "level": 1,
+   "say": "adds a paid Railway service",
+   "rule": "G.paid_resource"
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Railway project"
+  },
+  "link": {
+   "kind": "change",
+   "level": 0,
+   "say": "links a Railway project"
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Railway"
+  },
+  "logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Railway logs"
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows Railway status"
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Railway projects"
+  },
+  "domain": {
+   "kind": "change",
+   "level": 1,
+   "say": "adds a Railway domain",
+   "rule": "G.prod_change"
+  },
+  "environment": {
+   "kind": "change",
+   "level": 0,
+   "say": "switches the Railway environment"
+  },
+  "variable list": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the Railway variables, including secrets",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "variable set": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes Railway variables",
+   "rule": "G.prod_change"
+  },
+  "variable delete": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "removes a Railway variable",
+   "rule": "G.prod_change"
+  }
+ },
+ "valueFlags": [
+  "-s",
+  "--service",
+  "-e",
+  "--environment",
+  "-p",
+  "--project",
+  "--set"
+ ],
+ "env": {
+  "flags": [
+   "-e",
+   "--environment",
+   "-s",
+   "--service",
+   "-p",
+   "--project"
+  ]
+ },
+ "verbs": [
+  {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Railway resource through {sub}",
+   "rule": "H3.platform_delete",
+   "target": {
+    "pos": 0
+   },
+   "re": "(?:^|:)(?:delete|destroy|remove|rm|purge)$"
+  },
+  {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Railway information",
+   "re": "(?:^|:)(?:list|ls|view|show|status|get|info|search|diff|logs|log|describe|whoami|version|help|inspect)$"
+  }
+ ]
+}

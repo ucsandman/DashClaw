@@ -1,0 +1,43 @@
+{
+  "tool": "black",
+  "noun": "Black",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "formats files with Black",
+    "when": [
+      {
+        "flag": [
+          "--check",
+          "--diff"
+        ],
+        "kind": "read",
+        "say": "checks formatting with Black"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "formats files with Black",
+      "when": [
+        {
+          "flag": [
+            "--check",
+            "--diff"
+          ],
+          "kind": "read",
+          "say": "checks formatting with Black"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "--config",
+    "--line-length",
+    "-l",
+    "--settings-path"
+  ]
+}

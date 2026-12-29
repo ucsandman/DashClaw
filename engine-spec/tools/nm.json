@@ -1,0 +1,23 @@
+{
+  "tool": "nm",
+  "noun": "nm",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "lists the symbols in compiled files",
+    "target": {
+      "rest": true
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the symbols in compiled files",
+      "target": {
+        "rest": true
+      }
+    }
+  }
+}

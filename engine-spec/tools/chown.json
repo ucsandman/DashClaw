@@ -1,0 +1,15 @@
+{
+  "tool": "chown",
+  "noun": "chown",
+  "domain": "fs",
+  "valueFlags": [
+    "--reference",
+    "--from"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "changes file ownership",
+    "handler": "chmod"
+  }
+}

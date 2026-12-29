@@ -1,0 +1,25 @@
+{
+  "tool": "nano",
+  "noun": "nano",
+  "domain": "fs",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "edits {target} in a text editor",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "opens a text editor"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "edits {target} in a text editor",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "opens a text editor"
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "tool": "userdel",
+  "noun": "userdel",
+  "domain": "sys",
+  "fallback": {
+    "kind": "destroy",
+    "level": 2,
+    "say": "deletes the user account {target}",
+    "rule": "H10.user_delete",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "deletes a user account"
+  },
+  "sub": {
+    "": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "deletes the user account {target}",
+      "rule": "H10.user_delete",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "deletes a user account"
+    }
+  },
+  "aliases": [
+    "deluser"
+  ]
+}

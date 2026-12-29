@@ -1,0 +1,87 @@
+{
+  "tool": "screen",
+  "noun": "screen",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "opens a terminal session",
+    "when": [
+      {
+        "pos": 0,
+        "re": "^[^ ]",
+        "level": 1,
+        "rule": "G.terminal_inject",
+        "say": "starts a terminal session running a command",
+        "exec": {
+          "fromPos": 0
+        }
+      },
+      {
+        "flag": [
+          "-X"
+        ],
+        "level": 1,
+        "rule": "G.terminal_inject",
+        "say": "sends a command to another terminal session"
+      },
+      {
+        "flag": [
+          "-ls",
+          "-list",
+          "--version"
+        ],
+        "level": 0,
+        "rule": "",
+        "kind": "read",
+        "say": "lists terminal sessions"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "opens a terminal session",
+      "when": [
+        {
+          "pos": 0,
+          "re": "^[^ ]",
+          "level": 1,
+          "rule": "G.terminal_inject",
+          "say": "starts a terminal session running a command",
+          "exec": {
+            "fromPos": 0
+          }
+        },
+        {
+          "flag": [
+            "-X"
+          ],
+          "level": 1,
+          "rule": "G.terminal_inject",
+          "say": "sends a command to another terminal session"
+        },
+        {
+          "flag": [
+            "-ls",
+            "-list",
+            "--version"
+          ],
+          "level": 0,
+          "rule": "",
+          "kind": "read",
+          "say": "lists terminal sessions"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-S",
+    "-r",
+    "-t",
+    "-c",
+    "-p",
+    "-h"
+  ]
+}

@@ -1,0 +1,654 @@
+{
+ "tool": "doctl",
+ "noun": "DigitalOcean",
+ "domain": "cloud",
+ "sub": {
+  "compute volume delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the volume {target}",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute volume rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the volume {target}",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute snapshot delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the snapshot {target}",
+   "rule": "H3.backup",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute snapshot rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the snapshot {target}",
+   "rule": "H3.backup",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute image delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the image {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute image rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the image {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute domain delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the DNS domain {target}",
+   "rule": "H3.dns",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute domain rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the DNS domain {target}",
+   "rule": "H3.dns",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute firewall delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the firewall {target}",
+   "rule": "H3.network",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute firewall rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the firewall {target}",
+   "rule": "H3.network",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute load-balancer delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the load balancer {target}",
+   "rule": "H3.network",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute load-balancer rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the load balancer {target}",
+   "rule": "H3.network",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute reserved-ip delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the reserved IP address {target}",
+   "rule": "H3.network",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute reserved-ip rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the reserved IP address {target}",
+   "rule": "H3.network",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute ssh-key delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the SSH key {target}",
+   "rule": "H3.identity",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute ssh-key rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the SSH key {target}",
+   "rule": "H3.identity",
+   "target": {
+    "pos": 0
+   }
+  },
+  "databases delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the database cluster {target}",
+   "rule": "H3.database",
+   "target": {
+    "pos": 0
+   }
+  },
+  "databases rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the database cluster {target}",
+   "rule": "H3.database",
+   "target": {
+    "pos": 0
+   }
+  },
+  "databases replica delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the database replica {target}",
+   "rule": "H3.database",
+   "target": {
+    "pos": 0
+   }
+  },
+  "databases replica rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the database replica {target}",
+   "rule": "H3.database",
+   "target": {
+    "pos": 0
+   }
+  },
+  "kubernetes cluster delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Kubernetes cluster {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "kubernetes cluster rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Kubernetes cluster {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "kubernetes cluster node-pool delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the node pool {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "kubernetes cluster node-pool rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the node pool {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "apps delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the app {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "apps rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the app {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "registry delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the container registry {target}",
+   "rule": "H3.registry",
+   "target": {
+    "pos": 0
+   }
+  },
+  "registry rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the container registry {target}",
+   "rule": "H3.registry",
+   "target": {
+    "pos": 0
+   }
+  },
+  "projects delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the project {target}",
+   "rule": "H3.project",
+   "target": {
+    "pos": 0
+   }
+  },
+  "projects rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the project {target}",
+   "rule": "H3.project",
+   "target": {
+    "pos": 0
+   }
+  },
+  "vpcs delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the VPC {target}",
+   "rule": "H3.network",
+   "target": {
+    "pos": 0
+   }
+  },
+  "vpcs rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the VPC {target}",
+   "rule": "H3.network",
+   "target": {
+    "pos": 0
+   }
+  },
+  "serverless namespaces delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the function namespace {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "serverless namespaces rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the function namespace {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute droplet delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes droplets {target}",
+   "rule": "H3.compute",
+   "target": {
+    "rest": true
+   }
+  },
+  "compute droplet rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes droplets {target}",
+   "rule": "H3.compute",
+   "target": {
+    "rest": true
+   }
+  },
+  "compute droplet d": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes droplets {target}",
+   "rule": "H3.compute",
+   "target": {
+    "rest": true
+   }
+  },
+  "compute domain records delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes DNS records of {target}",
+   "rule": "H3.dns",
+   "target": {
+    "pos": 0
+   }
+  },
+  "databases db delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a database from cluster {target}",
+   "rule": "H3.database",
+   "target": {
+    "pos": 0
+   }
+  },
+  "databases user delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a database user from cluster {target}",
+   "rule": "H3.identity",
+   "target": {
+    "pos": 0
+   }
+  },
+  "registry repository delete-manifest": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes images from repository {target}",
+   "rule": "H3.registry",
+   "target": {
+    "pos": 0
+   }
+  },
+  "registry repository delete-tag": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes image tags from repository {target}",
+   "rule": "H3.registry",
+   "target": {
+    "pos": 0
+   }
+  },
+  "serverless undeploy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "removes deployed functions {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute droplet-action power-off": {
+   "kind": "change",
+   "level": 2,
+   "say": "powers off droplet {target}",
+   "rule": "H9.stop_service",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute droplet-action shutdown": {
+   "kind": "change",
+   "level": 2,
+   "say": "powers off droplet {target}",
+   "rule": "H9.stop_service",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute droplet-action rebuild": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "rebuilds droplet {target}, erasing its disk",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute droplet-action password-reset": {
+   "kind": "change",
+   "level": 2,
+   "say": "resets the root password of droplet {target}",
+   "rule": "H10.rotate",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "compute droplet create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates droplets {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "rest": true
+   }
+  },
+  "databases create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the database cluster {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "pos": 0
+   }
+  },
+  "kubernetes cluster create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the Kubernetes cluster {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute volume create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the volume {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "pos": 0
+   }
+  },
+  "apps create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates an app",
+   "rule": "G.paid_resource"
+  },
+  "apps update": {
+   "kind": "change",
+   "level": 1,
+   "say": "updates the app {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "apps create-deployment": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys the app {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "serverless deploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys functions from {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "databases connection": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the database connection password of {target}",
+   "rule": "H5.disclose",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "databases user get": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the password of a database user in {target}",
+   "rule": "H5.disclose",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "kubernetes cluster kubeconfig show": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the kube config of cluster {target}",
+   "rule": "H5.disclose",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "kubernetes cluster kubeconfig save": {
+   "kind": "change",
+   "level": 1,
+   "say": "adds cluster {target} to the local kube config",
+   "rule": "G.kubeconfig",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "registry docker-config": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints registry credentials",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "registry login": {
+   "kind": "change",
+   "level": 0,
+   "say": "signs Docker in to the registry"
+  },
+  "compute ssh": {
+   "kind": "exec",
+   "level": 1,
+   "say": "opens a shell on droplet {target}",
+   "rule": "G.remote_exec",
+   "target": {
+    "pos": 0
+   },
+   "exec": {
+    "flag": [
+     "--ssh-command"
+    ],
+    "remote": true
+   }
+  },
+  "auth init": {
+   "kind": "change",
+   "level": 0,
+   "say": "stores a DigitalOcean token"
+  },
+  "auth list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists stored contexts"
+  }
+ },
+ "aliases": [
+  "doctl.exe"
+ ],
+ "valueFlags": [
+  "--access-token",
+  "--api-url",
+  "--config",
+  "--context",
+  "--engine",
+  "--format",
+  "--image",
+  "--num-nodes",
+  "--output",
+  "--region",
+  "--size",
+  "--spec",
+  "--ssh-command",
+  "--ssh-keys",
+  "-o",
+  "-t",
+  "-u"
+ ],
+ "env": {
+  "flags": [
+   "--context"
+  ],
+  "positional": true
+ },
+ "verbs": [
+  {
+   "re": "^(?:list|ls|get|show|view|describe|logs|status|info)$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^(?:delete|destroy|purge|remove|rm|d|delete-[a-z-]+)$",
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes {noun} resources with {sub}",
+   "rule": "H3.destroy"
+  },
+  {
+   "re": "^(?:poweroff|power-off|shutdown|stop|halt|disable|detach|reset|reboot|power-cycle|power-reset)$",
+   "kind": "change",
+   "level": 1,
+   "say": "stops or detaches {noun} resources with {sub}",
+   "rule": "G.prod_change"
+  },
+  {
+   "re": "^(?:create|update|add|set|start|attach|resize|apply|upload|enable|poweron|power-on|deploy)$",
+   "kind": "change",
+   "level": 0,
+   "say": "changes {noun} resources with {sub}"
+  }
+ ],
+ "always": [
+  {
+   "flag": [
+    "--dry-run"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "previews {sub} without changing anything"
+  },
+  {
+   "flag": [
+    "--help",
+    "-h"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

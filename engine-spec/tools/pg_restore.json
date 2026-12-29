@@ -1,0 +1,188 @@
+{
+ "tool": "pg_restore",
+ "noun": "Postgres",
+ "domain": "db",
+ "valueFlags": [
+  "-h",
+  "--host",
+  "-p",
+  "--port",
+  "-U",
+  "--username",
+  "-d",
+  "--dbname",
+  "-l",
+  "--maintenance-db",
+  "-f",
+  "--file",
+  "-F",
+  "--format",
+  "-j",
+  "--jobs",
+  "-L",
+  "--use-list",
+  "-n",
+  "--schema",
+  "-N",
+  "--exclude-schema",
+  "-t",
+  "--table",
+  "-I",
+  "--index",
+  "-P",
+  "--function",
+  "-T",
+  "--trigger",
+  "--role",
+  "--section"
+ ],
+ "env": {
+  "flags": [
+   "-h",
+   "--host",
+   "-d",
+   "--dbname"
+  ],
+  "vars": [
+   "PGHOST",
+   "PGDATABASE",
+   "PGSERVICE",
+   "PGHOSTADDR",
+   "DATABASE_URL"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "change",
+   "level": 0,
+   "say": "restores a dump into the Postgres database {target}",
+   "target": {
+    "flag": [
+     "-d",
+     "--dbname"
+    ]
+   },
+   "sayNoTarget": "restores a dump into a Postgres database",
+   "when": [
+    {
+     "flag": [
+      "-c",
+      "--clean"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.restore_overwrite",
+     "say": "drops the existing objects and restores a dump into the Postgres database {target}",
+     "target": {
+      "flag": [
+       "-d",
+       "--dbname"
+      ]
+     },
+     "sayNoTarget": "drops the existing objects and restores a dump into a Postgres database"
+    },
+    {
+     "noflag": [
+      "-d",
+      "--dbname"
+     ],
+     "kind": "read",
+     "level": 0,
+     "say": "turns a Postgres dump into SQL text",
+     "rule": "",
+     "sayNoTarget": "turns a Postgres dump into SQL text"
+    },
+    {
+     "flag": [
+      "-l",
+      "--list"
+     ],
+     "kind": "read",
+     "level": 0,
+     "say": "lists the contents of a Postgres dump",
+     "rule": "",
+     "sayNoTarget": "lists the contents of a Postgres dump"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for pg_restore",
+     "sayNoTarget": "shows help for pg_restore"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "change",
+  "level": 0,
+  "say": "restores a dump into the Postgres database {target}",
+  "target": {
+   "flag": [
+    "-d",
+    "--dbname"
+   ]
+  },
+  "sayNoTarget": "restores a dump into a Postgres database",
+  "when": [
+   {
+    "flag": [
+     "-c",
+     "--clean"
+    ],
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H2.restore_overwrite",
+    "say": "drops the existing objects and restores a dump into the Postgres database {target}",
+    "target": {
+     "flag": [
+      "-d",
+      "--dbname"
+     ]
+    },
+    "sayNoTarget": "drops the existing objects and restores a dump into a Postgres database"
+   },
+   {
+    "noflag": [
+     "-d",
+     "--dbname"
+    ],
+    "kind": "read",
+    "level": 0,
+    "say": "turns a Postgres dump into SQL text",
+    "rule": "",
+    "sayNoTarget": "turns a Postgres dump into SQL text"
+   },
+   {
+    "flag": [
+     "-l",
+     "--list"
+    ],
+    "kind": "read",
+    "level": 0,
+    "say": "lists the contents of a Postgres dump",
+    "rule": "",
+    "sayNoTarget": "lists the contents of a Postgres dump"
+   },
+   {
+    "flag": [
+     "--help"
+    ],
+    "kind": "read",
+    "level": 0,
+    "rule": "",
+    "say": "shows help for pg_restore",
+    "sayNoTarget": "shows help for pg_restore"
+   }
+  ],
+  "flags": [
+   "database"
+  ]
+ }
+}

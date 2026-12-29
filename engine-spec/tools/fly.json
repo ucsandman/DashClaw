@@ -1,0 +1,591 @@
+{
+ "tool": "fly",
+ "noun": "Fly",
+ "domain": "platform",
+ "sub": {
+  "apps destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "destroys the Fly app {target}",
+   "rule": "H3.app_delete",
+   "target": {
+    "pos": 0,
+    "flag": [
+     "-a",
+     "--app"
+    ]
+   },
+   "sayNoTarget": "destroys a Fly app"
+  },
+  "destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "destroys the Fly app {target}",
+   "rule": "H3.app_delete",
+   "target": {
+    "pos": 0,
+    "flag": [
+     "-a",
+     "--app"
+    ]
+   },
+   "sayNoTarget": "destroys a Fly app"
+  },
+  "volumes destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "destroys the Fly volume {target}",
+   "rule": "H3.volume_delete",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "destroys a Fly volume"
+  },
+  "volumes delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "destroys the Fly volume {target}",
+   "rule": "H3.volume_delete",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "destroys a Fly volume"
+  },
+  "vol destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "destroys the Fly volume {target}",
+   "rule": "H3.volume_delete",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "destroys a Fly volume"
+  },
+  "machine destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "destroys the Fly machine {target}",
+   "rule": "H3.machine_delete",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "destroys a Fly machine"
+  },
+  "machines destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "destroys the Fly machine {target}",
+   "rule": "H3.machine_delete",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "destroys a Fly machine"
+  },
+  "m destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "destroys the Fly machine {target}",
+   "rule": "H3.machine_delete",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "destroys a Fly machine"
+  },
+  "machine remove": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "destroys the Fly machine {target}",
+   "rule": "H3.machine_delete",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "destroys a Fly machine"
+  },
+  "postgres connect": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a SQL session on a Fly Postgres database",
+   "target": {
+    "flag": [
+     "-a",
+     "--app"
+    ]
+   },
+   "flags": [
+    "database"
+   ],
+   "sql": {
+    "stdin": true,
+    "dialect": "sql"
+   }
+  },
+  "postgres attach": {
+   "kind": "change",
+   "level": 1,
+   "say": "attaches a Postgres database to an app",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "postgres detach": {
+   "kind": "change",
+   "level": 1,
+   "say": "detaches a Postgres database from an app",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "postgres create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a Fly Postgres cluster",
+   "rule": "G.paid_resource"
+  },
+  "postgres list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Fly Postgres clusters"
+  },
+  "postgres failover": {
+   "kind": "change",
+   "level": 1,
+   "say": "fails over the Postgres cluster",
+   "rule": "G.prod_change"
+  },
+  "redis destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "destroys the Fly Redis database {target}",
+   "rule": "H3.database_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "storage destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "destroys the Fly storage bucket {target}",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "mpg destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "destroys the Fly managed Postgres cluster {target}",
+   "rule": "H3.database_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "secrets set": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes Fly app secrets",
+   "rule": "G.prod_change"
+  },
+  "secrets unset": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes the Fly secret {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "secrets import": {
+   "kind": "change",
+   "level": 1,
+   "say": "imports Fly app secrets",
+   "rule": "G.prod_change"
+  },
+  "secrets list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Fly secret names"
+  },
+  "secrets deploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys Fly secrets",
+   "rule": "G.prod_change"
+  },
+  "deploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys to Fly",
+   "rule": "G.prod_change",
+   "flags": [
+    "deploy"
+   ]
+  },
+  "launch": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates and deploys a Fly app",
+   "rule": "G.paid_resource",
+   "flags": [
+    "deploy"
+   ]
+  },
+  "scale count": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the number of Fly machines",
+   "rule": "G.prod_change",
+   "when": [
+    {
+     "say": "scales the Fly app to zero machines",
+     "level": 1,
+     "rule": "G.service_stop",
+     "pos": 0,
+     "re": "^0$"
+    }
+   ]
+  },
+  "scale vm": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the Fly machine size",
+   "rule": "G.paid_resource"
+  },
+  "scale memory": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the Fly machine memory",
+   "rule": "G.paid_resource"
+  },
+  "scale show": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows Fly scaling"
+  },
+  "ssh console": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a shell on a Fly machine",
+   "target": {
+    "flag": [
+     "-a",
+     "--app"
+    ]
+   },
+   "flags": [
+    "remote_exec"
+   ],
+   "exec": {
+    "flag": [
+     "-C",
+     "--command"
+    ],
+    "remote": true
+   }
+  },
+  "console": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a shell on a Fly machine",
+   "target": {
+    "flag": [
+     "-a",
+     "--app"
+    ]
+   },
+   "flags": [
+    "remote_exec"
+   ],
+   "exec": {
+    "flag": [
+     "-C",
+     "--command"
+    ],
+    "remote": true
+   }
+  },
+  "ssh sftp": {
+   "kind": "change",
+   "level": 0,
+   "say": "transfers files with a Fly machine"
+  },
+  "ssh issue": {
+   "kind": "read",
+   "level": 2,
+   "say": "issues an SSH credential for Fly",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "machine exec": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command on a Fly machine",
+   "flags": [
+    "remote_exec"
+   ],
+   "exec": {
+    "fromPos": 1,
+    "remote": true
+   }
+  },
+  "auth token": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints your Fly API token",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "tokens create": {
+   "kind": "read",
+   "level": 2,
+   "say": "creates and prints a Fly API token",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "tokens revoke": {
+   "kind": "change",
+   "level": 1,
+   "say": "revokes a Fly API token",
+   "rule": "G.token_revoke",
+   "target": {
+    "pos": 0
+   }
+  },
+  "auth login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Fly"
+  },
+  "auth whoami": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Fly account"
+  },
+  "auth logout": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs out of Fly"
+  },
+  "proxy": {
+   "kind": "change",
+   "level": 0,
+   "say": "forwards a local port to a Fly app"
+  },
+  "ips release": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "releases the Fly IP address {target}",
+   "rule": "H3.ip_release",
+   "target": {
+    "pos": 0
+   }
+  },
+  "ips allocate-v4": {
+   "kind": "change",
+   "level": 1,
+   "say": "allocates a Fly IP address",
+   "rule": "G.paid_resource"
+  },
+  "certs remove": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "removes the Fly certificate for {target}",
+   "rule": "H3.cert_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "certs add": {
+   "kind": "change",
+   "level": 1,
+   "say": "adds a Fly certificate for {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "certs delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "removes the Fly certificate for {target}",
+   "rule": "H3.cert_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "machine stop": {
+   "kind": "change",
+   "level": 1,
+   "say": "stops the Fly machine {target}",
+   "rule": "G.service_stop",
+   "target": {
+    "pos": 0
+   }
+  },
+  "machine restart": {
+   "kind": "change",
+   "level": 1,
+   "say": "restarts the Fly machine {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "apps restart": {
+   "kind": "change",
+   "level": 1,
+   "say": "restarts the Fly app {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "releases rollback": {
+   "kind": "change",
+   "level": 1,
+   "say": "rolls back a Fly release",
+   "rule": "G.prod_change"
+  },
+  "volumes create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a Fly volume",
+   "rule": "G.paid_resource"
+  },
+  "machine run": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a Fly machine",
+   "rule": "G.paid_resource"
+  },
+  "apps create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Fly app"
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Fly information"
+  },
+  "logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Fly information"
+  },
+  "apps list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Fly information"
+  },
+  "machine list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Fly information"
+  },
+  "machine status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Fly information"
+  },
+  "volumes list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Fly information"
+  },
+  "releases": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Fly information"
+  },
+  "config show": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Fly information"
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Fly information"
+  },
+  "info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Fly information"
+  },
+  "ips list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Fly information"
+  },
+  "certs list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Fly information"
+  },
+  "config save": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the Fly config to a local file"
+  },
+  "config validate": {
+   "kind": "read",
+   "level": 0,
+   "say": "validates the Fly config"
+  }
+ },
+ "aliases": [
+  "flyctl"
+ ],
+ "valueFlags": [
+  "-a",
+  "--app",
+  "-C",
+  "--command",
+  "-c",
+  "--config",
+  "-r",
+  "--region",
+  "-o",
+  "--org",
+  "-t",
+  "--access-token",
+  "--image",
+  "-s",
+  "--size",
+  "--user",
+  "-u"
+ ],
+ "env": {
+  "flags": [
+   "-a",
+   "--app"
+  ],
+  "positional": true
+ },
+ "verbs": [
+  {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Fly resource through {sub}",
+   "rule": "H3.platform_delete",
+   "target": {
+    "pos": 0
+   },
+   "re": "(?:^|:)(?:delete|destroy|remove|rm|purge)$"
+  },
+  {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Fly information",
+   "re": "(?:^|:)(?:list|ls|view|show|status|get|info|search|diff|logs|log|describe|whoami|version|help|inspect)$"
+  }
+ ]
+}

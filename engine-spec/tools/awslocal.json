@@ -1,0 +1,9 @@
+{
+ "tool": "awslocal",
+ "noun": "LocalStack",
+ "domain": "cloud",
+ "inherit": "aws",
+ "env": {
+  "fixed": "local"
+ }
+}

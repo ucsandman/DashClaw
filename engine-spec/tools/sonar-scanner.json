@@ -1,0 +1,17 @@
+{
+ "tool": "sonar-scanner",
+ "noun": "SonarQube",
+ "domain": "platform",
+ "sub": {
+  "": {
+   "kind": "send",
+   "level": 0,
+   "say": "sends a code analysis to SonarQube"
+  }
+ },
+ "fallback": {
+  "kind": "send",
+  "level": 0,
+  "say": "sends a code analysis to SonarQube"
+ }
+}

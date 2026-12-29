@@ -1,0 +1,184 @@
+{
+ "tool": "sentry-cli",
+ "noun": "Sentry",
+ "domain": "platform",
+ "sub": {
+  "releases new": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Sentry release {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "releases finalize": {
+   "kind": "change",
+   "level": 0,
+   "say": "finalizes the Sentry release {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "releases set-commits": {
+   "kind": "change",
+   "level": 0,
+   "say": "links commits to a Sentry release"
+  },
+  "releases delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Sentry release {target}",
+   "rule": "H3.release_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "releases archive": {
+   "kind": "change",
+   "level": 0,
+   "say": "archives a Sentry release"
+  },
+  "releases list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Sentry releases"
+  },
+  "releases info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Sentry release information"
+  },
+  "releases deploys": {
+   "kind": "change",
+   "level": 1,
+   "say": "records a deploy in Sentry",
+   "rule": "G.prod_change"
+  },
+  "releases files": {
+   "kind": "change",
+   "level": 0,
+   "say": "manages Sentry release files"
+  },
+  "releases files delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes Sentry release files",
+   "rule": "H3.file_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "sourcemaps upload": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads source maps to Sentry"
+  },
+  "sourcemaps inject": {
+   "kind": "change",
+   "level": 0,
+   "say": "injects debug ids into build files"
+  },
+  "upload-dif": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads debug files to Sentry"
+  },
+  "debug-files upload": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads debug files to Sentry"
+  },
+  "send-event": {
+   "kind": "send",
+   "level": 0,
+   "say": "sends an event to Sentry"
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Sentry"
+  },
+  "info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Sentry information"
+  },
+  "projects list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Sentry projects"
+  },
+  "issues list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Sentry issues"
+  },
+  "issues resolve": {
+   "kind": "change",
+   "level": 0,
+   "say": "resolves Sentry issues"
+  },
+  "issues mute": {
+   "kind": "change",
+   "level": 0,
+   "say": "mutes Sentry issues"
+  },
+  "monitors run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a monitored command",
+   "exec": {
+    "afterDashes": true
+   }
+  },
+  "deploys new": {
+   "kind": "change",
+   "level": 1,
+   "say": "records a deploy in Sentry",
+   "rule": "G.prod_change"
+  },
+  "repos list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Sentry repositories"
+  }
+ },
+ "valueFlags": [
+  "-o",
+  "--org",
+  "-p",
+  "--project",
+  "--auth-token",
+  "--url",
+  "-r",
+  "--release",
+  "-e",
+  "--env"
+ ],
+ "env": {
+  "flags": [
+   "-e",
+   "--env",
+   "-p",
+   "--project"
+  ]
+ },
+ "verbs": [
+  {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Sentry resource through {sub}",
+   "rule": "H3.platform_delete",
+   "target": {
+    "pos": 0
+   },
+   "re": "(?:^|:)(?:delete|destroy|remove|rm|purge)$"
+  },
+  {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Sentry information",
+   "re": "(?:^|:)(?:list|ls|view|show|status|get|info|search|logs|describe|whoami|version|help|inspect)$"
+  }
+ ]
+}

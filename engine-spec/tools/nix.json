@@ -1,0 +1,141 @@
+{
+ "tool": "nix",
+ "noun": "Nix",
+ "domain": "pkg",
+ "sub": {
+  "build": {
+   "kind": "exec",
+   "level": 0,
+   "say": "builds with Nix"
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "builds and runs a Nix package"
+  },
+  "develop": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a Nix development shell",
+   "exec": {
+    "flag": [
+     "-c",
+     "--command"
+    ]
+   }
+  },
+  "shell": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a Nix shell"
+  },
+  "flake check": {
+   "kind": "exec",
+   "level": 0,
+   "say": "checks the Nix flake"
+  },
+  "flake update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the flake lock",
+   "flags": [
+    "package"
+   ]
+  },
+  "flake lock": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the flake lock"
+  },
+  "flake show": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the flake outputs"
+  },
+  "flake init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a flake"
+  },
+  "search": {
+   "kind": "read",
+   "level": 0,
+   "say": "searches Nix packages"
+  },
+  "eval": {
+   "kind": "read",
+   "level": 0,
+   "say": "evaluates a Nix expression"
+  },
+  "profile install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs a Nix package",
+   "flags": [
+    "package"
+   ]
+  },
+  "profile add": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs a Nix package",
+   "flags": [
+    "package"
+   ]
+  },
+  "profile remove": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes a Nix package",
+   "rule": "G.pkg_remove",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "profile list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Nix packages"
+  },
+  "profile upgrade": {
+   "kind": "change",
+   "level": 0,
+   "say": "upgrades Nix packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "store gc": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes unused Nix store paths",
+   "rule": "G.pkg_remove"
+  },
+  "store delete": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes Nix store paths",
+   "rule": "G.pkg_remove"
+  },
+  "fmt": {
+   "kind": "change",
+   "level": 0,
+   "say": "formats Nix files"
+  },
+  "log": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows Nix build logs"
+  }
+ },
+ "valueFlags": [
+  "--option",
+  "-f",
+  "--file",
+  "--expr",
+  "--profile"
+ ]
+}

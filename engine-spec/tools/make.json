@@ -1,0 +1,38 @@
+{
+  "tool": "make",
+  "noun": "make",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the make target {target}",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "runs the project's build with make"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the make target {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "runs the project's build with make"
+    }
+  },
+  "valueFlags": [
+    "-f",
+    "--file",
+    "-C",
+    "--directory",
+    "-j",
+    "-I",
+    "-o"
+  ],
+  "aliases": [
+    "gmake",
+    "mingw32-make"
+  ]
+}

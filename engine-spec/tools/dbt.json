@@ -1,0 +1,254 @@
+{
+ "tool": "dbt",
+ "noun": "dbt",
+ "domain": "db",
+ "valueFlags": [
+  "-t",
+  "--target",
+  "--profile",
+  "--profiles-dir",
+  "--project-dir",
+  "-s",
+  "--select",
+  "-m",
+  "--models",
+  "--exclude",
+  "--selector",
+  "--vars",
+  "--args",
+  "--threads",
+  "--state",
+  "--output",
+  "--resource-type",
+  "--target-path"
+ ],
+ "env": {
+  "flags": [
+   "-t",
+   "--target",
+   "--profile"
+  ],
+  "vars": [
+   "DBT_TARGET",
+   "DBT_PROFILE"
+  ]
+ },
+ "sub": {
+  "run": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds the dbt models",
+   "when": [
+    {
+     "flag": [
+      "--full-refresh",
+      "-f"
+     ],
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.full_refresh",
+     "say": "drops the dbt tables and builds them again",
+     "sayNoTarget": "drops the dbt tables and builds them again"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "build": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds and tests the dbt models",
+   "when": [
+    {
+     "flag": [
+      "--full-refresh",
+      "-f"
+     ],
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.full_refresh",
+     "say": "drops the dbt tables and builds them again",
+     "sayNoTarget": "drops the dbt tables and builds them again"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "seed": {
+   "kind": "change",
+   "level": 0,
+   "say": "loads the dbt seed files",
+   "when": [
+    {
+     "flag": [
+      "--full-refresh",
+      "-f"
+     ],
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.full_refresh",
+     "say": "drops the dbt tables and builds them again",
+     "sayNoTarget": "drops the dbt tables and builds them again"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "snapshot": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the dbt snapshots",
+   "flags": [
+    "database"
+   ]
+  },
+  "test": {
+   "kind": "read",
+   "level": 0,
+   "say": "runs the dbt tests",
+   "flags": [
+    "database"
+   ]
+  },
+  "compile": {
+   "kind": "read",
+   "level": 0,
+   "say": "compiles the dbt models",
+   "flags": [
+    "database"
+   ]
+  },
+  "parse": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the dbt project",
+   "flags": [
+    "database"
+   ]
+  },
+  "show": {
+   "kind": "read",
+   "level": 0,
+   "say": "previews a dbt model",
+   "flags": [
+    "database"
+   ]
+  },
+  "debug": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the dbt connection",
+   "flags": [
+    "database"
+   ]
+  },
+  "deps": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs the dbt packages",
+   "flags": [
+    "database"
+   ]
+  },
+  "clean": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the dbt build files",
+   "flags": [
+    "database"
+   ]
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the dbt models",
+   "flags": [
+    "database"
+   ]
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the dbt models",
+   "flags": [
+    "database"
+   ]
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a dbt project",
+   "flags": [
+    "database"
+   ]
+  },
+  "retry": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the failed dbt models again",
+   "flags": [
+    "database"
+   ]
+  },
+  "clone": {
+   "kind": "change",
+   "level": 0,
+   "say": "clones the dbt models",
+   "flags": [
+    "database"
+   ]
+  },
+  "docs generate": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds the dbt docs",
+   "flags": [
+    "database"
+   ]
+  },
+  "docs serve": {
+   "kind": "exec",
+   "level": 0,
+   "say": "serves the dbt docs",
+   "flags": [
+    "database"
+   ]
+  },
+  "source freshness": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks how fresh the dbt sources are",
+   "flags": [
+    "database"
+   ]
+  },
+  "run-operation": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the dbt macro {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "pos": 0,
+     "re": "(?:drop|truncate|delete|purge|clean|reset)",
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.macro_delete",
+     "say": "runs the dbt macro {target}",
+     "target": {
+      "pos": 0
+     },
+     "sayNoTarget": "runs the dbt macro an unnamed target"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

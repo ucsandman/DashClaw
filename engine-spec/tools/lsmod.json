@@ -1,0 +1,17 @@
+{
+  "tool": "lsmod",
+  "noun": "lsmod",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "lists loaded kernel modules"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists loaded kernel modules"
+    }
+  }
+}

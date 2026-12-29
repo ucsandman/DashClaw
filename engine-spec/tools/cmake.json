@@ -1,0 +1,28 @@
+{
+  "tool": "cmake",
+  "noun": "CMake",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "configures or builds the project with CMake"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "configures or builds the project with CMake"
+    }
+  },
+  "valueFlags": [
+    "-S",
+    "-B",
+    "-G",
+    "--build",
+    "--target",
+    "--config",
+    "-D",
+    "-j",
+    "--install"
+  ]
+}

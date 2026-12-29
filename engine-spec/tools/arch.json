@@ -1,0 +1,17 @@
+{
+  "tool": "arch",
+  "noun": "arch",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows the processor type"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the processor type"
+    }
+  }
+}

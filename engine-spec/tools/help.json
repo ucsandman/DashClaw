@@ -1,0 +1,23 @@
+{
+  "tool": "help",
+  "noun": "help",
+  "domain": "misc",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows help for a command"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows help for a command"
+    }
+  },
+  "aliases": [
+    "man",
+    "info",
+    "tldr",
+    "apropos"
+  ]
+}

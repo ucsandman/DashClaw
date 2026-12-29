@@ -1,0 +1,189 @@
+{
+ "tool": "sam",
+ "noun": "AWS SAM",
+ "domain": "iac",
+ "sub": {
+  "delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the deployed application stack {target}",
+   "rule": "H3.stack",
+   "target": {
+    "flag": [
+     "--stack-name"
+    ]
+   }
+  },
+  "deploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys the application stack {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--stack-name"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "--no-execute-changeset"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "prepares a change set without applying it"
+    }
+   ]
+  },
+  "sync": {
+   "kind": "change",
+   "level": 1,
+   "say": "syncs local code to the deployed stack {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--stack-name"
+    ]
+   }
+  },
+  "publish": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes the application to the serverless repository",
+   "rule": "G.prod_change"
+  },
+  "package": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads the application artifacts"
+  },
+  "build": {
+   "kind": "exec",
+   "level": 0,
+   "say": "builds the application"
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a new application project"
+  },
+  "validate": {
+   "kind": "read",
+   "level": 0,
+   "say": "validates the template"
+  },
+  "logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads logs of the stack {target}",
+   "target": {
+    "flag": [
+     "--stack-name"
+    ]
+   }
+  },
+  "traces": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads request traces"
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists deployed resources"
+  },
+  "local invoke": {
+   "kind": "exec",
+   "level": 0,
+   "say": "invokes the function {target} locally",
+   "target": {
+    "pos": 0
+   }
+  },
+  "local start-api": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts a local API server"
+  },
+  "local start-lambda": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts a local Lambda endpoint"
+  },
+  "local generate-event": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints a sample event"
+  },
+  "remote invoke": {
+   "kind": "exec",
+   "level": 0,
+   "say": "invokes the deployed function {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "remote test-event": {
+   "kind": "change",
+   "level": 0,
+   "say": "manages remote test events"
+  },
+  "pipeline bootstrap": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates pipeline resources in the account",
+   "rule": "G.paid_resource"
+  },
+  "pipeline init": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes a pipeline configuration"
+  }
+ },
+ "aliases": [
+  "sam.exe"
+ ],
+ "valueFlags": [
+  "--capabilities",
+  "--config-env",
+  "--config-file",
+  "--env-vars",
+  "--event",
+  "--parameter-overrides",
+  "--port",
+  "--profile",
+  "--region",
+  "--resolve-image-repos-dir",
+  "--s3-bucket",
+  "--s3-prefix",
+  "--stack-name",
+  "--template",
+  "--template-file",
+  "-e",
+  "-n",
+  "-p",
+  "-t"
+ ],
+ "env": {
+  "flags": [
+   "--stack-name",
+   "--profile",
+   "--config-env"
+  ],
+  "vars": [
+   "AWS_PROFILE"
+  ]
+ },
+ "always": [
+  {
+   "flag": [
+    "--help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for sam"
+  }
+ ]
+}

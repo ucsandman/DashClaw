@@ -1,0 +1,17 @@
+{
+  "tool": "scalac",
+  "noun": "Scala",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "compiles Scala code"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "compiles Scala code"
+    }
+  }
+}

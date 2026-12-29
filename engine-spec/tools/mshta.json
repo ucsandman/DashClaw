@@ -1,0 +1,19 @@
+{
+  "tool": "mshta",
+  "noun": "mshta",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "say": "runs code through the Windows tool mshta",
+    "rule": "G.lolbin"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 1,
+      "say": "runs code through the Windows tool mshta",
+      "rule": "G.lolbin"
+    }
+  }
+}

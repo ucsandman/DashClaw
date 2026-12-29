@@ -1,0 +1,77 @@
+{
+  "tool": "pre-commit",
+  "noun": "pre-commit",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the pre-commit checks"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the pre-commit checks"
+    },
+    "run": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the pre-commit checks"
+    },
+    "install": {
+      "kind": "change",
+      "level": 1,
+      "say": "installs git hooks with pre-commit",
+      "rule": "G.githook"
+    },
+    "uninstall": {
+      "kind": "change",
+      "level": 1,
+      "say": "removes git hooks installed by pre-commit",
+      "rule": "G.githook"
+    },
+    "init-templatedir": {
+      "kind": "change",
+      "level": 1,
+      "say": "installs git hooks with pre-commit",
+      "rule": "G.githook"
+    },
+    "autoupdate": {
+      "kind": "change",
+      "level": 0,
+      "say": "updates the pre-commit settings"
+    },
+    "clean": {
+      "kind": "destroy",
+      "level": 0,
+      "say": "clears the pre-commit cache"
+    },
+    "gc": {
+      "kind": "destroy",
+      "level": 0,
+      "say": "clears the pre-commit cache"
+    },
+    "sample-config": {
+      "kind": "read",
+      "level": 0,
+      "say": "prints a sample settings file"
+    },
+    "validate-config": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks the pre-commit settings"
+    },
+    "install-hooks": {
+      "kind": "change",
+      "level": 0,
+      "say": "downloads the pre-commit checks"
+    }
+  },
+  "valueFlags": [
+    "-c",
+    "--config",
+    "--hook-stage",
+    "-t",
+    "--hook-type"
+  ]
+}

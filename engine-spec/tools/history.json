@@ -1,0 +1,41 @@
+{
+  "tool": "history",
+  "noun": "the shell",
+  "domain": "misc",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows the command history",
+    "when": [
+      {
+        "flag": [
+          "-c",
+          "-d"
+        ],
+        "kind": "destroy",
+        "level": 1,
+        "rule": "G.history_clear",
+        "say": "clears the command history"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the command history",
+      "when": [
+        {
+          "flag": [
+            "-c",
+            "-d"
+          ],
+          "kind": "destroy",
+          "level": 1,
+          "rule": "G.history_clear",
+          "say": "clears the command history"
+        }
+      ]
+    }
+  }
+}

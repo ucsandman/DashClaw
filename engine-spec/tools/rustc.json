@@ -1,0 +1,17 @@
+{
+  "tool": "rustc",
+  "noun": "Rust",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "compiles Rust code"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "compiles Rust code"
+    }
+  }
+}

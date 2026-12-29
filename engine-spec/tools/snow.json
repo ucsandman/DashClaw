@@ -1,0 +1,351 @@
+{
+ "tool": "snow",
+ "noun": "Snowflake",
+ "domain": "db",
+ "valueFlags": [
+  "-c",
+  "--connection",
+  "-q",
+  "--query",
+  "-f",
+  "--filename",
+  "--database",
+  "--schema",
+  "--role",
+  "--warehouse",
+  "--format",
+  "-D",
+  "--variable",
+  "-t",
+  "--target"
+ ],
+ "env": {
+  "flags": [
+   "-c",
+   "--connection",
+   "--database",
+   "--schema",
+   "-t",
+   "--target"
+  ],
+  "vars": [
+   "SNOWFLAKE_DEFAULT_CONNECTION_NAME",
+   "SNOWFLAKE_DATABASE"
+  ]
+ },
+ "sub": {
+  "sql": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs SQL on Snowflake",
+   "sql": {
+    "flags": [
+     "-q",
+     "--query"
+    ],
+    "fileFlags": [
+     "-f",
+     "--filename"
+    ],
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "object drop": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_object",
+   "say": "drops the Snowflake {target}",
+   "target": {
+    "rest": true
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for snow",
+     "sayNoTarget": "shows help for snow"
+    }
+   ]
+  },
+  "object list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Snowflake objects",
+   "flags": [
+    "database"
+   ]
+  },
+  "object describe": {
+   "kind": "read",
+   "level": 0,
+   "say": "describes a Snowflake object",
+   "flags": [
+    "database"
+   ]
+  },
+  "object create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Snowflake object",
+   "flags": [
+    "database"
+   ]
+  },
+  "stage list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the files in a Snowflake stage",
+   "flags": [
+    "database"
+   ]
+  },
+  "stage list-files": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the files in a Snowflake stage",
+   "flags": [
+    "database"
+   ]
+  },
+  "stage copy": {
+   "kind": "change",
+   "level": 0,
+   "say": "copies files to or from a Snowflake stage",
+   "flags": [
+    "database"
+   ]
+  },
+  "stage create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Snowflake stage",
+   "flags": [
+    "database"
+   ]
+  },
+  "stage remove": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.file_delete",
+   "say": "removes a file from the Snowflake stage {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "stage drop": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.storage",
+   "say": "drops the Snowflake stage {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for snow",
+     "sayNoTarget": "shows help for snow"
+    }
+   ]
+  },
+  "connection list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Snowflake connections",
+   "flags": [
+    "database"
+   ]
+  },
+  "connection test": {
+   "kind": "read",
+   "level": 0,
+   "say": "tests a Snowflake connection",
+   "flags": [
+    "database"
+   ]
+  },
+  "connection add": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds a Snowflake connection",
+   "flags": [
+    "database"
+   ]
+  },
+  "app run": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.deploy",
+   "say": "deploys a Snowflake app",
+   "flags": [
+    "database"
+   ]
+  },
+  "app deploy": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.deploy",
+   "say": "deploys a Snowflake app",
+   "flags": [
+    "database"
+   ]
+  },
+  "app teardown": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.app_delete",
+   "say": "drops a Snowflake app and its package",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for snow",
+     "sayNoTarget": "shows help for snow"
+    }
+   ]
+  },
+  "streamlit deploy": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.deploy",
+   "say": "deploys a Streamlit app to Snowflake",
+   "flags": [
+    "database"
+   ]
+  },
+  "snowpark build": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds a Snowpark project",
+   "flags": [
+    "database"
+   ]
+  },
+  "snowpark deploy": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.deploy",
+   "say": "deploys a Snowpark project",
+   "flags": [
+    "database"
+   ]
+  },
+  "spcs service drop": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.service_delete",
+   "say": "drops the Snowflake service {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for snow",
+     "sayNoTarget": "shows help for snow"
+    }
+   ]
+  },
+  "spcs compute-pool drop": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.compute_delete",
+   "say": "drops the Snowflake compute pool {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for snow",
+     "sayNoTarget": "shows help for snow"
+    }
+   ]
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Snowflake project",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "verbs": [
+  {
+   "re": "^(?:drop|delete|teardown)$",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_object",
+   "say": "drops a Snowflake object",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for snow",
+     "sayNoTarget": "shows help for snow"
+    }
+   ]
+  },
+  {
+   "re": "^(?:list|describe|status|logs|show)$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads Snowflake objects",
+   "flags": [
+    "database"
+   ]
+  }
+ ]
+}

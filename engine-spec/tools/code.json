@@ -1,0 +1,25 @@
+{
+  "tool": "code",
+  "noun": "VS Code",
+  "domain": "misc",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "opens {target} in VS Code",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "opens VS Code"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "opens {target} in VS Code",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "opens VS Code"
+    }
+  }
+}

@@ -1,0 +1,178 @@
+{
+ "tool": "serverless",
+ "noun": "Serverless",
+ "domain": "iac",
+ "aliases": [
+  "sls",
+  "serverless.cmd"
+ ],
+ "valueFlags": [
+  "-s",
+  "--stage",
+  "-r",
+  "--region",
+  "-c",
+  "--config",
+  "-f",
+  "--function",
+  "--aws-profile",
+  "--profile",
+  "-p",
+  "--path",
+  "-d",
+  "--data",
+  "--package",
+  "--org",
+  "--app",
+  "--startTime",
+  "-t",
+  "--timestamp"
+ ],
+ "env": {
+  "flags": [
+   "-s",
+   "--stage",
+   "--aws-profile",
+   "--profile"
+  ],
+  "vars": [
+   "AWS_PROFILE",
+   "STAGE",
+   "SLS_STAGE"
+  ]
+ },
+ "sub": {
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or packages the Serverless service"
+  },
+  "logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or packages the Serverless service"
+  },
+  "metrics": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or packages the Serverless service"
+  },
+  "print": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or packages the Serverless service"
+  },
+  "package": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or packages the Serverless service"
+  },
+  "deploy list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or packages the Serverless service"
+  },
+  "deploy list functions": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or packages the Serverless service"
+  },
+  "rollback list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or packages the Serverless service"
+  },
+  "remove": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.stack_delete",
+   "say": "removes the deployed Serverless service and its resources",
+   "flags": [
+    "destructive"
+   ]
+  },
+  "deploy": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deploys the Serverless service",
+   "flags": [
+    "deploy"
+   ]
+  },
+  "deploy function": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deploys one Serverless function"
+  },
+  "rollback": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "rolls back the Serverless service"
+  },
+  "rollback function": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "rolls back a Serverless function"
+  },
+  "invoke": {
+   "kind": "exec",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "invokes a deployed function"
+  },
+  "invoke local": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a function locally",
+   "envSensitive": false
+  },
+  "offline": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the service locally",
+   "envSensitive": false
+  },
+  "dev": {
+   "kind": "exec",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "runs Serverless development mode against the cloud"
+  },
+  "create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a new Serverless project"
+  },
+  "plugin install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs a Serverless plugin"
+  },
+  "config credentials": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes cloud credentials",
+   "envSensitive": false
+  },
+  "remove function": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.compute",
+   "say": "removes a deployed function"
+  }
+ }
+}

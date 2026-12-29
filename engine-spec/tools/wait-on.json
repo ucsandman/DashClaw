@@ -1,0 +1,29 @@
+{
+  "tool": "wait-on",
+  "noun": "wait-on",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "waits for {target} to be ready",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "waits for a service to be ready"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "waits for {target} to be ready",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "waits for a service to be ready"
+    }
+  },
+  "valueFlags": [
+    "-t",
+    "--timeout"
+  ]
+}

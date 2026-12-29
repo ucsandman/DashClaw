@@ -1,0 +1,153 @@
+{
+  "tool": "gpg",
+  "noun": "GPG",
+  "domain": "misc",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "encrypts, decrypts or signs data with GPG",
+    "when": [
+      {
+        "flag": [
+          "--list-keys",
+          "--list-secret-keys",
+          "-k",
+          "-K",
+          "--verify",
+          "--version",
+          "--fingerprint",
+          "--list-packets"
+        ],
+        "say": "lists or checks GPG keys and signatures",
+        "kind": "read",
+        "level": 0,
+        "rule": ""
+      },
+      {
+        "flag": [
+          "-d",
+          "--decrypt"
+        ],
+        "say": "decrypts and shows a file with GPG",
+        "kind": "read",
+        "level": 0,
+        "rule": ""
+      },
+      {
+        "flag": [
+          "--delete-keys",
+          "--delete-key"
+        ],
+        "say": "deletes a public key from the GPG keyring",
+        "rule": "G.key_delete",
+        "kind": "destroy",
+        "level": 1
+      },
+      {
+        "flag": [
+          "--delete-secret-keys",
+          "--delete-secret-key",
+          "--delete-secret-and-public-key",
+          "--delete-secret-and-public-keys"
+        ],
+        "say": "deletes a private GPG key",
+        "rule": "H10.key_delete",
+        "kind": "destroy",
+        "level": 2
+      },
+      {
+        "flag": [
+          "--export-secret-keys",
+          "--export-secret-key",
+          "--export-secret-subkeys"
+        ],
+        "say": "prints private GPG keys",
+        "rule": "H5.secret_print",
+        "kind": "read",
+        "level": 2
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "encrypts, decrypts or signs data with GPG",
+      "when": [
+        {
+          "flag": [
+            "--list-keys",
+            "--list-secret-keys",
+            "-k",
+            "-K",
+            "--verify",
+            "--version",
+            "--fingerprint",
+            "--list-packets"
+          ],
+          "say": "lists or checks GPG keys and signatures",
+          "kind": "read",
+          "level": 0,
+          "rule": ""
+        },
+        {
+          "flag": [
+            "-d",
+            "--decrypt"
+          ],
+          "say": "decrypts and shows a file with GPG",
+          "kind": "read",
+          "level": 0,
+          "rule": ""
+        },
+        {
+          "flag": [
+            "--delete-keys",
+            "--delete-key"
+          ],
+          "say": "deletes a public key from the GPG keyring",
+          "rule": "G.key_delete",
+          "kind": "destroy",
+          "level": 1
+        },
+        {
+          "flag": [
+            "--delete-secret-keys",
+            "--delete-secret-key",
+            "--delete-secret-and-public-key",
+            "--delete-secret-and-public-keys"
+          ],
+          "say": "deletes a private GPG key",
+          "rule": "H10.key_delete",
+          "kind": "destroy",
+          "level": 2
+        },
+        {
+          "flag": [
+            "--export-secret-keys",
+            "--export-secret-key",
+            "--export-secret-subkeys"
+          ],
+          "say": "prints private GPG keys",
+          "rule": "H5.secret_print",
+          "kind": "read",
+          "level": 2
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-o",
+    "--output",
+    "-r",
+    "--recipient",
+    "-u",
+    "--local-user",
+    "--homedir",
+    "--passphrase-file",
+    "--keyserver"
+  ],
+  "aliases": [
+    "gpg2"
+  ]
+}

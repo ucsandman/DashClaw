@@ -1,0 +1,17 @@
+{
+  "tool": "[",
+  "noun": "the shell",
+  "domain": "misc",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks a condition"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks a condition"
+    }
+  }
+}

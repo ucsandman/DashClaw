@@ -1,0 +1,234 @@
+{
+ "tool": "flux",
+ "noun": "Flux",
+ "domain": "k8s",
+ "valueFlags": [
+  "-n",
+  "--namespace",
+  "--context",
+  "--kubeconfig",
+  "--source",
+  "--path",
+  "--url",
+  "--branch",
+  "--tag",
+  "--interval",
+  "--owner",
+  "--repository",
+  "--components",
+  "--version",
+  "-o",
+  "--output",
+  "--chart",
+  "--chart-version",
+  "--values",
+  "--kind",
+  "--name",
+  "--secret-ref",
+  "--revision",
+  "--kustomization-file"
+ ],
+ "env": {
+  "flags": [
+   "--context",
+   "-n",
+   "--namespace",
+   "--kubeconfig",
+   "--cluster"
+  ],
+  "vars": [
+   "KUBECONFIG"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Flux information"
+  },
+  "check": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Flux information"
+  },
+  "logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Flux information"
+  },
+  "events": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Flux information"
+  },
+  "stats": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Flux information"
+  },
+  "tree": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Flux information"
+  },
+  "trace": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Flux information"
+  },
+  "diff": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Flux information"
+  },
+  "export": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Flux information"
+  },
+  "build": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Flux information"
+  },
+  "delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.k8s_delete",
+   "say": "deletes the Flux {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "deletes the Flux",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Flux removal without changing anything",
+     "sayNoTarget": "previews a Flux removal without changing anything"
+    }
+   ]
+  },
+  "uninstall": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.k8s_delete",
+   "say": "uninstalls Flux from the cluster",
+   "flags": [
+    "destructive"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Flux removal without changing anything",
+     "sayNoTarget": "previews a Flux removal without changing anything"
+    }
+   ]
+  },
+  "suspend": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "suspends Flux reconciliation of {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "suspends Flux reconciliation"
+  },
+  "resume": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "resumes Flux reconciliation of {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "resumes Flux reconciliation"
+  },
+  "reconcile": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "reconciles the Flux {target} now",
+   "flags": [
+    "deploy"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "reconciles the Flux now"
+  },
+  "bootstrap": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "installs Flux into the cluster and writes to its git repository",
+   "flags": [
+    "deploy"
+   ]
+  },
+  "install": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "installs Flux into the cluster"
+  },
+  "create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "creates the Flux {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "creates the Flux",
+   "when": [
+    {
+     "flag": [
+      "--export"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "prints a Flux manifest",
+     "sayNoTarget": "prints a Flux manifest"
+    }
+   ]
+  },
+  "push artifact": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "pushes a Flux artifact"
+  },
+  "tag artifact": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "tags a Flux artifact"
+  }
+ }
+}

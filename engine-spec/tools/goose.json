@@ -1,0 +1,807 @@
+{
+ "tool": "goose",
+ "noun": "goose",
+ "domain": "db",
+ "valueFlags": [
+  "-dir",
+  "-table",
+  "-certfile",
+  "-env",
+  "--dir"
+ ],
+ "env": {
+  "flags": [],
+  "vars": [
+   "GOOSE_DBSTRING",
+   "GOOSE_DRIVER",
+   "DATABASE_URL"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "up": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending goose migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "up-by-one": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the next goose migration",
+   "flags": [
+    "database"
+   ]
+  },
+  "up-to": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs goose migrations up to a version",
+   "flags": [
+    "database"
+   ]
+  },
+  "down": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back the last goose migration",
+   "flags": [
+    "database"
+   ]
+  },
+  "down-to": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back several goose migrations",
+   "when": [
+    {
+     "pos": 0,
+     "re": "^0+$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every goose migration",
+     "sayNoTarget": "rolls back every goose migration"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for goose",
+     "sayNoTarget": "shows help for goose"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "redo": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back the last goose migration and runs it again",
+   "flags": [
+    "database"
+   ]
+  },
+  "reset": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "rolls back every goose migration",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for goose",
+     "sayNoTarget": "shows help for goose"
+    }
+   ]
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the goose migration status",
+   "flags": [
+    "database"
+   ]
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the goose migration version",
+   "flags": [
+    "database"
+   ]
+  },
+  "create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the goose migration {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "fix": {
+   "kind": "change",
+   "level": 0,
+   "say": "renumbers the goose migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "validate": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the goose migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "postgres": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs goose migrations",
+   "when": [
+    {
+     "re": "^(?:status|version)$",
+     "kind": "read",
+     "level": 0,
+     "say": "shows the goose migration status",
+     "rule": "",
+     "sayNoTarget": "shows the goose migration status"
+    },
+    {
+     "re": "^(?:down|down-to|redo)$",
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.rollback",
+     "say": "rolls back goose migrations",
+     "sayNoTarget": "rolls back goose migrations"
+    },
+    {
+     "pos": 1,
+     "re": "^reset$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every goose migration",
+     "sayNoTarget": "rolls back every goose migration"
+    },
+    {
+     "pos": 2,
+     "re": "^0+$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every goose migration",
+     "sayNoTarget": "rolls back every goose migration"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for goose",
+     "sayNoTarget": "shows help for goose"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "pgx": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs goose migrations",
+   "when": [
+    {
+     "re": "^(?:status|version)$",
+     "kind": "read",
+     "level": 0,
+     "say": "shows the goose migration status",
+     "rule": "",
+     "sayNoTarget": "shows the goose migration status"
+    },
+    {
+     "re": "^(?:down|down-to|redo)$",
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.rollback",
+     "say": "rolls back goose migrations",
+     "sayNoTarget": "rolls back goose migrations"
+    },
+    {
+     "pos": 1,
+     "re": "^reset$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every goose migration",
+     "sayNoTarget": "rolls back every goose migration"
+    },
+    {
+     "pos": 2,
+     "re": "^0+$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every goose migration",
+     "sayNoTarget": "rolls back every goose migration"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for goose",
+     "sayNoTarget": "shows help for goose"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "mysql": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs goose migrations",
+   "when": [
+    {
+     "re": "^(?:status|version)$",
+     "kind": "read",
+     "level": 0,
+     "say": "shows the goose migration status",
+     "rule": "",
+     "sayNoTarget": "shows the goose migration status"
+    },
+    {
+     "re": "^(?:down|down-to|redo)$",
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.rollback",
+     "say": "rolls back goose migrations",
+     "sayNoTarget": "rolls back goose migrations"
+    },
+    {
+     "pos": 1,
+     "re": "^reset$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every goose migration",
+     "sayNoTarget": "rolls back every goose migration"
+    },
+    {
+     "pos": 2,
+     "re": "^0+$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every goose migration",
+     "sayNoTarget": "rolls back every goose migration"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for goose",
+     "sayNoTarget": "shows help for goose"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "sqlite3": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs goose migrations",
+   "when": [
+    {
+     "re": "^(?:status|version)$",
+     "kind": "read",
+     "level": 0,
+     "say": "shows the goose migration status",
+     "rule": "",
+     "sayNoTarget": "shows the goose migration status"
+    },
+    {
+     "re": "^(?:down|down-to|redo)$",
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.rollback",
+     "say": "rolls back goose migrations",
+     "sayNoTarget": "rolls back goose migrations"
+    },
+    {
+     "pos": 1,
+     "re": "^reset$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every goose migration",
+     "sayNoTarget": "rolls back every goose migration"
+    },
+    {
+     "pos": 2,
+     "re": "^0+$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every goose migration",
+     "sayNoTarget": "rolls back every goose migration"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for goose",
+     "sayNoTarget": "shows help for goose"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "sqlite": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs goose migrations",
+   "when": [
+    {
+     "re": "^(?:status|version)$",
+     "kind": "read",
+     "level": 0,
+     "say": "shows the goose migration status",
+     "rule": "",
+     "sayNoTarget": "shows the goose migration status"
+    },
+    {
+     "re": "^(?:down|down-to|redo)$",
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.rollback",
+     "say": "rolls back goose migrations",
+     "sayNoTarget": "rolls back goose migrations"
+    },
+    {
+     "pos": 1,
+     "re": "^reset$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every goose migration",
+     "sayNoTarget": "rolls back every goose migration"
+    },
+    {
+     "pos": 2,
+     "re": "^0+$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every goose migration",
+     "sayNoTarget": "rolls back every goose migration"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for goose",
+     "sayNoTarget": "shows help for goose"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "mssql": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs goose migrations",
+   "when": [
+    {
+     "re": "^(?:status|version)$",
+     "kind": "read",
+     "level": 0,
+     "say": "shows the goose migration status",
+     "rule": "",
+     "sayNoTarget": "shows the goose migration status"
+    },
+    {
+     "re": "^(?:down|down-to|redo)$",
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.rollback",
+     "say": "rolls back goose migrations",
+     "sayNoTarget": "rolls back goose migrations"
+    },
+    {
+     "pos": 1,
+     "re": "^reset$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every goose migration",
+     "sayNoTarget": "rolls back every goose migration"
+    },
+    {
+     "pos": 2,
+     "re": "^0+$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every goose migration",
+     "sayNoTarget": "rolls back every goose migration"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for goose",
+     "sayNoTarget": "shows help for goose"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "redshift": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs goose migrations",
+   "when": [
+    {
+     "re": "^(?:status|version)$",
+     "kind": "read",
+     "level": 0,
+     "say": "shows the goose migration status",
+     "rule": "",
+     "sayNoTarget": "shows the goose migration status"
+    },
+    {
+     "re": "^(?:down|down-to|redo)$",
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.rollback",
+     "say": "rolls back goose migrations",
+     "sayNoTarget": "rolls back goose migrations"
+    },
+    {
+     "pos": 1,
+     "re": "^reset$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every goose migration",
+     "sayNoTarget": "rolls back every goose migration"
+    },
+    {
+     "pos": 2,
+     "re": "^0+$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every goose migration",
+     "sayNoTarget": "rolls back every goose migration"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for goose",
+     "sayNoTarget": "shows help for goose"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "tidb": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs goose migrations",
+   "when": [
+    {
+     "re": "^(?:status|version)$",
+     "kind": "read",
+     "level": 0,
+     "say": "shows the goose migration status",
+     "rule": "",
+     "sayNoTarget": "shows the goose migration status"
+    },
+    {
+     "re": "^(?:down|down-to|redo)$",
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.rollback",
+     "say": "rolls back goose migrations",
+     "sayNoTarget": "rolls back goose migrations"
+    },
+    {
+     "pos": 1,
+     "re": "^reset$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every goose migration",
+     "sayNoTarget": "rolls back every goose migration"
+    },
+    {
+     "pos": 2,
+     "re": "^0+$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every goose migration",
+     "sayNoTarget": "rolls back every goose migration"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for goose",
+     "sayNoTarget": "shows help for goose"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "clickhouse": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs goose migrations",
+   "when": [
+    {
+     "re": "^(?:status|version)$",
+     "kind": "read",
+     "level": 0,
+     "say": "shows the goose migration status",
+     "rule": "",
+     "sayNoTarget": "shows the goose migration status"
+    },
+    {
+     "re": "^(?:down|down-to|redo)$",
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.rollback",
+     "say": "rolls back goose migrations",
+     "sayNoTarget": "rolls back goose migrations"
+    },
+    {
+     "pos": 1,
+     "re": "^reset$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every goose migration",
+     "sayNoTarget": "rolls back every goose migration"
+    },
+    {
+     "pos": 2,
+     "re": "^0+$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every goose migration",
+     "sayNoTarget": "rolls back every goose migration"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for goose",
+     "sayNoTarget": "shows help for goose"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "vertica": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs goose migrations",
+   "when": [
+    {
+     "re": "^(?:status|version)$",
+     "kind": "read",
+     "level": 0,
+     "say": "shows the goose migration status",
+     "rule": "",
+     "sayNoTarget": "shows the goose migration status"
+    },
+    {
+     "re": "^(?:down|down-to|redo)$",
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.rollback",
+     "say": "rolls back goose migrations",
+     "sayNoTarget": "rolls back goose migrations"
+    },
+    {
+     "pos": 1,
+     "re": "^reset$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every goose migration",
+     "sayNoTarget": "rolls back every goose migration"
+    },
+    {
+     "pos": 2,
+     "re": "^0+$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every goose migration",
+     "sayNoTarget": "rolls back every goose migration"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for goose",
+     "sayNoTarget": "shows help for goose"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "ydb": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs goose migrations",
+   "when": [
+    {
+     "re": "^(?:status|version)$",
+     "kind": "read",
+     "level": 0,
+     "say": "shows the goose migration status",
+     "rule": "",
+     "sayNoTarget": "shows the goose migration status"
+    },
+    {
+     "re": "^(?:down|down-to|redo)$",
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.rollback",
+     "say": "rolls back goose migrations",
+     "sayNoTarget": "rolls back goose migrations"
+    },
+    {
+     "pos": 1,
+     "re": "^reset$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every goose migration",
+     "sayNoTarget": "rolls back every goose migration"
+    },
+    {
+     "pos": 2,
+     "re": "^0+$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every goose migration",
+     "sayNoTarget": "rolls back every goose migration"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for goose",
+     "sayNoTarget": "shows help for goose"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "turso": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs goose migrations",
+   "when": [
+    {
+     "re": "^(?:status|version)$",
+     "kind": "read",
+     "level": 0,
+     "say": "shows the goose migration status",
+     "rule": "",
+     "sayNoTarget": "shows the goose migration status"
+    },
+    {
+     "re": "^(?:down|down-to|redo)$",
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.rollback",
+     "say": "rolls back goose migrations",
+     "sayNoTarget": "rolls back goose migrations"
+    },
+    {
+     "pos": 1,
+     "re": "^reset$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every goose migration",
+     "sayNoTarget": "rolls back every goose migration"
+    },
+    {
+     "pos": 2,
+     "re": "^0+$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every goose migration",
+     "sayNoTarget": "rolls back every goose migration"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for goose",
+     "sayNoTarget": "shows help for goose"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

@@ -1,0 +1,14 @@
+{
+  "tool": "import-module",
+  "noun": "PowerShell",
+  "domain": "pkg",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "loads the PowerShell module {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "loads a PowerShell module"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "tool": "xsltproc",
+  "noun": "xsltproc",
+  "domain": "text",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "transforms XML with a stylesheet"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "transforms XML with a stylesheet"
+    }
+  },
+  "valueFlags": [
+    "-o",
+    "--output",
+    "--stringparam"
+  ]
+}

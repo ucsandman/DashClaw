@@ -1,0 +1,26 @@
+{
+  "tool": "ffmpeg",
+  "noun": "FFmpeg",
+  "domain": "misc",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "converts audio or video files"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "converts audio or video files"
+    }
+  },
+  "valueFlags": [
+    "-i",
+    "-f",
+    "-c",
+    "-ss",
+    "-t",
+    "-vf",
+    "-r"
+  ]
+}

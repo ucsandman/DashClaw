@@ -1,0 +1,37 @@
+{
+  "tool": "cypress",
+  "noun": "Cypress",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a Cypress command"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a Cypress command"
+    },
+    "run": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the browser tests with Cypress"
+    },
+    "open": {
+      "kind": "exec",
+      "level": 0,
+      "say": "opens the Cypress test window"
+    },
+    "install": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs the Cypress app"
+    },
+    "verify": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks the Cypress install"
+    }
+  }
+}

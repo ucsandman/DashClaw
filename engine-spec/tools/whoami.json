@@ -1,0 +1,17 @@
+{
+  "tool": "whoami",
+  "noun": "whoami",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows the current user name"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the current user name"
+    }
+  }
+}

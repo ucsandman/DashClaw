@@ -1,0 +1,12 @@
+{
+  "tool": "halt",
+  "noun": "the operating system",
+  "domain": "sys",
+  "fallback": {
+    "kind": "destroy",
+    "level": 2,
+    "say": "shuts this machine down",
+    "rule": "H9.power",
+    "handler": "power"
+  }
+}

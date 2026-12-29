@@ -1,0 +1,17 @@
+{
+  "tool": "javac",
+  "noun": "Java",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "compiles Java code"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "compiles Java code"
+    }
+  }
+}

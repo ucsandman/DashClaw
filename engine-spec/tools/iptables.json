@@ -1,0 +1,109 @@
+{
+  "tool": "iptables",
+  "noun": "the firewall",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes firewall rules",
+    "rule": "G.firewall",
+    "when": [
+      {
+        "flag": [
+          "-L",
+          "-S",
+          "--list",
+          "--list-rules",
+          "-C",
+          "--check",
+          "-V",
+          "--version"
+        ],
+        "say": "lists firewall rules",
+        "kind": "read",
+        "level": 0,
+        "rule": ""
+      },
+      {
+        "flag": [
+          "-F",
+          "--flush",
+          "-X",
+          "--delete-chain"
+        ],
+        "say": "removes firewall rules",
+        "rule": "H9.firewall",
+        "kind": "destroy",
+        "level": 2
+      },
+      {
+        "flag": [
+          "-P",
+          "--policy"
+        ],
+        "re": "^ACCEPT$",
+        "say": "sets the firewall to accept all traffic",
+        "rule": "H9.firewall",
+        "kind": "change",
+        "level": 2
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes firewall rules",
+      "rule": "G.firewall",
+      "when": [
+        {
+          "flag": [
+            "-L",
+            "-S",
+            "--list",
+            "--list-rules",
+            "-C",
+            "--check",
+            "-V",
+            "--version"
+          ],
+          "say": "lists firewall rules",
+          "kind": "read",
+          "level": 0,
+          "rule": ""
+        },
+        {
+          "flag": [
+            "-F",
+            "--flush",
+            "-X",
+            "--delete-chain"
+          ],
+          "say": "removes firewall rules",
+          "rule": "H9.firewall",
+          "kind": "destroy",
+          "level": 2
+        },
+        {
+          "flag": [
+            "-P",
+            "--policy"
+          ],
+          "re": "^ACCEPT$",
+          "say": "sets the firewall to accept all traffic",
+          "rule": "H9.firewall",
+          "kind": "change",
+          "level": 2
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-t",
+    "--table"
+  ],
+  "aliases": [
+    "iptables-legacy",
+    "iptables-nft"
+  ]
+}

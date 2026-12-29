@@ -1,0 +1,17 @@
+{
+  "tool": "trap",
+  "noun": "the shell",
+  "domain": "misc",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "sets a command to run when the shell receives a signal"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "sets a command to run when the shell receives a signal"
+    }
+  }
+}

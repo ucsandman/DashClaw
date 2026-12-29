@@ -1,0 +1,17 @@
+{
+  "tool": "gfortran",
+  "noun": "Fortran",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "compiles Fortran code"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "compiles Fortran code"
+    }
+  }
+}

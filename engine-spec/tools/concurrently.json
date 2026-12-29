@@ -1,0 +1,30 @@
+{
+  "tool": "concurrently",
+  "noun": "concurrently",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs {target} at the same time",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "runs several commands at the same time"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs {target} at the same time",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "runs several commands at the same time"
+    }
+  },
+  "valueFlags": [
+    "-n",
+    "--names",
+    "-c"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "tool": "cmd",
+  "noun": "the Windows command prompt",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "starts a Windows command prompt",
+    "handler": "winshell"
+  }
+}

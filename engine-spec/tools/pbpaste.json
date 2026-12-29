@@ -1,0 +1,20 @@
+{
+  "tool": "pbpaste",
+  "noun": "the clipboard",
+  "domain": "misc",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads the clipboard"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads the clipboard"
+    }
+  },
+  "aliases": [
+    "wl-paste"
+  ]
+}

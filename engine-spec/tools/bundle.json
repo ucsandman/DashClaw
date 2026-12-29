@@ -1,0 +1,173 @@
+{
+ "tool": "bundle",
+ "noun": "Bundler",
+ "domain": "pkg",
+ "sub": {
+  "": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs Ruby gems",
+   "flags": [
+    "package"
+   ]
+  },
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs Ruby gems",
+   "flags": [
+    "package"
+   ]
+  },
+  "add": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds the Ruby gem {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the Ruby gem {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates Ruby gems",
+   "flags": [
+    "package"
+   ]
+  },
+  "exec": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command with the bundled gems",
+   "exec": {
+    "fromPos": 0
+   }
+  },
+  "config": {
+   "kind": "change",
+   "level": 0,
+   "say": "reads or changes Bundler settings"
+  },
+  "lock": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the Gemfile lock"
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Gemfile"
+  },
+  "clean": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes unused gems"
+  },
+  "cache": {
+   "kind": "change",
+   "level": 0,
+   "say": "caches gems"
+  },
+  "package": {
+   "kind": "change",
+   "level": 0,
+   "say": "caches gems"
+  },
+  "binstubs": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates binstubs"
+  },
+  "gem": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a gem project"
+  },
+  "console": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a Ruby console"
+  },
+  "audit": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks gems for vulnerabilities"
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads bundle information"
+  },
+  "show": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads bundle information"
+  },
+  "info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads bundle information"
+  },
+  "check": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads bundle information"
+  },
+  "outdated": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads bundle information"
+  },
+  "platform": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads bundle information"
+  },
+  "viz": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads bundle information"
+  },
+  "env": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads bundle information"
+  },
+  "doctor": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads bundle information"
+  },
+  "licenses": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads bundle information"
+  }
+ },
+ "aliases": [
+  "bundler"
+ ],
+ "valueFlags": [
+  "--gemfile",
+  "--path",
+  "--jobs",
+  "-j",
+  "--with",
+  "--without",
+  "--retry"
+ ]
+}

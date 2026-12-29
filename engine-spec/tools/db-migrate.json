@@ -1,0 +1,120 @@
+{
+ "tool": "db-migrate",
+ "noun": "db-migrate",
+ "domain": "db",
+ "valueFlags": [
+  "-e",
+  "--env",
+  "--config",
+  "-m",
+  "--migrations-dir",
+  "-c",
+  "--count"
+ ],
+ "env": {
+  "flags": [
+   "-e",
+   "--env"
+  ],
+  "vars": [
+   "DATABASE_URL",
+   "NODE_ENV",
+   "DB_HOST",
+   "DB_NAME"
+  ]
+ },
+ "sub": {
+  "up": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "down": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back the last migration",
+   "flags": [
+    "database"
+   ]
+  },
+  "reset": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "rolls back every migration",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for db-migrate",
+     "sayNoTarget": "shows help for db-migrate"
+    }
+   ]
+  },
+  "create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the migration {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "check": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the pending migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "db:drop": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "drops the database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for db-migrate",
+     "sayNoTarget": "shows help for db-migrate"
+    }
+   ]
+  },
+  "db:create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

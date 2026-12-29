@@ -1,0 +1,23 @@
+{
+  "tool": "killall",
+  "aliases": [
+    "killall5"
+  ],
+  "noun": "killall",
+  "domain": "proc",
+  "valueFlags": [
+    "-u",
+    "--user",
+    "-s",
+    "--signal",
+    "-y",
+    "-o",
+    "-Z"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "stops processes",
+    "handler": "kill"
+  }
+}

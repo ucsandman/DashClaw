@@ -1,0 +1,39 @@
+{
+  "tool": "telinit",
+  "noun": "telinit",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes the system run level",
+    "rule": "G.os_setting",
+    "when": [
+      {
+        "pos": 0,
+        "re": "^[06]$",
+        "say": "shuts down or restarts the machine",
+        "rule": "H9.power",
+        "kind": "destroy",
+        "level": 2
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes the system run level",
+      "rule": "G.os_setting",
+      "when": [
+        {
+          "pos": 0,
+          "re": "^[06]$",
+          "say": "shuts down or restarts the machine",
+          "rule": "H9.power",
+          "kind": "destroy",
+          "level": 2
+        }
+      ]
+    }
+  }
+}

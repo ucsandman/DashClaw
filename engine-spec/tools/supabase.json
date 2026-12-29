@@ -1,0 +1,1080 @@
+{
+ "tool": "supabase",
+ "noun": "Supabase",
+ "domain": "db",
+ "valueFlags": [
+  "--project-ref",
+  "--db-url",
+  "--workdir",
+  "--schema",
+  "-s",
+  "--output",
+  "-o",
+  "--network-id",
+  "--profile",
+  "-p",
+  "--password",
+  "--db-password",
+  "--org-id",
+  "--region",
+  "--size",
+  "--env-file",
+  "--file",
+  "-f",
+  "--name",
+  "--version",
+  "--last",
+  "--dns-resolver",
+  "--import-map",
+  "--level",
+  "--lang",
+  "--type",
+  "--interval",
+  "--plan"
+ ],
+ "env": {
+  "flags": [
+   "--db-url",
+   "--project-ref"
+  ],
+  "vars": [
+   "SUPABASE_DB_URL",
+   "DATABASE_URL",
+   "SUPABASE_PROJECT_ID"
+  ]
+ },
+ "sub": {
+  "db reset": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.local_db_reset",
+   "say": "erases the local Supabase database and runs its migrations again",
+   "when": [
+    {
+     "flag": [
+      "--linked",
+      "--db-url",
+      "--project-ref"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "erases the linked Supabase database and runs its migrations again",
+     "sayNoTarget": "erases the linked Supabase database and runs its migrations again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for supabase",
+     "sayNoTarget": "shows help for supabase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "migration down": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.local_db_reset",
+   "say": "rolls back migrations on the local Supabase database",
+   "when": [
+    {
+     "flag": [
+      "--linked",
+      "--db-url",
+      "--project-ref"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back migrations on the linked Supabase database and erases data",
+     "sayNoTarget": "rolls back migrations on the linked Supabase database and erases data"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for supabase",
+     "sayNoTarget": "shows help for supabase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db push": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs new migrations on the linked Supabase database",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "say": "shows which Supabase migrations would run",
+     "rule": "",
+     "sayNoTarget": "shows which Supabase migrations would run"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db dump": {
+   "kind": "read",
+   "level": 0,
+   "say": "dumps the Supabase database",
+   "flags": [
+    "database"
+   ]
+  },
+  "db diff": {
+   "kind": "read",
+   "level": 0,
+   "say": "compares Supabase database schemas",
+   "flags": [
+    "database"
+   ]
+  },
+  "db lint": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the Supabase database for errors",
+   "flags": [
+    "database"
+   ]
+  },
+  "db pull": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the remote Supabase schema into a migration file",
+   "flags": [
+    "database"
+   ]
+  },
+  "db start": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts the local Supabase database",
+   "flags": [
+    "database"
+   ]
+  },
+  "db query": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs SQL on the Supabase database",
+   "sql": {
+    "pos": 0,
+    "fileFlags": [
+     "-f",
+     "--file"
+    ],
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "db advisors": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows advice for the Supabase database",
+   "flags": [
+    "database"
+   ]
+  },
+  "db remote commit": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the remote Supabase schema into a migration file",
+   "flags": [
+    "database"
+   ]
+  },
+  "migration new": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Supabase migration {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "migration list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Supabase migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "migration up": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs new Supabase migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "migration repair": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.migration_history",
+   "say": "edits the Supabase migration history",
+   "flags": [
+    "database"
+   ]
+  },
+  "migration squash": {
+   "kind": "change",
+   "level": 0,
+   "say": "squashes the Supabase migrations into one file",
+   "flags": [
+    "database"
+   ]
+  },
+  "migration fetch": {
+   "kind": "change",
+   "level": 0,
+   "say": "downloads the Supabase migration files",
+   "flags": [
+    "database"
+   ]
+  },
+  "start": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts the local Supabase stack",
+   "flags": [
+    "database"
+   ]
+  },
+  "stop": {
+   "kind": "change",
+   "level": 0,
+   "say": "stops the local Supabase stack",
+   "when": [
+    {
+     "flag": [
+      "--no-backup"
+     ],
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.local_volumes",
+     "say": "stops the local Supabase stack and deletes its data",
+     "sayNoTarget": "stops the local Supabase stack and deletes its data"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the local Supabase stack",
+   "flags": [
+    "database"
+   ]
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Supabase project folder",
+   "flags": [
+    "database"
+   ]
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Supabase",
+   "flags": [
+    "database"
+   ]
+  },
+  "logout": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs out of Supabase",
+   "flags": [
+    "database"
+   ]
+  },
+  "link": {
+   "kind": "change",
+   "level": 0,
+   "say": "links this folder to a Supabase project",
+   "flags": [
+    "database"
+   ]
+  },
+  "unlink": {
+   "kind": "change",
+   "level": 0,
+   "say": "unlinks this folder from its Supabase project",
+   "flags": [
+    "database"
+   ]
+  },
+  "bootstrap": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Supabase project from a template",
+   "flags": [
+    "database"
+   ]
+  },
+  "services": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Supabase service versions",
+   "flags": [
+    "database"
+   ]
+  },
+  "projects delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.project_delete",
+   "say": "deletes the Supabase project {target}",
+   "target": {
+    "pos": 0,
+    "flag": [
+     "--project-ref"
+    ]
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for supabase",
+     "sayNoTarget": "shows help for supabase"
+    }
+   ]
+  },
+  "projects create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.paid_resource",
+   "say": "creates the Supabase project {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "projects list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Supabase projects",
+   "flags": [
+    "database"
+   ]
+  },
+  "projects api-keys": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the API keys of a Supabase project",
+   "rule": "H5.print_secret",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for supabase",
+     "sayNoTarget": "shows help for supabase"
+    }
+   ]
+  },
+  "functions deploy": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.deploy",
+   "say": "deploys the Supabase function {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "deploys the Supabase functions",
+   "flags": [
+    "database"
+   ]
+  },
+  "functions delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.function_delete",
+   "say": "deletes the Supabase function {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for supabase",
+     "sayNoTarget": "shows help for supabase"
+    }
+   ]
+  },
+  "functions new": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Supabase function {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "functions serve": {
+   "kind": "exec",
+   "level": 0,
+   "say": "serves the Supabase functions locally",
+   "flags": [
+    "database"
+   ]
+  },
+  "functions list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Supabase functions",
+   "flags": [
+    "database"
+   ]
+  },
+  "functions download": {
+   "kind": "change",
+   "level": 0,
+   "say": "downloads the Supabase function {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "secrets set": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.secret_write",
+   "say": "sets Supabase function secrets",
+   "flags": [
+    "database"
+   ]
+  },
+  "secrets unset": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.secret_delete",
+   "say": "deletes the Supabase secrets {target}",
+   "target": {
+    "rest": true
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for supabase",
+     "sayNoTarget": "shows help for supabase"
+    }
+   ]
+  },
+  "secrets list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the names of the Supabase secrets",
+   "flags": [
+    "database"
+   ]
+  },
+  "storage rm": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.file_delete",
+   "say": "deletes files from Supabase storage at {target}",
+   "target": {
+    "rest": true
+   },
+   "when": [
+    {
+     "flag": [
+      "-r",
+      "--recursive"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.storage",
+     "say": "deletes everything in Supabase storage under {target}",
+     "target": {
+      "rest": true
+     },
+     "sayNoTarget": "deletes everything in Supabase storage under an unnamed target"
+    },
+    {
+     "flag": [
+      "--local"
+     ],
+     "level": 1,
+     "rule": "G.local"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for supabase",
+     "sayNoTarget": "shows help for supabase"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "storage ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists files in Supabase storage",
+   "flags": [
+    "database"
+   ]
+  },
+  "storage cp": {
+   "kind": "change",
+   "level": 0,
+   "say": "copies files to or from Supabase storage",
+   "flags": [
+    "database"
+   ]
+  },
+  "storage mv": {
+   "kind": "change",
+   "level": 0,
+   "say": "moves files in Supabase storage",
+   "flags": [
+    "database"
+   ]
+  },
+  "branches create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.paid_resource",
+   "say": "creates a Supabase preview branch",
+   "flags": [
+    "database"
+   ]
+  },
+  "branches delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_branch",
+   "say": "deletes the Supabase branch {target} and its data",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for supabase",
+     "sayNoTarget": "shows help for supabase"
+    }
+   ]
+  },
+  "branches list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Supabase branches",
+   "flags": [
+    "database"
+   ]
+  },
+  "branches get": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Supabase branch {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "branches update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.config_change",
+   "say": "updates a Supabase branch",
+   "flags": [
+    "database"
+   ]
+  },
+  "branches disable": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_branch",
+   "say": "turns off Supabase branching and removes the preview branches",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for supabase",
+     "sayNoTarget": "shows help for supabase"
+    }
+   ]
+  },
+  "branches pause": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.pause",
+   "say": "pauses a Supabase branch",
+   "flags": [
+    "database"
+   ]
+  },
+  "branches unpause": {
+   "kind": "change",
+   "level": 0,
+   "say": "resumes a Supabase branch",
+   "flags": [
+    "database"
+   ]
+  },
+  "backups list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Supabase backups",
+   "flags": [
+    "database"
+   ]
+  },
+  "backups restore": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.restore_overwrite",
+   "say": "replaces the Supabase database with an earlier backup",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for supabase",
+     "sayNoTarget": "shows help for supabase"
+    }
+   ]
+  },
+  "config push": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.deploy",
+   "say": "pushes the local settings to the linked Supabase project",
+   "flags": [
+    "database"
+   ]
+  },
+  "gen types": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints types generated from the Supabase schema",
+   "flags": [
+    "database"
+   ]
+  },
+  "gen signing-key": {
+   "kind": "change",
+   "level": 0,
+   "say": "generates a Supabase signing key",
+   "flags": [
+    "database"
+   ]
+  },
+  "gen keys": {
+   "kind": "read",
+   "level": 0,
+   "say": "generates keys for a Supabase branch",
+   "flags": [
+    "database"
+   ]
+  },
+  "test db": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Supabase database tests",
+   "flags": [
+    "database"
+   ]
+  },
+  "test new": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Supabase database test",
+   "flags": [
+    "database"
+   ]
+  },
+  "seed buckets": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Supabase storage buckets from the config",
+   "flags": [
+    "database"
+   ]
+  },
+  "domains create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.dns_change",
+   "say": "sets a custom domain on the Supabase project",
+   "flags": [
+    "database"
+   ]
+  },
+  "domains activate": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.dns_change",
+   "say": "activates the custom domain of the Supabase project",
+   "flags": [
+    "database"
+   ]
+  },
+  "domains delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.dns_delete",
+   "say": "deletes the custom domain of the Supabase project",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for supabase",
+     "sayNoTarget": "shows help for supabase"
+    }
+   ]
+  },
+  "domains get": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the custom domain of the Supabase project",
+   "flags": [
+    "database"
+   ]
+  },
+  "domains reverify": {
+   "kind": "change",
+   "level": 0,
+   "say": "verifies the custom domain of the Supabase project again",
+   "flags": [
+    "database"
+   ]
+  },
+  "vanity-subdomains delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.dns_delete",
+   "say": "deletes the vanity subdomain of the Supabase project",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for supabase",
+     "sayNoTarget": "shows help for supabase"
+    }
+   ]
+  },
+  "vanity-subdomains activate": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.dns_change",
+   "say": "activates a vanity subdomain for the Supabase project",
+   "flags": [
+    "database"
+   ]
+  },
+  "encryption update-root-key": {
+   "kind": "change",
+   "level": 2,
+   "rule": "H10.key_rotate",
+   "say": "replaces the root encryption key of the Supabase project",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for supabase",
+     "sayNoTarget": "shows help for supabase"
+    }
+   ]
+  },
+  "encryption get-root-key": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the root encryption key of the Supabase project",
+   "rule": "H5.print_secret",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for supabase",
+     "sayNoTarget": "shows help for supabase"
+    }
+   ]
+  },
+  "sso remove": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H10.sso_remove",
+   "say": "removes a single sign on provider from the Supabase project",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for supabase",
+     "sayNoTarget": "shows help for supabase"
+    }
+   ]
+  },
+  "sso add": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access_change",
+   "say": "adds a single sign on provider to the Supabase project",
+   "flags": [
+    "database"
+   ]
+  },
+  "sso update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access_change",
+   "say": "updates a single sign on provider of the Supabase project",
+   "flags": [
+    "database"
+   ]
+  },
+  "network-restrictions update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access_change",
+   "say": "changes which addresses can reach the Supabase database",
+   "flags": [
+    "database"
+   ]
+  },
+  "network-bans remove": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access_change",
+   "say": "unbans addresses on the Supabase database",
+   "flags": [
+    "database"
+   ]
+  },
+  "ssl-enforcement update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access_change",
+   "say": "changes whether the Supabase database requires SSL",
+   "flags": [
+    "database"
+   ]
+  },
+  "postgres-config update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.config_change",
+   "say": "changes the Postgres settings of the Supabase project",
+   "flags": [
+    "database"
+   ]
+  },
+  "postgres-config delete": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.config_change",
+   "say": "removes Postgres settings of the Supabase project",
+   "flags": [
+    "database"
+   ]
+  },
+  "orgs create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Supabase organization",
+   "flags": [
+    "database"
+   ]
+  },
+  "inspect db": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads statistics of the Supabase database",
+   "flags": [
+    "database"
+   ]
+  },
+  "inspect report": {
+   "kind": "read",
+   "level": 0,
+   "say": "writes a report on the Supabase database",
+   "flags": [
+    "database"
+   ]
+  },
+  "snippets list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Supabase SQL snippets",
+   "flags": [
+    "database"
+   ]
+  },
+  "snippets download": {
+   "kind": "read",
+   "level": 0,
+   "say": "downloads a Supabase SQL snippet",
+   "flags": [
+    "database"
+   ]
+  },
+  "completion": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints a shell completion script",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "verbs": [
+  {
+   "re": "^(?:delete|remove|rm|destroy)$",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.resource_delete",
+   "say": "deletes a Supabase resource",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for supabase",
+     "sayNoTarget": "shows help for supabase"
+    }
+   ]
+  },
+  {
+   "re": "^(?:list|get|show|check-availability|info)$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads Supabase resources",
+   "flags": [
+    "database"
+   ]
+  }
+ ]
+}

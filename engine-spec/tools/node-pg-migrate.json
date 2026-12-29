@@ -1,0 +1,67 @@
+{
+ "tool": "node-pg-migrate",
+ "noun": "node-pg-migrate",
+ "domain": "db",
+ "valueFlags": [
+  "-m",
+  "--migrations-dir",
+  "-d",
+  "--database-url-var",
+  "-f",
+  "--config-file",
+  "-s",
+  "--schema",
+  "-t",
+  "--migrations-table"
+ ],
+ "env": {
+  "flags": [
+   "-d",
+   "--database-url-var"
+  ],
+  "vars": [
+   "DATABASE_URL",
+   "NODE_ENV",
+   "PGHOST"
+  ]
+ },
+ "sub": {
+  "up": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "down": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back the last migration",
+   "flags": [
+    "database"
+   ]
+  },
+  "redo": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back the last migration and runs it again",
+   "flags": [
+    "database"
+   ]
+  },
+  "create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the migration {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

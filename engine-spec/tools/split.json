@@ -1,0 +1,29 @@
+{
+  "tool": "split",
+  "noun": "split",
+  "domain": "text",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "splits a file into pieces",
+    "target": {
+      "rest": true
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "splits a file into pieces",
+      "target": {
+        "rest": true
+      }
+    }
+  },
+  "valueFlags": [
+    "-l",
+    "-b",
+    "-n",
+    "-a"
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "tool": "dmesg",
+  "noun": "dmesg",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads the system kernel log",
+    "when": [
+      {
+        "flag": [
+          "-C",
+          "-c",
+          "--clear",
+          "--read-clear"
+        ],
+        "kind": "destroy",
+        "level": 1,
+        "rule": "G.log_clear",
+        "say": "clears the system kernel log"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads the system kernel log",
+      "when": [
+        {
+          "flag": [
+            "-C",
+            "-c",
+            "--clear",
+            "--read-clear"
+          ],
+          "kind": "destroy",
+          "level": 1,
+          "rule": "G.log_clear",
+          "say": "clears the system kernel log"
+        }
+      ]
+    }
+  }
+}

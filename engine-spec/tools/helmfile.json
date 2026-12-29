@@ -1,0 +1,191 @@
+{
+ "tool": "helmfile",
+ "noun": "Helm",
+ "domain": "k8s",
+ "valueFlags": [
+  "-f",
+  "--file",
+  "-e",
+  "--environment",
+  "-l",
+  "--selector",
+  "-n",
+  "--namespace",
+  "--kube-context",
+  "--kubeconfig",
+  "--state-values-set",
+  "--state-values-file",
+  "--concurrency",
+  "--values",
+  "--set",
+  "--args"
+ ],
+ "env": {
+  "flags": [
+   "-e",
+   "--environment",
+   "--kube-context",
+   "-n",
+   "--namespace",
+   "-f",
+   "--file",
+   "-l",
+   "--selector"
+  ],
+  "vars": [
+   "KUBECONFIG",
+   "HELMFILE_ENVIRONMENT"
+  ]
+ },
+ "sub": {
+  "sync": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "installs or upgrades the releases defined by the helmfile",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews the helmfile changes",
+     "sayNoTarget": "previews the helmfile changes"
+    }
+   ]
+  },
+  "apply": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "installs or upgrades the releases defined by the helmfile",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews the helmfile changes",
+     "sayNoTarget": "previews the helmfile changes"
+    }
+   ]
+  },
+  "destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.helm_uninstall",
+   "say": "uninstalls every release selected by the helmfile",
+   "flags": [
+    "destructive"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews removing releases without changing anything",
+     "sayNoTarget": "previews removing releases without changing anything"
+    }
+   ]
+  },
+  "delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.helm_uninstall",
+   "say": "uninstalls every release selected by the helmfile",
+   "flags": [
+    "destructive"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews removing releases without changing anything",
+     "sayNoTarget": "previews removing releases without changing anything"
+    }
+   ]
+  },
+  "diff": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the helmfile releases"
+  },
+  "template": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the helmfile releases"
+  },
+  "lint": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the helmfile releases"
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the helmfile releases"
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the helmfile releases"
+  },
+  "build": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the helmfile releases"
+  },
+  "deps": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the helmfile releases"
+  },
+  "repos": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the helmfile releases"
+  },
+  "fetch": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the helmfile releases"
+  },
+  "write-values": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the helmfile releases"
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "test": {
+   "kind": "exec",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "runs release tests"
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets up helmfile dependencies"
+  }
+ }
+}

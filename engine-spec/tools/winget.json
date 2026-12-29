@@ -1,0 +1,124 @@
+{
+ "tool": "winget",
+ "noun": "winget",
+ "domain": "pkg",
+ "sub": {
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates winget packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "add": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates winget packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "upgrade": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates winget packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "update": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates winget packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "import": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates winget packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "uninstall": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "removes winget packages",
+   "rule": "G.pkg_remove",
+   "target": {
+    "rest": true
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "remove": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "removes winget packages",
+   "rule": "G.pkg_remove",
+   "target": {
+    "rest": true
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "rm": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "removes winget packages",
+   "rule": "G.pkg_remove",
+   "target": {
+    "rest": true
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads winget package information"
+  },
+  "search": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads winget package information"
+  },
+  "show": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads winget package information"
+  },
+  "export": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads winget package information"
+  },
+  "source": {
+   "kind": "change",
+   "level": 0,
+   "say": "manages winget sources"
+  },
+  "settings": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes winget settings"
+  }
+ },
+ "valueFlags": [
+  "--id",
+  "-s",
+  "--source",
+  "-v",
+  "--version",
+  "-q",
+  "--query",
+  "-n",
+  "--name"
+ ]
+}

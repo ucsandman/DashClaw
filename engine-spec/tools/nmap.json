@@ -1,0 +1,36 @@
+{
+  "tool": "nmap",
+  "noun": "Nmap",
+  "domain": "net",
+  "fallback": {
+    "kind": "read",
+    "level": 1,
+    "say": "scans {target} for open ports",
+    "rule": "G.scan",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "scans the network for open ports"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 1,
+      "say": "scans {target} for open ports",
+      "rule": "G.scan",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "scans the network for open ports"
+    }
+  },
+  "valueFlags": [
+    "-p",
+    "-oN",
+    "-oX",
+    "-oG",
+    "-iL",
+    "--script",
+    "-T"
+  ]
+}

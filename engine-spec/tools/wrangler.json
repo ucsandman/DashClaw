@@ -1,0 +1,666 @@
+{
+ "tool": "wrangler",
+ "noun": "Cloudflare",
+ "domain": "platform",
+ "sub": {
+  "delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Cloudflare Worker {target}",
+   "rule": "H3.worker_delete",
+   "target": {
+    "pos": 0,
+    "flag": [
+     "--name"
+    ]
+   },
+   "sayNoTarget": "deletes a Cloudflare Worker",
+   "when": [
+    {
+     "say": "previews a Worker deletion",
+     "level": 0,
+     "kind": "read",
+     "flag": [
+      "--dry-run"
+     ]
+    }
+   ]
+  },
+  "deploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys the Cloudflare Worker",
+   "rule": "G.prod_change",
+   "when": [
+    {
+     "say": "builds the Worker without deploying it",
+     "level": 0,
+     "kind": "read",
+     "flag": [
+      "--dry-run"
+     ]
+    }
+   ],
+   "flags": [
+    "deploy"
+   ]
+  },
+  "publish": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys the Cloudflare Worker",
+   "rule": "G.prod_change",
+   "when": [
+    {
+     "say": "builds the Worker without deploying it",
+     "level": 0,
+     "kind": "read",
+     "flag": [
+      "--dry-run"
+     ]
+    }
+   ],
+   "flags": [
+    "deploy"
+   ]
+  },
+  "versions deploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys the Cloudflare Worker",
+   "rule": "G.prod_change",
+   "when": [
+    {
+     "say": "builds the Worker without deploying it",
+     "level": 0,
+     "kind": "read",
+     "flag": [
+      "--dry-run"
+     ]
+    }
+   ],
+   "flags": [
+    "deploy"
+   ]
+  },
+  "versions upload": {
+   "kind": "change",
+   "level": 0,
+   "say": "uploads a Worker version"
+  },
+  "rollback": {
+   "kind": "change",
+   "level": 1,
+   "say": "rolls back the Cloudflare Worker",
+   "rule": "G.prod_change"
+  },
+  "kv namespace delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Workers KV namespace",
+   "rule": "H3.storage",
+   "target": {
+    "flag": [
+     "--binding",
+     "--namespace-id"
+    ]
+   }
+  },
+  "kv key delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the KV key {target}",
+   "rule": "H3.kv_delete",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "level": 1,
+     "rule": "G.local",
+     "flag": [
+      "--local"
+     ]
+    }
+   ]
+  },
+  "kv bulk delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes many keys from Workers KV",
+   "rule": "H3.kv_delete",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "level": 1,
+     "rule": "G.local",
+     "flag": [
+      "--local"
+     ]
+    }
+   ]
+  },
+  "kv namespace create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a KV namespace"
+  },
+  "kv namespace list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists KV namespaces"
+  },
+  "kv key put": {
+   "kind": "change",
+   "level": 1,
+   "say": "writes the KV key {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "kv bulk put": {
+   "kind": "change",
+   "level": 1,
+   "say": "writes many KV keys",
+   "rule": "G.prod_change"
+  },
+  "kv key get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the KV key {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "kv key list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists KV keys"
+  },
+  "kv:namespace delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Workers KV namespace",
+   "rule": "H3.storage",
+   "target": {
+    "flag": [
+     "--binding",
+     "--namespace-id"
+    ]
+   }
+  },
+  "kv:key delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the KV key {target}",
+   "rule": "H3.kv_delete",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "level": 1,
+     "rule": "G.local",
+     "flag": [
+      "--local"
+     ]
+    }
+   ]
+  },
+  "kv:bulk delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes many keys from Workers KV",
+   "rule": "H3.kv_delete",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "level": 1,
+     "rule": "G.local",
+     "flag": [
+      "--local"
+     ]
+    }
+   ]
+  },
+  "kv:namespace create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a KV namespace"
+  },
+  "kv:namespace list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists KV namespaces"
+  },
+  "kv:key put": {
+   "kind": "change",
+   "level": 1,
+   "say": "writes the KV key {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "kv:bulk put": {
+   "kind": "change",
+   "level": 1,
+   "say": "writes many KV keys",
+   "rule": "G.prod_change"
+  },
+  "kv:key get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the KV key {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "kv:key list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists KV keys"
+  },
+  "r2 bucket delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the R2 bucket {target}",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "r2 object delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the R2 object {target}",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "level": 1,
+     "rule": "G.local",
+     "flag": [
+      "--local"
+     ]
+    }
+   ]
+  },
+  "r2 bucket create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the R2 bucket {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "r2 bucket list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists R2 buckets"
+  },
+  "r2 object get": {
+   "kind": "read",
+   "level": 0,
+   "say": "downloads the R2 object {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "r2 object put": {
+   "kind": "change",
+   "level": 1,
+   "say": "uploads the R2 object {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "r2 bucket lifecycle add": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes R2 lifecycle rules",
+   "rule": "G.lifecycle",
+   "target": {
+    "pos": 0
+   }
+  },
+  "r2 bucket lifecycle set": {
+   "kind": "change",
+   "level": 2,
+   "say": "replaces R2 lifecycle rules",
+   "rule": "H3.lifecycle",
+   "target": {
+    "pos": 0
+   }
+  },
+  "r2 bucket dev-url enable": {
+   "kind": "change",
+   "level": 2,
+   "say": "makes the R2 bucket {target} public",
+   "rule": "H10.public_bucket",
+   "target": {
+    "pos": 0
+   }
+  },
+  "d1 execute": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs SQL on the D1 database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "sql": {
+    "flags": [
+     "--command"
+    ],
+    "fileFlags": [
+     "--file"
+    ],
+    "dialect": "sql"
+   }
+  },
+  "d1 delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the D1 database {target}",
+   "rule": "H2.drop_database",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "d1 create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the D1 database {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "d1 list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists D1 databases"
+  },
+  "d1 info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads D1 database information"
+  },
+  "d1 export": {
+   "kind": "change",
+   "level": 0,
+   "say": "exports the D1 database {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "d1 migrations apply": {
+   "kind": "change",
+   "level": 1,
+   "say": "applies migrations to the D1 database {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "say": "applies migrations to a local D1 database",
+     "level": 0,
+     "flag": [
+      "--local"
+     ]
+    }
+   ]
+  },
+  "d1 migrations create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a migration file"
+  },
+  "d1 migrations list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists D1 migrations"
+  },
+  "d1 time-travel restore": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "rewinds the D1 database {target}",
+   "rule": "H2.restore_overwrite",
+   "target": {
+    "pos": 0
+   }
+  },
+  "secret put": {
+   "kind": "change",
+   "level": 1,
+   "say": "sets the Worker secret {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "secret delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Worker secret {target}",
+   "rule": "H3.secret_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "secret bulk": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes many Worker secrets",
+   "rule": "G.prod_change"
+  },
+  "secret list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Worker secret names"
+  },
+  "pages deploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys to Cloudflare Pages",
+   "rule": "G.prod_change",
+   "flags": [
+    "deploy"
+   ]
+  },
+  "pages publish": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys to Cloudflare Pages",
+   "rule": "G.prod_change",
+   "flags": [
+    "deploy"
+   ]
+  },
+  "pages project delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Cloudflare Pages project {target}",
+   "rule": "H3.project_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "pages deployment delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Cloudflare Pages deployment",
+   "rule": "H3.deployment_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "pages project list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Pages projects"
+  },
+  "pages dev": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Pages dev server"
+  },
+  "pages secret put": {
+   "kind": "change",
+   "level": 1,
+   "say": "sets the Pages secret {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "pages secret delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Pages secret {target}",
+   "rule": "H3.secret_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "queues delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Cloudflare queue {target}",
+   "rule": "H3.queue_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "queues create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a queue"
+  },
+  "queues list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists queues"
+  },
+  "vectorize delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Vectorize index {target}",
+   "rule": "H3.database_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "hyperdrive delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Hyperdrive config {target}",
+   "rule": "H3.config_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "dev": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Worker dev server"
+  },
+  "tail": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Worker logs"
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Cloudflare"
+  },
+  "whoami": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Cloudflare account"
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Worker project"
+  },
+  "types": {
+   "kind": "change",
+   "level": 0,
+   "say": "generates Worker types"
+  },
+  "deployments list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Worker deployments"
+  },
+  "auth token": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints your Cloudflare token",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  }
+ },
+ "valueFlags": [
+  "-e",
+  "--env",
+  "-c",
+  "--config",
+  "--name",
+  "--binding",
+  "--namespace-id",
+  "--command",
+  "--file",
+  "--path",
+  "--cwd",
+  "--project-name",
+  "--branch",
+  "--compatibility-date",
+  "--expr",
+  "--ttl",
+  "--metadata"
+ ],
+ "env": {
+  "flags": [
+   "-e",
+   "--env"
+  ]
+ },
+ "verbs": [
+  {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Cloudflare resource through {sub}",
+   "rule": "H3.platform_delete",
+   "target": {
+    "pos": 0
+   },
+   "re": "(?:^|:)(?:delete|destroy|remove|rm|purge)$"
+  },
+  {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Cloudflare information",
+   "re": "(?:^|:)(?:list|ls|view|show|status|get|info|search|diff|logs|log|describe|whoami|version|help|inspect)$"
+  }
+ ]
+}

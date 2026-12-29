@@ -1,0 +1,43 @@
+{
+ "tool": "pg_ctlcluster",
+ "noun": "Postgres",
+ "domain": "db",
+ "sub": {
+  "": {
+   "kind": "change",
+   "level": 0,
+   "say": "controls a Postgres cluster",
+   "when": [
+    {
+     "re": "^(?:stop|restart)$",
+     "kind": "change",
+     "level": 1,
+     "rule": "G.db_stop",
+     "say": "stops or restarts a Postgres cluster",
+     "sayNoTarget": "stops or restarts a Postgres cluster"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "change",
+  "level": 0,
+  "say": "controls a Postgres cluster",
+  "when": [
+   {
+    "re": "^(?:stop|restart)$",
+    "kind": "change",
+    "level": 1,
+    "rule": "G.db_stop",
+    "say": "stops or restarts a Postgres cluster",
+    "sayNoTarget": "stops or restarts a Postgres cluster"
+   }
+  ],
+  "flags": [
+   "database"
+  ]
+ }
+}

@@ -1,0 +1,49 @@
+{
+  "tool": "wevtutil",
+  "noun": "wevtutil",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads Windows event logs",
+    "when": [
+      {
+        "re": "^(?:[cC][lL]|[cC][lL][eE][aA][rR]-[lL][oO][gG])$",
+        "say": "clears a Windows event log",
+        "rule": "H10.log_clear",
+        "kind": "destroy",
+        "level": 2
+      },
+      {
+        "re": "^(?:sl|set-log|um|uninstall-manifest|im|install-manifest)$",
+        "say": "changes Windows event log settings",
+        "rule": "G.os_setting",
+        "kind": "change",
+        "level": 1
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads Windows event logs",
+      "when": [
+        {
+          "re": "^(?:[cC][lL]|[cC][lL][eE][aA][rR]-[lL][oO][gG])$",
+          "say": "clears a Windows event log",
+          "rule": "H10.log_clear",
+          "kind": "destroy",
+          "level": 2
+        },
+        {
+          "re": "^(?:sl|set-log|um|uninstall-manifest|im|install-manifest)$",
+          "say": "changes Windows event log settings",
+          "rule": "G.os_setting",
+          "kind": "change",
+          "level": 1
+        }
+      ]
+    }
+  }
+}

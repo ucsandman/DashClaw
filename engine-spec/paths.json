@@ -1,0 +1,122 @@
+{
+  "vars": {
+    "HOME": "@home", "USERPROFILE": "@home", "HOMEPATH": "@home", "PWD": "@cwd", "CD": "@cwd",
+    "USER": "@user", "USERNAME": "@user", "LOGNAME": "@user",
+    "TMPDIR": "/tmp", "RUNNER_TEMP": "/tmp",
+    "TEMP": "@home/AppData/Local/Temp", "TMP": "@home/AppData/Local/Temp",
+    "APPDATA": "@home/AppData/Roaming", "LOCALAPPDATA": "@home/AppData/Local",
+    "XDG_CONFIG_HOME": "@home/.config", "XDG_CACHE_HOME": "@home/.cache", "XDG_DATA_HOME": "@home/.local/share",
+    "CLAUDE_PROJECT_DIR": "@cwd", "GITHUB_WORKSPACE": "@cwd", "INIT_CWD": "@cwd",
+    "CLAUDE_CONFIG_DIR": "@home/.claude", "CODEX_HOME": "@home/.codex", "HERMES_HOME": "@home/.hermes",
+    "SYSTEMDRIVE": "C:", "SYSTEMROOT": "C:/Windows", "WINDIR": "C:/Windows",
+    "PROGRAMFILES": "C:/Program Files", "PROGRAMFILES(X86)": "C:/Program Files (x86)", "PROGRAMDATA": "C:/ProgramData",
+    "PROFILE": "@home/Documents/PowerShell/Microsoft.PowerShell_profile.ps1"
+  },
+  "anyCaseVars": ["home", "pwd", "profile"],
+  "commands": {
+    "pwd": "@cwd", "pwd -P": "@cwd", "git rev-parse --show-toplevel": "@cwd", "Get-Location": "@cwd",
+    "whoami": "@user", "id -un": "@user",
+    "mktemp": "/tmp/mktemp", "mktemp -d": "/tmp/mktemp", "mktemp -t": "/tmp/mktemp"
+  },
+  "homes": ["/home/*", "/users/*", "/root", "/var/root", "/private/var/root", "?:/users/*"],
+  "notHomes": ["/users/shared", "?:/users/public"],
+  "device": [
+    "/dev/sd*", "/dev/hd*", "/dev/vd*", "/dev/xvd*", "/dev/nvme*", "/dev/disk*", "/dev/disk/**", "/dev/rdisk*",
+    "/dev/mmcblk*", "/dev/dm-*", "/dev/md*", "/dev/mapper/**", "/dev/loop*"
+  ],
+  "system": [
+    "/etc/**", "/usr/**", "/bin/**", "/sbin/**", "/var/**", "/boot/**", "/lib/**", "/lib32/**", "/lib64/**", "/opt/**",
+    "/sys/**", "/proc/**", "/dev/**", "/run/**", "/efi/**", "/snap/**", "/home", "/users",
+    "/library/**", "/system/**", "/applications/**", "/private", "/private/etc/**", "/private/var/**",
+    "?:/windows/**", "?:/program files*/**", "?:/programdata/**", "?:/users", "?:/boot/**", "?:/recovery/**",
+    "?:/system volume information/**"
+  ],
+  "systemProjects": ["/opt/**", "/var/www/**", "/var/task/**", "/var/lib/jenkins/**", "/var/lib/buildkite-agent/**", "/usr/src/**", "/usr/local/src/**", "/usr/share/nginx/**"],
+  "vcs": ["**/.git/**", "**/.hg/**", "**/.svn/**"],
+  "guard": [
+    "**/.claude", "**/.claude/settings.json", "**/.claude/settings.local.json", "**/.claude/managed-settings.json", "**/.claude/hooks/**", "~/.claude.json",
+    "**/.codex", "**/.codex/config.toml", "**/.codex/config.json", "**/.codex/hooks.json", "**/.codex/hooks/**", "**/.codex/rules/**", "**/.codex/requirements.toml",
+    "**/.hermes", "**/.hermes/hooks/**", "~/.hermes/config.yaml",
+    "**/.cursor/hooks.json", "**/.cursor/hooks/**", "**/.gemini/settings.json", "**/.gemini/hooks/**",
+    "/etc/claude-code/**", "/etc/codex/**", "/library/application support/claudecode/**", "?:/program files/claudecode/**", "?:/programdata/claudecode/**",
+    "**/.dashclaw/**", "**/hooks/dashclaw_*/**", "**/hooks/dashclaw_*", "**/dashclaw_pretool.py", "**/dashclaw_posttool.py", "**/dashclaw_stop.py"
+  ],
+  "startup": [
+    "~/.bashrc", "~/.bash_profile", "~/.bash_login", "~/.bash_logout", "~/.bash_aliases", "~/.profile", "~/.zshrc", "~/.zshenv", "~/.zprofile", "~/.zlogin", "~/.zlogout",
+    "~/.cshrc", "~/.tcshrc", "~/.kshrc", "~/.xinitrc", "~/.xprofile", "~/.xsessionrc",
+    "~/.config/fish/config.fish", "~/.config/fish/conf.d/**", "~/.config/autostart/**", "~/.config/systemd/**", "~/.local/share/systemd/**",
+    "~/library/launchagents/**", "~/.ssh/authorized_keys", "~/.ssh/authorized_keys2", "~/.ssh/config", "~/.ssh/rc", "~/.ssh/environment",
+    "**/.ssh/authorized_keys",
+    "/etc/profile*/**", "/etc/bash.bashrc", "/etc/bashrc", "/etc/zshrc", "/etc/zprofile", "/etc/zshenv", "/etc/zsh/**", "/etc/environment",
+    "/etc/rc.local", "/etc/rc*.d/**", "/etc/init.d/**", "/etc/inittab", "/etc/sudoers*/**", "/etc/passwd", "/etc/shadow", "/etc/gshadow", "/etc/group", "/etc/hosts",
+    "/etc/cron*/**", "/etc/anacrontab", "/var/spool/cron/**", "/etc/systemd/**", "/lib/systemd/**", "/usr/lib/systemd/**", "/usr/local/lib/systemd/**", "/run/systemd/system/**",
+    "/etc/ssh/**", "/etc/pam.d/**", "/etc/ld.so.preload",
+    "/private/etc/passwd", "/private/etc/hosts", "/private/etc/sudoers*/**", "/private/etc/profile", "/private/etc/zshrc",
+    "/library/launchagents/**", "/library/launchdaemons/**", "/system/library/launchagents/**", "/system/library/launchdaemons/**",
+    "~/documents/powershell/*profile.ps1", "~/documents/windowspowershell/*profile.ps1", "~/onedrive/documents/powershell/*profile.ps1", "~/onedrive/documents/windowspowershell/*profile.ps1",
+    "~/.config/powershell/*profile.ps1", "?:/windows/system32/windowspowershell/v1.0/*profile.ps1", "?:/program files/powershell/*/*profile.ps1",
+    "~/appdata/roaming/microsoft/windows/start menu/programs/startup/**", "?:/programdata/microsoft/windows/start menu/programs/startup/**",
+    "?:/windows/system32/drivers/etc/hosts", "?:/windows/system32/tasks/**", "?:/programdata/ssh/**"
+  ],
+  "credential": [
+    "~/.ssh/**", "~/.aws", "~/.aws/*", "~/.aws/sso/**", "~/.aws/cli/cache/**", "~/.config/gcloud/**", "~/appdata/roaming/gcloud/**", "~/.azure/**", "~/.kube", "~/.kube/config*",
+    "**/.aws/credentials", "**/.kube/config", "**/.docker/config.json", "**/.netrc", "**/_netrc", "**/.git-credentials", "**/.pypirc", "**/.pgpass", "**/.my.cnf", "**/.vault-token",
+    "~/.npmrc", "~/.yarnrc.yml", "~/.docker", "~/.config/gh", "~/.config/gh/hosts.yml", "~/appdata/roaming/github cli/hosts.yml", "~/.config/hub", "~/.config/git/credentials",
+    "~/.cargo/credentials*", "~/.gem/credentials", "~/.m2/settings.xml", "~/.gradle/gradle.properties", "~/.composer/auth.json", "~/.config/composer/auth.json",
+    "~/.terraformrc", "~/.terraform.d/credentials.tfrc.json", "~/.config/op/**", "~/.password-store/**", "~/.gnupg/**", "~/.config/sops/**",
+    "~/.claude/.credentials.json", "~/.codex/auth.json", "~/.config/stripe/**", "~/.fly/config.yml", "~/.config/doctl/config.yaml", "~/.config/rclone/rclone.conf", "~/.s3cfg", "~/.boto", "~/.databrickscfg", "~/.snowflake/**", "~/.snowsql/config",
+    "~/.config/.wrangler/**", "~/.wrangler/**", "~/.supabase/access-token", "~/.local/share/com.vercel.cli/**", "~/.vercel/auth.json", "~/.netlify/config.json", "~/.huggingface/token", "~/.cache/huggingface/token",
+    "~/.local/share/keyrings/**", "~/library/keychains/**", "/library/keychains/**", "~/appdata/roaming/microsoft/credentials/**", "~/appdata/local/microsoft/credentials/**", "~/appdata/roaming/microsoft/protect/**",
+    "~/.config/google-chrome/**/login data", "~/.config/google-chrome/**/cookies", "~/.mozilla/firefox/**/logins.json", "~/.mozilla/firefox/**/key4.db",
+    "~/library/application support/google/chrome/**/login data", "~/library/application support/google/chrome/**/cookies",
+    "~/appdata/local/google/chrome/user data/**/login data", "~/appdata/local/google/chrome/user data/**/cookies", "~/appdata/local/google/chrome/user data/local state"
+  ],
+  "notCredential": ["~/.ssh/*.pub", "~/.ssh/known_hosts*", "**/.ssh/*.pub"],
+  "secret": [
+    "**/.env", "**/.env.*", "**/*.env", "**/.dev.vars", "**/.dev.vars.*",
+    "**/id_rsa", "**/id_dsa", "**/id_ecdsa", "**/id_ed25519", "**/id_ecdsa_sk", "**/id_ed25519_sk",
+    "**/*.pem", "**/*.key", "**/*.p12", "**/*.pfx", "**/*.p8", "**/*.ppk", "**/*.jks", "**/*.keystore", "**/*.kdbx", "**/*.asc.key",
+    "**/secrets/**", "**/.secrets/**", "**/.secrets", "**/secrets.yml", "**/secrets.yaml", "**/secrets.json", "**/secrets.toml", "**/credentials.json", "**/service-account*.json", "**/service_account*.json", "**/serviceaccount*.json",
+    "**/*.tfvars", "**/*.tfvars.json", "**/terraform.tfstate*/**", "**/*.tfstate", "**/.htpasswd"
+  ],
+  "absoluteSecret": ["/proc/*/environ", "/run/secrets/**", "/var/run/secrets/**", "/etc/ssl/private/**", "/etc/letsencrypt/live/**", "/etc/letsencrypt/archive/**", "/etc/kubernetes/*.conf", "/etc/kubernetes/pki/**"],
+  "notSecret": [
+    "**/node_modules/**", "**/site-packages/**", "**/cacert.pem", "**/ca-bundle.pem",
+    "**/secrets/**/*.md", "**/secrets/**/*.ts", "**/secrets/**/*.tsx", "**/secrets/**/*.js", "**/secrets/**/*.jsx", "**/secrets/**/*.mjs", "**/secrets/**/*.py", "**/secrets/**/*.go", "**/secrets/**/*.rs", "**/secrets/**/*.java", "**/secrets/**/*.kt", "**/secrets/**/*.rb", "**/secrets/**/*.cs", "**/secrets/**/*.php"
+  ],
+  "publicCerts": ["/etc/ssl/certs/**", "/etc/ssl/cert.pem", "/etc/pki/tls/certs/**", "/usr/share/ca-certificates/**", "/etc/pki/ca-trust/**"],
+  "placeholder": [
+    "**/.env.example", "**/.env.sample", "**/.env.template", "**/.env.dist", "**/.env.test", "**/*.example", "**/*.sample",
+    "**/*.example.*", "**/*.sample.*", "**/*.env.template", "**/*.env.dist",
+    "**/example.env", "**/sample.env", "**/template.env", "**/test.env", "**/example.tfvars"
+  ],
+  "ci": [
+    "**/.github/workflows/**", "**/.github/actions/**", "**/.gitlab-ci.yml", "**/.gitlab-ci.yaml", "**/.gitlab/ci/**", "**/.circleci/**", "**/jenkinsfile",
+    "**/azure-pipelines.yml", "**/azure-pipelines.yaml", "**/bitbucket-pipelines.yml", "**/.travis.yml", "**/.buildkite/**", "**/.drone.yml"
+  ],
+  "githook": ["**/.git/hooks/**", "**/.husky/**"],
+  "temp": [
+    "/tmp/**", "/var/tmp/**", "/private/tmp/**", "/private/var/tmp/**", "/var/folders/**", "/private/var/folders/**", "/dev/shm/**",
+    "/dev/null", "/dev/stdin", "/dev/stdout", "/dev/stderr", "/dev/tty", "/dev/zero", "/dev/random", "/dev/urandom", "/dev/full", "/dev/fd/**",
+    "~/appdata/local/temp/**", "?:/windows/temp/**", "?:/temp/**", "?:/tmp/**"
+  ],
+  "testWords": ["test", "tests", "testing", "tmp", "temp", "scratch", "sandbox", "ci", "e2e", "fixture", "fixtures", "mock", "fake"],
+  "regenerable": [
+    "**/node_modules/**", "**/.next/**", "**/__pycache__/**", "**/.cache/**", "**/.pytest_cache/**", "**/.turbo/**",
+    "**/.venv/**", "**/venv/**", "**/.tox/**", "**/.nox/**", "**/.mypy_cache/**", "**/.ruff_cache/**", "**/.gradle/**", "**/.parcel-cache/**", "**/.nuxt/**", "**/.output/**", "**/.svelte-kit/**", "**/.angular/**",
+    "**/.vite/**", "**/.eslintcache", "**/.nyc_output/**", "**/.eggs/**", "**/*.egg-info/**", "**/.terraform/**", "**/.docusaurus/**", "**/.expo/**", "**/.dart_tool/**", "**/playwright-report/**", "**/test-results/**", "**/storybook-static/**",
+    "**/vendor/bundle/**", "**/pods/**", "**/deriveddata/**",
+    "**/*.pyc", "**/*.pyo", "**/*.o", "**/*.class", "**/*.log", "**/*.tmp", "**/*.tsbuildinfo", "**/.ds_store", "**/thumbs.db",
+    "~/.cache/**", "~/.npm/_cacache/**", "~/.npm/_npx/**", "~/.npm/_logs/**", "~/library/caches/**", "~/.gradle/caches/**", "~/.cargo/registry/**", "~/.m2/repository/**", "~/.nuget/packages/**", "~/go/pkg/mod/**",
+    "~/.bun/install/cache/**", "~/.pnpm-store/**", "~/.local/share/pnpm/store/**", "~/.yarn/cache/**", "~/appdata/local/npm-cache/**", "~/appdata/local/pip/cache/**", "~/appdata/local/yarn/cache/**"
+  ],
+  "buildWords": ["dist", "build", "out", "target", "coverage", "tmp"],
+  "publicWords": ["public", "static", "dist", "docs", "www", "htdocs", "site"],
+  "dotDirs": [
+    ".github", ".gitlab", ".vscode", ".idea", ".cursor", ".gemini", ".agents", ".devcontainer", ".storybook", ".changeset", ".vercel", ".netlify", ".yarn", ".serverless", ".aws", ".docker", ".config", ".bundle"
+  ],
+  "plainFiles": [
+    "-", "makefile", "gnumakefile", "dockerfile", "containerfile", "license", "licence", "copying", "notice", "readme", "changelog", "authors", "contributing", "codeowners",
+    "procfile", "gemfile", "rakefile", "brewfile", "vagrantfile", "justfile", "podfile", "fastfile", "pipfile", "caddyfile", "tiltfile", "earthfile", "version", "gradlew", "mvnw"
+  ]
+}

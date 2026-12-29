@@ -1,0 +1,160 @@
+{
+ "tool": "psql",
+ "noun": "Postgres",
+ "domain": "db",
+ "valueFlags": [
+  "-h",
+  "--host",
+  "-p",
+  "--port",
+  "-U",
+  "--username",
+  "-d",
+  "--dbname",
+  "-c",
+  "--command",
+  "-f",
+  "--file",
+  "-v",
+  "--set",
+  "--variable",
+  "-o",
+  "--output",
+  "-L",
+  "--log-file",
+  "-P",
+  "--pset",
+  "-F",
+  "--field-separator",
+  "-R",
+  "--record-separator",
+  "-T",
+  "--table-attr"
+ ],
+ "env": {
+  "flags": [
+   "-h",
+   "--host",
+   "-d",
+   "--dbname"
+  ],
+  "vars": [
+   "PGHOST",
+   "PGDATABASE",
+   "PGSERVICE",
+   "PGHOSTADDR",
+   "DATABASE_URL"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a Postgres session on {target}",
+   "target": {
+    "pos": 0,
+    "flag": [
+     "-d",
+     "--dbname"
+    ]
+   },
+   "sayNoTarget": "opens a Postgres session",
+   "sql": {
+    "flags": [
+     "-c",
+     "--command"
+    ],
+    "fileFlags": [
+     "-f",
+     "--file"
+    ],
+    "stdin": true
+   },
+   "when": [
+    {
+     "flag": [
+      "-f",
+      "--file"
+     ],
+     "say": "runs the SQL file {target}",
+     "sayNoTarget": "runs a SQL file",
+     "target": {
+      "flag": [
+       "-f",
+       "--file"
+      ]
+     }
+    },
+    {
+     "flag": [
+      "-l",
+      "--list"
+     ],
+     "kind": "read",
+     "level": 0,
+     "say": "lists the Postgres databases",
+     "rule": "",
+     "sayNoTarget": "lists the Postgres databases"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "opens a Postgres session on {target}",
+  "target": {
+   "pos": 0,
+   "flag": [
+    "-d",
+    "--dbname"
+   ]
+  },
+  "sayNoTarget": "opens a Postgres session",
+  "sql": {
+   "flags": [
+    "-c",
+    "--command"
+   ],
+   "fileFlags": [
+    "-f",
+    "--file"
+   ],
+   "stdin": true
+  },
+  "when": [
+   {
+    "flag": [
+     "-f",
+     "--file"
+    ],
+    "say": "runs the SQL file {target}",
+    "sayNoTarget": "runs a SQL file",
+    "target": {
+     "flag": [
+      "-f",
+      "--file"
+     ]
+    }
+   },
+   {
+    "flag": [
+     "-l",
+     "--list"
+    ],
+    "kind": "read",
+    "level": 0,
+    "say": "lists the Postgres databases",
+    "rule": "",
+    "sayNoTarget": "lists the Postgres databases"
+   }
+  ],
+  "flags": [
+   "database"
+  ]
+ }
+}

@@ -1,0 +1,17 @@
+{
+  "tool": "qpdf",
+  "noun": "qpdf",
+  "domain": "misc",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "transforms PDF files"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "transforms PDF files"
+    }
+  }
+}

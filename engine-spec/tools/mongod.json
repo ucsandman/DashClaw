@@ -1,0 +1,76 @@
+{
+ "tool": "mongod",
+ "noun": "MongoDB",
+ "domain": "db",
+ "valueFlags": [
+  "--dbpath",
+  "--port",
+  "--bind_ip",
+  "--config",
+  "-f",
+  "--logpath",
+  "--replSet"
+ ],
+ "sub": {
+  "": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts a MongoDB server",
+   "when": [
+    {
+     "flag": [
+      "--shutdown"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H9.db_shutdown",
+     "say": "shuts down the MongoDB server",
+     "sayNoTarget": "shuts down the MongoDB server"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mongod",
+     "sayNoTarget": "shows help for mongod"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "change",
+  "level": 0,
+  "say": "starts a MongoDB server",
+  "when": [
+   {
+    "flag": [
+     "--shutdown"
+    ],
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H9.db_shutdown",
+    "say": "shuts down the MongoDB server",
+    "sayNoTarget": "shuts down the MongoDB server"
+   },
+   {
+    "flag": [
+     "--help"
+    ],
+    "kind": "read",
+    "level": 0,
+    "rule": "",
+    "say": "shows help for mongod",
+    "sayNoTarget": "shows help for mongod"
+   }
+  ],
+  "flags": [
+   "database"
+  ]
+ }
+}

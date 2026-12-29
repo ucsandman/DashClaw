@@ -1,0 +1,17 @@
+{
+  "tool": "nasm",
+  "noun": "NASM",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "assembles code"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "assembles code"
+    }
+  }
+}

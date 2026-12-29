@@ -1,0 +1,19 @@
+{
+  "tool": "unzip",
+  "aliases": [
+    "unrar"
+  ],
+  "noun": "unzip",
+  "domain": "fs",
+  "valueFlags": [
+    "-d",
+    "-x",
+    "-P"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "unpacks a zip archive",
+    "handler": "archive"
+  }
+}

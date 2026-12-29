@@ -1,0 +1,65 @@
+{
+ "tool": "migrate-mongo",
+ "noun": "migrate-mongo",
+ "domain": "db",
+ "valueFlags": [
+  "-f",
+  "--file"
+ ],
+ "env": {
+  "flags": [
+   "-f",
+   "--file"
+  ],
+  "vars": [
+   "MONGODB_URI",
+   "NODE_ENV"
+  ]
+ },
+ "sub": {
+  "up": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending MongoDB migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "down": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back the last MongoDB migration",
+   "flags": [
+    "database"
+   ]
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the MongoDB migration status",
+   "flags": [
+    "database"
+   ]
+  },
+  "create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the MongoDB migration {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets up MongoDB migrations",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

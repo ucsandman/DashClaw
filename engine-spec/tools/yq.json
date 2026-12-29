@@ -1,0 +1,51 @@
+{
+  "tool": "yq",
+  "noun": "yq",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads and filters YAML data",
+    "target": {
+      "pos": 1
+    },
+    "when": [
+      {
+        "flag": [
+          "-i",
+          "--in-place"
+        ],
+        "kind": "change",
+        "say": "edits {target} with yq",
+        "sayNoTarget": "edits a file with yq"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads and filters YAML data",
+      "target": {
+        "pos": 1
+      },
+      "when": [
+        {
+          "flag": [
+            "-i",
+            "--in-place"
+          ],
+          "kind": "change",
+          "say": "edits {target} with yq",
+          "sayNoTarget": "edits a file with yq"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-p",
+    "-o",
+    "--from-file",
+    "--indent"
+  ]
+}

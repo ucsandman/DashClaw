@@ -1,0 +1,131 @@
+{
+ "tool": "dart",
+ "noun": "Dart",
+ "domain": "build",
+ "sub": {
+  "pub get": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs Dart packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "pub add": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds a Dart package",
+   "flags": [
+    "package"
+   ]
+  },
+  "pub remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes a Dart package",
+   "flags": [
+    "package"
+   ]
+  },
+  "pub upgrade": {
+   "kind": "change",
+   "level": 0,
+   "say": "upgrades Dart packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "pub outdated": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists outdated packages"
+  },
+  "pub run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a Dart package script"
+  },
+  "pub publish": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes this package to pub.dev",
+   "rule": "G.publish",
+   "when": [
+    {
+     "say": "previews publishing without uploading anything",
+     "level": 0,
+     "kind": "read",
+     "flag": [
+      "--dry-run",
+      "-n"
+     ]
+    }
+   ],
+   "flags": [
+    "package",
+    "deploy"
+   ]
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs dart run"
+  },
+  "test": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs dart test"
+  },
+  "analyze": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs dart analyze"
+  },
+  "compile": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs dart compile"
+  },
+  "doc": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs dart doc"
+  },
+  "format": {
+   "kind": "change",
+   "level": 0,
+   "say": "formats Dart code"
+  },
+  "fix": {
+   "kind": "change",
+   "level": 0,
+   "say": "applies Dart fixes"
+  },
+  "create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Dart project"
+  },
+  "pub global activate": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs a global Dart tool",
+   "flags": [
+    "package"
+   ]
+  }
+ },
+ "valueFlags": [
+  "-C",
+  "--directory"
+ ],
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "runs the Dart file {target}",
+  "target": {
+   "pos": 0
+  },
+  "sayNoTarget": "runs Dart"
+ }
+}

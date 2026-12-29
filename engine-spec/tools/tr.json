@@ -1,0 +1,17 @@
+{
+  "tool": "tr",
+  "noun": "tr",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "replaces or removes characters in text"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "replaces or removes characters in text"
+    }
+  }
+}

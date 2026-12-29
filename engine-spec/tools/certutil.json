@@ -1,0 +1,35 @@
+{
+  "tool": "certutil",
+  "noun": "certutil",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "works with certificates",
+    "when": [
+      {
+        "re": "^[-/](?:[dD][eE][cC][oO][dD][eE]|[dD][eE][cC][oO][dD][eE][hH][eE][xX]|[uU][rR][lL][cC][aA][cC][hH][eE]|[eE][nN][cC][oO][dD][eE])$",
+        "say": "downloads or decodes a file with a Windows certificate tool",
+        "rule": "G.lolbin",
+        "kind": "change",
+        "level": 1
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "works with certificates",
+      "when": [
+        {
+          "re": "^[-/](?:[dD][eE][cC][oO][dD][eE]|[dD][eE][cC][oO][dD][eE][hH][eE][xX]|[uU][rR][lL][cC][aA][cC][hH][eE]|[eE][nN][cC][oO][dD][eE])$",
+          "say": "downloads or decodes a file with a Windows certificate tool",
+          "rule": "G.lolbin",
+          "kind": "change",
+          "level": 1
+        }
+      ]
+    }
+  }
+}

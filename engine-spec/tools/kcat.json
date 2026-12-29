@@ -1,0 +1,110 @@
+{
+ "tool": "kcat",
+ "aliases": [
+  "kafkacat"
+ ],
+ "noun": "Kafka",
+ "domain": "db",
+ "valueFlags": [
+  "-b",
+  "-t",
+  "-p",
+  "-o",
+  "-c",
+  "-G",
+  "-X",
+  "-F",
+  "-K",
+  "-D",
+  "-f",
+  "-s",
+  "-r"
+ ],
+ "env": {
+  "flags": [
+   "-b"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Kafka topic {target}",
+   "target": {
+    "flag": [
+     "-t"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "-L"
+     ],
+     "kind": "read",
+     "level": 0,
+     "say": "lists the Kafka topics",
+     "rule": "",
+     "sayNoTarget": "lists the Kafka topics"
+    },
+    {
+     "flag": [
+      "-P"
+     ],
+     "kind": "change",
+     "level": 0,
+     "say": "writes messages to the Kafka topic {target}",
+     "target": {
+      "flag": [
+       "-t"
+      ]
+     },
+     "rule": "",
+     "sayNoTarget": "writes messages to the Kafka topic an unnamed target"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "read",
+  "level": 0,
+  "say": "reads the Kafka topic {target}",
+  "target": {
+   "flag": [
+    "-t"
+   ]
+  },
+  "when": [
+   {
+    "flag": [
+     "-L"
+    ],
+    "kind": "read",
+    "level": 0,
+    "say": "lists the Kafka topics",
+    "rule": "",
+    "sayNoTarget": "lists the Kafka topics"
+   },
+   {
+    "flag": [
+     "-P"
+    ],
+    "kind": "change",
+    "level": 0,
+    "say": "writes messages to the Kafka topic {target}",
+    "target": {
+     "flag": [
+      "-t"
+     ]
+    },
+    "rule": "",
+    "sayNoTarget": "writes messages to the Kafka topic an unnamed target"
+   }
+  ],
+  "flags": [
+   "database"
+  ]
+ }
+}

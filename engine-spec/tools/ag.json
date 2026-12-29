@@ -1,0 +1,58 @@
+{
+  "tool": "ag",
+  "noun": "ag",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "searches {target} for text",
+    "target": {
+      "pos": 1
+    },
+    "sayNoTarget": "searches files for text",
+    "when": [
+      {
+        "flag": [
+          "-e",
+          "--regexp",
+          "--file"
+        ],
+        "target": {
+          "pos": 0
+        }
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "searches {target} for text",
+      "target": {
+        "pos": 1
+      },
+      "sayNoTarget": "searches files for text",
+      "when": [
+        {
+          "flag": [
+            "-e",
+            "--regexp",
+            "--file"
+          ],
+          "target": {
+            "pos": 0
+          }
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-A",
+    "-B",
+    "-C",
+    "-G",
+    "-m",
+    "--ignore",
+    "--depth"
+  ]
+}

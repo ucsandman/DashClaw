@@ -1,0 +1,225 @@
+{
+ "tool": "rabbitmqadmin",
+ "noun": "RabbitMQ",
+ "domain": "db",
+ "valueFlags": [
+  "-H",
+  "--host",
+  "-P",
+  "--port",
+  "-V",
+  "--vhost",
+  "-u",
+  "--username",
+  "-p",
+  "--password",
+  "-c",
+  "--config",
+  "-N",
+  "--node",
+  "-f",
+  "--format",
+  "-U",
+  "--base-uri"
+ ],
+ "env": {
+  "flags": [
+   "-H",
+   "--host",
+   "-V",
+   "--vhost",
+   "-N",
+   "--node",
+   "-U",
+   "--base-uri"
+  ]
+ },
+ "sub": {
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the RabbitMQ {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "show": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the RabbitMQ {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads messages from a RabbitMQ queue",
+   "flags": [
+    "database"
+   ]
+  },
+  "declare": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a RabbitMQ {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "publish": {
+   "kind": "change",
+   "level": 0,
+   "say": "publishes a RabbitMQ message",
+   "flags": [
+    "database"
+   ]
+  },
+  "purge": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.queue_purge",
+   "say": "deletes every message in a RabbitMQ queue",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rabbitmqadmin",
+     "sayNoTarget": "shows help for rabbitmqadmin"
+    }
+   ]
+  },
+  "delete queue": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_queue",
+   "say": "deletes a RabbitMQ queue",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rabbitmqadmin",
+     "sayNoTarget": "shows help for rabbitmqadmin"
+    }
+   ]
+  },
+  "delete vhost": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_vhost",
+   "say": "deletes a RabbitMQ virtual host and its queues",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rabbitmqadmin",
+     "sayNoTarget": "shows help for rabbitmqadmin"
+    }
+   ]
+  },
+  "delete user": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.db_user",
+   "say": "deletes a RabbitMQ user",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rabbitmqadmin",
+     "sayNoTarget": "shows help for rabbitmqadmin"
+    }
+   ]
+  },
+  "delete exchange": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.exchange_delete",
+   "say": "deletes a RabbitMQ exchange",
+   "flags": [
+    "database"
+   ]
+  },
+  "delete binding": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.binding_delete",
+   "say": "deletes a RabbitMQ binding",
+   "flags": [
+    "database"
+   ]
+  },
+  "delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.resource_delete",
+   "say": "deletes a RabbitMQ object",
+   "flags": [
+    "database"
+   ]
+  },
+  "export": {
+   "kind": "read",
+   "level": 0,
+   "say": "exports the RabbitMQ definitions",
+   "flags": [
+    "database"
+   ]
+  },
+  "import": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.config_change",
+   "say": "imports RabbitMQ definitions",
+   "flags": [
+    "database"
+   ]
+  },
+  "close": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.db_kill",
+   "say": "closes a RabbitMQ connection",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

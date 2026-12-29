@@ -1,0 +1,35 @@
+{
+  "tool": "foreman",
+  "noun": "Foreman",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the project's processes with Foreman"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the project's processes with Foreman"
+    },
+    "start": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the project's processes with Foreman"
+    },
+    "run": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a command with Foreman",
+      "exec": {
+        "fromPos": 0
+      }
+    },
+    "check": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks the process file"
+    }
+  }
+}

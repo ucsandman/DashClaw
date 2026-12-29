@@ -1,0 +1,571 @@
+{
+ "tool": "helm",
+ "noun": "Helm",
+ "domain": "k8s",
+ "aliases": [
+  "helm.exe",
+  "helm3"
+ ],
+ "valueFlags": [
+  "-n",
+  "--namespace",
+  "--kube-context",
+  "--kubeconfig",
+  "-f",
+  "--values",
+  "--set",
+  "--set-string",
+  "--set-file",
+  "--set-json",
+  "--version",
+  "--repo",
+  "--timeout",
+  "-o",
+  "--output",
+  "--history-max",
+  "--description",
+  "--username",
+  "--password",
+  "--revision",
+  "--kube-apiserver",
+  "--kube-token",
+  "--ca-file",
+  "--cert-file",
+  "--key-file",
+  "--keyring",
+  "-d",
+  "--destination",
+  "--app-version",
+  "--post-renderer",
+  "-l",
+  "--selector",
+  "--max",
+  "--filter",
+  "--api-versions",
+  "--kube-version",
+  "-s",
+  "--show-only",
+  "--output-dir",
+  "--name-template",
+  "--cascade"
+ ],
+ "env": {
+  "flags": [
+   "--kube-context",
+   "-n",
+   "--namespace",
+   "--kubeconfig",
+   "-f",
+   "--values"
+  ],
+  "vars": [
+   "KUBECONFIG",
+   "HELM_KUBECONTEXT",
+   "HELM_NAMESPACE"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "install": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "installs or upgrades the Helm release {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "installs or upgrades the Helm release",
+   "when": [
+    {
+     "flag": [
+      "--force"
+     ],
+     "say": "upgrades the Helm release {target}, replacing resources by force",
+     "sayNoTarget": "upgrades the Helm release, replacing resources by force"
+    },
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Helm change without applying it",
+     "sayNoTarget": "previews a Helm change without applying it"
+    }
+   ]
+  },
+  "upgrade": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "installs or upgrades the Helm release {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "installs or upgrades the Helm release",
+   "when": [
+    {
+     "flag": [
+      "--force"
+     ],
+     "say": "upgrades the Helm release {target}, replacing resources by force",
+     "sayNoTarget": "upgrades the Helm release, replacing resources by force"
+    },
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Helm change without applying it",
+     "sayNoTarget": "previews a Helm change without applying it"
+    }
+   ]
+  },
+  "uninstall": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.helm_uninstall",
+   "say": "uninstalls the Helm release {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "uninstalls the Helm release",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews uninstalling a Helm release without changing anything",
+     "sayNoTarget": "previews uninstalling a Helm release without changing anything"
+    }
+   ]
+  },
+  "delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.helm_uninstall",
+   "say": "uninstalls the Helm release {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "uninstalls the Helm release",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews uninstalling a Helm release without changing anything",
+     "sayNoTarget": "previews uninstalling a Helm release without changing anything"
+    }
+   ]
+  },
+  "del": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.helm_uninstall",
+   "say": "uninstalls the Helm release {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "uninstalls the Helm release",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews uninstalling a Helm release without changing anything",
+     "sayNoTarget": "previews uninstalling a Helm release without changing anything"
+    }
+   ]
+  },
+  "un": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.helm_uninstall",
+   "say": "uninstalls the Helm release {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "uninstalls the Helm release",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews uninstalling a Helm release without changing anything",
+     "sayNoTarget": "previews uninstalling a Helm release without changing anything"
+    }
+   ]
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Helm releases"
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Helm releases"
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Helm release {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "reads the Helm release"
+  },
+  "history": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Helm release {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "reads the Helm release"
+  },
+  "get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads details of the Helm release {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "reads details of the Helm release"
+  },
+  "get values": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads details of the Helm release {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "reads details of the Helm release"
+  },
+  "get manifest": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads details of the Helm release {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "reads details of the Helm release"
+  },
+  "get all": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads details of the Helm release {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "reads details of the Helm release"
+  },
+  "get hooks": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads details of the Helm release {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "reads details of the Helm release"
+  },
+  "get notes": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads details of the Helm release {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "reads details of the Helm release"
+  },
+  "get metadata": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads details of the Helm release {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "reads details of the Helm release"
+  },
+  "search": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Helm information"
+  },
+  "search repo": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Helm information"
+  },
+  "search hub": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Helm information"
+  },
+  "show": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Helm information"
+  },
+  "show values": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Helm information"
+  },
+  "show chart": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Helm information"
+  },
+  "show all": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Helm information"
+  },
+  "show readme": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Helm information"
+  },
+  "inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Helm information"
+  },
+  "env": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Helm information"
+  },
+  "verify": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Helm information"
+  },
+  "repo list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Helm information"
+  },
+  "dependency list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Helm information"
+  },
+  "plugin list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Helm information"
+  },
+  "registry": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Helm information"
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "rollback": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "rolls back the Helm release {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "rolls back the Helm release",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Helm rollback without applying it",
+     "sayNoTarget": "previews a Helm rollback without applying it"
+    }
+   ]
+  },
+  "test": {
+   "kind": "exec",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "runs the tests of the Helm release {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "runs the tests of the Helm release"
+  },
+  "repo add": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds the Helm chart repository {target}",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false,
+   "sayNoTarget": "adds the Helm chart repository"
+  },
+  "repo update": {
+   "kind": "change",
+   "level": 0,
+   "say": "refreshes the Helm repository indexes",
+   "envSensitive": false
+  },
+  "repo remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the Helm chart repository {target}",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the Helm chart repository"
+  },
+  "repo index": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes a Helm repository index"
+  },
+  "template": {
+   "kind": "read",
+   "level": 0,
+   "say": "renders chart templates locally"
+  },
+  "lint": {
+   "kind": "read",
+   "level": 0,
+   "say": "lints the chart {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "lints the chart"
+  },
+  "create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a new chart directory {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "creates a new chart directory"
+  },
+  "package": {
+   "kind": "change",
+   "level": 0,
+   "say": "packages the chart {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "packages the chart"
+  },
+  "pull": {
+   "kind": "change",
+   "level": 0,
+   "say": "downloads the chart {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "downloads the chart"
+  },
+  "dependency update": {
+   "kind": "change",
+   "level": 0,
+   "say": "downloads chart dependencies"
+  },
+  "dependency build": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds chart dependencies"
+  },
+  "plugin install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs the Helm plugin {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "installs the Helm plugin"
+  },
+  "plugin uninstall": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the Helm plugin {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the Helm plugin"
+  },
+  "plugin update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the Helm plugin {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "updates the Helm plugin"
+  },
+  "push": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "pushes the chart {target} to a registry",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "pushes the chart to a registry"
+  },
+  "registry login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to the chart registry {target}",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "logs to the chart registry"
+  },
+  "registry logout": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs out of a chart registry",
+   "envSensitive": false
+  }
+ }
+}

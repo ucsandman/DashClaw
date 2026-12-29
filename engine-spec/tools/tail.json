@@ -1,0 +1,23 @@
+{
+  "tool": "tail",
+  "aliases": [
+    "gtail"
+  ],
+  "noun": "tail",
+  "domain": "text",
+  "valueFlags": [
+    "-n",
+    "--lines",
+    "-c",
+    "--bytes",
+    "--pid",
+    "-s",
+    "--sleep-interval"
+  ],
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads the end of files",
+    "handler": "cat"
+  }
+}

@@ -1,0 +1,260 @@
+{
+ "tool": "eb",
+ "noun": "Elastic Beanstalk",
+ "domain": "platform",
+ "sub": {
+  "terminate": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "terminates the Elastic Beanstalk environment {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--all"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "terminates the whole Elastic Beanstalk application",
+     "rule": "H3.stack"
+    }
+   ]
+  },
+  "create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the Elastic Beanstalk environment {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "pos": 0
+   }
+  },
+  "clone": {
+   "kind": "change",
+   "level": 1,
+   "say": "clones the environment {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "pos": 0
+   }
+  },
+  "deploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys the application to environment {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "swap": {
+   "kind": "change",
+   "level": 1,
+   "say": "swaps the addresses of environment {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "setenv": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes environment variables of the application",
+   "rule": "G.prod_change"
+  },
+  "config": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the configuration of environment {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "upgrade": {
+   "kind": "change",
+   "level": 1,
+   "say": "upgrades the platform of environment {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "scale": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the instance count",
+   "rule": "G.prod_change",
+   "when": [
+    {
+     "re": "^0$",
+     "kind": "change",
+     "level": 2,
+     "say": "scales the environment to zero",
+     "rule": "H9.stop_service"
+    }
+   ]
+  },
+  "abort": {
+   "kind": "change",
+   "level": 1,
+   "say": "aborts the running update of {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "restore": {
+   "kind": "change",
+   "level": 1,
+   "say": "rebuilds a terminated environment {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "printenv": {
+   "kind": "read",
+   "level": 1,
+   "say": "prints the environment variables of {target}",
+   "rule": "G.env_print",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "ssh": {
+   "kind": "exec",
+   "level": 1,
+   "say": "opens a shell on environment {target}",
+   "rule": "G.remote_exec",
+   "target": {
+    "pos": 0
+   },
+   "exec": {
+    "flag": [
+     "--command",
+     "-c"
+    ],
+    "remote": true
+   }
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "configures the Elastic Beanstalk project"
+  },
+  "use": {
+   "kind": "change",
+   "level": 0,
+   "say": "switches the default environment to {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "local run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the application locally"
+  },
+  "open": {
+   "kind": "read",
+   "level": 0,
+   "say": "opens the application address"
+  },
+  "console": {
+   "kind": "read",
+   "level": 0,
+   "say": "opens the AWS console"
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the environment status"
+  },
+  "health": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the environment health"
+  },
+  "logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the environment logs"
+  },
+  "events": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the environment events"
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists environments"
+  },
+  "appversion": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists application versions",
+   "when": [
+    {
+     "flag": [
+      "--delete",
+      "-d"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "deletes an application version",
+     "rule": "H3.destroy"
+    }
+   ]
+  }
+ },
+ "aliases": [
+  "eb.exe"
+ ],
+ "valueFlags": [
+  "--cfg",
+  "--cname",
+  "--command",
+  "--destination_name",
+  "--envvars",
+  "--instance_type",
+  "--label",
+  "--message",
+  "--number",
+  "--profile",
+  "--region",
+  "--timeout",
+  "--version",
+  "-c",
+  "-i",
+  "-l",
+  "-m",
+  "-n",
+  "-r"
+ ],
+ "env": {
+  "flags": [
+   "--profile"
+  ],
+  "vars": [
+   "AWS_PROFILE"
+  ],
+  "positional": true
+ },
+ "always": [
+  {
+   "flag": [
+    "--help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for eb"
+  }
+ ]
+}

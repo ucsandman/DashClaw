@@ -1,0 +1,151 @@
+{
+ "tool": "rbenv",
+ "noun": "rbenv",
+ "domain": "pkg",
+ "sub": {
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with rbenv",
+   "flags": [
+    "package"
+   ]
+  },
+  "use": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with rbenv",
+   "flags": [
+    "package"
+   ]
+  },
+  "i": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with rbenv",
+   "flags": [
+    "package"
+   ]
+  },
+  "add": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with rbenv",
+   "flags": [
+    "package"
+   ]
+  },
+  "uninstall": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls a tool version with rbenv",
+   "flags": [
+    "package"
+   ]
+  },
+  "remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls a tool version with rbenv",
+   "flags": [
+    "package"
+   ]
+  },
+  "rm": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls a tool version with rbenv",
+   "flags": [
+    "package"
+   ]
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads rbenv version information"
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads rbenv version information"
+  },
+  "current": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads rbenv version information"
+  },
+  "which": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads rbenv version information"
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads rbenv version information"
+  },
+  "list-remote": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads rbenv version information"
+  },
+  "ls-remote": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads rbenv version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads rbenv version information"
+  },
+  "doctor": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads rbenv version information"
+  },
+  "where": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads rbenv version information"
+  },
+  "global": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets the global Ruby version"
+  },
+  "local": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets the folder Ruby version"
+  },
+  "shell": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets the shell Ruby version"
+  },
+  "versions": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Ruby versions"
+  },
+  "rehash": {
+   "kind": "change",
+   "level": 0,
+   "say": "rebuilds shims"
+  },
+  "exec": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command through rbenv",
+   "exec": {
+    "fromPos": 0
+   }
+  },
+  "init": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints rbenv shell setup"
+  }
+ }
+}

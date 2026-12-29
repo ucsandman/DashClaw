@@ -1,0 +1,1760 @@
+{
+ "tool": "mix",
+ "noun": "Elixir",
+ "domain": "db",
+ "valueFlags": [
+  "-r",
+  "--repo",
+  "-e",
+  "--eval",
+  "-n",
+  "--step",
+  "--to",
+  "--only",
+  "--seed",
+  "--max-failures",
+  "-s",
+  "--sname"
+ ],
+ "env": {
+  "flags": [
+   "-r",
+   "--repo"
+  ],
+  "vars": [
+   "MIX_ENV",
+   "DATABASE_URL"
+  ]
+ },
+ "sub": {
+  "ecto.drop": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "drops the Ecto database",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "ecto.reset": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "drops the Ecto database and builds it again",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "ecto.create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Ecto database",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "ecto.migrate": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending Ecto migrations",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "ecto.migrations": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Ecto migrations",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "ecto.setup": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Ecto database and runs its migrations and seeds",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "ecto.rollback": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back the last Ecto migration",
+   "when": [
+    {
+     "flag": [
+      "--all"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every Ecto migration",
+     "sayNoTarget": "rolls back every Ecto migration"
+    },
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "ecto.dump": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the Ecto schema file",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "ecto.load": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.schema_load",
+   "say": "loads the schema file into the Ecto database",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "ecto.gen.migration": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Ecto migration {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "ecto.gen.repo": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates an Ecto repo",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "test": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Elixir tests",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "compile": {
+   "kind": "change",
+   "level": 0,
+   "say": "compiles the Elixir project",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "format": {
+   "kind": "change",
+   "level": 0,
+   "say": "formats the Elixir code",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "credo": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the Elixir code",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "dialyzer": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the Elixir types",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "phx.server": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts the Phoenix server",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "phx.routes": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Phoenix routes",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "phx.new": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Phoenix app {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "phx.digest": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds the Phoenix assets",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "phx.digest.clean": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes old Phoenix assets",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "phx.gen.secret": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints a new random secret",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "new": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Elixir project {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Elixir code in the project",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "release": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds an Elixir release",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "docs": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds the Elixir docs",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "clean": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the Elixir build files",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "do": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs several Elixir tasks",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Elixir tasks",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "xref": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Elixir call graph",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "app.config": {
+   "kind": "change",
+   "level": 0,
+   "say": "configures the Elixir app",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "hex.publish": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "publishes the Elixir package to Hex",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "hex.retire": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "retires a Hex package version",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "hex.info": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a Hex package",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "hex.outdated": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists outdated Hex packages",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "hex.audit": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks for retired Hex packages",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "hex.search": {
+   "kind": "read",
+   "level": 0,
+   "say": "searches Hex packages",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "local.hex": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs Hex",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "local.rebar": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs Rebar",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "archive.install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs an Elixir archive",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "escript.build": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds an Elixir script",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "escript.install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs an Elixir script",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the default Elixir task",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "verbs": [
+  {
+   "re": "^deps(?:[.][a-z.]+)?$",
+   "kind": "change",
+   "level": 0,
+   "say": "manages the Elixir dependencies",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  {
+   "re": "^(?:phx|ash|igniter)[.]gen[.][a-z._]+$|^phx[.]gen$",
+   "kind": "change",
+   "level": 0,
+   "say": "generates Phoenix code: {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "generates Phoenix code",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  {
+   "re": "^(?:assets|tailwind|esbuild|gettext|sobelow|coveralls|compile)(?:[.][a-z._]+)?$",
+   "kind": "exec",
+   "level": 0,
+   "say": "builds or checks the Elixir project",
+   "when": [
+    {
+     "re": "^ecto[.]drop,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Ecto database",
+     "sayNoTarget": "drops the Ecto database"
+    },
+    {
+     "re": "^ecto[.]reset,?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Ecto database and builds it again",
+     "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mix",
+     "sayNoTarget": "shows help for mix"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  }
+ ],
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "runs the Elixir task {target}",
+  "target": {
+   "pos": 0
+  },
+  "when": [
+   {
+    "re": "^ecto[.]drop,?$",
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H2.drop_database",
+    "say": "drops the Ecto database",
+    "sayNoTarget": "drops the Ecto database"
+   },
+   {
+    "re": "^ecto[.]reset,?$",
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H2.reset",
+    "say": "drops the Ecto database and builds it again",
+    "sayNoTarget": "drops the Ecto database and builds it again"
+   },
+   {
+    "flag": [
+     "--help"
+    ],
+    "kind": "read",
+    "level": 0,
+    "rule": "",
+    "say": "shows help for mix",
+    "sayNoTarget": "shows help for mix"
+   }
+  ],
+  "flags": [
+   "database"
+  ]
+ }
+}

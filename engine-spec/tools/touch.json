@@ -1,0 +1,30 @@
+{
+  "tool": "touch",
+  "noun": "touch",
+  "domain": "fs",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "creates or updates the timestamp of {target}",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "creates an empty file"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates or updates the timestamp of {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "creates an empty file"
+    }
+  },
+  "valueFlags": [
+    "-d",
+    "-t",
+    "-r"
+  ]
+}

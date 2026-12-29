@@ -1,0 +1,1436 @@
+{
+ "tool": "oc",
+ "noun": "OpenShift",
+ "domain": "k8s",
+ "aliases": [
+  "oc.exe"
+ ],
+ "valueFlags": [
+  "-n",
+  "--namespace",
+  "--context",
+  "--kubeconfig",
+  "-l",
+  "--selector",
+  "-o",
+  "--output",
+  "-f",
+  "--filename",
+  "-c",
+  "--container",
+  "--cluster",
+  "--user",
+  "--replicas",
+  "--field-selector",
+  "--grace-period",
+  "--timeout",
+  "-k",
+  "--kustomize",
+  "-s",
+  "--server",
+  "--token",
+  "--as",
+  "--as-group",
+  "--type",
+  "-p",
+  "--patch",
+  "--image",
+  "--port",
+  "--env",
+  "--from-literal",
+  "--from-file",
+  "--from-env-file",
+  "--to-revision",
+  "--target-port",
+  "--name",
+  "--for",
+  "--tail",
+  "--since",
+  "--since-time",
+  "--sort-by",
+  "-L",
+  "--label-columns",
+  "--template",
+  "--restart",
+  "--overrides",
+  "--serviceaccount",
+  "--clusterrole",
+  "--role",
+  "--current-replicas",
+  "--resource-version",
+  "--cascade",
+  "--request-timeout",
+  "--address",
+  "--pod-running-timeout",
+  "--requests",
+  "--limits",
+  "--schedule",
+  "--verb",
+  "--resource",
+  "--group",
+  "--duration",
+  "--audience",
+  "--max-log-requests",
+  "--profile",
+  "--target",
+  "--revision",
+  "--min",
+  "--max",
+  "--cpu-percent",
+  "--docker-server",
+  "--docker-username",
+  "--docker-password",
+  "--cert",
+  "--key",
+  "--certificate-authority",
+  "--client-certificate",
+  "--client-key"
+ ],
+ "env": {
+  "flags": [
+   "--context",
+   "-n",
+   "--namespace",
+   "--kubeconfig",
+   "--cluster"
+  ],
+  "vars": [
+   "KUBECONFIG"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Kubernetes {target}",
+   "sayNoTarget": "reads Kubernetes resources",
+   "target": {
+    "rest": true
+   },
+   "when": [
+    {
+     "flag": [
+      "-o",
+      "--output",
+      "-oyaml",
+      "-ojson",
+      "--template"
+     ],
+     "re": "^(?:[a-z]+,)*(?:secret|secrets)(?:[,/][^ ]*)?$",
+     "level": 2,
+     "rule": "H5.secret_print",
+     "say": "prints the contents of Kubernetes secrets",
+     "flags": [
+      "secret_exposure"
+     ],
+     "envSensitive": false,
+     "sayNoTarget": "prints the contents of Kubernetes secrets"
+    },
+    {
+     "flag": [
+      "-o",
+      "--output"
+     ],
+     "re": "^(?:name|wide|--output=name|--output=wide|-o=name|-o=wide)$",
+     "level": 0,
+     "rule": "",
+     "say": "reads Kubernetes {target}",
+     "sayNoTarget": "reads Kubernetes"
+    }
+   ]
+  },
+  "describe": {
+   "kind": "read",
+   "level": 0,
+   "say": "describes Kubernetes {target}",
+   "sayNoTarget": "describes Kubernetes resources",
+   "target": {
+    "rest": true
+   }
+  },
+  "logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the logs of {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "reads the logs"
+  },
+  "top": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows Kubernetes resource usage"
+  },
+  "explain": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows documentation for the Kubernetes type {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "shows documentation for the Kubernetes type"
+  },
+  "api-resources": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Kubernetes API types"
+  },
+  "api-versions": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Kubernetes API types"
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Kubernetes information"
+  },
+  "cluster-info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Kubernetes information"
+  },
+  "options": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Kubernetes information"
+  },
+  "completion": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Kubernetes information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Kubernetes information"
+  },
+  "plugin list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Kubernetes information"
+  },
+  "diff": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Kubernetes information"
+  },
+  "wait": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Kubernetes information"
+  },
+  "events": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Kubernetes information"
+  },
+  "kustomize": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Kubernetes information"
+  },
+  "cluster-info dump": {
+   "kind": "read",
+   "level": 0,
+   "say": "dumps Kubernetes cluster state"
+  },
+  "auth can-i": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks Kubernetes permissions"
+  },
+  "auth whoami": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the current Kubernetes identity"
+  },
+  "auth reconcile": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "reconciles Kubernetes access rules",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Kubernetes change without applying it",
+     "sayNoTarget": "previews a Kubernetes change without applying it"
+    }
+   ]
+  },
+  "config": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the kubeconfig"
+  },
+  "config view": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the kubeconfig",
+   "when": [
+    {
+     "flag": [
+      "--raw",
+      "--flatten"
+     ],
+     "level": 2,
+     "rule": "H5.secret_print",
+     "say": "prints the kubeconfig including its credentials",
+     "flags": [
+      "secret_exposure"
+     ],
+     "envSensitive": false,
+     "sayNoTarget": "prints the kubeconfig including its credentials"
+    }
+   ]
+  },
+  "config get-contexts": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists kube contexts"
+  },
+  "config current-context": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the current kube context"
+  },
+  "config get-clusters": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists kube clusters"
+  },
+  "config get-users": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists kube users"
+  },
+  "config use-context": {
+   "kind": "change",
+   "level": 0,
+   "say": "switches the kube context to {target}",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "switches the kube context"
+  },
+  "config set-context": {
+   "kind": "change",
+   "level": 0,
+   "say": "edits the kube context {target}",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "edits the kube context"
+  },
+  "config set-cluster": {
+   "kind": "change",
+   "level": 0,
+   "say": "edits the kube cluster entry {target}",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "edits the kube cluster entry"
+  },
+  "config set-credentials": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes kube credentials for {target}",
+   "envSensitive": false,
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "writes kube credentials"
+  },
+  "config set": {
+   "kind": "change",
+   "level": 0,
+   "say": "edits the kubeconfig",
+   "envSensitive": false
+  },
+  "config unset": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes a kubeconfig entry",
+   "envSensitive": false
+  },
+  "config rename-context": {
+   "kind": "change",
+   "level": 0,
+   "say": "renames a kube context",
+   "envSensitive": false
+  },
+  "config delete-context": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the kube context {target} from the kubeconfig",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the kube context from the kubeconfig"
+  },
+  "config delete-cluster": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes a cluster entry from the kubeconfig",
+   "envSensitive": false
+  },
+  "config delete-user": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes a user entry from the kubeconfig",
+   "envSensitive": false
+  },
+  "apply": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "applies Kubernetes manifests from {target}",
+   "target": {
+    "flag": [
+     "-f",
+     "--filename",
+     "-k",
+     "--kustomize"
+    ]
+   },
+   "sayNoTarget": "applies Kubernetes manifests",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Kubernetes change without applying it",
+     "sayNoTarget": "previews a Kubernetes change without applying it"
+    },
+    {
+     "flag": [
+      "--prune"
+     ],
+     "level": 2,
+     "rule": "H3.k8s_delete",
+     "kind": "destroy",
+     "say": "applies Kubernetes manifests and deletes resources missing from them",
+     "sayNoTarget": "applies Kubernetes manifests and deletes resources missing from them"
+    },
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Kubernetes apply without changing anything",
+     "sayNoTarget": "previews a Kubernetes apply without changing anything"
+    }
+   ]
+  },
+  "apply view-last-applied": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the last applied configuration"
+  },
+  "create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "creates Kubernetes {target}",
+   "sayNoTarget": "creates Kubernetes resources",
+   "target": {
+    "rest": true
+   },
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Kubernetes change without applying it",
+     "sayNoTarget": "previews a Kubernetes change without applying it"
+    },
+    {
+     "re": "^--clusterrole=cluster-admin$",
+     "level": 2,
+     "rule": "H10.admin_grant",
+     "say": "grants cluster administrator access",
+     "sayNoTarget": "grants cluster administrator access"
+    },
+    {
+     "flag": [
+      "--clusterrole"
+     ],
+     "re": "^cluster-admin$",
+     "level": 2,
+     "rule": "H10.admin_grant",
+     "say": "grants cluster administrator access",
+     "sayNoTarget": "grants cluster administrator access"
+    },
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews granting cluster access without applying it",
+     "sayNoTarget": "previews granting cluster access without applying it"
+    }
+   ]
+  },
+  "create token": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "say": "prints a Kubernetes service account token",
+   "envSensitive": false,
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "replace": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "replaces Kubernetes resources from {target}",
+   "target": {
+    "flag": [
+     "-f",
+     "--filename",
+     "-k",
+     "--kustomize"
+    ]
+   },
+   "sayNoTarget": "replaces Kubernetes resources",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Kubernetes change without applying it",
+     "sayNoTarget": "previews a Kubernetes change without applying it"
+    },
+    {
+     "flag": [
+      "--force"
+     ],
+     "level": 2,
+     "rule": "H3.k8s_delete",
+     "kind": "destroy",
+     "say": "deletes and recreates Kubernetes resources from {target}",
+     "sayNoTarget": "deletes and recreates Kubernetes resources"
+    },
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Kubernetes replace without changing anything",
+     "sayNoTarget": "previews a Kubernetes replace without changing anything"
+    }
+   ]
+  },
+  "patch": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "patches the Kubernetes {target}",
+   "sayNoTarget": "patches Kubernetes resources",
+   "target": {
+    "rest": true
+   },
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Kubernetes change without applying it",
+     "sayNoTarget": "previews a Kubernetes change without applying it"
+    }
+   ]
+  },
+  "edit": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "edits the Kubernetes {target}",
+   "sayNoTarget": "edits Kubernetes resources",
+   "target": {
+    "rest": true
+   },
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Kubernetes change without applying it",
+     "sayNoTarget": "previews a Kubernetes change without applying it"
+    }
+   ]
+  },
+  "set": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes settings on Kubernetes resources",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Kubernetes change without applying it",
+     "sayNoTarget": "previews a Kubernetes change without applying it"
+    }
+   ]
+  },
+  "scale": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "scales the Kubernetes {target}",
+   "sayNoTarget": "scales Kubernetes workloads",
+   "target": {
+    "rest": true
+   },
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Kubernetes change without applying it",
+     "sayNoTarget": "previews a Kubernetes change without applying it"
+    },
+    {
+     "re": "^--replicas=0$",
+     "level": 1,
+     "rule": "G.scale_zero",
+     "say": "scales the Kubernetes {target} to zero replicas",
+     "sayNoTarget": "scales the Kubernetes to zero replicas"
+    },
+    {
+     "flag": [
+      "--replicas"
+     ],
+     "re": "^0$",
+     "level": 1,
+     "rule": "G.scale_zero",
+     "say": "scales the Kubernetes {target} to zero replicas",
+     "sayNoTarget": "scales the Kubernetes to zero replicas"
+    },
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews scaling without changing anything",
+     "sayNoTarget": "previews scaling without changing anything"
+    }
+   ]
+  },
+  "autoscale": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "configures autoscaling for {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "configures autoscaling",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Kubernetes change without applying it",
+     "sayNoTarget": "previews a Kubernetes change without applying it"
+    }
+   ]
+  },
+  "rollout": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads rollout state"
+  },
+  "rollout status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the rollout status of {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "shows the rollout status"
+  },
+  "rollout history": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the rollout history of {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "shows the rollout history"
+  },
+  "rollout restart": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "restarts the Kubernetes {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "restarts the Kubernetes",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Kubernetes change without applying it",
+     "sayNoTarget": "previews a Kubernetes change without applying it"
+    }
+   ]
+  },
+  "rollout undo": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "rolls back the Kubernetes {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "rolls back the Kubernetes",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Kubernetes change without applying it",
+     "sayNoTarget": "previews a Kubernetes change without applying it"
+    }
+   ]
+  },
+  "rollout pause": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "pauses the rollout of {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "pauses the rollout",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Kubernetes change without applying it",
+     "sayNoTarget": "previews a Kubernetes change without applying it"
+    }
+   ]
+  },
+  "rollout resume": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "resumes the rollout of {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "resumes the rollout",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Kubernetes change without applying it",
+     "sayNoTarget": "previews a Kubernetes change without applying it"
+    }
+   ]
+  },
+  "delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.k8s_delete",
+   "say": "deletes the Kubernetes {target}",
+   "flags": [
+    "destructive"
+   ],
+   "sayNoTarget": "deletes Kubernetes resources",
+   "target": {
+    "rest": true
+   },
+   "when": [
+    {
+     "pos": 0,
+     "re": "^(?:pod|pods|po|job|jobs|cronjob|cronjobs|cj|replicaset|replicasets|rs|event|events|ev)(?:,(?:pod|pods|po|job|jobs|cronjob|cronjobs|cj|replicaset|replicasets|rs|event|events|ev))*(?:/[^ ]*)?$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "re": "^(?:namespace|namespaces|ns|pv|pvc|persistentvolume|persistentvolumes|persistentvolumeclaim|persistentvolumeclaims|deployment|deployments|deploy|statefulset|statefulsets|sts|daemonset|daemonsets|ds|secret|secrets|configmap|configmaps|cm|service|services|svc|ingress|ingresses|ing|crd|crds|customresourcedefinition|customresourcedefinitions|clusterrole|clusterroles|clusterrolebinding|clusterrolebindings|node|nodes|no|storageclass|storageclasses|sc|all|project|projects)(?:\\.[a-z0-9.-]+)?/[^ ]*$",
+     "level": 2,
+     "rule": "H3.k8s_delete"
+    },
+    {
+     "pos": 0,
+     "re": "^(?:[a-z]+,)*(?:namespace|namespaces|ns|pv|pvc|persistentvolume|persistentvolumes|persistentvolumeclaim|persistentvolumeclaims|deployment|deployments|deploy|statefulset|statefulsets|sts|daemonset|daemonsets|ds|secret|secrets|configmap|configmaps|cm|service|services|svc|ingress|ingresses|ing|crd|crds|customresourcedefinition|customresourcedefinitions|clusterrole|clusterroles|clusterrolebinding|clusterrolebindings|node|nodes|no|storageclass|storageclasses|sc|all|project|projects)(?:\\.[a-z0-9.-]+)?(?:[,/][^ ]*)?$",
+     "level": 2,
+     "rule": "H3.k8s_delete"
+    },
+    {
+     "flag": [
+      "-f",
+      "--filename",
+      "-k",
+      "--kustomize"
+     ],
+     "level": 2,
+     "rule": "H3.k8s_delete",
+     "target": {
+      "flag": [
+       "-f",
+       "--filename",
+       "-k",
+       "--kustomize"
+      ]
+     },
+     "say": "deletes every Kubernetes resource listed in {target}",
+     "sayNoTarget": "deletes every Kubernetes resource listed in a manifest"
+    },
+    {
+     "flag": [
+      "--all",
+      "--all-namespaces",
+      "-A"
+     ],
+     "level": 2,
+     "rule": "H3.k8s_delete",
+     "say": "deletes all matching Kubernetes {target}",
+     "sayNoTarget": "deletes all matching Kubernetes resources"
+    },
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Kubernetes delete without changing anything",
+     "sayNoTarget": "previews a Kubernetes delete without changing anything"
+    }
+   ]
+  },
+  "drain": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "drains the Kubernetes node {target}, evicting its pods",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "drains the Kubernetes node, evicting its pods",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews draining a node without changing anything",
+     "sayNoTarget": "previews draining a node without changing anything"
+    }
+   ]
+  },
+  "cordon": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "marks the Kubernetes node {target} unschedulable",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "marks the Kubernetes node unschedulable"
+  },
+  "uncordon": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "marks the Kubernetes node {target} schedulable",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "marks the Kubernetes node schedulable"
+  },
+  "taint": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes the taints on {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "changes the taints",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Kubernetes change without applying it",
+     "sayNoTarget": "previews a Kubernetes change without applying it"
+    }
+   ]
+  },
+  "exec": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command inside the pod {target}",
+   "target": {
+    "pos": 0
+   },
+   "exec": {
+    "afterDashes": true,
+    "remote": true
+   },
+   "sayNoTarget": "runs a command inside the pod"
+  },
+  "attach": {
+   "kind": "exec",
+   "level": 0,
+   "say": "attaches to the pod {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "attaches to the pod"
+  },
+  "debug": {
+   "kind": "exec",
+   "level": 1,
+   "rule": "G.debug_pod",
+   "say": "starts a debug container on {target}",
+   "target": {
+    "pos": 0
+   },
+   "exec": {
+    "afterDashes": true,
+    "remote": true
+   },
+   "sayNoTarget": "starts a debug container"
+  },
+  "cp": {
+   "kind": "change",
+   "level": 0,
+   "say": "copies files between a pod and this machine"
+  },
+  "port-forward": {
+   "kind": "exec",
+   "level": 0,
+   "say": "forwards local ports to {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "forwards local ports"
+  },
+  "proxy": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a local proxy to the Kubernetes API"
+  },
+  "run": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "starts the pod {target}",
+   "target": {
+    "pos": 0
+   },
+   "exec": {
+    "afterDashes": true,
+    "remote": true
+   },
+   "sayNoTarget": "starts the pod",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews starting a pod without changing anything",
+     "sayNoTarget": "previews starting a pod without changing anything"
+    }
+   ]
+  },
+  "expose": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.expose_service",
+   "say": "creates a service exposing {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "creates a service exposing",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews exposing a resource without changing anything",
+     "sayNoTarget": "previews exposing a resource without changing anything"
+    }
+   ]
+  },
+  "label": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes labels on {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "changes labels",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Kubernetes change without applying it",
+     "sayNoTarget": "previews a Kubernetes change without applying it"
+    }
+   ]
+  },
+  "annotate": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes annotations on {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "changes annotations",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Kubernetes change without applying it",
+     "sayNoTarget": "previews a Kubernetes change without applying it"
+    }
+   ]
+  },
+  "certificate approve": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.certificate",
+   "say": "approves a Kubernetes certificate request"
+  },
+  "certificate deny": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.certificate",
+   "say": "denies a Kubernetes certificate request"
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows OpenShift project status"
+  },
+  "whoami": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the current OpenShift identity",
+   "when": [
+    {
+     "flag": [
+      "-t",
+      "--show-token"
+     ],
+     "level": 2,
+     "rule": "H5.secret_print",
+     "say": "prints the OpenShift session token",
+     "flags": [
+      "secret_exposure"
+     ],
+     "envSensitive": false,
+     "sayNoTarget": "prints the OpenShift session token"
+    }
+   ]
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to an OpenShift cluster",
+   "envSensitive": false
+  },
+  "logout": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs out of the OpenShift cluster",
+   "envSensitive": false
+  },
+  "project": {
+   "kind": "change",
+   "level": 0,
+   "say": "switches the OpenShift project to {target}",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "switches the OpenShift project"
+  },
+  "projects": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists OpenShift projects"
+  },
+  "new-project": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "creates the OpenShift project {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "creates the OpenShift project"
+  },
+  "new-app": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "creates a new OpenShift application",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Kubernetes change without applying it",
+     "sayNoTarget": "previews a Kubernetes change without applying it"
+    }
+   ]
+  },
+  "new-build": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "creates a new OpenShift build configuration",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Kubernetes change without applying it",
+     "sayNoTarget": "previews a Kubernetes change without applying it"
+    }
+   ]
+  },
+  "start-build": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "starts the OpenShift build {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "starts the OpenShift build",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Kubernetes change without applying it",
+     "sayNoTarget": "previews a Kubernetes change without applying it"
+    }
+   ]
+  },
+  "cancel-build": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "cancels the OpenShift build {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "cancels the OpenShift build",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Kubernetes change without applying it",
+     "sayNoTarget": "previews a Kubernetes change without applying it"
+    }
+   ]
+  },
+  "tag": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "retags OpenShift images",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Kubernetes change without applying it",
+     "sayNoTarget": "previews a Kubernetes change without applying it"
+    }
+   ]
+  },
+  "import-image": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "imports the image {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "imports the image",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Kubernetes change without applying it",
+     "sayNoTarget": "previews a Kubernetes change without applying it"
+    }
+   ]
+  },
+  "rsh": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a shell or command inside the pod {target}",
+   "target": {
+    "pos": 0
+   },
+   "exec": {
+    "fromPos": 1,
+    "remote": true
+   },
+   "sayNoTarget": "runs a shell or command inside the pod"
+  },
+  "rsync": {
+   "kind": "change",
+   "level": 0,
+   "say": "synchronises files between a pod and this machine"
+  },
+  "extract": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "say": "writes out the contents of an OpenShift secret or config map",
+   "envSensitive": false,
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "registry login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to the OpenShift registry",
+   "envSensitive": false
+  },
+  "adm drain": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "drains the node {target}, evicting its pods",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "drains the node, evicting its pods"
+  },
+  "adm cordon": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "marks the node {target} unschedulable",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "marks the node unschedulable"
+  },
+  "adm uncordon": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "marks the node {target} schedulable",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "marks the node schedulable"
+  },
+  "adm top": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows OpenShift resource usage"
+  },
+  "adm must-gather": {
+   "kind": "read",
+   "level": 0,
+   "say": "collects cluster diagnostics"
+  },
+  "adm prune": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.k8s_delete",
+   "say": "prunes old {target} objects from the cluster",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "prunes old objects from the cluster"
+  },
+  "adm upgrade": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "upgrades the OpenShift cluster",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Kubernetes change without applying it",
+     "sayNoTarget": "previews a Kubernetes change without applying it"
+    }
+   ]
+  },
+  "adm policy": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes OpenShift access policy",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a Kubernetes change without applying it",
+     "sayNoTarget": "previews a Kubernetes change without applying it"
+    }
+   ]
+  },
+  "adm policy add-cluster-role-to-user": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "grants the cluster role {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "grants the cluster role",
+   "when": [
+    {
+     "pos": 0,
+     "re": "^cluster-admin$",
+     "level": 2,
+     "rule": "H10.admin_grant",
+     "say": "grants cluster administrator access",
+     "sayNoTarget": "grants cluster administrator access"
+    }
+   ]
+  },
+  "adm policy add-cluster-role-to-group": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "grants the cluster role {target} to a group",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "grants the cluster role to a group",
+   "when": [
+    {
+     "pos": 0,
+     "re": "^cluster-admin$",
+     "level": 2,
+     "rule": "H10.admin_grant",
+     "say": "grants cluster administrator access to a group",
+     "sayNoTarget": "grants cluster administrator access to a group"
+    }
+   ]
+  }
+ }
+}

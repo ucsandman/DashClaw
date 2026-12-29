@@ -1,0 +1,17 @@
+{
+  "tool": "telnet",
+  "noun": "telnet",
+  "domain": "net",
+  "valueFlags": [
+    "-l",
+    "-b",
+    "-n",
+    "-e"
+  ],
+  "fallback": {
+    "kind": "send",
+    "level": 0,
+    "say": "opens a network session",
+    "handler": "ssh"
+  }
+}

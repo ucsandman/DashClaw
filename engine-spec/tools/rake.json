@@ -1,0 +1,3696 @@
+{
+ "tool": "rake",
+ "noun": "Rake",
+ "domain": "db",
+ "valueFlags": [
+  "-f",
+  "--rakefile",
+  "-C",
+  "--directory",
+  "-I",
+  "--libdir",
+  "-r",
+  "--require",
+  "-j",
+  "--jobs",
+  "-E",
+  "--execute-continue",
+  "-e",
+  "--execute",
+  "-p",
+  "--execute-print"
+ ],
+ "env": {
+  "flags": [
+   "-e",
+   "--environment"
+  ],
+  "vars": [
+   "RAILS_ENV",
+   "RACK_ENV",
+   "DATABASE_URL"
+  ]
+ },
+ "sub": {
+  "db:drop": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "drops the Rails database",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:drop:all": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "drops the Rails database",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:reset": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "drops the Rails database and builds it again",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:migrate:reset": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "drops the Rails database and builds it again",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:purge": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "drops the Rails database and builds it again",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:purge:all": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "drops the Rails database and builds it again",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:schema:load": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.schema_load",
+   "say": "replaces every table of the Rails database with the schema file",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:structure:load": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.schema_load",
+   "say": "replaces every table of the Rails database with the schema file",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:truncate_all": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.truncate",
+   "say": "empties every table of the Rails database",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:seed:replant": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.truncate",
+   "say": "empties every table of the Rails database",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Rails database",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:create:all": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Rails databases",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:migrate": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending Rails migrations",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:migrate:up": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs one Rails migration",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:migrate:down": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back one Rails migration",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:migrate:redo": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back the last Rails migration and runs it again",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:rollback": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back the last Rails migration",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:forward": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the next Rails migration",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:setup": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.db_setup",
+   "say": "creates the Rails database and loads its schema and seeds",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:prepare": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Rails database if needed and runs the migrations",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:seed": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the Rails seed file",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:test:prepare": {
+   "kind": "change",
+   "level": 0,
+   "say": "rebuilds the Rails test database",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:test:load": {
+   "kind": "change",
+   "level": 0,
+   "say": "rebuilds the Rails test database",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:test:purge": {
+   "kind": "change",
+   "level": 0,
+   "say": "empties the Rails test database",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:fixtures:load": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.fixtures_load",
+   "say": "replaces table data with the Rails fixtures",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:schema:dump": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the Rails schema file",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:structure:dump": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the Rails schema file",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:schema:cache:dump": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the Rails schema cache",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:schema:cache:clear": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears the Rails schema cache",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:version": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Rails migration status",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:migrate:status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Rails migration status",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:abort if pending migrations": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Rails migration status",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:charset": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Rails migration status",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:collation": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Rails migration status",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:environment:set": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.protection",
+   "say": "changes the environment stored in the Rails database",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:encryption:init": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints new Rails encryption keys",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:sessions:clear": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears the Rails session table",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:sessions:trim": {
+   "kind": "change",
+   "level": 0,
+   "say": "trims the Rails session table",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "routes": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Rails routes",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "stats": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows code statistics",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "notes": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists code notes",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "about": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Rails version",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "assets:precompile": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds the Rails assets",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "assets:clean": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds the Rails assets",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "assets:clobber": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the built Rails assets",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "log:clear": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears Rails logs and temporary files",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "tmp:clear": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears Rails logs and temporary files",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "tmp:cache:clear": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears Rails logs and temporary files",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "tmp:create": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears Rails logs and temporary files",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "test": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Rails tests",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "test:all": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs all the Rails tests",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "test:system": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Rails system tests",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "spec": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the RSpec tests",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "zeitwerk:check": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the Rails autoload paths",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "action_text:install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs Action Text",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "active_storage:install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs Active Storage",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "app:update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the Rails config files",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "app:template": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a Rails template",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "cache:clear": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears the Rails cache",
+   "when": [
+    {
+     "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.schema_load",
+     "say": "replaces every table of the Rails database with the schema file",
+     "sayNoTarget": "replaces every table of the Rails database with the schema file"
+    },
+    {
+     "re": "^db:(?:truncate_all|seed:replant)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.truncate",
+     "say": "empties every table of the Rails database",
+     "sayNoTarget": "empties every table of the Rails database"
+    },
+    {
+     "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "drops the Rails database and builds it again",
+     "sayNoTarget": "drops the Rails database and builds it again"
+    },
+    {
+     "re": "^db:drop(?::[a-z_:]+)?$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops the Rails database",
+     "sayNoTarget": "drops the Rails database"
+    },
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "build": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the rake task",
+   "flags": [
+    "database"
+   ]
+  },
+  "install": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the rake task",
+   "flags": [
+    "database"
+   ]
+  },
+  "clean": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the rake task",
+   "flags": [
+    "database"
+   ]
+  },
+  "clobber": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the rake task",
+   "flags": [
+    "database"
+   ]
+  },
+  "lint": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the rake task",
+   "flags": [
+    "database"
+   ]
+  },
+  "rubocop": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the rake task",
+   "flags": [
+    "database"
+   ]
+  },
+  "default": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the rake task",
+   "flags": [
+    "database"
+   ]
+  },
+  "release": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "releases the gem",
+   "flags": [
+    "database"
+   ]
+  },
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the default rake task",
+   "when": [
+    {
+     "flag": [
+      "-T",
+      "--tasks",
+      "-P",
+      "--prereqs",
+      "-W",
+      "--where"
+     ],
+     "kind": "read",
+     "level": 0,
+     "say": "lists the rake tasks",
+     "rule": "",
+     "sayNoTarget": "lists the rake tasks"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "verbs": [
+  {
+   "re": "^db:drop:[a-z_:]+$",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "drops the Rails database",
+   "when": [
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  {
+   "re": "^db:(?:reset|migrate:reset|purge):[a-z_]+$",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "drops the Rails database and builds it again",
+   "when": [
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  {
+   "re": "^db:(?:schema|structure):load:[a-z_]+$",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.schema_load",
+   "say": "replaces every table of the Rails database with the schema file",
+   "when": [
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rake",
+     "sayNoTarget": "shows help for rake"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  {
+   "re": "^db:(?:rollback|migrate:down|migrate:redo):[a-z_]+$",
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back a Rails migration",
+   "when": [
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  {
+   "re": "^db:(?:create|migrate|setup|seed|prepare|schema:dump|test:prepare):[a-z_]+$",
+   "kind": "change",
+   "level": 0,
+   "say": "runs a Rails database task",
+   "when": [
+    {
+     "re": "^RAILS_ENV=test$",
+     "level": 0,
+     "rule": ""
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  }
+ ],
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "runs the rake task {target}",
+  "target": {
+   "pos": 0
+  },
+  "when": [
+   {
+    "flag": [
+     "-T",
+     "--tasks",
+     "-P",
+     "--prereqs",
+     "-W",
+     "--where"
+    ],
+    "kind": "read",
+    "level": 0,
+    "say": "lists the rake tasks",
+    "rule": "",
+    "sayNoTarget": "lists the rake tasks"
+   },
+   {
+    "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H2.schema_load",
+    "say": "replaces every table of the Rails database with the schema file",
+    "sayNoTarget": "replaces every table of the Rails database with the schema file"
+   },
+   {
+    "re": "^db:(?:truncate_all|seed:replant)$",
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H2.truncate",
+    "say": "empties every table of the Rails database",
+    "sayNoTarget": "empties every table of the Rails database"
+   },
+   {
+    "re": "^db:(?:reset|migrate:reset|purge|purge:all)(?::[a-z_]+)?$",
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H2.reset",
+    "say": "drops the Rails database and builds it again",
+    "sayNoTarget": "drops the Rails database and builds it again"
+   },
+   {
+    "re": "^db:drop(?::[a-z_:]+)?$",
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H2.drop_database",
+    "say": "drops the Rails database",
+    "sayNoTarget": "drops the Rails database"
+   },
+   {
+    "re": "^RAILS_ENV=test$",
+    "level": 0,
+    "rule": ""
+   },
+   {
+    "flag": [
+     "--help"
+    ],
+    "kind": "read",
+    "level": 0,
+    "rule": "",
+    "say": "shows help for rake",
+    "sayNoTarget": "shows help for rake"
+   }
+  ],
+  "flags": [
+   "database"
+  ]
+ }
+}

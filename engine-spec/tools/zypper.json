@@ -1,0 +1,172 @@
+{
+ "tool": "zypper",
+ "noun": "zypper",
+ "domain": "pkg",
+ "sub": {
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates zypper packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "in": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates zypper packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "update": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates zypper packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "up": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates zypper packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "dist-upgrade": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates zypper packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "dup": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates zypper packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "refresh": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates zypper packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "ref": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates zypper packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "patch": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates zypper packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "remove": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "removes zypper packages",
+   "rule": "G.pkg_remove",
+   "target": {
+    "rest": true
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "rm": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "removes zypper packages",
+   "rule": "G.pkg_remove",
+   "target": {
+    "rest": true
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "search": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads zypper package information"
+  },
+  "se": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads zypper package information"
+  },
+  "info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads zypper package information"
+  },
+  "if": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads zypper package information"
+  },
+  "lr": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads zypper package information"
+  },
+  "repos": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads zypper package information"
+  },
+  "list-updates": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads zypper package information"
+  },
+  "lu": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads zypper package information"
+  },
+  "clean": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears the zypper cache"
+  },
+  "addrepo": {
+   "kind": "change",
+   "level": 1,
+   "say": "adds a package repository",
+   "rule": "G.registry"
+  },
+  "ar": {
+   "kind": "change",
+   "level": 1,
+   "say": "adds a package repository",
+   "rule": "G.registry"
+  },
+  "removerepo": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes a package repository",
+   "rule": "G.registry"
+  },
+  "rr": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes a package repository",
+   "rule": "G.registry"
+  }
+ }
+}

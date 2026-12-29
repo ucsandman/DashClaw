@@ -1,0 +1,67 @@
+{
+ "tool": "snyk",
+ "noun": "Snyk",
+ "domain": "platform",
+ "sub": {
+  "test": {
+   "kind": "read",
+   "level": 0,
+   "say": "scans dependencies for vulnerabilities"
+  },
+  "monitor": {
+   "kind": "send",
+   "level": 0,
+   "say": "sends a dependency snapshot to Snyk"
+  },
+  "code test": {
+   "kind": "send",
+   "level": 0,
+   "say": "sends source code to Snyk for analysis"
+  },
+  "iac test": {
+   "kind": "read",
+   "level": 0,
+   "say": "scans infrastructure files"
+  },
+  "container test": {
+   "kind": "read",
+   "level": 0,
+   "say": "scans a container image"
+  },
+  "auth": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Snyk"
+  },
+  "config get": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints a Snyk setting, which can be the API token",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "config set": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes a Snyk setting"
+  },
+  "ignore": {
+   "kind": "change",
+   "level": 0,
+   "say": "ignores a Snyk finding"
+  },
+  "fix": {
+   "kind": "change",
+   "level": 0,
+   "say": "fixes vulnerable dependencies"
+  }
+ },
+ "valueFlags": [
+  "--org",
+  "--file",
+  "--severity-threshold",
+  "--project-name"
+ ]
+}

@@ -1,0 +1,46 @@
+{
+  "tool": "tar",
+  "aliases": [
+    "bsdtar",
+    "gtar"
+  ],
+  "noun": "tar",
+  "domain": "fs",
+  "valueFlags": [
+    "-C",
+    "--directory",
+    "--exclude",
+    "-X",
+    "--exclude-from",
+    "-T",
+    "--files-from",
+    "--strip-components",
+    "-I",
+    "--use-compress-program",
+    "--transform",
+    "--xform",
+    "-f",
+    "--file",
+    "-b",
+    "--blocking-factor",
+    "-N",
+    "--newer",
+    "-g",
+    "--listed-incremental",
+    "--to-command",
+    "--owner",
+    "--group",
+    "--mode",
+    "--mtime",
+    "--warning",
+    "--checkpoint-action",
+    "--checkpoint",
+    "-L"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "works with an archive",
+    "handler": "archive"
+  }
+}

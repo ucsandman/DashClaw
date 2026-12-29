@@ -1,0 +1,214 @@
+{
+ "tool": "mvn",
+ "noun": "Maven",
+ "domain": "build",
+ "sub": {
+  "clean": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Maven clean phase",
+   "when": [
+    {
+     "say": "publishes artifacts with Maven",
+     "level": 1,
+     "rule": "G.publish",
+     "kind": "change",
+     "re": "^(?:deploy|deploy:[a-z-]+|release:perform|release:prepare|nexus-staging:release)$"
+    }
+   ]
+  },
+  "validate": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Maven validate phase",
+   "when": [
+    {
+     "say": "publishes artifacts with Maven",
+     "level": 1,
+     "rule": "G.publish",
+     "kind": "change",
+     "re": "^(?:deploy|deploy:[a-z-]+|release:perform|release:prepare|nexus-staging:release)$"
+    }
+   ]
+  },
+  "compile": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Maven compile phase",
+   "when": [
+    {
+     "say": "publishes artifacts with Maven",
+     "level": 1,
+     "rule": "G.publish",
+     "kind": "change",
+     "re": "^(?:deploy|deploy:[a-z-]+|release:perform|release:prepare|nexus-staging:release)$"
+    }
+   ]
+  },
+  "test": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Maven test phase",
+   "when": [
+    {
+     "say": "publishes artifacts with Maven",
+     "level": 1,
+     "rule": "G.publish",
+     "kind": "change",
+     "re": "^(?:deploy|deploy:[a-z-]+|release:perform|release:prepare|nexus-staging:release)$"
+    }
+   ]
+  },
+  "package": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Maven package phase",
+   "when": [
+    {
+     "say": "publishes artifacts with Maven",
+     "level": 1,
+     "rule": "G.publish",
+     "kind": "change",
+     "re": "^(?:deploy|deploy:[a-z-]+|release:perform|release:prepare|nexus-staging:release)$"
+    }
+   ]
+  },
+  "verify": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Maven verify phase",
+   "when": [
+    {
+     "say": "publishes artifacts with Maven",
+     "level": 1,
+     "rule": "G.publish",
+     "kind": "change",
+     "re": "^(?:deploy|deploy:[a-z-]+|release:perform|release:prepare|nexus-staging:release)$"
+    }
+   ]
+  },
+  "install": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Maven install phase",
+   "when": [
+    {
+     "say": "publishes artifacts with Maven",
+     "level": 1,
+     "rule": "G.publish",
+     "kind": "change",
+     "re": "^(?:deploy|deploy:[a-z-]+|release:perform|release:prepare|nexus-staging:release)$"
+    }
+   ]
+  },
+  "site": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Maven site phase",
+   "when": [
+    {
+     "say": "publishes artifacts with Maven",
+     "level": 1,
+     "rule": "G.publish",
+     "kind": "change",
+     "re": "^(?:deploy|deploy:[a-z-]+|release:perform|release:prepare|nexus-staging:release)$"
+    }
+   ]
+  },
+  "test-compile": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Maven test-compile phase",
+   "when": [
+    {
+     "say": "publishes artifacts with Maven",
+     "level": 1,
+     "rule": "G.publish",
+     "kind": "change",
+     "re": "^(?:deploy|deploy:[a-z-]+|release:perform|release:prepare|nexus-staging:release)$"
+    }
+   ]
+  },
+  "integration-test": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Maven integration-test phase",
+   "when": [
+    {
+     "say": "publishes artifacts with Maven",
+     "level": 1,
+     "rule": "G.publish",
+     "kind": "change",
+     "re": "^(?:deploy|deploy:[a-z-]+|release:perform|release:prepare|nexus-staging:release)$"
+    }
+   ]
+  },
+  "deploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes artifacts with Maven deploy",
+   "rule": "G.publish",
+   "flags": [
+    "deploy"
+   ]
+  },
+  "release:perform": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes a Maven release",
+   "rule": "G.publish",
+   "flags": [
+    "deploy"
+   ]
+  },
+  "release:prepare": {
+   "kind": "change",
+   "level": 1,
+   "say": "prepares and pushes a Maven release",
+   "rule": "G.publish"
+  },
+  "dependency:purge-local-repository": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears downloaded Maven dependencies"
+  }
+ },
+ "aliases": [
+  "mvnw",
+  "mvnd"
+ ],
+ "valueFlags": [
+  "-f",
+  "--file",
+  "-s",
+  "--settings",
+  "-pl",
+  "--projects",
+  "-P",
+  "--activate-profiles",
+  "-rf",
+  "--resume-from",
+  "-T",
+  "--threads",
+  "-l",
+  "--log-file"
+ ],
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "runs the Maven goal {target}",
+  "target": {
+   "pos": 0
+  },
+  "sayNoTarget": "runs Maven",
+  "when": [
+   {
+    "say": "publishes artifacts with Maven",
+    "level": 1,
+    "rule": "G.publish",
+    "kind": "change",
+    "re": "^(?:deploy|deploy:[a-z-]+|release:perform|release:prepare|nexus-staging:release)$"
+   }
+  ]
+ }
+}

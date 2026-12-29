@@ -1,0 +1,99 @@
+{
+ "tool": "pg_resetwal",
+ "noun": "Postgres",
+ "domain": "db",
+ "valueFlags": [
+  "-D",
+  "--pgdata"
+ ],
+ "env": {
+  "flags": [
+   "-D",
+   "--pgdata"
+  ],
+  "vars": [
+   "PGDATA"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset_wal",
+   "say": "discards the write ahead log of the Postgres data directory {target}",
+   "target": {
+    "pos": 0,
+    "flag": [
+     "-D",
+     "--pgdata"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "-n",
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "say": "shows what a write ahead log reset would do",
+     "rule": "",
+     "sayNoTarget": "shows what a write ahead log reset would do"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for pg_resetwal",
+     "sayNoTarget": "shows help for pg_resetwal"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "destroy",
+  "level": 2,
+  "rule": "H2.reset_wal",
+  "say": "discards the write ahead log of the Postgres data directory {target}",
+  "target": {
+   "pos": 0,
+   "flag": [
+    "-D",
+    "--pgdata"
+   ]
+  },
+  "when": [
+   {
+    "flag": [
+     "-n",
+     "--dry-run"
+    ],
+    "kind": "read",
+    "level": 0,
+    "say": "shows what a write ahead log reset would do",
+    "rule": "",
+    "sayNoTarget": "shows what a write ahead log reset would do"
+   },
+   {
+    "flag": [
+     "--help"
+    ],
+    "kind": "read",
+    "level": 0,
+    "rule": "",
+    "say": "shows help for pg_resetwal",
+    "sayNoTarget": "shows help for pg_resetwal"
+   }
+  ],
+  "flags": [
+   "database"
+  ]
+ }
+}

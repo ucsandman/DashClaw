@@ -1,0 +1,14 @@
+{
+  "tool": "crontab",
+  "noun": "cron",
+  "domain": "sys",
+  "valueFlags": [
+    "-u"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "changes scheduled jobs",
+    "handler": "crontab"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "tool": "alias",
+  "noun": "the shell",
+  "domain": "misc",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "defines a command shortcut"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "defines a command shortcut"
+    }
+  }
+}

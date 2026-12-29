@@ -1,0 +1,33 @@
+{
+  "tool": "nsenter",
+  "noun": "nsenter",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "say": "runs a command in an isolated system space",
+    "rule": "G.namespace",
+    "exec": {
+      "fromPos": 0
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 1,
+      "say": "runs a command in an isolated system space",
+      "rule": "G.namespace",
+      "exec": {
+        "fromPos": 0
+      }
+    }
+  },
+  "valueFlags": [
+    "-t",
+    "--target",
+    "-S",
+    "-G",
+    "--userspec",
+    "--groups"
+  ]
+}

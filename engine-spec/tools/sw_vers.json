@@ -1,0 +1,17 @@
+{
+  "tool": "sw_vers",
+  "noun": "sw_vers",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows the macOS version"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the macOS version"
+    }
+  }
+}

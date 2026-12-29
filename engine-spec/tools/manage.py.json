@@ -1,0 +1,662 @@
+{
+ "tool": "manage.py",
+ "aliases": [
+  "django-admin",
+  "django-admin.py"
+ ],
+ "noun": "Django",
+ "domain": "db",
+ "valueFlags": [
+  "--settings",
+  "--database",
+  "--pythonpath",
+  "-v",
+  "--verbosity",
+  "-c",
+  "--command",
+  "-o",
+  "--output",
+  "--format",
+  "-n",
+  "--name",
+  "--app",
+  "-e",
+  "--exclude",
+  "-k",
+  "-t",
+  "--tag",
+  "--parallel",
+  "--username",
+  "--email",
+  "-l",
+  "--locale",
+  "-i",
+  "--interface",
+  "--port",
+  "--bind",
+  "--max-requests"
+ ],
+ "env": {
+  "flags": [
+   "--settings",
+   "--database"
+  ],
+  "vars": [
+   "DJANGO_SETTINGS_MODULE",
+   "DATABASE_URL",
+   "DJANGO_ENV"
+  ]
+ },
+ "sub": {
+  "flush": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.flush",
+   "say": "deletes every row from the Django database",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for manage.py",
+     "sayNoTarget": "shows help for manage.py"
+    }
+   ]
+  },
+  "reset_db": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "drops and recreates the Django database",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for manage.py",
+     "sayNoTarget": "shows help for manage.py"
+    }
+   ]
+  },
+  "reset_schema": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "drops and recreates the Django database schema",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for manage.py",
+     "sayNoTarget": "shows help for manage.py"
+    }
+   ]
+  },
+  "truncate_tables": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.truncate",
+   "say": "empties Django tables",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for manage.py",
+     "sayNoTarget": "shows help for manage.py"
+    }
+   ]
+  },
+  "migrate": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending Django migrations",
+   "when": [
+    {
+     "pos": 1,
+     "re": "^zero$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every migration of the Django app {target}",
+     "target": {
+      "pos": 0
+     },
+     "sayNoTarget": "rolls back every migration of the Django app an unnamed target"
+    },
+    {
+     "flag": [
+      "--plan"
+     ],
+     "kind": "read",
+     "level": 0,
+     "say": "shows the Django migration plan",
+     "rule": "",
+     "sayNoTarget": "shows the Django migration plan"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for manage.py",
+     "sayNoTarget": "shows help for manage.py"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "makemigrations": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates Django migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "squashmigrations": {
+   "kind": "change",
+   "level": 0,
+   "say": "squashes Django migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "optimizemigration": {
+   "kind": "change",
+   "level": 0,
+   "say": "optimizes a Django migration",
+   "flags": [
+    "database"
+   ]
+  },
+  "showmigrations": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Django project",
+   "flags": [
+    "database"
+   ]
+  },
+  "sqlmigrate": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Django project",
+   "flags": [
+    "database"
+   ]
+  },
+  "sqlflush": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Django project",
+   "flags": [
+    "database"
+   ]
+  },
+  "sqlsequencereset": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Django project",
+   "flags": [
+    "database"
+   ]
+  },
+  "check": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Django project",
+   "flags": [
+    "database"
+   ]
+  },
+  "inspectdb": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Django project",
+   "flags": [
+    "database"
+   ]
+  },
+  "findstatic": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Django project",
+   "flags": [
+    "database"
+   ]
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Django project",
+   "flags": [
+    "database"
+   ]
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Django project",
+   "flags": [
+    "database"
+   ]
+  },
+  "show urls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Django project",
+   "flags": [
+    "database"
+   ]
+  },
+  "dumpdata": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Django project",
+   "flags": [
+    "database"
+   ]
+  },
+  "diffsettings": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Django project",
+   "flags": [
+    "database"
+   ]
+  },
+  "listurls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Django project",
+   "flags": [
+    "database"
+   ]
+  },
+  "validate templates": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Django project",
+   "flags": [
+    "database"
+   ]
+  },
+  "print settings": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Django project",
+   "flags": [
+    "database"
+   ]
+  },
+  "show model changes": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Django project",
+   "flags": [
+    "database"
+   ]
+  },
+  "pipchecker": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Django project",
+   "flags": [
+    "database"
+   ]
+  },
+  "graph models": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads information about the Django project",
+   "flags": [
+    "database"
+   ]
+  },
+  "loaddata": {
+   "kind": "change",
+   "level": 0,
+   "say": "loads the fixture {target} into the Django database",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "dbshell": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a database session for the Django project",
+   "sql": {
+    "flags": [
+     "-c",
+     "--command",
+     "-e"
+    ],
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "shell": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Python code in the Django project",
+   "when": [
+    {
+     "re": "objects[.](?:all[(][)][.])?delete[(]",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.delete_all",
+     "say": "deletes every row of a Django model",
+     "sayNoTarget": "deletes every row of a Django model"
+    },
+    {
+     "re": "_raw_delete[(]",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.delete_all",
+     "say": "deletes every row of a Django model",
+     "sayNoTarget": "deletes every row of a Django model"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for manage.py",
+     "sayNoTarget": "shows help for manage.py"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "shell_plus": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Python code in the Django project",
+   "when": [
+    {
+     "re": "objects[.](?:all[(][)][.])?delete[(]",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.delete_all",
+     "say": "deletes every row of a Django model",
+     "sayNoTarget": "deletes every row of a Django model"
+    },
+    {
+     "re": "_raw_delete[(]",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.delete_all",
+     "say": "deletes every row of a Django model",
+     "sayNoTarget": "deletes every row of a Django model"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for manage.py",
+     "sayNoTarget": "shows help for manage.py"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "runserver": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts the Django development server",
+   "flags": [
+    "database"
+   ]
+  },
+  "runserver plus": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts the Django development server",
+   "flags": [
+    "database"
+   ]
+  },
+  "testserver": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts the Django development server",
+   "flags": [
+    "database"
+   ]
+  },
+  "test": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Django tests",
+   "flags": [
+    "database"
+   ]
+  },
+  "collectstatic": {
+   "kind": "change",
+   "level": 0,
+   "say": "collects the Django static files",
+   "flags": [
+    "database"
+   ]
+  },
+  "compilemessages": {
+   "kind": "change",
+   "level": 0,
+   "say": "compiles the Django translations",
+   "flags": [
+    "database"
+   ]
+  },
+  "makemessages": {
+   "kind": "change",
+   "level": 0,
+   "say": "extracts the Django translations",
+   "flags": [
+    "database"
+   ]
+  },
+  "compress": {
+   "kind": "change",
+   "level": 0,
+   "say": "compresses the Django static files",
+   "flags": [
+    "database"
+   ]
+  },
+  "createcachetable": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Django cache table",
+   "flags": [
+    "database"
+   ]
+  },
+  "createsuperuser": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.admin_create",
+   "say": "creates a Django admin account",
+   "flags": [
+    "database"
+   ]
+  },
+  "changepassword": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.credential_change",
+   "say": "changes the password of the Django user {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "clearsessions": {
+   "kind": "change",
+   "level": 0,
+   "say": "deletes expired Django sessions",
+   "flags": [
+    "database"
+   ]
+  },
+  "remove_stale_contenttypes": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.delete_where",
+   "say": "deletes unused Django content types",
+   "flags": [
+    "database"
+   ]
+  },
+  "drop_test_database": {
+   "kind": "change",
+   "level": 0,
+   "say": "drops the Django test database",
+   "flags": [
+    "database"
+   ]
+  },
+  "startapp": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Django app {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "startproject": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Django project {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "sendtestemail": {
+   "kind": "send",
+   "level": 0,
+   "say": "sends a test email",
+   "flags": [
+    "database"
+   ]
+  },
+  "clear_cache": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears the Django cache",
+   "flags": [
+    "database"
+   ]
+  },
+  "rebuild_index": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.index_rebuild",
+   "say": "deletes the search index and builds it again",
+   "flags": [
+    "database"
+   ]
+  },
+  "clear_index": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.index_clear",
+   "say": "deletes the search index",
+   "flags": [
+    "database"
+   ]
+  },
+  "update_index": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the search index",
+   "flags": [
+    "database"
+   ]
+  },
+  "search_index": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes the search index",
+   "flags": [
+    "database"
+   ]
+  },
+  "generate_secret_key": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints a new random secret",
+   "flags": [
+    "database"
+   ]
+  },
+  "": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Django commands",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "runs the Django command {target}",
+  "target": {
+   "pos": 0
+  },
+  "flags": [
+   "database"
+  ]
+ }
+}

@@ -1,0 +1,58 @@
+{
+  "tool": "ssh-add",
+  "noun": "ssh-add",
+  "domain": "net",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "loads an SSH key into the key agent",
+    "when": [
+      {
+        "flag": [
+          "-l",
+          "-L"
+        ],
+        "say": "lists the loaded SSH keys",
+        "kind": "read",
+        "level": 0,
+        "rule": ""
+      },
+      {
+        "flag": [
+          "-d",
+          "-D"
+        ],
+        "say": "removes SSH keys from the key agent"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "loads an SSH key into the key agent",
+      "when": [
+        {
+          "flag": [
+            "-l",
+            "-L"
+          ],
+          "say": "lists the loaded SSH keys",
+          "kind": "read",
+          "level": 0,
+          "rule": ""
+        },
+        {
+          "flag": [
+            "-d",
+            "-D"
+          ],
+          "say": "removes SSH keys from the key agent"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-t"
+  ]
+}

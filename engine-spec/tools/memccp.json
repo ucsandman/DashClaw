@@ -1,0 +1,39 @@
+{
+ "tool": "memccp",
+ "noun": "Memcached",
+ "domain": "db",
+ "valueFlags": [
+  "--servers",
+  "-s",
+  "--file",
+  "--expire",
+  "--username",
+  "--password"
+ ],
+ "env": {
+  "flags": [
+   "--servers"
+  ],
+  "vars": [
+   "MEMCACHED_SERVERS"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "change",
+   "level": 0,
+   "say": "stores files in Memcached",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "change",
+  "level": 0,
+  "say": "stores files in Memcached",
+  "flags": [
+   "database"
+  ]
+ }
+}

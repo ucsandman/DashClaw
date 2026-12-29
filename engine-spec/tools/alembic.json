@@ -1,0 +1,205 @@
+{
+ "tool": "alembic",
+ "noun": "Alembic",
+ "domain": "db",
+ "valueFlags": [
+  "-c",
+  "--config",
+  "-n",
+  "--name",
+  "-x",
+  "-m",
+  "--message",
+  "--rev-id",
+  "--head",
+  "--version-path",
+  "--depends-on",
+  "--branch-label",
+  "-r",
+  "--rev-range",
+  "--tag"
+ ],
+ "env": {
+  "flags": [
+   "-x",
+   "-n",
+   "--name",
+   "-c",
+   "--config"
+  ],
+  "vars": [
+   "DATABASE_URL",
+   "SQLALCHEMY_DATABASE_URI",
+   "ENV",
+   "APP_ENV"
+  ]
+ },
+ "sub": {
+  "upgrade": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the Alembic migrations up to {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "downgrade": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back the Alembic migrations to {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "rolls back Alembic migrations",
+   "when": [
+    {
+     "pos": 0,
+     "re": "^base$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every Alembic migration",
+     "sayNoTarget": "rolls back every Alembic migration"
+    },
+    {
+     "flag": [
+      "--sql"
+     ],
+     "kind": "read",
+     "level": 0,
+     "say": "prints the SQL of an Alembic downgrade",
+     "rule": "",
+     "sayNoTarget": "prints the SQL of an Alembic downgrade"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for alembic",
+     "sayNoTarget": "shows help for alembic"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "revision": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates an Alembic migration",
+   "flags": [
+    "database"
+   ]
+  },
+  "stamp": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.migration_history",
+   "say": "marks the database as being at the Alembic revision {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "merge": {
+   "kind": "change",
+   "level": 0,
+   "say": "merges Alembic revisions",
+   "flags": [
+    "database"
+   ]
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets up Alembic in the folder {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "edit": {
+   "kind": "change",
+   "level": 0,
+   "say": "opens an Alembic revision in an editor",
+   "flags": [
+    "database"
+   ]
+  },
+  "current": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Alembic migration history",
+   "flags": [
+    "database"
+   ]
+  },
+  "history": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Alembic migration history",
+   "flags": [
+    "database"
+   ]
+  },
+  "heads": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Alembic migration history",
+   "flags": [
+    "database"
+   ]
+  },
+  "branches": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Alembic migration history",
+   "flags": [
+    "database"
+   ]
+  },
+  "show": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Alembic migration history",
+   "flags": [
+    "database"
+   ]
+  },
+  "check": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Alembic migration history",
+   "flags": [
+    "database"
+   ]
+  },
+  "list templates": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Alembic migration history",
+   "flags": [
+    "database"
+   ]
+  },
+  "list_templates": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Alembic templates",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

@@ -1,0 +1,22 @@
+{
+  "tool": "less",
+  "aliases": [
+    "pg",
+    "most"
+  ],
+  "noun": "less",
+  "domain": "text",
+  "valueFlags": [
+    "-p",
+    "-P",
+    "-t",
+    "-T",
+    "-x"
+  ],
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows files",
+    "handler": "cat"
+  }
+}

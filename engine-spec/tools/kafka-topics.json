@@ -1,0 +1,179 @@
+{
+ "tool": "kafka-topics",
+ "aliases": [
+  "kafka-topics.sh"
+ ],
+ "noun": "Kafka",
+ "domain": "db",
+ "valueFlags": [
+  "--bootstrap-server",
+  "--zookeeper",
+  "--topic",
+  "--partitions",
+  "--replication-factor",
+  "--config",
+  "--command-config",
+  "--group",
+  "--from-file",
+  "--broker-list",
+  "--consumer.config",
+  "--producer.config",
+  "--entity-type",
+  "--entity-name",
+  "--add-config",
+  "--delete-config",
+  "--offset-json-file",
+  "--principal",
+  "--operation",
+  "--max-messages",
+  "--to-offset",
+  "--to-datetime",
+  "--partition",
+  "--offset",
+  "--property",
+  "--delete-config"
+ ],
+ "env": {
+  "flags": [
+   "--bootstrap-server",
+   "--broker-list",
+   "--zookeeper"
+  ],
+  "vars": [
+   "KAFKA_BROKERS",
+   "BOOTSTRAP_SERVERS"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Kafka topics",
+   "when": [
+    {
+     "flag": [
+      "--create"
+     ],
+     "kind": "change",
+     "level": 0,
+     "say": "creates the Kafka topic {target}",
+     "target": {
+      "flag": [
+       "--topic"
+      ]
+     },
+     "rule": "",
+     "sayNoTarget": "creates the Kafka topic an unnamed target"
+    },
+    {
+     "flag": [
+      "--alter"
+     ],
+     "kind": "change",
+     "level": 1,
+     "rule": "G.config_change",
+     "say": "changes the Kafka topic {target}",
+     "target": {
+      "flag": [
+       "--topic"
+      ]
+     },
+     "sayNoTarget": "changes the Kafka topic an unnamed target"
+    },
+    {
+     "flag": [
+      "--delete"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_topic",
+     "say": "deletes the Kafka topic {target}",
+     "target": {
+      "flag": [
+       "--topic"
+      ]
+     },
+     "sayNoTarget": "deletes the Kafka topic an unnamed target"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for kafka-topics",
+     "sayNoTarget": "shows help for kafka-topics"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "read",
+  "level": 0,
+  "say": "reads the Kafka topics",
+  "when": [
+   {
+    "flag": [
+     "--create"
+    ],
+    "kind": "change",
+    "level": 0,
+    "say": "creates the Kafka topic {target}",
+    "target": {
+     "flag": [
+      "--topic"
+     ]
+    },
+    "rule": "",
+    "sayNoTarget": "creates the Kafka topic an unnamed target"
+   },
+   {
+    "flag": [
+     "--alter"
+    ],
+    "kind": "change",
+    "level": 1,
+    "rule": "G.config_change",
+    "say": "changes the Kafka topic {target}",
+    "target": {
+     "flag": [
+      "--topic"
+     ]
+    },
+    "sayNoTarget": "changes the Kafka topic an unnamed target"
+   },
+   {
+    "flag": [
+     "--delete"
+    ],
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H2.drop_topic",
+    "say": "deletes the Kafka topic {target}",
+    "target": {
+     "flag": [
+      "--topic"
+     ]
+    },
+    "sayNoTarget": "deletes the Kafka topic an unnamed target"
+   },
+   {
+    "flag": [
+     "--help"
+    ],
+    "kind": "read",
+    "level": 0,
+    "rule": "",
+    "say": "shows help for kafka-topics",
+    "sayNoTarget": "shows help for kafka-topics"
+   }
+  ],
+  "flags": [
+   "database"
+  ]
+ }
+}

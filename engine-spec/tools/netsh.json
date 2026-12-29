@@ -1,0 +1,51 @@
+{
+  "tool": "netsh",
+  "noun": "netsh",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes Windows network settings",
+    "rule": "G.network_config",
+    "when": [
+      {
+        "re": "^(?:show|dump)$",
+        "say": "shows Windows network settings",
+        "kind": "read",
+        "level": 0,
+        "rule": ""
+      },
+      {
+        "re": "^(?:off|reset)$",
+        "say": "turns off or resets the firewall or network",
+        "rule": "H9.firewall",
+        "kind": "destroy",
+        "level": 2
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes Windows network settings",
+      "rule": "G.network_config",
+      "when": [
+        {
+          "re": "^(?:show|dump)$",
+          "say": "shows Windows network settings",
+          "kind": "read",
+          "level": 0,
+          "rule": ""
+        },
+        {
+          "re": "^(?:off|reset)$",
+          "say": "turns off or resets the firewall or network",
+          "rule": "H9.firewall",
+          "kind": "destroy",
+          "level": 2
+        }
+      ]
+    }
+  }
+}

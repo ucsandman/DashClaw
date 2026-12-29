@@ -1,0 +1,445 @@
+{
+ "tool": "nomad",
+ "noun": "Nomad",
+ "domain": "platform",
+ "aliases": [
+  "nomad.exe"
+ ],
+ "valueFlags": [
+  "-address",
+  "-region",
+  "-namespace",
+  "-token",
+  "-var",
+  "-var-file",
+  "-task",
+  "-group",
+  "-t"
+ ],
+ "env": {
+  "flags": [
+   "-address",
+   "-region",
+   "-namespace",
+   "-var-file"
+  ],
+  "vars": [
+   "NOMAD_ADDR",
+   "NOMAD_NAMESPACE"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Nomad information"
+  },
+  "job status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Nomad information"
+  },
+  "job inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Nomad information"
+  },
+  "job history": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Nomad information"
+  },
+  "job plan": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Nomad information"
+  },
+  "plan": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Nomad information"
+  },
+  "job validate": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Nomad information"
+  },
+  "validate": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Nomad information"
+  },
+  "node status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Nomad information"
+  },
+  "alloc status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Nomad information"
+  },
+  "alloc logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Nomad information"
+  },
+  "logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Nomad information"
+  },
+  "server members": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Nomad information"
+  },
+  "namespace list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Nomad information"
+  },
+  "var list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Nomad information"
+  },
+  "volume status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Nomad information"
+  },
+  "eval status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Nomad information"
+  },
+  "deployment status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Nomad information"
+  },
+  "monitor": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Nomad information"
+  },
+  "agent-info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Nomad information"
+  },
+  "job stop": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "stops the Nomad job {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "stops the Nomad job",
+   "when": [
+    {
+     "flag": [
+      "-purge",
+      "--purge"
+     ],
+     "level": 2,
+     "rule": "H3.compute",
+     "kind": "destroy",
+     "say": "stops and purges the Nomad job {target}",
+     "flags": [
+      "destructive"
+     ],
+     "sayNoTarget": "stops and purges the Nomad job"
+    }
+   ]
+  },
+  "stop": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "stops the Nomad job {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "stops the Nomad job",
+   "when": [
+    {
+     "flag": [
+      "-purge",
+      "--purge"
+     ],
+     "level": 2,
+     "rule": "H3.compute",
+     "kind": "destroy",
+     "say": "stops and purges the Nomad job {target}",
+     "flags": [
+      "destructive"
+     ],
+     "sayNoTarget": "stops and purges the Nomad job"
+    }
+   ]
+  },
+  "job run": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "runs the Nomad job {target}",
+   "flags": [
+    "deploy"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "runs the Nomad job",
+   "when": [
+    {
+     "flag": [
+      "-output"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "prints the Nomad job without running it",
+     "sayNoTarget": "prints the Nomad job without running it"
+    }
+   ]
+  },
+  "run": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "runs the Nomad job {target}",
+   "flags": [
+    "deploy"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "runs the Nomad job",
+   "when": [
+    {
+     "flag": [
+      "-output"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "prints the Nomad job without running it",
+     "sayNoTarget": "prints the Nomad job without running it"
+    }
+   ]
+  },
+  "system gc": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs Nomad garbage collection"
+  },
+  "system reconcile summaries": {
+   "kind": "change",
+   "level": 0,
+   "say": "recomputes Nomad job summaries"
+  },
+  "job restart": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "restarts the Nomad job {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "restarts the Nomad job"
+  },
+  "job scale": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "scales the Nomad job {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "scales the Nomad job"
+  },
+  "job revert": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "reverts the Nomad job {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reverts the Nomad job"
+  },
+  "job dispatch": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "dispatches the Nomad job {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "dispatches the Nomad job"
+  },
+  "node drain": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "drains a Nomad node"
+  },
+  "node eligibility": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes Nomad node scheduling"
+  },
+  "alloc stop": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "stops a Nomad allocation"
+  },
+  "alloc restart": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "restarts a Nomad allocation"
+  },
+  "alloc signal": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "signals a Nomad allocation"
+  },
+  "alloc exec": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command in a Nomad allocation",
+   "exec": {
+    "fromPos": 1,
+    "remote": true
+   }
+  },
+  "volume delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.volume",
+   "say": "deletes the Nomad volume {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "deletes the Nomad volume"
+  },
+  "volume deregister": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deregisters a Nomad volume"
+  },
+  "namespace delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.compute",
+   "say": "deletes the Nomad namespace {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "deletes the Nomad namespace"
+  },
+  "namespace apply": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes a Nomad namespace"
+  },
+  "var get": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "say": "prints the Nomad variable {target}",
+   "envSensitive": false,
+   "flags": [
+    "secret_exposure"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "prints the Nomad variable"
+  },
+  "var put": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes a Nomad variable"
+  },
+  "var purge": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.secret_delete",
+   "say": "deletes the Nomad variable {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "deletes the Nomad variable"
+  },
+  "acl token create": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "say": "prints a new Nomad token",
+   "envSensitive": false,
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "acl token delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H10.credential_delete",
+   "say": "deletes a Nomad token"
+  },
+  "operator snapshot restore": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.database",
+   "say": "overwrites Nomad state from a snapshot"
+  },
+  "operator snapshot save": {
+   "kind": "change",
+   "level": 0,
+   "say": "saves a Nomad snapshot"
+  },
+  "server force-leave": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "forces a Nomad server out of the cluster"
+  },
+  "agent": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts a Nomad agent"
+  },
+  "job init": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes an example job file"
+  }
+ }
+}

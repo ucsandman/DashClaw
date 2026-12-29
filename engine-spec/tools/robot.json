@@ -1,0 +1,29 @@
+{
+  "tool": "robot",
+  "noun": "Robot Framework",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the project's tests with Robot Framework"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the project's tests with Robot Framework"
+    }
+  },
+  "valueFlags": [
+    "-k",
+    "-m",
+    "-c",
+    "--config",
+    "-t",
+    "-n",
+    "--maxfail",
+    "--rootdir",
+    "-R",
+    "-C"
+  ]
+}

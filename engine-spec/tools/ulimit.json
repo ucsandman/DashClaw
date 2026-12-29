@@ -1,0 +1,17 @@
+{
+  "tool": "ulimit",
+  "noun": "the shell",
+  "domain": "misc",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "sets or shows resource limits"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "sets or shows resource limits"
+    }
+  }
+}

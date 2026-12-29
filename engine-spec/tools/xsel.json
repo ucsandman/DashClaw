@@ -1,0 +1,44 @@
+{
+  "tool": "xsel",
+  "noun": "the clipboard",
+  "domain": "misc",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "copies text to the clipboard",
+    "when": [
+      {
+        "flag": [
+          "-o",
+          "-out",
+          "--output"
+        ],
+        "kind": "read",
+        "say": "reads the clipboard"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "copies text to the clipboard",
+      "when": [
+        {
+          "flag": [
+            "-o",
+            "-out",
+            "--output"
+          ],
+          "kind": "read",
+          "say": "reads the clipboard"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-selection",
+    "-sel",
+    "-t"
+  ]
+}

@@ -1,0 +1,168 @@
+{
+ "tool": "typeorm",
+ "aliases": [
+  "typeorm-ts-node-commonjs",
+  "typeorm-ts-node-esm"
+ ],
+ "noun": "TypeORM",
+ "domain": "db",
+ "valueFlags": [
+  "-d",
+  "--dataSource",
+  "-f",
+  "--config",
+  "-c",
+  "--connection",
+  "-n",
+  "--name",
+  "-t",
+  "--transaction",
+  "--dir"
+ ],
+ "env": {
+  "flags": [
+   "-d",
+   "--dataSource",
+   "-c",
+   "--connection"
+  ],
+  "vars": [
+   "DATABASE_URL",
+   "NODE_ENV",
+   "DB_HOST",
+   "DB_NAME"
+  ]
+ },
+ "sub": {
+  "schema:drop": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "drops every table with TypeORM",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for typeorm",
+     "sayNoTarget": "shows help for typeorm"
+    }
+   ]
+  },
+  "schema:sync": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.schema_sync",
+   "say": "changes the database schema to match the TypeORM entities",
+   "flags": [
+    "database"
+   ]
+  },
+  "schema:log": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the SQL of a TypeORM schema sync",
+   "flags": [
+    "database"
+   ]
+  },
+  "migration:run": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending TypeORM migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "migration:revert": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back the last TypeORM migration",
+   "flags": [
+    "database"
+   ]
+  },
+  "migration:generate": {
+   "kind": "change",
+   "level": 0,
+   "say": "generates a TypeORM migration",
+   "flags": [
+    "database"
+   ]
+  },
+  "migration:create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a TypeORM migration",
+   "flags": [
+    "database"
+   ]
+  },
+  "migration:show": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the TypeORM migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "query": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs SQL with TypeORM",
+   "sql": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "cache:clear": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears the TypeORM query cache",
+   "flags": [
+    "database"
+   ]
+  },
+  "entity:create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a TypeORM entity",
+   "flags": [
+    "database"
+   ]
+  },
+  "subscriber:create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a TypeORM subscriber",
+   "flags": [
+    "database"
+   ]
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a TypeORM project",
+   "flags": [
+    "database"
+   ]
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the TypeORM version",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

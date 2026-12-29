@@ -1,0 +1,17 @@
+{
+  "tool": "popd",
+  "noun": "the shell",
+  "domain": "fs",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "returns to the previous directory"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "returns to the previous directory"
+    }
+  }
+}

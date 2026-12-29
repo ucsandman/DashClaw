@@ -1,0 +1,92 @@
+{
+ "tool": "elasticsearch-users",
+ "noun": "Elasticsearch",
+ "domain": "db",
+ "valueFlags": [
+  "-p",
+  "-r",
+  "-a"
+ ],
+ "sub": {
+  "useradd": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access_grant",
+   "say": "adds the Elasticsearch user {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "userdel": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.db_user",
+   "say": "deletes the Elasticsearch user {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for elasticsearch-users",
+     "sayNoTarget": "shows help for elasticsearch-users"
+    }
+   ]
+  },
+  "passwd": {
+   "kind": "change",
+   "level": 2,
+   "rule": "H10.credential_change",
+   "say": "changes the password of the Elasticsearch user {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for elasticsearch-users",
+     "sayNoTarget": "shows help for elasticsearch-users"
+    }
+   ]
+  },
+  "roles": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access_grant",
+   "say": "changes the roles of the Elasticsearch user {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Elasticsearch users",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

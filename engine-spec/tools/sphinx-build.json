@@ -1,0 +1,17 @@
+{
+  "tool": "sphinx-build",
+  "noun": "Sphinx",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "builds the documentation with Sphinx"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "builds the documentation with Sphinx"
+    }
+  }
+}

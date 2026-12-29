@@ -1,0 +1,23 @@
+{
+  "tool": "scp",
+  "noun": "scp",
+  "domain": "net",
+  "valueFlags": [
+    "-i",
+    "-P",
+    "-o",
+    "-F",
+    "-S",
+    "-c",
+    "-l",
+    "-J",
+    "-D",
+    "-X"
+  ],
+  "fallback": {
+    "kind": "send",
+    "level": 0,
+    "say": "copies files over SSH",
+    "handler": "rcopy"
+  }
+}

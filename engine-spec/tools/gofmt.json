@@ -1,0 +1,42 @@
+{
+  "tool": "gofmt",
+  "noun": "gofmt",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks formatting with gofmt",
+    "when": [
+      {
+        "flag": [
+          "-w"
+        ],
+        "kind": "change",
+        "say": "formats files with gofmt"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks formatting with gofmt",
+      "when": [
+        {
+          "flag": [
+            "-w"
+          ],
+          "kind": "change",
+          "say": "formats files with gofmt"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "--config",
+    "--parser",
+    "--ignore-path",
+    "-style",
+    "--style"
+  ]
+}

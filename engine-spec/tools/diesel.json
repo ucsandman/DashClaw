@@ -1,0 +1,196 @@
+{
+ "tool": "diesel",
+ "noun": "Diesel",
+ "domain": "db",
+ "valueFlags": [
+  "--database-url",
+  "--migration-dir",
+  "--config-file",
+  "-n",
+  "--number",
+  "--version"
+ ],
+ "env": {
+  "flags": [
+   "--database-url"
+  ],
+  "vars": [
+   "DATABASE_URL"
+  ]
+ },
+ "sub": {
+  "database reset": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "drops the database and runs every Diesel migration again",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for diesel",
+     "sayNoTarget": "shows help for diesel"
+    }
+   ]
+  },
+  "database drop": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "drops the database with Diesel",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for diesel",
+     "sayNoTarget": "shows help for diesel"
+    }
+   ]
+  },
+  "database setup": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the database and runs the Diesel migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "setup": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets up Diesel and the database",
+   "flags": [
+    "database"
+   ]
+  },
+  "migration run": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending Diesel migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "migration revert": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back the last Diesel migration",
+   "when": [
+    {
+     "flag": [
+      "-a",
+      "--all"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every Diesel migration",
+     "sayNoTarget": "rolls back every Diesel migration"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for diesel",
+     "sayNoTarget": "shows help for diesel"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "migration redo": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back the last Diesel migration and runs it again",
+   "when": [
+    {
+     "flag": [
+      "-a",
+      "--all"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every Diesel migration and runs them again",
+     "sayNoTarget": "rolls back every Diesel migration and runs them again"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for diesel",
+     "sayNoTarget": "shows help for diesel"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "migration generate": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Diesel migration {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "migration list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Diesel migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "migration pending": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks for pending Diesel migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "print-schema": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints the database schema",
+   "flags": [
+    "database"
+   ]
+  },
+  "completions": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints a shell completion script",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

@@ -1,0 +1,17 @@
+{
+  "tool": "clear",
+  "noun": "clear",
+  "domain": "misc",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "clears the terminal screen"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "clears the terminal screen"
+    }
+  }
+}

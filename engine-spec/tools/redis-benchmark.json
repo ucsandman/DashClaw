@@ -1,0 +1,48 @@
+{
+ "tool": "redis-benchmark",
+ "noun": "Redis",
+ "domain": "db",
+ "valueFlags": [
+  "-h",
+  "-p",
+  "-s",
+  "-a",
+  "-c",
+  "-n",
+  "-d",
+  "-k",
+  "-r",
+  "-P",
+  "-t"
+ ],
+ "env": {
+  "flags": [
+   "-h",
+   "-u",
+   "-n",
+   "-s"
+  ],
+  "vars": [
+   "REDIS_URL",
+   "REDIS_HOST"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a benchmark on Redis",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "runs a benchmark on Redis",
+  "flags": [
+   "database"
+  ]
+ }
+}

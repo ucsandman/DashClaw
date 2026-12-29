@@ -1,0 +1,229 @@
+{
+ "tool": "eas",
+ "noun": "Expo",
+ "domain": "platform",
+ "sub": {
+  "build": {
+   "kind": "change",
+   "level": 1,
+   "say": "starts an EAS cloud build",
+   "rule": "G.paid_resource",
+   "when": [
+    {
+     "say": "builds the app on this machine",
+     "level": 0,
+     "flag": [
+      "--local"
+     ]
+    }
+   ]
+  },
+  "submit": {
+   "kind": "change",
+   "level": 1,
+   "say": "submits the app to an app store",
+   "rule": "G.publish"
+  },
+  "update": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes an over the air update",
+   "rule": "G.publish",
+   "flags": [
+    "deploy"
+   ]
+  },
+  "deploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys with EAS Hosting",
+   "rule": "G.prod_change",
+   "flags": [
+    "deploy"
+   ]
+  },
+  "update:delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a published EAS update",
+   "rule": "H3.update_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "update:rollback": {
+   "kind": "change",
+   "level": 1,
+   "say": "rolls back an EAS update",
+   "rule": "G.prod_change"
+  },
+  "update:republish": {
+   "kind": "change",
+   "level": 1,
+   "say": "republishes an EAS update",
+   "rule": "G.publish"
+  },
+  "channel:delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the EAS channel {target}",
+   "rule": "H3.channel_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "branch:delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the EAS branch {target}",
+   "rule": "H3.branch_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "project:delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes an EAS project",
+   "rule": "H3.project_delete"
+  },
+  "env:list": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints EAS environment variables",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "env:pull": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes EAS environment variables to a local file"
+  },
+  "env:create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates an EAS environment variable",
+   "rule": "G.prod_change"
+  },
+  "env:delete": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes an EAS environment variable",
+   "rule": "G.prod_change"
+  },
+  "secret:create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates an EAS secret",
+   "rule": "G.prod_change"
+  },
+  "secret:delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes an EAS secret",
+   "rule": "H3.secret_delete"
+  },
+  "secret:list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists EAS secret names"
+  },
+  "credentials": {
+   "kind": "change",
+   "level": 1,
+   "say": "manages app signing credentials",
+   "rule": "G.credentials"
+  },
+  "device:delete": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes a registered device",
+   "rule": "G.device_delete"
+  },
+  "build:list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists EAS builds"
+  },
+  "build:view": {
+   "kind": "read",
+   "level": 0,
+   "say": "views an EAS build"
+  },
+  "build:cancel": {
+   "kind": "change",
+   "level": 0,
+   "say": "cancels an EAS build"
+  },
+  "build:delete": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes an EAS build",
+   "rule": "G.build_delete"
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets up an EAS project"
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Expo"
+  },
+  "whoami": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Expo account"
+  },
+  "build:configure": {
+   "kind": "change",
+   "level": 0,
+   "say": "configures EAS Build"
+  }
+ },
+ "valueFlags": [
+  "--platform",
+  "-p",
+  "--profile",
+  "-e",
+  "--message",
+  "-m",
+  "--channel",
+  "--branch",
+  "--environment",
+  "--path",
+  "--group",
+  "--name",
+  "--id"
+ ],
+ "env": {
+  "flags": [
+   "--profile",
+   "-e",
+   "--channel",
+   "--branch",
+   "--environment"
+  ]
+ },
+ "verbs": [
+  {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes an EAS resource with {sub}",
+   "rule": "H3.platform_delete",
+   "target": {
+    "pos": 0
+   },
+   "re": ":(?:delete|remove)$"
+  },
+  {
+   "kind": "read",
+   "level": 0,
+   "say": "reads EAS information",
+   "re": ":(?:list|view|info)$"
+  }
+ ]
+}

@@ -1,0 +1,79 @@
+{
+ "tool": "cqlsh",
+ "noun": "Cassandra",
+ "domain": "db",
+ "valueFlags": [
+  "-e",
+  "--execute",
+  "-f",
+  "--file",
+  "-k",
+  "--keyspace",
+  "-u",
+  "--username",
+  "-p",
+  "--password",
+  "--cqlshrc",
+  "--connect-timeout",
+  "--request-timeout",
+  "--encoding"
+ ],
+ "env": {
+  "flags": [
+   "-k",
+   "--keyspace"
+  ],
+  "vars": [
+   "CQLSH_HOST"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a Cassandra session on {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "opens a Cassandra session",
+   "sql": {
+    "flags": [
+     "-e",
+     "--execute"
+    ],
+    "fileFlags": [
+     "-f",
+     "--file"
+    ],
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "opens a Cassandra session on {target}",
+  "target": {
+   "pos": 0
+  },
+  "sayNoTarget": "opens a Cassandra session",
+  "sql": {
+   "flags": [
+    "-e",
+    "--execute"
+   ],
+   "fileFlags": [
+    "-f",
+    "--file"
+   ],
+   "stdin": true
+  },
+  "flags": [
+   "database"
+  ]
+ }
+}

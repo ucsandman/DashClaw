@@ -1,0 +1,54 @@
+{
+ "tool": "pg_dropcluster",
+ "noun": "Postgres",
+ "domain": "db",
+ "env": {
+  "flags": [],
+  "vars": [],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "deletes a whole Postgres cluster and its data",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for pg_dropcluster",
+     "sayNoTarget": "shows help for pg_dropcluster"
+    }
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "destroy",
+  "level": 2,
+  "rule": "H2.drop_database",
+  "say": "deletes a whole Postgres cluster and its data",
+  "flags": [
+   "database"
+  ],
+  "when": [
+   {
+    "flag": [
+     "--help"
+    ],
+    "kind": "read",
+    "level": 0,
+    "rule": "",
+    "say": "shows help for pg_dropcluster",
+    "sayNoTarget": "shows help for pg_dropcluster"
+   }
+  ]
+ }
+}

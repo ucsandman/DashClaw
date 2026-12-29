@@ -1,0 +1,27 @@
+{
+  "tool": "bcdedit",
+  "noun": "bcdedit",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 2,
+    "say": "changes the Windows startup settings",
+    "rule": "H9.boot",
+    "when": [
+      {
+        "re": "^/(?:[eE][nN][uU][mM]|v)$",
+        "say": "shows the Windows startup settings",
+        "kind": "read",
+        "level": 0,
+        "rule": ""
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the Windows startup settings"
+    }
+  }
+}

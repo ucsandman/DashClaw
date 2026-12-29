@@ -1,0 +1,17 @@
+{
+  "tool": "exit",
+  "noun": "the shell",
+  "domain": "misc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "exits the shell"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "exits the shell"
+    }
+  }
+}

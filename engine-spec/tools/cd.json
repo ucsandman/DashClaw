@@ -1,0 +1,28 @@
+{
+  "tool": "cd",
+  "noun": "the shell",
+  "domain": "fs",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "changes directory to {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "changes directory to the home directory"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "changes directory to {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "changes directory to the home directory"
+    }
+  },
+  "aliases": [
+    "chdir"
+  ]
+}

@@ -1,0 +1,182 @@
+{
+ "tool": "mise",
+ "noun": "mise",
+ "domain": "pkg",
+ "sub": {
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with mise",
+   "flags": [
+    "package"
+   ]
+  },
+  "use": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with mise",
+   "flags": [
+    "package"
+   ]
+  },
+  "i": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with mise",
+   "flags": [
+    "package"
+   ]
+  },
+  "add": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or selects a tool version with mise",
+   "flags": [
+    "package"
+   ]
+  },
+  "uninstall": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls a tool version with mise",
+   "flags": [
+    "package"
+   ]
+  },
+  "remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls a tool version with mise",
+   "flags": [
+    "package"
+   ]
+  },
+  "rm": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls a tool version with mise",
+   "flags": [
+    "package"
+   ]
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads mise version information"
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads mise version information"
+  },
+  "current": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads mise version information"
+  },
+  "which": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads mise version information"
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads mise version information"
+  },
+  "list-remote": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads mise version information"
+  },
+  "ls-remote": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads mise version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads mise version information"
+  },
+  "doctor": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads mise version information"
+  },
+  "where": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads mise version information"
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the mise task {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "r": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the mise task {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "exec": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command with mise tools",
+   "exec": {
+    "afterDashes": true
+   }
+  },
+  "x": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command with mise tools",
+   "exec": {
+    "afterDashes": true
+   }
+  },
+  "trust": {
+   "kind": "change",
+   "level": 1,
+   "say": "trusts a mise config file, which can run code",
+   "rule": "G.trust_config",
+   "target": {
+    "pos": 0
+   }
+  },
+  "env": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints the mise environment"
+  },
+  "set": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets a mise variable"
+  },
+  "activate": {
+   "kind": "change",
+   "level": 0,
+   "say": "activates mise in the shell"
+  },
+  "upgrade": {
+   "kind": "change",
+   "level": 0,
+   "say": "upgrades tools",
+   "flags": [
+    "package"
+   ]
+  },
+  "prune": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes unused tool versions"
+  }
+ }
+}

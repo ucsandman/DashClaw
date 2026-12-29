@@ -1,0 +1,25 @@
+{
+  "tool": "lynx",
+  "noun": "lynx",
+  "domain": "net",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "opens the web page {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "opens a text web browser"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "opens the web page {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "opens a text web browser"
+    }
+  }
+}

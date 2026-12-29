@@ -1,0 +1,25 @@
+{
+  "tool": "zstd",
+  "aliases": [
+    "lz4",
+    "brotli",
+    "compress"
+  ],
+  "noun": "zstd",
+  "domain": "fs",
+  "valueFlags": [
+    "-S",
+    "--suffix",
+    "-T",
+    "--threads",
+    "-o",
+    "-D",
+    "-M"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "compresses files",
+    "handler": "archive"
+  }
+}

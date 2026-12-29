@@ -1,0 +1,22 @@
+{
+  "tool": "ftp",
+  "aliases": [
+    "lftp",
+    "ncftp",
+    "tnftp"
+  ],
+  "noun": "FTP",
+  "domain": "net",
+  "valueFlags": [
+    "-P",
+    "-o",
+    "-u",
+    "-T"
+  ],
+  "fallback": {
+    "kind": "send",
+    "level": 0,
+    "say": "opens a file transfer session",
+    "handler": "ssh"
+  }
+}

@@ -1,0 +1,95 @@
+{
+ "tool": "mongodump",
+ "noun": "MongoDB",
+ "domain": "db",
+ "valueFlags": [
+  "--host",
+  "--port",
+  "-u",
+  "--username",
+  "-p",
+  "--password",
+  "--authenticationDatabase",
+  "--authenticationMechanism",
+  "--tlsCAFile",
+  "--tlsCertificateKeyFile",
+  "--sslCAFile",
+  "--uri",
+  "-h",
+  "-d",
+  "--db",
+  "-c",
+  "--collection",
+  "-o",
+  "--out",
+  "-q",
+  "--query",
+  "--queryFile",
+  "--file",
+  "-f",
+  "--fields",
+  "--fieldFile",
+  "--type",
+  "--mode",
+  "--nsInclude",
+  "--nsExclude",
+  "--nsFrom",
+  "--nsTo",
+  "-j",
+  "--numParallelCollections",
+  "--numInsertionWorkers",
+  "--excludeCollection",
+  "--upsertFields",
+  "--sort",
+  "--limit",
+  "--skip"
+ ],
+ "env": {
+  "flags": [
+   "--host",
+   "--uri",
+   "-d",
+   "--db",
+   "-h"
+  ],
+  "vars": [
+   "MONGODB_URI",
+   "MONGO_URL",
+   "MONGO_URI",
+   "DATABASE_URL"
+  ],
+  "positional": false
+ },
+ "sub": {
+  "": {
+   "kind": "read",
+   "level": 0,
+   "say": "dumps the MongoDB database {target}",
+   "target": {
+    "flag": [
+     "-d",
+     "--db"
+    ]
+   },
+   "sayNoTarget": "dumps MongoDB databases",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "read",
+  "level": 0,
+  "say": "dumps the MongoDB database {target}",
+  "target": {
+   "flag": [
+    "-d",
+    "--db"
+   ]
+  },
+  "sayNoTarget": "dumps MongoDB databases",
+  "flags": [
+   "database"
+  ]
+ }
+}

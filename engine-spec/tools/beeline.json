@@ -1,0 +1,59 @@
+{
+ "tool": "beeline",
+ "noun": "Hive",
+ "domain": "db",
+ "valueFlags": [
+  "-u",
+  "-n",
+  "-p",
+  "-d",
+  "-e",
+  "-f",
+  "-i",
+  "--hivevar",
+  "--hiveconf"
+ ],
+ "env": {
+  "flags": [
+   "-u"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a Hive session",
+   "sql": {
+    "flags": [
+     "-e"
+    ],
+    "fileFlags": [
+     "-f",
+     "-i"
+    ],
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "opens a Hive session",
+  "sql": {
+   "flags": [
+    "-e"
+   ],
+   "fileFlags": [
+    "-f",
+    "-i"
+   ],
+   "stdin": true
+  },
+  "flags": [
+   "database"
+  ]
+ }
+}

@@ -1,0 +1,103 @@
+{
+ "tool": "service",
+ "noun": "Service",
+ "domain": "sys",
+ "fallback": {
+  "kind": "change",
+  "level": 0,
+  "say": "controls the service {target}",
+  "target": {
+   "pos": 0
+  },
+  "envSensitive": false,
+  "sayNoTarget": "lists services",
+  "when": [
+   {
+    "re": "^(?:status|--status-all)$",
+    "kind": "read",
+    "say": "reads the status of the service {target}",
+    "sayNoTarget": "reads the status of the service"
+   },
+   {
+    "flag": [
+     "--status-all"
+    ],
+    "kind": "read",
+    "say": "lists service status",
+    "sayNoTarget": "lists service status"
+   },
+   {
+    "re": "^start$",
+    "say": "starts the service {target}",
+    "sayNoTarget": "starts the service"
+   },
+   {
+    "re": "^(?:restart|force-reload|try-restart)$",
+    "say": "restarts the service {target}",
+    "sayNoTarget": "restarts the service"
+   },
+   {
+    "re": "^reload$",
+    "say": "reloads the service {target}",
+    "sayNoTarget": "reloads the service"
+   },
+   {
+    "re": "^stop$",
+    "level": 1,
+    "rule": "G.service_stop",
+    "say": "stops the service {target}",
+    "sayNoTarget": "stops the service"
+   }
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "change",
+   "level": 0,
+   "say": "controls the service {target}",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false,
+   "sayNoTarget": "lists services",
+   "when": [
+    {
+     "re": "^(?:status|--status-all)$",
+     "kind": "read",
+     "say": "reads the status of the service {target}",
+     "sayNoTarget": "reads the status of the service"
+    },
+    {
+     "flag": [
+      "--status-all"
+     ],
+     "kind": "read",
+     "say": "lists service status",
+     "sayNoTarget": "lists service status"
+    },
+    {
+     "re": "^start$",
+     "say": "starts the service {target}",
+     "sayNoTarget": "starts the service"
+    },
+    {
+     "re": "^(?:restart|force-reload|try-restart)$",
+     "say": "restarts the service {target}",
+     "sayNoTarget": "restarts the service"
+    },
+    {
+     "re": "^reload$",
+     "say": "reloads the service {target}",
+     "sayNoTarget": "reloads the service"
+    },
+    {
+     "re": "^stop$",
+     "level": 1,
+     "rule": "G.service_stop",
+     "say": "stops the service {target}",
+     "sayNoTarget": "stops the service"
+    }
+   ]
+  }
+ }
+}

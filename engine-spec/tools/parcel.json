@@ -1,0 +1,32 @@
+{
+  "tool": "parcel",
+  "noun": "Parcel",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "bundles or compiles code with Parcel"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "bundles or compiles code with Parcel"
+    },
+    "serve": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts a development server with Parcel"
+    },
+    "watch": {
+      "kind": "exec",
+      "level": 0,
+      "say": "rebuilds code on changes with Parcel"
+    },
+    "build": {
+      "kind": "change",
+      "level": 0,
+      "say": "builds the code with Parcel"
+    }
+  }
+}

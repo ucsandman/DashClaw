@@ -1,0 +1,106 @@
+{
+ "tool": "flatpak",
+ "noun": "Flatpak",
+ "domain": "pkg",
+ "sub": {
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates Flatpak packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "update": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates Flatpak packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "upgrade": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates Flatpak packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "uninstall": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "removes Flatpak packages",
+   "rule": "G.pkg_remove",
+   "target": {
+    "rest": true
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "remove": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "removes Flatpak packages",
+   "rule": "G.pkg_remove",
+   "target": {
+    "rest": true
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Flatpak package information"
+  },
+  "search": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Flatpak package information"
+  },
+  "info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Flatpak package information"
+  },
+  "remotes": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Flatpak package information"
+  },
+  "history": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Flatpak package information"
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Flatpak app {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "remote-add": {
+   "kind": "change",
+   "level": 1,
+   "say": "adds a Flatpak remote",
+   "rule": "G.registry"
+  },
+  "remote-delete": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes a Flatpak remote",
+   "rule": "G.registry"
+  },
+  "override": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes Flatpak permissions",
+   "rule": "G.permissions"
+  }
+ }
+}

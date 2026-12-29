@@ -1,0 +1,17 @@
+{
+  "tool": "objdump",
+  "noun": "objdump",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "inspects compiled files"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "inspects compiled files"
+    }
+  }
+}

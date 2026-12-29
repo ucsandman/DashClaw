@@ -1,0 +1,76 @@
+{
+ "tool": "usql",
+ "noun": "SQL",
+ "domain": "db",
+ "valueFlags": [
+  "-c",
+  "--command",
+  "-f",
+  "--file",
+  "-o",
+  "--out",
+  "-v",
+  "--variable",
+  "--set",
+  "-P",
+  "--pset",
+  "-F",
+  "-R",
+  "-T"
+ ],
+ "env": {
+  "flags": [],
+  "vars": [
+   "DATABASE_URL"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a SQL session on {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "opens a SQL session",
+   "sql": {
+    "flags": [
+     "-c",
+     "--command"
+    ],
+    "fileFlags": [
+     "-f",
+     "--file"
+    ],
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "opens a SQL session on {target}",
+  "target": {
+   "pos": 0
+  },
+  "sayNoTarget": "opens a SQL session",
+  "sql": {
+   "flags": [
+    "-c",
+    "--command"
+   ],
+   "fileFlags": [
+    "-f",
+    "--file"
+   ],
+   "stdin": true
+  },
+  "flags": [
+   "database"
+  ]
+ }
+}

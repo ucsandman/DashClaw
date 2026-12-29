@@ -1,0 +1,17 @@
+{
+  "tool": "lsblk",
+  "noun": "lsblk",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "lists disks"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists disks"
+    }
+  }
+}

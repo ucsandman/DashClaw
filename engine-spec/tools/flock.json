@@ -1,0 +1,20 @@
+{
+  "tool": "flock",
+  "noun": "flock",
+  "domain": "proc",
+  "valueFlags": [
+    "-w",
+    "--timeout",
+    "-E",
+    "--conflict-exit-code"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "takes a file lock",
+    "handler": "wrap",
+    "exec": {
+      "fromPos": 1
+    }
+  }
+}

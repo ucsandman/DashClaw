@@ -1,0 +1,17 @@
+{
+  "tool": "envsubst",
+  "noun": "envsubst",
+  "domain": "text",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "fills environment variables into a template"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "fills environment variables into a template"
+    }
+  }
+}

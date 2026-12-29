@@ -1,0 +1,29 @@
+{
+  "tool": "npx",
+  "aliases": [
+    "pnpx"
+  ],
+  "noun": "npx",
+  "domain": "pkg",
+  "valueFlags": [
+    "-p",
+    "--package",
+    "-c",
+    "--call",
+    "--cache",
+    "--registry",
+    "-w",
+    "--workspace",
+    "--userconfig",
+    "--node-options"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a package",
+    "handler": "runner",
+    "flags": [
+      "package"
+    ]
+  }
+}

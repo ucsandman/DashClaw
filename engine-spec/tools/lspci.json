@@ -1,0 +1,17 @@
+{
+  "tool": "lspci",
+  "noun": "lspci",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "lists hardware devices"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists hardware devices"
+    }
+  }
+}

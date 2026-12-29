@@ -1,0 +1,19 @@
+{
+  "tool": "usermod",
+  "noun": "usermod",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes a user account",
+    "rule": "G.user_change"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes a user account",
+      "rule": "G.user_change"
+    }
+  }
+}

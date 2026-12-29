@@ -1,0 +1,353 @@
+{
+ "tool": "copilot",
+ "noun": "AWS Copilot",
+ "domain": "platform",
+ "sub": {
+  "app delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Copilot application {target} and its resources",
+   "rule": "H3.stack",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "env delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Copilot environment {target}",
+   "rule": "H3.stack",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "svc delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the service {target}",
+   "rule": "H3.compute",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "job delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the job {target}",
+   "rule": "H3.compute",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "pipeline delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the pipeline {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "task delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the task {target}",
+   "rule": "H3.compute",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "svc pause": {
+   "kind": "change",
+   "level": 2,
+   "say": "pauses the service {target}",
+   "rule": "H9.stop_service",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "svc resume": {
+   "kind": "change",
+   "level": 0,
+   "say": "resumes the service {target}",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "init": {
+   "kind": "change",
+   "level": 1,
+   "say": "sets up and may deploy a Copilot application",
+   "rule": "G.paid_resource"
+  },
+  "app init": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the Copilot application {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "pos": 0
+   }
+  },
+  "env init": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the environment {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "env deploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys the environment {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "deploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys the workload {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "svc deploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys the service {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "job deploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys the job {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "pipeline deploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys the pipeline {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "job run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the job {target}",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "task run": {
+   "kind": "change",
+   "level": 1,
+   "say": "runs a one off task",
+   "rule": "G.paid_resource"
+  },
+  "svc exec": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command in the service {target}",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "exec": {
+    "flag": [
+     "--command",
+     "-c"
+    ],
+    "remote": true
+   }
+  },
+  "secret init": {
+   "kind": "change",
+   "level": 0,
+   "say": "stores a secret {target}",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "svc init": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the service manifest",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "job init": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the job manifest",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "pipeline init": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the pipeline manifest"
+  },
+  "storage init": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes a storage addon template"
+  }
+ },
+ "aliases": [
+  "copilot.exe"
+ ],
+ "valueFlags": [
+  "--app",
+  "--command",
+  "--dockerfile",
+  "--env",
+  "--image",
+  "--job-type",
+  "--name",
+  "--port",
+  "--profile",
+  "--schedule",
+  "--svc-type",
+  "--values",
+  "-a",
+  "-c",
+  "-d",
+  "-e",
+  "-n",
+  "-t"
+ ],
+ "env": {
+  "flags": [
+   "--env",
+   "-e",
+   "--app",
+   "-a",
+   "--name",
+   "-n",
+   "--profile"
+  ]
+ },
+ "verbs": [
+  {
+   "re": "^(?:list|ls|get|show|view|describe|logs|status|info)$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^delete$",
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes {noun} resources with {sub}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  {
+   "re": "^(?:poweroff|power-off|shutdown|stop|halt|disable|detach|reset|reboot|power-cycle|power-reset)$",
+   "kind": "change",
+   "level": 1,
+   "say": "stops or detaches {noun} resources with {sub}",
+   "rule": "G.prod_change"
+  },
+  {
+   "re": "^(?:create|update|add|set|start|attach|resize|apply|upload|enable|poweron|power-on|deploy)$",
+   "kind": "change",
+   "level": 0,
+   "say": "changes {noun} resources with {sub}"
+  },
+  {
+   "re": "^(?:package|validate)$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads Copilot information with {sub}"
+  }
+ ],
+ "always": [
+  {
+   "flag": [
+    "--help",
+    "-h"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

@@ -1,0 +1,23 @@
+{
+  "tool": "m4",
+  "noun": "m4",
+  "domain": "text",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "expands a text template",
+    "target": {
+      "pos": 0
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "expands a text template",
+      "target": {
+        "pos": 0
+      }
+    }
+  }
+}

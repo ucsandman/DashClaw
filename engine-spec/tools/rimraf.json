@@ -1,0 +1,21 @@
+{
+  "tool": "rimraf",
+  "aliases": [
+    "del-cli",
+    "trash-rm"
+  ],
+  "noun": "rimraf",
+  "domain": "fs",
+  "valueFlags": [
+    "--backoff",
+    "--max-retries",
+    "--retry-delay",
+    "--tmp"
+  ],
+  "fallback": {
+    "kind": "destroy",
+    "level": 0,
+    "say": "deletes files",
+    "handler": "rm"
+  }
+}

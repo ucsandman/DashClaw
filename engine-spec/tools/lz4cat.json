@@ -1,0 +1,25 @@
+{
+  "tool": "lz4cat",
+  "noun": "lz4cat",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "displays {target}",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "displays text"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "displays {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "displays text"
+    }
+  }
+}

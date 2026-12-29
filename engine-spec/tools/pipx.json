@@ -1,0 +1,112 @@
+{
+  "tool": "pipx",
+  "noun": "pipx",
+  "domain": "pkg",
+  "sub": {
+    "install": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs the Python tool {target}",
+      "target": {
+        "pos": 0
+      },
+      "flags": [
+        "package"
+      ]
+    },
+    "uninstall": {
+      "kind": "change",
+      "level": 0,
+      "say": "uninstalls the Python tool {target}",
+      "target": {
+        "pos": 0
+      },
+      "flags": [
+        "package"
+      ]
+    },
+    "uninstall-all": {
+      "kind": "change",
+      "level": 0,
+      "say": "uninstalls every pipx tool",
+      "flags": [
+        "package"
+      ]
+    },
+    "upgrade": {
+      "kind": "change",
+      "level": 0,
+      "say": "upgrades the Python tool {target}",
+      "target": {
+        "pos": 0
+      },
+      "flags": [
+        "package"
+      ]
+    },
+    "upgrade-all": {
+      "kind": "change",
+      "level": 0,
+      "say": "upgrades every pipx tool",
+      "flags": [
+        "package"
+      ]
+    },
+    "reinstall": {
+      "kind": "change",
+      "level": 0,
+      "say": "reinstalls a Python tool",
+      "target": {
+        "pos": 0
+      },
+      "flags": [
+        "package"
+      ]
+    },
+    "reinstall-all": {
+      "kind": "change",
+      "level": 0,
+      "say": "reinstalls every pipx tool",
+      "flags": [
+        "package"
+      ]
+    },
+    "inject": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds packages to a pipx tool",
+      "flags": [
+        "package"
+      ]
+    },
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists pipx tools"
+    },
+    "run": {
+      "kind": "exec",
+      "level": 0,
+      "say": "downloads and runs the Python tool {target}",
+      "target": {
+        "pos": 0
+      },
+      "flags": [
+        "package"
+      ],
+      "handler": "runner"
+    },
+    "ensurepath": {
+      "kind": "change",
+      "level": 2,
+      "say": "adds pipx to your shell startup file",
+      "rule": "H6.persistence"
+    }
+  },
+  "valueFlags": [
+    "--python",
+    "--spec",
+    "--pip-args",
+    "--index-url"
+  ]
+}

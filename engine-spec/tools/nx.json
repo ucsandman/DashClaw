@@ -1,0 +1,172 @@
+{
+ "tool": "nx",
+ "noun": "Nx",
+ "domain": "build",
+ "sub": {
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Nx target {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "run-many": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Nx targets across projects"
+  },
+  "affected": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Nx targets on changed projects"
+  },
+  "build": {
+   "kind": "exec",
+   "level": 0,
+   "say": "builds {target} with Nx",
+   "target": {
+    "pos": 0
+   }
+  },
+  "test": {
+   "kind": "exec",
+   "level": 0,
+   "say": "tests {target} with Nx",
+   "target": {
+    "pos": 0
+   }
+  },
+  "lint": {
+   "kind": "exec",
+   "level": 0,
+   "say": "lints {target} with Nx",
+   "target": {
+    "pos": 0
+   }
+  },
+  "serve": {
+   "kind": "exec",
+   "level": 0,
+   "say": "serves {target} with Nx",
+   "target": {
+    "pos": 0
+   }
+  },
+  "generate": {
+   "kind": "change",
+   "level": 0,
+   "say": "generates code with Nx"
+  },
+  "g": {
+   "kind": "change",
+   "level": 0,
+   "say": "generates code with Nx"
+  },
+  "graph": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Nx project graph"
+  },
+  "show": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows Nx project information"
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Nx plugins"
+  },
+  "report": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints Nx version information"
+  },
+  "reset": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears the Nx cache"
+  },
+  "migrate": {
+   "kind": "change",
+   "level": 0,
+   "say": "migrates the Nx workspace",
+   "flags": [
+    "package"
+   ]
+  },
+  "add": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds an Nx plugin",
+   "flags": [
+    "package"
+   ]
+  },
+  "format": {
+   "kind": "change",
+   "level": 0,
+   "say": "formats files with Nx"
+  },
+  "release": {
+   "kind": "change",
+   "level": 1,
+   "say": "versions and publishes packages with Nx Release",
+   "rule": "G.publish",
+   "when": [
+    {
+     "say": "previews an Nx release",
+     "level": 0,
+     "kind": "read",
+     "flag": [
+      "--dry-run",
+      "-d"
+     ]
+    }
+   ]
+  },
+  "release publish": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes packages with Nx Release",
+   "rule": "G.publish",
+   "when": [
+    {
+     "say": "previews publishing without uploading anything",
+     "level": 0,
+     "kind": "read",
+     "flag": [
+      "--dry-run",
+      "-d"
+     ]
+    }
+   ],
+   "flags": [
+    "package",
+    "deploy"
+   ]
+  }
+ },
+ "valueFlags": [
+  "-t",
+  "--target",
+  "--targets",
+  "-p",
+  "--projects",
+  "-c",
+  "--configuration",
+  "--parallel",
+  "--base",
+  "--head"
+ ],
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "runs the Nx target {target}",
+  "target": {
+   "pos": 0
+  },
+  "sayNoTarget": "runs Nx"
+ }
+}

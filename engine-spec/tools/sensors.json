@@ -1,0 +1,17 @@
+{
+  "tool": "sensors",
+  "noun": "sensors",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows hardware temperatures"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows hardware temperatures"
+    }
+  }
+}

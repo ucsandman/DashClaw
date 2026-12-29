@@ -1,0 +1,25 @@
+{
+  "tool": "realpath",
+  "noun": "realpath",
+  "domain": "fs",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows the full path of {target}",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "shows the full path of a file"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the full path of {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "shows the full path of a file"
+    }
+  }
+}

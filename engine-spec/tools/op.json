@@ -1,0 +1,245 @@
+{
+ "tool": "op",
+ "noun": "1Password",
+ "domain": "platform",
+ "sub": {
+  "read": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the 1Password secret {target}",
+   "rule": "H5.secret_print",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "say": "writes the 1Password secret to a file",
+     "level": 1,
+     "rule": "G.secret_to_file",
+     "flag": [
+      "-o",
+      "--out-file"
+     ]
+    }
+   ],
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "item get": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the 1Password item {target}",
+   "rule": "H5.secret_print",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "document get": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the 1Password document {target}",
+   "rule": "H5.secret_print",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "say": "writes the 1Password document to a file",
+     "level": 1,
+     "rule": "G.secret_to_file",
+     "flag": [
+      "-o",
+      "--out-file"
+     ]
+    }
+   ],
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "inject": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints a template filled with 1Password secrets",
+   "rule": "H5.secret_print",
+   "when": [
+    {
+     "say": "writes 1Password secrets into a file",
+     "level": 1,
+     "rule": "G.secret_to_file",
+     "flag": [
+      "-o",
+      "--out-file"
+     ]
+    }
+   ],
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command with 1Password secrets",
+   "exec": {
+    "afterDashes": true
+   }
+  },
+  "item delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the 1Password item {target}",
+   "rule": "H3.secret_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "vault delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the 1Password vault {target}",
+   "rule": "H3.secret_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "document delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the 1Password document {target}",
+   "rule": "H3.secret_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "item create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a 1Password item"
+  },
+  "item edit": {
+   "kind": "change",
+   "level": 1,
+   "say": "edits the 1Password item {target}",
+   "rule": "G.credential_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "item list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists 1Password item names"
+  },
+  "vault list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists 1Password vaults"
+  },
+  "vault create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a 1Password vault"
+  },
+  "vault get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads 1Password vault details"
+  },
+  "user delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the 1Password user {target}",
+   "rule": "H10.user_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "user suspend": {
+   "kind": "change",
+   "level": 2,
+   "say": "suspends the 1Password user {target}",
+   "rule": "H10.user_suspend",
+   "target": {
+    "pos": 0
+   }
+  },
+  "group delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the 1Password group {target}",
+   "rule": "H3.group_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "whoami": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the 1Password account"
+  },
+  "signin": {
+   "kind": "change",
+   "level": 1,
+   "say": "signs in to 1Password",
+   "rule": "G.vault_unlock"
+  },
+  "account list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists 1Password accounts"
+  },
+  "account add": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds a 1Password account"
+  },
+  "signout": {
+   "kind": "change",
+   "level": 0,
+   "say": "signs out of 1Password"
+  }
+ },
+ "valueFlags": [
+  "--vault",
+  "--account",
+  "--fields",
+  "--format",
+  "--session",
+  "-o",
+  "--out-file",
+  "-i",
+  "--in-file",
+  "--env-file",
+  "--category",
+  "--title",
+  "--tags"
+ ],
+ "env": {
+  "flags": [
+   "--vault"
+  ]
+ },
+ "verbs": [
+  {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a 1Password resource through {sub}",
+   "rule": "H3.platform_delete",
+   "target": {
+    "pos": 0
+   },
+   "re": "(?:^|:)(?:delete|destroy|remove|rm|purge)$"
+  },
+  {
+   "kind": "read",
+   "level": 0,
+   "say": "reads 1Password information",
+   "re": "(?:^|:)(?:list|ls|view|show|status|get|info|search|logs|describe|whoami|version|help|inspect)$"
+  }
+ ]
+}

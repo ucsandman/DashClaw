@@ -1,0 +1,18 @@
+{
+  "tool": "socat",
+  "noun": "socat",
+  "domain": "net",
+  "valueFlags": [
+    "-t",
+    "-T",
+    "-b",
+    "-L",
+    "-W"
+  ],
+  "fallback": {
+    "kind": "send",
+    "level": 0,
+    "say": "relays data between two endpoints",
+    "handler": "nc"
+  }
+}

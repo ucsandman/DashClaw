@@ -1,0 +1,102 @@
+{
+  "tool": "vue-cli-service",
+  "noun": "Vue",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a Vue command"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a Vue command"
+    },
+    "build": {
+      "kind": "change",
+      "level": 0,
+      "say": "builds the app with Vue"
+    },
+    "dev": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Vue development server"
+    },
+    "develop": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Vue development server"
+    },
+    "start": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Vue server"
+    },
+    "preview": {
+      "kind": "exec",
+      "level": 0,
+      "say": "serves the built app for preview"
+    },
+    "lint": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks code style with Vue"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Vue environment details"
+    },
+    "clean": {
+      "kind": "destroy",
+      "level": 0,
+      "say": "removes the build cache"
+    },
+    "generate": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates files with Vue"
+    },
+    "g": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates files with Vue"
+    },
+    "add": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds a feature to the project with Vue"
+    },
+    "check": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks the project with Vue"
+    },
+    "sync": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates project types with Vue"
+    },
+    "test": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the project's tests with Vue"
+    },
+    "serve": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Vue development server"
+    },
+    "export": {
+      "kind": "change",
+      "level": 0,
+      "say": "exports the site as static files with Vue"
+    },
+    "typegen": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates types with Vue"
+    }
+  }
+}

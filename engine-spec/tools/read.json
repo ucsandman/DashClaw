@@ -1,0 +1,17 @@
+{
+  "tool": "read",
+  "noun": "the shell",
+  "domain": "misc",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads a line of input"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads a line of input"
+    }
+  }
+}

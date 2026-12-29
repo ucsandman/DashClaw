@@ -1,0 +1,65 @@
+{
+ "tool": "memcflush",
+ "noun": "Memcached",
+ "domain": "db",
+ "valueFlags": [
+  "--servers",
+  "-s",
+  "--file",
+  "--expire",
+  "--username",
+  "--password"
+ ],
+ "env": {
+  "flags": [
+   "--servers"
+  ],
+  "vars": [
+   "MEMCACHED_SERVERS"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.flush",
+   "say": "erases every key in Memcached",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for memcflush",
+     "sayNoTarget": "shows help for memcflush"
+    }
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "destroy",
+  "level": 2,
+  "rule": "H2.flush",
+  "say": "erases every key in Memcached",
+  "flags": [
+   "database"
+  ],
+  "when": [
+   {
+    "flag": [
+     "--help"
+    ],
+    "kind": "read",
+    "level": 0,
+    "rule": "",
+    "say": "shows help for memcflush",
+    "sayNoTarget": "shows help for memcflush"
+   }
+  ]
+ }
+}

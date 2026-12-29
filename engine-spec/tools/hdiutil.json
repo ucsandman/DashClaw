@@ -1,0 +1,86 @@
+{
+  "tool": "hdiutil",
+  "noun": "hdiutil",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "manages disk images",
+    "rule": "G.disk"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "manages disk images",
+      "rule": "G.disk"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows disk image information"
+    },
+    "imageinfo": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows disk image information"
+    },
+    "verify": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows disk image information"
+    },
+    "attach": {
+      "kind": "change",
+      "level": 0,
+      "say": "works with disk images"
+    },
+    "detach": {
+      "kind": "change",
+      "level": 0,
+      "say": "works with disk images"
+    },
+    "create": {
+      "kind": "change",
+      "level": 0,
+      "say": "works with disk images"
+    },
+    "convert": {
+      "kind": "change",
+      "level": 0,
+      "say": "works with disk images"
+    },
+    "mount": {
+      "kind": "change",
+      "level": 0,
+      "say": "works with disk images"
+    },
+    "unmount": {
+      "kind": "change",
+      "level": 0,
+      "say": "works with disk images"
+    },
+    "eject": {
+      "kind": "change",
+      "level": 0,
+      "say": "works with disk images"
+    },
+    "resize": {
+      "kind": "change",
+      "level": 0,
+      "say": "works with disk images"
+    },
+    "erasekeys": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "erases a disk image or device",
+      "rule": "H1.device"
+    },
+    "burn": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "erases a disk image or device",
+      "rule": "H1.device"
+    }
+  }
+}

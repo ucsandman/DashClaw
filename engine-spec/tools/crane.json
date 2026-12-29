@@ -1,0 +1,211 @@
+{
+ "tool": "crane",
+ "noun": "crane",
+ "domain": "container",
+ "valueFlags": [
+  "--platform",
+  "-u",
+  "--username",
+  "-p",
+  "--password",
+  "-f",
+  "--new_tag",
+  "-t",
+  "--tag",
+  "-o",
+  "--output"
+ ],
+ "env": {
+  "positional": true
+ },
+ "sub": {
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "manifest": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads registry data for {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "reads registry data"
+  },
+  "config": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads registry data for {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "reads registry data"
+  },
+  "digest": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads registry data for {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "reads registry data"
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads registry data for {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "reads registry data"
+  },
+  "catalog": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads registry data for {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "reads registry data"
+  },
+  "validate": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads registry data for {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "reads registry data"
+  },
+  "pull": {
+   "kind": "change",
+   "level": 0,
+   "say": "downloads the image {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "downloads the image"
+  },
+  "export": {
+   "kind": "change",
+   "level": 0,
+   "say": "exports the image filesystem"
+  },
+  "push": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "pushes an image to a registry"
+  },
+  "copy": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "copies the image {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "copies the image"
+  },
+  "cp": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "copies the image {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "copies the image"
+  },
+  "tag": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "tags the remote image {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "tags the remote image"
+  },
+  "append": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "appends a layer and pushes an image"
+  },
+  "mutate": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "rewrites an image in a registry"
+  },
+  "rebase": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "rebases an image in a registry"
+  },
+  "flatten": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "flattens an image in a registry"
+  },
+  "delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.registry",
+   "say": "deletes {target} from the registry",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "deletes from the registry"
+  },
+  "blob": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads an image blob"
+  },
+  "auth login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to a container registry",
+   "envSensitive": false
+  },
+  "auth logout": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs out of a container registry",
+   "envSensitive": false
+  },
+  "auth get": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "say": "prints stored registry credentials",
+   "envSensitive": false,
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "auth token": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "say": "prints a registry token",
+   "envSensitive": false,
+   "flags": [
+    "secret_exposure"
+   ]
+  }
+ }
+}

@@ -1,0 +1,85 @@
+{
+ "tool": "litestream",
+ "noun": "Litestream",
+ "domain": "db",
+ "valueFlags": [
+  "-config",
+  "-o",
+  "-replica",
+  "-generation",
+  "-timestamp",
+  "-parallelism"
+ ],
+ "env": {
+  "flags": [],
+  "vars": [],
+  "positional": true
+ },
+ "sub": {
+  "replicate": {
+   "kind": "change",
+   "level": 0,
+   "say": "replicates a SQLite database",
+   "flags": [
+    "database"
+   ]
+  },
+  "restore": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.restore",
+   "say": "restores a SQLite database from a replica",
+   "flags": [
+    "database"
+   ]
+  },
+  "databases": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the replicated SQLite databases",
+   "flags": [
+    "database"
+   ]
+  },
+  "generations": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the replica generations",
+   "flags": [
+    "database"
+   ]
+  },
+  "snapshots": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the replica snapshots",
+   "flags": [
+    "database"
+   ]
+  },
+  "wal": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the replicated log files",
+   "flags": [
+    "database"
+   ]
+  },
+  "ltx": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the replicated log files",
+   "flags": [
+    "database"
+   ]
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Litestream version",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

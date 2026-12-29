@@ -1,0 +1,33 @@
+{
+  "tool": "chroot",
+  "noun": "chroot",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "say": "runs a command in an isolated system space",
+    "rule": "G.namespace",
+    "exec": {
+      "fromPos": 1
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 1,
+      "say": "runs a command in an isolated system space",
+      "rule": "G.namespace",
+      "exec": {
+        "fromPos": 1
+      }
+    }
+  },
+  "valueFlags": [
+    "-t",
+    "--target",
+    "-S",
+    "-G",
+    "--userspec",
+    "--groups"
+  ]
+}

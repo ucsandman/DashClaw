@@ -1,0 +1,29 @@
+{
+  "tool": "jest",
+  "noun": "Jest",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the project's tests with Jest"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the project's tests with Jest"
+    }
+  },
+  "valueFlags": [
+    "-k",
+    "-m",
+    "-c",
+    "--config",
+    "-t",
+    "-n",
+    "--maxfail",
+    "--rootdir",
+    "-R",
+    "-C"
+  ]
+}

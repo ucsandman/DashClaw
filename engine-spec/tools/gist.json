@@ -1,0 +1,98 @@
+{
+ "tool": "gist",
+ "noun": "GitHub gist",
+ "domain": "net",
+ "sub": {
+  "": {
+   "kind": "send",
+   "level": 1,
+   "say": "uploads {target} as a gist",
+   "rule": "G.share",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "uploads standard input as a gist",
+   "when": [
+    {
+     "say": "lists or reads gists",
+     "level": 0,
+     "kind": "read",
+     "flag": [
+      "-l",
+      "--list",
+      "-r",
+      "--read"
+     ]
+    },
+    {
+     "say": "deletes a gist",
+     "level": 1,
+     "rule": "G.gist_delete",
+     "kind": "destroy",
+     "flag": [
+      "--delete"
+     ]
+    },
+    {
+     "say": "logs in to GitHub",
+     "level": 0,
+     "kind": "change",
+     "flag": [
+      "--login"
+     ]
+    }
+   ]
+  }
+ },
+ "valueFlags": [
+  "-f",
+  "--filename",
+  "-d",
+  "--description",
+  "-u",
+  "--update",
+  "-r",
+  "--read",
+  "--delete"
+ ],
+ "fallback": {
+  "kind": "send",
+  "level": 1,
+  "say": "uploads {target} as a gist",
+  "rule": "G.share",
+  "target": {
+   "rest": true
+  },
+  "sayNoTarget": "uploads standard input as a gist",
+  "when": [
+   {
+    "say": "lists or reads gists",
+    "level": 0,
+    "kind": "read",
+    "flag": [
+     "-l",
+     "--list",
+     "-r",
+     "--read"
+    ]
+   },
+   {
+    "say": "deletes a gist",
+    "level": 1,
+    "rule": "G.gist_delete",
+    "kind": "destroy",
+    "flag": [
+     "--delete"
+    ]
+   },
+   {
+    "say": "logs in to GitHub",
+    "level": 0,
+    "kind": "change",
+    "flag": [
+     "--login"
+    ]
+   }
+  ]
+ }
+}

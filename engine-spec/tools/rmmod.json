@@ -1,0 +1,19 @@
+{
+  "tool": "rmmod",
+  "noun": "rmmod",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "removes a kernel module",
+    "rule": "G.kernel_module"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "removes a kernel module",
+      "rule": "G.kernel_module"
+    }
+  }
+}

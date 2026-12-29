@@ -1,0 +1,53 @@
+{
+  "tool": "rubocop",
+  "noun": "RuboCop",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks code with RuboCop",
+    "when": [
+      {
+        "flag": [
+          "-a",
+          "-A",
+          "--autocorrect",
+          "--autocorrect-all",
+          "--auto-correct"
+        ],
+        "kind": "change",
+        "say": "fixes code problems with RuboCop"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks code with RuboCop",
+      "when": [
+        {
+          "flag": [
+            "-a",
+            "-A",
+            "--autocorrect",
+            "--autocorrect-all",
+            "--auto-correct"
+          ],
+          "kind": "change",
+          "say": "fixes code problems with RuboCop"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-c",
+    "--config",
+    "-f",
+    "--format",
+    "-o",
+    "--output",
+    "--ext",
+    "--max-warnings"
+  ]
+}

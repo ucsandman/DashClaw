@@ -1,0 +1,20 @@
+{
+  "tool": "speedtest",
+  "noun": "speedtest",
+  "domain": "net",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "measures internet speed"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "measures internet speed"
+    }
+  },
+  "aliases": [
+    "speedtest-cli"
+  ]
+}

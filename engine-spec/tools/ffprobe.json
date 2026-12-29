@@ -1,0 +1,22 @@
+{
+  "tool": "ffprobe",
+  "noun": "FFprobe",
+  "domain": "misc",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "inspects audio or video files"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "inspects audio or video files"
+    }
+  },
+  "valueFlags": [
+    "-v",
+    "-show_entries",
+    "-of"
+  ]
+}

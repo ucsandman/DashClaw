@@ -1,0 +1,14 @@
+{
+  "tool": "command",
+  "aliases": [
+    "builtin"
+  ],
+  "noun": "command",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs command with no arguments",
+    "handler": "wrap"
+  }
+}

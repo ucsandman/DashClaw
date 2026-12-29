@@ -1,0 +1,33 @@
+{
+  "tool": "strace",
+  "noun": "strace",
+  "domain": "proc",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "traces a running program",
+    "exec": {
+      "fromPos": 0
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "traces a running program",
+      "exec": {
+        "fromPos": 0
+      }
+    }
+  },
+  "valueFlags": [
+    "-e",
+    "-o",
+    "-p",
+    "-s",
+    "-u",
+    "-E",
+    "-P",
+    "-a"
+  ]
+}

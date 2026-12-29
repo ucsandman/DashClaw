@@ -1,0 +1,17 @@
+{
+  "tool": "locale",
+  "noun": "locale",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows language settings"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows language settings"
+    }
+  }
+}

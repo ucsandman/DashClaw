@@ -1,0 +1,54 @@
+{
+ "tool": "pg_dumpall",
+ "noun": "Postgres",
+ "domain": "db",
+ "valueFlags": [
+  "-h",
+  "--host",
+  "-p",
+  "--port",
+  "-U",
+  "--username",
+  "-d",
+  "--dbname",
+  "-l",
+  "--maintenance-db",
+  "-f",
+  "--file",
+  "--role",
+  "--exclude-database"
+ ],
+ "env": {
+  "flags": [
+   "-h",
+   "--host",
+   "-d",
+   "--dbname"
+  ],
+  "vars": [
+   "PGHOST",
+   "PGDATABASE",
+   "PGSERVICE",
+   "PGHOSTADDR",
+   "DATABASE_URL"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "read",
+   "level": 0,
+   "say": "dumps every database on the Postgres server",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "read",
+  "level": 0,
+  "say": "dumps every database on the Postgres server",
+  "flags": [
+   "database"
+  ]
+ }
+}

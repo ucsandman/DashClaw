@@ -1,0 +1,287 @@
+{
+ "tool": "hasura",
+ "noun": "Hasura",
+ "domain": "db",
+ "valueFlags": [
+  "--endpoint",
+  "--admin-secret",
+  "--envfile",
+  "--project",
+  "--database-name",
+  "--version",
+  "--up",
+  "--down",
+  "--name",
+  "-f",
+  "--file",
+  "--from",
+  "--goto",
+  "--address",
+  "--console-port",
+  "--api-port"
+ ],
+ "env": {
+  "flags": [
+   "--endpoint",
+   "--envfile",
+   "--database-name"
+  ],
+  "vars": [
+   "HASURA_GRAPHQL_ENDPOINT",
+   "HASURA_GRAPHQL_DATABASE_URL"
+  ]
+ },
+ "sub": {
+  "migrate apply": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending Hasura migrations",
+   "when": [
+    {
+     "flag": [
+      "--down",
+      "--goto"
+     ],
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.rollback",
+     "say": "rolls back Hasura migrations",
+     "sayNoTarget": "rolls back Hasura migrations"
+    },
+    {
+     "flag": [
+      "--down"
+     ],
+     "re": "^(?:--down=)?all$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every Hasura migration",
+     "sayNoTarget": "rolls back every Hasura migration"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for hasura",
+     "sayNoTarget": "shows help for hasura"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Hasura migration",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Hasura migration status",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate squash": {
+   "kind": "change",
+   "level": 0,
+   "say": "squashes Hasura migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate delete": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.migration_history",
+   "say": "deletes Hasura migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "metadata clear": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.metadata_clear",
+   "say": "erases the Hasura metadata",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for hasura",
+     "sayNoTarget": "shows help for hasura"
+    }
+   ]
+  },
+  "metadata apply": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.deploy",
+   "say": "applies the Hasura metadata",
+   "flags": [
+    "database"
+   ]
+  },
+  "metadata reload": {
+   "kind": "change",
+   "level": 0,
+   "say": "reloads the Hasura metadata",
+   "flags": [
+    "database"
+   ]
+  },
+  "metadata export": {
+   "kind": "read",
+   "level": 0,
+   "say": "exports the Hasura metadata",
+   "flags": [
+    "database"
+   ]
+  },
+  "metadata diff": {
+   "kind": "read",
+   "level": 0,
+   "say": "compares the Hasura metadata",
+   "flags": [
+    "database"
+   ]
+  },
+  "metadata inconsistency drop": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.metadata_drop",
+   "say": "drops inconsistent Hasura metadata",
+   "flags": [
+    "database"
+   ]
+  },
+  "metadata inconsistency list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists inconsistent Hasura metadata",
+   "flags": [
+    "database"
+   ]
+  },
+  "metadata inconsistency status": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks for inconsistent Hasura metadata",
+   "flags": [
+    "database"
+   ]
+  },
+  "seed apply": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the Hasura seed files",
+   "flags": [
+    "database"
+   ]
+  },
+  "seed create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Hasura seed file",
+   "flags": [
+    "database"
+   ]
+  },
+  "deploy": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.deploy",
+   "say": "applies the Hasura metadata and migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "console": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens the Hasura console",
+   "flags": [
+    "database"
+   ]
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Hasura project",
+   "flags": [
+    "database"
+   ]
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Hasura version",
+   "flags": [
+    "database"
+   ]
+  },
+  "actions create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Hasura action",
+   "flags": [
+    "database"
+   ]
+  },
+  "actions codegen": {
+   "kind": "change",
+   "level": 0,
+   "say": "generates code for Hasura actions",
+   "flags": [
+    "database"
+   ]
+  },
+  "scripts update-project-v3": {
+   "kind": "change",
+   "level": 0,
+   "say": "upgrades the Hasura project",
+   "flags": [
+    "database"
+   ]
+  },
+  "update-cli": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the Hasura command line tool",
+   "flags": [
+    "database"
+   ]
+  },
+  "plugins install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs a Hasura plugin",
+   "flags": [
+    "database"
+   ]
+  },
+  "plugins list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Hasura plugins",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

@@ -1,0 +1,385 @@
+{
+ "tool": "argocd",
+ "noun": "Argo CD",
+ "domain": "k8s",
+ "valueFlags": [
+  "--server",
+  "--auth-token",
+  "--grpc-web-root-path",
+  "--argocd-context",
+  "--kube-context",
+  "--config",
+  "-o",
+  "--output",
+  "--project",
+  "--repo",
+  "--path",
+  "--dest-server",
+  "--dest-namespace",
+  "--dest-name",
+  "--revision",
+  "-l",
+  "--selector",
+  "--resource",
+  "--namespace",
+  "-N",
+  "--app-namespace",
+  "-p",
+  "--parameter",
+  "--username",
+  "--password",
+  "--kind",
+  "--resource-name",
+  "--group",
+  "--account",
+  "--name",
+  "--timeout"
+ ],
+ "env": {
+  "flags": [
+   "--server",
+   "--argocd-context",
+   "--kube-context",
+   "--project",
+   "--dest-namespace"
+  ],
+  "vars": [
+   "ARGOCD_SERVER"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "app list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Argo CD information"
+  },
+  "app get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Argo CD information"
+  },
+  "app diff": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Argo CD information"
+  },
+  "app history": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Argo CD information"
+  },
+  "app logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Argo CD information"
+  },
+  "app manifests": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Argo CD information"
+  },
+  "app resources": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Argo CD information"
+  },
+  "app wait": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Argo CD information"
+  },
+  "proj list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Argo CD information"
+  },
+  "proj get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Argo CD information"
+  },
+  "cluster list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Argo CD information"
+  },
+  "cluster get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Argo CD information"
+  },
+  "repo list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Argo CD information"
+  },
+  "repo get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Argo CD information"
+  },
+  "context": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Argo CD information"
+  },
+  "account list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Argo CD information"
+  },
+  "account get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Argo CD information"
+  },
+  "account get-user-info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Argo CD information"
+  },
+  "account can-i": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Argo CD information"
+  },
+  "appset list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Argo CD information"
+  },
+  "appset get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Argo CD information"
+  },
+  "app delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.argocd_app",
+   "say": "deletes the Argo CD application {target} and its resources",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "destructive"
+   ],
+   "sayNoTarget": "deletes the Argo CD application and its resources"
+  },
+  "app delete-resource": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.k8s_delete",
+   "say": "deletes resources of the Argo CD application {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "deletes resources of the Argo CD application"
+  },
+  "appset delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.argocd_app",
+   "say": "deletes the Argo CD application set {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "deletes the Argo CD application set"
+  },
+  "app sync": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "syncs the Argo CD application {target} to the cluster",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "deploy"
+   ],
+   "sayNoTarget": "syncs the Argo CD application to the cluster",
+   "when": [
+    {
+     "flag": [
+      "--prune"
+     ],
+     "say": "syncs the Argo CD application {target} and prunes resources removed from git",
+     "sayNoTarget": "syncs the Argo CD application and prunes resources removed from git"
+    },
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews syncing an Argo CD application",
+     "sayNoTarget": "previews syncing an Argo CD application"
+    }
+   ]
+  },
+  "app rollback": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "rolls back the Argo CD application {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "rolls back the Argo CD application"
+  },
+  "app create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "creates the Argo CD application {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "creates the Argo CD application"
+  },
+  "app set": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes the Argo CD application {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "changes the Argo CD application"
+  },
+  "app patch": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "patches the Argo CD application {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "patches the Argo CD application"
+  },
+  "app terminate-op": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "stops the running sync of {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "stops the running sync"
+  },
+  "app actions run": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "runs a resource action on {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "runs a resource action"
+  },
+  "proj delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.argocd_app",
+   "say": "deletes the Argo CD project {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "deletes the Argo CD project"
+  },
+  "proj create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "creates an Argo CD project"
+  },
+  "cluster add": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "registers a cluster with Argo CD"
+  },
+  "cluster rm": {
+   "kind": "change",
+   "level": 2,
+   "rule": "H3.config",
+   "say": "removes the cluster {target} from Argo CD",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the cluster from Argo CD"
+  },
+  "repo add": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "adds a repository to Argo CD"
+  },
+  "repo rm": {
+   "kind": "change",
+   "level": 2,
+   "rule": "H3.config",
+   "say": "removes the repository {target} from Argo CD",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the repository from Argo CD"
+  },
+  "account update-password": {
+   "kind": "change",
+   "level": 2,
+   "rule": "H10.credential_rotate",
+   "say": "changes an Argo CD account password"
+  },
+  "account generate-token": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "say": "prints a new Argo CD token",
+   "envSensitive": false,
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "account delete-token": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H10.credential_delete",
+   "say": "deletes an Argo CD token"
+  },
+  "admin initial-password": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "say": "prints the Argo CD admin password",
+   "envSensitive": false,
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Argo CD",
+   "envSensitive": false
+  },
+  "logout": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs out of Argo CD",
+   "envSensitive": false
+  }
+ }
+}

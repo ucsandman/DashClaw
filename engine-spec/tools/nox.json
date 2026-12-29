@@ -1,0 +1,17 @@
+{
+  "tool": "nox",
+  "noun": "Nox",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the project's test sessions with Nox"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the project's test sessions with Nox"
+    }
+  }
+}

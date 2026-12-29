@@ -1,0 +1,490 @@
+{
+ "tool": "vultr-cli",
+ "noun": "Vultr",
+ "domain": "cloud",
+ "sub": {
+  "instance delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the instance {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "instance destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the instance {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "bare-metal delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the bare metal server {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "bare-metal destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the bare metal server {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "block-storage delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the block storage volume {target}",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "block-storage destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the block storage volume {target}",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "database delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the managed database {target}",
+   "rule": "H3.database",
+   "target": {
+    "pos": 0
+   }
+  },
+  "database destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the managed database {target}",
+   "rule": "H3.database",
+   "target": {
+    "pos": 0
+   }
+  },
+  "kubernetes delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Kubernetes cluster {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "kubernetes destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Kubernetes cluster {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "dns domain delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the DNS domain {target}",
+   "rule": "H3.dns",
+   "target": {
+    "pos": 0
+   }
+  },
+  "dns domain destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the DNS domain {target}",
+   "rule": "H3.dns",
+   "target": {
+    "pos": 0
+   }
+  },
+  "dns record delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the DNS record {target}",
+   "rule": "H3.dns",
+   "target": {
+    "pos": 0
+   }
+  },
+  "dns record destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the DNS record {target}",
+   "rule": "H3.dns",
+   "target": {
+    "pos": 0
+   }
+  },
+  "snapshot delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the snapshot {target}",
+   "rule": "H3.backup",
+   "target": {
+    "pos": 0
+   }
+  },
+  "snapshot destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the snapshot {target}",
+   "rule": "H3.backup",
+   "target": {
+    "pos": 0
+   }
+  },
+  "object-storage delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the object storage {target}",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "object-storage destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the object storage {target}",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "load-balancer delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the load balancer {target}",
+   "rule": "H3.network",
+   "target": {
+    "pos": 0
+   }
+  },
+  "load-balancer destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the load balancer {target}",
+   "rule": "H3.network",
+   "target": {
+    "pos": 0
+   }
+  },
+  "reserved-ip delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the reserved IP {target}",
+   "rule": "H3.network",
+   "target": {
+    "pos": 0
+   }
+  },
+  "reserved-ip destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the reserved IP {target}",
+   "rule": "H3.network",
+   "target": {
+    "pos": 0
+   }
+  },
+  "firewall group delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the firewall group {target}",
+   "rule": "H3.network",
+   "target": {
+    "pos": 0
+   }
+  },
+  "firewall group destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the firewall group {target}",
+   "rule": "H3.network",
+   "target": {
+    "pos": 0
+   }
+  },
+  "ssh-key delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the SSH key {target}",
+   "rule": "H3.identity",
+   "target": {
+    "pos": 0
+   }
+  },
+  "ssh-key destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the SSH key {target}",
+   "rule": "H3.identity",
+   "target": {
+    "pos": 0
+   }
+  },
+  "user delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the account user {target}",
+   "rule": "H3.identity",
+   "target": {
+    "pos": 0
+   }
+  },
+  "user destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the account user {target}",
+   "rule": "H3.identity",
+   "target": {
+    "pos": 0
+   }
+  },
+  "vpc delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the VPC {target}",
+   "rule": "H3.network",
+   "target": {
+    "pos": 0
+   }
+  },
+  "vpc destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the VPC {target}",
+   "rule": "H3.network",
+   "target": {
+    "pos": 0
+   }
+  },
+  "container-registry delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the container registry {target}",
+   "rule": "H3.registry",
+   "target": {
+    "pos": 0
+   }
+  },
+  "container-registry destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the container registry {target}",
+   "rule": "H3.registry",
+   "target": {
+    "pos": 0
+   }
+  },
+  "script delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the startup script {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "pos": 0
+   }
+  },
+  "script destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the startup script {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "pos": 0
+   }
+  },
+  "iso delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the ISO image {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "pos": 0
+   }
+  },
+  "iso destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the ISO image {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "pos": 0
+   }
+  },
+  "instance stop": {
+   "kind": "change",
+   "level": 2,
+   "say": "stops instance {target}",
+   "rule": "H9.stop_service",
+   "target": {
+    "pos": 0
+   }
+  },
+  "bare-metal halt": {
+   "kind": "change",
+   "level": 2,
+   "say": "halts bare metal server {target}",
+   "rule": "H9.stop_service",
+   "target": {
+    "pos": 0
+   }
+  },
+  "instance restart": {
+   "kind": "change",
+   "level": 1,
+   "say": "restarts instance {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "instance reinstall": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "reinstalls instance {target}, erasing its disk",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "bare-metal reinstall": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "reinstalls server {target}, erasing its disk",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "instance create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a paid instance resource",
+   "rule": "G.paid_resource"
+  },
+  "bare-metal create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a paid bare-metal resource",
+   "rule": "G.paid_resource"
+  },
+  "database create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a paid database resource",
+   "rule": "G.paid_resource"
+  },
+  "kubernetes create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a paid kubernetes resource",
+   "rule": "G.paid_resource"
+  },
+  "block-storage create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a paid block-storage resource",
+   "rule": "G.paid_resource"
+  },
+  "object-storage create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a paid object-storage resource",
+   "rule": "G.paid_resource"
+  },
+  "load-balancer create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a paid load-balancer resource",
+   "rule": "G.paid_resource"
+  },
+  "kubernetes config": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the kube config of cluster {target}",
+   "rule": "H5.disclose",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  }
+ },
+ "aliases": [
+  "vultr-cli.exe"
+ ],
+ "valueFlags": [
+  "--config",
+  "--label",
+  "--os",
+  "--output",
+  "--plan",
+  "--region",
+  "-l",
+  "-o",
+  "-p",
+  "-r"
+ ],
+ "env": {
+  "flags": [
+   "--label",
+   "-l"
+  ],
+  "positional": true
+ },
+ "verbs": [
+  {
+   "re": "^(?:list|ls|get|show|view|describe|logs|status|info)$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^(?:delete|destroy)$",
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes {noun} resources with {sub}",
+   "rule": "H3.destroy"
+  },
+  {
+   "re": "^(?:poweroff|power-off|shutdown|stop|halt|disable|detach|reset|reboot|power-cycle|power-reset)$",
+   "kind": "change",
+   "level": 1,
+   "say": "stops or detaches {noun} resources with {sub}",
+   "rule": "G.prod_change"
+  },
+  {
+   "re": "^(?:create|update|add|set|start|attach|resize|apply|upload|enable|poweron|power-on|deploy)$",
+   "kind": "change",
+   "level": 0,
+   "say": "changes {noun} resources with {sub}"
+  }
+ ],
+ "always": [
+  {
+   "flag": [
+    "--help",
+    "-h"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

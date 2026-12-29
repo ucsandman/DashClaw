@@ -1,0 +1,62 @@
+{
+  "tool": "vssadmin",
+  "noun": "vssadmin",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "manages Windows shadow copies",
+    "rule": "G.disk",
+    "when": [
+      {
+        "re": "^[lL][iI][sS][tT]$",
+        "say": "lists Windows shadow copies",
+        "kind": "read",
+        "level": 0,
+        "rule": ""
+      },
+      {
+        "re": "^[dD][eE][lL][eE][tT][eE]$",
+        "say": "deletes Windows shadow copy backups",
+        "rule": "H1.backup_delete",
+        "kind": "destroy",
+        "level": 2
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "manages Windows shadow copies",
+      "rule": "G.disk",
+      "when": [
+        {
+          "re": "^[lL][iI][sS][tT]$",
+          "say": "lists Windows shadow copies",
+          "kind": "read",
+          "level": 0,
+          "rule": ""
+        },
+        {
+          "re": "^[dD][eE][lL][eE][tT][eE]$",
+          "say": "deletes Windows shadow copy backups",
+          "rule": "H1.backup_delete",
+          "kind": "destroy",
+          "level": 2
+        }
+      ]
+    },
+    "delete shadows": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "deletes Windows shadow copy backups",
+      "rule": "H1.backup_delete"
+    },
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists Windows shadow copies"
+    }
+  }
+}

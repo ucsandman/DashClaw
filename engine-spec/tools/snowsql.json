@@ -1,0 +1,103 @@
+{
+ "tool": "snowsql",
+ "noun": "Snowflake",
+ "domain": "db",
+ "valueFlags": [
+  "-a",
+  "--accountname",
+  "-u",
+  "--username",
+  "-d",
+  "--dbname",
+  "-s",
+  "--schemaname",
+  "-r",
+  "--rolename",
+  "-w",
+  "--warehouse",
+  "-h",
+  "--host",
+  "-p",
+  "--port",
+  "-c",
+  "--connection",
+  "-q",
+  "--query",
+  "-f",
+  "--filename",
+  "-o",
+  "--option",
+  "-D",
+  "--variable",
+  "--config",
+  "--authenticator",
+  "--region"
+ ],
+ "env": {
+  "flags": [
+   "-d",
+   "--dbname",
+   "-s",
+   "--schemaname",
+   "-c",
+   "--connection"
+  ],
+  "vars": [
+   "SNOWSQL_DATABASE"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a Snowflake session on {target}",
+   "target": {
+    "flag": [
+     "-d",
+     "--dbname"
+    ]
+   },
+   "sayNoTarget": "opens a Snowflake session",
+   "sql": {
+    "flags": [
+     "-q",
+     "--query"
+    ],
+    "fileFlags": [
+     "-f",
+     "--filename"
+    ],
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "opens a Snowflake session on {target}",
+  "target": {
+   "flag": [
+    "-d",
+    "--dbname"
+   ]
+  },
+  "sayNoTarget": "opens a Snowflake session",
+  "sql": {
+   "flags": [
+    "-q",
+    "--query"
+   ],
+   "fileFlags": [
+    "-f",
+    "--filename"
+   ],
+   "stdin": true
+  },
+  "flags": [
+   "database"
+  ]
+ }
+}

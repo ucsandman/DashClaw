@@ -1,0 +1,26 @@
+{
+  "readers": [
+    "grep", "rg", "ag", "ack", "sort", "uniq", "cut", "tr", "awk", "jq", "yq", "strings", "od", "hexdump", "hd",
+    "diff", "cmp", "comm", "bat", "tac", "rev", "paste", "nl", "fold", "fmt", "column", "zcat", "bzcat", "xzcat", "zgrep",
+    "view", "pygmentize", "glow", "join", "pr", "expand", "unexpand", "split", "csplit", "xmllint", "dasel", "gron", "fx",
+    "delta", "highlight", "source-highlight", "mdcat", "rich", "sdiff", "vimdiff", "colordiff", "difft", "look", "iconv", "dos2unix", "envsubst", "shuf", "numfmt", "pandoc", "xsv", "qsv", "csvlook", "mlr", "tomlq", "xq", "sops-print", "printf-file"
+  ],
+  "scriptFirst": ["grep", "rg", "ag", "ack", "zgrep", "awk", "jq", "yq", "tr", "dasel", "fx", "mlr", "tomlq", "xq"],
+  "scriptFlags": ["-e", "--regexp", "-f", "--file", "--from-file"],
+  "quiet": {
+    "grep": ["-c", "--count", "-q", "--quiet", "--silent", "-l", "--files-with-matches", "-L", "--files-without-match"],
+    "zgrep": ["-c", "--count", "-q", "--quiet", "--silent", "-l", "--files-with-matches", "-L", "--files-without-match"],
+    "rg": ["-c", "--count", "--count-matches", "-q", "--quiet", "-l", "--files-with-matches", "--files-without-match", "--files"],
+    "ag": ["-c", "--count", "-l", "--files-with-matches", "-L", "--files-without-matches", "-g"],
+    "ack": ["-c", "--count", "-l", "--files-with-matches", "-L", "--files-without-matches", "-g"],
+    "diff": ["-q", "--brief"],
+    "cmp": ["-s", "--silent", "--quiet"],
+    "sort": ["-c", "--check", "-C"],
+    "split": ["-n", "-l", "-b"],
+    "xmllint": ["--noout"]
+  },
+  "secretManagers": [
+    "secret", "secrets", "secretsmanager", "vault", "env", "kms", "op", "sops", "doppler", "credential", "credentials", "keyvault", "variables", "variable", "ssm", "config",
+    "keychain", "pass", "chamber", "infisical", "dotenvx", "dotenv", "bws", "bw", "lpass", "gopass", "age", "auth", "login", "keys"
+  ]
+}

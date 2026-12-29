@@ -1,0 +1,243 @@
+{
+  "tool": "bun",
+  "noun": "Bun",
+  "domain": "pkg",
+  "sub": {
+    "install": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs packages with Bun",
+      "flags": [
+        "package"
+      ]
+    },
+    "i": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs packages with Bun",
+      "flags": [
+        "package"
+      ]
+    },
+    "add": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs packages with Bun",
+      "flags": [
+        "package"
+      ]
+    },
+    "ci": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs packages with Bun",
+      "flags": [
+        "package"
+      ]
+    },
+    "remove": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes packages with Bun",
+      "target": {
+        "pos": 0
+      },
+      "flags": [
+        "package"
+      ]
+    },
+    "rm": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes packages with Bun",
+      "target": {
+        "pos": 0
+      },
+      "flags": [
+        "package"
+      ]
+    },
+    "update": {
+      "kind": "change",
+      "level": 0,
+      "say": "updates packages with Bun",
+      "flags": [
+        "package"
+      ]
+    },
+    "upgrade": {
+      "kind": "change",
+      "level": 0,
+      "say": "upgrades Bun",
+      "flags": [
+        "package"
+      ]
+    },
+    "link": {
+      "kind": "change",
+      "level": 0,
+      "say": "links a local package",
+      "flags": [
+        "package"
+      ]
+    },
+    "unlink": {
+      "kind": "change",
+      "level": 0,
+      "say": "unlinks a local package",
+      "flags": [
+        "package"
+      ]
+    },
+    "x": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the package binary {target}",
+      "target": {
+        "pos": 0
+      },
+      "flags": [
+        "package"
+      ],
+      "handler": "runner"
+    },
+    "create": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a project initialiser",
+      "flags": [
+        "package"
+      ]
+    },
+    "init": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a project initialiser",
+      "flags": [
+        "package"
+      ]
+    },
+    "publish": {
+      "kind": "change",
+      "level": 1,
+      "say": "publishes this package to the npm registry",
+      "rule": "G.publish",
+      "when": [
+        {
+          "say": "previews publishing without uploading anything",
+          "level": 0,
+          "kind": "read",
+          "flag": [
+            "--dry-run",
+            "-n"
+          ]
+        }
+      ],
+      "flags": [
+        "package",
+        "deploy"
+      ]
+    },
+    "pm ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists installed packages"
+    },
+    "pm cache rm": {
+      "kind": "change",
+      "level": 0,
+      "say": "clears the Bun package cache"
+    },
+    "pm pack": {
+      "kind": "change",
+      "level": 0,
+      "say": "packs the package into a tarball"
+    },
+    "pm whoami": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the npm account"
+    },
+    "outdated": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists outdated packages"
+    },
+    "audit": {
+      "kind": "read",
+      "level": 0,
+      "say": "audits dependencies for vulnerabilities"
+    },
+    "patch": {
+      "kind": "change",
+      "level": 0,
+      "say": "prepares a package patch"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads package information"
+    },
+    "why": {
+      "kind": "read",
+      "level": 0,
+      "say": "explains why a package is installed"
+    },
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs Bun",
+      "handler": "interp"
+    },
+    "run": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the Bun script {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "lists Bun scripts"
+    },
+    "test": {
+      "kind": "read",
+      "level": 0,
+      "say": "runs the Bun tests"
+    },
+    "build": {
+      "kind": "change",
+      "level": 0,
+      "say": "builds with Bun"
+    }
+  },
+  "valueFlags": [
+    "--prefix",
+    "-C",
+    "--registry",
+    "--tag",
+    "--otp",
+    "--workspace",
+    "--userconfig",
+    "--cache",
+    "--filter",
+    "--cwd",
+    "--dir",
+    "--access",
+    "--omit",
+    "--include",
+    "--loglevel",
+    "--depth",
+    "--scope",
+    "-e",
+    "--eval",
+    "-p",
+    "--print",
+    "-r",
+    "--preload"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a file with Bun",
+    "handler": "interp"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "tool": "tac",
+  "noun": "tac",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "prints text in reverse line order",
+    "target": {
+      "rest": true
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "prints text in reverse line order",
+      "target": {
+        "rest": true
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "tool": "sleep",
+  "noun": "the shell",
+  "domain": "misc",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "pauses for a moment"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "pauses for a moment"
+    }
+  }
+}

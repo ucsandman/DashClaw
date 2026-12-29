@@ -1,0 +1,137 @@
+{
+ "tool": "aws-vault",
+ "noun": "aws-vault",
+ "domain": "cloud",
+ "sub": {
+  "exec": {
+   "kind": "exec",
+   "level": 1,
+   "say": "runs with AWS credentials of profile {target}",
+   "rule": "G.temp_credentials",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false,
+   "exec": {
+    "afterDashes": true,
+    "fromPos": 1
+   }
+  },
+  "export": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints AWS credentials of profile {target}",
+   "rule": "H5.disclose",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "login": {
+   "kind": "change",
+   "level": 1,
+   "say": "opens a signed in AWS console session for {target}",
+   "rule": "G.temp_credentials",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false,
+   "when": [
+    {
+     "flag": [
+      "--stdout",
+      "-s"
+     ],
+     "kind": "read",
+     "level": 2,
+     "say": "prints a signed in console link for {target}",
+     "rule": "H5.disclose",
+     "envSensitive": false
+    }
+   ]
+  },
+  "add": {
+   "kind": "change",
+   "level": 2,
+   "say": "stores AWS credentials for profile {target}",
+   "rule": "H6.credential_store",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "remove": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes stored credentials of profile {target}",
+   "rule": "G.credential_change",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "rm": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes stored credentials of profile {target}",
+   "rule": "G.credential_change",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "rotate": {
+   "kind": "change",
+   "level": 2,
+   "say": "rotates the access key of profile {target}",
+   "rule": "H10.rotate",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "clear": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears cached sessions"
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists AWS profiles"
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists AWS profiles"
+  }
+ },
+ "aliases": [
+  "aws-vault.exe"
+ ],
+ "valueFlags": [
+  "--backend",
+  "--duration",
+  "--keychain",
+  "--mfa-token",
+  "--path",
+  "--prompt",
+  "--region",
+  "-d",
+  "-t"
+ ],
+ "env": {
+  "positional": true
+ },
+ "always": [
+  {
+   "flag": [
+    "--help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for aws-vault"
+  }
+ ]
+}

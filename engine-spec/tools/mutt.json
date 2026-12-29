@@ -1,0 +1,36 @@
+{
+ "tool": "mutt",
+ "noun": "email",
+ "domain": "net",
+ "sub": {
+  "": {
+   "kind": "send",
+   "level": 0,
+   "say": "sends an email to {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "sends an email"
+  }
+ },
+ "valueFlags": [
+  "-s",
+  "-a",
+  "-c",
+  "-b",
+  "-i",
+  "-F",
+  "-H",
+  "-e",
+  "-f"
+ ],
+ "fallback": {
+  "kind": "send",
+  "level": 0,
+  "say": "sends an email to {target}",
+  "target": {
+   "pos": 0
+  },
+  "sayNoTarget": "sends an email"
+ }
+}

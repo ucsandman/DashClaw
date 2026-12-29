@@ -1,0 +1,406 @@
+{
+ "tool": "b2",
+ "noun": "Backblaze B2",
+ "domain": "cloud",
+ "sub": {
+  "delete-bucket": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the B2 bucket {target}",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "bucket delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the B2 bucket {target}",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "delete-file-version": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes a file version {target}",
+   "rule": "G.object_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "file delete": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes a file version {target}",
+   "rule": "G.object_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "delete-file": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes a file version {target}",
+   "rule": "G.object_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "rm": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes files {target}",
+   "rule": "G.object_delete",
+   "target": {
+    "rest": true
+   },
+   "when": [
+    {
+     "flag": [
+      "--recursive",
+      "-r"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "deletes every file under {target}",
+     "rule": "H3.storage"
+    }
+   ]
+  },
+  "sync": {
+   "kind": "send",
+   "level": 0,
+   "say": "syncs files from {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--delete",
+      "--keep-days",
+      "--keepDays"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "syncs from {target} and deletes destination files that are not in the source",
+     "rule": "H3.storage"
+    }
+   ]
+  },
+  "update-bucket": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the B2 bucket {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "^allPublic$",
+     "kind": "change",
+     "level": 2,
+     "say": "makes the B2 bucket {target} public",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "bucket update": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the B2 bucket {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "^allPublic$",
+     "kind": "change",
+     "level": 2,
+     "say": "makes the B2 bucket {target} public",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "create-bucket": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the B2 bucket {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "^allPublic$",
+     "kind": "change",
+     "level": 2,
+     "say": "creates the public B2 bucket {target}",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "bucket create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the B2 bucket {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "^allPublic$",
+     "kind": "change",
+     "level": 2,
+     "say": "creates the public B2 bucket {target}",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "delete-key": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the application key {target}",
+   "rule": "H3.identity",
+   "target": {
+    "pos": 0
+   }
+  },
+  "key delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the application key {target}",
+   "rule": "H3.identity",
+   "target": {
+    "pos": 0
+   }
+  },
+  "create-key": {
+   "kind": "read",
+   "level": 2,
+   "say": "creates an application key and prints its secret",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "key create": {
+   "kind": "read",
+   "level": 2,
+   "say": "creates an application key and prints its secret",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "get-account-info": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the B2 account token",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "account get": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the B2 account token",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "authorize-account": {
+   "kind": "change",
+   "level": 0,
+   "say": "stores B2 account credentials"
+  },
+  "account authorize": {
+   "kind": "change",
+   "level": 0,
+   "say": "stores B2 account credentials"
+  },
+  "clear-account": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes stored B2 credentials",
+   "rule": "G.credential_change",
+   "envSensitive": false
+  },
+  "account clear": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes stored B2 credentials",
+   "rule": "G.credential_change",
+   "envSensitive": false
+  },
+  "cancel-all-unfinished-large-files": {
+   "kind": "change",
+   "level": 0,
+   "say": "cancels unfinished uploads in {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "get-download-auth": {
+   "kind": "read",
+   "level": 1,
+   "say": "prints a download token for {target}",
+   "rule": "G.token",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "get-download-url-with-auth": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints a file address"
+  },
+  "file url": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints a file address"
+  },
+  "upload-file": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads a file to {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "file upload": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads a file to {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "upload-unbound-stream": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads a file to {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "download-file": {
+   "kind": "read",
+   "level": 0,
+   "say": "downloads a file from {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "download-file-by-name": {
+   "kind": "read",
+   "level": 0,
+   "say": "downloads a file from {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "download-file-by-id": {
+   "kind": "read",
+   "level": 0,
+   "say": "downloads a file from {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "file download": {
+   "kind": "read",
+   "level": 0,
+   "say": "downloads a file from {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads B2 information with {sub}"
+  },
+  "list-buckets": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads B2 information with {sub}"
+  },
+  "bucket list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads B2 information with {sub}"
+  },
+  "key list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads B2 information with {sub}"
+  },
+  "list-keys": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads B2 information with {sub}"
+  },
+  "file info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads B2 information with {sub}"
+  },
+  "get-file-info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads B2 information with {sub}"
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads B2 information with {sub}"
+  }
+ },
+ "aliases": [
+  "b2.exe",
+  "b2v3",
+  "b2v4"
+ ],
+ "valueFlags": [
+  "--bucket-info",
+  "--bucketInfo",
+  "--excludeRegex",
+  "--includeRegex",
+  "--keep-days",
+  "--keepDays",
+  "--lifecycle-rule",
+  "--lifecycleRule",
+  "--profile",
+  "--threads"
+ ],
+ "env": {
+  "flags": [
+   "--profile"
+  ],
+  "positional": true
+ },
+ "always": [
+  {
+   "flag": [
+    "--dryRun",
+    "--dry-run"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "previews {sub} without changing anything"
+  },
+  {
+   "flag": [
+    "--help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for b2"
+  }
+ ]
+}

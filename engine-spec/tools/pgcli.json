@@ -1,0 +1,79 @@
+{
+ "tool": "pgcli",
+ "noun": "Postgres",
+ "domain": "db",
+ "valueFlags": [
+  "-h",
+  "--host",
+  "-p",
+  "--port",
+  "-U",
+  "--username",
+  "--user",
+  "-d",
+  "--dbname",
+  "-D",
+  "--dsn",
+  "--prompt",
+  "--pgclirc",
+  "--row-limit"
+ ],
+ "env": {
+  "flags": [
+   "-h",
+   "--host",
+   "-d",
+   "--dbname",
+   "-D",
+   "--dsn"
+  ],
+  "vars": [
+   "PGHOST",
+   "PGDATABASE",
+   "PGSERVICE",
+   "PGHOSTADDR",
+   "DATABASE_URL"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a Postgres session on {target}",
+   "target": {
+    "pos": 0,
+    "flag": [
+     "-d",
+     "--dbname"
+    ]
+   },
+   "sayNoTarget": "opens a Postgres session",
+   "sql": {
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "opens a Postgres session on {target}",
+  "target": {
+   "pos": 0,
+   "flag": [
+    "-d",
+    "--dbname"
+   ]
+  },
+  "sayNoTarget": "opens a Postgres session",
+  "sql": {
+   "stdin": true
+  },
+  "flags": [
+   "database"
+  ]
+ }
+}

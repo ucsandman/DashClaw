@@ -1,0 +1,755 @@
+{
+ "tool": "rabbitmqctl",
+ "aliases": [
+  "rabbitmqctl.bat"
+ ],
+ "noun": "RabbitMQ",
+ "domain": "db",
+ "valueFlags": [
+  "-n",
+  "--node",
+  "-p",
+  "--vhost",
+  "-t",
+  "--timeout",
+  "--priority",
+  "--apply-to",
+  "--formatter"
+ ],
+ "env": {
+  "flags": [
+   "-n",
+   "--node",
+   "-p",
+   "--vhost"
+  ],
+  "vars": [
+   "RABBITMQ_NODENAME"
+  ]
+ },
+ "sub": {
+  "list_queues": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "list_exchanges": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "list_bindings": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "list_connections": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "list_channels": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "list_consumers": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "list_users": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "list_vhosts": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "list_permissions": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "list_policies": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "list_user_permissions": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "list_topic_permissions": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "list_parameters": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "list_global_parameters": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "list_feature_flags": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "list_operator_policies": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "list_ciphers": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "list_hashes": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "list_vhost_limits": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "list_user_limits": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "list_unresponsive_queues": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "cluster_status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "environment": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "report": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "ping": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "node_health_check": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "authenticate_user": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "await_startup": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "await_online_nodes": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "wait": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of RabbitMQ",
+   "flags": [
+    "database"
+   ]
+  },
+  "reset": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "erases all data and settings of a RabbitMQ node",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rabbitmqctl",
+     "sayNoTarget": "shows help for rabbitmqctl"
+    }
+   ]
+  },
+  "force_reset": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "erases all data and settings of a RabbitMQ node by force",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rabbitmqctl",
+     "sayNoTarget": "shows help for rabbitmqctl"
+    }
+   ]
+  },
+  "delete_queue": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_queue",
+   "say": "deletes the RabbitMQ queue {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rabbitmqctl",
+     "sayNoTarget": "shows help for rabbitmqctl"
+    }
+   ]
+  },
+  "purge_queue": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.queue_purge",
+   "say": "deletes every message in the RabbitMQ queue {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rabbitmqctl",
+     "sayNoTarget": "shows help for rabbitmqctl"
+    }
+   ]
+  },
+  "delete_vhost": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_vhost",
+   "say": "deletes the RabbitMQ virtual host {target} and its queues",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rabbitmqctl",
+     "sayNoTarget": "shows help for rabbitmqctl"
+    }
+   ]
+  },
+  "delete_user": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.db_user",
+   "say": "deletes the RabbitMQ user {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rabbitmqctl",
+     "sayNoTarget": "shows help for rabbitmqctl"
+    }
+   ]
+  },
+  "stop": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.service_stop",
+   "say": "stops the RabbitMQ server",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rabbitmqctl",
+     "sayNoTarget": "shows help for rabbitmqctl"
+    }
+   ]
+  },
+  "shutdown": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.service_stop",
+   "say": "shuts down the RabbitMQ server",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rabbitmqctl",
+     "sayNoTarget": "shows help for rabbitmqctl"
+    }
+   ]
+  },
+  "stop_app": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "stops the RabbitMQ application on a node",
+   "flags": [
+    "database"
+   ]
+  },
+  "start_app": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts the RabbitMQ application on a node",
+   "flags": [
+    "database"
+   ]
+  },
+  "forget_cluster_node": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.node_delete",
+   "say": "removes the node {target} from the RabbitMQ cluster",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rabbitmqctl",
+     "sayNoTarget": "shows help for rabbitmqctl"
+    }
+   ]
+  },
+  "join_cluster": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.cluster_change",
+   "say": "joins the RabbitMQ cluster of {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "add_user": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access_grant",
+   "say": "adds the RabbitMQ user {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "change_password": {
+   "kind": "change",
+   "level": 2,
+   "rule": "H10.credential_change",
+   "say": "changes the password of the RabbitMQ user {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rabbitmqctl",
+     "sayNoTarget": "shows help for rabbitmqctl"
+    }
+   ]
+  },
+  "clear_password": {
+   "kind": "change",
+   "level": 2,
+   "rule": "H10.credential_change",
+   "say": "clears the password of the RabbitMQ user {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for rabbitmqctl",
+     "sayNoTarget": "shows help for rabbitmqctl"
+    }
+   ]
+  },
+  "set_user_tags": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access_grant",
+   "say": "changes the role of the RabbitMQ user {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "set_permissions": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access_grant",
+   "say": "grants permissions to the RabbitMQ user {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "clear_permissions": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access_change",
+   "say": "removes the permissions of the RabbitMQ user {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "set_topic_permissions": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access_grant",
+   "say": "grants topic permissions to a RabbitMQ user",
+   "flags": [
+    "database"
+   ]
+  },
+  "add_vhost": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds the RabbitMQ virtual host {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "set_policy": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.config_change",
+   "say": "sets the RabbitMQ policy {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "clear_policy": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.config_change",
+   "say": "removes the RabbitMQ policy {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "set_parameter": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.config_change",
+   "say": "sets a RabbitMQ parameter",
+   "flags": [
+    "database"
+   ]
+  },
+  "clear_parameter": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.config_change",
+   "say": "removes a RabbitMQ parameter",
+   "flags": [
+    "database"
+   ]
+  },
+  "import_definitions": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.config_change",
+   "say": "imports RabbitMQ definitions",
+   "flags": [
+    "database"
+   ]
+  },
+  "export_definitions": {
+   "kind": "read",
+   "level": 0,
+   "say": "exports the RabbitMQ definitions",
+   "flags": [
+    "database"
+   ]
+  },
+  "enable_feature_flag": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.config_change",
+   "say": "turns on a RabbitMQ feature flag",
+   "flags": [
+    "database"
+   ]
+  },
+  "close_connection": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.db_kill",
+   "say": "closes a RabbitMQ connection",
+   "flags": [
+    "database"
+   ]
+  },
+  "close_all_connections": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.db_kill",
+   "say": "closes every RabbitMQ connection",
+   "flags": [
+    "database"
+   ]
+  },
+  "rotate_logs": {
+   "kind": "change",
+   "level": 0,
+   "say": "rotates the RabbitMQ logs",
+   "flags": [
+    "database"
+   ]
+  },
+  "sync_queue": {
+   "kind": "change",
+   "level": 0,
+   "say": "synchronizes a RabbitMQ queue",
+   "flags": [
+    "database"
+   ]
+  },
+  "eval": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Erlang code on the RabbitMQ node",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

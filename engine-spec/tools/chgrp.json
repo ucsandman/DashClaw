@@ -1,0 +1,14 @@
+{
+  "tool": "chgrp",
+  "noun": "chgrp",
+  "domain": "fs",
+  "valueFlags": [
+    "--reference"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "changes file ownership",
+    "handler": "chmod"
+  }
+}

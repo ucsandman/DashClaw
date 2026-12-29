@@ -1,0 +1,43 @@
+{
+  "tool": "printenv",
+  "noun": "printenv",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 1,
+    "say": "prints every environment variable",
+    "rule": "G.env_dump",
+    "when": [
+      {
+        "pos": 0,
+        "re": "^[^ ]",
+        "level": 0,
+        "rule": "",
+        "say": "prints the environment variable {target}",
+        "target": {
+          "pos": 0
+        }
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 1,
+      "say": "prints every environment variable",
+      "rule": "G.env_dump",
+      "when": [
+        {
+          "pos": 0,
+          "re": "^[^ ]",
+          "level": 0,
+          "rule": "",
+          "say": "prints the environment variable {target}",
+          "target": {
+            "pos": 0
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "tool": "ln",
+  "noun": "ln",
+  "domain": "fs",
+  "valueFlags": [
+    "-t",
+    "--target-directory",
+    "-S",
+    "--suffix"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "creates a link",
+    "handler": "ln"
+  }
+}

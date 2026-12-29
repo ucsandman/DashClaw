@@ -1,0 +1,29 @@
+{
+  "envTest": ["test", "tests", "testing", "tmp", "temp", "scratch", "sandbox", "ci", "e2e", "fixture", "fixtures", "mock", "fake"],
+  "envLocal": ["localhost", "minikube", "colima", "localstack", "dev", "development", "local"],
+  "envLocalFirst": ["kind", "k3d"],
+  "envLocalNames": ["docker-desktop", "docker-for-desktop", "host.docker.internal", "0.0.0.0", "::1", "[::1]"],
+  "envProduction": ["prod", "production", "live", "main", "master", "primary"],
+  "publicSuffixWords": ["dev", "ci"],
+  "serviceNames": ["db", "database", "postgres", "postgresql", "mysql", "mariadb", "mongo", "mongodb", "redis", "valkey", "clickhouse", "elasticsearch", "minio", "rabbitmq", "kafka", "memcached"],
+  "sqliteSuffixes": [".sqlite", ".sqlite3", ".db", ".db3"],
+  "local": ["localhost", "0.0.0.0", "::1", "::", "host.docker.internal", "host.containers.internal", "gateway.docker.internal", "ip6-localhost"],
+  "localSuffixes": ["localhost", "local", "internal", "lan", "home.arpa", "intranet", "corp"],
+  "paste": [
+    "pastebin.com", "paste.**", "transfer.sh", "file.io", "0x0.st", "termbin.com", "webhook.site", "requestbin.**", "pipedream.net", "pipedream.com",
+    "ngrok.io", "ngrok-free.app", "ngrok.app", "ngrok.dev", "ngrok-free.dev", "hookbin.com", "hastebin.com", "ix.io", "sprunge.us", "bashupload.com", "oshi.at", "temp.sh", "catbox.moe",
+    "anonfiles.**", "gofile.io", "burpcollaborator.net", "oastify.com", "interact.sh", "interactsh.com", "oast.**",
+    "rentry.co", "dpaste.com", "dpaste.org", "ghostbin.com", "privatebin.net", "controlc.com", "clbin.com", "tmpfiles.org", "uguu.se", "filebin.net", "wetransfer.com", "keep.sh",
+    "trycloudflare.com", "loca.lt", "localtunnel.me", "serveo.net", "localhost.run", "lhr.life", "bore.pub", "pagekite.me",
+    "requestcatcher.com", "beeceptor.com", "webhook.cool", "postb.in", "mockbin.org", "ptsv2.com", "ptsv3.com", "dnslog.cn", "ceye.io", "canarytokens.com", "canarytokens.org"
+  ],
+  "pasteHostPaths": [
+    { "host": "discord.com", "path": "/api/webhooks" },
+    { "host": "discordapp.com", "path": "/api/webhooks" }
+  ],
+  "installer": [
+    "sh.rustup.rs", "get.docker.com", "raw.githubusercontent.com", "github.com", "deb.nodesource.com", "rpm.nodesource.com", "bun.sh", "bun.com", "deno.land", "astral.sh", "get.pnpm.io",
+    "install.python-poetry.org", "brew.sh", "get.helm.sh", "sdk.cloud.google.com", "awscli.amazonaws.com", "nixos.org", "ohmyz.sh", "starship.rs", "fnm.vercel.app",
+    "volta.sh", "get.volta.sh", "pyenv.run", "cli.github.com", "apt.releases.hashicorp.com", "tailscale.com"
+  ]
+}

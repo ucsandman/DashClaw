@@ -1,0 +1,193 @@
+{
+ "tool": "apt",
+ "noun": "apt",
+ "domain": "pkg",
+ "sub": {
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates apt packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "reinstall": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates apt packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "update": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates apt packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "upgrade": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates apt packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "full-upgrade": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates apt packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "dist-upgrade": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates apt packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "build-dep": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates apt packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "source": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates apt packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "download": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates apt packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "satisfy": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates apt packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "remove": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "removes apt packages",
+   "rule": "G.pkg_remove",
+   "target": {
+    "rest": true
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "purge": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "removes apt packages",
+   "rule": "G.pkg_remove",
+   "target": {
+    "rest": true
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "autoremove": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "removes apt packages",
+   "rule": "G.pkg_remove",
+   "target": {
+    "rest": true
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "autopurge": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "removes apt packages",
+   "rule": "G.pkg_remove",
+   "target": {
+    "rest": true
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads apt package information"
+  },
+  "search": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads apt package information"
+  },
+  "show": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads apt package information"
+  },
+  "policy": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads apt package information"
+  },
+  "depends": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads apt package information"
+  },
+  "rdepends": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads apt package information"
+  },
+  "changelog": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads apt package information"
+  },
+  "clean": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears the apt cache"
+  },
+  "autoclean": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears the apt cache"
+  },
+  "edit-sources": {
+   "kind": "change",
+   "level": 1,
+   "say": "edits the apt sources",
+   "rule": "G.registry"
+  }
+ },
+ "valueFlags": [
+  "-o",
+  "-t",
+  "--target-release",
+  "-c",
+  "--config-file"
+ ]
+}

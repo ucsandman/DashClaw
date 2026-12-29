@@ -1,0 +1,17 @@
+{
+  "tool": "free",
+  "noun": "free",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows memory use"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows memory use"
+    }
+  }
+}

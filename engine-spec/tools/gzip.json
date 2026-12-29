@@ -1,0 +1,23 @@
+{
+  "tool": "gzip",
+  "aliases": [
+    "pigz"
+  ],
+  "noun": "gzip",
+  "domain": "fs",
+  "valueFlags": [
+    "-S",
+    "--suffix",
+    "-T",
+    "--threads",
+    "-o",
+    "-D",
+    "-M"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "compresses files",
+    "handler": "archive"
+  }
+}

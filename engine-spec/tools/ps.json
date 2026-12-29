@@ -1,0 +1,24 @@
+{
+  "tool": "ps",
+  "noun": "ps",
+  "domain": "proc",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "lists running processes"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists running processes"
+    }
+  },
+  "valueFlags": [
+    "-o",
+    "-p",
+    "-u",
+    "-C",
+    "--sort"
+  ]
+}

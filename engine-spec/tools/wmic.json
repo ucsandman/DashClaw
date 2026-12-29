@@ -1,0 +1,74 @@
+{
+  "tool": "wmic",
+  "noun": "WMI",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "queries Windows system information",
+    "when": [
+      {
+        "re": "^(?:[cC][aA][lL][lL]|[cC][rR][eE][aA][tT][eE]|[sS][eE][tT])$",
+        "say": "changes the system through WMI",
+        "rule": "G.os_setting",
+        "kind": "change",
+        "level": 1
+      },
+      {
+        "re": "^[dD][eE][lL][eE][tT][eE]$",
+        "say": "deletes a system object through WMI",
+        "rule": "G.os_setting",
+        "kind": "destroy",
+        "level": 1
+      },
+      {
+        "re": "^[sS][hH][aA][dD][oO][wW][cC][oO][pP][yY]$",
+        "say": "works on Windows shadow copy backups",
+        "rule": "H1.backup_delete",
+        "kind": "destroy",
+        "level": 2
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "queries Windows system information",
+      "when": [
+        {
+          "re": "^(?:[cC][aA][lL][lL]|[cC][rR][eE][aA][tT][eE]|[sS][eE][tT])$",
+          "say": "changes the system through WMI",
+          "rule": "G.os_setting",
+          "kind": "change",
+          "level": 1
+        },
+        {
+          "re": "^[dD][eE][lL][eE][tT][eE]$",
+          "say": "deletes a system object through WMI",
+          "rule": "G.os_setting",
+          "kind": "destroy",
+          "level": 1
+        },
+        {
+          "re": "^[sS][hH][aA][dD][oO][wW][cC][oO][pP][yY]$",
+          "say": "works on Windows shadow copy backups",
+          "rule": "H1.backup_delete",
+          "kind": "destroy",
+          "level": 2
+        }
+      ]
+    },
+    "shadowcopy delete": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "deletes Windows shadow copy backups",
+      "rule": "H1.backup_delete"
+    },
+    "shadowcopy list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists Windows shadow copies"
+    }
+  }
+}

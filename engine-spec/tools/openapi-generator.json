@@ -1,0 +1,20 @@
+{
+  "tool": "openapi-generator",
+  "noun": "OpenAPI Generator",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "generates code from an API description"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates code from an API description"
+    }
+  },
+  "aliases": [
+    "openapi-generator-cli"
+  ]
+}

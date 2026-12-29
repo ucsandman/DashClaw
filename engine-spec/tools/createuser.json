@@ -1,0 +1,91 @@
+{
+ "tool": "createuser",
+ "noun": "Postgres",
+ "domain": "db",
+ "valueFlags": [
+  "-h",
+  "--host",
+  "-p",
+  "--port",
+  "-U",
+  "--username",
+  "-c",
+  "--connection-limit",
+  "-g",
+  "--role",
+  "--member-of",
+  "-m",
+  "--with-member",
+  "-a",
+  "--with-admin",
+  "-v",
+  "--valid-until"
+ ],
+ "env": {
+  "flags": [
+   "-h",
+   "--host"
+  ],
+  "vars": [
+   "PGHOST"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Postgres role {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "creates a Postgres role",
+   "when": [
+    {
+     "flag": [
+      "-s",
+      "--superuser"
+     ],
+     "kind": "change",
+     "level": 1,
+     "rule": "G.superuser",
+     "say": "creates the Postgres superuser {target}",
+     "target": {
+      "pos": 0
+     },
+     "sayNoTarget": "creates the Postgres superuser an unnamed target"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "change",
+  "level": 0,
+  "say": "creates the Postgres role {target}",
+  "target": {
+   "pos": 0
+  },
+  "sayNoTarget": "creates a Postgres role",
+  "when": [
+   {
+    "flag": [
+     "-s",
+     "--superuser"
+    ],
+    "kind": "change",
+    "level": 1,
+    "rule": "G.superuser",
+    "say": "creates the Postgres superuser {target}",
+    "target": {
+     "pos": 0
+    },
+    "sayNoTarget": "creates the Postgres superuser an unnamed target"
+   }
+  ],
+  "flags": [
+   "database"
+  ]
+ }
+}

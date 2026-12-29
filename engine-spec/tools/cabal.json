@@ -1,0 +1,107 @@
+{
+ "tool": "cabal",
+ "noun": "Cabal",
+ "domain": "pkg",
+ "sub": {
+  "build": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs cabal build"
+  },
+  "test": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs cabal test"
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs cabal run"
+  },
+  "bench": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs cabal bench"
+  },
+  "repl": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs cabal repl"
+  },
+  "configure": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs cabal configure"
+  },
+  "clean": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs cabal clean"
+  },
+  "haddock": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs cabal haddock"
+  },
+  "check": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs cabal check"
+  },
+  "freeze": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs cabal freeze"
+  },
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs Haskell packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the Haskell package index",
+   "flags": [
+    "package"
+   ]
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Haskell project"
+  },
+  "sdist": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds a source archive"
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Haskell packages"
+  },
+  "info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Haskell package information"
+  },
+  "exec": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command in the cabal environment",
+   "exec": {
+    "fromPos": 0
+   }
+  },
+  "upload": {
+   "kind": "change",
+   "level": 1,
+   "say": "uploads a package to Hackage",
+   "rule": "G.publish"
+  }
+ }
+}

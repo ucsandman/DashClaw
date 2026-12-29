@@ -1,0 +1,121 @@
+{
+ "tool": "stack",
+ "noun": "Stack",
+ "domain": "pkg",
+ "sub": {
+  "build": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs stack build"
+  },
+  "test": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs stack test"
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs stack run"
+  },
+  "bench": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs stack bench"
+  },
+  "ghci": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs stack ghci"
+  },
+  "repl": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs stack repl"
+  },
+  "clean": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs stack clean"
+  },
+  "purge": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs stack purge"
+  },
+  "haddock": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs stack haddock"
+  },
+  "ghc": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs stack ghc"
+  },
+  "runghc": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs stack runghc"
+  },
+  "setup": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs stack setup"
+  },
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs Haskell packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the package index",
+   "flags": [
+    "package"
+   ]
+  },
+  "new": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Haskell project"
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a stack config"
+  },
+  "exec": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command in the stack environment",
+   "exec": {
+    "fromPos": 0
+   }
+  },
+  "upload": {
+   "kind": "change",
+   "level": 1,
+   "say": "uploads a package to Hackage",
+   "rule": "G.publish"
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists stack packages"
+  },
+  "path": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows stack paths"
+  }
+ },
+ "valueFlags": [
+  "--resolver",
+  "--stack-yaml"
+ ]
+}

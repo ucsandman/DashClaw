@@ -1,0 +1,58 @@
+{
+ "tool": "act",
+ "noun": "act",
+ "domain": "build",
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs GitHub Actions workflows locally",
+   "when": [
+    {
+     "say": "lists local workflows",
+     "level": 0,
+     "kind": "read",
+     "flag": [
+      "-l",
+      "--list",
+      "-n",
+      "--dryrun"
+     ]
+    }
+   ]
+  }
+ },
+ "valueFlags": [
+  "-j",
+  "--job",
+  "-W",
+  "--workflows",
+  "-s",
+  "--secret",
+  "--secret-file",
+  "--env-file",
+  "-P",
+  "--platform",
+  "-e",
+  "--eventpath",
+  "--env"
+ ],
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "runs GitHub Actions workflows locally",
+  "when": [
+   {
+    "say": "lists local workflows",
+    "level": 0,
+    "kind": "read",
+    "flag": [
+     "-l",
+     "--list",
+     "-n",
+     "--dryrun"
+    ]
+   }
+  ]
+ }
+}

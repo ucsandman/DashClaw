@@ -1,0 +1,338 @@
+{
+ "tool": "drizzle-kit",
+ "noun": "Drizzle",
+ "domain": "db",
+ "valueFlags": [
+  "--config",
+  "--dialect",
+  "--schema",
+  "--out",
+  "--url",
+  "--driver",
+  "--host",
+  "--port",
+  "--user",
+  "--database",
+  "--name",
+  "--prefix",
+  "--tablesFilter",
+  "--schemaFilters",
+  "--auth-token"
+ ],
+ "env": {
+  "flags": [
+   "--url",
+   "--host",
+   "--database",
+   "--config"
+  ],
+  "vars": [
+   "DATABASE_URL",
+   "NODE_ENV",
+   "POSTGRES_URL"
+  ]
+ },
+ "sub": {
+  "generate": {
+   "kind": "change",
+   "level": 0,
+   "say": "generates a Drizzle migration",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending Drizzle migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "push": {
+   "kind": "change",
+   "level": 0,
+   "say": "pushes the Drizzle schema to the database",
+   "when": [
+    {
+     "flag": [
+      "--force"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.data_loss",
+     "say": "pushes the Drizzle schema to the database and accepts data loss",
+     "sayNoTarget": "pushes the Drizzle schema to the database and accepts data loss"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for drizzle-kit",
+     "sayNoTarget": "shows help for drizzle-kit"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "drop": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_migration",
+   "say": "removes a generated Drizzle migration",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for drizzle-kit",
+     "sayNoTarget": "shows help for drizzle-kit"
+    }
+   ]
+  },
+  "pull": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the database schema into Drizzle files",
+   "flags": [
+    "database"
+   ]
+  },
+  "introspect": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the database schema into Drizzle files",
+   "flags": [
+    "database"
+   ]
+  },
+  "studio": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens Drizzle Studio",
+   "flags": [
+    "database"
+   ]
+  },
+  "check": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the Drizzle migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "up": {
+   "kind": "change",
+   "level": 0,
+   "say": "upgrades the Drizzle migration snapshots",
+   "flags": [
+    "database"
+   ]
+  },
+  "export": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints the Drizzle schema as SQL",
+   "flags": [
+    "database"
+   ]
+  },
+  "generate:pg": {
+   "kind": "change",
+   "level": 0,
+   "say": "generates a Drizzle migration",
+   "flags": [
+    "database"
+   ]
+  },
+  "push:pg": {
+   "kind": "change",
+   "level": 0,
+   "say": "pushes the Drizzle schema to the database",
+   "when": [
+    {
+     "flag": [
+      "--force"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.data_loss",
+     "say": "pushes the Drizzle schema to the database and accepts data loss",
+     "sayNoTarget": "pushes the Drizzle schema to the database and accepts data loss"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for drizzle-kit",
+     "sayNoTarget": "shows help for drizzle-kit"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "introspect:pg": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the database schema into Drizzle files",
+   "flags": [
+    "database"
+   ]
+  },
+  "up:pg": {
+   "kind": "change",
+   "level": 0,
+   "say": "upgrades the Drizzle migration snapshots",
+   "flags": [
+    "database"
+   ]
+  },
+  "check:pg": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the Drizzle migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "generate:mysql": {
+   "kind": "change",
+   "level": 0,
+   "say": "generates a Drizzle migration",
+   "flags": [
+    "database"
+   ]
+  },
+  "push:mysql": {
+   "kind": "change",
+   "level": 0,
+   "say": "pushes the Drizzle schema to the database",
+   "when": [
+    {
+     "flag": [
+      "--force"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.data_loss",
+     "say": "pushes the Drizzle schema to the database and accepts data loss",
+     "sayNoTarget": "pushes the Drizzle schema to the database and accepts data loss"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for drizzle-kit",
+     "sayNoTarget": "shows help for drizzle-kit"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "introspect:mysql": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the database schema into Drizzle files",
+   "flags": [
+    "database"
+   ]
+  },
+  "up:mysql": {
+   "kind": "change",
+   "level": 0,
+   "say": "upgrades the Drizzle migration snapshots",
+   "flags": [
+    "database"
+   ]
+  },
+  "check:mysql": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the Drizzle migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "generate:sqlite": {
+   "kind": "change",
+   "level": 0,
+   "say": "generates a Drizzle migration",
+   "flags": [
+    "database"
+   ]
+  },
+  "push:sqlite": {
+   "kind": "change",
+   "level": 0,
+   "say": "pushes the Drizzle schema to the database",
+   "when": [
+    {
+     "flag": [
+      "--force"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.data_loss",
+     "say": "pushes the Drizzle schema to the database and accepts data loss",
+     "sayNoTarget": "pushes the Drizzle schema to the database and accepts data loss"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for drizzle-kit",
+     "sayNoTarget": "shows help for drizzle-kit"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "introspect:sqlite": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the database schema into Drizzle files",
+   "flags": [
+    "database"
+   ]
+  },
+  "up:sqlite": {
+   "kind": "change",
+   "level": 0,
+   "say": "upgrades the Drizzle migration snapshots",
+   "flags": [
+    "database"
+   ]
+  },
+  "check:sqlite": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the Drizzle migrations",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

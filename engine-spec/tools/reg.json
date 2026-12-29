@@ -1,0 +1,249 @@
+{
+  "tool": "reg",
+  "noun": "the registry",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes the Windows registry",
+    "rule": "G.registry"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes the Windows registry",
+      "rule": "G.registry"
+    },
+    "Delete": {
+      "kind": "destroy",
+      "level": 1,
+      "say": "deletes the registry key {target}",
+      "rule": "G.registry",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "deletes a registry key",
+      "when": [
+        {
+          "re": "^(?:HKLM|hklm|HKEY_LOCAL_MACHINE)",
+          "say": "deletes the registry key {target}",
+          "rule": "H6.registry",
+          "kind": "destroy",
+          "level": 2
+        },
+        {
+          "re": "\\\\(?:[rR][uU][nN]|[rR][uU][nN][oO][nN][cC][eE])(?:\\\\|$)",
+          "say": "deletes the registry key {target}",
+          "rule": "H6.registry",
+          "kind": "destroy",
+          "level": 2
+        }
+      ]
+    },
+    "DELETE": {
+      "kind": "destroy",
+      "level": 1,
+      "say": "deletes the registry key {target}",
+      "rule": "G.registry",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "deletes a registry key",
+      "when": [
+        {
+          "re": "^(?:HKLM|hklm|HKEY_LOCAL_MACHINE)",
+          "say": "deletes the registry key {target}",
+          "rule": "H6.registry",
+          "kind": "destroy",
+          "level": 2
+        },
+        {
+          "re": "\\\\(?:[rR][uU][nN]|[rR][uU][nN][oO][nN][cC][eE])(?:\\\\|$)",
+          "say": "deletes the registry key {target}",
+          "rule": "H6.registry",
+          "kind": "destroy",
+          "level": 2
+        }
+      ]
+    },
+    "delete": {
+      "kind": "destroy",
+      "level": 1,
+      "say": "deletes the registry key {target}",
+      "rule": "G.registry",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "deletes a registry key",
+      "when": [
+        {
+          "re": "^(?:HKLM|hklm|HKEY_LOCAL_MACHINE)",
+          "say": "deletes the registry key {target}",
+          "rule": "H6.registry",
+          "kind": "destroy",
+          "level": 2
+        },
+        {
+          "re": "\\\\(?:[rR][uU][nN]|[rR][uU][nN][oO][nN][cC][eE])(?:\\\\|$)",
+          "say": "deletes the registry key {target}",
+          "rule": "H6.registry",
+          "kind": "destroy",
+          "level": 2
+        }
+      ]
+    },
+    "add": {
+      "kind": "change",
+      "level": 1,
+      "say": "writes the registry key {target}",
+      "rule": "G.registry",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "writes to the registry"
+    },
+    "Add": {
+      "kind": "change",
+      "level": 1,
+      "say": "writes the registry key {target}",
+      "rule": "G.registry",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "writes to the registry"
+    },
+    "ADD": {
+      "kind": "change",
+      "level": 1,
+      "say": "writes the registry key {target}",
+      "rule": "G.registry",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "writes to the registry"
+    },
+    "Query": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads the registry"
+    },
+    "query": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads the registry"
+    },
+    "QUERY": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads the registry"
+    },
+    "export": {
+      "kind": "read",
+      "level": 0,
+      "say": "exports part of the registry"
+    },
+    "Export": {
+      "kind": "read",
+      "level": 0,
+      "say": "exports part of the registry"
+    },
+    "EXPORT": {
+      "kind": "read",
+      "level": 0,
+      "say": "exports part of the registry"
+    },
+    "Import": {
+      "kind": "change",
+      "level": 1,
+      "say": "imports settings into the registry",
+      "rule": "G.registry"
+    },
+    "import": {
+      "kind": "change",
+      "level": 1,
+      "say": "imports settings into the registry",
+      "rule": "G.registry"
+    },
+    "IMPORT": {
+      "kind": "change",
+      "level": 1,
+      "say": "imports settings into the registry",
+      "rule": "G.registry"
+    },
+    "Save": {
+      "kind": "read",
+      "level": 0,
+      "say": "saves part of the registry"
+    },
+    "SAVE": {
+      "kind": "read",
+      "level": 0,
+      "say": "saves part of the registry"
+    },
+    "save": {
+      "kind": "read",
+      "level": 0,
+      "say": "saves part of the registry"
+    },
+    "COPY": {
+      "kind": "change",
+      "level": 1,
+      "say": "copies registry keys",
+      "rule": "G.registry"
+    },
+    "Copy": {
+      "kind": "change",
+      "level": 1,
+      "say": "copies registry keys",
+      "rule": "G.registry"
+    },
+    "copy": {
+      "kind": "change",
+      "level": 1,
+      "say": "copies registry keys",
+      "rule": "G.registry"
+    },
+    "Restore": {
+      "kind": "change",
+      "level": 1,
+      "say": "restores registry keys",
+      "rule": "G.registry"
+    },
+    "RESTORE": {
+      "kind": "change",
+      "level": 1,
+      "say": "restores registry keys",
+      "rule": "G.registry"
+    },
+    "restore": {
+      "kind": "change",
+      "level": 1,
+      "say": "restores registry keys",
+      "rule": "G.registry"
+    },
+    "LOAD": {
+      "kind": "change",
+      "level": 1,
+      "say": "loads a registry file",
+      "rule": "G.registry"
+    },
+    "load": {
+      "kind": "change",
+      "level": 1,
+      "say": "loads a registry file",
+      "rule": "G.registry"
+    },
+    "Load": {
+      "kind": "change",
+      "level": 1,
+      "say": "loads a registry file",
+      "rule": "G.registry"
+    }
+  },
+  "valueFlags": [
+    "/v",
+    "/d",
+    "/t"
+  ]
+}

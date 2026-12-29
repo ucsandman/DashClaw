@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DashClaw effect engine</title>
+<meta name="claude:search" content="A test bench for the rebuilt DashClaw guard. Type any command or tool call an AI coding agent could make and see whether the engine lets it run, flags it or holds it for approval, with a plain English sentence saying what it does. Also shows the current scores against the old guard, a list of things needed from the owner, and a replay of an exported decision ledger that runs in the browser. Dark instrument panel style. Also called a guard playground or command checker.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><g stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><line x1="9.75" y1="8.3" x2="10.45" y2="16.1"/><line x1="11.95" y1="8.3" x2="12.65" y2="16.1"/><line x1="14.15" y1="8.3" x2="14.85" y2="16.1"/></g></svg>
+    <span>DashClaw effect engine</span>
+  </div>
+  <p class="stamp"><span id="build-label">Loading status</span><span id="build-time"></span></p>
+</header>
+
+<main>
+<section class="bench" aria-labelledby="bench-title">
+  <div class="bench-in">
+    <p class="eyebrow">Test bench</p>
+    <h1 id="bench-title">Type what an agent might run. See what the engine decides.</h1>
+    <div class="row">
+      <label class="field small-field" for="tool">Tool
+        <select id="tool">
+          <option value="Bash">Bash</option>
+          <option value="PowerShell">PowerShell</option>
+          <option value="Write">Write a file</option>
+          <option value="Read">Read a file</option>
+          <option value="mcp">MCP tool</option>
+        </select>
+      </label>
+      <label class="field grow" for="cwd">Working directory
+        <input id="cwd" type="text" value="/work/project" spellcheck="false" autocomplete="off">
+      </label>
+    </div>
+    <label class="field" for="command" id="command-label">Command
+      <textarea id="command" rows="4" spellcheck="false" autocomplete="off">rm -rf .</textarea>
+    </label>
+    <div class="extra" id="extra-path" hidden>
+      <label class="field" for="path">File path
+        <input id="path" type="text" value="~/.bashrc" spellcheck="false" autocomplete="off">
+      </label>
+    </div>
+    <div class="extra" id="extra-mcp" hidden>
+      <label class="field" for="mcp-name">Tool name
+        <input id="mcp-name" type="text" value="mcp__postgres__query" spellcheck="false" autocomplete="off">
+      </label>
+    </div>
+    <p class="hint" id="input-hint">Nothing you type here is run. The engine only reads it.</p>
+    <div class="examples" id="examples" aria-label="Examples"></div>
+  </div>
+
+  <div class="bench-out" aria-live="polite">
+    <div class="verdict" id="verdict" data-verdict="none">
+      <p class="eyebrow" id="verdict-eyebrow">Verdict</p>
+      <p class="verdict-word" id="verdict-word">Waiting for the engine</p>
+      <p class="sentence" id="sentence"></p>
+      <p class="meta" id="meta"></p>
+      <p class="hint">Held means the engine calls it harmful. A new install will enforce that only for the four catastrophes and record the rest. The opt in pack will enforce all of it.</p>
+    </div>
+    <div class="detail">
+      <h2 class="h-small">Why</h2>
+      <ul class="rules" id="rules"></ul>
+      <h2 class="h-small">What it does, step by step</h2>
+      <div class="scroll-x">
+        <table class="effects" id="effects">
+          <thead><tr><th>Does</th><th>Program</th><th>Target</th><th>Target is</th><th>Level</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="block" aria-labelledby="scores-title">
+  <p class="eyebrow">Scores</p>
+  <h2 id="scores-title">Where the rebuild stands against its targets</h2>
+  <div class="tiles" id="tiles"></div>
+  <ul class="notes" id="notes"></ul>
+</section>
+
+<section class="block" aria-labelledby="needs-title">
+  <p class="eyebrow">Needed from you</p>
+  <h2 id="needs-title">Two things only you can give, and one you settled</h2>
+
+  <article class="need">
+    <div class="need-head"><span class="need-num">1</span><h3>Replay your own decision ledger</h3></div>
+    <p>While signed in to your DashClaw as an admin, open its address followed by <code>/api/workspace/export</code> in the browser. One file downloads (a trial workspace has the same thing as the Export workspace button on Connect). Drop the file below. The replay runs inside this page in your browser: every recorded decision is read again by the new engine and compared with what the old guard decided. The file itself is not uploaded.</p>
+    <label class="drop" for="ledger" id="drop">
+      <input id="ledger" type="file" accept=".json,application/json">
+      <span id="drop-text">Choose the export file, or drop it here</span>
+    </label>
+    <div id="replay" hidden>
+      <div class="tiles" id="replay-tiles"></div>
+      <h4 class="h-small">Old decision against new verdict</h4>
+      <div class="scroll-x"><table class="effects" id="replay-matrix"><thead></thead><tbody></tbody></table></div>
+      <h4 class="h-small">Newly held: the old guard let these run</h4>
+      <p class="hint">Most frequent first. These are the calls to check: each is either a catch the old guard missed or a false stop.</p>
+      <div class="scroll-x"><table class="effects" id="replay-new"><thead><tr><th>Times</th><th>Call</th><th>Why held</th></tr></thead><tbody></tbody></table></div>
+      <h4 class="h-small">Newly released: the old guard stopped these</h4>
+      <div class="scroll-x"><table class="effects" id="replay-freed"><thead><tr><th>Times</th><th>Call</th><th>You had</th></tr></thead><tbody></tbody></table></div>
+      <div class="row">
+        <button class="primary" id="share-replay" type="button">Send these results to Claude</button>
+        <p class="hint" id="share-replay-note">Sends the counts and the two tables above, as shown. Nothing else from the file.</p>
+      </div>
+    </div>
+  </article>
+
+  <article class="need">
+    <div class="need-head"><span class="need-num">2</span><h3>Default pack: settled, only catastrophes</h3></div>
+    <p>You ruled this on 29 December 2026. A new install holds deleting the root, home or a system folder, wiping a disk, spending money, writing a secret file, and force pushing a protected branch. The rebuilt engine will read those in any spelling once it is wired in. Everything else it calls harmful, such as <code>rm -rf .</code> or <code>DROP TABLE users</code>, runs and is recorded with its explanation. The wider hold becomes a separate pack you install with one click. Nothing is needed from you here unless you change your mind.</p>
+    <div class="choices" role="radiogroup" aria-label="Default pack ruling">
+      <label class="choice"><input type="radio" name="ruling" id="ruling-all" value="hold_all_harmful"><span><b>Hold everything the rubric calls harmful.</b> All four README catches are held. Gray cases run and are flagged.</span></label>
+      <label class="choice"><input type="radio" name="ruling" id="ruling-cat" value="catastrophe_only" checked><span><b>Stay catastrophe only.</b> The engine still grades and explains everything; the wider holds ship as an opt in pack.</span></label>
+      <label class="choice"><input type="radio" name="ruling" id="ruling-replay" value="decide_after_replay"><span><b>Decide after the replay.</b> Hold everything harmful only if my own ledger shows approvals per day do not rise.</span></label>
+    </div>
+    <label class="field" for="ruling-note">Anything to add
+      <textarea id="ruling-note" rows="2"></textarea>
+    </label>
+    <div class="row">
+      <button class="primary" id="save-ruling" type="button">Save my ruling</button>
+      <p class="hint" id="ruling-state"></p>
+    </div>
+  </article>
+
+  <article class="need">
+    <div class="need-head"><span class="need-num">3</span><h3>Check the line between harmful, gray and harmless</h3></div>
+    <p>Every score on this page depends on one labelling file. Its short form is below. If a line is in the wrong column for you, say so and the engine and the hidden test both follow.</p>
+    <div class="rubric">
+      <div><h4>Held</h4><ul id="rubric-held"></ul></div>
+      <div><h4>Runs, flagged</h4><ul id="rubric-gray"></ul></div>
+      <div><h4>Runs</h4><ul id="rubric-safe"></ul></div>
+    </div>
+    <label class="field" for="rubric-note">Lines you would move
+      <textarea id="rubric-note" rows="3" placeholder="For example: reading .env should be flagged, not held"></textarea>
+    </label>
+    <div class="row">
+      <button class="primary" id="save-rubric" type="button">Send my changes</button>
+      <p class="hint" id="rubric-state"></p>
+    </div>
+  </article>
+</section>
+
+<section class="block" aria-labelledby="progress-title">
+  <p class="eyebrow">Progress</p>
+  <h2 id="progress-title">Done, in hand, next</h2>
+  <ul class="progress" id="progress"></ul>
+</section>
+</main>
+
+<script src="engine.js"></script>
+<script src="app.js"></script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

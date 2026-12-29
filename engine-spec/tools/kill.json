@@ -1,0 +1,11 @@
+{
+  "tool": "kill",
+  "noun": "kill",
+  "domain": "proc",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "stops a process",
+    "handler": "kill"
+  }
+}

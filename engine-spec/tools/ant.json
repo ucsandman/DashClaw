@@ -1,0 +1,29 @@
+{
+  "tool": "ant",
+  "noun": "Ant",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the Ant target {target}",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "runs the project's build with Ant"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the Ant target {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "runs the project's build with Ant"
+    }
+  },
+  "valueFlags": [
+    "-f",
+    "-buildfile"
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "tool": "paste",
+  "noun": "paste",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "joins lines from files side by side",
+    "target": {
+      "rest": true
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "joins lines from files side by side",
+      "target": {
+        "rest": true
+      }
+    }
+  },
+  "valueFlags": [
+    "-d"
+  ]
+}

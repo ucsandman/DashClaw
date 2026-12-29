@@ -1,0 +1,26 @@
+{
+  "tool": "clang++",
+  "noun": "clang++",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "compiles C++ code"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "compiles C++ code"
+    }
+  },
+  "valueFlags": [
+    "-o",
+    "-I",
+    "-L",
+    "-l",
+    "-D",
+    "-x",
+    "-std"
+  ]
+}

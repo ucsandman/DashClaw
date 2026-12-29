@@ -1,0 +1,25 @@
+{
+  "tool": "ts-node-dev",
+  "noun": "ts-node-dev",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs {target} and restarts it on changes",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "runs the app and restarts it on changes"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs {target} and restarts it on changes",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "runs the app and restarts it on changes"
+    }
+  }
+}

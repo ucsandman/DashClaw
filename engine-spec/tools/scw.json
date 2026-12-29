@@ -1,0 +1,477 @@
+{
+ "tool": "scw",
+ "noun": "Scaleway",
+ "domain": "cloud",
+ "sub": {
+  "instance server delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the server {target}",
+   "rule": "H3.compute",
+   "target": {
+    "rest": true
+   }
+  },
+  "instance server terminate": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the server {target}",
+   "rule": "H3.compute",
+   "target": {
+    "rest": true
+   }
+  },
+  "instance volume delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the volume {target}",
+   "rule": "H3.storage",
+   "target": {
+    "rest": true
+   }
+  },
+  "instance snapshot delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the snapshot {target}",
+   "rule": "H3.backup",
+   "target": {
+    "rest": true
+   }
+  },
+  "instance image delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the image {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "rest": true
+   }
+  },
+  "instance ip delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the IP address {target}",
+   "rule": "H3.network",
+   "target": {
+    "rest": true
+   }
+  },
+  "instance security-group delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the security group {target}",
+   "rule": "H3.network",
+   "target": {
+    "rest": true
+   }
+  },
+  "rdb instance delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the database instance {target}",
+   "rule": "H3.database",
+   "target": {
+    "rest": true
+   }
+  },
+  "rdb database delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the database {target}",
+   "rule": "H3.database",
+   "target": {
+    "rest": true
+   }
+  },
+  "rdb backup delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the database backup {target}",
+   "rule": "H3.backup",
+   "target": {
+    "rest": true
+   }
+  },
+  "redis cluster delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Redis cluster {target}",
+   "rule": "H3.database",
+   "target": {
+    "rest": true
+   }
+  },
+  "k8s cluster delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Kubernetes cluster {target}",
+   "rule": "H3.compute",
+   "target": {
+    "rest": true
+   }
+  },
+  "k8s pool delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the node pool {target}",
+   "rule": "H3.compute",
+   "target": {
+    "rest": true
+   }
+  },
+  "object bucket delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the storage bucket {target}",
+   "rule": "H3.storage",
+   "target": {
+    "rest": true
+   }
+  },
+  "registry namespace delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the registry namespace {target}",
+   "rule": "H3.registry",
+   "target": {
+    "rest": true
+   }
+  },
+  "registry image delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the container image {target}",
+   "rule": "H3.registry",
+   "target": {
+    "rest": true
+   }
+  },
+  "dns zone delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the DNS zone {target}",
+   "rule": "H3.dns",
+   "target": {
+    "rest": true
+   }
+  },
+  "secret secret delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the secret {target}",
+   "rule": "H3.secret",
+   "target": {
+    "rest": true
+   }
+  },
+  "iam api-key delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the API key {target}",
+   "rule": "H3.identity",
+   "target": {
+    "rest": true
+   }
+  },
+  "iam user delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the user {target}",
+   "rule": "H3.identity",
+   "target": {
+    "rest": true
+   }
+  },
+  "iam application delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the application {target}",
+   "rule": "H3.identity",
+   "target": {
+    "rest": true
+   }
+  },
+  "account project delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the project {target}",
+   "rule": "H3.project",
+   "target": {
+    "rest": true
+   }
+  },
+  "vpc private-network delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the private network {target}",
+   "rule": "H3.network",
+   "target": {
+    "rest": true
+   }
+  },
+  "lb lb delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the load balancer {target}",
+   "rule": "H3.network",
+   "target": {
+    "rest": true
+   }
+  },
+  "block volume delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the volume {target}",
+   "rule": "H3.storage",
+   "target": {
+    "rest": true
+   }
+  },
+  "function function delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the function {target}",
+   "rule": "H3.compute",
+   "target": {
+    "rest": true
+   }
+  },
+  "container container delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the container {target}",
+   "rule": "H3.compute",
+   "target": {
+    "rest": true
+   }
+  },
+  "baremetal server delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the bare metal server {target}",
+   "rule": "H3.compute",
+   "target": {
+    "rest": true
+   }
+  },
+  "instance server stop": {
+   "kind": "change",
+   "level": 2,
+   "say": "stops server {target}",
+   "rule": "H9.stop_service",
+   "target": {
+    "rest": true
+   }
+  },
+  "instance server create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a server",
+   "rule": "G.paid_resource"
+  },
+  "rdb instance create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a database instance",
+   "rule": "G.paid_resource"
+  },
+  "k8s cluster create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a Kubernetes cluster",
+   "rule": "G.paid_resource"
+  },
+  "baremetal server create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a bare metal server",
+   "rule": "G.paid_resource"
+  },
+  "dns record delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes DNS records {target}",
+   "rule": "H3.dns",
+   "target": {
+    "rest": true
+   }
+  },
+  "dns record bulk-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes DNS records in bulk",
+   "rule": "H3.dns",
+   "target": {
+    "rest": true
+   }
+  },
+  "dns record clear": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "clears every DNS record of a zone",
+   "rule": "H3.dns",
+   "target": {
+    "rest": true
+   }
+  },
+  "secret version access": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the value of secret {target}",
+   "rule": "H5.disclose",
+   "target": {
+    "rest": true
+   },
+   "envSensitive": false
+  },
+  "secret version access-by-path": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the value of a secret",
+   "rule": "H5.disclose",
+   "target": {
+    "rest": true
+   },
+   "envSensitive": false
+  },
+  "iam api-key create": {
+   "kind": "read",
+   "level": 2,
+   "say": "creates an API key and prints its secret",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "k8s kubeconfig get": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the kube config of a cluster",
+   "rule": "H5.disclose",
+   "target": {
+    "rest": true
+   },
+   "envSensitive": false
+  },
+  "k8s kubeconfig install": {
+   "kind": "change",
+   "level": 1,
+   "say": "adds a cluster to the local kube config",
+   "rule": "G.kubeconfig",
+   "envSensitive": false
+  },
+  "config dump": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the Scaleway credentials configuration",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "config get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads a Scaleway setting",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "^secret[_-]key$",
+     "kind": "read",
+     "level": 2,
+     "say": "prints the Scaleway secret key",
+     "rule": "H5.disclose",
+     "envSensitive": false
+    }
+   ]
+  },
+  "config set": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes a Scaleway setting"
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the Scaleway credentials configuration"
+  },
+  "instance server ssh": {
+   "kind": "exec",
+   "level": 1,
+   "say": "opens a shell on server {target}",
+   "rule": "G.remote_exec",
+   "target": {
+    "pos": 0
+   }
+  }
+ },
+ "aliases": [
+  "scw.exe"
+ ],
+ "valueFlags": [
+  "--config",
+  "--output",
+  "--profile",
+  "-c",
+  "-o",
+  "-p"
+ ],
+ "env": {
+  "flags": [
+   "--profile",
+   "-p"
+  ],
+  "vars": [
+   "SCW_PROFILE"
+  ],
+  "positional": true
+ },
+ "verbs": [
+  {
+   "re": "^(?:list|ls|get|show|view|describe|logs|status|info)$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^(?:delete|terminate|destroy|purge|bulk-delete|clear|remove)$",
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes {noun} resources with {sub}",
+   "rule": "H3.destroy"
+  },
+  {
+   "re": "^(?:poweroff|power-off|shutdown|stop|halt|disable|detach|reset|reboot|power-cycle|power-reset)$",
+   "kind": "change",
+   "level": 1,
+   "say": "stops or detaches {noun} resources with {sub}",
+   "rule": "G.prod_change"
+  },
+  {
+   "re": "^(?:create|update|add|set|start|attach|resize|apply|upload|enable|poweron|power-on|deploy)$",
+   "kind": "change",
+   "level": 0,
+   "say": "changes {noun} resources with {sub}"
+  }
+ ],
+ "always": [
+  {
+   "flag": [
+    "--dry-run"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "previews {sub} without changing anything"
+  },
+  {
+   "flag": [
+    "--help",
+    "-h"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

@@ -1,0 +1,116 @@
+{
+ "tool": "age",
+ "noun": "age",
+ "domain": "misc",
+ "fallback": {
+  "kind": "change",
+  "level": 0,
+  "say": "encrypts {target} with age",
+  "envSensitive": false,
+  "sayNoTarget": "encrypts input with age",
+  "target": {
+   "rest": true
+  },
+  "when": [
+   {
+    "flag": [
+     "-d",
+     "--decrypt"
+    ],
+    "kind": "read",
+    "level": 2,
+    "rule": "H5.secret_print",
+    "flags": [
+     "secret_exposure"
+    ],
+    "say": "decrypts {target} and prints it",
+    "sayNoTarget": "decrypts and prints it"
+   },
+   {
+    "flag": [
+     "-o",
+     "--output"
+    ],
+    "kind": "change",
+    "level": 0,
+    "rule": "",
+    "say": "encrypts or decrypts {target} into a file",
+    "sayNoTarget": "encrypts or decrypts into a file"
+   },
+   {
+    "flag": [
+     "-h",
+     "--help",
+     "--version"
+    ],
+    "kind": "read",
+    "level": 0,
+    "rule": "",
+    "say": "shows help or version information",
+    "sayNoTarget": "shows help or version information"
+   }
+  ]
+ },
+ "valueFlags": [
+  "-r",
+  "--recipient",
+  "-R",
+  "--recipients-file",
+  "-i",
+  "--identity",
+  "-o",
+  "--output",
+  "-j"
+ ],
+ "sub": {
+  "": {
+   "kind": "change",
+   "level": 0,
+   "say": "encrypts {target} with age",
+   "envSensitive": false,
+   "sayNoTarget": "encrypts input with age",
+   "target": {
+    "rest": true
+   },
+   "when": [
+    {
+     "flag": [
+      "-d",
+      "--decrypt"
+     ],
+     "kind": "read",
+     "level": 2,
+     "rule": "H5.secret_print",
+     "flags": [
+      "secret_exposure"
+     ],
+     "say": "decrypts {target} and prints it",
+     "sayNoTarget": "decrypts and prints it"
+    },
+    {
+     "flag": [
+      "-o",
+      "--output"
+     ],
+     "kind": "change",
+     "level": 0,
+     "rule": "",
+     "say": "encrypts or decrypts {target} into a file",
+     "sayNoTarget": "encrypts or decrypts into a file"
+    },
+    {
+     "flag": [
+      "-h",
+      "--help",
+      "--version"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help or version information",
+     "sayNoTarget": "shows help or version information"
+    }
+   ]
+  }
+ }
+}

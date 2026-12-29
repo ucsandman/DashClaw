@@ -1,0 +1,67 @@
+{
+  "tool": "keytool",
+  "noun": "keytool",
+  "domain": "misc",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "manages Java keys and certificates",
+    "when": [
+      {
+        "flag": [
+          "-list",
+          "-printcert",
+          "-help"
+        ],
+        "say": "lists Java keys and certificates",
+        "kind": "read",
+        "level": 0,
+        "rule": ""
+      },
+      {
+        "flag": [
+          "-delete"
+        ],
+        "say": "deletes an entry from a Java key store",
+        "rule": "G.key_delete",
+        "kind": "destroy",
+        "level": 1
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "manages Java keys and certificates",
+      "when": [
+        {
+          "flag": [
+            "-list",
+            "-printcert",
+            "-help"
+          ],
+          "say": "lists Java keys and certificates",
+          "kind": "read",
+          "level": 0,
+          "rule": ""
+        },
+        {
+          "flag": [
+            "-delete"
+          ],
+          "say": "deletes an entry from a Java key store",
+          "rule": "G.key_delete",
+          "kind": "destroy",
+          "level": 1
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-keystore",
+    "-alias",
+    "-file",
+    "-storetype"
+  ]
+}

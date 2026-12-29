@@ -1,0 +1,193 @@
+{
+ "tool": "cosign",
+ "noun": "cosign",
+ "domain": "misc",
+ "valueFlags": [
+  "--key",
+  "--certificate",
+  "--signature",
+  "--output-signature",
+  "--output-certificate",
+  "--predicate",
+  "--type",
+  "--certificate-identity",
+  "--certificate-oidc-issuer",
+  "--bundle",
+  "-a",
+  "--annotations",
+  "--output-file",
+  "--kms",
+  "--dir"
+ ],
+ "env": {
+  "positional": true
+ },
+ "sub": {
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "verify": {
+   "kind": "read",
+   "level": 0,
+   "say": "verifies or reads signatures"
+  },
+  "verify-attestation": {
+   "kind": "read",
+   "level": 0,
+   "say": "verifies or reads signatures"
+  },
+  "verify-blob": {
+   "kind": "read",
+   "level": 0,
+   "say": "verifies or reads signatures"
+  },
+  "verify-blob-attestation": {
+   "kind": "read",
+   "level": 0,
+   "say": "verifies or reads signatures"
+  },
+  "tree": {
+   "kind": "read",
+   "level": 0,
+   "say": "verifies or reads signatures"
+  },
+  "triangulate": {
+   "kind": "read",
+   "level": 0,
+   "say": "verifies or reads signatures"
+  },
+  "download": {
+   "kind": "read",
+   "level": 0,
+   "say": "verifies or reads signatures"
+  },
+  "download signature": {
+   "kind": "read",
+   "level": 0,
+   "say": "verifies or reads signatures"
+  },
+  "download attestation": {
+   "kind": "read",
+   "level": 0,
+   "say": "verifies or reads signatures"
+  },
+  "download sbom": {
+   "kind": "read",
+   "level": 0,
+   "say": "verifies or reads signatures"
+  },
+  "public-key": {
+   "kind": "read",
+   "level": 0,
+   "say": "verifies or reads signatures"
+  },
+  "env": {
+   "kind": "read",
+   "level": 0,
+   "say": "verifies or reads signatures"
+  },
+  "sign": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "signs the image {target} and publishes the signature",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "signs the image and publishes the signature"
+  },
+  "attest": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "attaches a signed attestation to {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "attaches a signed attestation"
+  },
+  "attach": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "attaches data to an image in a registry"
+  },
+  "sign-blob": {
+   "kind": "change",
+   "level": 0,
+   "say": "signs the file {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "signs the file"
+  },
+  "attest-blob": {
+   "kind": "change",
+   "level": 0,
+   "say": "attests the file {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "attests the file"
+  },
+  "generate-key-pair": {
+   "kind": "change",
+   "level": 0,
+   "say": "generates a signing key pair"
+  },
+  "import-key-pair": {
+   "kind": "change",
+   "level": 0,
+   "say": "imports a signing key pair"
+  },
+  "copy": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "copies a signed image"
+  },
+  "clean": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.registry",
+   "say": "removes signatures and attestations from {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes signatures and attestations"
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to a container registry",
+   "envSensitive": false
+  },
+  "initialize": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets up the cosign trust root",
+   "envSensitive": false
+  },
+  "save": {
+   "kind": "change",
+   "level": 0,
+   "say": "saves a signed image locally"
+  },
+  "load": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "uploads a signed image to a registry"
+  }
+ }
+}

@@ -1,0 +1,226 @@
+{
+ "tool": "convex",
+ "noun": "Convex",
+ "domain": "db",
+ "valueFlags": [
+  "--table",
+  "--deployment-name",
+  "--preview-name",
+  "--limit",
+  "--order",
+  "--format",
+  "--path",
+  "--env-file",
+  "--cmd"
+ ],
+ "env": {
+  "flags": [
+   "--deployment-name",
+   "--preview-name"
+  ],
+  "vars": [
+   "CONVEX_DEPLOYMENT"
+  ]
+ },
+ "sub": {
+  "dev": {
+   "kind": "change",
+   "level": 0,
+   "say": "syncs the project to a Convex dev deployment",
+   "flags": [
+    "database"
+   ]
+  },
+  "deploy": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.deploy",
+   "say": "deploys the project to Convex",
+   "flags": [
+    "database"
+   ]
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Convex function {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "import": {
+   "kind": "change",
+   "level": 0,
+   "say": "imports data into Convex",
+   "when": [
+    {
+     "flag": [
+      "--replace",
+      "--replace-all"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.restore_overwrite",
+     "say": "replaces the data in Convex tables",
+     "sayNoTarget": "replaces the data in Convex tables"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for convex",
+     "sayNoTarget": "shows help for convex"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "export": {
+   "kind": "read",
+   "level": 0,
+   "say": "exports the Convex data",
+   "flags": [
+    "database"
+   ]
+  },
+  "data": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Convex tables",
+   "flags": [
+    "database"
+   ]
+  },
+  "logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Convex logs",
+   "flags": [
+    "database"
+   ]
+  },
+  "env list": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the Convex environment variables",
+   "rule": "H5.print_secret",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for convex",
+     "sayNoTarget": "shows help for convex"
+    }
+   ]
+  },
+  "env get": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints a Convex environment variable",
+   "rule": "H5.print_secret",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for convex",
+     "sayNoTarget": "shows help for convex"
+    }
+   ]
+  },
+  "env set": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.secret_write",
+   "say": "sets a Convex environment variable",
+   "flags": [
+    "database"
+   ]
+  },
+  "env remove": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.config_change",
+   "say": "removes a Convex environment variable",
+   "flags": [
+    "database"
+   ]
+  },
+  "codegen": {
+   "kind": "change",
+   "level": 0,
+   "say": "generates the Convex client code",
+   "flags": [
+    "database"
+   ]
+  },
+  "dashboard": {
+   "kind": "change",
+   "level": 0,
+   "say": "opens the Convex dashboard",
+   "flags": [
+    "database"
+   ]
+  },
+  "docs": {
+   "kind": "change",
+   "level": 0,
+   "say": "opens the Convex documentation",
+   "flags": [
+    "database"
+   ]
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Convex project",
+   "flags": [
+    "database"
+   ]
+  },
+  "function-spec": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Convex functions",
+   "flags": [
+    "database"
+   ]
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Convex",
+   "flags": [
+    "database"
+   ]
+  },
+  "logout": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs out of Convex",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

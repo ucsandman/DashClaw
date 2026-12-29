@@ -1,0 +1,135 @@
+{
+ "tool": "mongofiles",
+ "noun": "MongoDB",
+ "domain": "db",
+ "valueFlags": [
+  "--host",
+  "--port",
+  "-u",
+  "--username",
+  "-p",
+  "--password",
+  "--authenticationDatabase",
+  "--authenticationMechanism",
+  "--tlsCAFile",
+  "--tlsCertificateKeyFile",
+  "--sslCAFile",
+  "--uri",
+  "-h",
+  "-d",
+  "--db",
+  "-c",
+  "--collection",
+  "-o",
+  "--out",
+  "-q",
+  "--query",
+  "--queryFile",
+  "--file",
+  "-f",
+  "--fields",
+  "--fieldFile",
+  "--type",
+  "--mode",
+  "--nsInclude",
+  "--nsExclude",
+  "--nsFrom",
+  "--nsTo",
+  "-j",
+  "--numParallelCollections",
+  "--numInsertionWorkers",
+  "--excludeCollection",
+  "--upsertFields",
+  "--sort",
+  "--limit",
+  "--skip",
+  "--prefix",
+  "-l",
+  "--local"
+ ],
+ "env": {
+  "flags": [
+   "--host",
+   "--uri",
+   "-d",
+   "--db",
+   "-h"
+  ],
+  "vars": [
+   "MONGODB_URI",
+   "MONGO_URL",
+   "MONGO_URI",
+   "DATABASE_URL"
+  ],
+  "positional": false
+ },
+ "sub": {
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists files stored in MongoDB",
+   "flags": [
+    "database"
+   ]
+  },
+  "search": {
+   "kind": "read",
+   "level": 0,
+   "say": "searches files stored in MongoDB",
+   "flags": [
+    "database"
+   ]
+  },
+  "get": {
+   "kind": "read",
+   "level": 0,
+   "say": "downloads the file {target} from MongoDB",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "get_id": {
+   "kind": "read",
+   "level": 0,
+   "say": "downloads a file from MongoDB",
+   "flags": [
+    "database"
+   ]
+  },
+  "put": {
+   "kind": "change",
+   "level": 0,
+   "say": "stores the file {target} in MongoDB",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.file_delete",
+   "say": "deletes the file {target} stored in MongoDB",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "delete_id": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.file_delete",
+   "say": "deletes a file stored in MongoDB",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

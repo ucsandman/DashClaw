@@ -1,0 +1,19 @@
+{
+  "tool": "regsvr32",
+  "noun": "regsvr32",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "say": "runs code through the Windows tool regsvr32",
+    "rule": "G.lolbin"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 1,
+      "say": "runs code through the Windows tool regsvr32",
+      "rule": "G.lolbin"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "tool": "fx",
+  "noun": "fx",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads and filters JSON",
+    "target": {
+      "pos": 0
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads and filters JSON",
+      "target": {
+        "pos": 0
+      }
+    }
+  }
+}

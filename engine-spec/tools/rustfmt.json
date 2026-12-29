@@ -1,0 +1,41 @@
+{
+  "tool": "rustfmt",
+  "noun": "rustfmt",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "formats files with rustfmt",
+    "when": [
+      {
+        "flag": [
+          "--check"
+        ],
+        "kind": "read",
+        "say": "checks formatting with rustfmt"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "formats files with rustfmt",
+      "when": [
+        {
+          "flag": [
+            "--check"
+          ],
+          "kind": "read",
+          "say": "checks formatting with rustfmt"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "--config",
+    "--line-length",
+    "-l",
+    "--settings-path"
+  ]
+}

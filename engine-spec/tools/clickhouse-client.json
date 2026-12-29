@@ -1,0 +1,96 @@
+{
+ "tool": "clickhouse-client",
+ "noun": "ClickHouse",
+ "domain": "db",
+ "valueFlags": [
+  "-h",
+  "--host",
+  "--port",
+  "-u",
+  "--user",
+  "--password",
+  "-d",
+  "--database",
+  "-q",
+  "--query",
+  "--queries-file",
+  "--multiquery",
+  "-f",
+  "--format",
+  "--input-format",
+  "--output-format",
+  "--param",
+  "-c",
+  "--config",
+  "--config-file",
+  "--max_threads"
+ ],
+ "env": {
+  "flags": [
+   "-h",
+   "--host",
+   "-d",
+   "--database"
+  ],
+  "vars": [
+   "CLICKHOUSE_HOST",
+   "CLICKHOUSE_DATABASE",
+   "CLICKHOUSE_URL"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a ClickHouse session on {target}",
+   "target": {
+    "flag": [
+     "-h",
+     "--host"
+    ]
+   },
+   "sayNoTarget": "opens a ClickHouse session",
+   "sql": {
+    "flags": [
+     "-q",
+     "--query",
+     "--multiquery"
+    ],
+    "fileFlags": [
+     "--queries-file"
+    ],
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "opens a ClickHouse session on {target}",
+  "target": {
+   "flag": [
+    "-h",
+    "--host"
+   ]
+  },
+  "sayNoTarget": "opens a ClickHouse session",
+  "sql": {
+   "flags": [
+    "-q",
+    "--query",
+    "--multiquery"
+   ],
+   "fileFlags": [
+    "--queries-file"
+   ],
+   "stdin": true
+  },
+  "flags": [
+   "database"
+  ]
+ }
+}

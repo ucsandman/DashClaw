@@ -1,0 +1,19 @@
+{
+  "tool": "chsh",
+  "noun": "chsh",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes the login shell of a user",
+    "rule": "G.user_change"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes the login shell of a user",
+      "rule": "G.user_change"
+    }
+  }
+}

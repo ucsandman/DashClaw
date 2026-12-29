@@ -1,0 +1,17 @@
+{
+  "tool": "groups",
+  "noun": "groups",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows user groups"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows user groups"
+    }
+  }
+}

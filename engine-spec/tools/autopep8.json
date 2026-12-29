@@ -1,0 +1,44 @@
+{
+  "tool": "autopep8",
+  "noun": "autopep8",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks formatting with autopep8",
+    "when": [
+      {
+        "flag": [
+          "-i",
+          "--in-place"
+        ],
+        "kind": "change",
+        "say": "formats files with autopep8"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks formatting with autopep8",
+      "when": [
+        {
+          "flag": [
+            "-i",
+            "--in-place"
+          ],
+          "kind": "change",
+          "say": "formats files with autopep8"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "--config",
+    "--parser",
+    "--ignore-path",
+    "-style",
+    "--style"
+  ]
+}

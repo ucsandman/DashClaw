@@ -1,0 +1,77 @@
+{
+ "tool": "bcp",
+ "noun": "SQL Server",
+ "domain": "db",
+ "valueFlags": [
+  "-S",
+  "-d",
+  "-U",
+  "-P",
+  "-t",
+  "-r",
+  "-b",
+  "-f",
+  "-e",
+  "-F",
+  "-L",
+  "-q"
+ ],
+ "env": {
+  "flags": [
+   "-S",
+   "-d"
+  ],
+  "vars": [],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "read",
+   "level": 0,
+   "say": "copies SQL Server rows of {target} to a file",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "^in$",
+     "kind": "change",
+     "level": 0,
+     "say": "loads a file into the SQL Server table {target}",
+     "target": {
+      "pos": 0
+     },
+     "rule": "",
+     "sayNoTarget": "loads a file into the SQL Server table an unnamed target"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "read",
+  "level": 0,
+  "say": "copies SQL Server rows of {target} to a file",
+  "target": {
+   "pos": 0
+  },
+  "when": [
+   {
+    "re": "^in$",
+    "kind": "change",
+    "level": 0,
+    "say": "loads a file into the SQL Server table {target}",
+    "target": {
+     "pos": 0
+    },
+    "rule": "",
+    "sayNoTarget": "loads a file into the SQL Server table an unnamed target"
+   }
+  ],
+  "flags": [
+   "database"
+  ]
+ }
+}

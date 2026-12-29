@@ -1,0 +1,39 @@
+{
+ "tool": "memcstat",
+ "noun": "Memcached",
+ "domain": "db",
+ "valueFlags": [
+  "--servers",
+  "-s",
+  "--file",
+  "--expire",
+  "--username",
+  "--password"
+ ],
+ "env": {
+  "flags": [
+   "--servers"
+  ],
+  "vars": [
+   "MEMCACHED_SERVERS"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows Memcached statistics",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "read",
+  "level": 0,
+  "say": "shows Memcached statistics",
+  "flags": [
+   "database"
+  ]
+ }
+}

@@ -1,0 +1,31 @@
+{
+  "tool": "csvjson",
+  "noun": "csvkit",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "converts CSV to JSON",
+    "target": {
+      "rest": true
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "converts CSV to JSON",
+      "target": {
+        "rest": true
+      }
+    }
+  },
+  "valueFlags": [
+    "-c",
+    "-r",
+    "-m",
+    "-d",
+    "-f",
+    "-i"
+  ]
+}

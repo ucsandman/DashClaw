@@ -1,0 +1,26 @@
+{
+  "tool": "setfacl",
+  "noun": "setfacl",
+  "domain": "fs",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes file access rules",
+    "rule": "G.permissions",
+    "sayNoTarget": "changes file access rules"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes file access rules",
+      "rule": "G.permissions",
+      "sayNoTarget": "changes file access rules"
+    }
+  },
+  "valueFlags": [
+    "-m",
+    "-x",
+    "--set"
+  ]
+}

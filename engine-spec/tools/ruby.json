@@ -1,0 +1,14 @@
+{
+  "tool": "ruby",
+  "aliases": [
+    "jruby"
+  ],
+  "noun": "Ruby",
+  "domain": "lang",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs Ruby",
+    "handler": "interp"
+  }
+}

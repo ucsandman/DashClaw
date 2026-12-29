@@ -1,0 +1,20 @@
+{
+  "tool": "mapfile",
+  "noun": "the shell",
+  "domain": "misc",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads lines into a list"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads lines into a list"
+    }
+  },
+  "aliases": [
+    "readarray"
+  ]
+}

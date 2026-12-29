@@ -1,0 +1,74 @@
+{
+  "tool": "xh",
+  "noun": "xh",
+  "domain": "net",
+  "fallback": {
+    "kind": "send",
+    "level": 0,
+    "say": "sends a web request to {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "sends a web request",
+    "when": [
+      {
+        "pos": 0,
+        "re": "^(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$",
+        "target": {
+          "pos": 1
+        }
+      },
+      {
+        "re": "^(?:[A-Za-z0-9_.-]*(?::=|=)?)?@",
+        "say": "uploads a file in a web request",
+        "rule": "G.upload",
+        "kind": "send",
+        "level": 1
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "send",
+      "level": 0,
+      "say": "sends a web request to {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "sends a web request",
+      "when": [
+        {
+          "pos": 0,
+          "re": "^(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$",
+          "target": {
+            "pos": 1
+          }
+        },
+        {
+          "re": "^(?:[A-Za-z0-9_.-]*(?::=|=)?)?@",
+          "say": "uploads a file in a web request",
+          "rule": "G.upload",
+          "kind": "send",
+          "level": 1
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-a",
+    "--auth",
+    "-o",
+    "--output",
+    "--timeout",
+    "--session",
+    "-A",
+    "--auth-type",
+    "--proxy",
+    "--verify",
+    "--cert",
+    "--cert-key"
+  ],
+  "aliases": [
+    "xhs"
+  ]
+}

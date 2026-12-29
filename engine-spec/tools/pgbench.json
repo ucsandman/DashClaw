@@ -1,0 +1,61 @@
+{
+ "tool": "pgbench",
+ "noun": "Postgres",
+ "domain": "db",
+ "valueFlags": [
+  "-h",
+  "--host",
+  "-p",
+  "--port",
+  "-U",
+  "--username",
+  "-c",
+  "--client",
+  "-j",
+  "--jobs",
+  "-T",
+  "--time",
+  "-t",
+  "--transactions",
+  "-s",
+  "--scale",
+  "-f",
+  "--file",
+  "-P",
+  "--progress"
+ ],
+ "env": {
+  "flags": [
+   "-h",
+   "--host",
+   "-d",
+   "--dbname"
+  ],
+  "vars": [
+   "PGHOST",
+   "PGDATABASE",
+   "PGSERVICE",
+   "PGHOSTADDR",
+   "DATABASE_URL"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a benchmark on a Postgres database",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "runs a benchmark on a Postgres database",
+  "flags": [
+   "database"
+  ]
+ }
+}

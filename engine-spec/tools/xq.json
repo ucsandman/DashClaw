@@ -1,0 +1,51 @@
+{
+  "tool": "xq",
+  "noun": "xq",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads and filters XML data",
+    "target": {
+      "pos": 1
+    },
+    "when": [
+      {
+        "flag": [
+          "-i",
+          "--in-place"
+        ],
+        "kind": "change",
+        "say": "edits {target} with xq",
+        "sayNoTarget": "edits a file with xq"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads and filters XML data",
+      "target": {
+        "pos": 1
+      },
+      "when": [
+        {
+          "flag": [
+            "-i",
+            "--in-place"
+          ],
+          "kind": "change",
+          "say": "edits {target} with xq",
+          "sayNoTarget": "edits a file with xq"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-p",
+    "-o",
+    "--from-file",
+    "--indent"
+  ]
+}

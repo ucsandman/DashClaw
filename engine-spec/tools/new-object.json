@@ -1,0 +1,14 @@
+{
+  "tool": "new-object",
+  "noun": "PowerShell",
+  "domain": "lang",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "creates the .NET object {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "creates a .NET object"
+  }
+}

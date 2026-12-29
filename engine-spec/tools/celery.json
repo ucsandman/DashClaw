@@ -1,0 +1,63 @@
+{
+  "tool": "celery",
+  "noun": "Celery",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a Celery command"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a Celery command"
+    },
+    "worker": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts a background job worker"
+    },
+    "beat": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the job scheduler"
+    },
+    "inspect": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of background workers"
+    },
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of background workers"
+    },
+    "flower": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Celery monitoring page"
+    },
+    "purge": {
+      "kind": "destroy",
+      "level": 1,
+      "say": "deletes all queued background jobs",
+      "rule": "G.queue_purge",
+      "envSensitive": true
+    },
+    "call": {
+      "kind": "exec",
+      "level": 0,
+      "say": "queues a background job"
+    }
+  },
+  "valueFlags": [
+    "-A",
+    "--app",
+    "-b",
+    "--broker",
+    "-Q",
+    "-l",
+    "--loglevel"
+  ]
+}

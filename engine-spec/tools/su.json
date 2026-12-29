@@ -1,0 +1,39 @@
+{
+  "tool": "su",
+  "noun": "su",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "say": "switches to another user",
+    "rule": "G.switch_user",
+    "exec": {
+      "flag": [
+        "-c",
+        "--command"
+      ]
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 1,
+      "say": "switches to another user",
+      "rule": "G.switch_user",
+      "exec": {
+        "flag": [
+          "-c",
+          "--command"
+        ]
+      }
+    }
+  },
+  "valueFlags": [
+    "-c",
+    "--command",
+    "-s",
+    "--shell",
+    "-g",
+    "-G"
+  ]
+}

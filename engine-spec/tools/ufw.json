@@ -1,0 +1,91 @@
+{
+  "tool": "ufw",
+  "noun": "the firewall",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes firewall rules",
+    "rule": "G.firewall"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes firewall rules",
+      "rule": "G.firewall"
+    },
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the firewall status"
+    },
+    "show": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the firewall settings"
+    },
+    "app list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists firewall app profiles"
+    },
+    "version": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the firewall version"
+    },
+    "disable": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "turns off the firewall",
+      "rule": "H9.firewall"
+    },
+    "reset": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "resets the firewall rules",
+      "rule": "H9.firewall"
+    },
+    "default allow": {
+      "kind": "change",
+      "level": 2,
+      "say": "sets the firewall to allow all traffic",
+      "rule": "H9.firewall"
+    },
+    "allow": {
+      "kind": "change",
+      "level": 1,
+      "say": "opens the firewall for {target}",
+      "rule": "G.firewall",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "opens a firewall port"
+    },
+    "deny": {
+      "kind": "change",
+      "level": 1,
+      "say": "blocks traffic in the firewall",
+      "rule": "G.firewall"
+    },
+    "delete": {
+      "kind": "destroy",
+      "level": 1,
+      "say": "deletes a firewall rule",
+      "rule": "G.firewall"
+    },
+    "enable": {
+      "kind": "change",
+      "level": 1,
+      "say": "turns on the firewall",
+      "rule": "G.firewall"
+    },
+    "reload": {
+      "kind": "change",
+      "level": 1,
+      "say": "reloads the firewall",
+      "rule": "G.firewall"
+    }
+  }
+}

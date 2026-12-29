@@ -1,0 +1,30 @@
+{
+  "tool": "dotenv",
+  "noun": "dotenv",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a command with settings loaded from an env file",
+    "exec": {
+      "afterDashes": true
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a command with settings loaded from an env file",
+      "exec": {
+        "afterDashes": true
+      }
+    }
+  },
+  "valueFlags": [
+    "-e",
+    "-f",
+    "--env-file",
+    "-v",
+    "-p"
+  ]
+}

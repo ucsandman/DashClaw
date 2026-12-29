@@ -1,0 +1,48 @@
+{
+  "tool": "visudo",
+  "noun": "visudo",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 2,
+    "say": "edits the administrator permission rules",
+    "rule": "H6.sudoers",
+    "when": [
+      {
+        "flag": [
+          "-c",
+          "--check",
+          "-V"
+        ],
+        "say": "checks the administrator permission rules",
+        "kind": "read",
+        "level": 0,
+        "rule": ""
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 2,
+      "say": "edits the administrator permission rules",
+      "rule": "H6.sudoers",
+      "when": [
+        {
+          "flag": [
+            "-c",
+            "--check",
+            "-V"
+          ],
+          "say": "checks the administrator permission rules",
+          "kind": "read",
+          "level": 0,
+          "rule": ""
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-f"
+  ]
+}

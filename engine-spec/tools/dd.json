@@ -1,0 +1,11 @@
+{
+  "tool": "dd",
+  "noun": "dd",
+  "domain": "fs",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "copies data with dd",
+    "handler": "dd"
+  }
+}

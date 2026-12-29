@@ -1,0 +1,47 @@
+{
+  "tool": "isort",
+  "noun": "isort",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "formats files with isort",
+    "when": [
+      {
+        "flag": [
+          "--check",
+          "--check-only",
+          "--diff",
+          "-c"
+        ],
+        "kind": "read",
+        "say": "checks formatting with isort"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "formats files with isort",
+      "when": [
+        {
+          "flag": [
+            "--check",
+            "--check-only",
+            "--diff",
+            "-c"
+          ],
+          "kind": "read",
+          "say": "checks formatting with isort"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "--config",
+    "--line-length",
+    "-l",
+    "--settings-path"
+  ]
+}

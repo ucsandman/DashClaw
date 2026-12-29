@@ -1,0 +1,14 @@
+{
+  "tool": "cat",
+  "aliases": [
+    "gcat"
+  ],
+  "noun": "cat",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads files",
+    "handler": "cat"
+  }
+}

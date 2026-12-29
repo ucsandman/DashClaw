@@ -1,0 +1,49 @@
+{
+  "tool": "date",
+  "noun": "date",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "prints the date and time",
+    "when": [
+      {
+        "flag": [
+          "-s",
+          "--set"
+        ],
+        "kind": "change",
+        "level": 1,
+        "rule": "G.os_setting",
+        "say": "sets the system clock"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "prints the date and time",
+      "when": [
+        {
+          "flag": [
+            "-s",
+            "--set"
+          ],
+          "kind": "change",
+          "level": 1,
+          "rule": "G.os_setting",
+          "say": "sets the system clock"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-d",
+    "--date",
+    "-s",
+    "--set",
+    "-r",
+    "-f"
+  ]
+}

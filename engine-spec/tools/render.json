@@ -1,0 +1,156 @@
+{
+ "tool": "render",
+ "noun": "Render",
+ "domain": "platform",
+ "sub": {
+  "services": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Render services"
+  },
+  "services list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Render services"
+  },
+  "services create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a Render service",
+   "rule": "G.paid_resource"
+  },
+  "services delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Render service {target}",
+   "rule": "H3.service_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "deploys create": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys the Render service {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "deploy"
+   ]
+  },
+  "deploys list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Render deploys"
+  },
+  "deploys cancel": {
+   "kind": "change",
+   "level": 1,
+   "say": "cancels a Render deploy",
+   "rule": "G.prod_change"
+  },
+  "restart": {
+   "kind": "change",
+   "level": 1,
+   "say": "restarts the Render service {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "psql": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a SQL session on a Render database",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "sql": {
+    "flags": [
+     "-c",
+     "--command"
+    ],
+    "stdin": true,
+    "dialect": "sql"
+   }
+  },
+  "ssh": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a shell on a Render service",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "remote_exec"
+   ],
+   "exec": {
+    "afterDashes": true,
+    "remote": true
+   }
+  },
+  "logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Render logs"
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Render"
+  },
+  "whoami": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Render account"
+  },
+  "jobs create": {
+   "kind": "change",
+   "level": 1,
+   "say": "starts a Render job",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "blueprints validate": {
+   "kind": "read",
+   "level": 0,
+   "say": "validates a Render blueprint"
+  }
+ },
+ "valueFlags": [
+  "-o",
+  "--output",
+  "-c",
+  "--command",
+  "-r",
+  "--resources"
+ ],
+ "env": {
+  "positional": true
+ },
+ "verbs": [
+  {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Render resource through {sub}",
+   "rule": "H3.platform_delete",
+   "target": {
+    "pos": 0
+   },
+   "re": "(?:^|:)(?:delete|destroy|remove|rm|purge)$"
+  },
+  {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Render information",
+   "re": "(?:^|:)(?:list|ls|view|show|status|get|info|search|diff|logs|log|describe|whoami|version|help|inspect)$"
+  }
+ ]
+}

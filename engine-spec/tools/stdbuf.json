@@ -1,0 +1,22 @@
+{
+  "tool": "stdbuf",
+  "aliases": [
+    "unbuffer"
+  ],
+  "noun": "stdbuf",
+  "domain": "proc",
+  "valueFlags": [
+    "-i",
+    "--input",
+    "-o",
+    "--output",
+    "-e",
+    "--error"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs stdbuf with no command",
+    "handler": "wrap"
+  }
+}

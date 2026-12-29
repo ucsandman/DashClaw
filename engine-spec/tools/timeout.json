@@ -1,0 +1,23 @@
+{
+  "tool": "timeout",
+  "aliases": [
+    "gtimeout"
+  ],
+  "noun": "timeout",
+  "domain": "proc",
+  "valueFlags": [
+    "-s",
+    "--signal",
+    "-k",
+    "--kill-after"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "waits for a while",
+    "handler": "wrap",
+    "exec": {
+      "fromPos": 1
+    }
+  }
+}

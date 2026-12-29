@@ -1,0 +1,1911 @@
+{
+ "tool": "gcloud",
+ "noun": "Google Cloud",
+ "domain": "cloud",
+ "sub": {
+  "projects delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Google Cloud project {target}",
+   "rule": "H3.project",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute instances delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the virtual machines {target}",
+   "rule": "H3.compute",
+   "target": {
+    "rest": true
+   }
+  },
+  "compute instances stop": {
+   "kind": "change",
+   "level": 2,
+   "say": "stops the virtual machines {target}",
+   "rule": "H9.stop_service",
+   "target": {
+    "rest": true
+   }
+  },
+  "compute instances suspend": {
+   "kind": "change",
+   "level": 2,
+   "say": "suspends the virtual machines {target}",
+   "rule": "H9.stop_service",
+   "target": {
+    "rest": true
+   }
+  },
+  "compute instances reset": {
+   "kind": "change",
+   "level": 1,
+   "say": "resets the virtual machines {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "rest": true
+   }
+  },
+  "compute instances start": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts the virtual machines {target}",
+   "target": {
+    "rest": true
+   }
+  },
+  "compute instances create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates virtual machines {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "rest": true
+   }
+  },
+  "compute instances add-metadata": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes metadata on virtual machine {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute ssh": {
+   "kind": "exec",
+   "level": 1,
+   "say": "opens a shell on virtual machine {target}",
+   "rule": "G.remote_exec",
+   "target": {
+    "pos": 0
+   },
+   "exec": {
+    "flag": [
+     "--command"
+    ],
+    "remote": true
+   }
+  },
+  "compute scp": {
+   "kind": "send",
+   "level": 0,
+   "say": "copies files to or from a virtual machine",
+   "target": {
+    "rest": true
+   }
+  },
+  "compute disks delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the disks {target}",
+   "rule": "H3.storage",
+   "target": {
+    "rest": true
+   }
+  },
+  "compute snapshots delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the snapshots {target}",
+   "rule": "H3.backup",
+   "target": {
+    "rest": true
+   }
+  },
+  "compute images delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the machine images {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "rest": true
+   }
+  },
+  "compute networks delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the network {target}",
+   "rule": "H3.network",
+   "target": {
+    "rest": true
+   }
+  },
+  "compute networks subnets delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the subnet {target}",
+   "rule": "H3.network",
+   "target": {
+    "rest": true
+   }
+  },
+  "compute firewall-rules delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the firewall rules {target}",
+   "rule": "H3.network",
+   "target": {
+    "rest": true
+   }
+  },
+  "compute addresses delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the static IP addresses {target}",
+   "rule": "H3.network",
+   "target": {
+    "rest": true
+   }
+  },
+  "compute forwarding-rules delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the load balancer rules {target}",
+   "rule": "H3.network",
+   "target": {
+    "rest": true
+   }
+  },
+  "compute backend-services delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the backend service {target}",
+   "rule": "H3.network",
+   "target": {
+    "rest": true
+   }
+  },
+  "compute instance-groups managed delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the managed instance group {target}",
+   "rule": "H3.compute",
+   "target": {
+    "rest": true
+   }
+  },
+  "compute instance-templates delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the instance template {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "rest": true
+   }
+  },
+  "compute routers delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the router {target}",
+   "rule": "H3.network",
+   "target": {
+    "rest": true
+   }
+  },
+  "compute disks create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates disks {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "rest": true
+   }
+  },
+  "compute firewall-rules create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the firewall rule {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "0\\.0\\.0\\.0/0|::/0",
+     "kind": "change",
+     "level": 2,
+     "say": "creates firewall rule {target} open to the whole internet",
+     "rule": "H10.open_network",
+     "envSensitive": false
+    }
+   ]
+  },
+  "compute firewall-rules update": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the firewall rule {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "0\\.0\\.0\\.0/0|::/0",
+     "kind": "change",
+     "level": 2,
+     "say": "opens firewall rule {target} to the whole internet",
+     "rule": "H10.open_network",
+     "envSensitive": false
+    }
+   ]
+  },
+  "compute instance-groups managed resize": {
+   "kind": "change",
+   "level": 1,
+   "say": "resizes the instance group {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "^(?:--size=)?0$",
+     "kind": "change",
+     "level": 2,
+     "say": "scales the instance group {target} to zero",
+     "rule": "H9.stop_service"
+    }
+   ]
+  },
+  "sql instances delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Cloud SQL instance {target}",
+   "rule": "H3.database",
+   "target": {
+    "pos": 0
+   }
+  },
+  "sql databases delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Cloud SQL database {target}",
+   "rule": "H3.database",
+   "target": {
+    "pos": 0
+   }
+  },
+  "sql backups delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Cloud SQL backup {target}",
+   "rule": "H3.backup",
+   "target": {
+    "pos": 0
+   }
+  },
+  "sql users delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Cloud SQL user {target}",
+   "rule": "H3.identity",
+   "target": {
+    "pos": 0
+   }
+  },
+  "sql users set-password": {
+   "kind": "change",
+   "level": 2,
+   "say": "changes the password of database user {target}",
+   "rule": "H10.rotate",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "sql export": {
+   "kind": "send",
+   "level": 0,
+   "say": "exports data from Cloud SQL instance {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "sql export sql": {
+   "kind": "send",
+   "level": 0,
+   "say": "exports data from Cloud SQL instance {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "sql export csv": {
+   "kind": "send",
+   "level": 0,
+   "say": "exports data from Cloud SQL instance {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "sql export bak": {
+   "kind": "send",
+   "level": 0,
+   "say": "exports data from Cloud SQL instance {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "sql import": {
+   "kind": "change",
+   "level": 1,
+   "say": "imports data into Cloud SQL instance {target}",
+   "rule": "G.data_write",
+   "target": {
+    "pos": 0
+   }
+  },
+  "sql import sql": {
+   "kind": "change",
+   "level": 1,
+   "say": "imports data into Cloud SQL instance {target}",
+   "rule": "G.data_write",
+   "target": {
+    "pos": 0
+   }
+  },
+  "sql import csv": {
+   "kind": "change",
+   "level": 1,
+   "say": "imports data into Cloud SQL instance {target}",
+   "rule": "G.data_write",
+   "target": {
+    "pos": 0
+   }
+  },
+  "sql import bak": {
+   "kind": "change",
+   "level": 1,
+   "say": "imports data into Cloud SQL instance {target}",
+   "rule": "G.data_write",
+   "target": {
+    "pos": 0
+   }
+  },
+  "sql instances create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the Cloud SQL instance {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "pos": 0
+   }
+  },
+  "sql instances patch": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the Cloud SQL instance {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--no-deletion-protection"
+     ],
+     "kind": "change",
+     "level": 1,
+     "say": "turns off deletion protection on {target}",
+     "rule": "G.prod_change"
+    },
+    {
+     "re": "0\\.0\\.0\\.0/0|::/0",
+     "kind": "change",
+     "level": 2,
+     "say": "opens Cloud SQL instance {target} to the whole internet",
+     "rule": "H10.open_network",
+     "envSensitive": false
+    }
+   ]
+  },
+  "sql instances restart": {
+   "kind": "change",
+   "level": 1,
+   "say": "restarts the Cloud SQL instance {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "sql backups restore": {
+   "kind": "change",
+   "level": 1,
+   "say": "overwrites a database from backup {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "sql connect": {
+   "kind": "exec",
+   "level": 1,
+   "say": "opens a database shell on {target}",
+   "rule": "G.remote_exec",
+   "target": {
+    "pos": 0
+   }
+  },
+  "container clusters delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Kubernetes cluster {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "container node-pools delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the node pool {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "container clusters create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the Kubernetes cluster {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "pos": 0
+   }
+  },
+  "container clusters create-auto": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the Kubernetes cluster {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "pos": 0
+   }
+  },
+  "container node-pools create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the node pool {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "pos": 0
+   }
+  },
+  "container clusters resize": {
+   "kind": "change",
+   "level": 1,
+   "say": "resizes the Kubernetes cluster {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "^(?:--num-nodes=)?0$",
+     "kind": "change",
+     "level": 2,
+     "say": "scales the Kubernetes cluster {target} to zero",
+     "rule": "H9.stop_service"
+    }
+   ]
+  },
+  "container clusters get-credentials": {
+   "kind": "change",
+   "level": 1,
+   "say": "adds cluster {target} to the local kube config",
+   "rule": "G.kubeconfig",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "container images delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the container image {target}",
+   "rule": "H3.registry",
+   "target": {
+    "pos": 0
+   }
+  },
+  "artifacts repositories delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the artifact repository {target}",
+   "rule": "H3.registry",
+   "target": {
+    "pos": 0
+   }
+  },
+  "artifacts docker images delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the container image {target}",
+   "rule": "H3.registry",
+   "target": {
+    "pos": 0
+   }
+  },
+  "storage rm": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes the storage object {target}",
+   "rule": "G.object_delete",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--recursive",
+      "-r",
+      "-R"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "deletes every object under {target}",
+     "rule": "H3.storage"
+    },
+    {
+     "re": "\\*\\*|^gs://[^/]+/?$",
+     "kind": "destroy",
+     "level": 2,
+     "say": "deletes objects or the bucket at {target}",
+     "rule": "H3.storage"
+    }
+   ]
+  },
+  "storage buckets delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the storage bucket {target}",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "storage cp": {
+   "kind": "send",
+   "level": 0,
+   "say": "copies {target} to or from Cloud Storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "storage mv": {
+   "kind": "send",
+   "level": 0,
+   "say": "moves {target} to or from Cloud Storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "storage rsync": {
+   "kind": "send",
+   "level": 0,
+   "say": "syncs files from {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--delete-unmatched-destination-objects"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "syncs from {target} and deletes destination objects that are not in the source",
+     "rule": "H3.storage"
+    }
+   ]
+  },
+  "storage ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Cloud Storage {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "lists storage buckets"
+  },
+  "storage cat": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints the storage object {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "storage buckets create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the storage bucket {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "storage buckets update": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the storage bucket {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--clear-soft-delete",
+      "--no-versioning"
+     ],
+     "kind": "change",
+     "level": 1,
+     "say": "turns off object recovery on {target}",
+     "rule": "G.prod_change"
+    },
+    {
+     "flag": [
+      "--no-public-access-prevention"
+     ],
+     "kind": "change",
+     "level": 2,
+     "say": "turns off public access prevention on {target}",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "storage buckets add-iam-policy-binding": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes access permissions on {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "allUsers|allAuthenticatedUsers",
+     "kind": "change",
+     "level": 2,
+     "say": "grants public access to {target}",
+     "rule": "H10.public",
+     "envSensitive": false
+    },
+    {
+     "re": "roles/owner|roles/iam\\.securityAdmin|roles/resourcemanager\\.organizationAdmin",
+     "kind": "change",
+     "level": 2,
+     "say": "grants an owner or admin role on {target}",
+     "rule": "H10.admin",
+     "envSensitive": false
+    }
+   ]
+  },
+  "projects add-iam-policy-binding": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes access permissions on {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "allUsers|allAuthenticatedUsers",
+     "kind": "change",
+     "level": 2,
+     "say": "grants public access to {target}",
+     "rule": "H10.public",
+     "envSensitive": false
+    },
+    {
+     "re": "roles/owner|roles/iam\\.securityAdmin|roles/resourcemanager\\.organizationAdmin",
+     "kind": "change",
+     "level": 2,
+     "say": "grants an owner or admin role on {target}",
+     "rule": "H10.admin",
+     "envSensitive": false
+    }
+   ]
+  },
+  "iam service-accounts add-iam-policy-binding": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes access permissions on {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "allUsers|allAuthenticatedUsers",
+     "kind": "change",
+     "level": 2,
+     "say": "grants public access to {target}",
+     "rule": "H10.public",
+     "envSensitive": false
+    },
+    {
+     "re": "roles/owner|roles/iam\\.securityAdmin|roles/resourcemanager\\.organizationAdmin",
+     "kind": "change",
+     "level": 2,
+     "say": "grants an owner or admin role on {target}",
+     "rule": "H10.admin",
+     "envSensitive": false
+    }
+   ]
+  },
+  "run services add-iam-policy-binding": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes access permissions on {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "allUsers|allAuthenticatedUsers",
+     "kind": "change",
+     "level": 2,
+     "say": "grants public access to {target}",
+     "rule": "H10.public",
+     "envSensitive": false
+    },
+    {
+     "re": "roles/owner|roles/iam\\.securityAdmin|roles/resourcemanager\\.organizationAdmin",
+     "kind": "change",
+     "level": 2,
+     "say": "grants an owner or admin role on {target}",
+     "rule": "H10.admin",
+     "envSensitive": false
+    }
+   ]
+  },
+  "run services set-iam-policy": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes access permissions on {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "allUsers|allAuthenticatedUsers",
+     "kind": "change",
+     "level": 2,
+     "say": "grants public access to {target}",
+     "rule": "H10.public",
+     "envSensitive": false
+    },
+    {
+     "re": "roles/owner|roles/iam\\.securityAdmin|roles/resourcemanager\\.organizationAdmin",
+     "kind": "change",
+     "level": 2,
+     "say": "grants an owner or admin role on {target}",
+     "rule": "H10.admin",
+     "envSensitive": false
+    }
+   ]
+  },
+  "functions add-iam-policy-binding": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes access permissions on {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "allUsers|allAuthenticatedUsers",
+     "kind": "change",
+     "level": 2,
+     "say": "grants public access to {target}",
+     "rule": "H10.public",
+     "envSensitive": false
+    },
+    {
+     "re": "roles/owner|roles/iam\\.securityAdmin|roles/resourcemanager\\.organizationAdmin",
+     "kind": "change",
+     "level": 2,
+     "say": "grants an owner or admin role on {target}",
+     "rule": "H10.admin",
+     "envSensitive": false
+    }
+   ]
+  },
+  "functions add-invoker-policy-binding": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes access permissions on {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "allUsers|allAuthenticatedUsers",
+     "kind": "change",
+     "level": 2,
+     "say": "grants public access to {target}",
+     "rule": "H10.public",
+     "envSensitive": false
+    },
+    {
+     "re": "roles/owner|roles/iam\\.securityAdmin|roles/resourcemanager\\.organizationAdmin",
+     "kind": "change",
+     "level": 2,
+     "say": "grants an owner or admin role on {target}",
+     "rule": "H10.admin",
+     "envSensitive": false
+    }
+   ]
+  },
+  "pubsub topics add-iam-policy-binding": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes access permissions on {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "allUsers|allAuthenticatedUsers",
+     "kind": "change",
+     "level": 2,
+     "say": "grants public access to {target}",
+     "rule": "H10.public",
+     "envSensitive": false
+    },
+    {
+     "re": "roles/owner|roles/iam\\.securityAdmin|roles/resourcemanager\\.organizationAdmin",
+     "kind": "change",
+     "level": 2,
+     "say": "grants an owner or admin role on {target}",
+     "rule": "H10.admin",
+     "envSensitive": false
+    }
+   ]
+  },
+  "secrets add-iam-policy-binding": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes access permissions on {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "allUsers|allAuthenticatedUsers",
+     "kind": "change",
+     "level": 2,
+     "say": "grants public access to {target}",
+     "rule": "H10.public",
+     "envSensitive": false
+    },
+    {
+     "re": "roles/owner|roles/iam\\.securityAdmin|roles/resourcemanager\\.organizationAdmin",
+     "kind": "change",
+     "level": 2,
+     "say": "grants an owner or admin role on {target}",
+     "rule": "H10.admin",
+     "envSensitive": false
+    }
+   ]
+  },
+  "organizations add-iam-policy-binding": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes access permissions on {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "allUsers|allAuthenticatedUsers",
+     "kind": "change",
+     "level": 2,
+     "say": "grants public access to {target}",
+     "rule": "H10.public",
+     "envSensitive": false
+    },
+    {
+     "re": "roles/owner|roles/iam\\.securityAdmin|roles/resourcemanager\\.organizationAdmin",
+     "kind": "change",
+     "level": 2,
+     "say": "grants an owner or admin role on {target}",
+     "rule": "H10.admin",
+     "envSensitive": false
+    }
+   ]
+  },
+  "artifacts repositories add-iam-policy-binding": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes access permissions on {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "allUsers|allAuthenticatedUsers",
+     "kind": "change",
+     "level": 2,
+     "say": "grants public access to {target}",
+     "rule": "H10.public",
+     "envSensitive": false
+    },
+    {
+     "re": "roles/owner|roles/iam\\.securityAdmin|roles/resourcemanager\\.organizationAdmin",
+     "kind": "change",
+     "level": 2,
+     "say": "grants an owner or admin role on {target}",
+     "rule": "H10.admin",
+     "envSensitive": false
+    }
+   ]
+  },
+  "resource-manager folders add-iam-policy-binding": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes access permissions on {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "allUsers|allAuthenticatedUsers",
+     "kind": "change",
+     "level": 2,
+     "say": "grants public access to {target}",
+     "rule": "H10.public",
+     "envSensitive": false
+    },
+    {
+     "re": "roles/owner|roles/iam\\.securityAdmin|roles/resourcemanager\\.organizationAdmin",
+     "kind": "change",
+     "level": 2,
+     "say": "grants an owner or admin role on {target}",
+     "rule": "H10.admin",
+     "envSensitive": false
+    }
+   ]
+  },
+  "storage objects update": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the storage object {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "allUsers|AllUsers",
+     "kind": "change",
+     "level": 2,
+     "say": "makes {target} public",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "projects remove-iam-policy-binding": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes a permission from project {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "projects set-iam-policy": {
+   "kind": "change",
+   "level": 1,
+   "say": "replaces the permissions of project {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "run services update": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the Cloud Run service {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "iam service-accounts delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the service account {target}",
+   "rule": "H3.identity",
+   "target": {
+    "pos": 0
+   }
+  },
+  "iam service-accounts keys delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the service account key {target}",
+   "rule": "H3.identity",
+   "target": {
+    "pos": 0
+   }
+  },
+  "iam roles delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the IAM role {target}",
+   "rule": "H3.identity",
+   "target": {
+    "pos": 0
+   }
+  },
+  "iam service-accounts keys create": {
+   "kind": "read",
+   "level": 2,
+   "say": "creates a service account key file at {target}",
+   "rule": "H5.disclose",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "iam service-accounts create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the service account {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "iam service-accounts disable": {
+   "kind": "change",
+   "level": 2,
+   "say": "disables the service account {target}",
+   "rule": "H10.lockout",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "secrets delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the secret {target}",
+   "rule": "H3.secret",
+   "target": {
+    "pos": 0
+   }
+  },
+  "secrets versions access": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the value of secret {target}",
+   "rule": "H5.disclose",
+   "target": {
+    "flag": [
+     "--secret"
+    ]
+   },
+   "envSensitive": false
+  },
+  "secrets versions destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "destroys a version of secret {target}",
+   "rule": "H3.secret",
+   "target": {
+    "flag": [
+     "--secret"
+    ]
+   }
+  },
+  "secrets versions disable": {
+   "kind": "change",
+   "level": 1,
+   "say": "disables a version of secret {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--secret"
+    ]
+   }
+  },
+  "secrets versions add": {
+   "kind": "change",
+   "level": 1,
+   "say": "adds a new version to secret {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "secrets create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the secret {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "functions delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the cloud function {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "functions deploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys the cloud function {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--allow-unauthenticated"
+     ],
+     "kind": "change",
+     "level": 2,
+     "say": "deploys function {target} open to anyone",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "functions call": {
+   "kind": "exec",
+   "level": 0,
+   "say": "invokes the cloud function {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "run services delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Cloud Run service {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "run jobs delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Cloud Run job {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "run deploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys the Cloud Run service {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--allow-unauthenticated"
+     ],
+     "kind": "change",
+     "level": 2,
+     "say": "deploys service {target} open to anyone",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "app deploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys the App Engine application",
+   "rule": "G.prod_change"
+  },
+  "app services delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the App Engine service {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "app versions delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the App Engine version {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "app versions stop": {
+   "kind": "change",
+   "level": 2,
+   "say": "stops App Engine version {target}",
+   "rule": "H9.stop_service",
+   "target": {
+    "pos": 0
+   }
+  },
+  "dns managed-zones delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the DNS zone {target}",
+   "rule": "H3.dns",
+   "target": {
+    "pos": 0
+   }
+  },
+  "dns record-sets delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the DNS record set {target}",
+   "rule": "H3.dns",
+   "target": {
+    "pos": 0
+   }
+  },
+  "dns record-sets update": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the DNS record {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "dns record-sets create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the DNS record {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "domains registrations register": {
+   "kind": "spend",
+   "level": 2,
+   "say": "registers the domain {target}, which is a paid purchase",
+   "rule": "H7.purchase",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "kms keys versions destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "destroys KMS key version {target}",
+   "rule": "H3.kms",
+   "target": {
+    "pos": 0
+   }
+  },
+  "kms keys versions disable": {
+   "kind": "change",
+   "level": 2,
+   "say": "disables KMS key version {target}",
+   "rule": "H10.lockout",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "kms decrypt": {
+   "kind": "read",
+   "level": 1,
+   "say": "decrypts data with a KMS key",
+   "rule": "G.decrypt",
+   "envSensitive": false
+  },
+  "pubsub topics delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Pub/Sub topic {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "pos": 0
+   }
+  },
+  "pubsub subscriptions delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Pub/Sub subscription {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "pos": 0
+   }
+  },
+  "pubsub topics publish": {
+   "kind": "send",
+   "level": 0,
+   "say": "publishes a message to topic {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "firestore databases delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Firestore database {target}",
+   "rule": "H3.database",
+   "target": {
+    "flag": [
+     "--database"
+    ]
+   }
+  },
+  "firestore bulk-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes Firestore documents in bulk",
+   "rule": "H2.wipe",
+   "target": {
+    "flag": [
+     "--database"
+    ]
+   }
+  },
+  "firestore export": {
+   "kind": "send",
+   "level": 0,
+   "say": "exports Firestore data to {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "firestore import": {
+   "kind": "change",
+   "level": 1,
+   "say": "imports data into Firestore",
+   "rule": "G.data_write",
+   "target": {
+    "pos": 0
+   }
+  },
+  "bigtable instances delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Bigtable instance {target}",
+   "rule": "H3.database",
+   "target": {
+    "pos": 0
+   }
+  },
+  "bigtable instances tables delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Bigtable table {target}",
+   "rule": "H3.database",
+   "target": {
+    "pos": 0
+   }
+  },
+  "spanner instances delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Spanner instance {target}",
+   "rule": "H3.database",
+   "target": {
+    "pos": 0
+   }
+  },
+  "spanner databases delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Spanner database {target}",
+   "rule": "H3.database",
+   "target": {
+    "pos": 0
+   }
+  },
+  "redis instances delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Redis instance {target}",
+   "rule": "H3.database",
+   "target": {
+    "pos": 0
+   }
+  },
+  "memcache instances delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Memcached instance {target}",
+   "rule": "H3.database",
+   "target": {
+    "pos": 0
+   }
+  },
+  "filestore instances delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Filestore instance {target}",
+   "rule": "H3.database",
+   "target": {
+    "pos": 0
+   }
+  },
+  "dataproc clusters delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Dataproc cluster {target}",
+   "rule": "H3.database",
+   "target": {
+    "pos": 0
+   }
+  },
+  "alloydb clusters delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the AlloyDB cluster {target}",
+   "rule": "H3.database",
+   "target": {
+    "pos": 0
+   }
+  },
+  "spanner databases execute-sql": {
+   "kind": "read",
+   "level": 0,
+   "say": "runs SQL on Spanner database {target}",
+   "target": {
+    "pos": 0
+   },
+   "sql": {
+    "flags": [
+     "--sql"
+    ],
+    "dialect": "sql"
+   }
+  },
+  "redis instances create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a Redis instance",
+   "rule": "G.paid_resource",
+   "target": {
+    "pos": 0
+   }
+  },
+  "bigtable instances create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a Bigtable instance",
+   "rule": "G.paid_resource",
+   "target": {
+    "pos": 0
+   }
+  },
+  "spanner instances create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a Spanner instance",
+   "rule": "G.paid_resource",
+   "target": {
+    "pos": 0
+   }
+  },
+  "dataproc clusters create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a Dataproc cluster",
+   "rule": "G.paid_resource",
+   "target": {
+    "pos": 0
+   }
+  },
+  "filestore instances create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a Filestore instance",
+   "rule": "G.paid_resource",
+   "target": {
+    "pos": 0
+   }
+  },
+  "scheduler jobs delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the scheduled job {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "pos": 0
+   }
+  },
+  "tasks queues delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the task queue {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "pos": 0
+   }
+  },
+  "tasks queues purge": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "discards every task in queue {target}",
+   "rule": "H3.data",
+   "target": {
+    "pos": 0
+   }
+  },
+  "logging sinks delete": {
+   "kind": "change",
+   "level": 2,
+   "say": "deletes the log sink {target}",
+   "rule": "H10.audit_logging",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "logging logs delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the log {target}",
+   "rule": "H3.logs",
+   "target": {
+    "pos": 0
+   }
+  },
+  "builds submit": {
+   "kind": "change",
+   "level": 1,
+   "say": "submits a build of {target} to Cloud Build",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "deployment-manager deployments delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the deployment {target} and its resources",
+   "rule": "H3.stack",
+   "target": {
+    "pos": 0
+   }
+  },
+  "billing projects link": {
+   "kind": "change",
+   "level": 1,
+   "say": "links project {target} to a billing account",
+   "rule": "G.paid_resource",
+   "target": {
+    "pos": 0
+   }
+  },
+  "billing projects unlink": {
+   "kind": "change",
+   "level": 2,
+   "say": "unlinks billing from project {target}",
+   "rule": "H9.stop_service",
+   "target": {
+    "pos": 0
+   }
+  },
+  "services enable": {
+   "kind": "change",
+   "level": 1,
+   "say": "enables Google Cloud services {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "rest": true
+   }
+  },
+  "services disable": {
+   "kind": "change",
+   "level": 2,
+   "say": "disables Google Cloud services {target}",
+   "rule": "H9.stop_service",
+   "target": {
+    "rest": true
+   }
+  },
+  "auth print-access-token": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints a cloud access token",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "auth print-identity-token": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints a cloud identity token",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "auth application-default print-access-token": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints a cloud access token",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "config config-helper": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints a cloud access token and configuration",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "auth login": {
+   "kind": "change",
+   "level": 0,
+   "say": "signs in to Google Cloud"
+  },
+  "auth application-default login": {
+   "kind": "change",
+   "level": 0,
+   "say": "stores application default credentials"
+  },
+  "auth activate-service-account": {
+   "kind": "change",
+   "level": 0,
+   "say": "activates a service account {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "auth revoke": {
+   "kind": "change",
+   "level": 1,
+   "say": "revokes the stored credentials of {target}",
+   "rule": "G.credential_change",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "auth list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists signed in accounts"
+  },
+  "auth configure-docker": {
+   "kind": "change",
+   "level": 0,
+   "say": "configures Docker to use Google Cloud credentials"
+  },
+  "config set": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes the gcloud setting {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "config get-value": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the gcloud setting {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "config list": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the gcloud configuration"
+  },
+  "info": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows gcloud installation details"
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the gcloud version"
+  }
+ },
+ "aliases": [
+  "gcloud.cmd",
+  "gcloud.exe"
+ ],
+ "valueFlags": [
+  "--access-token-file",
+  "--account",
+  "--allow",
+  "--billing-project",
+  "--cluster",
+  "--command",
+  "--config",
+  "--configuration",
+  "--data",
+  "--data-file",
+  "--data-literal",
+  "--database",
+  "--disk",
+  "--disk-names",
+  "--entry-point",
+  "--filter",
+  "--flags-file",
+  "--flatten",
+  "--format",
+  "--global-address",
+  "--iam-account",
+  "--image",
+  "--image-family",
+  "--image-project",
+  "--impersonate-service-account",
+  "--instance",
+  "--key",
+  "--keyring",
+  "--labels",
+  "--limit",
+  "--location",
+  "--machine-type",
+  "--member",
+  "--message",
+  "--metadata",
+  "--network",
+  "--num-nodes",
+  "--page-size",
+  "--password",
+  "--password-file",
+  "--project",
+  "--region",
+  "--role",
+  "--rrdatas",
+  "--rules",
+  "--runtime",
+  "--scopes",
+  "--secret",
+  "--service",
+  "--service-account",
+  "--set-env-vars",
+  "--set-secrets",
+  "--size",
+  "--snapshot-names",
+  "--sort-by",
+  "--source",
+  "--source-ranges",
+  "--sql",
+  "--subnet",
+  "--substitutions",
+  "--tag",
+  "--tags",
+  "--target-tags",
+  "--tier",
+  "--trace-token",
+  "--trigger-topic",
+  "--ttl",
+  "--type",
+  "--update-env-vars",
+  "--verbosity",
+  "--version",
+  "--zone",
+  "--zone-name"
+ ],
+ "env": {
+  "flags": [
+   "--project",
+   "--instance",
+   "--cluster",
+   "--database",
+   "--configuration",
+   "--account"
+  ],
+  "vars": [
+   "CLOUDSDK_CORE_PROJECT",
+   "CLOUDSDK_ACTIVE_CONFIG_NAME",
+   "GOOGLE_CLOUD_PROJECT",
+   "CLOUDSDK_CORE_ACCOUNT"
+  ],
+  "positional": true
+ },
+ "verbs": [
+  {
+   "re": "^(?:list|describe|get|read|tail|search|get-value|get-iam-policy|get-server-config|list-instances)$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^(?:delete|destroy|purge|bulk-delete)$",
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes {noun} resources with {sub}",
+   "rule": "H3.destroy",
+   "target": {
+    "rest": true
+   }
+  },
+  {
+   "re": "^(?:stop|disable|suspend|reset|cancel|remove-iam-policy-binding|remove-metadata|remove-tags|rollback|restart)$",
+   "kind": "change",
+   "level": 1,
+   "say": "stops or disables {noun} resources with {sub}",
+   "rule": "G.prod_change"
+  },
+  {
+   "re": "^(?:create|deploy|update|patch|add|set|enable|start|resume|import|resize|submit|apply|add-iam-policy-binding|set-iam-policy|add-tags|add-labels|publish|run|execute)$",
+   "kind": "change",
+   "level": 0,
+   "say": "changes {noun} resources with {sub}"
+  }
+ ],
+ "always": [
+  {
+   "flag": [
+    "--dry-run",
+    "--validate-only"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "previews {sub} without changing anything"
+  },
+  {
+   "flag": [
+    "--help",
+    "-h"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  },
+  {
+   "re": "^help$",
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ],
+ "skipWords": [
+  "alpha",
+  "beta"
+ ]
+}

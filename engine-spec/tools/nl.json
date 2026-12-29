@@ -1,0 +1,28 @@
+{
+  "tool": "nl",
+  "noun": "nl",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "numbers the lines of text",
+    "target": {
+      "rest": true
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "numbers the lines of text",
+      "target": {
+        "rest": true
+      }
+    }
+  },
+  "valueFlags": [
+    "-b",
+    "-w",
+    "-s"
+  ]
+}

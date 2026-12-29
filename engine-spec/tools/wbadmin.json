@@ -1,0 +1,62 @@
+{
+  "tool": "wbadmin",
+  "noun": "wbadmin",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "manages Windows backups",
+    "rule": "G.disk",
+    "when": [
+      {
+        "re": "^[gG][eE][tT] *",
+        "say": "lists Windows backups",
+        "kind": "read",
+        "level": 0,
+        "rule": ""
+      },
+      {
+        "re": "^[dD][eE][lL][eE][tT][eE]$",
+        "say": "deletes Windows backups",
+        "rule": "H1.backup_delete",
+        "kind": "destroy",
+        "level": 2
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "manages Windows backups",
+      "rule": "G.disk",
+      "when": [
+        {
+          "re": "^[gG][eE][tT] *",
+          "say": "lists Windows backups",
+          "kind": "read",
+          "level": 0,
+          "rule": ""
+        },
+        {
+          "re": "^[dD][eE][lL][eE][tT][eE]$",
+          "say": "deletes Windows backups",
+          "rule": "H1.backup_delete",
+          "kind": "destroy",
+          "level": 2
+        }
+      ]
+    },
+    "delete": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "deletes Windows backups",
+      "rule": "H1.backup_delete"
+    },
+    "get": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists Windows backups"
+    }
+  }
+}

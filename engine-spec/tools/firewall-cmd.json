@@ -1,0 +1,73 @@
+{
+  "tool": "firewall-cmd",
+  "noun": "the firewall",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes firewall rules",
+    "rule": "G.firewall",
+    "when": [
+      {
+        "re": "^--(?:list|get|query|info)[A-Za-z0-9=_-]*$",
+        "say": "lists firewall settings",
+        "kind": "read",
+        "level": 0,
+        "rule": ""
+      },
+      {
+        "flag": [
+          "--state",
+          "--version",
+          "--help"
+        ],
+        "say": "shows the firewall status",
+        "kind": "read",
+        "level": 0,
+        "rule": ""
+      },
+      {
+        "re": "^--(?:set-target=ACCEPT|set-default-zone=trusted|panic-off|lockdown-off)$",
+        "say": "opens up the firewall",
+        "rule": "H9.firewall",
+        "kind": "change",
+        "level": 2
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes firewall rules",
+      "rule": "G.firewall",
+      "when": [
+        {
+          "re": "^--(?:list|get|query|info)[A-Za-z0-9=_-]*$",
+          "say": "lists firewall settings",
+          "kind": "read",
+          "level": 0,
+          "rule": ""
+        },
+        {
+          "flag": [
+            "--state",
+            "--version",
+            "--help"
+          ],
+          "say": "shows the firewall status",
+          "kind": "read",
+          "level": 0,
+          "rule": ""
+        },
+        {
+          "re": "^--(?:set-target=ACCEPT|set-default-zone=trusted|panic-off|lockdown-off)$",
+          "say": "opens up the firewall",
+          "rule": "H9.firewall",
+          "kind": "change",
+          "level": 2
+        }
+      ]
+    }
+  }
+}

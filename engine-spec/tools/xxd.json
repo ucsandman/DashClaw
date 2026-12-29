@@ -1,0 +1,24 @@
+{
+  "tool": "xxd",
+  "noun": "xxd",
+  "domain": "text",
+  "valueFlags": [
+    "-c",
+    "-cols",
+    "-g",
+    "-groupsize",
+    "-l",
+    "-len",
+    "-s",
+    "-seek",
+    "-o",
+    "-n",
+    "-name"
+  ],
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows data as hexadecimal",
+    "handler": "base64"
+  }
+}

@@ -1,0 +1,104 @@
+{
+ "tool": "pg_ctl",
+ "noun": "Postgres",
+ "domain": "db",
+ "valueFlags": [
+  "-D",
+  "--pgdata",
+  "-l",
+  "--log",
+  "-m",
+  "--mode",
+  "-o",
+  "--options",
+  "-t",
+  "--timeout",
+  "-w"
+ ],
+ "env": {
+  "flags": [
+   "-D",
+   "--pgdata"
+  ],
+  "vars": [
+   "PGDATA"
+  ]
+ },
+ "sub": {
+  "start": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts a Postgres server",
+   "flags": [
+    "database"
+   ]
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the status of a Postgres server",
+   "flags": [
+    "database"
+   ]
+  },
+  "reload": {
+   "kind": "change",
+   "level": 0,
+   "say": "reloads the configuration of a Postgres server",
+   "flags": [
+    "database"
+   ]
+  },
+  "restart": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.db_restart",
+   "say": "restarts a Postgres server",
+   "flags": [
+    "database"
+   ]
+  },
+  "stop": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.db_stop",
+   "say": "stops a Postgres server",
+   "flags": [
+    "database"
+   ]
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a new Postgres data directory",
+   "flags": [
+    "database"
+   ]
+  },
+  "initdb": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a new Postgres data directory",
+   "flags": [
+    "database"
+   ]
+  },
+  "promote": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.db_promote",
+   "say": "promotes a Postgres standby to primary",
+   "flags": [
+    "database"
+   ]
+  },
+  "logrotate": {
+   "kind": "change",
+   "level": 0,
+   "say": "rotates the Postgres server log",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

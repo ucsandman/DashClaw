@@ -1,0 +1,17 @@
+{
+  "tool": "codeql",
+  "noun": "CodeQL",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "analyzes code with CodeQL"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "analyzes code with CodeQL"
+    }
+  }
+}

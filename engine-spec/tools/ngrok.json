@@ -1,0 +1,103 @@
+{
+ "tool": "ngrok",
+ "noun": "ngrok",
+ "domain": "net",
+ "sub": {
+  "http": {
+   "kind": "send",
+   "level": 1,
+   "say": "exposes the local port {target} to the internet",
+   "rule": "G.tunnel",
+   "target": {
+    "pos": 0
+   }
+  },
+  "tcp": {
+   "kind": "send",
+   "level": 1,
+   "say": "exposes the local port {target} to the internet",
+   "rule": "G.tunnel",
+   "target": {
+    "pos": 0
+   }
+  },
+  "tls": {
+   "kind": "send",
+   "level": 1,
+   "say": "exposes the local port {target} to the internet",
+   "rule": "G.tunnel",
+   "target": {
+    "pos": 0
+   }
+  },
+  "start": {
+   "kind": "send",
+   "level": 1,
+   "say": "starts ngrok tunnels to the internet",
+   "rule": "G.tunnel"
+  },
+  "tunnel": {
+   "kind": "send",
+   "level": 1,
+   "say": "starts an ngrok tunnel to the internet",
+   "rule": "G.tunnel"
+  },
+  "config": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes ngrok settings"
+  },
+  "authtoken": {
+   "kind": "change",
+   "level": 0,
+   "say": "saves an ngrok token"
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the ngrok version"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help"
+  },
+  "api": {
+   "kind": "change",
+   "level": 1,
+   "say": "calls the ngrok API",
+   "rule": "G.api_write",
+   "when": [
+    {
+     "say": "reads through the ngrok API",
+     "level": 0,
+     "kind": "read",
+     "re": "^(?:list|get)$"
+    },
+    {
+     "say": "deletes through the ngrok API",
+     "level": 2,
+     "rule": "H3.api_delete",
+     "kind": "destroy",
+     "re": "^delete$"
+    }
+   ]
+  },
+  "diagnose": {
+   "kind": "read",
+   "level": 0,
+   "say": "tests the ngrok connection"
+  }
+ },
+ "valueFlags": [
+  "--url",
+  "--domain",
+  "--region",
+  "--config",
+  "--log",
+  "--authtoken",
+  "--basic-auth",
+  "--host-header",
+  "--traffic-policy-file"
+ ]
+}

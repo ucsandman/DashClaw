@@ -1,0 +1,168 @@
+{
+ "tool": "linkerd",
+ "noun": "Linkerd",
+ "domain": "k8s",
+ "valueFlags": [
+  "-n",
+  "--namespace",
+  "--context",
+  "--kubeconfig",
+  "-o",
+  "--output",
+  "--set",
+  "-L",
+  "--linkerd-namespace",
+  "--cluster-name"
+ ],
+ "env": {
+  "flags": [
+   "--context",
+   "-n",
+   "--namespace",
+   "--kubeconfig",
+   "--cluster"
+  ],
+  "vars": [
+   "KUBECONFIG"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "check": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Linkerd information"
+  },
+  "viz stat": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Linkerd information"
+  },
+  "viz top": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Linkerd information"
+  },
+  "viz tap": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Linkerd information"
+  },
+  "viz edges": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Linkerd information"
+  },
+  "viz routes": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Linkerd information"
+  },
+  "stat": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Linkerd information"
+  },
+  "top": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Linkerd information"
+  },
+  "tap": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Linkerd information"
+  },
+  "edges": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Linkerd information"
+  },
+  "diagnostics": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Linkerd information"
+  },
+  "identity": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Linkerd information"
+  },
+  "profile": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Linkerd information"
+  },
+  "viz dashboard": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Linkerd information"
+  },
+  "authz": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Linkerd information"
+  },
+  "install": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints Linkerd manifests"
+  },
+  "upgrade": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints Linkerd manifests"
+  },
+  "viz install": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints Linkerd manifests"
+  },
+  "install-cni": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints Linkerd manifests"
+  },
+  "uninstall": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints the manifests needed to remove Linkerd"
+  },
+  "viz uninstall": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints the manifests needed to remove the Linkerd viz extension"
+  },
+  "inject": {
+   "kind": "read",
+   "level": 0,
+   "say": "adds the Linkerd proxy to a manifest"
+  },
+  "uninject": {
+   "kind": "read",
+   "level": 0,
+   "say": "removes the Linkerd proxy from a manifest"
+  },
+  "multicluster unlink": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "prints manifests that unlink a cluster"
+  },
+  "multicluster link": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints multicluster link manifests"
+  }
+ }
+}

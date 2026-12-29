@@ -1,0 +1,28 @@
+{
+  "tool": "column",
+  "noun": "column",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "lines text up into columns",
+    "target": {
+      "rest": true
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "lines text up into columns",
+      "target": {
+        "rest": true
+      }
+    }
+  },
+  "valueFlags": [
+    "-s",
+    "-t",
+    "-o"
+  ]
+}

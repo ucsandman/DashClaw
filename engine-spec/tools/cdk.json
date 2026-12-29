@@ -1,0 +1,200 @@
+{
+ "tool": "cdk",
+ "noun": "AWS CDK",
+ "domain": "iac",
+ "aliases": [
+  "cdk.cmd"
+ ],
+ "valueFlags": [
+  "-c",
+  "--context",
+  "--profile",
+  "--app",
+  "-a",
+  "--output",
+  "-o",
+  "--require-approval",
+  "--role-arn",
+  "-r",
+  "--parameters",
+  "--toolkit-stack-name",
+  "--exclude-regex",
+  "--concurrency",
+  "--outputs-file",
+  "-O",
+  "--qualifier",
+  "--trust",
+  "--cloudformation-execution-policies",
+  "-l",
+  "--language",
+  "--template",
+  "--plugin",
+  "-p"
+ ],
+ "env": {
+  "flags": [
+   "--profile",
+   "-c",
+   "--context"
+  ],
+  "vars": [
+   "AWS_PROFILE",
+   "CDK_DEFAULT_ACCOUNT",
+   "STAGE"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the CDK app"
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the CDK app"
+  },
+  "diff": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the CDK app"
+  },
+  "synth": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the CDK app"
+  },
+  "synthesize": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the CDK app"
+  },
+  "doctor": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the CDK app"
+  },
+  "docs": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the CDK app"
+  },
+  "doc": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the CDK app"
+  },
+  "metadata": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the CDK app"
+  },
+  "notices": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the CDK app"
+  },
+  "context": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the CDK app"
+  },
+  "acknowledge": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the CDK app"
+  },
+  "drift": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the CDK app"
+  },
+  "destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.cdk_destroy",
+   "say": "destroys the CDK stacks {target}",
+   "flags": [
+    "destructive"
+   ],
+   "sayNoTarget": "destroys the CDK stacks of this app",
+   "target": {
+    "rest": true
+   },
+   "when": [
+    {
+     "flag": [
+      "--force",
+      "-f"
+     ],
+     "say": "destroys the CDK stacks {target} without asking",
+     "sayNoTarget": "destroys the CDK stacks without asking"
+    }
+   ]
+  },
+  "deploy": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deploys the CDK stacks {target}",
+   "flags": [
+    "deploy"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "deploys the CDK stacks"
+  },
+  "watch": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "redeploys CDK stacks whenever files change"
+  },
+  "import": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "imports existing resources into a CDK stack"
+  },
+  "rollback": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "rolls back CDK stacks"
+  },
+  "migrate": {
+   "kind": "change",
+   "level": 0,
+   "say": "generates a CDK app from existing resources"
+  },
+  "bootstrap": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.paid_resource",
+   "say": "creates the CDK bootstrap resources in the AWS account"
+  },
+  "gc": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.storage",
+   "say": "garbage collects assets from the CDK bootstrap bucket"
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a new CDK project"
+  }
+ }
+}

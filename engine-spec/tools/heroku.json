@@ -1,0 +1,689 @@
+{
+ "tool": "heroku",
+ "noun": "Heroku",
+ "domain": "platform",
+ "sub": {
+  "apps:destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "destroys the Heroku app {target}",
+   "rule": "H3.app_delete",
+   "target": {
+    "flag": [
+     "-a",
+     "--app"
+    ],
+    "pos": 0
+   },
+   "sayNoTarget": "destroys a Heroku app"
+  },
+  "destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "destroys the Heroku app {target}",
+   "rule": "H3.app_delete",
+   "target": {
+    "flag": [
+     "-a",
+     "--app"
+    ],
+    "pos": 0
+   },
+   "sayNoTarget": "destroys a Heroku app"
+  },
+  "apps:delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "destroys the Heroku app {target}",
+   "rule": "H3.app_delete",
+   "target": {
+    "flag": [
+     "-a",
+     "--app"
+    ],
+    "pos": 0
+   },
+   "sayNoTarget": "destroys a Heroku app"
+  },
+  "pg:reset": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "erases all data in the Heroku Postgres database {target}",
+   "rule": "H2.reset",
+   "target": {
+    "flag": [
+     "-a",
+     "--app"
+    ],
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "pg:psql": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a SQL session on a Heroku database",
+   "target": {
+    "flag": [
+     "-a",
+     "--app"
+    ]
+   },
+   "flags": [
+    "database"
+   ],
+   "sql": {
+    "flags": [
+     "-c",
+     "--command"
+    ],
+    "fileFlags": [
+     "-f",
+     "--file"
+    ],
+    "stdin": true,
+    "dialect": "sql"
+   }
+  },
+  "psql": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a SQL session on a Heroku database",
+   "target": {
+    "flag": [
+     "-a",
+     "--app"
+    ]
+   },
+   "flags": [
+    "database"
+   ],
+   "sql": {
+    "flags": [
+     "-c",
+     "--command"
+    ],
+    "fileFlags": [
+     "-f",
+     "--file"
+    ],
+    "stdin": true,
+    "dialect": "sql"
+   }
+  },
+  "pg:backups:restore": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "overwrites a Heroku database with a backup",
+   "rule": "H2.restore_overwrite",
+   "target": {
+    "flag": [
+     "-a",
+     "--app"
+    ]
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "pg:copy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "overwrites the database {target} with a copy of another",
+   "rule": "H2.copy_overwrite",
+   "target": {
+    "pos": 1
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "pg:backups:delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Heroku database backup",
+   "rule": "H3.backup_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "pg:push": {
+   "kind": "change",
+   "level": 1,
+   "say": "copies a local database into Heroku Postgres",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 1
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "pg:pull": {
+   "kind": "change",
+   "level": 0,
+   "say": "copies a Heroku database to a local database"
+  },
+  "pg:promote": {
+   "kind": "change",
+   "level": 1,
+   "say": "makes {target} the primary Heroku database",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "pg:kill": {
+   "kind": "change",
+   "level": 1,
+   "say": "kills a database query",
+   "rule": "G.prod_change"
+  },
+  "pg:killall": {
+   "kind": "change",
+   "level": 1,
+   "say": "kills all database connections",
+   "rule": "G.prod_change"
+  },
+  "pg:credentials:url": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the database connection credentials",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "pg:credentials:rotate": {
+   "kind": "change",
+   "level": 2,
+   "say": "rotates the Heroku database credentials",
+   "rule": "H10.credential_rotate"
+  },
+  "pg:credentials:destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Heroku database credential",
+   "rule": "H3.credential_delete"
+  },
+  "pg": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Heroku database information"
+  },
+  "pg:info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Heroku database information"
+  },
+  "pg:backups": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Heroku database information"
+  },
+  "pg:ps": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Heroku database information"
+  },
+  "pg:diagnose": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Heroku database information"
+  },
+  "pg:backups:capture": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a database backup"
+  },
+  "pg:backups:download": {
+   "kind": "change",
+   "level": 0,
+   "say": "downloads a database backup"
+  },
+  "pg:backups:schedule": {
+   "kind": "change",
+   "level": 0,
+   "say": "schedules database backups"
+  },
+  "config": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the Heroku config vars, including secrets",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "config:get": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the Heroku config var {target}",
+   "rule": "H5.secret_print",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "config:set": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes Heroku config vars",
+   "rule": "G.prod_change"
+  },
+  "config:add": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes Heroku config vars",
+   "rule": "G.prod_change"
+  },
+  "config:unset": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes the Heroku config var {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "config:remove": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes the Heroku config var {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command on a Heroku dyno",
+   "flags": [
+    "remote_exec"
+   ],
+   "exec": {
+    "fromPos": 0,
+    "remote": true
+   }
+  },
+  "run:detached": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command on a Heroku dyno",
+   "flags": [
+    "remote_exec"
+   ],
+   "exec": {
+    "fromPos": 0,
+    "remote": true
+   }
+  },
+  "ps:scale": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the number of Heroku dynos",
+   "rule": "G.prod_change",
+   "when": [
+    {
+     "say": "scales Heroku dynos to zero",
+     "level": 1,
+     "rule": "G.service_stop",
+     "re": "=0(?::|$)"
+    }
+   ]
+  },
+  "ps:restart": {
+   "kind": "change",
+   "level": 1,
+   "say": "restarts Heroku dynos",
+   "rule": "G.prod_change"
+  },
+  "restart": {
+   "kind": "change",
+   "level": 1,
+   "say": "restarts Heroku dynos",
+   "rule": "G.prod_change"
+  },
+  "dyno:restart": {
+   "kind": "change",
+   "level": 1,
+   "say": "restarts Heroku dynos",
+   "rule": "G.prod_change"
+  },
+  "ps:stop": {
+   "kind": "change",
+   "level": 1,
+   "say": "stops a Heroku dyno",
+   "rule": "G.service_stop"
+  },
+  "ps": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Heroku dynos"
+  },
+  "ps:exec": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command on a Heroku dyno",
+   "flags": [
+    "remote_exec"
+   ],
+   "exec": {
+    "afterDashes": true,
+    "remote": true
+   }
+  },
+  "releases:rollback": {
+   "kind": "change",
+   "level": 1,
+   "say": "rolls the Heroku app back to an earlier release",
+   "rule": "G.prod_change"
+  },
+  "rollback": {
+   "kind": "change",
+   "level": 1,
+   "say": "rolls the Heroku app back to an earlier release",
+   "rule": "G.prod_change"
+  },
+  "releases": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Heroku releases"
+  },
+  "addons:destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "destroys the Heroku add-on {target}",
+   "rule": "H3.addon_delete",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "destroys a Heroku add-on"
+  },
+  "addons:remove": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "destroys the Heroku add-on {target}",
+   "rule": "H3.addon_delete",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "destroys a Heroku add-on"
+  },
+  "addons:create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the paid Heroku add-on {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "pos": 0
+   }
+  },
+  "addons": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Heroku add-ons"
+  },
+  "apps:create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Heroku app"
+  },
+  "create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Heroku app"
+  },
+  "apps": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Heroku apps"
+  },
+  "apps:info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Heroku app information"
+  },
+  "apps:transfer": {
+   "kind": "change",
+   "level": 2,
+   "say": "transfers ownership of a Heroku app",
+   "rule": "H10.transfer",
+   "target": {
+    "pos": 0
+   }
+  },
+  "access:remove": {
+   "kind": "change",
+   "level": 2,
+   "say": "removes {target} from the Heroku app",
+   "rule": "H10.access_remove",
+   "target": {
+    "pos": 0
+   }
+  },
+  "access:add": {
+   "kind": "change",
+   "level": 2,
+   "say": "gives {target} access to the Heroku app",
+   "rule": "H10.access_grant",
+   "target": {
+    "pos": 0
+   }
+  },
+  "domains": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Heroku domains"
+  },
+  "domains:add": {
+   "kind": "change",
+   "level": 1,
+   "say": "adds the domain {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "domains:remove": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "removes the domain {target}",
+   "rule": "H3.domain_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "domains:clear": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "removes every domain from the Heroku app",
+   "rule": "H3.domain_delete"
+  },
+  "maintenance:on": {
+   "kind": "change",
+   "level": 1,
+   "say": "puts the Heroku app into maintenance mode",
+   "rule": "G.service_stop"
+  },
+  "maintenance:off": {
+   "kind": "change",
+   "level": 1,
+   "say": "takes the Heroku app out of maintenance mode",
+   "rule": "G.prod_change"
+  },
+  "logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Heroku logs"
+  },
+  "auth:token": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints your Heroku API token",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "authorizations:create": {
+   "kind": "read",
+   "level": 2,
+   "say": "creates and prints a Heroku API token",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "auth:login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Heroku"
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Heroku"
+  },
+  "auth:whoami": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Heroku account"
+  },
+  "keys:add": {
+   "kind": "change",
+   "level": 2,
+   "say": "adds an SSH key to your Heroku account",
+   "rule": "H10.key_add",
+   "target": {
+    "pos": 0
+   }
+  },
+  "keys:remove": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "removes an SSH key from your Heroku account",
+   "rule": "H10.key_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "git:remote": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds a Heroku git remote"
+  },
+  "git:clone": {
+   "kind": "change",
+   "level": 0,
+   "say": "clones a Heroku app"
+  },
+  "container:release": {
+   "kind": "change",
+   "level": 1,
+   "say": "releases a container image to the Heroku app",
+   "rule": "G.prod_change"
+  },
+  "container:push": {
+   "kind": "change",
+   "level": 1,
+   "say": "pushes a container image to Heroku",
+   "rule": "G.prod_change"
+  },
+  "container:rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "removes a process type from the Heroku app",
+   "rule": "H3.process_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "container:login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to the Heroku registry"
+  },
+  "pipelines:destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "destroys the Heroku pipeline {target}",
+   "rule": "H3.pipeline_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "pipelines:promote": {
+   "kind": "change",
+   "level": 1,
+   "say": "promotes the Heroku app to the next stage",
+   "rule": "G.prod_change"
+  },
+  "redis:cli": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a Redis session on Heroku",
+   "flags": [
+    "database"
+   ],
+   "sql": {
+    "stdin": true,
+    "dialect": "redis"
+   }
+  },
+  "local": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the app locally"
+  }
+ },
+ "valueFlags": [
+  "-a",
+  "--app",
+  "-r",
+  "--remote",
+  "-c",
+  "--command",
+  "-f",
+  "--file",
+  "--confirm",
+  "-s",
+  "--size",
+  "--type",
+  "-t",
+  "--team",
+  "--org"
+ ],
+ "env": {
+  "flags": [
+   "-a",
+   "--app",
+   "-r",
+   "--remote",
+   "--confirm"
+  ]
+ },
+ "verbs": [
+  {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Heroku resource with {sub}",
+   "rule": "H3.platform_delete",
+   "target": {
+    "pos": 0
+   },
+   "re": ":(?:delete|destroy|remove|rm|purge)$"
+  },
+  {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Heroku information",
+   "re": ":(?:list|info|show|status)$"
+  }
+ ]
+}

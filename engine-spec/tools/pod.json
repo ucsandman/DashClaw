@@ -1,0 +1,119 @@
+{
+ "tool": "pod",
+ "noun": "CocoaPods",
+ "domain": "pkg",
+ "sub": {
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs CocoaPods dependencies",
+   "flags": [
+    "package"
+   ]
+  },
+  "update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates CocoaPods dependencies",
+   "flags": [
+    "package"
+   ]
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Podfile"
+  },
+  "deintegrate": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes CocoaPods from the Xcode project"
+  },
+  "outdated": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists outdated pods"
+  },
+  "search": {
+   "kind": "read",
+   "level": 0,
+   "say": "searches pods"
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists pods"
+  },
+  "repo update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the pod specs",
+   "flags": [
+    "package"
+   ]
+  },
+  "cache clean": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears the CocoaPods cache"
+  },
+  "lib lint": {
+   "kind": "exec",
+   "level": 0,
+   "say": "checks the pod"
+  },
+  "spec lint": {
+   "kind": "exec",
+   "level": 0,
+   "say": "checks the pod spec"
+  },
+  "trunk push": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes a pod to CocoaPods",
+   "rule": "G.publish"
+  },
+  "trunk delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a published pod version",
+   "rule": "H3.unpublish",
+   "target": {
+    "pos": 0
+   }
+  },
+  "trunk deprecate": {
+   "kind": "change",
+   "level": 2,
+   "say": "deprecates a published pod",
+   "rule": "H3.unpublish",
+   "target": {
+    "pos": 0
+   }
+  },
+  "trunk add-owner": {
+   "kind": "change",
+   "level": 1,
+   "say": "adds a pod owner",
+   "rule": "G.owner"
+  },
+  "trunk remove-owner": {
+   "kind": "change",
+   "level": 2,
+   "say": "removes a pod owner",
+   "rule": "H10.owner",
+   "target": {
+    "pos": 0
+   }
+  },
+  "repo push": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes a pod spec to a repository",
+   "rule": "G.publish"
+  }
+ },
+ "valueFlags": [
+  "--project-directory"
+ ]
+}

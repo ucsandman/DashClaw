@@ -1,0 +1,57 @@
+{
+  "tool": "coverage",
+  "noun": "Coverage",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "works with test coverage data"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "works with test coverage data"
+    },
+    "run": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs code while measuring test coverage"
+    },
+    "report": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the test coverage report"
+    },
+    "html": {
+      "kind": "change",
+      "level": 0,
+      "say": "writes the test coverage report"
+    },
+    "xml": {
+      "kind": "change",
+      "level": 0,
+      "say": "writes the test coverage report"
+    },
+    "json": {
+      "kind": "change",
+      "level": 0,
+      "say": "writes the test coverage report"
+    },
+    "lcov": {
+      "kind": "change",
+      "level": 0,
+      "say": "writes the test coverage report"
+    },
+    "combine": {
+      "kind": "change",
+      "level": 0,
+      "say": "combines coverage data"
+    },
+    "erase": {
+      "kind": "destroy",
+      "level": 0,
+      "say": "removes old coverage data"
+    }
+  }
+}

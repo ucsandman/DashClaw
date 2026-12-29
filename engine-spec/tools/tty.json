@@ -1,0 +1,17 @@
+{
+  "tool": "tty",
+  "noun": "tty",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows the terminal name"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the terminal name"
+    }
+  }
+}

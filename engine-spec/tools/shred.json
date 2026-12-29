@@ -1,0 +1,21 @@
+{
+  "tool": "shred",
+  "aliases": [
+    "srm"
+  ],
+  "noun": "shred",
+  "domain": "fs",
+  "valueFlags": [
+    "-n",
+    "--iterations",
+    "-s",
+    "--size",
+    "--random-source"
+  ],
+  "fallback": {
+    "kind": "destroy",
+    "level": 0,
+    "say": "shreds files",
+    "handler": "rm"
+  }
+}

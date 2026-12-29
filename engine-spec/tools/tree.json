@@ -1,0 +1,31 @@
+{
+  "tool": "tree",
+  "noun": "tree",
+  "domain": "fs",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows the folder tree of {target}",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "shows the folder tree of the working directory"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the folder tree of {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "shows the folder tree of the working directory"
+    }
+  },
+  "valueFlags": [
+    "-L",
+    "-I",
+    "-P",
+    "-o"
+  ]
+}

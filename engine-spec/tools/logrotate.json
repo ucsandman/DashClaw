@@ -1,0 +1,65 @@
+{
+  "tool": "logrotate",
+  "noun": "logrotate",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "rotates log files",
+    "when": [
+      {
+        "flag": [
+          "-d",
+          "--debug"
+        ],
+        "say": "checks the log rotation settings",
+        "kind": "read",
+        "level": 0,
+        "rule": ""
+      },
+      {
+        "flag": [
+          "-f",
+          "--force"
+        ],
+        "say": "forces log rotation",
+        "rule": "G.log_rotate",
+        "kind": "change",
+        "level": 1
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "rotates log files",
+      "when": [
+        {
+          "flag": [
+            "-d",
+            "--debug"
+          ],
+          "say": "checks the log rotation settings",
+          "kind": "read",
+          "level": 0,
+          "rule": ""
+        },
+        {
+          "flag": [
+            "-f",
+            "--force"
+          ],
+          "say": "forces log rotation",
+          "rule": "G.log_rotate",
+          "kind": "change",
+          "level": 1
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-s",
+    "--state"
+  ]
+}

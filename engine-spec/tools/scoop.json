@@ -1,0 +1,83 @@
+{
+ "tool": "scoop",
+ "noun": "Scoop",
+ "domain": "pkg",
+ "sub": {
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs the Scoop package {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates Scoop packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "uninstall": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls the Scoop package {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "cleanup": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes old Scoop versions"
+  },
+  "cache": {
+   "kind": "change",
+   "level": 0,
+   "say": "manages the Scoop cache"
+  },
+  "bucket add": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds a Scoop bucket",
+   "flags": [
+    "package"
+   ]
+  },
+  "bucket rm": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes a Scoop bucket",
+   "flags": [
+    "package"
+   ]
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Scoop packages"
+  },
+  "search": {
+   "kind": "read",
+   "level": 0,
+   "say": "searches Scoop"
+  },
+  "info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Scoop package information"
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows Scoop status"
+  }
+ }
+}

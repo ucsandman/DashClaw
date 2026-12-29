@@ -1,0 +1,33 @@
+{
+  "tool": "aria2c",
+  "noun": "aria2c",
+  "domain": "net",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "downloads {target}",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "downloads files"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "downloads {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "downloads files"
+    }
+  },
+  "valueFlags": [
+    "-o",
+    "-d",
+    "-x",
+    "-s",
+    "-n",
+    "-i"
+  ]
+}

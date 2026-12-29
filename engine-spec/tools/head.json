@@ -1,0 +1,20 @@
+{
+  "tool": "head",
+  "aliases": [
+    "ghead"
+  ],
+  "noun": "head",
+  "domain": "text",
+  "valueFlags": [
+    "-n",
+    "--lines",
+    "-c",
+    "--bytes"
+  ],
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads the start of files",
+    "handler": "cat"
+  }
+}

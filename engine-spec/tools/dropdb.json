@@ -1,0 +1,79 @@
+{
+ "tool": "dropdb",
+ "noun": "Postgres",
+ "domain": "db",
+ "valueFlags": [
+  "-h",
+  "--host",
+  "-p",
+  "--port",
+  "-U",
+  "--username",
+  "-d",
+  "--dbname",
+  "-l",
+  "--maintenance-db"
+ ],
+ "env": {
+  "flags": [
+   "-h",
+   "--host",
+   "--maintenance-db"
+  ],
+  "vars": [
+   "PGHOST",
+   "PGSERVICE"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "drops the Postgres database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for dropdb",
+     "sayNoTarget": "shows help for dropdb"
+    }
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "destroy",
+  "level": 2,
+  "rule": "H2.drop_database",
+  "say": "drops the Postgres database {target}",
+  "target": {
+   "pos": 0
+  },
+  "flags": [
+   "database"
+  ],
+  "when": [
+   {
+    "flag": [
+     "--help"
+    ],
+    "kind": "read",
+    "level": 0,
+    "rule": "",
+    "say": "shows help for dropdb",
+    "sayNoTarget": "shows help for dropdb"
+   }
+  ]
+ }
+}

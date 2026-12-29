@@ -1,0 +1,162 @@
+{
+ "tool": "shopify",
+ "noun": "Shopify",
+ "domain": "platform",
+ "sub": {
+  "theme delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Shopify theme",
+   "rule": "H3.theme_delete",
+   "target": {
+    "flag": [
+     "-t",
+     "--theme"
+    ]
+   }
+  },
+  "theme publish": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes a Shopify theme",
+   "rule": "G.prod_change"
+  },
+  "theme push": {
+   "kind": "change",
+   "level": 1,
+   "say": "uploads theme files to Shopify",
+   "rule": "G.prod_change",
+   "when": [
+    {
+     "say": "overwrites the live Shopify theme",
+     "level": 1,
+     "rule": "G.prod_change",
+     "flag": [
+      "--live",
+      "-l",
+      "--allow-live"
+     ]
+    }
+   ]
+  },
+  "theme pull": {
+   "kind": "change",
+   "level": 0,
+   "say": "downloads theme files from Shopify"
+  },
+  "theme dev": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Shopify theme dev server"
+  },
+  "theme list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Shopify themes"
+  },
+  "theme check": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks theme files"
+  },
+  "app dev": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Shopify app dev server"
+  },
+  "app build": {
+   "kind": "exec",
+   "level": 0,
+   "say": "builds the Shopify app"
+  },
+  "app deploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys the Shopify app",
+   "rule": "G.prod_change",
+   "flags": [
+    "deploy"
+   ]
+  },
+  "app release": {
+   "kind": "change",
+   "level": 1,
+   "say": "releases a Shopify app version",
+   "rule": "G.publish"
+  },
+  "app env show": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the Shopify app secrets",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "app env pull": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes Shopify app variables to a local file"
+  },
+  "app info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Shopify app information"
+  },
+  "auth login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Shopify"
+  },
+  "auth logout": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs out of Shopify"
+  },
+  "hydrogen deploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys a Hydrogen storefront",
+   "rule": "G.prod_change",
+   "flags": [
+    "deploy"
+   ]
+  }
+ },
+ "valueFlags": [
+  "-s",
+  "--store",
+  "-t",
+  "--theme",
+  "--path",
+  "--password",
+  "-e",
+  "--environment"
+ ],
+ "env": {
+  "flags": [
+   "-s",
+   "--store",
+   "-e",
+   "--environment"
+  ]
+ },
+ "verbs": [
+  {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Shopify resource through {sub}",
+   "rule": "H3.platform_delete",
+   "target": {
+    "pos": 0
+   },
+   "re": "(?:^|:)(?:delete|destroy|remove|rm|purge)$"
+  },
+  {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Shopify information",
+   "re": "(?:^|:)(?:list|ls|view|show|status|get|info|search|logs|describe|whoami|version|help|inspect)$"
+  }
+ ]
+}

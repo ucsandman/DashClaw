@@ -1,0 +1,73 @@
+{
+ "tool": "turbo",
+ "noun": "Turborepo",
+ "domain": "build",
+ "sub": {
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Turborepo task {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "prune": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a pruned copy of the monorepo"
+  },
+  "daemon": {
+   "kind": "change",
+   "level": 0,
+   "say": "manages the Turborepo daemon"
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Turborepo"
+  },
+  "link": {
+   "kind": "change",
+   "level": 0,
+   "say": "links the repository to a remote cache"
+  },
+  "unlink": {
+   "kind": "change",
+   "level": 0,
+   "say": "unlinks the remote cache"
+  },
+  "gen": {
+   "kind": "change",
+   "level": 0,
+   "say": "generates code with Turborepo"
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists monorepo packages"
+  },
+  "query": {
+   "kind": "read",
+   "level": 0,
+   "say": "queries the monorepo"
+  }
+ },
+ "valueFlags": [
+  "--filter",
+  "-F",
+  "--concurrency",
+  "--cache-dir",
+  "--output-logs",
+  "--token",
+  "--team"
+ ],
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "runs the Turborepo task {target}",
+  "target": {
+   "pos": 0
+  },
+  "sayNoTarget": "runs Turborepo"
+ }
+}

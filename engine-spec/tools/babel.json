@@ -1,0 +1,17 @@
+{
+  "tool": "babel",
+  "noun": "Babel",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "bundles or compiles code with Babel"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "bundles or compiles code with Babel"
+    }
+  }
+}

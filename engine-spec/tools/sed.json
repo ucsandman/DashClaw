@@ -1,0 +1,23 @@
+{
+  "tool": "sed",
+  "aliases": [
+    "gsed",
+    "ssed"
+  ],
+  "noun": "sed",
+  "domain": "text",
+  "valueFlags": [
+    "-e",
+    "--expression",
+    "-f",
+    "--file",
+    "-l",
+    "--line-length"
+  ],
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "filters text with sed",
+    "handler": "sed"
+  }
+}

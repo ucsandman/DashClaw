@@ -1,0 +1,42 @@
+{
+  "tool": "clang-format",
+  "noun": "clang-format",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks formatting with clang-format",
+    "when": [
+      {
+        "flag": [
+          "-i"
+        ],
+        "kind": "change",
+        "say": "formats files with clang-format"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks formatting with clang-format",
+      "when": [
+        {
+          "flag": [
+            "-i"
+          ],
+          "kind": "change",
+          "say": "formats files with clang-format"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "--config",
+    "--parser",
+    "--ignore-path",
+    "-style",
+    "--style"
+  ]
+}

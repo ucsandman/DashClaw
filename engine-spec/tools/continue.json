@@ -1,0 +1,17 @@
+{
+  "tool": "continue",
+  "noun": "the shell",
+  "domain": "misc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "moves to the next loop step"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "moves to the next loop step"
+    }
+  }
+}

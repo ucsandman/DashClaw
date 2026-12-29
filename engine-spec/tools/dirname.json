@@ -1,0 +1,23 @@
+{
+  "tool": "dirname",
+  "noun": "dirname",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "prints the folder part of a path",
+    "target": {
+      "pos": 0
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "prints the folder part of a path",
+      "target": {
+        "pos": 0
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "tool": "return",
+  "noun": "the shell",
+  "domain": "misc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "returns from a shell function"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "returns from a shell function"
+    }
+  }
+}

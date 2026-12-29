@@ -1,0 +1,44 @@
+{
+  "tool": "yapf",
+  "noun": "yapf",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks formatting with yapf",
+    "when": [
+      {
+        "flag": [
+          "-i",
+          "--in-place"
+        ],
+        "kind": "change",
+        "say": "formats files with yapf"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks formatting with yapf",
+      "when": [
+        {
+          "flag": [
+            "-i",
+            "--in-place"
+          ],
+          "kind": "change",
+          "say": "formats files with yapf"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "--config",
+    "--parser",
+    "--ignore-path",
+    "-style",
+    "--style"
+  ]
+}

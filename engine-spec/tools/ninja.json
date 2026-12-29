@@ -1,0 +1,23 @@
+{
+  "tool": "ninja",
+  "noun": "Ninja",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "builds the project with Ninja"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "builds the project with Ninja"
+    }
+  },
+  "valueFlags": [
+    "-C",
+    "-j",
+    "-f",
+    "-t"
+  ]
+}

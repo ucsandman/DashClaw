@@ -1,0 +1,22 @@
+{
+  "tool": "semgrep",
+  "noun": "Semgrep",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "scans code with Semgrep"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "scans code with Semgrep"
+    }
+  },
+  "valueFlags": [
+    "--config",
+    "-e",
+    "-l"
+  ]
+}

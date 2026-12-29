@@ -1,0 +1,56 @@
+{
+ "tool": "pg_basebackup",
+ "noun": "Postgres",
+ "domain": "db",
+ "valueFlags": [
+  "-h",
+  "--host",
+  "-p",
+  "--port",
+  "-U",
+  "--username",
+  "-d",
+  "--dbname",
+  "-D",
+  "--pgdata",
+  "-F",
+  "--format",
+  "-X",
+  "--wal-method",
+  "-Z",
+  "--compress"
+ ],
+ "env": {
+  "flags": [
+   "-h",
+   "--host",
+   "-d",
+   "--dbname"
+  ],
+  "vars": [
+   "PGHOST",
+   "PGDATABASE",
+   "PGSERVICE",
+   "PGHOSTADDR",
+   "DATABASE_URL"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "read",
+   "level": 0,
+   "say": "copies the Postgres server into a base backup",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "read",
+  "level": 0,
+  "say": "copies the Postgres server into a base backup",
+  "flags": [
+   "database"
+  ]
+ }
+}

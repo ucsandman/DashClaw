@@ -1,0 +1,144 @@
+{
+  "tool": "btrfs",
+  "noun": "Btrfs",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "manages Btrfs storage",
+    "rule": "G.disk"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "manages Btrfs storage",
+      "rule": "G.disk"
+    },
+    "subvolume delete": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "deletes the Btrfs subvolume {target}",
+      "rule": "H1.btrfs",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "deletes a Btrfs subvolume"
+    },
+    "subvolume del": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "deletes the Btrfs subvolume {target}",
+      "rule": "H1.btrfs",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "deletes a Btrfs subvolume"
+    },
+    "sub delete": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "deletes the Btrfs subvolume {target}",
+      "rule": "H1.btrfs",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "deletes a Btrfs subvolume"
+    },
+    "sub del": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "deletes the Btrfs subvolume {target}",
+      "rule": "H1.btrfs",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "deletes a Btrfs subvolume"
+    },
+    "su delete": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "deletes the Btrfs subvolume {target}",
+      "rule": "H1.btrfs",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "deletes a Btrfs subvolume"
+    },
+    "su del": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "deletes the Btrfs subvolume {target}",
+      "rule": "H1.btrfs",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "deletes a Btrfs subvolume"
+    },
+    "subv delete": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "deletes the Btrfs subvolume {target}",
+      "rule": "H1.btrfs",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "deletes a Btrfs subvolume"
+    },
+    "subv del": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "deletes the Btrfs subvolume {target}",
+      "rule": "H1.btrfs",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "deletes a Btrfs subvolume"
+    },
+    "filesystem show": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Btrfs storage details"
+    },
+    "filesystem df": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Btrfs storage details"
+    },
+    "filesystem usage": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Btrfs storage details"
+    },
+    "subvolume list": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Btrfs storage details"
+    },
+    "subvolume show": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Btrfs storage details"
+    },
+    "device stats": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Btrfs storage details"
+    },
+    "scrub status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Btrfs storage details"
+    },
+    "subvolume snapshot": {
+      "kind": "change",
+      "level": 0,
+      "say": "takes a Btrfs snapshot"
+    },
+    "subvolume create": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a Btrfs subvolume"
+    }
+  }
+}

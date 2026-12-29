@@ -1,0 +1,74 @@
+{
+  "tool": "ruff",
+  "noun": "Ruff",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks code with Ruff",
+    "when": [
+      {
+        "flag": [
+          "--fix"
+        ],
+        "kind": "change",
+        "say": "fixes code problems with Ruff"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks code with Ruff",
+      "when": [
+        {
+          "flag": [
+            "--fix"
+          ],
+          "kind": "change",
+          "say": "fixes code problems with Ruff"
+        }
+      ]
+    },
+    "check": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks code with Ruff",
+      "when": [
+        {
+          "flag": [
+            "--fix"
+          ],
+          "kind": "change",
+          "say": "fixes code problems with Ruff"
+        }
+      ]
+    },
+    "format": {
+      "kind": "change",
+      "level": 0,
+      "say": "formats files with Ruff",
+      "when": [
+        {
+          "flag": [
+            "--check",
+            "--diff"
+          ],
+          "kind": "read",
+          "say": "checks formatting with Ruff"
+        }
+      ]
+    },
+    "rule": {
+      "kind": "read",
+      "level": 0,
+      "say": "explains a Ruff rule"
+    },
+    "clean": {
+      "kind": "destroy",
+      "level": 0,
+      "say": "removes Ruff's cache"
+    }
+  }
+}

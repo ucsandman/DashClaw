@@ -1,0 +1,25 @@
+{
+  "tool": "whereis",
+  "noun": "whereis",
+  "domain": "proc",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "finds where {target} is installed",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "finds where a program is installed"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "finds where {target} is installed",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "finds where a program is installed"
+    }
+  }
+}

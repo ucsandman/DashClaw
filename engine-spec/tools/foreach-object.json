@@ -1,0 +1,10 @@
+{
+  "tool": "foreach-object",
+  "noun": "PowerShell",
+  "domain": "lang",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a block for each item"
+  }
+}

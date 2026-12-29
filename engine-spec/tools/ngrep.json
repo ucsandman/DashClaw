@@ -1,0 +1,28 @@
+{
+  "tool": "ngrep",
+  "noun": "ngrep",
+  "domain": "net",
+  "fallback": {
+    "kind": "read",
+    "level": 1,
+    "say": "captures network traffic",
+    "rule": "G.capture"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 1,
+      "say": "captures network traffic",
+      "rule": "G.capture"
+    }
+  },
+  "valueFlags": [
+    "-i",
+    "-w",
+    "-r",
+    "-c",
+    "-s",
+    "-f",
+    "-Y"
+  ]
+}

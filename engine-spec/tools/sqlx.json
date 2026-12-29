@@ -1,0 +1,281 @@
+{
+ "tool": "sqlx",
+ "noun": "SQLx",
+ "domain": "db",
+ "valueFlags": [
+  "-D",
+  "--database-url",
+  "--source",
+  "--connect-timeout",
+  "--target-version"
+ ],
+ "env": {
+  "flags": [
+   "-D",
+   "--database-url"
+  ],
+  "vars": [
+   "DATABASE_URL"
+  ]
+ },
+ "sub": {
+  "database drop": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "drops the database with SQLx",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for sqlx",
+     "sayNoTarget": "shows help for sqlx"
+    }
+   ]
+  },
+  "db drop": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "drops the database with SQLx",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for sqlx",
+     "sayNoTarget": "shows help for sqlx"
+    }
+   ]
+  },
+  "database reset": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "drops the database and runs every SQLx migration again",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for sqlx",
+     "sayNoTarget": "shows help for sqlx"
+    }
+   ]
+  },
+  "db reset": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "drops the database and runs every SQLx migration again",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for sqlx",
+     "sayNoTarget": "shows help for sqlx"
+    }
+   ]
+  },
+  "database create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the database with SQLx",
+   "flags": [
+    "database"
+   ]
+  },
+  "db create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the database with SQLx",
+   "flags": [
+    "database"
+   ]
+  },
+  "database setup": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the database and runs the SQLx migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "db setup": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the database and runs the SQLx migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate run": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending SQLx migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate revert": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back the last SQLx migration",
+   "when": [
+    {
+     "flag": [
+      "--target-version"
+     ],
+     "re": "^(?:--target-version=)?0$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every SQLx migration",
+     "sayNoTarget": "rolls back every SQLx migration"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for sqlx",
+     "sayNoTarget": "shows help for sqlx"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate add": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the SQLx migration {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate info": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the SQLx migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate build-script": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a build script for the SQLx migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "mig run": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending SQLx migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "mig revert": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back the last SQLx migration",
+   "when": [
+    {
+     "flag": [
+      "--target-version"
+     ],
+     "re": "^(?:--target-version=)?0$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every SQLx migration",
+     "sayNoTarget": "rolls back every SQLx migration"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for sqlx",
+     "sayNoTarget": "shows help for sqlx"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "mig add": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the SQLx migration {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "mig info": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the SQLx migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "mig build-script": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a build script for the SQLx migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "prepare": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the SQLx query metadata",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

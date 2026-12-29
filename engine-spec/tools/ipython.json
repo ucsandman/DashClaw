@@ -1,0 +1,21 @@
+{
+  "tool": "ipython",
+  "noun": "IPython",
+  "domain": "lang",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs Python in IPython"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs Python in IPython"
+    }
+  },
+  "valueFlags": [
+    "-c",
+    "-m"
+  ]
+}

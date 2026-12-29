@@ -1,0 +1,17 @@
+{
+  "tool": "esbuild",
+  "noun": "esbuild",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "bundles code with esbuild"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "bundles code with esbuild"
+    }
+  }
+}

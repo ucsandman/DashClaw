@@ -1,0 +1,23 @@
+{
+  "tool": "pv",
+  "noun": "pv",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows the progress of data passing through",
+    "target": {
+      "rest": true
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the progress of data passing through",
+      "target": {
+        "rest": true
+      }
+    }
+  }
+}

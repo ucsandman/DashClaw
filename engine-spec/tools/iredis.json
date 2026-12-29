@@ -1,0 +1,74 @@
+{
+ "tool": "iredis",
+ "noun": "Redis",
+ "domain": "db",
+ "valueFlags": [
+  "-h",
+  "-p",
+  "-s",
+  "-a",
+  "--pass",
+  "--user",
+  "-u",
+  "-n",
+  "-r",
+  "-i",
+  "-D",
+  "-d",
+  "-X",
+  "--cacert",
+  "--cacertdir",
+  "--cert",
+  "--key",
+  "--sni",
+  "--pattern",
+  "--count",
+  "--quoted-pattern",
+  "--memkeys-samples",
+  "-t",
+  "--url",
+  "--dsn"
+ ],
+ "env": {
+  "flags": [
+   "-h",
+   "-u",
+   "-n",
+   "-s",
+   "--url",
+   "--dsn"
+  ],
+  "vars": [
+   "REDIS_URL",
+   "REDIS_HOST"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "sends commands to Redis",
+   "sql": {
+    "dialect": "redis",
+    "pos": 0,
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "sends commands to Redis",
+  "sql": {
+   "dialect": "redis",
+   "pos": 0,
+   "stdin": true
+  },
+  "flags": [
+   "database"
+  ]
+ }
+}

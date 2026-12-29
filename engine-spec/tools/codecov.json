@@ -1,0 +1,47 @@
+{
+ "tool": "codecov",
+ "noun": "Codecov",
+ "domain": "platform",
+ "sub": {
+  "": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads coverage reports to Codecov"
+  },
+  "upload-process": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads coverage reports to Codecov"
+  },
+  "do-upload": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads coverage reports to Codecov"
+  },
+  "create-commit": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads coverage reports to Codecov"
+  }
+ },
+ "valueFlags": [
+  "-t",
+  "--token",
+  "-f",
+  "--file",
+  "-F",
+  "--flags",
+  "-n",
+  "--name",
+  "-s",
+  "--dir",
+  "--slug",
+  "-C",
+  "--sha"
+ ],
+ "fallback": {
+  "kind": "send",
+  "level": 0,
+  "say": "uploads coverage reports to Codecov"
+ }
+}

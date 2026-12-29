@@ -1,0 +1,17 @@
+{
+  "tool": "protoc",
+  "noun": "protoc",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "generates code from protocol definitions"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates code from protocol definitions"
+    }
+  }
+}

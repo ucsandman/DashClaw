@@ -1,0 +1,14 @@
+{
+  "tool": "exec",
+  "noun": "exec",
+  "domain": "proc",
+  "valueFlags": [
+    "-a"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "changes where this shell reads and writes",
+    "handler": "wrap"
+  }
+}

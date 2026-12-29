@@ -1,0 +1,32 @@
+{
+  "tool": "cut",
+  "noun": "cut",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "extracts columns from text",
+    "target": {
+      "rest": true
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "extracts columns from text",
+      "target": {
+        "rest": true
+      }
+    }
+  },
+  "valueFlags": [
+    "-d",
+    "--delimiter",
+    "-f",
+    "--fields",
+    "-c",
+    "--characters",
+    "-b"
+  ]
+}

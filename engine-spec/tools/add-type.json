@@ -1,0 +1,10 @@
+{
+  "tool": "add-type",
+  "noun": "PowerShell",
+  "domain": "lang",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "compiles .NET code for this session"
+  }
+}

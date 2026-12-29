@@ -1,0 +1,230 @@
+{
+ "tool": "bq",
+ "noun": "BigQuery",
+ "domain": "db",
+ "sub": {
+  "rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the BigQuery dataset or table {target}",
+   "rule": "H2.drop_table",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": true
+  },
+  "query": {
+   "kind": "read",
+   "level": 0,
+   "say": "runs a BigQuery query",
+   "sql": {
+    "pos": 0,
+    "stdin": true,
+    "dialect": "sql"
+   },
+   "valueFlags": [
+    "-n"
+   ]
+  },
+  "mk": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the BigQuery resource {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "load": {
+   "kind": "change",
+   "level": 0,
+   "say": "loads data into the BigQuery table {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--replace"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "overwrites the BigQuery table {target}",
+     "rule": "H2.overwrite"
+    }
+   ]
+  },
+  "cp": {
+   "kind": "change",
+   "level": 0,
+   "say": "copies a BigQuery table from {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "-f",
+      "--force"
+     ],
+     "kind": "change",
+     "level": 1,
+     "say": "copies a table over an existing one from {target}",
+     "rule": "G.data_write"
+    }
+   ]
+  },
+  "extract": {
+   "kind": "send",
+   "level": 0,
+   "say": "exports the BigQuery table {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "update": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the BigQuery resource {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "insert": {
+   "kind": "change",
+   "level": 0,
+   "say": "inserts rows into the BigQuery table {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "truncate": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "truncates the BigQuery dataset {target}",
+   "rule": "H2.truncate",
+   "target": {
+    "pos": 0
+   }
+  },
+  "show": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads details of {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads BigQuery details"
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists BigQuery {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "lists BigQuery datasets"
+  },
+  "head": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads rows from the BigQuery table {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "wait": {
+   "kind": "read",
+   "level": 0,
+   "say": "waits for a BigQuery job"
+  },
+  "cancel": {
+   "kind": "change",
+   "level": 0,
+   "say": "cancels the BigQuery job {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "add-iam-policy-binding": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes access permissions on {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "allUsers|allAuthenticatedUsers",
+     "kind": "change",
+     "level": 2,
+     "say": "grants public access to {target}",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the bq version"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help for bq"
+  }
+ },
+ "aliases": [
+  "bq.exe"
+ ],
+ "valueFlags": [
+  "--apilog",
+  "--bigqueryrc",
+  "--dataset_id",
+  "--description",
+  "--destination_table",
+  "--expiration",
+  "--field_delimiter",
+  "--format",
+  "--job_id",
+  "--location",
+  "--max_rows",
+  "--parameter",
+  "--project_id",
+  "--schema",
+  "--skip_leading_rows",
+  "--source_format",
+  "--time_partitioning_field"
+ ],
+ "env": {
+  "flags": [
+   "--project_id",
+   "--dataset_id",
+   "--destination_table"
+  ],
+  "positional": true
+ },
+ "always": [
+  {
+   "flag": [
+    "--dry_run",
+    "--dry-run"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "previews {sub} without changing anything"
+  },
+  {
+   "flag": [
+    "--help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for bq"
+  }
+ ]
+}

@@ -1,0 +1,42 @@
+{
+  "tool": "goimports",
+  "noun": "goimports",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks formatting with goimports",
+    "when": [
+      {
+        "flag": [
+          "-w"
+        ],
+        "kind": "change",
+        "say": "formats files with goimports"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks formatting with goimports",
+      "when": [
+        {
+          "flag": [
+            "-w"
+          ],
+          "kind": "change",
+          "say": "formats files with goimports"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "--config",
+    "--parser",
+    "--ignore-path",
+    "-style",
+    "--style"
+  ]
+}

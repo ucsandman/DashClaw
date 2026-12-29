@@ -1,0 +1,47 @@
+{
+  "tool": "spctl",
+  "noun": "spctl",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes macOS app security settings",
+    "rule": "G.os_setting",
+    "when": [
+      {
+        "flag": [
+          "--status",
+          "--assess",
+          "-a",
+          "--list"
+        ],
+        "say": "checks macOS app security",
+        "kind": "read",
+        "level": 0,
+        "rule": ""
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes macOS app security settings",
+      "rule": "G.os_setting",
+      "when": [
+        {
+          "flag": [
+            "--status",
+            "--assess",
+            "-a",
+            "--list"
+          ],
+          "say": "checks macOS app security",
+          "kind": "read",
+          "level": 0,
+          "rule": ""
+        }
+      ]
+    }
+  }
+}

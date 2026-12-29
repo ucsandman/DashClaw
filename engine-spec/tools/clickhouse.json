@@ -1,0 +1,200 @@
+{
+ "tool": "clickhouse",
+ "noun": "ClickHouse",
+ "domain": "db",
+ "valueFlags": [
+  "-h",
+  "--host",
+  "--port",
+  "-u",
+  "--user",
+  "--password",
+  "-d",
+  "--database",
+  "-q",
+  "--query",
+  "--queries-file",
+  "--multiquery",
+  "-f",
+  "--format",
+  "--input-format",
+  "--output-format",
+  "--param",
+  "-c",
+  "--config",
+  "--config-file",
+  "--max_threads",
+  "--structure",
+  "--path"
+ ],
+ "env": {
+  "flags": [
+   "-h",
+   "--host",
+   "-d",
+   "--database"
+  ],
+  "vars": [
+   "CLICKHOUSE_HOST",
+   "CLICKHOUSE_DATABASE",
+   "CLICKHOUSE_URL"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs SQL on local files with ClickHouse",
+   "sql": {
+    "flags": [
+     "-q",
+     "--query",
+     "--multiquery"
+    ],
+    "fileFlags": [
+     "--queries-file"
+    ],
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "client": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a ClickHouse session on {target}",
+   "target": {
+    "flag": [
+     "-h",
+     "--host"
+    ]
+   },
+   "sayNoTarget": "opens a ClickHouse session",
+   "sql": {
+    "flags": [
+     "-q",
+     "--query",
+     "--multiquery"
+    ],
+    "fileFlags": [
+     "--queries-file"
+    ],
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "local": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs SQL on local files with ClickHouse",
+   "sql": {
+    "flags": [
+     "-q",
+     "--query",
+     "--multiquery"
+    ],
+    "fileFlags": [
+     "--queries-file"
+    ],
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "server": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts a ClickHouse server",
+   "flags": [
+    "database"
+   ]
+  },
+  "benchmark": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a ClickHouse benchmark",
+   "flags": [
+    "database"
+   ]
+  },
+  "format": {
+   "kind": "read",
+   "level": 0,
+   "say": "formats a ClickHouse query",
+   "flags": [
+    "database"
+   ]
+  },
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs ClickHouse",
+   "flags": [
+    "database"
+   ]
+  },
+  "start": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts the ClickHouse server",
+   "flags": [
+    "database"
+   ]
+  },
+  "stop": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.db_stop",
+   "say": "stops the ClickHouse server",
+   "flags": [
+    "database"
+   ]
+  },
+  "restart": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.db_restart",
+   "say": "restarts the ClickHouse server",
+   "flags": [
+    "database"
+   ]
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the ClickHouse server status",
+   "flags": [
+    "database"
+   ]
+  },
+  "keeper": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts ClickHouse Keeper",
+   "flags": [
+    "database"
+   ]
+  },
+  "compressor": {
+   "kind": "change",
+   "level": 0,
+   "say": "compresses data with ClickHouse",
+   "flags": [
+    "database"
+   ]
+  },
+  "obfuscator": {
+   "kind": "read",
+   "level": 0,
+   "say": "writes an obfuscated copy of table data",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

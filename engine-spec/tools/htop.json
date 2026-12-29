@@ -1,0 +1,17 @@
+{
+  "tool": "htop",
+  "noun": "htop",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows running processes"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows running processes"
+    }
+  }
+}

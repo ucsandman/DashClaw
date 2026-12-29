@@ -1,0 +1,132 @@
+{
+ "tool": "jira",
+ "noun": "Jira",
+ "domain": "platform",
+ "sub": {
+  "issue delete": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes the Jira issue {target}",
+   "rule": "G.issue_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "issue create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Jira issue"
+  },
+  "issue edit": {
+   "kind": "change",
+   "level": 0,
+   "say": "edits the Jira issue {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "issue move": {
+   "kind": "change",
+   "level": 0,
+   "say": "moves the Jira issue {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "issue assign": {
+   "kind": "change",
+   "level": 0,
+   "say": "assigns the Jira issue {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "issue comment add": {
+   "kind": "change",
+   "level": 0,
+   "say": "comments on the Jira issue {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "issue list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Jira issues"
+  },
+  "issue view": {
+   "kind": "read",
+   "level": 0,
+   "say": "views the Jira issue {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "sprint list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Jira sprints"
+  },
+  "epic list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Jira epics"
+  },
+  "sprint add": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds issues to a Jira sprint"
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets up the Jira CLI"
+  },
+  "me": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Jira user"
+  },
+  "open": {
+   "kind": "read",
+   "level": 0,
+   "say": "opens Jira in a browser"
+  }
+ },
+ "valueFlags": [
+  "-p",
+  "--project",
+  "-c",
+  "--config",
+  "-s",
+  "--summary",
+  "-b",
+  "--body",
+  "-t",
+  "--type",
+  "-a",
+  "--assignee",
+  "-y",
+  "--priority",
+  "-l",
+  "--label"
+ ],
+ "verbs": [
+  {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Jira resource through {sub}",
+   "rule": "H3.platform_delete",
+   "target": {
+    "pos": 0
+   },
+   "re": "(?:^|:)(?:delete|destroy|remove|rm|purge)$"
+  },
+  {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Jira information",
+   "re": "(?:^|:)(?:list|ls|view|show|status|get|info|search|logs|describe|whoami|version|help|inspect)$"
+  }
+ ]
+}

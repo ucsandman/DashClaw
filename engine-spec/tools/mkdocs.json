@@ -1,0 +1,38 @@
+{
+  "tool": "mkdocs",
+  "noun": "MkDocs",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs an MkDocs command"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs an MkDocs command"
+    },
+    "build": {
+      "kind": "change",
+      "level": 0,
+      "say": "builds the documentation site"
+    },
+    "serve": {
+      "kind": "exec",
+      "level": 0,
+      "say": "serves the documentation for preview"
+    },
+    "new": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a documentation project"
+    },
+    "gh-deploy": {
+      "kind": "change",
+      "level": 1,
+      "say": "publishes the documentation site to GitHub Pages",
+      "rule": "G.deploy"
+    }
+  }
+}

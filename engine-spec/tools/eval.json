@@ -1,0 +1,11 @@
+{
+  "tool": "eval",
+  "noun": "the shell",
+  "domain": "misc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "evaluates text as a command",
+    "handler": "eval"
+  }
+}

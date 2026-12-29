@@ -1,0 +1,434 @@
+{
+ "tool": "exo",
+ "noun": "Exoscale",
+ "domain": "cloud",
+ "sub": {
+  "compute instance delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the instance {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute instance-pool delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the instance pool {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute sks delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Kubernetes cluster {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute sks nodepool delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the node pool {target}",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute block-storage delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the volume {target}",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute instance snapshot delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the snapshot {target}",
+   "rule": "H3.backup",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute instance-template delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the template {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute security-group delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the security group {target}",
+   "rule": "H3.network",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute load-balancer delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the load balancer {target}",
+   "rule": "H3.network",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute elastic-ip delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the elastic IP {target}",
+   "rule": "H3.network",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute private-network delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the private network {target}",
+   "rule": "H3.network",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute ssh-key delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the SSH key {target}",
+   "rule": "H3.identity",
+   "target": {
+    "pos": 0
+   }
+  },
+  "dbaas delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the database service {target}",
+   "rule": "H3.database",
+   "target": {
+    "pos": 0
+   }
+  },
+  "dns delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the DNS domain {target}",
+   "rule": "H3.dns",
+   "target": {
+    "pos": 0
+   }
+  },
+  "dns remove": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the DNS record {target}",
+   "rule": "H3.dns",
+   "target": {
+    "pos": 0
+   }
+  },
+  "iam api-key delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the API key {target}",
+   "rule": "H3.identity",
+   "target": {
+    "pos": 0
+   }
+  },
+  "iam role delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the IAM role {target}",
+   "rule": "H3.identity",
+   "target": {
+    "pos": 0
+   }
+  },
+  "storage rb": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the storage bucket {target}",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "storage rm": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes the storage object {target}",
+   "rule": "G.object_delete",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--recursive",
+      "-r"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "deletes every object under {target}",
+     "rule": "H3.storage"
+    }
+   ]
+  },
+  "storage delete": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes the storage object {target}",
+   "rule": "G.object_delete",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--recursive",
+      "-r"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "deletes every object under {target}",
+     "rule": "H3.storage"
+    }
+   ]
+  },
+  "storage purge": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes every object in {target}",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "storage upload": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "^(?:--acl=)?public-read",
+     "kind": "change",
+     "level": 2,
+     "say": "uploads {target} with public access",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "storage put": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "^(?:--acl=)?public-read",
+     "kind": "change",
+     "level": 2,
+     "say": "uploads {target} with public access",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "storage download": {
+   "kind": "read",
+   "level": 0,
+   "say": "downloads {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "storage list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists storage {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "lists storage buckets"
+  },
+  "storage setacl": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes access to {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "^public-read",
+     "kind": "change",
+     "level": 2,
+     "say": "makes {target} public",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "compute instance stop": {
+   "kind": "change",
+   "level": 2,
+   "say": "stops instance {target}",
+   "rule": "H9.stop_service",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute instance reset": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "resets instance {target}, erasing its disk",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "compute instance create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates an instance",
+   "rule": "G.paid_resource"
+  },
+  "compute sks create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a Kubernetes cluster",
+   "rule": "G.paid_resource"
+  },
+  "dbaas create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a database service",
+   "rule": "G.paid_resource"
+  },
+  "compute sks kubeconfig": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints a kube config for cluster {target}",
+   "rule": "H5.disclose",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "iam api-key create": {
+   "kind": "read",
+   "level": 2,
+   "say": "creates an API key and prints its secret",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "dbaas show": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads database service {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "config": {
+   "kind": "change",
+   "level": 0,
+   "say": "edits the Exoscale credentials configuration"
+  }
+ },
+ "aliases": [
+  "exo.exe"
+ ],
+ "valueFlags": [
+  "--config",
+  "--disk-size",
+  "--instance-type",
+  "--output-format",
+  "--output-template",
+  "--template",
+  "--use-account",
+  "--zone",
+  "-A",
+  "-C",
+  "-O",
+  "-z"
+ ],
+ "env": {
+  "flags": [
+   "--use-account",
+   "-A"
+  ],
+  "vars": [
+   "EXOSCALE_ACCOUNT"
+  ],
+  "positional": true
+ },
+ "verbs": [
+  {
+   "re": "^(?:list|ls|get|show|view|describe|logs|status|info)$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^(?:delete|rm|rb|purge|remove)$",
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes {noun} resources with {sub}",
+   "rule": "H3.destroy"
+  },
+  {
+   "re": "^(?:poweroff|power-off|shutdown|stop|halt|disable|detach|reset|reboot|power-cycle|power-reset)$",
+   "kind": "change",
+   "level": 1,
+   "say": "stops or detaches {noun} resources with {sub}",
+   "rule": "G.prod_change"
+  },
+  {
+   "re": "^(?:create|update|add|set|start|attach|resize|apply|upload|enable|poweron|power-on|deploy)$",
+   "kind": "change",
+   "level": 0,
+   "say": "changes {noun} resources with {sub}"
+  }
+ ],
+ "always": [
+  {
+   "flag": [
+    "--dry-run"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "previews {sub} without changing anything"
+  },
+  {
+   "flag": [
+    "--help",
+    "-h"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

@@ -1,0 +1,17 @@
+{
+  "tool": "set",
+  "noun": "the shell",
+  "domain": "misc",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "sets shell options"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "sets shell options"
+    }
+  }
+}

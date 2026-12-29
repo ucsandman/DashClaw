@@ -1,0 +1,25 @@
+{
+  "tool": "file",
+  "noun": "file",
+  "domain": "fs",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "identifies the type of {target}",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "identifies file types"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "identifies the type of {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "identifies file types"
+    }
+  }
+}

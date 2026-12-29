@@ -1,0 +1,135 @@
+{
+ "tool": "tailscale",
+ "noun": "Tailscale",
+ "domain": "net",
+ "sub": {
+  "funnel": {
+   "kind": "send",
+   "level": 1,
+   "say": "exposes {target} to the internet with Tailscale Funnel",
+   "rule": "G.tunnel",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "say": "shows or turns off Tailscale Funnel",
+     "level": 0,
+     "re": "^(?:status|off|reset)$"
+    }
+   ]
+  },
+  "serve": {
+   "kind": "change",
+   "level": 0,
+   "say": "serves {target} to your tailnet",
+   "target": {
+    "pos": 0
+   }
+  },
+  "up": {
+   "kind": "change",
+   "level": 1,
+   "say": "connects this machine to the tailnet",
+   "rule": "G.network"
+  },
+  "down": {
+   "kind": "change",
+   "level": 1,
+   "say": "disconnects this machine from the tailnet",
+   "rule": "G.network"
+  },
+  "logout": {
+   "kind": "change",
+   "level": 1,
+   "say": "logs this machine out of the tailnet",
+   "rule": "G.network"
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Tailscale"
+  },
+  "set": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes Tailscale settings",
+   "rule": "G.network"
+  },
+  "ssh": {
+   "kind": "exec",
+   "level": 0,
+   "say": "connects to {target} over Tailscale SSH",
+   "target": {
+    "pos": 0
+   },
+   "exec": {
+    "fromPos": 1,
+    "remote": true
+   }
+  },
+  "file cp": {
+   "kind": "send",
+   "level": 0,
+   "say": "sends a file to another tailnet machine"
+  },
+  "file get": {
+   "kind": "change",
+   "level": 0,
+   "say": "receives files from the tailnet"
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows Tailscale status"
+  },
+  "ip": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows Tailscale addresses"
+  },
+  "ping": {
+   "kind": "read",
+   "level": 0,
+   "say": "pings a tailnet machine"
+  },
+  "netcheck": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the network"
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Tailscale version"
+  },
+  "whois": {
+   "kind": "read",
+   "level": 0,
+   "say": "looks up a tailnet address"
+  },
+  "cert": {
+   "kind": "change",
+   "level": 0,
+   "say": "fetches a TLS certificate"
+  },
+  "lock": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes tailnet lock",
+   "rule": "G.network"
+  }
+ },
+ "valueFlags": [
+  "--socket",
+  "--authkey",
+  "--auth-key",
+  "--hostname",
+  "--exit-node",
+  "--advertise-routes",
+  "--advertise-tags",
+  "--https",
+  "--set-path",
+  "--tcp"
+ ]
+}

@@ -1,0 +1,19 @@
+{
+  "tool": "bitsadmin",
+  "noun": "bitsadmin",
+  "domain": "sys",
+  "fallback": {
+    "kind": "send",
+    "level": 1,
+    "say": "transfers files in the background with a Windows tool",
+    "rule": "G.lolbin"
+  },
+  "sub": {
+    "": {
+      "kind": "send",
+      "level": 1,
+      "say": "transfers files in the background with a Windows tool",
+      "rule": "G.lolbin"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "tool": "tee",
+  "aliases": [
+    "gtee",
+    "sponge"
+  ],
+  "noun": "tee",
+  "domain": "fs",
+  "valueFlags": [
+    "--output-error"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "writes its input to files",
+    "handler": "tee"
+  }
+}

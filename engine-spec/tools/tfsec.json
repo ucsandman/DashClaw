@@ -1,0 +1,21 @@
+{
+  "tool": "tfsec",
+  "noun": "tfsec",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks infrastructure code for security problems"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks infrastructure code for security problems"
+    }
+  },
+  "valueFlags": [
+    "-d",
+    "-f"
+  ]
+}

@@ -1,0 +1,37 @@
+{
+ "tool": "elasticsearch-plugin",
+ "noun": "Elasticsearch",
+ "domain": "db",
+ "sub": {
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs the Elasticsearch plugin {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Elasticsearch plugins",
+   "flags": [
+    "database"
+   ]
+  },
+  "remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the Elasticsearch plugin {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

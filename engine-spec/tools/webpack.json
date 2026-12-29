@@ -1,0 +1,32 @@
+{
+  "tool": "webpack",
+  "noun": "webpack",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "bundles or compiles code with webpack"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "bundles or compiles code with webpack"
+    },
+    "serve": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts a development server with webpack"
+    },
+    "watch": {
+      "kind": "exec",
+      "level": 0,
+      "say": "rebuilds code on changes with webpack"
+    },
+    "build": {
+      "kind": "change",
+      "level": 0,
+      "say": "builds the code with webpack"
+    }
+  }
+}

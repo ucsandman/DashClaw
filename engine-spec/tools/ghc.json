@@ -1,0 +1,17 @@
+{
+  "tool": "ghc",
+  "noun": "Haskell",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "compiles Haskell code"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "compiles Haskell code"
+    }
+  }
+}

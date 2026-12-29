@@ -1,0 +1,138 @@
+{
+ "tool": "dbmate",
+ "noun": "dbmate",
+ "domain": "db",
+ "valueFlags": [
+  "-u",
+  "--url",
+  "-e",
+  "--env",
+  "--env-file",
+  "-d",
+  "--migrations-dir",
+  "-s",
+  "--schema-file",
+  "--migrations-table",
+  "--wait-timeout"
+ ],
+ "env": {
+  "flags": [
+   "-u",
+   "--url",
+   "-e",
+   "--env",
+   "--env-file"
+  ],
+  "vars": [
+   "DATABASE_URL"
+  ]
+ },
+ "sub": {
+  "up": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the database if needed and runs the pending migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "drop": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "drops the database with dbmate",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for dbmate",
+     "sayNoTarget": "shows help for dbmate"
+    }
+   ]
+  },
+  "create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the database with dbmate",
+   "flags": [
+    "database"
+   ]
+  },
+  "down": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back the last migration",
+   "flags": [
+    "database"
+   ]
+  },
+  "rollback": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back the last migration",
+   "flags": [
+    "database"
+   ]
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the migration status",
+   "flags": [
+    "database"
+   ]
+  },
+  "new": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the migration {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "dump": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the database schema to a file",
+   "flags": [
+    "database"
+   ]
+  },
+  "load": {
+   "kind": "change",
+   "level": 0,
+   "say": "loads the schema file into the database",
+   "flags": [
+    "database"
+   ]
+  },
+  "wait": {
+   "kind": "read",
+   "level": 0,
+   "say": "waits for the database",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

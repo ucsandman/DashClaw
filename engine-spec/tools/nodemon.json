@@ -1,0 +1,47 @@
+{
+  "tool": "nodemon",
+  "noun": "nodemon",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs {target} and restarts it on changes",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "runs the app and restarts it on changes",
+    "exec": {
+      "flag": [
+        "--exec",
+        "-x"
+      ]
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs {target} and restarts it on changes",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "runs the app and restarts it on changes",
+      "exec": {
+        "flag": [
+          "--exec",
+          "-x"
+        ]
+      }
+    }
+  },
+  "valueFlags": [
+    "--exec",
+    "-x",
+    "--watch",
+    "-w",
+    "--ext",
+    "-e",
+    "--ignore",
+    "-i"
+  ]
+}

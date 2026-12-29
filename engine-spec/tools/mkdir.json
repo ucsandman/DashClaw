@@ -1,0 +1,32 @@
+{
+  "tool": "mkdir",
+  "noun": "mkdir",
+  "domain": "fs",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "creates the folder {target}",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "creates a folder"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates the folder {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "creates a folder"
+    }
+  },
+  "valueFlags": [
+    "-m",
+    "--mode"
+  ],
+  "aliases": [
+    "md"
+  ]
+}

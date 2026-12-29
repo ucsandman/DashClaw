@@ -1,0 +1,22 @@
+{
+  "tool": "useradd",
+  "noun": "useradd",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "creates a user account",
+    "rule": "G.user_change"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "creates a user account",
+      "rule": "G.user_change"
+    }
+  },
+  "aliases": [
+    "adduser"
+  ]
+}

@@ -1,0 +1,152 @@
+{
+  "tool": "net",
+  "noun": "net",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows Windows network and account information",
+    "when": [
+      {
+        "re": "^/[aA][dD][dD]$",
+        "say": "adds a Windows account, group or share",
+        "rule": "G.user_change",
+        "kind": "change",
+        "level": 1
+      },
+      {
+        "re": "^(?:[sS][tT][aA][rR][tT]|[sS][tT][oO][pP]|[pP][aA][uU][sS][eE])$",
+        "say": "starts or stops a Windows service",
+        "rule": "G.service",
+        "kind": "change",
+        "level": 1
+      },
+      {
+        "pos": 0,
+        "re": "^[uU][sS][eE][rR]$",
+        "flag": [
+          "/delete",
+          "/DELETE"
+        ],
+        "say": "deletes a Windows user account",
+        "rule": "H10.user_delete",
+        "kind": "destroy",
+        "level": 2
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Windows network and account information",
+      "when": [
+        {
+          "re": "^/[aA][dD][dD]$",
+          "say": "adds a Windows account, group or share",
+          "rule": "G.user_change",
+          "kind": "change",
+          "level": 1
+        },
+        {
+          "re": "^(?:[sS][tT][aA][rR][tT]|[sS][tT][oO][pP]|[pP][aA][uU][sS][eE])$",
+          "say": "starts or stops a Windows service",
+          "rule": "G.service",
+          "kind": "change",
+          "level": 1
+        },
+        {
+          "pos": 0,
+          "re": "^[uU][sS][eE][rR]$",
+          "flag": [
+            "/delete",
+            "/DELETE"
+          ],
+          "say": "deletes a Windows user account",
+          "rule": "H10.user_delete",
+          "kind": "destroy",
+          "level": 2
+        }
+      ]
+    },
+    "user": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows or changes Windows user accounts",
+      "when": [
+        {
+          "re": "^/[dD][eE][lL][eE][tT][eE]$",
+          "say": "deletes a Windows user account",
+          "rule": "H10.user_delete",
+          "kind": "destroy",
+          "level": 2
+        },
+        {
+          "re": "^/[aA][dD][dD]$",
+          "say": "creates a Windows user account",
+          "rule": "G.user_change",
+          "kind": "change",
+          "level": 1
+        },
+        {
+          "pos": 1,
+          "re": "^[^/]",
+          "say": "changes a Windows user password",
+          "rule": "H10.password_change",
+          "kind": "change",
+          "level": 2
+        }
+      ]
+    },
+    "localgroup": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows or changes Windows groups",
+      "when": [
+        {
+          "re": "^/(?:[aA][dD][dD]|[dD][eE][lL][eE][tT][eE])$",
+          "say": "changes Windows group membership",
+          "rule": "G.user_change",
+          "kind": "change",
+          "level": 1
+        }
+      ]
+    },
+    "stop": {
+      "kind": "change",
+      "level": 1,
+      "say": "stops a Windows service",
+      "rule": "G.service"
+    },
+    "start": {
+      "kind": "change",
+      "level": 1,
+      "say": "starts a Windows service",
+      "rule": "G.service"
+    },
+    "share": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows or changes shared folders",
+      "when": [
+        {
+          "re": "^/",
+          "say": "changes shared folders",
+          "rule": "G.network_config",
+          "kind": "change",
+          "level": 1
+        }
+      ]
+    },
+    "use": {
+      "kind": "change",
+      "level": 0,
+      "say": "connects to a network share"
+    },
+    "view": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists network computers"
+    }
+  }
+}

@@ -1,0 +1,116 @@
+{
+ "tool": "tilt",
+ "noun": "Tilt",
+ "domain": "k8s",
+ "valueFlags": [
+  "-f",
+  "--file",
+  "--context",
+  "--namespace",
+  "--port",
+  "--host",
+  "-o",
+  "--output"
+ ],
+ "env": {
+  "flags": [
+   "--context",
+   "--namespace",
+   "-f",
+   "--file"
+  ],
+  "vars": [
+   "KUBECONFIG"
+  ]
+ },
+ "sub": {
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Tilt information"
+  },
+  "describe": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Tilt information"
+  },
+  "logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Tilt information"
+  },
+  "dump": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Tilt information"
+  },
+  "doctor": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Tilt information"
+  },
+  "alpha tiltfile-result": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Tilt information"
+  },
+  "wait": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Tilt information"
+  },
+  "up": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "builds and deploys the development environment"
+  },
+  "ci": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "builds and deploys the project in Tilt CI mode"
+  },
+  "down": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deletes the resources Tilt deployed"
+  },
+  "trigger": {
+   "kind": "change",
+   "level": 0,
+   "say": "triggers a Tilt update"
+  },
+  "enable": {
+   "kind": "change",
+   "level": 0,
+   "say": "enables a Tilt resource"
+  },
+  "disable": {
+   "kind": "change",
+   "level": 0,
+   "say": "disables a Tilt resource"
+  },
+  "args": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes Tiltfile arguments"
+  },
+  "docker-prune": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes images built by Tilt"
+  }
+ }
+}

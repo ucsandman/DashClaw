@@ -1,0 +1,96 @@
+{
+  "tool": "sfdisk",
+  "noun": "sfdisk",
+  "domain": "sys",
+  "fallback": {
+    "kind": "destroy",
+    "level": 2,
+    "say": "changes the partitions on {target}",
+    "rule": "H1.partition",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "changes disk partitions",
+    "when": [
+      {
+        "flag": [
+          "-l",
+          "--list",
+          "-V",
+          "--version",
+          "-h",
+          "--help"
+        ],
+        "say": "lists disk partitions",
+        "kind": "read",
+        "level": 0,
+        "rule": ""
+      },
+      {
+        "flag": [
+          "-d",
+          "--dump",
+          "-s",
+          "--show-size",
+          "-J",
+          "--json",
+          "-V",
+          "--verify"
+        ],
+        "say": "shows disk partitions",
+        "kind": "read",
+        "level": 0,
+        "rule": ""
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "changes the partitions on {target}",
+      "rule": "H1.partition",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "changes disk partitions",
+      "when": [
+        {
+          "flag": [
+            "-l",
+            "--list",
+            "-V",
+            "--version",
+            "-h",
+            "--help"
+          ],
+          "say": "lists disk partitions",
+          "kind": "read",
+          "level": 0,
+          "rule": ""
+        },
+        {
+          "flag": [
+            "-d",
+            "--dump",
+            "-s",
+            "--show-size",
+            "-J",
+            "--json",
+            "-V",
+            "--verify"
+          ],
+          "say": "shows disk partitions",
+          "kind": "read",
+          "level": 0,
+          "rule": ""
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-t",
+    "-b",
+    "-u"
+  ]
+}

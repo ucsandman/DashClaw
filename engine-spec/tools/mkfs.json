@@ -1,0 +1,28 @@
+{
+  "tool": "mkfs",
+  "aliases": [
+    "mke2fs",
+    "mkswap",
+    "newfs"
+  ],
+  "noun": "mkfs",
+  "domain": "fs",
+  "valueFlags": [
+    "-t",
+    "--type",
+    "-L",
+    "-U",
+    "-b",
+    "-i",
+    "-m",
+    "-N",
+    "-n",
+    "-F"
+  ],
+  "fallback": {
+    "kind": "destroy",
+    "level": 0,
+    "say": "formats a filesystem",
+    "handler": "mkfs"
+  }
+}

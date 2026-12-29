@@ -1,0 +1,495 @@
+{
+ "tool": "oci",
+ "noun": "Oracle Cloud",
+ "domain": "cloud",
+ "sub": {
+  "compute instance terminate": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "terminates the compute instance {target}",
+   "rule": "H3.compute",
+   "target": {
+    "flag": [
+     "--instance-id"
+    ]
+   }
+  },
+  "compute instance action": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the power state of instance {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--instance-id"
+    ]
+   },
+   "when": [
+    {
+     "re": "^(?:--action=)?(?:STOP|SOFTSTOP)$",
+     "kind": "change",
+     "level": 2,
+     "say": "stops instance {target}",
+     "rule": "H9.stop_service"
+    }
+   ]
+  },
+  "compute instance launch": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a compute instance",
+   "rule": "G.paid_resource"
+  },
+  "os bucket delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the storage bucket {target}",
+   "rule": "H3.storage",
+   "target": {
+    "flag": [
+     "--name",
+     "-bn",
+     "--bucket-name"
+    ]
+   }
+  },
+  "os object delete": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes an object from bucket {target}",
+   "rule": "G.object_delete",
+   "target": {
+    "flag": [
+     "--bucket-name",
+     "-bn"
+    ]
+   }
+  },
+  "os object bulk-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes objects in bulk from bucket {target}",
+   "rule": "H3.storage",
+   "target": {
+    "flag": [
+     "--bucket-name",
+     "-bn"
+    ]
+   }
+  },
+  "os object bulk-delete-versions": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes object versions in bulk from bucket {target}",
+   "rule": "H3.storage",
+   "target": {
+    "flag": [
+     "--bucket-name",
+     "-bn"
+    ]
+   }
+  },
+  "os object put": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads to bucket {target}",
+   "target": {
+    "flag": [
+     "--bucket-name",
+     "-bn"
+    ]
+   }
+  },
+  "os object bulk-upload": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads files to bucket {target}",
+   "target": {
+    "flag": [
+     "--bucket-name",
+     "-bn"
+    ]
+   }
+  },
+  "os object sync": {
+   "kind": "send",
+   "level": 0,
+   "say": "syncs files with bucket {target}",
+   "target": {
+    "flag": [
+     "--bucket-name",
+     "-bn"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "--delete"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "syncs and deletes destination files of bucket {target}",
+     "rule": "H3.storage"
+    }
+   ]
+  },
+  "os bucket update": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the storage bucket {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-bn",
+     "--bucket-name"
+    ]
+   },
+   "when": [
+    {
+     "re": "^(?:--public-access-type=)?ObjectRead",
+     "kind": "change",
+     "level": 2,
+     "say": "makes bucket {target} public",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "db system terminate": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the database system {target}",
+   "rule": "H3.database",
+   "target": {
+    "flag": [
+     "--db-system-id"
+    ]
+   }
+  },
+  "db database delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the database {target}",
+   "rule": "H3.database",
+   "target": {
+    "flag": [
+     "--database-id"
+    ]
+   }
+  },
+  "db autonomous-database delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the autonomous database {target}",
+   "rule": "H3.database",
+   "target": {
+    "flag": [
+     "--autonomous-database-id"
+    ]
+   }
+  },
+  "mysql db-system delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the MySQL database {target}",
+   "rule": "H3.database",
+   "target": {
+    "flag": [
+     "--db-system-id"
+    ]
+   }
+  },
+  "bv volume delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the block volume {target}",
+   "rule": "H3.storage",
+   "target": {
+    "flag": [
+     "--volume-id"
+    ]
+   }
+  },
+  "bv boot-volume delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the boot volume {target}",
+   "rule": "H3.storage",
+   "target": {
+    "flag": [
+     "--boot-volume-id"
+    ]
+   }
+  },
+  "bv backup delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the volume backup {target}",
+   "rule": "H3.backup",
+   "target": {
+    "flag": [
+     "--volume-backup-id"
+    ]
+   }
+  },
+  "iam user delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the user {target}",
+   "rule": "H3.identity",
+   "target": {
+    "flag": [
+     "--user-id"
+    ]
+   }
+  },
+  "iam compartment delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the compartment {target}",
+   "rule": "H3.project",
+   "target": {
+    "flag": [
+     "--compartment-id"
+    ]
+   }
+  },
+  "iam policy delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the access policy {target}",
+   "rule": "H3.identity",
+   "target": {
+    "flag": [
+     "--policy-id"
+    ]
+   }
+  },
+  "iam group delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the group {target}",
+   "rule": "H3.identity",
+   "target": {
+    "flag": [
+     "--group-id"
+    ]
+   }
+  },
+  "ce cluster delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Kubernetes cluster {target}",
+   "rule": "H3.compute",
+   "target": {
+    "flag": [
+     "--cluster-id"
+    ]
+   }
+  },
+  "ce node-pool delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the node pool {target}",
+   "rule": "H3.compute",
+   "target": {
+    "flag": [
+     "--node-pool-id"
+    ]
+   }
+  },
+  "network vcn delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the virtual network {target}",
+   "rule": "H3.network",
+   "target": {
+    "flag": [
+     "--vcn-id"
+    ]
+   }
+  },
+  "dns zone delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the DNS zone {target}",
+   "rule": "H3.dns",
+   "target": {
+    "flag": [
+     "--zone-name-or-id"
+    ]
+   }
+  },
+  "fs file-system delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the file system {target}",
+   "rule": "H3.storage",
+   "target": {
+    "flag": [
+     "--file-system-id"
+    ]
+   }
+  },
+  "fn function delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the function {target}",
+   "rule": "H3.compute",
+   "target": {
+    "flag": [
+     "--function-id"
+    ]
+   }
+  },
+  "kms management key schedule-deletion": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "schedules deletion of key {target}",
+   "rule": "H3.kms",
+   "target": {
+    "flag": [
+     "--key-id"
+    ]
+   }
+  },
+  "vault secret schedule-secret-deletion": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "schedules deletion of secret {target}",
+   "rule": "H3.secret",
+   "target": {
+    "flag": [
+     "--secret-id"
+    ]
+   }
+  },
+  "secrets secret-bundle get": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the value of secret {target}",
+   "rule": "H5.disclose",
+   "target": {
+    "flag": [
+     "--secret-id"
+    ]
+   },
+   "envSensitive": false
+  },
+  "setup config": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the OCI credentials configuration"
+  },
+  "session authenticate": {
+   "kind": "change",
+   "level": 0,
+   "say": "signs in to Oracle Cloud"
+  }
+ },
+ "aliases": [
+  "oci.exe"
+ ],
+ "valueFlags": [
+  "--action",
+  "--auth",
+  "--autonomous-database-id",
+  "--boot-volume-id",
+  "--bucket-name",
+  "--cluster-id",
+  "--compartment-id",
+  "--config-file",
+  "--database-id",
+  "--db-system-id",
+  "--endpoint",
+  "--file",
+  "--file-system-id",
+  "--from-json",
+  "--function-id",
+  "--group-id",
+  "--instance-id",
+  "--key-id",
+  "--name",
+  "--namespace",
+  "--node-pool-id",
+  "--output",
+  "--policy-id",
+  "--profile",
+  "--public-access-type",
+  "--query",
+  "--region",
+  "--secret-id",
+  "--src-dir",
+  "--user-id",
+  "--vcn-id",
+  "--volume-backup-id",
+  "--volume-id",
+  "--zone-name-or-id",
+  "-bn",
+  "-c",
+  "-ns"
+ ],
+ "env": {
+  "flags": [
+   "--profile",
+   "--name",
+   "-bn",
+   "--bucket-name"
+  ],
+  "vars": [
+   "OCI_CLI_PROFILE"
+  ]
+ },
+ "verbs": [
+  {
+   "re": "^(?:list|ls|get|show|view|describe|logs|status|info)$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^(?:delete|terminate|purge|bulk-delete|bulk-delete-versions|schedule-deletion|remove)$",
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes {noun} resources with {sub}",
+   "rule": "H3.destroy"
+  },
+  {
+   "re": "^(?:poweroff|power-off|shutdown|stop|halt|disable|detach|reset|reboot|power-cycle|power-reset)$",
+   "kind": "change",
+   "level": 1,
+   "say": "stops or detaches {noun} resources with {sub}",
+   "rule": "G.prod_change"
+  },
+  {
+   "re": "^(?:create|update|add|set|start|attach|resize|apply|upload|enable|poweron|power-on|deploy)$",
+   "kind": "change",
+   "level": 0,
+   "say": "changes {noun} resources with {sub}"
+  }
+ ],
+ "always": [
+  {
+   "flag": [
+    "--dry-run",
+    "--generate-full-command-json-input",
+    "--generate-param-json-input"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "previews {sub} without changing anything"
+  },
+  {
+   "flag": [
+    "--help",
+    "-h"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

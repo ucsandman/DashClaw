@@ -1,0 +1,58 @@
+{
+  "tool": "bazel",
+  "noun": "Bazel",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a Bazel build command"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a Bazel build command"
+    },
+    "build": {
+      "kind": "exec",
+      "level": 0,
+      "say": "builds {target} with Bazel",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "builds the project with Bazel"
+    },
+    "test": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the tests with Bazel"
+    },
+    "run": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs {target} with Bazel",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "runs a program with Bazel"
+    },
+    "query": {
+      "kind": "read",
+      "level": 0,
+      "say": "queries the build graph with Bazel"
+    },
+    "clean": {
+      "kind": "destroy",
+      "level": 0,
+      "say": "removes build output"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows build settings"
+    }
+  },
+  "aliases": [
+    "bazelisk"
+  ]
+}

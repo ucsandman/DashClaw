@@ -1,0 +1,22 @@
+{
+  "tool": "iperf3",
+  "noun": "iperf3",
+  "domain": "net",
+  "fallback": {
+    "kind": "send",
+    "level": 0,
+    "say": "measures network speed"
+  },
+  "sub": {
+    "": {
+      "kind": "send",
+      "level": 0,
+      "say": "measures network speed"
+    }
+  },
+  "valueFlags": [
+    "-c",
+    "-p",
+    "-t"
+  ]
+}

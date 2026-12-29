@@ -1,0 +1,17 @@
+{
+  "tool": "pwd",
+  "noun": "the shell",
+  "domain": "fs",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "prints the working directory"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "prints the working directory"
+    }
+  }
+}

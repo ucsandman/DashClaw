@@ -1,0 +1,232 @@
+{
+ "tool": "brew",
+ "noun": "Homebrew",
+ "domain": "pkg",
+ "sub": {
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs the Homebrew package {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "reinstall": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs the Homebrew package {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "uninstall": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls the Homebrew package {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls the Homebrew package {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "rm": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls the Homebrew package {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "upgrade": {
+   "kind": "change",
+   "level": 0,
+   "say": "upgrades Homebrew packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates Homebrew",
+   "flags": [
+    "package"
+   ]
+  },
+  "cleanup": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes old Homebrew downloads"
+  },
+  "autoremove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes unused Homebrew dependencies",
+   "flags": [
+    "package"
+   ]
+  },
+  "tap": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds a Homebrew tap",
+   "flags": [
+    "package"
+   ]
+  },
+  "untap": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes a Homebrew tap",
+   "flags": [
+    "package"
+   ]
+  },
+  "link": {
+   "kind": "change",
+   "level": 0,
+   "say": "links a Homebrew package"
+  },
+  "unlink": {
+   "kind": "change",
+   "level": 0,
+   "say": "unlinks a Homebrew package"
+  },
+  "bundle": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs the packages in the Brewfile",
+   "flags": [
+    "package"
+   ]
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Homebrew information"
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Homebrew information"
+  },
+  "info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Homebrew information"
+  },
+  "search": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Homebrew information"
+  },
+  "outdated": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Homebrew information"
+  },
+  "doctor": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Homebrew information"
+  },
+  "config": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Homebrew information"
+  },
+  "deps": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Homebrew information"
+  },
+  "uses": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Homebrew information"
+  },
+  "leaves": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Homebrew information"
+  },
+  "home": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Homebrew information"
+  },
+  "services list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Homebrew information"
+  },
+  "services info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Homebrew information"
+  },
+  "services": {
+   "kind": "change",
+   "level": 0,
+   "say": "manages Homebrew services"
+  },
+  "services start": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts the Homebrew service {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "services run": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts the Homebrew service {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "services restart": {
+   "kind": "change",
+   "level": 0,
+   "say": "restarts the Homebrew service {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "services stop": {
+   "kind": "change",
+   "level": 0,
+   "say": "stops the Homebrew service {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "services cleanup": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes unused service files"
+  }
+ }
+}

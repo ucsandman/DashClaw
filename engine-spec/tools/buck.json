@@ -1,0 +1,58 @@
+{
+  "tool": "buck",
+  "noun": "Buck",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a Buck build command"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a Buck build command"
+    },
+    "build": {
+      "kind": "exec",
+      "level": 0,
+      "say": "builds {target} with Buck",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "builds the project with Buck"
+    },
+    "test": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the tests with Buck"
+    },
+    "run": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs {target} with Buck",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "runs a program with Buck"
+    },
+    "query": {
+      "kind": "read",
+      "level": 0,
+      "say": "queries the build graph with Buck"
+    },
+    "clean": {
+      "kind": "destroy",
+      "level": 0,
+      "say": "removes build output"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows build settings"
+    }
+  },
+  "aliases": [
+    "buck2"
+  ]
+}

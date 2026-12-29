@@ -1,0 +1,153 @@
+{
+ "tool": "hub",
+ "noun": "GitHub",
+ "domain": "platform",
+ "sub": {
+  "delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the GitHub repository {target}",
+   "rule": "H3.repo_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "api": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the GitHub API path {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "calls the GitHub API",
+   "when": [
+    {
+     "say": "writes to the GitHub API path {target}",
+     "level": 1,
+     "rule": "G.api_write",
+     "kind": "change",
+     "flag": [
+      "-f",
+      "-F",
+      "--field",
+      "--raw-field",
+      "--input"
+     ]
+    },
+    {
+     "say": "reads the GitHub API path {target}",
+     "level": 0,
+     "kind": "read",
+     "re": "^(?:-X=?|--method=)?(?:GET|get|HEAD|head)$"
+    },
+    {
+     "say": "writes to the GitHub API path {target}",
+     "level": 1,
+     "rule": "G.api_write",
+     "kind": "change",
+     "re": "^(?:-X=?|--method=)?(?:PUT|put|PATCH|patch|POST|post)$"
+    },
+    {
+     "say": "runs a GitHub GraphQL mutation that deletes something",
+     "level": 2,
+     "rule": "H4.api_delete",
+     "kind": "destroy",
+     "re": "mutation[^Z]*(?:delete|Delete)[A-Z][A-Za-z]*"
+    },
+    {
+     "say": "sends a DELETE request to the GitHub API path {target}",
+     "level": 2,
+     "rule": "H4.api_delete",
+     "kind": "destroy",
+     "re": "^(?:-X=?|--method=)?(?:DELETE|delete)$"
+    }
+   ]
+  },
+  "create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a GitHub repository"
+  },
+  "fork": {
+   "kind": "change",
+   "level": 0,
+   "say": "forks the GitHub repository"
+  },
+  "pull-request": {
+   "kind": "change",
+   "level": 0,
+   "say": "opens a pull request"
+  },
+  "browse": {
+   "kind": "read",
+   "level": 0,
+   "say": "opens the repository in a browser"
+  },
+  "ci-status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows CI status"
+  },
+  "issue": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists GitHub issues"
+  },
+  "pr": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists pull requests"
+  },
+  "release delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the GitHub release {target}",
+   "rule": "H3.release_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "release create": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes the GitHub release {target}",
+   "rule": "G.publish",
+   "target": {
+    "pos": 0
+   }
+  },
+  "gist create": {
+   "kind": "send",
+   "level": 1,
+   "say": "uploads a GitHub gist",
+   "rule": "G.gist"
+  },
+  "merge": {
+   "kind": "change",
+   "level": 0,
+   "say": "merges a pull request into the local branch"
+  }
+ },
+ "valueFlags": [
+  "-X",
+  "--method",
+  "-H",
+  "--header",
+  "-f",
+  "--field",
+  "-F",
+  "--raw-field",
+  "-m",
+  "--message",
+  "-b",
+  "--base",
+  "-h",
+  "--head"
+ ],
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "runs a git command",
+  "handler": "git"
+ }
+}

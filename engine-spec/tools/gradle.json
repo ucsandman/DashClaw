@@ -1,0 +1,344 @@
+{
+ "tool": "gradle",
+ "noun": "Gradle",
+ "domain": "build",
+ "sub": {
+  "build": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Gradle task build",
+   "when": [
+    {
+     "say": "publishes artifacts with Gradle",
+     "level": 1,
+     "rule": "G.publish",
+     "kind": "change",
+     "re": "^(?::?[A-Za-z0-9_-]+:)*(?:publish(?:[A-Z][A-Za-z0-9]*)?|uploadArchives|closeAndReleaseRepository|bintrayUpload)$"
+    }
+   ]
+  },
+  "test": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Gradle task test",
+   "when": [
+    {
+     "say": "publishes artifacts with Gradle",
+     "level": 1,
+     "rule": "G.publish",
+     "kind": "change",
+     "re": "^(?::?[A-Za-z0-9_-]+:)*(?:publish(?:[A-Z][A-Za-z0-9]*)?|uploadArchives|closeAndReleaseRepository|bintrayUpload)$"
+    }
+   ]
+  },
+  "clean": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Gradle task clean",
+   "when": [
+    {
+     "say": "publishes artifacts with Gradle",
+     "level": 1,
+     "rule": "G.publish",
+     "kind": "change",
+     "re": "^(?::?[A-Za-z0-9_-]+:)*(?:publish(?:[A-Z][A-Za-z0-9]*)?|uploadArchives|closeAndReleaseRepository|bintrayUpload)$"
+    }
+   ]
+  },
+  "assemble": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Gradle task assemble",
+   "when": [
+    {
+     "say": "publishes artifacts with Gradle",
+     "level": 1,
+     "rule": "G.publish",
+     "kind": "change",
+     "re": "^(?::?[A-Za-z0-9_-]+:)*(?:publish(?:[A-Z][A-Za-z0-9]*)?|uploadArchives|closeAndReleaseRepository|bintrayUpload)$"
+    }
+   ]
+  },
+  "check": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Gradle task check",
+   "when": [
+    {
+     "say": "publishes artifacts with Gradle",
+     "level": 1,
+     "rule": "G.publish",
+     "kind": "change",
+     "re": "^(?::?[A-Za-z0-9_-]+:)*(?:publish(?:[A-Z][A-Za-z0-9]*)?|uploadArchives|closeAndReleaseRepository|bintrayUpload)$"
+    }
+   ]
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Gradle task run",
+   "when": [
+    {
+     "say": "publishes artifacts with Gradle",
+     "level": 1,
+     "rule": "G.publish",
+     "kind": "change",
+     "re": "^(?::?[A-Za-z0-9_-]+:)*(?:publish(?:[A-Z][A-Za-z0-9]*)?|uploadArchives|closeAndReleaseRepository|bintrayUpload)$"
+    }
+   ]
+  },
+  "bootRun": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Gradle task bootRun",
+   "when": [
+    {
+     "say": "publishes artifacts with Gradle",
+     "level": 1,
+     "rule": "G.publish",
+     "kind": "change",
+     "re": "^(?::?[A-Za-z0-9_-]+:)*(?:publish(?:[A-Z][A-Za-z0-9]*)?|uploadArchives|closeAndReleaseRepository|bintrayUpload)$"
+    }
+   ]
+  },
+  "jar": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Gradle task jar",
+   "when": [
+    {
+     "say": "publishes artifacts with Gradle",
+     "level": 1,
+     "rule": "G.publish",
+     "kind": "change",
+     "re": "^(?::?[A-Za-z0-9_-]+:)*(?:publish(?:[A-Z][A-Za-z0-9]*)?|uploadArchives|closeAndReleaseRepository|bintrayUpload)$"
+    }
+   ]
+  },
+  "dependencies": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Gradle task dependencies",
+   "when": [
+    {
+     "say": "publishes artifacts with Gradle",
+     "level": 1,
+     "rule": "G.publish",
+     "kind": "change",
+     "re": "^(?::?[A-Za-z0-9_-]+:)*(?:publish(?:[A-Z][A-Za-z0-9]*)?|uploadArchives|closeAndReleaseRepository|bintrayUpload)$"
+    }
+   ]
+  },
+  "tasks": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Gradle task tasks",
+   "when": [
+    {
+     "say": "publishes artifacts with Gradle",
+     "level": 1,
+     "rule": "G.publish",
+     "kind": "change",
+     "re": "^(?::?[A-Za-z0-9_-]+:)*(?:publish(?:[A-Z][A-Za-z0-9]*)?|uploadArchives|closeAndReleaseRepository|bintrayUpload)$"
+    }
+   ]
+  },
+  "lint": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Gradle task lint",
+   "when": [
+    {
+     "say": "publishes artifacts with Gradle",
+     "level": 1,
+     "rule": "G.publish",
+     "kind": "change",
+     "re": "^(?::?[A-Za-z0-9_-]+:)*(?:publish(?:[A-Z][A-Za-z0-9]*)?|uploadArchives|closeAndReleaseRepository|bintrayUpload)$"
+    }
+   ]
+  },
+  "assembleDebug": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Gradle task assembleDebug",
+   "when": [
+    {
+     "say": "publishes artifacts with Gradle",
+     "level": 1,
+     "rule": "G.publish",
+     "kind": "change",
+     "re": "^(?::?[A-Za-z0-9_-]+:)*(?:publish(?:[A-Z][A-Za-z0-9]*)?|uploadArchives|closeAndReleaseRepository|bintrayUpload)$"
+    }
+   ]
+  },
+  "installDebug": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Gradle task installDebug",
+   "when": [
+    {
+     "say": "publishes artifacts with Gradle",
+     "level": 1,
+     "rule": "G.publish",
+     "kind": "change",
+     "re": "^(?::?[A-Za-z0-9_-]+:)*(?:publish(?:[A-Z][A-Za-z0-9]*)?|uploadArchives|closeAndReleaseRepository|bintrayUpload)$"
+    }
+   ]
+  },
+  "projects": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Gradle task projects",
+   "when": [
+    {
+     "say": "publishes artifacts with Gradle",
+     "level": 1,
+     "rule": "G.publish",
+     "kind": "change",
+     "re": "^(?::?[A-Za-z0-9_-]+:)*(?:publish(?:[A-Z][A-Za-z0-9]*)?|uploadArchives|closeAndReleaseRepository|bintrayUpload)$"
+    }
+   ]
+  },
+  "properties": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Gradle task properties",
+   "when": [
+    {
+     "say": "publishes artifacts with Gradle",
+     "level": 1,
+     "rule": "G.publish",
+     "kind": "change",
+     "re": "^(?::?[A-Za-z0-9_-]+:)*(?:publish(?:[A-Z][A-Za-z0-9]*)?|uploadArchives|closeAndReleaseRepository|bintrayUpload)$"
+    }
+   ]
+  },
+  "wrapper": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Gradle task wrapper",
+   "when": [
+    {
+     "say": "publishes artifacts with Gradle",
+     "level": 1,
+     "rule": "G.publish",
+     "kind": "change",
+     "re": "^(?::?[A-Za-z0-9_-]+:)*(?:publish(?:[A-Z][A-Za-z0-9]*)?|uploadArchives|closeAndReleaseRepository|bintrayUpload)$"
+    }
+   ]
+  },
+  "init": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Gradle task init",
+   "when": [
+    {
+     "say": "publishes artifacts with Gradle",
+     "level": 1,
+     "rule": "G.publish",
+     "kind": "change",
+     "re": "^(?::?[A-Za-z0-9_-]+:)*(?:publish(?:[A-Z][A-Za-z0-9]*)?|uploadArchives|closeAndReleaseRepository|bintrayUpload)$"
+    }
+   ]
+  },
+  "publish": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes artifacts with Gradle",
+   "rule": "G.publish",
+   "when": [
+    {
+     "say": "previews publishing",
+     "level": 0,
+     "kind": "read",
+     "flag": [
+      "--dry-run",
+      "-m"
+     ]
+    }
+   ],
+   "flags": [
+    "deploy"
+   ]
+  },
+  "publishPlugins": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes artifacts with Gradle",
+   "rule": "G.publish",
+   "when": [
+    {
+     "say": "previews publishing",
+     "level": 0,
+     "kind": "read",
+     "flag": [
+      "--dry-run",
+      "-m"
+     ]
+    }
+   ],
+   "flags": [
+    "deploy"
+   ]
+  },
+  "publishToMavenLocal": {
+   "kind": "change",
+   "level": 0,
+   "say": "publishes artifacts to the local Maven repository"
+  },
+  "uploadArchives": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes artifacts with Gradle",
+   "rule": "G.publish",
+   "when": [
+    {
+     "say": "previews publishing",
+     "level": 0,
+     "kind": "read",
+     "flag": [
+      "--dry-run",
+      "-m"
+     ]
+    }
+   ],
+   "flags": [
+    "deploy"
+   ]
+  }
+ },
+ "aliases": [
+  "gradlew"
+ ],
+ "valueFlags": [
+  "-p",
+  "--project-dir",
+  "-b",
+  "--build-file",
+  "-x",
+  "--exclude-task",
+  "--tests",
+  "-I",
+  "--init-script",
+  "--console",
+  "-c"
+ ],
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "runs the Gradle task {target}",
+  "target": {
+   "pos": 0
+  },
+  "sayNoTarget": "runs Gradle",
+  "when": [
+   {
+    "say": "publishes artifacts with Gradle",
+    "level": 1,
+    "rule": "G.publish",
+    "kind": "change",
+    "re": "^(?::?[A-Za-z0-9_-]+:)*(?:publish(?:[A-Z][A-Za-z0-9]*)?|uploadArchives|closeAndReleaseRepository|bintrayUpload)$"
+   }
+  ]
+ }
+}

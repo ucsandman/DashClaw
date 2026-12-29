@@ -1,0 +1,104 @@
+{
+ "tool": "circleci",
+ "noun": "CircleCI",
+ "domain": "platform",
+ "sub": {
+  "config validate": {
+   "kind": "read",
+   "level": 0,
+   "say": "validates the CircleCI config"
+  },
+  "config process": {
+   "kind": "read",
+   "level": 0,
+   "say": "expands the CircleCI config"
+  },
+  "local execute": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a CircleCI job locally"
+  },
+  "context delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a CircleCI context",
+   "rule": "H3.secret_delete",
+   "target": {
+    "pos": 2
+   }
+  },
+  "context remove-secret": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "removes a secret from a CircleCI context",
+   "rule": "H3.secret_delete"
+  },
+  "context store-secret": {
+   "kind": "change",
+   "level": 1,
+   "say": "stores a secret in a CircleCI context",
+   "rule": "G.ci"
+  },
+  "context create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a CircleCI context"
+  },
+  "context list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists CircleCI contexts"
+  },
+  "context show": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a CircleCI context"
+  },
+  "orb publish": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes a CircleCI orb",
+   "rule": "G.publish"
+  },
+  "pipeline run": {
+   "kind": "exec",
+   "level": 1,
+   "say": "starts a CircleCI pipeline",
+   "rule": "G.ci"
+  },
+  "setup": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets up the CircleCI CLI"
+  },
+  "follow": {
+   "kind": "change",
+   "level": 0,
+   "say": "follows a CircleCI project"
+  }
+ },
+ "valueFlags": [
+  "--token",
+  "--host",
+  "--config",
+  "--org-id"
+ ],
+ "verbs": [
+  {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a CircleCI resource through {sub}",
+   "rule": "H3.platform_delete",
+   "target": {
+    "pos": 0
+   },
+   "re": "(?:^|:)(?:delete|destroy|remove|rm|purge)$"
+  },
+  {
+   "kind": "read",
+   "level": 0,
+   "say": "reads CircleCI information",
+   "re": "(?:^|:)(?:list|ls|view|show|status|get|info|search|logs|describe|whoami|version|help|inspect)$"
+  }
+ ]
+}

@@ -1,0 +1,252 @@
+{
+ "tool": "sequelize-cli",
+ "aliases": [
+  "sequelize"
+ ],
+ "noun": "Sequelize",
+ "domain": "db",
+ "valueFlags": [
+  "--env",
+  "--config",
+  "--url",
+  "--options-path",
+  "--migrations-path",
+  "--seeders-path",
+  "--models-path",
+  "--name",
+  "--to",
+  "--from",
+  "--seed",
+  "--attributes"
+ ],
+ "env": {
+  "flags": [
+   "--env",
+   "--url",
+   "--config"
+  ],
+  "vars": [
+   "DATABASE_URL",
+   "NODE_ENV",
+   "DB_HOST",
+   "DB_NAME"
+  ]
+ },
+ "sub": {
+  "db:drop": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "drops the database with Sequelize",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for sequelize-cli",
+     "sayNoTarget": "shows help for sequelize-cli"
+    }
+   ]
+  },
+  "db:create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the database with Sequelize",
+   "flags": [
+    "database"
+   ]
+  },
+  "db:migrate": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending Sequelize migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "db:migrate:status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Sequelize migration status",
+   "flags": [
+    "database"
+   ]
+  },
+  "db:migrate:schema:timestamps:add": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds timestamps to the Sequelize migration table",
+   "flags": [
+    "database"
+   ]
+  },
+  "db:migrate:undo": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back the last Sequelize migration",
+   "flags": [
+    "database"
+   ]
+  },
+  "db:migrate:undo:all": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "rolls back every Sequelize migration",
+   "when": [
+    {
+     "flag": [
+      "--to"
+     ],
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.rollback",
+     "say": "rolls back several Sequelize migrations",
+     "sayNoTarget": "rolls back several Sequelize migrations"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for sequelize-cli",
+     "sayNoTarget": "shows help for sequelize-cli"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "db:seed": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs a Sequelize seed file",
+   "flags": [
+    "database"
+   ]
+  },
+  "db:seed:all": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the Sequelize seed files",
+   "flags": [
+    "database"
+   ]
+  },
+  "db:seed:undo": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back the last Sequelize seed",
+   "flags": [
+    "database"
+   ]
+  },
+  "db:seed:undo:all": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.seed_undo",
+   "say": "deletes the data of every Sequelize seed",
+   "flags": [
+    "database"
+   ]
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets up Sequelize in the project",
+   "flags": [
+    "database"
+   ]
+  },
+  "init:config": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Sequelize config file",
+   "flags": [
+    "database"
+   ]
+  },
+  "init:migrations": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Sequelize migrations folder",
+   "flags": [
+    "database"
+   ]
+  },
+  "init:models": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Sequelize models folder",
+   "flags": [
+    "database"
+   ]
+  },
+  "init:seeders": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Sequelize seeders folder",
+   "flags": [
+    "database"
+   ]
+  },
+  "migration:generate": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Sequelize migration",
+   "flags": [
+    "database"
+   ]
+  },
+  "migration:create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Sequelize migration",
+   "flags": [
+    "database"
+   ]
+  },
+  "model:generate": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Sequelize model",
+   "flags": [
+    "database"
+   ]
+  },
+  "model:create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Sequelize model",
+   "flags": [
+    "database"
+   ]
+  },
+  "seed:generate": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Sequelize seed file",
+   "flags": [
+    "database"
+   ]
+  },
+  "seed:create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Sequelize seed file",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

@@ -1,0 +1,116 @@
+{
+ "tool": "sbt",
+ "noun": "sbt",
+ "domain": "build",
+ "sub": {
+  "compile": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the sbt compile task"
+  },
+  "test": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the sbt test task"
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the sbt run task"
+  },
+  "clean": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the sbt clean task"
+  },
+  "package": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the sbt package task"
+  },
+  "assembly": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the sbt assembly task"
+  },
+  "console": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the sbt console task"
+  },
+  "update": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the sbt update task"
+  },
+  "reload": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the sbt reload task"
+  },
+  "scalafmt": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the sbt scalafmt task"
+  },
+  "publish": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes artifacts with sbt",
+   "rule": "G.publish",
+   "flags": [
+    "deploy"
+   ]
+  },
+  "publishSigned": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes artifacts with sbt",
+   "rule": "G.publish",
+   "flags": [
+    "deploy"
+   ]
+  },
+  "ci-release": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes artifacts with sbt",
+   "rule": "G.publish",
+   "flags": [
+    "deploy"
+   ]
+  },
+  "sonatypeBundleRelease": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes artifacts with sbt",
+   "rule": "G.publish",
+   "flags": [
+    "deploy"
+   ]
+  },
+  "publishLocal": {
+   "kind": "change",
+   "level": 0,
+   "say": "publishes artifacts to the local repository"
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "runs the sbt task {target}",
+  "target": {
+   "pos": 0
+  },
+  "sayNoTarget": "runs sbt",
+  "when": [
+   {
+    "say": "publishes artifacts with sbt",
+    "level": 1,
+    "rule": "G.publish",
+    "kind": "change",
+    "re": "(?:^|[ /+])(?:publish|publishSigned)$"
+   }
+  ]
+ }
+}

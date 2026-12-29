@@ -1,0 +1,17 @@
+{
+  "tool": "iostat",
+  "noun": "iostat",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows disk activity statistics"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows disk activity statistics"
+    }
+  }
+}

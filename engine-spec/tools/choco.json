@@ -1,0 +1,96 @@
+{
+ "tool": "choco",
+ "noun": "Chocolatey",
+ "domain": "pkg",
+ "sub": {
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates Chocolatey packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "upgrade": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates Chocolatey packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "uninstall": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "removes Chocolatey packages",
+   "rule": "G.pkg_remove",
+   "target": {
+    "rest": true
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Chocolatey package information"
+  },
+  "search": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Chocolatey package information"
+  },
+  "info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Chocolatey package information"
+  },
+  "outdated": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Chocolatey package information"
+  },
+  "find": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Chocolatey package information"
+  },
+  "push": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes a Chocolatey package",
+   "rule": "G.publish"
+  },
+  "pack": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds a Chocolatey package"
+  },
+  "new": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a package spec"
+  },
+  "source": {
+   "kind": "change",
+   "level": 0,
+   "say": "manages Chocolatey sources"
+  },
+  "apikey": {
+   "kind": "change",
+   "level": 0,
+   "say": "saves a Chocolatey API key"
+  }
+ },
+ "aliases": [
+  "chocolatey"
+ ],
+ "valueFlags": [
+  "--source",
+  "-s",
+  "--version",
+  "--api-key",
+  "-k"
+ ]
+}

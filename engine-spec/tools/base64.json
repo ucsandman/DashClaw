@@ -1,0 +1,26 @@
+{
+  "tool": "base64",
+  "aliases": [
+    "gbase64",
+    "base32",
+    "basenc",
+    "uudecode",
+    "uuencode"
+  ],
+  "noun": "base64",
+  "domain": "text",
+  "valueFlags": [
+    "-w",
+    "--wrap",
+    "-b",
+    "--break",
+    "-o",
+    "--output"
+  ],
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "encodes or decodes data",
+    "handler": "base64"
+  }
+}

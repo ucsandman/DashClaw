@@ -208,3 +208,7 @@ marketing/assets/**/*.txt
 marketing/assets/**/.score-work/
 marketing/assets/**/public/
 marketing/assets/**/cache.json
+
+# Effect engine: build product of the try it page, and scratch inputs of the vector generator
+docs/guard-engine/try/engine.js
+hooks/tests/vectors/*.jsonl

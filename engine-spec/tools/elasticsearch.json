@@ -1,0 +1,28 @@
+{
+ "tool": "elasticsearch",
+ "noun": "Elasticsearch",
+ "domain": "db",
+ "valueFlags": [
+  "-E",
+  "-p",
+  "--pidfile"
+ ],
+ "sub": {
+  "": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts an Elasticsearch server",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "change",
+  "level": 0,
+  "say": "starts an Elasticsearch server",
+  "flags": [
+   "database"
+  ]
+ }
+}

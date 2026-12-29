@@ -1,0 +1,25 @@
+{
+  "tool": "readlink",
+  "noun": "readlink",
+  "domain": "fs",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows where the link {target} points",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "shows where a link points"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows where the link {target} points",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "shows where a link points"
+    }
+  }
+}

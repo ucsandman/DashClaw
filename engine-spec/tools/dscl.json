@@ -1,0 +1,65 @@
+{
+  "tool": "dscl",
+  "noun": "dscl",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes user directory records",
+    "rule": "G.user_change",
+    "when": [
+      {
+        "re": "^-?-?delete$",
+        "say": "deletes a user or directory record",
+        "rule": "H10.user_delete",
+        "kind": "destroy",
+        "level": 2
+      },
+      {
+        "re": "^-passwd$|^passwd$",
+        "say": "changes a user password",
+        "rule": "H10.password_change",
+        "kind": "change",
+        "level": 2
+      },
+      {
+        "re": "^-?(?:read|list|search|readall|readpl)$",
+        "say": "reads user directory records",
+        "kind": "read",
+        "level": 0,
+        "rule": ""
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes user directory records",
+      "rule": "G.user_change",
+      "when": [
+        {
+          "re": "^-?-?delete$",
+          "say": "deletes a user or directory record",
+          "rule": "H10.user_delete",
+          "kind": "destroy",
+          "level": 2
+        },
+        {
+          "re": "^-passwd$|^passwd$",
+          "say": "changes a user password",
+          "rule": "H10.password_change",
+          "kind": "change",
+          "level": 2
+        },
+        {
+          "re": "^-?(?:read|list|search|readall|readpl)$",
+          "say": "reads user directory records",
+          "kind": "read",
+          "level": 0,
+          "rule": ""
+        }
+      ]
+    }
+  }
+}

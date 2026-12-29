@@ -1,0 +1,214 @@
+{
+ "tool": "go",
+ "noun": "Go",
+ "domain": "build",
+ "sub": {
+  "build": {
+   "kind": "exec",
+   "level": 0,
+   "say": "builds the Go packages"
+  },
+  "test": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Go tests"
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "builds and runs the Go program {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "vet": {
+   "kind": "exec",
+   "level": 0,
+   "say": "checks the Go code"
+  },
+  "generate": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Go code generators"
+  },
+  "tool": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a Go tool"
+  },
+  "bench": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Go benchmarks"
+  },
+  "mod": {
+   "kind": "change",
+   "level": 0,
+   "say": "manages Go modules"
+  },
+  "mod tidy": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates Go module files"
+  },
+  "mod download": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates Go module files"
+  },
+  "mod vendor": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates Go module files"
+  },
+  "mod init": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates Go module files"
+  },
+  "mod edit": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates Go module files"
+  },
+  "work init": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates Go module files"
+  },
+  "work use": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates Go module files"
+  },
+  "work sync": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates Go module files"
+  },
+  "work edit": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates Go module files"
+  },
+  "work vendor": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates Go module files"
+  },
+  "mod graph": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Go project information"
+  },
+  "mod why": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Go project information"
+  },
+  "mod verify": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Go project information"
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Go project information"
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Go project information"
+  },
+  "doc": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Go project information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Go project information"
+  },
+  "env": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints Go settings",
+   "when": [
+    {
+     "say": "changes Go settings",
+     "level": 0,
+     "kind": "change",
+     "flag": [
+      "-w",
+      "-u"
+     ]
+    }
+   ]
+  },
+  "get": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds the Go dependency {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs the Go program {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "fmt": {
+   "kind": "change",
+   "level": 0,
+   "say": "formats the Go code"
+  },
+  "fix": {
+   "kind": "change",
+   "level": 0,
+   "say": "rewrites Go code"
+  },
+  "clean": {
+   "kind": "change",
+   "level": 0,
+   "say": "deletes Go build output"
+  },
+  "work": {
+   "kind": "change",
+   "level": 0,
+   "say": "manages the Go workspace"
+  },
+  "telemetry": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes Go telemetry settings"
+  }
+ },
+ "valueFlags": [
+  "-o",
+  "-tags",
+  "-ldflags",
+  "-gcflags",
+  "-run",
+  "-bench",
+  "-count",
+  "-timeout",
+  "-p",
+  "-C",
+  "-mod",
+  "-modfile",
+  "-coverprofile",
+  "-exec"
+ ]
+}

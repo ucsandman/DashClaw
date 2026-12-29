@@ -1,0 +1,250 @@
+{
+  "tool": "composer",
+  "noun": "Composer",
+  "domain": "pkg",
+  "sub": {
+    "install": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs PHP packages with Composer",
+      "flags": [
+        "package"
+      ]
+    },
+    "i": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs PHP packages with Composer",
+      "flags": [
+        "package"
+      ]
+    },
+    "update": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs PHP packages with Composer",
+      "flags": [
+        "package"
+      ]
+    },
+    "u": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs PHP packages with Composer",
+      "flags": [
+        "package"
+      ]
+    },
+    "upgrade": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs PHP packages with Composer",
+      "flags": [
+        "package"
+      ]
+    },
+    "require": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs PHP packages with Composer",
+      "flags": [
+        "package"
+      ]
+    },
+    "reinstall": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs PHP packages with Composer",
+      "flags": [
+        "package"
+      ]
+    },
+    "bump": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs PHP packages with Composer",
+      "flags": [
+        "package"
+      ]
+    },
+    "remove": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes the PHP package {target}",
+      "target": {
+        "pos": 0
+      },
+      "flags": [
+        "package"
+      ]
+    },
+    "dump-autoload": {
+      "kind": "change",
+      "level": 0,
+      "say": "rebuilds the autoloader"
+    },
+    "create-project": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a PHP project from {target}",
+      "target": {
+        "pos": 0
+      },
+      "flags": [
+        "package"
+      ]
+    },
+    "init": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates composer.json"
+    },
+    "run": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the Composer script {target}",
+      "target": {
+        "pos": 0
+      }
+    },
+    "run-script": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the Composer script {target}",
+      "target": {
+        "pos": 0
+      }
+    },
+    "exec": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a vendor binary {target}",
+      "target": {
+        "pos": 0
+      },
+      "handler": "runner"
+    },
+    "test": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the Composer test script"
+    },
+    "show": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads Composer information"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads Composer information"
+    },
+    "search": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads Composer information"
+    },
+    "outdated": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads Composer information"
+    },
+    "validate": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads Composer information"
+    },
+    "licenses": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads Composer information"
+    },
+    "why": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads Composer information"
+    },
+    "why-not": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads Composer information"
+    },
+    "depends": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads Composer information"
+    },
+    "audit": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads Composer information"
+    },
+    "check-platform-reqs": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads Composer information"
+    },
+    "diagnose": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads Composer information"
+    },
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads Composer information"
+    },
+    "config": {
+      "kind": "change",
+      "level": 0,
+      "say": "reads or changes Composer settings"
+    },
+    "global require": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs a global PHP package",
+      "flags": [
+        "package"
+      ]
+    },
+    "global remove": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes a global PHP package",
+      "flags": [
+        "package"
+      ]
+    },
+    "clear-cache": {
+      "kind": "change",
+      "level": 0,
+      "say": "clears the Composer cache"
+    },
+    "self-update": {
+      "kind": "change",
+      "level": 0,
+      "say": "updates Composer",
+      "flags": [
+        "package"
+      ]
+    },
+    "archive": {
+      "kind": "change",
+      "level": 0,
+      "say": "archives a package"
+    }
+  },
+  "valueFlags": [
+    "-d",
+    "--working-dir"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the Composer script {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "runs a Composer command"
+  }
+}

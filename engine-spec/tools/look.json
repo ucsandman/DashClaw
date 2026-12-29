@@ -1,0 +1,17 @@
+{
+  "tool": "look",
+  "noun": "look",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "finds lines starting with a word"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "finds lines starting with a word"
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "tool": "ls",
+  "noun": "ls",
+  "domain": "fs",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "lists files in {target}",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "lists files in the working directory"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists files in {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "lists files in the working directory"
+    }
+  },
+  "valueFlags": [
+    "-I",
+    "--ignore",
+    "--color",
+    "-w"
+  ],
+  "aliases": [
+    "ll",
+    "la"
+  ]
+}

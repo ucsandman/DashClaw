@@ -1,0 +1,105 @@
+{
+ "tool": "nuget",
+ "noun": "NuGet",
+ "domain": "pkg",
+ "sub": {
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs the NuGet package {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "restore": {
+   "kind": "change",
+   "level": 0,
+   "say": "restores NuGet packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates NuGet packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "pack": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a NuGet package"
+  },
+  "push": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes a package to a NuGet feed",
+   "rule": "G.publish",
+   "when": [
+    {
+     "say": "previews publishing without uploading anything",
+     "level": 0,
+     "kind": "read",
+     "flag": [
+      "--dry-run"
+     ]
+    }
+   ],
+   "flags": [
+    "package",
+    "deploy"
+   ]
+  },
+  "delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "removes the package {target} from a NuGet feed",
+   "rule": "H3.unpublish",
+   "target": {
+    "pos": 0
+   }
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists NuGet packages"
+  },
+  "search": {
+   "kind": "read",
+   "level": 0,
+   "say": "searches NuGet packages"
+  },
+  "sources": {
+   "kind": "change",
+   "level": 0,
+   "say": "reads or changes NuGet sources"
+  },
+  "setApiKey": {
+   "kind": "change",
+   "level": 0,
+   "say": "saves a NuGet API key"
+  },
+  "locals": {
+   "kind": "change",
+   "level": 0,
+   "say": "manages the NuGet cache"
+  },
+  "spec": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a package spec"
+  }
+ },
+ "valueFlags": [
+  "-Source",
+  "-ApiKey",
+  "-OutputDirectory",
+  "-Version",
+  "-ConfigFile"
+ ]
+}

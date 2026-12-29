@@ -1,0 +1,17 @@
+{
+  "tool": "wait",
+  "noun": "the shell",
+  "domain": "misc",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "waits for background tasks to finish"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "waits for background tasks to finish"
+    }
+  }
+}

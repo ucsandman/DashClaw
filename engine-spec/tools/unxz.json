@@ -1,0 +1,16 @@
+{
+  "tool": "unxz",
+  "noun": "unxz",
+  "domain": "fs",
+  "valueFlags": [
+    "-S",
+    "--suffix",
+    "-o"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "unpacks files",
+    "handler": "archive"
+  }
+}

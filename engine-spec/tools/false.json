@@ -1,0 +1,17 @@
+{
+  "tool": "false",
+  "noun": "the shell",
+  "domain": "misc",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "does nothing and reports failure"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "does nothing and reports failure"
+    }
+  }
+}

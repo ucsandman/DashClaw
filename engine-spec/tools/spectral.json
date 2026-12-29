@@ -1,0 +1,17 @@
+{
+  "tool": "spectral",
+  "noun": "Spectral",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks an API description"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks an API description"
+    }
+  }
+}

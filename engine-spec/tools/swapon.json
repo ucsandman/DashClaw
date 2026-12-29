@@ -1,0 +1,45 @@
+{
+  "tool": "swapon",
+  "noun": "swapon",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "turns on swap space",
+    "rule": "G.swap",
+    "when": [
+      {
+        "flag": [
+          "-s",
+          "--show",
+          "--summary"
+        ],
+        "say": "shows swap space",
+        "kind": "read",
+        "level": 0,
+        "rule": ""
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "turns on swap space",
+      "rule": "G.swap",
+      "when": [
+        {
+          "flag": [
+            "-s",
+            "--show",
+            "--summary"
+          ],
+          "say": "shows swap space",
+          "kind": "read",
+          "level": 0,
+          "rule": ""
+        }
+      ]
+    }
+  }
+}

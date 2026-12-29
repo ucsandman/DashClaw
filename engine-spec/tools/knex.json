@@ -1,0 +1,160 @@
+{
+ "tool": "knex",
+ "noun": "Knex",
+ "domain": "db",
+ "valueFlags": [
+  "--env",
+  "--knexfile",
+  "--cwd",
+  "--client",
+  "--connection",
+  "--migrations-directory",
+  "--migrations-table-name",
+  "--specific",
+  "--name",
+  "-x",
+  "--stub",
+  "--timestamp-filename-prefix"
+ ],
+ "env": {
+  "flags": [
+   "--env",
+   "--connection",
+   "--knexfile"
+  ],
+  "vars": [
+   "DATABASE_URL",
+   "NODE_ENV",
+   "DB_HOST",
+   "DB_NAME"
+  ]
+ },
+ "sub": {
+  "migrate:latest": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending Knex migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate:up": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the next Knex migration",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate:down": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back the last Knex migration",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate:rollback": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.rollback",
+   "say": "rolls back the last batch of Knex migrations",
+   "when": [
+    {
+     "flag": [
+      "--all"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every Knex migration",
+     "sayNoTarget": "rolls back every Knex migration"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for knex",
+     "sayNoTarget": "shows help for knex"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate:make": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Knex migration {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate:list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Knex migrations",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate:status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Knex migration status",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate:currentVersion": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Knex migration version",
+   "flags": [
+    "database"
+   ]
+  },
+  "migrate:unlock": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears the Knex migration lock",
+   "flags": [
+    "database"
+   ]
+  },
+  "seed:run": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the Knex seed files",
+   "flags": [
+    "database"
+   ]
+  },
+  "seed:make": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Knex seed file {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Knex config file",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

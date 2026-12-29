@@ -1,0 +1,466 @@
+{
+ "tool": "hcloud",
+ "noun": "Hetzner Cloud",
+ "domain": "cloud",
+ "sub": {
+  "server delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the server {target}",
+   "rule": "H3.compute",
+   "target": {
+    "rest": true
+   }
+  },
+  "server create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a server",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   }
+  },
+  "volume delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the volume {target}",
+   "rule": "H3.storage",
+   "target": {
+    "rest": true
+   }
+  },
+  "volume create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a volume",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   }
+  },
+  "image delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the image or snapshot {target}",
+   "rule": "H3.backup",
+   "target": {
+    "rest": true
+   }
+  },
+  "image create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a new image or snapshot",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   }
+  },
+  "network delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the network {target}",
+   "rule": "H3.network",
+   "target": {
+    "rest": true
+   }
+  },
+  "network create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a new network",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   }
+  },
+  "firewall delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the firewall {target}",
+   "rule": "H3.network",
+   "target": {
+    "rest": true
+   }
+  },
+  "firewall create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a new firewall",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   }
+  },
+  "load-balancer delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the load balancer {target}",
+   "rule": "H3.network",
+   "target": {
+    "rest": true
+   }
+  },
+  "load-balancer create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a load balancer",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   }
+  },
+  "floating-ip delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the floating IP {target}",
+   "rule": "H3.network",
+   "target": {
+    "rest": true
+   }
+  },
+  "floating-ip create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a floating IP",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   }
+  },
+  "primary-ip delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the primary IP {target}",
+   "rule": "H3.network",
+   "target": {
+    "rest": true
+   }
+  },
+  "primary-ip create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a primary IP",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   }
+  },
+  "ssh-key delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the SSH key {target}",
+   "rule": "H3.identity",
+   "target": {
+    "rest": true
+   }
+  },
+  "ssh-key create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a new SSH key",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   }
+  },
+  "placement-group delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the placement group {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "rest": true
+   }
+  },
+  "placement-group create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a new placement group",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   }
+  },
+  "certificate delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the certificate {target}",
+   "rule": "H3.secret",
+   "target": {
+    "rest": true
+   }
+  },
+  "certificate create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a new certificate",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   }
+  },
+  "zone delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the DNS zone {target}",
+   "rule": "H3.dns",
+   "target": {
+    "rest": true
+   }
+  },
+  "zone create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a new DNS zone",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   }
+  },
+  "storage-box delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the storage box {target}",
+   "rule": "H3.storage",
+   "target": {
+    "rest": true
+   }
+  },
+  "storage-box create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a storage box",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   }
+  },
+  "server poweroff": {
+   "kind": "change",
+   "level": 2,
+   "say": "powers off server {target}",
+   "rule": "H9.stop_service",
+   "target": {
+    "pos": 0
+   }
+  },
+  "server shutdown": {
+   "kind": "change",
+   "level": 2,
+   "say": "shuts down server {target}",
+   "rule": "H9.stop_service",
+   "target": {
+    "pos": 0
+   }
+  },
+  "server reboot": {
+   "kind": "change",
+   "level": 1,
+   "say": "reboots server {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "server reset": {
+   "kind": "change",
+   "level": 1,
+   "say": "hard resets server {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "server rebuild": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "rebuilds server {target}, erasing its disk",
+   "rule": "H3.compute",
+   "target": {
+    "pos": 0
+   }
+  },
+  "server reset-password": {
+   "kind": "change",
+   "level": 2,
+   "say": "resets the root password of server {target}",
+   "rule": "H10.rotate",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "server disable-protection": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes delete protection from server {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "server disable-backup": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "disables backups and deletes them for server {target}",
+   "rule": "H3.backup",
+   "target": {
+    "pos": 0
+   }
+  },
+  "server ssh": {
+   "kind": "exec",
+   "level": 1,
+   "say": "opens a shell on server {target}",
+   "rule": "G.remote_exec",
+   "target": {
+    "pos": 0
+   },
+   "exec": {
+    "fromPos": 1,
+    "remote": true
+   }
+  },
+  "zone rrset delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes DNS records in zone {target}",
+   "rule": "H3.dns",
+   "target": {
+    "pos": 0
+   }
+  },
+  "context create": {
+   "kind": "change",
+   "level": 0,
+   "say": "stores a Hetzner Cloud token for context {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "context use": {
+   "kind": "change",
+   "level": 0,
+   "say": "switches to context {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "context delete": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes the context {target}",
+   "rule": "G.config_change",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "context list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists contexts"
+  }
+ },
+ "aliases": [
+  "hcloud.exe"
+ ],
+ "valueFlags": [
+  "--config",
+  "--context",
+  "--datacenter",
+  "--image",
+  "--location",
+  "--name",
+  "--output",
+  "--selector",
+  "--server",
+  "--size",
+  "--ssh-key",
+  "--token",
+  "--type",
+  "--user-data-from-file",
+  "-l",
+  "-o"
+ ],
+ "env": {
+  "flags": [
+   "--context",
+   "--name"
+  ],
+  "vars": [
+   "HCLOUD_CONTEXT"
+  ],
+  "positional": true
+ },
+ "verbs": [
+  {
+   "re": "^(?:list|ls|get|show|view|describe|logs|status|info)$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^(?:delete|remove-records)$",
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes {noun} resources with {sub}",
+   "rule": "H3.destroy"
+  },
+  {
+   "re": "^(?:poweroff|power-off|shutdown|stop|halt|disable|detach|reset|reboot|power-cycle|power-reset)$",
+   "kind": "change",
+   "level": 1,
+   "say": "stops or detaches {noun} resources with {sub}",
+   "rule": "G.prod_change"
+  },
+  {
+   "re": "^(?:create|update|add|set|start|attach|resize|apply|upload|enable|poweron|power-on|deploy)$",
+   "kind": "change",
+   "level": 0,
+   "say": "changes {noun} resources with {sub}"
+  }
+ ],
+ "always": [
+  {
+   "flag": [
+    "--dry-run"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "previews {sub} without changing anything"
+  },
+  {
+   "flag": [
+    "--help",
+    "-h"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

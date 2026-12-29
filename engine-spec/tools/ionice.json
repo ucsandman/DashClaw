@@ -1,0 +1,19 @@
+{
+  "tool": "ionice",
+  "noun": "ionice",
+  "domain": "proc",
+  "valueFlags": [
+    "-c",
+    "--class",
+    "-n",
+    "--classdata",
+    "-p",
+    "--pid"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "shows the disk priority",
+    "handler": "wrap"
+  }
+}

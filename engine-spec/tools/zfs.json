@@ -1,0 +1,95 @@
+{
+  "tool": "zfs",
+  "noun": "ZFS",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "manages ZFS storage",
+    "rule": "G.disk"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "manages ZFS storage",
+      "rule": "G.disk"
+    },
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists ZFS datasets"
+    },
+    "get": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads ZFS settings"
+    },
+    "diff": {
+      "kind": "read",
+      "level": 0,
+      "say": "compares ZFS snapshots"
+    },
+    "send": {
+      "kind": "send",
+      "level": 0,
+      "say": "streams a ZFS snapshot"
+    },
+    "snapshot": {
+      "kind": "change",
+      "level": 0,
+      "say": "takes a ZFS snapshot"
+    },
+    "create": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a ZFS dataset"
+    },
+    "mount": {
+      "kind": "change",
+      "level": 0,
+      "say": "mounts ZFS datasets"
+    },
+    "set": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes a ZFS setting",
+      "rule": "G.disk"
+    },
+    "rollback": {
+      "kind": "destroy",
+      "level": 1,
+      "say": "rolls a ZFS dataset back to a snapshot",
+      "rule": "G.zfs_rollback"
+    },
+    "receive": {
+      "kind": "change",
+      "level": 1,
+      "say": "writes a ZFS snapshot into a dataset",
+      "rule": "G.disk"
+    },
+    "recv": {
+      "kind": "change",
+      "level": 1,
+      "say": "writes a ZFS snapshot into a dataset",
+      "rule": "G.disk"
+    },
+    "destroy": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "destroys the ZFS dataset {target}",
+      "rule": "H1.zfs",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "destroys a ZFS dataset"
+    }
+  },
+  "valueFlags": [
+    "-o",
+    "-t",
+    "-s",
+    "-S",
+    "-d"
+  ]
+}

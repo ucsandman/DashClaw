@@ -1,0 +1,102 @@
+{
+  "tool": "astro",
+  "noun": "Astro",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a Astro command"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a Astro command"
+    },
+    "build": {
+      "kind": "change",
+      "level": 0,
+      "say": "builds the app with Astro"
+    },
+    "dev": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Astro development server"
+    },
+    "develop": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Astro development server"
+    },
+    "start": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Astro server"
+    },
+    "preview": {
+      "kind": "exec",
+      "level": 0,
+      "say": "serves the built app for preview"
+    },
+    "lint": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks code style with Astro"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Astro environment details"
+    },
+    "clean": {
+      "kind": "destroy",
+      "level": 0,
+      "say": "removes the build cache"
+    },
+    "generate": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates files with Astro"
+    },
+    "g": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates files with Astro"
+    },
+    "add": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds a feature to the project with Astro"
+    },
+    "check": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks the project with Astro"
+    },
+    "sync": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates project types with Astro"
+    },
+    "test": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the project's tests with Astro"
+    },
+    "serve": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Astro development server"
+    },
+    "export": {
+      "kind": "change",
+      "level": 0,
+      "say": "exports the site as static files with Astro"
+    },
+    "typegen": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates types with Astro"
+    }
+  }
+}

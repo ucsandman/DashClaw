@@ -1,0 +1,28 @@
+{
+  "tool": "iconv",
+  "noun": "iconv",
+  "domain": "text",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "converts text encoding",
+    "target": {
+      "pos": 0
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "converts text encoding",
+      "target": {
+        "pos": 0
+      }
+    }
+  },
+  "valueFlags": [
+    "-f",
+    "-t",
+    "-o"
+  ]
+}

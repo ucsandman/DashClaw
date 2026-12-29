@@ -1,0 +1,32 @@
+{
+  "tool": "http-server",
+  "noun": "http-server",
+  "domain": "net",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "serves the files in {target} over the network",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "serves files over the network"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "serves the files in {target} over the network",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "serves files over the network"
+    }
+  },
+  "valueFlags": [
+    "-p",
+    "-l",
+    "--port",
+    "-a",
+    "-c"
+  ]
+}

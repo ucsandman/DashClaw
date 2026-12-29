@@ -1,0 +1,14 @@
+{
+  "tool": "powershell",
+  "aliases": [
+    "powershell_ise"
+  ],
+  "noun": "PowerShell",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "starts PowerShell",
+    "handler": "winshell"
+  }
+}

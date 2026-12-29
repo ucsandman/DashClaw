@@ -1,0 +1,19 @@
+{
+  "tool": "chpasswd",
+  "noun": "chpasswd",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 2,
+    "say": "changes user passwords",
+    "rule": "H10.password_change"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 2,
+      "say": "changes user passwords",
+      "rule": "H10.password_change"
+    }
+  }
+}

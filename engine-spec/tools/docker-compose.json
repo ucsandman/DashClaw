@@ -1,0 +1,343 @@
+{
+ "tool": "docker-compose",
+ "noun": "Docker Compose",
+ "domain": "container",
+ "aliases": [
+  "docker-compose.exe"
+ ],
+ "valueFlags": [
+  "-H",
+  "--host",
+  "--context",
+  "--config",
+  "--log-level",
+  "-f",
+  "--file",
+  "--project-name",
+  "-p",
+  "--profile",
+  "--env-file",
+  "--project-directory",
+  "-e",
+  "--env",
+  "-u",
+  "--user",
+  "-w",
+  "--workdir",
+  "-v",
+  "--volume",
+  "--mount",
+  "--name",
+  "--network",
+  "--net",
+  "--publish",
+  "-l",
+  "--label",
+  "--entrypoint",
+  "-h",
+  "--hostname",
+  "--platform",
+  "-m",
+  "--memory",
+  "--cpus",
+  "--restart",
+  "--filter",
+  "--format",
+  "--tag",
+  "--build-arg",
+  "--target",
+  "--pid",
+  "--ipc",
+  "--cap-add",
+  "--cap-drop",
+  "--device",
+  "--gpus",
+  "--add-host",
+  "--dns",
+  "--shm-size",
+  "--ulimit",
+  "--security-opt",
+  "--health-cmd",
+  "--log-driver",
+  "--log-opt",
+  "--tmpfs",
+  "--volumes-from",
+  "--pull",
+  "--progress",
+  "--secret",
+  "--ssh",
+  "--output",
+  "-o",
+  "--cache-from",
+  "--cache-to",
+  "--builder",
+  "--tail",
+  "--since",
+  "--until",
+  "--time",
+  "--signal",
+  "-s",
+  "--index",
+  "--scale",
+  "--timeout",
+  "--wait-timeout",
+  "--detach-keys",
+  "--username",
+  "--password",
+  "--replicas"
+ ],
+ "env": {
+  "flags": [
+   "--context",
+   "-H",
+   "--host"
+  ],
+  "vars": [
+   "DOCKER_HOST",
+   "DOCKER_CONTEXT",
+   "COMPOSE_PROJECT_NAME"
+  ]
+ },
+ "sub": {
+  "down": {
+   "kind": "change",
+   "level": 0,
+   "say": "stops and removes the compose containers",
+   "when": [
+    {
+     "flag": [
+      "-v",
+      "--volumes"
+     ],
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.local_volumes",
+     "say": "stops the compose containers and deletes their volumes",
+     "flags": [
+      "destructive"
+     ],
+     "sayNoTarget": "stops the compose containers and deletes their volumes"
+    }
+   ],
+   "envSensitive": false
+  },
+  "up": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts the compose services {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "starts the compose services",
+   "envSensitive": false
+  },
+  "build": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds the compose images",
+   "envSensitive": false
+  },
+  "logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads compose service logs",
+   "envSensitive": false
+  },
+  "ps": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists compose containers",
+   "envSensitive": false
+  },
+  "restart": {
+   "kind": "change",
+   "level": 0,
+   "say": "restarts compose services",
+   "envSensitive": false
+  },
+  "stop": {
+   "kind": "change",
+   "level": 0,
+   "say": "stops compose services",
+   "envSensitive": false
+  },
+  "start": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts compose services",
+   "envSensitive": false
+  },
+  "pause": {
+   "kind": "change",
+   "level": 0,
+   "say": "pauses compose services",
+   "envSensitive": false
+  },
+  "unpause": {
+   "kind": "change",
+   "level": 0,
+   "say": "resumes compose services",
+   "envSensitive": false
+  },
+  "kill": {
+   "kind": "change",
+   "level": 0,
+   "say": "kills compose containers",
+   "envSensitive": false
+  },
+  "exec": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command in the compose service {target}",
+   "target": {
+    "pos": 0
+   },
+   "exec": {
+    "fromPos": 1,
+    "remote": true
+   },
+   "sayNoTarget": "runs a command in the compose service",
+   "envSensitive": false
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a one off container for the compose service {target}",
+   "target": {
+    "pos": 0
+   },
+   "exec": {
+    "fromPos": 1,
+    "remote": true
+   },
+   "sayNoTarget": "runs a one off container for the compose service",
+   "when": [
+    {
+     "flag": [
+      "--privileged"
+     ],
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a privileged container from {target}",
+     "sayNoTarget": "starts a privileged container"
+    },
+    {
+     "re": "^(?:--volume=|-v=)?/:",
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a container with the host filesystem mounted",
+     "sayNoTarget": "starts a container with the host filesystem mounted"
+    },
+    {
+     "re": "^(?:--mount=)?type=bind,(?:source|src)=/,",
+     "level": 1,
+     "rule": "G.host_mount",
+     "say": "starts a container with the host filesystem mounted",
+     "sayNoTarget": "starts a container with the host filesystem mounted"
+    }
+   ],
+   "envSensitive": false
+  },
+  "pull": {
+   "kind": "change",
+   "level": 0,
+   "say": "pulls compose images",
+   "envSensitive": false
+  },
+  "push": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "pushes compose images to a registry",
+   "envSensitive": false
+  },
+  "rm": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes stopped compose containers",
+   "when": [
+    {
+     "flag": [
+      "-v",
+      "--volumes"
+     ],
+     "say": "removes stopped compose containers and their anonymous volumes",
+     "sayNoTarget": "removes stopped compose containers and their anonymous volumes"
+    }
+   ],
+   "envSensitive": false
+  },
+  "create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates compose containers",
+   "envSensitive": false
+  },
+  "cp": {
+   "kind": "change",
+   "level": 0,
+   "say": "copies files to or from a compose container",
+   "envSensitive": false
+  },
+  "config": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the resolved compose file",
+   "envSensitive": false
+  },
+  "watch": {
+   "kind": "change",
+   "level": 0,
+   "say": "rebuilds compose services as files change",
+   "envSensitive": false
+  },
+  "images": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads compose information",
+   "envSensitive": false
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads compose information",
+   "envSensitive": false
+  },
+  "port": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads compose information",
+   "envSensitive": false
+  },
+  "top": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads compose information",
+   "envSensitive": false
+  },
+  "events": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads compose information",
+   "envSensitive": false
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads compose information",
+   "envSensitive": false
+  },
+  "wait": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads compose information",
+   "envSensitive": false
+  },
+  "stats": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads compose information",
+   "envSensitive": false
+  }
+ }
+}

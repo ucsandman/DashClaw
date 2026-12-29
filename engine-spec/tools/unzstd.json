@@ -1,0 +1,16 @@
+{
+  "tool": "unzstd",
+  "noun": "unzstd",
+  "domain": "fs",
+  "valueFlags": [
+    "-S",
+    "--suffix",
+    "-o"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "unpacks files",
+    "handler": "archive"
+  }
+}

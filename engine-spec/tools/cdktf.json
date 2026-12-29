@@ -1,0 +1,124 @@
+{
+ "tool": "cdktf",
+ "noun": "CDK for Terraform",
+ "domain": "iac",
+ "valueFlags": [
+  "-a",
+  "--app",
+  "-o",
+  "--output",
+  "--var",
+  "--var-file",
+  "--template",
+  "--providers",
+  "--parallelism",
+  "--outputs-file"
+ ],
+ "env": {
+  "flags": [
+   "--var-file",
+   "--var"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "synth": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the CDKTF app"
+  },
+  "diff": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the CDKTF app"
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the CDKTF app"
+  },
+  "output": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the CDKTF app"
+  },
+  "debug": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the CDKTF app"
+  },
+  "provider list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the CDKTF app"
+  },
+  "destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.cdktf_destroy",
+   "say": "destroys the CDKTF stacks {target}",
+   "flags": [
+    "destructive"
+   ],
+   "sayNoTarget": "destroys the CDKTF stacks of this app",
+   "target": {
+    "rest": true
+   }
+  },
+  "deploy": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deploys the CDKTF stacks {target}",
+   "flags": [
+    "deploy"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "deploys the CDKTF stacks"
+  },
+  "watch": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "redeploys CDKTF stacks whenever files change"
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a new CDKTF project"
+  },
+  "get": {
+   "kind": "change",
+   "level": 0,
+   "say": "generates provider bindings"
+  },
+  "convert": {
+   "kind": "change",
+   "level": 0,
+   "say": "converts Terraform code"
+  },
+  "provider add": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds a Terraform provider to the project"
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Terraform Cloud",
+   "envSensitive": false
+  }
+ }
+}

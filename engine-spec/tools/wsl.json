@@ -1,0 +1,19 @@
+{
+  "tool": "wsl",
+  "noun": "wsl",
+  "domain": "proc",
+  "valueFlags": [
+    "-d",
+    "--distribution",
+    "-u",
+    "--user",
+    "--cd",
+    "--shell-type"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "starts the Linux subsystem",
+    "handler": "wrap"
+  }
+}

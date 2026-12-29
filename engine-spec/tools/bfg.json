@@ -1,0 +1,24 @@
+{
+  "tool": "bfg",
+  "noun": "git",
+  "domain": "git",
+  "fallback": {
+    "kind": "destroy",
+    "level": 2,
+    "say": "rewrites the whole git history in place",
+    "rule": "H4.history_rewrite"
+  },
+  "always": [
+    {
+      "flag": [
+        "--help",
+        "--version",
+        "--analyze",
+        "-h"
+      ],
+      "kind": "read",
+      "level": 0,
+      "say": "shows information without changing the history"
+    }
+  ]
+}

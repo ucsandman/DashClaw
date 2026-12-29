@@ -1,0 +1,17 @@
+{
+  "tool": "wipefs",
+  "noun": "wipefs",
+  "domain": "fs",
+  "valueFlags": [
+    "-t",
+    "--types",
+    "-o",
+    "--offset"
+  ],
+  "fallback": {
+    "kind": "destroy",
+    "level": 0,
+    "say": "wipes filesystem signatures",
+    "handler": "mkfs"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "tool": "caffeinate",
+  "aliases": [
+    "systemd-inhibit"
+  ],
+  "noun": "caffeinate",
+  "domain": "proc",
+  "valueFlags": [
+    "-t",
+    "-w"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "keeps this machine awake",
+    "handler": "wrap"
+  }
+}

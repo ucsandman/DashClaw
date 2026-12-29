@@ -1,0 +1,309 @@
+{
+ "tool": "mysqladmin",
+ "aliases": [
+  "mariadb-admin"
+ ],
+ "noun": "MySQL",
+ "domain": "db",
+ "valueFlags": [
+  "-u",
+  "--user",
+  "-h",
+  "--host",
+  "-P",
+  "--port",
+  "-D",
+  "--database",
+  "-e",
+  "--execute",
+  "-S",
+  "--socket",
+  "--defaults-file",
+  "--defaults-extra-file",
+  "--defaults-group-suffix",
+  "--ssl-ca",
+  "--ssl-cert",
+  "--ssl-key",
+  "--ssl-mode",
+  "--default-character-set",
+  "--protocol",
+  "--login-path",
+  "--init-command",
+  "--delimiter",
+  "--max-allowed-packet",
+  "--connect-timeout",
+  "-i",
+  "--sleep",
+  "-w",
+  "--wait",
+  "-c",
+  "--count"
+ ],
+ "env": {
+  "flags": [
+   "-h",
+   "--host",
+   "-D",
+   "--database",
+   "--defaults-group-suffix",
+   "--login-path"
+  ],
+  "vars": [
+   "MYSQL_HOST",
+   "MYSQL_DATABASE",
+   "MYSQL_URL",
+   "DATABASE_URL"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "read",
+   "level": 0,
+   "say": "contacts the MySQL server",
+   "flags": [
+    "database"
+   ]
+  },
+  "drop": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "drops the MySQL database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mysqladmin",
+     "sayNoTarget": "shows help for mysqladmin"
+    }
+   ]
+  },
+  "create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the MySQL database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "shutdown": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.db_shutdown",
+   "say": "shuts down the MySQL server",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mysqladmin",
+     "sayNoTarget": "shows help for mysqladmin"
+    }
+   ]
+  },
+  "password": {
+   "kind": "change",
+   "level": 2,
+   "rule": "H10.credential_change",
+   "say": "changes the password of the MySQL account in use",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mysqladmin",
+     "sayNoTarget": "shows help for mysqladmin"
+    }
+   ]
+  },
+  "kill": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.db_kill",
+   "say": "kills MySQL connections",
+   "flags": [
+    "database"
+   ]
+  },
+  "ping": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of the MySQL server",
+   "flags": [
+    "database"
+   ]
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of the MySQL server",
+   "flags": [
+    "database"
+   ]
+  },
+  "extended-status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of the MySQL server",
+   "flags": [
+    "database"
+   ]
+  },
+  "processlist": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of the MySQL server",
+   "flags": [
+    "database"
+   ]
+  },
+  "variables": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of the MySQL server",
+   "flags": [
+    "database"
+   ]
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of the MySQL server",
+   "flags": [
+    "database"
+   ]
+  },
+  "flush-hosts": {
+   "kind": "change",
+   "level": 0,
+   "say": "refreshes internal state of the MySQL server",
+   "flags": [
+    "database"
+   ]
+  },
+  "flush-logs": {
+   "kind": "change",
+   "level": 0,
+   "say": "refreshes internal state of the MySQL server",
+   "flags": [
+    "database"
+   ]
+  },
+  "flush-privileges": {
+   "kind": "change",
+   "level": 0,
+   "say": "refreshes internal state of the MySQL server",
+   "flags": [
+    "database"
+   ]
+  },
+  "flush-status": {
+   "kind": "change",
+   "level": 0,
+   "say": "refreshes internal state of the MySQL server",
+   "flags": [
+    "database"
+   ]
+  },
+  "flush-tables": {
+   "kind": "change",
+   "level": 0,
+   "say": "refreshes internal state of the MySQL server",
+   "flags": [
+    "database"
+   ]
+  },
+  "flush-threads": {
+   "kind": "change",
+   "level": 0,
+   "say": "refreshes internal state of the MySQL server",
+   "flags": [
+    "database"
+   ]
+  },
+  "refresh": {
+   "kind": "change",
+   "level": 0,
+   "say": "refreshes internal state of the MySQL server",
+   "flags": [
+    "database"
+   ]
+  },
+  "reload": {
+   "kind": "change",
+   "level": 0,
+   "say": "refreshes internal state of the MySQL server",
+   "flags": [
+    "database"
+   ]
+  },
+  "start-replica": {
+   "kind": "change",
+   "level": 0,
+   "say": "refreshes internal state of the MySQL server",
+   "flags": [
+    "database"
+   ]
+  },
+  "start-slave": {
+   "kind": "change",
+   "level": 0,
+   "say": "refreshes internal state of the MySQL server",
+   "flags": [
+    "database"
+   ]
+  },
+  "debug": {
+   "kind": "change",
+   "level": 0,
+   "say": "refreshes internal state of the MySQL server",
+   "flags": [
+    "database"
+   ]
+  },
+  "stop-replica": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.replication_stop",
+   "say": "stops MySQL replication",
+   "flags": [
+    "database"
+   ]
+  },
+  "stop-slave": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.replication_stop",
+   "say": "stops MySQL replication",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

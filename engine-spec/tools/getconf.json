@@ -1,0 +1,17 @@
+{
+  "tool": "getconf",
+  "noun": "getconf",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads system configuration values"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads system configuration values"
+    }
+  }
+}

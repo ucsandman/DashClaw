@@ -1,0 +1,329 @@
+{
+ "tool": "nodetool",
+ "noun": "Cassandra",
+ "domain": "db",
+ "valueFlags": [
+  "-h",
+  "--host",
+  "-p",
+  "--port",
+  "-u",
+  "--username",
+  "-pw",
+  "--password"
+ ],
+ "env": {
+  "flags": [
+   "-h",
+   "--host"
+  ]
+ },
+ "sub": {
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of the Cassandra cluster",
+   "flags": [
+    "database"
+   ]
+  },
+  "info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of the Cassandra cluster",
+   "flags": [
+    "database"
+   ]
+  },
+  "ring": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of the Cassandra cluster",
+   "flags": [
+    "database"
+   ]
+  },
+  "describecluster": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of the Cassandra cluster",
+   "flags": [
+    "database"
+   ]
+  },
+  "tpstats": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of the Cassandra cluster",
+   "flags": [
+    "database"
+   ]
+  },
+  "tablestats": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of the Cassandra cluster",
+   "flags": [
+    "database"
+   ]
+  },
+  "cfstats": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of the Cassandra cluster",
+   "flags": [
+    "database"
+   ]
+  },
+  "tablehistograms": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of the Cassandra cluster",
+   "flags": [
+    "database"
+   ]
+  },
+  "compactionstats": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of the Cassandra cluster",
+   "flags": [
+    "database"
+   ]
+  },
+  "netstats": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of the Cassandra cluster",
+   "flags": [
+    "database"
+   ]
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of the Cassandra cluster",
+   "flags": [
+    "database"
+   ]
+  },
+  "gossipinfo": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of the Cassandra cluster",
+   "flags": [
+    "database"
+   ]
+  },
+  "listsnapshots": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of the Cassandra cluster",
+   "flags": [
+    "database"
+   ]
+  },
+  "describering": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of the Cassandra cluster",
+   "flags": [
+    "database"
+   ]
+  },
+  "getendpoints": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of the Cassandra cluster",
+   "flags": [
+    "database"
+   ]
+  },
+  "flush": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs maintenance on a Cassandra node",
+   "flags": [
+    "database"
+   ]
+  },
+  "compact": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs maintenance on a Cassandra node",
+   "flags": [
+    "database"
+   ]
+  },
+  "repair": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs maintenance on a Cassandra node",
+   "flags": [
+    "database"
+   ]
+  },
+  "cleanup": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs maintenance on a Cassandra node",
+   "flags": [
+    "database"
+   ]
+  },
+  "scrub": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs maintenance on a Cassandra node",
+   "flags": [
+    "database"
+   ]
+  },
+  "upgradesstables": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs maintenance on a Cassandra node",
+   "flags": [
+    "database"
+   ]
+  },
+  "snapshot": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs maintenance on a Cassandra node",
+   "flags": [
+    "database"
+   ]
+  },
+  "refresh": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs maintenance on a Cassandra node",
+   "flags": [
+    "database"
+   ]
+  },
+  "rebuild": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs maintenance on a Cassandra node",
+   "flags": [
+    "database"
+   ]
+  },
+  "clearsnapshot": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.snapshot_delete",
+   "say": "deletes Cassandra snapshots",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for nodetool",
+     "sayNoTarget": "shows help for nodetool"
+    }
+   ]
+  },
+  "decommission": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.node_delete",
+   "say": "removes this node from the Cassandra cluster",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for nodetool",
+     "sayNoTarget": "shows help for nodetool"
+    }
+   ]
+  },
+  "removenode": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.node_delete",
+   "say": "removes a node from the Cassandra cluster",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for nodetool",
+     "sayNoTarget": "shows help for nodetool"
+    }
+   ]
+  },
+  "assassinate": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.node_delete",
+   "say": "force removes a node from the Cassandra cluster",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for nodetool",
+     "sayNoTarget": "shows help for nodetool"
+    }
+   ]
+  },
+  "drain": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.node_drain",
+   "say": "stops a Cassandra node from accepting writes",
+   "flags": [
+    "database"
+   ]
+  },
+  "stopdaemon": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.db_shutdown",
+   "say": "stops the Cassandra daemon",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for nodetool",
+     "sayNoTarget": "shows help for nodetool"
+    }
+   ]
+  }
+ }
+}

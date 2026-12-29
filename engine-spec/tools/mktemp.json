@@ -1,0 +1,21 @@
+{
+  "tool": "mktemp",
+  "noun": "mktemp",
+  "domain": "fs",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "creates a temporary file or folder"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a temporary file or folder"
+    }
+  },
+  "valueFlags": [
+    "-p",
+    "--tmpdir"
+  ]
+}

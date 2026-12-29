@@ -1,0 +1,25 @@
+{
+  "tool": "pushd",
+  "noun": "the shell",
+  "domain": "fs",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "changes directory to {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "swaps the remembered directories"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "changes directory to {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "swaps the remembered directories"
+    }
+  }
+}

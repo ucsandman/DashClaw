@@ -1,0 +1,14 @@
+{
+  "tool": "node",
+  "aliases": [
+    "nodejs"
+  ],
+  "noun": "Node",
+  "domain": "lang",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs Node",
+    "handler": "interp"
+  }
+}

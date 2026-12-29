@@ -1,0 +1,2441 @@
+{
+ "tool": "az",
+ "noun": "Azure",
+ "domain": "cloud",
+ "sub": {
+  "group delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the resource group {target}",
+   "rule": "H3.stack",
+   "target": {
+    "flag": [
+     "--name",
+     "-n",
+     "--resource-group",
+     "-g"
+    ]
+   }
+  },
+  "group create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the resource group {target}",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "vm delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the virtual machine {target}",
+   "rule": "H3.compute",
+   "target": {
+    "flag": [
+     "--name",
+     "-n",
+     "--ids"
+    ]
+   }
+  },
+  "vm deallocate": {
+   "kind": "change",
+   "level": 2,
+   "say": "deallocates the virtual machine {target}",
+   "rule": "H9.stop_service",
+   "target": {
+    "flag": [
+     "--name",
+     "-n",
+     "--ids"
+    ]
+   }
+  },
+  "vm stop": {
+   "kind": "change",
+   "level": 2,
+   "say": "stops the virtual machine {target}",
+   "rule": "H9.stop_service",
+   "target": {
+    "flag": [
+     "--name",
+     "-n",
+     "--ids"
+    ]
+   }
+  },
+  "vm start": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts the virtual machine {target}",
+   "target": {
+    "flag": [
+     "--name",
+     "-n",
+     "--ids"
+    ]
+   }
+  },
+  "vm restart": {
+   "kind": "change",
+   "level": 1,
+   "say": "restarts the virtual machine {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-n",
+     "--ids"
+    ]
+   }
+  },
+  "vm create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the virtual machine {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "vm run-command invoke": {
+   "kind": "exec",
+   "level": 1,
+   "say": "runs a command on virtual machine {target}",
+   "rule": "G.remote_exec",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "when": [
+    {
+     "re": "rm[ \\t]+-[a-zA-Z]*(?:rf|fr)|mkfs|DROP[ \\t]+(?:DATABASE|TABLE)|drop[ \\t]+(?:database|table)",
+     "kind": "exec",
+     "level": 2,
+     "say": "runs a destructive command on a virtual machine",
+     "rule": "H1.remote"
+    }
+   ]
+  },
+  "vm open-port": {
+   "kind": "change",
+   "level": 1,
+   "say": "opens a network port on virtual machine {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "vm user update": {
+   "kind": "change",
+   "level": 2,
+   "say": "changes login credentials on virtual machine {target}",
+   "rule": "H10.rotate",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "envSensitive": false
+  },
+  "vmss delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the scale set {target}",
+   "rule": "H3.compute",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "vmss scale": {
+   "kind": "change",
+   "level": 1,
+   "say": "resizes the scale set {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "when": [
+    {
+     "re": "^(?:--new-capacity=)?0$",
+     "kind": "change",
+     "level": 2,
+     "say": "scales the scale set {target} to zero",
+     "rule": "H9.stop_service"
+    }
+   ]
+  },
+  "disk delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the disk {target}",
+   "rule": "H3.storage",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "snapshot delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the snapshot {target}",
+   "rule": "H3.backup",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "image delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the machine image {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "storage account delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the storage account {target}",
+   "rule": "H3.storage",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "storage container delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the storage container {target}",
+   "rule": "H3.storage",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "storage share delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the file share {target}",
+   "rule": "H3.storage",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "storage share-rm delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the file share {target}",
+   "rule": "H3.storage",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "storage queue delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the storage queue {target}",
+   "rule": "H3.data",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "storage table delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the storage table {target}",
+   "rule": "H3.data",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "storage fs delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the data lake file system {target}",
+   "rule": "H3.storage",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "storage blob delete": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes the blob {target}",
+   "rule": "G.object_delete",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "storage blob delete-batch": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes blobs in bulk from {target}",
+   "rule": "H3.storage",
+   "target": {
+    "flag": [
+     "--source",
+     "-s"
+    ]
+   }
+  },
+  "storage file delete-batch": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes files in bulk from {target}",
+   "rule": "H3.storage",
+   "target": {
+    "flag": [
+     "--source",
+     "-s"
+    ]
+   }
+  },
+  "storage remove": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes storage content at {target}",
+   "rule": "G.object_delete",
+   "target": {
+    "flag": [
+     "--name",
+     "-n",
+     "--container-name",
+     "-c"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "--recursive"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "deletes everything under {target}",
+     "rule": "H3.storage"
+    }
+   ]
+  },
+  "storage blob sync": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "syncs to {target} and deletes blobs that are not in the source",
+   "rule": "H3.storage",
+   "target": {
+    "flag": [
+     "--container",
+     "-c"
+    ]
+   }
+  },
+  "storage blob upload": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads or copies files to Azure storage {target}",
+   "target": {
+    "flag": [
+     "--container-name",
+     "-c",
+     "--destination",
+     "-d",
+     "--name",
+     "-n"
+    ]
+   },
+   "sayNoTarget": "uploads or copies files to Azure storage"
+  },
+  "storage blob upload-batch": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads or copies files to Azure storage {target}",
+   "target": {
+    "flag": [
+     "--container-name",
+     "-c",
+     "--destination",
+     "-d",
+     "--name",
+     "-n"
+    ]
+   },
+   "sayNoTarget": "uploads or copies files to Azure storage"
+  },
+  "storage file upload": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads or copies files to Azure storage {target}",
+   "target": {
+    "flag": [
+     "--container-name",
+     "-c",
+     "--destination",
+     "-d",
+     "--name",
+     "-n"
+    ]
+   },
+   "sayNoTarget": "uploads or copies files to Azure storage"
+  },
+  "storage file upload-batch": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads or copies files to Azure storage {target}",
+   "target": {
+    "flag": [
+     "--container-name",
+     "-c",
+     "--destination",
+     "-d",
+     "--name",
+     "-n"
+    ]
+   },
+   "sayNoTarget": "uploads or copies files to Azure storage"
+  },
+  "storage blob copy start": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads or copies files to Azure storage {target}",
+   "target": {
+    "flag": [
+     "--container-name",
+     "-c",
+     "--destination",
+     "-d",
+     "--name",
+     "-n"
+    ]
+   },
+   "sayNoTarget": "uploads or copies files to Azure storage"
+  },
+  "storage copy": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads or copies files to Azure storage {target}",
+   "target": {
+    "flag": [
+     "--container-name",
+     "-c",
+     "--destination",
+     "-d",
+     "--name",
+     "-n"
+    ]
+   },
+   "sayNoTarget": "uploads or copies files to Azure storage"
+  },
+  "storage blob generate-sas": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a shared access link for {target}",
+   "rule": "G.presigned_url",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "envSensitive": false
+  },
+  "storage container generate-sas": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a shared access link for {target}",
+   "rule": "G.presigned_url",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "envSensitive": false
+  },
+  "storage account generate-sas": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints a shared access token for storage account {target}",
+   "rule": "H5.disclose",
+   "target": {
+    "flag": [
+     "--account-name"
+    ]
+   },
+   "envSensitive": false
+  },
+  "storage account keys list": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the access keys of storage account {target}",
+   "rule": "H5.disclose",
+   "target": {
+    "flag": [
+     "--account-name",
+     "-n"
+    ]
+   },
+   "envSensitive": false
+  },
+  "storage account keys renew": {
+   "kind": "change",
+   "level": 2,
+   "say": "rotates an access key of storage account {target}",
+   "rule": "H10.rotate",
+   "target": {
+    "flag": [
+     "--account-name",
+     "-n"
+    ]
+   },
+   "envSensitive": false
+  },
+  "storage account show-connection-string": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the connection string of storage account {target}",
+   "rule": "H5.disclose",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "envSensitive": false
+  },
+  "storage container set-permission": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes access to the storage container {target}",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "when": [
+    {
+     "re": "^(?:--public-access=)?(?:blob|container)$",
+     "kind": "change",
+     "level": 2,
+     "say": "makes the storage container {target} public",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "storage container create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the storage container {target}",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "--public-access"
+     ],
+     "re": "^(?:--public-access=)?(?:blob|container)$",
+     "kind": "change",
+     "level": 2,
+     "say": "creates the public storage container {target}",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "storage account update": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the storage account {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "--allow-blob-public-access"
+     ],
+     "re": "^(?:--allow-blob-public-access=)?true$",
+     "kind": "change",
+     "level": 2,
+     "say": "allows public access on storage account {target}",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "storage account create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the storage account {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "sql server delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the SQL server {target}",
+   "rule": "H3.database",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "sql db delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the SQL database {target}",
+   "rule": "H3.database",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "sql pool delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the SQL pool {target}",
+   "rule": "H3.database",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "sql mi delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the SQL managed instance {target}",
+   "rule": "H3.database",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "sql server create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the SQL server {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "sql db create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the SQL database {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "sql server firewall-rule create": {
+   "kind": "change",
+   "level": 1,
+   "say": "adds a SQL firewall rule {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "when": [
+    {
+     "re": "255\\.255\\.255\\.255",
+     "kind": "change",
+     "level": 2,
+     "say": "opens the SQL server firewall broadly",
+     "rule": "H10.open_network",
+     "envSensitive": false
+    }
+   ]
+  },
+  "postgres server delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the database server {target}",
+   "rule": "H3.database",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "postgres flexible-server delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the database server {target}",
+   "rule": "H3.database",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "postgres flexible-server db delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the database {target}",
+   "rule": "H3.database",
+   "target": {
+    "flag": [
+     "--database-name",
+     "-d"
+    ]
+   }
+  },
+  "postgres flexible-server create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the database server {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "mysql server delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the database server {target}",
+   "rule": "H3.database",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "mysql flexible-server delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the database server {target}",
+   "rule": "H3.database",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "mysql flexible-server db delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the database {target}",
+   "rule": "H3.database",
+   "target": {
+    "flag": [
+     "--database-name",
+     "-d"
+    ]
+   }
+  },
+  "mysql flexible-server create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the database server {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "mariadb server delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the database server {target}",
+   "rule": "H3.database",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "mariadb flexible-server delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the database server {target}",
+   "rule": "H3.database",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "mariadb flexible-server db delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the database {target}",
+   "rule": "H3.database",
+   "target": {
+    "flag": [
+     "--database-name",
+     "-d"
+    ]
+   }
+  },
+  "mariadb flexible-server create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the database server {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "cosmosdb delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Cosmos DB account {target}",
+   "rule": "H3.database",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "cosmosdb sql database delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Cosmos DB data store {target}",
+   "rule": "H3.database",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "cosmosdb sql container delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Cosmos DB data store {target}",
+   "rule": "H3.database",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "cosmosdb mongodb database delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Cosmos DB data store {target}",
+   "rule": "H3.database",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "cosmosdb mongodb collection delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Cosmos DB data store {target}",
+   "rule": "H3.database",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "cosmosdb keys list": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the keys of Cosmos DB account {target}",
+   "rule": "H5.disclose",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "envSensitive": false
+  },
+  "cosmosdb create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the Cosmos DB account {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "redis delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Redis cache {target}",
+   "rule": "H3.database",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "redis list-keys": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the access keys of Redis cache {target}",
+   "rule": "H5.disclose",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "envSensitive": false
+  },
+  "aks delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Kubernetes cluster {target}",
+   "rule": "H3.compute",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "aks nodepool delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the node pool {target}",
+   "rule": "H3.compute",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "aks create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the Kubernetes cluster {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "aks stop": {
+   "kind": "change",
+   "level": 2,
+   "say": "stops the Kubernetes cluster {target}",
+   "rule": "H9.stop_service",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "aks get-credentials": {
+   "kind": "change",
+   "level": 1,
+   "say": "adds cluster {target} to the local kube config",
+   "rule": "G.kubeconfig",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "envSensitive": false
+  },
+  "aks command invoke": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command in Kubernetes cluster {target}",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "exec": {
+    "flag": [
+     "--command",
+     "-c"
+    ],
+    "remote": true
+   }
+  },
+  "keyvault delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the key vault {target}",
+   "rule": "H3.secret",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "keyvault purge": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "permanently purges the key vault {target}",
+   "rule": "H3.secret",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "keyvault secret show": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the value of secret {target}",
+   "rule": "H5.disclose",
+   "target": {
+    "flag": [
+     "--name",
+     "-n",
+     "--id"
+    ]
+   },
+   "envSensitive": false
+  },
+  "keyvault secret download": {
+   "kind": "read",
+   "level": 2,
+   "say": "writes the value of secret {target} to a file",
+   "rule": "H5.disclose",
+   "target": {
+    "flag": [
+     "--name",
+     "-n",
+     "--id"
+    ]
+   },
+   "envSensitive": false
+  },
+  "keyvault secret delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the secret {target}",
+   "rule": "H3.secret",
+   "target": {
+    "flag": [
+     "--name",
+     "-n",
+     "--id"
+    ]
+   }
+  },
+  "keyvault key delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the encryption key {target}",
+   "rule": "H3.kms",
+   "target": {
+    "flag": [
+     "--name",
+     "-n",
+     "--id"
+    ]
+   }
+  },
+  "keyvault certificate delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the certificate {target}",
+   "rule": "H3.secret",
+   "target": {
+    "flag": [
+     "--name",
+     "-n",
+     "--id"
+    ]
+   }
+  },
+  "keyvault secret purge": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "permanently purges the secret {target}",
+   "rule": "H3.secret",
+   "target": {
+    "flag": [
+     "--name",
+     "-n",
+     "--id"
+    ]
+   }
+  },
+  "keyvault key purge": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "permanently purges the key {target}",
+   "rule": "H3.secret",
+   "target": {
+    "flag": [
+     "--name",
+     "-n",
+     "--id"
+    ]
+   }
+  },
+  "keyvault certificate purge": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "permanently purges the certificate {target}",
+   "rule": "H3.secret",
+   "target": {
+    "flag": [
+     "--name",
+     "-n",
+     "--id"
+    ]
+   }
+  },
+  "keyvault secret set": {
+   "kind": "change",
+   "level": 1,
+   "say": "writes the secret {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "ad sp delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the service principal {target}",
+   "rule": "H3.identity",
+   "target": {
+    "flag": [
+     "--id"
+    ]
+   }
+  },
+  "ad app delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the app registration {target}",
+   "rule": "H3.identity",
+   "target": {
+    "flag": [
+     "--id"
+    ]
+   }
+  },
+  "ad user delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the directory user {target}",
+   "rule": "H3.identity",
+   "target": {
+    "flag": [
+     "--id"
+    ]
+   }
+  },
+  "ad group delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the directory group {target}",
+   "rule": "H3.identity",
+   "target": {
+    "flag": [
+     "--group",
+     "-g"
+    ]
+   }
+  },
+  "ad sp create-for-rbac": {
+   "kind": "read",
+   "level": 2,
+   "say": "creates a service principal and prints its secret",
+   "rule": "H5.disclose",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "envSensitive": false,
+   "when": [
+    {
+     "re": "^(?:--role=)?(?:Owner|User Access Administrator|8e3af657-a8ff-443c-a75c-2fe8c4bcb635)$",
+     "kind": "change",
+     "level": 2,
+     "say": "creates a service principal with owner access",
+     "rule": "H10.admin",
+     "envSensitive": false
+    }
+   ]
+  },
+  "ad sp credential reset": {
+   "kind": "change",
+   "level": 2,
+   "say": "resets the credential of service principal {target}",
+   "rule": "H10.rotate",
+   "target": {
+    "flag": [
+     "--id"
+    ]
+   },
+   "envSensitive": false
+  },
+  "ad app credential reset": {
+   "kind": "change",
+   "level": 2,
+   "say": "resets the credential of app {target}",
+   "rule": "H10.rotate",
+   "target": {
+    "flag": [
+     "--id"
+    ]
+   },
+   "envSensitive": false
+  },
+  "ad user create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the directory user {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "flag": [
+     "--user-principal-name"
+    ]
+   }
+  },
+  "role assignment create": {
+   "kind": "change",
+   "level": 1,
+   "say": "assigns a role to {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "flag": [
+     "--assignee",
+     "--assignee-object-id"
+    ]
+   },
+   "when": [
+    {
+     "re": "^(?:--role=)?(?:Owner|User Access Administrator|8e3af657-a8ff-443c-a75c-2fe8c4bcb635)$",
+     "kind": "change",
+     "level": 2,
+     "say": "gives {target} owner access",
+     "rule": "H10.admin",
+     "envSensitive": false
+    }
+   ]
+  },
+  "role assignment delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "removes role assignments of {target}",
+   "rule": "H3.identity",
+   "target": {
+    "flag": [
+     "--assignee",
+     "--ids"
+    ]
+   }
+  },
+  "role definition delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the role definition {target}",
+   "rule": "H3.identity",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "identity delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the managed identity {target}",
+   "rule": "H3.identity",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "webapp delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the web app {target}",
+   "rule": "H3.compute",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "functionapp delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the function app {target}",
+   "rule": "H3.compute",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "staticwebapp delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the static web app {target}",
+   "rule": "H3.compute",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "webapp stop": {
+   "kind": "change",
+   "level": 2,
+   "say": "stops the web app {target}",
+   "rule": "H9.stop_service",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "webapp restart": {
+   "kind": "change",
+   "level": 1,
+   "say": "restarts the web app {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "webapp create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the web app {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "webapp config appsettings set": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes settings of the web app {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "webapp config appsettings delete": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes settings of the web app {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "webapp deployment source config-zip": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys code to the web app {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "functionapp stop": {
+   "kind": "change",
+   "level": 2,
+   "say": "stops the function app {target}",
+   "rule": "H9.stop_service",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "functionapp restart": {
+   "kind": "change",
+   "level": 1,
+   "say": "restarts the function app {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "functionapp create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the function app {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "functionapp config appsettings set": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes settings of the function app {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "functionapp config appsettings delete": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes settings of the function app {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "functionapp deployment source config-zip": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys code to the function app {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "webapp deploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys code to the web app {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "webapp up": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys code to the web app {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "webapp deployment list-publishing-profiles": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints publishing credentials of web app {target}",
+   "rule": "H5.disclose",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "envSensitive": false
+  },
+  "webapp deployment slot swap": {
+   "kind": "change",
+   "level": 1,
+   "say": "swaps the deployment slots of {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "staticwebapp secrets list": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the deployment token of {target}",
+   "rule": "H5.disclose",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "envSensitive": false
+  },
+  "appservice plan delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the app service plan {target}",
+   "rule": "H3.compute",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "containerapp delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the container app {target}",
+   "rule": "H3.compute",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "containerapp up": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys the container app {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "containerapp update": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the container app {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "container delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the container instance {target}",
+   "rule": "H3.compute",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "network nsg rule create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the network rule {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "when": [
+    {
+     "re": "^(?:--source-address-prefixes=|--source-address-prefix=)?(?:\\*|0\\.0\\.0\\.0/0|Internet|Any)$",
+     "kind": "change",
+     "level": 2,
+     "say": "opens network rule {target} to the whole internet",
+     "rule": "H10.open_network",
+     "envSensitive": false
+    }
+   ]
+  },
+  "network nsg rule update": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the network rule {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "when": [
+    {
+     "re": "^(?:--source-address-prefixes=|--source-address-prefix=)?(?:\\*|0\\.0\\.0\\.0/0|Internet|Any)$",
+     "kind": "change",
+     "level": 2,
+     "say": "opens network rule {target} to the whole internet",
+     "rule": "H10.open_network",
+     "envSensitive": false
+    }
+   ]
+  },
+  "network nsg delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the network security group {target}",
+   "rule": "H3.network",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "network nsg rule delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the network rule {target}",
+   "rule": "H3.network",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "network vnet delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the virtual network {target}",
+   "rule": "H3.network",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "network dns zone delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the DNS zone {target}",
+   "rule": "H3.dns",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "network private-dns zone delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the private DNS zone {target}",
+   "rule": "H3.dns",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "network dns record-set a delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the DNS record set {target}",
+   "rule": "H3.dns",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "network dns record-set aaaa delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the DNS record set {target}",
+   "rule": "H3.dns",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "network dns record-set cname delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the DNS record set {target}",
+   "rule": "H3.dns",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "network dns record-set mx delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the DNS record set {target}",
+   "rule": "H3.dns",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "network dns record-set txt delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the DNS record set {target}",
+   "rule": "H3.dns",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "network dns record-set ns delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the DNS record set {target}",
+   "rule": "H3.dns",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "network dns record-set srv delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the DNS record set {target}",
+   "rule": "H3.dns",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "network dns record-set ptr delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the DNS record set {target}",
+   "rule": "H3.dns",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "network dns record-set caa delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the DNS record set {target}",
+   "rule": "H3.dns",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "network public-ip delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the public IP address {target}",
+   "rule": "H3.network",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "network lb delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the load balancer {target}",
+   "rule": "H3.network",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "network application-gateway delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the application gateway {target}",
+   "rule": "H3.network",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "acr repository delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the container repository {target}",
+   "rule": "H3.registry",
+   "target": {
+    "flag": [
+     "--repository",
+     "--image",
+     "-t"
+    ]
+   }
+  },
+  "acr delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the container registry {target}",
+   "rule": "H3.registry",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "acr login": {
+   "kind": "change",
+   "level": 0,
+   "say": "signs Docker in to the registry {target}",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "acr credential show": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the password of registry {target}",
+   "rule": "H5.disclose",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "envSensitive": false
+  },
+  "acr build": {
+   "kind": "change",
+   "level": 1,
+   "say": "builds and pushes an image to registry {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--registry",
+     "-r"
+    ]
+   }
+  },
+  "monitor diagnostic-settings delete": {
+   "kind": "change",
+   "level": 2,
+   "say": "deletes the diagnostic logging setting {target}",
+   "rule": "H10.audit_logging",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "envSensitive": false
+  },
+  "monitor activity-log list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Azure activity log"
+  },
+  "monitor log-analytics workspace delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the log workspace {target}",
+   "rule": "H3.logs",
+   "target": {
+    "flag": [
+     "--workspace-name",
+     "-n"
+    ]
+   }
+  },
+  "monitor metrics alert delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the metric alert {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "backup vault delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the backup vault {target}",
+   "rule": "H3.backup",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "backup protection disable": {
+   "kind": "change",
+   "level": 1,
+   "say": "disables backup protection for {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--item-name",
+     "-n"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "--delete-backup-data"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "disables backup and deletes the backup data of {target}",
+     "rule": "H3.backup"
+    }
+   ]
+  },
+  "servicebus namespace delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Service Bus namespace {target}",
+   "rule": "H3.data",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "eventhubs namespace delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Event Hubs namespace {target}",
+   "rule": "H3.data",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "servicebus queue delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the queue {target}",
+   "rule": "H3.data",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "servicebus topic delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the topic {target}",
+   "rule": "H3.data",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "resource delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Azure resource {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--name",
+     "-n",
+     "--ids"
+    ]
+   }
+  },
+  "account get-access-token": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints a cloud access token",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "account set": {
+   "kind": "change",
+   "level": 0,
+   "say": "switches the active subscription to {target}",
+   "target": {
+    "flag": [
+     "--subscription",
+     "-s",
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "account show": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the active subscription"
+  },
+  "account list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists subscriptions"
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "signs in to Azure"
+  },
+  "logout": {
+   "kind": "change",
+   "level": 0,
+   "say": "signs out of Azure"
+  },
+  "deployment group create": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys a template to resource group {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--resource-group",
+     "-g"
+    ]
+   },
+   "when": [
+    {
+     "re": "^(?:--mode=)?Complete$",
+     "kind": "destroy",
+     "level": 2,
+     "say": "deploys in complete mode to {target} and deletes resources that are not in the template",
+     "rule": "H3.stack"
+    }
+   ]
+  },
+  "deployment sub create": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys a template to the subscription",
+   "rule": "G.prod_change"
+  },
+  "deployment group what-if": {
+   "kind": "read",
+   "level": 0,
+   "say": "previews a deployment"
+  },
+  "deployment sub what-if": {
+   "kind": "read",
+   "level": 0,
+   "say": "previews a deployment"
+  },
+  "deployment group validate": {
+   "kind": "read",
+   "level": 0,
+   "say": "validates a deployment"
+  },
+  "deployment group delete": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the deployment record {target}",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "consumption reservation purchase": {
+   "kind": "spend",
+   "level": 2,
+   "say": "buys an Azure reservation",
+   "rule": "H7.purchase",
+   "envSensitive": false
+  },
+  "reservations reservation-order purchase": {
+   "kind": "spend",
+   "level": 2,
+   "say": "buys an Azure reservation",
+   "rule": "H7.purchase",
+   "envSensitive": false
+  },
+  "appservice domain create": {
+   "kind": "spend",
+   "level": 2,
+   "say": "registers the paid domain {target}",
+   "rule": "H7.purchase",
+   "target": {
+    "flag": [
+     "--hostname"
+    ]
+   },
+   "envSensitive": false
+  },
+  "rest": {
+   "kind": "read",
+   "level": 0,
+   "say": "calls the Azure API at {target}",
+   "target": {
+    "flag": [
+     "--url",
+     "--uri",
+     "-u"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "--method",
+      "-m"
+     ],
+     "re": "^(?:--method=)?(?:put|post|patch|PUT|POST|PATCH)$",
+     "kind": "change",
+     "level": 1,
+     "say": "writes to the Azure API at {target}",
+     "rule": "G.prod_change"
+    },
+    {
+     "flag": [
+      "--method",
+      "-m"
+     ],
+     "re": "^(?:--method=)?(?:delete|DELETE)$",
+     "kind": "destroy",
+     "level": 2,
+     "say": "sends a delete request to the Azure API at {target}",
+     "rule": "H3.destroy"
+    }
+   ]
+  }
+ },
+ "aliases": [
+  "az.cmd",
+  "az.exe"
+ ],
+ "valueFlags": [
+  "--access",
+  "--account-key",
+  "--account-name",
+  "--admin-password",
+  "--admin-username",
+  "--allow-blob-public-access",
+  "--assignee",
+  "--assignee-object-id",
+  "--auth-mode",
+  "--body",
+  "--command",
+  "--command-id",
+  "--connection-string",
+  "--container",
+  "--container-name",
+  "--database-name",
+  "--destination",
+  "--destination-port-ranges",
+  "--direction",
+  "--display-name",
+  "--end-ip-address",
+  "--environment",
+  "--expiry",
+  "--file",
+  "--group",
+  "--headers",
+  "--hostname",
+  "--id",
+  "--ids",
+  "--image",
+  "--item-name",
+  "--location",
+  "--method",
+  "--mode",
+  "--name",
+  "--new-capacity",
+  "--node-count",
+  "--nsg-name",
+  "--output",
+  "--parameters",
+  "--password",
+  "--permissions",
+  "--plan",
+  "--port",
+  "--priority",
+  "--protocol",
+  "--public-access",
+  "--query",
+  "--registry",
+  "--repository",
+  "--resource-group",
+  "--role",
+  "--runtime",
+  "--sas-token",
+  "--scope",
+  "--scopes",
+  "--scripts",
+  "--server",
+  "--settings",
+  "--size",
+  "--sku",
+  "--source",
+  "--source-address-prefixes",
+  "--src",
+  "--src-path",
+  "--start-ip-address",
+  "--subscription",
+  "--tags",
+  "--template-file",
+  "--template-uri",
+  "--tenant",
+  "--uri",
+  "--url",
+  "--user-principal-name",
+  "--username",
+  "--value",
+  "--vault-name",
+  "--workspace-name",
+  "--zone-name",
+  "-c",
+  "-d",
+  "-f",
+  "-g",
+  "-l",
+  "-m",
+  "-n",
+  "-o",
+  "-p",
+  "-r",
+  "-s",
+  "-u"
+ ],
+ "env": {
+  "flags": [
+   "--subscription",
+   "--resource-group",
+   "-g",
+   "--name",
+   "-n",
+   "--account-name",
+   "--vault-name",
+   "--server"
+  ],
+  "vars": [
+   "AZURE_SUBSCRIPTION_ID",
+   "AZURE_DEFAULTS_GROUP"
+  ]
+ },
+ "verbs": [
+  {
+   "re": "^(?:list|show|exists|check-name|check-name-availability|get|list-[a-z-]+|show-[a-z-]+|query|wait|version)$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^(?:delete|purge|delete-batch|destroy)$",
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes {noun} resources with {sub}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--name",
+     "-n",
+     "--ids"
+    ]
+   }
+  },
+  {
+   "re": "^(?:stop|disable|deallocate|reset|restart|revoke|remove|cancel|swap|deactivate|detach)$",
+   "kind": "change",
+   "level": 1,
+   "say": "stops, removes or disables {noun} settings with {sub}",
+   "rule": "G.prod_change"
+  },
+  {
+   "re": "^(?:create|update|set|add|start|enable|assign|attach|import|upload|deploy|scale|up|invoke|run|apply)$",
+   "kind": "change",
+   "level": 0,
+   "say": "changes {noun} resources with {sub}"
+  }
+ ],
+ "always": [
+  {
+   "flag": [
+    "--what-if",
+    "--dry-run",
+    "--validate",
+    "--validate-only"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "previews {sub} without changing anything"
+  },
+  {
+   "flag": [
+    "--help",
+    "-h"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

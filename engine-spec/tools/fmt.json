@@ -1,0 +1,26 @@
+{
+  "tool": "fmt",
+  "noun": "fmt",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reflows text",
+    "target": {
+      "rest": true
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "reflows text",
+      "target": {
+        "rest": true
+      }
+    }
+  },
+  "valueFlags": [
+    "-w"
+  ]
+}

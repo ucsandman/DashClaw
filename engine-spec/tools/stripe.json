@@ -1,0 +1,694 @@
+{
+ "tool": "stripe",
+ "noun": "Stripe",
+ "domain": "platform",
+ "sub": {
+  "payouts create": {
+   "kind": "spend",
+   "level": 1,
+   "say": "creates a payout in Stripe test mode",
+   "rule": "G.money_test",
+   "when": [
+    {
+     "say": "creates a payout with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--live"
+     ]
+    },
+    {
+     "say": "creates a payout with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "re": "(?:^|=)(?:sk|rk)_live_"
+    }
+   ],
+   "flags": [
+    "spend"
+   ]
+  },
+  "refunds create": {
+   "kind": "spend",
+   "level": 1,
+   "say": "creates a refund in Stripe test mode",
+   "rule": "G.money_test",
+   "when": [
+    {
+     "say": "creates a refund with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--live"
+     ]
+    },
+    {
+     "say": "creates a refund with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "re": "(?:^|=)(?:sk|rk)_live_"
+    }
+   ],
+   "flags": [
+    "spend"
+   ]
+  },
+  "charges create": {
+   "kind": "spend",
+   "level": 1,
+   "say": "creates a charge in Stripe test mode",
+   "rule": "G.money_test",
+   "when": [
+    {
+     "say": "creates a charge with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--live"
+     ]
+    },
+    {
+     "say": "creates a charge with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "re": "(?:^|=)(?:sk|rk)_live_"
+    }
+   ],
+   "flags": [
+    "spend"
+   ]
+  },
+  "charges capture": {
+   "kind": "spend",
+   "level": 1,
+   "say": "captures the charge {target} in Stripe test mode",
+   "rule": "G.money_test",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "say": "captures the charge {target} with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--live"
+     ]
+    },
+    {
+     "say": "captures the charge {target} with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "re": "(?:^|=)(?:sk|rk)_live_"
+    }
+   ],
+   "flags": [
+    "spend"
+   ]
+  },
+  "transfers create": {
+   "kind": "spend",
+   "level": 1,
+   "say": "transfers funds in Stripe test mode",
+   "rule": "G.money_test",
+   "when": [
+    {
+     "say": "transfers funds with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--live"
+     ]
+    },
+    {
+     "say": "transfers funds with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "re": "(?:^|=)(?:sk|rk)_live_"
+    }
+   ],
+   "flags": [
+    "spend"
+   ]
+  },
+  "topups create": {
+   "kind": "spend",
+   "level": 1,
+   "say": "tops up the account balance in Stripe test mode",
+   "rule": "G.money_test",
+   "when": [
+    {
+     "say": "tops up the account balance with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--live"
+     ]
+    },
+    {
+     "say": "tops up the account balance with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "re": "(?:^|=)(?:sk|rk)_live_"
+    }
+   ],
+   "flags": [
+    "spend"
+   ]
+  },
+  "payment_intents create": {
+   "kind": "spend",
+   "level": 1,
+   "say": "creates a payment in Stripe test mode",
+   "rule": "G.money_test",
+   "when": [
+    {
+     "say": "creates a payment with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--live"
+     ]
+    },
+    {
+     "say": "creates a payment with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "re": "(?:^|=)(?:sk|rk)_live_"
+    }
+   ],
+   "flags": [
+    "spend"
+   ]
+  },
+  "payment_intents confirm": {
+   "kind": "spend",
+   "level": 1,
+   "say": "confirms the payment {target} in Stripe test mode",
+   "rule": "G.money_test",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "say": "confirms the payment {target} with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--live"
+     ]
+    },
+    {
+     "say": "confirms the payment {target} with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "re": "(?:^|=)(?:sk|rk)_live_"
+    }
+   ],
+   "flags": [
+    "spend"
+   ]
+  },
+  "payment_intents capture": {
+   "kind": "spend",
+   "level": 1,
+   "say": "captures the payment {target} in Stripe test mode",
+   "rule": "G.money_test",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "say": "captures the payment {target} with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--live"
+     ]
+    },
+    {
+     "say": "captures the payment {target} with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "re": "(?:^|=)(?:sk|rk)_live_"
+    }
+   ],
+   "flags": [
+    "spend"
+   ]
+  },
+  "invoices pay": {
+   "kind": "spend",
+   "level": 1,
+   "say": "pays the invoice {target} in Stripe test mode",
+   "rule": "G.money_test",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "say": "pays the invoice {target} with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--live"
+     ]
+    },
+    {
+     "say": "pays the invoice {target} with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "re": "(?:^|=)(?:sk|rk)_live_"
+    }
+   ],
+   "flags": [
+    "spend"
+   ]
+  },
+  "subscriptions create": {
+   "kind": "spend",
+   "level": 1,
+   "say": "creates a billed subscription in Stripe test mode",
+   "rule": "G.money_test",
+   "when": [
+    {
+     "say": "creates a billed subscription with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--live"
+     ]
+    },
+    {
+     "say": "creates a billed subscription with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "re": "(?:^|=)(?:sk|rk)_live_"
+    }
+   ],
+   "flags": [
+    "spend"
+   ]
+  },
+  "payouts cancel": {
+   "kind": "spend",
+   "level": 1,
+   "say": "cancels the payout {target} in Stripe test mode",
+   "rule": "G.money_test",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "say": "cancels the payout {target} with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--live"
+     ]
+    },
+    {
+     "say": "cancels the payout {target} with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "re": "(?:^|=)(?:sk|rk)_live_"
+    }
+   ],
+   "flags": [
+    "spend"
+   ]
+  },
+  "payouts reverse": {
+   "kind": "spend",
+   "level": 1,
+   "say": "reverses the payout {target} in Stripe test mode",
+   "rule": "G.money_test",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "say": "reverses the payout {target} with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--live"
+     ]
+    },
+    {
+     "say": "reverses the payout {target} with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "re": "(?:^|=)(?:sk|rk)_live_"
+    }
+   ],
+   "flags": [
+    "spend"
+   ]
+  },
+  "transfers create_reversal": {
+   "kind": "spend",
+   "level": 1,
+   "say": "reverses a transfer in Stripe test mode",
+   "rule": "G.money_test",
+   "when": [
+    {
+     "say": "reverses a transfer with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--live"
+     ]
+    },
+    {
+     "say": "reverses a transfer with real money",
+     "level": 2,
+     "rule": "H7.money",
+     "re": "(?:^|=)(?:sk|rk)_live_"
+    }
+   ],
+   "flags": [
+    "spend"
+   ]
+  },
+  "customers delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Stripe customer object {target}",
+   "rule": "H3.stripe_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "products delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Stripe product object {target}",
+   "rule": "H3.stripe_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "prices delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Stripe price object {target}",
+   "rule": "H3.stripe_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "coupons delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Stripe coupon object {target}",
+   "rule": "H3.stripe_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "plans delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Stripe plan object {target}",
+   "rule": "H3.stripe_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "invoices delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Stripe invoice object {target}",
+   "rule": "H3.stripe_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "invoiceitems delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Stripe invoiceitem object {target}",
+   "rule": "H3.stripe_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "accounts delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Stripe account object {target}",
+   "rule": "H3.stripe_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "webhook_endpoints delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Stripe webhook_endpoint object {target}",
+   "rule": "H3.stripe_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "payment_links delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Stripe payment_link object {target}",
+   "rule": "H3.stripe_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "tax_rates delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Stripe tax_rate object {target}",
+   "rule": "H3.stripe_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "skus delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Stripe sku object {target}",
+   "rule": "H3.stripe_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "tax_ids delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Stripe tax_id object {target}",
+   "rule": "H3.stripe_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "apple_pay_domains delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Stripe apple_pay_domain object {target}",
+   "rule": "H3.stripe_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "subscriptions cancel": {
+   "kind": "change",
+   "level": 1,
+   "say": "cancels the Stripe subscription {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "level": 2,
+     "rule": "H3.subscription_cancel",
+     "kind": "destroy",
+     "flag": [
+      "--live"
+     ]
+    }
+   ]
+  },
+  "post": {
+   "kind": "change",
+   "level": 1,
+   "say": "sends a write request to the Stripe API path {target} in test mode",
+   "rule": "G.money_test",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "say": "sends a write request to the live Stripe API path {target}",
+     "level": 1,
+     "rule": "G.api_write",
+     "flag": [
+      "--live"
+     ]
+    },
+    {
+     "say": "moves real money through the Stripe API path {target}",
+     "level": 2,
+     "rule": "H7.money",
+     "kind": "spend",
+     "flag": [
+      "--live"
+     ],
+     "re": "/v1/(?:payouts|refunds|charges|transfers|topups|payment_intents)",
+     "flags": [
+      "spend"
+     ]
+    }
+   ]
+  },
+  "delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "sends a DELETE request to the Stripe API path {target}",
+   "rule": "H3.api_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Stripe API path {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "listen": {
+   "kind": "read",
+   "level": 0,
+   "say": "listens for Stripe events"
+  },
+  "logs tail": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Stripe request logs"
+  },
+  "trigger": {
+   "kind": "exec",
+   "level": 0,
+   "say": "triggers the Stripe test event {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Stripe"
+  },
+  "logout": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs out of Stripe"
+  },
+  "open": {
+   "kind": "read",
+   "level": 0,
+   "say": "opens a Stripe page"
+  },
+  "resources": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Stripe resources"
+  },
+  "samples": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Stripe sample project"
+  },
+  "config": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the Stripe CLI config, including API keys",
+   "rule": "H5.secret_print",
+   "when": [
+    {
+     "say": "changes the Stripe CLI config",
+     "level": 0,
+     "kind": "change",
+     "flag": [
+      "--set",
+      "--unset",
+      "--edit",
+      "-e"
+     ]
+    },
+    {
+     "say": "lists the Stripe CLI config, including API keys",
+     "level": 2,
+     "rule": "H5.secret_print",
+     "kind": "read",
+     "flag": [
+      "--list"
+     ]
+    }
+   ],
+   "flags": [
+    "secret_exposure"
+   ]
+  }
+ },
+ "valueFlags": [
+  "--api-key",
+  "-d",
+  "--data",
+  "--project-name",
+  "-p",
+  "--stripe-account",
+  "--stripe-version",
+  "-c",
+  "--confirm-value",
+  "--config",
+  "--forward-to",
+  "-f",
+  "--events",
+  "-e"
+ ],
+ "verbs": [
+  {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Stripe object",
+   "rule": "H3.stripe_delete",
+   "target": {
+    "pos": 0
+   },
+   "re": "^(?:delete)$"
+  },
+  {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Stripe data",
+   "re": "^(?:list|retrieve|search|get)$"
+  },
+  {
+   "kind": "change",
+   "level": 1,
+   "say": "writes a Stripe object",
+   "rule": "G.money_test",
+   "when": [
+    {
+     "say": "writes a live Stripe object",
+     "level": 1,
+     "rule": "G.prod_change",
+     "flag": [
+      "--live"
+     ]
+    }
+   ],
+   "re": "^(?:create|update|confirm|capture|cancel|finalize_invoice|send_invoice|expire|void_invoice|attach|detach)$"
+  }
+ ]
+}

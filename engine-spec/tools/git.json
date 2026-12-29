@@ -1,0 +1,18 @@
+{
+  "tool": "git",
+  "noun": "git",
+  "domain": "git",
+  "valueFlags": [
+    "-C",
+    "-c",
+    "--git-dir",
+    "--work-tree",
+    "--namespace"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs git",
+    "handler": "git"
+  }
+}

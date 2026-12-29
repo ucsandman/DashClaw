@@ -1,0 +1,37 @@
+{
+  "tool": "ping",
+  "noun": "ping",
+  "domain": "net",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks whether {target} is reachable",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "checks network reachability"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks whether {target} is reachable",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "checks network reachability"
+    }
+  },
+  "valueFlags": [
+    "-c",
+    "-i",
+    "-W",
+    "-w",
+    "-s",
+    "-t",
+    "-m"
+  ],
+  "aliases": [
+    "ping6"
+  ]
+}

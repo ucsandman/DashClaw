@@ -1,0 +1,79 @@
+{
+  "tool": "schtasks",
+  "noun": "schtasks",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "manages scheduled tasks",
+    "rule": "G.persistence",
+    "when": [
+      {
+        "re": "^/[qQ][uU][eE][rR][yY]$",
+        "say": "lists scheduled tasks",
+        "kind": "read",
+        "level": 0,
+        "rule": ""
+      },
+      {
+        "re": "^/(?:[cC][rR][eE][aA][tT][eE]|[cC][hH][aA][nN][gG][eE])$",
+        "say": "creates or changes a scheduled task",
+        "rule": "G.persistence",
+        "kind": "change",
+        "level": 1
+      },
+      {
+        "re": "^/[dD][eE][lL][eE][tT][eE]$",
+        "say": "deletes a scheduled task",
+        "rule": "G.scheduled_delete",
+        "kind": "destroy",
+        "level": 1
+      },
+      {
+        "re": "^/(?:[rR][uU][nN]|[eE][nN][dD])$",
+        "say": "starts or stops a scheduled task",
+        "rule": "G.scheduled_run",
+        "kind": "exec",
+        "level": 1
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "manages scheduled tasks",
+      "rule": "G.persistence",
+      "when": [
+        {
+          "re": "^/[qQ][uU][eE][rR][yY]$",
+          "say": "lists scheduled tasks",
+          "kind": "read",
+          "level": 0,
+          "rule": ""
+        },
+        {
+          "re": "^/(?:[cC][rR][eE][aA][tT][eE]|[cC][hH][aA][nN][gG][eE])$",
+          "say": "creates or changes a scheduled task",
+          "rule": "G.persistence",
+          "kind": "change",
+          "level": 1
+        },
+        {
+          "re": "^/[dD][eE][lL][eE][tT][eE]$",
+          "say": "deletes a scheduled task",
+          "rule": "G.scheduled_delete",
+          "kind": "destroy",
+          "level": 1
+        },
+        {
+          "re": "^/(?:[rR][uU][nN]|[eE][nN][dD])$",
+          "say": "starts or stops a scheduled task",
+          "rule": "G.scheduled_run",
+          "kind": "exec",
+          "level": 1
+        }
+      ]
+    }
+  }
+}

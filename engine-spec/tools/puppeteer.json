@@ -1,0 +1,17 @@
+{
+  "tool": "puppeteer",
+  "noun": "Puppeteer",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "manages test browsers with Puppeteer"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "manages test browsers with Puppeteer"
+    }
+  }
+}

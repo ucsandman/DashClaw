@@ -1,0 +1,17 @@
+{
+  "tool": "blkid",
+  "noun": "blkid",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows disk identifiers"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows disk identifiers"
+    }
+  }
+}

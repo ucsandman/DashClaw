@@ -1,0 +1,64 @@
+{
+ "tool": "apt-cache",
+ "noun": "apt",
+ "domain": "pkg",
+ "sub": {
+  "show": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads apt package information"
+  },
+  "search": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads apt package information"
+  },
+  "policy": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads apt package information"
+  },
+  "depends": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads apt package information"
+  },
+  "rdepends": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads apt package information"
+  },
+  "showpkg": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads apt package information"
+  },
+  "madison": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads apt package information"
+  },
+  "pkgnames": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads apt package information"
+  },
+  "stats": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads apt package information"
+  },
+  "dump": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads apt package information"
+  }
+ },
+ "valueFlags": [
+  "-o",
+  "-t",
+  "--target-release",
+  "-c",
+  "--config-file"
+ ]
+}

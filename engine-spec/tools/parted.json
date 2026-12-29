@@ -1,0 +1,95 @@
+{
+  "tool": "parted",
+  "noun": "parted",
+  "domain": "sys",
+  "fallback": {
+    "kind": "destroy",
+    "level": 2,
+    "say": "changes the partitions on {target}",
+    "rule": "H1.partition",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "changes disk partitions",
+    "when": [
+      {
+        "flag": [
+          "-l",
+          "--list",
+          "-V",
+          "--version",
+          "-h",
+          "--help"
+        ],
+        "say": "lists disk partitions",
+        "kind": "read",
+        "level": 0,
+        "rule": ""
+      },
+      {
+        "re": "^(?:print|align-check|unit)$",
+        "say": "shows disk partitions",
+        "kind": "read",
+        "level": 0,
+        "rule": ""
+      },
+      {
+        "re": "^(?:mklabel|mktable|mkpart|mkpartfs|rm|resizepart|resize|move|mkfs|rescue|set|toggle|name)$",
+        "say": "changes the partitions on {target}",
+        "rule": "H1.partition",
+        "kind": "destroy",
+        "level": 2,
+        "target": {
+          "pos": 0
+        },
+        "sayNoTarget": "changes disk partitions"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "changes the partitions on {target}",
+      "rule": "H1.partition",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "changes disk partitions",
+      "when": [
+        {
+          "flag": [
+            "-l",
+            "--list",
+            "-V",
+            "--version",
+            "-h",
+            "--help"
+          ],
+          "say": "lists disk partitions",
+          "kind": "read",
+          "level": 0,
+          "rule": ""
+        },
+        {
+          "re": "^(?:print|align-check|unit)$",
+          "say": "shows disk partitions",
+          "kind": "read",
+          "level": 0,
+          "rule": ""
+        },
+        {
+          "re": "^(?:mklabel|mktable|mkpart|mkpartfs|rm|resizepart|resize|move|mkfs|rescue|set|toggle|name)$",
+          "say": "changes the partitions on {target}",
+          "rule": "H1.partition",
+          "kind": "destroy",
+          "level": 2,
+          "target": {
+            "pos": 0
+          },
+          "sayNoTarget": "changes disk partitions"
+        }
+      ]
+    }
+  }
+}

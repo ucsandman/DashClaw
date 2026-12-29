@@ -1,0 +1,73 @@
+{
+  "tool": "mount",
+  "noun": "mount",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "lists mounted disks",
+    "when": [
+      {
+        "pos": 0,
+        "re": "^[^ ]",
+        "kind": "change",
+        "level": 1,
+        "rule": "G.mount",
+        "say": "mounts a disk or folder"
+      },
+      {
+        "flag": [
+          "-a",
+          "--all",
+          "-o",
+          "--bind",
+          "--move",
+          "--rbind"
+        ],
+        "kind": "change",
+        "level": 1,
+        "rule": "G.mount",
+        "say": "mounts a disk or folder"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists mounted disks",
+      "when": [
+        {
+          "pos": 0,
+          "re": "^[^ ]",
+          "kind": "change",
+          "level": 1,
+          "rule": "G.mount",
+          "say": "mounts a disk or folder"
+        },
+        {
+          "flag": [
+            "-a",
+            "--all",
+            "-o",
+            "--bind",
+            "--move",
+            "--rbind"
+          ],
+          "kind": "change",
+          "level": 1,
+          "rule": "G.mount",
+          "say": "mounts a disk or folder"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-t",
+    "--types",
+    "-o",
+    "--options",
+    "-L",
+    "-U"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "tool": "tox",
+  "noun": "tox",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the project's test environments with tox"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the project's test environments with tox"
+    }
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "tool": "rg",
+  "noun": "rg",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "searches {target} for text",
+    "target": {
+      "pos": 1
+    },
+    "sayNoTarget": "searches files for text",
+    "when": [
+      {
+        "flag": [
+          "-e",
+          "--regexp",
+          "--file"
+        ],
+        "target": {
+          "pos": 0
+        }
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "searches {target} for text",
+      "target": {
+        "pos": 1
+      },
+      "sayNoTarget": "searches files for text",
+      "when": [
+        {
+          "flag": [
+            "-e",
+            "--regexp",
+            "--file"
+          ],
+          "target": {
+            "pos": 0
+          }
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-e",
+    "--regexp",
+    "-f",
+    "--file",
+    "-m",
+    "--max-count",
+    "-A",
+    "-B",
+    "-C",
+    "-g",
+    "--glob",
+    "-t",
+    "--type",
+    "-T",
+    "--type-not",
+    "--max-depth",
+    "--color",
+    "--sort",
+    "-j",
+    "--threads",
+    "-M",
+    "--max-columns",
+    "--pre",
+    "-E",
+    "--encoding",
+    "-r",
+    "--replace"
+  ]
+}

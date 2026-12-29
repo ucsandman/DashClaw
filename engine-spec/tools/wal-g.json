@@ -1,0 +1,94 @@
+{
+ "tool": "wal-g",
+ "noun": "Postgres backups",
+ "domain": "db",
+ "sub": {
+  "backup-push": {
+   "kind": "change",
+   "level": 0,
+   "say": "uploads a database backup",
+   "flags": [
+    "database"
+   ]
+  },
+  "backup-list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the database backups",
+   "flags": [
+    "database"
+   ]
+  },
+  "backup-fetch": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.restore",
+   "say": "downloads a database backup into a data directory",
+   "flags": [
+    "database"
+   ]
+  },
+  "delete": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows which database backups would be deleted",
+   "when": [
+    {
+     "flag": [
+      "--confirm"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.backup_delete",
+     "say": "deletes database backups",
+     "sayNoTarget": "deletes database backups"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for wal-g",
+     "sayNoTarget": "shows help for wal-g"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "wal-push": {
+   "kind": "change",
+   "level": 0,
+   "say": "uploads a write ahead log file",
+   "flags": [
+    "database"
+   ]
+  },
+  "wal-fetch": {
+   "kind": "change",
+   "level": 0,
+   "say": "downloads a write ahead log file",
+   "flags": [
+    "database"
+   ]
+  },
+  "wal-show": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the stored write ahead logs",
+   "flags": [
+    "database"
+   ]
+  },
+  "wal-verify": {
+   "kind": "read",
+   "level": 0,
+   "say": "verifies the stored write ahead logs",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

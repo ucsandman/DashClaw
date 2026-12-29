@@ -1,0 +1,15 @@
+{
+  "tool": "doas",
+  "noun": "doas",
+  "domain": "sys",
+  "valueFlags": [
+    "-u",
+    "-C"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs doas with no command",
+    "handler": "wrap"
+  }
+}

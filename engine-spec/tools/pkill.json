@@ -1,0 +1,33 @@
+{
+  "tool": "pkill",
+  "aliases": [
+    "skill"
+  ],
+  "noun": "pkill",
+  "domain": "proc",
+  "valueFlags": [
+    "-u",
+    "--euid",
+    "-U",
+    "--uid",
+    "-s",
+    "--session",
+    "-g",
+    "--pgroup",
+    "-G",
+    "--group",
+    "-P",
+    "--parent",
+    "-t",
+    "--terminal",
+    "--signal",
+    "-F",
+    "--pidfile"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "stops processes",
+    "handler": "kill"
+  }
+}

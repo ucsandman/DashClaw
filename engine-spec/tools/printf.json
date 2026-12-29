@@ -1,0 +1,11 @@
+{
+  "tool": "printf",
+  "noun": "printf",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "prints text",
+    "handler": "echo"
+  }
+}

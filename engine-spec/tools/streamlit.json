@@ -1,0 +1,26 @@
+{
+  "tool": "streamlit",
+  "noun": "Streamlit",
+  "domain": "lang",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a Streamlit app"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a Streamlit app"
+    },
+    "run": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the Streamlit app {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "runs a Streamlit app"
+    }
+  }
+}

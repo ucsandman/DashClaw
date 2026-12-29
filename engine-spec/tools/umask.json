@@ -1,0 +1,17 @@
+{
+  "tool": "umask",
+  "noun": "the shell",
+  "domain": "misc",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "sets default file permissions"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "sets default file permissions"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "tool": "step",
+  "noun": "step",
+  "domain": "misc",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "works with certificates using step"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "works with certificates using step"
+    }
+  }
+}

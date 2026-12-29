@@ -1,0 +1,114 @@
+{
+ "tool": "infisical",
+ "noun": "Infisical",
+ "domain": "platform",
+ "sub": {
+  "secrets": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints Infisical secrets",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "secrets get": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the Infisical secret {target}",
+   "rule": "H5.secret_print",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "export": {
+   "kind": "read",
+   "level": 2,
+   "say": "exports all Infisical secrets",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "secrets set": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes Infisical secrets",
+   "rule": "G.prod_change"
+  },
+  "secrets delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Infisical secret {target}",
+   "rule": "H3.secret_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command with Infisical secrets",
+   "exec": {
+    "afterDashes": true,
+    "flag": [
+     "--command",
+     "-c"
+    ]
+   }
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Infisical"
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "links this folder to Infisical"
+  },
+  "scan": {
+   "kind": "read",
+   "level": 0,
+   "say": "scans for leaked secrets"
+  }
+ },
+ "valueFlags": [
+  "--env",
+  "--projectId",
+  "--path",
+  "--token",
+  "--command",
+  "-c",
+  "--format",
+  "--output-file",
+  "--type",
+  "--domain"
+ ],
+ "env": {
+  "flags": [
+   "--env"
+  ]
+ },
+ "verbs": [
+  {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Infisical resource through {sub}",
+   "rule": "H3.platform_delete",
+   "target": {
+    "pos": 0
+   },
+   "re": "(?:^|:)(?:delete|destroy|remove|rm|purge)$"
+  },
+  {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Infisical information",
+   "re": "(?:^|:)(?:list|ls|view|show|status|get|info|search|logs|describe|whoami|version|help|inspect)$"
+  }
+ ]
+}

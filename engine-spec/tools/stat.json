@@ -1,0 +1,30 @@
+{
+  "tool": "stat",
+  "noun": "stat",
+  "domain": "fs",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows details of {target}",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "shows file details"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "shows file details"
+    }
+  },
+  "valueFlags": [
+    "-c",
+    "--format",
+    "--printf"
+  ]
+}

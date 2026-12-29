@@ -1,0 +1,154 @@
+{
+ "tool": "skaffold",
+ "noun": "Skaffold",
+ "domain": "k8s",
+ "valueFlags": [
+  "-f",
+  "--filename",
+  "-p",
+  "--profile",
+  "--kube-context",
+  "--kubeconfig",
+  "-n",
+  "--namespace",
+  "-d",
+  "--default-repo",
+  "-t",
+  "--tag",
+  "-l",
+  "--label",
+  "-m",
+  "--module",
+  "-o",
+  "--output",
+  "--images",
+  "-a",
+  "--build-artifacts"
+ ],
+ "env": {
+  "flags": [
+   "--kube-context",
+   "-n",
+   "--namespace",
+   "-p",
+   "--profile",
+   "--kubeconfig"
+  ],
+  "vars": [
+   "KUBECONFIG",
+   "SKAFFOLD_PROFILE"
+  ]
+ },
+ "sub": {
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "diagnose": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the Skaffold project"
+  },
+  "render": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the Skaffold project"
+  },
+  "config list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the Skaffold project"
+  },
+  "inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the Skaffold project"
+  },
+  "schema list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the Skaffold project"
+  },
+  "verify": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads or renders the Skaffold project"
+  },
+  "run": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "builds and deploys the application with Skaffold",
+   "flags": [
+    "deploy"
+   ]
+  },
+  "deploy": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deploys the application with Skaffold",
+   "flags": [
+    "deploy"
+   ]
+  },
+  "apply": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "applies manifests with Skaffold",
+   "flags": [
+    "deploy"
+   ]
+  },
+  "dev": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "builds, deploys and watches the application"
+  },
+  "debug": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deploys the application in debug mode"
+  },
+  "delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "removes the resources Skaffold deployed"
+  },
+  "build": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds application images"
+  },
+  "test": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Skaffold tests"
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Skaffold configuration"
+  },
+  "fix": {
+   "kind": "change",
+   "level": 0,
+   "say": "upgrades the Skaffold configuration"
+  },
+  "config set": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes Skaffold settings"
+  }
+ }
+}

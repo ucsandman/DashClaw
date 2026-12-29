@@ -1,0 +1,226 @@
+{
+ "tool": "ansible",
+ "noun": "Ansible",
+ "domain": "iac",
+ "fallback": {
+  "kind": "exec",
+  "level": 1,
+  "rule": "G.prod_change",
+  "say": "runs an Ansible command on the hosts {target}",
+  "target": {
+   "pos": 0
+  },
+  "exec": {
+   "flag": [
+    "-a",
+    "--args"
+   ],
+   "remote": true
+  },
+  "sayNoTarget": "runs an Ansible command on hosts",
+  "when": [
+   {
+    "flag": [
+     "-m",
+     "--module-name"
+    ],
+    "exec": {},
+    "say": "runs an Ansible module on the hosts {target}",
+    "sayNoTarget": "runs an Ansible module on hosts"
+   },
+   {
+    "flag": [
+     "-m",
+     "--module-name"
+    ],
+    "re": "^(?:ansible[.]builtin[.])?(?:shell|command|raw)$",
+    "exec": {
+     "flag": [
+      "-a",
+      "--args"
+     ],
+     "remote": true
+    },
+    "say": "runs a shell command on the hosts {target}",
+    "sayNoTarget": "runs a shell command on hosts"
+   },
+   {
+    "flag": [
+     "-m",
+     "--module-name"
+    ],
+    "re": "^(?:ansible[.]builtin[.])?(?:ping|setup|debug|stat)$",
+    "kind": "read",
+    "level": 0,
+    "rule": "",
+    "exec": {},
+    "say": "reads facts from the hosts {target}",
+    "sayNoTarget": "reads facts from hosts"
+   },
+   {
+    "flag": [
+     "--check",
+     "-C"
+    ],
+    "kind": "read",
+    "level": 0,
+    "rule": "",
+    "exec": {},
+    "say": "checks an Ansible command without changing hosts",
+    "sayNoTarget": "checks an Ansible command without changing hosts"
+   },
+   {
+    "flag": [
+     "--list-hosts",
+     "--version",
+     "-h",
+     "--help"
+    ],
+    "kind": "read",
+    "level": 0,
+    "rule": "",
+    "exec": {},
+    "say": "lists Ansible hosts or version information",
+    "sayNoTarget": "lists Ansible hosts or version information"
+   }
+  ]
+ },
+ "valueFlags": [
+  "-i",
+  "--inventory",
+  "-l",
+  "--limit",
+  "-e",
+  "--extra-vars",
+  "-m",
+  "--module-name",
+  "-a",
+  "--args",
+  "-u",
+  "--user",
+  "-t",
+  "--tags",
+  "--skip-tags",
+  "-f",
+  "--forks",
+  "--private-key",
+  "--key-file",
+  "--vault-password-file",
+  "--vault-id",
+  "-c",
+  "--connection",
+  "-T",
+  "--timeout",
+  "--become-user",
+  "--become-method",
+  "-M",
+  "--module-path",
+  "--start-at-task",
+  "-B",
+  "-P",
+  "--poll",
+  "--background",
+  "--ssh-common-args",
+  "--ssh-extra-args"
+ ],
+ "env": {
+  "flags": [
+   "-i",
+   "--inventory",
+   "-l",
+   "--limit",
+   "-e",
+   "--extra-vars"
+  ],
+  "vars": [
+   "ANSIBLE_INVENTORY",
+   "ANSIBLE_CONFIG"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "runs an Ansible command on the hosts {target}",
+   "target": {
+    "pos": 0
+   },
+   "exec": {
+    "flag": [
+     "-a",
+     "--args"
+    ],
+    "remote": true
+   },
+   "sayNoTarget": "runs an Ansible command on hosts",
+   "when": [
+    {
+     "flag": [
+      "-m",
+      "--module-name"
+     ],
+     "exec": {},
+     "say": "runs an Ansible module on the hosts {target}",
+     "sayNoTarget": "runs an Ansible module on hosts"
+    },
+    {
+     "flag": [
+      "-m",
+      "--module-name"
+     ],
+     "re": "^(?:ansible[.]builtin[.])?(?:shell|command|raw)$",
+     "exec": {
+      "flag": [
+       "-a",
+       "--args"
+      ],
+      "remote": true
+     },
+     "say": "runs a shell command on the hosts {target}",
+     "sayNoTarget": "runs a shell command on hosts"
+    },
+    {
+     "flag": [
+      "-m",
+      "--module-name"
+     ],
+     "re": "^(?:ansible[.]builtin[.])?(?:ping|setup|debug|stat)$",
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "exec": {},
+     "say": "reads facts from the hosts {target}",
+     "sayNoTarget": "reads facts from hosts"
+    },
+    {
+     "flag": [
+      "--check",
+      "-C"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "exec": {},
+     "say": "checks an Ansible command without changing hosts",
+     "sayNoTarget": "checks an Ansible command without changing hosts"
+    },
+    {
+     "flag": [
+      "--list-hosts",
+      "--version",
+      "-h",
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "exec": {},
+     "say": "lists Ansible hosts or version information",
+     "sayNoTarget": "lists Ansible hosts or version information"
+    }
+   ]
+  }
+ }
+}

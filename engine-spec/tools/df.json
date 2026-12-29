@@ -1,0 +1,17 @@
+{
+  "tool": "df",
+  "noun": "df",
+  "domain": "fs",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows free disk space"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows free disk space"
+    }
+  }
+}

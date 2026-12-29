@@ -1,0 +1,31 @@
+{
+  "tool": "ssh-keyscan",
+  "noun": "ssh-keyscan",
+  "domain": "net",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads the public key of {target}",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "reads public keys of servers"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads the public key of {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "reads public keys of servers"
+    }
+  },
+  "valueFlags": [
+    "-p",
+    "-t",
+    "-T",
+    "-f"
+  ]
+}

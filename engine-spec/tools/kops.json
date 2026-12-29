@@ -1,0 +1,318 @@
+{
+ "tool": "kops",
+ "noun": "kops",
+ "domain": "cloud",
+ "valueFlags": [
+  "--name",
+  "--state",
+  "-f",
+  "--filename",
+  "-o",
+  "--output",
+  "--cloud",
+  "--zones",
+  "--node-count",
+  "--node-size",
+  "--instance-group",
+  "--master-size",
+  "--control-plane-size"
+ ],
+ "env": {
+  "flags": [
+   "--name",
+   "--state"
+  ],
+  "vars": [
+   "KOPS_CLUSTER_NAME",
+   "KOPS_STATE_STORE"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.cluster",
+   "say": "deletes kops {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "deletes kops",
+   "when": [
+    {
+     "noflag": [
+      "--yes",
+      "-y",
+      "-f"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews deleting kops {target}",
+     "sayNoTarget": "previews deleting kops"
+    }
+   ]
+  },
+  "delete cluster": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.cluster",
+   "say": "deletes kops {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "deletes kops",
+   "when": [
+    {
+     "noflag": [
+      "--yes",
+      "-y",
+      "-f"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews deleting kops {target}",
+     "sayNoTarget": "previews deleting kops"
+    }
+   ]
+  },
+  "delete instancegroup": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.cluster",
+   "say": "deletes kops {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "deletes kops",
+   "when": [
+    {
+     "noflag": [
+      "--yes",
+      "-y",
+      "-f"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews deleting kops {target}",
+     "sayNoTarget": "previews deleting kops"
+    }
+   ]
+  },
+  "delete ig": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.cluster",
+   "say": "deletes kops {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "deletes kops",
+   "when": [
+    {
+     "noflag": [
+      "--yes",
+      "-y",
+      "-f"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews deleting kops {target}",
+     "sayNoTarget": "previews deleting kops"
+    }
+   ]
+  },
+  "delete instance": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.cluster",
+   "say": "deletes kops {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "deletes kops",
+   "when": [
+    {
+     "noflag": [
+      "--yes",
+      "-y",
+      "-f"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews deleting kops {target}",
+     "sayNoTarget": "previews deleting kops"
+    }
+   ]
+  },
+  "delete secret": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.secret_delete",
+   "say": "deletes a kops secret"
+  },
+  "delete sshpublickey": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deletes a kops SSH key"
+  },
+  "get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads kops cluster information"
+  },
+  "validate cluster": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads kops cluster information"
+  },
+  "validate": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads kops cluster information"
+  },
+  "toolbox dump": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads kops cluster information"
+  },
+  "get secrets": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists kops secrets"
+  },
+  "create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.paid_resource",
+   "say": "defines kops cluster resources"
+  },
+  "create cluster": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.paid_resource",
+   "say": "creates the kops cluster {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "creates the kops cluster",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews the kops cluster definition",
+     "sayNoTarget": "previews the kops cluster definition"
+    }
+   ]
+  },
+  "update cluster": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "applies changes to the kops cluster",
+   "when": [
+    {
+     "noflag": [
+      "--yes",
+      "-y"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews kops cluster changes",
+     "sayNoTarget": "previews kops cluster changes"
+    }
+   ]
+  },
+  "rolling-update cluster": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "replaces the nodes of the kops cluster",
+   "when": [
+    {
+     "noflag": [
+      "--yes",
+      "-y"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews kops cluster changes",
+     "sayNoTarget": "previews kops cluster changes"
+    }
+   ]
+  },
+  "upgrade cluster": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "upgrades the kops cluster",
+   "when": [
+    {
+     "noflag": [
+      "--yes",
+      "-y"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews kops cluster changes",
+     "sayNoTarget": "previews kops cluster changes"
+    }
+   ]
+  },
+  "edit": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "edits the kops cluster definition"
+  },
+  "replace": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "replaces the kops cluster definition"
+  },
+  "export kubeconfig": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the kubeconfig",
+   "envSensitive": false
+  }
+ }
+}

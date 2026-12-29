@@ -1,0 +1,17 @@
+{
+  "tool": "seq",
+  "noun": "seq",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "prints a sequence of numbers"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "prints a sequence of numbers"
+    }
+  }
+}

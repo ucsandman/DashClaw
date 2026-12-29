@@ -1,0 +1,528 @@
+{
+ "tool": "vercel",
+ "noun": "Vercel",
+ "domain": "platform",
+ "sub": {
+  "": {
+   "kind": "change",
+   "level": 0,
+   "say": "deploys a preview to Vercel",
+   "when": [
+    {
+     "say": "deploys to Vercel production",
+     "level": 1,
+     "rule": "G.prod_change",
+     "flag": [
+      "--prod"
+     ]
+    },
+    {
+     "say": "deploys to Vercel production",
+     "level": 1,
+     "rule": "G.prod_change",
+     "flag": [
+      "--target"
+     ],
+     "re": "^(?:--target=)?production$"
+    }
+   ],
+   "flags": [
+    "deploy"
+   ]
+  },
+  "deploy": {
+   "kind": "change",
+   "level": 0,
+   "say": "deploys a preview to Vercel",
+   "when": [
+    {
+     "say": "deploys to Vercel production",
+     "level": 1,
+     "rule": "G.prod_change",
+     "flag": [
+      "--prod"
+     ]
+    },
+    {
+     "say": "deploys to Vercel production",
+     "level": 1,
+     "rule": "G.prod_change",
+     "flag": [
+      "--target"
+     ],
+     "re": "^(?:--target=)?production$"
+    }
+   ],
+   "flags": [
+    "deploy"
+   ]
+  },
+  "remove": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "removes the Vercel project or deployment {target}",
+   "rule": "H3.deployment_delete",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "removes a Vercel deployment"
+  },
+  "rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "removes the Vercel project or deployment {target}",
+   "rule": "H3.deployment_delete",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "removes a Vercel deployment"
+  },
+  "env pull": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the Vercel environment variables to a local file",
+   "target": {
+    "pos": 0
+   }
+  },
+  "env ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Vercel environment variable names"
+  },
+  "env list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Vercel environment variable names"
+  },
+  "env rm": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "removes the Vercel environment variable {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "env remove": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "removes the Vercel environment variable {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "env add": {
+   "kind": "change",
+   "level": 1,
+   "say": "adds the Vercel environment variable {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "env update": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the Vercel environment variable {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "env run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command with Vercel environment variables",
+   "exec": {
+    "afterDashes": true
+   }
+  },
+  "domains buy": {
+   "kind": "spend",
+   "level": 2,
+   "say": "buys the domain {target}",
+   "rule": "H7.purchase",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "buys a domain",
+   "flags": [
+    "spend"
+   ]
+  },
+  "domains rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "removes the domain {target} from Vercel",
+   "rule": "H3.domain_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "domains remove": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "removes the domain {target} from Vercel",
+   "rule": "H3.domain_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "domains add": {
+   "kind": "change",
+   "level": 1,
+   "say": "adds the domain {target} to Vercel",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "domains ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Vercel domains"
+  },
+  "domains inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "inspects a Vercel domain"
+  },
+  "domains transfer-in": {
+   "kind": "spend",
+   "level": 2,
+   "say": "pays to transfer the domain {target} to Vercel",
+   "rule": "H7.purchase",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "spend"
+   ]
+  },
+  "domains move": {
+   "kind": "change",
+   "level": 2,
+   "say": "moves the domain {target} to another account",
+   "rule": "H10.domain_move",
+   "target": {
+    "pos": 0
+   }
+  },
+  "project rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Vercel project {target}",
+   "rule": "H3.project_delete",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "deletes a Vercel project"
+  },
+  "project remove": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Vercel project {target}",
+   "rule": "H3.project_delete",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "deletes a Vercel project"
+  },
+  "projects rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Vercel project {target}",
+   "rule": "H3.project_delete",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "deletes a Vercel project"
+  },
+  "project add": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Vercel project"
+  },
+  "project ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Vercel projects"
+  },
+  "project inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "inspects a Vercel project"
+  },
+  "rollback": {
+   "kind": "change",
+   "level": 1,
+   "say": "rolls Vercel production back to {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "rolls back Vercel production"
+  },
+  "promote": {
+   "kind": "change",
+   "level": 1,
+   "say": "promotes {target} to Vercel production",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "redeploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "redeploys {target} on Vercel",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "alias": {
+   "kind": "change",
+   "level": 1,
+   "say": "points a Vercel alias at a deployment",
+   "rule": "G.prod_change"
+  },
+  "alias set": {
+   "kind": "change",
+   "level": 1,
+   "say": "points a Vercel alias at a deployment",
+   "rule": "G.prod_change"
+  },
+  "alias rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "removes the Vercel alias {target}",
+   "rule": "H3.alias_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "alias ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Vercel aliases"
+  },
+  "dns rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Vercel DNS record {target}",
+   "rule": "H3.dns_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "dns add": {
+   "kind": "change",
+   "level": 1,
+   "say": "adds a Vercel DNS record",
+   "rule": "G.prod_change"
+  },
+  "dns ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Vercel DNS records"
+  },
+  "certs rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Vercel certificate {target}",
+   "rule": "H3.cert_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "certs ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Vercel certificates"
+  },
+  "secrets rm": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Vercel secret {target}",
+   "rule": "H3.secret_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "secrets add": {
+   "kind": "change",
+   "level": 1,
+   "say": "adds the Vercel secret {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "secrets ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Vercel secret names"
+  },
+  "blob del": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes Vercel blob files",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "blob store remove": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Vercel blob store",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "blob put": {
+   "kind": "change",
+   "level": 0,
+   "say": "uploads a file to Vercel blob storage"
+  },
+  "blob list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Vercel blobs"
+  },
+  "logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vercel logs"
+  },
+  "inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "inspects a Vercel deployment"
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Vercel deployments"
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Vercel deployments"
+  },
+  "whoami": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Vercel account"
+  },
+  "link": {
+   "kind": "change",
+   "level": 0,
+   "say": "links this folder to a Vercel project"
+  },
+  "dev": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Vercel dev server"
+  },
+  "build": {
+   "kind": "exec",
+   "level": 0,
+   "say": "builds the project with Vercel"
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Vercel"
+  },
+  "logout": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs out of Vercel"
+  },
+  "pull": {
+   "kind": "change",
+   "level": 0,
+   "say": "downloads Vercel project settings to local files"
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates an example project"
+  },
+  "switch": {
+   "kind": "change",
+   "level": 0,
+   "say": "switches the Vercel team"
+  },
+  "curl": {
+   "kind": "send",
+   "level": 0,
+   "say": "sends a request to a Vercel deployment"
+  },
+  "git connect": {
+   "kind": "change",
+   "level": 1,
+   "say": "connects the git repository to Vercel",
+   "rule": "G.prod_change"
+  },
+  "git disconnect": {
+   "kind": "change",
+   "level": 1,
+   "say": "disconnects the git repository from Vercel",
+   "rule": "G.prod_change"
+  }
+ },
+ "aliases": [
+  "vc"
+ ],
+ "valueFlags": [
+  "--scope",
+  "-S",
+  "--token",
+  "-t",
+  "--cwd",
+  "--target",
+  "-e",
+  "--env",
+  "-b",
+  "--build-env",
+  "--regions",
+  "--local-config",
+  "-A",
+  "--global-config",
+  "-Q",
+  "--name",
+  "-m",
+  "--meta"
+ ],
+ "env": {
+  "flags": [
+   "--scope",
+   "--target"
+  ],
+  "positional": true
+ },
+ "verbs": [
+  {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Vercel resource through {sub}",
+   "rule": "H3.platform_delete",
+   "target": {
+    "pos": 0
+   },
+   "re": "(?:^|:)(?:delete|destroy|remove|rm|purge)$"
+  },
+  {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Vercel information",
+   "re": "(?:^|:)(?:list|ls|view|show|status|get|info|search|diff|logs|log|describe|whoami|version|help|inspect)$"
+  }
+ ]
+}

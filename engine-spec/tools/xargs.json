@@ -1,0 +1,32 @@
+{
+  "tool": "xargs",
+  "aliases": [
+    "gxargs"
+  ],
+  "noun": "xargs",
+  "domain": "proc",
+  "valueFlags": [
+    "-n",
+    "--max-args",
+    "-P",
+    "--max-procs",
+    "-L",
+    "-s",
+    "--max-chars",
+    "-d",
+    "--delimiter",
+    "-a",
+    "--arg-file",
+    "-E",
+    "-R",
+    "-S",
+    "-I",
+    "-J"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a command for each item of its input",
+    "handler": "xargs"
+  }
+}

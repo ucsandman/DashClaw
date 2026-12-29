@@ -1,0 +1,17 @@
+{
+  "tool": "wdio",
+  "noun": "WebdriverIO",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the browser tests with WebdriverIO"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the browser tests with WebdriverIO"
+    }
+  }
+}

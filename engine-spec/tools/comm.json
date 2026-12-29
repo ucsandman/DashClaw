@@ -1,0 +1,23 @@
+{
+  "tool": "comm",
+  "noun": "comm",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "compares two sorted files",
+    "target": {
+      "rest": true
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "compares two sorted files",
+      "target": {
+        "rest": true
+      }
+    }
+  }
+}

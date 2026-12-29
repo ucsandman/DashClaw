@@ -1,0 +1,17 @@
+{
+  "tool": "yes",
+  "noun": "yes",
+  "domain": "text",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "prints the same text repeatedly"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "prints the same text repeatedly"
+    }
+  }
+}

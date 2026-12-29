@@ -1,0 +1,60 @@
+{
+  "tool": "dotenvx",
+  "noun": "dotenvx",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a command with settings loaded from an env file",
+    "exec": {
+      "afterDashes": true
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a command with settings loaded from an env file",
+      "exec": {
+        "afterDashes": true
+      }
+    },
+    "run": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a command with settings loaded from an env file",
+      "exec": {
+        "afterDashes": true
+      }
+    },
+    "get": {
+      "kind": "read",
+      "level": 1,
+      "say": "prints a value from an env file",
+      "rule": "G.env_dump"
+    },
+    "set": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes a value in an env file"
+    },
+    "encrypt": {
+      "kind": "change",
+      "level": 0,
+      "say": "encrypts an env file"
+    },
+    "decrypt": {
+      "kind": "change",
+      "level": 1,
+      "say": "decrypts an env file",
+      "rule": "G.env_decrypt"
+    }
+  },
+  "valueFlags": [
+    "-e",
+    "-f",
+    "--env-file",
+    "-v",
+    "-p"
+  ]
+}

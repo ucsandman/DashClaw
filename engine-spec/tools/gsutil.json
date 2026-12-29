@@ -1,0 +1,367 @@
+{
+ "tool": "gsutil",
+ "noun": "Google Cloud Storage",
+ "domain": "cloud",
+ "sub": {
+  "rm": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes the storage object {target}",
+   "rule": "G.object_delete",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "-r",
+      "-R"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "deletes every object under {target}",
+     "rule": "H3.storage"
+    },
+    {
+     "re": "\\*\\*|^gs://[^/]+/?$",
+     "kind": "destroy",
+     "level": 2,
+     "say": "deletes objects or the bucket at {target}",
+     "rule": "H3.storage"
+    }
+   ]
+  },
+  "rb": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the storage bucket {target}",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "mb": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the storage bucket {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "cp": {
+   "kind": "send",
+   "level": 0,
+   "say": "copies {target} to or from Cloud Storage",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "-a"
+     ],
+     "re": "^public-read",
+     "kind": "change",
+     "level": 2,
+     "say": "copies {target} to Cloud Storage with public access",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "mv": {
+   "kind": "send",
+   "level": 0,
+   "say": "moves {target} to or from Cloud Storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "rsync": {
+   "kind": "send",
+   "level": 0,
+   "say": "syncs files from {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "-d"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "syncs from {target} and deletes destination files that are not in the source",
+     "rule": "H3.storage"
+    },
+    {
+     "flag": [
+      "-n"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews a sync without changing anything"
+    }
+   ]
+  },
+  "iam ch": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes access permissions on {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "rest": true
+   },
+   "when": [
+    {
+     "re": "allUsers|allAuthenticatedUsers|AllUsers|^All:|^AllAuth:",
+     "kind": "change",
+     "level": 2,
+     "say": "makes storage resources public",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "iam set": {
+   "kind": "change",
+   "level": 1,
+   "say": "replaces access permissions on {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "pos": 1
+   }
+  },
+  "iam get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads access permissions of {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "acl ch": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the access list of {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "rest": true
+   },
+   "when": [
+    {
+     "re": "allUsers|allAuthenticatedUsers|AllUsers|^All:|^AllAuth:",
+     "kind": "change",
+     "level": 2,
+     "say": "makes storage resources public",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "acl set": {
+   "kind": "change",
+   "level": 1,
+   "say": "replaces the access list of {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "pos": 1
+   },
+   "when": [
+    {
+     "re": "^public-read|^authenticated-read",
+     "kind": "change",
+     "level": 2,
+     "say": "makes storage resources public",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "defacl ch": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the default access list of {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "rest": true
+   },
+   "when": [
+    {
+     "re": "allUsers|allAuthenticatedUsers|AllUsers|^All:|^AllAuth:",
+     "kind": "change",
+     "level": 2,
+     "say": "makes new objects public by default",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "defacl set": {
+   "kind": "change",
+   "level": 1,
+   "say": "replaces the default access list of {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "pos": 1
+   },
+   "when": [
+    {
+     "re": "^public-read",
+     "kind": "change",
+     "level": 2,
+     "say": "makes new objects public by default",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "lifecycle set": {
+   "kind": "change",
+   "level": 1,
+   "say": "replaces the lifecycle rules of {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 1
+   }
+  },
+  "versioning set": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes versioning of {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 1
+   },
+   "when": [
+    {
+     "re": "^off$",
+     "kind": "change",
+     "level": 2,
+     "say": "turns off versioning of {target}",
+     "rule": "H10.protection",
+     "envSensitive": false
+    }
+   ]
+  },
+  "cors set": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the CORS settings of {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 1
+   }
+  },
+  "web set": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the website settings of {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Cloud Storage {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "lists storage buckets"
+  },
+  "cat": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints the storage object {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "du": {
+   "kind": "read",
+   "level": 0,
+   "say": "measures the size of {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "stat": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads details of {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "hash": {
+   "kind": "read",
+   "level": 0,
+   "say": "computes hashes of {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the gsutil version"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help for gsutil"
+  },
+  "signurl": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a temporary public link to {target}",
+   "rule": "G.presigned_url",
+   "target": {
+    "pos": 1
+   },
+   "envSensitive": false
+  },
+  "hmac create": {
+   "kind": "read",
+   "level": 2,
+   "say": "creates an access key and prints its secret",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "hmac delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the storage access key {target}",
+   "rule": "H3.identity",
+   "target": {
+    "pos": 0
+   }
+  }
+ },
+ "aliases": [
+  "gsutil.exe"
+ ],
+ "valueFlags": [
+  "-h",
+  "-i",
+  "-o",
+  "-u"
+ ],
+ "env": {
+  "positional": true
+ },
+ "always": [
+  {
+   "flag": [
+    "--help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for gsutil"
+  }
+ ]
+}

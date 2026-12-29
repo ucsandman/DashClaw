@@ -1,0 +1,17 @@
+{
+  "tool": "kotlinc",
+  "noun": "Kotlin",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "compiles Kotlin code"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "compiles Kotlin code"
+    }
+  }
+}

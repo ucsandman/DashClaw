@@ -1,0 +1,352 @@
+{
+ "tool": "cargo",
+ "noun": "Cargo",
+ "domain": "pkg",
+ "sub": {
+  "build": {
+   "kind": "exec",
+   "level": 0,
+   "say": "builds the Rust project"
+  },
+  "b": {
+   "kind": "exec",
+   "level": 0,
+   "say": "builds the Rust project"
+  },
+  "check": {
+   "kind": "exec",
+   "level": 0,
+   "say": "type checks the Rust project"
+  },
+  "c": {
+   "kind": "exec",
+   "level": 0,
+   "say": "type checks the Rust project"
+  },
+  "test": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Rust tests"
+  },
+  "t": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Rust tests"
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "builds and runs the Rust program"
+  },
+  "r": {
+   "kind": "exec",
+   "level": 0,
+   "say": "builds and runs the Rust program"
+  },
+  "clippy": {
+   "kind": "exec",
+   "level": 0,
+   "say": "lints the Rust project"
+  },
+  "fmt": {
+   "kind": "exec",
+   "level": 0,
+   "say": "formats the Rust code"
+  },
+  "doc": {
+   "kind": "exec",
+   "level": 0,
+   "say": "builds Rust documentation"
+  },
+  "d": {
+   "kind": "exec",
+   "level": 0,
+   "say": "builds Rust documentation"
+  },
+  "bench": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Rust benchmarks"
+  },
+  "nextest": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Rust tests"
+  },
+  "watch": {
+   "kind": "exec",
+   "level": 0,
+   "say": "reruns cargo on file changes"
+  },
+  "add": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds the Rust dependency {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the Rust dependency {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "rm": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the Rust dependency {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates Rust dependencies",
+   "flags": [
+    "package"
+   ]
+  },
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs the Rust program {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "uninstall": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls the Rust program {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "fetch": {
+   "kind": "change",
+   "level": 0,
+   "say": "downloads Rust dependencies",
+   "flags": [
+    "package"
+   ]
+  },
+  "vendor": {
+   "kind": "change",
+   "level": 0,
+   "say": "vendors Rust dependencies"
+  },
+  "clean": {
+   "kind": "change",
+   "level": 0,
+   "say": "deletes Rust build output"
+  },
+  "fix": {
+   "kind": "change",
+   "level": 0,
+   "say": "applies compiler fixes"
+  },
+  "new": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Rust project"
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Rust project"
+  },
+  "package": {
+   "kind": "change",
+   "level": 0,
+   "say": "packages the crate"
+  },
+  "generate-lockfile": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the lock file"
+  },
+  "tree": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Rust project information"
+  },
+  "metadata": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Rust project information"
+  },
+  "search": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Rust project information"
+  },
+  "info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Rust project information"
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Rust project information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Rust project information"
+  },
+  "locate-project": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Rust project information"
+  },
+  "audit": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Rust project information"
+  },
+  "outdated": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Rust project information"
+  },
+  "deny": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Rust project information"
+  },
+  "pkgid": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Rust project information"
+  },
+  "verify-project": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Rust project information"
+  },
+  "publish": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes this crate to crates.io",
+   "rule": "G.publish",
+   "when": [
+    {
+     "say": "previews publishing without uploading anything",
+     "level": 0,
+     "kind": "read",
+     "flag": [
+      "--dry-run"
+     ]
+    }
+   ],
+   "flags": [
+    "package",
+    "deploy"
+   ]
+  },
+  "yank": {
+   "kind": "change",
+   "level": 1,
+   "say": "yanks a version of the crate {target}",
+   "rule": "G.unpublish",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "say": "restores a yanked crate version",
+     "level": 0,
+     "flag": [
+      "--undo"
+     ]
+    }
+   ],
+   "flags": [
+    "package"
+   ]
+  },
+  "owner": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists crate owners",
+   "when": [
+    {
+     "say": "adds a crate owner",
+     "level": 1,
+     "rule": "G.owner",
+     "kind": "change",
+     "flag": [
+      "--add",
+      "-a"
+     ]
+    },
+    {
+     "say": "removes a crate owner",
+     "level": 2,
+     "rule": "H10.owner",
+     "kind": "change",
+     "flag": [
+      "--remove",
+      "-r"
+     ]
+    }
+   ]
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to crates.io"
+  },
+  "logout": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs out of crates.io"
+  }
+ },
+ "valueFlags": [
+  "-p",
+  "--package",
+  "--manifest-path",
+  "--target",
+  "--target-dir",
+  "--features",
+  "-F",
+  "--bin",
+  "--example",
+  "--profile",
+  "--version",
+  "--vers",
+  "--registry",
+  "--token",
+  "-j",
+  "--jobs",
+  "--color",
+  "--config",
+  "--add",
+  "--remove",
+  "--path",
+  "--git",
+  "--branch",
+  "--rev"
+ ]
+}

@@ -1,0 +1,23 @@
+{
+ "tool": "pg_createcluster",
+ "noun": "Postgres",
+ "domain": "db",
+ "sub": {
+  "": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Postgres cluster",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "change",
+  "level": 0,
+  "say": "creates a Postgres cluster",
+  "flags": [
+   "database"
+  ]
+ }
+}

@@ -1,0 +1,458 @@
+{
+ "tool": "rclone",
+ "noun": "rclone storage",
+ "domain": "cloud",
+ "sub": {
+  "delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the files under {target}",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "purge": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes {target} and everything in it",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "deletefile": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes the file {target}",
+   "rule": "G.object_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "sync": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "makes the destination match {target}, deleting other files there",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "bisync": {
+   "kind": "change",
+   "level": 1,
+   "say": "syncs both directions with {target}, which can delete files",
+   "rule": "G.storage_sync",
+   "target": {
+    "pos": 0
+   }
+  },
+  "move": {
+   "kind": "change",
+   "level": 1,
+   "say": "moves files from {target}",
+   "rule": "G.storage_move",
+   "target": {
+    "pos": 0
+   }
+  },
+  "moveto": {
+   "kind": "change",
+   "level": 1,
+   "say": "moves {target}",
+   "rule": "G.storage_move",
+   "target": {
+    "pos": 0
+   }
+  },
+  "copy": {
+   "kind": "send",
+   "level": 0,
+   "say": "copies files from {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "copyto": {
+   "kind": "send",
+   "level": 0,
+   "say": "copies files from {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "copyurl": {
+   "kind": "send",
+   "level": 0,
+   "say": "downloads {target} into storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "rmdir": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the empty directory {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "rmdirs": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes empty directories under {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "cleanup": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "permanently removes old versions and trash in {target}",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "dedupe": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "removes duplicate files in {target}",
+   "rule": "G.object_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "mkdir": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the directory {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "touch": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the timestamp of {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "rcat": {
+   "kind": "send",
+   "level": 0,
+   "say": "writes input to {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "link": {
+   "kind": "change",
+   "level": 2,
+   "say": "creates a public link to {target}",
+   "rule": "H10.public",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "serve": {
+   "kind": "change",
+   "level": 1,
+   "say": "serves {target} over the network",
+   "rule": "G.expose",
+   "target": {
+    "pos": 1
+   }
+  },
+  "rcd": {
+   "kind": "change",
+   "level": 1,
+   "say": "starts a remote control server",
+   "rule": "G.expose"
+  },
+  "mount": {
+   "kind": "change",
+   "level": 0,
+   "say": "mounts {target} as a file system",
+   "target": {
+    "pos": 0
+   }
+  },
+  "config show": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints storage credentials from the rclone configuration",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "config dump": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints storage credentials from the rclone configuration",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "config reveal": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints a stored password",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "config": {
+   "kind": "change",
+   "level": 0,
+   "say": "edits the rclone configuration"
+  },
+  "config create": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds the storage remote {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "config update": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes the storage remote {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "config delete": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes the storage remote {target} from the configuration",
+   "rule": "G.config_change",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "config file": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the rclone configuration path"
+  },
+  "config listremotes": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists storage remotes"
+  },
+  "listremotes": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists storage remotes"
+  },
+  "obscure": {
+   "kind": "read",
+   "level": 0,
+   "say": "obscures a password"
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the rclone version"
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  },
+  "lsl": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  },
+  "lsd": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  },
+  "lsf": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  },
+  "lsjson": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  },
+  "cat": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  },
+  "check": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  },
+  "cryptcheck": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  },
+  "size": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  },
+  "about": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  },
+  "md5sum": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  },
+  "sha1sum": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  },
+  "hashsum": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  },
+  "tree": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  },
+  "ncdu": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads storage details"
+  }
+ },
+ "aliases": [
+  "rclone.exe"
+ ],
+ "valueFlags": [
+  "--backup-dir",
+  "--bwlimit",
+  "--checkers",
+  "--config",
+  "--drive-root-folder-id",
+  "--exclude",
+  "--exclude-from",
+  "--files-from",
+  "--filter",
+  "--filter-from",
+  "--include",
+  "--include-from",
+  "--log-file",
+  "--log-level",
+  "--max-age",
+  "--max-delete",
+  "--max-depth",
+  "--max-size",
+  "--min-age",
+  "--min-size",
+  "--password-command",
+  "--retries",
+  "--s3-endpoint",
+  "--s3-region",
+  "--transfers"
+ ],
+ "env": {
+  "flags": [
+   "--config"
+  ],
+  "vars": [
+   "RCLONE_CONFIG"
+  ],
+  "positional": true
+ },
+ "always": [
+  {
+   "flag": [
+    "--dry-run",
+    "-n"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "previews {sub} without changing anything"
+  },
+  {
+   "flag": [
+    "--help",
+    "-h"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

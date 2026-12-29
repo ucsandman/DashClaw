@@ -1,0 +1,31 @@
+{
+  "tool": "csvcut",
+  "noun": "csvkit",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "extracts columns from CSV data",
+    "target": {
+      "rest": true
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "extracts columns from CSV data",
+      "target": {
+        "rest": true
+      }
+    }
+  },
+  "valueFlags": [
+    "-c",
+    "-r",
+    "-m",
+    "-d",
+    "-f",
+    "-i"
+  ]
+}

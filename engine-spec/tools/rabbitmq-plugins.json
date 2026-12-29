@@ -1,0 +1,57 @@
+{
+ "tool": "rabbitmq-plugins",
+ "noun": "RabbitMQ",
+ "domain": "db",
+ "valueFlags": [
+  "-n",
+  "--node"
+ ],
+ "env": {
+  "flags": [
+   "-n",
+   "--node"
+  ]
+ },
+ "sub": {
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the RabbitMQ plugins",
+   "flags": [
+    "database"
+   ]
+  },
+  "enable": {
+   "kind": "change",
+   "level": 0,
+   "say": "turns on the RabbitMQ plugin {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "disable": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.config_change",
+   "say": "turns off the RabbitMQ plugin {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "set": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.config_change",
+   "say": "sets the RabbitMQ plugins",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

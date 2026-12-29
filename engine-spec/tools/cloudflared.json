@@ -1,0 +1,132 @@
+{
+ "tool": "cloudflared",
+ "noun": "Cloudflare",
+ "domain": "net",
+ "sub": {
+  "tunnel": {
+   "kind": "send",
+   "level": 1,
+   "say": "opens a Cloudflare tunnel to the internet",
+   "rule": "G.tunnel"
+  },
+  "tunnel run": {
+   "kind": "send",
+   "level": 1,
+   "say": "runs the Cloudflare tunnel {target}",
+   "rule": "G.tunnel",
+   "target": {
+    "pos": 0
+   }
+  },
+  "tunnel create": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the Cloudflare tunnel {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "pos": 0
+   }
+  },
+  "tunnel delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Cloudflare tunnel {target}",
+   "rule": "H3.tunnel_delete",
+   "target": {
+    "pos": 0
+   }
+  },
+  "tunnel cleanup": {
+   "kind": "change",
+   "level": 1,
+   "say": "cleans up Cloudflare tunnel connections",
+   "rule": "G.tunnel"
+  },
+  "tunnel list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Cloudflare tunnels"
+  },
+  "tunnel info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Cloudflare tunnel information"
+  },
+  "tunnel route dns": {
+   "kind": "change",
+   "level": 1,
+   "say": "points a DNS name at a Cloudflare tunnel",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 1
+   }
+  },
+  "tunnel route ip": {
+   "kind": "change",
+   "level": 1,
+   "say": "routes an IP range through a Cloudflare tunnel",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "tunnel login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Cloudflare"
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Cloudflare"
+  },
+  "access": {
+   "kind": "change",
+   "level": 0,
+   "say": "connects through Cloudflare Access"
+  },
+  "access token": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints a Cloudflare Access token",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "service install": {
+   "kind": "change",
+   "level": 2,
+   "say": "installs cloudflared as a system service",
+   "rule": "H6.persistence"
+  },
+  "service uninstall": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes the cloudflared system service",
+   "rule": "G.service_stop"
+  },
+  "update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates cloudflared"
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the cloudflared version"
+  }
+ },
+ "valueFlags": [
+  "--url",
+  "--hostname",
+  "--config",
+  "--credentials-file",
+  "--token",
+  "--name",
+  "--protocol",
+  "--loglevel",
+  "--metrics",
+  "--origincert"
+ ]
+}

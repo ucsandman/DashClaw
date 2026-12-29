@@ -1,0 +1,17 @@
+{
+  "tool": "stty",
+  "noun": "stty",
+  "domain": "misc",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "adjusts terminal settings"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "adjusts terminal settings"
+    }
+  }
+}

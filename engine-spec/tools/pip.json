@@ -1,0 +1,143 @@
+{
+ "tool": "pip",
+ "noun": "pip",
+ "domain": "pkg",
+ "sub": {
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs Python packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "uninstall": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls the Python package {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "uninstalls Python packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "freeze": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Python package information"
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Python package information"
+  },
+  "show": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Python package information"
+  },
+  "check": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Python package information"
+  },
+  "index": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Python package information"
+  },
+  "inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Python package information"
+  },
+  "search": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Python package information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Python package information"
+  },
+  "debug": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Python package information"
+  },
+  "download": {
+   "kind": "change",
+   "level": 0,
+   "say": "downloads Python packages"
+  },
+  "wheel": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds Python wheels"
+  },
+  "hash": {
+   "kind": "read",
+   "level": 0,
+   "say": "hashes a package file"
+  },
+  "cache": {
+   "kind": "change",
+   "level": 0,
+   "say": "manages the pip cache"
+  },
+  "config": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads pip settings",
+   "when": [
+    {
+     "say": "changes the pip settings",
+     "level": 0,
+     "kind": "change",
+     "pos": 0,
+     "re": "^(?:set|unset|edit)$"
+    },
+    {
+     "say": "changes the Python package index",
+     "level": 1,
+     "rule": "G.registry",
+     "kind": "change",
+     "re": "(?:^|[.])(?:index-url|extra-index-url)$"
+    }
+   ]
+  },
+  "lock": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes a lock file"
+  }
+ },
+ "aliases": [
+  "pip3"
+ ],
+ "valueFlags": [
+  "-r",
+  "--requirement",
+  "-c",
+  "--constraint",
+  "-i",
+  "--index-url",
+  "--extra-index-url",
+  "-t",
+  "--target",
+  "-d",
+  "--dest",
+  "--prefix",
+  "--root",
+  "-f",
+  "--find-links",
+  "--python",
+  "--proxy",
+  "-e",
+  "--editable",
+  "--trusted-host"
+ ]
+}

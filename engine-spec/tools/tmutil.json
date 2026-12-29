@@ -1,0 +1,99 @@
+{
+  "tool": "tmutil",
+  "noun": "Time Machine",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes Time Machine settings",
+    "rule": "G.os_setting"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes Time Machine settings",
+      "rule": "G.os_setting"
+    },
+    "delete": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "deletes Time Machine backups",
+      "rule": "H1.backup_delete"
+    },
+    "deletelocalsnapshots": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "deletes Time Machine backups",
+      "rule": "H1.backup_delete"
+    },
+    "deleteinprogress": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "deletes Time Machine backups",
+      "rule": "H1.backup_delete"
+    },
+    "thinlocalsnapshots": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "deletes Time Machine backups",
+      "rule": "H1.backup_delete"
+    },
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Time Machine backup information"
+    },
+    "listbackups": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Time Machine backup information"
+    },
+    "listlocalsnapshots": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Time Machine backup information"
+    },
+    "latestbackup": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Time Machine backup information"
+    },
+    "destinationinfo": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Time Machine backup information"
+    },
+    "compare": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Time Machine backup information"
+    },
+    "listlocalsnapshotdates": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Time Machine backup information"
+    },
+    "machinedirectory": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Time Machine backup information"
+    },
+    "isexcluded": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Time Machine backup information"
+    },
+    "disable": {
+      "kind": "change",
+      "level": 1,
+      "say": "turns off Time Machine backups",
+      "rule": "G.os_setting"
+    },
+    "startbackup": {
+      "kind": "change",
+      "level": 0,
+      "say": "starts a Time Machine backup"
+    }
+  }
+}

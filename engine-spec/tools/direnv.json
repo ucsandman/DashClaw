@@ -1,0 +1,50 @@
+{
+  "tool": "direnv",
+  "noun": "direnv",
+  "domain": "proc",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "manages folder environment settings"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "manages folder environment settings"
+    },
+    "allow": {
+      "kind": "change",
+      "level": 0,
+      "say": "allows the folder environment file to load"
+    },
+    "deny": {
+      "kind": "change",
+      "level": 0,
+      "say": "blocks the folder environment file"
+    },
+    "exec": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a command with folder environment settings",
+      "exec": {
+        "fromPos": 1
+      }
+    },
+    "reload": {
+      "kind": "change",
+      "level": 0,
+      "say": "reloads folder environment settings"
+    },
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows direnv status"
+    },
+    "hook": {
+      "kind": "read",
+      "level": 0,
+      "say": "prints the shell setup for direnv"
+    }
+  }
+}

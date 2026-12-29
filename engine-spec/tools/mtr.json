@@ -1,0 +1,34 @@
+{
+  "tool": "mtr",
+  "noun": "mtr",
+  "domain": "net",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks the network path to {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "checks network reachability"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks the network path to {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "checks network reachability"
+    }
+  },
+  "valueFlags": [
+    "-c",
+    "-i",
+    "-W",
+    "-w",
+    "-s",
+    "-t",
+    "-m"
+  ]
+}

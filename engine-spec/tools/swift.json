@@ -1,0 +1,95 @@
+{
+ "tool": "swift",
+ "noun": "Swift",
+ "domain": "build",
+ "sub": {
+  "build": {
+   "kind": "exec",
+   "level": 0,
+   "say": "builds the Swift package"
+  },
+  "test": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Swift tests"
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "builds and runs the Swift program"
+  },
+  "package": {
+   "kind": "change",
+   "level": 0,
+   "say": "manages the Swift package"
+  },
+  "package resolve": {
+   "kind": "change",
+   "level": 0,
+   "say": "resolves Swift dependencies",
+   "flags": [
+    "package"
+   ]
+  },
+  "package update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates Swift dependencies",
+   "flags": [
+    "package"
+   ]
+  },
+  "package clean": {
+   "kind": "change",
+   "level": 0,
+   "say": "deletes Swift build output"
+  },
+  "package reset": {
+   "kind": "change",
+   "level": 0,
+   "say": "deletes Swift build output and caches"
+  },
+  "package init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Swift package"
+  },
+  "package-registry publish": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes a Swift package",
+   "rule": "G.publish"
+  },
+  "sdk install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs a Swift SDK",
+   "flags": [
+    "package"
+   ]
+  },
+  "repl": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts the Swift REPL"
+  }
+ },
+ "valueFlags": [
+  "-c",
+  "--configuration",
+  "--package-path",
+  "--filter",
+  "--triple",
+  "--sdk",
+  "--scratch-path"
+ ],
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "runs the Swift file {target}",
+  "target": {
+   "pos": 0
+  },
+  "sayNoTarget": "starts Swift"
+ }
+}

@@ -1,0 +1,82 @@
+{
+ "tool": "mongostat",
+ "noun": "MongoDB",
+ "domain": "db",
+ "valueFlags": [
+  "--host",
+  "--port",
+  "-u",
+  "--username",
+  "-p",
+  "--password",
+  "--authenticationDatabase",
+  "--authenticationMechanism",
+  "--tlsCAFile",
+  "--tlsCertificateKeyFile",
+  "--sslCAFile",
+  "--uri",
+  "-h",
+  "-d",
+  "--db",
+  "-c",
+  "--collection",
+  "-o",
+  "--out",
+  "-q",
+  "--query",
+  "--queryFile",
+  "--file",
+  "-f",
+  "--fields",
+  "--fieldFile",
+  "--type",
+  "--mode",
+  "--nsInclude",
+  "--nsExclude",
+  "--nsFrom",
+  "--nsTo",
+  "-j",
+  "--numParallelCollections",
+  "--numInsertionWorkers",
+  "--excludeCollection",
+  "--upsertFields",
+  "--sort",
+  "--limit",
+  "--skip",
+  "--rowcount"
+ ],
+ "env": {
+  "flags": [
+   "--host",
+   "--uri",
+   "-d",
+   "--db",
+   "-h"
+  ],
+  "vars": [
+   "MONGODB_URI",
+   "MONGO_URL",
+   "MONGO_URI",
+   "DATABASE_URL"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows MongoDB statistics",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "read",
+  "level": 0,
+  "say": "shows MongoDB statistics",
+  "flags": [
+   "database"
+  ]
+ }
+}

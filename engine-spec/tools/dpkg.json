@@ -1,0 +1,79 @@
+{
+ "tool": "dpkg",
+ "noun": "dpkg",
+ "domain": "pkg",
+ "sub": {
+  "": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads dpkg package information",
+   "when": [
+    {
+     "say": "installs a deb package",
+     "level": 0,
+     "kind": "change",
+     "flag": [
+      "-i",
+      "--install"
+     ]
+    },
+    {
+     "say": "removes dpkg packages",
+     "level": 1,
+     "rule": "G.pkg_remove",
+     "kind": "destroy",
+     "flag": [
+      "-r",
+      "-P",
+      "--remove",
+      "--purge"
+     ]
+    },
+    {
+     "say": "configures packages",
+     "level": 0,
+     "kind": "change",
+     "flag": [
+      "--configure"
+     ]
+    }
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "read",
+  "level": 0,
+  "say": "reads dpkg package information",
+  "when": [
+   {
+    "say": "installs a deb package",
+    "level": 0,
+    "kind": "change",
+    "flag": [
+     "-i",
+     "--install"
+    ]
+   },
+   {
+    "say": "removes dpkg packages",
+    "level": 1,
+    "rule": "G.pkg_remove",
+    "kind": "destroy",
+    "flag": [
+     "-r",
+     "-P",
+     "--remove",
+     "--purge"
+    ]
+   },
+   {
+    "say": "configures packages",
+    "level": 0,
+    "kind": "change",
+    "flag": [
+     "--configure"
+    ]
+   }
+  ]
+ }
+}

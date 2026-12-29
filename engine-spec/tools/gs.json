@@ -1,0 +1,17 @@
+{
+  "tool": "gs",
+  "noun": "Ghostscript",
+  "domain": "misc",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "processes PDF or PostScript files"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "processes PDF or PostScript files"
+    }
+  }
+}

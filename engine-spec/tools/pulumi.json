@@ -1,0 +1,448 @@
+{
+ "tool": "pulumi",
+ "noun": "Pulumi",
+ "domain": "iac",
+ "aliases": [
+  "pulumi.exe"
+ ],
+ "valueFlags": [
+  "-s",
+  "--stack",
+  "-C",
+  "--cwd",
+  "-t",
+  "--target",
+  "-c",
+  "--config",
+  "-m",
+  "--message",
+  "--color",
+  "--parallel",
+  "-p",
+  "--replace",
+  "--exclude",
+  "--config-file",
+  "--secrets-provider",
+  "--file",
+  "--urn"
+ ],
+ "env": {
+  "flags": [
+   "-s",
+   "--stack",
+   "-C",
+   "--cwd"
+  ],
+  "vars": [
+   "PULUMI_STACK",
+   "AWS_PROFILE"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.pulumi_destroy",
+   "say": "destroys all resources in the Pulumi stack",
+   "flags": [
+    "destructive"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--preview-only"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews destroying the Pulumi stack without changing anything",
+     "sayNoTarget": "previews destroying the Pulumi stack without changing anything"
+    }
+   ]
+  },
+  "down": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.pulumi_destroy",
+   "say": "destroys all resources in the Pulumi stack",
+   "flags": [
+    "destructive"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--preview-only"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews destroying the Pulumi stack without changing anything",
+     "sayNoTarget": "previews destroying the Pulumi stack without changing anything"
+    }
+   ]
+  },
+  "up": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deploys the Pulumi stack to real infrastructure",
+   "flags": [
+    "deploy"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--preview-only"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews the Pulumi deployment",
+     "sayNoTarget": "previews the Pulumi deployment"
+    }
+   ]
+  },
+  "update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deploys the Pulumi stack to real infrastructure",
+   "flags": [
+    "deploy"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--preview-only"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews the Pulumi deployment",
+     "sayNoTarget": "previews the Pulumi deployment"
+    }
+   ]
+  },
+  "preview": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Pulumi information"
+  },
+  "pre": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Pulumi information"
+  },
+  "about": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Pulumi information"
+  },
+  "whoami": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Pulumi information"
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Pulumi information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Pulumi information"
+  },
+  "logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Pulumi information"
+  },
+  "stack": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Pulumi information"
+  },
+  "stack ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Pulumi information"
+  },
+  "stack history": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Pulumi information"
+  },
+  "stack output": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Pulumi stack outputs",
+   "when": [
+    {
+     "flag": [
+      "--show-secrets"
+     ],
+     "level": 2,
+     "rule": "H5.secret_print",
+     "say": "prints secret Pulumi stack outputs",
+     "flags": [
+      "secret_exposure"
+     ],
+     "envSensitive": false,
+     "sayNoTarget": "prints secret Pulumi stack outputs"
+    }
+   ]
+  },
+  "stack graph": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Pulumi information"
+  },
+  "config": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Pulumi configuration",
+   "when": [
+    {
+     "flag": [
+      "--show-secrets"
+     ],
+     "level": 2,
+     "rule": "H5.secret_print",
+     "say": "prints Pulumi configuration secrets",
+     "flags": [
+      "secret_exposure"
+     ],
+     "envSensitive": false,
+     "sayNoTarget": "prints Pulumi configuration secrets"
+    }
+   ]
+  },
+  "config get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads a Pulumi config value"
+  },
+  "plugin ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Pulumi information"
+  },
+  "policy ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Pulumi information"
+  },
+  "org get-default": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Pulumi information"
+  },
+  "env ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Pulumi information"
+  },
+  "refresh": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "updates the Pulumi state from real infrastructure"
+  },
+  "cancel": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "cancels the running Pulumi update"
+  },
+  "watch": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "redeploys the stack whenever files change"
+  },
+  "import": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "imports an existing resource into the Pulumi state"
+  },
+  "stack rm": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.pulumi_stack",
+   "say": "removes the Pulumi stack {target} and its state",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "destructive"
+   ],
+   "sayNoTarget": "removes the Pulumi stack and its state"
+  },
+  "stack init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Pulumi stack {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "creates the Pulumi stack"
+  },
+  "stack select": {
+   "kind": "change",
+   "level": 0,
+   "say": "switches to the Pulumi stack {target}",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "switches to the Pulumi stack"
+  },
+  "stack export": {
+   "kind": "read",
+   "level": 0,
+   "say": "exports the Pulumi stack state",
+   "when": [
+    {
+     "flag": [
+      "--show-secrets"
+     ],
+     "level": 2,
+     "rule": "H5.secret_print",
+     "say": "prints the Pulumi state including its secrets",
+     "flags": [
+      "secret_exposure"
+     ],
+     "envSensitive": false,
+     "sayNoTarget": "prints the Pulumi state including its secrets"
+    }
+   ]
+  },
+  "stack import": {
+   "kind": "change",
+   "level": 2,
+   "rule": "H3.tf_state",
+   "say": "overwrites the Pulumi stack state"
+  },
+  "stack rename": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "renames the Pulumi stack"
+  },
+  "state delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.tf_state",
+   "say": "removes {target} from the Pulumi state",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes from the Pulumi state"
+  },
+  "state unprotect": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "removes delete protection from {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes delete protection"
+  },
+  "state rename": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "renames a resource in the Pulumi state"
+  },
+  "config set": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets the Pulumi config value {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "sets the Pulumi config value"
+  },
+  "config rm": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the Pulumi config value {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "removes the Pulumi config value"
+  },
+  "config refresh": {
+   "kind": "change",
+   "level": 0,
+   "say": "rewrites the local Pulumi config"
+  },
+  "env rm": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.secret_delete",
+   "say": "deletes the Pulumi environment {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "deletes the Pulumi environment"
+  },
+  "env open": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "say": "prints the resolved secrets of a Pulumi environment",
+   "envSensitive": false,
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "env get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Pulumi environment definition"
+  },
+  "env run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command with Pulumi environment values",
+   "exec": {
+    "afterDashes": true
+   }
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to a Pulumi backend",
+   "envSensitive": false
+  },
+  "logout": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs out of the Pulumi backend",
+   "envSensitive": false
+  },
+  "new": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a new Pulumi project"
+  },
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs Pulumi project dependencies"
+  },
+  "plugin install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs a Pulumi plugin"
+  }
+ }
+}

@@ -1,0 +1,178 @@
+{
+ "tool": "dnf",
+ "noun": "dnf",
+ "domain": "pkg",
+ "sub": {
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates dnf packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "reinstall": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates dnf packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "update": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates dnf packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "upgrade": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates dnf packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "downgrade": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates dnf packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "distro-sync": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates dnf packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "groupinstall": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates dnf packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "builddep": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs or updates dnf packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "remove": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "removes dnf packages",
+   "rule": "G.pkg_remove",
+   "target": {
+    "rest": true
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "erase": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "removes dnf packages",
+   "rule": "G.pkg_remove",
+   "target": {
+    "rest": true
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "autoremove": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "removes dnf packages",
+   "rule": "G.pkg_remove",
+   "target": {
+    "rest": true
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "groupremove": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "removes dnf packages",
+   "rule": "G.pkg_remove",
+   "target": {
+    "rest": true
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads dnf package information"
+  },
+  "search": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads dnf package information"
+  },
+  "info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads dnf package information"
+  },
+  "repolist": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads dnf package information"
+  },
+  "provides": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads dnf package information"
+  },
+  "check-update": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads dnf package information"
+  },
+  "history": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads dnf package information"
+  },
+  "repoquery": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads dnf package information"
+  },
+  "deplist": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads dnf package information"
+  },
+  "clean": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears the dnf cache"
+  },
+  "makecache": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the dnf cache"
+  }
+ },
+ "aliases": [
+  "dnf5",
+  "microdnf"
+ ]
+}

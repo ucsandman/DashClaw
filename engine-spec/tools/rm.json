@@ -1,0 +1,11 @@
+{
+  "tool": "rm",
+  "noun": "rm",
+  "domain": "fs",
+  "fallback": {
+    "kind": "destroy",
+    "level": 0,
+    "say": "deletes files",
+    "handler": "rm"
+  }
+}

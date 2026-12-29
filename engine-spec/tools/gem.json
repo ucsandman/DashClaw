@@ -1,0 +1,207 @@
+{
+ "tool": "gem",
+ "noun": "RubyGems",
+ "domain": "pkg",
+ "sub": {
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs the Ruby gem {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "uninstall": {
+   "kind": "change",
+   "level": 0,
+   "say": "uninstalls the Ruby gem {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates Ruby gems",
+   "flags": [
+    "package"
+   ]
+  },
+  "cleanup": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes old gem versions",
+   "flags": [
+    "package"
+   ]
+  },
+  "build": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds a gem"
+  },
+  "push": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes the gem {target} to RubyGems",
+   "rule": "G.publish",
+   "when": [
+    {
+     "say": "previews publishing without uploading anything",
+     "level": 0,
+     "kind": "read",
+     "flag": [
+      "--dry-run"
+     ]
+    }
+   ],
+   "flags": [
+    "package",
+    "deploy"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "yank": {
+   "kind": "change",
+   "level": 1,
+   "say": "yanks a gem version from RubyGems",
+   "rule": "G.unpublish",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "owner": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists gem owners",
+   "when": [
+    {
+     "say": "adds a gem owner",
+     "level": 1,
+     "rule": "G.owner",
+     "kind": "change",
+     "flag": [
+      "-a",
+      "--add"
+     ]
+    },
+    {
+     "say": "removes a gem owner",
+     "level": 2,
+     "rule": "H10.owner",
+     "kind": "change",
+     "flag": [
+      "-r",
+      "--remove"
+     ]
+    }
+   ]
+  },
+  "signin": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to RubyGems"
+  },
+  "signout": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs out of RubyGems"
+  },
+  "sources": {
+   "kind": "change",
+   "level": 0,
+   "say": "reads or changes gem sources",
+   "when": [
+    {
+     "say": "changes the gem source",
+     "level": 1,
+     "rule": "G.registry",
+     "flag": [
+      "-a",
+      "--add",
+      "-r",
+      "--remove"
+     ]
+    }
+   ]
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads gem information"
+  },
+  "search": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads gem information"
+  },
+  "info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads gem information"
+  },
+  "env": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads gem information"
+  },
+  "environment": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads gem information"
+  },
+  "which": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads gem information"
+  },
+  "contents": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads gem information"
+  },
+  "dependency": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads gem information"
+  },
+  "outdated": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads gem information"
+  },
+  "specification": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads gem information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads gem information"
+  }
+ },
+ "valueFlags": [
+  "-v",
+  "--version",
+  "--source",
+  "-s",
+  "--host",
+  "-k",
+  "--key",
+  "--otp",
+  "-i",
+  "--install-dir"
+ ]
+}

@@ -1,0 +1,23 @@
+{
+  "tool": "uvx",
+  "noun": "uvx",
+  "domain": "pkg",
+  "valueFlags": [
+    "--from",
+    "--with",
+    "-p",
+    "--python",
+    "--index-url",
+    "--with-requirements",
+    "--with-editable"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a package",
+    "handler": "runner",
+    "flags": [
+      "package"
+    ]
+  }
+}

@@ -1,0 +1,207 @@
+{
+ "tool": "poetry",
+ "noun": "Poetry",
+ "domain": "pkg",
+ "sub": {
+  "install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs Python packages with Poetry",
+   "flags": [
+    "package"
+   ]
+  },
+  "add": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds Python packages with Poetry",
+   "flags": [
+    "package"
+   ]
+  },
+  "remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the Python package {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "package"
+   ]
+  },
+  "update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates Python packages with Poetry",
+   "flags": [
+    "package"
+   ]
+  },
+  "sync": {
+   "kind": "change",
+   "level": 0,
+   "say": "syncs the Python environment",
+   "flags": [
+    "package"
+   ]
+  },
+  "lock": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the Poetry lock file"
+  },
+  "build": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds the Python package"
+  },
+  "publish": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes this package to a Python package index",
+   "rule": "G.publish",
+   "when": [
+    {
+     "say": "previews publishing without uploading anything",
+     "level": 0,
+     "kind": "read",
+     "flag": [
+      "--dry-run"
+     ]
+    }
+   ],
+   "flags": [
+    "package",
+    "deploy"
+   ]
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command in the Poetry environment",
+   "exec": {
+    "fromPos": 0
+   }
+  },
+  "shell": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a shell in the Poetry environment"
+  },
+  "show": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Poetry information"
+  },
+  "check": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Poetry information"
+  },
+  "env info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Poetry information"
+  },
+  "env list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Poetry information"
+  },
+  "search": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Poetry information"
+  },
+  "about": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Poetry information"
+  },
+  "config": {
+   "kind": "change",
+   "level": 0,
+   "say": "reads or changes Poetry settings",
+   "when": [
+    {
+     "say": "lists Poetry settings, which can include tokens",
+     "level": 1,
+     "rule": "G.secret_config",
+     "kind": "read",
+     "flag": [
+      "--list"
+     ],
+     "flags": [
+      "secret_exposure"
+     ]
+    },
+    {
+     "say": "stores a package index token",
+     "level": 0,
+     "kind": "change",
+     "re": "^pypi-token[.]"
+    }
+   ]
+  },
+  "env remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes a Poetry virtual environment"
+  },
+  "env use": {
+   "kind": "change",
+   "level": 0,
+   "say": "selects a Python version"
+  },
+  "new": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Python project"
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a pyproject file"
+  },
+  "version": {
+   "kind": "change",
+   "level": 0,
+   "say": "reads or changes the project version"
+  },
+  "export": {
+   "kind": "change",
+   "level": 0,
+   "say": "exports requirements"
+  },
+  "cache clear": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears the Poetry cache"
+  },
+  "self update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates Poetry",
+   "flags": [
+    "package"
+   ]
+  }
+ },
+ "valueFlags": [
+  "-C",
+  "--directory",
+  "-P",
+  "--project",
+  "-r",
+  "--repository",
+  "-u",
+  "--username",
+  "-p",
+  "--password",
+  "--group",
+  "-G",
+  "--extras",
+  "-E"
+ ]
+}

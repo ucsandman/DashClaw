@@ -1,0 +1,19 @@
+{
+  "tool": "insmod",
+  "noun": "insmod",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "loads a kernel module",
+    "rule": "G.kernel_module"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "loads a kernel module",
+      "rule": "G.kernel_module"
+    }
+  }
+}

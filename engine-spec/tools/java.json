@@ -1,0 +1,51 @@
+{
+  "tool": "java",
+  "noun": "Java",
+  "domain": "lang",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a Java program",
+    "when": [
+      {
+        "flag": [
+          "-version",
+          "--version"
+        ],
+        "kind": "read",
+        "say": "shows the Java version"
+      },
+      {
+        "re": "bfg[^/]*[.]jar$",
+        "kind": "destroy",
+        "level": 2,
+        "rule": "H4.history_rewrite",
+        "say": "rewrites the whole git history in place"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a Java program",
+      "when": [
+        {
+          "flag": [
+            "-version",
+            "--version"
+          ],
+          "kind": "read",
+          "say": "shows the Java version"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-cp",
+    "-classpath",
+    "-jar",
+    "--module-path",
+    "-p"
+  ]
+}

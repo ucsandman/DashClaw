@@ -1,0 +1,27 @@
+{
+  "tool": "vgremove",
+  "noun": "vgremove",
+  "domain": "sys",
+  "fallback": {
+    "kind": "destroy",
+    "level": 2,
+    "say": "removes the disk volume group {target}",
+    "rule": "H1.device",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "removes a disk volume group"
+  },
+  "sub": {
+    "": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "removes the disk volume group {target}",
+      "rule": "H1.device",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "removes a disk volume group"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "tool": "sidekiq",
+  "noun": "Sidekiq",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "starts a background job worker"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts a background job worker"
+    }
+  }
+}

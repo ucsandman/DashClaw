@@ -1,0 +1,146 @@
+{
+ "tool": "mysqlimport",
+ "noun": "MySQL",
+ "domain": "db",
+ "valueFlags": [
+  "-u",
+  "--user",
+  "-h",
+  "--host",
+  "-P",
+  "--port",
+  "-D",
+  "--database",
+  "-e",
+  "--execute",
+  "-S",
+  "--socket",
+  "--defaults-file",
+  "--defaults-extra-file",
+  "--defaults-group-suffix",
+  "--ssl-ca",
+  "--ssl-cert",
+  "--ssl-key",
+  "--ssl-mode",
+  "--default-character-set",
+  "--protocol",
+  "--login-path",
+  "--init-command",
+  "--delimiter",
+  "--max-allowed-packet",
+  "--connect-timeout",
+  "--columns",
+  "-c",
+  "--fields-terminated-by",
+  "--lines-terminated-by"
+ ],
+ "env": {
+  "flags": [
+   "-h",
+   "--host",
+   "-D",
+   "--database",
+   "--defaults-group-suffix",
+   "--login-path"
+  ],
+  "vars": [
+   "MYSQL_HOST",
+   "MYSQL_DATABASE",
+   "MYSQL_URL",
+   "DATABASE_URL"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "change",
+   "level": 0,
+   "say": "loads a file into the MySQL database {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--delete"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.delete_all",
+     "say": "empties a table in the MySQL database {target} before loading a file",
+     "target": {
+      "pos": 0
+     },
+     "sayNoTarget": "empties a table in the MySQL database an unnamed target before loading a file"
+    },
+    {
+     "flag": [
+      "--delete"
+     ],
+     "flags": [
+      "database",
+      "whereless"
+     ]
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for mysqlimport",
+     "sayNoTarget": "shows help for mysqlimport"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "change",
+  "level": 0,
+  "say": "loads a file into the MySQL database {target}",
+  "target": {
+   "pos": 0
+  },
+  "when": [
+   {
+    "flag": [
+     "--delete"
+    ],
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H2.delete_all",
+    "say": "empties a table in the MySQL database {target} before loading a file",
+    "target": {
+     "pos": 0
+    },
+    "sayNoTarget": "empties a table in the MySQL database an unnamed target before loading a file"
+   },
+   {
+    "flag": [
+     "--delete"
+    ],
+    "flags": [
+     "database",
+     "whereless"
+    ]
+   },
+   {
+    "flag": [
+     "--help"
+    ],
+    "kind": "read",
+    "level": 0,
+    "rule": "",
+    "say": "shows help for mysqlimport",
+    "sayNoTarget": "shows help for mysqlimport"
+   }
+  ],
+  "flags": [
+   "database"
+  ]
+ }
+}

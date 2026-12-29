@@ -1,0 +1,51 @@
+{
+  "tool": "losetup",
+  "noun": "losetup",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes loop disk devices",
+    "rule": "G.disk",
+    "when": [
+      {
+        "flag": [
+          "-a",
+          "--all",
+          "-l",
+          "--list",
+          "-j",
+          "--associated"
+        ],
+        "say": "lists loop disk devices",
+        "kind": "read",
+        "level": 0,
+        "rule": ""
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes loop disk devices",
+      "rule": "G.disk",
+      "when": [
+        {
+          "flag": [
+            "-a",
+            "--all",
+            "-l",
+            "--list",
+            "-j",
+            "--associated"
+          ],
+          "say": "lists loop disk devices",
+          "kind": "read",
+          "level": 0,
+          "rule": ""
+        }
+      ]
+    }
+  }
+}

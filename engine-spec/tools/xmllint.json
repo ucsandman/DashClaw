@@ -1,0 +1,49 @@
+{
+  "tool": "xmllint",
+  "noun": "xmllint",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks an XML file",
+    "target": {
+      "rest": true
+    },
+    "when": [
+      {
+        "flag": [
+          "-o",
+          "--output"
+        ],
+        "kind": "change",
+        "say": "writes a formatted XML file"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks an XML file",
+      "target": {
+        "rest": true
+      },
+      "when": [
+        {
+          "flag": [
+            "-o",
+            "--output"
+          ],
+          "kind": "change",
+          "say": "writes a formatted XML file"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "--xpath",
+    "-o",
+    "--output",
+    "--schema"
+  ]
+}

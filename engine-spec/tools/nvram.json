@@ -1,0 +1,57 @@
+{
+  "tool": "nvram",
+  "noun": "nvram",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads firmware settings",
+    "when": [
+      {
+        "flag": [
+          "-d",
+          "-c",
+          "-f"
+        ],
+        "say": "changes firmware settings",
+        "rule": "G.firmware",
+        "kind": "destroy",
+        "level": 1
+      },
+      {
+        "re": "=",
+        "say": "changes firmware settings",
+        "rule": "G.firmware",
+        "kind": "change",
+        "level": 1
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads firmware settings",
+      "when": [
+        {
+          "flag": [
+            "-d",
+            "-c",
+            "-f"
+          ],
+          "say": "changes firmware settings",
+          "rule": "G.firmware",
+          "kind": "destroy",
+          "level": 1
+        },
+        {
+          "re": "=",
+          "say": "changes firmware settings",
+          "rule": "G.firmware",
+          "kind": "change",
+          "level": 1
+        }
+      ]
+    }
+  }
+}

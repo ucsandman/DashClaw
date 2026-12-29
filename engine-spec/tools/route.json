@@ -1,0 +1,35 @@
+{
+  "tool": "route",
+  "noun": "route",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows network routes",
+    "when": [
+      {
+        "re": "^(?:add|del|delete|flush|change|ADD|DELETE|CHANGE)$",
+        "kind": "change",
+        "level": 1,
+        "rule": "G.network_config",
+        "say": "changes network settings"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows network routes",
+      "when": [
+        {
+          "re": "^(?:add|del|delete|flush|change|ADD|DELETE|CHANGE)$",
+          "kind": "change",
+          "level": 1,
+          "rule": "G.network_config",
+          "say": "changes network settings"
+        }
+      ]
+    }
+  }
+}

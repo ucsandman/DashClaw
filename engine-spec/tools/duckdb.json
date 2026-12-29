@@ -1,0 +1,80 @@
+{
+ "tool": "duckdb",
+ "noun": "DuckDB",
+ "domain": "db",
+ "valueFlags": [
+  "-c",
+  "-s",
+  "-f",
+  "-init",
+  "-cmd",
+  "-separator",
+  "-newline",
+  "-nullvalue",
+  "--init",
+  "--cmd"
+ ],
+ "env": {
+  "flags": [],
+  "vars": [
+   "DATABASE_URL"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens the DuckDB database {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "opens a DuckDB session in memory",
+   "sql": {
+    "flags": [
+     "-c",
+     "-s",
+     "-cmd",
+     "--cmd"
+    ],
+    "fileFlags": [
+     "-f",
+     "-init",
+     "--init"
+    ],
+    "pos": 1,
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "opens the DuckDB database {target}",
+  "target": {
+   "pos": 0
+  },
+  "sayNoTarget": "opens a DuckDB session in memory",
+  "sql": {
+   "flags": [
+    "-c",
+    "-s",
+    "-cmd",
+    "--cmd"
+   ],
+   "fileFlags": [
+    "-f",
+    "-init",
+    "--init"
+   ],
+   "pos": 1,
+   "stdin": true
+  },
+  "flags": [
+   "database"
+  ]
+ }
+}

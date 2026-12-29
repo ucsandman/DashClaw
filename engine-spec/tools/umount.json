@@ -1,0 +1,27 @@
+{
+  "tool": "umount",
+  "noun": "umount",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "unmounts {target}",
+    "rule": "G.mount",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "unmounts a disk or folder"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "unmounts {target}",
+      "rule": "G.mount",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "unmounts a disk or folder"
+    }
+  }
+}

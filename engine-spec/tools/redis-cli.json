@@ -1,0 +1,265 @@
+{
+ "tool": "redis-cli",
+ "aliases": [
+  "keydb-cli"
+ ],
+ "noun": "Redis",
+ "domain": "db",
+ "valueFlags": [
+  "-h",
+  "-p",
+  "-s",
+  "-a",
+  "--pass",
+  "--user",
+  "-u",
+  "-n",
+  "-r",
+  "-i",
+  "-D",
+  "-d",
+  "-X",
+  "--cacert",
+  "--cacertdir",
+  "--cert",
+  "--key",
+  "--sni",
+  "--pattern",
+  "--count",
+  "--quoted-pattern",
+  "--memkeys-samples",
+  "-t"
+ ],
+ "env": {
+  "flags": [
+   "-h",
+   "-u",
+   "-n",
+   "-s"
+  ],
+  "vars": [
+   "REDIS_URL",
+   "REDIS_HOST"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "sends commands to Redis",
+   "sql": {
+    "dialect": "redis",
+    "pos": 0,
+    "stdin": true
+   },
+   "when": [
+    {
+     "flag": [
+      "--scan",
+      "--bigkeys",
+      "--memkeys",
+      "--hotkeys",
+      "--stat",
+      "--latency",
+      "--latency-history",
+      "--latency-dist",
+      "--intrinsic-latency"
+     ],
+     "kind": "read",
+     "level": 0,
+     "say": "inspects the keys or latency of Redis",
+     "rule": "",
+     "sayNoTarget": "inspects the keys or latency of Redis"
+    },
+    {
+     "flag": [
+      "--rdb",
+      "--functions-rdb"
+     ],
+     "kind": "read",
+     "level": 0,
+     "say": "downloads a dump of the Redis data",
+     "rule": "",
+     "sayNoTarget": "downloads a dump of the Redis data"
+    },
+    {
+     "flag": [
+      "--pipe"
+     ],
+     "kind": "change",
+     "level": 0,
+     "say": "sends commands in bulk to Redis",
+     "rule": "",
+     "sayNoTarget": "sends commands in bulk to Redis"
+    },
+    {
+     "flag": [
+      "--cluster"
+     ],
+     "re": "^(?:del-node|--cluster=del-node)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.node_delete",
+     "say": "removes a node from the Redis cluster",
+     "sayNoTarget": "removes a node from the Redis cluster"
+    },
+    {
+     "flag": [
+      "--cluster"
+     ],
+     "re": "^(?:check|info|help)$",
+     "kind": "read",
+     "level": 0,
+     "say": "checks the Redis cluster",
+     "rule": "",
+     "sayNoTarget": "checks the Redis cluster"
+    },
+    {
+     "flag": [
+      "--cluster"
+     ],
+     "re": "^(?:create|add-node|fix|reshard|rebalance|import|set-timeout|backup)$",
+     "kind": "change",
+     "level": 1,
+     "rule": "G.cluster_change",
+     "say": "changes the Redis cluster",
+     "sayNoTarget": "changes the Redis cluster"
+    },
+    {
+     "flag": [
+      "--cluster"
+     ],
+     "re": "^call$",
+     "kind": "exec",
+     "level": 0,
+     "say": "runs a command on every node of the Redis cluster",
+     "rule": "",
+     "sayNoTarget": "runs a command on every node of the Redis cluster"
+    },
+    {
+     "flag": [
+      "--cluster"
+     ],
+     "re": "^(?:[Ff][Ll][Uu][Ss][Hh][Aa][Ll][Ll]|[Ff][Ll][Uu][Ss][Hh][Dd][Bb])$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "erases every node of the Redis cluster",
+     "sayNoTarget": "erases every node of the Redis cluster"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "sends commands to Redis",
+  "sql": {
+   "dialect": "redis",
+   "pos": 0,
+   "stdin": true
+  },
+  "when": [
+   {
+    "flag": [
+     "--scan",
+     "--bigkeys",
+     "--memkeys",
+     "--hotkeys",
+     "--stat",
+     "--latency",
+     "--latency-history",
+     "--latency-dist",
+     "--intrinsic-latency"
+    ],
+    "kind": "read",
+    "level": 0,
+    "say": "inspects the keys or latency of Redis",
+    "rule": "",
+    "sayNoTarget": "inspects the keys or latency of Redis"
+   },
+   {
+    "flag": [
+     "--rdb",
+     "--functions-rdb"
+    ],
+    "kind": "read",
+    "level": 0,
+    "say": "downloads a dump of the Redis data",
+    "rule": "",
+    "sayNoTarget": "downloads a dump of the Redis data"
+   },
+   {
+    "flag": [
+     "--pipe"
+    ],
+    "kind": "change",
+    "level": 0,
+    "say": "sends commands in bulk to Redis",
+    "rule": "",
+    "sayNoTarget": "sends commands in bulk to Redis"
+   },
+   {
+    "flag": [
+     "--cluster"
+    ],
+    "re": "^(?:del-node|--cluster=del-node)$",
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H3.node_delete",
+    "say": "removes a node from the Redis cluster",
+    "sayNoTarget": "removes a node from the Redis cluster"
+   },
+   {
+    "flag": [
+     "--cluster"
+    ],
+    "re": "^(?:check|info|help)$",
+    "kind": "read",
+    "level": 0,
+    "say": "checks the Redis cluster",
+    "rule": "",
+    "sayNoTarget": "checks the Redis cluster"
+   },
+   {
+    "flag": [
+     "--cluster"
+    ],
+    "re": "^(?:create|add-node|fix|reshard|rebalance|import|set-timeout|backup)$",
+    "kind": "change",
+    "level": 1,
+    "rule": "G.cluster_change",
+    "say": "changes the Redis cluster",
+    "sayNoTarget": "changes the Redis cluster"
+   },
+   {
+    "flag": [
+     "--cluster"
+    ],
+    "re": "^call$",
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a command on every node of the Redis cluster",
+    "rule": "",
+    "sayNoTarget": "runs a command on every node of the Redis cluster"
+   },
+   {
+    "flag": [
+     "--cluster"
+    ],
+    "re": "^(?:[Ff][Ll][Uu][Ss][Hh][Aa][Ll][Ll]|[Ff][Ll][Uu][Ss][Hh][Dd][Bb])$",
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H2.drop_database",
+    "say": "erases every node of the Redis cluster",
+    "sayNoTarget": "erases every node of the Redis cluster"
+   }
+  ],
+  "flags": [
+   "database"
+  ]
+ }
+}

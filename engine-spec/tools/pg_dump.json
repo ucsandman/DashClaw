@@ -1,0 +1,89 @@
+{
+ "tool": "pg_dump",
+ "noun": "Postgres",
+ "domain": "db",
+ "valueFlags": [
+  "-h",
+  "--host",
+  "-p",
+  "--port",
+  "-U",
+  "--username",
+  "-d",
+  "--dbname",
+  "-l",
+  "--maintenance-db",
+  "-f",
+  "--file",
+  "-F",
+  "--format",
+  "-j",
+  "--jobs",
+  "-n",
+  "--schema",
+  "-N",
+  "--exclude-schema",
+  "-t",
+  "--table",
+  "-T",
+  "--exclude-table",
+  "-E",
+  "--encoding",
+  "-Z",
+  "--compress",
+  "--role",
+  "--exclude-table-data",
+  "--section",
+  "--snapshot"
+ ],
+ "env": {
+  "flags": [
+   "-h",
+   "--host",
+   "-d",
+   "--dbname"
+  ],
+  "vars": [
+   "PGHOST",
+   "PGDATABASE",
+   "PGSERVICE",
+   "PGHOSTADDR",
+   "DATABASE_URL"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "read",
+   "level": 0,
+   "say": "dumps the Postgres database {target}",
+   "target": {
+    "pos": 0,
+    "flag": [
+     "-d",
+     "--dbname"
+    ]
+   },
+   "sayNoTarget": "dumps a Postgres database",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "read",
+  "level": 0,
+  "say": "dumps the Postgres database {target}",
+  "target": {
+   "pos": 0,
+   "flag": [
+    "-d",
+    "--dbname"
+   ]
+  },
+  "sayNoTarget": "dumps a Postgres database",
+  "flags": [
+   "database"
+  ]
+ }
+}

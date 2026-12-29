@@ -1,0 +1,28 @@
+{
+  "tool": "env-cmd",
+  "noun": "env-cmd",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a command with settings loaded from an env file",
+    "exec": {
+      "fromPos": 0
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a command with settings loaded from an env file",
+      "exec": {
+        "fromPos": 0
+      }
+    }
+  },
+  "valueFlags": [
+    "-f",
+    "-e",
+    "-r"
+  ]
+}

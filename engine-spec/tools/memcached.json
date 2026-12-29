@@ -1,0 +1,35 @@
+{
+ "tool": "memcached",
+ "noun": "Memcached",
+ "domain": "db",
+ "valueFlags": [
+  "-m",
+  "-p",
+  "-l",
+  "-c",
+  "-u",
+  "-t",
+  "-U",
+  "-s",
+  "-P",
+  "-I"
+ ],
+ "sub": {
+  "": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts a Memcached server",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "change",
+  "level": 0,
+  "say": "starts a Memcached server",
+  "flags": [
+   "database"
+  ]
+ }
+}

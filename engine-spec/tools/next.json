@@ -1,0 +1,102 @@
+{
+  "tool": "next",
+  "noun": "Next.js",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a Next.js command"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a Next.js command"
+    },
+    "build": {
+      "kind": "change",
+      "level": 0,
+      "say": "builds the app with Next.js"
+    },
+    "dev": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Next.js development server"
+    },
+    "develop": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Next.js development server"
+    },
+    "start": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Next.js server"
+    },
+    "preview": {
+      "kind": "exec",
+      "level": 0,
+      "say": "serves the built app for preview"
+    },
+    "lint": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks code style with Next.js"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Next.js environment details"
+    },
+    "clean": {
+      "kind": "destroy",
+      "level": 0,
+      "say": "removes the build cache"
+    },
+    "generate": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates files with Next.js"
+    },
+    "g": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates files with Next.js"
+    },
+    "add": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds a feature to the project with Next.js"
+    },
+    "check": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks the project with Next.js"
+    },
+    "sync": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates project types with Next.js"
+    },
+    "test": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the project's tests with Next.js"
+    },
+    "serve": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Next.js development server"
+    },
+    "export": {
+      "kind": "change",
+      "level": 0,
+      "say": "exports the site as static files with Next.js"
+    },
+    "typegen": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates types with Next.js"
+    }
+  }
+}

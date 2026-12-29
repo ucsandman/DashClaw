@@ -1,0 +1,17 @@
+{
+  "tool": "install-module",
+  "noun": "PowerShell",
+  "domain": "pkg",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "installs the PowerShell module {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "installs a PowerShell module",
+    "flags": [
+      "package"
+    ]
+  }
+}

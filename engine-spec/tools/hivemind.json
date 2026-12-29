@@ -1,0 +1,35 @@
+{
+  "tool": "hivemind",
+  "noun": "Hivemind",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the project's processes with Hivemind"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the project's processes with Hivemind"
+    },
+    "start": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the project's processes with Hivemind"
+    },
+    "run": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a command with Hivemind",
+      "exec": {
+        "fromPos": 0
+      }
+    },
+    "check": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks the process file"
+    }
+  }
+}

@@ -1,0 +1,320 @@
+{
+ "tool": "consul",
+ "noun": "Consul",
+ "domain": "platform",
+ "aliases": [
+  "consul.exe"
+ ],
+ "valueFlags": [
+  "-http-addr",
+  "-datacenter",
+  "-token",
+  "-token-file",
+  "-namespace",
+  "-partition",
+  "-format",
+  "-node",
+  "-service",
+  "-tag"
+ ],
+ "env": {
+  "flags": [
+   "-http-addr",
+   "-datacenter",
+   "-namespace"
+  ],
+  "vars": [
+   "CONSUL_HTTP_ADDR"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "members": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Consul information"
+  },
+  "info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Consul information"
+  },
+  "catalog": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Consul information"
+  },
+  "catalog services": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Consul information"
+  },
+  "catalog nodes": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Consul information"
+  },
+  "catalog datacenters": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Consul information"
+  },
+  "operator raft list-peers": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Consul information"
+  },
+  "intention list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Consul information"
+  },
+  "intention check": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Consul information"
+  },
+  "intention get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Consul information"
+  },
+  "acl token list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Consul information"
+  },
+  "acl policy list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Consul information"
+  },
+  "snapshot inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Consul information"
+  },
+  "config list": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Consul information"
+  },
+  "config read": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Consul information"
+  },
+  "monitor": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Consul information"
+  },
+  "rtt": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Consul information"
+  },
+  "validate": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Consul information"
+  },
+  "kv get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Consul key {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "reads the Consul key"
+  },
+  "kv export": {
+   "kind": "read",
+   "level": 0,
+   "say": "exports Consul keys"
+  },
+  "kv put": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the Consul key {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "writes the Consul key"
+  },
+  "kv import": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "imports keys into Consul"
+  },
+  "kv delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deletes the Consul key {target}",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "deletes the Consul key",
+   "when": [
+    {
+     "flag": [
+      "-recurse"
+     ],
+     "level": 2,
+     "rule": "H3.consul_kv",
+     "say": "deletes all Consul keys under {target}",
+     "flags": [
+      "destructive"
+     ],
+     "sayNoTarget": "deletes all Consul keys"
+    }
+   ]
+  },
+  "leave": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "makes the Consul agent leave the cluster"
+  },
+  "force-leave": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "forces the Consul member {target} out of the cluster",
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "forces the Consul member out of the cluster"
+  },
+  "snapshot save": {
+   "kind": "change",
+   "level": 0,
+   "say": "saves a Consul snapshot"
+  },
+  "snapshot restore": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.database",
+   "say": "overwrites Consul state from a snapshot",
+   "flags": [
+    "destructive"
+   ]
+  },
+  "services register": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "registers a service in Consul"
+  },
+  "services deregister": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "removes a service from Consul"
+  },
+  "intention create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes Consul access rules"
+  },
+  "intention delete": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deletes a Consul access rule"
+  },
+  "acl token create": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "say": "prints a new Consul token",
+   "envSensitive": false,
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "acl token read": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "say": "prints a Consul token",
+   "envSensitive": false,
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "acl token delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H10.credential_delete",
+   "say": "deletes a Consul token"
+  },
+  "acl policy delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H10.lockout",
+   "say": "deletes a Consul access policy"
+  },
+  "acl bootstrap": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "say": "prints the Consul bootstrap token",
+   "envSensitive": false,
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "config write": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "writes Consul configuration"
+  },
+  "config delete": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deletes a Consul configuration entry"
+  },
+  "agent": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts a Consul agent"
+  },
+  "exec": {
+   "kind": "exec",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "runs a command on Consul nodes",
+   "exec": {
+    "fromPos": 0,
+    "remote": true
+   }
+  },
+  "reload": {
+   "kind": "change",
+   "level": 0,
+   "say": "reloads the Consul agent"
+  },
+  "maint": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "changes Consul maintenance mode"
+  }
+ }
+}

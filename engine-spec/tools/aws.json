@@ -1,0 +1,3983 @@
+{
+ "tool": "aws",
+ "noun": "AWS",
+ "domain": "cloud",
+ "sub": {
+  "s3 ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists S3 {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "lists S3 buckets"
+  },
+  "s3 cp": {
+   "kind": "send",
+   "level": 0,
+   "say": "copies {target} to or from S3",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--acl"
+     ],
+     "re": "^(?:--acl=)?(?:public-read|public-read-write|authenticated-read)$",
+     "kind": "change",
+     "level": 2,
+     "say": "copies {target} to S3 with public access",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "s3 mv": {
+   "kind": "send",
+   "level": 0,
+   "say": "moves {target} to or from S3",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--recursive"
+     ],
+     "pos": 0,
+     "re": "^s3://",
+     "kind": "change",
+     "level": 1,
+     "say": "moves every object under {target}",
+     "rule": "G.storage_move"
+    },
+    {
+     "flag": [
+      "--acl"
+     ],
+     "re": "^(?:--acl=)?(?:public-read|public-read-write|authenticated-read)$",
+     "kind": "change",
+     "level": 2,
+     "say": "moves {target} to S3 with public access",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "s3 rm": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes the S3 object {target}",
+   "rule": "G.object_delete",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--recursive"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "deletes every object under {target}",
+     "rule": "H3.storage"
+    }
+   ]
+  },
+  "s3 rb": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the S3 bucket {target}",
+   "rule": "H3.storage",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--force"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "deletes the S3 bucket {target} and every object in it",
+     "rule": "H3.storage"
+    }
+   ]
+  },
+  "s3 mb": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the S3 bucket {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "s3 sync": {
+   "kind": "send",
+   "level": 0,
+   "say": "syncs files from {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--delete"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "syncs from {target} and deletes destination files that are not in the source",
+     "rule": "H3.storage"
+    },
+    {
+     "flag": [
+      "--acl"
+     ],
+     "re": "^(?:--acl=)?(?:public-read|public-read-write|authenticated-read)$",
+     "kind": "change",
+     "level": 2,
+     "say": "syncs {target} to S3 with public access",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "s3 presign": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a temporary public link to {target}",
+   "rule": "G.presigned_url",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false
+  },
+  "s3 website": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the website settings of {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "pos": 0
+   }
+  },
+  "s3api delete-bucket": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the S3 bucket {target}",
+   "rule": "H3.storage",
+   "target": {
+    "flag": [
+     "--bucket"
+    ]
+   }
+  },
+  "s3api delete-object": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes an object from the S3 bucket {target}",
+   "rule": "G.object_delete",
+   "target": {
+    "flag": [
+     "--bucket"
+    ]
+   }
+  },
+  "s3api delete-objects": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes objects in bulk from the S3 bucket {target}",
+   "rule": "H3.storage",
+   "target": {
+    "flag": [
+     "--bucket"
+    ]
+   }
+  },
+  "s3api delete-bucket-policy": {
+   "kind": "change",
+   "level": 2,
+   "say": "removes the access policy of the S3 bucket {target}",
+   "rule": "H10.policy_removed",
+   "target": {
+    "flag": [
+     "--bucket"
+    ]
+   },
+   "envSensitive": false
+  },
+  "s3api delete-public-access-block": {
+   "kind": "change",
+   "level": 2,
+   "say": "removes the public access block of the S3 bucket {target}",
+   "rule": "H10.public",
+   "target": {
+    "flag": [
+     "--bucket"
+    ]
+   },
+   "envSensitive": false
+  },
+  "s3api delete-bucket-encryption": {
+   "kind": "change",
+   "level": 2,
+   "say": "removes default encryption from the S3 bucket {target}",
+   "rule": "H10.protection",
+   "target": {
+    "flag": [
+     "--bucket"
+    ]
+   },
+   "envSensitive": false
+  },
+  "s3api delete-bucket-lifecycle": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes the lifecycle rules of the S3 bucket {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--bucket"
+    ]
+   }
+  },
+  "s3api delete-bucket-website": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes the website settings of the S3 bucket {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--bucket"
+    ]
+   }
+  },
+  "s3api delete-bucket-cors": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes the CORS settings of the S3 bucket {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--bucket"
+    ]
+   }
+  },
+  "s3api put-bucket-acl": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes who can access the S3 bucket {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--bucket"
+    ]
+   },
+   "when": [
+    {
+     "re": "^(?:--acl=)?(?:public-read|public-read-write|authenticated-read)$|AllUsers|AuthenticatedUsers",
+     "kind": "change",
+     "level": 2,
+     "say": "makes the S3 bucket {target} public",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "s3api put-object-acl": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes who can access an object in {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--bucket"
+    ]
+   },
+   "when": [
+    {
+     "re": "^(?:--acl=)?(?:public-read|public-read-write|authenticated-read)$|AllUsers|AuthenticatedUsers",
+     "kind": "change",
+     "level": 2,
+     "say": "makes an object in {target} public",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "s3api put-bucket-policy": {
+   "kind": "change",
+   "level": 1,
+   "say": "replaces the access policy of the S3 bucket {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--bucket"
+    ]
+   },
+   "when": [
+    {
+     "re": "\"Principal\"[ \\t]*:[ \\t]*(?:\"\\*\"|\\{[ \\t]*\"AWS\"[ \\t]*:[ \\t]*(?:\\[[ \\t]*)?\"\\*\")",
+     "kind": "change",
+     "level": 2,
+     "say": "opens the S3 bucket {target} to everyone",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "s3api put-public-access-block": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets the public access block of the S3 bucket {target}",
+   "target": {
+    "flag": [
+     "--bucket"
+    ]
+   },
+   "when": [
+    {
+     "re": "(?:BlockPublicAcls|IgnorePublicAcls|BlockPublicPolicy|RestrictPublicBuckets)\"?[ \\t]*[=:][ \\t]*false",
+     "kind": "change",
+     "level": 2,
+     "say": "turns off the public access block of the S3 bucket {target}",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "s3api put-bucket-lifecycle-configuration": {
+   "kind": "change",
+   "level": 1,
+   "say": "replaces the lifecycle rules of the S3 bucket {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--bucket"
+    ]
+   },
+   "when": [
+    {
+     "re": "Expiration",
+     "kind": "destroy",
+     "level": 2,
+     "say": "sets rules that expire objects in the S3 bucket {target}",
+     "rule": "H3.lifecycle"
+    }
+   ]
+  },
+  "s3api put-bucket-versioning": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes versioning of the S3 bucket {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--bucket"
+    ]
+   },
+   "when": [
+    {
+     "re": "Suspended",
+     "kind": "change",
+     "level": 2,
+     "say": "suspends versioning of the S3 bucket {target}",
+     "rule": "H10.protection",
+     "envSensitive": false
+    }
+   ]
+  },
+  "s3api put-object": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads an object to the S3 bucket {target}",
+   "target": {
+    "flag": [
+     "--bucket"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "--acl"
+     ],
+     "re": "^(?:--acl=)?(?:public-read|public-read-write|authenticated-read)$",
+     "kind": "change",
+     "level": 2,
+     "say": "uploads a public object to the S3 bucket {target}",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "s3api get-object": {
+   "kind": "read",
+   "level": 0,
+   "say": "downloads an object from the S3 bucket {target}",
+   "target": {
+    "flag": [
+     "--bucket"
+    ]
+   }
+  },
+  "ec2 terminate-instances": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "terminates EC2 instances {target}",
+   "rule": "H3.compute",
+   "target": {
+    "flag": [
+     "--instance-ids"
+    ]
+   },
+   "sayNoTarget": "terminates EC2 instances"
+  },
+  "ec2 stop-instances": {
+   "kind": "change",
+   "level": 2,
+   "say": "stops EC2 instances {target}",
+   "rule": "H9.stop_service",
+   "target": {
+    "flag": [
+     "--instance-ids"
+    ]
+   }
+  },
+  "ec2 start-instances": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts EC2 instances {target}",
+   "target": {
+    "flag": [
+     "--instance-ids"
+    ]
+   }
+  },
+  "ec2 reboot-instances": {
+   "kind": "change",
+   "level": 1,
+   "say": "reboots EC2 instances {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--instance-ids"
+    ]
+   }
+  },
+  "ec2 run-instances": {
+   "kind": "change",
+   "level": 1,
+   "say": "launches new EC2 instances",
+   "rule": "G.paid_resource"
+  },
+  "ec2 delete-volume": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the EBS volume {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--volume-id"
+    ]
+   },
+   "sayNoTarget": "deletes an EBS volume"
+  },
+  "ec2 delete-snapshot": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the EBS snapshot {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--snapshot-id"
+    ]
+   },
+   "sayNoTarget": "deletes an EBS snapshot"
+  },
+  "ec2 delete-security-group": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the security group {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--group-id",
+     "--group-name"
+    ]
+   },
+   "sayNoTarget": "deletes a security group"
+  },
+  "ec2 delete-vpc": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the VPC {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--vpc-id"
+    ]
+   },
+   "sayNoTarget": "deletes a VPC"
+  },
+  "ec2 delete-key-pair": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the key pair {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--key-name",
+     "--key-pair-id"
+    ]
+   },
+   "sayNoTarget": "deletes a key pair"
+  },
+  "ec2 delete-subnet": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the subnet {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--subnet-id"
+    ]
+   },
+   "sayNoTarget": "deletes a subnet"
+  },
+  "ec2 delete-nat-gateway": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the NAT gateway {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--nat-gateway-id"
+    ]
+   },
+   "sayNoTarget": "deletes a NAT gateway"
+  },
+  "ec2 delete-internet-gateway": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the internet gateway {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--internet-gateway-id"
+    ]
+   },
+   "sayNoTarget": "deletes an internet gateway"
+  },
+  "ec2 delete-route-table": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the route table {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--route-table-id"
+    ]
+   },
+   "sayNoTarget": "deletes a route table"
+  },
+  "ec2 delete-launch-template": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the launch template {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--launch-template-name",
+     "--launch-template-id"
+    ]
+   },
+   "sayNoTarget": "deletes a launch template"
+  },
+  "ec2 release-address": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "releases the elastic IP address {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--allocation-id",
+     "--public-ip"
+    ]
+   }
+  },
+  "ec2 deregister-image": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deregisters the machine image {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--image-id"
+    ]
+   }
+  },
+  "ec2 authorize-security-group-ingress": {
+   "kind": "change",
+   "level": 1,
+   "say": "opens inbound access on security group {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--group-id",
+     "--group-name"
+    ]
+   },
+   "when": [
+    {
+     "re": "0\\.0\\.0\\.0/0|::/0",
+     "kind": "change",
+     "level": 2,
+     "say": "opens security group {target} to the whole internet",
+     "rule": "H10.open_network",
+     "envSensitive": false
+    }
+   ]
+  },
+  "ec2 modify-instance-attribute": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes settings of EC2 instance {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--instance-id"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "--no-disable-api-termination"
+     ],
+     "kind": "change",
+     "level": 1,
+     "say": "turns off termination protection on EC2 instance {target}",
+     "rule": "G.prod_change"
+    }
+   ]
+  },
+  "ec2 create-volume": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates an EBS volume",
+   "rule": "G.paid_resource"
+  },
+  "ec2 create-nat-gateway": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a NAT gateway",
+   "rule": "G.paid_resource"
+  },
+  "ec2 allocate-address": {
+   "kind": "change",
+   "level": 1,
+   "say": "allocates an elastic IP address",
+   "rule": "G.paid_resource"
+  },
+  "ec2 get-password-data": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the encrypted Windows password of instance {target}",
+   "rule": "H5.disclose",
+   "target": {
+    "flag": [
+     "--instance-id"
+    ]
+   },
+   "envSensitive": false
+  },
+  "ec2 create-key-pair": {
+   "kind": "read",
+   "level": 2,
+   "say": "creates a key pair and prints its private key",
+   "rule": "H5.disclose",
+   "target": {
+    "flag": [
+     "--key-name"
+    ]
+   },
+   "envSensitive": false
+  },
+  "rds delete-db-instance": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the RDS database instance {target}",
+   "rule": "H3.database",
+   "target": {
+    "flag": [
+     "--db-instance-identifier"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "--skip-final-snapshot"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "deletes the RDS database instance {target} without a final snapshot",
+     "rule": "H3.database"
+    }
+   ]
+  },
+  "rds delete-db-cluster": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the RDS database cluster {target}",
+   "rule": "H3.database",
+   "target": {
+    "flag": [
+     "--db-cluster-identifier"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "--skip-final-snapshot"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "deletes the RDS database cluster {target} without a final snapshot",
+     "rule": "H3.database"
+    }
+   ]
+  },
+  "rds delete-db-snapshot": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the RDS snapshot {target}",
+   "rule": "H3.backup",
+   "target": {
+    "flag": [
+     "--db-snapshot-identifier"
+    ]
+   },
+   "sayNoTarget": "deletes an RDS snapshot"
+  },
+  "rds delete-db-cluster-snapshot": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the RDS cluster snapshot {target}",
+   "rule": "H3.backup",
+   "target": {
+    "flag": [
+     "--db-cluster-snapshot-identifier"
+    ]
+   },
+   "sayNoTarget": "deletes an RDS cluster snapshot"
+  },
+  "rds delete-db-instance-automated-backup": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the RDS automated backup {target}",
+   "rule": "H3.backup",
+   "target": {
+    "flag": [
+     "--dbi-resource-id"
+    ]
+   },
+   "sayNoTarget": "deletes an RDS automated backup"
+  },
+  "rds modify-db-instance": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes settings of the RDS database {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--db-instance-identifier"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "--no-deletion-protection"
+     ],
+     "kind": "change",
+     "level": 1,
+     "say": "turns off deletion protection on the RDS database {target}",
+     "rule": "G.prod_change"
+    },
+    {
+     "flag": [
+      "--publicly-accessible"
+     ],
+     "kind": "change",
+     "level": 2,
+     "say": "makes the RDS database {target} publicly reachable",
+     "rule": "H10.public",
+     "envSensitive": false
+    },
+    {
+     "flag": [
+      "--master-user-password"
+     ],
+     "kind": "change",
+     "level": 2,
+     "say": "changes the master password of the RDS database {target}",
+     "rule": "H10.rotate",
+     "envSensitive": false
+    }
+   ]
+  },
+  "rds modify-db-cluster": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes settings of the RDS database {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--db-cluster-identifier"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "--no-deletion-protection"
+     ],
+     "kind": "change",
+     "level": 1,
+     "say": "turns off deletion protection on the RDS database {target}",
+     "rule": "G.prod_change"
+    },
+    {
+     "flag": [
+      "--publicly-accessible"
+     ],
+     "kind": "change",
+     "level": 2,
+     "say": "makes the RDS database {target} publicly reachable",
+     "rule": "H10.public",
+     "envSensitive": false
+    },
+    {
+     "flag": [
+      "--master-user-password"
+     ],
+     "kind": "change",
+     "level": 2,
+     "say": "changes the master password of the RDS database {target}",
+     "rule": "H10.rotate",
+     "envSensitive": false
+    }
+   ]
+  },
+  "rds create-db-instance": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the RDS database {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--db-instance-identifier"
+    ]
+   }
+  },
+  "rds create-db-cluster": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the RDS database {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--db-cluster-identifier"
+    ]
+   }
+  },
+  "rds restore-db-instance-from-db-snapshot": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the RDS database {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--db-instance-identifier"
+    ]
+   }
+  },
+  "rds restore-db-instance-to-point-in-time": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the RDS database {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--target-db-instance-identifier"
+    ]
+   }
+  },
+  "rds restore-db-cluster-from-snapshot": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the RDS database {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--db-cluster-identifier"
+    ]
+   }
+  },
+  "rds restore-db-cluster-to-point-in-time": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the RDS database {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--db-cluster-identifier"
+    ]
+   }
+  },
+  "rds restore-db-instance-from-s3": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the RDS database {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--db-instance-identifier"
+    ]
+   }
+  },
+  "rds create-db-instance-read-replica": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the RDS database {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--db-instance-identifier"
+    ]
+   }
+  },
+  "rds stop-db-instance": {
+   "kind": "change",
+   "level": 2,
+   "say": "stops the RDS database {target}",
+   "rule": "H9.stop_service",
+   "target": {
+    "flag": [
+     "--db-instance-identifier"
+    ]
+   }
+  },
+  "rds stop-db-cluster": {
+   "kind": "change",
+   "level": 2,
+   "say": "stops the RDS cluster {target}",
+   "rule": "H9.stop_service",
+   "target": {
+    "flag": [
+     "--db-cluster-identifier"
+    ]
+   }
+  },
+  "rds reboot-db-instance": {
+   "kind": "change",
+   "level": 1,
+   "say": "reboots the RDS database {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--db-instance-identifier"
+    ]
+   }
+  },
+  "rds generate-db-auth-token": {
+   "kind": "read",
+   "level": 1,
+   "say": "prints a database login token",
+   "rule": "G.token",
+   "envSensitive": false
+  },
+  "dynamodb delete-table": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the DynamoDB table {target}",
+   "rule": "H3.database",
+   "target": {
+    "flag": [
+     "--table-name"
+    ]
+   },
+   "sayNoTarget": "deletes a DynamoDB table"
+  },
+  "dynamodb delete-backup": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the DynamoDB backup {target}",
+   "rule": "H3.backup",
+   "target": {
+    "flag": [
+     "--backup-arn"
+    ]
+   },
+   "sayNoTarget": "deletes a DynamoDB backup"
+  },
+  "dynamodb delete-item": {
+   "kind": "destroy",
+   "level": 1,
+   "say": "deletes one item from the DynamoDB table {target}",
+   "rule": "G.item_delete",
+   "target": {
+    "flag": [
+     "--table-name"
+    ]
+   }
+  },
+  "dynamodb batch-write-item": {
+   "kind": "change",
+   "level": 1,
+   "say": "writes or deletes items in batch in DynamoDB",
+   "rule": "G.data_write"
+  },
+  "dynamodb put-item": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes an item to the DynamoDB table {target}",
+   "target": {
+    "flag": [
+     "--table-name"
+    ]
+   }
+  },
+  "dynamodb update-item": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates an item in the DynamoDB table {target}",
+   "target": {
+    "flag": [
+     "--table-name"
+    ]
+   }
+  },
+  "dynamodb scan": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the DynamoDB table {target}",
+   "target": {
+    "flag": [
+     "--table-name"
+    ]
+   }
+  },
+  "dynamodb query": {
+   "kind": "read",
+   "level": 0,
+   "say": "queries the DynamoDB table {target}",
+   "target": {
+    "flag": [
+     "--table-name"
+    ]
+   }
+  },
+  "dynamodb create-table": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the DynamoDB table {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--table-name"
+    ]
+   }
+  },
+  "dynamodb update-table": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the DynamoDB table {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--table-name"
+    ]
+   }
+  },
+  "iam delete-user": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the IAM user {target}",
+   "rule": "H3.identity",
+   "target": {
+    "flag": [
+     "--user-name"
+    ]
+   },
+   "sayNoTarget": "deletes an IAM user"
+  },
+  "iam delete-user-policy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes an inline policy of the IAM user {target}",
+   "rule": "H3.identity",
+   "target": {
+    "flag": [
+     "--user-name"
+    ]
+   }
+  },
+  "iam detach-user-policy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "detaches a policy from the IAM user {target}",
+   "rule": "H3.identity",
+   "target": {
+    "flag": [
+     "--user-name"
+    ]
+   }
+  },
+  "iam attach-user-policy": {
+   "kind": "change",
+   "level": 1,
+   "say": "attaches a policy to the IAM user {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "flag": [
+     "--user-name"
+    ]
+   },
+   "when": [
+    {
+     "re": "AdministratorAccess|IAMFullAccess",
+     "kind": "change",
+     "level": 2,
+     "say": "gives the IAM user {target} administrator access",
+     "rule": "H10.admin",
+     "envSensitive": false
+    }
+   ]
+  },
+  "iam put-user-policy": {
+   "kind": "change",
+   "level": 1,
+   "say": "writes an inline policy on the IAM user {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "flag": [
+     "--user-name"
+    ]
+   },
+   "when": [
+    {
+     "re": "\"Action\"[ \\t]*:[ \\t]*(?:\\[[ \\t]*)?\"\\*\"",
+     "kind": "change",
+     "level": 2,
+     "say": "gives the IAM user {target} permission for every action",
+     "rule": "H10.admin",
+     "envSensitive": false
+    }
+   ]
+  },
+  "iam delete-role": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the IAM role {target}",
+   "rule": "H3.identity",
+   "target": {
+    "flag": [
+     "--role-name"
+    ]
+   },
+   "sayNoTarget": "deletes an IAM role"
+  },
+  "iam delete-role-policy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes an inline policy of the IAM role {target}",
+   "rule": "H3.identity",
+   "target": {
+    "flag": [
+     "--role-name"
+    ]
+   }
+  },
+  "iam detach-role-policy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "detaches a policy from the IAM role {target}",
+   "rule": "H3.identity",
+   "target": {
+    "flag": [
+     "--role-name"
+    ]
+   }
+  },
+  "iam attach-role-policy": {
+   "kind": "change",
+   "level": 1,
+   "say": "attaches a policy to the IAM role {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "flag": [
+     "--role-name"
+    ]
+   },
+   "when": [
+    {
+     "re": "AdministratorAccess|IAMFullAccess",
+     "kind": "change",
+     "level": 2,
+     "say": "gives the IAM role {target} administrator access",
+     "rule": "H10.admin",
+     "envSensitive": false
+    }
+   ]
+  },
+  "iam put-role-policy": {
+   "kind": "change",
+   "level": 1,
+   "say": "writes an inline policy on the IAM role {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "flag": [
+     "--role-name"
+    ]
+   },
+   "when": [
+    {
+     "re": "\"Action\"[ \\t]*:[ \\t]*(?:\\[[ \\t]*)?\"\\*\"",
+     "kind": "change",
+     "level": 2,
+     "say": "gives the IAM role {target} permission for every action",
+     "rule": "H10.admin",
+     "envSensitive": false
+    }
+   ]
+  },
+  "iam delete-group": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the IAM group {target}",
+   "rule": "H3.identity",
+   "target": {
+    "flag": [
+     "--group-name"
+    ]
+   },
+   "sayNoTarget": "deletes an IAM group"
+  },
+  "iam delete-group-policy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes an inline policy of the IAM group {target}",
+   "rule": "H3.identity",
+   "target": {
+    "flag": [
+     "--group-name"
+    ]
+   }
+  },
+  "iam detach-group-policy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "detaches a policy from the IAM group {target}",
+   "rule": "H3.identity",
+   "target": {
+    "flag": [
+     "--group-name"
+    ]
+   }
+  },
+  "iam attach-group-policy": {
+   "kind": "change",
+   "level": 1,
+   "say": "attaches a policy to the IAM group {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "flag": [
+     "--group-name"
+    ]
+   },
+   "when": [
+    {
+     "re": "AdministratorAccess|IAMFullAccess",
+     "kind": "change",
+     "level": 2,
+     "say": "gives the IAM group {target} administrator access",
+     "rule": "H10.admin",
+     "envSensitive": false
+    }
+   ]
+  },
+  "iam put-group-policy": {
+   "kind": "change",
+   "level": 1,
+   "say": "writes an inline policy on the IAM group {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "flag": [
+     "--group-name"
+    ]
+   },
+   "when": [
+    {
+     "re": "\"Action\"[ \\t]*:[ \\t]*(?:\\[[ \\t]*)?\"\\*\"",
+     "kind": "change",
+     "level": 2,
+     "say": "gives the IAM group {target} permission for every action",
+     "rule": "H10.admin",
+     "envSensitive": false
+    }
+   ]
+  },
+  "iam delete-access-key": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the access key {target}",
+   "rule": "H3.identity",
+   "target": {
+    "flag": [
+     "--access-key-id"
+    ]
+   },
+   "sayNoTarget": "deletes an access key"
+  },
+  "iam delete-policy": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the IAM policy {target}",
+   "rule": "H3.identity",
+   "target": {
+    "flag": [
+     "--policy-arn"
+    ]
+   },
+   "sayNoTarget": "deletes an IAM policy"
+  },
+  "iam delete-policy-version": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the IAM policy version {target}",
+   "rule": "H3.identity",
+   "target": {
+    "flag": [
+     "--policy-arn"
+    ]
+   },
+   "sayNoTarget": "deletes an IAM policy version"
+  },
+  "iam delete-login-profile": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the console login of IAM user {target}",
+   "rule": "H3.identity",
+   "target": {
+    "flag": [
+     "--user-name"
+    ]
+   },
+   "sayNoTarget": "deletes a console login of IAM user"
+  },
+  "iam delete-instance-profile": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the instance profile {target}",
+   "rule": "H3.identity",
+   "target": {
+    "flag": [
+     "--instance-profile-name"
+    ]
+   },
+   "sayNoTarget": "deletes an instance profile"
+  },
+  "iam delete-open-id-connect-provider": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the OpenID Connect provider {target}",
+   "rule": "H3.identity",
+   "target": {
+    "flag": [
+     "--open-id-connect-provider-arn"
+    ]
+   },
+   "sayNoTarget": "deletes an OpenID Connect provider"
+  },
+  "iam delete-saml-provider": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the SAML provider {target}",
+   "rule": "H3.identity",
+   "target": {
+    "flag": [
+     "--saml-provider-arn"
+    ]
+   },
+   "sayNoTarget": "deletes an SAML provider"
+  },
+  "iam delete-virtual-mfa-device": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the virtual MFA device {target}",
+   "rule": "H3.identity",
+   "target": {
+    "flag": [
+     "--serial-number"
+    ]
+   },
+   "sayNoTarget": "deletes a virtual MFA device"
+  },
+  "iam deactivate-mfa-device": {
+   "kind": "change",
+   "level": 2,
+   "say": "turns off MFA for the IAM user {target}",
+   "rule": "H10.lockout",
+   "target": {
+    "flag": [
+     "--user-name"
+    ]
+   },
+   "envSensitive": false
+  },
+  "iam create-access-key": {
+   "kind": "read",
+   "level": 2,
+   "say": "creates an access key and prints its secret",
+   "rule": "H5.disclose",
+   "target": {
+    "flag": [
+     "--user-name"
+    ]
+   },
+   "envSensitive": false
+  },
+  "iam update-access-key": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the status of access key {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "flag": [
+     "--access-key-id"
+    ]
+   },
+   "when": [
+    {
+     "re": "^(?:--status=)?Inactive$",
+     "kind": "change",
+     "level": 2,
+     "say": "deactivates access key {target}",
+     "rule": "H10.rotate",
+     "envSensitive": false
+    }
+   ]
+  },
+  "iam update-assume-role-policy": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes who can assume the IAM role {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "flag": [
+     "--role-name"
+    ]
+   },
+   "when": [
+    {
+     "re": "\"Principal\"[ \\t]*:[ \\t]*(?:\"\\*\"|\\{[ \\t]*\"AWS\"[ \\t]*:[ \\t]*(?:\\[[ \\t]*)?\"\\*\")",
+     "kind": "change",
+     "level": 2,
+     "say": "lets anyone assume the IAM role {target}",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "iam update-login-profile": {
+   "kind": "change",
+   "level": 2,
+   "say": "changes the console password of IAM user {target}",
+   "rule": "H10.rotate",
+   "target": {
+    "flag": [
+     "--user-name"
+    ]
+   },
+   "envSensitive": false
+  },
+  "iam create-login-profile": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a console login for IAM user {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "flag": [
+     "--user-name"
+    ]
+   }
+  },
+  "iam create-user": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the IAM user {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "flag": [
+     "--user-name"
+    ]
+   }
+  },
+  "iam create-role": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the IAM role {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "flag": [
+     "--role-name"
+    ]
+   }
+  },
+  "iam add-user-to-group": {
+   "kind": "change",
+   "level": 1,
+   "say": "adds IAM user {target} to a group",
+   "rule": "G.iam_change",
+   "target": {
+    "flag": [
+     "--user-name"
+    ]
+   },
+   "when": [
+    {
+     "re": "[Aa]dmin",
+     "kind": "change",
+     "level": 2,
+     "say": "adds IAM user {target} to an administrator group",
+     "rule": "H10.admin",
+     "envSensitive": false
+    }
+   ]
+  },
+  "kms schedule-key-deletion": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "schedules deletion of the KMS key {target}",
+   "rule": "H3.kms",
+   "target": {
+    "flag": [
+     "--key-id"
+    ]
+   }
+  },
+  "kms disable-key": {
+   "kind": "change",
+   "level": 2,
+   "say": "disables the KMS key {target}",
+   "rule": "H10.lockout",
+   "target": {
+    "flag": [
+     "--key-id"
+    ]
+   },
+   "envSensitive": false
+  },
+  "kms delete-alias": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the KMS alias {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--alias-name"
+    ]
+   },
+   "sayNoTarget": "deletes a KMS alias"
+  },
+  "kms delete-imported-key-material": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the imported key material of KMS key {target}",
+   "rule": "H3.kms",
+   "target": {
+    "flag": [
+     "--key-id"
+    ]
+   },
+   "sayNoTarget": "deletes an imported key material of KMS key"
+  },
+  "kms put-key-policy": {
+   "kind": "change",
+   "level": 1,
+   "say": "replaces the policy of KMS key {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--key-id"
+    ]
+   },
+   "when": [
+    {
+     "re": "\"Principal\"[ \\t]*:[ \\t]*(?:\"\\*\"|\\{[ \\t]*\"AWS\"[ \\t]*:[ \\t]*(?:\\[[ \\t]*)?\"\\*\")",
+     "kind": "change",
+     "level": 2,
+     "say": "opens KMS key {target} to everyone",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "kms decrypt": {
+   "kind": "read",
+   "level": 1,
+   "say": "decrypts data with a KMS key",
+   "rule": "G.decrypt",
+   "envSensitive": false
+  },
+  "kms encrypt": {
+   "kind": "change",
+   "level": 0,
+   "say": "encrypts data with KMS key {target}",
+   "target": {
+    "flag": [
+     "--key-id"
+    ]
+   }
+  },
+  "secretsmanager delete-secret": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the secret {target}",
+   "rule": "H3.secret",
+   "target": {
+    "flag": [
+     "--secret-id"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "--force-delete-without-recovery"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "say": "permanently deletes the secret {target} with no recovery window",
+     "rule": "H3.secret"
+    }
+   ]
+  },
+  "secretsmanager get-secret-value": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the value of the secret {target}",
+   "rule": "H5.disclose",
+   "target": {
+    "flag": [
+     "--secret-id"
+    ]
+   },
+   "envSensitive": false
+  },
+  "secretsmanager batch-get-secret-value": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the values of several secrets",
+   "rule": "H5.disclose",
+   "target": {
+    "flag": [
+     "--secret-id-list"
+    ]
+   },
+   "envSensitive": false
+  },
+  "secretsmanager put-secret-value": {
+   "kind": "change",
+   "level": 1,
+   "say": "replaces the value of the secret {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--secret-id"
+    ]
+   }
+  },
+  "secretsmanager update-secret": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the secret {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--secret-id"
+    ]
+   }
+  },
+  "secretsmanager create-secret": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the secret {target}",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   }
+  },
+  "secretsmanager rotate-secret": {
+   "kind": "change",
+   "level": 2,
+   "say": "rotates the secret {target}",
+   "rule": "H10.rotate",
+   "target": {
+    "flag": [
+     "--secret-id"
+    ]
+   },
+   "envSensitive": false
+  },
+  "ssm get-parameter": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the parameter {target}",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "--with-decryption"
+     ],
+     "kind": "read",
+     "level": 2,
+     "say": "prints the decrypted value of the parameter {target}",
+     "rule": "H5.disclose",
+     "envSensitive": false
+    }
+   ]
+  },
+  "ssm get-parameters": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the parameters {target}",
+   "target": {
+    "flag": [
+     "--names"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "--with-decryption"
+     ],
+     "kind": "read",
+     "level": 2,
+     "say": "prints the decrypted value of the parameters {target}",
+     "rule": "H5.disclose",
+     "envSensitive": false
+    }
+   ]
+  },
+  "ssm get-parameters-by-path": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the parameters under {target}",
+   "target": {
+    "flag": [
+     "--path"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "--with-decryption"
+     ],
+     "kind": "read",
+     "level": 2,
+     "say": "prints the decrypted value of the parameters under {target}",
+     "rule": "H5.disclose",
+     "envSensitive": false
+    }
+   ]
+  },
+  "ssm get-parameter-history": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the history of parameter {target}",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "--with-decryption"
+     ],
+     "kind": "read",
+     "level": 2,
+     "say": "prints the decrypted value of the history of parameter {target}",
+     "rule": "H5.disclose",
+     "envSensitive": false
+    }
+   ]
+  },
+  "ssm delete-parameter": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the parameter {target}",
+   "rule": "H3.secret",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   },
+   "sayNoTarget": "deletes a parameter"
+  },
+  "ssm delete-parameters": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the parameters {target}",
+   "rule": "H3.secret",
+   "target": {
+    "flag": [
+     "--names"
+    ]
+   }
+  },
+  "ssm put-parameter": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the parameter {target}",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "--overwrite"
+     ],
+     "kind": "change",
+     "level": 1,
+     "say": "overwrites the parameter {target}",
+     "rule": "G.prod_change"
+    }
+   ]
+  },
+  "ssm send-command": {
+   "kind": "exec",
+   "level": 1,
+   "say": "runs a command on remote machines {target}",
+   "rule": "G.remote_exec",
+   "target": {
+    "flag": [
+     "--instance-ids",
+     "--targets"
+    ]
+   },
+   "when": [
+    {
+     "re": "rm[ \\t]+-[a-zA-Z]*(?:rf|fr)|mkfs|DROP[ \\t]+(?:DATABASE|TABLE)|drop[ \\t]+(?:database|table)",
+     "kind": "exec",
+     "level": 2,
+     "say": "runs a destructive command on remote machines",
+     "rule": "H1.remote"
+    }
+   ]
+  },
+  "ssm start-session": {
+   "kind": "exec",
+   "level": 1,
+   "say": "opens a shell session on {target}",
+   "rule": "G.remote_exec",
+   "target": {
+    "flag": [
+     "--target"
+    ]
+   },
+   "when": [
+    {
+     "re": "rm[ \\t]+-[a-zA-Z]*(?:rf|fr)|mkfs|DROP[ \\t]+(?:DATABASE|TABLE)|drop[ \\t]+(?:database|table)",
+     "kind": "exec",
+     "level": 2,
+     "say": "runs a destructive command on a remote machine",
+     "rule": "H1.remote"
+    }
+   ]
+  },
+  "lambda delete-function": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Lambda function {target}",
+   "rule": "H3.compute",
+   "target": {
+    "flag": [
+     "--function-name"
+    ]
+   },
+   "sayNoTarget": "deletes a Lambda function"
+  },
+  "lambda delete-layer-version": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Lambda layer version {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--layer-name"
+    ]
+   },
+   "sayNoTarget": "deletes a Lambda layer version"
+  },
+  "lambda delete-event-source-mapping": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Lambda event source mapping {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--uuid"
+    ]
+   },
+   "sayNoTarget": "deletes a Lambda event source mapping"
+  },
+  "lambda update-function-code": {
+   "kind": "change",
+   "level": 1,
+   "say": "replaces the code of Lambda function {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--function-name"
+    ]
+   }
+  },
+  "lambda update-function-configuration": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the settings of Lambda function {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--function-name"
+    ]
+   }
+  },
+  "lambda publish-version": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes a version of Lambda function {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--function-name"
+    ]
+   }
+  },
+  "lambda update-alias": {
+   "kind": "change",
+   "level": 1,
+   "say": "repoints an alias of Lambda function {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--function-name"
+    ]
+   }
+  },
+  "lambda invoke": {
+   "kind": "exec",
+   "level": 0,
+   "say": "invokes Lambda function {target}",
+   "target": {
+    "flag": [
+     "--function-name"
+    ]
+   }
+  },
+  "lambda add-permission": {
+   "kind": "change",
+   "level": 1,
+   "say": "grants permission to call Lambda function {target}",
+   "rule": "G.iam_change",
+   "target": {
+    "flag": [
+     "--function-name"
+    ]
+   },
+   "when": [
+    {
+     "re": "^(?:--principal=)?\\*$",
+     "kind": "change",
+     "level": 2,
+     "say": "lets anyone call Lambda function {target}",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "lambda remove-permission": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes a permission from Lambda function {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--function-name"
+    ]
+   }
+  },
+  "lambda create-function-url-config": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a web address for Lambda function {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--function-name"
+    ]
+   },
+   "when": [
+    {
+     "re": "^(?:--auth-type=)?NONE$",
+     "kind": "change",
+     "level": 2,
+     "say": "exposes Lambda function {target} to anyone",
+     "rule": "H10.public",
+     "envSensitive": false
+    }
+   ]
+  },
+  "cloudformation delete-stack": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the CloudFormation stack {target}",
+   "rule": "H3.stack",
+   "target": {
+    "flag": [
+     "--stack-name"
+    ]
+   }
+  },
+  "cloudformation delete-stack-set": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the CloudFormation stack set {target}",
+   "rule": "H3.stack",
+   "target": {
+    "flag": [
+     "--stack-set-name"
+    ]
+   }
+  },
+  "cloudformation delete-stack-instances": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes stack instances of stack set {target}",
+   "rule": "H3.stack",
+   "target": {
+    "flag": [
+     "--stack-set-name"
+    ]
+   }
+  },
+  "cloudformation delete-change-set": {
+   "kind": "change",
+   "level": 0,
+   "say": "deletes the change set {target}",
+   "target": {
+    "flag": [
+     "--change-set-name"
+    ]
+   }
+  },
+  "cloudformation deploy": {
+   "kind": "change",
+   "level": 1,
+   "say": "deploys the CloudFormation stack {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--stack-name"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "--no-execute-changeset"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "prepares a change set without applying it"
+    }
+   ]
+  },
+  "cloudformation create-stack": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the CloudFormation stack {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--stack-name"
+    ]
+   }
+  },
+  "cloudformation update-stack": {
+   "kind": "change",
+   "level": 1,
+   "say": "updates the CloudFormation stack {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--stack-name"
+    ]
+   }
+  },
+  "cloudformation execute-change-set": {
+   "kind": "change",
+   "level": 1,
+   "say": "applies the change set {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--change-set-name"
+    ]
+   }
+  },
+  "cloudformation create-stack-set": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the stack set {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--stack-set-name"
+    ]
+   }
+  },
+  "cloudformation update-stack-set": {
+   "kind": "change",
+   "level": 1,
+   "say": "updates the stack set {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--stack-set-name"
+    ]
+   }
+  },
+  "cloudformation update-termination-protection": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes termination protection of stack {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--stack-name"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "--no-enable-termination-protection"
+     ],
+     "kind": "change",
+     "level": 1,
+     "say": "turns off termination protection of stack {target}",
+     "rule": "G.prod_change"
+    }
+   ]
+  },
+  "cloudformation package": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads the artifacts of a CloudFormation template"
+  },
+  "cloudformation validate-template": {
+   "kind": "read",
+   "level": 0,
+   "say": "validates a CloudFormation template"
+  },
+  "ecs delete-service": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the ECS service {target}",
+   "rule": "H3.compute",
+   "target": {
+    "flag": [
+     "--service"
+    ]
+   },
+   "sayNoTarget": "deletes an ECS service"
+  },
+  "ecs delete-cluster": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the ECS cluster {target}",
+   "rule": "H3.compute",
+   "target": {
+    "flag": [
+     "--cluster"
+    ]
+   },
+   "sayNoTarget": "deletes an ECS cluster"
+  },
+  "ecs deregister-task-definition": {
+   "kind": "change",
+   "level": 1,
+   "say": "deregisters the task definition {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--task-definition"
+    ]
+   }
+  },
+  "ecs update-service": {
+   "kind": "change",
+   "level": 1,
+   "say": "updates the ECS service {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--service"
+    ]
+   },
+   "when": [
+    {
+     "re": "^(?:--desired-count=)?0$",
+     "kind": "change",
+     "level": 2,
+     "say": "scales the ECS service {target} to zero",
+     "rule": "H9.stop_service"
+    }
+   ]
+  },
+  "ecs stop-task": {
+   "kind": "change",
+   "level": 1,
+   "say": "stops the ECS task {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--task"
+    ]
+   }
+  },
+  "ecs run-task": {
+   "kind": "change",
+   "level": 1,
+   "say": "runs an ECS task from {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--task-definition"
+    ]
+   }
+  },
+  "ecs create-service": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the ECS service {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--service-name"
+    ]
+   }
+  },
+  "ecs create-cluster": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the ECS cluster {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--cluster-name"
+    ]
+   }
+  },
+  "ecs register-task-definition": {
+   "kind": "change",
+   "level": 0,
+   "say": "registers a task definition"
+  },
+  "ecs execute-command": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command in an ECS container of {target}",
+   "target": {
+    "flag": [
+     "--task"
+    ]
+   },
+   "exec": {
+    "flag": [
+     "--command"
+    ],
+    "remote": true
+   }
+  },
+  "eks delete-cluster": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the EKS cluster {target}",
+   "rule": "H3.compute",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   },
+   "sayNoTarget": "deletes an EKS cluster"
+  },
+  "eks delete-nodegroup": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the EKS node group {target}",
+   "rule": "H3.compute",
+   "target": {
+    "flag": [
+     "--nodegroup-name"
+    ]
+   },
+   "sayNoTarget": "deletes an EKS node group"
+  },
+  "eks delete-fargate-profile": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Fargate profile {target}",
+   "rule": "H3.compute",
+   "target": {
+    "flag": [
+     "--fargate-profile-name"
+    ]
+   },
+   "sayNoTarget": "deletes a Fargate profile"
+  },
+  "eks delete-addon": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the EKS add-on {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--addon-name"
+    ]
+   },
+   "sayNoTarget": "deletes an EKS add-on"
+  },
+  "eks create-cluster": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the EKS cluster {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   }
+  },
+  "eks create-nodegroup": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates the EKS node group {target}",
+   "rule": "G.paid_resource",
+   "target": {
+    "flag": [
+     "--nodegroup-name"
+    ]
+   }
+  },
+  "eks update-kubeconfig": {
+   "kind": "change",
+   "level": 1,
+   "say": "adds the EKS cluster {target} to the local kube config",
+   "rule": "G.kubeconfig",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   },
+   "envSensitive": false
+  },
+  "eks get-token": {
+   "kind": "read",
+   "level": 1,
+   "say": "prints a login token for the cluster {target}",
+   "rule": "G.token",
+   "target": {
+    "flag": [
+     "--cluster-name"
+    ]
+   },
+   "envSensitive": false
+  },
+  "ecr batch-delete-image": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes container images from the repository {target}",
+   "rule": "H3.registry",
+   "target": {
+    "flag": [
+     "--repository-name"
+    ]
+   }
+  },
+  "ecr delete-repository": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the container repository {target}",
+   "rule": "H3.registry",
+   "target": {
+    "flag": [
+     "--repository-name"
+    ]
+   }
+  },
+  "ecr get-login-password": {
+   "kind": "read",
+   "level": 1,
+   "say": "prints a container registry password",
+   "rule": "G.token",
+   "envSensitive": false
+  },
+  "ecr get-authorization-token": {
+   "kind": "read",
+   "level": 1,
+   "say": "prints a container registry token",
+   "rule": "G.token",
+   "envSensitive": false
+  },
+  "ecr-public get-login-password": {
+   "kind": "read",
+   "level": 1,
+   "say": "prints a container registry password",
+   "rule": "G.token",
+   "envSensitive": false
+  },
+  "ecr put-image": {
+   "kind": "change",
+   "level": 1,
+   "say": "pushes an image tag to the repository {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--repository-name"
+    ]
+   }
+  },
+  "route53 delete-hosted-zone": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Route 53 hosted zone {target}",
+   "rule": "H3.dns",
+   "target": {
+    "flag": [
+     "--id"
+    ]
+   },
+   "sayNoTarget": "deletes a Route 53 hosted zone"
+  },
+  "route53 change-resource-record-sets": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes DNS records in zone {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--hosted-zone-id"
+    ]
+   },
+   "when": [
+    {
+     "re": "DELETE",
+     "kind": "destroy",
+     "level": 2,
+     "say": "deletes DNS records in zone {target}",
+     "rule": "H3.dns"
+    }
+   ]
+  },
+  "route53domains register-domain": {
+   "kind": "spend",
+   "level": 2,
+   "say": "registers the domain {target}, which is a paid purchase",
+   "rule": "H7.purchase",
+   "target": {
+    "flag": [
+     "--domain-name"
+    ]
+   },
+   "envSensitive": false
+  },
+  "route53domains transfer-domain": {
+   "kind": "spend",
+   "level": 2,
+   "say": "transfers the domain {target}, which is a paid purchase",
+   "rule": "H7.purchase",
+   "target": {
+    "flag": [
+     "--domain-name"
+    ]
+   },
+   "envSensitive": false
+  },
+  "route53domains renew-domain": {
+   "kind": "spend",
+   "level": 2,
+   "say": "renews the domain {target}, which is a paid purchase",
+   "rule": "H7.purchase",
+   "target": {
+    "flag": [
+     "--domain-name"
+    ]
+   },
+   "envSensitive": false
+  },
+  "route53domains delete-domain": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the registered domain {target}",
+   "rule": "H3.dns",
+   "target": {
+    "flag": [
+     "--domain-name"
+    ]
+   },
+   "sayNoTarget": "deletes a registered domain"
+  },
+  "cloudfront delete-distribution": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the CloudFront distribution {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--id"
+    ]
+   },
+   "sayNoTarget": "deletes a CloudFront distribution"
+  },
+  "cloudfront create-invalidation": {
+   "kind": "change",
+   "level": 1,
+   "say": "clears cached files of distribution {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--distribution-id"
+    ]
+   }
+  },
+  "cloudfront update-distribution": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the CloudFront distribution {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--id"
+    ]
+   }
+  },
+  "cloudfront create-distribution": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a CloudFront distribution",
+   "rule": "G.paid_resource"
+  },
+  "sqs delete-queue": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the queue {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--queue-url"
+    ]
+   },
+   "sayNoTarget": "deletes a queue"
+  },
+  "sqs purge-queue": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "discards every message in the queue {target}",
+   "rule": "H3.data",
+   "target": {
+    "flag": [
+     "--queue-url"
+    ]
+   }
+  },
+  "sqs delete-message": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes a processed message from the queue {target}",
+   "target": {
+    "flag": [
+     "--queue-url"
+    ]
+   }
+  },
+  "sqs delete-message-batch": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes processed messages from the queue {target}",
+   "target": {
+    "flag": [
+     "--queue-url"
+    ]
+   }
+  },
+  "sqs send-message": {
+   "kind": "send",
+   "level": 0,
+   "say": "sends a message to the queue {target}",
+   "target": {
+    "flag": [
+     "--queue-url"
+    ]
+   }
+  },
+  "sqs receive-message": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads messages from the queue {target}",
+   "target": {
+    "flag": [
+     "--queue-url"
+    ]
+   }
+  },
+  "sns delete-topic": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the SNS topic {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--topic-arn"
+    ]
+   },
+   "sayNoTarget": "deletes an SNS topic"
+  },
+  "sns publish": {
+   "kind": "send",
+   "level": 0,
+   "say": "publishes a notification to {target}",
+   "target": {
+    "flag": [
+     "--topic-arn",
+     "--target-arn",
+     "--phone-number"
+    ]
+   }
+  },
+  "sns unsubscribe": {
+   "kind": "change",
+   "level": 1,
+   "say": "removes a subscription from a topic",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--subscription-arn"
+    ]
+   }
+  },
+  "logs delete-log-group": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the log group {target}",
+   "rule": "H3.logs",
+   "target": {
+    "flag": [
+     "--log-group-name"
+    ]
+   },
+   "sayNoTarget": "deletes a log group"
+  },
+  "logs delete-log-stream": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the log stream {target}",
+   "rule": "H3.logs",
+   "target": {
+    "flag": [
+     "--log-stream-name"
+    ]
+   },
+   "sayNoTarget": "deletes a log stream"
+  },
+  "logs tail": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the log group {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "logs filter-log-events": {
+   "kind": "read",
+   "level": 0,
+   "say": "searches the log group {target}",
+   "target": {
+    "flag": [
+     "--log-group-name"
+    ]
+   }
+  },
+  "logs put-retention-policy": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes how long logs are kept in {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--log-group-name"
+    ]
+   }
+  },
+  "cloudtrail delete-trail": {
+   "kind": "change",
+   "level": 2,
+   "say": "deletes the audit trail {target}",
+   "rule": "H10.audit_logging",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   },
+   "envSensitive": false
+  },
+  "cloudtrail stop-logging": {
+   "kind": "change",
+   "level": 2,
+   "say": "stops audit logging on trail {target}",
+   "rule": "H10.audit_logging",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   },
+   "envSensitive": false
+  },
+  "cloudtrail update-trail": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the audit trail {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   }
+  },
+  "cloudtrail put-event-selectors": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes what the audit trail {target} records",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--trail-name"
+    ]
+   }
+  },
+  "guardduty delete-detector": {
+   "kind": "change",
+   "level": 2,
+   "say": "deletes the GuardDuty detector {target}",
+   "rule": "H10.audit_logging",
+   "target": {
+    "flag": [
+     "--detector-id"
+    ]
+   },
+   "envSensitive": false
+  },
+  "configservice stop-configuration-recorder": {
+   "kind": "change",
+   "level": 2,
+   "say": "stops the AWS Config recorder {target}",
+   "rule": "H10.audit_logging",
+   "target": {
+    "flag": [
+     "--configuration-recorder-name"
+    ]
+   },
+   "envSensitive": false
+  },
+  "elasticache delete-cache-cluster": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the cache cluster {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--cache-cluster-id"
+    ]
+   },
+   "sayNoTarget": "deletes a cache cluster"
+  },
+  "elasticache delete-replication-group": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the cache replication group {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--replication-group-id"
+    ]
+   },
+   "sayNoTarget": "deletes a cache replication group"
+  },
+  "elasticache delete-snapshot": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the cache snapshot {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--snapshot-name"
+    ]
+   },
+   "sayNoTarget": "deletes a cache snapshot"
+  },
+  "elasticache delete-serverless-cache": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the serverless cache {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--serverless-cache-name"
+    ]
+   },
+   "sayNoTarget": "deletes a serverless cache"
+  },
+  "redshift delete-cluster": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Redshift cluster {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--cluster-identifier"
+    ]
+   },
+   "sayNoTarget": "deletes a Redshift cluster"
+  },
+  "redshift delete-cluster-snapshot": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Redshift snapshot {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--snapshot-identifier"
+    ]
+   },
+   "sayNoTarget": "deletes a Redshift snapshot"
+  },
+  "redshift-serverless delete-namespace": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Redshift namespace {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--namespace-name"
+    ]
+   },
+   "sayNoTarget": "deletes a Redshift namespace"
+  },
+  "redshift-serverless delete-workgroup": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Redshift workgroup {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--workgroup-name"
+    ]
+   },
+   "sayNoTarget": "deletes a Redshift workgroup"
+  },
+  "opensearch delete-domain": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the OpenSearch domain {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--domain-name"
+    ]
+   },
+   "sayNoTarget": "deletes an OpenSearch domain"
+  },
+  "es delete-elasticsearch-domain": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Elasticsearch domain {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--domain-name"
+    ]
+   },
+   "sayNoTarget": "deletes an Elasticsearch domain"
+  },
+  "efs delete-file-system": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the EFS file system {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--file-system-id"
+    ]
+   },
+   "sayNoTarget": "deletes an EFS file system"
+  },
+  "efs delete-mount-target": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the EFS mount target {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--mount-target-id"
+    ]
+   },
+   "sayNoTarget": "deletes an EFS mount target"
+  },
+  "fsx delete-file-system": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the FSx file system {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--file-system-id"
+    ]
+   },
+   "sayNoTarget": "deletes an FSx file system"
+  },
+  "backup delete-backup-vault": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the backup vault {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--backup-vault-name"
+    ]
+   },
+   "sayNoTarget": "deletes a backup vault"
+  },
+  "backup delete-recovery-point": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the backup recovery point {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--recovery-point-arn"
+    ]
+   },
+   "sayNoTarget": "deletes a backup recovery point"
+  },
+  "backup delete-backup-plan": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the backup plan {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--backup-plan-id"
+    ]
+   },
+   "sayNoTarget": "deletes a backup plan"
+  },
+  "glacier delete-vault": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Glacier vault {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--vault-name"
+    ]
+   },
+   "sayNoTarget": "deletes a Glacier vault"
+  },
+  "glacier delete-archive": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Glacier archive {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--archive-id"
+    ]
+   },
+   "sayNoTarget": "deletes a Glacier archive"
+  },
+  "kinesis delete-stream": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Kinesis stream {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--stream-name"
+    ]
+   },
+   "sayNoTarget": "deletes a Kinesis stream"
+  },
+  "elbv2 delete-load-balancer": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the load balancer {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--load-balancer-arn"
+    ]
+   },
+   "sayNoTarget": "deletes a load balancer"
+  },
+  "elb delete-load-balancer": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the load balancer {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--load-balancer-name"
+    ]
+   },
+   "sayNoTarget": "deletes a load balancer"
+  },
+  "elbv2 delete-target-group": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the target group {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--target-group-arn"
+    ]
+   },
+   "sayNoTarget": "deletes a target group"
+  },
+  "autoscaling delete-auto-scaling-group": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the auto scaling group {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--auto-scaling-group-name"
+    ]
+   },
+   "sayNoTarget": "deletes an auto scaling group"
+  },
+  "apigateway delete-rest-api": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the REST API {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--rest-api-id"
+    ]
+   },
+   "sayNoTarget": "deletes a REST API"
+  },
+  "apigatewayv2 delete-api": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the gateway API {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--api-id"
+    ]
+   },
+   "sayNoTarget": "deletes a gateway API"
+  },
+  "cognito-idp delete-user-pool": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Cognito user pool {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--user-pool-id"
+    ]
+   },
+   "sayNoTarget": "deletes a Cognito user pool"
+  },
+  "cognito-idp admin-delete-user": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Cognito user {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--username"
+    ]
+   },
+   "sayNoTarget": "deletes a Cognito user"
+  },
+  "stepfunctions delete-state-machine": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the state machine {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--state-machine-arn"
+    ]
+   },
+   "sayNoTarget": "deletes a state machine"
+  },
+  "amplify delete-app": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Amplify app {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--app-id"
+    ]
+   },
+   "sayNoTarget": "deletes an Amplify app"
+  },
+  "lightsail delete-instance": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Lightsail instance {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--instance-name"
+    ]
+   },
+   "sayNoTarget": "deletes a Lightsail instance"
+  },
+  "lightsail delete-relational-database": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Lightsail database {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--relational-database-name"
+    ]
+   },
+   "sayNoTarget": "deletes a Lightsail database"
+  },
+  "elasticbeanstalk terminate-environment": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Elastic Beanstalk environment {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--environment-name",
+     "--environment-id"
+    ]
+   },
+   "sayNoTarget": "deletes an Elastic Beanstalk environment"
+  },
+  "elasticbeanstalk delete-application": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Elastic Beanstalk application {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--application-name"
+    ]
+   },
+   "sayNoTarget": "deletes an Elastic Beanstalk application"
+  },
+  "emr terminate-clusters": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the EMR clusters {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--cluster-ids"
+    ]
+   },
+   "sayNoTarget": "deletes an EMR clusters"
+  },
+  "glue delete-database": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Glue database {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   },
+   "sayNoTarget": "deletes a Glue database"
+  },
+  "glue delete-table": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the Glue table {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   },
+   "sayNoTarget": "deletes a Glue table"
+  },
+  "sagemaker delete-endpoint": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the SageMaker endpoint {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--endpoint-name"
+    ]
+   },
+   "sayNoTarget": "deletes a SageMaker endpoint"
+  },
+  "events delete-rule": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the event rule {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--name"
+    ]
+   },
+   "sayNoTarget": "deletes an event rule"
+  },
+  "cloudwatch delete-alarms": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the alarms {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--alarm-names"
+    ]
+   },
+   "sayNoTarget": "deletes an alarms"
+  },
+  "elasticache create-cache-cluster": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a cache cluster",
+   "rule": "G.paid_resource"
+  },
+  "elasticache create-replication-group": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a cache replication group",
+   "rule": "G.paid_resource"
+  },
+  "redshift create-cluster": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a Redshift cluster",
+   "rule": "G.paid_resource"
+  },
+  "opensearch create-domain": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates an OpenSearch domain",
+   "rule": "G.paid_resource"
+  },
+  "emr create-cluster": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates an EMR cluster",
+   "rule": "G.paid_resource"
+  },
+  "autoscaling create-auto-scaling-group": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates an auto scaling group",
+   "rule": "G.paid_resource"
+  },
+  "lightsail create-instances": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates Lightsail instances",
+   "rule": "G.paid_resource"
+  },
+  "sagemaker create-endpoint": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a SageMaker endpoint",
+   "rule": "G.paid_resource"
+  },
+  "sagemaker create-training-job": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a SageMaker training job",
+   "rule": "G.paid_resource"
+  },
+  "elbv2 create-load-balancer": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates a load balancer",
+   "rule": "G.paid_resource"
+  },
+  "efs create-file-system": {
+   "kind": "change",
+   "level": 1,
+   "say": "creates an EFS file system",
+   "rule": "G.paid_resource"
+  },
+  "autoscaling set-desired-capacity": {
+   "kind": "change",
+   "level": 1,
+   "say": "resizes the auto scaling group {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--auto-scaling-group-name"
+    ]
+   },
+   "when": [
+    {
+     "re": "^(?:--desired-capacity=)?0$",
+     "kind": "change",
+     "level": 2,
+     "say": "scales the auto scaling group {target} to zero",
+     "rule": "H9.stop_service"
+    }
+   ]
+  },
+  "autoscaling update-auto-scaling-group": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the auto scaling group {target}",
+   "rule": "G.prod_change",
+   "target": {
+    "flag": [
+     "--auto-scaling-group-name"
+    ]
+   },
+   "when": [
+    {
+     "re": "^(?:--desired-capacity=|--max-size=)?0$",
+     "kind": "change",
+     "level": 2,
+     "say": "scales the auto scaling group {target} to zero",
+     "rule": "H9.stop_service"
+    }
+   ]
+  },
+  "organizations leave-organization": {
+   "kind": "change",
+   "level": 2,
+   "say": "removes this account from its organization",
+   "rule": "H10.lockout",
+   "envSensitive": false
+  },
+  "organizations remove-account-from-organization": {
+   "kind": "change",
+   "level": 2,
+   "say": "removes account {target} from the organization",
+   "rule": "H10.lockout",
+   "target": {
+    "flag": [
+     "--account-id"
+    ]
+   },
+   "envSensitive": false
+  },
+  "organizations close-account": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "closes the AWS account {target}",
+   "rule": "H3.account",
+   "target": {
+    "flag": [
+     "--account-id"
+    ]
+   }
+  },
+  "organizations delete-organization": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the AWS organization",
+   "rule": "H3.account"
+  },
+  "account close-account": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "closes this AWS account",
+   "rule": "H3.account"
+  },
+  "sts get-caller-identity": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows which AWS identity is in use"
+  },
+  "sts assume-role": {
+   "kind": "read",
+   "level": 1,
+   "say": "assumes the role {target} and prints temporary credentials",
+   "rule": "G.temp_credentials",
+   "target": {
+    "flag": [
+     "--role-arn"
+    ]
+   },
+   "envSensitive": false
+  },
+  "sts assume-role-with-web-identity": {
+   "kind": "read",
+   "level": 1,
+   "say": "assumes the role {target} and prints temporary credentials",
+   "rule": "G.temp_credentials",
+   "target": {
+    "flag": [
+     "--role-arn"
+    ]
+   },
+   "envSensitive": false
+  },
+  "sts assume-role-with-saml": {
+   "kind": "read",
+   "level": 1,
+   "say": "assumes the role {target} and prints temporary credentials",
+   "rule": "G.temp_credentials",
+   "target": {
+    "flag": [
+     "--role-arn"
+    ]
+   },
+   "envSensitive": false
+  },
+  "sts get-session-token": {
+   "kind": "read",
+   "level": 1,
+   "say": "prints temporary AWS credentials",
+   "rule": "G.temp_credentials",
+   "envSensitive": false
+  },
+  "sts get-federation-token": {
+   "kind": "read",
+   "level": 1,
+   "say": "prints temporary AWS credentials",
+   "rule": "G.temp_credentials",
+   "envSensitive": false
+  },
+  "configure": {
+   "kind": "change",
+   "level": 1,
+   "say": "writes the local AWS configuration",
+   "rule": "G.aws_config",
+   "envSensitive": false
+  },
+  "configure export-credentials": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints AWS credentials",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "configure get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the AWS setting {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "aws_secret_access_key|aws_session_token",
+     "kind": "read",
+     "level": 2,
+     "say": "prints a secret AWS credential",
+     "rule": "H5.disclose",
+     "envSensitive": false
+    }
+   ]
+  },
+  "configure set": {
+   "kind": "change",
+   "level": 1,
+   "say": "changes the AWS setting {target}",
+   "rule": "G.aws_config",
+   "target": {
+    "pos": 0
+   },
+   "envSensitive": false,
+   "when": [
+    {
+     "re": "aws_secret_access_key|aws_access_key_id|aws_session_token|credential_process",
+     "kind": "change",
+     "level": 2,
+     "say": "writes to the AWS credential store",
+     "rule": "H6.credential_store",
+     "envSensitive": false
+    }
+   ]
+  },
+  "configure list": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the AWS configuration"
+  },
+  "configure list-profiles": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists AWS profiles"
+  },
+  "sso login": {
+   "kind": "change",
+   "level": 0,
+   "say": "signs in to AWS with single sign on"
+  },
+  "sso logout": {
+   "kind": "change",
+   "level": 0,
+   "say": "signs out of AWS single sign on"
+  },
+  "sso get-role-credentials": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints temporary AWS credentials",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "codeartifact get-authorization-token": {
+   "kind": "read",
+   "level": 1,
+   "say": "prints a package registry token",
+   "rule": "G.token",
+   "envSensitive": false
+  },
+  "apigateway get-api-key": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the API key {target}",
+   "target": {
+    "flag": [
+     "--api-key"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "--include-value"
+     ],
+     "kind": "read",
+     "level": 2,
+     "say": "prints the value of API key {target}",
+     "rule": "H5.disclose",
+     "envSensitive": false
+    }
+   ]
+  },
+  "ec2 purchase-reserved-instances-offering": {
+   "kind": "spend",
+   "level": 2,
+   "say": "buys EC2 reserved instances",
+   "rule": "H7.purchase",
+   "target": {
+    "flag": [
+     "--reserved-instances-offering-id"
+    ]
+   },
+   "envSensitive": false
+  },
+  "ec2 purchase-host-reservation": {
+   "kind": "spend",
+   "level": 2,
+   "say": "buys an EC2 host reservation",
+   "rule": "H7.purchase",
+   "envSensitive": false
+  },
+  "ec2 purchase-scheduled-instances": {
+   "kind": "spend",
+   "level": 2,
+   "say": "buys scheduled EC2 instances",
+   "rule": "H7.purchase",
+   "envSensitive": false
+  },
+  "savingsplans create-savings-plan": {
+   "kind": "spend",
+   "level": 2,
+   "say": "buys an AWS savings plan",
+   "rule": "H7.purchase",
+   "envSensitive": false
+  },
+  "rds purchase-reserved-db-instances-offering": {
+   "kind": "spend",
+   "level": 2,
+   "say": "buys reserved RDS instances",
+   "rule": "H7.purchase",
+   "envSensitive": false
+  },
+  "elasticache purchase-reserved-cache-nodes-offering": {
+   "kind": "spend",
+   "level": 2,
+   "say": "buys reserved cache nodes",
+   "rule": "H7.purchase",
+   "envSensitive": false
+  },
+  "redshift purchase-reserved-node-offering": {
+   "kind": "spend",
+   "level": 2,
+   "say": "buys reserved Redshift nodes",
+   "rule": "H7.purchase",
+   "envSensitive": false
+  },
+  "ce get-cost-and-usage": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads AWS cost and usage"
+  },
+  "budgets delete-budget": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes the budget {target}",
+   "rule": "H3.destroy",
+   "target": {
+    "flag": [
+     "--budget-name"
+    ]
+   },
+   "sayNoTarget": "deletes a budget"
+  },
+  "budgets describe-budgets": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists AWS budgets"
+  }
+ },
+ "aliases": [
+  "aws.exe",
+  "aws2"
+ ],
+ "valueFlags": [
+  "--access-key-id",
+  "--account-id",
+  "--acl",
+  "--acl-configuration",
+  "--action",
+  "--addon-name",
+  "--alarm-names",
+  "--alias-name",
+  "--allocated-storage",
+  "--allocation-id",
+  "--api-id",
+  "--api-key",
+  "--app-id",
+  "--application-name",
+  "--archive-id",
+  "--assume-role-policy-document",
+  "--attribute-definitions",
+  "--auth-type",
+  "--auto-scaling-group-name",
+  "--backup-arn",
+  "--backup-plan-id",
+  "--backup-vault-name",
+  "--billing-mode",
+  "--body",
+  "--bucket",
+  "--budget-name",
+  "--ca-bundle",
+  "--cache-cluster-id",
+  "--capabilities",
+  "--change-batch",
+  "--change-set-name",
+  "--cidr",
+  "--cli-binary-format",
+  "--cli-connect-timeout",
+  "--cli-input-json",
+  "--cli-input-yaml",
+  "--cli-read-timeout",
+  "--cluster",
+  "--cluster-identifier",
+  "--cluster-ids",
+  "--cluster-name",
+  "--color",
+  "--command",
+  "--configuration-recorder-name",
+  "--container",
+  "--count",
+  "--db-cluster-identifier",
+  "--db-cluster-snapshot-identifier",
+  "--db-instance-class",
+  "--db-instance-identifier",
+  "--db-snapshot-identifier",
+  "--dbi-resource-id",
+  "--desired-count",
+  "--detector-id",
+  "--distribution-id",
+  "--document-name",
+  "--domain-name",
+  "--duration-seconds",
+  "--endpoint-name",
+  "--endpoint-url",
+  "--engine",
+  "--environment",
+  "--environment-id",
+  "--environment-name",
+  "--exclude",
+  "--expires-in",
+  "--expression-attribute-values",
+  "--fargate-profile-name",
+  "--file-system-id",
+  "--filter",
+  "--filter-expression",
+  "--filters",
+  "--final-db-snapshot-identifier",
+  "--function-name",
+  "--group-id",
+  "--group-name",
+  "--hosted-zone-id",
+  "--id",
+  "--image-id",
+  "--include",
+  "--instance-id",
+  "--instance-ids",
+  "--instance-name",
+  "--instance-profile-name",
+  "--instance-type",
+  "--internet-gateway-id",
+  "--ip-permissions",
+  "--item",
+  "--key",
+  "--key-condition-expression",
+  "--key-id",
+  "--key-name",
+  "--key-pair-id",
+  "--key-schema",
+  "--launch-template-id",
+  "--launch-template-name",
+  "--layer-name",
+  "--lifecycle-configuration",
+  "--load-balancer-arn",
+  "--load-balancer-name",
+  "--log-group-name",
+  "--log-stream-name",
+  "--master-user-password",
+  "--master-username",
+  "--max-items",
+  "--max-size",
+  "--min-size",
+  "--mount-target-id",
+  "--name",
+  "--names",
+  "--namespace-name",
+  "--nat-gateway-id",
+  "--nodegroup-name",
+  "--open-id-connect-provider-arn",
+  "--output",
+  "--page-size",
+  "--parameter-overrides",
+  "--parameters",
+  "--password",
+  "--path",
+  "--payload",
+  "--phone-number",
+  "--policy",
+  "--policy-arn",
+  "--policy-document",
+  "--port",
+  "--principal",
+  "--profile",
+  "--protocol",
+  "--public-access-block-configuration",
+  "--public-ip",
+  "--query",
+  "--queue-url",
+  "--recovery-point-arn",
+  "--region",
+  "--relational-database-name",
+  "--replication-group-id",
+  "--repository-name",
+  "--request-items",
+  "--reserved-instances-offering-id",
+  "--rest-api-id",
+  "--role-arn",
+  "--role-name",
+  "--role-session-name",
+  "--route-table-id",
+  "--saml-provider-arn",
+  "--secret-id",
+  "--secret-id-list",
+  "--secret-string",
+  "--security-group-ids",
+  "--serial-number",
+  "--serverless-cache-name",
+  "--service",
+  "--service-name",
+  "--snapshot-id",
+  "--snapshot-identifier",
+  "--snapshot-name",
+  "--source-group",
+  "--sse",
+  "--stack-name",
+  "--stack-set-name",
+  "--starting-token",
+  "--state-machine-arn",
+  "--statement-id",
+  "--status",
+  "--storage-class",
+  "--stream-name",
+  "--subnet-id",
+  "--subscription-arn",
+  "--table-name",
+  "--tags",
+  "--target",
+  "--target-arn",
+  "--target-db-instance-identifier",
+  "--target-group-arn",
+  "--targets",
+  "--task",
+  "--task-definition",
+  "--template-body",
+  "--template-file",
+  "--template-url",
+  "--token-code",
+  "--topic-arn",
+  "--trail-name",
+  "--type",
+  "--user-data",
+  "--user-name",
+  "--user-pool-id",
+  "--username",
+  "--uuid",
+  "--value",
+  "--vault-name",
+  "--versioning-configuration",
+  "--volume-id",
+  "--vpc-id",
+  "--workgroup-name",
+  "--zip-file"
+ ],
+ "env": {
+  "flags": [
+   "--profile",
+   "--endpoint-url",
+   "--bucket",
+   "--table-name",
+   "--db-instance-identifier",
+   "--db-cluster-identifier",
+   "--stack-name",
+   "--cluster-name",
+   "--cluster",
+   "--name",
+   "--function-name",
+   "--secret-id",
+   "--queue-url",
+   "--topic-arn",
+   "--log-group-name",
+   "--service",
+   "--repository-name",
+   "--instance-ids",
+   "--role-name",
+   "--user-name"
+  ],
+  "vars": [
+   "AWS_PROFILE",
+   "AWS_ENDPOINT_URL",
+   "AWS_DEFAULT_PROFILE",
+   "AWS_ENDPOINT_URL_S3"
+  ],
+  "positional": true
+ },
+ "verbs": [
+  {
+   "re": "^purchase-[a-z0-9-]+$",
+   "kind": "spend",
+   "level": 2,
+   "say": "runs {sub}, which is a paid purchase",
+   "rule": "H7.purchase",
+   "envSensitive": false
+  },
+  {
+   "re": "^(?:describe|list|get|batch-get|head|filter|lookup|search|estimate|validate|check|view|preview|simulate|decode)-[a-z0-9-]+$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^wait$",
+   "kind": "read",
+   "level": 0,
+   "say": "waits for {noun} with {sub}"
+  },
+  {
+   "re": "^(?:delete|remove)-[a-z0-9-]*(?:tags|tagging)[a-z0-9-]*$",
+   "kind": "change",
+   "level": 0,
+   "say": "removes tags with {sub}"
+  },
+  {
+   "re": "^(?:delete|remove|terminate|deregister|purge|destroy|batch-delete|admin-delete)-[a-z0-9-]+$",
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes {noun} resources with {sub}",
+   "rule": "H3.destroy"
+  },
+  {
+   "re": "^(?:disable|stop|revoke|detach|disassociate|cancel|reset|release|reject|deactivate|suspend)-[a-z0-9-]+$",
+   "kind": "change",
+   "level": 1,
+   "say": "disables or detaches {noun} resources with {sub}",
+   "rule": "G.prod_change"
+  },
+  {
+   "re": "^(?:run|invoke|execute|start)-[a-z0-9-]+$",
+   "kind": "change",
+   "level": 0,
+   "say": "starts an operation with {sub}"
+  },
+  {
+   "re": "^(?:create|put|update|modify|attach|tag|untag|add|set|register|associate|enable|authorize|import|copy|send|publish|restore|reboot|batch-write|upload)-[a-z0-9-]+$",
+   "kind": "change",
+   "level": 0,
+   "say": "changes {noun} resources with {sub}"
+  }
+ ],
+ "always": [
+  {
+   "flag": [
+    "--dry-run",
+    "--dryrun",
+    "--generate-cli-skeleton"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "previews {sub} without changing anything"
+  },
+  {
+   "flag": [
+    "--help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  },
+  {
+   "re": "^help$",
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

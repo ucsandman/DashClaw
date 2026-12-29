@@ -1,0 +1,11 @@
+{
+  "tool": "more",
+  "noun": "more",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows files",
+    "handler": "cat"
+  }
+}

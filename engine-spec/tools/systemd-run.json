@@ -1,0 +1,23 @@
+{
+  "tool": "systemd-run",
+  "noun": "systemd-run",
+  "domain": "sys",
+  "valueFlags": [
+    "--unit",
+    "-p",
+    "--property",
+    "-t",
+    "--uid",
+    "--gid",
+    "--slice",
+    "--description",
+    "--on-calendar",
+    "--on-active"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "starts a systemd unit",
+    "handler": "wrap"
+  }
+}

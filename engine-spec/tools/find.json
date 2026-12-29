@@ -1,0 +1,14 @@
+{
+  "tool": "find",
+  "aliases": [
+    "gfind"
+  ],
+  "noun": "find",
+  "domain": "fs",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "finds files",
+    "handler": "find"
+  }
+}

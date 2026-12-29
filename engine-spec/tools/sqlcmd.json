@@ -1,0 +1,172 @@
+{
+ "tool": "sqlcmd",
+ "noun": "SQL Server",
+ "domain": "db",
+ "valueFlags": [
+  "-S",
+  "--server",
+  "-d",
+  "--database-name",
+  "-U",
+  "--user-name",
+  "-P",
+  "-Q",
+  "--query",
+  "-q",
+  "--initial-query",
+  "-i",
+  "--input-file",
+  "-o",
+  "--output-file",
+  "-v",
+  "--variables",
+  "-t",
+  "-l",
+  "-h",
+  "-s",
+  "-w",
+  "-y",
+  "-Y",
+  "-a",
+  "-b",
+  "-H",
+  "-K",
+  "-m",
+  "-f"
+ ],
+ "env": {
+  "flags": [
+   "-S",
+   "--server",
+   "-d",
+   "--database-name"
+  ],
+  "vars": [
+   "SQLCMDSERVER",
+   "SQLCMDDBNAME"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a SQL Server session on {target}",
+   "target": {
+    "flag": [
+     "-d",
+     "--database-name"
+    ]
+   },
+   "sayNoTarget": "opens a SQL Server session",
+   "sql": {
+    "flags": [
+     "-Q",
+     "--query",
+     "-q",
+     "--initial-query"
+    ],
+    "fileFlags": [
+     "-i",
+     "--input-file"
+    ],
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "query": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a SQL Server query",
+   "sql": {
+    "pos": 0,
+    "flags": [
+     "-q",
+     "--query"
+    ],
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a local SQL Server container",
+   "flags": [
+    "database"
+   ]
+  },
+  "delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.local_db_delete",
+   "say": "deletes a local SQL Server container",
+   "flags": [
+    "database"
+   ]
+  },
+  "start": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts a local SQL Server container",
+   "flags": [
+    "database"
+   ]
+  },
+  "stop": {
+   "kind": "change",
+   "level": 0,
+   "say": "stops a local SQL Server container",
+   "flags": [
+    "database"
+   ]
+  },
+  "config": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes the sqlcmd configuration",
+   "flags": [
+    "database"
+   ]
+  },
+  "open": {
+   "kind": "change",
+   "level": 0,
+   "say": "opens a SQL Server tool",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "opens a SQL Server session on {target}",
+  "target": {
+   "flag": [
+    "-d",
+    "--database-name"
+   ]
+  },
+  "sayNoTarget": "opens a SQL Server session",
+  "sql": {
+   "flags": [
+    "-Q",
+    "--query",
+    "-q",
+    "--initial-query"
+   ],
+   "fileFlags": [
+    "-i",
+    "--input-file"
+   ],
+   "stdin": true
+  },
+  "flags": [
+   "database"
+  ]
+ }
+}

@@ -1,0 +1,85 @@
+{
+ "tool": "kubens",
+ "noun": "kubens",
+ "domain": "k8s",
+ "fallback": {
+  "kind": "change",
+  "level": 0,
+  "say": "switches the kube namespace to {target}",
+  "envSensitive": false,
+  "sayNoTarget": "lists or picks the kube namespace",
+  "when": [
+   {
+    "flag": [
+     "-c",
+     "--current",
+     "-h",
+     "--help"
+    ],
+    "kind": "read",
+    "level": 0,
+    "say": "shows the current kube namespace",
+    "sayNoTarget": "shows the current kube namespace"
+   },
+   {
+    "flag": [
+     "-d"
+    ],
+    "say": "removes {target} from the kubeconfig",
+    "sayNoTarget": "removes from the kubeconfig"
+   },
+   {
+    "flag": [
+     "-u",
+     "--unset"
+    ],
+    "say": "unsets the kube namespace",
+    "sayNoTarget": "unsets the kube namespace"
+   }
+  ],
+  "target": {
+   "rest": true
+  }
+ },
+ "sub": {
+  "": {
+   "kind": "change",
+   "level": 0,
+   "say": "switches the kube namespace to {target}",
+   "envSensitive": false,
+   "sayNoTarget": "lists or picks the kube namespace",
+   "when": [
+    {
+     "flag": [
+      "-c",
+      "--current",
+      "-h",
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "say": "shows the current kube namespace",
+     "sayNoTarget": "shows the current kube namespace"
+    },
+    {
+     "flag": [
+      "-d"
+     ],
+     "say": "removes {target} from the kubeconfig",
+     "sayNoTarget": "removes from the kubeconfig"
+    },
+    {
+     "flag": [
+      "-u",
+      "--unset"
+     ],
+     "say": "unsets the kube namespace",
+     "sayNoTarget": "unsets the kube namespace"
+    }
+   ],
+   "target": {
+    "rest": true
+   }
+  }
+ }
+}

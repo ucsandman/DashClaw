@@ -1,0 +1,35 @@
+{
+  "tool": "networksetup",
+  "noun": "networksetup",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads network settings",
+    "when": [
+      {
+        "re": "^-(?:set|remove|create|delete|add|order|switch|import|connect)[a-z0-9]*$",
+        "say": "changes network settings",
+        "rule": "G.network_config",
+        "kind": "change",
+        "level": 1
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads network settings",
+      "when": [
+        {
+          "re": "^-(?:set|remove|create|delete|add|order|switch|import|connect)[a-z0-9]*$",
+          "say": "changes network settings",
+          "rule": "G.network_config",
+          "kind": "change",
+          "level": 1
+        }
+      ]
+    }
+  }
+}

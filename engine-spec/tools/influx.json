@@ -1,0 +1,440 @@
+{
+ "tool": "influx",
+ "noun": "InfluxDB",
+ "domain": "db",
+ "valueFlags": [
+  "--host",
+  "-t",
+  "--token",
+  "-o",
+  "--org",
+  "--org-id",
+  "-b",
+  "--bucket",
+  "-c",
+  "--active-config",
+  "-n",
+  "--name",
+  "-i",
+  "--id",
+  "-f",
+  "--file",
+  "--start",
+  "--stop",
+  "-p",
+  "--predicate",
+  "-execute",
+  "-database",
+  "-host",
+  "-port",
+  "-username",
+  "-password",
+  "-precision",
+  "-format",
+  "--retention",
+  "-r",
+  "--precision",
+  "--user-id"
+ ],
+ "env": {
+  "flags": [
+   "--host",
+   "-b",
+   "--bucket",
+   "-n",
+   "--name",
+   "-host",
+   "-database",
+   "-c",
+   "--active-config"
+  ],
+  "vars": [
+   "INFLUX_HOST",
+   "INFLUX_BUCKET_NAME"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens an InfluxDB session",
+   "sql": {
+    "flags": [
+     "-execute"
+    ],
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.delete_range",
+   "say": "deletes points from the InfluxDB bucket {target}",
+   "target": {
+    "flag": [
+     "-b",
+     "--bucket"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "-p",
+      "--predicate"
+     ],
+     "level": 1,
+     "rule": "G.delete_where"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for influx",
+     "sayNoTarget": "shows help for influx"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "bucket delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "deletes the InfluxDB bucket {target}",
+   "target": {
+    "flag": [
+     "-n",
+     "--name",
+     "-i",
+     "--id"
+    ]
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for influx",
+     "sayNoTarget": "shows help for influx"
+    }
+   ]
+  },
+  "org delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.org_delete",
+   "say": "deletes an InfluxDB organization",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for influx",
+     "sayNoTarget": "shows help for influx"
+    }
+   ]
+  },
+  "user delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.db_user",
+   "say": "deletes the InfluxDB user {target}",
+   "target": {
+    "flag": [
+     "-n",
+     "--name",
+     "-i",
+     "--id"
+    ]
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for influx",
+     "sayNoTarget": "shows help for influx"
+    }
+   ]
+  },
+  "auth delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.token_delete",
+   "say": "deletes an InfluxDB token",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for influx",
+     "sayNoTarget": "shows help for influx"
+    }
+   ]
+  },
+  "v1 dbrp delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.mapping_delete",
+   "say": "deletes an InfluxDB database mapping",
+   "flags": [
+    "database"
+   ]
+  },
+  "task delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.task_delete",
+   "say": "deletes an InfluxDB task",
+   "flags": [
+    "database"
+   ]
+  },
+  "secret delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.secret_delete",
+   "say": "deletes an InfluxDB secret",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for influx",
+     "sayNoTarget": "shows help for influx"
+    }
+   ]
+  },
+  "restore": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.restore",
+   "say": "restores an InfluxDB backup",
+   "when": [
+    {
+     "flag": [
+      "--full"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.restore_overwrite",
+     "say": "replaces all InfluxDB data with a backup",
+     "sayNoTarget": "replaces all InfluxDB data with a backup"
+    },
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for influx",
+     "sayNoTarget": "shows help for influx"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  },
+  "write": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes points to the InfluxDB bucket {target}",
+   "target": {
+    "flag": [
+     "-b",
+     "--bucket"
+    ]
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "query": {
+   "kind": "read",
+   "level": 0,
+   "say": "queries InfluxDB",
+   "flags": [
+    "database"
+   ]
+  },
+  "backup": {
+   "kind": "read",
+   "level": 0,
+   "say": "backs up InfluxDB",
+   "flags": [
+    "database"
+   ]
+  },
+  "ping": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the InfluxDB server",
+   "flags": [
+    "database"
+   ]
+  },
+  "setup": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets up an InfluxDB server",
+   "flags": [
+    "database"
+   ]
+  },
+  "apply": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.deploy",
+   "say": "applies an InfluxDB template",
+   "flags": [
+    "database"
+   ]
+  },
+  "export": {
+   "kind": "read",
+   "level": 0,
+   "say": "exports InfluxDB resources",
+   "flags": [
+    "database"
+   ]
+  },
+  "auth list": {
+   "kind": "read",
+   "level": 2,
+   "say": "lists InfluxDB tokens",
+   "rule": "H5.print_secret",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for influx",
+     "sayNoTarget": "shows help for influx"
+    }
+   ]
+  },
+  "user password": {
+   "kind": "change",
+   "level": 2,
+   "rule": "H10.credential_change",
+   "say": "changes an InfluxDB password",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for influx",
+     "sayNoTarget": "shows help for influx"
+    }
+   ]
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the InfluxDB version",
+   "flags": [
+    "database"
+   ]
+  },
+  "config": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes the InfluxDB client configuration",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "verbs": [
+  {
+   "re": "^(?:list|ls|find)$",
+   "kind": "read",
+   "level": 0,
+   "say": "lists InfluxDB resources",
+   "flags": [
+    "database"
+   ]
+  },
+  {
+   "re": "^(?:create|update|set|activate|inactivate)$",
+   "kind": "change",
+   "level": 0,
+   "say": "creates or updates an InfluxDB resource",
+   "flags": [
+    "database"
+   ]
+  },
+  {
+   "re": "^(?:delete|remove|rm)$",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.resource_delete",
+   "say": "deletes an InfluxDB resource",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for influx",
+     "sayNoTarget": "shows help for influx"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,10 @@
+{
+  "tool": "convertto-securestring",
+  "noun": "PowerShell",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "converts text to a secure string"
+  }
+}

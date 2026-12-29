@@ -1,0 +1,17 @@
+{
+  "tool": "scons",
+  "noun": "SCons",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "builds the project with SCons"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "builds the project with SCons"
+    }
+  }
+}

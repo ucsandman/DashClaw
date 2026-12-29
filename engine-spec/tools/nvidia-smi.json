@@ -1,0 +1,17 @@
+{
+  "tool": "nvidia-smi",
+  "noun": "nvidia-smi",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows graphics card status"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows graphics card status"
+    }
+  }
+}

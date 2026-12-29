@@ -1,0 +1,150 @@
+{
+ "tool": "flutter",
+ "noun": "Flutter",
+ "domain": "build",
+ "sub": {
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs flutter run"
+  },
+  "test": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs flutter test"
+  },
+  "drive": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs flutter drive"
+  },
+  "build": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs flutter build"
+  },
+  "analyze": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs flutter analyze"
+  },
+  "doctor": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs flutter doctor"
+  },
+  "gen-l10n": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs flutter gen-l10n"
+  },
+  "attach": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs flutter attach"
+  },
+  "logs": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs flutter logs"
+  },
+  "pub get": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs Dart packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "pub add": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds a Dart package",
+   "flags": [
+    "package"
+   ]
+  },
+  "pub remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes a Dart package",
+   "flags": [
+    "package"
+   ]
+  },
+  "pub upgrade": {
+   "kind": "change",
+   "level": 0,
+   "say": "upgrades Dart packages",
+   "flags": [
+    "package"
+   ]
+  },
+  "pub outdated": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists outdated packages"
+  },
+  "pub run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a Dart package script"
+  },
+  "pub publish": {
+   "kind": "change",
+   "level": 1,
+   "say": "publishes this package to pub.dev",
+   "rule": "G.publish",
+   "when": [
+    {
+     "say": "previews publishing without uploading anything",
+     "level": 0,
+     "kind": "read",
+     "flag": [
+      "--dry-run",
+      "-n"
+     ]
+    }
+   ],
+   "flags": [
+    "package",
+    "deploy"
+   ]
+  },
+  "clean": {
+   "kind": "change",
+   "level": 0,
+   "say": "deletes Flutter build output"
+  },
+  "create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Flutter project"
+  },
+  "upgrade": {
+   "kind": "change",
+   "level": 0,
+   "say": "upgrades Flutter",
+   "flags": [
+    "package"
+   ]
+  },
+  "devices": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists devices"
+  },
+  "config": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes Flutter settings"
+  }
+ },
+ "valueFlags": [
+  "-d",
+  "--device-id",
+  "--flavor",
+  "-t",
+  "--target"
+ ]
+}

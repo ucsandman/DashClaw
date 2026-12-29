@@ -1,0 +1,22 @@
+{
+  "tool": "groupadd",
+  "noun": "groupadd",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "creates a user group",
+    "rule": "G.user_change"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "creates a user group",
+      "rule": "G.user_change"
+    }
+  },
+  "aliases": [
+    "addgroup"
+  ]
+}

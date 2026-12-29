@@ -1,0 +1,52 @@
+{
+  "tool": "jupyter",
+  "noun": "Jupyter",
+  "domain": "lang",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a Jupyter command"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a Jupyter command"
+    },
+    "notebook": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Jupyter notebook server"
+    },
+    "lab": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the JupyterLab server"
+    },
+    "nbconvert": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs or converts a notebook"
+    },
+    "execute": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a notebook"
+    },
+    "kernelspec list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists notebook kernels"
+    },
+    "--version": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the Jupyter version"
+    }
+  },
+  "aliases": [
+    "jupyter-lab",
+    "jupyter-notebook",
+    "jupyter-nbconvert"
+  ]
+}

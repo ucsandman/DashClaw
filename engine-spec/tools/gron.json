@@ -1,0 +1,23 @@
+{
+  "tool": "gron",
+  "noun": "gron",
+  "domain": "text",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads JSON as searchable lines",
+    "target": {
+      "pos": 0
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads JSON as searchable lines",
+      "target": {
+        "pos": 0
+      }
+    }
+  }
+}

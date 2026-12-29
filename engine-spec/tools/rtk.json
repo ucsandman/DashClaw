@@ -1,0 +1,11 @@
+{
+  "tool": "rtk",
+  "noun": "rtk",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs rtk with no command",
+    "handler": "wrap"
+  }
+}

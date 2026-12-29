@@ -1,0 +1,22 @@
+{
+  "tool": "thrift",
+  "noun": "Thrift",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "generates code from interface definitions"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates code from interface definitions"
+    }
+  },
+  "valueFlags": [
+    "--gen",
+    "-o",
+    "--out"
+  ]
+}

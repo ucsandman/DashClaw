@@ -1,0 +1,15 @@
+{
+  "tool": "ksh",
+  "aliases": [
+    "mksh",
+    "ksh93"
+  ],
+  "noun": "the shell",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "starts a shell",
+    "handler": "shell"
+  }
+}

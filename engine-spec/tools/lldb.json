@@ -1,0 +1,25 @@
+{
+  "tool": "lldb",
+  "noun": "lldb",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "debugs a program"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "debugs a program"
+    }
+  },
+  "valueFlags": [
+    "-x",
+    "-ex",
+    "-p",
+    "-c",
+    "-o",
+    "--core"
+  ]
+}

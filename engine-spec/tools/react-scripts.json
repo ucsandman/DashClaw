@@ -1,0 +1,102 @@
+{
+  "tool": "react-scripts",
+  "noun": "React",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a React command"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a React command"
+    },
+    "build": {
+      "kind": "change",
+      "level": 0,
+      "say": "builds the app with React"
+    },
+    "dev": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the React development server"
+    },
+    "develop": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the React development server"
+    },
+    "start": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the React server"
+    },
+    "preview": {
+      "kind": "exec",
+      "level": 0,
+      "say": "serves the built app for preview"
+    },
+    "lint": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks code style with React"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows React environment details"
+    },
+    "clean": {
+      "kind": "destroy",
+      "level": 0,
+      "say": "removes the build cache"
+    },
+    "generate": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates files with React"
+    },
+    "g": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates files with React"
+    },
+    "add": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds a feature to the project with React"
+    },
+    "check": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks the project with React"
+    },
+    "sync": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates project types with React"
+    },
+    "test": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the project's tests with React"
+    },
+    "serve": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the React development server"
+    },
+    "export": {
+      "kind": "change",
+      "level": 0,
+      "say": "exports the site as static files with React"
+    },
+    "typegen": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates types with React"
+    }
+  }
+}

@@ -1,0 +1,534 @@
+{
+ "tool": "turso",
+ "noun": "Turso",
+ "domain": "db",
+ "valueFlags": [
+  "--group",
+  "--location",
+  "--type",
+  "-t",
+  "--from-db",
+  "--from-file",
+  "--from-dump",
+  "--expiration",
+  "-e",
+  "--timestamp",
+  "--instance",
+  "--url",
+  "--org"
+ ],
+ "env": {
+  "flags": [],
+  "vars": [],
+  "positional": true
+ },
+ "sub": {
+  "db destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "destroys the Turso database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for turso",
+     "sayNoTarget": "shows help for turso"
+    }
+   ]
+  },
+  "db create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.paid_resource",
+   "say": "creates the Turso database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "db shell": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a SQL session on the Turso database {target}",
+   "target": {
+    "pos": 0
+   },
+   "sql": {
+    "pos": 1,
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "db list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Turso databases",
+   "flags": [
+    "database"
+   ]
+  },
+  "db show": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Turso database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "db inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "inspects the Turso database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "db export": {
+   "kind": "read",
+   "level": 0,
+   "say": "exports the Turso database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "db import": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Turso database from the file {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "db tokens create": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints a new access token for the Turso database {target}",
+   "target": {
+    "pos": 0
+   },
+   "rule": "H5.print_secret",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for turso",
+     "sayNoTarget": "shows help for turso"
+    }
+   ]
+  },
+  "db tokens invalidate": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H10.credential_revoke",
+   "say": "invalidates every token of the Turso database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for turso",
+     "sayNoTarget": "shows help for turso"
+    }
+   ]
+  },
+  "db config": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes the settings of a Turso database",
+   "flags": [
+    "database"
+   ]
+  },
+  "db locations": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Turso locations",
+   "flags": [
+    "database"
+   ]
+  },
+  "db replicate": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.paid_resource",
+   "say": "adds a replica of a Turso database",
+   "flags": [
+    "database"
+   ]
+  },
+  "group list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Turso groups",
+   "flags": [
+    "database"
+   ]
+  },
+  "group show": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a Turso group",
+   "flags": [
+    "database"
+   ]
+  },
+  "group create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.paid_resource",
+   "say": "creates a Turso group",
+   "flags": [
+    "database"
+   ]
+  },
+  "group destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.group_delete",
+   "say": "destroys the Turso group {target} and its databases",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for turso",
+     "sayNoTarget": "shows help for turso"
+    }
+   ]
+  },
+  "group tokens create": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints a new access token for a Turso group",
+   "rule": "H5.print_secret",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for turso",
+     "sayNoTarget": "shows help for turso"
+    }
+   ]
+  },
+  "group tokens invalidate": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H10.credential_revoke",
+   "say": "invalidates every token of the Turso group {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for turso",
+     "sayNoTarget": "shows help for turso"
+    }
+   ]
+  },
+  "group update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.upgrade",
+   "say": "updates a Turso group",
+   "flags": [
+    "database"
+   ]
+  },
+  "group locations remove": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.replica_delete",
+   "say": "removes a location from a Turso group",
+   "flags": [
+    "database"
+   ]
+  },
+  "org list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Turso organizations",
+   "flags": [
+    "database"
+   ]
+  },
+  "org switch": {
+   "kind": "change",
+   "level": 0,
+   "say": "switches the Turso organization",
+   "flags": [
+    "database"
+   ]
+  },
+  "org destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.org_delete",
+   "say": "destroys the Turso organization {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for turso",
+     "sayNoTarget": "shows help for turso"
+    }
+   ]
+  },
+  "org members rm": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.member_remove",
+   "say": "removes a member from the Turso organization",
+   "flags": [
+    "database"
+   ]
+  },
+  "org members add": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.member_add",
+   "say": "adds a member to the Turso organization",
+   "flags": [
+    "database"
+   ]
+  },
+  "plan select": {
+   "kind": "spend",
+   "level": 2,
+   "rule": "H7.plan_change",
+   "say": "changes the paid Turso plan",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for turso",
+     "sayNoTarget": "shows help for turso"
+    }
+   ]
+  },
+  "plan upgrade": {
+   "kind": "spend",
+   "level": 2,
+   "rule": "H7.plan_change",
+   "say": "upgrades the paid Turso plan",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for turso",
+     "sayNoTarget": "shows help for turso"
+    }
+   ]
+  },
+  "plan show": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Turso plan",
+   "flags": [
+    "database"
+   ]
+  },
+  "dev": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts a local libSQL server",
+   "flags": [
+    "database"
+   ]
+  },
+  "auth login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Turso",
+   "flags": [
+    "database"
+   ]
+  },
+  "auth logout": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs out of Turso",
+   "flags": [
+    "database"
+   ]
+  },
+  "auth whoami": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Turso account",
+   "flags": [
+    "database"
+   ]
+  },
+  "auth token": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the Turso access token",
+   "rule": "H5.print_secret",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for turso",
+     "sayNoTarget": "shows help for turso"
+    }
+   ]
+  },
+  "auth api-tokens mint": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints a new Turso API token",
+   "rule": "H5.print_secret",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for turso",
+     "sayNoTarget": "shows help for turso"
+    }
+   ]
+  },
+  "auth api-tokens revoke": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.token_delete",
+   "say": "revokes a Turso API token",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for turso",
+     "sayNoTarget": "shows help for turso"
+    }
+   ]
+  },
+  "auth api-tokens list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Turso API tokens",
+   "flags": [
+    "database"
+   ]
+  },
+  "update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the Turso command line tool",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

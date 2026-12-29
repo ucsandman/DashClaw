@@ -1,0 +1,54 @@
+{
+  "tool": "tshark",
+  "noun": "tshark",
+  "domain": "net",
+  "fallback": {
+    "kind": "read",
+    "level": 1,
+    "say": "captures network traffic",
+    "rule": "G.capture",
+    "when": [
+      {
+        "flag": [
+          "-D",
+          "--list-interfaces",
+          "--version"
+        ],
+        "say": "lists network interfaces",
+        "kind": "read",
+        "level": 0,
+        "rule": ""
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 1,
+      "say": "captures network traffic",
+      "rule": "G.capture",
+      "when": [
+        {
+          "flag": [
+            "-D",
+            "--list-interfaces",
+            "--version"
+          ],
+          "say": "lists network interfaces",
+          "kind": "read",
+          "level": 0,
+          "rule": ""
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-i",
+    "-w",
+    "-r",
+    "-c",
+    "-s",
+    "-f",
+    "-Y"
+  ]
+}

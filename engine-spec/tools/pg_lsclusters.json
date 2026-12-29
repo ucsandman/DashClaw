@@ -1,0 +1,23 @@
+{
+ "tool": "pg_lsclusters",
+ "noun": "Postgres",
+ "domain": "db",
+ "sub": {
+  "": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Postgres clusters",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "read",
+  "level": 0,
+  "say": "lists the Postgres clusters",
+  "flags": [
+   "database"
+  ]
+ }
+}

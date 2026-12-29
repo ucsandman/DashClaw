@@ -1,0 +1,73 @@
+{
+ "tool": "dropuser",
+ "noun": "Postgres",
+ "domain": "db",
+ "valueFlags": [
+  "-h",
+  "--host",
+  "-p",
+  "--port",
+  "-U",
+  "--username"
+ ],
+ "env": {
+  "flags": [
+   "-h",
+   "--host"
+  ],
+  "vars": [
+   "PGHOST"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.db_user",
+   "say": "drops the Postgres role {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--help"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "shows help for dropuser",
+     "sayNoTarget": "shows help for dropuser"
+    }
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "destroy",
+  "level": 2,
+  "rule": "H3.db_user",
+  "say": "drops the Postgres role {target}",
+  "target": {
+   "pos": 0
+  },
+  "flags": [
+   "database"
+  ],
+  "when": [
+   {
+    "flag": [
+     "--help"
+    ],
+    "kind": "read",
+    "level": 0,
+    "rule": "",
+    "say": "shows help for dropuser",
+    "sayNoTarget": "shows help for dropuser"
+   }
+  ]
+ }
+}

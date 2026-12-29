@@ -1,0 +1,183 @@
+{
+ "tool": "bw",
+ "noun": "Bitwarden",
+ "domain": "platform",
+ "sub": {
+  "get password": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the Bitwarden password for {target}",
+   "rule": "H5.secret_print",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "get item": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the Bitwarden item {target}",
+   "rule": "H5.secret_print",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "get totp": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints a one time code for {target}",
+   "rule": "H5.secret_print",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "get notes": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints the notes of the Bitwarden item {target}",
+   "rule": "H5.secret_print",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "get attachment": {
+   "kind": "read",
+   "level": 2,
+   "say": "downloads a Bitwarden attachment",
+   "rule": "H5.secret_print",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "get username": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints the Bitwarden username for {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "list items": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints Bitwarden vault items with their passwords",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "export": {
+   "kind": "read",
+   "level": 2,
+   "say": "exports the whole Bitwarden vault",
+   "rule": "H5.secret_print",
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "unlock": {
+   "kind": "change",
+   "level": 1,
+   "say": "unlocks the Bitwarden vault",
+   "rule": "G.vault_unlock"
+  },
+  "login": {
+   "kind": "change",
+   "level": 1,
+   "say": "logs in to Bitwarden",
+   "rule": "G.vault_unlock"
+  },
+  "lock": {
+   "kind": "change",
+   "level": 0,
+   "say": "locks the Bitwarden vault"
+  },
+  "logout": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs out of Bitwarden"
+  },
+  "delete": {
+   "kind": "destroy",
+   "level": 2,
+   "say": "deletes a Bitwarden vault entry",
+   "rule": "H3.secret_delete",
+   "target": {
+    "pos": 1
+   }
+  },
+  "create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Bitwarden entry"
+  },
+  "edit": {
+   "kind": "change",
+   "level": 1,
+   "say": "edits a Bitwarden entry",
+   "rule": "G.credential_change"
+  },
+  "sync": {
+   "kind": "change",
+   "level": 0,
+   "say": "syncs the Bitwarden vault"
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows Bitwarden status"
+  },
+  "generate": {
+   "kind": "change",
+   "level": 0,
+   "say": "generates a password"
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Bitwarden entries"
+  },
+  "send": {
+   "kind": "send",
+   "level": 1,
+   "say": "shares data with Bitwarden Send",
+   "rule": "G.share"
+  },
+  "import": {
+   "kind": "change",
+   "level": 0,
+   "say": "imports into the Bitwarden vault"
+  },
+  "config": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes Bitwarden CLI settings"
+  }
+ },
+ "valueFlags": [
+  "--session",
+  "--search",
+  "--folderid",
+  "--collectionid",
+  "--organizationid",
+  "--format",
+  "--output",
+  "--itemid",
+  "--passwordenv",
+  "--passwordfile"
+ ]
+}

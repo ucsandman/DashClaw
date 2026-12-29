@@ -1,0 +1,17 @@
+{
+  "tool": "tidy",
+  "noun": "tidy",
+  "domain": "text",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "cleans up HTML files"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "cleans up HTML files"
+    }
+  }
+}

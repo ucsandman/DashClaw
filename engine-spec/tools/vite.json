@@ -1,0 +1,42 @@
+{
+  "tool": "vite",
+  "noun": "Vite",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "starts the Vite development server"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Vite development server"
+    },
+    "build": {
+      "kind": "change",
+      "level": 0,
+      "say": "builds the app with Vite"
+    },
+    "dev": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Vite development server"
+    },
+    "serve": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Vite development server"
+    },
+    "preview": {
+      "kind": "exec",
+      "level": 0,
+      "say": "serves the built app for preview"
+    },
+    "optimize": {
+      "kind": "change",
+      "level": 0,
+      "say": "prepares dependencies with Vite"
+    }
+  }
+}

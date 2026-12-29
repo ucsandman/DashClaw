@@ -1,0 +1,27 @@
+{
+  "tool": "chattr",
+  "noun": "chattr",
+  "domain": "fs",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes special file attributes of {target}",
+    "rule": "G.permissions",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "changes special file attributes"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes special file attributes of {target}",
+      "rule": "G.permissions",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "changes special file attributes"
+    }
+  }
+}

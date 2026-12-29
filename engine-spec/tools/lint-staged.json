@@ -1,0 +1,17 @@
+{
+  "tool": "lint-staged",
+  "noun": "lint-staged",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the project's checks on staged files"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the project's checks on staged files"
+    }
+  }
+}

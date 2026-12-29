@@ -1,0 +1,43 @@
+{
+  "tool": "sqlc",
+  "noun": "sqlc",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "generates code from SQL queries"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates code from SQL queries"
+    },
+    "generate": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates code from SQL queries"
+    },
+    "compile": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks SQL queries"
+    },
+    "vet": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks SQL queries"
+    },
+    "push": {
+      "kind": "send",
+      "level": 1,
+      "say": "uploads the database schema and queries to sqlc",
+      "rule": "G.publish"
+    },
+    "verify": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks schema changes"
+    }
+  }
+}

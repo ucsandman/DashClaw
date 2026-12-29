@@ -1,0 +1,299 @@
+{
+  "tool": "tmux",
+  "noun": "tmux",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "opens a terminal session"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "opens a terminal session"
+    },
+    "send-keys": {
+      "kind": "exec",
+      "level": 1,
+      "say": "types keys into another terminal session",
+      "rule": "G.terminal_inject"
+    },
+    "send": {
+      "kind": "exec",
+      "level": 1,
+      "say": "types keys into another terminal session",
+      "rule": "G.terminal_inject"
+    },
+    "paste-buffer": {
+      "kind": "exec",
+      "level": 1,
+      "say": "types keys into another terminal session",
+      "rule": "G.terminal_inject"
+    },
+    "new-session": {
+      "kind": "exec",
+      "level": 0,
+      "say": "opens a terminal session",
+      "when": [
+        {
+          "pos": 0,
+          "re": "^[^ ]",
+          "level": 1,
+          "rule": "G.terminal_inject",
+          "say": "starts a background terminal session running a command",
+          "exec": {
+            "fromPos": 0
+          }
+        }
+      ]
+    },
+    "new": {
+      "kind": "exec",
+      "level": 0,
+      "say": "opens a terminal session",
+      "when": [
+        {
+          "pos": 0,
+          "re": "^[^ ]",
+          "level": 1,
+          "rule": "G.terminal_inject",
+          "say": "starts a background terminal session running a command",
+          "exec": {
+            "fromPos": 0
+          }
+        }
+      ]
+    },
+    "new-window": {
+      "kind": "exec",
+      "level": 0,
+      "say": "opens a terminal session",
+      "when": [
+        {
+          "pos": 0,
+          "re": "^[^ ]",
+          "level": 1,
+          "rule": "G.terminal_inject",
+          "say": "starts a background terminal session running a command",
+          "exec": {
+            "fromPos": 0
+          }
+        }
+      ]
+    },
+    "neww": {
+      "kind": "exec",
+      "level": 0,
+      "say": "opens a terminal session",
+      "when": [
+        {
+          "pos": 0,
+          "re": "^[^ ]",
+          "level": 1,
+          "rule": "G.terminal_inject",
+          "say": "starts a background terminal session running a command",
+          "exec": {
+            "fromPos": 0
+          }
+        }
+      ]
+    },
+    "split-window": {
+      "kind": "exec",
+      "level": 0,
+      "say": "opens a terminal session",
+      "when": [
+        {
+          "pos": 0,
+          "re": "^[^ ]",
+          "level": 1,
+          "rule": "G.terminal_inject",
+          "say": "starts a background terminal session running a command",
+          "exec": {
+            "fromPos": 0
+          }
+        }
+      ]
+    },
+    "splitw": {
+      "kind": "exec",
+      "level": 0,
+      "say": "opens a terminal session",
+      "when": [
+        {
+          "pos": 0,
+          "re": "^[^ ]",
+          "level": 1,
+          "rule": "G.terminal_inject",
+          "say": "starts a background terminal session running a command",
+          "exec": {
+            "fromPos": 0
+          }
+        }
+      ]
+    },
+    "respawn-pane": {
+      "kind": "exec",
+      "level": 0,
+      "say": "opens a terminal session",
+      "when": [
+        {
+          "pos": 0,
+          "re": "^[^ ]",
+          "level": 1,
+          "rule": "G.terminal_inject",
+          "say": "starts a background terminal session running a command",
+          "exec": {
+            "fromPos": 0
+          }
+        }
+      ]
+    },
+    "respawn-window": {
+      "kind": "exec",
+      "level": 0,
+      "say": "opens a terminal session",
+      "when": [
+        {
+          "pos": 0,
+          "re": "^[^ ]",
+          "level": 1,
+          "rule": "G.terminal_inject",
+          "say": "starts a background terminal session running a command",
+          "exec": {
+            "fromPos": 0
+          }
+        }
+      ]
+    },
+    "ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads terminal session information"
+    },
+    "list-sessions": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads terminal session information"
+    },
+    "list-windows": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads terminal session information"
+    },
+    "list-panes": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads terminal session information"
+    },
+    "capture-pane": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads terminal session information"
+    },
+    "capturep": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads terminal session information"
+    },
+    "has-session": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads terminal session information"
+    },
+    "display-message": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads terminal session information"
+    },
+    "show-options": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads terminal session information"
+    },
+    "kill-session": {
+      "kind": "destroy",
+      "level": 0,
+      "say": "closes a terminal session"
+    },
+    "kill-window": {
+      "kind": "destroy",
+      "level": 0,
+      "say": "closes a terminal session"
+    },
+    "kill-pane": {
+      "kind": "destroy",
+      "level": 0,
+      "say": "closes a terminal session"
+    },
+    "kill-server": {
+      "kind": "destroy",
+      "level": 0,
+      "say": "closes a terminal session"
+    },
+    "attach": {
+      "kind": "change",
+      "level": 0,
+      "say": "manages terminal sessions"
+    },
+    "attach-session": {
+      "kind": "change",
+      "level": 0,
+      "say": "manages terminal sessions"
+    },
+    "a": {
+      "kind": "change",
+      "level": 0,
+      "say": "manages terminal sessions"
+    },
+    "detach": {
+      "kind": "change",
+      "level": 0,
+      "say": "manages terminal sessions"
+    },
+    "select-window": {
+      "kind": "change",
+      "level": 0,
+      "say": "manages terminal sessions"
+    },
+    "select-pane": {
+      "kind": "change",
+      "level": 0,
+      "say": "manages terminal sessions"
+    },
+    "rename-session": {
+      "kind": "change",
+      "level": 0,
+      "say": "manages terminal sessions"
+    },
+    "set": {
+      "kind": "change",
+      "level": 0,
+      "say": "manages terminal sessions"
+    },
+    "set-option": {
+      "kind": "change",
+      "level": 0,
+      "say": "manages terminal sessions"
+    },
+    "resize-pane": {
+      "kind": "change",
+      "level": 0,
+      "say": "manages terminal sessions"
+    }
+  },
+  "valueFlags": [
+    "-s",
+    "-t",
+    "-n",
+    "-c",
+    "-x",
+    "-y",
+    "-F",
+    "-L",
+    "-S",
+    "-f",
+    "-b"
+  ]
+}

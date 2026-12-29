@@ -1,0 +1,47 @@
+{
+ "tool": "redis-check-rdb",
+ "noun": "Redis",
+ "domain": "db",
+ "sub": {
+  "": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks a Redis data file",
+   "when": [
+    {
+     "flag": [
+      "--fix"
+     ],
+     "kind": "change",
+     "level": 1,
+     "rule": "G.db_file_repair",
+     "say": "repairs a Redis data file and can drop its tail",
+     "sayNoTarget": "repairs a Redis data file and can drop its tail"
+    }
+   ],
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "read",
+  "level": 0,
+  "say": "checks a Redis data file",
+  "when": [
+   {
+    "flag": [
+     "--fix"
+    ],
+    "kind": "change",
+    "level": 1,
+    "rule": "G.db_file_repair",
+    "say": "repairs a Redis data file and can drop its tail",
+    "sayNoTarget": "repairs a Redis data file and can drop its tail"
+   }
+  ],
+  "flags": [
+   "database"
+  ]
+ }
+}

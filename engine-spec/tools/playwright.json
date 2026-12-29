@@ -1,0 +1,57 @@
+{
+  "tool": "playwright",
+  "noun": "Playwright",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a Playwright command"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a Playwright command"
+    },
+    "test": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the browser tests with Playwright"
+    },
+    "install": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs test browsers"
+    },
+    "install-deps": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs system libraries for test browsers"
+    },
+    "codegen": {
+      "kind": "exec",
+      "level": 0,
+      "say": "records a browser test"
+    },
+    "show-report": {
+      "kind": "exec",
+      "level": 0,
+      "say": "shows the test report"
+    },
+    "show-trace": {
+      "kind": "exec",
+      "level": 0,
+      "say": "shows a test trace"
+    },
+    "screenshot": {
+      "kind": "change",
+      "level": 0,
+      "say": "takes a screenshot of a web page"
+    },
+    "merge-reports": {
+      "kind": "change",
+      "level": 0,
+      "say": "merges test reports"
+    }
+  }
+}

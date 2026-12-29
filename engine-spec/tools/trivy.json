@@ -1,0 +1,257 @@
+{
+ "tool": "trivy",
+ "noun": "Trivy",
+ "domain": "misc",
+ "valueFlags": [
+  "-f",
+  "--format",
+  "-o",
+  "--output",
+  "--severity",
+  "-s",
+  "--scanners",
+  "--ignorefile",
+  "--cache-dir",
+  "--timeout",
+  "--exit-code",
+  "-t",
+  "--template",
+  "--skip-dirs",
+  "--skip-files",
+  "--context",
+  "-n",
+  "--namespace"
+ ],
+ "sub": {
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help or version information"
+  },
+  "image": {
+   "kind": "read",
+   "level": 0,
+   "say": "scans {target} for security problems",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "scans for security problems"
+  },
+  "i": {
+   "kind": "read",
+   "level": 0,
+   "say": "scans {target} for security problems",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "scans for security problems"
+  },
+  "filesystem": {
+   "kind": "read",
+   "level": 0,
+   "say": "scans {target} for security problems",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "scans for security problems"
+  },
+  "fs": {
+   "kind": "read",
+   "level": 0,
+   "say": "scans {target} for security problems",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "scans for security problems"
+  },
+  "repository": {
+   "kind": "read",
+   "level": 0,
+   "say": "scans {target} for security problems",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "scans for security problems"
+  },
+  "repo": {
+   "kind": "read",
+   "level": 0,
+   "say": "scans {target} for security problems",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "scans for security problems"
+  },
+  "rootfs": {
+   "kind": "read",
+   "level": 0,
+   "say": "scans {target} for security problems",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "scans for security problems"
+  },
+  "config": {
+   "kind": "read",
+   "level": 0,
+   "say": "scans {target} for security problems",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "scans for security problems"
+  },
+  "sbom": {
+   "kind": "read",
+   "level": 0,
+   "say": "scans {target} for security problems",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "scans for security problems"
+  },
+  "vm": {
+   "kind": "read",
+   "level": 0,
+   "say": "scans {target} for security problems",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "scans for security problems"
+  },
+  "k8s": {
+   "kind": "read",
+   "level": 0,
+   "say": "scans {target} for security problems",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "scans for security problems"
+  },
+  "kubernetes": {
+   "kind": "read",
+   "level": 0,
+   "say": "scans {target} for security problems",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "scans for security problems"
+  },
+  "convert": {
+   "kind": "read",
+   "level": 0,
+   "say": "scans {target} for security problems",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "scans for security problems"
+  },
+  "aws": {
+   "kind": "read",
+   "level": 0,
+   "say": "scans {target} for security problems",
+   "envSensitive": false,
+   "target": {
+    "rest": true
+   },
+   "sayNoTarget": "scans for security problems"
+  },
+  "plugin list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Trivy components"
+  },
+  "plugin info": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Trivy components"
+  },
+  "plugin search": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Trivy components"
+  },
+  "module list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Trivy components"
+  },
+  "registry list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Trivy components"
+  },
+  "vex list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Trivy components"
+  },
+  "vex repo list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Trivy components"
+  },
+  "server": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts a Trivy server"
+  },
+  "clean": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears the Trivy cache"
+  },
+  "plugin install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs a Trivy plugin"
+  },
+  "plugin uninstall": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes a Trivy plugin"
+  },
+  "plugin run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a Trivy plugin"
+  },
+  "plugin update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates Trivy plugins"
+  },
+  "module install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs a Trivy module"
+  },
+  "registry login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to a registry"
+  },
+  "vex repo download": {
+   "kind": "change",
+   "level": 0,
+   "say": "downloads vulnerability statements"
+  }
+ }
+}

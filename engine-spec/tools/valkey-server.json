@@ -1,0 +1,37 @@
+{
+ "tool": "valkey-server",
+ "noun": "Redis",
+ "domain": "db",
+ "valueFlags": [
+  "--port",
+  "--bind",
+  "--dir",
+  "--dbfilename",
+  "--save",
+  "--appendonly",
+  "--requirepass",
+  "--daemonize",
+  "--maxmemory",
+  "--maxmemory-policy",
+  "--loglevel",
+  "--logfile"
+ ],
+ "sub": {
+  "": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts a Redis server",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "change",
+  "level": 0,
+  "say": "starts a Redis server",
+  "flags": [
+   "database"
+  ]
+ }
+}

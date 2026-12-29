@@ -1,0 +1,30 @@
+{
+  "tool": "patch",
+  "noun": "patch",
+  "domain": "fs",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "applies a patch to files",
+    "target": {
+      "pos": 0
+    }
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "applies a patch to files",
+      "target": {
+        "pos": 0
+      }
+    }
+  },
+  "valueFlags": [
+    "-i",
+    "--input",
+    "-p",
+    "-d",
+    "-o"
+  ]
+}

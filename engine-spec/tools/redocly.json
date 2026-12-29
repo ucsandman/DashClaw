@@ -1,0 +1,43 @@
+{
+  "tool": "redocly",
+  "noun": "Redocly",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks an API description"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks an API description"
+    },
+    "lint": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks an API description"
+    },
+    "bundle": {
+      "kind": "change",
+      "level": 0,
+      "say": "combines an API description into one file"
+    },
+    "build-docs": {
+      "kind": "change",
+      "level": 0,
+      "say": "generates API documentation"
+    },
+    "preview-docs": {
+      "kind": "exec",
+      "level": 0,
+      "say": "serves the API documentation for preview"
+    },
+    "push": {
+      "kind": "send",
+      "level": 1,
+      "say": "publishes an API description to Redocly",
+      "rule": "G.publish"
+    }
+  }
+}

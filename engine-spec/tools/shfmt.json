@@ -1,0 +1,44 @@
+{
+  "tool": "shfmt",
+  "noun": "shfmt",
+  "domain": "build",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks formatting with shfmt",
+    "when": [
+      {
+        "flag": [
+          "-w",
+          "--write"
+        ],
+        "kind": "change",
+        "say": "formats files with shfmt"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks formatting with shfmt",
+      "when": [
+        {
+          "flag": [
+            "-w",
+            "--write"
+          ],
+          "kind": "change",
+          "say": "formats files with shfmt"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "--config",
+    "--parser",
+    "--ignore-path",
+    "-style",
+    "--style"
+  ]
+}

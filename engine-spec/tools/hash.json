@@ -1,0 +1,17 @@
+{
+  "tool": "hash",
+  "noun": "the shell",
+  "domain": "misc",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "refreshes the list of known programs"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "refreshes the list of known programs"
+    }
+  }
+}

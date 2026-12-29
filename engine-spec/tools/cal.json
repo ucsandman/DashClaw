@@ -1,0 +1,17 @@
+{
+  "tool": "cal",
+  "noun": "cal",
+  "domain": "misc",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows a calendar"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows a calendar"
+    }
+  }
+}

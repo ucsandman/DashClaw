@@ -1,0 +1,42 @@
+{
+  "tool": "tsc",
+  "noun": "TypeScript",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "compiles TypeScript",
+    "when": [
+      {
+        "flag": [
+          "--noEmit"
+        ],
+        "kind": "read",
+        "say": "type checks the TypeScript code"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "compiles TypeScript",
+      "when": [
+        {
+          "flag": [
+            "--noEmit"
+          ],
+          "kind": "read",
+          "say": "type checks the TypeScript code"
+        }
+      ]
+    }
+  },
+  "valueFlags": [
+    "-p",
+    "--project",
+    "--outDir",
+    "--target",
+    "--module"
+  ]
+}

@@ -1,0 +1,92 @@
+{
+  "tool": "sc",
+  "noun": "sc",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "manages Windows services",
+    "rule": "G.service"
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "say": "manages Windows services",
+      "rule": "G.service"
+    },
+    "query": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Windows service information"
+    },
+    "queryex": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Windows service information"
+    },
+    "qc": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Windows service information"
+    },
+    "qdescription": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Windows service information"
+    },
+    "qfailure": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Windows service information"
+    },
+    "sdshow": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Windows service information"
+    },
+    "enumdepend": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows Windows service information"
+    },
+    "create": {
+      "kind": "change",
+      "level": 1,
+      "say": "creates a Windows service",
+      "rule": "G.persistence"
+    },
+    "config": {
+      "kind": "change",
+      "level": 1,
+      "say": "changes a Windows service",
+      "rule": "G.persistence"
+    },
+    "delete": {
+      "kind": "destroy",
+      "level": 1,
+      "say": "deletes the Windows service {target}",
+      "rule": "G.service",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "deletes a Windows service"
+    },
+    "stop": {
+      "kind": "change",
+      "level": 1,
+      "say": "stops the Windows service {target}",
+      "rule": "G.service",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "stops a Windows service"
+    },
+    "start": {
+      "kind": "change",
+      "level": 1,
+      "say": "starts a Windows service",
+      "rule": "G.service"
+    }
+  }
+}
