@@ -165,17 +165,18 @@ _GROUPS = {
     "kustomize": (4, 40),
     "k8s": (4, 60),
     "iac": (4, 60),
-    "inventory": (4, 10),
+    "inventory": (4, 30),
     "data": (5, 12),
-    "lang": (5, 30),
+    "lang": (5, 40),
     "release": (5, 10),
     "config": (6, 30),
     "ignore": (6, 6),
     "envtpl": (6, 10),
     "dotnet": (7, 12),
-    "script": (8, 60),
+    "probe": (6, 12),
+    "script": (8, 70),
     "readme": (9, 1),
-    "docs": (10, 4),
+    "docs": (10, 30),
 }
 
 # Config groups where a git-ignored file, or one named for secrets, is scrubbed
@@ -213,6 +214,13 @@ _EXACT = {
     "rakefile": "lang", "mix.exs": "lang", "cargo.toml": "lang", "go.mod": "lang",
     "release-please-config.json": "release", ".goreleaser.yml": "release", ".goreleaser.yaml": "release",
     "directory.build.props": "dotnet",
+    "deploy.php": "deploy", "envoy.blade.php": "deploy", "fastfile": "deploy", "appfile": "deploy",
+    "dagster_cloud.yaml": "deploy", "dagster_cloud.yml": "deploy", ".mcp.json": "deploy", "mcp.json": "deploy",
+    "ansible.cfg": "inventory", "vagrantfile": "container",
+    "codemagic.yaml": "ci", "bitrise.yml": "ci", "appveyor.yml": "ci", ".appveyor.yml": "ci",
+    "build.gradle": "lang", "build.gradle.kts": "lang", "settings.gradle": "lang", "settings.gradle.kts": "lang",
+    "gradle.properties": "lang", "pom.xml": "lang", "pubspec.yaml": "lang", "gemfile": "lang",
+    "agents.md": "docs", "claude.md": "docs", "contributing.md": "docs",
     ".gitignore": "ignore", ".dockerignore": "ignore",
 }
 # (parent directory, basename) pairs whitelisted only in that place.
@@ -239,7 +247,22 @@ _CONFIG_EXTS = frozenset([".yml", ".yaml", ".json", ".toml", ".ini", ".cfg", ".c
 _INTERESTING_EXTS = frozenset([
     ".yml", ".yaml", ".tf", ".tfvars", ".hcl", ".mk", ".toml", ".rake", ".csproj", ".sln",
     ".ini", ".dockerfile", ".env", ".json", ".cfg", ".conf", ".properties", ".exs",
+    ".md", ".php", ".gemspec",
 ]) | _SCRIPT_EXTS
+# CI systems that keep a folder of pipelines.
+_CI_DIRS = frozenset([".circleci", ".semaphore", ".woodpecker", ".buildkite", "cloudbuild", ".azure-pipelines",
+                      ".pipelines", "azure-pipelines", ".teamcity"])
+# Docs that say where things run come first; there is room for the rest too.
+_DOC_HINT = re.compile(
+    r"deploy|releas|environ|server|infra|prod|operat|runbook|restor|backup|database|host|stag|migrat|on-?call|"
+    r"architect|setup|getting|develop|access|account", re.IGNORECASE)
+# A settings file at the root, named for a product nobody listed, is read when
+# it has a block that maps names to places.
+_TARGET_BLOCK = re.compile(
+    r"^\s*(?:\[{1,2}[\w.\-\"]*(?:connections?|targets?|environments?|envs?|profiles?|stages?|deployments?)\b|"
+    r"[\"']?(?:connections?|targets?|environments?|envs?|profiles?|stages?|deployments?)[\"']?\s*:)", re.I | re.M)
+_ANSIBLE_VAULT = "$ANSIBLE_VAULT;"
+_PY_MODULE = re.compile(r"\bpython[0-9.]*[ \t]+(?:-[A-Za-z][ \t]+)*-m[ \t]+([A-Za-z_][\w.]*)")
 _DOC_NAMES = re.compile(r"^(?:releasing|release|deploy|deployment|deploying|operations|runbook)[a-z_\-]*\.(?:md|rst|txt)$")
 # A file an included manifest names (`node tools/push.js`, `-f ops/site.yml`)
 # is read too, when it is one of these kinds.
@@ -611,6 +634,59 @@ def value_is_plain(value):
     return True
 
 
+# ── public identifiers ──────────────────────────────────────────────────────
+#
+# Hosting platforms name a project by a generated id: a Supabase project ref is
+# twenty random letters and also its public host name. Such an id is exactly
+# the name a rule has to carry, and it opens nothing by itself. It is told from
+# a secret by where it stands: under a key or flag that says it identifies
+# something, or as the host label of a platform that hands such names out.
+
+_ID_WORD = (r"(?:project|proj|database|distribution|zone|account|app|application|cluster|team|org|organi[sz]ation|"
+            r"site|service|environment|workspace|tenant|subscription|instance|branch|endpoint|deployment|property|"
+            r"portal|store|shop)[_\-]?(?:id|ref|uuid|number)")
+_ID_KEY = re.compile(r"(?:^|[_\-.])" + _ID_WORD + r"$|^[a-z]+(?:Project|Database|Distribution|Zone|Account|App|Cluster|"
+                     r"Team|Org|Site|Service|Environment|Workspace|Tenant|Subscription|Instance)(?:Id|ID|Ref)$|^"
+                     + _ID_WORD + r"$", re.IGNORECASE)
+_ID_VALUE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_\-]{4,38}[A-Za-z0-9]$")
+_ID_IN_TEXT = re.compile(
+    r"(?<![A-Za-z0-9])" + _ID_WORD + r"[\"']?(?:[ \t]*[:=][ \t]*|[ \t]+)[\"'`]?([A-Za-z0-9][A-Za-z0-9_\-]{4,38}[A-Za-z0-9])"
+    r"(?![A-Za-z0-9_\-/+=])", re.IGNORECASE)
+_ID_HOST = re.compile(
+    r"(?<![A-Za-z0-9_\-])([A-Za-z0-9][A-Za-z0-9\-]{8,62})\.(?=(?:[a-z0-9\-]{1,40}\.){0,4}(?:supabase\.(?:co|in|com)|"
+    r"cloudfront\.net|amazonaws\.com|cloudflarestorage\.com|neon\.tech|azurewebsites\.net|windows\.net|"
+    r"firebaseio\.com|web\.app|run\.app|pages\.dev|workers\.dev|psdb\.cloud|upstash\.io|mongodb\.net|"
+    r"render\.com|railway\.app|fly\.dev|herokuapp\.com)\b)")
+
+
+def _is_public_id(value):
+    return bool(_ID_VALUE.match(value)) and not _has_token_shape(value)
+
+
+def key_names_id(key):
+    """True when a variable's name says its value identifies a project, a
+    database, an account and so on, and nothing in the name says secret."""
+    return bool(_ID_KEY.search(key or "")) and not key_looks_secret(key)
+
+
+def public_ids(text):
+    """Generated ids in `text` that stand where only a public name stands."""
+    found = set()
+    for pattern in (_ID_IN_TEXT, _ID_HOST):
+        for match in pattern.finditer(text):
+            value = match.group(1)
+            lead = text[max(0, match.start() - 40):match.start()]
+            lead = lead[max(lead.rfind(c) for c in " \t\n\"'`,;({[<") + 1:]
+            if pattern is _ID_IN_TEXT and _HARD_SECRET_IN_KEY.search(lead):
+                continue                  # SECRET_PROJECT_ID, token-app-id
+            if _is_public_id(value):
+                found.add(value)
+    return found
+
+
+_HARD_SECRET_IN_KEY = re.compile(r"secret|token|password|private", re.IGNORECASE)
+
+
 # ── urls ────────────────────────────────────────────────────────────────────
 
 _UNSURE = object()      # looks like a URL, cannot be taken apart safely -> secret
@@ -766,7 +842,8 @@ def env_fact(key, value):
         fact = {"key": key}
         fact.update(url)
         return fact
-    if "://" not in value and not key_looks_secret(key, value) and value_is_plain(value):
+    if "://" not in value and not key_looks_secret(key, value) and (
+            value_is_plain(value) or (key_names_id(key) and _is_public_id(value))):
         return {"key": key, "shape": "plain", "value": value}
     return {"key": key, "shape": "secret", "length": len(value)}
 
@@ -1066,23 +1143,26 @@ def _scrub_act_kv(match):
     return match.group(1) + "=" + REDACTED
 
 
-def _scrub_blobs(text):
+def _scrub_blobs(text, known=frozenset()):
     """Blank long generated-looking tokens. A match can be a path
     (`services/T0/B0/<token>`): then only the generated segments go. Standard
     base64 also uses `/`; once any segment of such a blob is generated the
-    whole blob goes, so no fragment of a secret is left between two slashes."""
+    whole blob goes, so no fragment of a secret is left between two slashes.
+    `known` holds the public identifiers found so far (public_ids)."""
     def repl(match):
         blob = match.group(0)
+        if blob in known:
+            return blob
         if "/" not in blob:
             return REDACTED if _blob_is_secret(blob) else blob
         segments = blob.split("/")
-        hits = [_blob_is_secret(s) for s in segments]
+        hits = [s not in known and _blob_is_secret(s) for s in segments]
         if not any(hits):
             return blob
         if "+" in blob or blob.endswith("="):
             return REDACTED
         return "/".join(
-            REDACTED if hit or _run_is_random(seg) else seg for seg, hit in zip(segments, hits))
+            REDACTED if hit or (seg not in known and _run_is_random(seg)) else seg for seg, hit in zip(segments, hits))
     return _BLOB.sub(repl, text)
 
 
@@ -1132,7 +1212,7 @@ _KV_MARKERS = ("pass", "pwd", "secret", "token", "credential", "key", "signature
                "dsn", "licen", "webhook", "auth")
 
 
-def scrub_text(text, strict=False):
+def scrub_text(text, strict=False, known=frozenset()):
     """File text with secret-shaped values blanked. Best effort and on purpose
     broad: PEM blocks, credentials inside URLs, auth headers, secret flags,
     values under secret-named keys, the hook's own pattern set, provider
@@ -1167,7 +1247,7 @@ def scrub_text(text, strict=False):
             text = _edge_sub(pattern, replacement, text)
     text = _edge_sub(_TOKEN_SHAPES, REDACTED, text)
     text = _QUERY_SECRET.sub(_keep_or_redact, text)
-    return _scrub_blobs(text)
+    return _scrub_blobs(text, known)
 
 
 # ── reading ─────────────────────────────────────────────────────────────────
@@ -1513,7 +1593,7 @@ def classify_path(path):
         return "envtpl" if depth <= ENV_DEPTH else None
 
     if ext in (".yml", ".yaml"):
-        if lowdirs[-2:] == [".github", "workflows"] or parent == ".buildkite" or lowdirs[-2:] == [".gitlab", "ci"]:
+        if lowdirs[-2:] == [".github", "workflows"] or parent in _CI_DIRS or lowdirs[-2:] == [".gitlab", "ci"]:
             return "ci"
         if low in ("action.yml", "action.yaml") and lowdirs[:2] == [".github", "actions"]:
             return "ci"               # a local composite action a workflow calls
@@ -1531,8 +1611,11 @@ def classify_path(path):
             return "release"
         if parent == "config" and low.startswith("deploy"):
             return "deploy" if depth <= 4 else None
-        if low.startswith(("hosts", "inventory")) or parent in _INVENTORY_DIRS:
-            return "inventory" if depth <= 5 else None
+        if (low.startswith(("hosts", "inventory")) or parent in _INVENTORY_DIRS
+                or "group_vars" in lowdirs or "host_vars" in lowdirs):
+            return "inventory" if depth <= 6 else None
+        if low in ("deploy.yaml", "deploy.yml") and depth == 0:
+            return "deploy"
         if low.startswith(("values", "helmfile")) or not _K8S_DIRS.isdisjoint(lowdirs):
             return "k8s" if depth <= 8 else None
         return _config_group(low, ext, lowdirs, depth)
@@ -1568,7 +1651,15 @@ def classify_path(path):
         return "deploy"
     if low.startswith("readme") and depth == 0:
         return "readme"
-    if ext == ".md" or ext == ".rst" or ext == ".txt":
+    if ext == ".md":
+        if low == "readme.md":
+            return "docs" if depth <= 3 else None
+        return "docs" if depth == 1 and lowdirs[0] in ("docs", "doc") or (depth == 0 and _DOC_NAMES.match(low)) else None
+    if ext == ".gemspec":
+        return "lang" if depth <= 2 else None
+    if ext == ".php":
+        return "script" if lowdirs[-3:] == ["app", "console", "commands"] else None
+    if ext == ".rst" or ext == ".txt":
         return "docs" if _DOC_NAMES.match(low) and (depth == 0 or (depth == 1 and lowdirs[0] in ("docs", "doc"))) else None
     if not ext and (low.startswith("inventory") or parent in _INVENTORY_DIRS
                     or (low == "hosts" and ("ansible" in lowdirs or depth == 0))):
@@ -1577,6 +1668,8 @@ def classify_path(path):
         if depth == 0:
             return "script" if ext in _ROOT_SCRIPT_EXTS else None
         if depth <= 5 and not _SCRIPT_DIRS.isdisjoint(lowdirs[:3]):
+            return "script"
+        if ext == ".py" and lowdirs[-2:] == ["management", "commands"] and low != "__init__.py":
             return "script"
         if ext in (".py", ".rb") and parent in ("settings", "environments") and depth <= 4:
             return "config"           # Django settings modules, Rails environments
@@ -1591,6 +1684,8 @@ def _config_group(low, ext, lowdirs, depth):
         return "config"               # .NET appsettings.*.json, Spring application-*.yml
     if 0 < depth <= 4 and not _CONFIG_DIRS.isdisjoint(lowdirs[:2]):
         return "config"
+    if depth == 0 and ext in (".toml", ".yml", ".yaml") and not low.startswith("."):
+        return "probe"                # read only when it maps names to places
     return None
 
 
@@ -1638,6 +1733,11 @@ def _order_group(group, paths):
     if group == "readme":
         order = {"readme.md": 0, "readme": 1, "readme.rst": 2, "readme.txt": 3, "readme.markdown": 4}
         return sorted(paths, key=lambda p: (order.get(p.lower(), 9), p))
+    if group == "docs":
+        agents = ("agents.md", "claude.md", "contributing.md")
+        return sorted(paths, key=lambda p: (
+            p.rpartition("/")[2].lower() not in agents or "/" in p,
+            not _DOC_HINT.search(p), p.count("/"), p))
     return sorted(paths, key=lambda p: (p.count("/"), p))
 
 
@@ -1671,6 +1771,7 @@ def _collect_files(root, root_real, tracked, tracked_set, loose, is_repo, starte
     files = []
     total = 0
     blob = []
+    ids = set()
     groups.setdefault("script", [])
     ordered = sorted(groups, key=lambda g: (_GROUPS[g][0], g))
     for group in ordered:
@@ -1680,6 +1781,9 @@ def _collect_files(root, root_real, tracked, tracked_set, loose, is_repo, starte
         if group == "script":
             text = "\n".join(blob)
             named = set(_PATH_TOKEN.findall(text))
+            for module in _PY_MODULE.findall(text):       # python -m reverse_etl.push_arr
+                stem = module.replace(".", "/")
+                named.update((stem + ".py", stem + "/__main__.py"))
             listed_already = set()
             for items in groups.values():
                 listed_already.update(items)
@@ -1723,10 +1827,20 @@ def _collect_files(root, root_real, tracked, tracked_set, loose, is_repo, starte
                 continue                      # an extensionless file that is not a script
             if _CREDENTIAL_FILE.search(text):
                 continue                      # a key file under an innocent name
-            strict = (group == "envtpl"
+            if text.startswith(_ANSIBLE_VAULT):
+                # Encrypted. That it is a vault is the fact; its body is not sent.
+                files.append({"path": path, "content": _ANSIBLE_VAULT + "\n", "truncated": True})
+                taken += 1
+                continue
+            if group == "probe" and not _TARGET_BLOCK.search(text):
+                continue
+            strict = (group == "envtpl" or group == "probe" or base.lower() in (".mcp.json", "mcp.json")
                       or (group in _STRICT_GROUPS and (path in ignored or _SENSITIVE_PATH.search(path) is not None))
                       or re.search(r"^kind:\s*Secret\s*$", text, re.M) is not None)
-            content, truncated = _cap_text(scrub_text(text, strict=strict), truncated)
+            # Manifests and scripts come before docs, so an id a script passes as
+            # --project-ref is known by the time a docs table names it.
+            ids |= public_ids(text)
+            content, truncated = _cap_text(scrub_text(text, strict=strict, known=ids), truncated)
             # Counted as it will travel: JSON escaping is part of the size.
             size = len(json.dumps(content))
             if total + size > ceiling:

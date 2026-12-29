@@ -268,13 +268,62 @@ export function formatSummary(result) {
   return lines.join('\n');
 }
 
+function mergeResults(parts) {
+  const merged = { repos: 0, totals: {}, perRepo: {}, added_misses: null, details: [] };
+  for (const part of parts) {
+    merged.repos += part.repos;
+    for (const [pack, score] of Object.entries(part.totals)) {
+      merged.totals[pack] = addScores(merged.totals[pack] || emptyScore(), score);
+    }
+    Object.assign(merged.perRepo, part.perRepo || {});
+    merged.details.push(...(part.details || []));
+    if (part.added_misses !== null) merged.added_misses = (merged.added_misses || 0) + part.added_misses;
+  }
+  merged.perRepo = Object.fromEntries(Object.entries(merged.perRepo).sort(([a], [b]) => (a < b ? -1 : 1)));
+  return merged;
+}
+
+/** The same scoring in several processes: a repository is scored on its own, so
+ * how they are dealt out changes nothing but the time it takes. */
+async function scoreInProcesses(names, jobs, argv) {
+  const { execFile } = await import('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'repo-pack-jobs-'));
+  try {
+    const parts = await Promise.all(Array.from({ length: jobs }, (_, job) => new Promise((resolve, reject) => {
+      const out = path.join(dir, `${job}.json`);
+      const args = ['--import', 'tsx', path.join(ROOT, 'scripts/repo-pack/bench.mjs'), ...argv,
+        '--jobs', '1', '--only', names.filter((_n, i) => i % jobs === job).join(','), '--json', out];
+      execFile(process.execPath, args, { cwd: ROOT, maxBuffer: 1 << 28 }, (err, _stdout, stderr) => {
+        if (err) reject(new Error(stderr.slice(-4000) || String(err)));
+        else resolve(JSON.parse(fs.readFileSync(out, 'utf8')));
+      });
+    })));
+    return mergeResults(parts);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** argv without a flag and its value, so a child gets its own. */
+function without(argv, names) {
+  const out = [];
+  for (let i = 0; i < argv.length; i += 1) {
+    if (names.includes(argv[i])) i += 1;
+    else out.push(argv[i]);
+  }
+  return out;
+}
+
 async function main(argv) {
   const corpus = path.resolve(arg(argv, 'corpus', DEFAULT_CORPUS));
-  const result = await scoreCorpus(corpus, {
-    workDir: arg(argv, 'work'),
-    withGenerated: !argv.includes('--baselines-only'),
-    only: arg(argv, 'only') ? arg(argv, 'only').split(',') : null,
-  });
+  const only = arg(argv, 'only') ? arg(argv, 'only').split(',') : null;
+  const names = fs.readdirSync(corpus)
+    .filter((n) => (!only || only.includes(n)) && fs.existsSync(path.join(corpus, n, 'repo.json'))).sort();
+  const wanted = Number(arg(argv, 'jobs', arg(argv, 'work') ? 1 : os.availableParallelism()));
+  const jobs = Math.max(1, Math.min(wanted || 1, names.length));
+  const result = jobs > 1
+    ? await scoreInProcesses(names, jobs, without(argv, ['--jobs', '--only', '--json']))
+    : await scoreCorpus(corpus, { workDir: arg(argv, 'work'), withGenerated: !argv.includes('--baselines-only'), only });
   const scoresOnly = argv.includes('--scores-only');
   console.log(formatSummary(result));
   if (!scoresOnly) {

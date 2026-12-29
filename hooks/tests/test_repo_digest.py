@@ -576,6 +576,17 @@ class TestClassifyPath(unittest.TestCase):
             ".env.example": "envtpl", ".env.sample": "envtpl", ".env.template": "envtpl", ".env.dist": "envtpl",
             "apps/web/.env.local.example": "envtpl",
             "README.md": "readme", "readme.rst": "readme",
+            # what a repository says about itself, outside its manifests
+            "docs/README.md": "docs", "docs/environments.md": "docs", "infra/README.md": "docs", "AGENTS.md": "docs",
+            "CLAUDE.md": "docs", "CONTRIBUTING.md": "docs",
+            "deploy.php": "deploy", "deploy.yaml": "deploy", "fastlane/Fastfile": "deploy", "Envoy.blade.php": "deploy",
+            "dagster_cloud.yaml": "deploy", ".mcp.json": "deploy",
+            "ansible.cfg": "inventory", "group_vars/db/main.yml": "inventory", "inventories/live/host_vars/a.yml": "inventory",
+            "cloudbuild/release.yaml": "ci", ".semaphore/semaphore.yml": "ci", ".woodpecker/ship.yaml": "ci",
+            "codemagic.yaml": "ci", "bitrise.yml": "ci", "appveyor.yml": "ci",
+            "build.gradle.kts": "lang", "pom.xml": "lang", "pubspec.yaml": "lang", "Gemfile": "lang", "acme.gemspec": "lang",
+            "shop/management/commands/reprice.py": "script", "app/Console/Commands/Reprice.php": "script",
+            "snowflake.config.toml": "probe",
         }
         for path, group in cases.items():
             self.assertEqual(dg.classify_path(path), group, path)
@@ -584,7 +595,7 @@ class TestClassifyPath(unittest.TestCase):
         for path in [
             ".env", ".env.production", ".env.local", "scripts/.env", "bin/.env.production", "config/app.env",
             "node_modules/x/package.json", "vendor/gem/Rakefile", "packages/a/node_modules/b/Dockerfile",
-            "src/index.ts", "src/app/page.tsx", "docs/README.md", "package-lock.json", "yarn.lock",
+            "src/index.ts", "src/app/page.tsx", "docs/adr/0001-queue.md", "a/b/c/d/README.md", "package-lock.json", "yarn.lock",
             ".terraform.lock.hcl", "a/b/c/d/e/f/package.json", "id_rsa", ".npmrc", ".netrc",
             "terraform.tfstate", "image.png",
         ]:
@@ -599,6 +610,47 @@ class TestClassifyPath(unittest.TestCase):
         for path in ["src/env.ts", ".env.d.ts", "environment.md", "a/b/c/d/.env", "node_modules/x/.env",
                      "src/environment/index.js", ".env.enc", "README.md"]:
             self.assertEqual(dg._env_candidate(path), 0, path)
+
+
+class TestPublicIdentifiers(unittest.TestCase):
+    """A generated project id is the name a rule needs. It is kept where it
+    stands as an identifier and blanked everywhere else."""
+
+    REF = "qhwjzkxvbnmplrtdfghs"          # the shape of a hosted project id, invented
+
+    def scrub(self, text, **kw):
+        return dg.scrub_text(text, known=dg.public_ids(text), **kw)
+
+    def test_kept_where_it_names_something(self):
+        for text in ["supabase link --project-ref %s", 'project_id = "%s"', "SUPABASE_PROJECT_REF=%s",
+                     '{"projectId": "%s"}', "https://%s.supabase.co/rest/v1", "aws s3 --distribution-id %s"]:
+            self.assertEqual(self.scrub(text % self.REF), text % self.REF)
+        self.assertEqual(dg.env_fact("SUPABASE_PROJECT_REF", self.REF),
+                         {"key": "SUPABASE_PROJECT_REF", "shape": "plain", "value": self.REF})
+
+    def test_an_id_known_from_one_file_is_kept_in_the_next(self):
+        ids = dg.public_ids("supabase link --project-ref " + self.REF)
+        row = "| Customers | `%s` | live |" % self.REF
+        self.assertEqual(dg.scrub_text(row, known=ids), row)
+        self.assertNotIn(self.REF, dg.scrub_text(row))
+
+    def test_blanked_under_every_other_name(self):
+        for text in ["token: %s", "curl -H 'x-api: %s'", "SECRET_PROJECT_ID=%s", "client_secret = \"%s\"",
+                     "API_KEY=%s", "AWS_ACCESS_KEY_ID=%s", "session %s"]:
+            self.assertNotIn(self.REF, self.scrub(text % self.REF), text)
+        for key in ("AWS_ACCESS_KEY_ID", "APP_SECRET_ID", "PRIVATE_KEY_ID", "TOKEN_ID", "SESSION"):
+            self.assertEqual(dg.env_fact(key, self.REF)["shape"], "secret", key)
+
+    def test_a_provider_token_is_never_an_id(self):
+        token = "gh" + "p_" + _fake(36)
+        for text in ["project_id = \"%s\"", "--app-id %s", "account id %s"]:
+            self.assertNotIn(token, self.scrub(text % token), text)
+        self.assertEqual(dg.env_fact("APP_ID", token)["shape"], "secret")
+
+    def test_long_values_are_never_ids(self):
+        value = _fake(48)
+        self.assertNotIn(value, self.scrub("project_id=" + value))
+        self.assertEqual(dg.env_fact("PROJECT_ID", value)["shape"], "secret")
 
 
 # ── a real repository ───────────────────────────────────────────────────────
@@ -825,6 +877,21 @@ class TestDigestOfARealRepository(unittest.TestCase):
         order = [f["path"] for f in self.digest["files"]]
         self.assertLess(order.index("package.json"), order.index("scripts/deploy.sh"))
         self.assertLess(order.index("scripts/deploy.sh"), order.index("README.md"))
+
+    def test_an_encrypted_vault_travels_as_a_name_only(self):
+        with tempfile.TemporaryDirectory() as root:
+            _init_repo(root)
+            body = "".join("%02x" % (n * 7 % 256) for n in range(200))
+            _write(root, "group_vars/live/vault.yml", "$ANSIBLE_VAULT;1.1;AES256\n" + body + "\n")
+            _write(root, "group_vars/live/main.yml", "db_host: db.live.acme-example.internal\n")
+            _write(root, "warehouse.toml", "[connections.core]\naccount = \"acme\"\n")
+            _write(root, "mkdocs.yml", "site_name: Acme\n")
+            _commit_all(root)
+            files = _by_path(dg.collect_digest(root)["files"])
+        self.assertEqual(files["group_vars/live/vault.yml"]["content"], "$ANSIBLE_VAULT;\n")
+        self.assertIn("db.live.acme-example.internal", files["group_vars/live/main.yml"]["content"])
+        self.assertIn("warehouse.toml", files)        # it maps names to places
+        self.assertNotIn("mkdocs.yml", files)         # it does not
 
     def test_no_planted_secret_anywhere_in_the_output(self):
         for name, value in self.planted.items():
