@@ -8,8 +8,8 @@
 #   registry: mcp-publisher login github-oidc. A workflow in this repository
 #             may publish io.github.ucsandman/* names. No setup.
 #
-# This is its own file, not a job in release.yml, on purpose. release.yml runs
-# only on v* tags, and its manual run publishes the SDKs whenever their
+# This is its own file, not a job in release.yml, on purpose. release.yml publishes
+# packages only on v* tags, and its manual run publishes the SDKs whenever their
 # manifests are ahead of the registry. That is the normal state after a
 # platform-only release (platform-v* tag), where the SDKs must stay put. The
 # MCP server versions on its own line and can ship with either kind of release.

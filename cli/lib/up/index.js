@@ -26,6 +26,9 @@ import {
   installDeps, buildApp, startServer, waitForHealth, probeServerHealth, openBrowser, winSafeSpawnArgs, choosePort,
 } from './run.js';
 import { fireFirstHold, watchFirstHold } from './first-hold.js';
+import {
+  fetchPrebuiltApp, detectPrebuilt, prebuiltSetupCommand, commandLooksLikePrebuiltServer,
+} from './prebuilt.js';
 import { installClaude } from '../claude/install.js';
 import { parseUpArgs } from './args.js';
 import { ask } from '../config.js';
@@ -197,11 +200,13 @@ function parseSetupResult({ status, stdout, stderrTail }) {
 export function runSetupScriptReal({
   appDir, databaseUrl, port = null, logger = console,
   spawn: spawnFn = spawn, timeoutMs = SETUP_TIMEOUT_MS, kill = killTree,
+  prebuilt = detectPrebuilt(appDir),
 }) {
   logger.error('-> Running setup (migrations + first admin) ...');
   // Windows shell handling (npm-style .cmd resolution + DEP0190 avoidance)
   // lives in winSafeSpawnArgs.
-  const safe = winSafeSpawnArgs('node', [
+  // A prebuilt bundle carries setup as plain JavaScript: no tsx loader.
+  const safe = winSafeSpawnArgs('node', prebuilt?.ok ? prebuiltSetupCommand({ manifest: prebuilt.manifest, databaseUrl, port }).args : [
     '--import', 'tsx', 'scripts/setup.mjs',
     '--yes', '--json', '--database-url', databaseUrl,
     // The orchestrator owns install (step 2) and build (step 5); skip them
@@ -413,6 +418,8 @@ const NEXT_SERVER_TITLE = /^next-server(?:\s|$)/;
 export function commandLooksLikeDashClawServer(command, port) {
   const text = String(command || '').trim();
   if (NEXT_SERVER_TITLE.test(text)) return true;
+  // A prebuilt bundle starts through its own entry file (Windows keeps the launch line).
+  if (commandLooksLikePrebuiltServer(text, port)) return true;
   if (!/(?:^|[\\/\s"'])next(?:\.cmd)?(?:[\\/][^\s"']*)?["']?\s+start(?:\s|$)/i.test(text)) return false;
   const escapedPort = String(port).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp(`(?:^|\\s)(?:-p|--port)(?:=|\\s+)${escapedPort}(?=$|[\\s"'])`, 'i').test(text);
@@ -541,6 +548,8 @@ export function realDeps() {
   const dockerStatus = dockerStatusSync();
   return {
     resolveAppVersion,
+    fetchPrebuiltApp,
+    detectPrebuilt,
     downloadAndExtract,
     installDeps,
     chooseDbMode,
@@ -660,14 +669,28 @@ export async function runUp({ args, baseDir = join(homedir(), '.dashclaw'), deps
   let appDir = inst.appDir;
   if (!done('app_fetched')) {
     const version = args.sourceDir ? 'source' : await deps.resolveAppVersion();
-    appDir = args.sourceDir ?? await deps.downloadAndExtract({ version, baseDir, logger });
+    // A prebuilt bundle of this release comes first: it is already installed
+    // and built. null (none published, wrong checksum, does not fit this
+    // machine, opted out) means the source tarball, as before.
+    const pre = args.sourceDir ? null : await deps.fetchPrebuiltApp?.({ version, baseDir, logger });
+    appDir = args.sourceDir ?? pre?.appDir ?? await deps.downloadAndExtract({ version, baseDir, logger });
     inst = saveInstance(baseDir, { version, appDir, port });
     inst = checkpoint(baseDir, 'app_fetched');
+  }
+  // Asked of the folder itself on every run, so a resume, a rollback to an
+  // older folder (--source-dir) and a bundle given through
+  // DASHCLAW_APP_TARBALL all take the same path.
+  const prebuilt = deps.detectPrebuilt?.(appDir) ?? null;
+  if (prebuilt && !prebuilt.ok) {
+    throw new Error(`The prebuilt app at ${appDir} cannot run on this machine: ${prebuilt.reason}.`);
+  }
+  if ((inst.prebuilt ?? null) !== (prebuilt?.manifest.target ?? null)) {
+    inst = saveInstance(baseDir, { prebuilt: prebuilt?.manifest.target ?? null });
   }
 
   // 2. deps_installed -------------------------------------------------------
   if (!done('deps_installed')) {
-    deps.installDeps(appDir, logger);
+    if (!prebuilt) deps.installDeps(appDir, logger);
     inst = checkpoint(baseDir, 'deps_installed');
   }
 
@@ -751,7 +774,7 @@ export async function runUp({ args, baseDir = join(homedir(), '.dashclaw'), deps
 
   // 5. built ----------------------------------------------------------------
   if (!done('built')) {
-    deps.buildApp(appDir, logger);
+    if (!prebuilt) deps.buildApp(appDir, logger);
     inst = checkpoint(baseDir, 'built');
   }
 

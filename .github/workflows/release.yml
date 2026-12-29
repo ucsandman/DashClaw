@@ -13,6 +13,17 @@
 # when cli/package.json is ahead of the registry.
 # workflow_dispatch = the "publish now" button: every job skips anything
 # already on the registry, so a manual run only publishes what is missing.
+#
+# The prebuilt server bundle (scripts/prebuilt/README.md) rides every release,
+# of either kind: a v* tag (SDKs and platform together) or a platform-v* tag
+# (platform only). It is what lets `npx dashclaw up` skip `npm ci` and
+# `next build` on the user's machine. The three prebuilt-* jobs build it once
+# on Linux, start it on macOS and Windows, and attach it to the GitHub release
+# with a .sha256 file. On a platform-v* tag those are the ONLY jobs that run:
+# the registry jobs stay on v* tags and manual runs, as before. A manual run
+# does one or the other: with a tag in `prebuilt_tag` it builds and attaches
+# that release's bundle and leaves the registries alone; without one it is the
+# "publish now" button described above.
 
 name: release
 
@@ -20,7 +31,13 @@ on:
   push:
     tags:
       - 'v*'
+      - 'platform-v*'
   workflow_dispatch:
+    inputs:
+      prebuilt_tag:
+        description: 'Existing release tag to build and attach the prebuilt server bundle for (v1.2.3 or platform-v1.2.3). Empty: publish to the registries instead.'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -28,6 +45,11 @@ permissions:
 
 jobs:
   versions-match:
+    # A platform-only tag publishes nothing to the registries, and neither does
+    # a manual run that asks for a bundle: after a platform-only release the SDK
+    # manifests are ahead of the registries on purpose. Skipping this job skips
+    # the three publish jobs that need it.
+    if: ${{ !startsWith(github.ref_name, 'platform-v') && inputs.prebuilt_tag == '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -110,3 +132,130 @@ jobs:
         with:
           packages-dir: sdk-python/dist
           skip-existing: true
+
+  # --- Prebuilt server bundle -------------------------------------------------
+
+  prebuilt-build:
+    if: ${{ github.ref_type == 'tag' || inputs.prebuilt_tag != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: dashclaw
+          POSTGRES_PASSWORD: dashclaw
+          POSTGRES_DB: dashclaw
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dashclaw -d dashclaw"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      RELEASE_TAG: ${{ inputs.prebuilt_tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.prebuilt_tag || github.ref }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Tag names the app version
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "tag=$RELEASE_TAG app=$VERSION"
+          if [ "$RELEASE_TAG" != "v$VERSION" ] && [ "$RELEASE_TAG" != "platform-v$VERSION" ]; then
+            echo "::error::Tag $RELEASE_TAG does not name package.json version $VERSION. No bundle was built."
+            exit 1
+          fi
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Build the bundle
+        run: node scripts/prebuilt/build.mjs --out "$RUNNER_TEMP/prebuilt"
+      - name: Run the bundle against a fresh database
+        run: |
+          node scripts/prebuilt/smoke.mjs \
+            --bundle "$RUNNER_TEMP"/prebuilt/dashclaw-server-*.tgz \
+            --database-url postgresql://dashclaw:dashclaw@127.0.0.1:5432/dashclaw
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dashclaw-prebuilt
+          path: |
+            ${{ runner.temp }}/prebuilt/dashclaw-server-*.tgz
+            ${{ runner.temp }}/prebuilt/dashclaw-server-*.tgz.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  # One bundle serves every platform, so prove it starts on the two it was not
+  # built on. No database here: setup must fail cleanly on the connection and
+  # the server must still serve its pages and static files.
+  prebuilt-smoke:
+    needs: prebuilt-build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.prebuilt_tag || github.ref }}
+          sparse-checkout: scripts/prebuilt
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v8
+        with:
+          name: dashclaw-prebuilt
+          path: prebuilt
+      - name: Start the bundle on this platform
+        shell: bash
+        run: node scripts/prebuilt/smoke.mjs --bundle prebuilt/dashclaw-server-*.tgz
+
+  prebuilt-publish:
+    needs: [prebuilt-build, prebuilt-smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The only job in this workflow that may write to the repository, and it
+    # runs no code from it: it uploads the two files the jobs above produced.
+    permissions:
+      contents: write
+    concurrency:
+      group: release-prebuilt-${{ inputs.prebuilt_tag || github.ref_name }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ inputs.prebuilt_tag || github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dashclaw-prebuilt
+          path: prebuilt
+      - name: Checksum matches the archive
+        working-directory: prebuilt
+        run: sha256sum --check dashclaw-server-*.tgz.sha256
+      - name: Wait for the GitHub release
+        # The tag is pushed first; the release is created a moment later.
+        run: |
+          for _ in $(seq 1 60); do
+            if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::No GitHub release for $RELEASE_TAG after 20 minutes. Create it, then run this workflow by hand with prebuilt_tag=$RELEASE_TAG."
+          exit 1
+      - name: Attach the bundle to the release
+        # Checksum first: the CLI looks for the archive, so by the time the
+        # archive is there its checksum already is.
+        run: |
+          gh release upload "$RELEASE_TAG" prebuilt/dashclaw-server-*.tgz.sha256 --clobber
+          gh release upload "$RELEASE_TAG" prebuilt/dashclaw-server-*.tgz --clobber

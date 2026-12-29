@@ -453,7 +453,6 @@ export async function provisionDatabase({
     }
     return { databaseUrl: localDbUrlFor(started.port), stop: started.stop, embedded: started.lifecycle };
   }
-  const port = await pickDbPort({ preferred: preferredPort, isFree, logger });
   const { default: EmbeddedPostgres } = await import('embedded-postgres');
   // Record whether the data dir existed BEFORE this run.
   // Only clean up on failure when WE created it (a pre-existing dir means
@@ -462,7 +461,7 @@ export async function provisionDatabase({
   // Derive credentials from LOCAL_DB_URL so the local dev creds live in
   // exactly one place rather than being duplicated as bare literals here.
   const localDb = new URL(LOCAL_DB_URL);
-  const pg = new EmbeddedPostgres({
+  const makePg = (port) => new EmbeddedPostgres({
     databaseDir: pgDir,
     user: localDb.username,
     password: localDb.password,
@@ -470,12 +469,16 @@ export async function provisionDatabase({
     persistent: true,
     initdbFlags: INITDB_FLAGS,
   });
+  let pg;
+  let port;
   try {
     // initdb refuses a non-empty data dir, so only initialise a cluster that
     // does not exist yet (PG_VERSION marks an initialised cluster) — without
     // this, every resumed `up` with an embedded DB fails at re-init.
-    if (!clusterInitialised(pgDir)) await pg.initialise();
-    await pg.start();
+    if (!clusterInitialised(pgDir)) await makePg(preferredPort).initialise();
+    ({ pg, port } = await startOnFreePort({
+      makePg, isFree, pickPort: () => pickDbPort({ preferred: preferredPort, isFree, logger }),
+    }));
   } catch (e) {
     if (!dirPreExisted) {
       rmSync(pgDir, { recursive: true, force: true });
@@ -495,6 +498,32 @@ export async function provisionDatabase({
   try { await pg.createDatabase('dashclaw'); } catch { /* already exists on resume — fine */ }
   logger.error(`[ok] Embedded Postgres running (port ${port}, data in ${pgDir})`);
   return { databaseUrl: localDbUrlFor(port), stop: () => pg.stop() };
+}
+
+/**
+ * Start an embedded server on a free port. The port is picked right before the
+ * start, not before initdb, because initdb takes seconds and another program
+ * can take the port in that time. If it is lost even so, move to the next free
+ * one. A start that failed with its port still free failed for another reason,
+ * and that error goes straight to the caller.
+ *
+ * @param {object} opts
+ * @param {(port: number) => { start: () => Promise<void> }} opts.makePg
+ * @param {() => Promise<number>} opts.pickPort
+ * @param {(port: number) => Promise<boolean>} opts.isFree
+ * @returns {Promise<{ pg: object, port: number }>}
+ */
+export async function startOnFreePort({ makePg, pickPort, isFree, attempts = 3 }) {
+  for (let attempt = 1; ; attempt += 1) {
+    const port = await pickPort();
+    const pg = makePg(port);
+    try {
+      await pg.start();
+      return { pg, port };
+    } catch (e) {
+      if (attempt >= attempts || await isFree(port)) throw e;
+    }
+  }
 }
 
 /** True when pgDir already holds an initialised cluster (initdb completed). */

@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import {
   chooseDbMode, dockerCommandFor, provisionDatabase, pickDbPort, DEFAULT_DB_PORT,
   missingVcRuntime, embeddedFailureMessage, installVcRedist,
-  clusterInitialised, provisionEmbeddedWindows,
+  clusterInitialised, provisionEmbeddedWindows, startOnFreePort,
   dockerStatusSync, dockerAvailableSync, dockerSkipNote,
 } from '../../lib/up/db.js';
 
@@ -535,5 +535,50 @@ describe('provisionDatabase — docker mode port handling', () => {
       dockerOps: ops, isFree: async () => true, waitForDbPort: noWait, logger: quietLogger,
     });
     assert.deepStrictEqual(ran, [5440]);
+  });
+});
+
+describe('startOnFreePort', () => {
+  const server = (port, failOn, error) => ({
+    port,
+    start: async () => { if (failOn.includes(port)) throw error; },
+  });
+
+  test('moves to the next free port when another program took the first one', async () => {
+    const taken = [];
+    const picks = [5433, 5434];
+    const { pg, port } = await startOnFreePort({
+      pickPort: async () => picks.shift(),
+      makePg: (p) => { if (p === 5433) taken.push(p); return server(p, [5433], new Error('exited')); },
+      isFree: async (p) => !taken.includes(p),
+    });
+    assert.strictEqual(port, 5434);
+    assert.strictEqual(pg.port, 5434);
+  });
+
+  test('a start that fails with its port still free is not retried', async () => {
+    let picks = 0;
+    await assert.rejects(
+      startOnFreePort({
+        pickPort: async () => { picks += 1; return 5433; },
+        makePg: (p) => server(p, [5433], new Error('missing library')),
+        isFree: async () => true,
+      }),
+      /missing library/,
+    );
+    assert.strictEqual(picks, 1);
+  });
+
+  test('gives up after three lost ports with the last error', async () => {
+    let picks = 0;
+    await assert.rejects(
+      startOnFreePort({
+        pickPort: async () => { picks += 1; return 5432 + picks; },
+        makePg: (p) => server(p, [p], new Error('exited')),
+        isFree: async () => false,
+      }),
+      /exited/,
+    );
+    assert.strictEqual(picks, 3);
   });
 });

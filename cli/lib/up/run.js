@@ -6,6 +6,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import net from 'node:net';
 import { join } from 'node:path';
+import { prebuiltServerCommand } from './prebuilt.js';
 
 const shell = process.platform === 'win32';
 
@@ -64,6 +65,9 @@ export function buildApp(appDir, logger = console, runner = winSafeSpawnSync) {
  * The npx form stays as a fallback for an app tree without that file.
  */
 export function serverCommand({ appDir, port, exists = existsSync, execPath = process.execPath }) {
+  // A prebuilt bundle names its own entry file; null for a source tree.
+  const prebuilt = prebuiltServerCommand({ appDir, port, execPath, exists });
+  if (prebuilt) return prebuilt;
   const nextBin = join(appDir, 'node_modules', 'next', 'dist', 'bin', 'next');
   if (exists(nextBin)) return { cmd: execPath, args: [nextBin, 'start', '-p', String(port)], opts: {} };
   return winSafeSpawnArgs('npx', ['next', 'start', '-p', String(port)]);
