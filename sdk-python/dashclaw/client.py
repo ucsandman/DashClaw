@@ -119,6 +119,13 @@ def scrub_act(act):
     return clone
 
 
+def _scrub_durable_act(act):
+    scrubbed = scrub_act(act)
+    if scrubbed != act:
+        raise ValueError("Durable approvals require concrete act evidence without credentials or redacted fields.")
+    return scrubbed
+
+
 class DashClawError(Exception):
     """Base error for DashClaw SDK."""
     def __init__(self, message, status=None, details=None):
@@ -162,18 +169,19 @@ class ApprovalDeniedError(DashClawError):
         self.decision = decision
 
 class ApprovalPendingError(DashClawError):
-    """Thrown by run_governed(wait=False) when the action still needs approval.
-
-    The governed work was NOT executed. Poll wait_for_approval(action_id) and
-    re-run once approved.
-    """
-    def __init__(self, action_id):
+    """The governed work is parked pending human approval."""
+    def __init__(self, action_id, approval_expires_at=None):
+        if approval_expires_at:
+            next_step = (f"The request expires at {approval_expires_at}. "
+                         "Call resume_governed with its action ID and current intent.")
+        else:
+            next_step = f"Poll wait_for_approval({action_id!r}) and re-run once approved."
         super().__init__(
-            f"Action {action_id} is pending approval — the governed work was NOT executed. "
-            f"Poll wait_for_approval({action_id!r}) and re-run once approved.",
+            f"Action {action_id} is pending approval. The governed work did not run. {next_step}",
             status=202,
         )
         self.action_id = action_id
+        self.approval_expires_at = approval_expires_at
 
 class ExecutionClaimError(DashClawError):
     """The server did not grant this exact execution attempt."""
@@ -937,8 +945,8 @@ class DashClaw:
         risk_score, ...). ``wait`` (default True) controls whether to block
         on a pending approval; pass ``wait=False`` to get an
         ApprovalPendingError instead of blocking — the governed work is
-        NEVER run while the approval is pending. Poll and re-run once
-        approved.
+        never run while the approval is pending. Set ``approval_window_seconds``
+        to park a pending action for explicit resumption with current intent.
         ``fn``: zero-arg callable — the real work to run once guard/approval
         clears.
 
@@ -952,7 +960,10 @@ class DashClaw:
         """
         context = dict(params or {})
         wait = context.pop("wait", None)
-        scrubbed_act = scrub_act(act)
+        durable = "approval_window_seconds" in context
+        if durable and wait is True:
+            raise ValueError("Durable approvals park the work. Use resume_governed to execute after approval.")
+        scrubbed_act = _scrub_durable_act(act) if durable else scrub_act(act)
         capabilities = context.get("client_capabilities")
         capabilities = list(capabilities) if isinstance(capabilities, list) else []
         if "execution_claims" not in capabilities:
@@ -969,16 +980,33 @@ class DashClaw:
             "action_type", "declared_goal", "risk_score", "agent_name", "systems_touched",
             "reversible", "target", "content", "source_of_truth", "intel", "tool",
             "write_paths", "trigger", "swarm_id", "idempotency_key",
-            "approval_wait_seconds", "client_capabilities", "metadata", "confidence",
+            "approval_wait_seconds", "approval_window_seconds", "client_capabilities",
+            "metadata", "confidence", "task_id",
         }
         record = (context.keys() <= record_fields and self.private_key is None
                   and self.guard_mode == "off" and self.hitl_mode == "off")
+        if durable and not record:
+            raise ValueError("Durable approvals require guard-recordable fields and guard-only recording.")
         decision = self.guard(guard_context, record=record)
         if decision.get("decision") == "block":
             raise GuardBlockedError(decision)
 
         action_id = decision.get("action_id")
         requires_approval = decision.get("decision") == "require_approval"
+        if decision.get("strict_execution_claim") is True and (
+            not record or decision.get("recorded") is not True or not action_id
+        ):
+            raise DashClawError("Strict execution requires a recorded guard action.")
+        if durable:
+            if decision.get("recorded") is not True or not action_id:
+                raise DashClawError("DashClaw did not confirm the durable guard record.")
+            if requires_approval:
+                expires_at = decision.get("approval_expires_at")
+                if decision.get("approval_mode") != "durable" or not expires_at:
+                    raise DashClawError("DashClaw did not confirm the durable approval deadline.")
+                raise ApprovalPendingError(action_id, expires_at)
+            if decision.get("decision") not in {"allow", "warn"}:
+                raise GuardBlockedError(decision)
         if not record or decision.get("recorded") is not True or not action_id:
             # Server didn't record the action on the guard call — fall back
             # to the compatible two-call recording path. Governed execution
@@ -999,7 +1027,33 @@ class DashClaw:
             self.wait_for_approval(action_id)
 
         self.claim_execution(action_id, scrubbed_act)
+        return self._run_claimed(action_id, fn)
 
+    def resume_governed(self, action_id, act, context, fn):
+        """Resume a durable request with the caller's current intent and exact act."""
+        scrubbed_act = _scrub_durable_act(act)
+        action = self.get_action(action_id).get("action") or {}
+        if action.get("action_id") != action_id or action.get("approval_mode") != "durable":
+            raise DashClawError(f"Action {action_id} is not a confirmed durable approval request.")
+        status = action.get("status")
+        expires_at = action.get("approval_expires_at")
+        if status == "pending_approval" and expires_at:
+            raise ApprovalPendingError(action_id, expires_at)
+        if status != "running" or not action.get("approved_by"):
+            if status in {"failed", "cancelled", "expired"}:
+                raise ApprovalDeniedError(_denial_message(action), decision=status)
+            raise DashClawError(f"Action {action_id} is not executable (status: {status}).")
+
+        guard_context = dict(context)
+        capabilities = guard_context.get("client_capabilities")
+        capabilities = list(capabilities) if isinstance(capabilities, list) else []
+        if "execution_claims" not in capabilities:
+            capabilities.append("execution_claims")
+        guard_context["client_capabilities"] = capabilities
+        self.claim_execution(action_id, scrubbed_act, guard_context)
+        return self._run_claimed(action_id, fn)
+
+    def _run_claimed(self, action_id, fn):
         try:
             value = fn()
         except Exception as e:
@@ -1016,7 +1070,7 @@ class DashClaw:
             raise OutcomeConfirmationError(action_id) from error
         return value
 
-    def claim_execution(self, action_id, act):
+    def claim_execution(self, action_id, act, guard_context=None):
         """Claim one execution attempt; never retry an uncertain claim."""
         attempt_id = str(uuid.uuid4())
         payload = {
@@ -1025,6 +1079,8 @@ class DashClaw:
             "agent_id": self.agent_id,
             "act": act,
         }
+        if guard_context is not None:
+            payload["guard_context"] = guard_context
         try:
             response = self._request(
                 f"/api/actions/{action_id}", method="PATCH", body=payload
@@ -1046,6 +1102,7 @@ class DashClaw:
             and response.get("claimed") is True
             and response.get("action_id") == action_id
             and response.get("attempt_id") == attempt_id
+            and (guard_context is None or response.get("approval_mode") == "durable")
         ):
             raise ExecutionClaimError(
                 action_id,

@@ -10,7 +10,9 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import postgres from 'postgres';
-import { claimActionExecution } from '../../app/lib/repositories/actions.repository.execution';
+import { claimActionExecution, ExecutionPolicyChangedError } from '../../app/lib/repositories/actions.repository.execution';
+import { invalidateGuardPolicyCache, loadApplicablePolicies } from '../../app/lib/guard/caches';
+import type { GuardSql } from '../../app/lib/guard/types';
 import type { SqlTag } from '../../app/lib/types/db';
 
 const DATABASE_URL = process.env.INTEGRATION_DATABASE_URL;
@@ -36,6 +38,7 @@ type ActionOptions = Partial<Omit<ActionFixture, 'actionId' | 'decisionId'>> & {
   identityVerified?: boolean;
   executionProtocol?: number | null;
   parentActionId?: string | null;
+  executionPolicyVersions?: string[];
 };
 
 describe.runIf(SHOULD_RUN)('execution claims against PostgreSQL', () => {
@@ -56,13 +59,14 @@ describe.runIf(SHOULD_RUN)('execution claims against PostgreSQL', () => {
 
   const id = (kind: string, suffix: string) => `${kind}_${prefix}_${suffix}_${sequence++}`;
 
-  async function insertDecision(fixture: ActionFixture, options: Pick<ActionOptions, 'authority' | 'decision' | 'decisionContainmentRef'> = {}) {
+  async function insertDecision(fixture: ActionFixture, options: Pick<ActionOptions, 'authority' | 'decision' | 'decisionContainmentRef' | 'executionPolicyVersions'> = {}) {
     const authority = options.authority === 'self'
       ? { kind: 'operator' as const, id: fixture.actionId }
       : (options.authority ?? null);
     const context = {
       _execution_authorization: authority,
       _execution_act_content_hash: fixture.actHash,
+      ...(options.executionPolicyVersions && { _execution_policy_versions: options.executionPolicyVersions }),
       ...(options.decisionContainmentRef
         ? { _execution_containment: { ref: options.decisionContainmentRef } }
         : {}),
@@ -102,7 +106,7 @@ describe.runIf(SHOULD_RUN)('execution claims against PostgreSQL', () => {
     return fixture;
   }
 
-  async function addDecision(fixture: ActionFixture, options: Pick<ActionOptions, 'authority' | 'decision' | 'decisionContainmentRef'>) {
+  async function addDecision(fixture: ActionFixture, options: Pick<ActionOptions, 'authority' | 'decision' | 'decisionContainmentRef' | 'executionPolicyVersions'>) {
     const withDecision = { ...fixture, decisionId: id('decision', 'fresh') };
     await insertDecision(withDecision, options);
     return withDecision;
@@ -173,6 +177,7 @@ describe.runIf(SHOULD_RUN)('execution claims against PostgreSQL', () => {
         execution_claimed_at timestamptz, execution_attempt_id text,
         execution_guard_decision_id text, created_by text,
         identity_verified boolean, approved_by text, approved_at timestamptz,
+        approval_expires_at timestamptz,
         approval_grant_used_at timestamptz, parent_action_id text,
         containment_status text, containment_ref text
       );
@@ -185,8 +190,40 @@ describe.runIf(SHOULD_RUN)('execution claims against PostgreSQL', () => {
         action_type text NOT NULL, step_goal text NOT NULL, act_content_hash text,
         grant_status text NOT NULL, grant_used_at timestamptz, matched_action_id text
       );
+      CREATE TABLE guard_policies (
+        id text PRIMARY KEY, org_id text NOT NULL, policy_type text NOT NULL,
+        name text, rules text NOT NULL, agent_ids text, active integer NOT NULL, created_at timestamptz
+      );
+      CREATE TABLE team_tasks (
+        id text PRIMARY KEY, org_id text NOT NULL, status text NOT NULL,
+        lead_agent text, updated_at timestamptz NOT NULL
+      );
     `);
   }, 30_000);
+
+  it('rejects an initially permissive decision when another replica enables hard deny before the claim', async () => {
+    const orgId = 'org_policy_snapshot';
+    const policySql = scopedDb as unknown as GuardSql;
+    const before = await loadApplicablePolicies(policySql, orgId, defaults.agentId);
+    expect(before.executionPolicyVersions).toEqual([]);
+    const fixture = await recordAction('policy-enabled', { orgId, executionPolicyVersions: before.executionPolicyVersions ?? undefined });
+    const legacy = await recordAction('without-snapshot', { orgId: fixture.orgId });
+    const policyId = id('policy', 'hard-deny');
+    await adminDb!.unsafe(`INSERT INTO "${schemaName}".guard_policies (id, org_id, policy_type, rules, active)
+      VALUES ($1, $2, 'hard_deny', $3, 1)`, [policyId, fixture.orgId, '{"action_types":["write"]}']);
+    expect((await loadApplicablePolicies(policySql, orgId, defaults.agentId)).executionPolicyVersions).toEqual([]);
+    await expect(claim(fixture)).rejects.toBeInstanceOf(ExecutionPolicyChangedError);
+    await expect(claim(legacy)).rejects.toBeInstanceOf(ExecutionPolicyChangedError);
+    const [row] = await scopedDb!`SELECT execution_claimed_at FROM action_records WHERE action_id = ${fixture.actionId}`;
+    expect(row?.execution_claimed_at).toBeNull();
+
+    await scopedDb!`UPDATE guard_policies SET rules = '{"action_types":["deploy"]}' WHERE id = ${policyId}`;
+    invalidateGuardPolicyCache(orgId);
+    const current = await loadApplicablePolicies(policySql, orgId, defaults.agentId);
+    expect(current.executionPolicyVersions).toHaveLength(1);
+    const fresh = await addDecision(fixture, { executionPolicyVersions: current.executionPolicyVersions ?? undefined });
+    expect(await claim(fresh)).toMatchObject({ action_id: fixture.actionId });
+  });
 
   afterAll(async () => {
     const errors: Error[] = [];

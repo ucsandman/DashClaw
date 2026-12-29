@@ -4,19 +4,10 @@ export const revalidate = 0;
 import { NextResponse, after } from 'next/server';
 import { createPublicKey, verify as verifyEd25519 } from 'node:crypto';
 import { getSql } from '../../../lib/db';
-import {
-  getActionSummary,
-  recordApproval,
-} from '../../../lib/repositories/actions.repository';
-import { clearApprovalNotifications } from '../../../lib/approvalNotifications';
-import { statusForDecision } from '../../../lib/action-lifecycle';
+import { approvalReviewUrl, getRemoteApprovalDestination, REMOTE_APPROVAL_CALLBACK } from '../../../lib/remoteApprovals';
+import { REMOTE_APPROVAL_OUTCOMES, resolveRemoteApproval } from '../../../lib/remoteApprovalCallback';
 
-// Discord REST base; v10 per RESEARCH §Standard Stack.
 const DISCORD_API = 'https://discord.com/api/v10';
-
-// custom_id shape: verb:action_id. Strict regex mitigates T-02-02-03.
-const CALLBACK_DATA_RE = /^(ap|dn):(act_[a-z0-9_-]{1,57})$/;
-
 const FETCH_TIMEOUT_MS = 1500;
 
 // Anti-replay: reject any signed request whose timestamp is more than 5
@@ -74,73 +65,6 @@ function unauthorized() {
   return NextResponse.json({ error: 'invalid request signature' }, { status: 401 });
 }
 
-/**
- * Resolve the approval asynchronously after the route has acked Discord.
- * Runs via next/server `after()` so Vercel keeps the lambda alive past the
- * 3-second ack deadline. Never throws — PATCH @original surfaces failures.
- */
-async function resolveApproval(
-  verb: string,
-  actionId: string,
-  discordUserId: string,
-  appId: string,
-  interactionToken: string,
-) {
-  const orgId = process.env.DISCORD_APPROVER_ORG_ID;
-  if (!orgId) {
-    await editOriginal(appId, interactionToken,
-      'Server misconfigured: DISCORD_APPROVER_ORG_ID is not set');
-    return;
-  }
-
-  const sql = getSql();
-  const action = await getActionSummary(sql, orgId, actionId);
-  if (!action) {
-    await editOriginal(appId, interactionToken, 'Action not found');
-    return;
-  }
-  if (action.status !== 'pending_approval') {
-    await editOriginal(appId, interactionToken,
-      `Already resolved — status: ${action.status}`);
-    return;
-  }
-
-  const userId = `discord:${discordUserId}`;
-  const isApprove = verb === 'ap';
-
-  let updated;
-  try {
-    updated = await recordApproval(sql, orgId, actionId, {
-      newStatus: statusForDecision(isApprove ? 'allow' : 'deny'),
-      errorMessage: isApprove ? null : 'Denied via Discord',
-      decision: isApprove ? 'allow' : 'deny',
-      userId,
-      safeReasoning: (isApprove ? null : 'Denied via Discord') as unknown as string | undefined,
-    });
-  } catch (err) {
-    console.warn('[DiscordInteractions] recordApproval failed:', (err as Error).message);
-    await editOriginal(appId, interactionToken, 'Approval failed');
-    return;
-  }
-
-  if (!updated) {
-    // Atomic UPDATE matched zero rows — another channel (Telegram, dashboard)
-    // resolved the action between getActionSummary and recordApproval.
-    await editOriginal(appId, interactionToken,
-      'Already resolved — resolved by another channel');
-    return;
-  }
-
-  await editOriginal(appId, interactionToken,
-    buildResolvedText(action, isApprove ? 'APPROVED' : 'DENIED', actionId));
-
-  // Clear the approval message in every OTHER channel (Telegram) — this Discord
-  // message was just edited inline above, so resolvedVia skips it.
-  await clearApprovalNotifications(sql, {
-    orgId, actionId, decision: isApprove ? 'allow' : 'deny', resolvedBy: userId, resolvedVia: 'discord',
-  });
-}
-
 async function editOriginal(appId: string, interactionToken: string, content: string) {
   try {
     await fetch(
@@ -150,27 +74,13 @@ async function editOriginal(appId: string, interactionToken: string, content: st
       {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content, components: [] }),
+        body: JSON.stringify({ content, components: [], embeds: [], allowed_mentions: { parse: [] } }),
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       },
     );
-  } catch (err) {
-    console.warn('[DiscordInteractions] editOriginal failed:', (err as Error).message);
+  } catch {
+    console.warn('[DiscordInteractions] Provider update failed');
   }
-}
-
-function buildResolvedText(action: any, decisionLabel: string, actionId: string) {
-  const ts = new Date().toTimeString().slice(0, 8);
-  const goal = (action.declared_goal || '—').slice(0, 200);
-  return [
-    `${decisionLabel} — ${ts}`,
-    '',
-    `Agent:   ${action.agent_id || 'unknown'}`,
-    `Action:  ${action.action_type || 'unknown'}`,
-    `Goal: ${goal}`,
-    '',
-    actionId,
-  ].join('\n');
 }
 
 export async function POST(request: Request) {
@@ -202,30 +112,34 @@ export async function POST(request: Request) {
     return NextResponse.json({ type: PONG });
   }
 
-  // T-02-02-04: sender-identity check AFTER signature verify. DM context
-  // carries body.user; guild context carries body.member.user. Phase 2 is
-  // DM-only (D-04) so body.user.id is authoritative.
-  const discordUserId = String(body.user?.id ?? body.member?.user?.id ?? '');
-  if (discordUserId !== process.env.DISCORD_APPROVER_USER_ID) {
-    // Collapse to 401 (not 403) so we don't leak "signature correct but
-    // sender wrong" as a distinguishable response. Mirrors Telegram.
+  const orgId = process.env.DISCORD_APPROVER_ORG_ID;
+  const discordUserId = String(body.user?.id ?? '');
+  const messageId = body.message?.id;
+  const channelRef = body.channel_id ?? body.channel?.id ?? body.message?.channel_id;
+  if (!orgId || discordUserId !== getRemoteApprovalDestination('discord', orgId) ||
+      body.guild_id || typeof messageId !== 'string' || typeof channelRef !== 'string' ||
+      typeof body.application_id !== 'string' || typeof body.token !== 'string') {
     return unauthorized();
   }
 
-  const customId = body.data?.custom_id ?? '';
-  const match = customId.match(CALLBACK_DATA_RE);
-  if (!match) {
-    // Unknown button — silent ack (type 6). No repo work.
-    return NextResponse.json({ type: DEFERRED_UPDATE_MESSAGE });
-  }
-  const verb = match[1] as string;
-  const actionId = match[2] as string;
+  const customId = body.data?.custom_id;
+  const match = typeof customId === 'string' ? customId.match(REMOTE_APPROVAL_CALLBACK) : null;
+  if (!match) return NextResponse.json({ type: DEFERRED_UPDATE_MESSAGE });
 
-  const appId = body.application_id;
-  const interactionToken = body.token;
-
-  // Ack inside the 3-second window; DB + PATCH @original happen in after().
-  after(() => resolveApproval(verb, actionId, discordUserId, appId, interactionToken));
+  after(async () => {
+    try {
+      const outcome = await resolveRemoteApproval(getSql(), {
+        orgId, actionId: match[2]!, channel: 'discord', messageId, channelRef,
+        providerUserId: discordUserId, decision: match[1] === 'ap' ? 'allow' : 'deny',
+      });
+      if (outcome === 'review' || outcome === 'closed' || outcome === 'expired') {
+        const url = approvalReviewUrl(match[2]!);
+        await editOriginal(body.application_id, body.token, [REMOTE_APPROVAL_OUTCOMES[outcome], url].filter(Boolean).join('\n'));
+      }
+    } catch {
+      console.warn('[DiscordInteractions] Approval callback failed');
+    }
+  });
 
   return NextResponse.json({ type: DEFERRED_UPDATE_MESSAGE });
 }

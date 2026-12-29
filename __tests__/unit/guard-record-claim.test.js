@@ -110,6 +110,21 @@ describe('/api/guard?record=true — folded execution claim', () => {
     expect(mockAuthorize).toHaveBeenCalledTimes(1);
   });
 
+  it('reevaluates a strict folded verdict and reports a claim refusal as strict', async () => {
+    mockEvaluateGuard.mockResolvedValue({ decision: 'allow', reasons: [], warnings: [], matched_policies: [], risk_score: 10, strict_execution_claim: true });
+    mockAuthorize.mockResolvedValue({ claim: null, reason: 'decision_not_permissive' });
+    const body = await (await post({ ...baseAction, claim_execution: true, attempt_id: ATTEMPT })).json();
+    expect(mockAuthorize.mock.calls[0]?.[1].freshDecision).toBeUndefined();
+    expect(body).toMatchObject({ decision: 'block', claimed: false, strict_execution_claim: true, claim_error: 'STRICT_EXECUTION_CLAIM_REFUSED' });
+  });
+
+  it('replaces an initially permissive folded reply when the atomic policy snapshot changed', async () => {
+    mockAuthorize.mockResolvedValue({ claim: null, reason: 'execution_policy_changed', strict: true });
+    const body = await (await post({ ...baseAction, claim_execution: true, attempt_id: ATTEMPT })).json();
+    expect(body).toMatchObject({ decision: 'block', claimed: false, strict_execution_claim: true,
+      claim_error: 'STRICT_EXECUTION_CLAIM_REFUSED', claim_reason: 'execution_policy_changed' });
+  });
+
   it('answers claimed:false with the PATCH conflict code when another attempt holds the slot', async () => {
     mockAuthorize.mockResolvedValue({ claim: null, reason: 'claim_conflict' });
     const body = await (await post({ ...baseAction, claim_execution: true, attempt_id: ATTEMPT })).json();

@@ -222,7 +222,7 @@ export async function PATCH(request: Request) {
     // The stored row is needed both to validate a rules change against the
     // right type and to cap-check a reactivation, so read it once.
     let existingRow: { policy_type?: string; rules?: unknown; active?: unknown } | undefined;
-    if (body.rules != null || body.active != null) {
+    if (body.rules != null || body.active != null || body.name != null || body.agent_ids !== undefined) {
       // SECURITY: Validate rules through the same validation as POST. If the
       // policy does not exist in this org, return 404 *before* the UPDATE
       // so we never accept unvalidated rules into the SQL parameter array.
@@ -234,6 +234,11 @@ export async function PATCH(request: Request) {
         return NextResponse.json({ error: 'Policy not found' }, { status: 404 });
       }
       existingRow = existing[0];
+    }
+
+    if (existingRow?.policy_type === 'allow_grant' && Object.hasOwn(parseRules(existingRow.rules), 'mode')
+        && (body.rules != null || body.name != null || body.agent_ids !== undefined || Boolean(body.active))) {
+      return NextResponse.json({ error: 'Scoped permissions can only be revoked. Approve a new scoped permission to change its authority.' }, { status: 409 });
     }
 
     // What this PATCH will LEAVE in the row. The reactivation cap check below

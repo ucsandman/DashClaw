@@ -1,4 +1,11 @@
 import type { SqlTag } from '../types/db';
+import { DURABLE_APPROVAL_PROTOCOL } from '../guard/durable-approval';
+
+export class ExecutionPolicyChangedError extends Error {
+  constructor() {
+    super('Execution policies changed after the guard evaluation');
+  }
+}
 
 export async function findPlanExecutionAuthority(sql: SqlTag, orgId: string, input: {
   agentId: string; actionType: string; declaredGoal: string; actHash: string | null;
@@ -20,16 +27,29 @@ export async function findPlanExecutionAuthority(sql: SqlTag, orgId: string, inp
 
 /** One SQL statement locks the candidate, consumes optional authority, and
  * claims the attempt. Any write failure rolls back all three. A repeated
- * nonce never grants execution again: a lost response must be reconciled. */
+ * nonce never grants execution again: a lost response must be reconciled.
+ * Approval windows use the database clock after the relevant row lock. */
 export async function claimActionExecution(sql: SqlTag, input: {
   orgId: string; actionId: string; agentId: string; attemptId: string; actHash: string | null;
-  decisionId: string; principalId: string; identityVerified: boolean;
+  decisionId: string; principalId: string; identityVerified: boolean; durable?: boolean;
 }) {
   const rows = await sql.query(`
-    WITH candidate AS MATERIALIZED (
-      SELECT a.*, d.context::jsonb -> '_execution_authorization' AS authority
+    WITH decision_snapshot AS MATERIALIZED (
+      SELECT d.org_id, d.agent_id, d.action_type, d.decision, d.context,
+        COALESCE(d.context::jsonb -> '_execution_policy_versions', '[]'::jsonb) = to_jsonb(ARRAY(
+          SELECT encode(sha256(convert_to(jsonb_build_array(p.id, p.policy_type, p.rules, p.agent_ids)::text, 'UTF8')), 'hex') COLLATE "C" AS version
+          FROM guard_policies p
+          WHERE p.org_id = d.org_id AND p.active = 1 AND p.policy_type IN ('hard_deny', 'execution_profile')
+          ORDER BY version
+        )) AS policy_snapshot_current
+      FROM guard_decisions d
+      WHERE d.id = $6 AND d.org_id = $1
+    ), locked_candidate AS MATERIALIZED (
+      SELECT a.*, d.context::jsonb -> '_execution_authorization' AS authority,
+        d.context::jsonb ->> 'task_id' AS decision_task_id
       FROM action_records a
-      JOIN guard_decisions d ON d.id = $6 AND d.org_id = a.org_id
+      LEFT JOIN guard_decisions original ON original.id = a.guard_decision_id AND original.org_id = a.org_id
+      JOIN decision_snapshot d ON d.org_id = a.org_id AND d.policy_snapshot_current
         AND d.agent_id = a.agent_id AND d.action_type = a.action_type
         AND (d.context::jsonb ->> '_execution_act_content_hash') IS NOT DISTINCT FROM a.act_content_hash
       WHERE a.org_id = $1 AND a.action_id = $2 AND a.agent_id = $3
@@ -38,7 +58,25 @@ export async function claimActionExecution(sql: SqlTag, input: {
         AND a.act_content_hash IS NOT DISTINCT FROM $5::text
         AND a.status = 'running' AND a.outcome_status = 'pending'
         AND a.execution_claimed_at IS NULL
-        AND a.execution_protocol = 1
+        AND a.execution_protocol = $9::integer
+        AND (
+          (original.context::jsonb ->> '_permission_task_revision' IS NULL
+            AND (a.execution_protocol = 1 OR d.context::jsonb ->> 'task_id' IS NULL))
+          OR ($8::boolean AND EXISTS (
+            SELECT 1 FROM team_tasks t
+            WHERE t.org_id = a.org_id AND t.lead_agent = a.agent_id
+              AND t.id = original.context::jsonb ->> 'task_id'
+              AND t.id = d.context::jsonb ->> 'task_id'
+              AND t.status IN ('in_progress', 'awaiting_approval')
+              AND t.updated_at::text = original.context::jsonb ->> '_permission_task_revision'
+            FOR SHARE OF t
+          ))
+        )
+        AND (a.execution_protocol = 1 OR (
+          d.context::jsonb ->> '_durable_approval_action_id' = a.action_id
+          AND NULLIF(a.approved_by, '') IS NOT NULL
+          AND a.approved_at <= a.approval_expires_at
+        ))
         AND (a.approved_by IS NULL OR a.approved_by = '' OR (
           a.approval_grant_used_at IS NULL AND a.approved_at > NOW() - interval '15 minutes'
         ))
@@ -46,11 +84,15 @@ export async function claimActionExecution(sql: SqlTag, input: {
         AND (d.decision <> 'allow_contained' OR (a.containment_status = 'contained'
           AND a.containment_ref = d.context::jsonb -> '_execution_containment' ->> 'ref'))
       FOR UPDATE OF a
-    ), operator_authority AS (
-      UPDATE action_records source SET approval_grant_used_at = NOW()
-      FROM candidate c
+    ), candidate AS MATERIALIZED (
+      SELECT * FROM locked_candidate
+      WHERE NULLIF(approved_by, '') IS NULL OR approved_at > clock_timestamp() - interval '15 minutes'
+    ), locked_operator_source AS MATERIALIZED (
+      SELECT source.org_id, source.action_id AS source_id, c.action_id AS target_id, source.approved_at,
+        CASE WHEN NULLIF(c.approved_by, '') IS NOT NULL THEN c.approved_at END AS target_approval_at
+      FROM candidate c JOIN action_records source ON source.org_id = c.org_id
       WHERE c.authority ->> 'kind' = 'operator' AND source.action_id = c.authority ->> 'id'
-        AND source.action_id <> c.action_id AND source.org_id = c.org_id
+        AND source.action_id <> c.action_id
         AND source.execution_protocol = 1
         AND (source.created_by = c.created_by OR (
           source.action_type = 'containment_promote' AND EXISTS (
@@ -66,32 +108,92 @@ export async function claimActionExecution(sql: SqlTag, input: {
         AND NULLIF(source.approved_by, '') IS NOT NULL
         AND source.approved_at > NOW() - interval '15 minutes'
         AND source.approval_grant_used_at IS NULL AND source.execution_claimed_at IS NULL
-      RETURNING c.action_id
-    ), plan_authority AS (
-      UPDATE plan_authorization_steps s SET grant_used_at = NOW(), matched_action_id = c.action_id
+        AND NOT EXISTS (
+          SELECT 1 FROM guard_decisions original
+          WHERE original.id = source.guard_decision_id AND original.org_id = source.org_id
+            AND original.context::jsonb ->> '_permission_task_revision' IS NOT NULL
+            AND NOT ($8::boolean AND EXISTS (
+              SELECT 1 FROM team_tasks t
+              WHERE t.org_id = source.org_id AND t.lead_agent = source.agent_id
+                AND t.id = original.context::jsonb ->> 'task_id' AND t.id = c.decision_task_id
+                AND t.status IN ('in_progress', 'awaiting_approval')
+                AND t.updated_at::text = original.context::jsonb ->> '_permission_task_revision'
+              FOR SHARE OF t
+            ))
+        )
+      FOR UPDATE OF source
+    ), operator_authority AS (
+      UPDATE action_records source SET approval_grant_used_at = clock_timestamp()
+      FROM locked_operator_source locked
+      WHERE source.org_id = locked.org_id AND source.action_id = locked.source_id
+        AND locked.approved_at > clock_timestamp() - interval '15 minutes'
+        AND (locked.target_approval_at IS NULL OR locked.target_approval_at > clock_timestamp() - interval '15 minutes')
+      RETURNING locked.target_id AS action_id
+    ), locked_plan_authority AS MATERIALIZED (
+      SELECT s.step_id, s.org_id, c.action_id, p.expires_at,
+        CASE WHEN NULLIF(c.approved_by, '') IS NOT NULL THEN c.approved_at END AS target_approval_at
       FROM candidate c, plan_authorizations p
+      JOIN plan_authorization_steps s ON s.org_id = p.org_id AND s.plan_id = p.plan_id
       WHERE c.authority ->> 'kind' = 'plan' AND s.step_id = c.authority ->> 'id'
-        AND s.org_id = c.org_id AND p.org_id = s.org_id AND p.plan_id = s.plan_id
+        AND s.org_id = c.org_id
         AND p.agent_id = c.agent_id AND p.status IN ('approved', 'partially_approved')
         AND p.expires_at > NOW() AND s.grant_status = 'approved' AND s.grant_used_at IS NULL
         AND s.action_type = c.action_type AND s.step_goal = c.declared_goal
         AND (s.act_content_hash IS NULL OR s.act_content_hash = c.act_content_hash)
-      RETURNING c.action_id
-    )
-    UPDATE action_records a SET execution_claimed_at = NOW(), execution_attempt_id = $4,
+      FOR UPDATE OF s FOR SHARE OF p
+    ), plan_authority AS (
+      UPDATE plan_authorization_steps s SET grant_used_at = clock_timestamp(), matched_action_id = locked.action_id
+      FROM locked_plan_authority locked
+      WHERE s.org_id = locked.org_id AND s.step_id = locked.step_id AND locked.expires_at > clock_timestamp()
+        AND (locked.target_approval_at IS NULL OR locked.target_approval_at > clock_timestamp() - interval '15 minutes')
+      RETURNING locked.action_id
+    ), scoped_policy AS MATERIALIZED (
+      SELECT c.action_id, c.org_id, c.agent_id, c.decision_task_id, p.rules::jsonb AS rule,
+        (p.rules::jsonb ->> 'expires_at')::timestamptz AS expires_at,
+        CASE WHEN NULLIF(c.approved_by, '') IS NOT NULL THEN c.approved_at END AS target_approval_at
+      FROM candidate c JOIN guard_policies p ON p.id = c.authority ->> 'id' AND p.org_id = c.org_id
+      WHERE c.authority ->> 'kind' = 'scoped_policy' AND p.policy_type = 'allow_grant' AND p.active = 1 AND $8::boolean
+        AND p.rules::jsonb ->> 'principal_id' = c.created_by
+        AND p.rules::jsonb ->> 'agent_id' = c.agent_id
+        AND p.rules::jsonb ->> 'action_type' = c.action_type
+        AND p.rules::jsonb ->> 'act_content_hash' = c.act_content_hash
+        AND (p.rules::jsonb ->> 'expires_at')::timestamptz > NOW()
+      FOR SHARE OF p
+    ), scoped_task AS MATERIALIZED (
+      SELECT p.action_id, p.expires_at, p.target_approval_at FROM scoped_policy p
+      JOIN team_tasks t ON t.id = p.rule -> 'task' ->> 'id' AND t.org_id = p.org_id
+      WHERE p.rule ->> 'mode' = 'task' AND p.decision_task_id = t.id
+        AND t.lead_agent = p.agent_id AND t.status IN ('in_progress', 'awaiting_approval')
+        AND t.updated_at::text = p.rule -> 'task' ->> 'revision'
+      FOR SHARE OF t
+    ), claimed AS (
+    UPDATE action_records a SET execution_claimed_at = clock_timestamp(), execution_attempt_id = $4,
       execution_guard_decision_id = $6,
       approval_grant_used_at = CASE WHEN NULLIF(a.approved_by, '') IS NOT NULL
-        THEN NOW() ELSE a.approval_grant_used_at END
+        THEN clock_timestamp() ELSE a.approval_grant_used_at END
     FROM candidate c
     WHERE a.action_id = c.action_id AND a.org_id = c.org_id
       AND (c.authority IS NULL OR c.authority = 'null'::jsonb
         OR (c.authority ->> 'kind' = 'operator' AND c.authority ->> 'id' = c.action_id
           AND NULLIF(c.approved_by, '') IS NOT NULL)
         OR EXISTS (SELECT 1 FROM operator_authority o WHERE o.action_id = c.action_id)
-        OR EXISTS (SELECT 1 FROM plan_authority p WHERE p.action_id = c.action_id))
+        OR EXISTS (SELECT 1 FROM plan_authority p WHERE p.action_id = c.action_id)
+        OR EXISTS (SELECT 1 FROM scoped_policy p WHERE p.action_id = c.action_id
+          AND p.rule ->> 'mode' = 'duration' AND p.expires_at > clock_timestamp()
+          AND (p.target_approval_at IS NULL OR p.target_approval_at > clock_timestamp() - interval '15 minutes'))
+        OR EXISTS (SELECT 1 FROM scoped_task t WHERE t.action_id = c.action_id AND t.expires_at > clock_timestamp()
+          AND (t.target_approval_at IS NULL OR t.target_approval_at > clock_timestamp() - interval '15 minutes')))
     RETURNING a.action_id, a.execution_attempt_id, a.execution_claimed_at
-  `, [input.orgId, input.actionId, input.agentId, input.attemptId, input.actHash, input.decisionId, input.principalId, input.identityVerified]);
-  return rows[0] ?? null;
+    )
+    SELECT *, false AS policy_snapshot_changed FROM claimed
+    UNION ALL
+    SELECT NULL, NULL, NULL, true FROM decision_snapshot WHERE NOT policy_snapshot_current
+  `, [input.orgId, input.actionId, input.agentId, input.attemptId, input.actHash, input.decisionId,
+    input.principalId, input.identityVerified, input.durable ? DURABLE_APPROVAL_PROTOCOL : 1]);
+  if (!rows[0]) return null;
+  const { policy_snapshot_changed: changed, ...claim } = rows[0];
+  if (changed === true) throw new ExecutionPolicyChangedError();
+  return claim;
 }
 
 export async function getExecutionCandidate(sql: SqlTag, input: {
@@ -103,7 +205,12 @@ export async function getExecutionCandidate(sql: SqlTag, input: {
     WHERE a.org_id = ${input.orgId} AND a.action_id = ${input.actionId}
       AND a.agent_id = ${input.agentId} AND a.created_by = ${input.principalId}
       AND a.act_content_hash IS NOT DISTINCT FROM ${input.actHash}::text
-      AND a.execution_protocol = 1 AND a.execution_claimed_at IS NULL
+      AND a.execution_claimed_at IS NULL
+      AND (a.execution_protocol = 1 OR (
+        a.execution_protocol = ${DURABLE_APPROVAL_PROTOCOL} AND d.decision = 'require_approval'
+        AND NULLIF(a.approved_by, '') IS NOT NULL AND a.approved_at <= a.approval_expires_at
+        AND a.approved_at > NOW() - interval '15 minutes' AND a.approval_grant_used_at IS NULL
+      ))
       AND a.status = 'running' AND a.outcome_status = 'pending'
       AND d.decision <> 'block'
   `;

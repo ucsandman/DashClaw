@@ -318,8 +318,10 @@ export function compileMode(modeId: string): CompiledModePolicy[] {
 export function nominalDecision(policy: CompiledModePolicy): DecisionType {
   const r = policy.rules as Record<string, unknown>;
   switch (policy.policy_type) {
+    case 'execution_profile':
     case 'require_approval':
       return 'require_approval';
+    case 'hard_deny':
     case 'block_action_type':
       return 'block';
     case 'warn_action_type':
