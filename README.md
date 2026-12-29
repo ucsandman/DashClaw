@@ -46,6 +46,7 @@ npx dashclaw up      # no account, first caught action in minutes
   <sub>A hook-integrated agent tries a destructive tool call. DashClaw freezes it before it runs, routes it to the Approvals inbox, and writes a replayable decision record when you resolve it.</sub>
   <br />
   <sub>This illustration shows the approval workflow. <a href="https://www.dashclaw.io/demo">Explore the current interactive demo</a> for the supported product surfaces.</sub>
+  <br /><sub>Preview a file grant with sample actions at <code>/permission-preview</code> on your DashClaw instance. No sign-in required.</sub>
 </div>
 
 ## What you get

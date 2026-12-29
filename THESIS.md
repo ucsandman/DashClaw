@@ -321,7 +321,7 @@ source of truth for the gate, live in `contracts/surface-budget.json`:
 | Surface | Ceiling | Counted from |
 |---|---|---|
 | Active API routes | 136 | `app/api/**/route.{js,ts,tsx}` (must export ≥1 HTTP method) |
-| App pages | 54 | `app/**/page.{js,jsx,ts,tsx}` |
+| App pages | 56 | `app/**/page.{js,jsx,ts,tsx}` |
 | MCP tools | 17 | `mcp-server/src/tools.ts` |
 | MCP resources | 3 | `mcp-server/src/resources.ts` |
 | Node SDK methods | 41 | `sdk/dashclaw.js` (`scripts/count-sdk-methods.mjs`) |
@@ -381,6 +381,10 @@ recorded, deliberate act that falsifier #3 (Regrowth) watches for.
   ungoverned path the brake exists to close. Requires a trimmed, redacted,
   capped reason. Zero new policy types, zero new tables, zero new pages, zero
   new SDK methods, zero new MCP tools.
+- **2026-12-29 — App pages 55 → 56 (`/permission-preview`).** Operators
+  can compare grant scopes and expiry against fictional actions before setup.
+  A separate public page keeps the exercise away from live approval controls
+  and lets a teammate open it without an account. No new API or policy type.
 - **2026-09-19 — App pages 54 → 55 (`/terms`).** A Terms of Service page.
   The Meta Muse connector directory (muse.ai/platform) requires a terms URL on
   every submission, and the hosted trial had none: `/privacy` says what we
