@@ -151,7 +151,7 @@ export async function runChecks({ env = process.env, orgId = null } = {}) {
   }
 
   // Observe-mode agents: hooks that report guard decisions but do not enforce
-  // them (DASHCLAW_HOOK_MODE=observe — the installer default). The agent's
+  // them (DASHCLAW_HOOK_MODE=observe, from `install claude --observe`). The agent's
   // LATEST decision in 24h decides its posture, so a fleet flipped to enforce
   // clears immediately. Rows without the field (SDKs, MCP, old hooks) are
   // simply not counted — absence is "unreported", never "observe".

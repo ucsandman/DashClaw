@@ -346,8 +346,30 @@ function classifyCommandToken(firstToken, command, goal, defaultRisk) {
     }
     return { actionType: 'other', riskScore: defaultRisk, reversible: true, systemsTouched: ['shell'], declaredGoal: goal };
 }
+const PATCH_HEADER_PATTERN = /^[ \t]*\*\*\*[ \t]*(?:(?:add|update|delete|move)[ \t]+file|move[ \t]+to)[ \t]*:(.*)$/gim;
+/**
+ * The file a write tool changes. `apply_patch` names its files inside the patch
+ * text (`input`), often several: the guard takes one path, so a sensitive one
+ * comes first, then one outside the workspace.
+ */
+function writePath(params) {
+    const named = params?.file_path ?? params?.path;
+    if (named)
+        return String(named);
+    const patch = params?.input ?? params?.patch;
+    if (typeof patch !== 'string')
+        return '';
+    const files = [...patch.matchAll(PATCH_HEADER_PATTERN)]
+        .flatMap((header) => header[1].split('->'))
+        .map((file) => file.trim())
+        .filter(Boolean);
+    return files.find((file) => SENSITIVE_PATH_PATTERN.test(file))
+        ?? files.find((file) => /^(?:[/\\~]|[a-z]:)|(?:^|[/\\])\.\.(?:[/\\]|$)/i.test(file))
+        ?? files[0]
+        ?? '';
+}
 function classifyFile(toolName, params, defaultRisk) {
-    const filePath = String(params?.file_path ?? params?.path ?? '');
+    const filePath = writePath(params);
     const goal = `${toolName}: ${filePath || '(unknown)'}`;
     if (SENSITIVE_PATH_PATTERN.test(filePath)) {
         return { actionType: 'security', riskScore: 85, reversible: true, systemsTouched: ['filesystem'], declaredGoal: goal };
@@ -394,8 +416,8 @@ function buildGuardAct(toolName, params, workspace) {
         return undefined;
     }
     if (WRITE_TOOLS.has(toolName)) {
-        const path = params?.file_path ?? params?.path;
-        if (typeof path === 'string' && path.length > 0 && path.length <= 1024) {
+        const path = writePath(params);
+        if (path.length > 0 && path.length <= 1024) {
             return { kind: 'file', file: { path } };
         }
     }

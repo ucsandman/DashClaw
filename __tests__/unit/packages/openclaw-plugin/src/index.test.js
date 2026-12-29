@@ -289,6 +289,24 @@ describe('@dashclaw/openclaw-plugin', () => {
     }
   });
 
+  it.each([
+    ['a sensitive file wins over the others', ['*** Update File: src/a.ts', '+x', '*** Add File: config/.env', '+KEY=do-not-copy'], 'config/.env'],
+    ['then one outside the workspace', ['*** Update File: src/a.ts', '*** Move to: ../other/b.ts'], '../other/b.ts'],
+    ['else the first one', ['*** Delete File: src/a.ts', '*** Update File: src/b.ts'], 'src/a.ts'],
+  ])('reads the files of an apply_patch from its text: %s', async (_name, lines, path) => {
+    const calls = installFetchMock();
+    const { api } = await registerPlugin();
+    await api.emit('before_tool_call', {
+      toolName: 'apply_patch',
+      params: { input: ['*** Begin Patch', ...lines, '*** End Patch'].join('\n') },
+      toolCallId: 'call_patch',
+      runId: 'run_patch',
+    });
+    const guard = calls.find((c) => c.url.includes('/api/guard'));
+    assert.deepEqual(guard.body.act, { kind: 'file', file: { path } });
+    assert.equal(JSON.stringify(guard.body).includes('do-not-copy'), false);
+  });
+
   it('carries file-path evidence through both calls without copying file content', async () => {
     const calls = installFetchMock();
     const { api } = await registerPlugin();

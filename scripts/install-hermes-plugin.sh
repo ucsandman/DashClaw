@@ -93,6 +93,10 @@ place_item() {
 echo
 echo "Step 1: place plugin"
 place_item "$PLUGIN_SRC" "$HERMES_HOME/plugins/dashclaw"
+# A copy cannot find its way back to the hooks and skills in this checkout.
+if [[ ! -L "$HERMES_HOME/plugins/dashclaw" ]]; then
+  printf '%s\n' "$REPO_ROOT" > "$HERMES_HOME/plugins/dashclaw/repo-root.txt"
+fi
 
 echo
 echo "Step 2: place skills (auto-discovery path)"

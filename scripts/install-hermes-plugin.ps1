@@ -121,6 +121,12 @@ Write-Host "`nStep 1: place plugin"
 Place-Item -Source $pluginSource `
            -Destination (Join-Path $hermesHome 'plugins\dashclaw') `
            -ItemMode $Mode | Out-Null
+# A copy cannot find its way back to the hooks and skills in this checkout.
+# Windows ends up here often: a symlink needs developer mode or an admin.
+$pluginTarget = Get-Item -Force (Join-Path $hermesHome 'plugins\dashclaw')
+if (-not ($pluginTarget.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    [IO.File]::WriteAllText((Join-Path $pluginTarget.FullName 'repo-root.txt'), "$repoRoot`n")
+}
 
 Write-Host "`nStep 2: place skills (auto-discovery path)"
 Place-Item -Source $skillsSource `
