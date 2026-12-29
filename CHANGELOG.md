@@ -13,6 +13,13 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ## [Unreleased]
 
+## [5.41.1] - 2026-12-29
+
+### Fixed
+
+- Exact protocol-1 retries after approval can record a new execution attempt. The guard checks the existing approval ID independently of the new action record ID. Scoped, durable and restrictive review still require their approval and execution bindings.
+- This is a platform-only patch. The unified manifests advance to 5.41.1. The SDK and CLI packages stay on their existing release tracks.
+
 ## [5.41.0] - 2026-12-29
 
 ### Added

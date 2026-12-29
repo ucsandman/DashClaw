@@ -14,6 +14,26 @@ Entries are newest-first.
 
 <!-- digest-posted: 2026-08-08 -->
 
+## 2026-12-29 — v5.41.1: recorded retries can use their original approval
+
+The GitHub startup smoke run after 5.41.0 reported eight failures across 154
+policy checks. Several checks use the protocol-1 flow: approve a request, then
+retry the same act with recording enabled. The approval belongs to the
+original request, and the retry asks the guard to record a new action. The guard
+compared the new action ID with the original approval ID and returned HTTP 422.
+
+The patch restores that handoff while preserving the recorded approval and
+execution bindings required for scoped, durable and restrictive review.
+Application and SDK manifests advance together. SDK and CLI registry
+publication are outside this patch.
+
+The release process should run the full `npm run startup:smoke` against an
+isolated instance before creating the release tag. Its policy smoke must cover
+a recorded retry that uses a new action ID after the original request was
+approved.
+
+---
+
 ## 2026-12-29 — v5.41.0: review the action, then let the worker resume
 
 The approval request is now an operator-facing record. It separates the
