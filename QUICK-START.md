@@ -55,7 +55,7 @@ Requires Docker running and port 3000 free. It pulls the demo image, starts a lo
 npx dashclaw up
 ```
 
-Interactive with defaults: installs the app to `~/.dashclaw`, provisions Postgres (Docker if you have it, embedded otherwise — no accounts, no extra installs), generates secrets, mints your API key, applies migrations, starts on http://localhost:3000, and offers to wire Claude Code hooks. Re-run any time to start it again; `npx dashclaw down` stops it; `npx dashclaw up --update` upgrades.
+Interactive with defaults: installs the app to `~/.dashclaw`, provisions Postgres (built in, or Docker on Linux and macOS when it is running; no accounts, no extra installs), generates secrets, mints your API key, applies migrations, starts on http://localhost:3000, and offers to wire Claude Code hooks. Re-run any time to start it again; `npx dashclaw down` stops it; `npx dashclaw up --update` upgrades.
 
 The run ends with one simulated force push waiting for you in the Approvals inbox. Allow or deny it, and the terminal shows what a real agent would have been told. Nothing runs either way. `--no-demo` skips it.
 

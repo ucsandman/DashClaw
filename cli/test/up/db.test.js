@@ -13,7 +13,7 @@ import {
   chooseDbMode, embeddedUnsupported, ownDatabaseUrl, dockerCommandFor, provisionDatabase, pickDbPort, DEFAULT_DB_PORT,
   missingVcRuntime, embeddedFailureMessage, installVcRedist,
   clusterInitialised, provisionEmbeddedWindows, startOnFreePort,
-  dockerStatusSync, dockerAvailableSync, dockerSkipNote, waitForPostgres,
+  dockerStatusSync, dockerAvailableSync, dockerSkipNote, embeddedFirst, waitForPostgres,
 } from '../../lib/up/db.js';
 
 const quietLogger = { error: () => {}, log: () => {} };
@@ -55,6 +55,13 @@ describe('dockerStatusSync', () => {
     assert.equal(dockerStatusSync({ spawn }), 'windows');
     assert.equal(dockerAvailableSync({ spawn }), false);
     assert.match(dockerSkipNote('windows'), /Windows containers, so the database will be embedded/);
+  });
+
+  test('Windows does not ask it, unless the built in Postgres lacks its runtime', () => {
+    assert.equal(embeddedFirst({ platform: 'win32', missingRuntime: () => false }), true);
+    assert.equal(embeddedFirst({ platform: 'win32', missingRuntime: () => true }), false);
+    assert.equal(embeddedFirst({ platform: 'darwin', missingRuntime: () => false }), false);
+    assert.equal(embeddedFirst({ platform: 'linux', missingRuntime: () => false }), false);
   });
 
   test('absent when there is no docker binary', () => {

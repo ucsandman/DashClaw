@@ -4,12 +4,11 @@
 // Finds the latest platform release on GitHub and downloads that tag's
 // tarball, extracting it into ${baseDir}/app/${version}/.
 
-import { createReadStream, mkdirSync, existsSync, rmSync } from 'node:fs';
+import { mkdirSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
-import * as tar from 'tar';
 import { proxyHint } from '../env-proxy.js';
+import { saveArchive, unpackArchive } from './unpack.js';
 
 const REPO = 'ucsandman/DashClaw';
 
@@ -104,7 +103,7 @@ export function appTarballOverride(env = process.env) {
   return { source, version };
 }
 
-/** Opens a tarball override as a Node readable stream. */
+/** A tarball override as a file path, or as a Node readable stream when it is a URL. */
 async function openTarballOverride(source, fetchImpl) {
   if (/^https?:\/\//i.test(source)) {
     const res = await fetchImpl(source);
@@ -112,7 +111,7 @@ async function openTarballOverride(source, fetchImpl) {
     return Readable.fromWeb(res.body);
   }
   if (!existsSync(source)) throw new Error(`DASHCLAW_APP_TARBALL points at ${source}, which does not exist.`);
-  return createReadStream(source);
+  return source;
 }
 
 /**
@@ -209,6 +208,7 @@ export async function downloadAndExtract({ version, baseDir, fetchImpl = fetch, 
     return target;
   }
   mkdirSync(target, { recursive: true });
+  const archive = `${target}.download`;
   const override = appTarballOverride(env);
   let source;
   try {
@@ -238,14 +238,18 @@ export async function downloadAndExtract({ version, baseDir, fetchImpl = fetch, 
     throw e;
   }
   try {
-    await pipeline(source, tar.x({ cwd: target, strip: 1 }));
+    if (typeof source !== 'string') await saveArchive(source, archive);
+    await unpackArchive({ file: typeof source === 'string' ? source : archive, target });
     if (!existsSync(join(target, 'package.json'))) {
       throw new Error('Extracted tarball did not contain package.json — aborting.');
     }
   } catch (e) {
     rmSync(target, { recursive: true, force: true });
     throw e;
+  } finally {
+    rmSync(archive, { force: true });
   }
+  logger.error(`[ok] App ${version} unpacked to ${target}`);
   // Invariant: a target dir with package.json present can only result from a
   // successful prior extract because every failure path above removes the dir.
   return target;

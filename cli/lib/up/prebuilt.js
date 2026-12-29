@@ -14,14 +14,12 @@
 //   run it             prebuiltSetupCommand, prebuiltServerCommand
 //   own the process    commandLooksLikePrebuiltServer
 
-import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { Readable, Transform } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
-import * as tar from 'tar';
+import { Readable } from 'node:stream';
 
 import { releaseTagCandidates } from './fetch-app.js';
+import { saveArchive, unpackArchive } from './unpack.js';
 
 const REPO = 'ucsandman/DashClaw';
 
@@ -332,7 +330,7 @@ export async function fetchPrebuiltApp({
 
   logger.error(`-> Downloading prebuilt DashClaw ${version} (${candidate.name})`);
   let bytes = 0;
-  const hash = createHash('sha256');
+  const file = `${target}.download`;
   try {
     const [archive, checksum] = await Promise.all([fetchImpl(candidate.url), fetchImpl(candidate.sha256Url)]);
     if (!archive.ok || !archive.body) return fallBack(`download answered ${archive.status}`);
@@ -343,14 +341,15 @@ export async function fetchPrebuiltApp({
     }
     rmSync(target, { recursive: true, force: true }); // leftovers of an interrupted extract
     mkdirSync(target, { recursive: true });
-    const meter = new Transform({
-      transform(chunk, _encoding, done) { hash.update(chunk); bytes += chunk.length; done(null, chunk); },
-    });
-    await pipeline(Readable.fromWeb(archive.body), meter, tar.x({ cwd: target, strip: 1 }));
-    const actual = hash.digest('hex');
-    if (actual !== expected) return fallBack(`checksum mismatch: expected ${expected.slice(0, 12)}..., got ${actual.slice(0, 12)}...`);
+    // Nothing is unpacked before the whole download matches its checksum.
+    const saved = await saveArchive(Readable.fromWeb(archive.body), file);
+    if (saved.sha256 !== expected) return fallBack(`checksum mismatch: expected ${expected.slice(0, 12)}..., got ${saved.sha256.slice(0, 12)}...`);
+    bytes = saved.bytes;
+    await unpackArchive({ file, target });
   } catch (e) {
     return fallBack(e.message);
+  } finally {
+    rmSync(file, { force: true });
   }
 
   const extracted = detectPrebuilt(target, expect);

@@ -294,6 +294,20 @@ function pruneNativeForAny(stage) {
 }
 
 /**
+ * Removes source maps and trace lists. Only a debugger and the build read them,
+ * and every file costs time on Windows, where the virus scanner opens each one.
+ */
+function pruneBuildLeftovers(stage) {
+  let count = 0;
+  walk(join(stage, '.next'), (file) => {
+    if (!/\.(?:map|nft\.json)$/.test(file)) return;
+    rmSync(file);
+    count += 1;
+  });
+  return count;
+}
+
+/**
  * Writes the server entry: Next's generated server.js with one line changed.
  *
  * server.js binds `process.env.HOSTNAME || '0.0.0.0'`. HOSTNAME is the machine
@@ -457,6 +471,7 @@ export async function buildPrebuilt(options) {
 
   // 5. Platform handling, server entry, loader stand-in.
   const prunedNative = target === 'any' ? pruneNativeForAny(stage) : [];
+  log(`left out ${pruneBuildLeftovers(stage)} source maps and trace lists`);
   writeServerEntry(stage);
   writeTsxPlaceholder(stage);
 

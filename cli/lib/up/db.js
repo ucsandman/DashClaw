@@ -189,6 +189,16 @@ export function dockerStatusSync({ spawn = spawnSync } = {}) {
   return String(info.stdout).trim() === 'windows' ? 'windows' : 'ready';
 }
 
+/**
+ * On Windows the built in Postgres is the pick, without asking Docker: the
+ * first `docker` commands on a machine take over ten seconds there, and Docker
+ * would then download an image. The exception is a machine without the runtime
+ * the built in Postgres needs, where installing it takes an admin prompt.
+ */
+export function embeddedFirst({ platform = process.platform, missingRuntime = missingVcRuntime } = {}) {
+  return platform === 'win32' && !missingRuntime();
+}
+
 /** Returns true when Docker is installed AND its daemon is answering. */
 export function dockerAvailableSync(opts) {
   return dockerStatusSync(opts) === 'ready';
@@ -239,7 +249,8 @@ export function ownDatabaseUrl(env = process.env) {
  * Priority:
  *   1. Explicit --db flag
  *   2. DASHCLAW_DATABASE_URL is set: url
- *   3. Non-interactive (--yes): docker if available, otherwise embedded
+ *   3. Non-interactive (--yes): docker if available, otherwise embedded.
+ *      Docker is not asked where embedded comes first (dockerStatus 'not_asked')
  *   4. Interactive prompt
  *
  * @param {object} opts
@@ -262,7 +273,7 @@ export async function chooseDbMode({ flagDb, dockerAvailable, dockerStatus, yes 
     'Database — pick one:',
     dockerAvailable
       ? '  1. Docker Postgres (Docker detected)   [default]'
-      : `  1. Docker Postgres (${{ stopped: 'Docker is installed but NOT running', windows: 'Docker is set to Windows containers' }[dockerStatus] ?? 'Docker NOT detected'})`,
+      : `  1. Docker Postgres (${{ stopped: 'Docker is installed but NOT running', windows: 'Docker is set to Windows containers', not_asked: 'needs Docker running' }[dockerStatus] ?? 'Docker NOT detected'})`,
     `  2. Embedded Postgres (no Docker needed, ~40 MB download)${dockerAvailable ? '' : '   [default]'}`,
     '  3. I have a postgresql:// URL',
   ];

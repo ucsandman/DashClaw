@@ -1,7 +1,7 @@
 // cli/lib/up/index.js
 //
 // Orchestrator for `npx dashclaw up` — composes the up/ primitives into the
-// full pipeline (fetch → deps → db → setup → build → start → connect → open),
+// full pipeline (fetch and db together → deps → setup → build → start → connect → open),
 // checkpointed and resumable via instance.json.
 //
 // Three operating modes fall out of the same loop:
@@ -20,7 +20,7 @@ import { join } from 'node:path';
 
 import { STEPS, loadInstance, saveInstance, checkpoint } from './instance.js';
 import { resolveAppVersion, downloadAndExtract } from './fetch-app.js';
-import { dockerStatusSync, chooseDbMode, embeddedUnsupported, ownDatabaseUrl, provisionDatabase } from './db.js';
+import { dockerStatusSync, chooseDbMode, embeddedFirst, embeddedUnsupported, ownDatabaseUrl, provisionDatabase } from './db.js';
 import { stopRecordedEmbedded } from './embedded-root.js';
 import {
   installDeps, buildApp, startServer, waitForHealth, probeServerHealth, openBrowser, winSafeSpawnArgs, choosePort,
@@ -574,7 +574,6 @@ function instanceServedVersion(inst) {
 
 /** The real effect wiring — swapped wholesale by tests. */
 export function realDeps() {
-  const dockerStatus = dockerStatusSync();
   return {
     resolveAppVersion,
     fetchPrebuiltApp,
@@ -594,8 +593,8 @@ export function realDeps() {
     openBrowser,
     promptFn: ask,
     logger: console,
-    dockerStatus,
-    dockerAvailable: dockerStatus === 'ready',
+    dockerStatus: dockerStatusSync,
+    embeddedFirst,
     processAlive: defaultProcessAlive,
     stopServer: stopOwnedServer,
     stopStartedServer: stopProcess,
@@ -708,16 +707,21 @@ export async function runUp({ args, baseDir = join(homedir(), '.dashclaw'), deps
 
   try {
 
+  // Asking Docker is slow, so it is asked only when the answer picks the database.
+  const picksDb = !inst.dbMode && !args.db && !deps.ownDatabaseUrl?.();
+  const dockerStatus = picksDb && !deps.embeddedFirst?.() ? deps.dockerStatus() : 'not_asked';
+  const dockerAvailable = dockerStatus === 'ready';
+
   // 0. Say so now, not after the download, when no database could be started.
-  if (!done('db_ready') && !inst.dbMode && !deps.dockerAvailable
-    && (args.db ?? 'embedded') === 'embedded' && !deps.ownDatabaseUrl?.()) {
+  if (!done('db_ready') && !inst.dbMode && (args.db === 'embedded' || (picksDb && !dockerAvailable))) {
     const cannotRun = deps.embeddedUnsupported?.();
     if (cannotRun) throw new Error(cannotRun);
   }
 
   // 1. app_fetched ----------------------------------------------------------
   let appDir = inst.appDir;
-  if (!done('app_fetched')) {
+  const fetchApp = async () => {
+    if (done('app_fetched')) return;
     const version = args.sourceDir ? 'source' : await deps.resolveAppVersion();
     // A prebuilt bundle of this release comes first: it is already installed
     // and built. null (none published, wrong checksum, does not fit this
@@ -726,32 +730,16 @@ export async function runUp({ args, baseDir = join(homedir(), '.dashclaw'), deps
     appDir = args.sourceDir ?? pre?.appDir ?? await deps.downloadAndExtract({ version, baseDir, logger });
     inst = saveInstance(baseDir, { version, appDir, port });
     inst = checkpoint(baseDir, 'app_fetched');
-  }
-  // Asked of the folder itself on every run, so a resume, a rollback to an
-  // older folder (--source-dir) and a bundle given through
-  // DASHCLAW_APP_TARBALL all take the same path.
-  const prebuilt = deps.detectPrebuilt?.(appDir) ?? null;
-  if (prebuilt && !prebuilt.ok) {
-    throw new Error(`The prebuilt app at ${appDir} cannot run on this machine: ${prebuilt.reason}.`);
-  }
-  if ((inst.prebuilt ?? null) !== (prebuilt?.manifest.target ?? null)) {
-    inst = saveInstance(baseDir, { prebuilt: prebuilt?.manifest.target ?? null });
-  }
+  };
 
-  // 2. deps_installed -------------------------------------------------------
-  if (!done('deps_installed')) {
-    if (!prebuilt) deps.installDeps(appDir, logger);
-    inst = checkpoint(baseDir, 'deps_installed');
-  }
-
-  // 3. db_ready -------------------------------------------------------------
+  // 2. db_ready -------------------------------------------------------------
   // provisionDatabase is idempotent and restarts a stopped DB, so we call it
   // every run (including boot) for docker/embedded — but url-mode has no DB
   // process to start, and re-prompting on every resume (or under --yes/non-TTY)
   // is both wrong and hangs. Reuse the saved URL when db_ready is already
   // checkpointed and inst.databaseUrl is set.
   let dbMode = inst.dbMode ?? await deps.chooseDbMode({
-    flagDb: args.db, dockerAvailable: deps.dockerAvailable, dockerStatus: deps.dockerStatus,
+    flagDb: args.db, dockerAvailable, dockerStatus,
     yes: args.yes, promptFn: deps.promptFn, logger,
   });
   const provision = (mode) => deps.provisionDatabase({
@@ -766,33 +754,44 @@ export async function runUp({ args, baseDir = join(homedir(), '.dashclaw'), deps
   // swapped silently.
   const dockerWasAutoPicked = dbMode === 'docker' && !inst.dbMode && !args.db && Boolean(args.yes);
   let db;
-  if (dbMode === 'url' && done('db_ready') && inst.databaseUrl) {
-    db = { databaseUrl: inst.databaseUrl, stop: async () => {} };
-  } else {
-    try {
-      db = await provision(dbMode);
-    } catch (e) {
-      if (dockerWasAutoPicked) {
-        logger.error(`[warn] Docker Postgres could not start (${firstLine(e.message)}). Using embedded Postgres instead.`);
-        dbMode = 'embedded';
+  const startDb = async () => {
+    if (dbMode === 'url' && done('db_ready') && inst.databaseUrl) {
+      db = { databaseUrl: inst.databaseUrl, stop: async () => {} };
+    } else {
+      try {
         db = await provision(dbMode);
-      } else if (dbMode === 'docker') {
-        throw new Error(
-          `${e.message}\nDocker could not start the database. Start Docker and run this again, `
-          + 'or run it with --db embedded to use the built-in Postgres (no Docker needed).',
-        );
-      } else {
-        throw e;
+      } catch (e) {
+        if (dockerWasAutoPicked) {
+          logger.error(`[warn] Docker Postgres could not start (${firstLine(e.message)}). Using embedded Postgres instead.`);
+          dbMode = 'embedded';
+          db = await provision(dbMode);
+        } else if (dbMode === 'docker') {
+          throw new Error(
+            `${e.message}\nDocker could not start the database. Start Docker and run this again, `
+            + 'or run it with --db embedded to use the built-in Postgres (no Docker needed).',
+          );
+        } else {
+          throw e;
+        }
       }
     }
-  }
-  if (!done('db_ready')) {
-    inst = saveInstance(baseDir, { dbMode, databaseUrl: db.databaseUrl });
-    inst = checkpoint(baseDir, 'db_ready');
-  }
+    if (!done('db_ready')) {
+      inst = saveInstance(baseDir, { dbMode, databaseUrl: db.databaseUrl });
+      inst = checkpoint(baseDir, 'db_ready');
+    }
+  };
+
+  // The database does not need the app, so it starts while the app downloads.
+  // Questions come before either: no prompt appears between progress lines, and
+  // someone who has answered can walk away.
+  const starting = startDb();
+  if (dbMode === 'url') await starting; // it may ask for the address
+  const both = await Promise.allSettled([fetchApp(), starting]);
   // A server from an earlier run that is still alive shares this database, so
   // then it stays up whatever happens here.
-  if (!(inst.pid && deps.processAlive(inst.pid))) stopUnusedDb = db.stop;
+  if (db && !(inst.pid && deps.processAlive(inst.pid))) stopUnusedDb = db.stop;
+  const failed = both.find((step) => step.status === 'rejected');
+  if (failed) throw failed.reason;
   // A detached embedded server (the root path) outlives this process when it
   // is killed hard; record how to stop it so `dashclaw down` can.
   if (db.embedded && JSON.stringify(db.embedded) !== JSON.stringify(inst.embedded ?? null)) {
@@ -808,6 +807,23 @@ export async function runUp({ args, baseDir = join(homedir(), '.dashclaw'), deps
     if (done('setup_done') && appDir) rewriteEnvDatabaseUrl(appDir, db.databaseUrl, logger);
   }
   const databaseUrl = db.databaseUrl ?? inst.databaseUrl;
+
+  // Asked of the folder itself on every run, so a resume, a rollback to an
+  // older folder (--source-dir) and a bundle given through
+  // DASHCLAW_APP_TARBALL all take the same path.
+  const prebuilt = deps.detectPrebuilt?.(appDir) ?? null;
+  if (prebuilt && !prebuilt.ok) {
+    throw new Error(`The prebuilt app at ${appDir} cannot run on this machine: ${prebuilt.reason}.`);
+  }
+  if ((inst.prebuilt ?? null) !== (prebuilt?.manifest.target ?? null)) {
+    inst = saveInstance(baseDir, { prebuilt: prebuilt?.manifest.target ?? null });
+  }
+
+  // 3. deps_installed -------------------------------------------------------
+  if (!done('deps_installed')) {
+    if (!prebuilt) deps.installDeps(appDir, logger);
+    inst = checkpoint(baseDir, 'deps_installed');
+  }
 
   // 4. setup_done -----------------------------------------------------------
   let apiKey = inst.apiKey;

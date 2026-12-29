@@ -45,6 +45,9 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 - **An ended trial said "invalid API key" on every command.** The hooks now repeat the server's own words and name the page that starts again.
 - **`/login` could send a signed in person to another site** through a crafted `callbackUrl` such as `/.//example.com`.
 - **In observe mode every allowed call printed "Execution claim unresolved".** An observing hook never takes part in execution claims, so there was nothing to resolve. It no longer asks.
+- **`dashclaw install codex` and `install hermes` asked for an address `up` had already saved.** Only connecting Claude Code wrote the file they read. Without a saved login or environment variables they now use the instance `up` installed on this machine.
+- **A first install on Windows spent most of its time waiting.** `up` asked Docker first, which takes over ten seconds there, and then let it fail on an image it could not run. On Windows the built in Postgres is now the pick and Docker is not asked; `--db docker` still chooses it, and a database an earlier run picked stays. On every system the database starts while the app downloads, the app is unpacked in one pass, and the prebuilt server carries about 400 fewer files.
+- **Docker set to Windows containers was treated as ready.** Postgres has no image for it. `up` now says so and uses the built in Postgres.
 
 ### Added
 

@@ -15,6 +15,7 @@ import { EventEmitter } from 'node:events';
 import {
   runUp, runDown, mintLoginToken, closingLines, syncEnvLocalPort, holdUntilExit,
 } from '../../lib/up/index.js';
+import { chooseDbMode } from '../../lib/up/db.js';
 import { loadInstance, saveInstance, checkpoint, STEPS } from '../../lib/up/instance.js';
 
 function tempBase() {
@@ -60,7 +61,7 @@ function makeDeps(overrides = {}) {
     openBrowser: () => { calls.openBrowser++; },
     promptFn: async () => '',
     logger: { error() {}, log() {} },
-    dockerAvailable: false,
+    dockerStatus: () => 'absent',
     processAlive: () => false,
     stopServer: async () => { calls.stopServer++; },
     ...overrides,
@@ -69,7 +70,7 @@ function makeDeps(overrides = {}) {
 }
 
 describe('runUp — full pipeline', () => {
-  test('runs every step in order, checkpoints all six, connects, no browser', async () => {
+  test('runs every step, checkpoints all six, connects, no browser', async () => {
     const baseDir = tempBase();
     const { deps, calls } = makeDeps();
     let installClaudeArg;
@@ -78,7 +79,7 @@ describe('runUp — full pipeline', () => {
     await runUp({ args: { yes: true, db: 'embedded', noBrowser: true }, baseDir, deps });
 
     const inst = loadInstance(baseDir);
-    assert.deepStrictEqual(inst.completed, STEPS);
+    assert.deepStrictEqual([...inst.completed].sort(), [...STEPS].sort());
     assert.strictEqual(installClaudeArg.endpoint, 'http://localhost:3000');
     assert.strictEqual(installClaudeArg.apiKey, 'oc_live_test');
     assert.strictEqual(calls.installClaude, 1);
@@ -100,7 +101,7 @@ describe('runUp: no database can be started on this system', () => {
     const existing = tempBase();
     saveInstance(existing, { dbMode: 'url', databaseUrl: 'postgresql://x' });
     for (const [extra, extraArgs, baseDir] of [
-      [{ dockerAvailable: true }, {}, tempBase()],
+      [{ dockerStatus: () => 'ready' }, {}, tempBase()],
       [{}, { db: 'url' }, tempBase()],
       [{ ownDatabaseUrl: () => 'postgresql://x' }, {}, tempBase()],
       [{}, {}, existing],
@@ -109,6 +110,71 @@ describe('runUp: no database can be started on this system', () => {
       await runUp({ args: { ...args, ...extraArgs }, baseDir, deps });
       assert.strictEqual(calls.startServer, 1);
     }
+  });
+});
+
+describe('runUp: asks Docker only when the answer picks the database', () => {
+  const run = async (args, extra = {}, saved = null) => {
+    const asked = [];
+    let picked = null;
+    const { deps } = makeDeps({
+      dockerStatus: () => { asked.push('docker'); return 'ready'; },
+      chooseDbMode, ownDatabaseUrl: () => '',
+      provisionDatabase: async ({ mode }) => { picked = mode; return { databaseUrl: 'postgresql://x', stop: async () => {} }; },
+      ...extra,
+    });
+    const baseDir = tempBase();
+    if (saved) saveInstance(baseDir, saved);
+    await runUp({ args: { yes: true, noBrowser: true, ...args }, baseDir, deps });
+    return [picked, asked.length];
+  };
+
+  test('yes, on a machine where Docker comes first', async () => {
+    assert.deepStrictEqual(await run({}), ['docker', 1]);
+  });
+
+  test('not with a flag, a saved choice, or where the built in Postgres comes first', async () => {
+    assert.deepStrictEqual(await run({ db: 'embedded' }), ['embedded', 0]);
+    assert.deepStrictEqual(await run({}, {}, { dbMode: 'embedded' }), ['embedded', 0]);
+    assert.deepStrictEqual(await run({}, { embeddedFirst: () => true }), ['embedded', 0]);
+    assert.deepStrictEqual(await run({ db: 'docker' }, { embeddedFirst: () => true }), ['docker', 0]);
+  });
+});
+
+describe('runUp: the database starts while the app downloads', () => {
+  const args = { yes: true, db: 'embedded', noBrowser: true };
+
+  test('neither waits for the other, and setup waits for both', async () => {
+    const order = [];
+    let databaseStarted;
+    const database = new Promise((resolve) => { databaseStarted = resolve; });
+    const { deps } = makeDeps({
+      downloadAndExtract: async () => { await database; order.push('app'); return tempBase(); },
+      provisionDatabase: async () => { order.push('database'); databaseStarted(); return { databaseUrl: 'postgresql://x', stop: async () => {} }; },
+      runSetupScript: () => { order.push('setup'); return { apiKey: 'oc_live_test' }; },
+    });
+    await runUp({ args, baseDir: tempBase(), deps });
+    assert.deepStrictEqual(order, ['database', 'app', 'setup']);
+  });
+
+  test('the question about the database comes before the download', async () => {
+    const order = [];
+    const { deps } = makeDeps({
+      chooseDbMode: async () => { order.push('asked'); return 'url'; },
+      provisionDatabase: async () => { order.push('address'); return { databaseUrl: 'postgresql://x', stop: async () => {} }; },
+      downloadAndExtract: async () => { order.push('download'); return tempBase(); },
+    });
+    await runUp({ args: { yes: true, noBrowser: true }, baseDir: tempBase(), deps });
+    assert.deepStrictEqual(order, ['asked', 'address', 'download']);
+  });
+
+  test('a failed download is the error reported, and the database is stopped', async () => {
+    const { deps, calls } = makeDeps({ downloadAndExtract: async () => { throw new Error('no network'); } });
+    const baseDir = tempBase();
+    await assert.rejects(runUp({ args, baseDir, deps }), /no network/);
+    assert.strictEqual(calls.stopDb, 1);
+    // The next run downloads, and does not set the database up a second time.
+    assert.deepStrictEqual(loadInstance(baseDir).completed, ['db_ready']);
   });
 });
 
@@ -567,8 +633,7 @@ describe('runUp — Docker picked automatically but unable to start', () => {
     const lines = [];
     const made = makeDeps({
       chooseDbMode: async () => 'docker',
-      dockerAvailable: true,
-      dockerStatus: 'ready',
+      dockerStatus: () => 'ready',
       provisionDatabase: async ({ mode }) => {
         modes.push(mode);
         if (mode === 'docker') throw new Error('docker run failed: failed to connect to the docker API\nmore detail');
