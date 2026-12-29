@@ -41,6 +41,7 @@ import {
 } from '../lib/policyFormModel';
 import type { PolicySummary, RuleBucket } from '../lib/modesClient';
 import { isShortListLine } from '../../lib/guardrails/short-list';
+import { describeFlagScope, describeGitPush, holdsOnFlagsAlone, keyedOnEvidenceFlags } from '../../lib/effect-phrases';
 
 // ACTION_OPTIONS mirrors app/lib/guard action namespaces (copied from CustomTab).
 const ACTION_OPTIONS = [
@@ -214,6 +215,12 @@ function ruleVerb(action: unknown): string {
 function describeRule(row: any, rules: Record<string, any>): React.ReactNode {
   switch (row.policy_type) {
     case 'risk_threshold':
+      if (holdsOnFlagsAlone(rules)) {
+        const does = describeFlagScope(rules.only_evidence_flags);
+        return does
+          ? <>{ruleVerb(rules.action)} any action that {does}</>
+          : <>{ruleVerb(rules.action)} any action whose evidence is tagged {joinCodes(rules.only_evidence_flags)}</>;
+      }
       return (
         <>
           {ruleVerb(rules.action)} any action scoring risk &ge; {rules.threshold ?? '?'}
@@ -223,9 +230,19 @@ function describeRule(row: any, rules: Record<string, any>): React.ReactNode {
         </>
       );
     case 'require_approval':
-      return <>Require approval for {joinCodes(rules.action_types)}</>;
-    case 'block_action_type':
+    case 'block_action_type': {
+      const push = describeGitPush(rules.git_push);
+      if (push) {
+        return (
+          <>
+            {row.policy_type === 'block_action_type' ? 'Block' : 'Require approval for'} {push}
+            {Array.isArray(rules.action_types) && rules.action_types.length > 0 && <>, when the action is {joinCodes(rules.action_types)}</>}
+          </>
+        );
+      }
+      if (row.policy_type === 'require_approval') return <>Require approval for {joinCodes(rules.action_types)}</>;
       return <>Block {joinCodes(rules.action_types)} entirely</>;
+    }
     case 'warn_action_type':
       return <>Warn on {joinCodes(rules.action_types)}</>;
     case 'rate_limit':
@@ -296,6 +313,8 @@ interface ThresholdSpec {
 
 function thresholdSpec(row: any, rules: Record<string, any>, source: Source): ThresholdSpec {
   if (source === 'learned' || row.policy_type === 'allow_grant') return { kind: 'auto' };
+  // No score to edit: the line holds on what an action does.
+  if (row.policy_type === 'risk_threshold' && holdsOnFlagsAlone(rules)) return { kind: 'none' };
   if (row.policy_type === 'risk_threshold' && typeof rules.threshold === 'number')
     return { kind: 'edit', param: 'threshold', value: rules.threshold, steps: RISK_STEPS, fmt: (v) => `≥ ${v}` };
   if (row.policy_type === 'rate_limit' && typeof rules.max_actions === 'number')
@@ -748,6 +767,12 @@ export default function Ledger({
     try {
       const payload = compilePolicyPayload(form);
       const isEdit = Boolean(editingId);
+      // The form has no field for evidence flags. Without them the saved line
+      // would hold on its score alone, which at threshold 0 is every action.
+      const stored = isEdit ? parseRules(policies.find((p) => p.id === editingId)?.rules) : {};
+      if (form.type === 'risk_threshold' && keyedOnEvidenceFlags(stored)) {
+        payload.rules = JSON.stringify({ ...JSON.parse(payload.rules), only_evidence_flags: stored.only_evidence_flags });
+      }
       const res = await fetch('/api/policies', {
         method: isEdit ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -973,9 +998,12 @@ export default function Ledger({
                         <button className={`${styles.btn} ${styles.btnIcon}`} title="Simulate" aria-label={`Simulate ${row.name}`} onClick={() => handleSimulate(row)}>
                           <Play size={13} aria-hidden="true" />
                         </button>
-                        <button className={`${styles.btn} ${styles.btnIcon}`} title="Edit" aria-label={`Edit ${row.name}`} onClick={() => openEdit(row)}>
-                          <Pencil size={13} aria-hidden="true" />
-                        </button>
+                        {/* The form edits a score, and this kind of line has none. */}
+                        {!(row.policy_type === 'risk_threshold' && holdsOnFlagsAlone(c.rules)) && (
+                          <button className={`${styles.btn} ${styles.btnIcon}`} title="Edit" aria-label={`Edit ${row.name}`} onClick={() => openEdit(row)}>
+                            <Pencil size={13} aria-hidden="true" />
+                          </button>
+                        )}
                       </>
                     )}
                     <button className={`${styles.btn} ${styles.btnIcon}`} title="Export JSON" aria-label={`Export ${row.name} as JSON`} onClick={() => handleExport(row)}>

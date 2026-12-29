@@ -10,6 +10,7 @@
  */
 
 import crypto from 'node:crypto';
+import { keyedOnEvidenceFlags } from '../effect-phrases';
 
 export interface PolicyFiredCounts {
   warn: number;
@@ -277,9 +278,12 @@ export function deriveProposals(stats: PolicyTuningStats[], options: DeriveOptio
 
     // raise_risk_threshold — the policy interrupts and humans almost always
     // wave it through: the threshold sits below where this org actually
-    // draws the line.
+    // draws the line. Not for a line keyed on evidence flags: it holds on what
+    // an action does, and a higher threshold would let the same harm through
+    // whenever its score is low.
     if (
       s.policy_type === 'risk_threshold' &&
+      !keyedOnEvidenceFlags(s.rules) &&
       s.rules.action === 'require_approval' &&
       s.fired.require_approval >= minFired &&
       resolved >= minResolved &&

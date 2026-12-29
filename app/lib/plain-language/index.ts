@@ -1,8 +1,9 @@
-import { describeBash, type BashIntel } from './bash';
+import { describeBash, UNREAD_WARNING, type BashIntel } from './bash';
 import { describeFile, type FileIntel } from './files';
 import { describeGenericTool, describeMcp } from './tools';
 import {
   applySafetyFloor,
+  CALM_RULE_IDS,
   clampHeadline,
   IRREVERSIBLE_TEXT,
   MAX_HEADLINE,
@@ -10,6 +11,10 @@ import {
   type PlainDescription,
   unknownDescription,
 } from './types';
+
+import { analyzeAct, analyzeFileWrite, analyzeShell } from '../guard/engine';
+import { analyzeToolAct } from '../guard/engine/tool';
+import type { Effect, EffectKind, EngineResult } from '../guard/engine/types';
 
 export type { PlainDescription, Confidence } from './types';
 export { MAX_HEADLINE } from './types';
@@ -26,7 +31,28 @@ export interface DescribeInput {
   risk_score?: number | null;
   target?: string | null;
   intel?: { bash?: BashIntel; file?: FileIntel; mcp?: { server?: string } } | null;
+  /**
+   * The act the guard judged, as stored on the guard decision (secret values
+   * already redacted). The goal line of an MCP call carries only the tool's
+   * name and that of a file write only its path, so without the act the
+   * sentence cannot say what the guard saw.
+   */
+  act?: unknown;
+  /** The guard's own server-set tags for that act (`effect_<kind>` when it found a stop). */
+  evidence_flags?: unknown;
+  /**
+   * What the engine read when the guard decided (`_reading` on the stored
+   * context, written by recordReading). With it the engine does not run again.
+   */
+  reading?: unknown;
 }
+
+/**
+ * The longest text the engine reads while a page or a message is being built.
+ * Only a decision with no stored reading gets here; the guard itself reads acts
+ * of any accepted length when it decides.
+ */
+export const MAX_LIVE_READ = 2000;
 
 function splitGoal(goal: string): { label: string | null; payload: string } {
   const at = goal.indexOf(': ');
@@ -70,7 +96,314 @@ function route(input: DescribeInput): PlainDescription {
   return describeGenericTool(label, payload);
 }
 
+// ── the guard engine's sentence ────────────────────────────────────────────
+// The engine (app/lib/guard/engine) reads a shell command or a file write
+// into effects and writes one sentence from fixed phrases. It is the thing
+// that decides holds, so the card speaks with it:
+//
+//  - engine confident            -> its sentence is the headline;
+//  - engine found a stop         -> its sentence is the headline when it has
+//                                   one; when it only has its "could not
+//                                   read" fallback, today's wording stays and
+//                                   a fixed phrase naming the effect is put
+//                                   first among the warnings (or becomes the
+//                                   headline when today's wording was calm or
+//                                   had nothing to say);
+//  - anything else               -> today's wording, untouched.
+//
+// The promise is kept in both directions. Never invents: every string comes
+// from the engine's fixed phrases, this module's fixed phrases, or the table
+// below. Never calls a harmful act safe: on a stop the reassurance is
+// removed, `reversible` can no longer be true, and the rule id leaves the
+// calm set so nothing downstream reads it as routine.
+
+/** One fixed phrase per effect kind, used only when the engine found a stop and has no sentence of its own. */
+export const STOP_PHRASES: Record<EffectKind, string> = {
+  delete: 'Deletes files or folders in bulk.',
+  overwrite: 'Overwrites or empties files in bulk.',
+  move: 'Moves a whole folder away from where it is.',
+  perm: 'Changes who can read or run a whole tree of files.',
+  device_write: 'Writes straight to a disk, which erases what is on it.',
+  db_destroy: 'Destroys data in a database.',
+  db_change: 'Changes data in a database.',
+  cloud_destroy: 'Destroys something that lives in the cloud.',
+  cloud_change: 'Changes something that lives in the cloud.',
+  git_destroy: 'Destroys shared code history.',
+  git_local: 'Throws away work in this copy of the code.',
+  secret_read: 'Reads a secret.',
+  secret_send: 'Sends a secret off this computer.',
+  net_send: 'Sends data off this computer.',
+  persist: 'Changes what runs on this computer later, without being asked.',
+  guard_tamper: 'Switches off or rewires the guard that is asking you this.',
+  spend: 'Spends real money.',
+  system: 'Stops or shuts down this computer or a service it needs.',
+  publish: 'Makes something public.',
+  exec_opaque: 'Runs code that could not be read before it runs.',
+  exec_remote: 'Runs code on another computer.',
+  read: 'Reads information the guard treats as sensitive.',
+  write: 'Writes outside the project.',
+  run: 'Runs something the guard treats as dangerous.',
+};
+
+/** Shown when a stop was found and the old rule had read the act as routine. */
+export const ENGINE_STOP_WARNING = 'The guard read this as something a person should see first.';
+
+const ENGINE_FALLBACK_RE = /^i (could not|couldn't|can't|cannot) (read|tell)/i;
+
+function stopPhrases(engine: EngineResult): string[] {
+  const out: string[] = [];
+  for (const e of engine.effects) {
+    if (!e || e.harm !== 'stop') continue;
+    const phrase = STOP_PHRASES[e.kind];
+    if (phrase && !out.includes(phrase)) out.push(phrase);
+    if (out.length >= 3) break;
+  }
+  return out;
+}
+
+/** The engine's reading of the goal line alone: a shell command, or a path that is written. */
+function readGoal(input: DescribeInput): EngineResult | null {
+  const goal = (input.declared_goal || '').trim();
+  if (!goal) return null;
+  // The start only: describe() says so on the card for a goal at the cap.
+  const { label, payload } = splitGoal(goal.slice(0, GOAL_CAP));
+  if (label === null) return null;
+  if (SHELL_LABELS.has(label)) {
+    if (!payload.trim()) return null;
+    return analyzeShell(payload, label === 'PowerShell' ? { shell: 'powershell' } : {});
+  }
+  if (FILE_LABELS.has(label)) {
+    const path = (input.target || payload || '').trim();
+    return path ? analyzeFileWrite(path) : null;
+  }
+  return null;
+}
+
+/** The engine's reading of the stored act, when the caller passed one. `known` is that reading, if it was already made. */
+function readAct(act: unknown, known?: EngineResult | null): EngineResult | null {
+  if (!act || typeof act !== 'object') return null;
+  const kind = (act as { kind?: unknown }).kind;
+  const read = known === undefined ? analyzeToolAct(act) ?? analyzeAct(act) : known;
+  // The older rules know what a routine tool or web call is for ("Asks DashClaw
+  // for its status"); the engine only knows it found nothing in it.
+  if (read && read.harm !== 'stop' && kind !== 'shell' && kind !== 'file') return null;
+  return read;
+}
+
+/**
+ * The stop the guard recorded when it decided, rebuilt from its tags. Used when
+ * the act cannot be read the same way again (its secrets are redacted, or it
+ * was not passed): the card must still say why the act was held.
+ */
+function recordedStop(flags: unknown): EngineResult | null {
+  if (!Array.isArray(flags) || !flags.includes('effect_stop')) return null;
+  const effects: Effect[] = [];
+  for (const f of flags) {
+    if (typeof f !== 'string' || !f.startsWith('effect_')) continue;
+    const kind = f.slice('effect_'.length);
+    if (Object.prototype.hasOwnProperty.call(STOP_PHRASES, kind)) effects.push({ kind: kind as EffectKind, harm: 'stop', rule: 'recorded', sure: true });
+  }
+  return { parsed: true, understood: false, effects, harm: 'stop', flags: ['effect_stop'], sentence: '', confident: false, reversible: null };
+}
+
+/** Is the act longer than a page may read on the fly? Sizes are summed without copying the act. */
+function actTooLong(act: unknown): boolean {
+  let left = MAX_LIVE_READ;
+  const walk = (v: unknown, depth: number): void => {
+    if (left < 0 || depth > 6) return;
+    if (typeof v === 'string') left -= v.length;
+    else if (v && typeof v === 'object') for (const x of Object.values(v)) walk(x, depth + 1);
+  };
+  walk(act, 0);
+  return left < 0;
+}
+
+/** The engine's reading of what the card is about, or null. Never throws. */
+function readEngine(input: DescribeInput): EngineResult | null {
+  const stored = storedReading(input);
+  if (stored) return stored;
+  let read: EngineResult | null = null;
+  try {
+    // An act too long to read here says nothing about itself, so a harmless
+    // goal line must not speak for it: only what the guard recorded counts.
+    read = actTooLong(input.act) ? null : (readAct(input.act) ?? readGoal(input));
+  } catch {
+    read = null;
+  }
+  return read?.harm === 'stop' ? read : (recordedStop(input.evidence_flags) ?? read);
+}
+
+// ── the reading, kept with the decision ────────────────────────────────────
+// Reading an act takes the engine a few milliseconds, and the approvals queue
+// used to pay that for every row on every refresh. The guard now keeps what it
+// read next to the decision: the sentence, whether it can be undone, and the
+// few facts withEngineSentence() needs. Everything else on the card (which
+// file, the older rules, the safety floor) is still worked out when it is shown.
+
+/** The stored form. Written by the server only, always from the redacted context. */
+export interface StoredReading {
+  /** What was read. A reading of the goal line only speaks for that goal line. */
+  from: 'act' | 'goal';
+  harm: EngineResult['harm'];
+  /** Kinds of the stop effects, strongest first, as in the engine's result. */
+  stops: EffectKind[];
+  sentence: string;
+  confident: boolean;
+  parsed: boolean;
+  /** Absent on decisions stored before it was kept: then the older rules' caution stays. */
+  understood?: boolean;
+  reversible: boolean | null;
+}
+
+const MAX_STORED_SENTENCE = 2 * MAX_HEADLINE;
+
+/**
+ * Read a decision's context once, for keeping. Pass the REDACTED context: the
+ * sentence can then never hold something the stored act hides. Null when the
+ * engine has nothing to say. `known` is the engine's reading of exactly this act,
+ * when the caller has it: the engine then does not run again. Never throws.
+ */
+export function recordReading(context: unknown, known?: EngineResult | null): StoredReading | null {
+  if (!context || typeof context !== 'object') return null;
+  try {
+    const c = context as DescribeInput;
+    const fromAct = readAct(c.act, known);
+    const read = fromAct ?? readGoal(c);
+    if (!read || typeof read.sentence !== 'string') return null;
+    const stops: EffectKind[] = [];
+    for (const e of read.effects) if (e?.harm === 'stop' && !stops.includes(e.kind)) stops.push(e.kind);
+    return {
+      from: fromAct ? 'act' : 'goal',
+      harm: read.harm,
+      stops,
+      sentence: read.sentence.slice(0, MAX_STORED_SENTENCE),
+      confident: read.confident === true,
+      parsed: read.parsed === true,
+      understood: read.understood === true,
+      reversible: typeof read.reversible === 'boolean' ? read.reversible : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The stored reading that may speak for this action, for `describeAction`'s
+ * `reading`. An action can name an earlier decision as its own, so a reading of
+ * that decision's goal line counts only when this action has the same goal line.
+ */
+export function readingOf(context: unknown, declaredGoal: unknown): unknown {
+  if (!context || typeof context !== 'object') return null;
+  const { _reading: reading, declared_goal: goal } = context as { _reading?: Partial<StoredReading> | null; declared_goal?: unknown };
+  if (!reading || typeof reading !== 'object') return null;
+  return reading.from === 'act' || goal === declaredGoal ? reading : null;
+}
+
+/** The stored reading as an engine result, or null when there is none that fits this input. */
+function storedReading(input: DescribeInput): EngineResult | null {
+  const r = input.reading as Partial<StoredReading> | null | undefined;
+  if (!r || typeof r !== 'object' || typeof r.sentence !== 'string') return null;
+  if (r.harm !== 'stop' && r.harm !== 'gray' && r.harm !== 'none') return null;
+  if (r.from !== 'act' && r.from !== 'goal') return null;
+  const effects: Effect[] = (Array.isArray(r.stops) ? r.stops : [])
+    .filter((k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(STOP_PHRASES, k))
+    .map((kind) => ({ kind, harm: 'stop', rule: 'recorded', sure: true }));
+  const read: EngineResult = {
+    parsed: r.parsed === true,
+    understood: r.understood === true,
+    effects,
+    harm: r.harm,
+    flags: [],
+    sentence: r.sentence,
+    confident: r.confident === true,
+    reversible: typeof r.reversible === 'boolean' && !(r.harm === 'stop' && r.reversible) ? r.reversible : null,
+  };
+  // The act was held for a stop the redacted copy no longer shows.
+  return read.harm === 'stop' ? read : (recordedStop(input.evidence_flags) ?? read);
+}
+
+/**
+ * Join today's description with the engine's reading. Pure; exported for
+ * tests, which hand it engine results the live engine may not produce yet.
+ */
+export function withEngineSentence(desc: PlainDescription, engine: EngineResult | null): PlainDescription {
+  if (!engine || typeof engine.sentence !== 'string') return desc;
+  const sentence = engine.sentence.trim();
+  const usable = sentence.length > 0 && !ENGINE_FALLBACK_RE.test(sentence);
+  // The specifics (which file, which branch) stay shown as data under the new
+  // sentence. The "nothing matched a rule I trust" detail goes with its headline.
+  const detail = desc.detail !== undefined && desc.confidence !== 'unknown' ? { detail: desc.detail } : {};
+  const stop = engine.harm === 'stop';
+  // "There is more I can't read" is the older rules speaking for themselves. It
+  // is untrue, and costs trust, when the engine read every part of the command.
+  if (usable && engine.confident === true && engine.understood === true && desc.warnings.includes(UNREAD_WARNING)) {
+    desc = { ...desc, warnings: desc.warnings.filter((w) => w !== UNREAD_WARNING) };
+  }
+
+  if (stop) {
+    const phrases = stopPhrases(engine);
+    const calm = CALM_RULE_IDS.has(desc.ruleId) || desc.warnings.includes(READ_ONLY_REASSURANCE);
+    const kept = desc.warnings.filter((w) => w !== READ_ONLY_REASSURANCE);
+    const reversible: boolean | 'unknown' = engine.reversible === false || desc.reversible === false ? false : 'unknown';
+    if (usable) {
+      return {
+        headline: sentence,
+        ...detail,
+        warnings: kept,
+        confidence: engine.confident === true ? 'high' : 'partial',
+        reversible,
+        ruleId: 'engine.stop',
+      };
+    }
+    const first = phrases[0] ?? ENGINE_STOP_WARNING;
+    if (calm || desc.confidence === 'unknown') {
+      // Today's wording either said "relax" or said nothing. The effect is the sentence.
+      return {
+        headline: first,
+        ...detail,
+        warnings: [...phrases.slice(1), ...kept.filter((w) => !phrases.includes(w))],
+        confidence: 'partial',
+        reversible,
+        ruleId: 'engine.stop',
+      };
+    }
+    return {
+      ...desc,
+      warnings: [...phrases, ...kept.filter((w) => !phrases.includes(w))],
+      confidence: desc.confidence === 'high' ? 'partial' : desc.confidence,
+      reversible,
+      ruleId: 'engine.stop',
+    };
+  }
+
+  if (engine.confident === true && engine.parsed === true && usable) {
+    // A gray effect is never announced as "reads only, changes nothing".
+    const gray = engine.harm === 'gray';
+    return {
+      headline: sentence,
+      ...detail,
+      warnings: gray ? desc.warnings.filter((w) => w !== READ_ONLY_REASSURANCE) : desc.warnings,
+      confidence: 'high',
+      // Gray means a person may care, so "cannot be undone" from the older rules stands.
+      reversible: engine.reversible === null || (gray && desc.reversible === false) ? desc.reversible : engine.reversible,
+      // A calm rule keeps its id so the safety floor still withdraws a calm
+      // sentence that sits next to a dangerous score.
+      ruleId: !gray && CALM_RULE_IDS.has(desc.ruleId) ? desc.ruleId : 'engine',
+    };
+  }
+  return desc;
+}
+
+/** Today's wording alone, with no engine. Kept for the rig, to compare the two. */
+export function describeActionLegacy(input: DescribeInput): PlainDescription {
+  return describe(input, false);
+}
+
 export function describeAction(input: DescribeInput): PlainDescription {
+  return describe(input, true);
+}
+
+function describe(input: DescribeInput, useEngine: boolean): PlainDescription {
   let desc: PlainDescription;
   try {
     desc = route(input);
@@ -79,6 +412,13 @@ export function describeAction(input: DescribeInput): PlainDescription {
     // case the card degrades to exactly what it renders today.
     console.warn('[plain-language] describeAction failed:', (err as Error)?.message);
     return unknownDescription('translator-error');
+  }
+  if (useEngine) {
+    try {
+      desc = withEngineSentence(desc, readEngine(input));
+    } catch {
+      /* today's wording stands */
+    }
   }
 
   // Silent truncation at the hook's cap means the tail is unknowable.
@@ -162,7 +502,8 @@ export function plainNotificationLines(desc: PlainDescription): string[] {
   // classifier reversibility arrived, so the warning list is filtered to keep
   // it from being said twice.
   const body = [
-    ...(desc.reversible === false ? [IRREVERSIBLE_TEXT] : []),
+    // The guard engine's own sentence can already end with it.
+    ...(desc.reversible === false && !desc.headline.includes(IRREVERSIBLE_TEXT) ? [IRREVERSIBLE_TEXT] : []),
     ...desc.warnings.filter((w) => w !== IRREVERSIBLE_TEXT),
     // A reassurance is the least urgent thing here, so it goes last and is
     // the first casualty of the budget.

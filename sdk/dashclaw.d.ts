@@ -1,8 +1,10 @@
 export type JsonObject = Record<string, unknown>;
 
 export type Act = {
-  kind: 'shell' | 'http' | 'sql' | 'file' | string;
+  kind: 'shell' | 'http' | 'sql' | 'file' | 'tool' | string;
   command?: string;
+  /** Language of `command`. Leave out when unknown; the server then works it out from the text. */
+  shell?: 'sh' | 'powershell' | 'cmd';
   statement?: string;
   request?: {
     method?: string;
@@ -13,9 +15,26 @@ export type Act = {
   };
   file?: {
     path?: string;
+    /** What the act does to the file. Absent means a write. */
+    op?: 'read' | 'write' | 'edit' | 'delete';
+    /** Every file a multi-file patch touches, `path` included; at most 100. */
+    paths?: string[];
     content_excerpt?: string;
     [key: string]: unknown;
   };
+  /** kind 'tool': any tool call that is not a shell command, HTTP request, SQL statement or file act. */
+  tool?: {
+    name: string;
+    /** JSON of the tool's arguments, secret values replaced by [REDACTED]; at most 8192 chars. */
+    input_excerpt?: string;
+    /** Size of the full argument JSON before clipping. */
+    input_bytes?: number;
+    /** How many secret values were removed from input_excerpt. */
+    secrets_found?: number;
+    [key: string]: unknown;
+  };
+  /** How many secret values were removed from this act before sending (any kind). Never send the values. */
+  secrets_found?: number;
   [key: string]: unknown;
 };
 

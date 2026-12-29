@@ -780,8 +780,10 @@ export default function ApprovalsPage() {
                         {/* Risk ceiling. Above RISK_HIGH_MIN there is no button
                             to press — a grant minted here could not cover such
                             an action anyway (applyAllowGrants refuses it), so
-                            offering one would be a promise the guard breaks. */}
-                        {canAllow && (action.risk_score < RISK_HIGH_MIN ? (
+                            offering one would be a promise the guard breaks.
+                            The same when a rule that held it is marked
+                            ungrantable: the grant route answers 403. */}
+                        {canAllow && (action.risk_score < RISK_HIGH_MIN && action.grantable !== false ? (
                           <button
                             onClick={() => setGrantingId(grantingId === action.action_id ? null : action.action_id)}
                             disabled={!canDecide || isProcessing}

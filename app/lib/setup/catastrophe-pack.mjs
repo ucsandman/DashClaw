@@ -110,16 +110,58 @@ export async function holdMassDestructive(sql) {
 // A pack line added after an org was seeded never reaches that org: seeding
 // runs at org birth only. The real-money line (2026-09-04) has to land in
 // every org that carries the pack, so it is seeded by name into each org that
-// already holds the pack's mass-destructive line. Idempotent per org (skips
-// when the name exists); an operator who deletes it is not re-seeded... on
-// the same deploy only — the next deploy adds it back, which is the intended
-// posture for a catastrophe line.
+// already holds the pack's mass-destructive line. Each line is added to an org
+// ONCE: what was added is remembered in the org's settings, so a line an
+// operator later deletes or renames stays that way on every later deploy. An
+// org that deleted the real-money line before this memory existed (2026-12-29)
+// gets it back one last time.
 const PACK_ANCHOR_LINE = 'Catastrophe Pack — Hold Mass-Destructive Operations for Approval';
-const LATE_ADDED_LINE_IDS = ['hold_real_money_spend'];
+// 2026-12-29: the four lines that hold on what the guard engine read the act
+// to DO (`effect_<kind>` flags). An org seeded before them keeps holding only
+// what the regex classifier recognises, so they arrive here too. THIS CHANGES
+// BEHAVIOUR FOR EXISTING INSTALLS: after the next migrate, destructive
+// database / cloud / git commands, secrets leaving, guard tampering and
+// unreadable code are held for approval where they ran before. The Short
+// List cap (10) is not checked here, as it was not for the spend line: an org
+// that already has interrupting lines of its own can end up above the cap
+// until the operator removes or switches off a line.
+const LATE_ADDED_LINE_IDS = [
+  'hold_real_money_spend',
+  'hold_database_cloud_git_destruction',
+  'hold_secrets_leaving',
+  'hold_guard_tamper_persist_system',
+  'hold_unreadable_code',
+];
+
+// Which late-added lines an org already received: a JSON list of pack line ids,
+// written only here. Not a key the settings API accepts, so no caller can set it.
+const SEEDED_LINES_KEY = 'CATASTROPHE_PACK_SEEDED_LINES';
+
+/** The remembered line ids. Unreadable means none: a line is then added again rather than lost. */
+async function readSeededLines(sql, orgId) {
+  try {
+    const rows = await sql`
+      SELECT value FROM settings WHERE org_id = ${orgId} AND key = ${SEEDED_LINES_KEY} AND agent_id IS NULL
+    `;
+    const ids = JSON.parse(rows[0]?.value ?? '[]');
+    return new Set(Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+async function writeSeededLines(sql, orgId, ids) {
+  const value = JSON.stringify([...ids].sort());
+  await sql`
+    INSERT INTO settings (org_id, agent_id, key, value, category, encrypted, updated_at)
+    VALUES (${orgId}, ${null}, ${SEEDED_LINES_KEY}, ${value}, 'system', false, NOW())
+    ON CONFLICT (org_id, COALESCE(agent_id, ''), key) DO UPDATE SET value = ${value}, updated_at = NOW()
+  `;
+}
 
 /**
  * Seed pack lines added after the pack shipped into every org that already
- * carries the pack. Returns the number of rows inserted.
+ * carries the pack, each line once per org. Returns the number of rows inserted.
  * @param {(strings: TemplateStringsArray, ...values: unknown[]) => Promise<unknown[]>} sql postgres.js tag
  */
 export async function seedLateAddedPackLines(sql) {
@@ -130,21 +172,27 @@ export async function seedLateAddedPackLines(sql) {
   `;
   let inserted = 0;
   for (const { org_id: orgId } of orgs) {
+    const seeded = await readSeededLines(sql, orgId);
+    const known = seeded.size;
     for (const policy of policies) {
+      if (seeded.has(policy.id)) continue;
       const name = policy.description || policy.id;
       const existing = await sql`
         SELECT id FROM guard_policies WHERE org_id = ${orgId} AND name = ${name} LIMIT 1
       `;
-      if (existing.length > 0) continue;
-      const id = `gp_${randomUUID().replace(/-/g, '').slice(0, 24)}`;
-      const now = new Date().toISOString();
-      const rules = JSON.stringify(policy.rules);
-      await sql`
-        INSERT INTO guard_policies (id, org_id, name, policy_type, rules, active, created_at, updated_at)
-        VALUES (${id}, ${orgId}, ${name}, ${policy.policy_type}, ${rules}, 1, ${now}, ${now})
-      `;
-      inserted += 1;
+      if (existing.length === 0) {
+        const id = `gp_${randomUUID().replace(/-/g, '').slice(0, 24)}`;
+        const now = new Date().toISOString();
+        const rules = JSON.stringify(policy.rules);
+        await sql`
+          INSERT INTO guard_policies (id, org_id, name, policy_type, rules, active, created_at, updated_at)
+          VALUES (${id}, ${orgId}, ${name}, ${policy.policy_type}, ${rules}, 1, ${now}, ${now})
+        `;
+        inserted += 1;
+      }
+      seeded.add(policy.id);
     }
+    if (seeded.size > known) await writeSeededLines(sql, orgId, seeded);
   }
   return inserted;
 }
@@ -176,6 +224,68 @@ export async function gateMassDestructiveOnEvidence(sql) {
       RETURNING id
     `;
     updated += rows.length;
+  }
+  return updated;
+}
+
+// 2026-12-29: two seeded lines changed their KEY, not their name. The
+// mass-destructive line now fires on the engine's filesystem and disk effects
+// at any score, with `protected_target` kept as the fallback for an act the
+// engine could not read; the real-money line also fires on `effect_spend`,
+// at any score. A stored row is re-keyed in place (same id, grants and
+// decisions stay attached) ONLY when its WHOLE rules object is one this pack
+// shipped. A row an operator touched in any way is left alone: with the action
+// set to `block`, say, a re-key would make it refuse at every score where it
+// used to refuse only at 100. The new values are read from policies.yml so the
+// two can never drift.
+const EFFECT_REKEYED_LINES = [
+  {
+    id: 'hold_mass_destructive',
+    shipped: [
+      { threshold: 100, action: 'require_approval', only_evidence_flags: ['protected_target'], except_git_push: { force: true }, short_list: true },
+      // Seeded before 2026-08-20, then flipped and gated by the two steps above.
+      { threshold: 100, action: 'require_approval', only_evidence_flags: ['protected_target'] },
+    ],
+  },
+  {
+    id: 'hold_real_money_spend',
+    shipped: [{ threshold: 70, action: 'require_approval', ungrantable: true, only_evidence_flags: ['spend'], short_list: true }],
+  },
+];
+
+/**
+ * Re-key the seeded mass-destructive and real-money lines onto the engine's
+ * effect flags, in every org, when the stored rule is exactly a shipped one.
+ * Idempotent. Returns the number of rows updated.
+ * @param {(strings: TemplateStringsArray, ...values: unknown[]) => Promise<unknown[]>} sql postgres.js tag
+ */
+export async function keyPackLinesOnEffects(sql) {
+  const byId = new Map(loadCatastrophePackPolicies().map((p) => [p.id, p]));
+  let updated = 0;
+  const now = new Date().toISOString();
+  for (const line of EFFECT_REKEYED_LINES) {
+    const policy = byId.get(line.id);
+    if (!policy || !policy.rules || !Array.isArray(policy.rules.only_evidence_flags)) continue;
+    const name = policy.description || policy.id;
+    const patch = JSON.stringify({
+      threshold: policy.rules.threshold,
+      only_evidence_flags: policy.rules.only_evidence_flags,
+    });
+    for (const shape of line.shipped) {
+      const shipped = JSON.stringify(shape);
+      // `::text::jsonb`, never `::jsonb` alone: postgres.js encodes a parameter it
+      // sees cast to jsonb as JSON itself, so the text would arrive as one quoted
+      // JSON string, match nothing and (in the merge) corrupt the rule.
+      const rows = await sql`
+        UPDATE guard_policies
+        SET rules = (rules::jsonb || ${patch}::text::jsonb)::text,
+            updated_at = ${now}
+        WHERE name = ${name}
+          AND rules::jsonb = ${shipped}::text::jsonb
+        RETURNING id
+      `;
+      updated += rows.length;
+    }
   }
   return updated;
 }

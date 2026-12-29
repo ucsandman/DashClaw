@@ -6,6 +6,7 @@
 
 import { recordSentApprovalNotification } from './approvalNotifications';
 import { describeAction, plainNotificationLines } from './plain-language';
+import type { ApprovalGuardContext } from './approvalSurfaces';
 import type { SqlTag } from './types/db';
 
 interface ApprovalAction {
@@ -17,6 +18,9 @@ interface ApprovalAction {
   reversible?: boolean | null;
   status?: string | null;
 }
+
+/** Reads the redacted guard context, or null. Called only once the channel is known to be on. */
+type ReadGuardContext = () => Promise<ApprovalGuardContext | null>;
 
 interface TelegramInlineButton {
   text: string;
@@ -67,14 +71,14 @@ function isEnabled(): boolean {
 }
 
 /** Exported for unit testing (plain-language-review-regressions.test.js). */
-export function buildTelegramMessage(action: ApprovalAction): TelegramMessage {
+export function buildTelegramMessage(action: ApprovalAction, context?: ApprovalGuardContext | null): TelegramMessage {
   const risk = action.risk_score ?? 0;
   const reversible = action.reversible === false ? 'irreversible' : 'reversible';
   const fullGoal = action.declared_goal || '—';
 
   // Same describeAction() the /approvals card and the decision detail page
-  // read — one sentence, everywhere. No guard-decision intel is available at
-  // this call site, so the translator degrades honestly (see
+  // read — one sentence, everywhere. `context` is the redacted guard context the
+  // card reads too; without it the translator degrades honestly (see
   // plain-language/index.ts). Built from the untruncated declared_goal and
   // rendered as its own lines, so the goal budget below — which only ever
   // applies to `goal` — can never cut the sentence off (field report
@@ -83,6 +87,7 @@ export function buildTelegramMessage(action: ApprovalAction): TelegramMessage {
     action_type: action.action_type,
     declared_goal: action.declared_goal,
     risk_score: action.risk_score,
+    ...(context ?? {}),
   });
   // The warnings travel with the sentence. Telegram is where the operator
   // usually is, and it used to show "Overwrites the shared code history on
@@ -125,10 +130,10 @@ export function buildTelegramMessage(action: ApprovalAction): TelegramMessage {
   return { text, reply_markup };
 }
 
-async function sendApprovalMessage(action: ApprovalAction, sql?: SqlTag, orgId?: string): Promise<void> {
+async function sendApprovalMessage(action: ApprovalAction, sql?: SqlTag, orgId?: string, readContext?: ReadGuardContext): Promise<void> {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   const chat_id = process.env.TELEGRAM_ADMIN_CHAT_ID;
-  const payload = buildTelegramMessage(action);
+  const payload = buildTelegramMessage(action, await readContext?.());
 
   const res = await fetch(`${TELEGRAM_API_BASE}/bot${token}/sendMessage`, {
     method: 'POST',
@@ -170,17 +175,19 @@ async function sendApprovalMessage(action: ApprovalAction, sql?: SqlTag, orgId?:
  * @param action - the action record
  * @param sql - db handle; when provided, the sent message id is recorded for cross-channel clearing
  * @param orgId - org id for the recorded notification
+ * @param readContext - reads what the guard saw, so the sentence matches the /approvals card
  */
 export async function fireTelegramApproval(
   action: ApprovalAction,
   sql?: SqlTag,
-  orgId?: string
+  orgId?: string,
+  readContext?: ReadGuardContext,
 ): Promise<void> {
   if (!isEnabled()) return;
   if (action?.status !== 'pending_approval') return;
 
   try {
-    await sendApprovalMessage(action, sql, orgId);
+    await sendApprovalMessage(action, sql, orgId, readContext);
   } catch (err) {
     console.warn('[TelegramApprovals] Failed to send approval:', (err as Error)?.message);
   }

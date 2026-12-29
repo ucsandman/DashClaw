@@ -38,6 +38,11 @@ const DB_DISQUALIFYING_FLAGS = [
   'deploy', 'privilege', 'sensitive_path', 'device_write', 'protected_target',
 ];
 
+const DB_ENGINE_FLAGS = new Set(['effect_stop', 'effect_gray', 'effect_db_destroy', 'effect_db_change']);
+function isNonDatabaseEngineStop(flag: string): boolean {
+  return flag.startsWith('effect_') && !DB_ENGINE_FLAGS.has(flag);
+}
+
 export function isContainableAct(context: GuardEvalContext): { eligible: boolean; basis: string } {
   const act = context.act as { kind?: string; command?: string } | undefined;
   if (!act || typeof act !== 'object') return { eligible: false, basis: 'no act attached' };
@@ -53,14 +58,21 @@ export function isContainableAct(context: GuardEvalContext): { eligible: boolean
   // `database` flag proves the effect lands in Postgres, which the branch
   // contains — as long as the act carries no OTHER effect class.
   if (cls.flags.includes('database')) {
-    const blocking = cls.flags.filter((f) => DB_DISQUALIFYING_FLAGS.includes(f));
+    // Engine stop flags (`effect_<kind>`) disqualify too, except the database
+    // ones: destroying tables on the branch is what db containment is for.
+    const blocking = cls.flags.filter((f) => DB_DISQUALIFYING_FLAGS.includes(f) || isNonDatabaseEngineStop(f));
     if (blocking.length > 0) {
       return { eligible: false, basis: `database act carries non-database effects [${blocking.join(',')}]` };
     }
     return { eligible: true, basis: DB_BASIS };
   }
-  if (cls.derived_action_type !== 'apply' || cls.flags.length > 0) {
-    return { eligible: false, basis: `shell class ${cls.derived_action_type}${cls.flags.length ? ` [${cls.flags.join(',')}]` : ''} not provably file-scoped` };
+  // `effect_gray` is the engine saying "defensible either way" (a redirect over
+  // one tracked file, `git checkout -- .`): exactly the file-scoped work
+  // containment exists for, so it does not disqualify. Any other flag does,
+  // engine stop flags included.
+  const disqualifying = cls.flags.filter((f) => f !== 'effect_gray');
+  if (cls.derived_action_type !== 'apply' || disqualifying.length > 0) {
+    return { eligible: false, basis: `shell class ${cls.derived_action_type}${disqualifying.length ? ` [${disqualifying.join(',')}]` : ''} not provably file-scoped` };
   }
   if (typeof act.command === 'string' && GIT_NETWORK_RE.test(act.command)) {
     return { eligible: false, basis: 'git network subcommand' };

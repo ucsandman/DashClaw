@@ -259,9 +259,11 @@ export default function CalibrationSection({ onChanged }: { onChanged?: () => vo
   }
   const alarms = (data.alarms ?? []).filter((a) => a.alarmed_at);
   const watchlist = (data.alarms ?? []).filter((a) => !a.alarmed_at).slice(0, 5);
-  // The lowest active risk_threshold line is the floor the Short List's block
-  // sits at (100 on the seeded pack); no such policy means no floor to name.
-  const shortListFloor = (data.risk_threshold_policies ?? [])[0]?.threshold ?? 100;
+  // The lowest active risk_threshold line that fires on a score. The seeded
+  // pack holds on what a command does, not on its score, so a default org has
+  // no such line: 100 is then only where the chart draws its reference.
+  const scoreFloor = (data.risk_threshold_policies ?? [])[0]?.threshold;
+  const shortListFloor = scoreFloor ?? 100;
   const minLabels = data.defaults?.relief_min_labels ?? 10;
   const minLive = data.defaults?.relief_min_live_labels ?? 3;
   const liveLabels = state.labeled_live ?? 0;
@@ -342,7 +344,7 @@ export default function CalibrationSection({ onChanged }: { onChanged?: () => vo
         <StatTile
           label="Pausing above risk"
           value={fmtRisk(state.theta)}
-          sub={`Short List floor: ${shortListFloor}`}
+          sub={scoreFloor == null ? 'No rule holds on score alone' : `Short List floor: ${shortListFloor}`}
         >
           <div className="mt-2 text-info"><Sparkline points={riskSeries} refLine={shortListFloor} /></div>
         </StatTile>

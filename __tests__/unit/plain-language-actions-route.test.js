@@ -14,6 +14,9 @@ vi.mock('@/lib/repositories/actions.repository', () => ({
   maybeSweepLostOutcomes: mockMaybeSweep,
 }));
 
+const { mockPolicies } = vi.hoisted(() => ({ mockPolicies: vi.fn(async () => []) }));
+vi.mock('@/lib/repositories/guardrails.repository', () => ({ getActivePolicies: mockPolicies }));
+
 import { enrichWithPlainLanguage } from '@/api/actions/route';
 
 describe('enrichWithPlainLanguage', () => {
@@ -26,6 +29,62 @@ describe('enrichWithPlainLanguage', () => {
     const out = await enrichWithPlainLanguage({}, 'org_1', rows);
     expect(out[0].plain.headline).toContain('build/');
     expect(out[0].plain.reversible).toBe(false);
+  });
+
+  // An MCP call and a held script write have goal lines that name nothing.
+  it('reads the stored act, so a held MCP call says what it does', async () => {
+    const act = { kind: 'tool', tool: { name: 'mcp__postgres__query', input_excerpt: '{"sql":"DROP TABLE users"}' } };
+    const rows = [{ action_id: 'a1', guard_decision_id: 'gd_1', action_type: 'api', declared_goal: 'MCP: postgres/query', risk_score: 80 }];
+    mockGetContexts.mockResolvedValueOnce(new Map([['gd_1', { act, evidence_flags: ['effect_stop', 'effect_db_destroy'] }]]));
+    const [out] = await enrichWithPlainLanguage({}, 'org_1', rows);
+    expect(out.plain.headline).toContain('Deletes the table "users"');
+    expect(out.plain.reversible).not.toBe(true);
+  });
+
+  it('falls back to the stored tags when the act cannot be read', async () => {
+    const rows = [{ action_id: 'a1', guard_decision_id: 'gd_1', action_type: 'apply', declared_goal: 'Write: cleanup.sh', risk_score: 60 }];
+    mockGetContexts.mockResolvedValueOnce(new Map([['gd_1', { evidence_flags: ['effect_stop', 'effect_delete'] }]]));
+    const [out] = await enrichWithPlainLanguage({}, 'org_1', rows);
+    expect(out.plain.reversible).not.toBe(true);
+    expect(out.plain.warnings).toContain('Deletes files or folders in bulk.');
+  });
+
+  it('returns the act only where it always was, in the redacted context, and quotes no secret from it', async () => {
+    const secret = `sk_live_${'a1b2c3d4'.repeat(4)}`;
+    const act = { kind: 'shell', command: `rm -rf ~/${secret}` };
+    const rows = [{ action_id: 'a1', guard_decision_id: 'gd_1', declared_goal: 'Bash: rm', risk_score: 80 }];
+    mockGetContexts.mockResolvedValueOnce(new Map([['gd_1', { act, evidence_flags: ['effect_stop', 'effect_delete'] }]]));
+    const [out] = await enrichWithPlainLanguage({}, 'org_1', rows);
+    expect(Object.keys(out).sort()).toEqual(['action_id', 'context', 'declared_goal', 'gating_reason', 'grantable', 'guard_decision_id', 'plain', 'provenance', 'risk_score']);
+    expect(out.context.act.kind).toBe('shell');
+    expect(out.plain.headline).toContain('Deletes');
+    expect(JSON.stringify(out)).not.toContain(secret);
+  });
+
+  describe('grantable', () => {
+    const line = (id, rules, policy_type = 'risk_threshold') => ({ id, policy_type, rules: JSON.stringify(rules) });
+    const policies = [line('gp_never', { ungrantable: true }), line('gp_ok', {}), line('gp_grant', { ungrantable: true }, 'allow_grant')];
+    const one = async (matched) => {
+      mockGetContexts.mockResolvedValueOnce(new Map([['gd_1', { _matched_policies: matched }]]));
+      return (await enrichWithPlainLanguage({}, 'org_1', [{ action_id: 'a1', guard_decision_id: 'gd_1', declared_goal: 'Bash: ls', risk_score: 5 }]))[0];
+    };
+
+    it('is false only when an ungrantable rule held the action, as the grant route decides', async () => {
+      mockPolicies.mockResolvedValue(policies);
+      expect((await one('["gp_never"]')).grantable).toBe(false);
+      expect((await one('["gp_ok","gp_never"]')).grantable).toBe(false);
+      expect((await one(['gp_never'])).grantable).toBe(false);
+      expect((await one('["gp_ok"]')).grantable).toBe(true);
+      expect((await one('["gp_grant"]')).grantable).toBe(true);
+      expect((await one(null)).grantable).toBe(true);
+    });
+
+    it('keeps the button when the policy read fails, and never returns the matched ids', async () => {
+      mockPolicies.mockRejectedValueOnce(new Error('db down'));
+      const out = await one('["gp_never"]');
+      expect(out.grantable).toBe(true);
+      expect(JSON.stringify(out)).not.toContain('gp_never');
+    });
   });
 
   it('exposes the guard reason as gating_reason, distinct from the agent’s own reasoning', async () => {

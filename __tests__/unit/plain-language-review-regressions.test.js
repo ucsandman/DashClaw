@@ -211,13 +211,13 @@ describe('F2: the notification channels carry the warnings, not just the sentenc
 
   it('Telegram sends the warning an operator needs to see', () => {
     const { text } = buildTelegramMessage(forcePush);
-    expect(text).toContain('Overwrites the shared code history on GitHub.');
+    expect(text).toContain('Force pushes to the "main" branch, overwriting the shared history on the remote.');
     expect(text).toContain('Work other people pushed can be lost.');
   });
 
   it('Discord sends the warning an operator needs to see', () => {
     const embed = buildEmbedPayload(forcePush).embeds[0];
-    expect(embed.description).toContain('Overwrites the shared code history on GitHub.');
+    expect(embed.description).toContain('Force pushes to the "main" branch, overwriting the shared history on the remote.');
     expect(embed.description).toContain('Work other people pushed can be lost.');
   });
 

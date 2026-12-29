@@ -1,3 +1,4 @@
+import { discordText, NO_MENTIONS } from '../discordText';
 import { safeUrlWithIps, buildPinnedDispatcher } from '../webhooks';
 import type {
   AdapterCreds,
@@ -67,7 +68,7 @@ export async function fireNewConnectAlert(context: NewConnectAlertContext): Prom
       title: 'New /connect completion',
       fields: [
         { name: 'org_id', value: maskOrgId(orgId), inline: true },
-        { name: 'agent_id', value: String(agentId).slice(0, 64), inline: true },
+        { name: 'agent_id', value: discordText(agentId, 64), inline: true },
         { name: 'timestamp', value: new Date().toISOString(), inline: false },
       ],
     };
@@ -86,7 +87,7 @@ export async function fireNewConnectAlert(context: NewConnectAlertContext): Prom
     await fetch(webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ embeds: [embed] }),
+      body: JSON.stringify({ embeds: [embed], allowed_mentions: NO_MENTIONS }),
       dispatcher,
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     } as FetchInitWithDispatcher);
@@ -106,8 +107,8 @@ export const discordAdapter: NotificationAdapter = {
     const amberCount = signals.filter((s) => s.severity === 'amber').length;
 
     const fields = signals.slice(0, 10).map((s) => ({
-      name: `${s.severity === 'red' ? '🔴' : '🟡'} ${s.label}`,
-      value: s.detail.slice(0, 200) + (s.agent_id ? `\n*Agent:* ${s.agent_id}` : ''),
+      name: `${s.severity === 'red' ? '🔴' : '🟡'} ${discordText(s.label, 200)}`,
+      value: discordText(s.detail, 200) + (s.agent_id ? `\n*Agent:* ${discordText(s.agent_id, 200)}` : ''),
       inline: false,
     }));
 
@@ -125,7 +126,7 @@ export const discordAdapter: NotificationAdapter = {
     const res = await fetch(webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ embeds: [embed] }),
+      body: JSON.stringify({ embeds: [embed], allowed_mentions: NO_MENTIONS }),
       dispatcher,
     } as FetchInitWithDispatcher);
 

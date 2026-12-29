@@ -4,9 +4,8 @@ import { HelpCircle, ShieldCheck, Scale } from 'lucide-react';
 import { Card, CardHeader, CardContent } from '../../../components/ui/Card';
 import { Badge } from '../../../components/ui/Badge';
 import { parseJsonArray } from '../../../lib/parseJson';
-import { describeAction } from '../../../lib/plain-language';
 import { IRREVERSIBLE_TEXT } from '../../../lib/plain-language/types';
-import { formatTime } from './helpers';
+import { describeDecision, formatTime } from './helpers';
 
 interface PoliciesTabProps {
   actionId: string;
@@ -83,12 +82,7 @@ export default function PoliciesTab({ actionId, action, guardDecision, trace, as
                 // never sees the detail page disagree with what they already
                 // saw. Silent when confidence is 'unknown' rather than
                 // rendering an empty box.
-                const plain = describeAction({
-                  declared_goal: action.declared_goal,
-                  risk_score: action.risk_score,
-                  target: action.target,
-                  intel: guardDecision.context?.intel,
-                });
+                const plain = describeDecision(action, guardDecision);
                 if (plain.confidence === 'unknown') return null;
                 return (
                   <div className="mb-4 rounded-lg border border-border bg-surface-tertiary p-3">

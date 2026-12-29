@@ -290,6 +290,16 @@ export const NEVER_PRECEDENTED: ReadonlySet<string> = new Set([
   // Real money never earns a standing relaxation: every purchase is its own
   // exact-amount approval (spend gap 2026-09-04).
   'spend',
+  // The guard engine's stop effects (2026-12-29). `effect_stop` rides on
+  // every act the engine says a human should see first, so it alone keeps
+  // all of them out; the two named ones are the classes whose pack lines are
+  // ungrantable (a secret leaving the machine, the guard switched off or the
+  // machine changed for later) and stay listed by name so that removing the
+  // umbrella flag could not open them.
+  'effect_stop',
+  'effect_secret_send', 'effect_secret_read',
+  'effect_guard_tamper', 'effect_persist', 'effect_system',
+  'effect_spend',
 ]);
 
 /** Precedent grant lifetime. Deliberately shorter than GRANT_DEFAULT_TTL_DAYS:

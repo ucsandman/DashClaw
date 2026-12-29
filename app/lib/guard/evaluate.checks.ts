@@ -19,7 +19,7 @@ import type { CalibrationAssessment } from './calibration';
 import { raiseDecision, applyResult } from './evaluate.accumulator';
 import type { GuardAccumulator } from './evaluate.accumulator';
 import type { GuardOptions, GuardPhaseDeps } from './evaluate.types';
-import { notePolicyUnenforceable, demoteToWarn } from './evaluate.grants';
+import { notePolicyUnenforceable, demoteToWarn, readAsDestructive } from './evaluate.grants';
 import type { PlanGrantInfo } from './evaluate.grants';
 import type { GuardFinalizeInput } from './evaluate.finalize';
 
@@ -139,9 +139,11 @@ export async function runCalibrationController(
     // out of its reach, same boundary the interruption budget draws. `applied`
     // can never be true here (the two arms are disjoint on score vs θ), but
     // the guard is cheap and makes that impossible rather than merely untrue.
+    // An act the guard read as destructive stays held at any score.
     let relieved = false;
     if (
       !applied &&
+      !readAsDestructive(context) &&
       (mode === 'active' || mode === 'relief') &&
       assessment.would_relieve &&
       acc.highestDecision === 'require_approval' &&

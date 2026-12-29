@@ -99,6 +99,15 @@ describe('approval card — the risk ceiling', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /don't ask again/i })).toBeTruthy());
   });
 
+  it('hides the button when a rule that held the action can never be granted away', async () => {
+    global.fetch = makeFetch({ actions: [action({ risk_score: 65, grantable: false })] });
+    await renderPage();
+    await waitFor(() => expect(screen.getByText(/needs a human every time/i)).toBeTruthy());
+    expect(screen.queryByRole('button', { name: /don't ask again/i })).toBeNull();
+    // Allow and Deny are still there.
+    expect(screen.getByRole('button', { name: /^allow$/i })).toBeTruthy();
+  });
+
   // A grant minted above the ceiling could not cover the action anyway, so the
   // button must not exist rather than fail on click.
   it('replaces the button at the ceiling with an explanation', async () => {

@@ -28,7 +28,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { runSchemaMigrations } from '../app/lib/setup/migration-runner.mjs';
-import { seedCatastrophePack, holdMassDestructive, gateMassDestructiveOnEvidence, seedLateAddedPackLines } from '../app/lib/setup/catastrophe-pack.mjs';
+import { seedCatastrophePack, holdMassDestructive, gateMassDestructiveOnEvidence, seedLateAddedPackLines, keyPackLinesOnEffects } from '../app/lib/setup/catastrophe-pack.mjs';
 
 // Load .env / .env.local if present (no-op in Vercel where vars are injected).
 import { ENV_LOAD_REPORT } from './_load-env.mjs';
@@ -175,13 +175,25 @@ try {
 }
 
 // Step 2d: pack lines added after an org was seeded (the real-money spend
-// line, 2026-09-04) land in every org that carries the pack. No-op once
-// every such org holds the line.
+// line, 2026-09-04) land in every org that carries the pack, once each: a line
+// the operator deleted afterwards is remembered and not added again.
 try {
   const added = await seedLateAddedPackLines(sql);
   log(`Catastrophe pack: ${added} late-added line(s) seeded into existing orgs`);
 } catch (err) {
   log(`Warning: Could not seed late-added pack lines — ${err.message}`);
+}
+
+// Step 2e: holds follow the guard engine's effects (2026-12-29). The seeded
+// mass-destructive and real-money lines are re-keyed onto the effect flags
+// when the whole stored rule is exactly one the pack shipped (a row an
+// operator changed in any way is left alone). A no-op once every such row carries the new key. Runs after
+// 2c so a row gated in this same run is re-keyed too.
+try {
+  const rekeyed = await keyPackLinesOnEffects(sql);
+  log(`Catastrophe pack: ${rekeyed} seeded line(s) re-keyed onto engine effect flags`);
+} catch (err) {
+  log(`Warning: Could not re-key pack lines onto engine effects — ${err.message}`);
 }
 
 // ── Step 3: Optionally seed DASHCLAW_API_KEY ───────────────────────────────

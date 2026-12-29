@@ -179,6 +179,8 @@ describe('GET /api/calibration/controller', () => {
     ]);
     mockGetActivePolicies.mockResolvedValue([
       { id: 'gp_1', name: 'High risk gate', policy_type: 'risk_threshold', rules: JSON.stringify({ threshold: 80, action: 'require_approval' }) },
+      // Keyed on what an action does: no score floor, whatever its threshold says.
+      { id: 'gp_3', name: 'Effects line', policy_type: 'risk_threshold', rules: JSON.stringify({ threshold: 0, action: 'require_approval', only_evidence_flags: ['effect_delete'] }) },
       { id: 'gp_2', name: 'Block deploys', policy_type: 'block_action_type', rules: JSON.stringify({ action_types: ['deploy'] }) },
     ]);
 

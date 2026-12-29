@@ -11,7 +11,9 @@
  */
 
 import { recordSentApprovalNotification } from './approvalNotifications';
+import { discordText, NO_MENTIONS } from './discordText';
 import { describeAction, plainNotificationLines } from './plain-language';
+import type { ApprovalGuardContext } from './approvalSurfaces';
 import type { SqlTag } from './types/db';
 
 interface ApprovalAction {
@@ -23,6 +25,9 @@ interface ApprovalAction {
   reversible?: boolean | null;
   status?: string | null;
 }
+
+/** Reads the redacted guard context, or null. Called only once the channel is known to be on. */
+type ReadGuardContext = () => Promise<ApprovalGuardContext | null>;
 
 interface EmbedField {
   name: string;
@@ -49,6 +54,7 @@ interface DiscordComponent {
 interface DiscordMessagePayload {
   embeds: DiscordEmbed[];
   components: DiscordComponent[];
+  allowed_mentions: typeof NO_MENTIONS;
 }
 
 const DISCORD_API = 'https://discord.com/api/v10';
@@ -73,19 +79,16 @@ function isEnabled(): boolean {
  * Build the Discord message payload for a pending_approval action.
  * Exported for unit testing (discord-embed-payload.test.js).
  */
-export function buildEmbedPayload(action: ApprovalAction): DiscordMessagePayload {
+export function buildEmbedPayload(action: ApprovalAction, context?: ApprovalGuardContext | null): DiscordMessagePayload {
   const risk = action.risk_score ?? 0;
   const reversible = action.reversible === false ? 'irreversible' : 'reversible';
   // Discord embed field values cap at 1024 chars — use the room we have and
   // mark any cut honestly (same rule as the Telegram bridge).
-  const fullGoal = action.declared_goal || '—';
-  const goal = fullGoal.length > 1000
-    ? `${fullGoal.slice(0, 1000)}… (+${fullGoal.length - 1000} more chars)`
-    : fullGoal;
+  const goal = discordText(action.declared_goal || '—', 1000);
 
   // Same describeAction() the /approvals card and the decision detail page
-  // read — one sentence, everywhere. No guard-decision intel is available at
-  // this call site, so the translator degrades honestly (see
+  // read — one sentence, everywhere. `context` is the redacted guard context the
+  // card reads too; without it the translator degrades honestly (see
   // plain-language/index.ts). Built from the untruncated declared_goal, so
   // the 1000-char cap above — which only ever applies to the Goal field —
   // can never cut the sentence off (field report 2026-08-07 was exactly this
@@ -94,12 +97,13 @@ export function buildEmbedPayload(action: ApprovalAction): DiscordMessagePayload
     action_type: action.action_type,
     declared_goal: action.declared_goal,
     risk_score: action.risk_score,
+    ...(context ?? {}),
   });
   // Sentence AND warnings, bounded by the same shared helper Telegram uses —
   // Discord caps a description at 4096 chars and rejects the whole message
   // above it, and an unbounded headline used to compose 5164 (2026-08-11
   // pre-merge review).
-  const description = plainNotificationLines(plain).join('\n');
+  const description = discordText(plainNotificationLines(plain).join('\n'), 4000);
 
   const embed: DiscordEmbed = {
     color: BRAND_ORANGE,
@@ -111,10 +115,10 @@ export function buildEmbedPayload(action: ApprovalAction): DiscordMessagePayload
     // to today's.
     ...(description ? { description } : {}),
     fields: [
-      { name: 'Agent',      value: action.agent_id || 'unknown',       inline: true },
-      { name: 'Action',     value: action.action_type || 'unknown',    inline: true },
-      { name: 'Risk score', value: `${risk} • ${reversible}`,          inline: true },
-      { name: 'Goal',       value: goal,                               inline: false },
+      { name: 'Agent',      value: discordText(action.agent_id || 'unknown', 900),    inline: true },
+      { name: 'Action',     value: discordText(action.action_type || 'unknown', 900), inline: true },
+      { name: 'Risk score', value: `${risk} • ${reversible}`,                       inline: true },
+      { name: 'Goal',       value: goal,                                            inline: false },
     ],
     footer: { text: action.action_id || '' },
   };
@@ -137,7 +141,7 @@ export function buildEmbedPayload(action: ApprovalAction): DiscordMessagePayload
     ],
   }];
 
-  return { embeds: [embed], components };
+  return { embeds: [embed], components, allowed_mentions: NO_MENTIONS };
 }
 
 async function openDmChannel(approverUserId: string, token: string): Promise<string | null> {
@@ -163,14 +167,14 @@ async function openDmChannel(approverUserId: string, token: string): Promise<str
   return channelId;
 }
 
-async function sendApprovalMessage(action: ApprovalAction, sql?: SqlTag, orgId?: string): Promise<void> {
+async function sendApprovalMessage(action: ApprovalAction, sql?: SqlTag, orgId?: string, readContext?: ReadGuardContext): Promise<void> {
   const token = process.env.DISCORD_BOT_TOKEN as string;
   const approverUserId = process.env.DISCORD_APPROVER_USER_ID as string;
 
   const channelId = await openDmChannel(approverUserId, token);
   if (!channelId) return;
 
-  const payload = buildEmbedPayload(action);
+  const payload = buildEmbedPayload(action, await readContext?.());
   const res = await fetch(`${DISCORD_API}/channels/${channelId}/messages`, {
     method: 'POST',
     headers: {
@@ -216,17 +220,19 @@ async function sendApprovalMessage(action: ApprovalAction, sql?: SqlTag, orgId?:
  * @param action - the action record
  * @param sql - db handle; when provided, the sent message id is recorded for cross-channel clearing
  * @param orgId - org id for the recorded notification
+ * @param readContext - reads what the guard saw, so the sentence matches the /approvals card
  */
 export async function fireDiscordApproval(
   action: ApprovalAction,
   sql?: SqlTag,
-  orgId?: string
+  orgId?: string,
+  readContext?: ReadGuardContext,
 ): Promise<void> {
   if (!isEnabled()) return;
   if (action?.status !== 'pending_approval') return;
 
   try {
-    await sendApprovalMessage(action, sql, orgId);
+    await sendApprovalMessage(action, sql, orgId, readContext);
   } catch (err) {
     console.warn('[DiscordApprovals] Failed to send approval:', (err as Error)?.message);
   }

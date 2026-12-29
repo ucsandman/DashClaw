@@ -470,6 +470,7 @@ export async function getActionWithRelations(
  * only in chat alerts and the /decisions ledger — never on /approvals, where
  * `action.reasoning` is the AGENT's self-report, not why the guard held it. It
  * is the same column, on the same indexed lookup, so no extra round trip.
+ * `_matched_policies` rides along the same way, for the `grantable` flag.
  */
 export async function getGuardContextsByIds(
   sql: SqlClient,
@@ -481,7 +482,7 @@ export async function getGuardContextsByIds(
   if (unique.length === 0) return out;
 
   const rows = await sql`
-    SELECT id, context, reason
+    SELECT id, context, reason, matched_policies
     FROM guard_decisions
     WHERE org_id = ${orgId} AND id = ANY(${unique})
   `;
@@ -492,6 +493,7 @@ export async function getGuardContextsByIds(
       out.set(String(row.id), {
         ...(parsed as Record<string, unknown>),
         _gating_reason: typeof row.reason === 'string' && row.reason ? row.reason : null,
+        _matched_policies: row.matched_policies ?? null,
       });
     }
   }

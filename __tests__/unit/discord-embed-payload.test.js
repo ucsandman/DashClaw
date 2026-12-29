@@ -100,12 +100,18 @@ describe('buildEmbedPayload', () => {
     // Sentence AND warnings: a card that showed the consequence but dropped
     // the warning withheld the line the operator needed (F2, 2026-08-11).
     expect(embed.description).toBe([
-      'Deletes /tmp/build and everything inside it.',
+      'Removes "/tmp/build" in a temporary folder and everything in it \\(rm\\).',
       'Deleted files do not go to the Recycle Bin.',
     ].join('\n'));
     // Exact command is never hidden or replaced.
     expect(embed.fields[3].name.toLowerCase()).toContain('goal');
     expect(embed.fields[3].value).toBe('Bash: rm -rf /tmp/build');
+  });
+
+  it('says that something cannot be undone once, not twice', () => {
+    const { description } = buildEmbedPayload({ ...baseAction, declared_goal: 'Bash: rm -rf ~/projects' }).embeds[0];
+    expect(description).toContain('Deletes "\\~/projects" in your home folder');
+    expect(description.match(/This cannot be undone\./g)).toHaveLength(1);
   });
 
   it('omits description when the translator has no confident read', () => {
@@ -121,7 +127,7 @@ describe('buildEmbedPayload', () => {
     // record cap, and the channel now says so instead of the operator finding
     // out only if they open the card.
     expect(embed.description).toBe([
-      `Deletes /tmp/${'a'.repeat(75)}… and everything inside it.`,
+      `Removes "/tmp/${'a'.repeat(54)}…" in a temporary folder and everything in it \\(rm\\).`,
       'Deleted files do not go to the Recycle Bin.',
       'This command was too long to record in full, so I can only read the start of it.',
     ].join('\n'));

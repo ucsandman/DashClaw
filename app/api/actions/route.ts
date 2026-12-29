@@ -20,7 +20,10 @@ import { fireApprovalSurfaces } from '../../lib/approvalSurfaces';
 import { redactAny } from '../../lib/security';
 import { actionProvenance } from '../../lib/repositories/actions.repository.shared';
 import { incrementTrialActionCount } from '../../lib/repositories/hosted-workspace.repository';
-import { describeAction } from '../../lib/plain-language';
+import { describeAction, readingOf } from '../../lib/plain-language';
+import { ungrantablePolicyIds } from '../../lib/grantable';
+import { parseJsonArray } from '../../lib/parseJson';
+import { getActivePolicies } from '../../lib/repositories/guardrails.repository';
 import {
   createActionRecord,
   createBlockedActionRecord,
@@ -48,9 +51,10 @@ const GUARD_DECISION_ID_RE = /^act_gd_[a-f0-9]{16}$/;
 /**
  * Attach a plain-English description to each pending-approval row.
  *
- * Exported for unit tests. Read-time only: this never runs on the guard hot
- * path, and improving a phrase re-reads all existing history correctly with
- * no backfill.
+ * Exported for unit tests. What the guard engine read is kept with the decision
+ * (`_reading`), so this does not run the engine for each row again; a row from
+ * before that is read here, up to a length (MAX_LIVE_READ). The older phrases
+ * are still worked out on read, so improving one needs no backfill.
  *
  * Best-effort by design — a failed context read degrades each card to its
  * untranslated form rather than failing the hero surface.
@@ -69,22 +73,37 @@ export async function enrichWithPlainLanguage(
     return new Map<string, Record<string, unknown>>();
   });
 
+  // Rules marked ungrantable. If the read fails, every card keeps its button
+  // and the grant route still refuses, as it always did.
+  const ungrantable = contexts.size === 0 ? new Set<string>() : await getActivePolicies(sql as never, orgId)
+    .then(ungrantablePolicyIds)
+    .catch((err: unknown) => {
+      console.warn('[ACTIONS GET] policy read for grantable failed:', (err as Error)?.message);
+      return new Set<string>();
+    });
+
   return rows.map((row) => {
     const gdId = typeof row.guard_decision_id === 'string' ? row.guard_decision_id : null;
-    const context = gdId ? contexts.get(gdId) : undefined;
+    const { _matched_policies: matched, ...context }: Record<string, unknown> = (gdId ? contexts.get(gdId) : undefined) ?? {};
     // Posture visibility (RFC 2026-08-13 §6): which regime produced the
     // verdict — compact, read-time, absent for local-only decisions.
-    const xv = context?._external_verdict as
+    const xv = context._external_verdict as
       | { regime?: string; raw_verdict?: string; provider_id?: string }
       | undefined;
+    // Redacted again on the way out. The sentence below is written from this
+    // copy, so it can never quote something the response itself hides.
+    const shown = gdId && contexts.has(gdId) ? (redactAny(context, []) as Record<string, unknown>) : null;
     return {
       ...row,
-      context: context ? redactAny(context, []) : null,
+      context: shown,
       provenance: actionProvenance(row),
+      // False when a rule that held this action can never be granted away: the
+      // same test POST /api/approvals/[actionId]/grant answers 403 on.
+      grantable: !parseJsonArray(matched).some((id) => ungrantable.has(String(id))),
       // Why the guard held this action, as opposed to `row.reasoning`, which is
       // the agent's own account of what it was doing. Carried on the context
       // read as `_gating_reason` (actions.repository.create.ts).
-      gating_reason: typeof context?._gating_reason === 'string' ? context._gating_reason : null,
+      gating_reason: typeof context._gating_reason === 'string' ? context._gating_reason : null,
       ...(xv
         ? {
             external_verdict: {
@@ -102,8 +121,14 @@ export async function enrichWithPlainLanguage(
         // action_records has no such column (schema/schema.js:165), so the
         // row can never carry one and reading it first only made this look
         // like it had a fallback it never had.
-        target: (context?.target as string | null) ?? null,
-        intel: (context?.intel as never) ?? null,
+        target: (context.target as string | null) ?? null,
+        intel: (context.intel as never) ?? null,
+        // What the guard read, and what it concluded: the only way an MCP call
+        // or a held script write can say what it does. Both already travel in
+        // `context`; nothing new leaves here.
+        act: shown?.act,
+        evidence_flags: shown?.evidence_flags,
+        reading: readingOf(shown, row.declared_goal),
       }),
     };
   });

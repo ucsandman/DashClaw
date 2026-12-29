@@ -24,6 +24,16 @@ export const PROTECTED_PATH_GROUPS: Record<string, string[]> = {
   'cron/gateway': ['**/cron/**', 'vercel.json', '**/gateway*', '**/openclaw.json', 'docker-compose.yml', 'Dockerfile'],
 };
 
+/**
+ * The file patterns the default pack ships on its secret-file line (policies.yml,
+ * `hold_secret_file_writes`; a test keeps the two equal). They are about files, so
+ * a web page that is only read and whose address happens to look like one is not
+ * a hit: see `protected_path` in policy.ts.
+ */
+export const DEFAULT_PACK_FILE_PATTERNS: ReadonlySet<string> = new Set([
+  '**/.env', '**/.env.local', '**/.env.production', '**/secrets/**', '**/*.pem', '**/id_rsa*', '**/*.key',
+]);
+
 /** Normalize a filesystem path for glob matching. */
 export function normalizePath(p: unknown): string {
   if (p == null) return '';

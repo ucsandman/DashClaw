@@ -230,6 +230,8 @@ export async function applyApprovalPause(deps: GuardPhaseDeps, acc: GuardAccumul
  *    disarm BY FIRING IT is not a rule; catastrophe and control-plane
  *    interruptions keep reaching a human however noisy they get. Those surface
  *    as a proposal on /policies instead, where one click deactivates them.
+ *  - It never demotes an act the guard itself read as destructive (evidence
+ *    flag `effect_stop` or `protected_target`), whatever rule held it.
  *  - It never demotes when ANY gating policy is under budget. One healthy rule
  *    on the same action keeps the interrupt: relief is only ever as wide as
  *    the defect.
@@ -241,6 +243,17 @@ export async function applyApprovalPause(deps: GuardPhaseDeps, acc: GuardAccumul
  * pause — before authority selection. The later execution claim is the only
  * operation that consumes an operator's single-use approval.
  */
+/**
+ * Did the guard itself read this act as destructive? Then no automated pass may
+ * remove the interruption. What the act DOES outranks how often it was asked and
+ * how it scored: volume proves a rule is miscalibrated, not that the eleventh
+ * `terraform destroy` is safe. The flags are server-set (foldEvidenceIntoContext).
+ */
+export function readAsDestructive(context: GuardPhaseDeps['context']): boolean {
+  const flags = Array.isArray(context.evidence_flags) ? context.evidence_flags : [];
+  return flags.some((f) => f === 'effect_stop' || f === 'protected_target');
+}
+
 /**
  * The one way an automated pass is allowed to remove an interruption:
  * require_approval → `warn`, never to `allow`. Shared by the interruption
@@ -268,6 +281,7 @@ export function demoteToWarn(
 export async function applyInterruptionBudget(deps: GuardPhaseDeps, acc: GuardAccumulator): Promise<void> {
   if (acc.highestDecision !== 'require_approval') return;
   if (acc.gatingPolicies.length === 0) return;
+  if (readAsDestructive(deps.context)) return;
   // F1: an ungrantable rule is never auto-relaxed, however loud it gets. The
   // warning keeps the over-budget condition visible in the decision record so
   // the ledger explains why nothing was relaxed.

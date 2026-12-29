@@ -129,7 +129,7 @@ describe('fireTelegramApproval — payload', () => {
     await new Promise((r) => setImmediate(r));
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body);
-    const headlineIdx = body.text.indexOf('Deletes /tmp/build and everything inside it.');
+    const headlineIdx = body.text.indexOf('Removes "/tmp/build" in a temporary folder and everything in it (rm).');
     const goalIdx = body.text.indexOf('Goal: Bash: rm -rf /tmp/build');
     expect(headlineIdx).toBeGreaterThan(-1);
     expect(goalIdx).toBeGreaterThan(-1);
@@ -172,7 +172,7 @@ describe('fireTelegramApproval — payload', () => {
     await new Promise((r) => setImmediate(r));
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body);
-    const expectedHeadline = `Deletes /tmp/${'a'.repeat(75)}… and everything inside it.`;
+    const expectedHeadline = `Removes "/tmp/${'a'.repeat(54)}…" in a temporary folder and everything in it (rm).`;
     expect(body.text).toContain(expectedHeadline);
     expect(body.text).toContain('more chars — open the action link for the rest');
 

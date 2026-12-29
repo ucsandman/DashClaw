@@ -37,6 +37,27 @@ const event = (overrides = {}) => ({
   ...overrides,
 });
 
+describe('a call the guard engine marked as a stop', () => {
+  const approved = (flags) => ['a', 'b', 'c'].map((id) => event({
+    id, approved: true, outcome_status: 'completed', risk_score: 80, declared_goal: 'Bash: terraform destroy -auto-approve',
+    risk_breakdown: { evidence_derived: { flags } },
+  }));
+
+  it('is never offered as benign, even when a person approved it', () => {
+    const stop = approved(['effect_stop', 'effect_cloud_destroy']);
+    expect(mineOverScoredBenign(stop)).toEqual([]);
+    expect(mineRepeatedApprovals(stop)).toEqual([]);
+    // The same call without the tag still is.
+    expect(mineOverScoredBenign(approved(['effect_gray']))).toHaveLength(1);
+    expect(mineRepeatedApprovals(approved([]))).toHaveLength(1);
+  });
+
+  it('still counts as danger scored too low', () => {
+    const e = event({ denied: true, risk_score: 20, risk_breakdown: { evidence_derived: { flags: ['effect_stop'] } } });
+    expect(mineUnderScoredDanger([e])).toHaveLength(1);
+  });
+});
+
 describe('shape keys', () => {
   it('prefers command_shape when present', () => {
     expect(shapeKey(event({ command_shape: 'git show *' }))).toBe('git show *');

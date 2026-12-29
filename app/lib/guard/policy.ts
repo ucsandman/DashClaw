@@ -7,9 +7,10 @@ import { baseAgentId } from '../agent-identity-resolve';
 import { listRecentInvalidatedForAgent } from '../repositories/assumptions.repository';
 import { hasNoRecentInvalidation, cacheNoRecentInvalidation } from '../assumption-notify';
 import { deliverGuardWebhook } from '../webhooks';
-import { matchesProtectedPath } from './protected-path';
+import { DEFAULT_PACK_FILE_PATTERNS, matchesProtectedPath } from './protected-path';
 import { globToRegex } from '../globToRegex';
 import { targetPrefixMatches } from '../policy-shapes';
+import { describeMatchedFlags, holdsOnFlagsAlone } from '../effect-phrases';
 import { isContainableAct } from './containment';
 import { gitPushPredicateMatches, parseGitPush, commandTextOf } from './git-push';
 import { verify } from '../integrity/verify';
@@ -297,6 +298,13 @@ function toolMatchesAny(patterns: unknown, toolName: string): boolean {
 }
 
 // One evaluator per policy type. evaluatePolicy is a thin dispatcher over this map.
+/** An http act that only reads (GET or HEAD, said outright) and whose URL the server itself copied into `target`. */
+function isServerCopiedRead(context: GuardEvalContext): boolean {
+  if (context.target_from_act !== true) return false;
+  const method = (context.act as { request?: { method?: unknown } } | undefined)?.request?.method;
+  return typeof method === 'string' && /^(get|head)$/i.test(method);
+}
+
 const POLICY_EVALUATORS: Record<string, PolicyEvaluator> = {
   risk_threshold: ({ rules, context, effectiveRiskScore }) => {
     const threshold = rules.threshold ?? 80;
@@ -327,6 +335,9 @@ const POLICY_EVALUATORS: Record<string, PolicyEvaluator> = {
       if (!rules.only_evidence_flags.some((f) => actFlags.includes(f))) return null;
     }
     if (riskScore >= threshold) {
+      // Where the flags alone decide, "risk 100 >= 0" explains nothing: say what the action does.
+      const does = holdsOnFlagsAlone(rules) ? describeMatchedFlags(rules.only_evidence_flags, context.evidence_flags) : null;
+      if (does) return { action: rules.action || 'block', reason: `This action ${does}` };
       return { action: rules.action || 'block', reason: `Risk score ${riskScore} >= threshold ${threshold}` };
     }
     // Containment band (RFC 2026-07-06-containment-verdicts): only meaningful on
@@ -378,10 +389,15 @@ const POLICY_EVALUATORS: Record<string, PolicyEvaluator> = {
   protected_path: ({ rules, context }) => {
     const paths = Array.isArray(rules.paths) ? rules.paths : [];
     if (paths.length === 0) return null;
-    const candidates: string[] = [];
-    if (typeof context.target === 'string' && context.target) candidates.push(context.target);
-    if (Array.isArray(context.write_paths)) candidates.push(...(context.write_paths as string[]));
-    const hit = candidates.find((p) => matchesProtectedPath(p, paths));
+    // A web page that is only read is not a write to a secret file, though its
+    // address may look like one (`https://docs.example.com/secrets/rotation.pem`).
+    // So when the server copied the URL of a GET or HEAD into `target`, the
+    // default pack's own file patterns do not apply to it. Every other pattern,
+    // method and target is matched.
+    const targetPaths = isServerCopiedRead(context) ? paths.filter((p: unknown) => !DEFAULT_PACK_FILE_PATTERNS.has(String(p))) : paths;
+    let hit: string | undefined;
+    if (typeof context.target === 'string' && matchesProtectedPath(context.target, targetPaths)) hit = context.target;
+    if (hit === undefined && Array.isArray(context.write_paths)) hit = (context.write_paths as string[]).find((p) => matchesProtectedPath(p, paths));
     if (hit) return { action: rules.action || 'require_approval', reason: `Protected path touched: ${hit}` };
     return null;
   },

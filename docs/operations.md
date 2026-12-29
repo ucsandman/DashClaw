@@ -4,7 +4,7 @@ You connected an agent. This page is the operator's side of the product: what to
 
 ## Day one: give guard something to enforce
 
-A fresh self-hosted instance seeds the **catastrophe-only** pack at its first migrate: mass-destructive operations and secret-file writes are held for approval, and a warn-only rate limit nets runaways. Hosted trial workspaces start on the same pack. Everything else runs, so the next thing to do is decide how much more you want to gate:
+A fresh self-hosted instance seeds the **catastrophe-only** pack at its first migrate: mass-destructive operations, the loss of databases, cloud resources and published git history, secrets leaving the machine, secret-file writes, force pushes over protected branches, guard tampering, code the guard cannot read, and real purchases are held for approval, and a warn-only rate limit nets runaways. Hosted trial workspaces start on the same pack. Everything else runs, so the next thing to do is decide how much more you want to gate:
 
 - **Adopt a policy mode.** `/policies` → import a named pack. `claude-code-starter` layers approval gates on network calls and package installs on top of the catastrophe baseline; [policy modes](./policy-modes.md) lists the rest (SOC 2 alignment, Enterprise Strict, …).
 - **Build your own.** The policy builder ships ten pre-built safety switches (Deploy Gate, Risk Threshold, Rate Limiter, Evidence Required, and others), an AI generator, and YAML import.

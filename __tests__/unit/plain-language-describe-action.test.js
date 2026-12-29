@@ -9,7 +9,9 @@ describe('describeAction dispatch', () => {
       risk_score: 85,
       intel: { bash: { intent: 'destructive', reversible: false } },
     });
-    expect(out.headline).toContain('Overwrites');
+    // The guard engine's sentence since 2026-12-29 (was "Overwrites the shared code history on GitHub.").
+    expect(out.headline).toContain('overwriting the shared history');
+    expect(out.reversible).toBe(false);
   });
 
   it('routes PowerShell down the same path as Bash', () => {
