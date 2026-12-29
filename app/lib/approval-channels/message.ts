@@ -1,0 +1,114 @@
+/**
+ * The words every approval channel shares. One builder, so a Slack card, an
+ * email and a text message never disagree about what is being asked, and all
+ * of them say the same sentence the /approvals card shows.
+ */
+import { describeAction, plainNotificationLines } from '../plain-language';
+import type { ApprovalActionView, ApprovalMessageContent } from './types';
+
+const SUMMARY_LIMIT = 140;
+
+/**
+ * Fit text into `budget` characters, saying so when it cuts. An invisible
+ * truncation once made a real command unjudgeable, so the cut is always named.
+ */
+export function fitText(text: string, budget: number): string {
+  if (text.length <= budget) return text;
+  const note = (n: number) => ` … (+${n} more chars, open the approval for the rest)`;
+  const keep = budget - note(text.length).length;
+  // No room to say how much is missing: cut hard, still marked where possible.
+  if (keep < 0) return budget > 0 ? `${text.slice(0, budget - 1)}…` : '';
+  return `${text.slice(0, keep)}${note(text.length - keep)}`;
+}
+
+/** action_records.reversible is an integer column (0 or 1); API callers send a boolean. */
+function isIrreversible(flag: unknown): boolean {
+  return flag === false || flag === 0 || flag === '0';
+}
+
+export function buildApprovalContent(action: ApprovalActionView): ApprovalMessageContent {
+  const goal = action.declared_goal || '—';
+  const actionType = action.action_type || 'unknown';
+  const plain = describeAction({
+    action_type: action.action_type,
+    declared_goal: action.declared_goal,
+    risk_score: action.risk_score,
+  });
+  const plainLines = plainNotificationLines(plain);
+  const summarySource = plainLines.length > 0 ? (plainLines[0] as string) : `${actionType}: ${goal}`;
+  return {
+    title: 'DashClaw approval needed',
+    summary: fitText(summarySource.replace(/\s+/g, ' ').trim(), SUMMARY_LIMIT),
+    agent: action.agent_id || 'unknown',
+    actionType,
+    risk: action.risk_score ?? 0,
+    reversibleLabel: isIrreversible(action.reversible) ? 'irreversible' : 'reversible',
+    plainLines,
+    goal,
+    actionId: action.action_id,
+  };
+}
+
+const CHANNEL_NAMES: Record<string, string> = {
+  slack: 'Slack', teams: 'Teams', email: 'email', sms: 'text message', pagerduty: 'PagerDuty',
+  telegram: 'Telegram', discord: 'Discord', push: 'the phone app',
+};
+
+const UUID_RE = /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/gi;
+
+/**
+ * Who answered, as it may be shown to everyone else on every other channel.
+ * Actor ids are `<channel>:<provider id>`, and the provider id can be a phone
+ * number or a mailbox. Those are masked: the audit log keeps the full id, a
+ * shared Slack channel only learns "+1•••0199 by text message".
+ */
+export function publicActorLabel(resolvedBy: string): string {
+  const raw = String(resolvedBy || '').trim();
+  if (!raw) return 'an operator';
+  const cut = raw.indexOf(':');
+  const prefix = cut > 0 ? raw.slice(0, cut) : '';
+  const name = CHANNEL_NAMES[prefix];
+  if (!name) {
+    // Unknown origin. Never show something that looks like a phone number or
+    // a mailbox, whatever it is labelled as.
+    return /\+?[0-9][0-9 ().-]{6,}[0-9]/.test(raw.replace(UUID_RE, '')) || raw.includes('@') ? 'an approver' : raw.slice(0, 80);
+  }
+  const id = raw.slice(cut + 1);
+  if (prefix === 'sms') {
+    const digits = id.replace(/[^0-9]/g, '');
+    return digits.length >= 4 ? `a phone ending ${digits.slice(-4)} (${name})` : `an approver (${name})`;
+  }
+  if (prefix === 'email') {
+    const at = id.lastIndexOf('@');
+    return at > 0 ? `${id.slice(0, 1)}***${id.slice(at)} (${name})`.slice(0, 80) : `an approver (${name})`;
+  }
+  return `${id.slice(0, 60)} (${name})`;
+}
+
+/** One line for a message that has been answered somewhere. */
+export function resolvedText(decision: string, resolvedBy: string): string {
+  if (decision === 'expire') {
+    return 'Expired. The requesting agent stopped waiting for this decision. No action needed here.';
+  }
+  const verb = decision === 'allow' ? 'Approved' : 'Denied';
+  return `${verb} by ${publicActorLabel(resolvedBy)}. No action needed here.`;
+}
+
+/** What to tell the person who just answered, for each way a decision can land. */
+export function outcomeText(outcome: { status: string; decision?: string; current?: string }): string {
+  switch (outcome.status) {
+    case 'resolved':
+      return outcome.decision === 'allow' ? 'Approved. The agent may proceed.' : 'Denied. The agent was stopped.';
+    case 'expired':
+      return 'This approval expired: the agent stopped waiting. Nothing was changed.';
+    case 'already_resolved':
+      return `Already resolved (${outcome.current || 'answered elsewhere'}). Nothing was changed.`;
+    case 'duplicate':
+      return 'Already received. Nothing was changed.';
+    case 'not_found':
+    case 'invalid_target':
+      return 'That approval was not found or the code is no longer valid. Nothing was changed.';
+    default:
+      return 'Something went wrong and nothing was changed. Open DashClaw to answer this approval.';
+  }
+}

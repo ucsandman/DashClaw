@@ -1,7 +1,7 @@
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { getSql as getDbSql } from '../../../lib/db';
 import { apiErrorResponse } from '../../../lib/apiErrors';
 import { validateActionOutcome } from '../../../lib/validate.js';
@@ -10,6 +10,7 @@ import { getOrgId, getUserId } from '../../../lib/org';
 import { resolveAgentIdentity } from '../../../lib/identity-resolution';
 import { authorizeActionExecutionDetailed } from '../../../lib/guard/execution';
 import { EVENTS, publishOrgEvent } from '../../../lib/events';
+import { clearApprovalNotifications } from '../../../lib/approvalNotifications';
 import { redactAny } from '../../../lib/security';
 import { estimateCost } from '../../../lib/billing';
 import { getModelPricing } from '../../../lib/repositories/settings.repository';
@@ -65,6 +66,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ acti
       const expired = await expireOverdueApproval(sql, orgId, actionId);
       if (expired) {
         void publishOrgEvent(EVENTS.ACTION_UPDATED, { orgId, action: expired });
+        after(() => clearApprovalNotifications(sql, {
+          orgId, actionId, decision: 'expire', resolvedBy: 'system:expiry', resolvedVia: 'expiry',
+        }));
         result.action = { ...result.action, ...expired };
       }
     }

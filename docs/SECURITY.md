@@ -31,6 +31,8 @@ Scope: `middleware.js` public allowlist, stable/beta mutating API posture, centr
 | `/api/cron/*` | Scheduled maintenance jobs | Vercel/cron callers cannot present app API-key middleware auth. | Each active cron route requires `Authorization: Bearer $CRON_SECRET`, fails closed when unset, and uses timing-safe comparison. Covered by `cron-auth` tests. |
 | `/api/telegram/webhook` | Telegram approval callback | Telegram must POST directly to the webhook. | Timing-safe `x-telegram-bot-api-secret-token`, admin chat allowlist, callback-data regex, fixed Telegram API host, and atomic approval update. |
 | `/api/discord/interactions` | Discord approval callback | Discord must POST directly to the interaction URL. | Ed25519 raw-body signature, timestamp anti-replay, sender allowlist, callback-data regex, fixed Discord API host, and async atomic approval update. |
+| `/api/approval-channels/slack`, `/teams`, `/sms`, `/pagerduty` | Approval channel callbacks | The provider must POST directly. | Provider authentication, approver allowlist, replay guard, atomic resolve. See [Approval channel callbacks](#approval-channel-callbacks). |
+| `/api/approval-channels/link` | Signed approval link | An approver answers from a device that is not signed in. | Signed single use token. A link is a bearer credential. See [Approval channel callbacks](#approval-channel-callbacks). |
 | `/api/docs/raw` | SDK markdown | Public documentation fetch for docs UI. | Reads fixed repo files only; optional legacy source is static and deprecated. |
 | `/api/integrity/jwks` | Public JWKS | Third parties need issuer public keys to verify proof receipts/bundles. | Serves public JWK members only; empty/error states return empty key set rather than a secret-bearing 500. |
 | `/api/integrity/verify` | Receipt/bundle verifier | Anyone holding an artifact should be able to verify it independently. | Stateless verification against published JWKS; bad input or internal errors return non-verification, not privileged data. |
@@ -39,6 +41,45 @@ Scope: `middleware.js` public allowlist, stable/beta mutating API posture, centr
 | `/api/marketing/*` | Anonymous funnel telemetry | Public marketing visitors have no session/API key. | Event names are allowlisted; properties are flat, type-limited, capped at 8 keys and 200 bytes/value; middleware rate limit and 2 MB body cap still apply; response does not reveal Redis state. |
 | `/practical-systems` | Public page | Marketing/content page. | Non-API page; no mutating handler. |
 | `/replay` | Public replay page | Shareable read-only replay route. | Non-API page prefix; API data access remains controlled by the underlying route handlers. |
+
+### Approval channel callbacks
+
+Five public paths were added under `/api/approval-channels/`. They are listed one by one in `middleware.js`, so the bare `GET, POST /api/approval-channels` status route stays authenticated (admin). Setup is in [`approval-channels.md`](./approval-channels.md). The Slack, Teams, Twilio and PagerDuty signature formats are tested against local emulators only and are not yet verified against the live providers.
+
+| Path | What authenticates it | Replay guard |
+| --- | --- | --- |
+| `/api/approval-channels/slack` | HMAC SHA256 over timestamp and raw body, 5 minute window; approver member id allowlist; optional workspace id | Signature remembered for 15 minutes |
+| `/api/approval-channels/teams` | Bot Framework JWT (RS256, issuer, audience, service URL); tenant check; approver allowlist; one time button token from that approver's own chat | Conversation and activity id remembered for 1 hour; the token is single use |
+| `/api/approval-channels/sms` | Twilio HMAC SHA1 over URL and parameters; approver phone allowlist; a required 6 character reply code bound to the phone it was sent to; plain field names with `AccountSid` signed first, so bytes cannot move between the URL and the fields | Message id remembered for 10 years, so no text is accepted twice |
+| `/api/approval-channels/pagerduty` | PagerDuty v3 HMAC SHA256 over the raw body; approver user id allowlist; event no older than 15 minutes | Event id remembered for 24 hours |
+| `/api/approval-channels/link` | A one intent proof made with a signed single use token, checked against a stored row | The row is spent atomically |
+
+The hardened existing callbacks: `/api/telegram/webhook` now also requires a one time button token and remembers each update for 24 hours. `/api/discord/interactions` remembers each interaction id for 15 minutes.
+
+**Link and button tokens.** Both are signed with a key derived from `NEXTAUTH_SECRET` and tied to one stored row (`approval_channel_tokens`) that holds the org, action, channel, recipient and expiry. A link token is stored only as a hash. A button token is bound to one decision, so an Approve token cannot be replayed as a Deny, and only the approver it was sent to can use it. All credentials for one recipient share the row, so using one spends the others. They are all revoked when the approval is resolved anywhere. Only email and SMS links are redeemable through `/link`. Opening `/approve?link=<token>` decides nothing; the decision is a separate POST. PagerDuty and Teams link to `/approve`, which requires sign in.
+
+**Link requests.** The page never sends the token to the server. It sends `{ id, intent, proof }`, where `proof` is `base64url(HMAC-SHA256(key = token, message = "dashclaw-link.v1:" + intent))`, so a captured preview cannot be turned into a decision. A body with `token` is refused. A link dies when its recipient leaves the approver list or the channel is turned off.
+
+**Burn on failed authentication.** Telegram does not sign the update body, and a Teams card submit is covered by a bearer token and not by a body signature. That is why their buttons carry one time tokens. A genuine button token that appears on a request that fails authentication is treated as stolen and burned. So is any button token on a request that does not complete, and a token is never given back after a failure.
+
+**Fail closed.** A missing secret, empty approver list, bad signature, stale timestamp, wrong tenant or workspace, unknown sender or unreadable body all answer the same 401 with no detail on the signed callbacks. If the replay store or the org's settings cannot be read, the callback is refused with 503 and never falls back to environment values. The link endpoint is different: 400 for a malformed body, 404 for an unknown or dead link, 409 when already answered, 410 when expired.
+
+**Web push registration.** Only a signed in person can register a device. API keys, the operator key and OAuth clients are refused with 403, and only the person who registered a device can remove it.
+
+**Analytics.** When analytics is enabled it never receives the `link` or `d` query parameters.
+
+**Masked actor.** Messages on other channels show a phone number as "a phone ending 0199" and a mailbox as "a***@example.com". The audit log keeps the full id.
+
+**Emulator switch.** `DASHCLAW_CHANNEL_EMULATOR_URL` points provider calls at the local emulator hub. It is honored only for an `http` loopback address, so it cannot send a token to another machine. In that mode channel credentials stored in org settings are not loaded. Environment variables are still read, so use throwaway values when running the emulator.
+
+**Residual risks.**
+
+- The link token travels in the URL query string, so it can appear in the access logs of your own host or proxy until it is used or expires.
+- A holder of a PagerDuty account level API key can write notes in another user's name, so PagerDuty answers are only as strong as control of that key.
+- SMS answers rest on the reply code reaching only the approver's phone.
+- A link is a bearer credential for whoever can read that mailbox or phone. Use personal mailboxes, and never give a governed agent access to an approver's mailbox, phone or chat account: it could then answer its own requests.
+- Telegram and Teams bodies are not signed by the provider. The one time token is what ties a tap to one decision and one approver.
+- Channel answers are only as strong as the approver's provider account.
 
 ### Mutating API Posture
 
@@ -435,6 +476,7 @@ DashClaw includes Data Loss Prevention (DLP) redaction to reduce the chance of s
   - `/api/cron/*` (`Authorization: Bearer $CRON_SECRET` required in every handler)
   - `/api/docs/raw`, `/api/prompts/*` (read-only content endpoints; specific prompt-management routes like `/api/prompts/templates`, `/render`, `/runs`, `/stats` re-enforce auth in middleware before reaching the handler)
   - `/api/telegram/webhook` and `/api/discord/interactions` (public-by-necessity inbound webhooks; each verifies its own signature inside the handler — Telegram via `X-Telegram-Bot-Api-Secret-Token` + chat-id allowlist, Discord via Ed25519 signature + user-id allowlist)
+  - `/api/approval-channels/{slack,teams,sms,pagerduty,link}` (approval channel callbacks; see [Approval channel callbacks](#approval-channel-callbacks))
 - `/setup` is the one intentional pre-auth page exception on the UI side. It is public so first-time operators can diagnose broken auth/setup states, but the page uses a public-safe projection that exposes verification status only, not secrets or raw configuration values.
 - `/api/setup/proof` follows the same projection model: anonymous callers receive a sanitized JSON proof artifact, while authenticated operators receive richer operational detail.
 - `/api/setup/live-proof` is not public. It stays behind normal API auth and only mints signed proof tokens from successful SDK validation summaries. The token contains sanitized verification metadata only and is designed to be safe to attach to `/setup?proof=...`.

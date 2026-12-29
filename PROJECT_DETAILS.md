@@ -24,7 +24,7 @@ Generated inventories remain authoritative for generated facts:
 | SDK parity by domain | `docs/sdk-parity.md` |
 | Durable execution finality spec | `docs/architecture/durable-execution-finality.md` |
 
-As of this verification (2026-08-12), generated API inventory reports **136 routes**: **43 stable**, **18 beta**, **75 experimental**.
+As of this verification (2026-08-12), generated API inventory reports **139 routes**: **43 stable**, **18 beta**, **78 experimental**.
 
 ## Product boundary
 
@@ -190,11 +190,29 @@ DashClaw is intentionally multi-surface. Claude Code hooks are one strong integr
 | Hermes Agent plugin | Per-turn governance context injection, secret redaction, and session-lifecycle hooks | `.hermes/hooks/`, `plugins/dashclaw/.hermes-plugin/`, `scripts/install-hermes-plugin.{sh,ps1}` |
 | OpenClaw plugin | OpenClaw lifecycle-native governance | `packages/openclaw-plugin/` |
 | REST API | Custom frameworks and direct integrations | `app/api/**/route.ts`, generated inventory/OpenAPI docs |
-| Webhooks and approvals | Operator notification and external systems | Slack/Discord/Telegram adapters, webhook routes, approval bridges |
+| Webhooks and approvals | Operator notification and external systems | Slack, Teams, email, SMS, PagerDuty, Telegram and Discord approval channels, phone web push, webhook routes |
 
 Webhook delivery formats per destination host: `*.logic.azure.com` gets the Teams Workflows envelope, and `hooks.slack.com`, `discord.com`, and `events.pagerduty.com` get platform-native payloads; every other destination receives the generic byte-identical JSON payload.
 
 Framework examples exist for OpenAI, Anthropic, LangGraph, CrewAI, AutoGen, Claude Managed Agents custom tools, Claude Managed Agents MCP, and Claude Managed Agents MCP plus Governance Skill. See `examples/README.md`.
+
+## Approval channels
+
+Seven channels let a person answer a pending approval: Slack, Microsoft Teams, email, SMS, PagerDuty, Telegram and Discord. The `/approve` PWA can also send Web Push. These are approval surfaces for operators, not tools for agents: a channel never executes anything and grants nothing the dashboard does not. Setup is in [`docs/approval-channels.md`](docs/approval-channels.md).
+
+| Piece | Where | Role |
+|:---|:---|:---|
+| Channel library | `app/lib/approval-channels/` | One adapter per channel (Slack, Teams, email, SMS, PagerDuty, push), dispatch, link and button tokens, replay guard, and one resolver that every channel decision goes through. |
+| Inbound route | `POST /api/approval-channels/[channel]` (`slack`, `teams`, `sms`, `pagerduty`, `link`) | Public. Each provider or signed link proves itself. |
+| Status route | `GET, POST /api/approval-channels` | Admin. Channel readiness and "send test approval". |
+| Push route | `GET, POST, DELETE /api/push/subscriptions` | Authenticated. VAPID public key and the device's subscription. |
+| Existing callbacks | `POST /api/telegram/webhook`, `POST /api/discord/interactions` | Telegram and Discord keep their own routes. |
+| Tables | `approval_channel_tokens`, `push_subscriptions` | Added by `drizzle/0080_approval_channels.sql`. |
+| Acceptance harness | `scripts/mobile-acceptance/` | Mobile acceptance harness and the provider emulator hub. `npm run test:mobile -- <scenario>` runs a scenario; `npm run channels:demo` starts DashClaw with every emulator. |
+
+`/approve?link=<token>` renders the single approval confirm page without a session. The token is the credential.
+
+The Slack, Teams, email, SMS, PagerDuty and push wire formats are proven against the local emulators only, not against the live providers.
 
 ## SDK surface area
 
@@ -271,6 +289,7 @@ Release-readiness passes may additionally run SDK integration checks, startup sm
 | `app/lib/notification-adapters/` | Slack, Discord, Linear, GitHub, Email notification adapters. |
 | `app/lib/telegramApprovals.ts` | Telegram approval messages and inline callbacks. |
 | `app/lib/discordApprovals.ts` | Discord approval messages and interaction bridge. |
+| `app/lib/approval-channels/` | Slack, Teams, email, SMS, PagerDuty and web push approval adapters and the shared resolver. |
 | `app/lib/capability-invoke.ts` | Governed HTTP capability invocation (the `dashclaw_invoke` seam). |
 | `app/lib/template-vars.ts` | Template variable substitution. |
 | `app/lib/billing.ts` | Token-cost pricing helpers (backs guard cost estimation). |

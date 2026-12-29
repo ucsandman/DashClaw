@@ -21,16 +21,23 @@ function signDiscord(timestamp, rawBody) {
 
 const {
   mockFetch,
-  mockGetActionSummary,
+  mockGetActionStatus,
   mockRecordApproval,
   afterCallbacks,
   mockAfter,
+  mockExpire, mockCheckAndRecord, mockLogActivity, mockPublish, mockWebhooks, mockClear,
 } = vi.hoisted(() => {
   const afterCallbacks = [];
   return {
     mockFetch: vi.fn(),
-    mockGetActionSummary: vi.fn(),
+    mockGetActionStatus: vi.fn(),
     mockRecordApproval: vi.fn(),
+    mockExpire: vi.fn(),
+    mockCheckAndRecord: vi.fn(),
+    mockLogActivity: vi.fn(async () => {}),
+    mockPublish: vi.fn(async () => {}),
+    mockWebhooks: vi.fn(async () => {}),
+    mockClear: vi.fn(async () => {}),
     afterCallbacks,
     // Capture callbacks that the route hands to next/server's after().
     // Tests run them explicitly via flushAfter() to simulate post-response work.
@@ -44,18 +51,50 @@ vi.mock('next/server', async (importOriginal) => {
   return { ...actual, after: (cb) => mockAfter(cb) };
 });
 vi.mock('../../app/lib/db.js', () => ({ getSql: () => ({}) }));
+// The real shared resolver and the real replay guard run here. Only the
+// repositories and the side effects they schedule are faked, so these tests
+// prove what the route does to an action, not which helper it called.
 vi.mock('../../app/lib/repositories/actions.repository.js', () => ({
-  getActionSummary: (...a) => mockGetActionSummary(...a),
+  getActionStatus: (...a) => mockGetActionStatus(...a),
+  getActionSummary: async (_sql, _org, id) => ({ action_id: id, agent_id: 'a', risk_score: 10 }),
+  isApprovalOverdue: (row) => row.overdue === true,
+  expireOverdueApproval: (...a) => mockExpire(...a),
   recordApproval: (...a) => mockRecordApproval(...a),
 }));
+vi.mock('../../app/lib/repositories/jti-replay.repository.js', () => ({
+  checkAndRecord: (...a) => mockCheckAndRecord(...a),
+}));
+vi.mock('../../app/lib/audit.js', () => ({ logActivity: (...a) => mockLogActivity(...a) }));
+vi.mock('../../app/lib/events.js', () => ({
+  EVENTS: { ACTION_UPDATED: 'action.updated' },
+  publishOrgEvent: (...a) => mockPublish(...a),
+}));
+vi.mock('../../app/lib/webhooks.js', () => ({ fireWebhooksForApproval: (...a) => mockWebhooks(...a) }));
+vi.mock('../../app/lib/guard/calibration-feedback.js', () => ({ ingestApprovalAdjudication: vi.fn(async () => {}) }));
+vi.mock('../../app/lib/approvalNotifications.js', () => ({ clearApprovalNotifications: (...a) => mockClear(...a) }));
 
 const { POST } = await import('../../app/api/discord/interactions/route.js');
+
+let nextInteractionId = 9000;
+
+// First claim of a nonce wins, like the ON CONFLICT DO NOTHING insert.
+function resetReplayStore() {
+  const seen = new Set();
+  mockCheckAndRecord.mockImplementation(async (_sql, { issuer, jti }) => {
+    const key = `${issuer}|${jti}`;
+    if (seen.has(key)) return 'replayed';
+    seen.add(key);
+    return 'unique';
+  });
+}
 
 /**
  * Build a request whose .text() returns rawBody (Discord signs bytes, not the
  * parsed object). The route MUST call request.text() — never request.json().
  */
-function signedRequest(bodyObj, { skipSig = false, badSig = false, skewSec = 0, headerOverrides = {} } = {}) {
+// Every real interaction carries a fresh id. Pass one to model a replay.
+function signedRequest(interaction, { skipSig = false, badSig = false, skewSec = 0, headerOverrides = {} } = {}) {
+  const bodyObj = { id: `int_${nextInteractionId++}`, ...interaction };
   const rawBody = JSON.stringify(bodyObj);
   const ts = String(Math.floor(Date.now() / 1000) + skewSec);
   let sig;
@@ -100,6 +139,7 @@ describe('POST /api/discord/interactions — auth', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     afterCallbacks.length = 0;
+    resetReplayStore();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     setEnv();
     mockFetch.mockResolvedValue({ ok: true, status: 200 });
@@ -113,7 +153,7 @@ describe('POST /api/discord/interactions — auth', () => {
   it('returns 401 when X-Signature-Ed25519 header is missing', async () => {
     const res = await POST(signedRequest({ type: 1 }, { skipSig: true }));
     expect(res.status).toBe(401);
-    expect(mockGetActionSummary).not.toHaveBeenCalled();
+    expect(mockGetActionStatus).not.toHaveBeenCalled();
   });
 
   it('returns 401 when X-Signature-Timestamp header is missing', async () => {
@@ -130,13 +170,13 @@ describe('POST /api/discord/interactions — auth', () => {
 
     const res = await POST(req);
     expect(res.status).toBe(401);
-    expect(mockGetActionSummary).not.toHaveBeenCalled();
+    expect(mockGetActionStatus).not.toHaveBeenCalled();
   });
 
   it('returns 401 when signature does not verify against (timestamp + rawBody)', async () => {
     const res = await POST(signedRequest({ type: 1 }, { badSig: true }));
     expect(res.status).toBe(401);
-    expect(mockGetActionSummary).not.toHaveBeenCalled();
+    expect(mockGetActionStatus).not.toHaveBeenCalled();
   });
 
   it('returns 401 when signature is valid but body.user.id !== DISCORD_APPROVER_USER_ID', async () => {
@@ -159,6 +199,7 @@ describe('POST /api/discord/interactions — PING handshake', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     afterCallbacks.length = 0;
+    resetReplayStore();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     setEnv();
     mockFetch.mockResolvedValue({ ok: true, status: 200 });
@@ -181,6 +222,7 @@ describe('POST /api/discord/interactions — callback_data validation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     afterCallbacks.length = 0;
+    resetReplayStore();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     setEnv();
     mockFetch.mockResolvedValue({ ok: true, status: 200 });
@@ -205,7 +247,7 @@ describe('POST /api/discord/interactions — callback_data validation', () => {
     expect(resBody.type).toBe(6);
     // Flush any after() callbacks — none should touch the repo.
     await flushAfter();
-    expect(mockGetActionSummary).not.toHaveBeenCalled();
+    expect(mockGetActionStatus).not.toHaveBeenCalled();
     expect(mockRecordApproval).not.toHaveBeenCalled();
   });
 });
@@ -222,10 +264,11 @@ describe('POST /api/discord/interactions — approve path', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     afterCallbacks.length = 0;
+    resetReplayStore();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     setEnv();
     mockFetch.mockResolvedValue({ ok: true, status: 200 });
-    mockGetActionSummary.mockResolvedValue(pending);
+    mockGetActionStatus.mockResolvedValue(pending);
     mockRecordApproval.mockResolvedValue({ ...pending, status: 'running' });
   });
 
@@ -249,7 +292,7 @@ describe('POST /api/discord/interactions — approve path', () => {
     // Ack returned — now drain the after() queue to run DB work.
     await flushAfter();
 
-    expect(mockGetActionSummary).toHaveBeenCalledWith(
+    expect(mockGetActionStatus).toHaveBeenCalledWith(
       expect.anything(), 'org_discord', 'act_abc12345',
     );
     expect(mockRecordApproval).toHaveBeenCalledWith(
@@ -284,10 +327,11 @@ describe('POST /api/discord/interactions — deny path', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     afterCallbacks.length = 0;
+    resetReplayStore();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     setEnv();
     mockFetch.mockResolvedValue({ ok: true, status: 200 });
-    mockGetActionSummary.mockResolvedValue(pending);
+    mockGetActionStatus.mockResolvedValue(pending);
     mockRecordApproval.mockResolvedValue({ ...pending, status: 'failed' });
   });
 
@@ -330,6 +374,7 @@ describe('POST /api/discord/interactions — idempotency', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     afterCallbacks.length = 0;
+    resetReplayStore();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     setEnv();
     mockFetch.mockResolvedValue({ ok: true, status: 200 });
@@ -341,7 +386,7 @@ describe('POST /api/discord/interactions — idempotency', () => {
   });
 
   it('edits with "Already resolved" when action status is not pending_approval', async () => {
-    mockGetActionSummary.mockResolvedValue({
+    mockGetActionStatus.mockResolvedValue({
       action_id: 'act_abc12345',
       status: 'completed',
       agent_id: 'a', action_type: 'deploy', declared_goal: 'g',
@@ -367,12 +412,10 @@ describe('POST /api/discord/interactions — idempotency', () => {
     expect(JSON.parse(patchCall[1].body).content).toContain('Already resolved');
   });
 
-  it('edits with "resolved by another channel" when recordApproval returns null (race)', async () => {
-    mockGetActionSummary.mockResolvedValue({
-      action_id: 'act_abc12345',
-      status: 'pending_approval',
-      agent_id: 'a', action_type: 'deploy', declared_goal: 'g',
-    });
+  it('reports the current status when recordApproval returns null (race)', async () => {
+    mockGetActionStatus
+      .mockResolvedValue({ action_id: 'act_abc12345', status: 'running' })
+      .mockResolvedValueOnce({ action_id: 'act_abc12345', status: 'pending_approval' });
     mockRecordApproval.mockResolvedValue(null);
 
     const body = {
@@ -391,7 +434,7 @@ describe('POST /api/discord/interactions — idempotency', () => {
       init?.method === 'PATCH',
     );
     expect(patchCall).toBeDefined();
-    expect(JSON.parse(patchCall[1].body).content).toContain('resolved by another channel');
+    expect(JSON.parse(patchCall[1].body).content).toBe('Already resolved — status: running');
   });
 });
 
@@ -399,6 +442,7 @@ describe('POST /api/discord/interactions — misconfig', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     afterCallbacks.length = 0;
+    resetReplayStore();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     setEnv();
     mockFetch.mockResolvedValue({ ok: true, status: 200 });
@@ -423,12 +467,134 @@ describe('POST /api/discord/interactions — misconfig', () => {
     expect(res.status).toBe(200);
     await flushAfter();
 
-    expect(mockGetActionSummary).not.toHaveBeenCalled();
+    expect(mockGetActionStatus).not.toHaveBeenCalled();
     const patchCall = mockFetch.mock.calls.find(([u, init]) =>
       u.includes('/webhooks/app_1/itoken_misconfig/messages/@original') &&
       init?.method === 'PATCH',
     );
     expect(patchCall).toBeDefined();
     expect(JSON.parse(patchCall[1].body).content).toContain('misconfigured');
+  });
+});
+
+describe('POST /api/discord/interactions: shared resolver, replay, expiry, emulator', () => {
+  const pending = {
+    action_id: 'act_abc12345', status: 'pending_approval',
+    agent_id: 'a', action_type: 'deploy', declared_goal: 'g',
+  };
+  const click = (over = {}) => ({
+    id: 'int_replay',
+    type: 3,
+    application_id: 'app_1',
+    token: 'itoken',
+    data: { component_type: 2, custom_id: 'ap:act_abc12345' },
+    user: { id: '111222333' },
+    ...over,
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    afterCallbacks.length = 0;
+    resetReplayStore();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    setEnv();
+    delete process.env.DASHCLAW_CHANNEL_EMULATOR_URL;
+    mockFetch.mockResolvedValue({ ok: true, status: 200 });
+    // Always pending: only the replay guard can stop a second resolution.
+    mockGetActionStatus.mockResolvedValue(pending);
+    mockRecordApproval.mockResolvedValue({ ...pending, status: 'running' });
+  });
+
+  afterEach(() => {
+    process.env = { ...ORIGINAL_ENV };
+    vi.restoreAllMocks();
+  });
+
+  it('writes the audit row, publishes the event, clears other channels and fires webhooks', async () => {
+    await POST(signedRequest(click()));
+    await flushAfter();
+    expect(mockLogActivity).toHaveBeenCalledWith(
+      expect.objectContaining({ actorId: 'discord:111222333', action: 'action.allowed' }), expect.anything());
+    expect(mockPublish).toHaveBeenCalledWith('action.updated', expect.objectContaining({ orgId: 'org_discord' }));
+    expect(mockClear).toHaveBeenCalledWith(expect.anything(),
+      expect.objectContaining({ actionId: 'act_abc12345', decision: 'allow', resolvedVia: 'discord' }));
+    expect(mockWebhooks).toHaveBeenCalledWith('org_discord', 'approval_granted', expect.anything(), expect.anything());
+  });
+
+  it('a replayed interaction answers type 6 and does nothing', async () => {
+    const replay = signedRequest(click());
+    await POST(replay);
+    await flushAfter();
+    expect(mockRecordApproval).toHaveBeenCalledTimes(1);
+    mockFetch.mockClear();
+
+    const res = await POST(replay);
+    expect(res.status).toBe(200);
+    expect((await res.json()).type).toBe(6);
+    await flushAfter();
+    expect(mockRecordApproval).toHaveBeenCalledTimes(1);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('answers 503 and does not resolve when the replay store is unavailable', async () => {
+    mockCheckAndRecord.mockResolvedValue('unavailable');
+    const res = await POST(signedRequest(click()));
+    expect(res.status).toBe(503);
+    await flushAfter();
+    expect(mockRecordApproval).not.toHaveBeenCalled();
+  });
+
+  it('answers 503 and does not resolve when the interaction has no id', async () => {
+    const res = await POST(signedRequest(click({ id: undefined })));
+    expect(res.status).toBe(503);
+    await flushAfter();
+    expect(mockRecordApproval).not.toHaveBeenCalled();
+  });
+
+  it('a wrong user cannot burn a nonce', async () => {
+    const res = await POST(signedRequest(click({ user: { id: '999' } })));
+    expect(res.status).toBe(401);
+    expect(mockCheckAndRecord).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['blank allowlist, no sender', '', undefined],
+    ['blank allowlist, blank sender', '', { id: '' }],
+    ['missing allowlist, no sender', undefined, undefined],
+    ['configured allowlist, no sender id', '111222333', {}],
+  ])('refuses: %s', async (_name, approver, user) => {
+    if (approver === undefined) delete process.env.DISCORD_APPROVER_USER_ID;
+    else process.env.DISCORD_APPROVER_USER_ID = approver;
+    const res = await POST(signedRequest(click({ user })));
+    expect(res.status).toBe(401);
+    await flushAfter();
+    expect(mockRecordApproval).not.toHaveBeenCalled();
+  });
+
+  it('says so honestly when the approval has expired', async () => {
+    mockGetActionStatus.mockResolvedValue({ ...pending, overdue: true });
+    mockExpire.mockResolvedValue({ ...pending, status: 'expired' });
+    await POST(signedRequest(click()));
+    await flushAfter();
+    expect(mockRecordApproval).not.toHaveBeenCalled();
+    expect(JSON.parse(mockFetch.mock.calls[0][1].body).content).toBe('Expired. The agent stopped waiting, so this can no longer release anything.');
+  });
+
+  it('shows "Approval failed" when recording throws', async () => {
+    mockRecordApproval.mockRejectedValue(new Error('DB down'));
+    await POST(signedRequest(click()));
+    await flushAfter();
+    expect(JSON.parse(mockFetch.mock.calls[0][1].body).content).toBe('Approval failed');
+  });
+
+  it.each([
+    ['http://127.0.0.1:4010', 'http://127.0.0.1:4010/discord/api/v10'],
+    ['http://evil.example:4010', 'https://discord.com/api/v10'],
+  ])('emulator URL %s sends the edit to %s', async (emulator, base) => {
+    process.env.DASHCLAW_CHANNEL_EMULATOR_URL = emulator;
+    await POST(signedRequest(click()));
+    await flushAfter();
+    expect(mockFetch.mock.calls[0][0]).toBe(`${base}/webhooks/app_1/itoken/messages/@original`);
   });
 });

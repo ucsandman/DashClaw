@@ -23,6 +23,7 @@ The rest of this doc is the manual walkthrough for anyone who wants to understan
 ## Before you start
 
 You need:
+- `NEXTAUTH_SECRET` (16 characters or more) set on the deploy. Without it Telegram messages arrive without buttons
 - A working DashClaw deploy (e.g. `https://my-dashclaw.vercel.app`)
 - A Telegram account
 - A DashClaw admin API key (starts with `oc_live_`). Get one from `/settings` → API Keys if you don't have one yet. The wizard uses this to auto-discover your org ID — you don't need to paste that manually.
@@ -155,6 +156,9 @@ Approvals still work via the dashboard / CLI / PWA. Flip back to `true` (or remo
 - Check Vercel logs for `/api/telegram/webhook` 401s. A 401 means `TELEGRAM_WEBHOOK_SECRET` on Vercel doesn't match what you registered with Telegram. Rerun Step 5.
 - The message might say `⚠️ Server misconfigured: TELEGRAM_APPROVER_ORG_ID is not set` — set that env var on Vercel.
 - The message might say `⚠️ Action not found` — the action was resolved (or deleted) from another channel before your tap. Expected.
+- A tap might answer that the button is no longer valid, or that it is from an older DashClaw version. Each button works once, and approvals that were waiting during an upgrade must be answered in DashClaw.
+- The message arrives without buttons. Telegram buttons need `NEXTAUTH_SECRET` (16 characters or more), which signs the one time button token. Set it and redeploy.
+- If DashClaw fails while handling a tap, the button is not given back. Answer in DashClaw.
 - The message might say `⚠️ Already resolved — resolved by another channel` — a simultaneous approval happened elsewhere (dashboard/CLI/PWA). Expected.
 
 **I don't receive any Telegram messages at all.**

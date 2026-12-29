@@ -11,6 +11,7 @@
  */
 
 import { recordSentApprovalNotification } from './approvalNotifications';
+import { providerApiBase } from './approval-channels/endpoints';
 import { describeAction, plainNotificationLines } from './plain-language';
 import type { SqlTag } from './types/db';
 
@@ -51,7 +52,6 @@ interface DiscordMessagePayload {
   components: DiscordComponent[];
 }
 
-const DISCORD_API = 'https://discord.com/api/v10';
 const FETCH_TIMEOUT_MS = 1500;
 
 // Brand orange (#f97316). This is the ONE hex value permitted in-code per
@@ -61,6 +61,17 @@ const BRAND_ORANGE = 0xf97316;
 
 // Per-process DM channel cache: approverUserId -> channelId
 const dmChannelCache = new Map<string, string>();
+
+/**
+ * The approver configured in the environment belongs to ONE org (the one named by
+ * DISCORD_APPROVER_ORG_ID, which is also the only org a tap can answer for). On an instance
+ * with several orgs, another org's approval must never be shown there. With
+ * no org configured the old single org behaviour is kept.
+ */
+function isForConfiguredOrg(orgId?: string): boolean {
+  const configured = process.env.DISCORD_APPROVER_ORG_ID;
+  return !configured || !orgId || orgId === configured;
+}
 
 function isEnabled(): boolean {
   if (!process.env.DISCORD_BOT_TOKEN) return false;
@@ -75,7 +86,8 @@ function isEnabled(): boolean {
  */
 export function buildEmbedPayload(action: ApprovalAction): DiscordMessagePayload {
   const risk = action.risk_score ?? 0;
-  const reversible = action.reversible === false ? 'irreversible' : 'reversible';
+  // action_records.reversible is an integer column: 0 means irreversible.
+  const reversible = action.reversible === false || (action.reversible as unknown) === 0 ? 'irreversible' : 'reversible';
   // Discord embed field values cap at 1024 chars — use the room we have and
   // mark any cut honestly (same rule as the Telegram bridge).
   const fullGoal = action.declared_goal || '—';
@@ -144,7 +156,7 @@ async function openDmChannel(approverUserId: string, token: string): Promise<str
   const cached = dmChannelCache.get(approverUserId);
   if (cached) return cached;
 
-  const res = await fetch(`${DISCORD_API}/users/@me/channels`, {
+  const res = await fetch(`${providerApiBase('discord')}/users/@me/channels`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -171,7 +183,7 @@ async function sendApprovalMessage(action: ApprovalAction, sql?: SqlTag, orgId?:
   if (!channelId) return;
 
   const payload = buildEmbedPayload(action);
-  const res = await fetch(`${DISCORD_API}/channels/${channelId}/messages`, {
+  const res = await fetch(`${providerApiBase('discord')}/channels/${channelId}/messages`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -224,6 +236,7 @@ export async function fireDiscordApproval(
 ): Promise<void> {
   if (!isEnabled()) return;
   if (action?.status !== 'pending_approval') return;
+  if (!isForConfiguredOrg(orgId)) return;
 
   try {
     await sendApprovalMessage(action, sql, orgId);

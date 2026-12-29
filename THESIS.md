@@ -320,7 +320,7 @@ source of truth for the gate, live in `contracts/surface-budget.json`:
 
 | Surface | Ceiling | Counted from |
 |---|---|---|
-| Active API routes | 136 | `app/api/**/route.{js,ts,tsx}` (must export ≥1 HTTP method) |
+| Active API routes | 139 | `app/api/**/route.{js,ts,tsx}` (must export ≥1 HTTP method) |
 | App pages | 54 | `app/**/page.{js,jsx,ts,tsx}` |
 | MCP tools | 17 | `mcp-server/src/tools.ts` |
 | MCP resources | 3 | `mcp-server/src/resources.ts` |
@@ -338,6 +338,27 @@ Raising any ceiling requires amending this section **and**
 recorded, deliberate act that falsifier #3 (Regrowth) watches for.
 
 **Amendment log:**
+- **2026-12-29: API routes 136 to 139 (approval channels).** An approval
+  request now reaches the owner where they already are (Slack, Microsoft
+  Teams, email, SMS, PagerDuty, web push on the phone app) and can be answered
+  there. Three routes carry it. `POST /api/approval-channels/[channel]` is one
+  dynamic inbound endpoint for every provider callback and for signed links,
+  in place of one route per provider; a callback must pass the provider's
+  signature check, the approver allowlist, a replay claim and a single use
+  target claim before it reaches the same resolver the dashboard uses.
+  `GET` and `POST /api/approval-channels` give an admin per channel readiness
+  and a "send test approval" action, which is what `/integrations` renders so
+  that setup is a click. `GET`, `POST` and `DELETE /api/push/subscriptions`
+  let a signed in admin register or remove their own browser for web push.
+  This is delivery of a governance decision to a human and the human's answer
+  coming back. It gives agents no tool and no messaging capability, so it
+  stays inside the boundary this document draws. Without it the hero surface
+  only works for an owner who happens to be looking at the dashboard, Telegram
+  or Discord. Zero new pages (`/approve?link=` is a mode of the existing
+  page), zero new policy types, zero new SDK methods, zero new MCP tools, zero
+  new CLI commands. Two new tables (`approval_channel_tokens`,
+  `push_subscriptions`). Written by the implementing agent and pending the
+  owner's ratification.
 - **2026-09-15 — Guard policy types 19 → 20 (`verification_contract`).** An LLM
   verifier catches only what the specification named. Where an obligation was
   never written down and no convention settles it, the verifier is not failing

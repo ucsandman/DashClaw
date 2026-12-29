@@ -82,4 +82,23 @@ describe('clearApprovalNotifications', () => {
       clearApprovalNotifications(sql, { orgId: 'o1', actionId: 'a', decision: 'allow', resolvedBy: 'x' }),
     ).resolves.toBeUndefined();
   });
+
+  it.each([
+    ['http://127.0.0.1:4010', 'http://127.0.0.1:4010/discord/api/v10', 'http://127.0.0.1:4010/telegram'],
+    ['http://evil.example:4010', 'https://discord.com/api/v10', 'https://api.telegram.org'],
+  ])('with emulator URL %s edits go to %s and %s', async (emulator, discord, telegram) => {
+    vi.stubEnv('DASHCLAW_CHANNEL_EMULATOR_URL', emulator);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      mockListOpen.mockResolvedValue(twoChannels());
+      await clearApprovalNotifications(sql, { orgId: 'o1', actionId: 'act_1', decision: 'expire', resolvedBy: 'system:expiry', resolvedVia: 'expiry' });
+      expect(global.fetch.mock.calls.map((c) => c[0])).toEqual([
+        `${discord}/channels/dc/messages/dm`,
+        `${telegram}/bottg-token/editMessageText`,
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });

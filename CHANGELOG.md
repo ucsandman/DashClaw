@@ -13,6 +13,22 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ## [Unreleased]
 
+### Added
+
+- **Approve and deny from Slack, Microsoft Teams, email, SMS and PagerDuty.** A pending approval now reaches you there and can be answered there, alongside Telegram and Discord. Setup is in [`docs/approval-channels.md`](docs/approval-channels.md), and the Integrations page can send a test approval. These are approval surfaces for people: a channel executes nothing and grants nothing the dashboard does not.
+- **Web Push on the phone approval app.** Turn on notifications on `/approve` to get Approve, Deny and Review actions. iPhone needs iOS 16.4 or later and the app added to the Home Screen.
+- Answering anywhere, or expiry, updates the other channels' messages where the provider allows it and kills their links and reply codes.
+- New routes `/api/approval-channels/[channel]`, `/api/approval-channels` and `/api/push/subscriptions`, and tables `approval_channel_tokens` and `push_subscriptions` (`drizzle/0080_approval_channels.sql`; run `npm run db:migrate`).
+- A mobile acceptance harness with provider emulators (`npm run test:mobile`, `npm run channels:demo`).
+
+### Security
+
+- Telegram buttons now carry a one time, decision bound token, and Telegram and Discord callbacks are protected against replay. Telegram approvals that were already waiting at upgrade time must be answered in DashClaw.
+
+### Not yet verified
+
+- The new channels are proven against local emulators only, not against the live providers. The physical iPhone path through SideTap has not been run.
+
 ## [5.40.7] - 2026-11-25
 
 ### Changed

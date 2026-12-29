@@ -5,6 +5,8 @@
  */
 
 import { recordSentApprovalNotification } from './approvalNotifications';
+import { mintChannelLink } from './approval-channels/dispatch';
+import { providerApiBase, publicBaseUrl } from './approval-channels/endpoints';
 import { describeAction, plainNotificationLines } from './plain-language';
 import type { SqlTag } from './types/db';
 
@@ -16,6 +18,13 @@ interface ApprovalAction {
   risk_score?: number | null;
   reversible?: boolean | null;
   status?: string | null;
+  approval_expires_at?: string | Date | null;
+}
+
+/** One-time, decision-bound tokens for the two buttons. */
+interface ButtonTokens {
+  allow: string;
+  deny: string;
 }
 
 interface TelegramInlineButton {
@@ -29,10 +38,9 @@ interface TelegramReplyMarkup {
 
 interface TelegramMessage {
   text: string;
-  reply_markup: TelegramReplyMarkup;
+  reply_markup?: TelegramReplyMarkup;
 }
 
-const TELEGRAM_API_BASE = 'https://api.telegram.org';
 const FETCH_TIMEOUT_MS = 1500;
 
 /**
@@ -59,6 +67,17 @@ function fitGoal(goal: string, budget: number): string {
   return `${goal.slice(0, keep)}${note(goal.length - keep)}`;
 }
 
+/**
+ * The chat configured in the environment belongs to ONE org (the one named by
+ * TELEGRAM_APPROVER_ORG_ID, which is also the only org a tap can answer for). On an instance
+ * with several orgs, another org's approval must never be shown there. With
+ * no org configured the old single org behaviour is kept.
+ */
+function isForConfiguredOrg(orgId?: string): boolean {
+  const configured = process.env.TELEGRAM_APPROVER_ORG_ID;
+  return !configured || !orgId || orgId === configured;
+}
+
 function isEnabled(): boolean {
   if (!process.env.TELEGRAM_BOT_TOKEN) return false;
   if (!process.env.TELEGRAM_ADMIN_CHAT_ID) return false;
@@ -66,10 +85,17 @@ function isEnabled(): boolean {
   return true;
 }
 
-/** Exported for unit testing (plain-language-review-regressions.test.js). */
-export function buildTelegramMessage(action: ApprovalAction): TelegramMessage {
+/**
+ * Without `buttons` the message carries no keyboard and says where to answer
+ * instead. An action id must never go in callback_data: Telegram does not sign
+ * the update body, so the button itself has to carry the proof.
+ *
+ * Exported for unit testing (plain-language-review-regressions.test.js).
+ */
+export function buildTelegramMessage(action: ApprovalAction, buttons: ButtonTokens | null = null): TelegramMessage {
   const risk = action.risk_score ?? 0;
-  const reversible = action.reversible === false ? 'irreversible' : 'reversible';
+  // action_records.reversible is an integer column: 0 means irreversible.
+  const reversible = action.reversible === false || (action.reversible as unknown) === 0 ? 'irreversible' : 'reversible';
   const fullGoal = action.declared_goal || '—';
 
   // Same describeAction() the /approvals card and the decision detail page
@@ -101,7 +127,11 @@ export function buildTelegramMessage(action: ApprovalAction): TelegramMessage {
     '',
     ...(plainLines.length > 0 ? [...plainLines, ''] : []),
   ];
-  const tail = ['', action.action_id || ''];
+  const tail = [
+    '',
+    action.action_id || '',
+    ...(buttons ? [] : ['', `Open DashClaw to approve or deny: ${publicBaseUrl()}/approvals`]),
+  ];
 
   // Show the operator as much of the goal as the message can carry: compose
   // everything else first, then hand the remainder to the goal. Measuring
@@ -115,22 +145,47 @@ export function buildTelegramMessage(action: ApprovalAction): TelegramMessage {
 
   const text = [...head, `Goal: ${goal}`, ...tail].join('\n');
 
+  if (!buttons) return { text };
+
   const reply_markup: TelegramReplyMarkup = {
     inline_keyboard: [[
-      { text: '✅ Approve', callback_data: `ap:${action.action_id}` },
-      { text: '❌ Reject',  callback_data: `dn:${action.action_id}` },
+      { text: '✅ Approve', callback_data: `ap:${buttons.allow}` },
+      { text: '❌ Reject',  callback_data: `dn:${buttons.deny}` },
     ]],
   };
 
   return { text, reply_markup };
 }
 
+/** Mint this message's button tokens, or null when it has to go out without buttons. */
+async function mintButtons(
+  action: ApprovalAction,
+  recipient: string | undefined,
+  sql?: SqlTag,
+  orgId?: string,
+): Promise<ButtonTokens | null> {
+  if (!sql || !orgId || !action.action_id || !recipient) return null;
+  try {
+    const link = await mintChannelLink(sql, {
+      orgId,
+      action: { action_id: action.action_id, approval_expires_at: action.approval_expires_at },
+      channel: 'telegram',
+      baseUrl: publicBaseUrl(),
+      recipient,
+    });
+    return link.buttons;
+  } catch (err) {
+    console.warn('[TelegramApprovals] sending without buttons:', (err as Error)?.message);
+    return null;
+  }
+}
+
 async function sendApprovalMessage(action: ApprovalAction, sql?: SqlTag, orgId?: string): Promise<void> {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   const chat_id = process.env.TELEGRAM_ADMIN_CHAT_ID;
-  const payload = buildTelegramMessage(action);
+  const payload = buildTelegramMessage(action, await mintButtons(action, chat_id, sql, orgId));
 
-  const res = await fetch(`${TELEGRAM_API_BASE}/bot${token}/sendMessage`, {
+  const res = await fetch(`${providerApiBase('telegram')}/bot${token}/sendMessage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ chat_id, ...payload }),
@@ -178,6 +233,7 @@ export async function fireTelegramApproval(
 ): Promise<void> {
   if (!isEnabled()) return;
   if (action?.status !== 'pending_approval') return;
+  if (!isForConfiguredOrg(orgId)) return;
 
   try {
     await sendApprovalMessage(action, sql, orgId);

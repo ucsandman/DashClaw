@@ -1,6 +1,7 @@
 import { after } from 'next/server';
 import { fireTelegramApproval } from './telegramApprovals';
 import { fireDiscordApproval } from './discordApprovals';
+import { fireChannelApprovals } from './approval-channels/dispatch';
 import { fireWebhooksForApproval } from './webhooks';
 import type { SqlTag } from './types/db';
 
@@ -18,7 +19,8 @@ interface GuardDecisionLike {
 }
 
 /**
- * Fire the operator approval surfaces (Telegram, Discord, outbound webhook) for a
+ * Fire the operator approval surfaces (Telegram, Discord, the adapter channels in
+ * app/lib/approval-channels, outbound webhook) for a
  * newly-created `pending_approval` action. Mirrors the inline firing in
  * POST /api/actions so every path that creates a pending_approval record notifies
  * operators the same way.
@@ -63,6 +65,9 @@ export function fireApprovalSurfaces(
       await Promise.allSettled([
         fireTelegramApproval(createdAction, sql, orgId),
         fireDiscordApproval(createdAction, sql, orgId),
+        // Slack, Teams, email, SMS, PagerDuty and phone web push. Each adapter
+        // no-ops when unconfigured; one slow provider never delays another.
+        fireChannelApprovals(createdAction, sql, orgId),
       ]);
     }
   });

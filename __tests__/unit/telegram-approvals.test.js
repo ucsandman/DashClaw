@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockFetch } = vi.hoisted(() => ({ mockFetch: vi.fn() }));
+const { mockFetch, mockInsertToken } = vi.hoisted(() => ({ mockFetch: vi.fn(), mockInsertToken: vi.fn(async () => true) }));
 vi.stubGlobal('fetch', mockFetch);
+vi.mock('../../app/lib/repositories/approval-channel-tokens.repository.js', () => ({
+  insertChannelToken: (...a) => mockInsertToken(...a),
+}));
+
+const sql = {};
+const { verifyButtonToken } = await import('../../app/lib/approval-channels/tokens.ts');
 
 const { fireTelegramApproval } = await import('../../app/lib/telegramApprovals.js');
 
@@ -60,6 +66,9 @@ describe('fireTelegramApproval — payload', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     process.env.TELEGRAM_BOT_TOKEN = 'TBOT';
     process.env.TELEGRAM_ADMIN_CHAT_ID = '42';
+    process.env.NEXTAUTH_SECRET = 'test-secret-with-enough-length';
+    process.env.NEXTAUTH_URL = 'https://dash.example';
+    mockInsertToken.mockResolvedValue(true);
     delete process.env.DASHCLAW_ALERTS_TELEGRAM;
     mockFetch.mockResolvedValue({ ok: true, status: 200 });
   });
@@ -80,7 +89,7 @@ describe('fireTelegramApproval — payload', () => {
       declared_goal: 'Push release/v0.4.2 to production',
     };
 
-    fireTelegramApproval(action, null, 'org_1');
+    fireTelegramApproval(action, sql, 'org_1');
     await new Promise((r) => setImmediate(r));
 
     expect(mockFetch).toHaveBeenCalledTimes(1);
@@ -98,10 +107,33 @@ describe('fireTelegramApproval — payload', () => {
     expect(body.text).toContain('Push release/v0.4.2 to production');
     expect(body.text).toContain('act_abc12345');
 
-    expect(body.reply_markup.inline_keyboard).toEqual([[
-      { text: '✅ Approve', callback_data: 'ap:act_abc12345' },
-      { text: '❌ Reject',  callback_data: 'dn:act_abc12345' },
-    ]]);
+    // The buttons carry one-time tokens bound to this row, never the action id.
+    const stored = mockInsertToken.mock.calls[0][1];
+    expect(stored).toMatchObject({ orgId: 'org_1', actionId: 'act_abc12345', channel: 'telegram', recipient: '42' });
+    const [approve, reject] = body.reply_markup.inline_keyboard[0];
+    expect([approve.text, reject.text]).toEqual(['✅ Approve', '❌ Reject']);
+    expect(approve.callback_data.slice(0, 3)).toBe('ap:');
+    expect(reject.callback_data.slice(0, 3)).toBe('dn:');
+    expect(verifyButtonToken(approve.callback_data.slice(3), 'allow')).toEqual({ rowId: stored.id });
+    expect(verifyButtonToken(reject.callback_data.slice(3), 'deny')).toEqual({ rowId: stored.id });
+    expect(Buffer.byteLength(approve.callback_data)).toBeLessThanOrEqual(64);
+    expect(JSON.stringify(body.reply_markup)).not.toContain('act_abc12345');
+  });
+
+  it.each([
+    ['there is no signing secret', () => { delete process.env.NEXTAUTH_SECRET; }, {}],
+    ['the approval is already past its expiry', () => {}, { approval_expires_at: new Date(Date.now() - 1000).toISOString() }],
+    ['the token store is down', () => { mockInsertToken.mockRejectedValue(new Error('db down')); }, {}],
+  ])('sends the message without buttons when %s', async (_name, arrange, over) => {
+    arrange();
+    await fireTelegramApproval({
+      action_id: 'act_nobtn001', status: 'pending_approval', agent_id: 'a', action_type: 'deploy',
+      risk_score: 50, reversible: false, declared_goal: 'x'.repeat(6000), ...over,
+    }, sql, 'org_1');
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body);
+    expect(body).not.toHaveProperty('reply_markup');
+    expect(body.text).toContain('Open DashClaw to approve or deny: https://dash.example/approvals');
+    expect(body.text.length).toBeLessThanOrEqual(4096);
   });
 
   it('renders reversible actions with the reversible label', async () => {
@@ -110,7 +142,7 @@ describe('fireTelegramApproval — payload', () => {
       status: 'pending_approval',
       agent_id: 'a', action_type: 'review',
       risk_score: 10, reversible: true, declared_goal: 'read files',
-    }, null, 'org_1');
+    }, sql, 'org_1');
     await new Promise((r) => setImmediate(r));
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body);
@@ -125,7 +157,7 @@ describe('fireTelegramApproval — payload', () => {
       agent_id: 'a', action_type: 'deploy',
       risk_score: 50, reversible: false,
       declared_goal: 'Bash: rm -rf /tmp/build',
-    }, null, 'org_1');
+    }, sql, 'org_1');
     await new Promise((r) => setImmediate(r));
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body);
@@ -143,7 +175,7 @@ describe('fireTelegramApproval — payload', () => {
       agent_id: 'a', action_type: 'deploy',
       risk_score: 50, reversible: false,
       declared_goal: 'Bash: some-tool --mystery-flag',
-    }, null, 'org_1');
+    }, sql, 'org_1');
     await new Promise((r) => setImmediate(r));
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body);
@@ -168,7 +200,7 @@ describe('fireTelegramApproval — payload', () => {
       agent_id: 'a', action_type: 'deploy',
       risk_score: 50, reversible: false,
       declared_goal: `Bash: rm -rf ${longPath}`,
-    }, null, 'org_1');
+    }, sql, 'org_1');
     await new Promise((r) => setImmediate(r));
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body);
@@ -198,6 +230,9 @@ describe('fireTelegramApproval — fail-open', () => {
     warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     process.env.TELEGRAM_BOT_TOKEN = 'TBOT';
     process.env.TELEGRAM_ADMIN_CHAT_ID = '42';
+    process.env.NEXTAUTH_SECRET = 'test-secret-with-enough-length';
+    process.env.NEXTAUTH_URL = 'https://dash.example';
+    mockInsertToken.mockResolvedValue(true);
     delete process.env.DASHCLAW_ALERTS_TELEGRAM;
   });
 
@@ -208,7 +243,7 @@ describe('fireTelegramApproval — fail-open', () => {
 
   it('does not throw when Telegram returns 500', async () => {
     mockFetch.mockResolvedValue({ ok: false, status: 500 });
-    expect(() => fireTelegramApproval(action, null, 'org_1')).not.toThrow();
+    expect(() => fireTelegramApproval(action, sql, 'org_1')).not.toThrow();
     await new Promise((r) => setImmediate(r));
     expect(warnSpy).toHaveBeenCalledWith(
       expect.stringContaining('sendMessage returned 500')
@@ -217,7 +252,7 @@ describe('fireTelegramApproval — fail-open', () => {
 
   it('does not throw when fetch rejects', async () => {
     mockFetch.mockRejectedValue(new Error('network down'));
-    expect(() => fireTelegramApproval(action, null, 'org_1')).not.toThrow();
+    expect(() => fireTelegramApproval(action, sql, 'org_1')).not.toThrow();
     await new Promise((r) => setImmediate(r));
     expect(warnSpy).toHaveBeenCalledWith(
       expect.stringContaining('Failed to send approval'),
@@ -227,7 +262,7 @@ describe('fireTelegramApproval — fail-open', () => {
 
   it('does not throw when fetch aborts (timeout)', async () => {
     mockFetch.mockRejectedValue(Object.assign(new Error('aborted'), { name: 'AbortError' }));
-    expect(() => fireTelegramApproval(action, null, 'org_1')).not.toThrow();
+    expect(() => fireTelegramApproval(action, sql, 'org_1')).not.toThrow();
     await new Promise((r) => setImmediate(r));
     expect(warnSpy).toHaveBeenCalled();
   });

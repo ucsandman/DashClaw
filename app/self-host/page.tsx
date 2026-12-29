@@ -149,7 +149,7 @@ dashclaw doctor`}</pre>
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-text-tertiary">Approve from anywhere</p>
           <h2 className="mt-3 text-2xl font-bold tracking-tight text-text-primary">Resolve pending actions without opening the dashboard</h2>
           <p className="mt-2 text-text-secondary">
-            DashClaw can expose dashboard, CLI, mobile PWA, and optional Telegram approval surfaces against the same <code className="font-mono text-text-primary">/api/approvals/:id</code> endpoint. Pick whichever your on-call workflow supports. <code className="font-mono text-text-primary">waitForApproval</code> observes the same server-side decision from each surface.
+            DashClaw can expose the dashboard, CLI, mobile PWA, and optional Slack, Microsoft Teams, email, SMS, PagerDuty, Telegram, and Discord approval surfaces. Every one ends in the same resolve. Pick whichever your on-call workflow supports. <code className="font-mono text-text-primary">waitForApproval</code> observes the same server-side decision from each surface.
           </p>
 
           <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -157,7 +157,7 @@ dashclaw doctor`}</pre>
               <div className="text-[10px] uppercase tracking-wider text-text-tertiary mb-2 font-mono">Mobile PWA</div>
               <h3 className="text-sm font-semibold text-text-primary mb-2"><code className="font-mono">/approve</code></h3>
               <p className="text-xs text-text-secondary leading-relaxed mb-3">
-                Phone-first approval surface. Add to your home screen and incoming approvals appear with the triggering policy, risk score, and one-tap Allow / Deny.
+                Phone-first approval surface. Add to your home screen and incoming approvals appear with the triggering policy, risk score, and one-tap Allow / Deny. Turn on notifications to be told when one is waiting.
               </p>
               <pre className="overflow-x-auto rounded-xl border border-border bg-surface-primary p-3 text-xs leading-relaxed text-text-secondary font-mono">{`https://<your-instance>/approve`}</pre>
             </div>
@@ -171,8 +171,12 @@ dashclaw doctor`}</pre>
             </div>
           </div>
 
+          <p className="mt-4 text-xs text-text-secondary leading-relaxed">
+            Slack, Microsoft Teams, email, SMS, and PagerDuty are set up per org on the Integrations page, where you can also send a test approval. Slack and Teams answer with a button, email with a link you confirm, SMS with a reply code, and PagerDuty with an incident note.
+          </p>
+
           <p className="mt-3 text-[11px] text-text-tertiary">
-            Dashboard (<code className="font-mono text-text-secondary">/approvals</code>) and CLI (<code className="font-mono text-text-secondary">dashclaw approve</code>) are always on. Mobile PWA ships by default; Telegram is opt-in via <code className="font-mono text-text-secondary">TELEGRAM_BOT_TOKEN</code>.
+            Dashboard (<code className="font-mono text-text-secondary">/approvals</code>) and CLI (<code className="font-mono text-text-secondary">dashclaw approve</code>) are always on. Mobile PWA ships by default; every other channel is opt-in.
           </p>
         </div>
       </section>

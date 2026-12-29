@@ -285,6 +285,14 @@ config on first install for full restore.`;
               Discord setup
             </p>
             <MarkdownBody content={discordPortalWalkthrough} className="mt-4" />
+
+            <p className="mt-6 text-sm text-secondary leading-relaxed">
+              Discord is one choice. Approvals can also be answered from Slack, Microsoft Teams, email, SMS, PagerDuty, or Telegram. See{' '}
+              <a href="https://github.com/ucsandman/DashClaw/blob/main/docs/approval-channels.md" className="text-brand hover:text-brand-hover">
+                the approval channels guide
+              </a>
+              .
+            </p>
           </section>
         </div>
       </main>

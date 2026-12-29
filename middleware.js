@@ -50,6 +50,13 @@ const PUBLIC_ROUTES = [
   '/api/telegram/webhook',  // auth: x-telegram-bot-api-secret-token + chat-id allowlist (in route)
   '/api/webhooks/stripe',   // auth: stripe-signature verified over the raw body in the route (v5.14 checkout)
   '/api/discord/interactions',  // auth: Ed25519 signature + user_id allowlist (in route)
+  // Approval channel callbacks (app/api/approval-channels/[channel]). Listed one
+  // by one so the bare /api/approval-channels status route stays authenticated.
+  '/api/approval-channels/slack',      // auth: Slack request signature + user allowlist (in adapter)
+  '/api/approval-channels/teams',      // auth: Bot Framework JWT + tenant/user allowlist + signed card token (in adapter)
+  '/api/approval-channels/sms',        // auth: Twilio request signature + sender allowlist (in adapter)
+  '/api/approval-channels/pagerduty',  // auth: PagerDuty webhook signature + user allowlist (in adapter)
+  '/api/approval-channels/link',       // auth: signed single-use link token (in route)
   // Public read-only content endpoints
   '/api/docs/raw',
   // Integrity re-verification surfaces — must be reachable without an API key so
@@ -923,6 +930,16 @@ async function handlePageRequest(request, pathname, clearStaleDemoCookie) {
 
   if (isPublicPagePath(pathname)) {
     return NextResponse.next();
+  }
+
+  // A signed approval link (email, SMS) opens the phone approval
+  // page for someone who is not signed in on this device. The page shell holds
+  // no data; in link mode it talks only to /api/approval-channels/link, where
+  // the token itself is the credential. A signed-in visitor skips this and
+  // gets their normal session below.
+  if (pathname === '/approve' && request.nextUrl.searchParams.has('link') && !token) {
+    const hasOtherSession = (await getLocalAdminSession(request)) || (await authenticateTrialPage(request)).session;
+    if (!hasOtherSession) return NextResponse.next();
   }
 
   // All other matched page routes — require session

@@ -62,7 +62,7 @@ The canonical per-surface table is [architecture/enforcement-boundary.md](./arch
 
 ## Approvals
 
-A `require_approval` decision parks the action in a queue that resolves from any of five surfaces — the dashboard (`/approvals`), the CLI (`dashclaw approvals`), the mobile PWA (`/approve`), Telegram, or Discord. All of them post to the same endpoint. `waitForApproval()` uses SSE as a latency hint and reconciles with authoritative action state.
+A `require_approval` decision parks the action in a queue that resolves from the dashboard (`/approvals`), the CLI (`dashclaw approvals`), the mobile PWA (`/approve`), or a configured [approval channel](./approval-channels.md): Slack, Microsoft Teams, email, SMS, PagerDuty, Telegram, or Discord. All of them end in the same atomic resolve. `waitForApproval()` uses SSE as a latency hint and reconciles with authoritative action state.
 
 Three behaviors keep approvals sane at fleet scale:
 

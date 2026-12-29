@@ -10,6 +10,8 @@ import { useRealtime } from '../hooks/useRealtime';
 import { useEffectiveRole } from '../hooks/useEffectiveRole';
 import { isDemoMode } from '../lib/isDemoMode';
 import { EntityLink } from '../components/context-menu/EntityLink';
+import LinkApproval, { LINK_OPENED_MARKER, LINK_SESSION_KEY } from './LinkApproval';
+import PushControl from './PushControl';
 
 function timeAgo(timestamp: any): string {
   if (!timestamp) return '';
@@ -100,7 +102,45 @@ function SkeletonCard() {
   );
 }
 
+/**
+ * /approve has two modes on one surface (there is deliberately no second
+ * mobile approval UI):
+ *   - the signed-in queue, and
+ *   - link mode: a signed one-time link from an email or a text message,
+ *     which shows that single approval to someone who is
+ *     not signed in on this device. The token is the credential, so link mode
+ *     never touches the session-backed queue APIs.
+ */
 export default function ApprovePage() {
+  // undefined until the URL has been read on the client (avoids a hydration flash).
+  const [link, setLink] = useState<{ token: string; decision: string | null } | null | undefined>(undefined);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    let token = params.get('link');
+    if (token === LINK_OPENED_MARKER) {
+      // A refresh of a tab that already opened a link: the token was moved
+      // out of the address bar into this tab's session storage.
+      try {
+        token = window.sessionStorage.getItem(LINK_SESSION_KEY) || token;
+      } catch {
+        // Storage unavailable: the link page will say the link is not valid.
+      }
+    }
+    setLink(token ? { token, decision: params.get('d') } : null);
+  }, []);
+
+  if (link === undefined) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <Loader2 className="animate-spin text-tertiary" size={24} aria-label="Loading" />
+      </div>
+    );
+  }
+  if (link) return <LinkApproval token={link.token} initialDecision={link.decision} />;
+  return <ApproveQueue />;
+}
+
+function ApproveQueue() {
   const { isAdmin, authenticated, settled: sessionSettled } = useEffectiveRole();
   const [actions, setActions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -327,13 +367,16 @@ export default function ApprovePage() {
             <DashClawLogo size={20} />
             <span className="text-sm font-semibold text-white">Approvals</span>
           </div>
-          <div className="flex items-center gap-1.5" role="status"
-               aria-label={connected ? 'Realtime connected' : 'Realtime reconnecting'}>
-            <span
-              className={`h-2 w-2 rounded-full ${
-                connected ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'
-              }`}
-            />
+          <div className="flex items-center gap-3">
+            <PushControl canSubscribe={isAdmin && !isDemoMode()} />
+            <div className="flex items-center gap-1.5" role="status"
+                 aria-label={connected ? 'Realtime connected' : 'Realtime reconnecting'}>
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  connected ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'
+                }`}
+              />
+            </div>
           </div>
         </div>
       </header>

@@ -4,15 +4,9 @@ export const revalidate = 0;
 import { NextResponse, after } from 'next/server';
 import { createPublicKey, verify as verifyEd25519 } from 'node:crypto';
 import { getSql } from '../../../lib/db';
-import {
-  getActionSummary,
-  recordApproval,
-} from '../../../lib/repositories/actions.repository';
-import { clearApprovalNotifications } from '../../../lib/approvalNotifications';
-import { statusForDecision } from '../../../lib/action-lifecycle';
-
-// Discord REST base; v10 per RESEARCH §Standard Stack.
-const DISCORD_API = 'https://discord.com/api/v10';
+import { providerApiBase } from '../../../lib/approval-channels/endpoints';
+import { claimCallbackNonce } from '../../../lib/approval-channels/replay';
+import { resolveApprovalFromChannel } from '../../../lib/approval-channels/resolve';
 
 // custom_id shape: verb:action_id. Strict regex mitigates T-02-02-03.
 const CALLBACK_DATA_RE = /^(ap|dn):(act_[a-z0-9_-]{1,57})$/;
@@ -24,6 +18,10 @@ const FETCH_TIMEOUT_MS = 1500;
 // so an attacker can't tamper with it without breaking the signature.
 // Mitigates T-02-02-02.
 const TIMESTAMP_SKEW_SECONDS = 5 * 60;
+
+// A signed request stays valid for at most 10 minutes (5 either side of now),
+// so remembering each interaction id for 15 covers the whole replay window.
+const REPLAY_TTL_SECONDS = 900;
 
 // Fixed DER prefix that turns a raw 32-byte Ed25519 public key into SPKI.
 const ED25519_SPKI_HEADER = Buffer.from('302a300506032b6570032100', 'hex');
@@ -93,60 +91,42 @@ async function resolveApproval(
     return;
   }
 
-  const sql = getSql();
-  const action = await getActionSummary(sql, orgId, actionId);
-  if (!action) {
-    await editOriginal(appId, interactionToken, 'Action not found');
-    return;
-  }
-  if (action.status !== 'pending_approval') {
-    await editOriginal(appId, interactionToken,
-      `Already resolved — status: ${action.status}`);
-    return;
-  }
-
-  const userId = `discord:${discordUserId}`;
-  const isApprove = verb === 'ap';
-
-  let updated;
-  try {
-    updated = await recordApproval(sql, orgId, actionId, {
-      newStatus: statusForDecision(isApprove ? 'allow' : 'deny'),
-      errorMessage: isApprove ? null : 'Denied via Discord',
-      decision: isApprove ? 'allow' : 'deny',
-      userId,
-      safeReasoning: (isApprove ? null : 'Denied via Discord') as unknown as string | undefined,
-    });
-  } catch (err) {
-    console.warn('[DiscordInteractions] recordApproval failed:', (err as Error).message);
-    await editOriginal(appId, interactionToken, 'Approval failed');
-    return;
-  }
-
-  if (!updated) {
-    // Atomic UPDATE matched zero rows — another channel (Telegram, dashboard)
-    // resolved the action between getActionSummary and recordApproval.
-    await editOriginal(appId, interactionToken,
-      'Already resolved — resolved by another channel');
-    return;
-  }
-
-  await editOriginal(appId, interactionToken,
-    buildResolvedText(action, isApprove ? 'APPROVED' : 'DENIED', actionId));
-
-  // Clear the approval message in every OTHER channel (Telegram) — this Discord
-  // message was just edited inline above, so resolvedVia skips it.
-  await clearApprovalNotifications(sql, {
-    orgId, actionId, decision: isApprove ? 'allow' : 'deny', resolvedBy: userId, resolvedVia: 'discord',
+  // Already inside after(), so no `defer`: the follow-up work is awaited here.
+  const outcome = await resolveApprovalFromChannel(getSql(), {
+    orgId,
+    actionId,
+    decision: verb === 'ap' ? 'allow' : 'deny',
+    channel: 'discord',
+    actorId: `discord:${discordUserId}`,
   });
+
+  let content: string;
+  switch (outcome.status) {
+    case 'resolved':
+      content = buildResolvedText(
+        outcome.action, outcome.decision === 'allow' ? 'APPROVED' : 'DENIED', actionId);
+      break;
+    case 'not_found':
+      content = 'Action not found';
+      break;
+    case 'expired':
+      content = 'Expired. The agent stopped waiting, so this can no longer release anything.';
+      break;
+    case 'already_resolved':
+      content = `Already resolved — status: ${outcome.current}`;
+      break;
+    default:
+      content = 'Approval failed';
+  }
+  await editOriginal(appId, interactionToken, content);
 }
 
 async function editOriginal(appId: string, interactionToken: string, content: string) {
   try {
     await fetch(
       // Path segments encodeURIComponent'd so a malformed appId/token can never
-      // break out of the path and change the request host (pinned to DISCORD_API).
-      `${DISCORD_API}/webhooks/${encodeURIComponent(appId)}/${encodeURIComponent(interactionToken)}/messages/@original`,
+      // break out of the path and change the request host (pinned to the provider base).
+      `${providerApiBase('discord')}/webhooks/${encodeURIComponent(appId)}/${encodeURIComponent(interactionToken)}/messages/@original`,
       {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -206,7 +186,8 @@ export async function POST(request: Request) {
   // carries body.user; guild context carries body.member.user. Phase 2 is
   // DM-only (D-04) so body.user.id is authoritative.
   const discordUserId = String(body.user?.id ?? body.member?.user?.id ?? '');
-  if (discordUserId !== process.env.DISCORD_APPROVER_USER_ID) {
+  // A blank allowlist or a missing sender id is a refusal, never a match.
+  if (!discordUserId || discordUserId !== process.env.DISCORD_APPROVER_USER_ID) {
     // Collapse to 401 (not 403) so we don't leak "signature correct but
     // sender wrong" as a distinguishable response. Mirrors Telegram.
     return unauthorized();
@@ -223,6 +204,22 @@ export async function POST(request: Request) {
 
   const appId = body.application_id;
   const interactionToken = body.token;
+
+  // One interaction id acts once. Without an org there is nothing to resolve,
+  // and resolveApproval reports the misconfiguration to the approver instead.
+  const orgId = process.env.DISCORD_APPROVER_ORG_ID;
+  if (orgId) {
+    const claim = await claimCallbackNonce(getSql(), {
+      orgId,
+      channel: 'discord',
+      nonce: body.id ? String(body.id) : '',
+      ttlSeconds: REPLAY_TTL_SECONDS,
+    });
+    if (claim === 'replayed') return NextResponse.json({ type: DEFERRED_UPDATE_MESSAGE });
+    if (claim !== 'unique') {
+      return NextResponse.json({ error: 'Temporarily unavailable' }, { status: 503 });
+    }
+  }
 
   // Ack inside the 3-second window; DB + PATCH @original happen in after().
   after(() => resolveApproval(verb, actionId, discordUserId, appId, interactionToken));

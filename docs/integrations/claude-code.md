@@ -24,7 +24,7 @@ Working from a repo checkout instead, `npm run hooks:install` does the same wiri
 
 ## Enforce by default; observe is the opt-out
 
-A **fresh** install starts in **enforce mode** with the catastrophe pack live: `block` halts the tool mechanically and `require_approval` holds it until you approve (dashboard, CLI, phone, or Telegram — see [Operating DashClaw](../operations.md#approvals)), then the paused tool call resumes the moment you approve. A **re-install always preserves the existing mode** and approval timeout — it never clobbers a choice you made.
+A **fresh** install starts in **enforce mode** with the catastrophe pack live: `block` halts the tool mechanically and `require_approval` holds it until you approve (dashboard, CLI, phone, or a configured approval channel; see [Operating DashClaw](../operations.md#approvals)), then the paused tool call resumes the moment you approve. A **re-install always preserves the existing mode** and approval timeout. It never clobbers a choice you made.
 
 Two ways to step down to observe (log everything, hold nothing): pass `--observe` at install, or edit `~/.dashclaw/claude-hooks/.env` after:
 

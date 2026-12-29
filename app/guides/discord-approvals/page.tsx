@@ -196,7 +196,7 @@ policies:
     {
       symptom: 'Click works but the message changes to "Already resolved by another channel"',
       cause:
-        'Another approval surface (dashboard, CLI, Telegram, Mobile PWA) resolved the action between the DM rendering and your click. Working as designed.',
+        'Another approval surface (dashboard, CLI, Mobile PWA, or another channel) resolved the action between the DM rendering and your click. Working as designed.',
     },
   ];
 
@@ -207,7 +207,7 @@ policies:
     },
     {
       href: '/connect',
-      label: 'Set up a second approval surface (CLI, Mobile PWA, Telegram) on /connect',
+      label: 'Set up a second approval surface (CLI, Mobile PWA, or another approval channel) on /connect',
     },
     {
       href: '/#live-demo',
