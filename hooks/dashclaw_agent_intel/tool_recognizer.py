@@ -403,6 +403,7 @@ TOOL_ALIASES: dict[str, str] = {
 _PATCH_FIELDS = {"patch": ("patch",), "apply_patch": ("input", "command", "patch")}
 
 _SHELL_PROGRAM_RE = re.compile(r"^(?:(?:ba|z|da|k)?sh|pwsh|powershell|cmd)(?:\.exe)?$", re.IGNORECASE)
+_POSIX_SHELL_RE = re.compile(r"sh(?:\.exe)?$", re.IGNORECASE)
 _INLINE_SCRIPT_FLAG_RE = re.compile(r"^(?:-[a-z]*c|-command|/c)$", re.IGNORECASE)
 _PATCH_HEADER_RE = re.compile(r"^[ \t]*\*\*\*[ \t]*(?:(?:add|update|delete|move)[ \t]+file|move[ \t]+to)[ \t]*:(.*)$", re.IGNORECASE)
 
@@ -417,15 +418,20 @@ def command_text(command: Any) -> str:
     """The command line of a shell call, given as text or as an argument list.
 
     ["bash", "-lc", "git push"] is graded as `git push`, because a quoted script
-    reads as one harmless word. Extra arguments stay visible on their own line.
+    reads as one harmless word. A POSIX shell takes one word as the script, so
+    extra arguments stay visible on their own line. cmd and PowerShell run all
+    the words after the flag as one command, so they are graded as one.
     """
     if not isinstance(command, (list, tuple)):
         return _as_text(command)
     argv = [_as_text(arg) for arg in command]
-    if argv and _SHELL_PROGRAM_RE.match(argv[0].replace("\\", "/").rsplit("/", 1)[-1]):
+    program = argv[0].replace("\\", "/").rsplit("/", 1)[-1] if argv else ""
+    if _SHELL_PROGRAM_RE.match(program):
         i = 1
         while i + 1 < len(argv) and argv[i][:1] in ("-", "+", "/"):
             if _INLINE_SCRIPT_FLAG_RE.match(argv[i]):
+                if not _POSIX_SHELL_RE.search(program):
+                    return " ".join(argv[i + 1:])
                 rest = argv[i + 2:]
                 return argv[i + 1] + ("\n" + shlex.join(rest) if rest else "")
             i += 2 if argv[i] in ("-o", "-O", "+o", "+O") else 1

@@ -47,7 +47,9 @@ function loadDotenv(hooksDir) {
         const key = line.slice(0, at).trim();
         let value = line.slice(at + 1).trim().replace(/^"+|"+$/g, '').replace(/^'+|'+$/g, '');
         if (value.includes(' #')) value = value.slice(0, value.indexOf(' #')).trim();
-        if (key && !(key in process.env)) process.env[key] = value;
+        // Only our own settings. A project's .env can hold anything, and Node
+        // obeys some names in it, such as NODE_TLS_REJECT_UNAUTHORIZED.
+        if (key.startsWith('DASHCLAW_') && !(key in process.env)) process.env[key] = value;
       }
     }
     if (path.dirname(dir) === dir) break;
@@ -149,7 +151,7 @@ function send(settings, method, url, payload, timeoutSeconds) {
     if (!proxy) {
       const direct = start(secure ? https : http, {
         method, headers, hostname: bareHost(url.hostname), port: url.port || (secure ? 443 : 80),
-        path: target, agent: false, autoSelectFamily: true,
+        path: target, agent: false, autoSelectFamily: true, rejectUnauthorized: true,
       });
       const connecting = setTimeout(() => fail('no connection in time'), settings.connectTimeout * 1000);
       timers.push(connecting);
@@ -158,7 +160,7 @@ function send(settings, method, url, payload, timeoutSeconds) {
       return;
     }
     const via = proxy.protocol === 'https:' ? https : http;
-    const hop = { hostname: bareHost(proxy.hostname), port: proxy.port || (via === https ? 443 : 80), agent: false };
+    const hop = { hostname: bareHost(proxy.hostname), port: proxy.port || (via === https ? 443 : 80), agent: false, rejectUnauthorized: true };
     const credentials = proxy.username
       ? { 'proxy-authorization': `Basic ${Buffer.from(`${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`).toString('base64')}` }
       : {};
@@ -177,7 +179,7 @@ function send(settings, method, url, payload, timeoutSeconds) {
       const host = bareHost(url.hostname);
       start(https, {
         method, headers, host, path: target,
-        createConnection: () => tls.connect({ socket, host, servername: net.isIP(host) ? '' : host }),
+        createConnection: () => tls.connect({ socket, host, servername: net.isIP(host) ? '' : host, rejectUnauthorized: true }),
       }).end(payload);
     });
     tunnel.end();
@@ -416,9 +418,11 @@ const shellQuote = (word) => (/^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.re
 function commandText(command) {
   if (!Array.isArray(command)) return asText(command);
   const argv = command.map(asText);
-  if (argv.length && /^(?:(?:ba|z|da|k)?sh|pwsh|powershell|cmd)(?:\.exe)?$/i.test(argv[0].split(/[\\/]/).pop())) {
+  const program = argv.length ? argv[0].split(/[\\/]/).pop() : '';
+  if (/^(?:(?:ba|z|da|k)?sh|pwsh|powershell|cmd)(?:\.exe)?$/i.test(program)) {
     for (let i = 1; i + 1 < argv.length && /^[-+/]/.test(argv[i]); i += /^[-+]o$/i.test(argv[i]) ? 2 : 1) {
       if (!/^(?:-[a-z]*c|-command|\/c)$/i.test(argv[i])) continue;
+      if (!/sh(?:\.exe)?$/i.test(program)) return argv.slice(i + 1).join(' '); // cmd and PowerShell run all of it
       const rest = argv.slice(i + 2);
       return argv[i + 1] + (rest.length ? `\n${rest.map(shellQuote).join(' ')}` : '');
     }
@@ -993,4 +997,4 @@ async function run(script, argv, hooksDir) {
   process.exit(code);
 }
 
-module.exports = { run, ACTION_BY_PROGRAM, CATALOG, PATCH_FIELDS, TOOL_ALIASES, GIT_READS, GRADED_BY_SERVER, WRAPPERS, buildContext, lookupTool, normalizeToolCall, proxyFor, shellSegments };
+module.exports = { run, ACTION_BY_PROGRAM, CATALOG, PATCH_FIELDS, TOOL_ALIASES, GIT_READS, GRADED_BY_SERVER, WRAPPERS, buildContext, loadDotenv, lookupTool, normalizeToolCall, proxyFor, shellSegments };

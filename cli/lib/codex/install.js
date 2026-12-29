@@ -605,7 +605,9 @@ export function mergeConfigToml({
 
   mkdirSync(dirname(configPath), { recursive: true });
   const backup = backupOnce(configPath);
-  writeFileSync(configPath, after);
+  // The managed block can hold the API key: private before it is written.
+  if (mcpEnv && existsSync(configPath)) chmodSync(configPath, 0o600);
+  writeFileSync(configPath, after, mcpEnv ? { mode: 0o600 } : {});
 
   try {
     assertParseableToml(readFileSync(configPath, 'utf8'), {
@@ -749,8 +751,6 @@ export async function installCodex({
     dashclawCliPath: includeNotify ? dashclawCliPath : null,
     notifyArgv: notify ? [notify.command, ...notify.args] : null,
   });
-  // The file now holds the API key.
-  if (apiKey) chmodSync(configPath, 0o600);
   if (configResult.neutralizedManualTables) {
     logger.warn(
       'Found a hand-written [mcp_servers.dashclaw] table outside the managed block — ' +

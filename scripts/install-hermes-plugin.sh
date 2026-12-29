@@ -58,7 +58,9 @@ if [[ -z "$PYTHON" ]]; then
 fi
 
 CONFIG_ARGS=(--repo "$REPO_ROOT" --hermes-home "$HERMES_HOME" --python "$PYTHON"
-             --endpoint "$ENDPOINT" --key "$KEY")
+             --endpoint "$ENDPOINT")
+# Through the environment, so the key does not show in the process list.
+if [[ -n "$KEY" ]]; then export DASHCLAW_API_KEY="$KEY"; fi
 # Fail before writing anything when the hooks could not govern.
 "$PYTHON" "$REPO_ROOT/scripts/hermes_install_config.py" check "${CONFIG_ARGS[@]}"
 

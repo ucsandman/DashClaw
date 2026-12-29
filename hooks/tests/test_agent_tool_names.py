@@ -50,6 +50,8 @@ ARGUMENT_LISTS = {
     "login shell": lambda c: ["bash", "-lc", c],
     "split flags": lambda c: ["/bin/sh", "-o", "pipefail", "-l", "-c", c],
     "powershell": lambda c: ["powershell.exe", "-NoProfile", "-Command", c],
+    "cmd, word by word": lambda c: ["cmd", "/c", *shlex.split(c)],
+    "powershell, word by word": lambda c: ["pwsh", "-Command", *shlex.split(c)],
     "arguments after the script": lambda c: ["bash", "-c", '"$@"', "_", *shlex.split(c)],
 }
 

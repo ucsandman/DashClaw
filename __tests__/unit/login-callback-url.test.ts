@@ -16,7 +16,7 @@ describe('postLoginPath', () => {
   });
 
   it('refuses anything that could leave the origin (open-redirect defense)', () => {
-    for (const bad of ['https://evil.example/', '//evil.example/x', '/\\evil.example', '/\\\\evil.example', 'javascript:alert(1)', 'approvals']) {
+    for (const bad of ['https://evil.example/', '//evil.example/x', '/\\evil.example', '/\\\\evil.example', 'javascript:alert(1)', 'approvals', '/.//evil.example', '/x/..//evil.example', '/%2e//evil.example']) {
       expect(postLoginPath(`?callbackUrl=${encodeURIComponent(bad)}`, ORIGIN)).toBe(DEFAULT_POST_LOGIN_PATH);
     }
   });

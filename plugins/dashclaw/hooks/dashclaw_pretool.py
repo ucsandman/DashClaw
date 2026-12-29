@@ -2924,4 +2924,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as exc:  # exit 1 would let the tool call run
+        _exit_ungovernable(
+            "the hook failed (%s: %s), so this call was NOT governed." % (type(exc).__name__, exc),
+            "Report this at https://github.com/ucsandman/DashClaw/issues.")

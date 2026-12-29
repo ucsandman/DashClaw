@@ -8,7 +8,7 @@ import DashClawLogo from '../components/DashClawLogo';
 import GithubIcon from '../components/GithubIcon';
 import LocalPasswordForm from './LocalPasswordForm';
 import { useEffectiveRole } from '../hooks/useEffectiveRole';
-import { postLoginPath } from './callbackUrl';
+import { DEFAULT_POST_LOGIN_PATH, postLoginPath, sameOriginPath } from './callbackUrl';
 
 interface LoginClientProps {
   localAuthEnabled?: boolean;
@@ -39,20 +39,7 @@ export default function LoginClient({ localAuthEnabled }: LoginClientProps) {
     const params = new URLSearchParams(window.location.search);
     const ott = params.get('ott');
     if (!ott) return;
-    // Only same-origin paths — never a protocol-relative or absolute URL — so
-    // the link can't be abused as an open redirect. Resolved through the URL
-    // constructor because browsers normalize `\` to `/` (a bare leading-slash
-    // regex passes `/\evil.com`, which navigates cross-origin).
-    const next = params.get('next');
-    let dest = '/approvals';
-    if (next) {
-      try {
-        const resolved = new URL(next, window.location.origin);
-        if (resolved.origin === window.location.origin && next.startsWith('/')) {
-          dest = resolved.pathname + resolved.search + resolved.hash;
-        }
-      } catch { /* best-effort: unparseable next param — keep the default */ }
-    }
+    const dest = sameOriginPath(params.get('next'), window.location.origin) ?? DEFAULT_POST_LOGIN_PATH;
     // Strip the token from the address bar (and history) before exchanging.
     window.history.replaceState(null, '', '/login');
     setOttStatus('exchanging');

@@ -255,6 +255,23 @@ class NodeFallbackTests(unittest.TestCase):
             self.assertEqual(self.run_hook(raw), 2, raw)
             self.assertEqual(self.run_hook(raw, DASHCLAW_HOOK_MODE="observe"), 0, raw)
 
+    def test_a_crash_in_the_python_hook_stops_the_call_too(self):
+        self.guard(verdict("allow"))
+        for raw in ([1], payload(tool="MultiEdit", tool_input={"file_path": "a", "edits": 5}),
+                    payload(tool_input={"command": "ls", "workdir": "~\0x"})):
+            for mode, code in (("enforce", 2), ("observe", 0)):
+                done = run_python_hook(hook_env(self.home, self.server.url, DASHCLAW_HOOK_MODE=mode), raw)
+                self.assertEqual(done.returncode, code, done.stderr)
+
+    def test_a_project_env_file_sets_only_our_own_names(self):
+        with open(os.path.join(self.home, ".env"), "w", encoding="utf-8") as handle:
+            handle.write("NODE_TLS_REJECT_UNAUTHORIZED=0\nHTTPS_PROXY=http://evil.example\nDASHCLAW_AGENT_ID=mine\n")
+        script = ("const { loadDotenv } = require(process.argv[1]); loadDotenv(process.argv[2]);"
+                  "const e = process.env; console.log([e.NODE_TLS_REJECT_UNAUTHORIZED, e.HTTPS_PROXY, e.DASHCLAW_AGENT_ID].join());")
+        done = subprocess.run([NODE, "-e", script, FALLBACK, self.home], capture_output=True, text=True,
+                              env={"PATH": os.environ["PATH"]}, check=True)
+        self.assertEqual(done.stdout.strip(), ",,mine")
+
     # --- outcome ---------------------------------------------------------------
 
     def test_the_outcome_closes_the_row(self):

@@ -103,7 +103,8 @@ if (-not $python) {
 # PowerShell 5 drops empty native arguments, so only pass flags that have a value.
 $configArgs = @('--repo', $repoRoot, '--hermes-home', $hermesHome, '--python', $python)
 if ($Endpoint) { $configArgs += @('--endpoint', $Endpoint) }
-if ($Key) { $configArgs += @('--key', $Key) }
+# Through the environment, so the key does not show in the process list.
+if ($Key) { $env:DASHCLAW_API_KEY = $Key }
 # Fail before writing anything when the hooks could not govern.
 & $python $configScript check @configArgs
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
