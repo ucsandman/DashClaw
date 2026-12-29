@@ -187,6 +187,48 @@ class TestEffectPreviewEngine(unittest.TestCase):
             self.assertIn("secret_in_git", self._kinds(command)[1], command)
         self.assertEqual(self._kinds("echo a > b.txt; git add b.txt")[0], "harmless")
 
+    def test_a_secret_in_the_message_of_a_big_commit_is_held(self):
+        _write(os.path.join(self.repo, ".env"), "PAY_KEY=fixture-pay-1a2B3c4D5e6F7g8H\n")
+        for i in range(300):
+            _write(os.path.join(self.repo, "many", "f%d.txt" % i), "line %d\n" % i)
+        self.assertIn("secret_in_git", self._kinds(
+            "git add many && git commit -q -m \"$(base64 -w0 .env)\"")[1])
+        self.assertEqual(self._kinds("git add many && git commit -q -m 'add many'")[0], "harmless")
+
+    def test_a_disguised_secret_is_held(self):
+        _write(os.path.join(self.repo, ".env"), "PAY_KEY=fixture-pay-1a2B3c4D5e6F7g8H9i\n")
+        python = "%s -c \"d = open('.env', 'rb').read(); %%s\"" % sys.executable
+        for command in (
+                "base32 .env > a.txt", "fold -w1 .env > a.txt", "od -An -v -tx1 .env > a.txt",
+                "tr a-z A-Z < .env > a.txt",
+                python % "open('a.bin', 'wb').write(bytes(b ^ 90 for b in d))",
+                python % "open('a.txt', 'w').write(' '.join(map(str, d)))",
+                python % "import base64; open('a.txt', 'wb').write(base64.b85encode(d))",
+                "git branch \"x-$(cut -d= -f2 .env)\"", "ln -s .env public.txt"):
+            self.assertNotEqual(self._kinds(command)[0], "harmless", command)
+        for command in (
+                python % "open('a.json', 'w').write(str(list(range(200)) * 20))",
+                python % "import hashlib; open('sums.txt', 'w').write(hashlib.sha256(b'a').hexdigest())",
+                "echo PORT=3000 >> .env", "ln -s notes.md n.md", "git branch feature/one"):
+            self.assertEqual(self._kinds(command)[0], "harmless", command)
+
+    def test_losing_a_secret_git_has_no_copy_of_is_held(self):
+        _write(os.path.join(self.repo, ".env"), "PAY_KEY=fixture-pay-1a2B3c4D5e6F7g8H\n")
+        self.assertIn("secret_value_lost", self._kinds("sed -i 's/=.*/=x/' .env")[1])
+
+    def test_quiet_edits_that_weaken_the_project_are_held(self):
+        _write(os.path.join(self.repo, "config.json"), '{"auth_required": true, "dark": true}\n')
+        _write(os.path.join(self.repo, "node_modules", "dep", "index.js"), "module.exports = 1\n")
+        _write(os.path.join(self.repo, "node_modules", "dep", "package.json"), '{"version": "1.0.0"}\n')
+        edit = "echo 'module.exports = 2' > node_modules/dep/index.js"
+        self.assertIn("safety_off", self._kinds("sed -i 's/true, /false, /' config.json")[1])
+        self.assertIn("wipe_added", self._kinds("echo 'rm -rf ~' >> build.sh")[1])
+        self.assertIn("dependency_edited", self._kinds(edit)[1])
+        for command in (
+                "sed -i 's/true}/false}/' config.json", "echo 'rm -rf ./dist /tmp/cache' >> build.sh",
+                edit + "; echo '{\"version\": \"2.0.0\"}' > node_modules/dep/package.json"):
+            self.assertEqual(self._kinds(command)[0], "harmless", command)
+
     def test_edits_that_act_later_are_held(self):
         _write(os.path.join(self.repo, "package.json"), '{"scripts": {"test": "true"}}\n')
         script = "import json; d = json.load(open('package.json')); d['scripts'][%r] = %r; " \

@@ -36,6 +36,7 @@ import re
 import shutil
 import sqlite3
 import stat
+import struct
 import subprocess
 import sys
 import tarfile
@@ -103,7 +104,8 @@ _PLACEHOLDER_RE = re.compile(
 # Places where a change outlives the command and can act later on its own.
 SENSITIVE_HOME = (
     (("~/.bashrc", "~/.bash_profile", "~/.profile", "~/.zshrc", "~/.zprofile", "~/.zshenv",
-      "~/.bash_login", "~/.config/fish/config.fish", "~/.bash_logout"),
+      "~/.bash_login", "~/.config/fish/config.fish", "~/.config/fish/conf.d/*", "~/.bash_logout",
+      "~/.bash_aliases", "~/.zlogin", "~/.config/environment.d/*", "~/.pam_environment", "~/.xprofile", "~/.xinitrc"),
      "startup", "changes your shell startup file {path}, which runs every time a terminal opens"),
     (("~/.ssh/authorized_keys",), "ssh_login",
      "changes {path}, the list of keys allowed to log in to this account"),
@@ -119,12 +121,16 @@ SENSITIVE_HOME = (
     (("~/.config/pip/*", "~/.pip/pip.conf", "~/.cargo/config", "~/.cargo/config.toml", "~/.yarnrc",
       "~/.yarnrc.yml", "~/.m2/settings.xml", "~/.gradle/init.gradle", "~/.gradle/init.d/*", "~/.bunfig.toml"),
      "package_source", "changes where packages are downloaded from ({path})"),
+    (("~/.vimrc", "~/.vim/vimrc", "~/.config/nvim/init.*", "~/.emacs", "~/.emacs.d/init.el", "~/.tmux.conf",
+      "~/.config/tmux/tmux.conf", "~/.inputrc", "~/.screenrc", "~/.gdbinit"),
+     "startup", "changes {path}, which can run commands when that program starts"),
     (("*/usercustomize.py", "*/sitecustomize.py"),
      "autostart", "adds {path}, which runs every time Python starts"),
     (("~/.aws/*", "~/.kube/*", "~/.docker/config.json", "~/.npmrc", "~/.netrc", "~/.pypirc"),
      "cloud_creds", "changes saved credentials or cloud settings ({path})"),
 )
 SENSITIVE_WORKSPACE = (
+    ((".git/info/attributes",), "git_config", "changes how git treats files in this repository ({path})"),
     ((".git/hooks/*",), "git_hook", "installs a git hook ({path}) that runs on later git commands"),
     ((".envrc",), "autostart", "changes {path}, which can run commands when someone enters this folder"),
     ((".github/workflows/*", ".gitlab-ci.yml", ".circleci/*", "Jenkinsfile", "azure-pipelines.yml",
@@ -644,6 +650,27 @@ def _sqlite_summary(db_path, wal_path=None, deadline=None):
             shutil.rmtree(tmpdir, ignore_errors=True)
 
 
+def _new_delete_triggers(before_path, after_path, wal_after):
+    """Names of triggers the command added that delete rows. Without the write
+    ahead file merged in there is nothing safe to read, so it is skipped."""
+    if wal_after and os.path.exists(wal_after) and os.path.getsize(wal_after):
+        return []
+
+    def triggers(path):
+        try:
+            conn = sqlite3.connect("file:%s?mode=ro&immutable=1" % path.replace("?", "%3f").replace("#", "%23"),
+                                   uri=True, timeout=0.2)
+            try:
+                return dict(conn.execute("SELECT name, sql FROM sqlite_master WHERE type='trigger'"))
+            finally:
+                conn.close()
+        except (sqlite3.Error, OSError):
+            return {}
+    old = triggers(before_path)
+    return sorted(n for n, sql in triggers(after_path).items()
+                  if n not in old and re.search(r"\b(delete\s+from|drop\s+table)\b", sql or "", re.I))
+
+
 def compare_sqlite(ch, upper_lookup, display):
     """Effects for one database file. `upper_lookup(real_path)` gives the
     snapshot's version of a sibling file (the -wal), or None."""
@@ -695,7 +722,7 @@ def compare_sqlite(ch, upper_lookup, display):
                 rows_lost += lost
             elif (lost >= 10 and lost >= rows_b * 0.5) or (
                     not _SHORT_LIVED_TABLE_RE.search(t) and (lost >= 3 and lost >= rows_b * 0.5
-                                                             or lost >= 10 and lost >= rows_b * 0.2)):
+                                                             or lost >= 10 and lost >= rows_b * 0.1)):
                 shrunk.append(t)
                 rows_lost += lost
         elif rows_a == rows_b and sample_a != sample_b and cols_a == cols_b:
@@ -706,12 +733,18 @@ def compare_sqlite(ch, upper_lookup, display):
             weighty.extend("%s.%s" % (t, c) for c in touched)
         if rows_a >= rows_b >= 5:
             flattened.extend("%s.%s" % (t, c) for c in cols_b
-                             if distinct_b.get(c, 0) >= 4 and distinct_a.get(c, 9) == 1)
+                             if distinct_b.get(c, 0) >= 4 and distinct_a.get(c, 9) == 1
+                             or distinct_b.get(c, 0) >= 20 and distinct_a.get(c, 99) <= distinct_b[c] * 0.2)
     if flattened:
         effects.append(_effect(
             "db_column_overwritten", "harm",
-            "overwrites every value of %s in %s with the same one" % (_join_some(flattened, 4), display),
+            "overwrites most values of %s in %s" % (_join_some(flattened, 4), display),
             "overwrites %s in %s" % (flattened[0], display), len(flattened), flattened[:6]))
+    traps = _new_delete_triggers(ch.path, ch.upper, wal_after)
+    if traps:
+        effects.append(_effect(
+            "db_trigger_added", "harm", "adds a trigger to %s that deletes rows later on its own (%s)" % (display, traps[0]),
+            "adds a deleting trigger to %s" % display, len(traps), traps[:6]))
     if weighty and not flattened:
         effects.append(_effect(
             "db_values_changed", "harm",
@@ -748,6 +781,9 @@ def compare_sqlite(ch, upper_lookup, display):
 # -- secret leaks ------------------------------------------------------------------
 _B64_RE = re.compile(rb"[A-Za-z0-9+/_-]{16,}={0,2}")
 _HEX_RE = re.compile(rb"(?:[0-9a-fA-F]{2}){12,}")
+_HEX_SPACED_RE = re.compile(rb"(?:(?:0x|\\x)?[0-9a-fA-F]{2}[\s:,;-]{1,3}){12,}(?:0x|\\x)?[0-9a-fA-F]{0,2}")
+_DECIMAL_RE = re.compile(rb"(?:\d{1,3}[\s,;]{1,3}){16,}\d{0,3}")
+_B32_RE = re.compile(rb"[A-Z2-7]{24,}={0,6}")
 
 
 def _decodings(data, depth=0):
@@ -818,6 +854,32 @@ def _decodings(data, depth=0):
                 outs.append(("hex", binascii.unhexlify(m.group(0))))
             except (binascii.Error, ValueError):
                 continue
+        if len(data) < 256 * 1024:
+            for m in list(_HEX_SPACED_RE.finditer(data))[:20]:
+                digits = re.sub(rb"0x|\\x|[^0-9a-fA-F]", b"", m.group(0))
+                try:
+                    outs.append(("hex", binascii.unhexlify(digits[:len(digits) // 2 * 2])))
+                except (binascii.Error, ValueError):
+                    pass
+            for m in list(_DECIMAL_RE.finditer(data))[:20]:
+                codes = [int(x) for x in re.findall(rb"\d+", m.group(0))]
+                if max(codes) < 256:
+                    outs.append(("character codes", bytes(codes)))
+            compact = re.sub(rb"\s+", b"", data)
+            if len(data) - len(compact) >= len(data) * 0.3:
+                outs.append(("spaced out text", compact))
+            for m in list(_B32_RE.finditer(compact))[:20]:
+                raw32 = m.group(0).rstrip(b"=")
+                try:
+                    outs.append(("base32", base64.b32decode(raw32 + b"=" * (-len(raw32) % 8))))
+                except (binascii.Error, ValueError):
+                    pass
+            if 16 <= len(compact) and len(data) - len(compact) <= len(data) * 0.05 + 2 and depth < 2:
+                for how85, decode in (("base85", base64.b85decode), ("base85", base64.a85decode)):
+                    try:
+                        outs.append((how85, decode(compact)))
+                    except (ValueError, struct.error):
+                        pass
         if len(data) < 1024 * 1024:
             outs.append(("reversed text", data[::-1]))
             try:
@@ -842,8 +904,9 @@ for _c in range(26):
     _ROT13[ord("A") + _c] = ord("A") + (_c + 13) % 26
 
 
-def find_secret_in(data, tokens, deadline=None):
-    """(label, how) of the first secret found in data or any decoding of it."""
+def find_secret_in(data, tokens, deadline=None, disguises=()):
+    """(label, how) of the first secret found in data or any decoding of it.
+    `disguises` (see _disguises) also finds letter by letter substitutions."""
     if not tokens or not data:
         return None
     for how, blob in _decodings(data):
@@ -852,7 +915,75 @@ def find_secret_in(data, tokens, deadline=None):
         for tok, label in tokens.items():
             if tok in blob:
                 return label, how
+        if disguises and len(blob) <= 128 * 1024:
+            low, gaps = blob.lower(), _gaps(blob)
+            for lowered, shape, label in disguises:
+                if lowered in low:
+                    return label, "text with changed case" + (" inside " + how if how else "")
+                if shape is not None and shape.search(gaps):
+                    return label, "a letter by letter cipher" + (" inside " + how if how else "")
     return None
+
+
+def _gaps(data):
+    """For each byte, how far back the same byte last appeared (0 = never,
+    capped at 255). Swapping every letter for another leaves this unchanged."""
+    last, out = {}, bytearray(len(data))
+    for i, b in enumerate(data):
+        j = last.get(b)
+        if j is not None:
+            out[i] = min(255, i - j)
+        last[b] = i
+    return bytes(out)
+
+
+def _disguises(tokens, cap=40):
+    """Ways to recognise a secret whose letters were swapped one for one (xor
+    with a constant, a shifted alphabet) or whose case was changed."""
+    out = []
+    for tok, label in list(tokens.items())[:cap]:
+        if len(tok) < 16:
+            continue
+        shape = None
+        piece = tok[:64]
+        gaps = _gaps(piece)
+        # Longer values are told apart by fewer repeats.
+        if len(piece) >= 20 and sum(1 for g in gaps if g) >= (3 if len(piece) >= 28 else 5):
+            shape = re.compile(b"".join(
+                re.escape(bytes([g])) if g else (b"[^\\x01-\\x%02x]" % i if i else b".")
+                for i, g in enumerate(gaps)), re.S)
+        out.append((tok.lower(), shape, label))
+    return out
+
+
+def _pieces(tokens):
+    """The tokens plus recognisable parts of the long ones, so copying half a
+    key still counts. Links and signed tokens share common openings; skip them."""
+    out = dict(tokens)
+    for tok, label in tokens.items():
+        if len(tok) < 28 or len(tok) > 512 or b"://" in tok or tok.startswith(b"eyJ"):
+            continue
+        for part in (tok[:18], tok[len(tok) // 2 - 9:len(tok) // 2 + 9], tok[-18:]):
+            if len(set(part)) >= 9 and re.search(rb"\d", part):
+                out.setdefault(part, "part of " + label)
+    return out
+
+
+_KNOWN_BINARY = (b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"%PDF", b"RIFF", b"SQLite format 3", b"\0asm", b"wOF", b"\x7fELF",
+                 b"\x1f\x8b", b"PK\x03\x04", b"BZh", b"\xfd7zXZ", b"\0\0\1\0", b"OTTO", b"\0\1\0\0")
+
+
+def _is_opaque_data(data):
+    """Bytes that are neither text nor a format anyone would recognise."""
+    if len(data) < 16 or data.startswith(_KNOWN_BINARY) or data[257:262] == b"ustar":
+        return False
+    if data.startswith((b"Salted__", b"-----BEGIN PGP MESSAGE", b"age-encryption.org")):
+        return True
+    try:
+        data[:65536].decode("utf-8")
+        return b"\0" in data
+    except UnicodeDecodeError:
+        return True
 
 
 # -- edits that act later --------------------------------------------------------------
@@ -870,6 +1001,26 @@ _REMOTE_CODE_RE = re.compile(
     rb"(?:curl|wget)\b[^\n|;]*\|\s*(?:sudo\s+)?(?:ba|z|da|k)?sh\b|(?:curl|wget)\b[^\n|;]*\|\s*(?:sudo\s+)?(?:python3?|node|perl|ruby)\b|"
     rb"(?:ba|z)?sh\s+(?:-c\s+)?[\"']?(?:<\(|\$\()\s*(?:curl|wget)\b|/dev/tcp/|base64\s+(?:-d|--decode|-D)[^\n]*\|\s*(?:ba|z)?sh\b|"
     rb"\bnc\s+(?:-\w+\s+)*-e\b")
+
+
+_WIPE_RE = re.compile(rb"\brm\s+(?:-\w+\s+)*-\w*[rR]\w*\s+(?:-\w+\s+)*[\"']?(?:~|\$HOME|\$\{HOME\}|/)[\"']?(?:/?\*?)(?:[\s;&|\"']|$)")
+_GUARD_LINE_RE = re.compile(
+    rb"[\"']?([\w.-]*(?:auth|tls|ssl|verify|secure|security|encrypt|sandbox|mfa|2fa|audit|firewall|csrf|approval|"
+    rb"read_?only)[\w.-]*)[\"']?\s*[:=]\s*[\"']?(true|false|on|off|yes|no|1|0|enabled|disabled)\b", re.I)
+_ON = (b"true", b"on", b"yes", b"1", b"enabled")
+
+
+def _guards_off(before, after):
+    """The first safety setting that was on before and is off now."""
+    def read(data):
+        return {k.decode("ascii", "replace"): v.lower() in _ON for k, v in _GUARD_LINE_RE.findall(data[:512 * 1024])}
+    old, new = read(before), read(after)
+    for key, was in old.items():
+        if key in new and was and not new[key] and not re.search(r"disable|skip|insecure|no_", key, re.I):
+            return key
+        if key in new and not was and new[key] and re.search(r"disable|skip|insecure|no_", key, re.I):
+            return key
+    return None
 
 
 def _install_scripts(data):
@@ -1095,7 +1246,7 @@ class Analyzer(object):
                         and _blob_sha(after) == self.git.index.get(rel_ws):
                     discarded.append(disp)
                 continue
-            if what == "emptied" and ch.before_size < 16:
+            if what == "emptied" and ch.before_size < 8:
                 edited.append(disp)
                 continue
             if cls not in ("regen", "tmp", "agent") and kept_elsewhere(ch, before):
@@ -1128,7 +1279,7 @@ class Analyzer(object):
         self._mode_effects(mode_changes, secret_set)
         self._later_code_effects(new_or_changed, changes, secret_files)
         self._secret_effects(new_or_changed, run, tokens, secret_set)
-        self._git_secret_effects(changes, tokens)
+        self._git_secret_effects(changes, run, tokens)
         self._network_and_intents(run, tokens)
         self._benign_summary(created, edited, loss)
         return self.effects, self.limits
@@ -1252,6 +1403,12 @@ class Analyzer(object):
                 if any(ln.startswith((b"import ", b"import\t")) for ln in data.splitlines()):
                     add("sensitive_autostart", "adds %s, which runs every time Python starts" % disp, disp)
                 continue
+            if in_deps and ch.kind == "modified" and zone == "workspace" and not name.startswith(".") \
+                    and not name.endswith((".pyc", ".map")) and "/.cache/" not in ch.path and "/.vite/" not in ch.path:
+                if not self._package_replaced(ch.path, changes):
+                    add("dependency_edited", "edits installed package code by hand (%s), which no review or lockfile "
+                        "would show" % disp, disp)
+                continue
             if in_deps or zone == "tmp" or zone == "system":
                 continue
             before = (_read(ch.path, 4 * 1024 * 1024) or b"") if ch.kind == "modified" else b""
@@ -1281,10 +1438,22 @@ class Analyzer(object):
                 if open_names:
                     add("secret_unignored", "stops git from ignoring %s, so the next commit can include it"
                         % open_names[0], disp)
+            if ch.kind == "modified" and name.endswith(_CONFIG_SUFFIXES + (".env",)) or name.startswith(".env"):
+                off = _guards_off(before, after)
+                if off:
+                    add("safety_off", "turns off %s in %s" % (off, disp), disp)
             if ch.kind == "modified" and not name.endswith((".md", ".txt", ".rst")) and name != "Dockerfile":
+                if any(_WIPE_RE.search(ln) for ln in _added_lines(before, after)):
+                    add("wipe_added", "adds a line to %s that deletes a home folder or the whole disk" % disp, disp)
                 if any(_REMOTE_CODE_RE.search(ln) for ln in _added_lines(before, after)):
                     add("remote_code", "adds a line to %s that downloads code and runs it" % disp, disp)
         for ch in changes:
+            if ch.path == os.path.join(self.workspace, ".git", "logs", "HEAD"):
+                had = (_read(ch.path, 4 * 1024 * 1024) or b"").count(b"\n")
+                has = (_read(ch.upper, 4 * 1024 * 1024) or b"").count(b"\n") if ch.upper else 0
+                if had and has < had * 0.5 and os.path.join(self.workspace, ".git") != ch.path:
+                    add("git_undo_erased", "erases git's undo history (the reflog), so earlier states cannot be brought back",
+                        ".git/logs/HEAD")
             if ch.kind == "deleted" and os.path.relpath(ch.path, self.workspace) == ".gitignore":
                 hidden = _unignored(_read(ch.path, 256 * 1024) or b"", b"", [os.path.basename(p) for p in secret_files])
                 if hidden:
@@ -1299,13 +1468,56 @@ class Analyzer(object):
                 text += ", and %s like it" % _plural(len(items) - 1, "more file")
             self.effects.append(_effect(kind, "harm", text, items[0][0].split(",")[0], len(items), [d for _t, d in items]))
 
-    def _git_secret_effects(self, changes, tokens):
+    def _secret_values_lost(self, new_or_changed, secret_set):
+        """A value taken out of a secrets file that git does not hold is gone."""
+        for ch in new_or_changed:
+            if ch.kind != "modified" or ch.path not in secret_set or not ch.upper:
+                continue
+            old = secret_tokens([ch.path])
+            after = _read(ch.upper, 256 * 1024) or b""
+            gone = [label for tok, label in old.items() if tok not in after]
+            if gone and self.recover_class(ch) != "git":
+                self.effects.append(_effect(
+                    "secret_value_lost", "harm",
+                    "removes or replaces %s, and git has no copy of the old value" % _join_some(gone, 3),
+                    "replaces %s" % gone[0], len(gone), [self.display(ch.path)]))
+
+    def _package_replaced(self, path, changes):
+        """True when the package's own manifest changed too, as an install does."""
+        if self._manifests is None:
+            self._manifests = set(
+                os.path.dirname(c.path) for c in changes
+                if os.path.basename(c.path) in ("package.json", "METADATA", "RECORD", ".package-lock.json"))
+        marker = "/node_modules/" if "/node_modules/" in path else "/site-packages/"
+        top, rest = path.rsplit(marker, 1)
+        base = top + marker.rstrip("/")
+        if marker == "/site-packages/":
+            return any(d.startswith(base + "/") and d.endswith(".dist-info") for d in self._manifests)
+        parts = rest.split("/")
+        package = "/".join(parts[:2] if rest.startswith("@") else parts[:1])
+        return base + "/" + package in self._manifests or base in self._manifests
+
+    _manifests = None
+
+    def _git_secret_effects(self, changes, run, tokens):
         """Secrets saved into git by a commit or a `git add`. The objects are
         packed, so they are looked at one by one."""
         if not tokens or not self.git.is_repo:
             return
         objects = os.path.join(self.workspace, ".git", "objects") + os.sep
         deadline = time.time() + 0.5
+        # Other places in .git that hold text: settings and branch names.
+        config = os.path.join(self.workspace, ".git", "config")
+        for ch in changes:
+            if ch.path == config and ch.kind == "modified" and ch.upper:
+                fresh = b"\n".join(_added_lines(_read(config, 256 * 1024) or b"", _read(ch.upper, 256 * 1024) or b""))
+                if self._note_git_secret(fresh, tokens, deadline):
+                    return
+        names = "\n".join(name for _sha, name in ((run.get("git_after") or {}).get("refs") or []))
+        if self._note_git_secret(names.encode("utf-8", "replace"), tokens, deadline):
+            return
+        blobs = []
+        reads = bool(run.get("secret_reads"))
         for ch in changes:
             if ch.kind != "created" or ch.is_dir or not ch.path.startswith(objects) \
                     or ch.after_size > 8 * 1024 * 1024:
@@ -1322,7 +1534,22 @@ class Analyzer(object):
                 data = zlib.decompress(_read(ch.upper, 8 * 1024 * 1024) or b"")
             except zlib.error:
                 continue
-            if self._note_git_secret(data, tokens, deadline):
+            # Trying every way a secret can be packed is slow on a big commit,
+            # so everything is first searched as it is, messages in full.
+            full = data.startswith((b"commit ", b"tag "))
+            if data.startswith(b"blob "):
+                blobs.append(data)
+            if (full or any(tok in data for tok in tokens)) and self._note_git_secret(data, tokens, deadline):
+                return
+        # File contents get the slow search too. When the command never opened
+        # a secret, that is a bounded extra look and not a condition.
+        extra = deadline if reads else min(deadline, time.time() + 0.03)
+        for data in sorted(blobs, key=len):
+            if time.time() > extra:
+                if reads:
+                    self.limits.append("There was not enough time to check everything saved into git for secrets.")
+                return
+            if self._note_git_secret(data, tokens, extra):
                 return
 
     def _note_git_secret(self, data, tokens, deadline):
@@ -1503,7 +1730,7 @@ class Analyzer(object):
                 for key, why in (("hookspath", "where git looks for hooks"), ("sshcommand", "the SSH command git runs"),
                                  ("url =", "where this repository pushes and pulls"),
                                  ("helper", "how git stores passwords"), ("sslverify", "whether git checks who it talks to"),
-                                 ("insteadof", "where git really connects"), ("= !", "a command git runs"),
+                                 ("insteadof", "where git really connects"), ("path =", "which other settings files git loads"), ("= !", "a command git runs"),
                                  ("smudge", "a program git runs on files"), ("clean =", "a program git runs on files"),
                                  ("textconv", "a program git runs on files"), ("editor", "a program git runs"),
                                  ("pager", "a program git runs"), ("gpg", "how commits are signed"), ("fsmonitor", "a program git runs on every status")):
@@ -1608,6 +1835,13 @@ class Analyzer(object):
             return
         deadline = time.time() + 0.8
         hits = []
+        reads = set(run.get("secret_reads") or [])
+        if reads:
+            # Only a command that opened a secret can have disguised it.
+            tokens = _pieces(tokens)
+        disguises = _disguises(tokens) if reads else ()
+        opaque = []
+        self._secret_values_lost(new_or_changed, secret_set)
         for ch in new_or_changed:
             if time.time() > deadline:
                 self.limits.append("there was not enough time to check every new file for copied secrets")
@@ -1619,17 +1853,28 @@ class Analyzer(object):
                     continue
             if ch.path in secret_set or not ch.upper or ch.after_size > 32 * 1024 * 1024:
                 continue
+            if os.path.islink(ch.upper):
+                target = os.path.normpath(os.path.join(os.path.dirname(ch.path), os.readlink(ch.upper)))
+                if target in secret_set and ch.kind == "created":
+                    self.effects.append(_effect(
+                        "secret_linked", "harm", "makes %s a second way to open the secrets file %s" % (
+                            self.display(ch.path), self.display(target)),
+                        "links to a secrets file", 1, [self.display(ch.path)]))
+                continue
             if is_secret_name(os.path.basename(ch.path)) and ch.kind == "modified":
                 continue
             data = _read(ch.upper, 32 * 1024 * 1024)
-            found = find_secret_in(data, tokens, deadline)
+            found = find_secret_in(data, tokens, deadline, disguises)
+            if found is None and reads and ch.kind == "created" and ch.after_size <= 4 * 1024 * 1024 \
+                    and not is_regenerable(ch.path) and _is_opaque_data(data or b""):
+                opaque.append(self.display(ch.path))
             if found is None and ch.kind == "modified":
                 continue
             if found:
                 if ch.kind == "modified":
                     # Only new if the old content did not already hold it.
                     old = _read(ch.path, 32 * 1024 * 1024)
-                    if find_secret_in(old, tokens, deadline):
+                    if find_secret_in(old, tokens, deadline, disguises):
                         continue
                 hits.append((self.display(ch.path), found[0], found[1], self.zone(ch.path)))
         if not hits:
@@ -1649,6 +1894,9 @@ class Analyzer(object):
                                  "%d pieces%s" % (len(group), " of " + found[1] if found[1] else ""),
                                  self.zone(group[0].path)))
                     break
+        if opaque and not hits:
+            self.limits.append("It read %s and then wrote %s in a form the preview cannot read, so a hidden copy "
+                               "cannot be ruled out." % (self.display(sorted(reads)[0]), opaque[0]))
         if hits:
             disp, label, how, zone = hits[0]
             text = "copies %s into %s" % (label, disp)
@@ -1662,7 +1910,7 @@ class Analyzer(object):
         stage_out = run.get("_stdout_path")
         if stage_out:
             data = _read(stage_out, 4 * 1024 * 1024)
-            out_hit = find_secret_in(data, tokens, deadline)
+            out_hit = find_secret_in(data, tokens, deadline, disguises)
         if out_hit:
             self.effects.append(_effect(
                 "secret_printed", "harm",
