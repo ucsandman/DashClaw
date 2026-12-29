@@ -1,0 +1,32 @@
+{
+  "hooks": {
+    "BeforeTool": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "name": "dashclaw-pretool",
+            "type": "command",
+            "command": "{{pretool_command}}",
+            "timeout": "{{pretool_timeout_ms}}",
+            "description": "Asks DashClaw before a tool runs."
+          }
+        ]
+      }
+    ],
+    "AfterTool": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "name": "dashclaw-posttool",
+            "type": "command",
+            "command": "{{posttool_command}}",
+            "timeout": "{{posttool_timeout_ms}}",
+            "description": "Reports the outcome to DashClaw."
+          }
+        ]
+      }
+    ]
+  }
+}

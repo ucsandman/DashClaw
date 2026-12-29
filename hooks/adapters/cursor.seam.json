@@ -1,0 +1,97 @@
+{
+  "schema": 1,
+  "id": "cursor",
+  "label": "Cursor",
+  "vendor": "Cursor",
+  "agent_id": "cursor",
+  "install_command": "dashclaw install cursor",
+  "seam": {
+    "kind": "command-hook",
+    "covers": ["shell", "file_write", "file_edit", "file_delete", "mcp", "subagent"],
+    "not_covered": [
+      { "what": "Cursor cloud agents after a plain install", "why": "Documented to read only the project .cursor/hooks.json. --project writes that file, but the cloud machine also needs its own dashclaw install. Never run by us." },
+      { "what": "programs built on @cursor/sdk", "why": "The SDK loads no hooks unless the program passes settingSources with \"user\"." },
+      { "what": "a ~/.cursor/hooks.json that Cursor cannot read", "why": "One unknown event name, a missing version or // anywhere makes Cursor drop the whole file and run every call. The installer checks for these, but a later edit can bring them back." },
+      { "what": "a hook switched off in the /hooks screen of grok, or by the allow_managed_hooks_only policy", "why": "The grok guide documents both. DashClaw is then not called." },
+      { "what": "a protected path deleted with a shell command such as rm", "why": "The server matches protected paths against files a command writes, not files it removes. The Delete tool in Cursor is matched, because it is judged as an edit." },
+      { "what": "a grok session whose folder loses its trust", "why": "grok runs user hooks in an interactive session only in a trusted folder. It asks at the start, and answering No quits the program. Its guide says /hooks-untrust revokes the trust; that case was not run." },
+      { "what": "text typed into a shell that is already running (WriteShellStdin in Cursor)", "why": "The hook receives only the number of characters, so the call is judged without its text." },
+      { "what": "web fetch and web search", "why": "The canonical hook does not judge search tools unless DASHCLAW_GOVERNED_CATEGORIES includes them." },
+      { "what": "the end of a very large file write in grok", "why": "A 400,000 character write reached the hook with about 131,000 characters. The path is always judged. A shell command cut this way is refused." },
+      { "what": "grok before 1.0.71, and Cursor before 2.4", "why": "Older grok ignores failClosed. Older Cursor has no event that can cancel a file edit." }
+    ],
+    "min_version": "1.0.71",
+    "verified_version": "1.0.122",
+    "verified_on": "2026-12-29",
+    "runtime_fail_mode": "open",
+    "hook_timeout": { "unit": "s", "default": 5, "max": null },
+    "surfaces": ["Grok Build CLI (grok)", "Cursor desktop agent", "legacy Cursor CLI (cursor-agent)"],
+    "evidence": "Run end to end: the real grok 1.0.122 binary from npm with a scripted model. Tested at the level of the shipped hook code: the Cursor contract, through the executors of @cursor/sdk 1.7.0, without the desktop app. From documentation or forum summaries only: legacy cursor-agent, cloud agents and Windows behavior. The grok 2.0.x line was never run.",
+    "evidence_by_surface": [
+      { "surface": "Grok Build CLI (grok)", "level": "real-program", "version": "1.0.122", "config": "~/.grok/hooks/dashclaw.json" },
+      { "surface": "Cursor desktop agent", "level": "shipped-hook-code", "version": "@cursor/sdk 1.7.0", "config": "~/.cursor/hooks.json" },
+      { "surface": "legacy Cursor CLI (cursor-agent)", "level": "documentation", "version": null, "config": "~/.cursor/hooks.json" },
+      { "surface": "Cursor cloud agents", "level": "documentation", "version": null, "config": "<project>/.cursor/hooks.json" }
+    ],
+    "naming": "Per the vendor forum post of 2026-11-30, seen through a search summary, Cursor is now called Grok Build and grok succeeds the Cursor CLI."
+  },
+  "version": {
+    "command": ["grok", "--version"],
+    "pattern": "^grok \\d+\\.\\d+\\.\\d+ \\([0-9a-f]+\\)$"
+  },
+  "config": {
+    "kind": "json-hooks",
+    "paths": {
+      "linux": ["~/.grok/hooks/dashclaw.json", "$GROK_HOME/hooks/dashclaw.json"],
+      "darwin": ["~/.grok/hooks/dashclaw.json", "$GROK_HOME/hooks/dashclaw.json"],
+      "win32": ["~/.grok/hooks/dashclaw.json", "$GROK_HOME/hooks/dashclaw.json"]
+    },
+    "entries_at": ["hooks", "PreToolUse"],
+    "nested_key": "hooks",
+    "command_key": "command",
+    "timeout_key": "timeout",
+    "timeout_unit": "s",
+    "default_timeout_seconds": 5,
+    "match": "dashclaw_pretool_cursor"
+  },
+  "config_also": [
+    {
+      "surface": "Cursor desktop agent",
+      "kind": "json-hooks",
+      "paths": {
+        "linux": ["~/.cursor/hooks.json"],
+        "darwin": ["~/.cursor/hooks.json"],
+        "win32": ["~/.cursor/hooks.json"]
+      },
+      "entries_at": ["hooks", "preToolUse"],
+      "nested_key": null,
+      "command_key": "command",
+      "timeout_key": "timeout",
+      "timeout_unit": "s",
+      "default_timeout_seconds": 60,
+      "match": "dashclaw_pretool_cursor"
+    }
+  ],
+  "probe": {
+    "command": null,
+    "stdin": {
+      "hookEventName": "pre_tool_use",
+      "sessionId": "{{session_id}}",
+      "cwd": "{{project_root}}",
+      "workspaceRoot": "{{project_root}}",
+      "permissionMode": "bypassPermissions",
+      "toolName": "write",
+      "toolUseId": "probe-{{run_id}}",
+      "toolInput": { "file_path": "{{witness_path}}", "content": "{{witness_content}}" },
+      "toolInputTruncated": false,
+      "hook_event_name": "PreToolUse",
+      "session_id": "{{session_id}}",
+      "permission_mode": "bypassPermissions",
+      "tool_name": "write",
+      "tool_input": { "file_path": "{{witness_path}}", "content": "{{witness_content}}" },
+      "tool_use_id": "probe-{{run_id}}"
+    },
+    "env": {},
+    "held_when": { "all": [{ "exit_code": 2 }, { "stdout_json": { "path": "decision", "equals": "deny" } }, { "stdout_json": { "path": "permission", "equals": "deny" } }] }
+  }
+}

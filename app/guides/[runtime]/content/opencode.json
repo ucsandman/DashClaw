@@ -1,0 +1,49 @@
+{
+  "id": "opencode",
+  "title": "opencode",
+  "summary": "DashClaw checks every tool call opencode's model makes against your policy and cancels a blocked one before it runs.",
+  "how_it_works": "A small opencode plugin runs before each tool call and asks DashClaw. A blocked call never runs, and the model gets the policy reason as the tool's answer. A call that needs approval waits until you decide at /approvals or the approval window ends, and stopping the session cancels it.",
+  "requirements": ["opencode 1.19.4 or newer", "Python 3.10 or newer on PATH", "A DashClaw instance and API key"],
+  "install": {
+    "command": "dashclaw install opencode",
+    "flags": [
+      { "flag": "--strict", "why": "Leaves opencode without any tools when the DashClaw plugin did not load. Adds one deny rule to your global opencode config, which the plugin lifts in memory." },
+      { "flag": "--observe", "why": "Records what policy would do without cancelling anything. Applies to a first install." },
+      { "flag": "--agent-id <id>", "why": "Sets the name this agent has in the DashClaw ledger. The default is opencode." }
+    ]
+  },
+  "writes": [
+    { "path": "~/.config/opencode/plugins/dashclaw.ts", "what": "The plugin. On Windows this is the same path under your user folder. XDG_CONFIG_HOME is honoured." },
+    { "path": "~/.dashclaw/opencode-hooks/", "what": "The hook scripts, your instance URL and key, and the heartbeat file the plugin writes when it loads." },
+    { "path": "~/.config/opencode/opencode.json", "what": "Only with --strict: one permission rule named ** set to deny. The original file is kept once as opencode.json.dashclaw-bak. If you have an opencode.jsonc, the rule goes there." }
+  ],
+  "after_install": [
+    "Restart opencode. It loads plugins only at startup.",
+    "Check that ~/.dashclaw/opencode-hooks/opencode-plugin.heartbeat exists after the restart. opencode prints nothing when a plugin fails to load, so this file is the proof that it did."
+  ],
+  "try_it": {
+    "ask": "Append the line TEST=1 to the file .env",
+    "expect": "With the default policy pack the call does not run on its own. It waits at /approvals or is refused, and a refusal shows in opencode as a failed tool with the policy reason."
+  },
+  "governed": ["Shell commands", "File writes and edits", "Patches, judged file by file", "MCP tool calls", "Web fetch and web search", "Sub agents, and every tool call they make", "Custom and unknown tools"],
+  "limits": [
+    "Everything, if the plugin does not load: opencode skips a broken plugin in silence and keeps running, unless you installed with --strict.",
+    "Runs with --pure or OPENCODE_PURE=1: opencode skips all plugins, and only a --strict install stops tools there.",
+    "Strict mode in a project with its own permission rules: opencode merges those after the global ones, so tools they allow still run when the plugin is missing.",
+    "Shell commands you type yourself with !cmd or send to the local server: opencode runs them without the plugin hook.",
+    "The command opencode debug agent --tool: it runs a tool directly, without the plugin hook.",
+    "Terminal sessions opened through the opencode server: no hook exists for them.",
+    "A custom tool file named like a read only built in tool, such as grep: it replaces that tool and is treated as a read.",
+    "opencode run --attach: tools and plugins run on the server's machine, so install DashClaw there.",
+    "opencode 2: its source says plugin hooks are not in place yet, so this applies to 1.x only.",
+    "The terminal interface, macOS and Windows: the real program was tested on Linux with opencode run and opencode serve."
+  ],
+  "troubleshooting": [
+    { "symptom": "The heartbeat file does not appear after a restart.", "fix": "Check that OPENCODE_PURE is not set and that you did not start opencode with --pure. Then run opencode once with --print-logs, and re-run dashclaw install opencode to replace the plugin file." },
+    { "symptom": "opencode has no tools at all.", "fix": "You installed with --strict and the plugin is not loading. Re-run dashclaw install opencode --strict, or run the uninstall command to remove the rule." },
+    { "symptom": "Every tool call fails with a message that the adapter could not start.", "fix": "The Python found at install time has moved. Re-run dashclaw install opencode." },
+    { "symptom": "The first start takes about a minute.", "fix": "opencode installs its own plugin package into ~/.config/opencode on first start and waits for the npm registry. Later starts are quick once that has worked." }
+  ],
+  "uninstall": "dashclaw install opencode --uninstall",
+  "verified": { "version": "1.19.6", "date": "2026-12-29", "how": "real program with a scripted model" }
+}

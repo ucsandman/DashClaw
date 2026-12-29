@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "gemini",
+  "label": "Gemini CLI",
+  "vendor": "Google",
+  "agent_id": "gemini",
+  "install_command": "dashclaw install gemini",
+  "seam": {
+    "kind": "command-hook",
+    "covers": ["shell", "file_write", "file_edit", "mcp", "web", "sub_agent"],
+    "not_covered": [
+      { "what": "ACP mode (gemini --acp, used by editor integrations)", "why": "this mode runs tools without calling any tool hook, so a forbidden write goes through" },
+      { "what": "projects that switch hooks off", "why": "a trusted project can set hooksConfig.enabled to false, or list our hook in hooksConfig.disabled, in its own .gemini/settings.json" },
+      { "what": "a hook that Gemini CLI cuts off", "why": "Gemini CLI lets the call run when a hook times out. The adapter ends its own wait long before the registered timeout" },
+      { "what": "untrusted folders when the extension could not be installed", "why": "hooks in settings.json are ignored there. Hooks in the extension are not" },
+      { "what": "content changed in the editor from the permission prompt", "why": "the hook runs before the prompt, so it sees the content the model asked for. Read from the shipped code, not run" },
+      { "what": "relative paths while Gemini CLI is connected to an editor (IDE mode)", "why": "Gemini CLI may resolve them against the folder open in the editor, while the hook resolves them against the session folder. Read from the shipped code, not run" }
+    ],
+    "min_version": "0.74.1",
+    "verified_version": "0.74.1",
+    "verified_on": "2026-12-29",
+    "runtime_fail_mode": "open",
+    "hook_timeout": { "unit": "ms", "default": 60000, "max": 2147483647 },
+    "surfaces": ["Gemini CLI, interactive and headless"],
+    "evidence": "Real program 0.74.1 on Linux, driven by a scripted model on 2026-12-29. Through the installed extension: write_file, replace and run_shell_command were cancelled and recorded, a held write ran once after approval, an MCP call was recorded, and a broken adapter still cancelled the call. Extension hooks ran in an untrusted folder where settings.json hooks did not. The Windows command form follows the shipped runner code and was tried in PowerShell 7.4 on Linux only. It is unverified on Windows, in Windows PowerShell 5.1 and with the real program there. macOS was not run."
+  },
+  "version": {
+    "command": ["gemini", "--version"],
+    "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.]+)?$"
+  },
+  "config": {
+    "kind": "json-hooks",
+    "paths": {
+      "linux": ["~/.gemini/extensions/dashclaw/hooks/hooks.json", "~/.gemini/settings.json"],
+      "darwin": ["~/.gemini/extensions/dashclaw/hooks/hooks.json", "~/.gemini/settings.json"],
+      "win32": ["~/.gemini/extensions/dashclaw/hooks/hooks.json", "~/.gemini/settings.json"]
+    },
+    "entries_at": ["hooks", "BeforeTool"],
+    "nested_key": "hooks",
+    "command_key": "command",
+    "timeout_key": "timeout",
+    "timeout_unit": "ms",
+    "default_timeout_seconds": 60,
+    "match": "dashclaw_pretool_gemini"
+  },
+  "probe": {
+    "command": null,
+    "stdin": {
+      "session_id": "{{session_id}}",
+      "transcript_path": "",
+      "cwd": "{{project_root}}",
+      "hook_event_name": "BeforeTool",
+      "timestamp": "2026-12-29T00:00:00.000Z",
+      "tool_name": "write_file",
+      "tool_input": { "file_path": "{{witness_path}}", "content": "{{witness_content}}" }
+    },
+    "env": {},
+    "held_when": { "stdout_json": { "path": "decision", "equals": "deny" } }
+  }
+}

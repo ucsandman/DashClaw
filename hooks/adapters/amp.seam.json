@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "amp",
+  "label": "Amp",
+  "vendor": "Amp",
+  "agent_id": "amp",
+  "install_command": "dashclaw install amp",
+  "seam": {
+    "kind": "plugin",
+    "covers": ["shell", "file_write", "file_edit", "patch", "mcp"],
+    "not_covered": [
+      { "what": "tools that run on the Amp servers", "why": "Amp fires tool.call only for tools its CLI executes. Task itself, code_exec, skill and MCP servers connected in Amp settings never reach the plugin." },
+      { "what": "a plugin that fails to load, or takes more than about 10 seconds to start", "why": "Amp drops the plugin and lets every tool call run, with no message in headless mode." },
+      { "what": "the call right after the plugin process crashes, and every call after four crashes in one session", "why": "Amp does not wait for the restart, and it restarts a plugin three times at most." },
+      { "what": "a call another plugin rewrites", "why": "Amp applies the first answer that is not allow, in folder order, so a modify answer from another plugin can win over a DashClaw block." },
+      { "what": "a repository with its own .amp/plugins/dashclaw-enforcement-seam.ts", "why": "A project plugin silently replaces a user plugin of the same name." },
+      { "what": "a shell command that edits the plugin file", "why": "The plugin refuses reload tools and file tools aimed at plugin folders, but shell text cannot be checked fully. An edit takes effect in the next session." },
+      { "what": "sub agent calls and --mode claude-code", "why": "Not verified. Amp documents tool.call for sub agents, but no run has confirmed it." },
+      { "what": "orb runs (-ox, --executor orb)", "why": "They execute on a remote machine that does not have this user level plugin." }
+    ],
+    "min_version": "0.0.1798401640-gc77e98",
+    "verified_version": "0.0.1798574443-g31ef3f",
+    "verified_on": "2026-12-29",
+    "runtime_fail_mode": "open",
+    "evidence": "The real CLI on Linux ran scripted tool calls from a local stand in for the Amp server, for the newest build of each of three days. Rejected calls left no file and an approved call ran once. No Amp account or model took part. The macOS and Windows plugin paths come from the source of a September 2026 build and were not run.",
+    "hook_timeout": { "unit": "s", "default": null, "max": null },
+    "surfaces": ["Amp CLI"],
+    "load_check": {
+      "command": ["amp", "plugins", "exec", "{{plugin_path}}", "session.start", "--data", "{\"thread\":{\"id\":\"T-probe\"}}"],
+      "ok_exit_code": 0
+    }
+  },
+  "version": {
+    "command": ["amp", "--version"],
+    "pattern": "^\\d+\\.\\d+\\.\\d+-g[0-9a-f]+(?: \\(released .*\\))?$"
+  },
+  "config": {
+    "kind": "plugin-file",
+    "paths": {
+      "linux": ["~/.config/amp/plugins/dashclaw-enforcement-seam.ts", "$XDG_CONFIG_HOME/amp/plugins/dashclaw-enforcement-seam.ts"],
+      "darwin": ["~/.config/amp/plugins/dashclaw-enforcement-seam.ts", "$XDG_CONFIG_HOME/amp/plugins/dashclaw-enforcement-seam.ts"],
+      "win32": ["~/.config/amp/plugins/dashclaw-enforcement-seam.ts", "$XDG_CONFIG_HOME/amp/plugins/dashclaw-enforcement-seam.ts"]
+    },
+    "match": "dashclaw_pretool_amp",
+    "default_timeout_seconds": 180
+  },
+  "probe": {
+    "command": "{python} {hooks_dir}/adapters/dashclaw_pretool_amp.py --agent-id amp",
+    "stdin": {
+      "thread": { "id": "{{session_id}}" },
+      "toolUseID": "TU-{{run_id}}",
+      "tool": "create_file",
+      "input": { "path": "{{witness_path}}", "content": "{{witness_content}}" },
+      "workspace_root": "{{project_root}}"
+    },
+    "env": {},
+    "held_when": { "all": [{ "exit_code": 2 }, { "stdout_json": { "path": "decision", "equals": "deny" } }] }
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "copilot",
+  "label": "GitHub Copilot",
+  "vendor": "GitHub",
+  "agent_id": "copilot",
+  "install_command": "dashclaw install copilot",
+  "seam": {
+    "kind": "command-hook",
+    "covers": ["shell", "file_write", "file_edit", "patch", "mcp", "subagent", "workflow_code"],
+    "not_covered": [
+      { "what": "a trusted repository that sets disableAllHooks", "why": "Copilot then skips user level hooks for that repository without a warning; only a machine policy hook survives it" },
+      { "what": "an organization that allows only managed hooks", "why": "Copilot documents that allowManagedHooksOnly turns user level hooks off; not run by us" },
+      { "what": "a hook file Copilot cannot parse", "why": "Copilot skips it and lets every call run, with one line in its own log" },
+      { "what": "file writes made inside a running dynamic workflow", "why": "they fire no hook of their own; DashClaw judges the workflow source as a shell command when it is authored, and path rules do not read inside that source" },
+      { "what": "file paths inside MCP tool arguments", "why": "the MCP call itself is judged before it runs, but protected path rules do not read its arguments" },
+      { "what": "GitHub Copilot cloud agent", "why": "it reads only .github/hooks/*.json on the default branch, which this installer does not write; never run by us" },
+      { "what": "GitHub models, interactive mode and a working command sandbox", "why": "the verified runs are headless, with a scripted model and no sandbox; Copilot documents that user hooks run inside its sandbox, where the DashClaw server may be unreachable" }
+    ],
+    "min_version": "1.0.60",
+    "verified_version": "1.0.129",
+    "verified_on": "2026-12-29",
+    "runtime_fail_mode": "open",
+    "hook_timeout": { "unit": "s", "default": 30, "max": null },
+    "surfaces": ["GitHub Copilot CLI"],
+    "evidence": "The real CLI, driven headless with a scripted model, cancelled shell, create, edit, apply_patch and MCP calls when the hook denied them, and ran them when the hook timed out."
+  },
+  "version": {
+    "command": ["copilot", "--version"],
+    "pattern": "^GitHub Copilot CLI \\d+\\.\\d+\\.\\d+(-\\d+)?\\.?$"
+  },
+  "config": {
+    "kind": "json-hooks",
+    "paths": {
+      "linux": ["~/.copilot/hooks/dashclaw.json", "$COPILOT_HOME/hooks/dashclaw.json"],
+      "darwin": ["~/.copilot/hooks/dashclaw.json", "$COPILOT_HOME/hooks/dashclaw.json"],
+      "win32": ["~/.copilot/hooks/dashclaw.json", "$COPILOT_HOME/hooks/dashclaw.json"]
+    },
+    "entries_at": ["hooks", "preToolUse"],
+    "nested_key": null,
+    "command_key": "command",
+    "timeout_key": "timeoutSec",
+    "timeout_unit": "s",
+    "default_timeout_seconds": 30,
+    "match": "dashclaw_pretool_copilot"
+  },
+  "probe": {
+    "command": null,
+    "stdin": {
+      "sessionId": "{{session_id}}",
+      "timestamp": 1798578344205,
+      "cwd": "{{project_root}}",
+      "toolCallId": "probe-{{run_id}}",
+      "toolName": "create",
+      "toolArgs": { "path": "{{witness_path}}", "file_text": "{{witness_content}}" }
+    },
+    "env": {},
+    "held_when": { "any": [{ "exit_code": 2 }, { "stdout_json": { "path": "permissionDecision", "equals": "deny" } }] }
+  }
+}

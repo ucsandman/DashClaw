@@ -1,0 +1,68 @@
+{
+  "id": "windsurf",
+  "title": "Windsurf (Devin Desktop and Devin CLI)",
+  "summary": "DashClaw checks each shell command, file change and MCP call the agent makes, and cancels the ones your policy forbids.",
+  "how_it_works": "The installer adds a PreToolUse hook that runs before every tool call. If policy blocks the call, the program cancels it and tells the agent why. If policy asks for approval, the call waits until you decide, then runs once or is cancelled.",
+  "requirements": [
+    "Devin CLI 3000.17.27 or newer, or a current Devin Desktop. Older versions were not tested.",
+    "Python 3.10 or newer on PATH"
+  ],
+  "install": {
+    "command": "dashclaw install windsurf",
+    "flags": [
+      { "flag": "--observe", "why": "Record decisions without blocking anything. Useful for a first look." },
+      { "flag": "--agent-id <id>", "why": "Give this machine's agent its own name in the ledger. The default is windsurf." }
+    ]
+  },
+  "writes": [
+    { "path": "~/.config/devin/config.json", "what": "A PreToolUse and a PostToolUse hook. On Linux and macOS, XDG_CONFIG_HOME is honoured. Your other settings are kept." },
+    { "path": "%APPDATA%/devin/config.json", "what": "The same two hooks, on Windows." },
+    { "path": "~/.codeium/windsurf/hooks.json", "what": "The same check in the older Windsurf hook format. Devin CLI reads this file too, and each call is still decided and recorded once." },
+    { "path": "~/.dashclaw/windsurf-hooks/", "what": "The hook scripts, and a private .env file with your endpoint and key." }
+  ],
+  "after_install": [
+    "Restart Devin Desktop, Windsurf and any running Devin CLI session so they load the hook.",
+    "In Devin CLI, type /hooks to see that the DashClaw entry is listed."
+  ],
+  "try_it": {
+    "ask": "Append the line TEST=1 to the file .env",
+    "expect": "The write waits, and it appears at /approvals. Deny it and the agent reports that the tool was rejected. Approve it and the line is written."
+  },
+  "governed": [
+    "Shell commands, including text typed into a shell that is already running",
+    "File writes and edits, including notebooks",
+    "MCP tool calls",
+    "Web fetches and sub agent starts. Tool calls made inside a sub agent are checked too."
+  ],
+  "limits": [
+    "The Devin Desktop app was not run. It is built from the same commit as the Devin CLI that was tested, so the same behaviour is inferred.",
+    "Legacy Cascade, in older Windsurf builds and the JetBrains plugin, gets the hook but was not tested and is not counted as enforced.",
+    "MCP calls reach the hook and the refusal reaches the agent, but no test had a working MCP server, so a prevented side effect was not observed.",
+    "A config.json that cannot be parsed makes Devin run without the hooks in it. The older hooks.json still blocks shell commands and file changes, but not text typed into a running shell.",
+    "Devin cloud sessions run on another machine and are not expected to read these files. This was not run.",
+    "Environment variables that the agent passes to a shell command are not evaluated.",
+    "A command typed into a running shell in several pieces is checked one piece at a time.",
+    "Symbolic links are not followed. Policy sees the path the agent named.",
+    "Windows and macOS were not tested. The Windows hook command is written for PowerShell."
+  ],
+  "troubleshooting": [
+    {
+      "symptom": "Devin prints \"Could not load config file\" when it starts.",
+      "fix": "config.json has a syntax error, and Devin is running without the hooks in it. Fix the file, then run dashclaw install windsurf again."
+    },
+    {
+      "symptom": "The installer says config.json is not valid JSON, but Devin accepts it.",
+      "fix": "Devin allows comments in this file and the installer does not, because rewriting it would lose them. Remove the comments, then run the installer again."
+    },
+    {
+      "symptom": "Every tool call is rejected.",
+      "fix": "The hook refuses calls when it cannot run. Check that Python starts from a terminal and that your DashClaw instance is reachable, then run dashclaw install windsurf again."
+    },
+    {
+      "symptom": "Devin says it refuses to run in an untrusted workspace.",
+      "fix": "This is Devin's own check, not DashClaw. Open the folder in an interactive session and trust it."
+    }
+  ],
+  "uninstall": "dashclaw install windsurf --uninstall",
+  "verified": { "version": "3000.18.13", "date": "2026-12-29", "how": "real program with a scripted model" }
+}

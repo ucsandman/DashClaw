@@ -12,6 +12,7 @@
  */
 
 import type { Metadata } from 'next';
+import { SEAM_IDS } from './seams/manifests';
 
 /** Canonical origin: the apex 307s to www, so www is the indexable host. */
 export const MARKETING_ORIGIN = 'https://www.dashclaw.io';
@@ -23,10 +24,13 @@ export const MARKETING_ORIGIN = 'https://www.dashclaw.io';
 export const MARKETING_ROUTES = [
   '/',
   '/proof',
+  '/compatibility',
   '/guides/claude-code',
   '/guides/codex',
   '/guides/hermes',
   '/guides/openclaw',
+  // One guide per agent in the seam registry, so a new agent needs no edit here.
+  ...SEAM_IDS.map((id) => `/guides/${id}` as const),
   '/guides/muse',
   '/guides/openai-agents-sdk',
   '/guides/crewai',

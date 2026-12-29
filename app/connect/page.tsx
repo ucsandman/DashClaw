@@ -18,6 +18,7 @@ import { headers } from 'next/headers';
 
 import PublicNavbar from '../components/PublicNavbar';
 import PublicFooter from '../components/PublicFooter';
+import CodingAgentGrid from '../components/CodingAgentGrid';
 import HostedProvisionSection from './HostedProvisionSection';
 import TrialWorkspaceCard from './TrialWorkspaceCard';
 import FirstGovernedActionCard from './FirstGovernedActionCard';
@@ -566,6 +567,21 @@ dashclaw doctor`}</CodeBlock>
             </div>
           </section>
 
+          {/* Coding agents with an enforcement hook */}
+          <section id="coding-agents" className="mt-10 scroll-mt-20 rounded-2xl border border-border bg-surface-secondary p-6 sm:p-8">
+            <Eyebrow>Coding agents</Eyebrow>
+            <h2 className="text-2xl font-semibold tracking-tight text-text-primary">
+              Install the enforcement hook in your coding agent
+            </h2>
+            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-text-secondary">
+              The hook checks a tool call before it runs. No SDK code is needed. Each guide lists what the hook does not cover.
+            </p>
+            <CodingAgentGrid className="mt-6" />
+            <Link href="/compatibility" className="mt-5 inline-flex items-center gap-2 text-sm text-brand hover:underline">
+              See which agent versions pass the enforcement test <ArrowRight size={14} aria-hidden="true" />
+            </Link>
+          </section>
+
           {/* Framework guides */}
           <section className="mt-10 rounded-2xl border border-border bg-surface-secondary p-6 sm:p-8">
             <Eyebrow>Framework guides</Eyebrow>
@@ -582,21 +598,6 @@ dashclaw doctor`}</CodeBlock>
                   href: '/guides/platform',
                   title: 'Complete Platform Guide',
                   desc: 'Every page, endpoint, SDK method, CLI command, MCP tool, and hook, with live-captured examples and a stable/experimental mark on each of 1,400+ entries.',
-                },
-                {
-                  href: '/guides/claude-code',
-                  title: 'Claude Code',
-                  desc: 'Govern Bash, Edit, Write, MultiEdit, sub-agent spawns, and MCP tool calls (mcp__*) via PreToolUse hooks. Zero SDK code required.',
-                },
-                {
-                  href: '/guides/codex',
-                  title: 'Codex',
-                  desc: 'One dashclaw install codex command wires the same PreToolUse / PostToolUse / Stop hooks into ~/.codex/config.toml.',
-                },
-                {
-                  href: '/guides/hermes',
-                  title: 'Hermes Agent',
-                  desc: 'Eight lifecycle hooks: pre/post tool, pre/post LLM call with per-turn context injection, on session start/end, transform tool result redaction, and subagent_stop ROI tracking.',
                 },
                 {
                   href: '/guides/openai-agents-sdk',
@@ -617,11 +618,6 @@ dashclaw doctor`}</CodeBlock>
                   href: '/guides/muse',
                   title: 'Muse',
                   desc: 'Govern Meta\u2019s Muse agents with the cooperative guard/record/wait/act/outcome loop, plan-first approvals, and unattended runs.',
-                },
-                {
-                  href: '/guides/openclaw',
-                  title: 'OpenClaw',
-                  desc: 'Framework native plugin. Intercepts PreToolUse and PostToolUse and calls guard, record, and waitForApproval automatically.',
                 },
                 {
                   href: '/guides/autogen',

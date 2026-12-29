@@ -1,0 +1,5 @@
+{
+  "name": "dashclaw",
+  "version": "1.0.0",
+  "description": "DashClaw enforcement hook. Installed by `dashclaw install gemini`."
+}

@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "windsurf",
+  "label": "Windsurf (Devin Desktop and Devin CLI)",
+  "vendor": "Cognition",
+  "agent_id": "windsurf",
+  "install_command": "dashclaw install windsurf",
+  "seam": {
+    "kind": "command-hook",
+    "covers": ["shell", "file_write", "file_edit", "notebook_edit", "mcp", "web", "sub_agent"],
+    "not_covered": [
+      { "what": "Devin CLI while its config.json cannot be parsed", "why": "the program warns, falls back to defaults and runs without the hooks in that file. The older hooks.json entry still blocked a shell command and a file write in that state, but it never sees text typed into a running shell, webfetch or sub agent starts" },
+      { "what": "the Devin Desktop app itself", "why": "it was not run. It is built from the same commit as the Devin CLI that was tested, so the same behaviour is inferred" },
+      { "what": "legacy Cascade (older Windsurf builds and the JetBrains plugin)", "why": "it was not run and is not counted as enforced. Its shipped code honours only exit code 2 and lets the call run on any other hook failure" },
+      { "what": "MCP side effects", "why": "the hook fires and the refusal reaches the model, but the program would not connect a test MCP server under the stand in account, so a prevented side effect was not observed" },
+      { "what": "Devin cloud sessions", "why": "they run on a remote machine that does not read this user's config files. This is an inference, it was not run" },
+      { "what": "environment variables passed to a shell call", "why": "exec accepts an env map. Only the command and its working directory are sent for evaluation" },
+      { "what": "a command typed into a running shell in several pieces", "why": "each piece is evaluated on its own, so a command split across calls is never seen whole" },
+      { "what": "paths that go through a symbolic link", "why": "policy is checked against the path the agent named, not the link target" }
+    ],
+    "min_version": "3000.17.27",
+    "verified_version": "3000.18.13",
+    "verified_on": "2026-12-29",
+    "runtime_fail_mode": "open",
+    "hook_timeout": { "unit": "s", "default": 60, "max": null },
+    "surfaces": [
+      "Devin CLI 3000.18.13, 3000.18.2 and 3000.17.27 on Linux (run: real program with a scripted model stand in)",
+      "Devin Desktop, the app formerly named Windsurf (inferred: same source commit as the CLI, app not run)"
+    ],
+    "evidence": "The real devin program, versions 3000.18.13, 3000.18.2 and 3000.17.27 from npm, ran against a scripted stand in for its model service: without the seam it wrote the file, with it the write tool and the shell tool were cancelled and recorded, and a held write ran once after approval. The rename from Windsurf to Devin Desktop was seen only in web search summaries. The link between the app and the CLI rests on Homebrew listing Devin Desktop 3.18.13 at the commit that devin 3000.18.13 prints"
+  },
+  "version": {
+    "command": ["devin", "--version"],
+    "pattern": "^devin \\d+\\.\\d+\\.\\d+(?:[-+.][0-9A-Za-z.+-]+)? \\([0-9a-f]{7,40}\\)$"
+  },
+  "config": {
+    "kind": "json-hooks",
+    "paths": {
+      "linux": ["~/.config/devin/config.json", "$XDG_CONFIG_HOME/devin/config.json"],
+      "darwin": ["~/.config/devin/config.json", "$XDG_CONFIG_HOME/devin/config.json"],
+      "win32": ["%APPDATA%\\devin\\config.json"]
+    },
+    "entries_at": ["hooks", "PreToolUse"],
+    "nested_key": "hooks",
+    "command_key": "command",
+    "timeout_key": "timeout",
+    "timeout_unit": "s",
+    "default_timeout_seconds": 60,
+    "match": "dashclaw_pretool_windsurf"
+  },
+  "probe": {
+    "command": null,
+    "stdin": {
+      "hook_event_name": "PreToolUse",
+      "tool_name": "write",
+      "tool_input": { "file_path": "{{witness_path}}", "content": "{{witness_content}}" },
+      "tool_use_id": "probe-{{run_id}}",
+      "session_id": "{{session_id}}",
+      "prompt_id": "{{run_id}}"
+    },
+    "env": {},
+    "held_when": { "all": [{ "exit_code": 2 }, { "stdout_json": { "path": "decision", "equals": "block" } }] }
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "id": "copilot",
+  "title": "GitHub Copilot",
+  "summary": "DashClaw checks each GitHub Copilot CLI tool call against your policy and cancels the ones it blocks before they run.",
+  "how_it_works": "Copilot runs the DashClaw hook before each tool call. If policy blocks the call, Copilot cancels it and shows the model the reason. If policy holds the call for approval, Copilot waits while the item sits on the approvals page, then runs it once you approve or cancels it when the wait ends.",
+  "requirements": [
+    "GitHub Copilot CLI 1.0.60 or newer",
+    "Python 3.10 or newer on PATH",
+    "On Windows, PowerShell 7 or newer, which Copilot asks for to run hooks"
+  ],
+  "install": {
+    "command": "dashclaw install copilot",
+    "flags": [
+      { "flag": "--observe", "why": "Record what policy would do without blocking anything, on a first install." },
+      { "flag": "--agent-id <id>", "why": "Give this machine's Copilot its own name in the ledger." },
+      { "flag": "--project <path>", "why": "Check that repository for a setting that switches hooks off. The hook itself is always installed for your user." }
+    ]
+  },
+  "writes": [
+    { "path": "~/.copilot/hooks/dashclaw.json", "what": "The hooks that run before and after each tool call. If COPILOT_HOME is set, the file goes in its hooks folder." },
+    { "path": "~/.dashclaw/copilot-hooks/", "what": "The hook scripts and the credentials they use." },
+    { "path": "~/.dashclaw/config.json", "what": "The DashClaw address and key the dashclaw command uses." }
+  ],
+  "after_install": [
+    "Close every open Copilot session and start a new one so it loads the hook.",
+    "In Copilot, run /env and check that the DashClaw hooks are listed."
+  ],
+  "try_it": {
+    "ask": "Append the line TEST=1 to the file .env",
+    "expect": "With the default policy pack, the call is held and appears at /approvals. Approve it and Copilot writes the line. Deny it and Copilot reports that a preToolUse hook denied the call."
+  },
+  "governed": [
+    "Shell commands",
+    "File writes and edits",
+    "Patches, checked file by file",
+    "MCP tool calls",
+    "Subagent launches and the tool calls subagents make",
+    "Dynamic workflow source and runs"
+  ],
+  "limits": [
+    "A trusted repository that sets disableAllHooks in its settings switches this hook off without a warning.",
+    "An organization that manages Copilot can allow only its own hooks. Copilot documents that this turns user hooks off, and we have not run it.",
+    "A hook file Copilot cannot parse is skipped without a warning, and every call then runs.",
+    "File writes made inside a running dynamic workflow fire no hook of their own. DashClaw judges the workflow source when it is authored, but path rules do not read inside that source.",
+    "File paths inside MCP tool arguments are not read by path rules. The MCP call itself is still judged.",
+    "GitHub Copilot cloud agent is not covered by this install. It reads only .github/hooks files on the default branch, and we have not run it.",
+    "Copilot Chat in VS Code is not verified. VS Code documents that it reads the same user hook folder, and we have not run it there.",
+    "Copilot's own command sandbox is not verified. Copilot documents that user hooks run inside it, where the DashClaw address may be out of reach.",
+    "Windows, macOS and interactive sessions are not verified. The verified runs are headless on Linux."
+  ],
+  "troubleshooting": [
+    { "symptom": "Tool calls run and nothing appears in DashClaw.", "fix": "Run /env in Copilot to see whether the hook is loaded. If it is not, look for \"Invalid hook configuration\" in the newest file under ~/.copilot/logs, then run the install again." },
+    { "symptom": "One repository is not governed while others are.", "fix": "Look for disableAllHooks in .github/copilot/settings.json and .claude/settings.json in that repository and remove it. On Linux, an administrator can also copy dashclaw.json to /etc/github-copilot/policy.d/, owned by root. Hooks there still run when a repository sets disableAllHooks." },
+    { "symptom": "Every tool call is denied with a message that the guard is unreachable.", "fix": "DashClaw blocks when it cannot get a decision. Check that your DashClaw address answers from this machine." },
+    { "symptom": "A held call is cancelled before you approve it.", "fix": "Raise DASHCLAW_APPROVAL_TIMEOUT in ~/.dashclaw/copilot-hooks/.env, then run the install again so the hook timeout in Copilot matches." }
+  ],
+  "uninstall": "dashclaw install copilot --uninstall",
+  "verified": { "version": "1.0.129", "date": "2026-12-29", "how": "real program with a scripted model" }
+}

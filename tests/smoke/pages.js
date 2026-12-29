@@ -23,6 +23,7 @@ export const PUBLIC_PAGES = [
   { path: '/setup', label: 'Setup readiness' },
   { path: '/approve', label: 'Mobile approvals PWA' },
   { path: '/proof', label: 'Self-governance proof' },
+  { path: '/compatibility', label: 'Agent compatibility' },
   { path: '/login', label: 'Login' },
   { path: '/downloads', label: 'Downloads' },
   { path: '/practical-systems', label: 'Practical Systems' },
@@ -46,6 +47,16 @@ export const GUIDE_PAGES = [
   { path: '/guides/langgraph', label: 'Guide: LangGraph' },
   { path: '/guides/openai-agents-sdk', label: 'Guide: OpenAI Agents SDK' },
   { path: '/guides/openclaw', label: 'Guide: OpenClaw' },
+  // Registry guides (app/lib/seams/manifests.ts). seam-registry.test.ts fails
+  // when a registered agent is missing here.
+  { path: '/guides/cursor', label: 'Guide: Cursor' },
+  { path: '/guides/copilot', label: 'Guide: GitHub Copilot' },
+  { path: '/guides/gemini', label: 'Guide: Gemini CLI' },
+  { path: '/guides/cline', label: 'Guide: Cline' },
+  { path: '/guides/windsurf', label: 'Guide: Windsurf' },
+  { path: '/guides/opencode', label: 'Guide: opencode' },
+  { path: '/guides/amp', label: 'Guide: Amp' },
+  { path: '/guides/openhands', label: 'Guide: OpenHands' },
 ];
 
 export const GOVERN_PAGES = [

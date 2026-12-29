@@ -91,3 +91,22 @@ can additionally be loaded via the plugin marketplace ZIP built by
 A standalone Claude Code installer (`node scripts/install-hooks.mjs`) remains
 available as an alternative for installing the hooks into `.claude/settings.json`
 without enabling the full plugin.
+
+## Adapter seams
+
+Eight more agents have an enforcement seam that is not part of this plugin tree. It is installed with `dashclaw install <agent>`, and its adapter and manifest live in `hooks/adapters/`. Compared with the Claude Code plugin:
+
+| Agent      | Pre tool blocking | Post tool outcome | Approval wait      | Liveness probe | MCP server wiring | Stop hook | Session start hooks | Governance skill |
+| ---------- | ----------------- | ----------------- | ------------------ | -------------- | ----------------- | --------- | ------------------- | ---------------- |
+| Cursor     | Yes               | Yes               | Yes                | Yes            | No                | No        | No                  | No               |
+| Copilot    | Yes               | Yes               | Yes                | Yes            | No                | No        | No                  | No               |
+| Gemini CLI | Yes               | Yes               | Yes                | Yes            | No                | No        | No                  | No               |
+| Cline      | Yes               | Yes               | Yes (short window) | Yes            | No                | No        | No                  | No               |
+| Windsurf   | Yes               | Yes               | Yes                | Yes            | No                | No        | No                  | No               |
+| opencode   | Yes               | Yes               | Yes                | Yes            | No                | No        | No                  | No               |
+| Amp        | Yes               | Yes               | Yes                | Yes            | No                | No        | No                  | No               |
+| OpenHands  | Yes               | Yes               | Yes                | Yes            | No                | No        | No                  | No               |
+
+The liveness probe runs at install time and by hand. No session start hook runs it again. For the plugin seams (opencode and Amp) it does not prove that the program loaded the plugin.
+
+Blocking holds only as far as each agent honors its hook. The limits are in each `hooks/adapters/<agent>.seam.json` and `docs/integrations/<agent>.md`, and the versions proven on the real programs are shown on `/compatibility`.

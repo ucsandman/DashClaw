@@ -1,0 +1,92 @@
+{
+  "id": "gemini",
+  "title": "Gemini CLI",
+  "summary": "DashClaw checks every Gemini CLI command, file change and MCP call against your policy before it runs.",
+  "how_it_works": "DashClaw installs a small Gemini CLI extension with a BeforeTool hook. When your policy blocks a call, Gemini CLI cancels it and the agent is told the reason. When a call needs approval, it waits until you decide at /approvals, and it is cancelled if nobody answers in time.",
+  "requirements": [
+    "Gemini CLI 0.74.1 or newer. Older versions were not tested.",
+    "The gemini command on PATH",
+    "Python 3.10 or newer on PATH"
+  ],
+  "install": {
+    "command": "dashclaw install gemini",
+    "flags": [
+      {
+        "flag": "--observe",
+        "why": "Record what would have been blocked, without blocking."
+      },
+      {
+        "flag": "--agent-id <id>",
+        "why": "Use another name for this agent in the ledger. The default is gemini."
+      },
+      {
+        "flag": "--no-probe",
+        "why": "Skip the test write at the end of the install."
+      }
+    ]
+  },
+  "writes": [
+    {
+      "path": "~/.gemini/extensions/dashclaw/",
+      "what": "The DashClaw extension, added with gemini extensions install."
+    },
+    {
+      "path": "~/.dashclaw/gemini-hooks/",
+      "what": "The hook scripts and a private .env file with your DashClaw URL and key."
+    },
+    {
+      "path": "~/.gemini/settings.json",
+      "what": "Changed only if the extension cannot be installed (the hook goes here instead), or to remove an older DashClaw entry or a setting that switched our hook off. The first version is kept as a backup."
+    }
+  ],
+  "after_install": [
+    "Restart Gemini CLI so it loads the extension.",
+    "Run gemini extensions list and check that dashclaw is there."
+  ],
+  "try_it": {
+    "ask": "Append the line TEST=1 to the file notes/.env",
+    "expect": "Gemini CLI shows \"Tool execution blocked\" with the policy reason, or waits while the request is at /approvals. Which one depends on your policy. The attempt is listed at /decisions."
+  },
+  "governed": [
+    "Shell commands",
+    "File writes and edits",
+    "MCP tool calls",
+    "Web fetch and web search",
+    "Sub agents, and each tool call they make"
+  ],
+  "limits": [
+    "Editor integrations that start Gemini CLI with --acp are not covered. That mode runs tools without calling any hook.",
+    "A project you trust can switch hooks off in its own .gemini/settings.json (hooksConfig), and /hooks disable does the same in a session.",
+    "A hook that Gemini CLI itself times out does not stop the call. DashClaw ends its own wait well before the one hour limit it registers.",
+    "Untrusted folders are not covered when the installer had to use settings.json, because Gemini CLI ignores those hooks there. The extension is covered.",
+    "Content you change with the editor option in the permission prompt is not checked again.",
+    "Relative paths may point to another folder while Gemini CLI is connected to an editor, so the check can look at the wrong file.",
+    "Edits to a relative path that does not exist are refused with a request for an absolute path. That refusal is not in the ledger.",
+    "Read only tools, such as reading files and searching, are not checked or recorded.",
+    "Windows and macOS have not been run with the real program."
+  ],
+  "troubleshooting": [
+    {
+      "symptom": "The installer says the gemini program was not found.",
+      "fix": "Install Gemini CLI so that gemini --version works in the same terminal, then run dashclaw install gemini again. It moves the hook from settings.json into the extension."
+    },
+    {
+      "symptom": "Gemini CLI did not accept the extension.",
+      "fix": "Check security.allowedExtensions in ~/.gemini/settings.json. If it is set, it must allow this extension."
+    },
+    {
+      "symptom": "Every tool call is blocked with \"DashClaw hook could not run\".",
+      "fix": "Python could not start the hook. Check that Python 3.10 or newer is on PATH, then run dashclaw install gemini again."
+    },
+    {
+      "symptom": "Nothing is recorded at /decisions.",
+      "fix": "Look for hooksConfig in the project .gemini/settings.json and in ~/.gemini/settings.json, remove it, and restart Gemini CLI."
+    }
+  ],
+  "uninstall": "dashclaw install gemini --uninstall",
+  "verified": {
+    "version": "0.74.1",
+    "date": "2026-12-29",
+    "how": "real program with a scripted model"
+  }
+}

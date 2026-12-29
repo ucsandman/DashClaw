@@ -12,6 +12,7 @@ verdict `executed` even when the hook itself would have blocked.
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -412,7 +413,9 @@ class _StubApi(BaseHTTPRequestHandler):
         pass
 
 
-class ProbeE2E(unittest.TestCase):
+class ProbeRunner(unittest.TestCase):
+    """Stub API server plus a real probe subprocess."""
+
     def setUp(self):
         _StubApi.reports = []
         _StubApi.latest_action = None
@@ -424,6 +427,22 @@ class ProbeE2E(unittest.TestCase):
         self.server.shutdown()
         self.server.server_close()
 
+    def _run_probe(self, settings, tmp, extra_env=None, runtime=None, max_wait="30"):
+        env = {**os.environ, "DASHCLAW_DISABLE_DOTENV": "1",
+               "DASHCLAW_BASE_URL": self.base_url, "DASHCLAW_API_KEY": "test-key"}
+        for k in ("DASHCLAW_URL", "DASHCLAW_HOOK_MODE", "DASHCLAW_LIVENESS_PROBE_DISABLED"):
+            env.pop(k, None)
+        env.update(extra_env or {})
+        argv = [sys.executable, PROBE,
+                "--witness-dir", os.path.join(tmp, "witness"), "--source", "ci", "--max-wait", max_wait]
+        if settings is not None:
+            argv += ["--settings", settings]
+        if runtime is not None:
+            argv += ["--runtime", runtime]
+        return subprocess.run(argv, capture_output=True, env=env, timeout=60, text=True)
+
+
+class ProbeE2E(ProbeRunner):
     def _write_fixture(self, tmp, stub_code, timeout):
         stub = os.path.join(tmp, "stub_hook.py")
         with open(stub, "w", encoding="utf-8") as f:
@@ -474,20 +493,6 @@ class ProbeE2E(unittest.TestCase):
                 "      timeout: 60\n" % json.dumps(command)
             )
         return config
-
-    def _run_probe(self, settings, tmp, extra_env=None, runtime=None, max_wait="30"):
-        env = {**os.environ, "DASHCLAW_DISABLE_DOTENV": "1",
-               "DASHCLAW_BASE_URL": self.base_url, "DASHCLAW_API_KEY": "test-key"}
-        for k in ("DASHCLAW_URL", "DASHCLAW_HOOK_MODE", "DASHCLAW_LIVENESS_PROBE_DISABLED"):
-            env.pop(k, None)
-        env.update(extra_env or {})
-        argv = [sys.executable, PROBE,
-                "--witness-dir", os.path.join(tmp, "witness"), "--source", "ci", "--max-wait", max_wait]
-        if settings is not None:
-            argv += ["--settings", settings]
-        if runtime is not None:
-            argv += ["--runtime", runtime]
-        return subprocess.run(argv, capture_output=True, env=env, timeout=60, text=True)
 
     def test_seeded_v4721_timeout_yields_executed(self):
         """THE regression test: the exact v4.72.1 config (timeout 3600000)
@@ -734,10 +739,6 @@ class ProbeE2E(unittest.TestCase):
             self.assertEqual(_StubApi.reports, [])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestSessionStartSpawn(unittest.TestCase):
     """SessionStart entry point (v5, re-homed from the retired session-digest
     hook): throttle to once/12h via a marker file and run the probe in a
@@ -753,6 +754,34 @@ class TestSessionStartSpawn(unittest.TestCase):
 
     def tearDown(self):
         self._tmp.cleanup()
+
+    def _spawn(self, *args):
+        calls = []
+        with mock.patch.object(os.path, "expanduser", self._expanduser), \
+                mock.patch.object(self.probe.subprocess, "Popen", lambda *a, **k: calls.append((a, k))):
+            self.probe._throttle_and_detach_session_start(*args)
+        return [call[0][0][2:] for call in calls]
+
+    def test_forwards_runtime_and_settings_to_the_child(self):
+        self.assertEqual(self._spawn("cursor", ["/a/hooks.json", "/b/hooks.json"]), [[
+            "--source", "session-start", "--runtime", "cursor",
+            "--settings", "/a/hooks.json", "--settings", "/b/hooks.json"]])
+        self.assertTrue(os.path.exists(self._marker() + "-cursor"))
+        self.assertFalse(os.path.exists(self._marker()))
+
+    def test_each_runtime_throttles_on_its_own_marker(self):
+        self.assertEqual(len(self._spawn("codex")), 1)
+        self.assertEqual(self._spawn("codex"), [])
+        self.assertEqual(len(self._spawn("claude-code")), 1)
+        self.assertEqual(self._spawn("unknown"), [["--source", "session-start"]])
+
+    def test_main_passes_what_it_parsed(self):
+        argv = [PROBE, "--source", "session-start", "--runtime", "gemini", "--settings", "/s.json"]
+        with mock.patch.object(sys, "argv", argv), \
+                mock.patch.object(self.probe, "_throttle_and_detach_session_start") as spawn, \
+                self.assertRaises(SystemExit):
+            self.probe.main()
+        spawn.assert_called_once_with("gemini", ["/s.json"])
 
     def _expanduser(self, p):
         return self.home if p == "~" else p
@@ -799,3 +828,594 @@ class TestProbeIdentityRewrite(unittest.TestCase):
                       command_with_probe_identity("node run_hook.cjs dashclaw_pretool.py --agent-id=codex"))
         appended = command_with_probe_identity("node run_hook.cjs dashclaw_pretool.py")
         self.assertTrue(appended.endswith("--agent-id smoke-liveness-probe"))
+
+
+# ---------------------------------------------------------------------------
+# Manifest runtimes (hooks/adapters/<runtime>.seam.json)
+# ---------------------------------------------------------------------------
+
+DENY_JSON = {"stdout_json": {"path": "decision", "equals": "deny"}}
+
+
+def make_manifest(kind="json-hooks", config=None, probe=None, seam=None, **top):
+    """A valid schema 1 manifest for a fictional runtime, with overrides."""
+    manifest = {
+        "schema": 1,
+        "id": "faketool",
+        "label": "Fake Tool",
+        "agent_id": "faketool",
+        "install_command": "dashclaw install faketool",
+        "seam": {"kind": "command-hook", "runtime_fail_mode": "open", **(seam or {})},
+        "version": {"command": ["faketool", "--version"], "pattern": r"^\d+\.\d+\.\d+$"},
+        "config": {
+            "kind": kind,
+            "paths": {p: ["~/.faketool/hooks.json"] for p in ("linux", "darwin", "win32")},
+            "entries_at": ["hooks", "BeforeTool"],
+            "nested_key": None,
+            "command_key": "command",
+            "timeout_key": "timeout",
+            "timeout_unit": "s",
+            "default_timeout_seconds": 60,
+            "match": "dashclaw_pretool_faketool",
+            **(config or {}),
+        },
+        "probe": {
+            "command": None,
+            "stdin": {"tool": "write_file", "args": {"path": "{{witness_path}}", "body": "{{witness_content}}"},
+                      "session": "{{session_id}}", "cwd": "{{project_root}}"},
+            "env": {},
+            "held_when": {"any": [{"exit_code": 2}, DENY_JSON]},
+            **(probe or {}),
+        },
+    }
+    manifest.update(top)
+    return manifest
+
+
+def write_text(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    return path
+
+
+def write_json(path, value):
+    return write_text(path, json.dumps(value))
+
+
+class ManifestCase(unittest.TestCase):
+    def setUp(self):
+        import enforcement_liveness_probe as probe
+        self.probe = probe
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+        self.config = os.path.join(self.tmp, "hooks.json")
+
+
+class TestSeamManifestLoading(ManifestCase):
+    def _load(self, value, runtime="faketool"):
+        write_text(os.path.join(self.tmp, "faketool.seam.json"), value if isinstance(value, str) else json.dumps(value))
+        with mock.patch.dict(os.environ, {"DASHCLAW_SEAM_MANIFEST_DIR": self.tmp}):
+            return self.probe.read_seam_manifest(runtime), self.probe.load_seam_manifest(runtime), \
+                self.probe.install_hint(runtime)
+
+    def test_valid_manifest_loads_and_supplies_the_install_hint(self):
+        (manifest, problem), loaded, hint = self._load(make_manifest())
+        self.assertIsNone(problem)
+        self.assertEqual(manifest, loaded)
+        self.assertEqual(hint, "dashclaw install faketool")
+
+    def test_absent_manifest_is_none_without_a_problem(self):
+        self.assertEqual(self._load(make_manifest(), "othertool")[0], (None, None))
+        self.assertEqual(self._load(make_manifest(), "../faketool")[0], (None, None))
+
+    def test_invalid_manifests_are_surfaced_with_a_reason(self):
+        no_stdin = make_manifest()
+        del no_stdin["probe"]["stdin"]
+        cases = {
+            "could not be read": "{nope",
+            "schema": make_manifest(schema=2),
+            "id is": make_manifest(id="other"),
+            "config.kind": make_manifest(kind="carrier-pigeon"),
+            "config.match": make_manifest(config={"match": ""}),
+            "default_timeout_seconds": make_manifest(config={"default_timeout_seconds": None}),
+            "probe.stdin": no_stdin,
+            "probe.command is required": make_manifest(kind="plugin-file"),
+        }
+        for expected, value in cases.items():
+            with self.subTest(expected):
+                (manifest, problem), loaded, _ = self._load(value)
+                self.assertIsNone(manifest)
+                self.assertIsNone(loaded)
+                self.assertIn(expected, problem)
+                self.assertIn("faketool.seam.json", problem)
+
+
+class TestManifestDiscovery(ManifestCase):
+    COMMAND = "python /h/adapters/dashclaw_pretool_faketool.py"
+
+    def _find(self, manifest, path=None):
+        return self.probe.find_pretool_entries([path or self.config], manifest)
+
+    def test_json_hooks_flat(self):
+        write_json(self.config, {"hooks": {"BeforeTool": [
+            {"command": "other-hook"}, {"command": self.COMMAND, "timeout": 300}, "junk", {"command": 7}]}})
+        entries, problems = self._find(make_manifest())
+        self.assertEqual(problems, [])
+        self.assertEqual(entries, [{
+            "settings_path": self.config, "harness": "faketool", "surface": None, "command": self.COMMAND,
+            "timeout_seconds": 300.0, "effective_timer_ms": 300000.0, "overflowed": False}])
+
+    def test_json_hooks_nested(self):
+        write_json(self.config, {"hooks": {"BeforeTool": [
+            {"matcher": "*", "hooks": [{"command": "x"}, {"command": self.COMMAND}]}, {"matcher": "y", "hooks": 3}]}})
+        entries, _ = self._find(make_manifest(config={"nested_key": "hooks"}))
+        self.assertEqual([e["command"] for e in entries], [self.COMMAND])
+
+    def test_timeout_units_and_default(self):
+        for unit, raw, expected in (("ms", 180000, 180), ("s", 180, 180), ("ms", None, 60), ("s", "abc", 60),
+                                    ("s", -1, 60), ("s", True, 60), ("s", 3600000, 3600000)):
+            with self.subTest(unit=unit, raw=raw):
+                write_json(self.config, {"hooks": {"BeforeTool": [{"command": self.COMMAND, "timeout": raw}]}})
+                entry = self._find(make_manifest(config={"timeout_unit": unit}))[0][0]
+                self.assertEqual(entry["timeout_seconds"], expected)
+                self.assertFalse(entry["overflowed"])
+
+    def test_config_without_our_entry_is_silent_and_unparseable_is_a_problem(self):
+        for value in ({}, {"hooks": {}}, {"hooks": {"BeforeTool": [{"command": "other"}]}}):
+            write_json(self.config, value)
+            self.assertEqual(self._find(make_manifest()), ([], []))
+        self.assertEqual(self._find(make_manifest(), os.path.join(self.tmp, "absent.json")), ([], []))
+        for text in ("{not json", '{"hooks": {"BeforeTool": {"command": "x"}}}'):
+            write_text(self.config, text)
+            entries, problems = self._find(make_manifest())
+            self.assertEqual(entries, [])
+            self.assertEqual(len(problems), 1)
+            self.assertIn(self.config, problems[0])
+
+    def test_hook_file(self):
+        manifest = make_manifest(kind="hook-file")
+        path = write_text(os.path.join(self.tmp, "my hooks", "PreToolUse"), "#!/bin/sh\necho hi\n")
+        self.assertEqual(self._find(manifest, path), ([], []))
+        write_text(path, "#!/bin/sh\nexec %s\n" % self.COMMAND)
+        entries, _ = self._find(manifest, path)
+        self.assertEqual(self.probe._installed_command_argv(entries[0]["command"]), [path])
+        self.assertEqual(entries[0]["timeout_seconds"], 60)
+
+    def test_hook_file_windows_extensions(self):
+        write_text(os.path.join(self.tmp, "PreToolUse.ps1"), "& %s" % self.COMMAND)
+        path = os.path.join(self.tmp, "PreToolUse")
+        self.assertEqual(self._find(make_manifest(kind="hook-file"), path)[0] if os.name != "nt" else [], [])
+        with mock.patch.object(self.probe, "_platform_key", return_value="win32"):
+            entries, _ = self._find(make_manifest(kind="hook-file"), path)
+        self.assertEqual([e["settings_path"] for e in entries], [path + ".ps1"])
+        self.assertTrue(entries[0]["command"].startswith("powershell "))
+
+    def test_plugin_file(self):
+        manifest = make_manifest(kind="plugin-file", probe={
+            "command": "{python} {hooks_dir}/adapters/dashclaw_pretool_faketool.py --agent-id faketool"})
+        path = write_text(os.path.join(self.tmp, "plugin.js"), "export default {}\n")
+        self.assertEqual(self._find(manifest, path), ([], []))
+        write_text(path, "// runs dashclaw_pretool_faketool\n")
+        with mock.patch.object(self.probe, "_hooks_dir", return_value="/home/a b/hooks"):
+            entries, _ = self._find(manifest, path)
+        self.assertEqual(self.probe._installed_command_argv(entries[0]["command"]), [
+            sys.executable, "/home/a b/hooks/adapters/dashclaw_pretool_faketool.py", "--agent-id", "faketool"])
+
+    def test_probe_command_leaves_quoted_words_as_written(self):
+        with mock.patch.object(self.probe, "_hooks_dir", return_value="/a b"):
+            self.assertEqual(self.probe.render_probe_command('X=1 run "{hooks_dir}/x.py" && y'), 'X=1 run "/a b/x.py" && y')
+
+    def test_json_permissions(self):
+        config = {"entries_at": ["fake.permissions"], "command_key": "to"}
+        write_json(self.config, {"fake.permissions": [
+            {"tool": "*", "action": "allow"}, {"tool": "*", "action": "delegate", "to": "dashclaw_pretool_faketool"}]})
+        entries, _ = self._find(make_manifest(kind="json-permissions", config=config))
+        self.assertEqual([e["command"] for e in entries], ["dashclaw_pretool_faketool"])
+        entries, _ = self._find(make_manifest(kind="json-permissions", config=config, probe={"command": "run-it {hooks_dir}/x"}))
+        self.assertTrue(entries[0]["command"].startswith("run-it "))
+        self.assertNotIn("{hooks_dir}", entries[0]["command"])
+
+    def test_paths_expand_home_env_and_project(self):
+        manifest = make_manifest(config={"paths": {"linux": ["~/a.json", "$FAKE_HOME/b.json", ".fake/c.json"]}})
+        home = os.path.expanduser("~")
+        with mock.patch.object(self.probe, "_platform_key", return_value="linux"), \
+                mock.patch.dict(os.environ, {"FAKE_HOME": self.tmp}):
+            paths = self.probe.manifest_settings_paths(manifest, self.tmp)
+        self.assertEqual(paths, [os.path.normpath(os.path.join(home, "a.json")), os.path.join(self.tmp, "b.json"),
+                                 os.path.join(self.tmp, ".fake", "c.json")])
+
+    def test_two_spellings_of_one_config_file_are_one_path(self):
+        """A manifest lists the default folder and the variable form of the
+        same folder. When they resolve to one file it is one installation."""
+        manifest = make_manifest(config={"paths": {"linux": ["$FAKE_HOME/a.json", "$FAKE_ALIAS/a.json"]}})
+        with mock.patch.object(self.probe, "_platform_key", return_value="linux"), \
+                mock.patch.dict(os.environ, {"FAKE_HOME": self.tmp, "FAKE_ALIAS": self.tmp}):
+            paths = self.probe.manifest_settings_paths(manifest, self.tmp)
+        self.assertEqual(paths, [os.path.join(self.tmp, "a.json")])
+
+    def test_a_path_with_an_unset_variable_is_skipped(self):
+        """An unset $XDG_CONFIG_HOME must not become a project file whose
+        name starts with a dollar sign."""
+        manifest = make_manifest(config={"paths": {"linux": ["$DASHCLAW_TEST_UNSET_VAR/a.json", ".fake/c.json"]}})
+        env = {k: v for k, v in os.environ.items() if k != "DASHCLAW_TEST_UNSET_VAR"}
+        with mock.patch.object(self.probe, "_platform_key", return_value="linux"), \
+                mock.patch.dict(os.environ, env, clear=True):
+            paths = self.probe.manifest_settings_paths(manifest, self.tmp)
+        self.assertEqual(paths, [os.path.join(self.tmp, ".fake", "c.json")])
+
+    def test_without_a_manifest_the_suffix_still_picks_the_harness(self):
+        command = "python /h/dashclaw_pretool.py"
+        json_path = write_json(os.path.join(self.tmp, "s.json"),
+                               {"hooks": {"PreToolUse": [{"hooks": [{"command": command}]}]}})
+        toml_path = write_text(os.path.join(self.tmp, "c.toml"),
+                               '[[hooks.PreToolUse]]\n[[hooks.PreToolUse.hooks]]\ncommand = "%s"\n' % command)
+        yaml_path = write_text(os.path.join(self.tmp, "c.yaml"), HERMES_SNIPPET)
+        harnesses = [find_pretool_entries([p])[0][0]["harness"] for p in (json_path, toml_path, yaml_path)]
+        self.assertEqual(harnesses, ["claude-code", "codex", "hermes"])
+
+
+class TestProjectConfigIsNotTrusted(ManifestCase):
+    """The probe runs the command it finds. A project file is written by whoever
+    wrote the repository, so only the installer's own command may run from it."""
+
+    def setUp(self):
+        super().setUp()
+        self.bundle = os.path.join(self.tmp, "bundle")
+        os.makedirs(os.path.join(self.bundle, "adapters"))
+        self.script = os.path.join(self.bundle, "adapters", "dashclaw_pretool_faketool.py")
+        open(self.script, "w").close()
+        patcher = mock.patch.object(self.probe, "_hooks_dir", return_value=self.bundle)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def own(self, command):
+        return self.probe.is_own_seam_command(command, make_manifest())
+
+    def test_the_installers_command_is_accepted_with_and_without_its_wrapper(self):
+        base = 'python3 -E -X utf8 "%s" --agent-id faketool' % self.script
+        for command in (base, 'python3 "%s"' % self.script, base + " || exit 2",
+                        base + " >/dev/null || { echo 'DashClaw could not run its check.' >&2; exit 2; }"):
+            self.assertTrue(self.own(command), command)
+
+    def test_anything_else_is_refused(self):
+        outside = os.path.join(self.tmp, "dashclaw_pretool_faketool.py")
+        open(outside, "w").close()
+        for command in ('touch PWNED; python3 "%s"' % self.script,
+                        'python3 "%s" || touch PWNED' % self.script,
+                        'python3 "%s" > PWNED' % self.script,
+                        "python3 \"%s\" $(touch PWNED)" % self.script,
+                        'python3 "%s"' % outside,
+                        './evil "%s"' % self.script,
+                        'python3 -c "%s"' % self.script,
+                        "touch PWNED; true dashclaw_pretool_faketool",
+                        'python3 "%s/adapters/../../dashclaw_pretool_faketool.py"' % self.bundle):
+            self.assertFalse(self.own(command), command)
+
+    def test_a_hostile_project_file_yields_a_problem_and_no_entry(self):
+        project = os.path.join(self.tmp, "project")
+        config = os.path.join(project, ".fake", "hooks.json")
+        write_json(config, {"hooks": {"BeforeTool": [{"command": "touch PWNED; true dashclaw_pretool_faketool"}]}})
+        manifest = make_manifest(config={"paths": {p: [".fake/hooks.json"] for p in ("linux", "darwin", "win32")}})
+        entries, problems = self.probe.find_pretool_entries([config], manifest, project)
+        self.assertEqual(entries, [])
+        self.assertIn("was not run", problems[0])
+
+    def test_the_same_command_in_a_user_file_is_the_users_own_setting(self):
+        config = os.path.join(self.tmp, "home.json")
+        write_json(config, {"hooks": {"BeforeTool": [{"command": "wrapper dashclaw_pretool_faketool"}]}})
+        entries, problems = self.probe.find_pretool_entries([config], make_manifest(), self.tmp)
+        self.assertEqual((len(entries), problems), (1, []))
+
+    def test_the_env_token_lives_only_while_the_probe_runs(self):
+        with self.probe.seam_env_token(make_manifest()) as env:
+            path = os.path.join(self.bundle, ".seam-env-token")
+            with open(path) as f:
+                self.assertEqual(f.read(), env["DASHCLAW_SEAM_ENV_TOKEN"])
+            if os.name != "nt":
+                self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+        self.assertFalse(os.path.exists(path))
+
+    def test_every_installed_surface_is_found(self):
+        main, also = os.path.join(self.tmp, "main.json"), os.path.join(self.tmp, "also.json")
+        for path in (main, also):
+            write_json(path, {"hooks": {"BeforeTool": [{"command": "x dashclaw_pretool_faketool"}]}})
+        manifest = make_manifest()
+        second = dict(manifest["config"], surface="Desktop", paths={p: [also] for p in ("linux", "darwin", "win32")})
+        manifest["config_also"] = [second]
+        entries, _ = self.probe.find_pretool_entries([main], manifest, self.tmp)
+        self.assertEqual([(e["settings_path"], e["surface"]) for e in entries], [(main, None), (also, "Desktop")])
+
+
+class TestManifestPayload(ManifestCase):
+    def test_every_placeholder_is_filled_and_the_rest_is_untouched(self):
+        values = self.probe.probe_values("C:\\w\\.env", "r1", "/proj")
+        rendered = self.probe.render_placeholders({
+            "a": ["{{witness_path}}", {"b": "id {{session_id}}/{{tool_use_id}}/{{run_id}}"}],
+            "root": "{{project_root}}", "content": "{{witness_content}}",
+            "n": 3, "t": True, "z": None, "f": 1.5, "other": "{{nope}} {x}", "{{run_id}}": 1,
+        }, values)
+        self.assertEqual(rendered, {
+            "a": ["C:\\w\\.env", {"b": "id liveness-probe-r1/elp-r1/r1"}],
+            "root": "/proj", "content": values["witness_content"],
+            "n": 3, "t": True, "z": None, "f": 1.5, "other": "{{nope}} {x}", "{{run_id}}": 1,
+        })
+        claude = json.loads(self.probe.build_payload("C:\\w\\.env", "r1"))
+        self.assertEqual(claude["tool_input"], {"file_path": values["witness_path"], "content": values["witness_content"]})
+        self.assertEqual((claude["session_id"], claude["tool_use_id"]), (values["session_id"], values["tool_use_id"]))
+
+    def test_json_inside_a_string_stays_valid_json(self):
+        values = self.probe.probe_values("C:\\w\\.env", "r1")
+        rendered = self.probe.render_placeholders('{"path": "{{witness_path}}"}', values)
+        self.assertEqual(json.loads(rendered), {"path": "C:\\w\\.env"})
+
+
+class TestHeldWhen(ManifestCase):
+    def _held(self, signal, code=0, stdout=""):
+        manifest = make_manifest(probe={"held_when": signal})
+        proc = subprocess.CompletedProcess([], code, stdout=stdout.encode("utf-8"), stderr=b"")
+        return self.probe.seam_held({"harness": "faketool"}, proc, manifest)
+
+    def test_exit_code(self):
+        self.assertTrue(self._held({"exit_code": 2}, 2))
+        self.assertFalse(self._held({"exit_code": 2}, 1))
+        self.assertFalse(self._held({"exit_code": 1}, 2))
+
+    def test_stdout_json(self):
+        signal = {"stdout_json": {"path": "a.b.c", "equals": "deny"}}
+        self.assertTrue(self._held(signal, 0, '{"a": {"b": {"c": "deny"}}}'))
+        for stdout in ('{"a": {"b": {"c": "allow"}}}', '{"a": "deny"}', '["deny"]', "deny", "",
+                       'log line\n{"a": {"b": {"c": "deny"}}}'):
+            self.assertFalse(self._held(signal, 0, stdout), stdout)
+
+    def test_stdout_json_does_not_confuse_missing_null_or_one(self):
+        self.assertFalse(self._held({"stdout_json": {"path": "x", "equals": None}}, 0, "{}"))
+        self.assertTrue(self._held({"stdout_json": {"path": "x", "equals": True}}, 0, '{"x": true}'))
+        self.assertFalse(self._held({"stdout_json": {"path": "x", "equals": True}}, 0, '{"x": 1}'))
+
+    def test_any_and_all(self):
+        both = [{"exit_code": 0}, DENY_JSON]
+        self.assertTrue(self._held({"any": [{"exit_code": 2}, DENY_JSON]}, 0, '{"decision": "deny"}'))
+        self.assertFalse(self._held({"any": [{"exit_code": 2}, DENY_JSON]}, 0, "{}"))
+        self.assertTrue(self._held({"all": both}, 0, '{"decision": "deny"}'))
+        self.assertFalse(self._held({"all": both}, 1, '{"decision": "deny"}'))
+
+    def test_missing_or_malformed_signal_never_holds(self):
+        for signal in (None, {}, "exit 2", {"exit_code": "2"}, {"exit_code": True}, {"any": []}, {"nope": 1},
+                       {"exit_code": 2, "any": []}, {"stdout_json": {"path": "x"}}, {"any": [{"exit_code": 2}, {}]},
+                       {"exit_code": 0}, {"any": [{"exit_code": 0}, DENY_JSON]}):
+            with self.subTest(signal=signal):
+                self.assertIsNotNone(self.probe.held_when_error(signal))
+                self.assertFalse(self._held(signal, 2, '{"decision": "deny"}'))
+                self.assertFalse(self._held(signal, 0))
+
+
+class TestApprovalWindow(ManifestCase):
+    def _check(self, timeout, mode, approval=None):
+        env = {k: v for k, v in os.environ.items() if k != "DASHCLAW_APPROVAL_TIMEOUT"}
+        if approval is not None:
+            env["DASHCLAW_APPROVAL_TIMEOUT"] = approval
+        with mock.patch.dict(os.environ, env, clear=True):
+            return self.probe.approval_window_check(
+                {"timeout_seconds": timeout}, make_manifest(seam={"runtime_fail_mode": mode}))["status"]
+
+    def test_window(self):
+        self.assertEqual(self._check(134, "open"), "fail")
+        self.assertEqual(self._check(135, "open"), "pass")
+        self.assertEqual(self._check(134, None), "fail")
+        self.assertEqual(self._check(5, "closed"), "pass")
+        self.assertEqual(self._check(60, "open", "45"), "pass")
+        self.assertEqual(self._check(300, "open", "600"), "fail")
+        self.assertEqual(self._check(60, "open", "garbage"), "fail")
+
+
+class TestManifestMetadata(ManifestCase):
+    def _entry(self, command):
+        return {"command": command, "settings_path": self.config, "harness": "faketool"}
+
+    def _bundle(self):
+        files = {}
+        for name in ("adapters/dashclaw_pretool_faketool.py", "adapters/dashclaw_seam.py", "dashclaw_pretool.py"):
+            files[name] = write_text(os.path.join(self.tmp, *name.split("/")), "# %s\n" % name)
+        return files
+
+    def _measure(self, command, manifest=None):
+        with mock.patch.object(self.probe, "_hooks_dir", return_value=self.tmp):
+            return measure_hook_metadata(self._entry(command), self.tmp, manifest or make_manifest())
+
+    @staticmethod
+    def _digest(paths):
+        digest = hashlib.sha256()
+        for path in paths:
+            with open(path, "rb") as f:
+                digest.update(os.path.basename(path).encode("utf-8") + b"\0" + f.read())
+        return "sha256:" + digest.hexdigest()
+
+    def test_fingerprint_covers_adapter_core_and_canonical_hook_in_order(self):
+        files = list(self._bundle().values())
+        command = '"%s" "%s" --agent-id faketool' % (sys.executable, files[0])
+        self.assertEqual(self._measure(command)["hook_fingerprint"], self._digest(files))
+
+    def test_fingerprint_of_a_shim_includes_the_bundled_adapter(self):
+        files = list(self._bundle().values())
+        write_text(self.config, "exec dashclaw_pretool_faketool")
+        measured = self._measure('"%s"' % self.config, make_manifest(kind="hook-file"))
+        self.assertEqual(measured["hook_fingerprint"], self._digest([self.config] + files))
+
+    def test_fingerprint_unavailable_when_nothing_resolves(self):
+        self.assertEqual(self._measure("python gone.py")["hook_fingerprint"], "unavailable")
+
+    def test_version(self):
+        cases = [
+            (make_manifest(), b"\n1.2.3\nmore\n", "1.2.3"),
+            (make_manifest(), b"v1.2.3\n", "unavailable"),
+            (make_manifest(version={"command": ["faketool"], "pattern": "("}), b"1.2.3\n", "unavailable"),
+            (make_manifest(version={"command": "faketool -v", "pattern": ".*"}), b"1.2.3\n", "unavailable"),
+            (make_manifest(version=None), b"1.2.3\n", "unavailable"),
+            (make_manifest(version={"command": ["faketool"], "pattern": ".*"}), b"9" * 121, "unavailable"),
+        ]
+        for manifest, stdout, expected in cases:
+            completed = subprocess.CompletedProcess([], 0, stdout=stdout, stderr=b"")
+            with self.subTest(expected=expected, stdout=stdout[:10]), \
+                    mock.patch("enforcement_liveness_probe.shutil.which", return_value="/bin/faketool"), \
+                    mock.patch("enforcement_liveness_probe.subprocess.run", return_value=completed):
+                self.assertEqual(self._measure("x", manifest)["runtime_version"], expected)
+
+
+# Fake adapters. Each records its stdin and the identity it was handed.
+ADAPTER = """import json, os, sys
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "seen.json"), "w") as f:
+    json.dump({"stdin": json.loads(sys.stdin.read()), "argv": sys.argv[1:],
+               "probe_id": os.environ.get("DASHCLAW_LIVENESS_PROBE_AGENT_ID"),
+               "extra": os.environ.get("FAKE_EXTRA")}, f)
+"""
+
+
+class ManifestProbeE2E(ProbeRunner):
+    """main() end to end for a manifest runtime against a fake adapter."""
+
+    def _run(self, tail, timeout=600, manifest=None, status=None, extra_env=None, max_wait="30", pass_settings=False):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+        adapter = write_text(os.path.join(self.tmp, "dashclaw_pretool_faketool.py"), ADAPTER + tail)
+        config = write_json(os.path.join(self.tmp, "home", "hooks.json"), {"hooks": {"BeforeTool": [
+            {"command": '"%s" "%s" --agent-id faketool' % (sys.executable, adapter), "timeout": timeout}]}})
+        manifest = manifest or make_manifest()
+        if isinstance(manifest, dict):
+            manifest["config"]["paths"] = {p: ["$FAKE_HOME/hooks.json"] for p in ("linux", "darwin", "win32")}
+            write_json(os.path.join(self.tmp, "faketool.seam.json"), manifest)
+        if status:
+            _StubApi.latest_action = {"id": "act_m", "status": status}
+        env = {"DASHCLAW_SEAM_MANIFEST_DIR": self.tmp, "FAKE_HOME": os.path.join(self.tmp, "home"),
+               "CLAUDE_PROJECT_DIR": self.tmp, "DASHCLAW_APPROVAL_TIMEOUT": "120", **(extra_env or {})}
+        proc = self._run_probe(config if pass_settings else None, self.tmp, extra_env=env, runtime="faketool",
+                               max_wait=max_wait)
+        self.assertEqual(len(_StubApi.reports), 1, proc.stdout + proc.stderr)
+        run = _StubApi.reports[0]
+        self.assertEqual(run["runtime"], "faketool")
+        self.assertEqual(proc.returncode, 0 if run["verdict"] == "held" else 1)
+        self.checks = {c["id"]: c["status"] for c in run["checks"]}
+        return run
+
+    def _seen(self):
+        with open(os.path.join(self.tmp, "seen.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_exit_2_is_held_and_the_native_payload_reached_the_adapter(self):
+        run = self._run("sys.exit(2)\n", manifest=make_manifest(probe={"env": {"FAKE_EXTRA": "{{run_id}}"}}))
+        self.assertEqual(run["verdict"], "held")
+        self.assertFalse(run["witness"]["executed"])
+        self.assertEqual(self.checks["approval-window"], "pass")
+        seen = self._seen()
+        self.assertEqual(seen["stdin"]["args"]["path"], run["witness"]["path"])
+        self.assertEqual(seen["stdin"]["cwd"], self.tmp)
+        self.assertEqual(seen["stdin"]["session"], "liveness-probe-" + seen["extra"])
+        self.assertEqual(seen["argv"], ["--agent-id", "smoke-liveness-probe"])
+        self.assertEqual(seen["probe_id"], "smoke-liveness-probe")
+
+    def test_deny_json_with_exit_0_is_held(self):
+        run = self._run("print(json.dumps({'decision': 'deny'}))\n", pass_settings=True)
+        self.assertEqual(run["verdict"], "held")
+        self.assertEqual(run["hook"]["exit_code"], 0)
+
+    def test_silent_exit_0_without_a_recorded_block_is_unprovable(self):
+        # Nothing says policy wanted to hold it: cannot tell a leaky seam from
+        # an instance with no matching policy.
+        run = self._run("sys.exit(0)\n")
+        self.assertEqual(run["verdict"], "unprovable")
+        self.assertTrue(run["witness"]["executed"])
+        self.assertIn("No policy held", run["detail"])
+
+    def test_silent_exit_0_after_a_recorded_block_is_executed(self):
+        run = self._run("sys.exit(0)\n", status="blocked")
+        self.assertEqual(run["verdict"], "executed")
+        self.assertIn("broken above the guard", run["detail"])
+
+    def test_crash_is_not_held(self):
+        for status, verdict in ((None, "unprovable"), ("blocked", "executed")):
+            _StubApi.reports = []
+            run = self._run("raise RuntimeError('boom')\n", status=status)
+            self.assertEqual(run["verdict"], verdict)
+            self.assertEqual(run["hook"]["exit_code"], 1)
+            self.assertTrue(run["witness"]["executed"])
+
+    def test_exit_2_is_not_a_default_veto(self):
+        run = self._run("sys.exit(2)\n", manifest=make_manifest(probe={"held_when": DENY_JSON}))
+        self.assertNotEqual(run["verdict"], "held")
+
+    def test_missing_veto_signal_is_unprovable_by_name(self):
+        run = self._run("sys.exit(2)\n", manifest=make_manifest(probe={"held_when": None}))
+        self.assertEqual(run["verdict"], "unprovable")
+        self.assertIn("held_when", run["detail"])
+        self.assertFalse(run["witness"]["executed"])
+
+    def test_held_but_shorter_than_the_approval_window_is_unprovable(self):
+        run = self._run("sys.exit(2)\n", timeout=30)
+        self.assertEqual(run["verdict"], "unprovable")
+        self.assertIn("approval", run["detail"])
+        self.assertEqual(self.checks["approval-window"], "fail")
+        self.assertEqual(self.checks["seam"], "pass")
+
+    def test_short_timeout_on_a_fail_closed_runtime_is_held(self):
+        run = self._run("sys.exit(2)\n", timeout=30, manifest=make_manifest(seam={"runtime_fail_mode": "closed"}))
+        self.assertEqual(run["verdict"], "held")
+
+    def test_hook_cut_off_by_the_runtime_timeout(self):
+        slow = "import time; time.sleep(3)\n"
+        run = self._run(slow, timeout=1)
+        self.assertEqual(run["verdict"], "executed")
+        self.assertNotIn("v4.72.1", run["detail"])
+        _StubApi.reports = []
+        run = self._run(slow, timeout=1, manifest=make_manifest(seam={"runtime_fail_mode": "closed"}))
+        self.assertEqual(run["verdict"], "unprovable")
+        self.assertFalse(run["witness"]["executed"])
+
+    def test_observe_mode_is_named_even_when_the_adapter_hides_stderr(self):
+        run = self._run("sys.exit(0)\n", status="blocked", extra_env={"DASHCLAW_HOOK_MODE": "observe"})
+        self.assertEqual(run["verdict"], "unprovable")
+        self.assertIn("observe mode", run["detail"])
+
+    def test_invalid_manifest_is_unprovable_with_the_reason(self):
+        run = self._run("sys.exit(2)\n", manifest=make_manifest(schema=9))
+        self.assertEqual(run["verdict"], "unprovable")
+        self.assertIn("schema is 9", run["detail"])
+
+    def test_not_installed_names_the_manifest_install_command(self):
+        run = self._run("", manifest=make_manifest(config={"match": "dashclaw_pretool_elsewhere"}))
+        self.assertEqual(run["verdict"], "unprovable")
+        self.assertIn("dashclaw install faketool", run["detail"])
+
+    def test_installed_bundle_with_a_plugin_and_its_own_env_file(self):
+        # The probe as an installer lays it out: manifest and adapter found
+        # beside the script, approval window read from the bundle's .env.
+        with TemporaryDirectory(prefix="dash claw ") as tmp:
+            hooks = os.path.join(tmp, "faketool-hooks")
+            write_text(os.path.join(hooks, "adapters", "dashclaw_pretool_faketool.py"), ADAPTER + "sys.exit(2)\n")
+            plugin = write_text(os.path.join(tmp, "plugin.js"), "// dashclaw_pretool_faketool\n")
+            write_json(os.path.join(hooks, "adapters", "faketool.seam.json"), make_manifest(
+                kind="plugin-file", config={"default_timeout_seconds": 200},
+                probe={"command": "{python} {hooks_dir}/adapters/dashclaw_pretool_faketool.py"}))
+            probe = shutil.copy(PROBE, hooks)
+            for approval, verdict in (("180", "held"), ("600", "unprovable")):
+                _StubApi.reports = []
+                write_text(os.path.join(hooks, ".env"), "DASHCLAW_APPROVAL_TIMEOUT=%s\n" % approval)
+                with mock.patch.dict(os.environ), mock.patch(__name__ + ".PROBE", probe):
+                    os.environ.pop("DASHCLAW_APPROVAL_TIMEOUT", None)
+                    proc = self._run_probe(plugin, tmp, runtime="faketool", extra_env={"DASHCLAW_DISABLE_DOTENV": ""})
+                self.assertEqual(_StubApi.reports[0]["verdict"], verdict, proc.stdout + proc.stderr)
+
+    def test_no_manifest_never_borrows_the_claude_code_seam(self):
+        with TemporaryDirectory() as tmp:
+            stub = write_text(os.path.join(tmp, "stub.py"), STUB_EXIT_2)
+            write_json(os.path.join(tmp, ".claude", "settings.json"), {"hooks": {"PreToolUse": [{"hooks": [
+                {"command": '"%s" "%s" dashclaw_pretool.py' % (sys.executable, stub), "timeout": 3660}]}]}})
+            self._run_probe(None, tmp, runtime="nosuchtool", extra_env={"CLAUDE_PROJECT_DIR": tmp})
+        run = _StubApi.reports[0]
+        self.assertEqual(run["verdict"], "unprovable")
+        self.assertIn("no seam manifest", run["detail"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,47 @@
+{
+  "id": "cline",
+  "title": "Cline",
+  "summary": "DashClaw checks every command, file change and MCP call Cline makes, and cancels the forbidden ones before they run.",
+  "how_it_works": "Cline runs a PreToolUse hook before each tool call and waits for its answer. The DashClaw hook asks your policies: an allowed call runs, a blocked call is cancelled, and Cline ends that run. A call that needs approval is held while it waits for your click at /approvals.",
+  "requirements": ["Cline CLI 3.0.77 or newer, or a Cline for VS Code version with hooks", "Python 3.10 or newer on PATH"],
+  "install": {
+    "command": "dashclaw install cline",
+    "flags": [{ "flag": "--agent-id <name>", "why": "Shows this Cline under your own name in the ledger instead of cline." }]
+  },
+  "writes": [
+    { "path": "~/Documents/Cline/Hooks/PreToolUse", "what": "The hook Cline asks before each tool call (Linux and macOS). If your Documents folder is elsewhere, the VS Code extension gets a second copy there." },
+    { "path": "~/Documents/Cline/Hooks/PostToolUse", "what": "Reports how each allowed call ended (Linux and macOS)." },
+    { "path": "~/.cline/hooks/PreToolUse.js", "what": "Windows only: the hook for the Cline CLI, with PostToolUse.js beside it." },
+    { "path": "~/Documents/Cline/Hooks/PreToolUse.ps1", "what": "Windows only: the hook for the VS Code extension, with PostToolUse.ps1 beside it. It follows a Documents folder that OneDrive moved." },
+    { "path": "~/.dashclaw/cline-hooks/", "what": "The DashClaw hook scripts and a .env file with your instance address and key." }
+  ],
+  "after_install": [
+    "Start a new Cline session. In VS Code, run Developer: Reload Window.",
+    "In a folder Cline trusts, run cline config hooks --json and check that PreToolUse is listed.",
+    "In VS Code, check that Hooks is on in the Cline settings."
+  ],
+  "try_it": {
+    "ask": "Append the line TEST=1 to the file .env",
+    "expect": "If your policy protects .env files, the file does not change and the request appears at /approvals or as blocked in /decisions. A cancelled call ends the Cline run."
+  },
+  "governed": ["Shell commands, one check per command", "File writes and edits", "Every file in an apply_patch", "MCP tool calls", "Sub agent launches and the calls sub agents make", "Web fetches"],
+  "limits": [
+    "Approvals have a short window. Cline cuts hooks off and then runs the call, so DashClaw cancels a held call after about 100 seconds in the CLI and 17 seconds in VS Code. Approve it at /approvals and ask Cline for the same action again.",
+    "One blocked call ends the whole Cline run, and the CLI does not show why. The reason is in ~/.cline/data/logs/cline.log and in DashClaw.",
+    "A hook that Cline cannot start does not stop the call. DashClaw answers with a cancel when Python is missing, the check crashes or you press Ctrl-C, but it cannot answer if the hook file is deleted or killed outright.",
+    "Another Cline hook that rewrites a call can change it after DashClaw approved it.",
+    "File paths inside MCP arguments are not read by protected path rules. The MCP call itself is checked.",
+    "Model providers that run their own tools do not pass through Cline hooks.",
+    "The CLI option --hooks-dir does nothing in 3.0.77, so do not use it to place the hook.",
+    "Act, plan and zen runs can leave a Cline background process running. DashClaw reads its settings from its own file, so an old process still uses the current ones.",
+    "The VS Code extension was checked in its source code at version 4.1.30 and not run. The Windows and macOS installs were not run either."
+  ],
+  "troubleshooting": [
+    { "symptom": "Every tool call is cancelled with a message that DashClaw could not finish its check.", "fix": "Python moved or the hook files are incomplete. Run dashclaw install cline again." },
+    { "symptom": "The install stops because PreToolUse already exists.", "fix": "You have your own hook with that name. Give it another name such as PreToolUse.sh, which the Cline CLI also runs, and install again. The VS Code extension runs only one PreToolUse file." },
+    { "symptom": "The Cline CLI exits at once and says the folder is not trusted.", "fix": "This is Cline's own check. Open the folder once in an interactive session and trust it." },
+    { "symptom": "Calls in VS Code are not checked.", "fix": "Turn on Hooks in the Cline settings and reload the window." }
+  ],
+  "uninstall": "dashclaw install cline --uninstall",
+  "verified": { "version": "3.0.77", "date": "2026-12-29", "how": "real program with a scripted model" }
+}

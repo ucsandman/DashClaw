@@ -33,7 +33,19 @@ const MAX_CHECKS = 50;
 const MAX_SHORT = 200;
 const MAX_LONG = 1000;
 const RUNTIME_VERSION_RE = /^(?:\d+(?:\.\d+){1,3}[0-9A-Za-z._+-]* \(Claude Code\)|codex-cli \d+(?:\.\d+){1,3}[0-9A-Za-z._+-]*|Hermes Agent v\d+(?:\.\d+){1,3}[0-9A-Za-z._+-]*(?: \([0-9.]+\))?)$/;
+// The seams added through hooks/adapters/<id>.seam.json each print their own
+// version line: a bare dotted number, a program name before the number, or
+// a commit in parentheses after it (samples live in the route test, one per
+// manifest). Like `runtime` below, this stays open in shape so a new seam's
+// report is not refused before this route learns its name: an optional
+// program name, a dotted version, an optional build suffix and an optional
+// short parenthesis. Still one bounded line with no markup characters.
+const SEAM_RUNTIME_VERSION_RE = /^(?:[A-Za-z][A-Za-z ]{0,40} )?v?\d+(?:\.\d+){1,3}(?:[-+.][0-9A-Za-z.+-]{1,60})?(?: \([0-9A-Za-z .,:+-]{1,80}\))?\.?$/;
 const HOOK_FINGERPRINT_RE = /^sha256:[0-9a-f]{64}$/;
+
+function isMeasuredRuntimeVersion(value: string): boolean {
+  return RUNTIME_VERSION_RE.test(value) || SEAM_RUNTIME_VERSION_RE.test(value);
+}
 
 function invalid(field: string, reason: string): NextResponse {
   return NextResponse.json({ error: `invalid ${field}: ${reason}` }, { status: 400 });
@@ -86,7 +98,7 @@ export async function POST(request: Request) {
     const cleanHook: EnforcementLivenessHook = { installed: h.installed };
     if (h.runtime_version !== undefined) {
       if (h.runtime_version !== 'unavailable' &&
-          (typeof h.runtime_version !== 'string' || h.runtime_version.length > 120 || !RUNTIME_VERSION_RE.test(h.runtime_version))) {
+          (typeof h.runtime_version !== 'string' || h.runtime_version.length > 120 || !isMeasuredRuntimeVersion(h.runtime_version))) {
         return invalid('hook.runtime_version', "expected a measured runtime version, or 'unavailable'");
       }
       cleanHook.runtime_version = h.runtime_version;

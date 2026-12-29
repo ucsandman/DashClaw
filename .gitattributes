@@ -7,6 +7,10 @@ docs/openapi/critical-stable.openapi.json text eol=lf
 # by scripts/refresh-bundles.mjs. A CRLF checkout makes every refresh rewrite the zip,
 # so the bundle flaps modified-but-unstaged and silently blocks pulls/pushes. Pin LF.
 hooks/**/*.py text eol=lf
+# The adapter seams add files that are not Python: manifests, plugin shims and
+# launchers. They ride in the same zip, and a launcher with CRLF endings does
+# not start on Linux or macOS.
+hooks/adapters/** text eol=lf
 
 # >>> living-merge (managed: generated projections) >>>
 # Generated from scripts/living-merge/manifest.ts — do not edit by hand.

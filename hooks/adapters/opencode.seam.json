@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "opencode",
+  "label": "opencode",
+  "vendor": "Anomaly",
+  "agent_id": "opencode",
+  "install_command": "dashclaw install opencode",
+  "seam": {
+    "kind": "plugin",
+    "covers": ["shell", "file_write", "file_edit", "file_patch", "mcp", "web_fetch", "sub_agent"],
+    "not_covered": [
+      { "what": "every tool call, when the plugin did not load", "why": "opencode skips a plugin it cannot load, prints nothing in normal output, and runs without it. The heartbeat file shows whether it loaded. Installing with --strict leaves opencode without tools instead." },
+      { "what": "runs with --pure or OPENCODE_PURE=1", "why": "opencode loads no external plugins in that mode. Only a --strict install stops tools there." },
+      { "what": "shell commands the user types (!cmd, or POST /session/:id/shell on the local server)", "why": "opencode runs them without the pre tool hook" },
+      { "what": "opencode debug agent <name> --tool <tool>", "why": "it executes the tool directly, without the pre tool hook" },
+      { "what": "terminal sessions opened through the server's PTY endpoints", "why": "no pre tool hook exists for them (from shipped code, not run)" },
+      { "what": "a custom tool file that reuses a built in read only name such as grep", "why": "opencode lets a custom tool replace a built in one, and the hook sees only the name (from shipped code, not run)" },
+      { "what": "opencode run --attach to a server on another host", "why": "tools and hooks run on the server host, so the seam must be installed there (from shipped code, not run)" },
+      { "what": "opencode 2.x", "why": "the shipped source says the next major version does not have plugin hooks yet" }
+    ],
+    "min_version": "1.19.4",
+    "verified_version": "1.19.6",
+    "verified_on": "2026-12-29",
+    "runtime_fail_mode": "closed",
+    "hook_timeout": { "unit": "s", "default": 180, "max": null },
+    "surfaces": ["opencode CLI (opencode run)", "opencode local server (opencode serve)"],
+    "evidence": "The real opencode 1.19.4, 1.19.5 and 1.19.6 binaries were driven by a scripted model on Linux, where blocked shell and file calls left no file and a held call ran once after approval. On 1.19.6 write, edit, patch, MCP and sub agent calls were also cancelled."
+  },
+  "version": {
+    "command": ["opencode", "--version"],
+    "pattern": "^\\d+\\.\\d+\\.\\d+[0-9A-Za-z.+-]*$"
+  },
+  "config": {
+    "kind": "plugin-file",
+    "paths": {
+      "linux": ["~/.config/opencode/plugins/dashclaw.ts"],
+      "darwin": ["~/.config/opencode/plugins/dashclaw.ts"],
+      "win32": ["~/.config/opencode/plugins/dashclaw.ts"]
+    },
+    "timeout_unit": "s",
+    "default_timeout_seconds": 180,
+    "match": "dashclaw_pretool_opencode"
+  },
+  "probe": {
+    "command": "{python} {hooks_dir}/adapters/dashclaw_pretool_opencode.py",
+    "stdin": {
+      "tool": "write",
+      "sessionID": "{{session_id}}",
+      "callID": "call_{{run_id}}",
+      "args": { "filePath": "{{witness_path}}", "content": "{{witness_content}}" },
+      "cwd": "{{project_root}}",
+      "mcpServers": []
+    },
+    "env": {},
+    "held_when": { "stdout_json": { "path": "allow", "equals": false } }
+  }
+}

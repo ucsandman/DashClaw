@@ -1,0 +1,18 @@
+#!/bin/sh
+# Installed by `dashclaw install cline` (dashclaw_pretool_cline). Do not edit:
+# the next install overwrites it.
+#
+# Cline runs the tool call unless this file prints a cancel answer, so every way
+# this can go wrong ends in one: no Python, a crash, a killed adapter, Ctrl-C.
+# The trap is what keeps this shell alive long enough to answer after Ctrl-C.
+trap 'interrupted=1' INT TERM HUP
+python=__DASHCLAW_PYTHON__
+adapter=__DASHCLAW_ADAPTER__
+answer=$("$python" "$adapter" --agent-id __DASHCLAW_AGENT_ID__ "$@" 2>/dev/null)
+code=$?
+case "$code:$answer" in
+  '0:{"cancel":true,'*'}') printf '%s\n' "$answer"; exit 0 ;;
+  '0:{}') if [ -z "$interrupted" ]; then printf '{}\n'; exit 0; fi ;;
+esac
+printf '%s\n' '{"cancel":true,"errorMessage":"DashClaw could not finish its check, so this tool call was cancelled. If this keeps happening, run: dashclaw install cline"}'
+exit 0

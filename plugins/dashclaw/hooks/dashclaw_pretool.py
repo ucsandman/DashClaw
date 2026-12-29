@@ -2204,6 +2204,11 @@ def _check_configured():
     is diagnosable instead of an invisible exit (the #1 setup trap)."""
     if BASE_URL and API_KEY:
         return
+    if os.environ.get("DASHCLAW_REQUIRE_CONFIGURED"):
+        # Set by the adapter seams (hooks/adapters). `dashclaw install <agent>`
+        # wrote both values, so an install that lost one is broken, not absent.
+        log("[DashClaw] Blocked: this hook has no DashClaw URL or API key. Run `dashclaw install` for this agent again.")
+        sys.exit(2)
     if BASE_URL or API_KEY:
         missing = "DASHCLAW_API_KEY" if not API_KEY else "DASHCLAW_BASE_URL (or DASHCLAW_URL)"
         log("[DashClaw] ⚠ Governance hook is half-configured — %s is not set, so this action was NOT governed." % missing)
@@ -2480,13 +2485,24 @@ def _attach_harness_session(context):
 _TRANSCRIPT_TAIL_BYTES = 256 * 1024
 
 # Harness ids the installers write into `--agent-id` (cli/lib/*/install.js).
-_KNOWN_HARNESSES = ("claude-code", "codex", "hermes", "openclaw")
+# The second row is the adapter seams (hooks/adapters/), which also declare
+# themselves through DASHCLAW_HARNESS.
+_KNOWN_HARNESSES = (
+    "claude-code", "codex", "hermes", "openclaw",
+    "cursor", "copilot", "gemini", "cline", "windsurf", "opencode", "amp", "openhands",
+)
 
 
 def _harness_name(data):
-    """Which harness is running this hook. The installer declares it through
-    `--agent-id`; a custom agent id falls back on a Claude-Code-only stdin
-    field, and an unrecognizable caller says so instead of guessing."""
+    """Which harness is running this hook. An adapter seam declares it in the
+    environment it starts this hook with; the native installers declare it
+    through `--agent-id`; a custom agent id falls back on a Claude-Code-only
+    stdin field, and an unrecognizable caller says so instead of guessing."""
+    # Checked first: an adapter may forward a native payload that happens to
+    # carry `transcript_path`, and an operator may give the agent any id.
+    declared = os.environ.get("DASHCLAW_HARNESS", "").strip().lower()
+    if declared in _KNOWN_HARNESSES:
+        return declared
     base = AGENT_ID.split(":", 1)[0].strip().lower()
     if base in _KNOWN_HARNESSES:
         return base

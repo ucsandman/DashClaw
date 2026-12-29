@@ -29,6 +29,9 @@ export default function PublicFooter() {
           <Link href="/proof" className="hover:text-text-primary transition-colors">
             Proof
           </Link>
+          <Link href="/compatibility" className="hover:text-text-primary transition-colors">
+            Compatibility
+          </Link>
           <Link href="/pricing" className="hover:text-text-primary transition-colors">
             Pricing
           </Link>

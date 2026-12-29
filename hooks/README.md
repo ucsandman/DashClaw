@@ -190,13 +190,15 @@ not remote attestation or proof that the reporting process was trustworthy.
 
 To keep session start instant, the SessionStart entry point throttles itself to at most once per 12h (a marker file under `~/.dashclaw/liveness-probe/`) and runs the actual probe in a DETACHED child — session start is never delayed or broken by it. It reads the same configuration as the other hooks (`DASHCLAW_BASE_URL`/`DASHCLAW_URL`, `DASHCLAW_API_KEY`). Set `DASHCLAW_LIVENESS_PROBE_DISABLED=1` to turn it off without uninstalling. The installer wires it automatically (per-project and `--global --governance`). Run it manually any time with `python hooks/enforcement_liveness_probe.py` (or `npm run liveness:probe`).
 
-**One probe, three seams.** `--runtime` names WHICH seam a run drove, and it also chooses which config the probe reads — each harness declares its hooks in its own file and its own format, so a run can only ever answer for its own runtime:
+**One probe, every seam.** `--runtime` names WHICH seam a run drove, and it also chooses which config the probe reads. Each harness declares its hooks in its own file and its own format, so a run can only ever answer for its own runtime. Three seams are built into the probe:
 
 | `--runtime` | config read | a veto looks like |
 |---|---|---|
 | `claude-code` (default) | `<project>/.claude/settings.json`, then `~/.claude/settings.json` | hook exits 2 |
 | `codex` | `$CODEX_HOME/config.toml` (default `~/.codex`) | hook exits 2 |
 | `hermes` | `$HERMES_HOME/config.yaml` (default `~/.hermes`) | hook exits 0 and writes `{"decision": "block"}` to stdout |
+
+Every other runtime with a manifest in `hooks/adapters/` is covered too: `cursor`, `copilot`, `gemini`, `cline`, `windsurf`, `opencode`, `amp` and `openhands`. For these the probe reads `adapters/<runtime>.seam.json` beside the script to learn which config file to read, what the DashClaw entry looks like, the native payload to send and how a veto is signalled. A manifest that is missing, invalid or declares no usable veto signal is never scored as held. See [Adapter seams](#adapter-seams).
 
 `--settings <path>` overrides the config resolution (the codex installer passes it explicitly). A config file that exists but cannot be parsed — including a missing `tomllib`/PyYAML — is reported in the verdict detail rather than being read as "no hook installed", because a silent "nothing installed" is the same false green the probe exists to catch. The int32 timer-overflow emulation (the v4.72.1 failure) applies to `claude-code` only: it was never observed on the other harnesses, and asserting it there could render a live seam broken.
 
@@ -211,6 +213,21 @@ Runtimes with no row above are not oversights. MCP, the Node and Python SDKs, an
 The hook **owns only the deny entries it wrote**, tracked in `.claude/.dashclaw-scope.json`: on each run it removes entries it previously added that are no longer wanted, adds newly blocked tools, and leaves every other key in `.claude/settings.local.json` — including deny entries added by anyone else — untouched.
 
 If the server is unreachable, the credentials are missing, or `settings.local.json` exists but can't be parsed, the hook leaves the existing deny list exactly as it is and exits cleanly; it never breaks a session on failure.
+
+## Adapter seams
+
+Cursor, GitHub Copilot CLI, Gemini CLI, Cline, Windsurf (Devin), opencode, Amp and OpenHands each have their own hook contract. They reuse the decision hook described here (`dashclaw_pretool.py`) through a thin adapter in [`adapters/`](adapters/README.md). Install one with `dashclaw install <agent>` (see [`cli/README.md`](../cli/README.md)). Each agent has a page under [`docs/integrations/`](../docs/integrations/) with its limits and what was verified.
+
+| File | What it is |
+|---|---|
+| `adapters/dashclaw_seam.py` | The shared core: fail closed delegation, canonical tool call builders, agent identity, pre and post pairing. |
+| `adapters/dashclaw_pretool_<agent>.py` | The thin adapter for one agent. It translates the native payload into canonical tool calls, asks the canonical hook and answers in the agent's own cancel form. |
+| `adapters/dashclaw_posttool_<agent>.py` | Reports the outcome of an allowed call. |
+| `adapters/<agent>.seam.json` | The manifest: config paths, our entry, the probe payload, the veto signal, the minimum and verified versions, the runtime's own failure mode and what is not covered. |
+
+**Fail closed rule.** The adapter answers allow only when the canonical hook exited 0 with empty or `{}` output. Every other outcome, including an exception inside the adapter, becomes the agent's native deny. This covers what the adapter can see. Several agents let a call through when a hook times out, cannot start or is killed, and each manifest lists those cases under `not_covered`.
+
+**The probe and the manifests.** `dashclaw install <agent>` ends by running `enforcement_liveness_probe.py --runtime <agent>`, which drives the manifest's payload through the wired command. For the plugin seams (opencode and Amp) this does not prove that the program loaded the plugin. The nightly run in `scripts/agent-compat/` starts the real programs, and its results are on `/compatibility`. A seam counts as enforced only as shown there for the versions listed.
 
 ## Common setup failures
 

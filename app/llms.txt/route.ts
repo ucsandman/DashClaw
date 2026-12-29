@@ -17,8 +17,17 @@
 
 import { isMarketingHost } from '../lib/guideContent';
 import { MARKETING_ORIGIN } from '../lib/marketingSeo';
+import { listSeams } from '../lib/seams/manifests';
 
 export const dynamic = 'force-dynamic';
+
+// Generated from the seam registry, so a new agent is listed without an edit here.
+const SEAM_INSTALLS = listSeams()
+  .map(({ guide, manifest }) => `  - ${guide.title}: \`npx ${manifest.install_command}\``)
+  .join('\n');
+const SEAM_GUIDES = listSeams()
+  .map(({ id, guide }) => `- ${guide.title} guide: ${MARKETING_ORIGIN}/guides/${id}`)
+  .join('\n');
 
 const RUNBOOK = `# DashClaw
 
@@ -70,6 +79,10 @@ where their one-click approvals happen.
   dashclaw install openclaw\` (interactive in a terminal — it can create an
   instance and collect a key; headless runs need DASHCLAW_BASE_URL and
   DASHCLAW_API_KEY set, or --base-url/--api-key flags).
+- Other coding agents. Each command wires an enforcement hook that cancels a
+  blocked tool call before it runs. It needs Python 3.10+ on PATH. Read the
+  limits in the agent's guide before you tell your user what is covered:
+${SEAM_INSTALLS}
 - MCP (any MCP host): \`npx @dashclaw/mcp-server\` with env DASHCLAW_URL and
   DASHCLAW_API_KEY (optional DASHCLAW_AGENT_ID). The host must call the tools
   and honor their decisions unless an installed hook enforces the call path.
@@ -115,6 +128,8 @@ file, not in chat.
 - Docs: ${MARKETING_ORIGIN}/docs
 - Platform guide (all runtimes): ${MARKETING_ORIGIN}/guides/platform
 - Claude Code guide: ${MARKETING_ORIGIN}/guides/claude-code
+${SEAM_GUIDES}
+- Agent compatibility results (real agent programs, newest versions): ${MARKETING_ORIGIN}/compatibility
 - Self-host options (Vercel + Neon deploy): ${MARKETING_ORIGIN}/self-host
 - Source: https://github.com/ucsandman/DashClaw
 - npm: https://www.npmjs.com/package/dashclaw

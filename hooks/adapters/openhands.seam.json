@@ -1,0 +1,139 @@
+{
+  "schema": 1,
+  "id": "openhands",
+  "label": "OpenHands",
+  "vendor": "OpenHands",
+  "agent_id": "openhands",
+  "install_command": "dashclaw install openhands",
+  "seam": {
+    "kind": "command-hook",
+    "covers": [
+      "shell",
+      "file_write",
+      "file_edit",
+      "mcp"
+    ],
+    "not_covered": [
+      {
+        "what": "tool calls made inside a sub agent",
+        "why": "OpenHands runs no hooks for them (OpenHands/software-agent-sdk issue 7707). The adapter refuses to start sub agents in enforce mode. With --allow-subagents they run unchecked"
+      },
+      {
+        "what": "projects with their own .openhands/hooks.json, in the CLI",
+        "why": "the CLI reads that file instead of ~/.openhands/hooks.json. The installer adds the hook only to the project it is run for"
+      },
+      {
+        "what": "a hook that OpenHands cuts off, or a hook shell that is killed",
+        "why": "OpenHands lets the call run after a hook timeout or any exit code but 2. The registered command turns a hook that cannot start or crashes into exit 2, and the adapter ends its own wait before the registered timeout"
+      },
+      {
+        "what": "agent server clients and SDK programs that pass no hook_config",
+        "why": "neither the SDK nor the agent server loads hooks.json into a conversation by itself. The client has to pass the hooks"
+      },
+      {
+        "what": "Agent Canvas when it cannot load the hooks",
+        "why": "from the shipped code, not run: the page asks the agent server for the hooks, and on an error or after 5 seconds it starts the conversation without them"
+      },
+      {
+        "what": "other agents started from Agent Canvas, such as Claude Code or Codex",
+        "why": "not tested. They run their own tools, so install the DashClaw seam for that agent"
+      },
+      {
+        "what": "the agent server when hooks.json is invalid",
+        "why": "from the shipped code, not run: the server logs a warning and continues without hooks"
+      },
+      {
+        "what": "shell commands embedded in a skill",
+        "why": "from the shipped code, not run: OpenHands runs them while it loads the skill. The call that loads the skill is checked, but it shows only the skill name"
+      },
+      {
+        "what": "the current directory of a long lived terminal",
+        "why": "the payload carries the workspace directory, not the directory the terminal has changed to, so a relative path in a command may be judged against the wrong directory"
+      },
+      {
+        "what": "the openhands-ai Docker sandbox product",
+        "why": "not tested and not claimed"
+      }
+    ],
+    "min_version": "1.16.0",
+    "verified_version": "1.16.0",
+    "verified_on": "2026-12-29",
+    "runtime_fail_mode": "open",
+    "hook_timeout": {
+      "unit": "s",
+      "default": 60,
+      "max": null
+    },
+    "surfaces": [
+      "OpenHands CLI, headless, terminal UI and ACP",
+      "OpenHands agent server, the program behind Agent Canvas"
+    ],
+    "load_check": {
+      "kind": "overriding-file",
+      "path": "{{project_root}}/.openhands/hooks.json",
+      "must_contain": "dashclaw_pretool_openhands",
+      "why": "The OpenHands CLI reads this file instead of ~/.openhands/hooks.json. When it exists without the DashClaw command, no DashClaw hook runs in that project."
+    },
+    "evidence": "Real programs on Linux, driven by a scripted model on 2026-12-29. Through the installed hook, OpenHands CLI 1.16.0 and openhands-agent-server 1.73.1 both had a file write and a shell write cancelled and recorded, and ran a held write once after approval. On the CLI, a missing python, a crashed, killed or deleted adapter and an unreachable DashClaw all cancelled the call, a 240 second approval wait ended in a deny, and a sub agent was refused. In the terminal UI and in ACP mode a test hook with the same exit code cancelled the call, not the installed seam. The Agent Canvas page was not driven in a browser: its requests were sent to the agent server directly. Windows and macOS were not run."
+  },
+  "version": {
+    "command": [
+      "openhands",
+      "--version"
+    ],
+    "pattern": "^OpenHands CLI \\d+\\.\\d+\\.\\d+(?:[-.+][0-9A-Za-z.]+)?$"
+  },
+  "config": {
+    "kind": "json-hooks",
+    "paths": {
+      "linux": [
+        "~/.openhands/hooks.json",
+        ".openhands/hooks.json"
+      ],
+      "darwin": [
+        "~/.openhands/hooks.json",
+        ".openhands/hooks.json"
+      ],
+      "win32": [
+        "~/.openhands/hooks.json",
+        ".openhands/hooks.json"
+      ]
+    },
+    "entries_at": [
+      "hooks",
+      "PreToolUse"
+    ],
+    "nested_key": "hooks",
+    "command_key": "command",
+    "timeout_key": "timeout",
+    "timeout_unit": "s",
+    "default_timeout_seconds": 60,
+    "match": "dashclaw_pretool_openhands"
+  },
+  "probe": {
+    "command": null,
+    "stdin": {
+      "event_type": "PreToolUse",
+      "tool_name": "file_editor",
+      "tool_input": {
+        "command": "create",
+        "path": "{{witness_path}}",
+        "file_text": "{{witness_content}}",
+        "old_str": null,
+        "new_str": null,
+        "insert_line": null,
+        "view_range": null,
+        "kind": "FileEditorAction"
+      },
+      "tool_response": null,
+      "message": null,
+      "session_id": "{{session_id}}",
+      "working_dir": "{{project_root}}",
+      "metadata": {}
+    },
+    "env": {},
+    "held_when": {
+      "exit_code": 2
+    }
+  }
+}

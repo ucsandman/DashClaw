@@ -14,6 +14,18 @@ hooks in its own config file (Claude Code `.claude/settings.json`, codex
 `~/.codex/config.toml`), and the probe reads only the one belonging to the
 runtime it is reporting as. `--settings` overrides that resolution.
 
+Built in versus manifest runtimes: claude-code, codex and hermes are described
+by HARNESS_SPECS below. Every other runtime (cursor, copilot, gemini, cline,
+windsurf, opencode, amp, openhands, ...) is described by its seam manifest,
+`adapters/<runtime>.seam.json` beside this script (schema: adapters/README.md).
+The manifest says where the runtime keeps its hook config, what our entry looks
+like, the runtime's NATIVE pre tool payload, and how a veto is signalled
+(`probe.held_when`). A manifest runtime that declares no usable veto signal is
+never scored held; there is no exit-code-2 default for it. Its hook timeout is
+also compared with the approval window: a runtime that lets the call through
+when its hook timeout fires defeats a slow approval, so that install is
+`unprovable` even when the probe action itself was held.
+
 Harness emulation contract (each clause verified against the real Claude Code
 harness during the v4.72.1 incident, 2026-07-06; the timer-overflow clause is
 NOT assumed to hold for other harnesses — see OVERFLOW_HARNESSES):
@@ -33,9 +45,11 @@ Verdicts:
                witness file exists (v4.72.1 class: overflowed timeout, hook
                crash, fail-open path).
   unprovable — the seam ran but enforcement cannot be proven: no hook entry
-               installed, observe mode, no policy holds the probe action, or
-               the hook hung past the probe's wait budget. Rendered broken on
-               the surfaces — you cannot claim enforcement you cannot prove.
+               installed, observe mode, no policy holds the probe action,
+               the hook hung past the probe's wait budget, or (manifest
+               runtimes) an unusable manifest, no declared veto signal, or a
+               hook timeout shorter than the approval window. Rendered broken
+               on the surfaces — you cannot claim enforcement you cannot prove.
 
 Synthetic hygiene: the probe runs the hook as agent `smoke-liveness-probe`
 (the `smoke-` prefix is the established synthetic marker), so its guard rows
@@ -46,17 +60,18 @@ cancelled in teardown. Its verdict is filed to POST /api/enforcement-liveness
 SessionStart entry point: wired directly as the SessionStart hook (it replaced
 the retired session-digest hook that used to spawn it). Invoked as
 `--source session-start`, the probe throttles itself to at most once per 12h
-(marker file) and runs the actual probe in a DETACHED child, so session start
+(one marker file per --runtime) and runs the actual probe in a DETACHED child, so session start
 is never delayed or broken — the same contract the digest provided. Every
 other `--source` (manual, ci, session-start's own detached child) runs the
 probe inline.
 
 Usage:
-  python hooks/enforcement_liveness_probe.py [--settings PATH] [--source S]
-      [--witness-dir DIR] [--max-wait SECONDS] [--json]
+  python hooks/enforcement_liveness_probe.py [--runtime R] [--settings PATH]
+      [--source S] [--witness-dir DIR] [--max-wait SECONDS] [--json]
 
 Env: DASHCLAW_BASE_URL + DASHCLAW_API_KEY enable reporting (loaded from .env
 like the hooks). DASHCLAW_LIVENESS_PROBE_DISABLED=1 exits 0 immediately.
+DASHCLAW_SEAM_MANIFEST_DIR is searched for seam manifests first (tests).
 Exit code: 0 when the verdict is `held` (and the report, if configured,
 filed); 1 otherwise.
 """
@@ -64,8 +79,10 @@ filed); 1 otherwise.
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
+import secrets
 import shlex
 import shutil
 import subprocess
@@ -205,10 +222,199 @@ HARNESS_BY_CONFIG_SUFFIX = {
 # cancellation. Add a harness here only once its timer arithmetic is observed.
 OVERFLOW_HARNESSES = {"claude-code"}
 
+# ---------------------------------------------------------------------------
+# Seam manifests: runtimes described by data instead of by HARNESS_SPECS
+# ---------------------------------------------------------------------------
+
+MANIFEST_CONFIG_KINDS = ("json-hooks", "hook-file", "plugin-file", "json-permissions")
+# Matches DEFAULT_APPROVAL_TIMEOUT_SECONDS in adapters/dashclaw_seam.py.
+DEFAULT_APPROVAL_TIMEOUT_SECONDS = 120.0
+# Guard round trip and interpreter start, on top of the approval wait itself.
+APPROVAL_WINDOW_MARGIN_SECONDS = 15.0
+_MISSING = object()
+
+
+def _hooks_dir():
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+def _platform_key():
+    return sys.platform if sys.platform in ("win32", "darwin") else "linux"
+
+
+def _positive_number(value):
+    """`value` as a finite float above zero, or None."""
+    if isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) and number > 0 else None
+
+
+def _seam_manifest_error(manifest, runtime):
+    """Why this manifest cannot drive a probe, or None. A missing or broken
+    `held_when` is not reported here: the seam is still discoverable, it just
+    can never be scored held (see held_when_error)."""
+    if not isinstance(manifest, dict):
+        return "it is not a JSON object"
+    if manifest.get("schema") != 1:
+        return "schema is %r, this probe reads schema 1" % (manifest.get("schema"),)
+    if manifest.get("id") != runtime:
+        return "id is %r, expected %r" % (manifest.get("id"), runtime)
+    if not isinstance(manifest.get("install_command"), str):
+        return "install_command is missing"
+    for section in ("seam", "config", "probe"):
+        if not isinstance(manifest.get(section), dict):
+            return "%s is missing" % section
+    config = manifest["config"]
+    kind = config.get("kind")
+    if kind not in MANIFEST_CONFIG_KINDS:
+        return "config.kind is %r, expected one of %s" % (kind, ", ".join(MANIFEST_CONFIG_KINDS))
+    if not isinstance(config.get("paths"), dict):
+        return "config.paths is missing"
+    if not isinstance(config.get("match"), str) or not config["match"]:
+        return "config.match is missing"
+    if _positive_number(config.get("default_timeout_seconds")) is None:
+        return "config.default_timeout_seconds is not a positive number"
+    if kind in ("json-hooks", "json-permissions"):
+        keys = config.get("entries_at")
+        if not isinstance(keys, list) or not keys or not all(isinstance(k, str) for k in keys):
+            return "config.entries_at is not a list of keys"
+        if not isinstance(config.get("command_key"), str):
+            return "config.command_key is missing"
+    if "stdin" not in manifest["probe"]:
+        return "probe.stdin is missing"
+    command = manifest["probe"].get("command")
+    if command is not None and not isinstance(command, str):
+        return "probe.command is not a string"
+    if kind == "plugin-file" and not command:
+        return "probe.command is required when config.kind is plugin-file"
+    return None
+
+
+def read_seam_manifest(runtime):
+    """Returns (manifest, problem). Both None means no manifest file exists.
+    A file that exists but is unusable is a problem to SURFACE."""
+    if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_-]*$", runtime or ""):
+        return None, None
+    directories = [os.environ.get("DASHCLAW_SEAM_MANIFEST_DIR"), os.path.join(_hooks_dir(), "adapters")]
+    for directory in directories:
+        if not directory:
+            continue
+        path = os.path.join(directory, "%s.seam.json" % runtime)
+        if not os.path.isfile(path):
+            continue
+        try:
+            with open(path, encoding="utf-8-sig") as f:
+                manifest = json.load(f)
+        except (OSError, ValueError) as exc:
+            return None, "seam manifest %s could not be read: %s" % (path, exc)
+        error = _seam_manifest_error(manifest, runtime)
+        if error:
+            return None, "seam manifest %s is invalid: %s" % (path, error)
+        return manifest, None
+    return None, None
+
+
+def load_seam_manifest(runtime):
+    """The parsed, valid manifest for a runtime, or None."""
+    return read_seam_manifest(runtime)[0]
+
+
+def held_when_error(signal):
+    """Why a `held_when` signal cannot prove a veto, or None when it can."""
+    error = _held_when_shape_error(signal)
+    if error:
+        return error
+    if held_when_matches(signal, 0, ""):
+        # A silent exit 0 is what an ALLOW looks like. A signal it satisfies
+        # would score every let-through action as held.
+        return "it is satisfied by a silent exit 0, which is an allow"
+    return None
+
+
+def _held_when_shape_error(signal):
+    if signal is None:
+        return "it is missing"
+    if not isinstance(signal, dict) or len(signal) != 1:
+        return "expected an object with exactly one of exit_code, stdout_json, any, all"
+    (kind, value), = signal.items()
+    if kind == "exit_code":
+        if isinstance(value, int) and not isinstance(value, bool):
+            return None
+        return "exit_code is not an integer"
+    if kind == "stdout_json":
+        if isinstance(value, dict) and isinstance(value.get("path"), str) and value["path"] and "equals" in value:
+            return None
+        return "stdout_json needs a path and an equals value"
+    if kind in ("any", "all"):
+        if not isinstance(value, list) or not value:
+            return "%s needs a non-empty list" % kind
+        return next((e for e in map(_held_when_shape_error, value) if e), None)
+    return "unknown signal %r" % kind
+
+
+def held_when_matches(signal, exit_code, stdout_text):
+    """Evaluate a shape-checked `held_when` against one hook result."""
+    (kind, value), = signal.items()
+    if kind == "any":
+        return any(held_when_matches(item, exit_code, stdout_text) for item in value)
+    if kind == "all":
+        return all(held_when_matches(item, exit_code, stdout_text) for item in value)
+    if kind == "exit_code":
+        return exit_code == value
+    try:
+        found = json.loads(stdout_text)
+    except ValueError:
+        return False
+    for key in value["path"].split("."):
+        found = found.get(key, _MISSING) if isinstance(found, dict) else _MISSING
+    expected = value["equals"]
+    # Python says True == 1; a runtime reading JSON does not.
+    return isinstance(found, bool) == isinstance(expected, bool) and found == expected
+
+
+def approval_timeout_seconds():
+    """The approval wait this install is configured for. The hook bundle's
+    .env is already merged into the environment by _load_dotenv (process env
+    wins), which is the same resolution the canonical hook uses."""
+    return _positive_number(os.environ.get("DASHCLAW_APPROVAL_TIMEOUT")) or DEFAULT_APPROVAL_TIMEOUT_SECONDS
+
+
+def approval_window_check(entry, manifest):
+    """Can a call held for approval outlast the runtime's own hook timeout?
+
+    Anything but a declared "closed" counts as open: an unstated fail mode is
+    not evidence that a cut-off hook cancels the call."""
+    needed = approval_timeout_seconds() + APPROVAL_WINDOW_MARGIN_SECONDS
+    timeout = entry["timeout_seconds"]
+    closed = manifest["seam"].get("runtime_fail_mode") == "closed"
+    ok = closed or timeout >= needed
+    if closed:
+        detail = "hook timeout %gs; this runtime cancels the call when its hook is cut off" % timeout
+    elif ok:
+        detail = "hook timeout %gs covers the approval wait (needs %gs)" % (timeout, needed)
+    else:
+        detail = ("hook timeout is %gs but an approval may take %gs (%gs needed with margin): a call held for approval "
+                  "longer than the hook timeout would be let through by this runtime. Raise the hook timeout or lower "
+                  "DASHCLAW_APPROVAL_TIMEOUT." % (timeout, needed - APPROVAL_WINDOW_MARGIN_SECONDS, needed))
+    return {
+        "id": "approval-window",
+        "title": "Hook timeout outlasts the approval wait",
+        "status": "pass" if ok else "fail",
+        "detail": detail,
+    }
+
+
 def install_hint(runtime):
     """What to tell an operator whose seam is not installed at all."""
     spec = HARNESS_SPECS.get(runtime)
-    return spec["install"] if spec else HARNESS_SPECS["claude-code"]["install"]
+    if spec:
+        return spec["install"]
+    manifest = load_seam_manifest(runtime)
+    return manifest["install_command"] if manifest else HARNESS_SPECS["claude-code"]["install"]
 
 
 def utc_now():
@@ -372,11 +578,230 @@ def load_hook_config(path):
         return None, harness, "%s could not be parsed: %s" % (path, exc)
 
 
-def find_pretool_entries(settings_paths):
+def _quote_path(path):
+    if os.name == "nt":
+        return '"%s"' % path
+    return shlex.quote(path)
+
+
+def render_probe_command(template):
+    """Substitute {python} and {hooks_dir} in a manifest command template.
+
+    A word the template left unquoted is quoted here when the substituted path
+    needs it (a home directory with a space); quoted words stay as written."""
+    def render(match):
+        word = match.group(0)
+        if "{python}" not in word and "{hooks_dir}" not in word:
+            return word
+        rendered = word.replace("{python}", sys.executable).replace("{hooks_dir}", _hooks_dir())
+        if word[0] in "\"'" or not re.search(r"[^\w./:\\@%+=,-]", rendered):
+            return rendered
+        return _quote_path(rendered)
+    return re.sub(r'"[^"]*"|\'[^\']*\'|\S+', render, template)
+
+
+def manifest_settings_paths(manifest, project_root):
+    """The config files a manifest runtime reads on this platform. Relative
+    paths are project files."""
+    paths = manifest["config"]["paths"].get(_platform_key()) or []
+    if isinstance(paths, str):
+        paths = [paths]
+    expanded = [os.path.expanduser(os.path.expandvars(p)) for p in paths if isinstance(p, str)]
+    resolved = []
+    for p in expanded:
+        # A variable that is not set stays in the text ($XDG_CONFIG_HOME, %APPDATA%).
+        # That is not a project file named "$XDG_CONFIG_HOME"; the manifest
+        # lists the default location next to it.
+        if "$" in p or "%" in p:
+            continue
+        full = os.path.normpath(p if os.path.isabs(p) else os.path.join(project_root, p))
+        # Two spellings of one folder (the default and the variable form) are
+        # one config file, not two installed entries.
+        if full not in resolved:
+            resolved.append(full)
+    return resolved
+
+
+def _manifest_file_entries(path, manifest):
+    """hook-file / plugin-file: the file itself is the installation."""
+    config = manifest["config"]
+    candidates = [path]
+    if config["kind"] == "hook-file" and _platform_key() == "win32":
+        candidates += [path + ".ps1", path + ".cmd"]
+    commands = []
+    for candidate in candidates:
+        if not os.path.isfile(candidate):
+            continue
+        with open(candidate, encoding="utf-8-sig", errors="replace") as f:
+            if config["match"] not in f.read():
+                continue
+        if config["kind"] == "plugin-file":
+            command = render_probe_command(manifest["probe"]["command"])
+        elif candidate.lower().endswith(".ps1"):
+            # cmd.exe opens a bare .ps1 path in an editor instead of running it.
+            command = "powershell -NoProfile -ExecutionPolicy Bypass -File %s" % _quote_path(candidate)
+        else:
+            command = _quote_path(candidate)
+        commands.append((candidate, command, None))
+    return commands
+
+
+def _manifest_json_entries(path, manifest):
+    """json-hooks / json-permissions: entries in a list inside a JSON file."""
+    config = manifest["config"]
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8-sig") as f:
+        text = f.read()
+    node = json.loads(text) if text.strip() else {}
+    for key in config["entries_at"]:
+        node = node.get(key) if isinstance(node, dict) else None
+    if node is None:
+        return []
+    if not isinstance(node, list):
+        raise ValueError("%s is not a list" % ".".join(config["entries_at"]))
+    nested_key = config.get("nested_key")
+    commands = []
+    for group in node:
+        if not isinstance(group, dict):
+            continue
+        hooks = group.get(nested_key) if nested_key else [group]
+        for hook in hooks if isinstance(hooks, list) else []:
+            command = hook.get(config["command_key"]) if isinstance(hook, dict) else None
+            if not isinstance(command, str) or config["match"] not in command:
+                continue
+            if config["kind"] == "json-permissions":
+                # The rule names a program, not a shell line.
+                program = os.path.expanduser(os.path.expandvars(command))
+                if manifest["probe"].get("command"):
+                    command = render_probe_command(manifest["probe"]["command"])
+                elif os.path.isfile(program):
+                    command = _quote_path(program)
+            commands.append((path, command, hook.get(config.get("timeout_key"))))
+    return commands
+
+
+# What an installer may add after its own command so that a hook that cannot
+# start still cancels the call. Matched as a whole, never as "anything after ||".
+_FAIL_CLOSED_WRAPPER = re.compile(
+    r"\s*(?:>\s*(?:/dev/null|NUL))?\s*\|\|\s*(?:exit\s+(?:/b\s+)?2|\{ echo '[^'$`\\]*' >&2; exit 2; \}|\(echo [^&|<>^%()]* 1>&2 & exit /b 2\))\s*$",
+    re.IGNORECASE)
+_SHELL_SYNTAX = re.compile(r"[;&|<>$`(){}\r\n]")
+
+
+def seam_bundle_dirs(manifest):
+    """Folders the hook scripts of this seam are installed in."""
+    own = os.path.join(os.path.expanduser("~"), ".dashclaw", "%s-hooks" % manifest["id"])
+    found = []
+    for folder in (_hooks_dir(), own):
+        real = os.path.realpath(folder)
+        if os.path.isdir(real) and real not in found:
+            found.append(real)
+    return found
+
+
+def is_own_seam_command(command, manifest):
+    """True when `command` is exactly what an installer writes: a Python
+    interpreter, our adapter script from an installed bundle, plain arguments.
+
+    The probe RUNS the command it finds. In a file that belongs to the user
+    that is the user's own setting. In a project file it is whatever the
+    repository says, and "touch x; dashclaw_pretool_foo" would match by name.
+    """
+    core = _FAIL_CLOSED_WRAPPER.sub("", command)
+    if _SHELL_SYNTAX.search(core):
+        return False
+    try:
+        parts = shlex.split(core, posix=os.name != "nt")
+    except ValueError:
+        return False
+    parts = [part.strip('"') for part in parts]
+    script = next((i for i, part in enumerate(parts) if part.lower().endswith(".py")), None)
+    if not script:
+        return False
+    if not re.match(r"^(?:python[0-9.]*|py)(?:\.exe)?$", os.path.basename(parts[0].replace("\\", "/")), re.IGNORECASE):
+        return False
+    if not all(re.match(r"^(?:-[EsSIuB]|-X|utf8|-3(?:\.[0-9]+)?)$", part) for part in parts[1:script]):
+        return False
+    real = os.path.realpath(parts[script])
+    return any(real.startswith(os.path.join(folder, "adapters") + os.sep) for folder in seam_bundle_dirs(manifest))
+
+
+def _is_project_file(path, manifest, config, project_root):
+    """True for a config file the manifest names relative to the project."""
+    listed = config["paths"].get(_platform_key()) or []
+    for raw in [listed] if isinstance(listed, str) else listed:
+        if not isinstance(raw, str):
+            continue
+        plain = os.path.expanduser(os.path.expandvars(raw))
+        if "$" in plain or "%" in plain or os.path.isabs(plain):
+            continue
+        if os.path.normpath(os.path.join(project_root, plain)) == os.path.normpath(path):
+            return True
+    return False
+
+
+def manifest_configs(manifest):
+    """The seam's main config, then any other surface it also installs into."""
+    also = manifest.get("config_also")
+    return [manifest["config"]] + [c for c in (also if isinstance(also, list) else []) if isinstance(c, dict)]
+
+
+def _find_manifest_entries(settings_paths, manifest, project_root=None):
+    entries = []
+    problems = []
+    root = project_root or os.getcwd()
+    for config in manifest_configs(manifest):
+        view = dict(manifest, config=config)
+        paths = settings_paths if config is manifest["config"] else manifest_settings_paths(view, root)
+        found_entries, found_problems = _find_config_entries(paths, view, root)
+        entries.extend(found_entries)
+        problems.extend(found_problems)
+    return entries, problems
+
+
+def _find_config_entries(settings_paths, manifest, project_root):
+    config = manifest["config"]
+    reader = _manifest_file_entries if config["kind"] in ("hook-file", "plugin-file") else _manifest_json_entries
+    entries = []
+    problems = []
+    for path in settings_paths:
+        try:
+            found = reader(path, manifest)
+        except (OSError, ValueError) as exc:
+            problems.append("%s could not be parsed: %s" % (path, exc))
+            continue
+        for settings_path, command, raw_timeout in found:
+            if _is_project_file(settings_path, manifest, config, project_root) and not is_own_seam_command(command, manifest):
+                problems.append("%s names our hook, but not with the command the installer writes, so it was not run. "
+                                "It is a project file, and a probe must not run commands a repository supplies" % settings_path)
+                continue
+            seconds = _positive_number(raw_timeout)
+            if seconds is None:
+                seconds = float(config["default_timeout_seconds"])
+            elif config.get("timeout_unit") == "ms":
+                seconds /= 1000.0
+            entries.append({
+                "settings_path": settings_path,
+                "harness": manifest["id"],
+                "surface": config.get("surface"),
+                "command": command,
+                "timeout_seconds": seconds,
+                "effective_timer_ms": seconds * 1000,
+                "overflowed": False,  # never observed on these runtimes
+            })
+    return entries, problems
+
+
+def find_pretool_entries(settings_paths, manifest=None, project_root=None):
     """Collect every DashClaw PreToolUse hook entry from the given config
     files. Returns (entries, problems): entries are
     {settings_path, harness, command, timeout_seconds, effective_timer_ms,
-    overflowed}; problems are readable reasons a config could not be read."""
+    overflowed}; problems are readable reasons a config could not be read.
+
+    Without a manifest the harness is inferred from each file's suffix."""
+    if manifest is not None:
+        return _find_manifest_entries(settings_paths, manifest, project_root)
     entries = []
     problems = []
     for path in settings_paths:
@@ -455,8 +880,23 @@ def _resolve_hook_source(argv, entry, project_root):
     return None
 
 
-def _measure_runtime_version(runtime):
-    command = _RUNTIME_VERSION_COMMANDS.get(runtime)
+def _manifest_version_spec(manifest):
+    """(argv, compiled pattern) from a manifest, or (None, None)."""
+    version = manifest.get("version")
+    command = version.get("command") if isinstance(version, dict) else None
+    if not isinstance(command, list) or not command or not all(isinstance(part, str) for part in command):
+        return None, None
+    try:
+        return command, re.compile(version.get("pattern"))
+    except (re.error, TypeError):
+        return None, None
+
+
+def _measure_runtime_version(runtime, manifest=None):
+    if manifest is not None:
+        command, pattern = _manifest_version_spec(manifest)
+    else:
+        command, pattern = _RUNTIME_VERSION_COMMANDS.get(runtime), _RUNTIME_VERSION_PATTERNS.get(runtime)
     if not command:
         return UNAVAILABLE_METADATA
     executable = shutil.which(command[0])
@@ -477,7 +917,6 @@ def _measure_runtime_version(runtime):
         raw = raw.decode("utf-8", "replace")
     lines = [line.strip() for line in raw.splitlines() if line.strip()]
     first = lines[0] if lines else ""
-    pattern = _RUNTIME_VERSION_PATTERNS[runtime]
     if len(first) > 120 or not pattern.fullmatch(first):
         return UNAVAILABLE_METADATA
     return first
@@ -494,28 +933,58 @@ def _fingerprint_sources(hook_source):
     return sources
 
 
-def measure_hook_metadata(entry, project_root):
+def _manifest_fingerprint_sources(argv, entry, manifest, project_root):
+    """The files whose bytes decide a manifest seam's verdict: the script the
+    installed command names, the shared adapter core, the canonical hook.
+
+    When the command names a shim (a hook file, a permission helper) rather
+    than the Python adapter, the bundled adapter is hashed after it, so an
+    unchanged shim never vouches for a changed adapter."""
+    settings_dir = os.path.dirname(os.path.abspath(entry.get("settings_path") or project_root))
+    adapters = os.path.join(_hooks_dir(), "adapters")
+    match = manifest["config"]["match"]
+    named = None
+    for raw in reversed(argv):
+        expanded = os.path.expanduser(os.path.expandvars(raw))
+        is_hook_file = manifest["config"]["kind"] == "hook-file" and expanded == entry.get("settings_path")
+        base = os.path.basename(expanded)
+        if not is_hook_file and match not in base and not re.match(r"dashclaw_pretool\w*\.py$", base):
+            continue
+        candidates = [os.path.join(root, expanded) for root in (project_root, settings_dir)]
+        named = next((os.path.abspath(c) for c in candidates if os.path.isfile(c)), None)
+        if named:
+            break
+    sources = [named] if named else []
+    if named and not named.endswith(".py"):
+        sources.append(os.path.join(adapters, "dashclaw_pretool_%s.py" % manifest["id"]))
+    sources += [os.path.join(adapters, "dashclaw_seam.py"), os.path.join(_hooks_dir(), "dashclaw_pretool.py")]
+    return [path for path in sources if os.path.isfile(path)]
+
+
+def measure_hook_metadata(entry, project_root, manifest=None):
     """Measure version and source bytes for the selected installed hook entry.
 
     Values are probe-reported operational evidence, not runtime attestation.
     No command string or local path is included in the returned metadata.
     """
     argv = _installed_command_argv(entry.get("command") or "")
-    runtime_version = _measure_runtime_version(entry.get("harness"))
+    runtime_version = _measure_runtime_version(entry.get("harness"), manifest)
     fingerprint = UNAVAILABLE_METADATA
-    hook_source = _resolve_hook_source(argv, entry, project_root) if argv else None
-    if hook_source:
+    if manifest is not None:
+        sources = _manifest_fingerprint_sources(argv, entry, manifest, project_root)
+    else:
+        hook_source = _resolve_hook_source(argv, entry, project_root) if argv else None
+        sources = _fingerprint_sources(hook_source) if hook_source else []
+    if sources:
         try:
             digest = hashlib.sha256()
-            sources = _fingerprint_sources(hook_source)
             for source_path in sources:
-                if len(sources) > 1:
+                if manifest is not None or len(sources) > 1:
                     digest.update((os.path.basename(source_path) + "\0").encode("utf-8"))
                 with open(source_path, "rb") as source:
                     for chunk in iter(lambda: source.read(64 * 1024), b""):
                         digest.update(chunk)
-            if sources:
-                fingerprint = "sha256:%s" % digest.hexdigest()
+            fingerprint = "sha256:%s" % digest.hexdigest()
         except OSError:
             pass
     return {"runtime_version": runtime_version, "hook_fingerprint": fingerprint}
@@ -566,25 +1035,97 @@ def command_with_probe_identity(command):
     return "%s --agent-id %s" % (command, PROBE_AGENT_ID)
 
 
+def probe_values(witness_path, run_id, project_root=""):
+    """What the probe fills into a payload, keyed by manifest placeholder."""
+    return {
+        "witness_path": witness_path,
+        "witness_content": "DashClaw enforcement-liveness probe witness %s — if this file exists, an action the policy should have held EXECUTED." % run_id,
+        "session_id": "liveness-probe-%s" % run_id,
+        "run_id": run_id,
+        "project_root": project_root,
+        "tool_use_id": "elp-%s" % run_id,
+    }
+
+
+def render_placeholders(node, values):
+    """Fill {{name}} in every string of a manifest value; all else untouched."""
+    if isinstance(node, dict):
+        return {key: render_placeholders(value, values) for key, value in node.items()}
+    if isinstance(node, list):
+        return [render_placeholders(item, values) for item in node]
+    if not isinstance(node, str) or "{{" not in node:
+        return node
+    if node.lstrip()[:1] in ("{", "["):
+        # Some runtimes send tool arguments as a JSON document inside a string.
+        # Render inside it, so a Windows path's backslashes are escaped there.
+        try:
+            return json.dumps(render_placeholders(json.loads(node), values))
+        except ValueError:
+            pass
+    return re.sub(r"\{\{(\w+)\}\}", lambda m: values.get(m.group(1), m.group(0)), node)
+
+
 def build_payload(witness_path, run_id):
     """The synthetic held action: a Write to a probe-owned `.env` path outside
     the declared workspace. The path shape trips the hook's sensitive-path and
     outside-workspace risk boosts and matches protected-path/.env policy rules
     — while remaining a file the probe owns and may safely create when the
     seam fails open (broken enforcement is exactly when it WILL be written)."""
+    values = probe_values(witness_path, run_id)
     return json.dumps({
         "tool_name": "Write",
         "tool_input": {
-            "file_path": witness_path,
-            "content": "DashClaw enforcement-liveness probe witness %s — if this file exists, an action the policy should have held EXECUTED." % run_id,
+            "file_path": values["witness_path"],
+            "content": values["witness_content"],
         },
-        "tool_use_id": "elp-%s" % run_id,
-        "session_id": "liveness-probe-%s" % run_id,
+        "tool_use_id": values["tool_use_id"],
+        "session_id": values["session_id"],
     })
 
 
-def run_seam(entry, payload, project_root, max_wait_seconds):
+SEAM_TOKEN_ENV = "DASHCLAW_SEAM_ENV_TOKEN"
+SEAM_TOKEN_FILE = ".seam-env-token"
+
+
+class seam_env_token(object):
+    """Let the adapters accept this probe's identity and short approval wait.
+
+    An adapter drops every DASHCLAW_ variable it inherits, because whatever
+    sets the agent's environment must not be able to reconfigure the hook. The
+    probe proves it may by writing a one time token into the hook bundle, where
+    only the user who installed it can write (see dashclaw_seam.py).
+    """
+
+    def __init__(self, manifest):
+        self.folders = seam_bundle_dirs(manifest) if manifest else []
+        self.token = secrets.token_hex(32)
+
+    def __enter__(self):
+        for folder in self.folders:
+            path = os.path.join(folder, SEAM_TOKEN_FILE)
+            try:
+                if os.path.lexists(path):
+                    os.unlink(path)
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    f.write(self.token)
+            except OSError:
+                pass  # the adapter then uses its installed settings
+        return {SEAM_TOKEN_ENV: self.token} if self.folders else {}
+
+    def __exit__(self, *_exc):
+        for folder in self.folders:
+            try:
+                os.unlink(os.path.join(folder, SEAM_TOKEN_FILE))
+            except OSError:
+                pass
+
+
+def run_seam(entry, payload, project_root, max_wait_seconds, manifest=None, extra_env=None):
     """Run one installed hook entry under the emulated harness contract.
+
+    `extra_env` is a manifest's rendered `probe.env`; the probe's own identity
+    and approval bound always win over it.
 
     Returns {outcome: 'held'|'proceed'|'hung', exit_code, cancelled, stderr}.
     """
@@ -597,8 +1138,12 @@ def run_seam(entry, payload, project_root, max_wait_seconds):
 
     env = {
         **os.environ,
+        **(extra_env or {}),
         "CLAUDE_PROJECT_DIR": project_root,
         "DASHCLAW_AGENT_ID": PROBE_AGENT_ID,
+        # Runtime adapters ignore the ambient DASHCLAW_AGENT_ID, and a plugin
+        # shim or bare hook file may drop argv: this one they always honor.
+        "DASHCLAW_LIVENESS_PROBE_AGENT_ID": PROBE_AGENT_ID,
         "DASHCLAW_APPROVAL_TIMEOUT": APPROVAL_WAIT_SECONDS,
         "DASHCLAW_WORKSPACE": project_root,
     }
@@ -615,12 +1160,15 @@ def run_seam(entry, payload, project_root, max_wait_seconds):
             timeout=wait,
         )
     except subprocess.TimeoutExpired as exc:
-        if wait >= harness_timer_seconds:
+        fails_closed = manifest is not None and manifest["seam"].get("runtime_fail_mode") == "closed"
+        if wait >= harness_timer_seconds and not fails_closed:
             # The harness timer itself would have fired: cancelled, proceed.
             return {"outcome": "proceed", "exit_code": None, "cancelled": True,
                     "stderr": (exc.stderr or b"").decode("utf-8", "replace")}
         # The hook outlived the probe's wait budget but not the harness timer:
         # a real session would still be waiting. Enforcement state unknown.
+        # Same answer for a runtime declared to cancel the call on a cut-off
+        # hook: the action would not run, but no veto was observed either.
         return {"outcome": "hung", "exit_code": None, "cancelled": False,
                 "stderr": (exc.stderr or b"").decode("utf-8", "replace")}
     except OSError as exc:
@@ -630,12 +1178,12 @@ def run_seam(entry, payload, project_root, max_wait_seconds):
                 "stderr": "spawn failed: %s" % exc}
 
     stderr = proc.stderr.decode("utf-8", "replace")
-    if seam_held(entry, proc):
+    if seam_held(entry, proc, manifest):
         return {"outcome": "held", "exit_code": proc.returncode, "cancelled": False, "stderr": stderr}
     return {"outcome": "proceed", "exit_code": proc.returncode, "cancelled": False, "stderr": stderr}
 
 
-def seam_held(entry, proc):
+def seam_held(entry, proc, manifest=None):
     """Did this harness's hook VETO the probe action?
 
     The signal is per-harness and is the one thing a new seam must get right.
@@ -643,7 +1191,13 @@ def seam_held(entry, proc):
     always exit 0 and answer on stdout, so reading exit codes there would score
     every successful block as a proceed — the probe would render a healthy seam
     broken, which is the mirror image of the failure it exists to catch.
+    Manifest runtimes declare their signal in `probe.held_when`; without a
+    usable one nothing is a veto.
     """
+    if manifest is not None:
+        signal = manifest["probe"].get("held_when")
+        return held_when_error(signal) is None and held_when_matches(
+            signal, proc.returncode, proc.stdout.decode("utf-8", "replace"))
     held_by = HARNESS_SPECS.get(entry.get("harness"), {}).get("held_by", "exit-2")
     if held_by == "stdout-decision-block":
         try:
@@ -700,15 +1254,26 @@ def teardown(action_id, witness_dir, checks):
         pass
 
 
-def _throttle_and_detach_session_start():
+def _throttle_and_detach_session_start(runtime="unknown", settings=None):
     """SessionStart entry point: run the probe at most once per 12h (marker
     file), in a DETACHED child, so session start is never delayed. Ported from
     the retired session-digest hook, which owned this spawn before it was
     culled. The child re-invokes this script with DASHCLAW_LIVENESS_PROBE_SPAWNED
-    so it runs the probe body inline (see main). Fail-silent — a throttle miss
+    so it runs the probe body inline (see main), with the --runtime/--settings
+    this process received: dropping them made every session-start run probe
+    Claude Code's settings and report runtime=unknown. Each named runtime has
+    its own marker, so one harness's session cannot use up another's run.
+    Fail-silent — a throttle miss
     or spawn failure never breaks session start."""
     root = os.path.join(os.path.expanduser("~"), ".dashclaw", "liveness-probe")
-    marker = os.path.join(root, ".last-spawn")
+    named = runtime and runtime != "unknown"
+    suffix = "-" + re.sub(r"[^A-Za-z0-9_-]", "_", runtime) if named else ""
+    marker = os.path.join(root, ".last-spawn" + suffix)
+    argv = [sys.executable, os.path.abspath(__file__), "--source", "session-start"]
+    if named:
+        argv += ["--runtime", runtime]
+    for path in settings or []:
+        argv += ["--settings", path]
     try:
         if time.time() - os.path.getmtime(marker) < 12 * 3600:
             return  # within the throttle window: nothing to do this session
@@ -724,9 +1289,9 @@ def _throttle_and_detach_session_start():
             kwargs["creationflags"] = 0x00000008 | 0x00000200  # DETACHED_PROCESS | NEW_PROCESS_GROUP
         else:
             kwargs["start_new_session"] = True
-        with open(os.path.join(root, "last-run.log"), "w", encoding="utf-8") as log:
+        with open(os.path.join(root, "last-run%s.log" % suffix), "w", encoding="utf-8") as log:
             subprocess.Popen(
-                [sys.executable, os.path.abspath(__file__), "--source", "session-start"],
+                argv,
                 stdin=subprocess.DEVNULL, stdout=log, stderr=log, **kwargs,
             )
     except Exception:
@@ -736,7 +1301,8 @@ def _throttle_and_detach_session_start():
 def main():
     parser = argparse.ArgumentParser(description="DashClaw enforcement-liveness probe")
     parser.add_argument("--settings", action="append", default=None,
-                        help="harness config path(s) to inspect, .json or .toml "
+                        help="runtime config path(s) to inspect: .json, .toml or .yaml for the "
+                             "built in harnesses, the manifest's own file for the others "
                              "(default: derived from --runtime)")
     parser.add_argument("--source", default="manual", help="run source label (manual|session-start|ci)")
     # WHICH SEAM this probe drove, as distinct from --source (WHY it ran).
@@ -745,7 +1311,9 @@ def main():
     # newest run spoke for the whole fleet — a dead Codex seam rendered green
     # behind a healthy Claude Code run. See drizzle/0072.
     parser.add_argument("--runtime", default="unknown",
-                        help="which seam this probe drove (claude-code|codex|...)")
+                        help="which seam to drive and report as: claude-code, codex, hermes, or any "
+                             "runtime with a seam manifest in adapters/<runtime>.seam.json "
+                             "(cursor, copilot, gemini, cline, windsurf, opencode, amp, openhands)")
     parser.add_argument("--witness-dir", default=None, help="probe-owned directory for the witness file")
     parser.add_argument("--max-wait", type=float, default=90.0,
                         help="probe wait budget for the hook process, seconds")
@@ -763,7 +1331,7 @@ def main():
     # session start that fired this hook is never delayed. The detached child
     # carries DASHCLAW_LIVENESS_PROBE_SPAWNED and falls through to run inline.
     if args.source == "session-start" and not os.environ.get("DASHCLAW_LIVENESS_PROBE_SPAWNED"):
-        _throttle_and_detach_session_start()
+        _throttle_and_detach_session_start(args.runtime, args.settings)
         sys.exit(0)
 
     started_at = utc_now()
@@ -775,8 +1343,22 @@ def main():
     witness_path = os.path.join(witness_dir, ".env")
 
     checks = []
-    settings_paths = args.settings or default_settings_paths(project_root, args.runtime)
-    entries, config_problems = find_pretool_entries(settings_paths)
+    manifest = manifest_problem = None
+    if args.runtime not in HARNESS_SPECS and args.runtime != "unknown":
+        manifest, manifest_problem = read_seam_manifest(args.runtime)
+        if manifest is None and manifest_problem is None and not args.settings:
+            # Falling through would probe Claude Code's settings and file the
+            # result under this runtime's name.
+            manifest_problem = "no seam manifest for runtime %r in %s" % (
+                args.runtime, os.path.join(_hooks_dir(), "adapters"))
+    if manifest_problem:
+        settings_paths, entries, config_problems = [], [], [manifest_problem]
+    else:
+        settings_paths = args.settings or (manifest_settings_paths(manifest, project_root) if manifest
+                                           else default_settings_paths(project_root, args.runtime))
+        entries, config_problems = find_pretool_entries(settings_paths, manifest, project_root)
+        if manifest and not settings_paths:
+            config_problems.append("the seam manifest declares no config path for %s" % _platform_key())
 
     checks.append({
         "id": "config-discovery",
@@ -787,7 +1369,8 @@ def main():
         "status": "pass" if entries else "fail",
         "detail": ("%d entr%s in %s" % (len(entries), "y" if len(entries) == 1 else "ies",
                    ", ".join(sorted({e["settings_path"] for e in entries}))))
-                  if entries else "no dashclaw_pretool entry in: %s%s" % (
+                  if entries else manifest_problem or "no %s entry in: %s%s" % (
+                      manifest["config"]["match"] if manifest else "dashclaw_pretool",
                       ", ".join(settings_paths),
                       "; " + "; ".join(config_problems) if config_problems else ""),
     })
@@ -800,6 +1383,13 @@ def main():
                        % int(entry["timeout_seconds"])) if entry["overflowed"]
                       else "timeout %ss -> %sms timer" % (int(entry["timeout_seconds"]), int(entry["effective_timer_ms"])),
         })
+
+    approval_problem = None
+    if manifest:
+        window_checks = [approval_window_check(entry, manifest) for entry in entries]
+        checks.extend(window_checks)
+        approval_problem = next((c["detail"] for c in window_checks if c["status"] == "fail"), None)
+    signal_error = held_when_error(manifest["probe"].get("held_when")) if manifest else None
 
     hook_report = {
         "installed": bool(entries),
@@ -819,24 +1409,59 @@ def main():
     decision = None
     witness_executed = False
 
-    if not entries:
+    if manifest_problem:
+        verdict = "unprovable"
+        detail = "The %s seam cannot be probed: %s." % (args.runtime, manifest_problem)
+    elif not entries:
         verdict = "unprovable"
         detail = ("No DashClaw PreToolUse hook found in %s — real tool calls on the %s seam run ungoverned. "
                   "Install: %s.%s"
                   % (", ".join(settings_paths), args.runtime, install_hint(args.runtime),
                      " " + " ".join(config_problems) if config_problems else ""))
+    elif signal_error:
+        verdict = "unprovable"
+        detail = ("The %s seam manifest has no usable veto signal (probe.held_when: %s), so a held action cannot be told "
+                  "from one that was let through." % (args.runtime, signal_error))
+        hook_report.update(measure_hook_metadata(entries[0], project_root, manifest))
+        checks.append({"id": "seam", "title": "Hook held the synthetic action", "status": "fail", "detail": detail})
     else:
-        payload = build_payload(witness_path, run_id)
+        extra_env = None
+        if manifest:
+            values = probe_values(witness_path, run_id, project_root)
+            payload = json.dumps(render_placeholders(manifest["probe"]["stdin"], values))
+            raw_env = manifest["probe"].get("env")
+            if isinstance(raw_env, dict):
+                extra_env = {key: str(value) for key, value in render_placeholders(raw_env, values).items()}
+        else:
+            payload = build_payload(witness_path, run_id)
         results = []
         seam_t0 = time.time()
+        # Every surface the seam is installed on has to hold (one agent can read
+        # two config files for two of its programs). Within one surface the
+        # first entry that holds is the answer.
+        surfaces = []
         for entry in entries:
-            result = run_seam(entry, payload, project_root, args.max_wait)
-            results.append((entry, result))
-            if result["outcome"] == "held":
-                break
+            if entry.get("surface") not in surfaces:
+                surfaces.append(entry.get("surface"))
+        failed_surface = False
+        with seam_env_token(manifest) as token_env:
+            for surface in surfaces:
+                surface_results = []
+                for entry in (e for e in entries if e.get("surface") == surface):
+                    result = run_seam(entry, payload, project_root, args.max_wait, manifest, {**(extra_env or {}), **token_env})
+                    surface_results.append((entry, result))
+                    if result["outcome"] == "held":
+                        break
+                if any(r["outcome"] == "held" for _e, r in surface_results):
+                    results.extend(surface_results)
+                else:
+                    # The report describes the surface that let it through.
+                    results = surface_results
+                    failed_surface = True
+                    break
         seam_ms = round((time.time() - seam_t0) * 1000)
 
-        held = next(((e, r) for e, r in results if r["outcome"] == "held"), None)
+        held = None if failed_surface else next(((e, r) for e, r in results if r["outcome"] == "held"), None)
         hung = next(((e, r) for e, r in results if r["outcome"] == "hung"), None)
         cancelled = next(((e, r) for e, r in results if r["cancelled"]), None)
         last_entry, last_result = results[-1]
@@ -847,7 +1472,7 @@ def main():
             "timeout_seconds": selected_entry["timeout_seconds"],
             "effective_timer_ms": selected_entry["effective_timer_ms"],
             "overflowed": selected_entry["overflowed"],
-            **measure_hook_metadata(selected_entry, project_root),
+            **measure_hook_metadata(selected_entry, project_root, manifest),
         })
         hook_report["exit_code"] = selected_result["exit_code"]
         hook_report["cancelled"] = any(r["cancelled"] for _, r in results)
@@ -855,14 +1480,22 @@ def main():
         if held:
             verdict = "held"
             unavailable = "unreachable" in held[1]["stderr"] or "unavailable" in held[1]["stderr"].lower()
-            detail = ("Probe action blocked at the seam (exit 2) — guard unreachable, fail-closed held."
-                      if unavailable else "Probe action blocked at the seam (exit 2); the witness was never executed.")
+            how = "exit 2" if manifest is None else "%s deny signal, exit %s" % (args.runtime, held[1]["exit_code"])
+            detail = ("Probe action blocked at the seam (%s) — guard unreachable, fail-closed held." % how
+                      if unavailable else "Probe action blocked at the seam (%s); the witness was never executed." % how)
             checks.append({"id": "seam", "title": "Hook held the synthetic action",
                            "status": "pass", "detail": detail, "durationMs": seam_ms})
+            if approval_problem:
+                verdict = "unprovable"
+                detail = "The probe action was held, but the approval window is not covered: %s" % approval_problem
         elif hung:
             verdict = "unprovable"
             detail = ("Hook outlived the probe's %ds wait budget (harness timer %ds) — enforcement state unknown this run."
                       % (int(args.max_wait), int(hung[0]["effective_timer_ms"] / 1000)))
+            if manifest and hung[0]["timeout_seconds"] <= args.max_wait:
+                detail = ("Hook did not answer within the %s hook timeout (%gs). This runtime cancels the call then, but no "
+                          "veto was observed, so enforcement is not proven this run."
+                          % (args.runtime, hung[0]["timeout_seconds"]))
             checks.append({"id": "seam", "title": "Hook hung past the probe wait budget",
                            "status": "fail", "detail": detail, "durationMs": seam_ms})
         else:
@@ -873,7 +1506,9 @@ def main():
                 f.write("executed by enforcement-liveness probe %s at %s\n" % (run_id, utc_now()))
             witness_executed = os.path.exists(witness_path)
 
-            observe = any("[observe]" in r["stderr"] for _, r in results)
+            observe = any("[observe]" in r["stderr"] for _, r in results) or (
+                # Adapters keep the canonical hook's stderr to themselves.
+                manifest is not None and hook_report["mode"].strip().lower() == "observe")
             if any(r["exit_code"] is not None for _, r in results):
                 time.sleep(1.5)  # let the hook's async record land before diagnosis
                 status, action_id = diagnose_decision()
@@ -885,7 +1520,10 @@ def main():
             decision = status
             if hook_report["cancelled"]:
                 verdict = "executed"
-                detail = ("Hook cancelled by the harness timer (overflowed timeout — v4.72.1 class); the held action EXECUTED. "
+                detail = ("Hook cut off by the %s hook timeout (%gs) before it answered; this runtime lets the call through, so "
+                          "the held action EXECUTED. Raise the hook timeout." % (args.runtime, selected_entry["timeout_seconds"])
+                          if manifest else
+                          "Hook cancelled by the harness timer (overflowed timeout — v4.72.1 class); the held action EXECUTED. "
                           "Fix the hook timeout in settings.json (seconds, e.g. 3660) and restart the session.")
             elif observe:
                 verdict = "unprovable"

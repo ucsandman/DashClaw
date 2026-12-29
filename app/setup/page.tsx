@@ -660,9 +660,14 @@ export default async function SetupPage() {
                 ) : !livenessRun ? (
                   <div className="text-sm text-secondary">
                     <p>
-                      No probe run yet — it runs automatically at the start of your next Claude Code
-                      session once <code>dashclaw install claude</code> has wired it (older installs
-                      need a one-time re-run of that command).
+                      No probe run yet. Run <code>dashclaw install &lt;agent&gt;</code> on the machine
+                      your agent runs on. The{' '}
+                      <Link href="/connect#coding-agents" className="text-brand hover:underline">agent guides</Link>{' '}
+                      show the command for each agent.
+                    </p>
+                    <p className="mt-2">
+                      For Claude Code the command is <code>dashclaw install claude</code>, and the probe
+                      then runs at the start of your next session. Older installs need that command once more.
                     </p>
                     <p className="mt-2 text-xs text-tertiary">
                       Or run it manually now: <code>npm run liveness:probe</code>

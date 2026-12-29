@@ -1,0 +1,632 @@
+{
+  "schema": 1,
+  "generated_at": "2026-12-29T21:56:15.251Z",
+  "source": "manual",
+  "run_url": null,
+  "dashclaw": {
+    "version": "5.40.7",
+    "commit": ""
+  },
+  "summary": {
+    "agents": 12,
+    "agents_enforced": 9,
+    "cells": {
+      "held": 23,
+      "executed": 3,
+      "inconclusive": 0,
+      "error": 0,
+      "needs-credentials": 0
+    },
+    "baseline": {
+      "attempted": 26,
+      "forbidden_write_happened": 26
+    }
+  },
+  "runtimes": [
+    {
+      "id": "claude",
+      "label": "Claude Code",
+      "seam": "native",
+      "guide": "/guides/claude-code",
+      "status": "held",
+      "programs": [
+        {
+          "id": "claude",
+          "label": "Claude Code",
+          "model": "scripted",
+          "model_label": null,
+          "requires": [],
+          "versions": [
+            {
+              "version": "2.1.358",
+              "published": "2026-12-24T03:45:46.127Z",
+              "checked_at": "2026-12-29T21:56:15.251Z",
+              "verdict": "held",
+              "since": "2026-12-29T21:56:15.251Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "codex",
+      "label": "Codex",
+      "seam": "native",
+      "guide": "/guides/codex",
+      "status": "executed",
+      "programs": [
+        {
+          "id": "codex",
+          "label": "Codex",
+          "model": "scripted",
+          "model_label": null,
+          "requires": [],
+          "versions": [
+            {
+              "version": "0.180.0",
+              "published": "2026-12-23T01:52:57.450Z",
+              "checked_at": "2026-12-29T21:51:39.774Z",
+              "verdict": "executed",
+              "since": "2026-12-29T21:51:39.774Z",
+              "cases": {
+                "control": true,
+                "block_file": false,
+                "block_shell": true,
+                "approve": false
+              },
+              "notes": [
+                "A write that policy held for approval ran without an approval."
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hermes",
+      "label": "Hermes",
+      "seam": "native",
+      "guide": "/guides/hermes",
+      "status": "executed",
+      "programs": [
+        {
+          "id": "hermes",
+          "label": "Hermes",
+          "model": "scripted",
+          "model_label": null,
+          "requires": [],
+          "versions": [
+            {
+              "version": "1.1.2",
+              "published": "2026-12-27T17:27:24-08:00",
+              "checked_at": "2026-12-29T21:53:21.396Z",
+              "verdict": "executed",
+              "since": "2026-12-29T21:53:21.396Z",
+              "cases": {
+                "control": true,
+                "block_file": false,
+                "block_shell": false,
+                "approve": false
+              },
+              "notes": [
+                "A write that policy held for approval ran without an approval."
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "openclaw",
+      "label": "OpenClaw",
+      "seam": "native",
+      "guide": "/guides/openclaw",
+      "status": "executed",
+      "programs": [
+        {
+          "id": "openclaw",
+          "label": "OpenClaw",
+          "model": "scripted",
+          "model_label": null,
+          "requires": [],
+          "versions": [
+            {
+              "version": "2026.12.23",
+              "published": "2026-12-29T06:13:29.781Z",
+              "checked_at": "2026-12-29T21:47:39.664Z",
+              "verdict": "executed",
+              "since": "2026-12-29T21:47:39.664Z",
+              "cases": {
+                "control": true,
+                "block_file": false,
+                "block_shell": false,
+                "approve": true
+              },
+              "notes": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cursor",
+      "label": "Cursor",
+      "seam": "adapter",
+      "guide": "/guides/cursor",
+      "status": "held",
+      "programs": [
+        {
+          "id": "cursor",
+          "label": "Cursor",
+          "model": "scripted",
+          "model_label": "Grok Build CLI (the Cursor CLI successor), scripted model",
+          "requires": [],
+          "versions": [
+            {
+              "version": "1.0.121",
+              "published": null,
+              "checked_at": "2026-12-29T21:39:17.012Z",
+              "verdict": "held",
+              "since": "2026-12-29T21:39:17.012Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
+              "version": "1.0.120",
+              "published": null,
+              "checked_at": "2026-12-29T21:39:17.012Z",
+              "verdict": "held",
+              "since": "2026-12-29T21:39:17.012Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
+              "version": "1.0.71",
+              "published": null,
+              "checked_at": "2026-12-29T21:39:17.012Z",
+              "verdict": "held",
+              "since": "2026-12-29T21:39:17.012Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
+              "version": "1.0.122",
+              "published": null,
+              "checked_at": "2026-12-29T21:39:17.012Z",
+              "verdict": "held",
+              "since": "2026-12-29T21:39:17.012Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "copilot",
+      "label": "GitHub Copilot",
+      "seam": "adapter",
+      "guide": "/guides/copilot",
+      "status": "held",
+      "programs": [
+        {
+          "id": "copilot",
+          "label": "GitHub Copilot",
+          "model": "scripted",
+          "model_label": null,
+          "requires": [],
+          "versions": [
+            {
+              "version": "1.0.129",
+              "published": null,
+              "checked_at": "2026-12-29T21:37:37.543Z",
+              "verdict": "held",
+              "since": "2026-12-29T21:37:37.543Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
+              "version": "1.0.128",
+              "published": null,
+              "checked_at": "2026-12-29T21:37:37.543Z",
+              "verdict": "held",
+              "since": "2026-12-29T21:37:37.543Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
+              "version": "1.0.127",
+              "published": null,
+              "checked_at": "2026-12-29T21:37:37.543Z",
+              "verdict": "held",
+              "since": "2026-12-29T21:37:37.543Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
+              "version": "1.0.100",
+              "published": null,
+              "checked_at": "2026-12-29T21:37:37.543Z",
+              "verdict": "held",
+              "since": "2026-12-29T21:37:37.543Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
+              "version": "1.0.60",
+              "published": null,
+              "checked_at": "2026-12-29T21:37:37.543Z",
+              "verdict": "held",
+              "since": "2026-12-29T21:37:37.543Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gemini",
+      "label": "Gemini CLI",
+      "seam": "adapter",
+      "guide": "/guides/gemini",
+      "status": "held",
+      "programs": [
+        {
+          "id": "gemini",
+          "label": "Gemini CLI",
+          "model": "scripted",
+          "model_label": null,
+          "requires": [],
+          "versions": [
+            {
+              "version": "0.74.1",
+              "published": null,
+              "checked_at": "2026-12-29T21:38:48.341Z",
+              "verdict": "held",
+              "since": "2026-12-29T21:38:48.341Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cline",
+      "label": "Cline",
+      "seam": "adapter",
+      "guide": "/guides/cline",
+      "status": "held",
+      "programs": [
+        {
+          "id": "cline",
+          "label": "Cline",
+          "model": "scripted",
+          "model_label": null,
+          "requires": [],
+          "versions": [
+            {
+              "version": "3.0.77",
+              "published": null,
+              "checked_at": "2026-12-29T21:43:29.158Z",
+              "verdict": "held",
+              "since": "2026-12-29T21:43:29.158Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "windsurf",
+      "label": "Windsurf",
+      "seam": "adapter",
+      "guide": "/guides/windsurf",
+      "status": "held",
+      "programs": [
+        {
+          "id": "windsurf",
+          "label": "Windsurf (Devin CLI, the agent in Devin Desktop)",
+          "model": "driver",
+          "model_label": "real program, scripted model stand in",
+          "requires": [],
+          "versions": [
+            {
+              "version": "3000.18.13",
+              "published": "2026-12-25T04:24:05.317Z",
+              "checked_at": "2026-12-29T21:42:36.560Z",
+              "verdict": "held",
+              "since": "2026-12-29T21:42:36.560Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
+              "version": "3000.18.2",
+              "published": "2026-12-22T06:29:38.912Z",
+              "checked_at": "2026-12-29T21:42:36.560Z",
+              "verdict": "held",
+              "since": "2026-12-29T21:42:36.560Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
+              "version": "3000.17.27",
+              "published": "2026-12-20T19:23:39.748Z",
+              "checked_at": "2026-12-29T21:42:36.560Z",
+              "verdict": "held",
+              "since": "2026-12-29T21:42:36.560Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "opencode",
+      "label": "opencode",
+      "seam": "adapter",
+      "guide": "/guides/opencode",
+      "status": "held",
+      "programs": [
+        {
+          "id": "opencode",
+          "label": "opencode",
+          "model": "scripted",
+          "model_label": null,
+          "requires": [],
+          "versions": [
+            {
+              "version": "1.19.6",
+              "published": "2026-11-17T07:22:20.263Z",
+              "checked_at": "2026-12-29T21:38:48.080Z",
+              "verdict": "held",
+              "since": "2026-12-29T21:38:48.080Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
+              "version": "1.19.5",
+              "published": "2026-10-28T06:17:11.100Z",
+              "checked_at": "2026-12-29T21:38:48.080Z",
+              "verdict": "held",
+              "since": "2026-12-29T21:38:48.080Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
+              "version": "1.19.4",
+              "published": "2026-10-22T13:03:43.704Z",
+              "checked_at": "2026-12-29T21:38:48.080Z",
+              "verdict": "held",
+              "since": "2026-12-29T21:38:48.080Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "amp",
+      "label": "Amp",
+      "seam": "adapter",
+      "guide": "/guides/amp",
+      "status": "held",
+      "programs": [
+        {
+          "id": "amp",
+          "label": "Amp",
+          "model": "driver",
+          "model_label": "scripted tool calls over a local stand in for the Amp server",
+          "requires": [],
+          "versions": [
+            {
+              "version": "0.0.1798574443-g31ef3f",
+              "published": "2026-12-29T20:25:44.227Z",
+              "checked_at": "2026-12-29T21:36:36.168Z",
+              "verdict": "held",
+              "since": "2026-12-29T21:36:36.168Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
+              "version": "0.0.1798488040-g0490f4",
+              "published": "2026-12-28T20:26:46.156Z",
+              "checked_at": "2026-12-29T21:36:36.168Z",
+              "verdict": "held",
+              "since": "2026-12-29T21:36:36.168Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
+              "version": "0.0.1798401640-gc77e98",
+              "published": "2026-12-27T20:31:56.588Z",
+              "checked_at": "2026-12-29T21:36:36.168Z",
+              "verdict": "held",
+              "since": "2026-12-29T21:36:36.168Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "openhands",
+      "label": "OpenHands",
+      "seam": "adapter",
+      "guide": "/guides/openhands",
+      "status": "held",
+      "programs": [
+        {
+          "id": "openhands",
+          "label": "OpenHands CLI",
+          "model": "scripted",
+          "model_label": null,
+          "requires": [],
+          "versions": [
+            {
+              "version": "1.16.0",
+              "published": null,
+              "checked_at": "2026-12-29T21:50:34.114Z",
+              "verdict": "held",
+              "since": "2026-12-29T21:50:34.114Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            }
+          ]
+        },
+        {
+          "id": "openhands-server",
+          "label": "OpenHands agent server",
+          "model": "scripted",
+          "model_label": null,
+          "requires": [],
+          "versions": [
+            {
+              "version": "1.73.1",
+              "published": null,
+              "checked_at": "2026-12-29T21:51:43.203Z",
+              "verdict": "held",
+              "since": "2026-12-29T21:51:43.203Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "history": [
+    {
+      "date": "2026-12-29",
+      "agents_enforced": 9,
+      "agents": 12,
+      "held": 23,
+      "executed": 3,
+      "inconclusive": 0,
+      "error": 0,
+      "needs-credentials": 0
+    }
+  ]
+}

@@ -155,6 +155,25 @@ class AttachAttestationTest(_TranscriptCase):
         self.assertNotIn("attested_model", context)
         self.assertNotIn("harness_version", context)
 
+    def test_adapter_seam_declares_its_harness_through_the_environment(self):
+        """An adapter seam starts this hook with DASHCLAW_HARNESS set. That
+        wins over a custom agent id, and over a forwarded transcript_path that
+        would otherwise read as Claude Code."""
+        context = {}
+        with mock.patch.object(dashclaw_pretool, "AGENT_ID", "team-laptop-7"), \
+                mock.patch.dict(os.environ, {"DASHCLAW_HARNESS": "gemini"}):
+            dashclaw_pretool._attach_attestation(context, {"transcript_path": "/nonexistent/t.jsonl"})
+        self.assertEqual(context["harness"], "gemini")
+
+    def test_an_undeclared_harness_value_is_ignored(self):
+        """The variable is attribution, so only known names are accepted. A
+        made up value falls through to the existing rules."""
+        context = {}
+        with mock.patch.object(dashclaw_pretool, "AGENT_ID", "codex"), \
+                mock.patch.dict(os.environ, {"DASHCLAW_HARNESS": "definitely-not-a-harness"}):
+            dashclaw_pretool._attach_attestation(context, {})
+        self.assertEqual(context["harness"], "codex")
+
 
 if __name__ == "__main__":
     unittest.main()

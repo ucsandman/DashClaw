@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { ChevronRight, Terminal, ArrowRight, Shield, Server, Cloud } from 'lucide-react';
 import PublicNavbar from '../components/PublicNavbar';
 import PublicFooter from '../components/PublicFooter';
+import CodingAgentGrid from '../components/CodingAgentGrid';
 import CopyMarkdownButton from '../components/CopyMarkdownButton';
 import CopyableCodeBlock from '../components/CopyableCodeBlock';
 import MarketingPageView from '../components/MarketingPageView';
@@ -326,21 +327,16 @@ dashclaw doctor`}</pre>
       {/* Framework Integration Guides */}
       <section className="pb-12 px-6">
         <div className="max-w-5xl mx-auto">
-          <h2 className="text-2xl font-bold tracking-tight mb-2">Connect your agent framework</h2>
+          <h2 className="text-2xl font-bold tracking-tight mb-2">Connect your coding agent</h2>
+          <p className="text-text-secondary mb-6">One guide per agent. Each lists what the hook covers and what it does not.</p>
+          <CodingAgentGrid />
+          <Link href="/compatibility" className="mt-5 inline-flex items-center gap-2 text-sm text-brand hover:underline">
+            See which agent versions pass the enforcement test <ArrowRight size={14} aria-hidden="true" />
+          </Link>
+
+          <h2 className="text-2xl font-bold tracking-tight mt-12 mb-2">Connect your agent framework</h2>
           <p className="text-text-secondary mb-6">Step-by-step guides for popular agent frameworks. Each takes under 20 minutes.</p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-            <Link href="/guides/claude-code" className="p-4 rounded-xl bg-surface-secondary border border-border hover:border-border-active transition-colors">
-              <h3 className="text-sm font-semibold text-text-primary">Claude Code</h3>
-              <p className="text-xs text-text-secondary mt-1">Hook-based governance</p>
-            </Link>
-            <Link href="/guides/codex" className="p-4 rounded-xl bg-surface-secondary border border-border hover:border-border-active transition-colors">
-              <h3 className="text-sm font-semibold text-text-primary">Codex</h3>
-              <p className="text-xs text-text-secondary mt-1">dashclaw install codex</p>
-            </Link>
-            <Link href="/guides/hermes" className="p-4 rounded-xl bg-surface-secondary border border-border hover:border-border-active transition-colors">
-              <h3 className="text-sm font-semibold text-text-primary">Hermes Agent</h3>
-              <p className="text-xs text-text-secondary mt-1">8 lifecycle hooks + live ingest</p>
-            </Link>
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
             <Link href="/docs#mcp-config" className="p-4 rounded-xl bg-surface-secondary border border-border hover:border-border-active transition-colors">
               <h3 className="text-sm font-semibold text-text-primary">Claude Desktop</h3>
               <p className="text-xs text-text-secondary mt-1">OAuth connector, no install</p>
@@ -356,10 +352,6 @@ dashclaw doctor`}</pre>
             <Link href="/guides/crewai" className="p-4 rounded-xl bg-surface-secondary border border-border hover:border-border-active transition-colors">
               <h3 className="text-sm font-semibold text-text-primary">CrewAI</h3>
               <p className="text-xs text-text-secondary mt-1">@tool decorator pattern</p>
-            </Link>
-            <Link href="/guides/openclaw" className="p-4 rounded-xl bg-surface-secondary border border-border hover:border-border-active transition-colors">
-              <h3 className="text-sm font-semibold text-text-primary">OpenClaw</h3>
-              <p className="text-xs text-text-secondary mt-1">Framework-native plugin</p>
             </Link>
             <Link href="/guides/autogen" className="p-4 rounded-xl bg-surface-secondary border border-border hover:border-border-active transition-colors">
               <h3 className="text-sm font-semibold text-text-primary">AutoGen</h3>

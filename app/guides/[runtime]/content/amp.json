@@ -1,0 +1,57 @@
+{
+  "id": "amp",
+  "title": "Amp",
+  "summary": "DashClaw checks each tool call the Amp CLI is about to run against your policy and cancels the ones it blocks.",
+  "how_it_works": "DashClaw installs a small Amp plugin that Amp asks before each tool runs on your machine. If policy blocks the call, Amp cancels it and shows the model the reason. If policy holds the call for approval, Amp waits while the item sits on the approvals page, then runs it once you approve or cancels it when the wait ends.",
+  "requirements": [
+    "Amp CLI build 0.0.1798401640 or newer, from the npm package @ampcode/cli. Older builds were not tested.",
+    "Python 3.10 or newer on PATH"
+  ],
+  "install": {
+    "command": "dashclaw install amp",
+    "flags": [
+      { "flag": "--observe", "why": "Record what policy would do without blocking anything, on a first install." },
+      { "flag": "--agent-id <id>", "why": "Give this machine's Amp its own name in the ledger." }
+    ]
+  },
+  "writes": [
+    { "path": "~/.config/amp/plugins/dashclaw-enforcement-seam.ts", "what": "The plugin Amp loads. If XDG_CONFIG_HOME is set, the file goes in its amp/plugins folder." },
+    { "path": "~/.dashclaw/amp-hooks/", "what": "The hook scripts and the credentials they use." },
+    { "path": "~/.dashclaw/config.json", "what": "The DashClaw address and key the dashclaw command uses." }
+  ],
+  "after_install": [
+    "Restart Amp, or open its command palette and run \"thread: reload configuration\", so it loads the plugin."
+  ],
+  "try_it": {
+    "ask": "Create a file named .env that contains TEST=1",
+    "expect": "With the default policy pack, the call is held and appears at /approvals. Approve it and Amp writes the file. Deny it and Amp reports that the tool was rejected by a plugin."
+  },
+  "governed": [
+    "Shell commands",
+    "File writes and edits",
+    "Patches, checked file by file",
+    "Calls to MCP servers configured on this machine",
+    "Web searches and page reads that the CLI runs"
+  ],
+  "limits": [
+    "Tools that run on Amp's servers never reach the plugin. That includes MCP servers connected in Amp settings, code_exec, and the Task call that starts a sub agent.",
+    "Amp lets every call run, without a message in headless mode, if the plugin fails to load or takes more than about 10 seconds to start.",
+    "If the plugin process crashes, Amp lets the next call run while it restarts the plugin. After four crashes in one session it stops restarting it, and every later call runs.",
+    "Another Amp plugin that rewrites tool calls can win over a DashClaw block, depending on file name order.",
+    "A repository that ships its own .amp/plugins/dashclaw-enforcement-seam.ts replaces this plugin without a warning.",
+    "The plugin refuses the tools that load or reload plugins, and file tools aimed at a plugin folder. It cannot catch every shell command that edits those files, and such an edit takes effect in the next session.",
+    "Calls made by sub agents are not verified. Amp documents that they reach plugins.",
+    "The claude-code mode is not verified. Orb runs use a remote machine that does not have this plugin.",
+    "Windows, macOS and interactive sessions are not verified. The verified runs are headless on Linux.",
+    "The verified runs used a local stand in for the Amp server, because Amp only runs its models on its own service."
+  ],
+  "troubleshooting": [
+    { "symptom": "Tool calls run and nothing appears in DashClaw.", "fix": "Restart Amp first. If that does not help, run amp plugins exec with the plugin path, then session.start --data '{\"thread\":{\"id\":\"T-probe\"}}'. An error there means the plugin does not load, so run the install again." },
+    { "symptom": "One repository is not governed while others are.", "fix": "Look in the .amp/plugins folder of that repository for a file named dashclaw-enforcement-seam.ts, or for another plugin that changes tool calls." },
+    { "symptom": "Every tool call is rejected with \"DashClaw could not evaluate this call\".", "fix": "The plugin could not start the hook. This happens when Python was moved or ~/.dashclaw/amp-hooks was deleted. Run the install again." },
+    { "symptom": "Every tool call is rejected with a message that the guard is unreachable.", "fix": "DashClaw blocks when it cannot get a decision. Check that your DashClaw address answers from this machine." },
+    { "symptom": "A held call is cancelled before you approve it.", "fix": "Raise DASHCLAW_APPROVAL_TIMEOUT in ~/.dashclaw/amp-hooks/.env, then run the install again so the plugin waits as long." }
+  ],
+  "uninstall": "dashclaw install amp --uninstall",
+  "verified": { "version": "0.0.1798574443-g31ef3f", "date": "2026-12-29", "how": "real program with scripted tool calls from a local stand in for the Amp server" }
+}

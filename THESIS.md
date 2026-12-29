@@ -113,7 +113,13 @@ Every line of evidence converges on the enforcement vertical:
 
 Enforcement is mechanically real **where DashClaw sits in the seam between
 decide and execute**: the Claude Code / Codex / Hermes hooks (fail-closed,
-exit-2 on block), the OpenClaw gateway, and `dashclaw_invoke`. Everywhere else
+exit-2 on block), the OpenClaw gateway, `dashclaw_invoke`, and the adapter
+seams for Cursor, GitHub Copilot, Gemini CLI, Cline, Windsurf, opencode, Amp
+and OpenHands (`hooks/adapters/`, added 2026-12-29). An adapter seam is only as
+strong as the hook contract its runtime offers, so each one states what it does
+not cover in its manifest and its guide, and a row counts as enforced only
+while the nightly real agent run (`/compatibility`) shows the forbidden write
+cancelled and recorded on that runtime's current release. Everywhere else
 (bare SDK/API/MCP callers, desktop chat) governance is cooperative — the 2026
 enforcement-boundary ruling that killed the universal proxy stands. Outward
 copy never implies universal hard enforcement. Claims obey claims-proven-live.
@@ -321,7 +327,7 @@ source of truth for the gate, live in `contracts/surface-budget.json`:
 | Surface | Ceiling | Counted from |
 |---|---|---|
 | Active API routes | 136 | `app/api/**/route.{js,ts,tsx}` (must export ≥1 HTTP method) |
-| App pages | 54 | `app/**/page.{js,jsx,ts,tsx}` |
+| App pages | 57 | `app/**/page.{js,jsx,ts,tsx}` |
 | MCP tools | 17 | `mcp-server/src/tools.ts` |
 | MCP resources | 3 | `mcp-server/src/resources.ts` |
 | Node SDK methods | 41 | `sdk/dashclaw.js` (`scripts/count-sdk-methods.mjs`) |
@@ -329,7 +335,7 @@ source of truth for the gate, live in `contracts/surface-budget.json`:
 | CLI commands | 15 | `cli/bin/dashclaw.js` (`COMMAND_HANDLERS`) |
 | Guard policy types | 20 | `app/lib/guard/policy.ts` (`KNOWN_POLICY_TYPES`) |
 
-(This table mirrors `contracts/surface-budget.json` as of 2026-09-15; it had
+(This table mirrors `contracts/surface-budget.json` as of 2026-12-29; it had
 drifted from the JSON across several amendments — the JSON is the machine
 source of truth, the amendment log below is the history.)
 
@@ -338,6 +344,23 @@ Raising any ceiling requires amending this section **and**
 recorded, deliberate act that falsifier #3 (Regrowth) watches for.
 
 **Amendment log:**
+- **2026-12-29 — App pages 55 → 57 (`/guides/[runtime]`, `/compatibility`).**
+  Eight more runtimes gained a real enforcement seam (Cursor, GitHub Copilot,
+  Gemini CLI, Cline, Windsurf, opencode, Amp, OpenHands), each with an
+  installer, a liveness probe entry and a guide. Every supported runtime gets a
+  guide page (precedent: codex, hermes, openclaw, muse). Eight static pages
+  would have cost eight slots, so the guides are data rendered by ONE dynamic
+  route: `hooks/adapters/<id>.seam.json` holds the facts and a content JSON
+  holds the prose. The second page, `/compatibility`, is the public table of
+  the nightly real agent run: for each enforced agent and each of its newest
+  versions, whether a forbidden write was cancelled before it ran and recorded
+  in the ledger. It cannot fold into `/proof`, which is evidence about this
+  repository's own maintenance instance, and it cannot fold into a guide,
+  because it is one table across all twelve agents that changes every night.
+  This is growth in the seam between decide and execute, which is the one
+  place this document says enforcement is real. Zero new API routes, zero new
+  policy types, zero new SDK methods, zero new MCP tools, zero new CLI commands
+  (`dashclaw install <agent>` is a target of the existing install command).
 - **2026-09-15 — Guard policy types 19 → 20 (`verification_contract`).** An LLM
   verifier catches only what the specification named. Where an obligation was
   never written down and no convention settles it, the verifier is not failing

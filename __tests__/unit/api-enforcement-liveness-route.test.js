@@ -2,6 +2,8 @@
  * v8.2 enforcement liveness — POST/GET /api/enforcement-liveness contract tests.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { makeRequest } from '../helpers.js';
 
 const { mockSql, mockGetOrgId, mockInsert, mockList, mockListPerRuntime } = vi.hoisted(() => ({
@@ -141,6 +143,40 @@ describe('POST /api/enforcement-liveness', () => {
       hook: { ...VALID_BODY.hook, runtime_version: `codex-cli 1.2.3${'a'.repeat(120)}` },
     }))).status).toBe(400);
     expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it('accepts the version line of every adapter seam, and each manifest pattern is valid here too', async () => {
+    // One real `--version` line per seam manifest in hooks/adapters. The probe
+    // measures the line with the manifest pattern (Python) and files it here.
+    const samples = {
+      amp: '0.0.1798574443-g31ef3f (released 2026-12-29T07:20:43.000Z, 3h ago)',
+      cline: '3.0.77',
+      copilot: 'GitHub Copilot CLI 1.0.129.',
+      cursor: 'grok 1.0.122 (0a1b2c3d)',
+      gemini: '0.74.1',
+      opencode: '1.19.6',
+      openhands: 'OpenHands CLI 1.16.0',
+      windsurf: 'devin 3000.18.13 (0a1b2c3)',
+    };
+    const dir = join(process.cwd(), 'hooks', 'adapters');
+    const ids = readdirSync(dir).filter((f) => f.endsWith('.seam.json')).map((f) => f.replace('.seam.json', ''));
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) {
+      const manifest = JSON.parse(readFileSync(join(dir, `${id}.seam.json`), 'utf8'));
+      const sample = samples[id];
+      expect(sample, `add a sample version line for ${id}`).toBeTruthy();
+      expect(new RegExp(manifest.version.pattern).test(sample), `${id} pattern`).toBe(true);
+      mockInsert.mockClear();
+      const res = await POST(postRequest({ ...VALID_BODY, runtime: id, hook: { ...VALID_BODY.hook, runtime_version: sample } }));
+      expect(res.status, `${id}: ${sample}`).toBe(201);
+    }
+  });
+
+  it('still refuses version text with markup or more than one line', async () => {
+    for (const bad of ['1.2.3 <b>', '1.2.3\n2.0.0', 'grok 1.0.0 (<script>)', 'v', '12']) {
+      const res = await POST(postRequest({ ...VALID_BODY, hook: { ...VALID_BODY.hook, runtime_version: bad } }));
+      expect(res.status, bad).toBe(400);
+    }
   });
 
   it('rejects empty and oversized checks arrays', async () => {

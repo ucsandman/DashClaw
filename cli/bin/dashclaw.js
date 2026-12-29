@@ -15,6 +15,7 @@ import { resolveConfig, clearConfigFile, configPath, ask, askSecret, readConfigF
 import { installCodex, codexConfigPath, codexHooksDir } from '../lib/codex/install.js';
 import { isHelpInvocation } from '../lib/argv.js';
 import { installClaude } from '../lib/claude/install.js';
+import { installSeam, resolveSeamRuntimeId, SEAM_RUNTIME_IDS } from '../lib/seams/index.js';
 import { installOpenclaw, OPENCLAW_PLUGIN_VERSION } from '../lib/openclaw/install.js';
 import { resolveOpenclawOnboarding } from '../lib/openclaw/wizard.js';
 import { runTelegramSetup } from '../lib/telegram/setup.js';
@@ -115,6 +116,20 @@ ${bold('Usage:')}
     --no-trust-hooks                     Skip the hook-trust step (codex >= 0.142 silently
                                          skips untrusted hooks — governance won't enforce)
                                          (targets $CODEX_HOME/config.toml when CODEX_HOME is set)
+  dashclaw install <agent>               Wire the enforcement hook into another coding agent. <agent> is one of:
+                                         cursor, copilot, gemini, cline, windsurf, opencode, amp, openhands.
+                                         A blocked tool call is cancelled before it runs; the install ends
+                                         by sending a forbidden write through the wired hook as proof.
+    --endpoint <url>                     Your DashClaw instance URL (or DASHCLAW_BASE_URL / saved config;
+                                         --trial defaults to https://hosted.dashclaw.io)
+    --key <key>                          API key (or DASHCLAW_API_KEY / saved config; --trial prompts via browser signup)
+    --agent-id <id>                      Ledger identity for governed tool calls (default: the agent's name)
+    --observe                            Start in observe mode (fresh installs default to enforce)
+    --project <path>                     For agents that keep hooks per repository (default: cwd)
+    --no-probe                           Skip the proof step at the end
+    --strict                             Where the agent supports it, deny every tool unless the hook is loaded
+    --allow-subagents                    Where sub agent tool calls cannot be governed, let sub agents run anyway
+    --uninstall                          Remove the hook and its files for that agent
   dashclaw install openclaw              Provision DashClaw governance into OpenClaw.
                                          Run bare in a terminal, it walks you through everything:
                                          no instance? it offers the hosted trial or a local
@@ -679,8 +694,35 @@ async function cmdInstallTelegram() {
   }
 }
 
+async function cmdInstallSeam(runtimeId) {
+  try {
+    await installSeam(runtimeId, {
+      // Flags only here: the seam installer resolves env and saved config
+      // itself, and --trial must not be shadowed by a saved instance.
+      endpoint: getFlag('--endpoint') || undefined,
+      apiKey: getFlag('--key') || undefined,
+      agentId: getFlag('--agent-id') || undefined,
+      project: getFlag('--project') || undefined,
+      trial: args.includes('--trial'),
+      observe: args.includes('--observe'),
+      uninstall: args.includes('--uninstall'),
+      noProbe: args.includes('--no-probe'),
+      strict: args.includes('--strict'),
+      allowSubagents: args.includes('--allow-subagents'),
+      prompt: ask,
+      promptSecret: askSecret,
+      logger: console,
+    });
+  } catch (err) {
+    console.error(red(`Error: ${err.message}`));
+    process.exit(1);
+  }
+}
+
 async function cmdInstall() {
   const target = args[1];
+  const seamRuntime = resolveSeamRuntimeId(target);
+  if (seamRuntime) return cmdInstallSeam(seamRuntime);
   switch (target) {
     case 'codex':
       return cmdInstallCodex();
@@ -692,7 +734,8 @@ async function cmdInstall() {
       return cmdInstallTelegram();
     default:
       console.error(`Unknown install target: dashclaw install ${target || '(missing)'}\n` +
-                    'Try: dashclaw install claude [--trial] | dashclaw install codex [--project <path>] | dashclaw install openclaw | dashclaw install telegram');
+                    'Try: dashclaw install claude [--trial] | dashclaw install codex [--project <path>] | dashclaw install openclaw | dashclaw install telegram\n' +
+                    `Other agents: dashclaw install <${SEAM_RUNTIME_IDS.join('|')}>`);
       process.exitCode = 1;
   }
 }

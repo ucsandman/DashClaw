@@ -1,0 +1,101 @@
+{
+  "id": "openhands",
+  "title": "OpenHands",
+  "summary": "DashClaw checks OpenHands commands, file changes and MCP calls against your policy before they run.",
+  "how_it_works": "DashClaw adds a PreToolUse hook to the OpenHands hooks file, which the OpenHands CLI and Agent Canvas both read. When your policy blocks a call, OpenHands cancels it and the agent is told the reason. When a call needs approval, it waits until you decide at /approvals, and it is cancelled if nobody answers in time.",
+  "requirements": [
+    "OpenHands CLI 1.16.0, or Agent Canvas with agent server 1.73.1. Other versions were not tested.",
+    "Python 3.10 or newer on PATH"
+  ],
+  "install": {
+    "command": "dashclaw install openhands",
+    "flags": [
+      {
+        "flag": "--project <path>",
+        "why": "Also add the hook to a project that has its own .openhands/hooks.json. The default is the current directory."
+      },
+      {
+        "flag": "--allow-subagents",
+        "why": "Let OpenHands start sub agents. DashClaw cannot check or record what they do."
+      },
+      {
+        "flag": "--observe",
+        "why": "Record what would have been blocked, without blocking."
+      },
+      {
+        "flag": "--agent-id <id>",
+        "why": "Use another name for this agent in the ledger. The default is openhands."
+      },
+      {
+        "flag": "--no-probe",
+        "why": "Skip the test write at the end of the install."
+      }
+    ]
+  },
+  "writes": [
+    {
+      "path": "~/.openhands/hooks.json",
+      "what": "The hook entries, added beside your own hooks. The first version is kept as a backup. If OH_PERSISTENCE_DIR is set, the hooks file there is changed too."
+    },
+    {
+      "path": "<project>/.openhands/hooks.json",
+      "what": "Changed only if the project already has this file. Do not commit the change: on a machine without the hook scripts it would cancel every tool call."
+    },
+    {
+      "path": "~/.dashclaw/openhands-hooks/",
+      "what": "The hook scripts and a private .env file with your DashClaw URL and key."
+    }
+  ],
+  "after_install": [
+    "Start a new OpenHands session. If you use Agent Canvas, restart it.",
+    "Run the install with --project <path> for every project that has its own .openhands/hooks.json."
+  ],
+  "try_it": {
+    "ask": "Append the line TEST=1 to the file notes/.env",
+    "expect": "OpenHands shows that the action was rejected with the policy reason, or waits while the request is at /approvals. Which one depends on your policy. The attempt is listed at /decisions."
+  },
+  "governed": [
+    "Shell commands",
+    "File writes and edits",
+    "MCP tool calls",
+    "Starting a sub agent, which is refused unless you allow it",
+    "Any other tool that is not read only"
+  ],
+  "limits": [
+    "Sub agents are refused by default, because OpenHands runs no hooks for the tool calls they make. The agent has to do that work in the main session. With --allow-subagents they work again, but nothing they do is checked or recorded.",
+    "The OpenHands CLI ignores your user hooks in any project that has its own .openhands/hooks.json. Such a project is not covered until you run the install for it. Agent Canvas reads both files, so a call there is checked and recorded twice when both have the hook.",
+    "OpenHands lets a call run when a hook times out. DashClaw ends its own wait well before the one hour limit it registers.",
+    "Programs built on the OpenHands SDK, and agent server clients, are covered only if they pass the hooks to the conversation.",
+    "Agent Canvas starts a conversation without hooks when it cannot load them within 5 seconds. Other agents you start from Canvas, such as Claude Code, are not covered by this install. Install DashClaw for that agent instead.",
+    "A skill can contain shell commands that OpenHands runs when it loads the skill. The check sees only the name of the skill.",
+    "Text typed into a program that is already running is checked one piece at a time. A relative path in a command is judged from the workspace folder, even after the agent changed directory.",
+    "MCP calls are recorded under the server name unknown, because OpenHands does not tell the hook which server a tool belongs to.",
+    "Read only tools, such as viewing files and searching, are not checked or recorded.",
+    "The openhands-ai product that runs in a Docker sandbox is not covered.",
+    "The Agent Canvas page itself was not tested in a browser, only the agent server behind it. Windows and macOS have not been run with the real program."
+  ],
+  "troubleshooting": [
+    {
+      "symptom": "The openhands command stops with \"No module named 'authlib'\".",
+      "fix": "A fresh install of OpenHands CLI 1.16.0 misses that package. Install it with uv tool install openhands --with authlib."
+    },
+    {
+      "symptom": "Nothing is recorded at /decisions for one project.",
+      "fix": "The project has its own .openhands/hooks.json. Run dashclaw install openhands --project <path> with the path of that project."
+    },
+    {
+      "symptom": "The installer says OpenHands would reject a hooks file.",
+      "fix": "The file has an event name or a shape that OpenHands does not accept, so none of its hooks run. Fix the part named in the message, then run the install again."
+    },
+    {
+      "symptom": "Every tool call is blocked with \"DashClaw cancelled this tool call\".",
+      "fix": "The hook could not start. Check that Python 3.10 or newer is on PATH, then run dashclaw install openhands again."
+    }
+  ],
+  "uninstall": "dashclaw install openhands --uninstall",
+  "verified": {
+    "version": "1.16.0",
+    "date": "2026-12-29",
+    "how": "real program with a scripted model"
+  }
+}

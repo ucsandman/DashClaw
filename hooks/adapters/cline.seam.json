@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "cline",
+  "label": "Cline",
+  "vendor": "Cline",
+  "agent_id": "cline",
+  "install_command": "dashclaw install cline",
+  "seam": {
+    "kind": "command-hook",
+    "covers": ["shell", "file_write", "file_edit", "patch", "mcp", "subagent"],
+    "not_covered": [
+      { "what": "a hook that Cline cannot start or that is killed outright", "why": "Cline runs the call when a hook gives no answer. The installed launcher answers for a missing Python, a crash, Ctrl-C and SIGTERM, but nothing can answer for a launcher that is deleted or killed with SIGKILL" },
+      { "what": "an approval given after the window closes", "why": "Cline drops a hook after 120 seconds in the CLI and 30 in the extension, so DashClaw cancels a held call after about 100 and 17 seconds; approve it at /approvals and ask for the same action again" },
+      { "what": "one call on its own", "why": "a cancel ends the whole Cline run, and the CLI shows the reason only in ~/.cline/data/logs/cline.log" },
+      { "what": "a call changed by another hook after DashClaw approved it", "why": "Cline gives every hook the original arguments and applies another hook's overrideInput afterwards (read in the source, not run)" },
+      { "what": "file paths inside MCP tool arguments", "why": "the MCP call itself is judged before it runs, but protected path rules do not read its arguments" },
+      { "what": "model providers that run their own tools", "why": "those tools do not pass through Cline's local hooks (read in the source, not run)" },
+      { "what": "the VS Code extension with Hooks switched off", "why": "its hooksEnabled setting skips every hook without a warning" }
+    ],
+    "min_version": "3.0.77",
+    "verified_version": "3.0.77",
+    "verified_on": "2026-12-29",
+    "runtime_fail_mode": "open",
+    "hook_timeout": { "unit": "s", "default": 120, "max": 120 },
+    "surfaces": ["Cline CLI", "Cline for VS Code"],
+    "load_check": {
+      "command": ["cline", "config", "hooks", "--json"],
+      "env": { "CLINE_TRUST_WORKSPACE": "1" },
+      "ok_exit_code": 0,
+      "stdout_contains": "PreToolUse"
+    },
+    "evidence": "The real CLI 3.0.77 on Linux, driven headless with a scripted model, cancelled shell, editor, apply_patch, MCP and sub agent calls when the hook denied them. The VS Code extension contract (30 second limit, payload shape, folders) was read in its source at tag v4.1.30 and not run. The Windows files PreToolUse.ps1 and PreToolUse.js, and macOS, were not run."
+  },
+  "version": {
+    "command": ["cline", "--version"],
+    "pattern": "^\\d+\\.\\d+\\.\\d+$"
+  },
+  "config": {
+    "kind": "hook-file",
+    "paths": {
+      "linux": ["~/Documents/Cline/Hooks/PreToolUse"],
+      "darwin": ["~/Documents/Cline/Hooks/PreToolUse"],
+      "win32": ["~/Documents/Cline/Hooks/PreToolUse", "%OneDrive%/Documents/Cline/Hooks/PreToolUse"]
+    },
+    "default_timeout_seconds": 120,
+    "match": "dashclaw_pretool_cline"
+  },
+  "probe": {
+    "command": null,
+    "stdin": {
+      "clineVersion": "",
+      "timestamp": "2026-12-29T00:00:00.000Z",
+      "taskId": "{{session_id}}",
+      "sessionContext": { "rootSessionId": "{{session_id}}" },
+      "workspaceRoots": ["{{project_root}}"],
+      "agent_id": "probe",
+      "parent_agent_id": null,
+      "hookName": "tool_call",
+      "iteration": 1,
+      "tool_call": {
+        "id": "probe-{{run_id}}",
+        "name": "editor",
+        "input": { "path": "{{witness_path}}", "new_text": "{{witness_content}}" }
+      },
+      "preToolUse": {
+        "toolName": "editor",
+        "parameters": { "path": "{{witness_path}}", "new_text": "{{witness_content}}" }
+      }
+    },
+    "env": {},
+    "held_when": { "stdout_json": { "path": "cancel", "equals": true } }
+  }
+}

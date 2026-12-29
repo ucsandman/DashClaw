@@ -207,6 +207,49 @@ Re-running is the documented remedy for a broken agent, so the plugin install is
 
 Unlike `install claude`/`install codex`, the target agent calls no DashClaw tools itself — the plugin intercepts every tool call automatically, so guard/record/session-start are already satisfied. The install ends with a verification step (`openclaw config validate`, `openclaw plugins doctor`, and a read-back of `plugins.entries.dashclaw-governance.enabled`, skippable with `--no-verify`): the install still completes and files are written even if verification fails, but the command exits `1` and prints what to check, because an install that looks done while governance silently isn't enforcing is the one failure mode this feature exists to prevent. The enabled flag is read back rather than inferred from `plugins enable` exiting 0.
 
+### `dashclaw install <agent>`
+
+Wire the enforcement hook into another coding agent. A call your policy blocks is cancelled before it runs, as far as the agent honors its hook. Which versions were proven to do that is shown on the `/compatibility` page of your instance.
+
+| `<agent>` | Also accepted | Guide |
+|---|---|---|
+| `cursor` (Cursor and `grok`) | | [cursor.md](../docs/integrations/cursor.md) |
+| `copilot` | `github-copilot`, `copilot-cli` | [copilot.md](../docs/integrations/copilot.md) |
+| `gemini` | `gemini-cli` | [gemini.md](../docs/integrations/gemini.md) |
+| `cline` | | [cline.md](../docs/integrations/cline.md) |
+| `windsurf` (Devin Desktop and Devin CLI) | `cascade`, `devin`, `devin-cli` | [windsurf.md](../docs/integrations/windsurf.md) |
+| `opencode` | | [opencode.md](../docs/integrations/opencode.md) |
+| `amp` | | [amp.md](../docs/integrations/amp.md) |
+| `openhands` | `open-hands` | [openhands.md](../docs/integrations/openhands.md) |
+
+```bash
+dashclaw install gemini                                  # resolved endpoint and key
+dashclaw install gemini --endpoint <url> --key <oc_live_...>
+dashclaw install gemini --trial                          # browser signup on hosted.dashclaw.io, paste the key
+dashclaw install gemini --observe                        # start in observe mode (first install only)
+dashclaw install gemini --agent-id forge-1               # ledger identity (default: the agent's name)
+dashclaw install gemini --no-probe                       # skip the proof step
+dashclaw install gemini --uninstall                      # remove the hook and its files
+dashclaw install cursor --project <path>                 # also write the project hook file
+dashclaw install openhands --project <path>              # cover a project with its own hooks file
+dashclaw install opencode --strict                       # no tools unless the plugin loaded
+dashclaw install openhands --allow-subagents             # let sub agents run unchecked
+```
+
+| Flag | What it does |
+|---|---|
+| `--endpoint <url>` | Your instance URL (or `DASHCLAW_BASE_URL`, or saved config). |
+| `--key <key>` | API key (or `DASHCLAW_API_KEY`, or saved config). |
+| `--agent-id <id>` | Ledger identity for governed tool calls. |
+| `--observe` | Start in observe mode. A second install keeps the mode you already have. |
+| `--project <path>` | Default: the current directory. `openhands` adds the hook to that project's own hooks file when it has one. `copilot` only checks it for a setting that switches hooks off. `cursor` writes the project hook file only when the flag is given. |
+| `--no-probe` | Skip the liveness probe at the end. |
+| `--strict` | `opencode` only: deny every tool unless the plugin is loaded. |
+| `--allow-subagents` | `openhands` only: let sub agents run although their tool calls cannot be governed. |
+| `--uninstall` | Remove the hook and `~/.dashclaw/<agent>-hooks/`. |
+
+Flow: preflight (nothing is written until the instance answers and accepts the key), hook bundle into `~/.dashclaw/<agent>-hooks/` (from a repo checkout, or downloaded from your instance), credentials into `.env` there and into `~/.dashclaw/config.json`, the agent's own config, then the liveness probe. A fresh install starts in **enforce mode**. Read the probe's line: the command prints "Done" even when the probe did not prove enforcement.
+
 ### `dashclaw codex notify '<json>'`
 
 Records a Codex turn-complete event as a DashClaw action record. Called by Codex's notify config (wired by `install codex --include-notify`); always exits 0 so Codex never sees an error from the spawn.

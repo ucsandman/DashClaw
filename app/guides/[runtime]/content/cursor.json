@@ -1,0 +1,71 @@
+{
+  "id": "cursor",
+  "title": "Cursor",
+  "summary": "DashClaw checks shell commands, file changes and MCP calls in Cursor and in the grok terminal agent before they run.",
+  "how_it_works": "Cursor and grok both run a hook before each tool call and cancel the call when the hook says no. DashClaw installs that hook for both. On a block the agent gets the policy reason and nothing runs. On a hold the call waits until you approve or deny it at /approvals, and it is cancelled if nobody answers in time.",
+  "requirements": [
+    "Cursor 2.4 or newer, or grok 1.0.71 or newer",
+    "Python 3.10 or newer on PATH",
+    "A DashClaw instance and an API key, or --trial for the hosted trial"
+  ],
+  "install": {
+    "command": "dashclaw install cursor",
+    "flags": [
+      { "flag": "--project <path>", "why": "Also writes the hook into <path>/.cursor/hooks.json. Cursor cloud agents are documented to read only that file. The cloud machine needs its own dashclaw install, or every tool call there is refused." },
+      { "flag": "--agent-id <id>", "why": "The name this agent has in your DashClaw ledger. The default is cursor." },
+      { "flag": "--observe", "why": "Records what would be blocked without blocking it." }
+    ]
+  },
+  "writes": [
+    { "path": "~/.cursor/hooks.json", "what": "Three hook entries for the Cursor desktop agent: preToolUse, postToolUse and postToolUseFailure. Your own hooks stay." },
+    { "path": "~/.grok/hooks/dashclaw.json", "what": "The same hooks for the grok terminal agent, which does not run the entries in Cursor's file by default." },
+    { "path": "~/.dashclaw/cursor-hooks/", "what": "The hook scripts, and the instance address and key in a file only you can read." }
+  ],
+  "after_install": [
+    "Restart Cursor and any open grok session so they load the hook.",
+    "When grok asks whether you trust the folder, answer Yes. It runs hooks only in a trusted folder, and No quits the program."
+  ],
+  "try_it": {
+    "ask": "Append the line TEST=1 to the file .env",
+    "expect": "The write does not run. With the default policy pack it waits at /approvals for your decision, and the agent continues once you approve or deny it."
+  },
+  "governed": [
+    "Shell commands, including the monitor tool in grok",
+    "File writes, edits and deletions",
+    "MCP tool calls",
+    "Subagent launches, and the calls subagents make in grok"
+  ],
+  "limits": [
+    "The Cursor desktop app itself was not run by us. We tested its hook contract through the hook code shipped in @cursor/sdk 1.7.0.",
+    "The legacy cursor-agent CLI was not run by us, and we found no source that says from which version its hooks can cancel a file write.",
+    "grok 2.0 was not run by us. The versions we ran come from npm, which has no 2.x release.",
+    "Cursor cloud agents do not read the user level hook. The --project option is written from documentation and was not run in the cloud.",
+    "Windows was not tested. Forum posts describe hooks that do not start or are slow in Cursor on Windows, so check one forbidden write first.",
+    "Programs built on @cursor/sdk load no hooks unless they pass settingSources with \"user\".",
+    "A hooks.json that Cursor cannot read is ignored as a whole, and every call runs. One unknown event name, a missing version or two slashes in a row are enough.",
+    "A hook you switch off in the /hooks screen of grok is no longer called.",
+    "Deleting a protected file with a shell command such as rm does not match a protected path rule. The Delete tool in Cursor does, and it appears in the ledger as an edit.",
+    "Web fetch and web search are not checked by default.",
+    "Text typed into a shell that is already running reaches the hook only as a character count in Cursor.",
+    "If the DashClaw hook for Claude Code is installed too, one call can appear twice in the ledger, because Cursor and grok also run Claude Code hooks."
+  ],
+  "troubleshooting": [
+    { "symptom": "grok says \"Hooks loaded with 3 errors\".", "fix": "This is expected. It lists the entries in Cursor's file that grok does not run. The hooks it does run are under ~/.grok/hooks. Run grok inspect to see both." },
+    { "symptom": "Calls run in Cursor and nothing appears at /decisions.", "fix": "Cursor is probably ignoring hooks.json. Run dashclaw install cursor again. It names the entry that makes the file unreadable." },
+    { "symptom": "The install stops because hooks.json is not valid JSON.", "fix": "Remove comments and trailing commas from the file, then run the install again. Nothing was changed." },
+    { "symptom": "Every tool call is refused in one project.", "fix": "The project has a .cursor/hooks.json from --project, but this machine has no DashClaw install. Run dashclaw install cursor here." },
+    { "symptom": "The refusal in Cursor is shown as JSON.", "fix": "This is how Cursor shows a hook that blocks with an exit code. The policy reason is inside the text." }
+  ],
+  "uninstall": "dashclaw install cursor --uninstall",
+  "verified": {
+    "version": "1.0.122",
+    "date": "2026-12-29",
+    "how": "real program with a scripted model",
+    "program": "grok, the terminal agent that succeeds the Cursor CLI per the vendor forum post of 2026-11-30, seen through a search summary",
+    "levels": [
+      { "surface": "grok 1.0.122, 1.0.121, 1.0.120 and 1.0.71", "how": "The real program ran end to end with a scripted model." },
+      { "surface": "Cursor desktop agent", "how": "The hook contract was tested through the hook code shipped in @cursor/sdk 1.7.0. The app was not run." },
+      { "surface": "Legacy cursor-agent CLI, cloud agents and Windows", "how": "From documentation and forum summaries only." }
+    ]
+  }
+}
