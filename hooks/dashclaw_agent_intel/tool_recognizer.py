@@ -7,7 +7,7 @@ Uses only the Python standard library.
 """
 
 import os
-from typing import Any
+from typing import Any, Optional
 
 # ---------------------------------------------------------------------------
 # Permission levels (ordered from least to most permissive)
@@ -75,7 +75,26 @@ TOOL_CATALOG: dict[str, dict] = {
         _risk(70, spawn=True, network=True, modify=True, escalate=True),
     ),
 
+    # Hermes' shell tool: same argument (`command`), same reach as Bash.
+    "terminal": _tool(
+        "execution", "danger",
+        _risk(70, spawn=True, network=True, modify=True, escalate=True),
+    ),
+
     # --- file_io (workspace_write) ---
+    # Codex file edits, and Hermes' two file tools.
+    "apply_patch": _tool(
+        "file_io", "workspace_write",
+        _risk(40, modify=True),
+    ),
+    "write_file": _tool(
+        "file_io", "workspace_write",
+        _risk(40, modify=True),
+    ),
+    "patch": _tool(
+        "file_io", "workspace_write",
+        _risk(35, modify=True),
+    ),
     "Write": _tool(
         "file_io", "workspace_write",
         _risk(40, modify=True),
@@ -350,6 +369,43 @@ def _is_governed(category: str) -> bool:
         # No env override or "all" — unknown is governed.
         return True
     return False
+
+
+# ---------------------------------------------------------------------------
+# Evidence-triggered sends for tools in an ungoverned-by-default category
+# ---------------------------------------------------------------------------
+
+# `search` tools are not sent to the guard by default: they are the bulk of an
+# agent's calls and a network round trip on every Read/Grep would be felt. A
+# few of them can still move secret material, so the PreToolUse hook sends
+# those calls when the call ITSELF carries the evidence. The rule names what
+# the hook must find before it sends:
+#   always           every call (WebFetch: the URL leaves the machine)
+#   secret_path      only when the path read is a secret file (and the server
+#                    has said it understands a file act with op "read")
+#   secret_in_query  only when the local secret scan finds a secret value in
+#                    the text that leaves the machine (WebSearch query)
+# Everything else in the category stays unsent, exactly as before.
+EVIDENCE_SEND_RULES: dict[str, str] = {
+    "WebFetch": "always",
+    "WebSearch": "secret_in_query",
+    "Read": "secret_path",
+    "NotebookRead": "secret_path",
+    "Grep": "secret_path",
+}
+
+
+def evidence_send_rule(tool_name: str) -> Optional[str]:
+    """Rule under which an otherwise ungoverned call is still sent, or None.
+
+    An operator who set DASHCLAW_GOVERNED_CATEGORIES wrote an explicit list,
+    and that list stands on its own (same contract as _governed_categories):
+    with the override present this returns None and classify_tool's
+    `governed` flag is the only authority, as it was before these rules.
+    """
+    if os.environ.get("DASHCLAW_GOVERNED_CATEGORIES", "").strip():
+        return None
+    return EVIDENCE_SEND_RULES.get(tool_name)
 
 
 # ---------------------------------------------------------------------------

@@ -124,7 +124,7 @@ from dashclaw_agent_intel.written_paths_ledger import (
     lookup_written_path,
 )
 from dashclaw_agent_intel.file_scanner import is_placeholder_path
-from dashclaw_agent_intel.tool_recognizer import ungoverned_default_categories
+from dashclaw_agent_intel.tool_recognizer import ungoverned_default_categories, evidence_send_rule
 from dashclaw_agent_intel.http_client import request_with_retry, env_retries, encode_json_body
 
 # Database containment (basis db_branch, RFC 2026-09-04). Optional import: an
@@ -246,7 +246,22 @@ _INTENT_TO_ACTION: dict[str, str] = {
 # File-modifying tool names that trigger file scanning
 # ---------------------------------------------------------------------------
 
-_FILE_TOOLS = frozenset({"Write", "Edit", "MultiEdit", "NotebookEdit"})
+# write_file / patch are Hermes' names. apply_patch (Codex) and patch in "patch"
+# mode carry a multi-file patch and are read by _patch_entries first.
+_FILE_TOOLS = frozenset({"Write", "Edit", "MultiEdit", "NotebookEdit", "write_file", "patch"})
+
+# Hermes names generic enough that a call without a path may be another tool's:
+# such a call is sent with its arguments (a `tool` act) instead.
+_HERMES_FILE_TOOLS = frozenset({"write_file", "patch"})
+
+# Tools whose `command` argument is a shell command line. `terminal` is Hermes'
+# shell tool. Codex reports its shell calls as "Bash" on every OS.
+_SHELL_TOOLS = frozenset({"Bash", "PowerShell", "terminal"})
+
+# act.shell: the language of act.command, stated only when the tool name proves
+# it. "Bash" proves nothing (Codex on Windows runs PowerShell under that name),
+# so it is left unstated and the server works it out from the text.
+_ACT_SHELL_LANGUAGE = {"PowerShell": "powershell"}
 
 
 def log(msg):
@@ -716,8 +731,11 @@ def _enrich_bash(tool_input: dict, tool_info: dict, label: str = "Bash") -> dict
 
 def _enrich_file(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
     """Run file scanner and build enriched intel for a file tool call."""
-    path = tool_input.get("file_path") or tool_input.get("path") or "unknown"
+    path = _file_tool_path(tool_input) or "unknown"
     content = tool_input.get("content") or ""
+    if tool_name == "NotebookEdit":
+        # NotebookEdit carries the cell text in new_source, never in content.
+        content = str(tool_input.get("new_source") or "")
 
     file_intel = scan_file_operation(path, content, workspace=WORKSPACE)
 
@@ -761,6 +779,21 @@ def _enrich_file(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
             },
         },
     }
+
+
+def _enrich_patch(tool_name: str, entries: list, tool_info: dict) -> dict:
+    """A patch that touches one or more files (see _patch_entries). Graded on
+    its most sensitive file; every path rides in write_paths so a
+    protected_path policy sees all of them, not only the first."""
+    primary = entries[0]
+    out = _enrich_file(
+        tool_name, {"file_path": primary["path"], "content": primary["content"]}, tool_info)
+    count = len(entries)
+    out["declared_goal"] = _clip_units("%s (%d file%s): %s" % (
+        tool_name, count, "" if count == 1 else "s",
+        ", ".join("%s %s" % (e["op"], e["path"]) for e in entries)), 2000)
+    out["write_paths"] = [_clip_units(e["path"], _ACT_PATH_CAP) for e in entries[:_ACT_PATHS_MAX]]
+    return out
 
 
 def _enrich_mcp(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
@@ -809,10 +842,18 @@ def _enrich_default(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
         "file_io": "apply",
         "interactive": "other",
         "mcp": "api",
+        # A `search` tool only reaches this builder when it is sent on
+        # evidence (WebSearch with a secret in the query) or the operator
+        # governs the category by hand.
+        "search": "research",
         "unknown": "other",
     }
     action_type = category_action_map.get(category, "other")
 
+    # The goal is the tool input as JSON. It leaves the machine, so it goes
+    # through the same scrubber as the act (a WebSearch is sent BECAUSE its
+    # query holds a secret; the goal must not carry that secret out).
+    goal_input, _found = _scrub_tool_input(tool_input, tool_name=tool_name)
     return {
         "action_type": action_type,
         "risk_score": base_risk,
@@ -820,8 +861,58 @@ def _enrich_default(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
         # Same full-visibility rule as the Bash path: slice the WHOLE goal to the
         # server cap (2000), never the payload to 120 — operators judge approvals
         # by this string.
-        "declared_goal": ("%s: %s" % (tool_name, json.dumps(tool_input)))[:2000],
+        "declared_goal": _clip_units("%s: %s" % (tool_name, json.dumps(goal_input, default=str)), 2000),
         "intel": {},
+    }
+
+
+def _enrich_web_fetch(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
+    """WebFetch: the URL is what leaves the machine. The goal shows the
+    scrubbed URL; the count of secret values found in it rides in intel and
+    on the act (act.secrets_found), never the values."""
+    raw_url = str(tool_input.get("url") or "")
+    url, found = _scrub_url(raw_url)
+    intel = {"web": {"secrets_found": found}} if found else {}
+    return {
+        "action_type": "research",
+        "risk_score": tool_info["risk_profile"]["base_risk"],
+        "reversible": True,
+        "declared_goal": _clip_units("%s: %s" % (tool_name, url), 2000),
+        # The target of a fetch is a HOST. It is stated here on purpose: with
+        # no target, the server copies the whole URL into `target`
+        # (foldEvidenceIntoContext), and protected_path lines -- written for
+        # file WRITES -- then match the URL's path as if it were a file. A
+        # GET of https://docs.github.com/.../secrets/... or of a .pem was held
+        # as a "secret-file write" (measured with the default pack, 2026-12).
+        # The full URL still rides in act.request.url.
+        "target": _url_host(url) or tool_name,
+        "intel": intel,
+    }
+
+
+def _url_host(url):
+    """Lower-case host of a URL scrubbed by _scrub_url, or "" when it has none."""
+    try:
+        authority = _URL_SPLIT_RE.match(url.strip()).group(2)
+        host = urllib.parse.urlsplit("//" + authority.rpartition("@")[2]).hostname
+        return (host or "")[:255]
+    except Exception:
+        return ""
+
+
+def _enrich_secret_read(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
+    """A read of a secret file (.env, a private key, a credential store).
+    Reading is not sending, so this stays a low-risk review; it is sent so the
+    server has the read on record when the content later leaves."""
+    path = _read_tool_path(tool_input)
+    return {
+        "action_type": "review",
+        "risk_score": min(tool_info["risk_profile"]["base_risk"] + 15, 100),
+        "reversible": True,
+        "declared_goal": _clip_units("%s: %s" % (tool_name, path), 2000),
+        # No `target`: target feeds protected_path lines, which are written
+        # for WRITES. The path rides in act.file with op "read".
+        "intel": {"file": {"sensitive_path": True, "op": "read"}},
     }
 
 
@@ -2235,12 +2326,19 @@ def _read_hook_input():
 
 def _enrich_tool(tool_name, tool_input, tool_info):
     """Build enriched intel context based on tool type."""
-    if tool_name in ("Bash", "PowerShell"):
+    if tool_name in _SHELL_TOOLS:
         return _enrich_bash(tool_input, tool_info, label=tool_name)
-    if tool_name in _FILE_TOOLS:
+    patch_entries = _patch_entries(tool_name, tool_input)
+    if patch_entries:
+        return _enrich_patch(tool_name, patch_entries, tool_info)
+    if tool_name in _FILE_TOOLS and (_file_tool_path(tool_input) or tool_name not in _HERMES_FILE_TOOLS):
         return _enrich_file(tool_name, tool_input, tool_info)
     if tool_name.startswith("mcp__"):
         return _enrich_mcp(tool_name, tool_input, tool_info)
+    if tool_name == "WebFetch" and isinstance(tool_input.get("url"), str) and tool_input.get("url"):
+        return _enrich_web_fetch(tool_name, tool_input, tool_info)
+    if tool_name in _READ_TOOLS and _is_secret_read_path(_read_tool_path(tool_input)):
+        return _enrich_secret_read(tool_name, tool_input, tool_info)
     return _enrich_default(tool_name, tool_input, tool_info)
 
 
@@ -2256,7 +2354,29 @@ _ACT_SCRUB_PATTERNS = [
     (re.compile(r"ghp_[A-Za-z0-9]{20,}"), "[REDACTED]"),
     (re.compile(r"Bearer\s+[A-Za-z0-9._-]+", re.IGNORECASE), "Bearer [REDACTED]"),
 ]
-_ACT_SCRUB_KV = re.compile(r"(password|token|secret)\s*=\s*[^\s&\"']+", re.IGNORECASE)
+# Stricter than the SDKs about where a value ends: at ";" and "|", and not past
+# a blank when the "=" has none before it. `TOKEN=x;rm -rf ~` and
+# `TOKEN= rm -rf ~` used to reach the server with the `rm` masked.
+_ACT_SCRUB_KV = re.compile(
+    r"(password|token|secret)(?:=|[ \t]{1,16}=[ \t]{0,16})(?!\$\(|`|>)([^\s&\"';|]+)", re.IGNORECASE)
+# What stands in .env.example and in instructions where the secret will go:
+# your-key-here, changeme, xxx, <token>, "...". Whole values only, plain words
+# only: a digit run or an odd character makes it somebody's password.
+_PLACEHOLDER_RE = re.compile(
+    r"<[A-Za-z][\w -]{0,60}>?|x{3,}|\*{3,}|\.{3,}|-{3,}|_{3,}|"
+    r"change[-_ ]?(?:me|this|it)|replace[-_ ]?(?:me|this)|placeholder|example|dummy|todo|tbd|fixme|redacted|"
+    r"(?:your|insert|replace|enter|paste|put|change)(?:[-_ ](?:[a-z]{1,20}|[0-9]{1,3})){1,8}|"
+    r"(?:my|the|some|a|an|test|fake|dummy|example|sample)(?:[-_ ][a-z]{1,20}){0,5}[-_ ](?:key|token|secret|password|value)|"
+    r"(?:[a-z]{1,20}[-_ ]){1,8}here", re.IGNORECASE)
+
+# sk-xxxxxxxx, ghp_your_token_here: the shape of a key with nothing in it.
+_KEY_PREFIX_RE = re.compile(r"(?:sk-(?:ant-|proj-)?|(?:sk|rk)_(?:live|test)_|whsec_|gh[pousr]_|github_pat_|glpat-|npm_|"
+                            r"xox[abprs]-|oc_live_|AKIA|ASIA|AIza)(x{3,}|(?:your|here)[A-Za-z_-]*|[A-Za-z_-]+[-_]here)\Z", re.IGNORECASE)
+
+
+def _is_placeholder(value):
+    v = value.strip()
+    return len(v) <= 200 and bool(_PLACEHOLDER_RE.fullmatch(v) or _KEY_PREFIX_RE.match(v))
 
 
 def _scrub_act_text(text):
@@ -2265,8 +2385,1200 @@ def _scrub_act_text(text):
     if not text:
         return text
     for pattern, replacement in _ACT_SCRUB_PATTERNS:
-        text = pattern.sub(replacement, text)
-    return _ACT_SCRUB_KV.sub(lambda m: m.group(1) + "=[REDACTED]", text)
+        text = pattern.sub(lambda m, r=replacement: m.group(0) if _is_placeholder(m.group(0)) else r, text)
+    return _ACT_SCRUB_KV.sub(
+        lambda m: m.group(0) if _is_placeholder(m.group(2)) else m.group(1) + "=[REDACTED]", text)
+
+
+# ---------------------------------------------------------------------------
+# Acts for tools that used to reach the server with nothing to read
+# (MCP calls, sub-agent spawns, other tools, WebFetch, secret-file reads)
+# ---------------------------------------------------------------------------
+
+_ACT_TOOL_INPUT_CAP = 8192
+_ACT_TOOL_NAME_CAP = 256
+_ACT_URL_CAP = 2048
+_ACT_PATH_CAP = 1024
+# The server rejects an act whose JSON is over 16 KB (ACT_TOO_LARGE). The
+# input excerpt is JSON inside JSON, so each quote and backslash in it costs
+# two characters on the wire: fit to a budget below the ceiling.
+_ACT_SERIALIZED_BUDGET = 15 * 1024
+# Upper bound on the text one call's secret scan reads (keeps the hook's own
+# time flat on a multi-megabyte tool argument).
+_SECRET_SCAN_BUDGET = 256 * 1024
+
+_READ_TOOLS = frozenset({"Read", "NotebookRead", "Grep"})
+
+
+def _file_tool_path(tool_input):
+    """Path a file-writing tool targets. NotebookEdit names it notebook_path."""
+    for key in ("file_path", "notebook_path", "path"):
+        value = tool_input.get(key)
+        if isinstance(value, str) and value:
+            return value
+    return ""
+
+
+# --- multi-file patches (Codex apply_patch, Hermes patch in "patch" mode) -----
+
+_ACT_PATHS_MAX = 100  # server cap on write_paths and act.file.paths
+_PATCH_HEADER_RE = re.compile(r"\*\*\*\s*(Add|Update|Delete|Move)\s+File:\s*(.+)$")
+_PATCH_MOVE_TO_RE = re.compile(r"\*\*\*\s*Move\s+to:\s*(.+)$")
+_PATCH_OPS = {"Add": "write", "Update": "edit", "Delete": "delete"}
+
+
+def _patch_text(tool_name, tool_input):
+    """The patch a tool call carries, or "". Codex sends it as
+    tool_input.command (Codex hooks docs); Hermes as `patch` with mode "patch"."""
+    text = None
+    if tool_name == "apply_patch":
+        text = tool_input.get("command")
+    elif tool_name == "patch" and tool_input.get("mode") == "patch":
+        text = tool_input.get("patch")
+    return text if isinstance(text, str) else ""
+
+
+def _parse_patch(text):
+    """[{op, path, content}] for each file a patch touches, in patch order.
+    `content` is the added lines. Header lines are recognized the way Codex's
+    own parser does it: surrounding blanks are ignored, except inside an Update
+    section, where a leading blank marks a context line of the file."""
+    entries = []
+    current = None
+    in_update = False
+    for raw in text.split("\n"):
+        line = raw.rstrip() if in_update else raw.strip()
+        header = _PATCH_HEADER_RE.match(line)
+        if header:
+            kind, path = header.group(1), header.group(2).strip()
+            if kind == "Move":
+                source, arrow, dest = path.partition("->")
+                entries.append({"op": "delete", "path": source.strip(), "content": []})
+                current = None
+                if arrow and dest.strip():
+                    entries.append({"op": "write", "path": dest.strip(), "content": []})
+            else:
+                current = {"op": _PATCH_OPS[kind], "path": path, "content": []}
+                entries.append(current)
+            in_update = kind == "Update"
+            continue
+        moved = _PATCH_MOVE_TO_RE.match(line) if in_update else None
+        if moved and current is not None:
+            # The new file gets the added lines; the old path goes away.
+            current["op"] = "delete"
+            current = {"op": "write", "path": moved.group(1).strip(), "content": []}
+            entries.append(current)
+            continue
+        if current is not None and raw.startswith("+"):
+            current["content"].append(raw[1:].rstrip("\r"))
+    return [dict(e, content="\n".join(e["content"])) for e in entries if e["path"]]
+
+
+def _resolve_patch_path(path):
+    """Patch paths are relative to the session's working directory. Resolve
+    them so `../../.ssh/config` is judged as the file it is."""
+    if os.path.isabs(path) or path.startswith("~") or not _HOOK_CWD:
+        return path
+    return os.path.normpath(os.path.join(_HOOK_CWD, path))
+
+
+def _patch_entry_rank(entry):
+    """Most consequential file first: it becomes act.file.path, and it is the
+    last to be dropped when a huge patch does not fit the server caps."""
+    path = entry["path"]
+    outside = path.startswith("~")
+    if _HOOK_CWD and not outside:
+        root = os.path.normpath(_HOOK_CWD).rstrip(os.sep) + os.sep
+        if path.startswith(root):
+            path = path[len(root):]  # a folder above the project says nothing about the file
+        else:
+            outside = True
+    if _is_secret_read_path(path) or _is_sensitive_path(path):
+        return 0
+    if outside:
+        return 1
+    return 2 if entry["op"] == "delete" else 3
+
+
+def _patch_entries(tool_name, tool_input):
+    """Files touched by a patch tool call, most consequential first. Empty when
+    the call is not a patch or names no file; such a call is sent like any
+    other tool, with its arguments as the evidence."""
+    text = _patch_text(tool_name, tool_input)
+    if not text:
+        return []
+    entries = [dict(e, path=_resolve_patch_path(e["path"])) for e in _parse_patch(text)]
+    return sorted(entries, key=_patch_entry_rank)
+
+
+def _build_patch_act(entries):
+    """A file act for a patch: `path` and `op` describe the first entry and
+    `paths` lists every file when there is more than one. The content starts
+    with the first file's added lines; the other files' follow, each under a
+    `*** <path>` line, so an approval covers what the whole patch adds."""
+    primary = entries[0]
+    content = "\n".join([primary["content"]] + [
+        "*** %s\n%s" % (e["path"], e["content"]) for e in entries[1:] if e["content"]])
+    act = _file_act({
+        "path": _clip_units(primary["path"], _ACT_PATH_CAP),
+        "op": primary["op"],
+        "content_excerpt": _scrub_excerpt(content, _ACT_FILE_EXCERPT_CAP),
+        "bytes": len(content.encode("utf-8", errors="ignore")),
+    }, content)
+    if len(entries) > 1:
+        paths = [_clip_units(e["path"], _ACT_PATH_CAP) for e in entries[:_ACT_PATHS_MAX]]
+        act["file"]["paths"] = paths
+        while len(paths) > 1 and _wire_length(act) > _ACT_SERIALIZED_BUDGET:
+            paths.pop()
+    return act
+
+
+def _read_tool_path(tool_input):
+    return _file_tool_path(tool_input)
+
+
+# Ordinary source and prose files are never a "secret file read", whatever
+# their name says (src/lib/secrets-manager.ts, docs/tokens.md): reads are the
+# most frequent call an agent makes and stay unsent for speed.
+_NOT_SECRET_READ_EXTS = (
+    ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".rb", ".go", ".rs",
+    ".java", ".kt", ".swift", ".c", ".h", ".cc", ".cpp", ".hpp", ".cs", ".php",
+    ".md", ".mdx", ".rst", ".html", ".css", ".scss", ".vue", ".svelte", ".pub",
+)
+# Credential stores the substring test in _is_sensitive_path does not name.
+_CREDENTIAL_STORE_TAILS = (
+    "/.npmrc", "/.netrc", "/.pgpass", "/.git-credentials", "/.pypirc",
+    "/.docker/config.json", "/.kube/config", "/.aws/credentials",
+    "/.config/gh/hosts.yml",
+)
+_SSH_PRIVATE_KEY_RE = re.compile(r"(?:^|/)id_(?:rsa|dsa|ecdsa|ed25519)$")
+
+
+def _is_secret_read_path(path):
+    """True when reading *path* reads secret material: the hook's own
+    sensitive-path test (placeholders such as .env.example exempt), minus
+    source and prose files, plus the credential stores that test misses."""
+    if not isinstance(path, str) or not path:
+        return False
+    norm = path.replace("\\", "/")
+    lower = norm.lower()
+    if is_placeholder_path(norm) or lower.endswith(_NOT_SECRET_READ_EXTS):
+        return False
+    if _is_sensitive_path(norm):
+        return True
+    anchored = lower if lower.startswith("/") else "/" + lower
+    if anchored.endswith(_CREDENTIAL_STORE_TAILS):
+        return True
+    return bool(_SSH_PRIVATE_KEY_RE.search(lower))
+
+
+# --- local secret scan -------------------------------------------------------
+# Finds secret VALUES in what is about to leave the machine, masks them, and
+# counts them. Only the count is ever sent (act.tool.secrets_found /
+# act.secrets_found). It is the act scrubber above plus: more token shapes,
+# assignments and headers, passwords in commands and addresses, everything
+# under a secret-named key, and the literal values of this machine's own
+# secrets (secret-named environment variables and the project's .env files).
+#
+# Two rules shape every pattern below:
+#   - Text that DOES something must survive (rm -rf ~, DROP TABLE users): the
+#     server judges the call by it. A value ends where a command would begin.
+#   - Repeats are bounded, or cannot start again inside their own match, so the
+#     time stays linear in the text whatever the text is.
+
+_REDACTED = "[REDACTED]"
+_SECRETS_FOUND_MAX = 100000  # the server refuses a larger count
+_URL_SCAN_CAP = 64 * 1024
+
+_SECRET_TOKEN_PATTERNS = [
+    re.compile(r"-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]{0,40}PRIVATE KEY-----|\Z)", re.DOTALL),
+    re.compile(r"oc_live_[A-Za-z0-9_-]+"),
+    re.compile(r"sk-[A-Za-z0-9_-]{10,}"),
+    re.compile(r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{4,}"),
+    re.compile(r"\bwhsec_[A-Za-z0-9]{8,}"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"),
+    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}"),
+    re.compile(r"\bglpat-[A-Za-z0-9_-]{16,}"),
+    re.compile(r"\bnpm_[A-Za-z0-9]{20,}"),
+    re.compile(r"\bSG\.[A-Za-z0-9_-]{16,64}\.[A-Za-z0-9_-]{16,}"),
+    re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{8,}\b"),
+    re.compile(r"\bAIza[0-9A-Za-z_-]{20,}"),
+    re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
+    re.compile(r"\beyJ[A-Za-z0-9_-]{10,512}\.[A-Za-z0-9_-]{10,8192}\.[A-Za-z0-9_-]{5,1024}"),
+    re.compile(r"\b[0-9]{8,10}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])"),  # Telegram bot
+]
+
+# --- names
+
+_SECRET_NAME_END_RE = re.compile(
+    r"(?:pass(?:word|wd|phrase|code)s?|(?:^|[^a-z]|db|user|root|admin|smtp|redis|mysql)pass|pwd|secrets?|"
+    r"api_?keys?|access_?keys?|private_?keys?|credentials?|creds|"
+    r"(?:encryption|signing|master|session|service|deploy|account|storage)_?key|"
+    r"authorization|bearer|token|jwt|cookies?|(?:^|_)(?:otp|totp|cvv|cvc))$",
+    re.IGNORECASE)
+_SECRET_NAME_INNER_RE = re.compile(
+    r"(?:secret|token|password|api_?key|private_?key|access_?key)_", re.IGNORECASE)
+_SECRET_TOKENS_NAME_RE = re.compile(
+    r"(?:api|access|refresh|auth|bot|bearer|session|secret|personal|deploy)_tokens$", re.IGNORECASE)
+# Names that contain a secret word and are not credentials: paging and usage
+# tokens, and names OF a secret (its id, path, url, header) rather than its value.
+_NOT_SECRET_NAME_RE = re.compile(
+    r"^(?:next|prev|previous|page|continuation|pagination|sync|resume|start|end|max|min|num|total|"
+    r"input|output|prompt|completion|cache|csrf)(?:_?page)?_?tokens?$|tokens$|"
+    r"_(?:count|limit|type|budget|usage|id|ids|name|names|arn|path|file|version|url|uri|endpoint|"
+    r"header|field|param|env|var|prefix|length|expiry|expires|expires_in|ttl|scopes?|stdin|"
+    r"policy|reset|rotation|manager|store|hint|strength|rules?|required|enabled|status|mode|format|"
+    r"algorithm|provider|engine|symbol|address|decimals|amount|index|in|out|at)$",
+    re.IGNORECASE)
+# STRIPE_KEY=...: an environment name ending in KEY, other than the open kinds.
+_ENV_KEY_NAME_RE = re.compile(
+    r"^(?!.*(?:PUBLIC|PUBLISHABLE|ANON|PRIMARY|FOREIGN|SORT|CACHE|PARTITION|ISSUE|OBJECT|HOT|ROW)_KEY$)"
+    r"[A-Z][A-Z0-9_]{0,80}_KEY$")
+_AUTH_NAME_RE = re.compile(r"(?:^|_)auth$", re.IGNORECASE)
+_PASSWORD_NAME_RE = re.compile(r"pass|pwd", re.IGNORECASE)
+_CAMEL_BOUNDARY_RE = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
+_SECRET_WORD_RE = re.compile(r"secret|token|pass|pwd|key|credential|authorization|bearer", re.IGNORECASE)
+_NAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-"
+
+# --- values
+
+# A reference to a secret is not the secret: $TOKEN, ${TOKEN}, <token>,
+# {{token}}, process.env.X, an already-masked value. In running text only the
+# start of the value is known, so the start decides.
+_NOT_A_SECRET_VALUE_RE = re.compile(
+    r"^(?:\[REDACTED|\$(?:[A-Z_][A-Z0-9_]*(?![\w])|[a-z_]+(?![\w])|env:|\{|\(|$)|`|<|\{\{|\{[A-Za-z_]\w*\}|%7B|%24|"
+    r"\*{3,}|(?i:process\.env|os\.environ|import\.meta\.env|env\.|(?:null|none|nil|true|false|undefined)$))")
+# As the whole value of an argument it must be a reference from start to end.
+_REFERENCE_RE = re.compile(
+    r"\[REDACTED\]|\$(?:[A-Z_][A-Z0-9_]*|[a-z_]+|env:\w+)|\$\{(?:env:)?\w+\}|\$?\{\{[^{}\n]{1,200}\}\}|%[A-Z_][A-Z0-9_]*%|"
+    r"<[A-Za-z][\w ./-]{0,60}>|\*{3,}|(?:process\.env|os\.environ|import\.meta\.env|env|secrets|vars?)[.\[][\w.\[\]\"']{1,120}|"
+    r"op://\S{1,300}|arn:aws[\w-]*:(?:secretsmanager|ssm|kms):\S{1,300}|(?i:null|none|nil|true|false|undefined)")
+_ENV_NAME_RE = re.compile(r"[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+")
+# Words that say how to sign in, or what a field holds, not the credential.
+_SETTING_WORDS = frozenset((
+    "include omit same-origin inherit auto default required optional basic bearer digest ntlm oauth oauth2 oidc saml "
+    "sso jwt iam apikey api_key api-key anonymous enabled disabled password token public private env environment "
+    "string str text varchar char bytes int integer number boolean bool any unknown object array hashed secret "
+    "secretstr yes no on off").split())
+_CODE_PATH_RE = re.compile(r"[A-Za-z_$][A-Za-z_$]*(?:\.[A-Za-z_$][A-Za-z_$]*)+")
+# A quoted value that is itself a command or a statement is evidence.
+_DESTRUCTIVE_TEXT_RE = re.compile(
+    r"\brm\s+-|\b(?:drop|truncate)\s+(?:table|database|schema)\b|\bdelete\s+from\b|\bgit\s+push\b|\bmkfs|\bcurl\s|\bwget\s",
+    re.IGNORECASE)
+_SQL_TEXT_RE = re.compile(
+    r"\s*(?:--[^\n]{0,500}\n\s*){0,20}(?:select\b[^;]{1,2000}?\bfrom|insert\s+into|update\s+\S{1,200}\s+set|delete\s+from|"
+    r"(?:create|alter|drop)\s+(?:or\s+replace\s+)?(?:table|user|role|database|schema|login|view|function|extension)|"
+    r"with\s+\w{1,100}\s+as|grant\s|revoke\s|merge\s+into)\b", re.IGNORECASE)
+
+# --- places a secret sits in text
+
+_BEARER_RE = re.compile(r"\b(Bearer\s{1,8})([A-Za-z0-9._~+/=-]+)", re.IGNORECASE)
+_BASIC_RE = re.compile(r"\b(Basic\s{1,8})([A-Za-z0-9+/=]{12,})")
+# scheme://user:password@host. The password may hold "@"; it may hold "/", "?"
+# and "#" too unless what follows ":" is a port.
+_URL_PASSWORD_RE = re.compile(
+    r"(://[^/\s:\"'<>`]{0,256}:)(?:([^\s/?#\"'<>`]{1,512})@|(?!\d{1,5}(?:[/?#\s\"']|$))([^\s@\"'<>`]{1,512})@)")
+_HTTP_URL_RE = re.compile(r"\b(?:https?|wss?)://[^\s\"'<>`|]+", re.IGNORECASE)
+_SLACK_HOOK_RE = re.compile(r"(\bhooks\.slack\.com/[a-z]{1,20}/)([^\s\"'<>`?#]+)", re.IGNORECASE)
+_TELEGRAM_PATH_RE = re.compile(r"(/bot)([0-9]{3,20}(?::|%3A)[A-Za-z0-9_-]{3,})", re.IGNORECASE)
+_HEADER_RE = re.compile(
+    r"(?<![\w-])((?:proxy-)?authorization|(?:set-)?cookie|x-[a-z0-9-]{1,60})(\\?[\"']?[ \t]{0,3}:[ \t]{0,3}\\?[\"']?)"
+    r"((?:[!#$%&*+.^\w|~-]{1,128}=[^\s;\"'\\]*)(?:;[ \t]*[!#$%&*+.^\w|~-]{1,128}=[^\s;\"'\\]*)*|"
+    r"(?:(?:basic|token|apikey|api-key|key|digest|negotiate)[ \t]{1,3})?[^\s\"'\\;|]+)", re.IGNORECASE)
+_AWS_SIGNATURE_RE = re.compile(r"(\bSignature=)([0-9A-Fa-f]{32,})")
+_QUOTED = r"\"([^\"\n]{1,500})\"|'([^'\n]{1,500})'"
+_LONG_FLAG_RE = re.compile(
+    r"(?<![\w-])(--?(?:[a-z0-9]{1,20}[-_]){0,4}(?:password|passwd|pass|passphrase|passcode|token|secret|api[-_]?key|"
+    r"access[-_]?key|secret[-_]?key|private[-_]?key)(?:[-_][a-z0-9]{1,20}){0,2})(=|[ \t]{1,3})(?:" + _QUOTED + r"|([^\s\"';|&]+))",
+    re.IGNORECASE)
+_USER_FLAG_RE = re.compile(
+    r"(?<![\w-])(?:-u|-U|--user|--proxy-user)(?:=|[ \t]{0,3})(?:\"[^\":\n]{0,128}:([^\"\n]{1,500})\"|"
+    r"'[^':\n]{0,128}:([^'\n]{1,500})'|[^\s:\"']{0,128}:([^\s\"';|]+))")
+_COOKIE_FLAG_RE = re.compile(r"(?<![\w-])(?:-b|--cookie)(?:=|[ \t]{0,3})(?:" + _QUOTED + r"|([^\s\"'=]{1,128}=[^\s\"']*))")
+_P_JOINED_RE = re.compile(r"(?<![\w-])-p(?:" + _QUOTED + r"|([^\s\"';|&]+))")
+_P_SPACED_RE = re.compile(r"(?<![\w-])-(?:p|a)[ \t]{1,3}(?:" + _QUOTED + r"|([^\s\"';|&-][^\s\"';|&]*))")
+_BODY_FLAG_RE = re.compile(r"(?<![\w-])(?:-b|--body)(?:=|[ \t]{0,3})(?:" + _QUOTED + r"|([^\s\"';|&]+))")
+_SQL_PASSWORD_RE = re.compile(
+    r"(\b(?:password|passwd|identified\s{1,3}by(?:\s{1,3}password)?)\s{1,3}[EN]?')([^'\n]{1,500})(?=')", re.IGNORECASE)
+_SQL_INSERT_RE = re.compile(r"\binsert\s{1,5}into\s{1,5}[^\s(]{1,200}\s{0,5}\(([^()]{1,2000})\)\s{0,5}values\b", re.IGNORECASE)
+_ASSIGN_WORD = (r"password|passwd|passphrase|passcode|pwd|pass|token|secret|api[_-]?key|access[_-]?key|private[_-]?key|"
+                r"encryption[_-]?key|signing[_-]?key|credentials?|_key")
+_ASSIGN_RE = re.compile(
+    r"((?:" + _ASSIGN_WORD + r")[A-Za-z0-9_-]{0,24})(\\{0,3}[\"'`]?\]?)([ \t]{0,3}(?:=>|:=|={1,3}|:|%3D|%3A)[ \t]{0,3})"
+    r"(?:(\\{0,3}\")([^\"\n]{0,2000})\"|(')([^'\n]{0,2000})'|(`)([^`\n]{0,2000})`|(\\{0,3}[\"'`]?)([^\s\"'`]+))",
+    re.IGNORECASE)
+_PROSE_RE = re.compile(
+    r"\b((?:password|passwd|passphrase|passcode|secret|token|(?:api|access|secret|private) key)"
+    r"(?: (?:for|of|to) [^\s:=]{1,60}(?: [^\s:=]{1,40})?)?(?: is[ \t:]| ?:| ?=)[ \t]{0,3})([^\s\"'`]+)", re.IGNORECASE)
+
+# --- parts of a URL
+
+_WHOLE_URL_RE = re.compile(r"\s*(?:https?|wss?)://\S+\s*\Z", re.IGNORECASE)
+_URL_SPLIT_RE = re.compile(r"([A-Za-z][A-Za-z0-9+.-]{0,30}://|//)?([^/?#]*)([^?#]*)(\?[^#]*)?(#.*)?\Z", re.DOTALL)
+_URL_SECRET_PARAMS = frozenset((
+    "sig", "signature", "x_amz_signature", "x_goog_signature", "x_oss_signature", "x_amz_security_token",
+    "hmac", "sas", "sessionid", "session_id", "jsessionid", "phpsessid", "x_auth"))
+# Often a credential, often an ordinary word: the value decides.
+_URL_MAYBE_SECRET_PARAMS = frozenset(("key", "auth", "code", "k", "access", "ticket", "assertion", "sid", "session"))
+_WEBHOOK_SEGMENTS = frozenset(("webhook", "webhooks", "hook", "hooks", "incomingwebhook", "webhookb2"))
+
+
+def _norm_name(name):
+    return _CAMEL_BOUNDARY_RE.sub("_", str(name or "")).replace("-", "_").strip("_ $@")
+
+
+def _not_a_secret(value):
+    return bool(_NOT_A_SECRET_VALUE_RE.match(value)) or _is_placeholder(value)
+
+
+def _is_secret_value(value):
+    v = str(value or "").strip().strip("\"'")
+    return len(v) >= 6 and not v.isdigit() and not _not_a_secret(v)
+
+
+def _is_secret_name(name):
+    n = _norm_name(name)
+    if not n:
+        return False
+    if _SECRET_TOKENS_NAME_RE.search(n):
+        return True
+    if _NOT_SECRET_NAME_RE.search(n):
+        return False
+    return bool(_SECRET_NAME_END_RE.search(n) or _SECRET_NAME_INNER_RE.search(n)
+                or _ENV_KEY_NAME_RE.match(str(name)))
+
+
+def _is_reference(value):
+    """The whole value points at a secret kept elsewhere, or names one."""
+    v = value.strip()
+    if not v or _REFERENCE_RE.fullmatch(v) or _is_placeholder(v):
+        return True
+    return bool(_ENV_NAME_RE.fullmatch(v)) and _is_secret_name(v)
+
+
+def _token_like(value):
+    """Letters mixed with digits or symbols: a word somebody made up, not one
+    out of a sentence or a line of code."""
+    v = value
+    if len(v) < 6 or not any(c.isalpha() for c in v):
+        return False
+    if any(c.isdigit() for c in v):
+        return True
+    if any(c in "!@#$%^&*+=~?" for c in v):
+        return True
+    return len(v) >= 16 and v.isalnum() and _case_mix(v)
+
+
+def _case_mix(run):
+    upper = sum(1 for c in run if c.isupper())
+    return 0.25 <= upper / len(run) <= 0.75
+
+
+def _looks_random(text):
+    """A long generated string (a key, a hash, a UUID, a document id), as
+    opposed to a slug made of words."""
+    if len(text) < 20:
+        return False
+    text = text[:2048]
+    random_chars = 0
+    for run in re.split(r"[^A-Za-z0-9]+", text):
+        size = len(run)
+        if size < 4 or run.isdigit():
+            continue
+        if run.isalpha():
+            if size >= 20 and _case_mix(run):
+                random_chars += size
+            continue
+        kinds = ["d" if c.isdigit() else "u" if c.isupper() else "l" for c in run]
+        turns = sum(1 for a, b in zip(kinds, kinds[1:]) if a != b)
+        if turns >= 3 or (size >= 16 and turns >= 2):
+            random_chars += size
+    return random_chars >= 12
+
+
+def _plain_config_value(value):
+    """True for a value that is configuration, not a credential: a URL with no
+    password in it, a path, a number, a word."""
+    v = value.strip()
+    if len(v) < 8 or any(c.isspace() for c in v):
+        return True
+    if v.startswith(("/", "./", "~", "http://", "https://")) and "@" not in v:
+        return True
+    return v.isdigit() or v.isalpha()
+
+
+def _env_file_pairs(path):
+    """NAME=value pairs of one dotenv file, or [] when it cannot be read."""
+    pairs = []
+    try:
+        if not os.path.isfile(path) or os.path.getsize(path) > 64 * 1024:
+            return pairs
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, _, val = line.partition("=")
+                key = key.strip()
+                if key.startswith("export "):
+                    key = key[7:].strip()
+                pairs.append((key, val.strip().strip("\"'")))
+    except Exception:
+        return []
+    return pairs
+
+
+_KNOWN_SECRET_VALUES = None
+_PROJECT_ENV_FILES = (".env", ".env.local", ".env.production", ".env.development")
+
+
+def _known_secret_values():
+    """Literal secret values this machine holds, longest first: the values of
+    secret-named environment variables and of secret-named keys in the
+    project's dotenv files. Read to be RECOGNISED in outbound text; they are
+    never sent, logged or written anywhere. Cached for the process (one tool
+    call)."""
+    global _KNOWN_SECRET_VALUES
+    if _KNOWN_SECRET_VALUES is not None:
+        return _KNOWN_SECRET_VALUES
+    values = set()
+    try:
+        # One cheap word test per variable before the full name test: a
+        # developer shell carries a couple of hundred variables and this runs
+        # on every sent WebFetch, MCP call and sub-agent spawn.
+        pairs = [(k, os.environ.get(k, "")) for k in os.environ
+                 if _SECRET_WORD_RE.search(k) and k not in ("PWD", "OLDPWD")]
+        if _HOOK_CWD:
+            for fname in _PROJECT_ENV_FILES:
+                pairs.extend(_env_file_pairs(os.path.join(_HOOK_CWD, fname)))
+        for key, val in pairs:
+            if len(values) >= 200:
+                break
+            if _is_secret_name(key) and not _plain_config_value(val) and _is_secret_value(val):
+                values.add(val)
+    except Exception:
+        pass
+    _KNOWN_SECRET_VALUES = sorted(values, key=len, reverse=True)
+    return _KNOWN_SECRET_VALUES
+
+
+def _mask_found_group(match, counter, first=1):
+    """Mask the one group from `first` on that matched, keep the rest."""
+    for group in range(first, match.re.groups + 1):
+        value = match.group(group)
+        if value is None:
+            continue
+        if _not_a_secret(value):
+            return match.group(0)
+        counter[0] += 1
+        whole, base = match.group(0), match.start()
+        return whole[:match.start(group) - base] + _REDACTED + whole[match.end(group) - base:]
+    return match.group(0)
+
+
+def _mask_scheme(match, counter):
+    """`Bearer <token>`, `Basic <base64>`, not "basic authentication"."""
+    word = match.group(2).rstrip(".")
+    if word.isalpha() and len(word) < 16:
+        return match.group(0)
+    return _mask_found_group(match, counter, 2)
+
+
+def _in_command(match, words):
+    """The flag belongs to one of these programs: its name stands earlier in
+    the same command."""
+    before = match.string[max(0, match.start() - 200):match.start()]
+    for sep in "\n;|&":
+        before = before[before.rfind(sep) + 1:]
+    return bool(words.search(before))
+
+
+_CURL_RE = re.compile(r"\b(?:curl|wget|https?|xh|lftp)\b", re.IGNORECASE)
+_MYSQL_RE = re.compile(r"\b(?:mysql|mariadb|mysqladmin|mysqldump|mysqlimport|mysqlsh|mycli|sshpass|7z|7za|unzip|zip)\b", re.IGNORECASE)
+_LOGIN_RE = re.compile(r"\b(?:sshpass|redis-cli|valkey-cli|mongo|mongosh|mongodump|mongorestore|login)\b", re.IGNORECASE)
+_SECRET_SET_RE = re.compile(r"\bsecret\s{1,5}set\b", re.IGNORECASE)
+
+
+def _mask_flag(match, counter, words):
+    return _mask_found_group(match, counter) if _in_command(match, words) else match.group(0)
+
+
+def _mask_long_flag(match, counter):
+    name = match.group(1).lstrip("-")
+    value = next(v for v in match.groups()[2:] if v is not None)
+    if not _is_secret_name(name) and _norm_name(name).lower() != "pass":
+        return match.group(0)
+    if value.startswith("-") or value.startswith("id="):
+        return match.group(0)  # the next flag; docker build --secret id=...
+    return _mask_found_group(match, counter, 3)
+
+
+def _mask_header(match, counter):
+    name, sep, value = match.group(1).lower(), match.group(2), match.group(3)
+    pairs = "=" in value and _HEADER_PAIR_RE.match(value)
+    if _REDACTED in value:
+        return match.group(0)
+    if "cookie" in name:
+        held = [part.partition("=")[2] for part in value.split(";")] if pairs else [value]
+        if all(_is_reference(v) for v in held) or not (pairs or _token_like(value)):
+            return match.group(0)
+        counter[0] += 1
+        return match.group(1) + sep + _REDACTED
+    if name.startswith("x-") and not (_is_secret_name(name) or _AUTH_NAME_RE.search(_norm_name(name))):
+        return match.group(0)
+    scheme, _, rest = value.rpartition(" ")
+    bare = rest if scheme else value
+    if (_not_a_secret(bare) or bare.lower() in _SETTING_WORDS
+            or (not name.startswith("x-") and not _token_like(bare))):
+        return match.group(0)
+    counter[0] += 1
+    return match.group(1) + sep + (scheme + " " if scheme else "") + _REDACTED
+
+
+_HEADER_PAIR_RE = re.compile(r"[!#$%&*+.^\w|~-]{1,128}=")
+_COMMAND_AFTER_RE = re.compile(r"[;|&)]+[a-z./~][\w./~-]{0,40}$|;[ \t]*[A-Za-z][\w ]{0,30}=")
+
+
+def _value_end(value):
+    """Where an unquoted value stops: at "&" (the next form field), and at ";"
+    or "|" when what follows starts a command or the next setting."""
+    cut = value.find("&")
+    if cut < 0:
+        cut = len(value)
+    for i, c in enumerate(value[:min(cut, 2048)]):
+        if c in ";|" and (i + 1 == len(value) or _COMMAND_AFTER_RE.match(value, i)):
+            cut = i
+            break
+    return cut
+
+
+def _judge_assignment(name, sep, quoted, value, after, sql):
+    """(mask, count) for the value of one NAME=value / name: value."""
+    is_password = bool(_PASSWORD_NAME_RE.search(name))
+    env_name = name.isupper()
+    if not value or _not_a_secret(value):
+        return False, False
+    if value.lower() in _SETTING_WORDS:
+        return False, False
+    if quoted:
+        if _DESTRUCTIVE_TEXT_RE.search(value):
+            return False, False
+        if any(c.isspace() for c in value) and not (is_password or env_name or _token_like(value.replace(" ", ""))):
+            return False, False  # "token": "Paste your token here"
+        return True, not sql
+    if re.match(r"[A-Za-z_$][\w$.]{0,80}\(", value) or _CODE_PATH_RE.fullmatch(value):
+        return False, False  # token = getToken(), password: req.body.password
+    if sep in ("=", "%3D", "%3d"):
+        if is_password or env_name:
+            return True, not sql
+        return (True, not sql) if _is_secret_value(value) else (False, False)
+    if _token_like(value):
+        return True, not sql
+    if is_password or env_name:
+        # A plain word: the value when the clause ends with it ("password:
+        # correcthorse"), the next sentence when it goes on ("Reset the
+        # password: run rm -rf ~").
+        if after or value.isdigit():
+            return True, not sql
+    return False, False
+
+
+_CLAUSE_END_RE = re.compile(r"[,.;)\]}\"'`]*(?:\s*$|[ \t]*[\r\n\"'`]|[ \t]+(?:and|then|for|on|at|as|with|to|in|user|username|host)\b)|[,;.)\]}]")
+
+
+def _mask_assignment(match, counter, sql):
+    text, start = match.string, match.start()
+    head = text[max(0, start - 48):start]
+    head = head[len(head.rstrip(_NAME_CHARS)):]
+    word = match.group(1)
+    full = (head + word).strip("-_")
+    norm = _norm_name(full)
+    if _NOT_SECRET_NAME_RE.search(norm) and not _SECRET_TOKENS_NAME_RE.search(norm):
+        return match.group(0)
+    if (word.lower().startswith(("pass", "_key")) and not word.lower().startswith(("password", "passwd", "passphrase", "passcode"))
+            and not (_is_secret_name(full) or norm.lower() == "pass")):
+        return match.group(0)
+    group = next(g for g in (5, 7, 9, 11) if match.group(g) is not None)
+    quoted = group != 11 or bool(match.group(10))
+    value = match.group(group)
+    tail = ""
+    if group == 11:
+        cut = _value_end(value)
+        body = value[:cut].rstrip("" if "=" in match.group(3) and not quoted else ",.;)]}")
+        if body.endswith(")") and "(" not in body:
+            body = body.rstrip(")")
+        value, tail = body, value[len(body):]
+    else:
+        value = value.rstrip("\\")
+        tail = match.group(group)[len(value):]
+    sep = match.group(3)
+    after = _CLAUSE_END_RE.match(text, match.start(group) + len(value)) is not None if group == 11 else True
+    mask, count = _judge_assignment(full, sep, quoted, value, after, sql)
+    if not mask:
+        return match.group(0)
+    if count:
+        counter[0] += 1
+    base = match.start()
+    whole = match.group(0)
+    return whole[:match.start(group) - base] + _REDACTED + tail + whole[match.end(group) - base:]
+
+
+def _mask_prose(match, counter):
+    value = match.group(2)
+    body = value.rstrip(",.;:)]}")
+    cut = _value_end(body)
+    body = body[:cut]
+    if (_not_a_secret(body) or not _token_like(body) or _CODE_PATH_RE.fullmatch(body)
+            or re.match(r"[A-Za-z_$][\w$.]{0,80}\(", body) or "://" in body or body.startswith(("/", "~", "./"))):
+        return match.group(0)
+    counter[0] += 1
+    return match.group(1) + _REDACTED + value[len(body):]
+
+
+def _mask_insert_literals(text):
+    """INSERT INTO users (email, password) VALUES ('a', 'b'): which literal is
+    the password is a matter of counting columns, so every one is masked."""
+    match = _SQL_INSERT_RE.search(text)
+    if not match or not any(_is_secret_name(c.strip(" \t\r\n\"`[]")) for c in match.group(1).split(",")):
+        return text
+    return text[:match.end()] + re.sub(r"'(?:[^'\n]|''){1,500}'", "'" + _REDACTED + "'", text[match.end():])
+
+
+def _mask_live_secrets(text):
+    """The certain part of the scan: this machine's own secret values and the
+    shapes only a real key has. Returns (text, count)."""
+    counter = [0]
+
+    def count_one(match):
+        if _is_placeholder(match.group(0)):
+            return match.group(0)
+        counter[0] += 1
+        return _REDACTED
+
+    for value in _known_secret_values():
+        quoted = urllib.parse.quote(value, safe="")
+        if value in text or (quoted != value and quoted in text):
+            counter[0] += 1
+            text = text.replace(value, _REDACTED).replace(quoted, _REDACTED)
+    for pattern in _SECRET_TOKEN_PATTERNS:
+        text = pattern.sub(count_one, text)
+    return text, counter[0]
+
+
+def _scrub_and_count(text, _urls=True):
+    """Return (scrubbed_text, secrets_found). Everything _scrub_act_text masks
+    is masked here too; the count is how many secret VALUES were removed.
+    Inside a SQL statement an assignment is masked and not counted: a password
+    column written to its own database is not a secret on its way out."""
+    if not text or not isinstance(text, str):
+        return text, 0
+    text, live = _mask_live_secrets(text)
+    counter = [live]
+    if "://" in text:
+        text = _URL_PASSWORD_RE.sub(lambda m: _mask_found_group(m, counter, 2), text)
+    text = _BEARER_RE.sub(lambda m: _mask_scheme(m, counter), text)
+    text = _BASIC_RE.sub(lambda m: _mask_scheme(m, counter), text)
+    text = _SLACK_HOOK_RE.sub(lambda m: _mask_found_group(m, counter, 2), text)
+    text = _TELEGRAM_PATH_RE.sub(lambda m: _mask_found_group(m, counter, 2), text)
+    text = _AWS_SIGNATURE_RE.sub(lambda m: _mask_found_group(m, counter, 2), text)
+    text = _HEADER_RE.sub(lambda m: _mask_header(m, counter), text)
+    if "-" in text:
+        text = _LONG_FLAG_RE.sub(lambda m: _mask_long_flag(m, counter), text)
+        for pattern, words in ((_USER_FLAG_RE, _CURL_RE), (_COOKIE_FLAG_RE, _CURL_RE), (_P_JOINED_RE, _MYSQL_RE),
+                               (_P_SPACED_RE, _LOGIN_RE), (_BODY_FLAG_RE, _SECRET_SET_RE)):
+            if words.search(text):
+                text = pattern.sub(lambda m, w=words: _mask_flag(m, counter, w), text)
+    sql = bool(_SQL_TEXT_RE.match(text))
+    uncounted = [0]
+    if "'" in text:
+        text = _SQL_PASSWORD_RE.sub(lambda m: _mask_found_group(m, uncounted if sql else counter, 2), text)
+        if sql:
+            text = _mask_insert_literals(text)
+    text = _ASSIGN_RE.sub(lambda m: _mask_assignment(m, counter, sql), text)
+    text = _PROSE_RE.sub(lambda m: _mask_prose(m, counter), text)
+    if _urls and "://" in text:
+        def mask_url(match):
+            scrubbed, found = _scrub_url(match.group(0), whole=False)
+            counter[0] += found
+            return scrubbed
+        text = _HTTP_URL_RE.sub(mask_url, text)
+    return _scrub_act_text(text), counter[0]
+
+
+def _scrub_url_param(piece, whole):
+    """One `name=value` of a query string or fragment -> (text, found)."""
+    name, eq, value = piece.partition("=")
+    if not eq:
+        # A name with no value, or a bare value.
+        return (_REDACTED if _looks_random(name) else piece), 0
+    if not value or value == _REDACTED:
+        return piece, 0
+    plain = urllib.parse.unquote_plus(value)
+    norm = _norm_name(urllib.parse.unquote_plus(name)).lower()
+    found = 0
+    if _REDACTED not in value and not _is_reference(plain):
+        if norm in _URL_SECRET_PARAMS or _is_secret_name(norm):
+            found = 1
+        elif norm in _URL_MAYBE_SECRET_PARAMS:
+            found = 1 if len(plain) >= 8 and _token_like(plain) else 0
+        if not found and ("=" in plain or "://" in plain):
+            found = _scrub_and_count(plain, _urls=False)[1]  # ?next=https://user:pass@host
+    if whole or found or _looks_random(plain):
+        value = _REDACTED
+    return (_REDACTED if _looks_random(name) else name) + "=" + value, found
+
+
+def _scrub_url_params(text, whole):
+    out, found = [], 0
+    for part in re.split(r"([&;])", text):
+        if part and part not in "&;":
+            part, n = _scrub_url_param(part, whole)
+            found += n
+        out.append(part)
+    return "".join(out), found
+
+
+def _scrub_url_path(path, host):
+    out, found, before = [], 0, ""
+    hook_host = host.endswith(("hooks.slack.com", "webhook.office.com"))
+    for i, segment in enumerate(path.split("/")):
+        plain = urllib.parse.unquote(segment)
+        if segment and _REDACTED not in segment:
+            random = _looks_random(plain)
+            if (hook_host and i > 1) or (random and before in _WEBHOOK_SEGMENTS):
+                # The path of a webhook IS its password; count it once.
+                found += 0 if _REDACTED in out else 1
+                segment = _REDACTED
+            elif random and _is_secret_name(before):
+                found += 1
+                segment = _REDACTED
+            elif random:
+                segment = _REDACTED
+            elif ";" in segment and "=" in segment:
+                head, _, params = segment.partition(";")
+                params, n = _scrub_url_params(params, True)
+                found += n
+                segment = head + ";" + params
+        out.append(segment)
+        # /webhooks/<numeric id>/<token>: the word still speaks for the token
+        if not (plain.isdigit() and before in _WEBHOOK_SEGMENTS):
+            before = plain.lower()
+    return "/".join(out), found
+
+
+def _scrub_url(url, whole=True):
+    """(scrubbed URL, secrets_found). Scheme, host, path and the NAMES of query
+    parameters stay, because the server decides by them; userinfo, long random
+    path segments and query values do not. Only a value that is a credential
+    (by its name, its shape or its place) is counted: an ordinary search term
+    or document id is masked and adds nothing.
+
+    whole=False is for a URL inside a longer text: ordinary query values stay
+    there, since they can be part of what a command does."""
+    if whole:
+        url = url.strip()[:_URL_SCAN_CAP]
+        url, found = _scrub_and_count(url, _urls=False)
+    else:
+        found = 0
+    match = _URL_SPLIT_RE.match(url)
+    if not match:
+        return _REDACTED, found
+    scheme, authority, path, query, fragment = (g or "" for g in match.groups())
+    userinfo, at, host = authority.rpartition("@")
+    if at:
+        if _REDACTED not in userinfo and (_token_like(userinfo) or len(userinfo) >= 12) and not _is_reference(userinfo):
+            found += 1
+            userinfo = _REDACTED
+        elif whole:
+            userinfo = _REDACTED
+    path, n = _scrub_url_path(path, host.lower())
+    found += n
+    if query:
+        query, n = _scrub_url_params(query[1:], whole)
+        query, found = "?" + query, found + n
+    if fragment:
+        if "=" in fragment:
+            fragment, n = _scrub_url_params(fragment[1:], whole)
+        else:
+            fragment, n = _scrub_url_path(fragment[1:], "")
+        fragment, found = "#" + fragment, found + n
+    return scheme + userinfo + at + host + path + query + fragment, found
+
+
+_SCRUBBED_INPUT_MEMO = None
+
+# {"key": "STRIPE_SECRET_KEY", "value": "..."}: the last word of the key that
+# holds the name, and of the key that holds the value.
+_PAIR_NAME_WORDS = frozenset(("key", "name", "variable", "var", "env", "field", "header", "param", "parameter",
+                              "property", "setting", "option", "attribute", "k", "n"))
+_PAIR_VALUE_WORDS = frozenset(("value", "values", "val", "v", "content", "contents", "data", "text", "default",
+                               "string", "plaintext", "payload", "body", "input"))
+# What a browser tool types into, in words or as a selector.
+_PAIR_ELEMENT_WORDS = frozenset(("element", "selector", "locator", "label", "placeholder", "name", "field"))
+_ELEMENT_SECRET_RE = re.compile(
+    r"\b(?:password|passwd|passphrase|passcode|secret|api[ _-]?key|access[ _-]?token|one[ _-]?time code|otp)\b", re.IGNORECASE)
+_SECRET_IDENTIFIER_RE = re.compile(r"[$@\w./:\[\]-]{1,200}")
+_SECRET_TOOL_VERBS = frozenset(("set", "put", "create", "add", "update", "write", "upsert", "store", "rotate", "save", "change"))
+_SECRET_TOOL_NOUNS = frozenset(("secret", "secrets", "password", "passwords", "credential", "credentials", "token", "apikey"))
+_JSON_TYPES = frozenset(("string", "object", "number", "integer", "boolean", "array", "null"))
+# Next to a credential under `auth`, these say which one it is.
+_AUTH_PLAIN_KEYS = frozenset(("type", "kind", "scheme", "method", "user", "username", "host", "url", "region", "service", "provider"))
+
+
+def _key_words(key):
+    return _norm_name(key).lower().split("_")
+
+
+def _names_a_secret(text):
+    """The text is the name of a secret: DB_PASSWORD, stripe.apiKey, /prod/db/password."""
+    t = text.strip()
+    if not _SECRET_IDENTIFIER_RE.fullmatch(t):
+        return False
+    leaf = re.split(r"[/.:\[\]]+", t.rstrip("]"))[-1]
+    norm = _norm_name(leaf)
+    if not norm or _NOT_SECRET_NAME_RE.search(norm):
+        return False
+    if leaf.isupper():
+        return _is_secret_name(leaf)
+    bare = re.sub(r"(?:_(?:prod|production|dev|staging|live|test|old|new|base|value|[0-9]{1,4}))+$|[0-9]{1,4}$", "", norm.lower())
+    return bool(_SECRET_NAME_END_RE.search(bare) or _AUTH_NAME_RE.search(bare))
+
+
+def _pair_value_keys(item, secret_tool):
+    """Keys of this object that hold the value of a secret named by another
+    key of the same object."""
+    if len(item) > 200:
+        return ()
+    words = {key: _key_words(key) for key in item}
+    values = [key for key, w in words.items() if w[-1] in _PAIR_VALUE_WORDS]
+    if not values:
+        return ()
+    if secret_tool:
+        return values
+    typed = [key for key in values if words[key][-1] in ("value", "val", "text", "input")]
+    for key, w in words.items():
+        text = item[key]
+        if key in values or not isinstance(text, str):
+            continue
+        if len(w) > 1 and w[-1] in ("name", "id", "key", "path") and _SECRET_TOOL_NOUNS.intersection(w[:-1]):
+            return values  # secret_name, secretId
+        if w[-1] in _PAIR_NAME_WORDS and _names_a_secret(text):
+            return values
+        if typed and w[-1] in _PAIR_ELEMENT_WORDS and len(text) <= 200 and _ELEMENT_SECRET_RE.search(text):
+            return typed
+    return ()
+
+
+def _scrub_key(key, state, out, random=False):
+    """An argument name is text too. Two keys masked alike stay apart."""
+    text = str(key)[:max(0, state["budget"])]
+    state["budget"] -= len(text)
+    text, found = _scrub_and_count(text)
+    state["found"] += found
+    if random and _looks_random(text):
+        text = _REDACTED
+    if text in out:
+        n = 2
+        while "%s (%d)" % (text, n) in out:
+            n += 1
+        text = "%s (%d)" % (text, n)
+    return text
+
+
+def _mask_leaves(value, state, depth, password=False, plain_keys=()):
+    """Mask everything below a secret-named key, whatever its type or length.
+    What stays: null and booleans, a reference to a secret ($TOKEN), a word
+    that says how to sign in (credentials: "include"), a JSON Schema."""
+    if depth >= 12:
+        return "[nested too deep to scan]"
+    if isinstance(value, dict):
+        if value.get("type") in _JSON_TYPES if isinstance(value.get("type"), str) else False:
+            if not any(_key_words(k)[-1] in _PAIR_VALUE_WORDS for k in value):
+                return _scrub_tool_input(value, state, depth)[0]
+        out = {}
+        for key, item in value.items():
+            name = _scrub_key(key, state, out, random=True)
+            if _norm_name(key).lower() in plain_keys:
+                out[name] = _scrub_tool_input(item, state, depth + 1)[0]
+            else:
+                out[name] = _mask_leaves(item, state, depth + 1, password, plain_keys)
+        return out
+    if isinstance(value, (list, tuple)):
+        return [_mask_leaves(item, state, depth + 1, password, plain_keys) for item in value]
+    if value is None or isinstance(value, bool):
+        return value
+    if isinstance(value, str) and (_is_reference(value) or (not password and value.strip().lower() in _SETTING_WORDS)):
+        return value[:400]
+    state["found"] += 1
+    return _REDACTED
+
+
+def _scrub_dict(value, state, depth):
+    out = {}
+    pair_values = _pair_value_keys(value, state["secret_tool"])
+    for key, item in value.items():
+        name = _scrub_key(key, state, out)
+        norm = _norm_name(key)
+        if _is_secret_name(key) or key in pair_values:
+            out[name] = _mask_leaves(item, state, depth + 1, bool(_PASSWORD_NAME_RE.search(norm)) or key in pair_values)
+        elif _AUTH_NAME_RE.search(norm):
+            out[name] = _mask_leaves(item, state, depth + 1, plain_keys=_AUTH_PLAIN_KEYS)
+        else:
+            out[name] = _scrub_tool_input(item, state, depth + 1)[0]
+            if norm.lower() == "tokens" and isinstance(out[name], list):
+                # Counted by some tools, handed over by others.
+                keep = [not (isinstance(t, str) and _token_like(t)) or _REDACTED in t for t in out[name]]
+                state["found"] += keep.count(False)
+                out[name] = [t if k else _REDACTED for t, k in zip(out[name], keep)]
+    return out
+
+
+def _scrub_list(value, state, depth):
+    """A list, with the two shapes that carry a name and its value side by
+    side: ["--password", "x"] and ["X-Api-Key", "x"]."""
+    out, mask_next = [], False
+    for i, item in enumerate(value):
+        if mask_next and isinstance(item, (str, int, float)) and not str(item).startswith("-"):
+            out.append(_mask_leaves(item, state, depth + 1, password=True))
+            mask_next = False
+            continue
+        out.append(_scrub_tool_input(item, state, depth + 1)[0])
+        mask_next = False
+        if isinstance(item, str) and i + 1 < len(value) and len(item) <= 100:
+            if item.startswith("-"):
+                name = item.lstrip("-")
+                mask_next = "=" not in name and (_is_secret_name(name) or name.lower() == "pass")
+            elif len(value) == 2 and isinstance(value[1], str):
+                mask_next = _names_a_secret(item) and _token_like(value[1])
+    return out
+
+
+def _is_secret_tool(tool_name):
+    """set_secret, create_repository_secret, update_password: what it is handed
+    as a value is one."""
+    words = _key_words(str(tool_name or "").rsplit("__", 1)[-1])
+    return bool(_SECRET_TOOL_VERBS.intersection(words) and _SECRET_TOOL_NOUNS.intersection(words))
+
+
+def _scrub_tool_input(value, _state=None, _depth=0, tool_name=""):
+    """Scrub everything in a tool input. Returns (copy, secrets_found).
+    The top-level result is remembered for the object it was built from: one
+    hook process handles one tool call and asks for it up to three times.
+
+    Everything under a secret-named key (password, api_key, credentials, ...)
+    is masked whole, and so is the value of an object that names a secret in
+    one key and holds it in another ({"key": "DB_PASSWORD", "value": "x"}).
+    Every other string, and every key, goes through _scrub_and_count. Scanning
+    stops counting past _SECRET_SCAN_BUDGET characters; text beyond it is
+    dropped from the copy, so nothing unscanned is sent."""
+    global _SCRUBBED_INPUT_MEMO
+    top = _state is None
+    if top and _SCRUBBED_INPUT_MEMO is not None and _SCRUBBED_INPUT_MEMO[0] is value:
+        return _SCRUBBED_INPUT_MEMO[1]
+    state = _state if _state is not None else {
+        "found": 0, "budget": _SECRET_SCAN_BUDGET, "secret_tool": _is_secret_tool(tool_name)}
+    if isinstance(value, str):
+        if state["budget"] <= 0:
+            out = ""
+        else:
+            piece = value[:state["budget"]]
+            state["budget"] -= len(piece)
+            out, found = (_scrub_url if _WHOLE_URL_RE.match(piece) else _scrub_and_count)(piece)
+            state["found"] += found
+    elif _depth >= 12:
+        out = "[nested too deep to scan]"
+    elif isinstance(value, dict):
+        out = _scrub_dict(value, state, _depth)
+    elif isinstance(value, (list, tuple)):
+        out = _scrub_list(value, state, _depth)
+    else:
+        out = value
+    state["found"] = min(state["found"], _SECRETS_FOUND_MAX)
+    if top:
+        _SCRUBBED_INPUT_MEMO = (value, (out, state["found"]))
+    return out, state["found"]
+
+
+def _scrub_excerpt(content, cap):
+    """File or script text for an act: the full scan, then the cap. Text far
+    past the cap is never sent, so it is not scanned either."""
+    return _clip_units(_scrub_and_count(content[:cap * 4])[0], cap)
+
+
+def _file_act(file, content):
+    """A file act. `secrets_found` counts the live keys in the content: the
+    excerpt no longer shows them, and a key written into a served file is
+    something the server decides on."""
+    act = {"kind": "file", "file": file}
+    live = _mask_live_secrets(content[:_SECRET_SCAN_BUDGET])[1] if content else 0
+    if live:
+        act["secrets_found"] = min(live, _SECRETS_FOUND_MAX)
+    return act
+
+
+def _wire_length(obj):
+    """Length of obj as the server measures it: JSON.stringify(...).length,
+    in UTF-16 code units."""
+    text = json.dumps(obj, ensure_ascii=False, separators=(",", ":"), default=str)
+    return len(text) + sum(1 for ch in text if ord(ch) > 0xFFFF)
+
+
+def _fit_tool_act(act):
+    """Shorten the input excerpt until the whole act fits the server ceiling."""
+    for _ in range(8):
+        over = _wire_length(act) - _ACT_SERIALIZED_BUDGET
+        if over <= 0:
+            break
+        excerpt = act["tool"]["input_excerpt"]
+        act["tool"]["input_excerpt"] = excerpt[:max(0, len(excerpt) - over - 16)]
+    return act
+
+
+def _build_tool_act(tool_name, tool_input):
+    """The act for a tool with no shell command, file or URL of its own: an
+    MCP call, a sub-agent spawn (Task, Agent), any other tool. The server
+    gets the tool name, the arguments as scrubbed JSON, and how many secret
+    values the scrub removed, so it can read what the call is about to do and
+    know when secret material is about to leave through it. Fail-soft: any
+    error means no act (the call is sent as it was before acts existed)."""
+    try:
+        scrubbed, found = _scrub_tool_input(
+            tool_input if isinstance(tool_input, dict) else {}, tool_name=tool_name)
+        text = json.dumps(scrubbed, ensure_ascii=False, separators=(",", ":"), default=str)
+        try:
+            full = json.dumps(tool_input, ensure_ascii=False, separators=(",", ":"), default=str)
+            input_bytes = len(full.encode("utf-8", errors="ignore"))
+        except Exception:
+            input_bytes = len(text.encode("utf-8", errors="ignore"))
+        return _fit_tool_act({
+            "kind": "tool",
+            "tool": {
+                "name": _clip_units(str(tool_name), _ACT_TOOL_NAME_CAP),
+                "input_excerpt": _clip_units(text, _ACT_TOOL_INPUT_CAP),
+                # Size of the full arguments, so the server can tell when the
+                # excerpt is not the whole input.
+                "input_bytes": input_bytes,
+                "secrets_found": found,
+            },
+        })
+    except Exception:
+        return None
+
+
+def _build_http_get_act(tool_input):
+    """WebFetch as an http act: GET <scrubbed url>, plus secrets_found when
+    the URL carried a secret value. None when there is no usable URL."""
+    url = tool_input.get("url")
+    if not isinstance(url, str) or not url.strip():
+        return None
+    scrubbed, found = _scrub_url(url)
+    found = min(found, _SECRETS_FOUND_MAX)
+    act = {"kind": "http", "request": {"method": "GET", "url": _clip_units(scrubbed, _ACT_URL_CAP)}}
+    if found:
+        act["secrets_found"] = found
+    return act
+
+
+# --- what the server has said it can read -------------------------------------
+
+_ACT_CAPS_TTL_SECONDS = 15 * 60
+_ACT_CAPS_KNOWN = ("tool", "file_read")
+
+
+def _act_caps_cache_path():
+    url_hash = hashlib.sha256(BASE_URL.encode("utf-8")).hexdigest()[:16]
+    return os.path.join(tempfile.gettempdir(), "dashclaw_act_caps_" + url_hash)
+
+
+def _server_act_caps():
+    """Act capabilities the server advertised on a recent guard response
+    (`act_capabilities`), e.g. {"file_read": True}. Empty when it advertised
+    nothing, which is every server older than the advert.
+
+    The cache can only ADD sends: a missing, stale or unreadable file means
+    "nothing advertised", the behavior before these acts existed. Nothing here
+    can switch off an act the hook sends by default."""
+    try:
+        with open(_act_caps_cache_path(), encoding="utf-8") as f:
+            data = json.load(f)
+        if time.time() - float(data.get("ts", 0)) < _ACT_CAPS_TTL_SECONDS:
+            return {name: True for name in data.get("caps", []) if name in _ACT_CAPS_KNOWN}
+    except Exception:
+        pass
+    return {}
+
+
+def _remember_server_act_caps(guard_resp):
+    """Record `act_capabilities` from a guard response. Best-effort."""
+    try:
+        advertised = guard_resp.get("act_capabilities")
+        if not isinstance(advertised, list):
+            return
+        caps = sorted(name for name in advertised if name in _ACT_CAPS_KNOWN)
+        path = _act_caps_cache_path()
+        try:
+            with open(path, encoding="utf-8") as f:
+                current = json.load(f)
+            fresh = time.time() - float(current.get("ts", 0)) < _ACT_CAPS_TTL_SECONDS / 2
+            if fresh and current.get("caps") == caps:
+                return
+        except Exception:
+            pass
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"ts": time.time(), "caps": caps}, f)
+    except Exception:
+        pass
+
+
+def _evidence_send_reason(tool_name, tool_input):
+    """Why a call in an ungoverned-by-default category is sent anyway, or None
+    to leave it unsent (see EVIDENCE_SEND_RULES in tool_recognizer). Any error
+    answers None: the call runs unsent, as it did before."""
+    try:
+        rule = evidence_send_rule(tool_name)
+        if rule == "always":
+            return "always"
+        if rule == "secret_path":
+            if (_is_secret_read_path(_read_tool_path(tool_input))
+                    and _server_act_caps().get("file_read")):
+                return "secret_read"
+        elif rule == "secret_in_query":
+            if _scrub_tool_input(tool_input, tool_name=tool_name)[1] > 0:
+                return "secret_in_query"
+    except Exception:
+        pass
+    return None
+
+
+def _is_unknown_act_kind_rejection(guard_resp):
+    """True for the 400 a server answers when it does not know the act kind:
+    {"error": "Validation failed", "details": ["act.kind must be one of: ..."]}."""
+    if not isinstance(guard_resp, dict) or guard_resp.get("decision"):
+        return False
+    details = guard_resp.get("details")
+    if not isinstance(details, list):
+        return False
+    return any(isinstance(d, str) and d.startswith("act.kind must be one of") for d in details)
+
+
+def _guard_check_with_act_fallback(context):
+    """guard_check, then once more WITHOUT the act when the server refused the
+    request only because it predates act kind "tool".
+
+    A hook newer than its server must not break tool calls: an older
+    validator answers HTTP 400 for the unknown kind, which main() treats as a
+    refusal (exit 2). The retry sends exactly what the hook sent before the
+    tool act existed, so the old server decides as it always did. Narrow on
+    purpose: only kind "tool" (the one kind older servers reject), and only
+    the unknown-kind message. Any other 400 keeps blocking, so a shell or file
+    act can never be shed to get a weaker reading."""
+    guard_resp = guard_check(context)
+    act = context.get("act")
+    if (isinstance(act, dict) and act.get("kind") == "tool"
+            and _is_unknown_act_kind_rejection(guard_resp)):
+        del context["act"]
+        guard_resp = guard_check(context)
+    return guard_resp
 
 
 def _resolve_local_script_path(cand):
@@ -2305,8 +3617,8 @@ def _build_act_script(command):
             script = {"path": resolved[:1024]}
             if not _is_sensitive_path(resolved):
                 with open(resolved, encoding="utf-8", errors="replace") as f:
-                    content = f.read(_ACT_SCRIPT_EXCERPT_CAP + 1)
-                script["content_excerpt"] = _clip_units(_scrub_act_text(content), _ACT_SCRIPT_EXCERPT_CAP)
+                    content = f.read(_ACT_SCRIPT_MAX_BYTES)
+                script["content_excerpt"] = _scrub_excerpt(content, _ACT_SCRIPT_EXCERPT_CAP)
             return script
         return None
     except Exception:
@@ -2319,33 +3631,54 @@ def _build_act(tool_name, tool_input):
     independent of this hook's own (also client-side, and therefore
     tamperable) classification. PowerShell rides the same shell path as Bash
     (see _enrich_tool). See
-    docs/superpowers/specs/2026-07-05-evidence-first-guard.md."""
-    if tool_name in ("Bash", "PowerShell"):
+    docs/superpowers/specs/2026-07-05-evidence-first-guard.md.
+
+    Every sent call carries an act (2026-12): Bash/PowerShell/terminal a shell
+    act (`shell: "powershell"` when the tool is PowerShell); Write/Edit/
+    MultiEdit/NotebookEdit/write_file/patch/apply_patch a file act (a patch
+    over several files lists them in file.paths); WebFetch an http act (GET);
+    a read tool a file act with op "read" when the server reads that; every
+    other tool (MCP, Task/Agent, anything unknown) a `tool` act with a
+    scrubbed excerpt of its arguments. None only when there is nothing to
+    describe (empty command, file tool with no path)."""
+    if tool_name in _SHELL_TOOLS:
         command = str(tool_input.get("command") or "")
         if not command:
             return None
         act = {"kind": "shell", "command": _clip_units(_scrub_act_text(command), _ACT_COMMAND_CAP)}
+        if tool_name in _ACT_SHELL_LANGUAGE:
+            act["shell"] = _ACT_SHELL_LANGUAGE[tool_name]
         script = _build_act_script(command)
         if script:
             act["script"] = script
         return act
-    if tool_name in ("Write", "Edit", "MultiEdit"):
-        path = tool_input.get("file_path") or tool_input.get("path") or ""
+    patch_entries = _patch_entries(tool_name, tool_input)
+    if patch_entries:
+        return _build_patch_act(patch_entries)
+    if tool_name in _FILE_TOOLS and (_file_tool_path(tool_input) or tool_name not in _HERMES_FILE_TOOLS):
+        path = _file_tool_path(tool_input)
         if not path:
             # act.file.path is required non-empty server-side; omit act rather
             # than send a payload the server would 400 on (ACT_TOO_LARGE's
             # sibling validation error), which would break the tool call.
             return None
         content = str(_outbound_content(tool_name, tool_input) or "")
-        return {
-            "kind": "file",
-            "file": {
-                "path": path,
-                "content_excerpt": _clip_units(_scrub_act_text(content), _ACT_FILE_EXCERPT_CAP),
-                "bytes": len(content.encode("utf-8", errors="ignore")),
-            },
-        }
-    return None
+        return _file_act({
+            "path": path,
+            "content_excerpt": _scrub_excerpt(content, _ACT_FILE_EXCERPT_CAP),
+            "bytes": len(content.encode("utf-8", errors="ignore")),
+        }, content)
+    if tool_name == "WebFetch":
+        act = _build_http_get_act(tool_input)
+        if act:
+            return act
+    if tool_name in _READ_TOOLS:
+        path = _read_tool_path(tool_input)
+        # Only for a server that said it reads file.op: one that does not
+        # would grade this read as a WRITE to the same path.
+        if path and _server_act_caps().get("file_read"):
+            return {"kind": "file", "file": {"path": _clip_units(path, _ACT_PATH_CAP), "op": "read"}}
+    return _build_tool_act(tool_name, tool_input)
 
 
 # The guard scorer matches systems_touched against a DECLARED-SYSTEM vocabulary
@@ -2406,6 +3739,8 @@ def _build_guard_context(tool_name, tool_info, enrichment, tool_input):
     # protected_path guard policy can match it. Omitted when there is no path.
     if enrichment.get("target"):
         context["target"] = enrichment["target"]
+    if enrichment.get("write_paths"):
+        context["write_paths"] = enrichment["write_paths"]
     act = _build_act(tool_name, tool_input)
     if act:
         context["act"] = act
@@ -2414,9 +3749,12 @@ def _build_guard_context(tool_name, tool_info, enrichment, tool_input):
 
 def _outbound_content(tool_name, tool_input):
     """Return the outbound file content for a file tool, or None."""
-    if tool_name == "Write":
+    patch_entries = _patch_entries(tool_name, tool_input)
+    if patch_entries:
+        return "\n".join(e["content"] for e in patch_entries if e["content"])
+    if tool_name in ("Write", "write_file"):
         return tool_input.get("content")
-    if tool_name == "Edit":
+    if tool_name in ("Edit", "patch"):
         return tool_input.get("new_string")
     if tool_name == "MultiEdit":
         edits = tool_input.get("edits") or []
@@ -2433,6 +3771,10 @@ def _attach_autoscan_content(context, tool_name, tool_input):
     here must never break the tool call."""
     try:
         content = _outbound_content(tool_name, tool_input)
+        if content and tool_name in ("apply_patch", "patch"):
+            # Patches were never sent before 2026-12: their text goes out
+            # scrubbed. The other file tools send what the server scans.
+            content = _scrub_and_count(str(content)[:_SECRET_SCAN_BUDGET])[0]
         if content:
             context["content"] = _clip_units(str(content), 50000)
     except Exception:
@@ -2675,9 +4017,12 @@ def main():
     # Step 1: Classify the tool using the intel module
     tool_info = classify_tool(tool_name, tool_input)
 
-    # Step 2: If not governed, exit 0 immediately
+    # Step 2: If not governed, exit 0 immediately -- unless the call itself
+    # carries evidence worth a server decision (a WebFetch, a secret in a
+    # WebSearch query, a read of a secret file). See _evidence_send_reason.
     if not tool_info["governed"]:
-        sys.exit(0)
+        if not _evidence_send_reason(tool_name, tool_input):
+            sys.exit(0)
 
     # Step 3: Build enriched intel context based on tool type
     enrichment = _enrich_tool(tool_name, tool_input, tool_info)
@@ -2705,7 +4050,7 @@ def main():
     # Step 5: POST /api/guard with enriched context. The body also asks the
     # server to fold the execution claim into this call (_request_folded_claim).
     _request_folded_claim(context)
-    guard_resp = guard_check(context)
+    guard_resp = _guard_check_with_act_fallback(context)
     if guard_resp is AUTH_FAILED:
         handle_guard_unavailable(context, tool_use_id, reason="unauthorized")
     if guard_resp is TRANSIENT_FAILED:
@@ -2730,6 +4075,7 @@ def main():
     # an allow — _dispatch_decision routes it to the human like any other
     # verdict this hook can't read.
     decision = guard_resp.get("decision") or ""
+    _remember_server_act_caps(guard_resp)
     _require_execution_claim_protocol(decision, guard_resp)
     _warn_secret_scan(guard_resp, decision)
     _warn_assumption_alerts(guard_resp)

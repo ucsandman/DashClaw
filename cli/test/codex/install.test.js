@@ -26,6 +26,7 @@ import {
   codexHome,
   codexConfigPath,
   codexHooksDir,
+  CODEX_TOOL_MATCHER,
   MANAGED_START,
   MANAGED_END,
   AGENTS_MANAGED_START,
@@ -111,7 +112,11 @@ describe('buildConfigTomlBlock', () => {
     assert.match(built, /\[\[hooks\.PostToolUse\]\]/);
     assert.match(built, /\[\[hooks\.Stop\]\]/);
     assert.match(built, /\[\[hooks\.SessionStart\]\]/);
-    assert.match(built, /matcher = "Bash\|Edit\|Write\|MultiEdit"/);
+    const matchers = [...built.matchAll(/^matcher = "(.*)"$/gm)].map((m) => m[1]);
+    assert.deepEqual(matchers, [CODEX_TOOL_MATCHER, CODEX_TOOL_MATCHER]); // PreToolUse, PostToolUse
+    for (const tool of ['Bash', 'apply_patch', 'Agent', 'mcp__github__create_issue']) {
+      assert.match(tool, new RegExp(`^(?:${CODEX_TOOL_MATCHER})$`));
+    }
   });
 
   it('wires the SessionStart enforcement-liveness probe (v8.2)', () => {

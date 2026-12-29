@@ -464,7 +464,7 @@ class TestPretoolIntegration(unittest.TestCase):
         self.assertEqual(body["act"], {"kind": "shell", "command": "ls -la"})
 
     def test_powershell_act_evidence_attached(self):
-        """PowerShell rides the same shell act path as Bash."""
+        """PowerShell rides the same shell act path as Bash and names its language."""
         code, _, _ = _run_hook(
             {"tool_name": "PowerShell", "tool_input": {"command": "Get-ChildItem"}, "tool_use_id": "tu-act-002"},
             self._env(),
@@ -472,7 +472,7 @@ class TestPretoolIntegration(unittest.TestCase):
         self.assertEqual(code, 0)
 
         body = [r for r in self.log.get_all() if r["path"] == "/api/guard"][0]["body"]
-        self.assertEqual(body["act"], {"kind": "shell", "command": "Get-ChildItem"})
+        self.assertEqual(body["act"], {"kind": "shell", "command": "Get-ChildItem", "shell": "powershell"})
 
     def test_bash_act_command_capped_at_8192(self):
         """A command longer than 8192 chars is truncated in the act payload."""
@@ -486,6 +486,49 @@ class TestPretoolIntegration(unittest.TestCase):
         body = [r for r in self.log.get_all() if r["path"] == "/api/guard"][0]["body"]
         self.assertEqual(len(body["act"]["command"]), 8192)
         self.assertEqual(body["act"]["command"], long_command[:8192])
+
+    def test_powershell_call_sends_a_shell_act_that_names_its_language(self):
+        """The PowerShell tool through the real hook process: a shell act with
+        the command verbatim and shell="powershell". Bash states no language."""
+        command = "Remove-Item -Recurse -Force C:\\Users\\dev\\project"
+        for tool, extra in (("PowerShell", {"shell": "powershell"}), ("Bash", {})):
+            self.log.clear()
+            code, _, _ = _run_hook(
+                {
+                    "tool_name": tool,
+                    "tool_input": {"command": command, "description": "clean"},
+                    "tool_use_id": "tu-act-ps-" + tool,
+                },
+                self._env(),
+            )
+            self.assertEqual(code, 0)
+            body = [r for r in self.log.get_all() if r["path"] == "/api/guard"][0]["body"]
+            self.assertEqual(body["act"], {"kind": "shell", "command": command, **extra})
+            self.assertEqual(body["tool"]["name"], tool)
+            self.assertEqual(body["declared_goal"], tool + ": " + command)
+
+    def test_codex_apply_patch_sends_a_file_act_with_every_path(self):
+        """Codex reports file edits as tool_name apply_patch with the patch in
+        tool_input.command (Codex hooks docs)."""
+        code, _, _ = _run_hook(
+            {
+                "tool_name": "apply_patch",
+                "tool_input": {"command": "*** Begin Patch\n*** Update File: src/a.ts\n@@\n-x\n+y\n"
+                                          "*** Add File: .env\n+A=1\n*** End Patch\n"},
+                "tool_use_id": "tu-act-patch",
+                "cwd": "/work/app",
+            },
+            self._env(),
+        )
+        self.assertEqual(code, 0)
+        body = [r for r in self.log.get_all() if r["path"] == "/api/guard"][0]["body"]
+        env_path, ts_path = os.path.normpath("/work/app/.env"), os.path.normpath("/work/app/src/a.ts")
+        self.assertEqual(body["act"]["kind"], "file")
+        self.assertEqual(body["act"]["file"]["path"], env_path)
+        self.assertEqual(body["act"]["file"]["op"], "write")
+        self.assertEqual(body["act"]["file"]["paths"], [env_path, ts_path])
+        self.assertEqual(body["write_paths"], [env_path, ts_path])
+        self.assertEqual(body["target"], env_path)
 
     def test_write_act_evidence_attached(self):
         """Write calls attach act: {kind: file, file: {path, content_excerpt, bytes}}."""
@@ -569,16 +612,26 @@ class TestPretoolIntegration(unittest.TestCase):
         body = [r for r in self.log.get_all() if r["path"] == "/api/guard"][0]["body"]
         self.assertNotIn("act", body)
 
-    def test_mcp_tool_has_no_act(self):
-        """Tools outside shell/file (e.g. mcp__) get no act — additive, not universal."""
+    def test_mcp_tool_sends_a_tool_act(self):
+        """Tools outside shell/file (e.g. mcp__) send a `tool` act with their
+        arguments (2026-12; before that they sent no act and the server had
+        nothing to read — see test_pretool_tool_acts.py)."""
         code, _, _ = _run_hook(
-            {"tool_name": "mcp__agentcash__get_balance", "tool_input": {}, "tool_use_id": "tu-act-008"},
+            {"tool_name": "mcp__agentcash__get_balance", "tool_input": {"wallet": "main"}, "tool_use_id": "tu-act-008"},
             self._env(),
         )
         self.assertEqual(code, 0)
 
         body = [r for r in self.log.get_all() if r["path"] == "/api/guard"][0]["body"]
-        self.assertNotIn("act", body)
+        self.assertEqual(body["act"], {
+            "kind": "tool",
+            "tool": {
+                "name": "mcp__agentcash__get_balance",
+                "input_excerpt": '{"wallet":"main"}',
+                "input_bytes": 17,
+                "secrets_found": 0,
+            },
+        })
 
     # -----------------------------------------------------------------------
     # 10. System tools (EnterPlanMode) are ungoverned

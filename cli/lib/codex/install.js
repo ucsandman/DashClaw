@@ -53,6 +53,19 @@ export const DASHCLAW_HOOKS_SUBDIR = 'hooks/dashclaw';
 export const MANAGED_START = '# >>> dashclaw start — managed block, do not edit by hand';
 export const MANAGED_END = '# <<< dashclaw end';
 
+// Which Codex tool calls reach the PreToolUse / PostToolUse hooks. Codex
+// matches this regex against the hook tool name and its aliases (Codex hooks
+// docs, "Matcher patterns" / "Tool coverage"):
+//   Bash         shell commands and unified exec (exec_command)
+//   apply_patch  file edits; Codex also accepts Edit / Write as aliases for
+//                it, but the hook input always says tool_name "apply_patch"
+//   Agent        alias Codex gives spawn_agent (sub-agent spawns)
+//   mcp__.*      MCP tools the model calls (mcp__<server>__<tool>)
+// MultiEdit is kept from the older matcher; Codex has no tool by that name.
+// Not here because Codex never runs a tool hook for them: hosted tools such as
+// web search, write_stdin, and direct calls from MCP Apps.
+export const CODEX_TOOL_MATCHER = 'Bash|apply_patch|Edit|Write|MultiEdit|Agent|mcp__.*';
+
 // Root-level TOML keys (approval_policy, notify) must appear BEFORE any
 // [table] header or they silently bind to the preceding table's scope. They
 // live in their own managed block so the merge can place it above the first
@@ -362,7 +375,7 @@ export function buildConfigTomlBlock({
     `args = [${tomlString(mcpServerPath)}, "--agent-id", ${tomlString(agentId)}]`,
     '',
     '[[hooks.PreToolUse]]',
-    'matcher = "Bash|Edit|Write|MultiEdit"',
+    `matcher = "${CODEX_TOOL_MATCHER}"`,
     '[[hooks.PreToolUse.hooks]]',
     'type = "command"',
     // --agent-id on the hook command line mirrors the MCP server args above:
@@ -375,7 +388,7 @@ export function buildConfigTomlBlock({
     'timeout = 3600',
     '',
     '[[hooks.PostToolUse]]',
-    'matcher = "Bash|Edit|Write|MultiEdit"',
+    `matcher = "${CODEX_TOOL_MATCHER}"`,
     '[[hooks.PostToolUse.hooks]]',
     'type = "command"',
     `command = ${tomlString(`${py} ${post} --agent-id ${agentId}`)}`,
@@ -473,10 +486,10 @@ export function buildAgentsMdBlock({ baseUrl } = {}) {
     'and any external API call you have not used in this session before.',
     '',
     "The PreToolUse hook installed by `dashclaw install codex` will guard",
-    'Bash, Edit, Write, and MultiEdit automatically. The guidance above is',
-    'still required for tool calls that fall outside that matcher (MCP tool',
-    "invocations, agent-internal capabilities) so DashClaw's audit trail",
-    'covers them too.',
+    'shell commands, file edits (apply_patch), sub-agent spawns, and MCP tool',
+    'calls automatically. The guidance above is still required for tool calls',
+    'that fall outside that matcher (hosted tools such as web search,',
+    "agent-internal capabilities) so DashClaw's audit trail covers them too.",
     '',
     '### After each action',
     '',

@@ -135,6 +135,21 @@ describe('install-hooks global capture (--global)', () => {
     expect(dashclawEntries).toHaveLength(1);
   });
 
+  it('a hook the user added inside our matcher group survives re-install and uninstall', () => {
+    const mine = { type: 'command', command: 'my-lint.sh' };
+    const installed = mergeGlobalGovernanceHooks({}, REPO);
+    installed.hooks.PreToolUse[0].matcher = 'Bash|Edit|Write';
+    installed.hooks.PreToolUse[0].hooks.push(mine);
+
+    const again = mergeGlobalGovernanceHooks(installed, REPO);
+    expect(again.hooks.PreToolUse).toEqual([
+      { matcher: 'Bash|Edit|Write', hooks: [mine] },
+      ...globalGovernanceBlocks(REPO).PreToolUse,
+    ]);
+    const removed = mergeGlobalGovernanceHooks(again, REPO, { remove: true });
+    expect(removed.hooks).toEqual({ PreToolUse: [{ matcher: 'Bash|Edit|Write', hooks: [mine] }] });
+  });
+
   it('uninstall removes the DashClaw entry but keeps user hooks', () => {
     const withUser = { hooks: { Stop: [{ hooks: [{ type: 'command', command: 'user-hook.cmd' }] }] } };
     const installed = mergeGlobalStopHook(withUser, REPO);

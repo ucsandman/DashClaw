@@ -543,7 +543,8 @@ def _git_diff_payload(worktree, cap_bytes, base_sha=None):
 # act payload, this text was never gated by the guard's own redaction and
 # could contain whatever secret-shaped string the agent's mutation touched
 # (an API key committed to a file, an env var echoed into a diff hunk).
-# Mirrors dashclaw_pretool.py's _ACT_SCRUB_PATTERNS/_ACT_SCRUB_KV bit for bit
+# Mirrors dashclaw_pretool.py's _ACT_SCRUB_PATTERNS, and its _ACT_SCRUB_KV
+# except that a value may run past ";" and "|" here: nothing grades this text
 # (duplicated, not imported -- same parity convention as the SDKs' scrub_act;
 # pretool.py is a sibling hook script, not a shared package). Scrubbing only
 # the UPLOADED copy is correct and sufficient: the merge itself (`git merge

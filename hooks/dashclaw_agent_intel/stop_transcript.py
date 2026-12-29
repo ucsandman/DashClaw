@@ -134,11 +134,17 @@ def collect_turn_usage(entries, last_uuid):
 # Governed tool_use collection (coverage truth)
 # ---------------------------------------------------------------------------
 
-# The governed matcher mirrors the PreToolUse harness matcher in
-# hooks/settings.json ("Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|Skill|
-# mcp__.*") exactly, including how MCP tool names appear in the transcript
-# (mcp__<server>__<method>).
-GOVERNED_TOOL_RE = re.compile(r"^(?:Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|Skill|mcp__.*)$")
+# The governed matcher mirrors the PreToolUse harness matcher the installer
+# writes (cli/lib/claude/install.js HOOK_EVENTS: "Agent|Task|Workflow|Bash|
+# PowerShell|Edit|Write|MultiEdit|NotebookEdit|WebFetch|Skill|mcp__.*")
+# exactly, including how MCP tool names appear in the transcript
+# (mcp__<server>__<method>). Read, Grep, Glob and WebSearch stay out of both:
+# one hook process per read is too slow. An install still on the older
+# matcher (no PowerShell / NotebookEdit / WebFetch) reports those calls as
+# expected-but-unrecorded, which is true: the hook was never called for them.
+GOVERNED_TOOL_RE = re.compile(
+    r"^(?:Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|WebFetch|Skill|mcp__.*)$"
+)
 
 
 def is_governed_tool_name(name):

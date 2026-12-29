@@ -337,7 +337,8 @@ class TestStopCoverageReport(unittest.TestCase):
         Grep, and Glob (not in the harness matcher) are excluded."""
         session_id = "sess-cov-matcher"
         governed_names = [
-            "Agent", "Task", "Workflow", "Bash", "Edit", "Write", "MultiEdit", "Skill",
+            "Agent", "Task", "Workflow", "Bash", "PowerShell", "Edit", "Write", "MultiEdit",
+            "NotebookEdit", "WebFetch", "Skill",
             "mcp__some-server__some_method",
         ]
         ungoverned_names = ["Read", "Grep", "Glob"]
