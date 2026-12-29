@@ -13,6 +13,9 @@ import { getSql } from '../../../lib/db';
 // sign-off note. Per-instance 60s memo: the funnel needs no real-time
 // freshness, and an unauthenticated hot loop should hit memory, not the DB
 // (security review, in-ship hardening).
+// annotations.exitReasons carries the trial exit answers as counts by
+// allowlisted reason code only. The optional free text those answers may
+// include is never part of this response.
 let cached: { at: number; body: Record<string, unknown> } | null = null;
 const FUNNEL_CACHE_MS = 60_000;
 

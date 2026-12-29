@@ -22,6 +22,8 @@ import HostedProvisionSection from './HostedProvisionSection';
 import TrialWorkspaceCard from './TrialWorkspaceCard';
 import FirstGovernedActionCard from './FirstGovernedActionCard';
 import ShortListReceipt from './ShortListReceipt';
+import TrialExitNotice from './TrialExitNotice';
+import TrialEndsAtMarker from './TrialEndsAtMarker';
 import { getViewerContextFromCookieHeader } from '../lib/sessionViewer.mjs';
 import { getSql } from '../lib/db';
 import { getHostedWorkspace } from '../lib/repositories/hosted-workspace.repository';
@@ -665,46 +667,43 @@ interface ConnectPageProps {
   searchParams?: Promise<{ hosted?: string; trial?: string }>;
 }
 
+interface TrialViewerState {
+  /** The live trial org this browser holds a trial session for, or null. */
+  workspace: Record<string, unknown> | null;
+  /**
+   * The browser holds some other signed-in session (the owner of a claimed
+   * workspace, the operator). Such a visitor has not left anything, so the
+   * exit question is never put to them.
+   */
+  otherSession: boolean;
+}
+
+const NO_TRIAL_VIEWER: TrialViewerState = { workspace: null, otherSession: false };
+
 // v5.1: /connect is unmatched by middleware (public), so the page resolves
 // the trial session itself from the cookie header — the same self-serve
 // pattern /settings uses. Returns the live trial org or null; every failure
 // (no cookie, bad signature, expired JWT, org cleaned up, DB error) is just
 // "no card".
-async function getTrialWorkspaceForViewer(): Promise<Record<string, unknown> | null> {
+async function getTrialWorkspaceForViewer(): Promise<TrialViewerState> {
   // /connect is a public, high-traffic page served on non-hosted hosts too
   // (marketing/demo, every self-host). getTrialViewer can only ever match on
   // a hosted instance, so short-circuit before doing any cookie/JWT/DB work.
-  if (process.env.DASHCLAW_HOSTED !== 'true') return null;
+  if (process.env.DASHCLAW_HOSTED !== 'true') return NO_TRIAL_VIEWER;
   try {
     const headerStore = await headers();
     const cookieHeader = headerStore.get('cookie') || '';
     const viewer = await getViewerContextFromCookieHeader(cookieHeader, process.env);
-    if (viewer.authType !== 'trial') return null;
+    if (viewer.authType !== 'trial') {
+      return { workspace: null, otherSession: viewer.isAuthenticated === true };
+    }
     const orgId = (viewer.session as { orgId?: string }).orgId;
-    if (!orgId) return null;
+    if (!orgId) return NO_TRIAL_VIEWER;
     const org = await getHostedWorkspace(getSql(), orgId);
-    return org && org.hostedMode ? org : null;
+    return { workspace: org && org.hostedMode ? org : null, otherSession: false };
   } catch {
-    return null;
+    return NO_TRIAL_VIEWER;
   }
-}
-
-function TrialExpiredNotice() {
-  return (
-    <section className="mb-10 rounded-3xl border border-border bg-surface-secondary p-6 sm:p-8">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-text-tertiary">
-        Trial ended
-      </p>
-      <h2 className="mt-3 text-2xl font-semibold tracking-tight text-text-primary">
-        This trial workspace is no longer available.
-      </h2>
-      <p className="mt-2 max-w-2xl text-sm text-text-secondary leading-relaxed">
-        Trial workspaces are time-boxed and removed after they expire, along
-        with their data. You can mint a fresh workspace below and be governing
-        an agent again in under a minute.
-      </p>
-    </section>
-  );
 }
 
 export default async function ConnectPage({ searchParams }: ConnectPageProps = {}) {
@@ -804,7 +803,8 @@ export default async function ConnectPage({ searchParams }: ConnectPageProps = {
   // ?hosted post-mint landing above), so resolve the trial session here —
   // one lookup, and only on the path that uses it.
   const trialExpired = params?.trial === 'expired';
-  const trialWorkspace = await getTrialWorkspaceForViewer();
+  const { workspace: trialWorkspace, otherSession } = await getTrialWorkspaceForViewer();
+  const hostedInstance = process.env.DASHCLAW_HOSTED === 'true';
 
   return (
     <div className="min-h-screen bg-surface-primary text-text-primary">
@@ -814,11 +814,21 @@ export default async function ConnectPage({ searchParams }: ConnectPageProps = {
         <div className="mx-auto max-w-5xl">
           {/* v5.1: an unusable trial session landed here via the middleware
               redirect — say so honestly; the mint section below is the path
-              back in. */}
-          {trialExpired && !trialWorkspace ? <TrialExpiredNotice /> : null}
+              back in. The same notice also appears when this browser
+              remembers a trial that has since ended, or the visitor just
+              left one, and on a hosted instance it carries the one optional
+              exit question. It renders nothing when there is nothing to say. */}
+          {!trialWorkspace ? (
+            <TrialExitNotice expired={trialExpired} hosted={hostedInstance} signedIn={otherSession} />
+          ) : null}
           {/* v5.1: returning trial user — their workspace, one click away. */}
           {trialWorkspace ? (
             <>
+              {/* Browser only memory of the trial end time, for the notice
+                  above once the trial cookie has expired with the trial. */}
+              <TrialEndsAtMarker
+                trialEndsAt={trialWorkspace.trialEndsAt ? String(trialWorkspace.trialEndsAt) : null}
+              />
               <TrialWorkspaceCard
                 orgId={String(trialWorkspace.orgId)}
                 trialEndsAt={trialWorkspace.trialEndsAt ? String(trialWorkspace.trialEndsAt) : null}
