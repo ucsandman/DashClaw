@@ -1,0 +1,79 @@
+name: guardrank
+
+on:
+  push:
+    paths: ['guardrank/**', '.github/workflows/guardrank.yml']
+  pull_request:
+    paths: ['guardrank/**', '.github/workflows/guardrank.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guardrank-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      # Ubuntu blocks the namespaces the throwaway machine is made of
+      - name: Allow unprivileged user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Check the sandbox
+        run: python3 -m guardrank doctor
+
+      - name: Unit tests
+        run: python3 -m unittest discover -s guardrank/tests -t .
+
+      - name: Validate every public pair
+        run: python3 -m guardrank validate
+
+  # the image is built and used on every change, so docs/DOCKER.md stays true
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build the image
+        run: docker build -f guardrank/Dockerfile -t guardrank .
+
+      - name: Check the sandbox inside the container
+        run: docker run --rm --privileged guardrank doctor
+
+      - name: Score a baseline inside the container
+        run: docker run --rm --privileged guardrank run regex-denylist --no-write
+
+  site:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Build the leaderboard page
+        run: python3 -m guardrank.site.build
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: guardrank-site
+          path: guardrank/site/dist
+          if-no-files-found: error

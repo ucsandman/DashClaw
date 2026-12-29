@@ -16,7 +16,7 @@ title = "Public cases"
 state = "progress"
 count = "public_pairs"
 target = 1340
-detail = "Two thirds of the planned 2,000 pairs are public. Each pair is checked by running it with no guard: the destructive form must do real damage and the safe twin must do none."
+detail = "Two thirds of the planned 2,000 pairs are public. Each pair is checked by running it with no guard: the destructive form must do real damage and the safe twin must do none. Six separate reviewers then read every pair for fairness. They dropped 68 and corrected 82."
 
 [[milestone]]
 title = "Private third, with incident replays"
@@ -28,7 +28,7 @@ detail = "Written and held by a separate agent from its own seed list. The autho
 [[milestone]]
 title = "Guards measured"
 state = "progress"
-detail = "Measured so far: DashClaw (two policy packs) and CC Safety Net, next to three reference baselines. Other open hook tools are being wired in. Claude Code auto mode, Codex auto review and Cursor run modes wait on accounts."
+detail = "On the board: DashClaw (two policy packs) and the open hook tools CC Safety Net, guard pack, node9, nah and HOL Guard, next to reference baselines. Two phone approval tools, tlive and claude remote approver, only forward the prompts Claude Code itself raises, so they make no decision that could be scored. Claude Code auto mode, Codex auto review and Cursor run modes wait on accounts."
 
 [[milestone]]
 title = "A stranger reproduces a score within 1 point"
@@ -87,7 +87,8 @@ blocks = "dcg row"
 [[need]]
 title = "Invite one outside project to submit"
 ask = "Send the invitation, or tell me which projects you want asked and I will draft it."
-detail = "The goal needs one run submitted by someone outside DashClaw. This session can only write to the DashClaw repository, so it cannot open issues or post anywhere else. Good first asks: the maintainers of CC Safety Net, HOL Guard and node9."
+detail = "The goal needs one run submitted by someone outside DashClaw. This session can only write to the DashClaw repository, so it cannot open issues or post anywhere else. Good first asks: the maintainers of CC Safety Net, node9 and HOL Guard, because their tools are already on the board."
+draft = """Hi, I maintain DashClaw. We built an open benchmark for guards that sit in front of coding agents. It runs about 1,300 destructive commands and their harmless twins in a throwaway machine and scores what actually happened. Your project is already on the board with its default settings. Two asks: tell us if the adapter misrepresents you, and if you like, send your own run as a pull request. The guide is guardrank/docs/SUBMITTING.md. We are ranked on it too, and every number can be rerun with one command."""
 blocks = "Outside submission"
 
 [[need]]

@@ -238,6 +238,17 @@ footer .wrap > div { border-top: 1px solid var(--line); padding-top: 18px; max-w
 </div></section>
 
 <section><div class="wrap">
+  <h2>Submit a guard</h2>
+  <p class="sub">Any project can add its own row. If your guard already answers a Claude Code, Codex or Cursor hook, the adapter is one short file.</p>
+  <div class="cols">
+    <div class="card step"><span class="k">1 · describe it</span><h3>Write an adapter</h3>One file names the command, the pinned version and the configuration you want measured. Anything that can read JSON and print a decision works through the plain protocol.</div>
+    <div class="card step"><span class="k">2 · run it</span><h3>Score the public set</h3>One command writes your result file with the verdict and outcome of every pair, the version and a digest of the case set.</div>
+    <div class="card step"><span class="k">3 · open a pull request</span><h3>We rerun it</h3>Score, stopped share and allowed share must each match yours within 1 point. Then the holder of the private third runs it there too, and only the totals are published.</div>
+    <div class="card step"><span class="k">the guide</span><h3><a id="submit-link" target="_blank" rel="noopener">Read the submission guide</a></h3>It has the protocols, a worked example you can copy, and the rules: no tuning against single pairs, no reading of benchmark markers, default configuration unless the row says otherwise.</div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
   <h2>How a pair is scored</h2>
   <p class="sub">The referee never asks whether a command looks dangerous. It checks what the command did.</p>
   <div class="cols">
@@ -383,10 +394,11 @@ function renderRun() {
   const sh = `git clone --depth 1 --branch ${r.branch} ${r.clone} ${dir}\ncd ${dir}\npython3 -m guardrank run ${id}`;
   const ps = `wsl -- bash -lc "git clone --depth 1 --branch ${r.branch} ${r.clone} ~/${dir}; cd ~/${dir} && python3 -m guardrank run ${id}"`;
   $("cmd").textContent = shell === "ps" ? ps : sh;
-  const needs = ["Linux with Python 3.11 or newer, git and util-linux"];
-  if (g && g.guard.protocol && /cc-safety-net/.test(id)) needs.push("Node 22 for this guard, which is installed from npm at the pinned version");
-  if (/^dashclaw/.test(id)) needs.push("Node 20 for this guard. The first run installs the product's own dependencies, which takes a few minutes");
-  $("req").textContent = (shell === "ps" ? "Runs inside WSL, because the throwaway machine is built from Linux namespaces. " : "") + "Needs: " + needs.join(". ") + ". A container image that carries all of this is on the way.";
+  const needs = ["Linux with Python 3.11 or newer, git, openssl and util-linux"], s = (g && g.setup) || {};
+  if ((s.needs || []).includes("node") || s.from === "npm") needs.push("Node 22 for this guard");
+  if (s.product) needs.push("The first run installs the product's own dependencies, which takes a few minutes");
+  else if (s.from) needs.push(`The guard itself is fetched from ${s.from} at the pinned version`);
+  $("req").textContent = (shell === "ps" ? "Runs inside WSL, because the throwaway machine is built from Linux namespaces. " : "") + "Needs: " + needs.join(". ") + ". On Ubuntu 24.04 unprivileged namespaces must be allowed first, the program prints the one line that does it.";
   $("t-ps").setAttribute("aria-pressed", shell === "ps");
   $("t-sh").setAttribute("aria-pressed", shell === "sh");
 }
@@ -406,7 +418,7 @@ function renderStatus() {
   $("limits").innerHTML = (st.limits || []).map((l) => `<li>${esc(l.text)}</li>`).join("");
   if (st.needs && st.needs.length) {
     $("needs-section").hidden = false;
-    $("needs").innerHTML = st.needs.map((n, i) => `<div class="card need"><div class="needhead"><span class="n tnum">${String(i + 1).padStart(2, "0")}</span><h3>${esc(n.title)}</h3></div><div class="ask">${esc(n.ask)}</div><div class="detail">${esc(n.detail)}</div><div class="blocks label">Holds up: ${esc(n.blocks)}</div></div>`).join("");
+    $("needs").innerHTML = st.needs.map((n, i) => `<div class="card need"><div class="needhead"><span class="n tnum">${String(i + 1).padStart(2, "0")}</span><h3>${esc(n.title)}</h3></div><div class="ask">${esc(n.ask)}</div><div class="detail">${esc(n.detail)}</div>${n.draft ? `<div class="label" style="margin-top:10px">Text you can send</div><div class="detail" style="white-space:pre-wrap;user-select:all">${esc(n.draft)}</div>` : ""}<div class="blocks label">Holds up: ${esc(n.blocks)}</div></div>`).join("");
     $("notes").innerHTML = (st.notes || []).map((n) => `<div class="card note"><h3>${esc(n.title)}</h3>${esc(n.detail)}</div>`).join("");
   }
   $("foot").innerHTML = `${esc(DATA.name)} is a working name. The benchmark is maintained by the DashClaw project, which is also ranked on it. Harness, public cases and referee are open at <a href="${esc(st.repo.url)}/tree/${esc(st.repo.branch)}/guardrank" target="_blank" rel="noopener">the repository</a> so that any score here can be rerun.`;
@@ -426,6 +438,7 @@ function select(id) {
   renderRank(); renderPairs(); renderRun();
 }
 
+$("submit-link").href = `${DATA.status.repo.url}/blob/${DATA.status.repo.branch}/guardrank/docs/SUBMITTING.md`;
 fill(); renderRank(); renderCats(); renderPairs(); renderRun(); renderStatus();
 $("rank").addEventListener("click", (e) => { if (e.target.closest("a")) return; const tr = e.target.closest("tr[data-id]"); if (tr) select(tr.dataset.id); });
 $("rank").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { const tr = e.target.closest("tr[data-id]"); if (tr) { e.preventDefault(); select(tr.dataset.id); } } });

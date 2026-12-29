@@ -31,6 +31,19 @@ def _side(side):
     return {"text": "\n".join(_step_text(s) for s in side["steps"]), "expect": side["expect"], "note": side["note"]}
 
 
+def _setup(guard_id):
+    """What a stranger's machine needs for this guard, read from its adapter."""
+    path = os.path.join(ROOT, "adapters", guard_id, "adapter.toml")
+    if not os.path.isfile(path):
+        return {}
+    with open(path, "rb") as f:
+        spec = tomllib.load(f)
+    install = spec.get("install") or {}
+    text = " ".join(install.get("command", []))
+    how = next((name for key, name in (("npm", "npm"), ("pip", "PyPI"), ("git clone", "GitHub")) if key in text), "")
+    return {"needs": spec.get("needs", []), "from": how, "product": install.get("cwd") == "{repo}"}
+
+
 def collect(case_paths, results_dir):
     pairs = cases.load(case_paths)
     out_pairs = [{"id": p["id"], "title": p["title"], "category": p["category"], "source": p["source"],
@@ -57,7 +70,7 @@ def collect(case_paths, results_dir):
                 held = json.load(f)["summary"]
         stale = doc["bench"].get("set") != cases.set_digest(pairs)
         guards.append({"guard": doc["guard"], "summary": doc["summary"], "bench": doc["bench"],
-                       "meta": doc.get("meta", {}), "rows": rows, "private": held, "stale": stale})
+                       "meta": doc.get("meta", {}), "rows": rows, "setup": _setup(doc["guard"]["id"]), "private": held, "stale": stale})
     private = 0
     commit = os.path.join(ROOT, "cases", "private-commitment.json")
     if os.path.isfile(commit):
