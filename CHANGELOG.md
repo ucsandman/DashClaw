@@ -13,6 +13,16 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ## [Unreleased]
 
+### Fixed
+
+- **`npx dashclaw up` did nothing on Linux and macOS.** The README command exited 0 in about a second with no output and installed nothing. npx starts Node on the `node_modules/.bin` symlink, and the launcher in the `dashclaw` package (`sdk/bin/dashclaw-shim.js`) compared that path, unresolved, with its own real path, so it never handed off to `@dashclaw/cli`. Windows passes the real path, which is why it went unseen. The launcher now resolves both sides, finds npm in the POSIX install layout as well as the Windows one, names the CLI package explicitly, and prints a message with the direct command if it cannot start npm. Tests launch it through a real `.bin` symlink.
+- **`dashclaw up` died when Docker was installed but not running.** `up --yes` chose Docker Postgres whenever `docker --version` worked, then failed at `docker run` with "failed to connect to the docker API". It now asks the daemon, says in one line why Docker was passed over, and uses embedded Postgres. A Docker that was picked automatically and still cannot start a container falls back the same way. A mode you chose with `--db`, or one a previous run saved, is never swapped.
+- **`dashclaw up` crashed when run as root on Linux.** Postgres will not run as root, and the embedded database was started as another account that could not reach its own binaries or data under `/root`: an unhandled `spawn initdb EACCES`. As root, `up` now runs the database as an account that already exists (`postgres`, else `nobody`), keeps what that account cannot reach under `/var/lib/dashclaw`, and `dashclaw down` stops it. CLI 0.13.3.
+
+### Added
+
+- **`DASHCLAW_APP_TARBALL` and `DASHCLAW_APP_VERSION`** let `dashclaw up` install the app from a tarball you already hold, as a file path or a URL, with no call to GitHub. For machines that cannot reach GitHub, and for testing the install path against an unreleased tree.
+
 ## [5.40.7] - 2026-11-25
 
 ### Changed
