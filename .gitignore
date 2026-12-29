@@ -208,3 +208,29 @@ marketing/assets/**/*.txt
 marketing/assets/**/.score-work/
 marketing/assets/**/public/
 marketing/assets/**/cache.json
+
+# >>> derived files (managed from release.json: node scripts/release/gitignore.mjs --write) >>>
+# Built by `npm run derive` from the sources named in release.json. Never commit
+# these on main; the release workflow commits them only on the release commit.
+/release/stamp.json
+/mcp-server/lib/
+/public/downloads/dashclaw-governance.zip
+/public/downloads/dashclaw-governance-plugin.zip
+/public/downloads/dashclaw-claude-code-hooks.zip
+/public/downloads/dashclaw-governance/
+/.agents/skills/dashclaw-governance/
+/.claude/skills/dashclaw-governance/
+/.hermes/skills/dashclaw-governance/
+/plugins/dashclaw/hooks/dashclaw_pretool.py
+/plugins/dashclaw/hooks/dashclaw_posttool.py
+/plugins/dashclaw/hooks/dashclaw_stop.py
+/plugins/dashclaw/hooks/dashclaw_db_containment.py
+/plugins/dashclaw/hooks/enforcement_liveness_probe.py
+/plugins/dashclaw/hooks/dashclaw_scope_sync.py
+/plugins/dashclaw/hooks/dashclaw_agent_intel/
+/docs/api-inventory.json
+/docs/api-inventory.md
+/docs/openapi/critical-stable.openapi.json
+/public/guides/platform-guide-data.json
+/app/lib/derived/counts.json
+# <<< derived files <<<

@@ -2,7 +2,7 @@
 
 These endpoints define the minimal governance contract for custom agent integrations: policy, approval, execution claim, and recorded outcome. The operator dashboard and registered capability executor build on this contract. SDK callers remain responsible for routing their actual effect through the governed callback.
 
-This page documents the minimal runtime contract. For the complete generated route inventory, see [`../api-inventory.md`](../api-inventory.md). For durable outcome semantics, see [`durable-execution-finality.md`](./durable-execution-finality.md).
+This page documents the minimal runtime contract. For the complete generated route inventory, see [`../api-inventory.md`](https://github.com/ucsandman/DashClaw/blob/release/docs/api-inventory.md) (built at release time; `npm run derive` builds it locally). For durable outcome semantics, see [`durable-execution-finality.md`](./durable-execution-finality.md).
 
 ## The Governance Loop
 
@@ -415,7 +415,7 @@ The signing key is the DashClaw instance's own Ed25519 key — generated and sto
 
 ## Minimal SDK Flow
 
-The canonical Node SDK is `dashclaw` on npm (version tracked in `sdk/package.json`). The canonical SDK file `sdk/dashclaw.js` exposes 41 public methods across the core runtime and extension surfaces (verify with `npm run sdk:count`).
+The canonical Node SDK is `dashclaw` on npm (version tracked in `sdk/package.json`). The canonical SDK file `sdk/dashclaw.js` exposes public methods across the core runtime and extension surfaces (count them with `npm run sdk:count`).
 
 The minimal governance loop uses only a small subset:
 

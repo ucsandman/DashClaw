@@ -621,6 +621,13 @@ export async function installCodex({
   if (!existsSync(mcpServerPath)) {
     throw new Error(`MCP server entrypoint missing: ${mcpServerPath}`);
   }
+  // The entrypoint imports lib/, which is built from src and not committed.
+  const mcpLibPath = join(repoRoot, 'mcp-server', 'lib', 'index.js');
+  if (!existsSync(mcpLibPath)) {
+    throw new Error(
+      `MCP server is not built: ${mcpLibPath} is missing. Run \`npm run derive\` in ${repoRoot}, then re-run the install.`,
+    );
+  }
   if (includeNotify && !existsSync(dashclawCliPath)) {
     throw new Error(`dashclaw CLI not found at ${dashclawCliPath} — can't wire notify`);
   }

@@ -94,7 +94,7 @@ Relevant route files include:
 ### Existing contract system
 
 - [public-surface.json](../../../contracts/sdk/public-surface.json)
-- [release-plan.json](../../../contracts/sdk/release-plan.json)
+- `release-plan.json`
 - [check-sdk-surface.mjs](../../../scripts/lib/contracts/check-sdk-surface.mjs)
 
 Current Python domains in the contract:
@@ -247,7 +247,7 @@ Docs should say:
 
 ## Release Plan
 
-Because this changes the enforced public Python SDK contract, [release-plan.json](../../../contracts/sdk/release-plan.json) must update in the same slice:
+Because this changes the enforced public Python SDK contract, `release-plan.json` must update in the same slice:
 
 - add `knowledge` to Python `domains`
 - update the reason to mention knowledge convergence

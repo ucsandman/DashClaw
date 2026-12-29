@@ -1,0 +1,243 @@
+# Turns a green commit on main into a release, with no version edit and no
+# hand built file anywhere.
+#
+#   CI passes on main
+#     -> this workflow computes each package's version from history (release.json)
+#     -> builds every derived file and commits them, with the real version
+#        numbers, as ONE commit that sits one step off main
+#     -> proves that commit is exactly "main plus derived files" (verify.mjs)
+#     -> pushes the tags (v*, sdk-v*, cli-v*, mcp-v*, plugin-v*), moves the
+#        `release` branch and creates the GitHub Release
+#     -> starts release.yml and release-mcp-server.yml on the new tag. They
+#        publish to npm, PyPI and the MCP Registry through trusted publishing
+#        (OIDC): no token exists for a person or an agent to hold.
+#     -> waits for the registries and records the minutes from merge to registry.
+#
+# The switch. Publishing is a credential gated act that belongs to the owner
+# (MAINTAINER.md section 4), so this workflow ships switched OFF:
+#   off (default)  every green commit on main only prints its release plan.
+#                  The owner publishes with one click: Actions, release-on-merge,
+#                  Run workflow, on main.
+#   on             set the repository variable RELEASE_ON_MERGE to `true`
+#                  (Settings, Secrets and variables, Actions, Variables). Every
+#                  green commit on main is then released and published by itself.
+# The variable lives in the repository settings, not in any file an agent edits.
+#
+# Safe to run again at any time: a version that is tagged is not cut again, a
+# version that is on a registry is not published again, and a run that stopped
+# half way is finished by the next one.
+
+name: release-on-merge
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to npm, PyPI and the MCP Registry
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# One release at a time, in order. Never cancel a release that is under way.
+concurrency:
+  group: release-on-merge
+  cancel-in-progress: false
+
+jobs:
+  cut:
+    name: Cut the release
+    # A run of CI for a fork's pull request can also be named `main`; only a
+    # run on this repository's own main branch may start a release.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the release tags, move the release branch, create the GitHub Release
+      actions: write # start the publish workflows on the new tag
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      ARMED: ${{ vars.RELEASE_ON_MERGE }}
+      PUBLISH_INPUT: ${{ inputs.publish }}
+      GH_TOKEN: ${{ github.token }}
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
+      dispatched: ${{ steps.dispatch.outputs.dispatched }}
+    steps:
+      - name: Decide what this run does
+        id: mode
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+              echo "::error::Releases are cut from main. Run this workflow on the main branch."
+              exit 1
+            fi
+            MODE=release
+            PUBLISH="$PUBLISH_INPUT"
+          elif [ "$ARMED" = "true" ]; then
+            MODE=release
+            PUBLISH=true
+          else
+            MODE=plan
+            PUBLISH=false
+          fi
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+          echo "This run: $MODE (publish: $PUBLISH)"
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }}
+          # Versions are computed from history, so the whole history is needed.
+          fetch-depth: 0
+
+      - name: The commit is on main
+        run: |
+          set -euo pipefail
+          git fetch --quiet origin main
+          if ! git merge-base --is-ancestor "$SHA" origin/main; then
+            echo "::error::$SHA is not on main. Nothing was released."
+            exit 1
+          fi
+
+      # The automatic path only starts after CI succeeded. A manual run must
+      # meet the same bar.
+      - name: CI passed on this commit
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          set -euo pipefail
+          COUNT=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&status=success&per_page=1" --jq '.total_count')
+          if [ "$COUNT" -lt 1 ]; then
+            echo "::error::CI has not passed on $SHA. Wait for CI to finish, or fix it, then run this again."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install (this also builds every derived file)
+        run: npm ci --no-audit --no-fund
+
+      - name: Release plan
+        run: |
+          {
+            echo '### Release plan'
+            echo '```'
+            node scripts/release/plan.mjs
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Switched off, plan only
+        if: steps.mode.outputs.mode == 'plan'
+        run: |
+          {
+            echo
+            echo 'Automatic releases are switched off, so nothing was tagged or published.'
+            echo
+            echo '- Publish this commit now: Actions, release-on-merge, Run workflow, on main.'
+            echo '- Release every green commit on main by itself: set the repository variable `RELEASE_ON_MERGE` to `true`.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # cut.mjs rebuilds the release commit from its parent and compares the two
+      # byte for byte before it pushes anything.
+      - name: Cut, verify and push the release
+        if: steps.mode.outputs.mode == 'release'
+        run: node scripts/release/cut.mjs --push
+
+      # Read the state back from the remote and the registries, so a rerun
+      # finishes whatever an interrupted run left undone.
+      - name: Where the release stands
+        id: state
+        if: steps.mode.outputs.mode == 'release'
+        run: node scripts/release/plan.mjs --github-output
+
+      - name: GitHub Release
+        if: steps.mode.outputs.mode == 'release' && steps.state.outputs.platform_tagged == 'true'
+        env:
+          TAG: ${{ steps.state.outputs.platform_tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "GitHub Release $TAG already exists"
+            exit 0
+          fi
+          git fetch --quiet origin "refs/tags/$TAG:refs/tags/$TAG"
+          mkdir -p "$RUNNER_TEMP/assets"
+          for f in dashclaw-governance.zip dashclaw-governance-plugin.zip dashclaw-claude-code-hooks.zip; do
+            git show "$TAG:public/downloads/$f" > "$RUNNER_TEMP/assets/$f"
+          done
+          (cd "$RUNNER_TEMP/assets" && sha256sum *.zip > SHA256SUMS)
+          node scripts/release/notes.mjs "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" --verify-tag --latest --title "DashClaw $TAG" --notes-file "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP"/assets/*
+
+      # A tag pushed with the workflow token does not start other workflows, so
+      # the publish workflows are started here. Each package is published from
+      # its own tag (the release commit where its version was cut), so its
+      # provenance names exactly the commit it was built from.
+      - name: Start the publish workflows
+        id: dispatch
+        if: >-
+          steps.mode.outputs.mode == 'release' && steps.mode.outputs.publish == 'true' &&
+          steps.state.outputs.needs_publish == 'true'
+        env:
+          SDK_CLI_TAGS: ${{ steps.state.outputs.publish_release }}
+          MCP_TAGS: ${{ steps.state.outputs.publish_release_mcp_server }}
+        run: |
+          set -euo pipefail
+          for TAG in $SDK_CLI_TAGS; do
+            gh workflow run release.yml --ref "$TAG"
+            echo "Publishing the SDKs and the CLI from \`$TAG\` has started (workflow: release)." >> "$GITHUB_STEP_SUMMARY"
+          done
+          for TAG in $MCP_TAGS; do
+            gh workflow run release-mcp-server.yml --ref "$TAG"
+            echo "Publishing the MCP server from \`$TAG\` has started (workflow: release-mcp-server)." >> "$GITHUB_STEP_SUMMARY"
+          done
+          echo "dispatched=true" >> "$GITHUB_OUTPUT"
+
+  registries:
+    name: Registries have it
+    needs: cut
+    if: needs.cut.outputs.dispatched == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      # The registries are the judge: this fails unless npm, PyPI and the MCP
+      # Registry serve this commit's versions within the budget.
+      - name: Wait for npm, PyPI and the MCP Registry
+        id: wait
+        run: node scripts/release/plan.mjs --wait 840
+      - name: Minutes from merge to registry
+        if: always()
+        env:
+          MINUTES: ${{ steps.wait.outputs.minutes }}
+        run: |
+          if [ -n "$MINUTES" ]; then
+            echo "### Merge to registry: $MINUTES minutes (budget 15)" >> "$GITHUB_STEP_SUMMARY"
+            if node -e "process.exit(Number(process.argv[1]) > 15 ? 0 : 1)" "$MINUTES"; then
+              echo "::warning::Merge to registry took $MINUTES minutes, over the 15 minute budget."
+            fi
+          else
+            echo "### The registries did not have this release in time" >> "$GITHUB_STEP_SUMMARY"
+          fi

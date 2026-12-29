@@ -14,6 +14,63 @@ Entries are newest-first.
 
 <!-- digest-posted: 2026-08-08 -->
 
+## 2026-12-29 — Derived files leave the repo, and a release becomes a function of a commit
+
+This entry describes a pull request, not a ship. Nothing here is on main yet,
+nothing was tagged and nothing was published. Wes set that boundary for the
+session and it held.
+
+The problem was measured before it was touched. Of the last 1,000 commits on
+main, 44 percent changed a file that is computed from another file: a version
+number in a manifest, a plugin bundle, a copy of a hook, the API inventory, a
+count in a README. Fourteen checks ran before any test, most of them to notice
+when one of those copies had gone stale. The registries trailed the repo
+anyway, because a publish waited for a person at a terminal.
+
+The change has one idea. A derived file is built, never committed.
+`release.json` is now the single list: five units with a starting version
+each, and every derived path with the source it comes from. `npm run derive`
+builds all of them on install, on dev start, on build and before the tests.
+Versions are computed from history: a `feat` commit that touches a unit raises
+its minor, any other commit raises its patch. Manifests on main hold a
+placeholder. Two machines at the same commit always compute the same numbers,
+and no person or agent edits one.
+
+A release is one commit that sits one step off main. It holds the source tree
+plus every derived file and the real version numbers. Tags point at it and the
+publish workflows build from it. Before anything leaves, the workflow rebuilds
+that commit from its parent and compares the two trees byte for byte. That
+check is what replaces the person at the terminal: what ships is a pure
+function of a commit on main that passed CI. Publishing itself uses trusted
+publishing, so there is no token for anyone to hold.
+
+Section 4 of the charter says publishes stay human. This work does not change
+that and could not. The release workflow ships switched off. With the switch
+off, a merge prints a plan and Wes publishes with one click. Turning it on is
+his decision, and a proposed wording for the charter is in
+`docs/releases/charter-amendment-proposal.md` for him to accept or reject.
+
+What went wrong along the way, all found before the pull request opened. A
+test agent found three bugs in the release core: a failed verification leaked
+its temporary worktree, and two places read the history of an unrelated outer
+repository when a release tarball was unpacked inside one. A documentation
+agent, told to trust only the code, found that a change to one unit's starting
+version alone would be tagged but never published, because the workflow
+dispatched on the wrong tag. Each package is now published from its own tag.
+The first measurement of the baseline was also wrong: an early path list gave
+32 percent where the careful count gives 44.
+
+What is not proven. No release has run on GitHub, so the minutes from merge to
+registry are a budget and not a measurement. The bundles are byte identical
+across rebuilds on Linux; Windows has not been tried. Whether the workflow
+token may move the `release` branch across a change to a workflow file is
+unknown, so that step is allowed to fail without failing the release.
+
+**Next:** Wes reviews the pull request, creates the `release` branch, and
+decides on the switch. The first real release is the test that matters.
+
+---
+
 ## 2026-11-25 — v5.40.7: an approval ask now opens the request, and a hook that counted characters wrong
 
 Four changes reached main today without a version of their own. This release

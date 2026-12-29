@@ -74,6 +74,8 @@ export default defineConfig({
       { extends: true, test: { name: 'node', environment: 'node', include: ROOT_TESTS, exclude: [...EXCLUDE, ...DOM_TESTS] } },
     ],
     globals: true,
+    // Derived files are not committed; build them before the suite.
+    globalSetup: ['./__tests__/setup/derive.global.mjs'],
     // Automatically reset env-var mutations between tests so `vi.stubEnv`
     // or direct `process.env.X = ...` writes in one test do not leak into
     // the next. Many existing tests set env vars without a matching

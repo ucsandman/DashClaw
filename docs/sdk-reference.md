@@ -10,15 +10,14 @@ doc-type: pointer
 > This file is a pointer, not a reference. The canonical SDK reference
 > document moved to **[`sdk/README.md`](../sdk/README.md)** during the
 > 2026-04-11 docs sync pass. The previous standalone reference drifted
-> out of date with the actual SDK surface (it documented 45 methods while
-> the v2 SDK had grown to 87) and was retired to prevent two sources of
-> truth.
+> out of date with the actual SDK surface and was retired to prevent two
+> sources of truth.
 
 ## Where to go
 
 | Looking for | Canonical location |
 |---|---|
-| Full v2 method catalogue (41 methods) + canonical HITL flow + error handling + Execution Studio usage | **[`sdk/README.md`](../sdk/README.md)** |
+| Full v2 method catalogue + canonical HITL flow + error handling + Execution Studio usage | **[`sdk/README.md`](../sdk/README.md)** |
 | Domain-level parity between Node v2 / Node legacy / Python | **[`docs/sdk-parity.md`](./sdk-parity.md)** |
 | Per-domain method inventory and system architecture | **[`PROJECT_DETAILS.md`](../PROJECT_DETAILS.md)** |
 | Runtime governance loop (HTTP API shape) | **[`docs/architecture/runtime-api.md`](./architecture/runtime-api.md)** |

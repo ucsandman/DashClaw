@@ -9,10 +9,9 @@ method counts, MCP tool/resource counts, and table counts drift every ship, so t
 single sources of truth are:
 
 - **`PROJECT_DETAILS.md`** — canonical system map (route inventory, SDK/MCP surface).
-- **`docs/api-inventory.json`** — generated route inventory (`npm run api:inventory:generate`).
-- `scripts/check-doc-counts.mjs --strict` — the gate that reconciles every cited
-  count in the docs that *do* own counts against those sources. If you need a number,
-  read it there, do not copy it here.
+- **`docs/api-inventory.json`** — generated route inventory (`npm run derive`).
+- **`app/lib/derived/counts.json`** — generated counts (`npm run derive`). If you
+  need a number, read it there, do not copy it here.
 
 ## The release gate — `npm run release:check`
 
@@ -30,22 +29,17 @@ commit SHA, and prints its path.
 |---|---|
 | lint | `npm run lint` |
 | typecheck | `npm run typecheck` |
-| docs | `npm run docs:check` |
-| openapi | `npm run openapi:check` |
-| api-inventory | `npm run api:inventory:check` |
-| doc-counts | `node scripts/check-doc-counts.mjs --strict` |
-| route-sql | `npm run route-sql:check` |
-| surface | `npm run surface:check` |
-| version-hardcodes | `npm run version:check` |
-| version-sync | `npm run version:sync:check` |
-| contracts | `npm run contracts:check` |
-| guide-drift | `npm run guide:drift:check` |
+| derive | `npm run derive` |
+| derived-files | `npm run derive:check` |
+| invariants | `npm run invariants` (script syntax, docs links, route SQL, surface budget, version literals, contracts) |
 | security-scan | `node scripts/security-scan.js` |
 | vitest | `npx vitest run` (full suite) |
+| cli-tests | `npm test --prefix cli` |
+| mcp-tests | `npm test --prefix mcp-server` |
+| mcp-typecheck | `npm run typecheck --prefix mcp-server` |
 | sdk-integration | `npm run sdk:integration` |
 | sdk-integration-python | `npm run sdk:integration:python` |
 | build | `npm run build` |
-| script-syntax | `npm run scripts:check-syntax` |
 | smoke | `npm run test:smoke` (Playwright) |
 | prod-audit | `npm audit --omit=dev --audit-level=moderate` |
 

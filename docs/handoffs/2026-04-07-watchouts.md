@@ -30,7 +30,7 @@ If you change public SDK methods or required setup surfaces and forget the contr
 Important files:
 
 - [public-surface.json](../../contracts/sdk/public-surface.json)
-- [release-plan.json](../../contracts/sdk/release-plan.json)
+- `release-plan.json`
 - [index.json](../../contracts/index.json)
 
 ## 4. Startup Smoke Can Look Healthy Before It Fully Exits

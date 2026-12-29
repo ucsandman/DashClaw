@@ -1,0 +1,76 @@
+# Proves the checked out commit is a release commit: its parent is on main, and
+# it is exactly that parent plus the derived files and version numbers that the
+# parent's own build produces. Every publish job depends on this, so nothing
+# reaches a registry unless it is a pure function of a commit on main.
+#
+# The caller must check out with fetch-depth: 0 (versions come from history).
+name: Verify release commit
+description: Fail unless HEAD is a reproducible release commit cut from main.
+
+outputs:
+  platform:
+    description: Platform version at this release
+    value: ${{ steps.read.outputs.platform }}
+  sdk:
+    description: SDK version at this release
+    value: ${{ steps.read.outputs.sdk }}
+  cli:
+    description: CLI version at this release
+    value: ${{ steps.read.outputs.cli }}
+  mcp:
+    description: MCP server version at this release
+    value: ${{ steps.read.outputs.mcp }}
+  plugin:
+    description: Plugin version at this release
+    value: ${{ steps.read.outputs.plugin }}
+
+runs:
+  using: composite
+  steps:
+    - name: This ref is a release commit cut from main
+      shell: bash
+      run: |
+        set -euo pipefail
+        if ! git cat-file -e HEAD:release/stamp.json 2>/dev/null; then
+          echo "::error::$GITHUB_REF_NAME is not a release commit (it has no release/stamp.json). Releases are cut by the release-on-merge workflow, then published from the tag it creates."
+          exit 1
+        fi
+        git fetch --quiet origin main
+        if ! git merge-base --is-ancestor HEAD^ origin/main; then
+          echo "::error::The source of this release ($(git rev-parse HEAD^)) is not on main. Nothing was published."
+          exit 1
+        fi
+
+    - uses: actions/setup-node@v7
+      with:
+        node-version: '22'
+        cache: npm
+
+    - name: Install
+      shell: bash
+      run: npm ci --no-audit --no-fund
+
+    - name: Rebuild from the parent and compare byte for byte
+      shell: bash
+      run: |
+        set -euo pipefail
+        node scripts/release/verify.mjs HEAD
+        # The install above ran the build in this checkout too. If that changed
+        # any committed file, what would be packed is not what was verified.
+        if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+          echo "::error::Building in the release checkout changed committed files. Nothing was published."
+          git status --short --untracked-files=no
+          exit 1
+        fi
+
+    - name: Read the versions
+      id: read
+      shell: bash
+      run: |
+        node -e "
+          const v = require('./release/stamp.json').versions;
+          for (const [k, val] of Object.entries(v)) {
+            if (!/^\d+\.\d+\.\d+$/.test(val)) { console.error('bad version for ' + k + ': ' + val); process.exit(1); }
+            console.log(k + '=' + val);
+          }
+        " | tee -a "$GITHUB_OUTPUT"

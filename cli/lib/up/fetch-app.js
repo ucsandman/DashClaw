@@ -20,9 +20,12 @@ const REPO = 'ucsandman/DashClaw';
  * releases — the SDK packages republish only when SDK source changes, which
  * once froze fresh installs at platform 4.63.2 while main was at 4.66.0
  * (dropping, among others, the workspace-import route that trial graduation
- * depends on). npm latest stays as the fallback for GitHub API failures or
- * rate limits; either path is only trusted after a HEAD check confirms the
- * tag's tarball actually exists.
+ * depends on). When the GitHub API fails or is rate limited, the stamp file on
+ * the `release` branch is read next (it names the platform version of the
+ * newest release), and npm latest stays as the last resort. The SDK on npm is
+ * numbered separately from the platform, so that last path can name an older
+ * platform. Every path is only trusted after a HEAD check confirms the tag's
+ * tarball actually exists.
  *
  * @param {typeof fetch} fetchImpl - injectable for tests
  * @param {{ error: (...args: any[]) => void }} logger
@@ -35,14 +38,33 @@ export async function resolveAppVersion(fetchImpl = fetch, logger = console) {
     });
     if (rel.ok) {
       const tagName = (await rel.json()).tag_name;
-      const version = typeof tagName === 'string' ? tagName.replace(/^v/, '') : null;
+      // Platform releases are tagged exactly v<x.y.z>. Other tags (sdk-v, cli-v
+      // and so on) must not be turned into a tarball URL.
+      const version = typeof tagName === 'string'
+        ? /^v(\d+\.\d+\.\d+)$/.exec(tagName)?.[1]
+        : null;
       if (version) {
         const head = await fetchImpl(tarballUrl(version), { method: 'HEAD' });
         if (head.ok) return version;
       }
     }
   } catch {
-    // Network/API failure — fall through to the npm path below.
+    // Network/API failure — fall through to the next lookup.
+  }
+
+  // Second lookup, with no API rate limit: the `release` branch always holds the
+  // newest release, and its stamp file names the platform version.
+  try {
+    const stamp = await fetchImpl(`https://raw.githubusercontent.com/${REPO}/release/release/stamp.json`);
+    if (stamp.ok) {
+      const version = (await stamp.json())?.versions?.platform;
+      if (typeof version === 'string' && /^\d+\.\d+\.\d+$/.test(version)) {
+        const head = await fetchImpl(tarballUrl(version), { method: 'HEAD' });
+        if (head.ok) return version;
+      }
+    }
+  } catch {
+    // Fall through to the npm path below.
   }
 
   const res = await fetchImpl('https://registry.npmjs.org/dashclaw/latest');

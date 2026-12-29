@@ -58,7 +58,7 @@ const [gate, drift, sec] = await parallel([
     { agentType: 'dashclaw-gate-runner', label: 'gates', phase: 'Sweep', schema: GATE_SCHEMA },
   ),
   () => agent(
-    `Audit the drift-prone counts and the unified version against live truth. Scope of change: ${scope}.`,
+    `Check that derived files are untracked and versions are computed, not committed. Scope of change: ${scope}.`,
     { agentType: 'dashclaw-drift-auditor', label: 'drift', phase: 'Sweep', schema: DRIFT_SCHEMA },
   ),
   () => agent(

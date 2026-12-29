@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 /**
  * regen-platform-guide-examples.mjs — re-captures the platform guide's liveExamples
- * against a running local instance and rewrites public/guides/platform-guide-data.json.
+ * against a running local instance and rewrites app/guides/platform/guide-source.json.
  *
- * The guide's 421 catalog items (areas) are inventory-derived and gated by
- * check-platform-guide-drift.mjs; this script only refreshes the captured
- * request/response examples (http / mcp / sdkNode / sdkPython), meta.generatedAt,
- * and meta.counts. Run it when the drift check reports the captured examples are
- * stale (their /api/health version has fallen behind package.json).
+ * It only refreshes the captured request/response examples (http / mcp / sdkNode /
+ * sdkPython). The catalog (areas) is authored by hand and covered by
+ * __tests__/unit/platform-guide-coverage.test.js. Versions, counts and
+ * meta.generatedAt are filled in by scripts/release/steps/guide.mjs when
+ * `npm run derive` builds public/guides/platform-guide-data.json. Run this when
+ * the shape of a captured response has changed.
  *
  * Prereqs: a built instance running locally (npx next build && npx next start -p 3001)
  * and DASHCLAW_API_KEY in .env.local. Python 3 on PATH for the sdkPython examples
@@ -173,8 +174,7 @@ async function captureMcp() {
   const sanitize = (s) => sanitizeText(s)
     .replace(new RegExp(BASE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), 'https://<YOUR_INSTANCE>');
 
-  const version = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8')).version;
-  const verified = `live (local v${version} instance, ${today})`;
+  const verified = `live (local instance, ${today})`;
   const specs = [
     { id: 'mcp-status', tool: 'dashclaw_status', request: {} },
     { id: 'mcp-guard', tool: 'dashclaw_guard', request: { action_type: 'docs', declared_goal: 'Capture a real guard decision example for the DashClaw platform guide', risk_score: 20, tool_name: 'Write', reversible: true, target: 'app/guides/platform/page.tsx', act: { kind: 'file', file: { path: 'app/guides/platform/page.tsx', content_excerpt: 'Interactive platform guide page' } } } },
@@ -287,21 +287,14 @@ const [http, mcp, sdkNode, sdkPython] = [
 ];
 if (SKIP_PY) console.log('sdkPython: SKIPPED (--skip-python) — existing entries kept');
 
-const datasetPath = resolve(ROOT, 'public/guides/platform-guide-data.json');
+const datasetPath = resolve(ROOT, 'app/guides/platform/guide-source.json');
 const dataset = JSON.parse(readFileSync(datasetPath, 'utf8'));
 const le = { http, mcp, sdkNode, sdkPython: SKIP_PY ? dataset.liveExamples.sdkPython : sdkPython };
 // the concrete local org id has no business in a published example
 dataset.liveExamples = JSON.parse(sanitizeText(JSON.stringify(le)));
-dataset.meta.generatedAt = today;
-
-const tally = { total: 0, stable: 0, beta: 0, experimental: 0, archived: 0, deprecated: 0 };
-for (const area of dataset.areas) {
-  for (const item of area.items) {
-    if (item.status in tally) tally[item.status] += 1;
-    tally.total += 1;
-  }
-}
-dataset.meta.counts = tally;
+// the health example always shows the version of the build that serves the guide
+const healthExample = dataset.liveExamples.http.find((e) => e.id === 'health');
+healthExample.response = healthExample.response.replace(/"version":"[^"]*"/, '"version":"{{versions.platform}}"');
 
 const out = JSON.stringify(dataset, null, 2) + '\n';
 // leak scan: 'ucsandman' (public GitHub/GHCR refs) is fine; a bare 'sandm' or a key/org id is not
@@ -317,5 +310,5 @@ if (leaks.length) {
 }
 
 writeFileSync(datasetPath, out);
-console.log(`leak scan clean; wrote ${datasetPath} (${out.length} bytes), counts ${JSON.stringify(tally)}`);
-console.log('Now run: node scripts/check-platform-guide-drift.mjs');
+console.log(`leak scan clean; wrote ${datasetPath} (${out.length} bytes)`);
+console.log('Now run: npm run derive && npx vitest run __tests__/unit/platform-guide-coverage.test.js');

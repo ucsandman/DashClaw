@@ -13,7 +13,7 @@ require Wes's accounts are listed as **accelerants — never gates**.
 | Venue | State | Proof |
 |---|---|---|
 | npm | `@dashclaw/mcp-server` 2.0.1 (+ `dashclaw`, `@dashclaw/cli`, PyPI `dashclaw`) | `npm view @dashclaw/mcp-server version` |
-| Official MCP Registry | `io.github.ucsandman/dashclaw` **active, latest 2.0.1** (published 2026-06-11 via `npm run release:mcp`) | https://registry.modelcontextprotocol.io/v0/servers?search=dashclaw |
+| Official MCP Registry | `io.github.ucsandman/dashclaw` **active, latest 2.0.1** (published 2026-06-11) | https://registry.modelcontextprotocol.io/v0/servers?search=dashclaw |
 | PulseMCP | Listed (auto-ingested from the official registry) | https://www.pulsemcp.com/servers/dashclaw |
 | Claude Code plugin marketplace | The repo **is** a marketplace: `/plugin marketplace add ucsandman/DashClaw` → install `dashclaw` | `.claude-plugin/marketplace.json` |
 | ClawHub | Platform-intelligence skill published — **STALE: the skill was retired with the livingcode subsystem (v5.3.0, 2026-07-10); the listing should be unpublished or repointed at the governance skill (human act)** | https://clawhub.ai/@dashclaw |
@@ -71,10 +71,9 @@ require Wes's accounts are listed as **accelerants — never gates**.
 
 ## Keeping the official registry current
 
-`npm run release:mcp` (idempotent) re-syncs `mcp-server/server.json`, skips
-the npm publish when the version is already up, and pushes the registry
-entry via `mcp-publisher` (one-time GitHub device-flow login on first run).
-Run it whenever the MCP server version bumps.
+Nothing to run by hand: the `release-mcp-server` workflow publishes each MCP
+server release to npm and to the registry. See
+[how releases work](./releases/how-releases-work.md).
 **Verify:** the registry search URL above shows the same version as
 `npm view @dashclaw/mcp-server version`.
 

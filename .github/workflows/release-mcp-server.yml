@@ -1,33 +1,35 @@
 # Publishes @dashclaw/mcp-server to npm and lists the same version on the MCP
-# Registry when a release tag is pushed. Auth is OIDC on both sides: no npm
-# token, security key or browser sign-in is involved.
+# Registry, from a release tag. Auth is OIDC on both sides: no npm token,
+# security key or browser sign-in is involved, and no person or agent holds one.
 #   npm:      package @dashclaw/mcp-server -> Settings -> Trusted Publisher
 #             (ucsandman/DashClaw, workflow release-mcp-server.yml, with
-#             "npm publish" allowed). One-time setup. Until it is done the npm
-#             step fails and nothing is published.
+#             "npm publish" allowed). One-time setup by the owner. Until it is
+#             done the npm step fails and nothing is published.
 #   registry: mcp-publisher login github-oidc. A workflow in this repository
 #             may publish io.github.ucsandman/* names. No setup.
 #
-# This is its own file, not a job in release.yml, on purpose. release.yml runs
-# only on v* tags, and its manual run publishes the SDKs whenever their
-# manifests are ahead of the registry. That is the normal state after a
-# platform-only release (platform-v* tag), where the SDKs must stay put. The
-# MCP server versions on its own line and can ship with either kind of release.
+# A release tag is created by release-on-merge.yml and points at a release
+# commit: main plus derived files and real version numbers. package.json and
+# server.json are both stamped from the one version in release.json, so they
+# cannot disagree. The first step proves the commit is exactly that.
+#
+# This is its own file, not a job in release.yml, because npm trusted publishing
+# is registered per package against one workflow file name.
 #
 # Each publishing step is skipped when that version is already there, so every
-# release tag and the "Run workflow" button are safe to fire. The registry
-# sign-in runs on every run: a broken sign-in then shows up on a run that had
-# nothing to publish, not on the release that needs it.
+# run is safe to repeat. The registry sign-in runs on every run: a broken
+# sign-in then shows up on a run that had nothing to publish, not on the release
+# that needs it.
 #
-# Local fallback: npm run release:mcp (needs the owner's two browser sign-ins).
+# Started by release-on-merge.yml (workflow_dispatch on the tag), by the "Run
+# workflow" button on a release tag, or by an mcp-v* tag pushed by a person.
 
 name: release-mcp-server
 
 on:
   push:
     tags:
-      - 'v*'
-      - 'platform-v*'
+      - 'mcp-v[0-9]*'
   workflow_dispatch:
 
 permissions:
@@ -46,6 +48,10 @@ jobs:
       MCP_PUBLISHER_VERSION: v1.8.16
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Release commit is reproducible
+        uses: ./.github/actions/verify-release
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
@@ -61,9 +67,8 @@ jobs:
           NAME=$(node -p "require('./package.json').name")
           VERSION=$(node -p "require('./package.json').version")
           SERVER=$(node -p "require('./package.json').mcpName")
-          DRIFT=$(node -e "const s=require('./server.json');const [n,v]=process.argv.slice(1);const seen=[s.version,...(s.packages||[]).filter((p)=>p.identifier===n).map((p)=>p.version)];process.stdout.write([...new Set(seen.filter((x)=>x!==v))].join(' '))" "$NAME" "$VERSION")
-          if [ -n "$DRIFT" ]; then
-            echo "::error::mcp-server/server.json carries $DRIFT but package.json is $VERSION. Nothing was published."
+          if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::mcp-server/package.json says $VERSION, which is not a release version. Nothing was published."
             exit 1
           fi
           status() { curl --silent --show-error --output /dev/null --write-out '%{http_code}' "$1"; }

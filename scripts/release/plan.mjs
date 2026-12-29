@@ -1,0 +1,236 @@
+#!/usr/bin/env node
+/**
+ * Print the release plan for a commit: each unit's version, whether its tag
+ * exists, and whether each registry already has it. Read only.
+ *
+ *   npm run release:plan                 this checkout against the remote and the registries
+ *   npm run release:plan -- --offline    no network: local tags only
+ *   npm run release:plan -- --json       machine readable
+ *   npm run release:plan -- --github-output   also write the state as step outputs (the release workflow)
+ *   npm run release:plan -- --check      exit 1 when a registry trails the repo (the daily check)
+ *   npm run release:plan -- --check --grace 30   the same, but a commit younger than 30 minutes is not judged
+ *   npm run release:plan -- --wait 600   poll until every registry has this commit's versions, or
+ *                                        exit 1 after 600 seconds; prints minutes from merge to registry
+ *   npm run release:plan -- --only sdk,cli   with --wait: watch only these units
+ */
+import { execFileSync } from 'node:child_process';
+import { appendFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const { STAMP_PATH, loadManifest, resolveVersions, toPep440 } = require('./lib/versions.cjs');
+
+function tryGit(root, args) {
+  try {
+    return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return null;
+  }
+}
+
+async function httpStatus(url) {
+  try {
+    const res = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(15_000), headers: { accept: 'application/json' } });
+    return res.status;
+  } catch {
+    return 0;
+  }
+}
+
+async function registryState(target, version) {
+  if (target.to === 'npm') {
+    const code = await httpStatus(`https://registry.npmjs.org/${target.name.replace('/', '%2F')}/${version}`);
+    return code === 200 ? 'published' : code === 404 ? 'missing' : 'unknown';
+  }
+  if (target.to === 'pypi') {
+    const code = await httpStatus(`https://pypi.org/pypi/${target.name}/${toPep440(version)}/json`);
+    return code === 200 ? 'published' : code === 404 ? 'missing' : 'unknown';
+  }
+  if (target.to === 'mcp-registry') {
+    const code = await httpStatus(`https://registry.modelcontextprotocol.io/v0/servers/${encodeURIComponent(target.name)}/versions/${version}`);
+    return code === 200 ? 'published' : code === 404 ? 'missing' : 'unknown';
+  }
+  return 'n/a';
+}
+
+function compareVersions(a, b) {
+  const pa = a.split('.').map(Number);
+  const pb = b.split('.').map(Number);
+  for (let i = 0; i < 3; i += 1) if (pa[i] !== pb[i]) return pa[i] - pb[i];
+  return 0;
+}
+
+/** The highest x.y.z among tags that are exactly `<prefix>x.y.z`, or null. */
+function newestVersion(tags, prefix) {
+  let best = null;
+  for (const t of tags) {
+    if (!t.startsWith(prefix)) continue;
+    const v = t.slice(prefix.length);
+    if (!/^\d+\.\d+\.\d+$/.test(v)) continue;
+    if (best === null || compareVersions(v, best) > 0) best = v;
+  }
+  return best;
+}
+
+/**
+ * @param {string} root
+ * @param {{ offline?: boolean, remote?: string }} [opts]
+ */
+export async function buildPlan(root, { offline = false, remote = 'origin' } = {}) {
+  const manifest = loadManifest(root);
+  // On a release commit the plan is about its source: the commit it was cut from.
+  const onRelease = tryGit(root, ['cat-file', '-e', `HEAD:${STAMP_PATH}`]) !== null;
+  const resolved = resolveVersions(root, { ignoreStamp: true, head: onRelease ? 'HEAD^' : 'HEAD' });
+  let remoteTags = null;
+  if (!offline) {
+    const out = tryGit(root, ['ls-remote', '--tags', remote]);
+    if (out !== null) remoteTags = new Set(out.split('\n').map((l) => l.split('\t')[1]?.replace('refs/tags/', '').replace(/\^\{\}$/, '')).filter(Boolean));
+  }
+  const localTags = new Set((tryGit(root, ['tag', '--list']) || '').split('\n').filter(Boolean));
+  const knownTags = remoteTags || localTags;
+  const units = [];
+  for (const [name, unit] of Object.entries(manifest.units)) {
+    const version = resolved.versions[name];
+    const tag = `${unit.tagPrefix}${version}`;
+    const tagged = knownTags.has(tag);
+    // A newer version of this unit is already out: an older commit must not be
+    // released after it (npm would move `latest` backwards).
+    const newest = newestVersion(knownTags, unit.tagPrefix);
+    const superseded = !tagged && resolved.source === 'git' && newest !== null && compareVersions(newest, version) > 0;
+    const targets = [];
+    for (const target of unit.publish || []) {
+      const state = offline || resolved.source !== 'git' ? 'unknown' : await registryState(target, version);
+      targets.push({ ...target, state });
+    }
+    units.push({
+      name,
+      version,
+      tag,
+      tagged,
+      needsRelease: resolved.source === 'git' && !tagged && !superseded,
+      superseded,
+      newestTag: newest ? `${unit.tagPrefix}${newest}` : null,
+      commitsSinceBase: resolved.detail[name]?.commits ?? null,
+      targets,
+    });
+  }
+  const committedAt = tryGit(root, ['log', '-1', '--format=%ct', resolved.commit || 'HEAD']);
+  return {
+    commit: resolved.commit,
+    committedAt: committedAt ? Number(committedAt) : null,
+    source: resolved.source,
+    tagsCheckedOn: remoteTags ? remote : 'local',
+    units,
+    release: units.some((u) => u.needsRelease),
+    trailing: units.flatMap((u) => u.targets.filter((t) => t.state === 'missing').map((t) => `${t.name || t.to} ${u.version}`)),
+  };
+}
+
+/** Which registry target is published by which workflow. */
+const WORKFLOW_FOR = { sdk: 'release', cli: 'release', mcp: 'release-mcp-server' };
+
+/**
+ * For each publish workflow, the tags it must run on: the own tag of every
+ * released unit that some registry does not serve yet.
+ */
+export function publishRefs(plan) {
+  const refs = { release: [], 'release-mcp-server': [] };
+  for (const u of plan.units) {
+    const workflow = WORKFLOW_FOR[u.name];
+    if (!workflow || !u.tagged) continue;
+    if (u.targets.some((t) => t.state === 'missing') && !refs[workflow].includes(u.tag)) refs[workflow].push(u.tag);
+  }
+  return refs;
+}
+
+function render(plan) {
+  const lines = [];
+  lines.push(`commit ${plan.commit?.slice(0, 12) ?? 'unknown'}  (versions from ${plan.source}, tags checked on ${plan.tagsCheckedOn})`);
+  lines.push('');
+  for (const u of plan.units) {
+    lines.push(`${u.name.padEnd(9)} ${u.version.padEnd(10)} tag ${u.tag.padEnd(16)} ${u.tagged ? 'released' : u.superseded ? `superseded by ${u.newestTag}` : 'NOT released yet'}`);
+    for (const t of u.targets) {
+      if (t.state === 'n/a') continue;
+      lines.push(`${''.padEnd(9)} ${''.padEnd(10)} ${t.to.padEnd(12)} ${(t.name || '').padEnd(34)} ${t.state}`);
+    }
+  }
+  lines.push('');
+  lines.push(plan.release
+    ? `A release of this commit would tag: ${plan.units.filter((u) => u.needsRelease).map((u) => u.tag).join(', ')}`
+    : 'Nothing to release: every unit at this commit is already tagged.');
+  return lines.join('\n');
+}
+
+/** Poll the registries until nothing trails, then report minutes since the merge. */
+async function waitForRegistries(root, seconds, only) {
+  const deadline = Date.now() + seconds * 1000;
+  for (;;) {
+    const plan = await buildPlan(root);
+    const watched = plan.units.filter((u) => !only || only.includes(u.name));
+    const trailing = watched.flatMap((u) => u.targets.filter((t) => t.state !== 'published' && t.state !== 'n/a').map((t) => `${t.name || t.to} ${u.version}`));
+    if (trailing.length === 0) {
+      const minutes = plan.committedAt ? (Date.now() / 1000 - plan.committedAt) / 60 : null;
+      process.stdout.write(`${render(plan)}\n\nEvery registry has this commit's versions.${minutes === null ? '' : ` Minutes from merge to registry: ${minutes.toFixed(1)}`}\n`);
+      if (process.env.GITHUB_OUTPUT && minutes !== null) appendFileSync(process.env.GITHUB_OUTPUT, `minutes=${minutes.toFixed(1)}\n`);
+      return true;
+    }
+    if (Date.now() >= deadline) {
+      process.stderr.write(`${render(plan)}\n\nStill missing after ${seconds} seconds: ${trailing.join(', ')}\n`);
+      return false;
+    }
+    await new Promise((r) => setTimeout(r, 10_000));
+  }
+}
+
+async function main() {
+  const argv = process.argv.slice(2);
+  const args = new Set(argv);
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+  if (args.has('--wait')) {
+    const seconds = Number(argv[argv.indexOf('--wait') + 1]) || 600;
+    const only = args.has('--only') ? argv[argv.indexOf('--only') + 1].split(',') : null;
+    if (!(await waitForRegistries(root, seconds, only))) process.exit(1);
+    return;
+  }
+  const plan = await buildPlan(root, { offline: args.has('--offline') });
+  process.stdout.write(args.has('--json') ? `${JSON.stringify(plan, null, 2)}\n` : `${render(plan)}\n`);
+  // State for the release workflow, so a rerun can finish a half done release.
+  if (args.has('--github-output') && process.env.GITHUB_OUTPUT) {
+    const platform = plan.units.find((u) => u.name === 'platform');
+    // A package is published from its own tag: that tag points at the release
+    // commit where its version was cut, which can be older than this commit.
+    const refs = publishRefs(plan);
+    appendFileSync(process.env.GITHUB_OUTPUT, [
+      `needs_release=${plan.release}`,
+      `platform_tag=${platform.tag}`,
+      `platform_tagged=${platform.tagged}`,
+      ...Object.entries(refs).map(([workflow, tags]) => `publish_${workflow.replace(/[^a-z]/g, '_')}=${tags.join(' ')}`),
+      `needs_publish=${Object.values(refs).some((tags) => tags.length > 0)}`,
+      '',
+    ].join('\n'));
+  }
+  if (args.has('--check')) {
+    const untagged = plan.units.filter((u) => u.needsRelease).map((u) => u.tag);
+    if (untagged.length || plan.trailing.length) {
+      // A release that is still on its way is not a registry that trails.
+      const graceIdx = argv.indexOf('--grace');
+      const grace = graceIdx >= 0 ? Number(argv[graceIdx + 1]) : 0;
+      const ageMinutes = plan.committedAt ? (Date.now() / 1000 - plan.committedAt) / 60 : Infinity;
+      if (grace > 0 && ageMinutes < grace) {
+        process.stdout.write(`\nThe newest commit is ${Math.round(ageMinutes)} minutes old, inside the ${grace} minute grace period. Not judged yet.\n`);
+        return;
+      }
+      process.stderr.write(`\nRegistry trails the repo. Untagged: ${untagged.join(', ') || 'none'}. Missing on a registry: ${plan.trailing.join(', ') || 'none'}.\n`);
+      process.exit(1);
+    }
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((err) => {
+    process.stderr.write(`release plan failed: ${err.stack || err.message}\n`);
+    process.exit(1);
+  });
+}

@@ -7,30 +7,21 @@ doc-type: architecture
 
 # OpenAPI Artifacts
 
-This folder contains generated OpenAPI artifacts for DashClaw APIs.
+This folder holds generated OpenAPI artifacts for DashClaw APIs. They are not committed: `npm run derive` builds them on install, dev start, build and before tests.
 
 ## Critical Stable Spec
 
 - Artifact: `docs/openapi/critical-stable.openapi.json`
 - Generator: `scripts/generate-openapi.mjs`
 - Command: `npm run openapi:generate`
-- Drift check command: `npm run openapi:check`
 
-## Stable Breaking-Change Exception Workflow
+## Stable Breaking Changes
 
-Default behavior:
+There is no committed copy to compare against, so no check detects a breaking change to the stable API. A PR that intentionally makes one should reference an RFC that documents:
 
-- `npm run openapi:check` fails when generated OpenAPI differs from committed artifact.
-
-Approved exception path:
-
-- If a PR intentionally introduces a stable API breaking change, include this commit message tag:
-  - `[openapi-breaking-rfc: RFC-<id>]`
-- The drift check script will detect this tag and bypass failure for that commit.
-- The referenced RFC must document:
-  - the breaking surface,
-  - migration guidance,
-  - rollout/rollback plan.
+- the breaking surface,
+- migration guidance,
+- rollout/rollback plan.
 
 ## Scope
 

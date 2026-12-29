@@ -1,5 +1,4 @@
 import importlib.util
-import hashlib
 import io
 import json
 import subprocess
@@ -57,14 +56,6 @@ class HermesPretoolAdapterTests(unittest.TestCase):
         self.assertEqual(
             self.adapter.PRETOOL_SCRIPT,
             REPO_ROOT / "hooks" / "dashclaw_pretool.py",
-        )
-
-    def test_packaged_hook_bundle_matches_canonical_source(self):
-        canonical = REPO_ROOT / "hooks" / "dashclaw_pretool.py"
-        packaged = REPO_ROOT / "plugins" / "dashclaw" / "hooks" / "dashclaw_pretool.py"
-        self.assertEqual(
-            hashlib.sha256(packaged.read_bytes()).digest(),
-            hashlib.sha256(canonical.read_bytes()).digest(),
         )
 
     def test_stale_repository_pretool_copy_is_removed(self):

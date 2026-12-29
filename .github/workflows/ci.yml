@@ -15,6 +15,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Versions are computed from history, so derive needs all of it.
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -52,44 +55,21 @@ jobs:
       - name: Install MCP server dependencies
         run: npm ci --no-audit --no-fund --prefer-offline --prefix mcp-server
 
+      # Built from source, ignored by git, and not in this commit. Building them
+      # is the check: there is no committed copy that could drift.
+      - name: Derived files are built, ignored and untracked
+        run: npm run derive && npm run derive:check
+
       - name: Run lint
         run: npm run lint
 
       - name: Run typecheck
         run: npm run typecheck
 
-      - name: Check script syntax
-        run: npm run scripts:check-syntax
-
-      - name: Validate docs
-        run: npm run docs:check
-
-      - name: Check OpenAPI contract drift
-        run: npm run openapi:check
-
-      - name: Check API inventory maturity drift
-        run: npm run api:inventory:check
-
-      - name: Check doc count + freshness-date drift
-        run: node scripts/check-doc-counts.mjs --strict
-
-      - name: Check route-level SQL guardrail
-        run: npm run route-sql:check
-
-      - name: Check surface budget (anti-regrowth brake)
-        run: npm run surface:check
-
-      - name: Check version-string drift in user-facing code
-        run: npm run version:check
-
-      - name: Check platform + SDK version sync
-        run: npm run version:sync:check
-
-      - name: Check contract convergence
-        run: npm run contracts:check
-
-      - name: Check platform guide drift
-        run: npm run guide:drift:check
+      # Script syntax, docs links, route SQL, surface budget, version literals,
+      # contracts. Runs all of them and lists every failure.
+      - name: Check source invariants
+        run: npm run invariants
 
       - name: Run security scanner
         run: node scripts/security-scan.js
@@ -146,6 +126,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Versions are computed from history, so derive needs all of it.
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -169,6 +152,7 @@ jobs:
       - name: Run auto-migrate bootstrap
         run: node scripts/auto-migrate.mjs
 
+      # `npm run build` builds the derived files first (prebuild).
       - name: Build startup smoke target
         run: npm run build
 
@@ -239,6 +223,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Versions are computed from history, so derive needs all of it.
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -252,6 +239,7 @@ jobs:
       - name: Run hosted schema migration
         run: node scripts/auto-migrate.mjs
 
+      # `npm run build` builds the derived files first (prebuild).
       - name: Build hosted integration target
         run: npm run build
 

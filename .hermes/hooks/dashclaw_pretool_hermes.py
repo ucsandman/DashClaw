@@ -24,7 +24,7 @@ from pathlib import Path
 
 # Resolve the canonical hook bundle relative to this adapter. The repository
 # `.claude/hooks` directory is an installed copy and can drift; `hooks/` is the
-# source that refresh-bundles mirrors into every supported distribution.
+# source that `npm run derive` mirrors into every supported distribution.
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PRETOOL_SCRIPT = REPO_ROOT / "hooks" / "dashclaw_pretool.py"
 

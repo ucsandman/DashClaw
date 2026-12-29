@@ -1,0 +1,83 @@
+import { afterAll, describe, expect, it } from 'vitest';
+import { buildPlan, publishRefs } from '../../../scripts/release/plan.mjs';
+import { cleanup, commitAll, git, initRepo, manifest, tempDir, touch, writeManifest } from './helpers.mjs';
+
+afterAll(cleanup);
+
+function repo() {
+  const root = initRepo();
+  writeManifest(root, manifest());
+  commitAll(root, 'chore: init');
+  return root;
+}
+
+const byName = (plan) => Object.fromEntries(plan.units.map((u) => [u.name, u]));
+
+describe('buildPlan --offline', () => {
+  it('wants a release for every untagged unit and asks no registry', async () => {
+    const plan = await buildPlan(repo(), { offline: true });
+    expect(plan).toMatchObject({ source: 'git', tagsCheckedOn: 'local', release: true, trailing: [] });
+    expect(byName(plan).app).toMatchObject({ version: '1.2.3', tag: 'v1.2.3', tagged: false, needsRelease: true });
+    expect(byName(plan).lib).toMatchObject({ tag: 'lib-v0.4.0', needsRelease: true });
+    expect(plan.units.flatMap((u) => u.targets.map((t) => t.state))).toEqual(['unknown', 'unknown']);
+  });
+
+  it('wants nothing once the tags exist locally, then only the unit that changed', async () => {
+    const root = repo();
+    git(root, 'tag', 'v1.2.3');
+    git(root, 'tag', 'lib-v0.4.0');
+    const done = await buildPlan(root, { offline: true });
+    expect(done.release).toBe(false);
+    expect(done.units.map((u) => u.tagged)).toEqual([true, true]);
+
+    touch(root, 'lib/index.js', 'fix: lib');
+    const next = await buildPlan(root, { offline: true });
+    expect(byName(next).app.needsRelease).toBe(false);
+    expect(byName(next).lib).toMatchObject({ tag: 'lib-v0.4.1', needsRelease: true, commitsSinceBase: 1 });
+  });
+
+  it('never proposes a release when versions could not come from git', async () => {
+    const root = tempDir();
+    writeManifest(root, manifest());
+    const plan = await buildPlan(root, { offline: true });
+    expect(plan).toMatchObject({ source: 'fallback', release: false });
+  });
+
+  it('marks a unit as superseded when a newer version of it is already tagged', async () => {
+    const root = initRepo();
+    writeManifest(root, manifest());
+    commitAll(root, 'chore: start');
+    const before = await buildPlan(root, { offline: true });
+    const app = before.units.find((u) => u.name === 'app');
+    const [major, minor] = app.version.split('.').map(Number);
+    git(root, 'tag', `${app.tag.slice(0, app.tag.length - app.version.length)}${major}.${minor + 1}.0`);
+    const after = await buildPlan(root, { offline: true });
+    expect(after.units.find((u) => u.name === 'app')).toMatchObject({ superseded: true, needsRelease: false });
+  });
+});
+
+describe('publishRefs', () => {
+  const unit = (name, tag, tagged, states) => ({ name, tag, tagged, targets: states.map((state) => ({ to: 'npm', state })) });
+
+  it('publishes each package from its own tag, only when a registry lacks it', () => {
+    const refs = publishRefs({
+      units: [
+        unit('platform', 'v5.41.2', true, ['n/a']),
+        unit('sdk', 'sdk-v5.41.0', true, ['published', 'published']),
+        unit('cli', 'cli-v1.0.0', true, ['missing']),
+        unit('mcp', 'mcp-v3.2.1', true, ['published', 'missing']),
+        unit('plugin', 'plugin-v3.5.0', true, ['n/a']),
+      ],
+    });
+    // The platform tag is never used to publish a package: after a change of
+    // one unit's start alone it still points at an older release commit.
+    expect(refs).toEqual({ release: ['cli-v1.0.0'], 'release-mcp-server': ['mcp-v3.2.1'] });
+  });
+
+  it('asks for nothing when a unit is not tagged yet or everything is published', () => {
+    const refs = publishRefs({
+      units: [unit('sdk', 'sdk-v5.41.1', false, ['missing']), unit('cli', 'cli-v0.14.0', true, ['published'])],
+    });
+    expect(refs).toEqual({ release: [], 'release-mcp-server': [] });
+  });
+});

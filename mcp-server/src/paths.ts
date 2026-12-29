@@ -26,7 +26,7 @@ export interface LocalPaths {
   config: string;
 }
 
-export function localPaths(home = localHome()): LocalPaths {
+export function localPaths(home: string = localHome()): LocalPaths {
   return {
     home,
     state: resolve(home, "state.json"),

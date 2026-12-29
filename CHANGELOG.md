@@ -1,5 +1,7 @@
 # DashClaw Changelog
 
+> From the first automated release on, release notes are generated from commit subjects and live on the [GitHub Releases page](https://github.com/ucsandman/DashClaw/releases). This file is kept as history. See [how releases work](docs/releases/how-releases-work.md).
+
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),

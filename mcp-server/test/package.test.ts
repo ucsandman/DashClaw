@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { execSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 interface PackedFile {
   path: string;
@@ -10,13 +10,23 @@ interface PackResult {
   files: PackedFile[];
 }
 
+// lib/ is not committed. `npm pack` runs the prepack build, so this proves that a
+// fresh clone packs a complete tarball. npm may print the build banner to stdout
+// ahead of the JSON.
 function packedPaths(): string[] {
   const out = execSync("npm pack --dry-run --json", {
     cwd: process.cwd(),
     encoding: "utf8",
   });
-  const result = JSON.parse(out) as PackResult[];
+  const result = JSON.parse(out.slice(out.search(/^\[/m))) as PackResult[];
   return result[0]!.files.map((f) => f.path);
+}
+
+function expectedLibFiles(): string[] {
+  return readdirSync("src", { recursive: true, encoding: "utf8" })
+    .filter((f) => f.endsWith(".ts"))
+    .map((f) => f.replace(/\\/g, "/").replace(/\.ts$/, ""))
+    .flatMap((f) => [`lib/${f}.js`, `lib/${f}.d.ts`, `lib/${f}.js.map`]);
 }
 
 describe("npm package contents", () => {
@@ -40,17 +50,17 @@ describe("npm package contents", () => {
     expect(pkg.scripts.verify).toBe("npm run test -- test/route-drift.test.ts && npm run typecheck && npm run build && npm test && npm audit");
   });
 
-  it("includes NOTICE, LICENSE, the entry bin, and the compiled server", () => {
+  it("includes NOTICE, LICENSE, the entry bin, and the every compiled source file", () => {
     expect(packedPaths()).toEqual(
       expect.arrayContaining([
         "NOTICE",
         "LICENSE",
         "README.md",
         "bin/dashclaw-mcp.js",
-        "lib/server.js",
+        ...expectedLibFiles(),
       ]),
     );
-  });
+  }, 60_000);
 
   it("keeps README install and runtime env docs present", () => {
     const readme = readFileSync("README.md", "utf8");

@@ -7,6 +7,7 @@ import PublicNavbar from '../components/PublicNavbar';
 import PublicFooter from '../components/PublicFooter';
 import type { Metadata } from 'next';
 import { marketingPageMetadata } from '../lib/marketingSeo';
+import counts from '../lib/derived/counts.json';
 
 export const metadata: Metadata = marketingPageMetadata({
   title: 'Downloads: DashClaw',
@@ -257,7 +258,7 @@ hermes dashclaw doctor`}
             icon={Network}
             eyebrow="Model Context Protocol"
             title="MCP server"
-            description="17 governance tools plus 3 read-only resources over MCP. The on-disk server ships with the plugins above. Deployments can also expose Streamable HTTP at /api/mcp when the route is enabled and reachable; authentication is required. MCP calls remain cooperative unless an installed hook or supported gateway mechanically enforces them."
+            description={`${counts.mcp.tools} governance tools plus ${counts.mcp.resources} read-only resources over MCP. The on-disk server ships with the plugins above. Deployments can also expose Streamable HTTP at /api/mcp when the route is enabled and reachable; authentication is required. MCP calls remain cooperative unless an installed hook or supported gateway mechanically enforces them.`}
           />
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <div className="rounded-xl border border-border bg-surface-secondary p-5">
@@ -359,7 +360,7 @@ hermes dashclaw doctor`}
                 </a>
               </div>
               <p className="text-xs text-text-secondary leading-relaxed mb-3">
-                Canonical 41-method surface for core governance, protocol-1 bounded invocation, execution outcomes, security scanning, sessions and action graphs, agent identity, risk signals, policy simulation, plan authorization, containment, and team tasks.
+                Canonical {counts.sdk.node}-method surface for core governance, protocol-1 bounded invocation, execution outcomes, security scanning, sessions and action graphs, agent identity, risk signals, policy simulation, plan authorization, containment, and team tasks.
               </p>
               <CommandBlock label="Install">{`npm install dashclaw`}</CommandBlock>
             </div>
@@ -377,7 +378,7 @@ hermes dashclaw doctor`}
                 </a>
               </div>
               <p className="text-xs text-text-secondary leading-relaxed mb-3">
-                Broader Python surface (61 methods) with protocol-1 bounded invocation and framework integrations for CrewAI task instrumentation and AutoGen conversation monitoring.
+                Broader Python surface ({counts.sdk.python} methods) with protocol-1 bounded invocation and framework integrations for CrewAI task instrumentation and AutoGen conversation monitoring.
               </p>
               <CommandBlock label="Install">{`pip install dashclaw`}</CommandBlock>
             </div>

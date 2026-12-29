@@ -176,7 +176,10 @@ function extractZip(zipPath, destDir) {
 async function downloadHooksBundle(endpoint, hooksDst, { fetchImpl = fetch } = {}) {
   const res = await fetchImpl(`${endpoint}${HOOKS_BUNDLE_PATH}`, { signal: AbortSignal.timeout(30_000) });
   if (!res.ok) {
-    throw new Error(`Hook bundle download failed (HTTP ${res.status} from ${HOOKS_BUNDLE_PATH}).`);
+    const hint = res.status === 404
+      ? ' If this instance runs from a source checkout, run `npm run derive` in its repo root, then retry.'
+      : '';
+    throw new Error(`Hook bundle download failed (HTTP ${res.status} from ${HOOKS_BUNDLE_PATH}).${hint}`);
   }
   const buf = Buffer.from(await res.arrayBuffer());
   const workDir = join(tmpdir(), `dashclaw-hooks-${Date.now()}`);

@@ -45,12 +45,12 @@ needs, never the adopter's.
 
 The complete governance runtime. Never gated:
 
-- Full guard loop, all 20 policy types, decisions ledger, approvals (dashboard /
+- Full guard loop, all policy types, decisions ledger, approvals (dashboard /
   CLI / mobile PWA / Telegram / Discord).
 - Agent identity (Phase 2 JWKS, 2b replay, 2c action binding).
 - Durable execution finality, capability runtime, execution studio (workflows /
   knowledge / model strategies), scoring, learning, drift, Code Sessions.
-- All SDKs (Node + Python), MCP server (17 tools / 3 resources), coding-agent
+- All SDKs (Node + Python), MCP server (all tools and resources), coding-agent
   plugins + hooks.
 - Single organization, community support, in-memory realtime.
 

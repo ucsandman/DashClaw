@@ -7,12 +7,12 @@
     "source": "github",
     "subfolder": "mcp-server"
   },
-  "version": "3.1.11",
+  "version": "0.0.0-dev",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@dashclaw/mcp-server",
-      "version": "3.1.11",
+      "version": "0.0.0-dev",
       "transport": {
         "type": "stdio"
       },

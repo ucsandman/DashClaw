@@ -8,6 +8,8 @@
     "rootDir": "src",
     "declaration": true,
     "sourceMap": true,
+    "isolatedModules": true,
+    "isolatedDeclarations": true,
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,

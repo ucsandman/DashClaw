@@ -22,6 +22,7 @@ import { STEPS, loadInstance, saveInstance, checkpoint } from './instance.js';
 import { resolveAppVersion, downloadAndExtract } from './fetch-app.js';
 import { dockerAvailableSync, chooseDbMode, provisionDatabase } from './db.js';
 import { installDeps, buildApp, startServer, waitForHealth, probeServerHealth, openBrowser, winSafeSpawnArgs } from './run.js';
+import { appPlatformVersion } from '../version.js';
 import { installClaude } from '../claude/install.js';
 import { parseUpArgs } from './args.js';
 import { ask } from '../config.js';
@@ -321,12 +322,9 @@ export async function stopOwnedServer({
 function instanceServedVersion(inst) {
   if (inst?.version && inst.version !== 'source') return inst.version;
   if (!inst?.appDir) return null;
-  try {
-    const pkg = JSON.parse(readFileSync(join(inst.appDir, 'package.json'), 'utf8'));
-    return typeof pkg.version === 'string' && pkg.version ? pkg.version : null;
-  } catch {
-    return null;
-  }
+  // A source build keeps serving the version it was built with, even after the
+  // checkout moves on, so the number recorded at build time wins.
+  return inst.builtVersion ?? appPlatformVersion(inst.appDir);
 }
 
 /** The real effect wiring — swapped wholesale by tests. */
@@ -459,6 +457,9 @@ export async function runUp({ args, baseDir = join(homedir(), '.dashclaw'), deps
   // 5. built ----------------------------------------------------------------
   if (!done('built')) {
     deps.buildApp(appDir, logger);
+    inst = saveInstance(baseDir, {
+      builtVersion: args.sourceDir ? appPlatformVersion(appDir) : null,
+    });
     inst = checkpoint(baseDir, 'built');
   }
 

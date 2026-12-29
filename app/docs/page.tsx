@@ -13,6 +13,7 @@ import DocsSidebarClient from './DocsSidebarClient';
 import DocsCodeTabs from './DocsCodeTabs';
 import type { Metadata } from 'next';
 import { marketingPageMetadata } from '../lib/marketingSeo';
+import counts from '../lib/derived/counts.json';
 
 export const metadata: Metadata = marketingPageMetadata({
   title: 'DashClaw SDK Documentation',
@@ -118,6 +119,30 @@ function SectionNav({ items }: SectionNavProps) {
   return <DocsSidebarClient items={items} />;
 }
 
+/* ─── MCP tool table (a `group` on a row starts a new group) ─── */
+
+const MCP_TOOL_ROWS: Array<{ group?: string; tool: string; desc: string; inputs: string }> = [
+  { group: 'Core governance', tool: 'dashclaw_guard', desc: 'Evaluate policies before risky actions', inputs: 'action_type, declared_goal, risk_score' },
+  { tool: 'dashclaw_record', desc: 'Log action to audit trail', inputs: 'action_type, declared_goal, status, session_id' },
+  { tool: 'dashclaw_invoke', desc: 'Execute governed capability', inputs: 'capability_id, declared_goal, payload' },
+  { tool: 'dashclaw_capabilities_list', desc: 'Discover available APIs', inputs: 'category, risk_level, search' },
+  { tool: 'dashclaw_policies_list', desc: 'List active policies', inputs: 'agent_id' },
+  { tool: 'dashclaw_wait_for_approval', desc: 'Wait for human decision', inputs: 'action_id, timeout_seconds' },
+  { tool: 'dashclaw_session_start', desc: 'Register agent session', inputs: 'agent_id, workspace' },
+  { tool: 'dashclaw_session_end', desc: 'Close session', inputs: 'session_id, status, summary' },
+  { tool: 'dashclaw_session_retro', desc: 'Read the session\'s own defensibility retro (posture + evidenced findings)', inputs: 'session_id' },
+  { group: 'Retrospection', tool: 'dashclaw_assumption_record', desc: 'Record an unverified assumption underpinning an action', inputs: 'action_id, assumption, basis' },
+  { tool: 'dashclaw_decisions_recent', desc: 'Recent governed-action ledger', inputs: 'agent_id, action_type, decision, since' },
+  { group: 'Agent identity', tool: 'dashclaw_pair', desc: 'Enroll identity: generate keypair locally, submit public key for approval', inputs: 'agent_id, agent_name, wait' },
+  { group: 'Team Tasks', tool: 'dashclaw_task_create', desc: 'Create a Team Task — one record per multi-agent /team run', inputs: 'task_id, instruction, origin, lead_agent' },
+  { tool: 'dashclaw_task_event', desc: 'Append one event to a Team Task timeline', inputs: 'task_id, from_agent, to_agent, type, summary' },
+  { tool: 'dashclaw_task_update', desc: 'Update a Team Task: status transitions and stored transport session ids', inputs: 'task_id, status' },
+  { group: 'Plans', tool: 'dashclaw_plan_submit', desc: 'Submit a preflight plan for one-card operator review; steps are dry-run server-side', inputs: 'declared_goal, steps, ttl_minutes' },
+  { tool: 'dashclaw_plan_status', desc: 'Check a plan\'s verdict and per-step grant status', inputs: 'plan_id' },
+];
+
+const MCP_TOOL_GROUP_COUNT = MCP_TOOL_ROWS.filter((row) => row.group).length;
+
 /* ─── nav items for sidebar ─── */
 
 const navItems = [
@@ -125,8 +150,8 @@ const navItems = [
   { href: '/guides/platform', label: 'Complete Platform Guide' },
   { href: '#quick-start', label: 'Quick Start' },
   { href: '#mcp-server', label: 'MCP Server' },
-  { href: '#mcp-tools', label: 'Tools (17)', indent: true },
-  { href: '#mcp-resources', label: 'Resources (3)', indent: true },
+  { href: '#mcp-tools', label: `Tools (${counts.mcp.tools})`, indent: true },
+  { href: '#mcp-resources', label: `Resources (${counts.mcp.resources})`, indent: true },
   { href: '#mcp-config', label: 'Configuration', indent: true },
   { href: '#muse-connector', label: 'Meta Muse connector', indent: true },
   { href: '#cli-and-doctor', label: 'CLI & Doctor' },
@@ -382,12 +407,12 @@ claw.update_outcome(created["action_id"], status="completed")`}
               <h2 className="text-2xl font-bold tracking-tight">MCP Server</h2>
             </div>
             <p className="mt-2 mb-8 text-sm text-text-secondary leading-relaxed">
-              <code className="font-mono text-text-secondary">@dashclaw/mcp-server</code> exposes DashClaw governance over Model Context Protocol. A configured MCP-compatible client gets 17 governance tools across 5 groups (core governance, retrospection, agent identity, team tasks, plans) plus 3 read-only resources. The client must call these tools and honor their results unless a separate enforcing hook or gateway owns the action path.
+              <code className="font-mono text-text-secondary">@dashclaw/mcp-server</code> exposes DashClaw governance over Model Context Protocol. A configured MCP-compatible client gets {counts.mcp.tools} governance tools across {MCP_TOOL_GROUP_COUNT} groups (core governance, retrospection, agent identity, team tasks, plans) plus {counts.mcp.resources} read-only resources. The client must call these tools and honor their results unless a separate enforcing hook or gateway owns the action path.
             </p>
 
             {/* Tools */}
             <div id="mcp-tools" className="scroll-mt-20 mb-10">
-              <h3 className="text-lg font-semibold text-text-primary mb-4">Tools (17)</h3>
+              <h3 className="text-lg font-semibold text-text-primary mb-4">Tools ({counts.mcp.tools})</h3>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
@@ -398,25 +423,7 @@ claw.update_outcome(created["action_id"], status="completed")`}
                     </tr>
                   </thead>
                   <tbody>
-                    {([
-                      { group: 'Core governance', tool: 'dashclaw_guard', desc: 'Evaluate policies before risky actions', inputs: 'action_type, declared_goal, risk_score' },
-                      { tool: 'dashclaw_record', desc: 'Log action to audit trail', inputs: 'action_type, declared_goal, status, session_id' },
-                      { tool: 'dashclaw_invoke', desc: 'Execute governed capability', inputs: 'capability_id, declared_goal, payload' },
-                      { tool: 'dashclaw_capabilities_list', desc: 'Discover available APIs', inputs: 'category, risk_level, search' },
-                      { tool: 'dashclaw_policies_list', desc: 'List active policies', inputs: 'agent_id' },
-                      { tool: 'dashclaw_wait_for_approval', desc: 'Wait for human decision', inputs: 'action_id, timeout_seconds' },
-                      { tool: 'dashclaw_session_start', desc: 'Register agent session', inputs: 'agent_id, workspace' },
-                      { tool: 'dashclaw_session_end', desc: 'Close session', inputs: 'session_id, status, summary' },
-                      { tool: 'dashclaw_session_retro', desc: 'Read the session\'s own defensibility retro (posture + evidenced findings)', inputs: 'session_id' },
-                      { group: 'Retrospection', tool: 'dashclaw_assumption_record', desc: 'Record an unverified assumption underpinning an action', inputs: 'action_id, assumption, basis' },
-                      { tool: 'dashclaw_decisions_recent', desc: 'Recent governed-action ledger', inputs: 'agent_id, action_type, decision, since' },
-                      { group: 'Agent identity', tool: 'dashclaw_pair', desc: 'Enroll identity: generate keypair locally, submit public key for approval', inputs: 'agent_id, agent_name, wait' },
-                      { group: 'Team Tasks', tool: 'dashclaw_task_create', desc: 'Create a Team Task — one record per multi-agent /team run', inputs: 'task_id, instruction, origin, lead_agent' },
-                      { tool: 'dashclaw_task_event', desc: 'Append one event to a Team Task timeline', inputs: 'task_id, from_agent, to_agent, type, summary' },
-                      { tool: 'dashclaw_task_update', desc: 'Update a Team Task: status transitions and stored transport session ids', inputs: 'task_id, status' },
-                      { group: 'Plans', tool: 'dashclaw_plan_submit', desc: 'Submit a preflight plan for one-card operator review; steps are dry-run server-side', inputs: 'declared_goal, steps, ttl_minutes' },
-                      { tool: 'dashclaw_plan_status', desc: 'Check a plan\'s verdict and per-step grant status', inputs: 'plan_id' },
-                    ] as Array<{ group?: string; tool: string; desc: string; inputs: string }>).map((row) => (
+                    {MCP_TOOL_ROWS.map((row) => (
                       <tr key={row.tool} className="border-b border-border">
                         <td className="py-2 pr-4 font-mono text-xs text-brand">
                           {row.group && (
@@ -435,7 +442,7 @@ claw.update_outcome(created["action_id"], status="completed")`}
 
             {/* Resources */}
             <div id="mcp-resources" className="scroll-mt-20 mb-10">
-              <h3 className="text-lg font-semibold text-text-primary mb-4">Resources (3)</h3>
+              <h3 className="text-lg font-semibold text-text-primary mb-4">Resources ({counts.mcp.resources})</h3>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
@@ -1264,7 +1271,7 @@ const { identities } = await res.json();`}
               <h2 className="text-2xl font-bold tracking-tight">Execution Studio (HTTP API)</h2>
             </div>
             <p className="text-sm text-text-secondary leading-relaxed mb-6">
-              Governance packaging: a read-only execution graph and durable action outcomes on actions. <strong className="text-text-secondary">Every surface here has a canonical SDK wrapper method in the Node SDK (see <code className="font-mono text-brand">sdk/dashclaw.js</code>, 41 methods total).</strong> The HTTP examples below are shown first because they&apos;re language-agnostic; the equivalent SDK calls are in <a href="https://github.com/ucsandman/DashClaw/blob/main/sdk/README.md" className="text-brand underline">sdk/README.md</a>. Full OpenAPI definitions are at <code className="font-mono text-text-tertiary">docs/openapi/critical-stable.openapi.json</code>.
+              Governance packaging: a read-only execution graph and durable action outcomes on actions. <strong className="text-text-secondary">Every surface here has a canonical SDK wrapper method in the Node SDK (see <code className="font-mono text-brand">sdk/dashclaw.js</code>, {counts.sdk.node} methods total).</strong> The HTTP examples below are shown first because they&apos;re language-agnostic; the equivalent SDK calls are in <a href="https://github.com/ucsandman/DashClaw/blob/main/sdk/README.md" className="text-brand underline">sdk/README.md</a>. Full OpenAPI definitions are at <code className="font-mono text-text-tertiary">docs/openapi/critical-stable.openapi.json</code>.
             </p>
 
             {/* Execution Graph */}

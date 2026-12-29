@@ -10,8 +10,8 @@ definition carries its own `model:`; do not override it.
 1. `dashclaw-gate-runner` — "Run the DashClaw verification gates (lint, full vitest,
    build, and the contract checks if routes/SDK/schema changed) and report only
    failures plus a pass/fail verdict. $ARGUMENTS"
-2. `dashclaw-drift-auditor` — "Audit the drift-prone counts and the unified version
-   against live truth. Scope of change: the pending changes on the current branch
+2. `dashclaw-drift-auditor` — "Check that derived files are untracked and versions are
+   computed, not committed. Scope of change: the pending changes on the current branch
    (use git diff/status to find them). $ARGUMENTS"
 3. `dashclaw-security-reviewer` — "Security-review the pending changes on the current
    branch (use git diff/status to find them). Focus on the DashClaw auth / API-key /

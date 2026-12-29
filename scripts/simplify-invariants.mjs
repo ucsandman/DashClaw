@@ -13,13 +13,16 @@
 //   cli-help.txt          `dashclaw --help` plus every subcommand's --help
 //   guard-calibration.json  computeRiskScore / classifyAct+evidenceTotal over the golden vectors
 //   hooks/<hook>.<case>.txt  stdout + exit code of each hooks/*.py on fixed stdin payloads, server unreachable
-//   doc-counts.txt        `node scripts/check-doc-counts.mjs` output
+//   counts.json           route, SDK, MCP, policy type and shield counts computed from source
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { generateApiInventory, serializeApiInventoryJson, serializeApiInventoryMarkdown } from './generate-api-inventory.mjs';
+import { generateOpenApiSpec, serializeOpenApiSpec } from './generate-openapi.mjs';
+import { computeCounts } from './release/lib/counts.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -35,8 +38,17 @@ const run = (cmd, a, opts = {}) => spawnSync(cmd, a, { cwd: ROOT, encoding: 'utf
   const files = [];
   const walk = (d) => { for (const e of fs.readdirSync(path.join(ROOT, d), { withFileTypes: true })) { const p = `${d}/${e.name}`; if (e.isDirectory()) walk(p); else files.push(p); } };
   walk('docs/openapi'); walk('drizzle'); walk('contracts');
-  files.push('docs/api-inventory.json', 'docs/api-inventory.md', 'schema/schema.js');
-  const lines = files.filter((f) => /\.(json|sql|js|md)$/.test(f)).sort().map((f) => `${crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r\n/g, '\n')).digest('hex')}  ${f}`);
+  files.push('schema/schema.js');
+  // Derived docs are built here from source, with a fixed version and date, so
+  // two commits with the same routes give the same hash.
+  const inventory = await generateApiInventory(ROOT);
+  const texts = new Map([
+    ['docs/api-inventory.json', serializeApiInventoryJson(inventory)],
+    ['docs/api-inventory.md', serializeApiInventoryMarkdown(inventory, { verified: 'fixed' })],
+    ['docs/openapi/critical-stable.openapi.json', serializeOpenApiSpec(await generateOpenApiSpec(ROOT, { version: '0.0.0' }))],
+  ]);
+  for (const f of files) if (/\.(json|sql|js|md)$/.test(f) && !texts.has(f)) texts.set(f, fs.readFileSync(path.join(ROOT, f), 'utf8'));
+  const lines = [...texts.keys()].sort().map((f) => `${crypto.createHash('sha256').update(texts.get(f).replace(/\r\n/g, '\n')).digest('hex')}  ${f}`);
   write('contracts.sha256', lines.join('\n') + '\n');
 }
 
@@ -134,11 +146,7 @@ const run = (cmd, a, opts = {}) => spawnSync(cmd, a, { cwd: ROOT, encoding: 'utf
   fs.rmSync(env.HOME, { recursive: true, force: true }); fs.rmSync(env.DASHCLAW_WORKSPACE, { recursive: true, force: true });
 }
 
-// 7. documented counts
-{
-  const r = run('node', ['scripts/check-doc-counts.mjs']);
-  // .claude/CODEBASE_MAP.md is a local, untracked artifact: its line is not an invariant.
-  write('doc-counts.txt', `exit ${r.status}\n${r.stdout}${r.stderr}`.split('\n').filter((l) => !l.includes('CODEBASE_MAP.md')).join('\n'));
-}
+// 7. surface counts
+write('counts.json', stable(await computeCounts(ROOT)));
 
 process.stdout.write(`invariants -> ${path.relative(ROOT, OUT)}: ${fs.readdirSync(OUT).length} entries\n`);

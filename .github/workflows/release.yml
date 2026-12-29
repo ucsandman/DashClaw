@@ -1,54 +1,65 @@
-# Publishes the SDKs and the CLI when a version tag is pushed (v5.12.0 style).
+# Publishes the SDKs (npm and PyPI) and the CLI (npm) from a release tag.
+#
+# A release tag is created by release-on-merge.yml and points at a release
+# commit: a commit on top of main that adds only derived files and real version
+# numbers. This workflow first proves that (the verify job rebuilds the commit
+# from its parent and compares byte for byte, and requires the parent to be on
+# main), then publishes. Each job skips a version that is already on its
+# registry, so running it again is always safe.
+#
 # Auth is trusted publishing (OIDC) on both registries: no NPM_TOKEN or
-# PYPI_API_TOKEN secrets exist to leak. Registry-side setup (one time):
+# PYPI_API_TOKEN secret exists to leak, and no person or agent holds one.
+# Registry side setup (one time, owner):
 #   PyPI:  project dashclaw -> Manage -> Publishing -> add GitHub publisher
-#          (ucsandman/DashClaw, workflow release.yml)
+#          (ucsandman/DashClaw, workflow release.yml, environment pypi)
 #   npm:   package dashclaw -> Settings -> Trusted Publisher
 #          (ucsandman/DashClaw, workflow release.yml)
 #   npm:   package @dashclaw/cli -> Settings -> Trusted Publisher
 #          (ucsandman/DashClaw, workflow release.yml)
-# The guard job makes version drift structurally impossible: nothing
-# publishes unless the tag, sdk/package.json, and sdk-python/pyproject.toml
-# all agree. The CLI versions independently (0.x); its job publishes only
-# when cli/package.json is ahead of the registry.
-# workflow_dispatch = the "publish now" button: every job skips anything
-# already on the registry, so a manual run only publishes what is missing.
+#
+# Started by release-on-merge.yml (workflow_dispatch on the tag), by the "Run
+# workflow" button on a release tag, or by an sdk-v* or cli-v* tag pushed by a
+# person. A package is always published from its own tag.
 
 name: release
 
 on:
   push:
     tags:
-      - 'v*'
+      - 'sdk-v[0-9]*'
+      - 'cli-v[0-9]*'
   workflow_dispatch:
 
 permissions:
   contents: read
-  id-token: write
+
+concurrency:
+  group: release-publish-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  versions-match:
+  verify:
+    name: Release commit is reproducible
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      sdk: ${{ steps.verify.outputs.sdk }}
+      cli: ${{ steps.verify.outputs.cli }}
     steps:
       - uses: actions/checkout@v7
-      - name: Manual dispatch — skip tag drift check
-        if: github.ref_type != 'tag'
-        run: echo "workflow_dispatch run — per-package skip-if-published guards apply"
-      - name: Tag matches both SDK versions
-        if: github.ref_type == 'tag'
-        run: |
-          TAG="${GITHUB_REF_NAME#v}"
-          NPM_V=$(node -p "require('./sdk/package.json').version")
-          PY_V=$(grep -m1 '^version' sdk-python/pyproject.toml | sed 's/.*"\(.*\)".*/\1/')
-          echo "tag=$TAG npm=$NPM_V pypi=$PY_V"
-          if [ "$TAG" != "$NPM_V" ] || [ "$TAG" != "$PY_V" ]; then
-            echo "::error::Version drift: tag v$TAG, sdk/package.json $NPM_V, sdk-python $PY_V. Nothing was published."
-            exit 1
-          fi
+        with:
+          fetch-depth: 0
+      - id: verify
+        uses: ./.github/actions/verify-release
 
   publish-npm:
-    needs: versions-match
+    name: dashclaw on npm
+    needs: verify
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -57,20 +68,17 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
       - name: Ensure npm supports trusted publishing
         run: npm install -g npm@latest
-      - name: Publish dashclaw to npm (skips if version already published)
-        working-directory: sdk
-        run: |
-          PUBLISHED=$(npm view dashclaw version 2>/dev/null || echo "none")
-          LOCAL=$(node -p "require('./package.json').version")
-          if [ "$PUBLISHED" = "$LOCAL" ]; then
-            echo "npm already at $LOCAL; skipping"
-            exit 0
-          fi
-          npm publish --provenance --access public
+      - name: Publish dashclaw (skips a version that is already there)
+        run: node scripts/release/npm-publish.mjs sdk
 
   publish-cli:
-    needs: versions-match
+    name: '@dashclaw/cli on npm'
+    needs: verify
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -79,21 +87,20 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
       - name: Ensure npm supports trusted publishing
         run: npm install -g npm@latest
-      - name: Publish @dashclaw/cli to npm (skips if version already published)
-        working-directory: cli
-        run: |
-          LOCAL=$(node -p "require('./package.json').version")
-          PUBLISHED=$(npm view @dashclaw/cli@"$LOCAL" version 2>/dev/null || echo "none")
-          if [ "$PUBLISHED" = "$LOCAL" ]; then
-            echo "npm already has @dashclaw/cli@$LOCAL; skipping"
-            exit 0
-          fi
-          npm publish --provenance --access public
+      - name: Publish @dashclaw/cli (skips a version that is already there)
+        run: node scripts/release/npm-publish.mjs cli
 
   publish-pypi:
-    needs: versions-match
+    name: dashclaw on PyPI
+    needs: verify
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.verify.outputs.sdk }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -102,11 +109,30 @@ jobs:
       - name: Build sdist and wheel
         working-directory: sdk-python
         run: |
+          set -euo pipefail
           python -m pip install --upgrade build
           rm -rf dist
           python -m build
-      - name: Publish dashclaw to PyPI
+          # The build must carry this release's version, never the placeholder.
+          ls dist
+          ls dist | grep -q "dashclaw-$VERSION\.tar\.gz" || { echo "::error::The built package is not version $VERSION. Nothing was published."; exit 1; }
+      - name: Publish dashclaw to PyPI (skips a version that is already there)
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: sdk-python/dist
           skip-existing: true
+
+  confirm:
+    name: Registries serve this release
+    needs: [publish-npm, publish-cli, publish-pypi]
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Wait until npm and PyPI serve the new versions
+        run: node scripts/release/plan.mjs --wait 360 --only sdk,cli

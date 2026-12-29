@@ -76,18 +76,20 @@ You connected an agent. Now you are the operator.
 | Surface | Canonical reference |
 |---|---|
 | HTTP API — the core loop | [Runtime API contract](./architecture/runtime-api.md) |
-| HTTP API — all routes with maturity tier | [API inventory](./api-inventory.md) (generated; **136 routes**: 43 stable, 18 beta, 75 experimental) |
-| HTTP API — pinned stable contract | [OpenAPI spec](./openapi/critical-stable.openapi.json) ([about](./openapi/README.md)) — covers the stable tier only; beta/experimental routes have no OpenAPI coverage by design |
+| HTTP API — all routes with maturity tier | [API inventory](https://github.com/ucsandman/DashClaw/blob/release/docs/api-inventory.md) (generated) |
+| HTTP API — pinned stable contract | [OpenAPI spec](https://github.com/ucsandman/DashClaw/blob/release/docs/openapi/critical-stable.openapi.json) ([about](./openapi/README.md)) — covers the stable tier only; beta/experimental routes have no OpenAPI coverage by design |
 | Node SDK (`dashclaw` on npm) | [`sdk/README.md`](../sdk/README.md) — the canonical method catalogue |
 | Python SDK (`dashclaw` on PyPI) | [`sdk-python/README.md`](../sdk-python/README.md) — broader surface, snake_case, framework integrations |
 | Node ↔ Python parity | [SDK parity matrix](./sdk-parity.md) (maintainer-grade detail) |
-| MCP server (`@dashclaw/mcp-server`) | [`mcp-server/README.md`](../mcp-server/README.md) — all **17 governance MCP tools**, 3 resources, config |
+| MCP server (`@dashclaw/mcp-server`) | [`mcp-server/README.md`](../mcp-server/README.md) — all **governance MCP tools**, resources, config |
 | CLI (`@dashclaw/cli`) | [`cli/README.md`](../cli/README.md) — every command, incl. `up`, `install claude`, approvals, `halt`, doctor |
 | Durable outcomes | [Durable execution finality](./architecture/durable-execution-finality.md) — the five-state machine and the sweep |
 | Historical platform glossary (pre-v5) | [Archived platform object model](./archive/platform-object-model.md) |
 | Environment variables | [`.env.example`](../.env.example) — annotated, always current |
 
 Build against **stable** routes. Experimental routes can change without notice; the tier of every route is in the API inventory.
+
+The API inventory and the OpenAPI spec are built at release time, so their links point at the `release` branch. `npm run derive` builds them locally.
 
 ## 7. Project
 
