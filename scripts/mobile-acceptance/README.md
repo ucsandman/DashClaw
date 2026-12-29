@@ -89,6 +89,18 @@ node scripts/mobile-acceptance/push-service-worker.mjs
 
 This runs the real service worker in Chromium: DashClaw encrypts and sends the notification, the emulator decrypts it the way a browser would, the worker shows it, and its buttons answer the request. The push service, its decryption and the finger on the notification are simulated. It needs the running stack.
 
+### Forged and replayed answers
+
+```powershell
+node scripts/mobile-acceptance/redteam/run.mjs
+```
+
+This attacks every channel's callback on the running local stack and takes about two minutes. Most attacks take a genuine answer to a waiting request, break one thing in it, send it, and check that the request is still waiting. The untouched answer is then delivered and must work, on the same request or on a twin where a refused press kills its own button. That shows the attack was aimed at something live. It exits with an error if any attack changed a request, if a genuine answer stopped working, or if an attack never reached the server.
+
+The attacks were written by an agent that did not build the channels, and reviewed and extended afterwards. The suite runs against the emulators, so it cannot show how a live provider behaves.
+
+Its Teams part also records one known limit. Microsoft signs who sent a press and not its content, so someone who can intercept a press before it arrives can still deliver it. It can only record the decision and the person that were pressed.
+
 ### Timing on your own instance
 
 `ledger-latency.mjs` reads a real instance and reports the median time to an approval for each place it was answered. It only reads. The top of the file says which variables it needs.
@@ -210,6 +222,6 @@ npx eslint scripts/mobile-acceptance
 | `drivers.py`, `emulator_driver.py`, `emulator-driver.mjs`, `sidetap_driver.py` | The phone. |
 | `fixture.py`, `fixtures.mjs` | The test policy, the held actions and the waiting worker. |
 | `emulators/` | The hub and one module per provider. |
-| `push-service-worker.mjs`, `ledger-latency.mjs` | Two scripts that stand alone, described above. |
+| `push-service-worker.mjs`, `ledger-latency.mjs`, `redteam/run.mjs` | Three scripts that stand alone, described above. |
 | `report.py`, `evidence.py`, `redaction.py` | What is written, and what is kept out of it. |
 | `scenarios/` | One manifest per scenario. In the three phone scenarios, a checkpoint that has no passing check fails the run. |

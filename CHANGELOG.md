@@ -19,7 +19,7 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 - **Web Push on the phone approval app.** Turn on notifications on `/approve` to get Approve, Deny and Review actions. iPhone needs iOS 16.4 or later and the app added to the Home Screen.
 - Answering anywhere, or expiry, updates the other channels' messages where the provider allows it and kills their links and reply codes.
 - New routes `/api/approval-channels/[channel]`, `/api/approval-channels` and `/api/push/subscriptions`, and tables `approval_channel_tokens` and `push_subscriptions` (`drizzle/0080_approval_channels.sql`; run `npm run db:migrate`).
-- A mobile acceptance harness with provider emulators (`npm run test:mobile`, `npm run channels:demo`).
+- A mobile acceptance harness with provider emulators (`npm run test:mobile`, `npm run channels:demo`), and a suite of forged and replayed callbacks that must never answer a request (`scripts/mobile-acceptance/redteam/run.mjs`).
 
 ### Security
 
