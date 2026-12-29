@@ -55,8 +55,26 @@ export function envProxyPlan({ env = process.env, nodeVersion = process.versions
   const noProxy = withLoopbackBypass(env.NO_PROXY ?? env.no_proxy ?? '');
   return {
     action: 'restart',
-    env: { ...env, NODE_USE_ENV_PROXY: '1', [RESTART_MARK]: '1', NO_PROXY: noProxy, no_proxy: noProxy },
+    env: {
+      ...env,
+      NODE_USE_ENV_PROXY: '1',
+      [RESTART_MARK]: '1',
+      NO_PROXY: noProxy,
+      no_proxy: noProxy,
+      NODE_OPTIONS: withQuietProxyWarning(env.NODE_OPTIONS),
+    },
   };
+}
+
+// Node marks its env proxy support experimental and says so on every start,
+// in this process and in every Node process it starts (npm, the build, the
+// server). NODE_OPTIONS is the one place that reaches all of them.
+const QUIET_PROXY_WARNING = '--disable-warning=UNDICI-EHPA';
+
+export function withQuietProxyWarning(nodeOptions = '') {
+  const current = String(nodeOptions ?? '').trim();
+  if (current.includes(QUIET_PROXY_WARNING)) return current;
+  return current ? `${current} ${QUIET_PROXY_WARNING}` : QUIET_PROXY_WARNING;
 }
 
 /**
@@ -84,8 +102,7 @@ export function restartWithEnvProxy({
 } = {}) {
   if (plan.action !== 'restart') return false;
 
-  // Node marks its env proxy support experimental and says so on every start.
-  const child = spawn(execPath, ['--disable-warning=UNDICI-EHPA', ...execArgv, ...argv.slice(1)], {
+  const child = spawn(execPath, [...execArgv, ...argv.slice(1)], {
     stdio: 'inherit',
     env: plan.env,
   });

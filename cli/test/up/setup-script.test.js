@@ -51,6 +51,26 @@ describe('runSetupScriptReal — success', () => {
   });
 });
 
+describe('runSetupScriptReal: port', () => {
+  const ok = { status: 0, stdout: '{"ok":true,"apiKey":"k","adminPassword":null}\n' };
+  const argvOf = async (extra) => {
+    let seen;
+    const inner = fakeSpawn(ok);
+    const spawn = (cmd, args, opts) => { seen = [cmd, ...args].join(' '); return inner(cmd, args, opts); };
+    await runSetupScriptReal({ ...runArgs, ...extra, spawn });
+    return seen;
+  };
+
+  test('a port other than 3000 is passed on as --port so setup writes the matching local URL', async () => {
+    assert.match(await argvOf({ port: 3301 }), /--skip-install --skip-build --port 3301$/);
+  });
+
+  test('the default port adds nothing', async () => {
+    assert.ok(!(await argvOf({ port: 3000 })).includes('--port'));
+    assert.ok(!(await argvOf({})).includes('--port'));
+  });
+});
+
 describe('runSetupScriptReal — streaming', () => {
   test('streams the child stderr lines to the logger as progress, scrubbed', async () => {
     const seen = [];

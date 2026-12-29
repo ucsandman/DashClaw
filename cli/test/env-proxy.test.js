@@ -15,6 +15,7 @@ import {
   proxyHint,
   restartWithEnvProxy,
   withLoopbackBypass,
+  withQuietProxyWarning,
 } from '../lib/env-proxy.js';
 
 describe('proxyConfigured', () => {
@@ -74,6 +75,13 @@ describe('envProxyPlan', () => {
     assert.equal(plan.env.no_proxy, plan.env.NO_PROXY);
     assert.equal(plan.env.HTTPS_PROXY, 'http://proxy:3128');
     assert.equal(plan.env.PATH, '/bin');
+    assert.equal(plan.env.NODE_OPTIONS, '--disable-warning=UNDICI-EHPA');
+  });
+
+  test('keeps the NODE_OPTIONS already there and adds the quiet flag once', () => {
+    assert.equal(withQuietProxyWarning('--max-old-space-size=4096'), '--max-old-space-size=4096 --disable-warning=UNDICI-EHPA');
+    assert.equal(withQuietProxyWarning('--disable-warning=UNDICI-EHPA'), '--disable-warning=UNDICI-EHPA');
+    assert.equal(withQuietProxyWarning(undefined), '--disable-warning=UNDICI-EHPA');
   });
 
   test('the lower case NO_PROXY is honoured when it is the only one', () => {
@@ -138,7 +146,7 @@ describe('restartWithEnvProxy', () => {
     });
     assert.equal(handed, true);
     assert.equal(calls[0].command, '/usr/bin/node');
-    assert.deepEqual(calls[0].args, ['--disable-warning=UNDICI-EHPA', '--no-deprecation', '/cli/bin/dashclaw.js', 'up', '--yes']);
+    assert.deepEqual(calls[0].args, ['--no-deprecation', '/cli/bin/dashclaw.js', 'up', '--yes']);
     assert.equal(calls[0].options.stdio, 'inherit');
     assert.equal(calls[0].options.env, plan.env);
     child.emit('exit', 3, null);

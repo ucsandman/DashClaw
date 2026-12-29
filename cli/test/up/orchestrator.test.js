@@ -10,7 +10,11 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { runUp, runDown, mintLoginToken } from '../../lib/up/index.js';
+import { EventEmitter } from 'node:events';
+
+import {
+  runUp, runDown, mintLoginToken, closingLines, syncEnvLocalPort, holdUntilExit,
+} from '../../lib/up/index.js';
 import { loadInstance, saveInstance, checkpoint, STEPS } from '../../lib/up/instance.js';
 
 function tempBase() {
@@ -575,34 +579,495 @@ describe('runDown — detached embedded Postgres', () => {
 });
 
 describe('runDown', () => {
+  const quiet = { log() {}, error() {} };
+  // A recorded server that is alive, ours, and exits on the first signal.
+  function liveServer() {
+    const state = { alive: true, signals: [] };
+    return {
+      state,
+      kill: (pid, signal = 'SIGTERM') => { state.signals.push([pid, signal]); state.alive = false; },
+      processAlive: () => state.alive,
+      ownershipProblem: () => null,
+    };
+  }
+
   test('no instance → logs and does nothing', async () => {
     const baseDir = tempBase();
     const killCalls = [];
-    const logger = { log(m) {}, error() {} };
-    const kill = (pid) => { killCalls.push(pid); };
-    await runDown({ baseDir, logger, kill });
+    await runDown({ baseDir, logger: quiet, kill: (pid) => { killCalls.push(pid); } });
     assert.strictEqual(killCalls.length, 0);
   });
 
-  test('instance with pid → kill called, pid cleared in instance', async () => {
+  test('a live recorded server is stopped and forgotten', async () => {
+    const baseDir = tempBase();
+    saveInstance(baseDir, { pid: 9999, dbMode: 'embedded', process: { appDir: '/app', port: 3005, version: '9.9.9' } });
+    const server = liveServer();
+    const lines = [];
+    let asked;
+    await runDown({
+      baseDir, logger: { log: (l) => lines.push(l), error() {} }, ...server,
+      ownershipProblem: (q) => { asked = q; return null; },
+    });
+    assert.deepStrictEqual(server.state.signals, [[9999, 'SIGTERM']]);
+    assert.deepStrictEqual(asked, { pid: 9999, port: 3005, appDir: '/app', allowUnreadable: true });
+    assert.match(lines.join('\n'), /\[ok\] Stopped server \(pid 9999\)\./);
+    const inst = loadInstance(baseDir);
+    assert.strictEqual(inst.pid, null);
+    assert.strictEqual(inst.process, null);
+  });
+
+  test('a server that ignores the polite signal is killed after the grace period', async () => {
+    const baseDir = tempBase();
+    saveInstance(baseDir, { pid: 9999, dbMode: 'embedded' });
+    const state = { alive: true, signals: [] };
+    await runDown({
+      baseDir, logger: quiet, graceMs: 30,
+      kill: (pid, signal = 'SIGTERM') => { state.signals.push(signal); if (signal === 'SIGKILL') state.alive = false; },
+      processAlive: () => state.alive,
+      ownershipProblem: () => null,
+    });
+    assert.deepStrictEqual(state.signals, ['SIGTERM', 'SIGKILL']);
+    assert.strictEqual(loadInstance(baseDir).pid, null);
+  });
+
+  test('a recorded pid that is no longer running is only forgotten', async () => {
     const baseDir = tempBase();
     saveInstance(baseDir, { pid: 9999, dbMode: 'embedded' });
     const killCalls = [];
-    const logger = { log() {}, error() {} };
-    const kill = (pid) => { killCalls.push(pid); };
-    await runDown({ baseDir, logger, kill });
-    assert.deepStrictEqual(killCalls, [9999]);
-    const inst = loadInstance(baseDir);
-    assert.strictEqual(inst.pid, null);
+    const lines = [];
+    await runDown({
+      baseDir, logger: { log: (l) => lines.push(l), error() {} },
+      kill: (pid) => { killCalls.push(pid); }, processAlive: () => false,
+    });
+    assert.deepStrictEqual(killCalls, []);
+    assert.match(lines.join('\n'), /Server was not running\./);
+    assert.strictEqual(loadInstance(baseDir).pid, null);
+  });
+
+  test('a pid that now belongs to another program is never signalled', async () => {
+    const baseDir = tempBase();
+    saveInstance(baseDir, { pid: 9999, dbMode: 'embedded', port: 3000 });
+    const killCalls = [];
+    const lines = [];
+    await runDown({
+      baseDir, logger: { log: (l) => lines.push(l), error() {} },
+      kill: (pid) => { killCalls.push(pid); }, processAlive: () => true,
+      ownershipProblem: () => 'its command does not match the recorded DashClaw server on port 3000',
+    });
+    assert.deepStrictEqual(killCalls, []);
+    assert.match(lines.join('\n'), /\[warn\] Left pid 9999 alone: its command does not match/);
+    assert.strictEqual(loadInstance(baseDir).pid, null);
+  });
+
+  test('a server that cannot be stopped keeps its pid so `down` can be tried again', async () => {
+    const baseDir = tempBase();
+    saveInstance(baseDir, { pid: 9999, dbMode: 'embedded' });
+    const lines = [];
+    await runDown({
+      baseDir, logger: { log: (l) => lines.push(l), error() {} }, graceMs: 20,
+      kill: () => { throw Object.assign(new Error('kill EPERM'), { code: 'EPERM' }); },
+      processAlive: () => true, ownershipProblem: () => null,
+    });
+    assert.match(lines.join('\n'), /\[warn\] Could not stop the server \(pid 9999\): kill EPERM/);
+    assert.strictEqual(loadInstance(baseDir).pid, 9999);
   });
 
   test('dbMode docker → dockerStop called', async () => {
     const baseDir = tempBase();
     saveInstance(baseDir, { pid: null, dbMode: 'docker' });
     const dockerCalls = [];
-    const logger = { log() {}, error() {} };
     const dockerStop = (container) => { dockerCalls.push(container); };
-    await runDown({ baseDir, logger, kill: () => {}, dockerStop });
+    await runDown({ baseDir, logger: quiet, kill: () => {}, dockerStop });
     assert.deepStrictEqual(dockerCalls, ['dashclaw-pg']);
+  });
+});
+
+describe('runUp: port already in use', () => {
+  test('a moved port reaches the instance file, setup, the hook endpoint and every printed link', async () => {
+    const baseDir = tempBase();
+    const lines = [];
+    const seen = {};
+    const { deps } = makeDeps({
+      // Asked twice: before anything is written, and again right before binding.
+      choosePort: async ({ port, explicit }) => { (seen.asked ??= []).push({ port, explicit }); return 3001; },
+      runSetupScript: async (arg) => { seen.setupPort = arg.port; return { ok: true, apiKey: 'oc_live_test', adminPassword: null }; },
+      startServer: ({ port }) => { seen.startPort = port; return { pid: 4242, on: () => {} }; },
+      waitForHealth: async ({ baseUrl }) => { seen.healthUrl = baseUrl; },
+      installClaude: async ({ endpoint }) => { seen.endpoint = endpoint; },
+      syncEnvLocalPort: (_appDir, port) => { seen.envPort = port; },
+      mintLoginToken: () => 'tok',
+      logger: { error() {}, log: (l) => lines.push(l) },
+    });
+
+    const result = await runUp({ args: { yes: true, db: 'embedded', noBrowser: true }, baseDir, deps });
+
+    assert.deepStrictEqual(seen.asked, [{ port: 3000, explicit: false }, { port: 3001, explicit: false }]);
+    assert.strictEqual(seen.setupPort, 3001);
+    assert.strictEqual(seen.startPort, 3001);
+    assert.strictEqual(seen.envPort, 3001);
+    assert.strictEqual(seen.healthUrl, 'http://localhost:3001');
+    assert.strictEqual(seen.endpoint, 'http://localhost:3001');
+    assert.strictEqual(result.baseUrl, 'http://localhost:3001');
+    const inst = loadInstance(baseDir);
+    assert.strictEqual(inst.port, 3001);
+    assert.strictEqual(inst.process.port, 3001);
+    assert.strictEqual(inst.connectedEndpoint, 'http://localhost:3001');
+    const text = lines.join('\n');
+    assert.match(text, /Server running at http:\/\/localhost:3001/);
+    assert.match(text, /http:\/\/localhost:3001\/login\?ott=tok/);
+    assert.ok(!text.includes(':3000'), `no printed line may still name the old port:\n${text}`);
+  });
+
+  test('an explicit --port is passed on as explicit, and a refusal stops before anything is fetched', async () => {
+    const baseDir = tempBase();
+    const { deps, calls } = makeDeps({
+      choosePort: async ({ port, explicit }) => {
+        assert.deepStrictEqual({ port, explicit }, { port: 3300, explicit: true });
+        throw new Error('Port 3300 is already in use by another program. Stop it, or run this again with a different --port.');
+      },
+    });
+    await assert.rejects(
+      () => runUp({ args: { yes: true, db: 'embedded', noBrowser: true, port: 3300 }, baseDir, deps }),
+      /Port 3300 is already in use/,
+    );
+    assert.strictEqual(calls.downloadAndExtract, 0);
+    assert.strictEqual(calls.startServer, 0);
+  });
+
+  test('our own recorded server on the port is not "another program": the port is not questioned', async () => {
+    const baseDir = tempBase();
+    saveInstance(baseDir, {
+      version: '9.9.9', port: 3000, dbMode: 'embedded', appDir: join(baseDir, 'app', '9.9.9'),
+      apiKey: 'oc_live_test', pid: 4242, process: { appDir: join(baseDir, 'app', '9.9.9'), port: 3000, version: '9.9.9' },
+      completed: [...STEPS],
+    });
+    let asked = 0;
+    const { deps } = makeDeps({ processAlive: (pid) => pid === 4242, choosePort: async ({ port }) => { asked++; return port; } });
+    const result = await runUp({ args: { yes: true, noBrowser: true }, baseDir, deps });
+    assert.strictEqual(result.reusedServer, true);
+    assert.strictEqual(asked, 0);
+  });
+
+  test('a saved port that got taken: the move is saved and Claude Code is connected to the new address', async () => {
+    const baseDir = tempBase();
+    saveInstance(baseDir, {
+      version: '9.9.9', port: 3000, dbMode: 'embedded', appDir: join(baseDir, 'app', '9.9.9'),
+      apiKey: 'oc_live_test', connectedEndpoint: 'http://localhost:3000', completed: [...STEPS],
+    });
+    const endpoints = [];
+    const { deps } = makeDeps({
+      choosePort: async () => 3001,
+      installClaude: async ({ endpoint }) => { endpoints.push(endpoint); },
+    });
+    await runUp({ args: { yes: true, noBrowser: true }, baseDir, deps });
+    assert.deepStrictEqual(endpoints, ['http://localhost:3001']);
+    const inst = loadInstance(baseDir);
+    assert.strictEqual(inst.port, 3001);
+    assert.strictEqual(inst.connectedEndpoint, 'http://localhost:3001');
+    assert.ok(inst.completed.includes('connected'));
+  });
+
+  test('a recorded server that is alive but not answering is stopped before the fresh start', async () => {
+    const baseDir = tempBase();
+    const appDir = join(baseDir, 'app', '9.9.9');
+    saveInstance(baseDir, {
+      version: '9.9.9', port: 3000, dbMode: 'embedded', appDir, apiKey: 'oc_live_test',
+      pid: 4242, process: { appDir, port: 3000, version: '9.9.9' }, completed: [...STEPS],
+    });
+    const order = [];
+    let health = 0;
+    const { deps } = makeDeps({
+      processAlive: (pid) => pid === 4242,
+      waitForHealth: async () => { if (++health === 1) throw new Error('not answering'); },
+      stopStaleServer: async (arg) => { order.push(['stop', arg]); },
+      startServer: () => { order.push(['start']); return { pid: 5000, on: () => {} }; },
+    });
+    await runUp({ args: { yes: true, noBrowser: true }, baseDir, deps });
+    assert.deepStrictEqual(order, [['stop', { pid: 4242, port: 3000, appDir }], ['start']]);
+    assert.strictEqual(loadInstance(baseDir).pid, 5000);
+  });
+});
+
+describe('runUp: server that never becomes healthy', () => {
+  test('the wait is handed the server child, and a failure stops it and clears the pid', async () => {
+    const baseDir = tempBase();
+    const child = { pid: 4242, on: () => {}, exitStatus: () => ({ code: 1, signal: null }), outputTail: () => 'boom' };
+    const stopped = [];
+    let handed;
+    const { deps } = makeDeps({
+      startServer: () => child,
+      waitForHealth: async (arg) => { handed = arg.child; throw new Error('The server exited with code 1 before it was ready.'); },
+      stopStartedServer: async (pid) => { stopped.push(pid); },
+    });
+    await assert.rejects(
+      () => runUp({ args: { yes: true, db: 'embedded', noBrowser: true }, baseDir, deps }),
+      /exited with code 1 before it was ready/,
+    );
+    assert.strictEqual(handed, child);
+    assert.deepStrictEqual(stopped, [4242]);
+    assert.strictEqual(loadInstance(baseDir).pid, null);
+  });
+});
+
+describe('runUp: first caught action', () => {
+  const held = { outcome: 'held', actionId: 'act_1', reason: 'held', command: 'git push --force origin main' };
+  function demoDeps(overrides = {}) {
+    const lines = [];
+    const fired = [];
+    const made = makeDeps({
+      fireFirstHold: async (arg) => { fired.push(arg); return held; },
+      mintLoginToken: () => 'tok',
+      logger: { error: (l) => lines.push(l), log: (l) => lines.push(l) },
+      ...overrides,
+    });
+    return { ...made, lines, fired };
+  }
+  const args = { yes: true, db: 'embedded', noBrowser: true };
+
+  test('fires once the server is healthy, with the instance key, and ends on what was caught and where', async () => {
+    const baseDir = tempBase();
+    const order = [];
+    const { deps, lines, fired } = demoDeps({
+      waitForHealth: async () => { order.push('healthy'); },
+      fireFirstHold: async (arg) => { order.push('demo'); fired.push(arg); return held; },
+      installClaude: async () => { order.push('connect'); },
+    });
+
+    await runUp({ args, baseDir, deps });
+
+    assert.deepStrictEqual(order, ['healthy', 'demo', 'connect']);
+    assert.deepStrictEqual(fired, [{ baseUrl: 'http://localhost:3000', apiKey: 'oc_live_test' }]);
+    const inst = loadInstance(baseDir);
+    assert.strictEqual(inst.firstHold.actionId, 'act_1');
+    assert.ok(Date.parse(inst.firstHold.at) > 0);
+    assert.ok(lines.includes('[ok] First-run demonstration held for approval (a simulated `git push --force origin main`, nothing was run)'));
+    assert.deepStrictEqual(lines.slice(-5), [
+      '',
+      'Caught: a simulated `git push --force origin main` is waiting for your decision. Nothing was run.',
+      'Allow or deny it: http://localhost:3000/approvals',
+      'Sign in (link valid ~15 min, single use): http://localhost:3000/login?ott=tok&next=%2Fapprovals',
+      'Done. First steps: restart Claude Code and its risky commands are held the same way. Other agents connect at http://localhost:3000/connect',
+    ]);
+  });
+
+  test('the browser opens signed in on the approval, and the used-up link is not printed', async () => {
+    const baseDir = tempBase();
+    const opened = [];
+    const { deps, lines } = demoDeps({ openBrowser: (url) => { opened.push(url); } });
+    await runUp({ args: { ...args, noBrowser: false }, baseDir, deps });
+    assert.deepStrictEqual(opened, ['http://localhost:3000/login?ott=tok&next=%2Fapprovals']);
+    assert.ok(!lines.join('\n').includes('ott='));
+    assert.ok(lines.includes('Allow or deny it: http://localhost:3000/approvals   (opening in your browser now)'));
+  });
+
+  test('once per instance: a second run does not fire again and claims no catch', async () => {
+    const baseDir = tempBase();
+    const first = demoDeps();
+    await runUp({ args, baseDir, deps: first.deps });
+    const second = demoDeps();
+    await runUp({ args, baseDir, deps: second.deps });
+    assert.strictEqual(first.fired.length, 1);
+    assert.strictEqual(second.fired.length, 0);
+    assert.ok(!second.lines.join('\n').includes('Caught'));
+    assert.match(second.lines.at(-1), /^Done\. First steps: Claude Code is already connected\./);
+  });
+
+  test('--no-demo skips it and leaves nothing checkpointed', async () => {
+    const baseDir = tempBase();
+    const { deps, fired, lines } = demoDeps();
+    await runUp({ args: { ...args, noDemo: true }, baseDir, deps });
+    assert.strictEqual(fired.length, 0);
+    assert.strictEqual(loadInstance(baseDir).firstHold, undefined);
+    assert.ok(lines.includes('Sign in (link valid ~15 min, single use): http://localhost:3000/login?ott=tok&next=%2Fsetup'));
+  });
+
+  test('no policies seeded: one note, not checkpointed, tried again next run', async () => {
+    const baseDir = tempBase();
+    const { deps, lines } = demoDeps({ fireFirstHold: async () => ({ outcome: 'no_policies' }) });
+    await runUp({ args, baseDir, deps });
+    assert.strictEqual(lines.filter((l) => /First-run demonstration skipped: this instance has no policies yet/.test(l)).length, 1);
+    assert.strictEqual(loadInstance(baseDir).firstHold, undefined);
+    assert.ok(!lines.join('\n').includes('Caught'));
+
+    const next = demoDeps();
+    await runUp({ args, baseDir, deps: next.deps });
+    assert.strictEqual(next.fired.length, 1);
+  });
+
+  test('a failure is one warning line and `up` still finishes', async () => {
+    const baseDir = tempBase();
+    const { deps, lines, calls } = demoDeps({
+      fireFirstHold: async () => { throw new Error('the guard answered HTTP 503\nstack line'); },
+    });
+    const result = await runUp({ args, baseDir, deps });
+    assert.strictEqual(result.baseUrl, 'http://localhost:3000');
+    assert.deepStrictEqual(
+      lines.filter((l) => /demonstration/i.test(l)),
+      ['[warn] First-run demonstration skipped: the guard answered HTTP 503'],
+    );
+    assert.strictEqual(calls.installClaude, 1);
+    assert.match(lines.at(-1), /^Done\. First steps:/);
+    assert.strictEqual(loadInstance(baseDir).firstHold, undefined);
+  });
+
+  test('not held by the policies: says so once and does not ask again on later runs', async () => {
+    const baseDir = tempBase();
+    const first = demoDeps({ fireFirstHold: async () => ({ outcome: 'not_held', decision: 'allow' }) });
+    await runUp({ args, baseDir, deps: first.deps });
+    assert.ok(first.lines.some((l) => /First-run demonstration not held: the guard answered "allow"/.test(l)));
+    assert.strictEqual(loadInstance(baseDir).firstHold.actionId, null);
+    const second = demoDeps();
+    await runUp({ args, baseDir, deps: second.deps });
+    assert.strictEqual(second.fired.length, 0);
+  });
+
+  test('the held demonstration is followed until answered, and the answer is saved', async () => {
+    const baseDir = tempBase();
+    const watched = [];
+    const { deps } = demoDeps({ watchFirstHold: (arg) => { watched.push(arg); } });
+    await runUp({ args, baseDir, deps });
+    assert.strictEqual(watched.length, 1);
+    assert.strictEqual(watched[0].actionId, 'act_1');
+    assert.strictEqual(watched[0].apiKey, 'oc_live_test');
+    watched[0].onSettled('approved');
+    assert.strictEqual(loadInstance(baseDir).firstHold.settled, 'approved');
+
+    // Answered already: a later run has nothing left to follow.
+    const later = demoDeps({ watchFirstHold: (arg) => { watched.push(arg); } });
+    await runUp({ args, baseDir, deps: later.deps });
+    assert.strictEqual(watched.length, 1);
+  });
+
+  test('an unanswered demonstration from an earlier run is followed again', async () => {
+    const baseDir = tempBase();
+    const watched = [];
+    const first = demoDeps({ watchFirstHold: (arg) => { watched.push(arg.actionId); } });
+    await runUp({ args, baseDir, deps: first.deps });
+    const second = demoDeps({ watchFirstHold: (arg) => { watched.push(arg.actionId); } });
+    await runUp({ args, baseDir, deps: second.deps });
+    assert.deepStrictEqual(watched, ['act_1', 'act_1']);
+    assert.strictEqual(second.fired.length, 0);
+  });
+});
+
+describe('closingLines', () => {
+  test('without a catch it is the sign-in link and the next step', () => {
+    assert.deepStrictEqual(
+      closingLines({ baseUrl: 'http://localhost:3000', signInUrl: 'http://localhost:3000/login?ott=t&next=%2Fsetup' }),
+      [
+        'Sign in (link valid ~15 min, single use): http://localhost:3000/login?ott=t&next=%2Fsetup',
+        'Done. First steps: connect your agent at http://localhost:3000/connect',
+      ],
+    );
+  });
+
+  test('every variant ends on the "Done. First steps" line that scripts wait for', () => {
+    const firstHold = { command: 'git push --force origin main' };
+    for (const claude of ['installed', 'already', 'none']) {
+      for (const hold of [firstHold, null]) {
+        const lines = closingLines({ baseUrl: 'http://localhost:3001', firstHold: hold, claude });
+        assert.match(lines.at(-1), /^Done\. First steps: /);
+        assert.match(lines.at(-1), /http:\/\/localhost:3001\/connect$/);
+      }
+    }
+  });
+
+  test('no line uses a dash as punctuation', () => {
+    const lines = closingLines({
+      baseUrl: 'http://localhost:3000', firstHold: { command: 'git push --force origin main' },
+      signInUrl: 'http://localhost:3000/login?ott=t', browserOpened: true, claude: 'installed',
+    });
+    for (const line of lines) assert.ok(!/—| - /.test(line), line);
+  });
+});
+
+describe('syncEnvLocalPort', () => {
+  const envIn = (text) => { const dir = tempBase(); writeFileSync(join(dir, '.env.local'), text); return dir; };
+  const read = (dir) => readFileSync(join(dir, '.env.local'), 'utf8');
+  const quiet = { error() {} };
+
+  test('moves a localhost NEXTAUTH_URL to the real port and leaves every other line alone', () => {
+    const dir = envIn('DATABASE_URL=postgresql://x\nNEXTAUTH_URL=http://localhost:3000\nNEXTAUTH_SECRET=s\n');
+    assert.strictEqual(syncEnvLocalPort(dir, 3001, quiet), true);
+    assert.strictEqual(read(dir), 'DATABASE_URL=postgresql://x\nNEXTAUTH_URL=http://localhost:3001\nNEXTAUTH_SECRET=s\n');
+  });
+
+  test('already on the port: untouched', () => {
+    const dir = envIn('NEXTAUTH_URL=http://localhost:3001\n');
+    assert.strictEqual(syncEnvLocalPort(dir, 3001, quiet), false);
+  });
+
+  test('a deployment URL the operator set is never rewritten', () => {
+    const dir = envIn('NEXTAUTH_URL=https://dashclaw.example.com\n');
+    assert.strictEqual(syncEnvLocalPort(dir, 3001, quiet), false);
+    assert.strictEqual(read(dir), 'NEXTAUTH_URL=https://dashclaw.example.com\n');
+  });
+
+  test('no .env.local: nothing to do', () => {
+    assert.strictEqual(syncEnvLocalPort(join(tempBase(), 'missing'), 3001, quiet), false);
+  });
+});
+
+describe('holdUntilExit', () => {
+  // A stand-in for `process`: records handlers, lets the test deliver a signal.
+  const fakeProc = () => { const proc = new EventEmitter(); return proc; };
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+  test('Ctrl+C stops the server tree, then the DB, then exits: each exactly once', async () => {
+    const proc = fakeProc();
+    const child = new EventEmitter();
+    child.pid = 4242;
+    const events = [];
+    const hold = holdUntilExit({ child, stopDb: async () => { events.push('stopDb'); }, reusedServer: false }, {
+      proc,
+      stop: async (pid) => { events.push(`stop ${pid}`); child.emit('exit', null, 'SIGTERM'); },
+      exit: (code) => { events.push(`exit ${code}`); },
+    });
+    proc.emit('SIGINT');
+    proc.emit('SIGINT'); // an impatient second Ctrl+C changes nothing
+    await hold;
+    await tick();
+    assert.deepStrictEqual(events, ['stop 4242', 'stopDb', 'exit 0']);
+  });
+
+  test('a closed terminal (SIGHUP) and SIGTERM stop the server too', async () => {
+    for (const signal of ['SIGHUP', 'SIGTERM']) {
+      const proc = fakeProc();
+      const child = new EventEmitter();
+      child.pid = 4242;
+      const stopped = [];
+      const hold = holdUntilExit({ child, stopDb: async () => {}, reusedServer: false }, {
+        proc, stop: async (pid) => { stopped.push(pid); child.emit('exit', 0, null); }, exit: () => {},
+      });
+      proc.emit(signal);
+      await hold;
+      assert.deepStrictEqual(stopped, [4242], signal);
+    }
+  });
+
+  test('a server that exits on its own stops the DB and never calls exit', async () => {
+    const proc = fakeProc();
+    const child = new EventEmitter();
+    child.pid = 4242;
+    const events = [];
+    const hold = holdUntilExit({ child, stopDb: async () => { events.push('stopDb'); }, reusedServer: false }, {
+      proc, stop: async () => { events.push('stop'); }, exit: () => { events.push('exit'); },
+    });
+    child.emit('exit', 1, null);
+    await hold;
+    assert.deepStrictEqual(events, ['stopDb']);
+  });
+
+  test('a reused server is left running on Ctrl+C', async () => {
+    const proc = fakeProc();
+    const events = [];
+    const exited = new Promise((resolve) => {
+      holdUntilExit({ child: { pid: 4242, on: () => {} }, stopDb: async () => { events.push('stopDb'); }, reusedServer: true }, {
+        proc, stop: async () => { events.push('stop'); }, exit: (code) => { events.push(`exit ${code}`); resolve(); },
+      });
+    });
+    proc.emit('SIGINT');
+    await exited;
+    assert.deepStrictEqual(events, ['stopDb', 'exit 0']);
   });
 });

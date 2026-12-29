@@ -45,7 +45,8 @@ Install + start a local DashClaw (one command, resumable).
 npx dashclaw up
 npx dashclaw up --update            # upgrade an existing install in place
 npx dashclaw up --yes               # non-interactive, accept all defaults
-npx dashclaw up --no-browser        # skip opening /setup in the browser
+npx dashclaw up --no-browser        # print the sign-in link instead of opening the browser
+npx dashclaw up --no-demo           # skip the first-run demonstration (see below)
 npx dashclaw up --db docker         # force Docker Postgres
 npx dashclaw up --db embedded       # force embedded Postgres (~40 MB download)
 npx dashclaw up --db url            # bring your own Postgres — prompts for a postgresql:// connection string
@@ -56,13 +57,17 @@ npx dashclaw up --source-dir <path> # use a local repo checkout instead of the p
 
 Re-running `npx dashclaw up` on an existing install boots the server without re-provisioning. Failures checkpoint and resume from where they stopped.
 
+**The first caught action.** Once the server is healthy, `up` sends one simulated tool call (`git push --force origin main`) through the real guard. Nothing is executed. The default policy pack holds a force-push over main, so the Approvals inbox has something to answer straight away, and `up` ends by saying what was caught and where to approve or deny it (`http://localhost:<port>/approvals`). The record names itself: the agent is `dashclaw-up-demo`, shown as "dashclaw up (first-run demonstration)", and the recorded request carries the note "First-run demonstration from dashclaw up. Simulated, nothing is pushed." While `up` keeps running it follows the demonstration: when you answer in the browser the terminal says so, and an approval is closed as cancelled with the reason "Nothing was run", so the ledger never shows a command that did not happen. It is sent once per install, is skipped when the instance has no policies, never stops `up` if it fails, and `--no-demo` turns it off.
+
+**Ports.** The server port is settled before anything is written with it. If the default port (or the one saved by an earlier run) is in use by another program, `up` moves to the next free port, says so, and uses that port in every link it prints and in the hook endpoint. An explicit `--port <n>` is never moved: if it is taken, `up` stops and tells you. If the server process exits before it becomes healthy, `up` stops at once and shows the last lines the server printed.
+
 During `--update`, the CLI verifies that the recorded PID is the DashClaw server for the recorded port and version before stopping it. It then starts the rebuilt app and waits until `/api/health` reports the target version. If the update fails after the previous server stops, the error and `~/.dashclaw/instance.json` show the exact manual rollback command; the CLI does not claim that the previous version restarted automatically.
 
 Postgres prefers host port 5433; when something else already holds it, provisioning scans forward to the first free port and says so (an existing `dashclaw-pg` container keeps whatever port it was created with — data lives in the `dashclaw_pgdata` volume and survives container recreation).
 
 ### `dashclaw down`
 
-Stop the local server (and the Docker DB if `up` started it).
+Stop the local server and the database `up` started for it (the Docker container, or the embedded Postgres when it runs detached). The server and every process it started are stopped together: asked to exit first, then ended if still there after five seconds. A recorded process id that no longer belongs to the DashClaw server is left alone.
 
 ```bash
 npx dashclaw down

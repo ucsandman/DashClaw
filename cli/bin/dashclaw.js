@@ -14,6 +14,7 @@ import { runDoctor as runDoctorCommand } from '../lib/doctor.js';
 import { resolveConfig, clearConfigFile, configPath, ask, askSecret, readConfigFile, writeConfigFile } from '../lib/config.js';
 import { installCodex, codexConfigPath, codexHooksDir } from '../lib/codex/install.js';
 import { isHelpInvocation } from '../lib/argv.js';
+import { restartWithEnvProxy } from '../lib/env-proxy.js';
 import { installClaude } from '../lib/claude/install.js';
 import { installOpenclaw, OPENCLAW_PLUGIN_VERSION } from '../lib/openclaw/install.js';
 import { resolveOpenclawOnboarding } from '../lib/openclaw/wizard.js';
@@ -79,9 +80,12 @@ ${bold('Usage:')}
     --update                             Re-fetch + rebuild from the latest published version
     --yes                                Non-interactive (auto-pick DB, auto-connect Claude Code)
     --db docker|embedded|url             Database mode (default: prompt; docker if detected)
-    --port <n>                           Server port (default: 3000)
+    --port <n>                           Server port (default: 3000; if that is taken, the next free
+                                         port is used and announced. An explicit --port never moves)
     --no-browser                         Do not open the browser when ready
-  dashclaw down                          Stop the local DashClaw server (and Docker DB if we started it)
+    --no-demo                            Skip the first-run demonstration (one simulated, held action
+                                         in the Approvals inbox; nothing is executed)
+  dashclaw down                          Stop the local DashClaw server (and the database we started for it)
   dashclaw import <bundle.json>          Import a workspace carry-out bundle (from /api/workspace/export)
                                          into this instance — idempotent; keys/secrets never ride a bundle
   dashclaw approvals                     Interactive approval inbox
@@ -1178,4 +1182,8 @@ async function main() {
   process.exitCode = 1;
 }
 
-main();
+// Behind a proxy, Node's fetch ignores HTTPS_PROXY unless the process was
+// started with that support switched on. restartWithEnvProxy() starts the CLI
+// once more with it on and returns true; that process runs the command and
+// this one only passes on its exit code.
+if (!restartWithEnvProxy()) main();
