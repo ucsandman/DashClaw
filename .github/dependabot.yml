@@ -56,8 +56,11 @@ updates:
         update-types:
           - "version-update:semver-major"
 
+  # The release workflows pin actions to a commit; these updates move the pins.
   - package-ecosystem: "github-actions"
-    directory: "/"
+    directories:
+      - "/"
+      - "/.github/actions/*"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 2

@@ -291,3 +291,15 @@ describe('effectiveSubject', () => {
     expect(resolveVersions(root, { deepen: false }).versions.app).toBe(`${start[0]}.${start[1] + 1}.0`);
   });
 });
+
+describe('commit messages are data', () => {
+  it('counts one commit once, whatever bytes its message holds', () => {
+    const { root } = seeded();
+    const before = resolve(root).versions.app;
+    write(root, 'src/a.js', 'changed\n');
+    commitAll(root, 'fix: one\n\nbody\x1e\nfeat: two\x1f\x1e\nfeat: three\x1f');
+    const [major, minor, patch] = before.split('.').map(Number);
+    expect(resolve(root).versions.app).toBe(`${major}.${minor}.${patch + 1}`);
+    expect(computeUnit(root, manifest(), 'app').commits).toBe(1);
+  });
+});

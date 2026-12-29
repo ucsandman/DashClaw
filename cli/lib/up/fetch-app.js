@@ -11,6 +11,8 @@ import { Readable } from 'node:stream';
 import * as tar from 'tar';
 
 const REPO = 'ucsandman/DashClaw';
+// `stableBranch` in release.json: always at the newest release commit.
+const STABLE_BRANCH = 'stable';
 
 /**
  * Resolve the latest installable platform version.
@@ -21,7 +23,7 @@ const REPO = 'ucsandman/DashClaw';
  * once froze fresh installs at platform 4.63.2 while main was at 4.66.0
  * (dropping, among others, the workspace-import route that trial graduation
  * depends on). When the GitHub API fails or is rate limited, the stamp file on
- * the `release` branch is read next (it names the platform version of the
+ * the `stable` branch is read next (it names the platform version of the
  * newest release), and npm latest stays as the last resort. The SDK on npm is
  * numbered separately from the platform, so that last path can name an older
  * platform. Every path is only trusted after a HEAD check confirms the tag's
@@ -52,10 +54,10 @@ export async function resolveAppVersion(fetchImpl = fetch, logger = console) {
     // Network/API failure — fall through to the next lookup.
   }
 
-  // Second lookup, with no API rate limit: the `release` branch always holds the
+  // Second lookup, with no API rate limit: the `stable` branch always holds the
   // newest release, and its stamp file names the platform version.
   try {
-    const stamp = await fetchImpl(`https://raw.githubusercontent.com/${REPO}/release/release/stamp.json`);
+    const stamp = await fetchImpl(`https://raw.githubusercontent.com/${REPO}/${STABLE_BRANCH}/release/stamp.json`);
     if (stamp.ok) {
       const version = (await stamp.json())?.versions?.platform;
       if (typeof version === 'string' && /^\d+\.\d+\.\d+$/.test(version)) {
@@ -75,6 +77,8 @@ export async function resolveAppVersion(fetchImpl = fetch, logger = console) {
   }
   const { version } = await res.json();
   if (!version) throw new Error('npm registry returned no version for dashclaw.');
+  // The version becomes part of a URL and a folder name, so it must be plain.
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('npm registry returned a version for dashclaw that is not x.y.z.');
 
   const head = await fetchImpl(tarballUrl(version), { method: 'HEAD' });
   if (!head.ok) {

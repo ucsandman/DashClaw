@@ -10,6 +10,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { matchesPattern } from './context.mjs';
 
+/** How cut.mjs hands a release commit to push.mjs: a git bundle with one ref. */
+export const BUNDLE_FILE = 'release.bundle';
+export const CANDIDATE_REF = 'refs/release/candidate';
+
 export function git(root, args, extra = {}) {
   const out = execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, ...extra });
   // With stdio inherited or ignored there is no captured output.

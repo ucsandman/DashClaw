@@ -54,6 +54,14 @@ describe('buildPlan --offline', () => {
     const after = await buildPlan(root, { offline: true });
     expect(after.units.find((u) => u.name === 'app')).toMatchObject({ superseded: true, needsRelease: false });
   });
+
+  it('marks an already tagged version as outdated once a newer one is tagged', async () => {
+    const root = repo();
+    git(root, 'tag', 'v1.2.3');
+    expect(byName(await buildPlan(root, { offline: true })).app).toMatchObject({ tagged: true, outdated: false });
+    git(root, 'tag', 'v1.3.0');
+    expect(byName(await buildPlan(root, { offline: true })).app).toMatchObject({ tagged: true, outdated: true, superseded: false });
+  });
 });
 
 describe('publishRefs', () => {
@@ -72,6 +80,11 @@ describe('publishRefs', () => {
     // The platform tag is never used to publish a package: after a change of
     // one unit's start alone it still points at an older release commit.
     expect(refs).toEqual({ release: ['cli-v1.0.0'], 'release-mcp-server': ['mcp-v3.2.1'] });
+  });
+
+  it('never publishes a version that a newer one has overtaken', () => {
+    const old = { ...unit('sdk', 'sdk-v5.41.0', true, ['missing']), outdated: true };
+    expect(publishRefs({ units: [old] })).toEqual({ release: [], 'release-mcp-server': [] });
   });
 
   it('asks for nothing when a unit is not tagged yet or everything is published', () => {

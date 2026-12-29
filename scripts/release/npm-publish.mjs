@@ -8,17 +8,25 @@
  *
  * It refuses to run anywhere but a release commit: the manifest must carry the
  * version that release/stamp.json records for that package, never the
- * placeholder that main holds. Authentication is npm trusted publishing (OIDC
- * from the workflow), so no token exists for anyone to hold.
+ * placeholder that main holds. It packs the files of the release commit as they
+ * are and runs no package script, so what was verified is what ships.
+ * Authentication is npm trusted publishing (OIDC from the workflow), so no
+ * token exists for anyone to hold.
+ *
+ * Both modes write `due=true|false` as a step output: is there anything to publish?
  */
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const { STAMP_PATH, loadManifest, readStamp } = require('./lib/versions.cjs');
+
+function due(value) {
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `due=${value}\n`);
+}
 
 async function main() {
   const argv = process.argv.slice(2);
@@ -39,18 +47,20 @@ async function main() {
   }
   const res = await fetch(`https://registry.npmjs.org/${pkg.name.replace('/', '%2F')}/${pkg.version}`, { signal: AbortSignal.timeout(20_000) });
   if (res.status === 200) {
+    due(false);
     process.stdout.write(`${pkg.name}@${pkg.version} is already on npm. Nothing to do.\n`);
     return;
   }
   if (res.status !== 404) {
     throw new Error(`npm answered HTTP ${res.status} for ${pkg.name}@${pkg.version}, so it is unknown whether that version exists. Nothing was published.`);
   }
+  due(true);
   if (dry) {
     process.stdout.write(`${pkg.name}@${pkg.version} is not on npm yet. A real run would publish it from ${dir}/.\n`);
     return;
   }
   const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-  const run = spawnSync(npm, ['publish', '--provenance', '--access', 'public'], { cwd: join(root, dir), stdio: 'inherit', shell: process.platform === 'win32' });
+  const run = spawnSync(npm, ['publish', '--provenance', '--access', 'public', '--ignore-scripts'], { cwd: join(root, dir), stdio: 'inherit', shell: process.platform === 'win32' });
   if (run.status !== 0) throw new Error(`npm publish failed for ${pkg.name}@${pkg.version}`);
   process.stdout.write(`Published ${pkg.name}@${pkg.version}.\n`);
 }

@@ -9,7 +9,7 @@
         "source": "git-subdir",
         "url": "https://github.com/ucsandman/DashClaw.git",
         "path": "plugins/dashclaw",
-        "ref": "release"
+        "ref": "stable"
       },
       "description": "DashClaw governance, integration, and platform intelligence: guard checks, approvals, and audit trails for your agents.",
       "category": "Developer Tools",

@@ -157,13 +157,14 @@ function computeUnit(root, manifest, unitName, head = 'HEAD') {
   if (base === undefined) return null;
   if (base === null) return { version: unit.start, base: null, commits: 0 };
   const out = tryGit(root, [
-    'log', '--first-parent', '--reverse', '--format=%s%x1f%b%x1e', `${base}..${head}`, '--', ...pathspecs(unit),
+    'log', '--first-parent', '--reverse', '-z', '--format=%s%x00%b', `${base}..${head}`, '--', ...pathspecs(unit),
   ]);
   if (out === null) return null;
-  const subjects = out.split('\x1e').map((r) => r.replace(/^\n+/, '')).filter(Boolean).map((r) => {
-    const [subject, body = ''] = r.split('\x1f');
-    return effectiveSubject(subject, body);
-  });
+  // Subject and body, each ended by NUL: the one byte a commit message cannot
+  // hold, so no message can pass itself off as more than one commit.
+  const fields = out.split('\0');
+  const subjects = [];
+  for (let i = 0; i + 1 < fields.length; i += 2) subjects.push(effectiveSubject(fields[i], fields[i + 1]));
   return { version: foldVersion(unit.start, subjects), base, commits: subjects.length };
 }
 
@@ -178,7 +179,7 @@ function readStamp(root) {
   const p = join(root, STAMP_PATH);
   if (!existsSync(p)) return null;
   // In a git checkout the stamp counts only when it is part of the commit (a
-  // release tag or the release branch). An untracked stamp is a leftover from a
+  // release tag or the stable branch). An untracked stamp is a leftover from a
   // local `derive --stamp` and must not pin versions in a working tree.
   if (isCheckout(root) && tryGit(root, ['cat-file', '-e', `HEAD:${STAMP_PATH}`]) === null) return null;
   try {
@@ -194,11 +195,11 @@ function readStamp(root) {
  * Resolve every unit's version for the tree at `root`.
  *
  * @param {string} root repo root
- * @param {{ ignoreStamp?: boolean, head?: string, deepen?: boolean }} [opts]
+ * @param {{ ignoreStamp?: boolean, head?: string, deepen?: boolean, manifest?: object }} [opts]
  * @returns {{ source: 'stamp'|'git'|'fallback', commit: string|null, versions: Record<string,string>, detail: Record<string, object> }}
  */
 function resolveVersions(root, opts = {}) {
-  const manifest = loadManifest(root);
+  const manifest = opts.manifest || loadManifest(root);
   const names = Object.keys(manifest.units);
   if (!opts.ignoreStamp) {
     const stamp = readStamp(root);

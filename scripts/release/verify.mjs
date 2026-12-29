@@ -2,7 +2,10 @@
 /**
  * Prove a release commit is exactly "its parent on main, plus derived files".
  *
- *   node scripts/release/verify.mjs [rev]      rev defaults to HEAD
+ *   node scripts/release/verify.mjs [rev] [--root dir]
+ *
+ * rev defaults to HEAD, and dir to the checkout this script is in. The publish
+ * workflows run the copy on main against the checkout of the release tag.
  *
  * It checks out the parent commit in a throwaway worktree, runs that commit's
  * own `derive --stamp`, and requires the resulting tree hash to equal the
@@ -22,8 +25,10 @@ import { git } from './lib/release-tree.mjs';
 const require = createRequire(import.meta.url);
 
 async function main() {
-  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-  const rev = process.argv[2] || 'HEAD';
+  const argv = process.argv.slice(2);
+  const rootIdx = argv.indexOf('--root');
+  const root = rootIdx >= 0 ? resolve(argv[rootIdx + 1]) : resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+  const rev = argv.find((a, i) => !a.startsWith('--') && (rootIdx < 0 || i !== rootIdx + 1)) || 'HEAD';
   const release = git(root, ['rev-parse', '--verify', `${rev}^{commit}`]);
   const parents = git(root, ['rev-list', '--parents', '-n', '1', release]).split(' ').slice(1);
   if (parents.length !== 1) throw new Error(`${rev} has ${parents.length} parents; a release commit has exactly one`);

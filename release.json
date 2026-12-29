@@ -2,6 +2,7 @@
   "schema": 1,
   "about": "The single source for every version and every derived file. Nothing listed under `derived` is committed on main: `npm run derive` builds it, and the release workflow commits it only on the stamped release commit that tags point at. See docs/releases/how-releases-work.md.",
   "placeholder": "0.0.0-dev",
+  "stableBranch": "stable",
   "units": {
     "platform": {
       "start": "5.41.0",
@@ -77,7 +78,7 @@
     "plugin": {
       "start": "3.5.0",
       "tagPrefix": "plugin-v",
-      "about": "The plugin bundle for Claude Code, Codex and Hermes. The marketplace reads it from the release branch.",
+      "about": "The plugin bundle for Claude Code, Codex and Hermes. The marketplace reads it from the stable branch.",
       "paths": ["plugins/dashclaw/**", "hooks/**"],
       "exclude": ["hooks/tests/**"],
       "stamp": [
@@ -85,7 +86,7 @@
         { "file": "plugins/dashclaw/.codex-plugin/plugin.json", "kind": "json", "keys": ["version"] },
         { "file": "plugins/dashclaw/.hermes-plugin/plugin.yaml", "kind": "yaml-version" }
       ],
-      "publish": [{ "to": "release-branch" }]
+      "publish": [{ "to": "stable-branch" }]
     }
   },
   "derived": [

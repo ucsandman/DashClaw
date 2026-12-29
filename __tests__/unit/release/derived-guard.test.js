@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { check, expectedBlock } from '../../../scripts/release/gitignore.mjs';
 import { cleanup, commitAll, git, initRepo, tempDir, write, writeManifest } from './helpers.mjs';
 
@@ -80,7 +80,14 @@ describe('drift detection', () => {
     write(root, 'release/stamp.json', '{"versions":{}}');
     git(root, 'add', '-f', 'gen', 'release/stamp.json');
     commitAll(root, 'release: x');
+    vi.stubEnv('GITHUB_REF', 'refs/tags/v1.2.3');
     expect(check(root).problems).toEqual([]);
+    // Committing the stamp file must not switch the check off where it counts.
+    for (const ref of ['refs/heads/main', 'refs/pull/12/merge']) {
+      vi.stubEnv('GITHUB_REF', ref);
+      expect(check(root).problems, ref).toEqual([expect.stringContaining('gen/one.json')]);
+    }
+    vi.unstubAllEnvs();
   });
 
   it('still checks the block in a tree with no git', () => {

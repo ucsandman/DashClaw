@@ -76,9 +76,10 @@ function newestVersion(tags, prefix) {
 
 /**
  * @param {string} root
- * @param {{ offline?: boolean, remote?: string }} [opts]
+ * @param {{ offline?: boolean, remote?: string, registries?: boolean }} [opts] registries: false
+ *   reads the remote's tags but asks no registry
  */
-export async function buildPlan(root, { offline = false, remote = 'origin' } = {}) {
+export async function buildPlan(root, { offline = false, remote = 'origin', registries = !offline } = {}) {
   const manifest = loadManifest(root);
   // On a release commit the plan is about its source: the commit it was cut from.
   const onRelease = tryGit(root, ['cat-file', '-e', `HEAD:${STAMP_PATH}`]) !== null;
@@ -98,10 +99,11 @@ export async function buildPlan(root, { offline = false, remote = 'origin' } = {
     // A newer version of this unit is already out: an older commit must not be
     // released after it (npm would move `latest` backwards).
     const newest = newestVersion(knownTags, unit.tagPrefix);
-    const superseded = !tagged && resolved.source === 'git' && newest !== null && compareVersions(newest, version) > 0;
+    const outdated = resolved.source === 'git' && newest !== null && compareVersions(newest, version) > 0;
+    const superseded = !tagged && outdated;
     const targets = [];
     for (const target of unit.publish || []) {
-      const state = offline || resolved.source !== 'git' ? 'unknown' : await registryState(target, version);
+      const state = !registries || resolved.source !== 'git' ? 'unknown' : await registryState(target, version);
       targets.push({ ...target, state });
     }
     units.push({
@@ -111,6 +113,7 @@ export async function buildPlan(root, { offline = false, remote = 'origin' } = {
       tagged,
       needsRelease: resolved.source === 'git' && !tagged && !superseded,
       superseded,
+      outdated,
       newestTag: newest ? `${unit.tagPrefix}${newest}` : null,
       commitsSinceBase: resolved.detail[name]?.commits ?? null,
       targets,
@@ -133,13 +136,15 @@ const WORKFLOW_FOR = { sdk: 'release', cli: 'release', mcp: 'release-mcp-server'
 
 /**
  * For each publish workflow, the tags it must run on: the own tag of every
- * released unit that some registry does not serve yet.
+ * released unit that some registry does not serve yet. A unit with a newer
+ * version out is left alone, so rerunning an old release cannot offer users an
+ * older package as the latest one.
  */
 export function publishRefs(plan) {
   const refs = { release: [], 'release-mcp-server': [] };
   for (const u of plan.units) {
     const workflow = WORKFLOW_FOR[u.name];
-    if (!workflow || !u.tagged) continue;
+    if (!workflow || !u.tagged || u.outdated) continue;
     if (u.targets.some((t) => t.state === 'missing') && !refs[workflow].includes(u.tag)) refs[workflow].push(u.tag);
   }
   return refs;
@@ -206,6 +211,7 @@ async function main() {
       `needs_release=${plan.release}`,
       `platform_tag=${platform.tag}`,
       `platform_tagged=${platform.tagged}`,
+      `platform_newest=${!platform.outdated}`,
       ...Object.entries(refs).map(([workflow, tags]) => `publish_${workflow.replace(/[^a-z]/g, '_')}=${tags.join(' ')}`),
       `needs_publish=${Object.values(refs).some((tags) => tags.length > 0)}`,
       '',

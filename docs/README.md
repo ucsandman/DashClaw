@@ -76,8 +76,8 @@ You connected an agent. Now you are the operator.
 | Surface | Canonical reference |
 |---|---|
 | HTTP API — the core loop | [Runtime API contract](./architecture/runtime-api.md) |
-| HTTP API — all routes with maturity tier | [API inventory](https://github.com/ucsandman/DashClaw/blob/release/docs/api-inventory.md) (generated) |
-| HTTP API — pinned stable contract | [OpenAPI spec](https://github.com/ucsandman/DashClaw/blob/release/docs/openapi/critical-stable.openapi.json) ([about](./openapi/README.md)) — covers the stable tier only; beta/experimental routes have no OpenAPI coverage by design |
+| HTTP API — all routes with maturity tier | [API inventory](https://github.com/ucsandman/DashClaw/blob/stable/docs/api-inventory.md) (generated) |
+| HTTP API — pinned stable contract | [OpenAPI spec](https://github.com/ucsandman/DashClaw/blob/stable/docs/openapi/critical-stable.openapi.json) ([about](./openapi/README.md)) — covers the stable tier only; beta/experimental routes have no OpenAPI coverage by design |
 | Node SDK (`dashclaw` on npm) | [`sdk/README.md`](../sdk/README.md) — the canonical method catalogue |
 | Python SDK (`dashclaw` on PyPI) | [`sdk-python/README.md`](../sdk-python/README.md) — broader surface, snake_case, framework integrations |
 | Node ↔ Python parity | [SDK parity matrix](./sdk-parity.md) (maintainer-grade detail) |
@@ -89,7 +89,7 @@ You connected an agent. Now you are the operator.
 
 Build against **stable** routes. Experimental routes can change without notice; the tier of every route is in the API inventory.
 
-The API inventory and the OpenAPI spec are built at release time, so their links point at the `release` branch. `npm run derive` builds them locally.
+The API inventory and the OpenAPI spec are built at release time, so their links point at the `stable` branch. `npm run derive` builds them locally.
 
 ## 7. Project
 

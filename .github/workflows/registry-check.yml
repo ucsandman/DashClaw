@@ -6,7 +6,8 @@
 #
 # When a registry trails, the run fails and one issue is opened (or the open one
 # is updated, so there is never more than one). The issue closes itself on the
-# next green run.
+# next green run. Only an issue that this workflow opened is touched: anyone can
+# open one with the same title.
 
 name: registry-check
 
@@ -78,7 +79,7 @@ jobs:
             echo
             echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           } > "$RUNNER_TEMP/body.md"
-          NUMBER=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")
+          NUMBER=$(gh issue list --app github-actions --state open --search "\"$TITLE\" in:title" --json number,title --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")
           if [ -n "$NUMBER" ]; then
             gh issue edit "$NUMBER" --body-file "$RUNNER_TEMP/body.md"
           else
@@ -89,7 +90,7 @@ jobs:
         if: success()
         run: |
           set -euo pipefail
-          NUMBER=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")
+          NUMBER=$(gh issue list --app github-actions --state open --search "\"$TITLE\" in:title" --json number,title --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")
           if [ -n "$NUMBER" ]; then
             gh issue close "$NUMBER" --comment "The registries serve the versions on main again."
           fi

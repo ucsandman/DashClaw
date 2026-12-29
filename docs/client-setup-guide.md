@@ -9,7 +9,7 @@ This is a thin pointer document. Client setup content is maintained on several c
 | Install and use the SDK | [`sdk/README.md`](../sdk/README.md) · Python: [`sdk-python/README.md`](../sdk-python/README.md) |
 | Local auth without OAuth | [`docs/deploy-without-oauth.md`](./deploy-without-oauth.md) |
 | Full SDK method reference | [`sdk/README.md`](../sdk/README.md) |
-| API surface inventory | [`docs/api-inventory.md`](https://github.com/ucsandman/DashClaw/blob/release/docs/api-inventory.md) (built at release time; `npm run derive` builds it locally) |
+| API surface inventory | [`docs/api-inventory.md`](https://github.com/ucsandman/DashClaw/blob/stable/docs/api-inventory.md) (built at release time; `npm run derive` builds it locally) |
 | Runtime governance loop | [`docs/architecture/runtime-api.md`](./architecture/runtime-api.md) |
 
 ## Verification after client connection

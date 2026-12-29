@@ -1,0 +1,87 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { load as parse } from 'js-yaml';
+
+/**
+ * The property that keeps a bad dependency away from users: a job that can
+ * write to the repository, or that can get a publish token, never installs or
+ * builds this repository's packages.
+ */
+const load = (name) => parse(readFileSync(`.github/workflows/${name}`, 'utf8'));
+const WORKFLOWS = ['release-on-merge.yml', 'release.yml', 'release-mcp-server.yml'];
+
+const jobs = WORKFLOWS.flatMap((file) => {
+  const wf = load(file);
+  return Object.entries(wf.jobs).map(([name, job]) => ({
+    id: `${file} ${name}`,
+    job,
+    permissions: job.permissions ?? wf.permissions,
+    script: (job.steps || []).map((s) => s.run || '').join('\n'),
+    uses: (job.steps || []).map((s) => s.uses).filter(Boolean),
+  }));
+});
+const powerful = jobs.filter((j) => Object.values(j.permissions).includes('write'));
+
+describe('release workflows keep power and package code apart', () => {
+  it('finds the jobs that hold power', () => {
+    expect(powerful.map((j) => j.id).sort()).toEqual([
+      'release-mcp-server.yml publish',
+      'release-on-merge.yml push',
+      'release.yml publish-cli',
+      'release.yml publish-npm',
+      'release.yml publish-pypi',
+    ]);
+  });
+
+  it.each(powerful.map((j) => [j.id, j]))('%s installs and builds no package of this repository', (_id, j) => {
+    expect(j.script).not.toMatch(/npm (ci|run|test)\b|npm install(?! -g --ignore-scripts npm@\d+\.\d+\.\d+)|npx |pip install|python -m build|derive\.mjs|cut\.mjs|verify\.mjs/);
+    expect(j.uses.join('\n')).not.toContain('verify-release');
+  });
+
+  it('gives every other job a token that can only read', () => {
+    for (const j of jobs.filter((x) => !powerful.includes(x))) {
+      expect(Object.values(j.permissions).every((v) => v === 'read'), j.id).toBe(true);
+    }
+    expect(load('ci.yml').permissions).toEqual({ contents: 'read' });
+  });
+
+  it('publishes only from a job behind an environment and the verify job', () => {
+    for (const j of powerful.filter((x) => x.permissions['id-token'] === 'write')) {
+      expect(['npm', 'pypi'], j.id).toContain(j.job.environment);
+      expect(['verify', 'build-pypi'], j.id).toContain(j.job.needs);
+    }
+    expect(load('release.yml').jobs['build-pypi'].needs).toBe('verify');
+  });
+
+  it('reads the check from main, never from the commit under test', () => {
+    for (const file of ['release.yml', 'release-mcp-server.yml']) {
+      const steps = load(file).jobs.verify.steps;
+      expect(steps.some((s) => s.with?.ref === 'main' && s.with?.path === '.trusted'), file).toBe(true);
+      expect(steps.map((s) => s.uses).filter((u) => u?.includes('verify-release'))).toEqual(['./.trusted/.github/actions/verify-release']);
+    }
+    const action = readFileSync('.github/actions/verify-release/action.yml', 'utf8');
+    // The shape check comes before the first package install.
+    expect(action.indexOf('.trusted/scripts/release/shape.mjs')).toBeGreaterThan(0);
+    expect(action.indexOf('.trusted/scripts/release/shape.mjs')).toBeLessThan(action.indexOf('npm ci'));
+  });
+
+  it('pins every action in the release path to a commit', () => {
+    const action = parse(readFileSync('.github/actions/verify-release/action.yml', 'utf8'));
+    const all = [...jobs.flatMap((j) => j.uses), ...action.runs.steps.map((s) => s.uses).filter(Boolean)];
+    expect(all.filter((u) => !u.startsWith('./') && !/@[0-9a-f]{40}$/.test(u))).toEqual([]);
+  });
+
+  it('puts no workflow expression inside a script', () => {
+    for (const j of jobs) expect(j.script, j.id).not.toContain('${{');
+  });
+
+  it('keeps the scripts of the writing job free of packages', () => {
+    for (const file of ['push.mjs', 'shape.mjs', 'plan.mjs', 'notes.mjs', 'npm-publish.mjs', 'lib/context.mjs', 'lib/release-tree.mjs']) {
+      const text = readFileSync(`scripts/release/${file}`, 'utf8');
+      const imports = [...text.matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1]);
+      expect(imports.length, file).toBeGreaterThan(0);
+      expect(imports.filter((i) => !i.startsWith('node:') && !i.startsWith('.')), file).toEqual([]);
+      expect(imports, file).not.toContain('./derive.mjs');
+    }
+  });
+});

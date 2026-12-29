@@ -71,12 +71,12 @@ describe('resolveAppVersion', () => {
     }
   });
 
-  test('reads the release branch stamp when the GitHub API fails, before npm', async () => {
+  test('reads the stable branch stamp when the GitHub API fails, before npm', async () => {
     const urls = [];
     const fetchImpl = async (url, opts = {}) => {
       urls.push(url);
       if (url.endsWith('/releases/latest')) return new Response('rate limited', { status: 403 });
-      if (url.endsWith('/release/release/stamp.json')) {
+      if (url.endsWith('/stable/release/stamp.json')) {
         return new Response(JSON.stringify({ versions: { platform: '5.41.3', sdk: '5.41.0' } }), { status: 200 });
       }
       assert.strictEqual(opts.method, 'HEAD');
@@ -87,11 +87,11 @@ describe('resolveAppVersion', () => {
     assert.ok(!urls.some((u) => new URL(u).hostname === 'registry.npmjs.org'), 'npm must not be consulted when the stamp answers');
   });
 
-  test('ignores a release branch stamp without a plain platform version', async () => {
+  test('ignores a stable branch stamp without a plain platform version', async () => {
     for (const body of ['{"versions":{"platform":"5.41.0-dev"}}', '{"versions":{}}', 'not json']) {
       const fetchImpl = async (url, opts = {}) => {
         if (url.endsWith('/releases/latest')) return new Response('down', { status: 500 });
-        if (url.endsWith('/release/release/stamp.json')) return new Response(body, { status: 200 });
+        if (url.endsWith('/stable/release/stamp.json')) return new Response(body, { status: 200 });
         if (new URL(url).hostname === 'registry.npmjs.org') return new Response(JSON.stringify({ version: '4.63.2' }), { status: 200 });
         assert.strictEqual(opts.method, 'HEAD');
         return new Response(null, { status: 200 });

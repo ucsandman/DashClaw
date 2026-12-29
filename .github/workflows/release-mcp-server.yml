@@ -2,16 +2,19 @@
 # Registry, from a release tag. Auth is OIDC on both sides: no npm token,
 # security key or browser sign-in is involved, and no person or agent holds one.
 #   npm:      package @dashclaw/mcp-server -> Settings -> Trusted Publisher
-#             (ucsandman/DashClaw, workflow release-mcp-server.yml, with
-#             "npm publish" allowed). One-time setup by the owner. Until it is
-#             done the npm step fails and nothing is published.
+#             (ucsandman/DashClaw, workflow release-mcp-server.yml, environment
+#             npm, with "npm publish" allowed). One-time setup by the owner.
+#             Until it is done the npm step fails and nothing is published.
 #   registry: mcp-publisher login github-oidc. A workflow in this repository
 #             may publish io.github.ucsandman/* names. No setup.
 #
 # A release tag is created by release-on-merge.yml and points at a release
 # commit: main plus derived files and real version numbers. package.json and
 # server.json are both stamped from the one version in release.json, so they
-# cannot disagree. The first step proves the commit is exactly that.
+# cannot disagree. The verify job proves the commit is exactly that and runs the
+# package's own gate. The publish job then packs the files of the release commit
+# as they are. It holds the right to publish (id-token), so it installs and
+# builds nothing from this repository.
 #
 # This is its own file, not a job in release.yml, because npm trusted publishing
 # is registered per package against one workflow file name.
@@ -34,7 +37,6 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 # Two release tags pushed together must not race to publish the same version.
 concurrency:
@@ -42,22 +44,71 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
+  verify:
+    name: Release commit is reproducible
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: .trusted
+          persist-credentials: false
+      - uses: ./.trusted/.github/actions/verify-release
+        with:
+          units: mcp
+
+      # The package's own gate: route drift, typecheck, build, tests and npm
+      # audit. Only while there is something to publish, so a new advisory
+      # cannot block finishing a registry listing.
+      - name: Is this version still to be published?
+        id: npm
+        run: node scripts/release/npm-publish.mjs mcp-server --dry-run
+      - name: Install MCP server dependencies
+        if: steps.npm.outputs.due == 'true'
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix mcp-server
+      - name: Package gate
+        if: steps.npm.outputs.due == 'true'
+        run: npm run verify --prefix mcp-server
+      # The gate builds the package with its own compiler. If that gives other
+      # bytes than the release commit holds, one of the two is not what was
+      # tested.
+      - name: The package's own build gives the released files
+        if: steps.npm.outputs.due == 'true'
+        run: |
+          set -euo pipefail
+          CHANGED=$(git status --porcelain -- mcp-server; git ls-files --others --ignored --exclude-standard -- mcp-server/lib)
+          if [ -n "$CHANGED" ]; then
+            echo "::error::Building the package changed its files. Nothing was published."
+            echo "$CHANGED"
+            exit 1
+          fi
+
+  publish:
+    name: '@dashclaw/mcp-server on npm and the MCP Registry'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
     env:
       MCP_PUBLISHER_VERSION: v1.8.16
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
-      - name: Release commit is reproducible
-        uses: ./.github/actions/verify-release
-      - uses: actions/setup-node@v7
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           registry-url: 'https://registry.npmjs.org'
-      - name: Ensure npm supports trusted publishing
-        run: npm install -g npm@latest
+      - name: Install an npm that supports trusted publishing
+        run: npm install -g --ignore-scripts npm@11.21.3
 
       - name: Read the version and what is already published
         id: plan
@@ -117,16 +168,9 @@ jobs:
       - name: Sign in to the MCP Registry
         run: '"$RUNNER_TEMP/mcp-publisher" login github-oidc'
 
-      - name: Install MCP server dependencies
-        if: steps.plan.outputs.npm == '404'
-        run: npm ci --no-audit --no-fund --prefix mcp-server
-
-      # prepublishOnly runs the package's own gate first: route drift, typecheck,
-      # build, tests and npm audit.
       - name: Publish to npm
         if: steps.plan.outputs.npm == '404'
-        working-directory: mcp-server
-        run: npm publish --provenance --access public
+        run: node scripts/release/npm-publish.mjs mcp-server
 
       # The registry checks the npm package before it lists a version, and a new
       # version can take a minute or two to appear on npm.

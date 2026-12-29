@@ -40,9 +40,8 @@ A release is one commit that sits one step off main. It holds the source tree
 plus every derived file and the real version numbers. Tags point at it and the
 publish workflows build from it. Before anything leaves, the workflow rebuilds
 that commit from its parent and compares the two trees byte for byte. That
-check is what replaces the person at the terminal: what ships is a pure
-function of a commit on main that passed CI. Publishing itself uses trusted
-publishing, so there is no token for anyone to hold.
+check is what replaces the person at the terminal. Publishing itself uses
+trusted publishing, so there is no token for anyone to hold.
 
 Section 4 of the charter says publishes stay human. This work does not change
 that and could not. The release workflow ships switched off. With the switch
@@ -60,13 +59,27 @@ dispatched on the wrong tag. Each package is now published from its own tag.
 The first measurement of the baseline was also wrong: an early path list gave
 32 percent where the careful count gives 44.
 
+A security review came after the pull request opened, and it stopped the merge.
+The first version of the release job installed npm packages while holding a
+token that could push tags, and the MCP server job installed the whole platform
+while it could publish. One bad dependency could have shipped to every user
+with real provenance. The jobs are now split: what installs and builds can only
+read, and what can write or publish installs nothing. A test holds that line.
+The review also found that a branch named `release` can never exist here,
+because `release/5.40.7` does, so the branch is called `stable`. The owner had
+already been told to create it under the wrong name. The lesson: test an
+instruction before giving it, the same as code.
+
 What is not proven. No release has run on GitHub, so the minutes from merge to
 registry are a budget and not a measurement. The bundles are byte identical
 across rebuilds on Linux; Windows has not been tried. Whether the workflow
-token may move the `release` branch across a change to a workflow file is
-unknown, so that step is allowed to fail without failing the release.
+token may move the `stable` branch across a change to a workflow file is
+unknown, so that step is allowed to fail without failing the release. Someone
+with write access can still publish around the checks from an old branch until
+the owner sets the environment names and rules listed in
+`docs/releases/how-releases-work.md`.
 
-**Next:** Wes reviews the pull request, creates the `release` branch, and
+**Next:** Wes reviews the pull request, creates the `stable` branch, and
 decides on the switch. The first real release is the test that matters.
 
 ---

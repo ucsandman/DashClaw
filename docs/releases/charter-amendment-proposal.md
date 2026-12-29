@@ -45,7 +45,7 @@ It may publish from a verified release commit through trusted publishing (OIDC).
 ## What to weigh before accepting
 
 - **A merge becomes a publish.** With the switch on, any commit that reaches main and passes CI is published with no further human step. That includes commits the maintainer agent merges.
-- **The rule on the maintainer is a promise, not a lock.** An agent that works with write access to the repository may be technically able to start a workflow or push a tag. The check itself is read from the tag or branch being run, so write access is also enough to change it. A GitHub rule that limits who can create release tags, and a required reviewer on the `pypi` environment, would add a technical limit. A required reviewer also adds a click to each PyPI publish. The npm jobs have no environment today.
+- **The rule on the maintainer is a promise, not a lock.** An agent that works with write access to the repository may be technically able to start a workflow or push a tag. The workflow file is read from the tag or branch being run, and old branches still hold older copies without any check, so write access is enough to go around the check. Three settings add a technical limit, and [How releases work](how-releases-work.md) lists them: the environment name `npm` on each npm trusted publisher, a GitHub rule on who can create release tags, and required checks on main. A required reviewer on the `npm` and `pypi` environments is the strongest one. It also adds a click to each publish.
 
 ## If you accept
 

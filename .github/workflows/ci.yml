@@ -9,6 +9,10 @@ on:
   # so this is the only way to run CI for a commit that missed its trigger
   workflow_dispatch:
 
+# CI installs and runs package code, so its token can only read.
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest

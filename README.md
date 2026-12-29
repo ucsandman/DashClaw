@@ -193,11 +193,11 @@ Every path lands on the same guard engine, the same decision ledger, and the sam
 | Any stdio / HTTP MCP host | MCP server | Cooperative | [mcp.md](docs/integrations/mcp.md) |
 | LangChain / CrewAI / AutoGen | Python SDK | Cooperative | [sdk-python/README.md](sdk-python/README.md) |
 | Custom / framework-less | Node or Python SDK | Cooperative | [sdk/README.md](sdk/README.md) |
-| Anything HTTP | REST API + webhooks | Cooperative | [OpenAPI](https://github.com/ucsandman/DashClaw/blob/release/docs/openapi/critical-stable.openapi.json) |
+| Anything HTTP | REST API + webhooks | Cooperative | [OpenAPI](https://github.com/ucsandman/DashClaw/blob/stable/docs/openapi/critical-stable.openapi.json) |
 
 End-to-end examples per runtime: [`examples/`](examples/).
 
-The OpenAPI file and the API inventory are built at release time, so links to them point at the `release` branch. `npm run derive` builds them locally.
+The OpenAPI file and the API inventory are built at release time, so links to them point at the `stable` branch. `npm run derive` builds them locally.
 
 <details>
 <summary><strong>Commands for each path</strong></summary>
@@ -245,7 +245,7 @@ Every instance also serves Streamable HTTP MCP at `/api/mcp`. For Claude Desktop
 
 **SDKs.** `npm install dashclaw` (Node 18+) or `pip install dashclaw` (Python 3.7+). The **canonical Node surface** covers guard, record, assumptions, approvals, durable-execution finality, security scanning, sessions and the action graph, pairing, risk signals, policy simulation, plan authorization, delegation constraints, containment verdicts, and team tasks. The **Python SDK** adds read and admin conveniences, plus CrewAI and AutoGen integrations. Plan authorization pins the approved plan's content hash at submission (`plan_hash`); `attestPlan(planId, planHash)` / `attest_plan(plan_id, plan_hash)` let an unattended runner confirm -- before its first model call -- that the plan it is about to act under is still approved, unexpired, and hash-matched, failing closed on drift (`not_approved | expired | revoked | hash_mismatch`) without ever echoing the stored hash back on a mismatch.
 
-**REST.** Every primitive is HTTP. The stable contract is pinned in [`docs/openapi/critical-stable.openapi.json`](https://github.com/ucsandman/DashClaw/blob/release/docs/openapi/critical-stable.openapi.json); the full inventory, with every route marked stable, beta, or experimental, is in [`docs/api-inventory.md`](https://github.com/ucsandman/DashClaw/blob/release/docs/api-inventory.md). Webhooks: `decision.created`, `action.created`, `lost_confirmation`, configurable per org.
+**REST.** Every primitive is HTTP. The stable contract is pinned in [`docs/openapi/critical-stable.openapi.json`](https://github.com/ucsandman/DashClaw/blob/stable/docs/openapi/critical-stable.openapi.json); the full inventory, with every route marked stable, beta, or experimental, is in [`docs/api-inventory.md`](https://github.com/ucsandman/DashClaw/blob/stable/docs/api-inventory.md). Webhooks: `decision.created`, `action.created`, `lost_confirmation`, configurable per org.
 
 </details>
 
@@ -324,13 +324,13 @@ Approved actions carry a terminal outcome separate from their lifecycle status. 
 - [Node SDK](sdk/README.md) · [Python SDK](sdk-python/README.md) · [SDK parity matrix](docs/sdk-parity.md).
 - [Agent identity](docs/agent-identity.md): JWKS verification, replay protection, action binding.
 - [Runtime API](docs/architecture/runtime-api.md) · [Guard enforcement contract](docs/guard-enforcement-contract.md) · [Governance core theory](docs/architecture/governance-core-theory.md).
-- [Durable execution finality](docs/architecture/durable-execution-finality.md) · [API inventory](https://github.com/ucsandman/DashClaw/blob/release/docs/api-inventory.md) · [Security guide](docs/SECURITY.md) · [Changelog](CHANGELOG.md).
+- [Durable execution finality](docs/architecture/durable-execution-finality.md) · [API inventory](https://github.com/ucsandman/DashClaw/blob/stable/docs/api-inventory.md) · [Security guide](docs/SECURITY.md) · [Changelog](CHANGELOG.md).
 
 ## Project status
 
 Stated plainly, because a security tool that oversells itself is a liability:
 
-- **Young and fast-moving.** First commit February 2026; releases land near-daily. The API surface is tiered for exactly this reason: stable routes are pinned in the [OpenAPI contract](https://github.com/ucsandman/DashClaw/blob/release/docs/openapi/critical-stable.openapi.json), and the rest are marked beta or experimental. Build against stable; experimental can change without notice.
+- **Young and fast-moving.** First commit February 2026; releases land near-daily. The API surface is tiered for exactly this reason: stable routes are pinned in the [OpenAPI contract](https://github.com/ucsandman/DashClaw/blob/stable/docs/openapi/critical-stable.openapi.json), and the rest are marked beta or experimental. Build against stable; experimental can change without notice.
 - **Proven by dogfood, not by scale.** The core loop runs against the maintainer's own agent fleet, and CI exercises specified policy and lifecycle contracts. External production deployments are early. Treat this as young infrastructure, not a battle-tested incumbent or an uptime commitment.
 - **AI-maintained, human-governed, in public.** Day-to-day maintenance is done by an AI agent under the human-held charter in [MAINTAINER.md](MAINTAINER.md), whose five invariants (above) the maintainer cannot change. Material changes and design decisions are recorded in the [maintainer log](docs/maintainer-log.md).
 

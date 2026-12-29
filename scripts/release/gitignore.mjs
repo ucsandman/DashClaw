@@ -51,12 +51,16 @@ export function check(root) {
   } catch {
     /* not a git checkout (release tarball): nothing to check */
   }
-  // On a release commit the derived files are tracked on purpose.
+  // On a release commit the derived files are tracked on purpose. A release
+  // commit never reaches main or a pull request, so in CI for those two the
+  // exception does not apply: committing the stamp file cannot switch this off.
   let isRelease = false;
-  try {
-    execFileSync('git', ['cat-file', '-e', 'HEAD:release/stamp.json'], { cwd: root, stdio: 'ignore' });
-    isRelease = true;
-  } catch { /* a normal commit */ }
+  if (!/^refs\/(heads\/main$|pull\/)/.test(process.env.GITHUB_REF || '')) {
+    try {
+      execFileSync('git', ['cat-file', '-e', 'HEAD:release/stamp.json'], { cwd: root, stdio: 'ignore' });
+      isRelease = true;
+    } catch { /* a normal commit */ }
+  }
   if (!isRelease && tracked.length) {
     problems.push(`derived files are tracked by git, remove them with \`git rm --cached\`:\n  ${tracked.join('\n  ')}`);
   }

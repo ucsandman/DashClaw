@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { checkShape } from '../../scripts/release/shape.mjs';
 import { cleanup, git, tempDir, write } from '../unit/release/helpers.mjs';
 
 const ROOT = process.cwd();
@@ -159,10 +160,6 @@ describe.skipIf(!fullHistory())('release cut and verify', () => {
     expect(r.stderr).toContain('NOT reproducible');
   }, 120_000);
 
-  // BUG (scripts/release/verify.mjs, main): `process.exit(1)` sits inside the
-  // `try`, so the `finally` never runs and every failed verification leaves its
-  // temp directory and a registered worktree behind. Set `process.exitCode = 1`
-  // and return instead, then remove `.fails`.
   it('removes its throwaway worktree after a failed verification too', () => {
     expect(git(clone, 'worktree', 'list').split('\n')).toHaveLength(1);
     expect(readdirSync(scratch).filter((n) => n.startsWith('dashclaw-release-verify-'))).toEqual([]);
@@ -175,6 +172,101 @@ describe.skipIf(!fullHistory())('release cut and verify', () => {
     expect(r.stdout).toContain('Nothing to release');
     expect(readFileSync(outputFile, 'utf8')).toBe('released=false\n');
   }, 60_000);
+
+  /** A commit like the release commit, with one path changed or added. */
+  const forge = (path, content, base = release) => {
+    const index = join(tempDir(), 'forge-index');
+    withIndex(index, ['read-tree', base]);
+    const blob = withIndex(index, ['hash-object', '-w', '--stdin'], content);
+    withIndex(index, ['update-index', '--add', '--cacheinfo', `100644,${blob},${path}`]);
+    return git(clone, 'commit-tree', withIndex(index, ['write-tree']), '-p', source, '-m', 'release: forged');
+  };
+
+  describe('shape.mjs, before anything is installed', () => {
+    beforeAll(() => git(clone, 'update-ref', 'refs/remotes/origin/main', source));
+
+    it('accepts the release commit and the tag that names it', () => {
+      const r = script('shape.mjs', release, '--tag', `sdk-v${versions.sdk}`, '--units', 'sdk,cli');
+      expect(r.status, r.stderr).toBe(0);
+    }, 60_000);
+
+    it('refuses a changed source file, script, workflow or lockfile entry', () => {
+      const lock = JSON.parse(git(clone, 'show', `${release}:package-lock.json`));
+      const pkg = Object.keys(lock.packages).find((k) => k && lock.packages[k].integrity);
+      lock.packages[pkg].integrity = 'sha512-forged';
+      const cases = {
+        'sdk/dashclaw.js': 'export const forged = 1;\n',
+        '.github/actions/verify-release/action.yml': 'name: forged\n',
+        'scripts/release/verify.mjs': 'process.exit(0)\n',
+        'package-lock.json': `${JSON.stringify(lock, null, 2)}\n`,
+      };
+      for (const [path, content] of Object.entries(cases)) {
+        expect(() => checkShape(clone, forge(path, content)), path).toThrow(path);
+      }
+    }, 60_000);
+
+    it('refuses wrong versions, a wrong tag, and a source that is not on main', () => {
+      const stamp = JSON.parse(git(clone, 'show', `${release}:release/stamp.json`));
+      stamp.versions.sdk = '99.0.0';
+      expect(() => checkShape(clone, forge('release/stamp.json', JSON.stringify(stamp)))).toThrow('git history gives');
+      expect(() => checkShape(clone, release, { tag: 'sdk-v99.0.0' })).toThrow('does not name a version');
+      expect(() => checkShape(clone, release, { tag: `cli-v${versions.cli}`, units: ['mcp'] })).toThrow('Choose the tag of');
+      expect(script('shape.mjs', source).status).toBe(1);
+
+      git(clone, 'update-ref', 'refs/remotes/origin/main', `${source}^`);
+      // A tag with the branch's short name must not stand in for the branch.
+      git(clone, 'tag', 'origin/main', source);
+      const r = script('shape.mjs', release);
+      git(clone, 'tag', '-d', 'origin/main');
+      git(clone, 'update-ref', 'refs/remotes/origin/main', source);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain('not a commit on main');
+    }, 60_000);
+  });
+
+  // The remote is a bare repository in a temp folder. Nothing leaves the machine.
+  describe('push.mjs, against a local remote', () => {
+    let remote;
+    let bundle;
+    const refs = () => Object.fromEntries(git(remote, 'for-each-ref', '--format=%(refname) %(objectname)').split('\n').map((l) => l.split(' ')));
+
+    beforeAll(() => {
+      remote = join(tempDir('dashclaw-release-remote-'), 'origin.git');
+      git(clone, 'init', '-q', '--bare', remote);
+      git(clone, 'remote', 'add', 'origin', remote);
+      git(clone, 'push', '-q', 'origin', `${source}:refs/heads/main`);
+      bundle = join(tempDir(), 'out');
+      const r = script('cut.mjs', '--bundle', bundle);
+      if (r.status !== 0) throw new Error(`cut.mjs --bundle failed:\n${r.stdout}\n${r.stderr}`);
+    }, 120_000);
+
+    it('stops before any tag when the branch name is blocked', () => {
+      git(clone, 'push', '-q', 'origin', `${source}:refs/heads/${manifest.stableBranch}/old`);
+      const r = script('push.mjs', bundle);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain('Nothing was pushed');
+      expect(Object.keys(refs()).filter((n) => n.startsWith('refs/tags/'))).toEqual([]);
+      git(clone, 'push', '-q', 'origin', '--delete', `refs/heads/${manifest.stableBranch}/old`);
+    }, 60_000);
+
+    it('pushes every tag and the stable branch, and no other ref', () => {
+      const r = script('push.mjs', bundle);
+      expect(r.status, r.stderr).toBe(0);
+      expect(refs()).toEqual({
+        'refs/heads/main': source,
+        [`refs/heads/${manifest.stableBranch}`]: release,
+        ...Object.fromEntries(units.map(([name, u]) => [`refs/tags/${u.tagPrefix}${versions[name]}`, release])),
+      });
+    }, 60_000);
+
+    it('finishes a half done release and never moves the branch backwards', () => {
+      git(clone, 'push', '-q', 'origin', '--delete', `refs/heads/${manifest.stableBranch}`);
+      expect(script('push.mjs', '--finish').status).toBe(0);
+      expect(refs()[`refs/heads/${manifest.stableBranch}`]).toBe(release);
+      const again = script('push.mjs', '--finish');
+      expect(again.stdout).toContain(`${manifest.stableBranch} branch kept`);
+    }, 60_000);
+  });
 
   it('refuses to cut from uncommitted edits', () => {
     write(clone, 'package.json', `${readFileSync(join(clone, 'package.json'), 'utf8')}\n`);

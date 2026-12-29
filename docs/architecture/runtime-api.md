@@ -2,7 +2,7 @@
 
 These endpoints define the minimal governance contract for custom agent integrations: policy, approval, execution claim, and recorded outcome. The operator dashboard and registered capability executor build on this contract. SDK callers remain responsible for routing their actual effect through the governed callback.
 
-This page documents the minimal runtime contract. For the complete generated route inventory, see [`../api-inventory.md`](https://github.com/ucsandman/DashClaw/blob/release/docs/api-inventory.md) (built at release time; `npm run derive` builds it locally). For durable outcome semantics, see [`durable-execution-finality.md`](./durable-execution-finality.md).
+This page documents the minimal runtime contract. For the complete generated route inventory, see [`../api-inventory.md`](https://github.com/ucsandman/DashClaw/blob/stable/docs/api-inventory.md) (built at release time; `npm run derive` builds it locally). For durable outcome semantics, see [`durable-execution-finality.md`](./durable-execution-finality.md).
 
 ## The Governance Loop
 
