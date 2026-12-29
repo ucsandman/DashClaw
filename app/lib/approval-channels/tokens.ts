@@ -42,11 +42,17 @@ function b64url(buf: Buffer): string {
   return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+/** Derived once per secret: a refused request may check thousands of look alikes. */
+let derived: { secret: string; key: Buffer } | null = null;
+
 /** The link MAC key, or null when the instance has no usable secret (links are then disabled). */
 function linkKey(): Buffer | null {
   const secret = process.env.NEXTAUTH_SECRET;
   if (!secret || secret.length < 16) return null;
-  return Buffer.from(crypto.hkdfSync('sha256', secret, Buffer.alloc(0), HKDF_INFO, 32));
+  if (derived?.secret !== secret) {
+    derived = { secret, key: Buffer.from(crypto.hkdfSync('sha256', secret, Buffer.alloc(0), HKDF_INFO, 32)) };
+  }
+  return derived.key;
 }
 
 function macFor(key: Buffer, id: string): Buffer {

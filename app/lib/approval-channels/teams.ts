@@ -19,7 +19,7 @@ import { decodeProtectedHeader, importJWK, jwtVerify, type CryptoKey, type JWK }
 import { mergeJsonObjectSetting } from '../repositories/settings.repository';
 import { listSetting } from './config';
 import { channelEmulatorUrl, isAllowedTeamsServiceUrl, providerApiBase } from './endpoints';
-import { buildApprovalContent, fitText, outcomeText } from './message';
+import { buildApprovalContent, describeError, fitText, outcomeText } from './message';
 import type {
   ApprovalActionView,
   ApprovalMessageContent,
@@ -420,7 +420,7 @@ async function confirmInstall(
     );
     members = await res.json();
   } catch (err) {
-    console.warn('[approval-channels] teams install not confirmed:', (err as Error)?.message);
+    console.warn('[approval-channels] teams install not confirmed:', describeError(err));
     return;
   }
   const only = Array.isArray(members) && members.length === 1 ? asObject(members[0]) : null;
@@ -539,7 +539,7 @@ async function verifyCallback(req: CallbackRequest, ctx: CallbackContext): Promi
           await updateCard(respondCtx.config, { ...ref, activityId: clickedCardId }, updated, RESPOND_TIMEOUT_MS);
         }
       } catch (err) {
-        console.warn('[approval-channels] teams card update failed:', (err as Error)?.message);
+        console.warn('[approval-channels] teams card update failed:', describeError(err));
       }
       return OK_RESPONSE;
     },
@@ -551,6 +551,7 @@ async function verifyCallback(req: CallbackRequest, ctx: CallbackContext): Promi
 export const teamsAdapter: ChannelAdapter = {
   id: 'teams',
   label: 'Microsoft Teams',
+  buttonTokens: true,
 
   readiness(config) {
     const has = {
@@ -591,7 +592,7 @@ export const teamsAdapter: ChannelAdapter = {
     const failed = results.filter((r) => r.status === 'rejected');
     if (sent.length === 0) throw failed[0]?.reason;
     if (failed.length > 0) {
-      console.warn(`[approval-channels] teams: ${failed.length} of ${results.length} cards failed:`, (failed[0]?.reason as Error)?.message);
+      console.warn(`[approval-channels] teams: ${failed.length} of ${results.length} cards failed:`, describeError(failed[0]?.reason));
     }
     return sent;
   },
@@ -615,7 +616,7 @@ export const teamsAdapter: ChannelAdapter = {
         CLEAR_TIMEOUT_MS,
       );
     } catch (err) {
-      console.warn('[approval-channels] teams clear failed:', (err as Error)?.message);
+      console.warn('[approval-channels] teams clear failed:', describeError(err));
     }
   },
 

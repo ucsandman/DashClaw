@@ -26,6 +26,8 @@ The security design of the public callbacks is in the [Security guide](./SECURIT
 
 ## Before you start
 
+Behind a reverse proxy you control, set `TRUST_PROXY=true`. Rate limits then count each caller separately. Without it DashClaw cannot tell callers apart, so the shared limit is not applied to the callback endpoints: one stranger could otherwise use it up and lock every approver out.
+
 1. `NEXTAUTH_URL` is your public https origin. Links use it, and Twilio signs it.
 2. `NEXTAUTH_SECRET` is at least 16 characters. It signs links and button tokens.
 3. The database is migrated (`npm run db:migrate`), which adds `drizzle/0080_approval_channels.sql`.
@@ -55,7 +57,7 @@ Replace `<host>` with your instance. The default org needs no query string. Any 
 
 ## Slack
 
-Settings: `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, `SLACK_APPROVAL_CHANNEL_ID` (falls back to `SLACK_CHANNEL_ID`), `SLACK_APPROVER_USER_IDS`, `SLACK_TEAM_ID` (optional).
+Settings: `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, `SLACK_APPROVAL_CHANNEL_ID` (once approvers are listed, falls back to `SLACK_CHANNEL_ID`; an instance that only uses Slack for alerts never gets approvals there), `SLACK_APPROVER_USER_IDS`, `SLACK_TEAM_ID` (optional).
 
 1. At `api.slack.com/apps`, create an app in your workspace. Add the bot token scope `chat:write`. Install it, then copy the Bot User OAuth Token and the Signing Secret.
 2. Under **Interactivity and Shortcuts**, turn interactivity on and set the Request URL to the Slack callback URL.

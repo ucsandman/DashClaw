@@ -85,6 +85,33 @@ export function publicActorLabel(resolvedBy: string): string {
   return `${id.slice(0, 60)} (${name})`;
 }
 
+/**
+ * Who answered, as stored on the action itself. The action row travels to every
+ * member, to the live stream and back to the agent, so a phone number or a
+ * mailbox is masked there. The audit log keeps the full id.
+ */
+export function storedActorId(actorId: string): string {
+  if (/^sms:/i.test(actorId)) {
+    const digits = actorId.replace(/[^0-9]/g, '');
+    return digits.length >= 8 ? `sms:*${digits.slice(-4)}` : 'sms:*';
+  }
+  if (/^email:/i.test(actorId)) {
+    const id = actorId.slice('email:'.length);
+    const at = id.lastIndexOf('@');
+    return at > 0 ? `email:${id.slice(0, 1)}***${id.slice(at)}` : 'email:***';
+  }
+  return actorId;
+}
+
+/**
+ * An error as it may be logged. A TypeError from fetch can quote the header or
+ * URL it choked on, and those carry provider tokens, so only its name is used.
+ */
+export function describeError(err: unknown): string {
+  if (err instanceof TypeError) return err.name;
+  return (err as Error)?.message || 'unknown error';
+}
+
 /** One line for a message that has been answered somewhere. */
 export function resolvedText(decision: string, resolvedBy: string): string {
   if (decision === 'expire') {

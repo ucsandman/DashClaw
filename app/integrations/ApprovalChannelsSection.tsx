@@ -273,7 +273,7 @@ export default function ApprovalChannelsSection({
 
   const canRead = isAdmin && !demo;
 
-  const load = useCallback(async (): Promise<boolean> => {
+  const load = useCallback(async (): Promise<StatusResponse | null> => {
     try {
       const res = await fetch('/api/approval-channels');
       if (!res.ok) throw new Error(await readError(res, `Channel status could not be loaded (HTTP ${res.status}).`));
@@ -284,10 +284,10 @@ export default function ApprovalChannelsSection({
         openedOnce.current = true;
         setOpenRows(initialOpenRows(next.channels ?? []));
       }
-      return true;
+      return next;
     } catch (err) {
       setLoadError((err as Error).message || 'Channel status could not be loaded.');
-      return false;
+      return null;
     }
   }, []);
 
@@ -336,10 +336,15 @@ export default function ApprovalChannelsSection({
         body: JSON.stringify({ key, value: next ? 'true' : 'false', category: 'integration' }),
       });
       if (!res.ok) throw new Error(await readError(res, `The change was not saved (HTTP ${res.status}).`));
+      // Say what the server now reports, not what was asked for.
+      const actual = (await load())?.channels.find((c) => c.id === channel.id)?.enabled;
+      if (actual !== undefined && actual !== next) {
+        throw new Error(`${channel.label} is still ${actual ? 'on' : 'off'}. The server did not apply the change.`);
+      }
       setAnnouncement(`${channel.label} approvals turned ${next ? 'on' : 'off'}.`);
-      await load();
     } catch (err) {
       setEnabled(channel.enabled);
+      setAnnouncement('');
       setRowError({ id: channel.id, message: (err as Error).message || 'The change was not saved.' });
     } finally {
       setBusyRow(null);

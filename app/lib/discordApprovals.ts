@@ -14,6 +14,7 @@ import { recordSentApprovalNotification } from './approvalNotifications';
 import { providerApiBase } from './approval-channels/endpoints';
 import { describeAction, plainNotificationLines } from './plain-language';
 import type { SqlTag } from './types/db';
+import { describeError } from './approval-channels/message';
 
 interface ApprovalAction {
   action_id?: string | null;
@@ -241,6 +242,6 @@ export async function fireDiscordApproval(
   try {
     await sendApprovalMessage(action, sql, orgId);
   } catch (err) {
-    console.warn('[DiscordApprovals] Failed to send approval:', (err as Error)?.message);
+    console.warn('[DiscordApprovals] Failed to send approval:', describeError(err));
   }
 }

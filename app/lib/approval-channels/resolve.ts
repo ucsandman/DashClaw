@@ -26,6 +26,7 @@ import {
 } from '../repositories/actions.repository';
 import type { SqlTag } from '../types/db';
 import type { Decision, ResolveOutcome } from './types';
+import { storedActorId } from './message';
 
 export interface ResolveInput {
   orgId: string;
@@ -108,7 +109,8 @@ export async function resolveApprovalFromChannel(sql: SqlTag, input: ResolveInpu
       newStatus: statusForDecision(decision),
       errorMessage: decision === 'deny' ? denyMessage : null,
       decision,
-      userId: actorId,
+      userId: storedActorId(actorId),
+      separationId: actorId,
       safeReasoning: decision === 'deny' ? denyMessage : (safeNote || undefined),
     });
 

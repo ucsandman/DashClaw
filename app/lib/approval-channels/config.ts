@@ -10,9 +10,10 @@
  * Env never reaches a second org: on a multi-tenant instance one tenant must
  * not be able to borrow the operator's Slack app or receive its approvals.
  *
- * In emulator mode ONLY env is read. The harness supplies throwaway secrets
- * through env, and real secrets stored for the org are never loaded into a
- * process that is talking to an emulator.
+ * In emulator mode credentials come from env ONLY. The harness supplies
+ * throwaway secrets through env, and real secrets stored for the org are never
+ * loaded into a process that is talking to an emulator. The on and off switches
+ * hold no secret, so they still work there.
  */
 import { decrypt } from '../encryption';
 import { getSettings } from '../repositories/settings.repository';
@@ -46,6 +47,11 @@ const KEY_SET: ReadonlySet<string> = new Set(CHANNEL_CONFIG_KEYS);
 
 /** Settings DashClaw writes itself while running (never a secret). */
 const RUNTIME_WRITTEN_KEYS: ReadonlySet<string> = new Set(['TEAMS_CONVERSATION_REF']);
+
+/** The per-channel on and off switches: DASHCLAW_APPROVALS_SLACK and friends. */
+function isSwitch(key: string): boolean {
+  return key.startsWith('DASHCLAW_APPROVALS_');
+}
 
 const ORG_ID_RE = /^org_[A-Za-z0-9_-]{1,64}$/;
 
@@ -106,7 +112,7 @@ export async function loadChannelConfig(
   for (const row of rows) {
     const key = String(row.key ?? '');
     if (!KEY_SET.has(key)) continue;
-    if (emulated && (!RUNTIME_WRITTEN_KEYS.has(key) || key in config)) continue;
+    if (emulated && !isSwitch(key) && (!RUNTIME_WRITTEN_KEYS.has(key) || key in config)) continue;
     let value = typeof row.value === 'string' ? row.value : '';
     if (row.encrypted && value) {
       const plain = decrypt(value, `${orgId}:${key}`);

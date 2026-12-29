@@ -151,12 +151,12 @@ const h = vi.hoisted(() => {
       return copy(row);
     },
     async recordApproval(_sql: unknown, orgId: string, actionId: string, data: {
-      newStatus: string; decision: string; userId: string;
+      newStatus: string; decision: string; userId: string; separationId?: string;
     }) {
       maybeFail('recordApproval');
       const row = actions.get(`${orgId}|${actionId}`);
       if (!row || row.status !== 'pending_approval' || overdue(row)) return null;
-      if (data.userId !== 'operator' && row.created_by === data.userId) return null;
+      if (data.userId !== 'operator' && row.created_by === (data.separationId ?? data.userId)) return null;
       row.status = data.newStatus;
       approvals.push({ orgId, actionId, decision: data.decision, userId: data.userId, newStatus: data.newStatus });
       return copy(row);
@@ -227,6 +227,7 @@ const h = vi.hoisted(() => {
     stub('slack'), stub('teams'), stub('email', 'APPROVAL_EMAIL_TO'), stub('sms', 'SMS_APPROVER_NUMBERS'),
     stub('pagerduty'), stub('push'),
   ];
+  Object.assign(adapters.find((a) => a.id === 'teams')!, { buttonTokens: true });
 
   return {
     tokens, actions, settings, nonces, calls, approvals, fail, afterQueue, verify, readiness, withoutVerify, seen, replay,
@@ -258,6 +259,7 @@ vi.mock('@/lib/approvalNotifications', () => ({ clearApprovalNotifications: h.cl
 
 import { POST } from '@/api/approval-channels/[channel]/route';
 import { buttonTokensFor, hashLinkToken, linkIntentProof, mintLinkToken } from '@/lib/approval-channels/tokens';
+import { storedActorId } from '@/lib/approval-channels/message';
 import type { SqlTag } from '@/lib/types/db';
 
 const SECRET = 'core-route-test-secret-0123456789';
@@ -737,7 +739,7 @@ describe.each(CALLBACK_CHANNELS)('POST /api/approval-channels/%s: decisions', (c
     expect(await res.json()).toEqual({ outcome: 'resolved' });
     expect(res.headers.get('x-stub')).toBe('yes');
     expect(statusOf(ORG, ACTION)).toBe('running');
-    expect(h.approvals).toEqual([{ orgId: ORG, actionId: ACTION, decision: 'allow', userId: s.actor, newStatus: 'running' }]);
+    expect(h.approvals).toEqual([{ orgId: ORG, actionId: ACTION, decision: 'allow', userId: storedActorId(s.actor), newStatus: 'running' }]);
     expect(responded).toHaveLength(1);
     expect(responded[0]).toMatchObject({ status: 'resolved', decision: 'allow' });
     if (s.rowId) expect(stored(s.rowId).consumed_decision).toBe('allow');
@@ -760,7 +762,7 @@ describe.each(CALLBACK_CHANNELS)('POST /api/approval-channels/%s: decisions', (c
     const res = await post(channel, s.body);
     expect(await res.json()).toEqual({ outcome: 'resolved' });
     expect(statusOf(ORG, ACTION)).toBe('failed');
-    expect(h.approvals[0]).toMatchObject({ decision: 'deny', userId: s.actor, newStatus: 'failed' });
+    expect(h.approvals[0]).toMatchObject({ decision: 'deny', userId: storedActorId(s.actor), newStatus: 'failed' });
   });
 
   it('ORDER: nothing is claimed or resolved before verifyCallback returned, and the nonce is claimed before the target', async () => {
@@ -1253,7 +1255,7 @@ describe('POST /api/approval-channels/link', () => {
     expect(first.status).toBe(200);
     expect(await first.json()).toEqual({ outcome: { status: 'resolved', decision: 'allow' } });
     expect(statusOf(ORG, ACTION)).toBe('running');
-    expect(h.approvals).toEqual([{ orgId: ORG, actionId: ACTION, decision: 'allow', userId: `email:${ANN}`, newStatus: 'running' }]);
+    expect(h.approvals).toEqual([{ orgId: ORG, actionId: ACTION, decision: 'allow', userId: storedActorId(`email:${ANN}`), newStatus: 'running' }]);
 
     const second = await postLink(linkBody(link.token, 'allow'));
     expect(second.status).toBe(409);

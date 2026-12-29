@@ -143,7 +143,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ cha
    * are touched; never throws.
    */
   const burnPresented = async (extra: readonly unknown[] = []): Promise<void> => {
-    if (!orgId) return;
+    // Only a channel that hands out button tokens has any to burn. The others
+    // skip the scan, so a junk body costs an outsider's request next to nothing here.
+    if (!orgId || !getChannelAdapter(channel)?.buttonTokens) return;
     const tokens = [...extra, ...buttonTokenCandidates(rawBody)];
     if (tokens.length > 0) await burnButtonTokens(sql, { orgId, channel, tokens });
   };

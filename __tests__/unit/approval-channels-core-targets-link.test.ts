@@ -140,12 +140,12 @@ const h = vi.hoisted(() => {
       return copy(row);
     },
     async recordApproval(_sql: unknown, orgId: string, actionId: string, data: {
-      newStatus: string; decision: string; userId: string; safeReasoning?: string;
+      newStatus: string; decision: string; userId: string; separationId?: string; safeReasoning?: string;
     }) {
       maybeFail('recordApproval');
       const row = actions.get(`${orgId}|${actionId}`);
       if (!row || row.status !== 'pending_approval' || overdue(row)) return null;
-      if (data.userId !== 'operator' && row.created_by === data.userId) return null;
+      if (data.userId !== 'operator' && row.created_by === (data.separationId ?? data.userId)) return null;
       row.status = data.newStatus;
       approvals.push({ orgId, actionId, decision: data.decision, userId: data.userId, reasoning: data.safeReasoning });
       return copy(row);
@@ -205,6 +205,7 @@ import {
   mintLinkToken,
   type LinkIntent,
 } from '@/lib/approval-channels/tokens';
+import { storedActorId } from '@/lib/approval-channels/message';
 import type { SqlTag } from '@/lib/types/db';
 
 const SECRET = 'core-targets-test-secret-0123456789';
@@ -1139,7 +1140,7 @@ describe('resolveLink', () => {
     expect(outcome).toMatchObject({ status: 'resolved', decision: 'allow' });
     expect(statusOf(ORG, ACTION)).toBe('running');
     expect(h.approvals).toEqual([
-      { orgId: ORG, actionId: ACTION, decision: 'allow', userId: `email:${ANN}`, reasoning: undefined },
+      { orgId: ORG, actionId: ACTION, decision: 'allow', userId: storedActorId(`email:${ANN}`), reasoning: undefined },
     ]);
     expect(stored(link.rowId).consumed_decision).toBe('allow');
     expect(h.clear).toHaveBeenCalledWith(sql, expect.objectContaining({
@@ -1163,7 +1164,7 @@ describe('resolveLink', () => {
     const outcome = await resolve(link.token, 'deny', { reasoning: 'Not during the freeze' });
     expect(outcome).toMatchObject({ status: 'resolved', decision: 'deny' });
     expect(statusOf(ORG, ACTION)).toBe('failed');
-    expect(h.approvals[0]).toMatchObject({ decision: 'deny', userId: `sms:${PHONE}`, reasoning: 'Not during the freeze' });
+    expect(h.approvals[0]).toMatchObject({ decision: 'deny', userId: storedActorId(`sms:${PHONE}`), reasoning: 'Not during the freeze' });
   });
 
   it('a preview proof cannot answer: the request a scanner or a proxy saw is not an approval', async () => {

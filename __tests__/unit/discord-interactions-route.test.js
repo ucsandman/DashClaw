@@ -537,12 +537,23 @@ describe('POST /api/discord/interactions: shared resolver, replay, expiry, emula
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
-  it('answers 503 and does not resolve when the replay store is unavailable', async () => {
+  it('acknowledges in time, then resolves nothing and keeps the buttons when the replay store is down', async () => {
     mockCheckAndRecord.mockResolvedValue('unavailable');
     const res = await POST(signedRequest(click()));
-    expect(res.status).toBe(503);
+    expect(res.status).toBe(200);
     await flushAfter();
     expect(mockRecordApproval).not.toHaveBeenCalled();
+    const sent = JSON.parse(mockFetch.mock.calls.at(-1)[1].body);
+    expect(sent.content).toBe('Not recorded, please press again or answer in DashClaw.');
+    expect(sent).not.toHaveProperty('components');
+  });
+
+  it('touches the database only after Discord has its answer', async () => {
+    await POST(signedRequest(click()));
+    expect(mockCheckAndRecord).not.toHaveBeenCalled();
+    await flushAfter();
+    expect(mockCheckAndRecord).toHaveBeenCalledTimes(1);
+    expect(mockRecordApproval).toHaveBeenCalledTimes(1);
   });
 
   it('answers 503 and does not resolve when the interaction has no id', async () => {

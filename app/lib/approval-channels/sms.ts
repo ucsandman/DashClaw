@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 import { getReplyCodeForRecipient } from '../repositories/approval-channel-tokens.repository';
 import { listSetting } from './config';
 import { providerApiBase } from './endpoints';
-import { outcomeText } from './message';
+import { describeError, outcomeText } from './message';
 import { parseReplyCommand } from './tokens';
 import type {
   ApprovalMessageContent,
@@ -167,7 +167,7 @@ async function send(ctx: SendContext): Promise<SentMessage[]> {
   }));
 
   const sent = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
-  const failures = results.flatMap((r) => (r.status === 'rejected' ? [(r.reason as Error)?.message] : []));
+  const failures = results.flatMap((r) => (r.status === 'rejected' ? [describeError(r.reason)] : []));
   if (sent.length === 0 && failures.length > 0) throw new Error(failures[0]);
   // Keep what was delivered, so those messages are still recorded and cleared.
   if (failures.length > 0) {
@@ -198,7 +198,7 @@ async function clear(ctx: ClearContext): Promise<void> {
     await sendText(settings, to, smsText(`DashClaw: ${code ? `Request ${code}: ` : ''}${ctx.text}`));
   } catch (err) {
     cleared.delete(sid);
-    console.warn('[approval-channels] sms clear failed:', (err as Error)?.message);
+    console.warn('[approval-channels] sms clear failed:', describeError(err));
   }
 }
 

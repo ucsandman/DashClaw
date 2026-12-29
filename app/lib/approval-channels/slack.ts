@@ -10,7 +10,7 @@
 import crypto from 'node:crypto';
 import { listSetting } from './config';
 import { providerApiBase } from './endpoints';
-import { buildApprovalContent, fitText, outcomeText } from './message';
+import { buildApprovalContent, describeError, fitText, outcomeText } from './message';
 import type {
   ApprovalActionView,
   ApprovalMessageContent,
@@ -53,8 +53,15 @@ function setting(config: ChannelConfig, key: string): string {
   return (config[key] ?? '').trim();
 }
 
+/**
+ * The alert channel (SLACK_CHANNEL_ID) is older than approvals in Slack. It is
+ * borrowed only once approvers are named, so an instance that set up Slack for
+ * alerts does not start posting agent commands there after an upgrade.
+ */
 function channelId(config: ChannelConfig): string {
-  return setting(config, 'SLACK_APPROVAL_CHANNEL_ID') || setting(config, 'SLACK_CHANNEL_ID');
+  const own = setting(config, 'SLACK_APPROVAL_CHANNEL_ID');
+  if (own) return own;
+  return listSetting(config.SLACK_APPROVER_USER_IDS).length > 0 ? setting(config, 'SLACK_CHANNEL_ID') : '';
 }
 
 function readiness(config: ChannelConfig) {
@@ -207,7 +214,7 @@ async function updateMessage(
   try {
     await callSlack(config, 'chat.update', message, timeoutMs);
   } catch (err) {
-    console.warn('[approval-channels] slack update failed:', (err as Error)?.message);
+    console.warn('[approval-channels] slack update failed:', describeError(err));
   }
 }
 
@@ -330,7 +337,7 @@ async function verifyCallback(req: CallbackRequest, config: ChannelConfig): Prom
         const next = outcomeMessage(outcome, { userId, actionId, message });
         if (next) await updateMessage(ctx.config, { channel, ts, ...next }, RESPOND_TIMEOUT_MS);
       } catch (err) {
-        console.warn('[approval-channels] slack respond failed:', (err as Error)?.message);
+        console.warn('[approval-channels] slack respond failed:', describeError(err));
       }
       return emptyOk();
     },

@@ -14,10 +14,12 @@ import {
 } from '@/lib/approval-channels/endpoints';
 import {
   buildApprovalContent,
+  describeError,
   fitText,
   outcomeText,
   publicActorLabel,
   resolvedText,
+  storedActorId,
 } from '@/lib/approval-channels/message';
 
 const ENV_KEYS = ['DASHCLAW_CHANNEL_EMULATOR_URL', 'NEXTAUTH_URL', 'VERCEL_URL'] as const;
@@ -225,6 +227,37 @@ describe('publicActorLabel', () => {
     for (const actor of ['EMAIL:ann@example.com', 'ann@example.com', 'link:ann@example.com']) {
       expect(publicActorLabel(actor)).not.toContain('ann@example.com');
     }
+  });
+});
+
+describe('storedActorId', () => {
+  it('keeps enough to recognise an approver, never the whole number or address', () => {
+    expect(storedActorId('sms:+15551230199')).toBe('sms:*0199');
+    expect(storedActorId('SMS:+15551230199')).toBe('sms:*0199');
+    expect(storedActorId('sms:12345')).toBe('sms:*');
+    expect(storedActorId('email:ann@example.com')).toBe('email:a***@example.com');
+    expect(storedActorId('email:not-an-address')).toBe('email:***');
+  });
+  it('leaves every other actor alone, and is stable when applied twice', () => {
+    for (const id of ['slack:U0123', 'teams:3e7c695f-a607-44a7-ac56-bc18093286f4', 'operator', 'usr_1', 'pagerduty:PABC123']) {
+      expect(storedActorId(id)).toBe(id);
+    }
+    expect(storedActorId(storedActorId('email:ann@example.com'))).toBe('email:a***@example.com');
+  });
+  it('still reads well on the other channels', () => {
+    expect(publicActorLabel(storedActorId('sms:+15551230199'))).toContain('0199');
+    expect(publicActorLabel(storedActorId('email:ann@example.com'))).toContain('a***@example.com');
+  });
+});
+
+describe('describeError', () => {
+  it('never repeats what fetch quotes about a malformed header or URL', () => {
+    let caught: unknown;
+    try { new Headers({ Authorization: 'Bearer xoxb-real\nsecret' }); } catch (err) { caught = err; }
+    expect(caught).toBeInstanceOf(TypeError);
+    expect(describeError(caught)).toBe('TypeError');
+    expect(describeError(new Error('Slack chat.postMessage failed: not_in_channel'))).toBe('Slack chat.postMessage failed: not_in_channel');
+    expect(describeError(undefined)).toBe('unknown error');
   });
 });
 

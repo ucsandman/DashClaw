@@ -91,6 +91,10 @@ describe('readiness', () => {
     const { SLACK_APPROVAL_CHANNEL_ID: _drop, ...rest } = CONFIG;
     expect(slackAdapter.readiness({ ...rest, SLACK_CHANNEL_ID: 'C_OLD' }).canSend).toBe(true);
   });
+  it('does not post approvals to the alert channel of an instance that only set Slack up for alerts', () => {
+    const status = slackAdapter.readiness({ SLACK_BOT_TOKEN: 'xoxb-alerts', SLACK_SIGNING_SECRET: 's', SLACK_CHANNEL_ID: 'C_ALERTS' });
+    expect(status).toEqual({ canSend: false, canReceive: false, missing: ['SLACK_APPROVAL_CHANNEL_ID', 'SLACK_APPROVER_USER_IDS'] });
+  });
   it('lists everything missing in fill in order', () => {
     expect(slackAdapter.readiness({ SLACK_APPROVER_USER_IDS: ' , ' })).toEqual({
       canSend: false, canReceive: false,

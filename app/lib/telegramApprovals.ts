@@ -9,6 +9,7 @@ import { mintChannelLink } from './approval-channels/dispatch';
 import { providerApiBase, publicBaseUrl } from './approval-channels/endpoints';
 import { describeAction, plainNotificationLines } from './plain-language';
 import type { SqlTag } from './types/db';
+import { describeError } from './approval-channels/message';
 
 interface ApprovalAction {
   action_id?: string | null;
@@ -175,7 +176,7 @@ async function mintButtons(
     });
     return link.buttons;
   } catch (err) {
-    console.warn('[TelegramApprovals] sending without buttons:', (err as Error)?.message);
+    console.warn('[TelegramApprovals] sending without buttons:', describeError(err));
     return null;
   }
 }
@@ -238,6 +239,6 @@ export async function fireTelegramApproval(
   try {
     await sendApprovalMessage(action, sql, orgId);
   } catch (err) {
-    console.warn('[TelegramApprovals] Failed to send approval:', (err as Error)?.message);
+    console.warn('[TelegramApprovals] Failed to send approval:', describeError(err));
   }
 }

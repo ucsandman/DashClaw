@@ -296,7 +296,8 @@ describe('GET /api/approval-channels', () => {
     Object.assign(process.env, SECRET_ENV, { TELEGRAM_APPROVER_ORG_ID: 'org_default' });
     delete process.env.TELEGRAM_WEBHOOK_SECRET;
     const c = await channelsFor({ 'x-org-id': 'org_acme' });
-    expect(c.telegram).toMatchObject({ canSend: true, canReceive: false, missing: [], callbackUrl: null });
+    // The sender skips every org but the bound one, so nothing is delivered here either.
+    expect(c.telegram).toMatchObject({ canSend: false, canReceive: false, missing: [], callbackUrl: null });
     expect(c.telegram.notes).toMatch(/not this one/);
   });
 

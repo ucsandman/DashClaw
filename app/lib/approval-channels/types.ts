@@ -226,6 +226,8 @@ export interface ChannelAdapter {
   id: AdapterChannel;
   /** Human name, e.g. "Microsoft Teams". */
   label: string;
+  /** Its messages carry one time button tokens, because the provider does not sign the body. */
+  buttonTokens?: boolean;
   readiness(config: ChannelConfig): ChannelReadiness;
   /** Deliver the request. Throwing is fine: the dispatcher isolates and logs it. */
   send(ctx: SendContext): Promise<SentMessage[]>;

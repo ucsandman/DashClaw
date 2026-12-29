@@ -1,0 +1,92 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[], fail: false }));
+vi.mock('../../app/lib/repositories/settings.repository', () => ({
+  getSettings: vi.fn(async () => {
+    if (h.fail) throw new Error('db down');
+    return h.rows;
+  }),
+}));
+
+import { CHANNEL_CONFIG_KEYS, channelEnabled, loadChannelConfig, resolveCallbackOrgId } from '../../app/lib/approval-channels/config';
+import { encrypt } from '../../app/lib/encryption';
+import type { SqlTag } from '../../app/lib/types/db';
+
+const sql = {} as SqlTag;
+
+beforeEach(() => {
+  h.rows = [];
+  h.fail = false;
+  for (const key of CHANNEL_CONFIG_KEYS) vi.stubEnv(key, '');
+  vi.stubEnv('DASHCLAW_CHANNEL_EMULATOR_URL', '');
+  vi.stubEnv('DASHCLAW_APPROVAL_CHANNEL_ORG_ID', '');
+  vi.stubEnv('ENCRYPTION_KEY', '0123456789abcdef0123456789abcdef');
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+describe('loadChannelConfig', () => {
+  it('saved settings win over the environment', async () => {
+    vi.stubEnv('SLACK_BOT_TOKEN', 'from-env');
+    vi.stubEnv('DASHCLAW_APPROVALS_SLACK', 'true');
+    h.rows = [{ key: 'SLACK_BOT_TOKEN', value: 'from-settings' }, { key: 'DASHCLAW_APPROVALS_SLACK', value: 'false' }];
+    const config = await loadChannelConfig(sql, 'org_default');
+    expect(config.SLACK_BOT_TOKEN).toBe('from-settings');
+    expect(channelEnabled(config, 'slack')).toBe(false);
+  });
+
+  it('never gives a second org the environment credentials', async () => {
+    vi.stubEnv('SLACK_BOT_TOKEN', 'from-env');
+    expect(await loadChannelConfig(sql, 'org_other')).toEqual({});
+  });
+
+  it('ignores settings that are not channel settings', async () => {
+    h.rows = [{ key: 'STRIPE_SECRET_KEY', value: 'x' }];
+    expect(await loadChannelConfig(sql, 'org_default')).toEqual({});
+  });
+
+  it('reads an encrypted value only for the org and key it was stored under', async () => {
+    const value = encrypt('real-secret', 'org_default:SLACK_SIGNING_SECRET');
+    h.rows = [{ key: 'SLACK_SIGNING_SECRET', value, encrypted: true }];
+    expect((await loadChannelConfig(sql, 'org_default')).SLACK_SIGNING_SECRET).toBe('real-secret');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await loadChannelConfig(sql, 'org_other')).SLACK_SIGNING_SECRET).toBeUndefined();
+  });
+
+  it('refuses to judge a callback when settings cannot be read, but keeps sending', async () => {
+    vi.stubEnv('SLACK_BOT_TOKEN', 'from-env');
+    h.fail = true;
+    await expect(loadChannelConfig(sql, 'org_default', { failClosed: true })).rejects.toThrow('db down');
+    expect((await loadChannelConfig(sql, 'org_default')).SLACK_BOT_TOKEN).toBe('from-env');
+  });
+
+  describe('against the local emulator', () => {
+    beforeEach(() => vi.stubEnv('DASHCLAW_CHANNEL_EMULATOR_URL', 'http://127.0.0.1:4010'));
+
+    it('never loads a stored credential or approver', async () => {
+      h.rows = CHANNEL_CONFIG_KEYS
+        .filter((key) => !key.startsWith('DASHCLAW_APPROVALS_') && key !== 'TEAMS_CONVERSATION_REF')
+        .map((key) => ({ key, value: 'stored' }));
+      expect(await loadChannelConfig(sql, 'org_default')).toEqual({});
+    });
+
+    it('still honours the on and off switches', async () => {
+      vi.stubEnv('DASHCLAW_APPROVALS_SLACK', 'true');
+      h.rows = [{ key: 'DASHCLAW_APPROVALS_SLACK', value: 'false' }];
+      expect(channelEnabled(await loadChannelConfig(sql, 'org_default'), 'slack')).toBe(false);
+    });
+  });
+});
+
+describe('resolveCallbackOrgId', () => {
+  it('defaults, accepts a well formed org and refuses anything else', () => {
+    expect(resolveCallbackOrgId(new URLSearchParams(''))).toBe('org_default');
+    expect(resolveCallbackOrgId(new URLSearchParams('org=org_acme'))).toBe('org_acme');
+    for (const bad of ['acme', 'org_', 'org_a/b', "org_a'--", `org_${'a'.repeat(65)}`]) {
+      expect(resolveCallbackOrgId(new URLSearchParams({ org: bad }))).toBeNull();
+    }
+  });
+});

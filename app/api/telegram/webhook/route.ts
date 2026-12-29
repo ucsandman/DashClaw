@@ -8,6 +8,7 @@ import { providerApiBase } from '../../../lib/approval-channels/endpoints';
 import { claimCallbackNonce } from '../../../lib/approval-channels/replay';
 import { resolveApprovalFromChannel } from '../../../lib/approval-channels/resolve';
 import { burnButtonTokens, claimTarget, type ClaimedTarget } from '../../../lib/approval-channels/targets';
+import { describeError } from '../../../lib/approval-channels/message';
 
 const FETCH_TIMEOUT_MS = 1500;
 const REPLAY_TTL_SECONDS = 86_400;
@@ -37,7 +38,7 @@ async function answerCallback(callback_query_id: string, text?: string) {
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
   } catch (err) {
-    console.warn('[TelegramWebhook] answerCallback failed:', (err as Error).message);
+    console.warn('[TelegramWebhook] answerCallback failed:', describeError(err));
   }
 }
 
@@ -52,7 +53,7 @@ async function sendNotice(chat_id: string | undefined, text: string) {
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
   } catch (err) {
-    console.warn('[TelegramWebhook] sendNotice failed:', (err as Error).message);
+    console.warn('[TelegramWebhook] sendNotice failed:', describeError(err));
   }
 }
 
@@ -69,7 +70,7 @@ async function editMessage(chat_id: string | undefined, message_id: number | und
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
   } catch (err) {
-    console.warn('[TelegramWebhook] editMessage failed:', (err as Error).message);
+    console.warn('[TelegramWebhook] editMessage failed:', describeError(err));
   }
 }
 
@@ -122,7 +123,7 @@ async function burnPresentedTokens(raw: string, body: any): Promise<void> {
   try {
     await burnButtonTokens(getSql(), { orgId, channel: 'telegram', tokens: [...new Set(tokens)] });
   } catch (err) {
-    console.warn('[TelegramWebhook] token burn failed:', (err as Error).message);
+    console.warn('[TelegramWebhook] token burn failed:', describeError(err));
   }
 }
 
@@ -206,7 +207,7 @@ export async function POST(request: Request) {
       orgId, channel: 'telegram', target: { buttonToken, recipient: senderId }, decision,
     });
   } catch (err) {
-    console.warn('[TelegramWebhook] token claim failed:', (err as Error).message);
+    console.warn('[TelegramWebhook] token claim failed:', describeError(err));
     await burnPresentedTokens(raw, body);
     await answerCallback(cq.id, 'Approval failed. Open DashClaw to answer.');
     return ok();

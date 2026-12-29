@@ -24,7 +24,7 @@ import {
 import { getSettings, upsertSetting } from '../repositories/settings.repository';
 import type { SqlTag } from '../types/db';
 import { isAllowedPushEndpoint, isEmulatorMode, publicBaseUrl } from './endpoints';
-import { fitText } from './message';
+import { describeError, fitText } from './message';
 import type { ApprovalActionView, ApprovalMessageContent, ChannelAdapter, ChannelConfig, SendContext } from './types';
 
 const PUSH_TIMEOUT_MS = 4000;
@@ -224,15 +224,15 @@ async function deliver(
   } catch (err) {
     const status = (err as { statusCode?: number })?.statusCode;
     const gone = status === 404 || status === 410;
-    console.warn(`[approval-channels] push to ${row.id} failed: ${status ?? (err as Error)?.message}`);
+    console.warn(`[approval-channels] push to ${row.id} failed: ${status ?? describeError(err)}`);
     await (gone ? deletePushSubscriptionById(sql, orgId, row.id) : markPushFailure(sql, orgId, row.id))
-      .catch((e) => console.warn('[approval-channels] push bookkeeping failed:', (e as Error)?.message));
+      .catch((e) => console.warn('[approval-channels] push bookkeeping failed:', describeError(e)));
     return false;
   }
   // The phone has the message. A failed bookkeeping write must not hide that,
   // or the notification would never be cleared.
   await markPushSuccess(sql, orgId, row.id)
-    .catch((e) => console.warn('[approval-channels] push bookkeeping failed:', (e as Error)?.message));
+    .catch((e) => console.warn('[approval-channels] push bookkeeping failed:', describeError(e)));
   return true;
 }
 
@@ -281,7 +281,7 @@ export const pushAdapter: ChannelAdapter = {
         timeout: PUSH_TIMEOUT_MS,
       });
     } catch (err) {
-      console.warn('[approval-channels] push clear failed:', (err as Error)?.message);
+      console.warn('[approval-channels] push clear failed:', describeError(err));
     }
   },
 };

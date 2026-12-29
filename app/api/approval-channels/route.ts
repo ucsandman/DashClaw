@@ -170,8 +170,8 @@ function envChannelStatus(spec: EnvChannelSpec, orgId: string, base: string): Ch
   // The env configuration belongs to the org it names, else to the default org.
   const ownsEnv = boundOrg ? boundOrg === orgId : orgId === defaultChannelOrgId();
   const enabled = process.env[spec.offSwitch] !== 'false';
-  // The sender checks env only, for every org on the instance.
-  const canSend = spec.sendKeys.every(envSet);
+  // The sender skips every org but the one it is bound to, when it is bound.
+  const canSend = spec.sendKeys.every(envSet) && (!boundOrg || boundOrg === orgId);
 
   if (!ownsEnv) {
     return {

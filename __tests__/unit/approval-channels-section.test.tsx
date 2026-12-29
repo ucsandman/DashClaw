@@ -233,6 +233,16 @@ describe('ApprovalChannelsSection', () => {
     });
   });
 
+  it('never claims a channel is off while the server still reports it on', async () => {
+    await renderLoaded();
+    // Saved without an error, but the next status read says nothing changed.
+    fireEvent.click(screen.getByRole('switch', { name: 'Send approvals to Slack' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Slack is still on. The server did not apply the change.');
+    expect(screen.getByRole('switch', { name: 'Send approvals to Slack' }).getAttribute('aria-checked')).toBe('true');
+    expect(document.body.textContent).not.toContain('Slack approvals turned off');
+  });
+
   it('puts the switch back and says why when the setting is not saved', async () => {
     settingsResponse = ok({ error: 'Admin access required to modify settings' }, 403);
     await renderLoaded();

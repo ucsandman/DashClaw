@@ -1314,6 +1314,13 @@ async function authenticateProtectedApi(request, pathname, strippedApiRequestHea
   return handleDatabaseKey(request, pathname, requestHeaders, apiKey);
 }
 
+// Where a person's answer comes back in. Each one authenticates its own caller.
+const APPROVAL_CALLBACK_PATH = /^\/api\/(?:approval-channels\/(?:slack|teams|sms|pagerduty|link)|telegram\/webhook|discord\/interactions)$/;
+
+function isApprovalCallbackPath(pathname) {
+  return APPROVAL_CALLBACK_PATH.test(pathname);
+}
+
 async function handleApiRequest(request, pathname) {
   // Handle CORS preflight
   if (request.method === 'OPTIONS') {
@@ -1328,7 +1335,12 @@ async function handleApiRequest(request, pathname) {
   // Rate-limit key includes pathname to prevent single-endpoint DoS while allowing
   // broader access to other routes. Contributed by Elpolini (elpolini/DashClaw commit dbf5463).
   const rateLimitKey = `${ip}:${pathname}`;
-  if (!(await checkRateLimit(rateLimitKey))) {
+  // Without TRUST_PROXY every caller is 'unknown' and shares one bucket per
+  // path. On an approval callback that bucket is itself the attack: anyone could
+  // fill it and lock every approver out until the approval expires. Those
+  // endpoints refuse unsigned requests on their own, so they skip it.
+  const indistinct = ip === 'unknown' && isApprovalCallbackPath(pathname);
+  if (!indistinct && !(await checkRateLimit(rateLimitKey))) {
     console.warn(`[SECURITY] Rate limit exceeded for ${ip}: ${pathname}`);
     return securedJson(request,
       { error: 'Rate limit exceeded. Please slow down.' },

@@ -11,7 +11,10 @@ const { mockSqlQuery } = vi.hoisted(() => ({
 const mockSql = { query: mockSqlQuery };
 
 vi.mock('@/lib/db.js', () => ({ getSql: () => mockSql }));
-vi.mock('@/lib/org.js', () => ({ getOrgId: () => 'org_test' }));
+vi.mock('@/lib/org.js', () => ({
+  getOrgId: () => 'org_test',
+  getOrgRole: (req) => req.headers.get('x-org-role') || 'member',
+}));
 
 import { GET } from '@/api/activity/route.js';
 
@@ -45,6 +48,24 @@ describe('GET /api/activity', () => {
     expect(body).toHaveProperty('stats');
     expect(body.stats).toEqual(defaultStats[0]);
     expect(body).toHaveProperty('pagination');
+  });
+
+  it('masks the number or address of an approver who answered by text or email, except for admins', async () => {
+    const rows = [{ id: 'a', actor_id: 'sms:+15551230199' }, { id: 'b', actor_id: 'email:ann@example.com' }, { id: 'c', actor_id: 'slack:U1' }];
+    mockSqlQuery.mockReset().mockResolvedValueOnce(rows).mockResolvedValueOnce(defaultStats);
+    const seen = (await (await GET(req())).json()).events.map((e) => e.actor_id);
+    expect(seen).toEqual(['sms:*0199', 'email:a***@example.com', 'slack:U1']);
+
+    mockSqlQuery.mockReset().mockResolvedValueOnce(rows).mockResolvedValueOnce(defaultStats);
+    const admin = makeRequest('http://localhost/api/activity', { headers: { 'x-org-id': 'org_test', 'x-org-role': 'admin' } });
+    expect((await (await GET(admin)).json()).events).toEqual(rows);
+  });
+
+  it('does not let a member confirm a guessed phone number through the actor filter', async () => {
+    await GET(req('?actor_id=sms%3A%2B15551230199'));
+    const [text, params] = mockSqlQuery.mock.calls[0];
+    expect(text).toContain('FALSE');
+    expect(params).not.toContain('sms:+15551230199');
   });
 
   it('defaults pagination to limit 50 / offset 0', async () => {

@@ -15,7 +15,7 @@ import {
 import type { SqlTag } from '../types/db';
 import { channelEnabled, loadChannelConfig } from './config';
 import { publicBaseUrl } from './endpoints';
-import { buildApprovalContent, resolvedText } from './message';
+import { buildApprovalContent, describeError, resolvedText } from './message';
 import { CHANNEL_ADAPTERS, getChannelAdapter } from './registry';
 import { buttonTokensFor, hashLinkToken, mintLinkToken, newReplyCode } from './tokens';
 import type { ApprovalActionView, ApprovalChannel, ChannelAdapter, ChannelConfig, MintedLink } from './types';
@@ -109,7 +109,7 @@ async function clearIfAlreadyAnswered(sql: SqlTag, orgId: string, actionId: stri
     const { clearApprovalNotifications } = await import('../approvalNotifications');
     await clearApprovalNotifications(sql, { orgId, actionId, decision, resolvedBy: '' });
   } catch (err) {
-    console.warn('[approval-channels] late clear failed:', (err as Error)?.message);
+    console.warn('[approval-channels] late clear failed:', describeError(err));
   }
 }
 
@@ -172,7 +172,7 @@ export async function fireChannelApprovals(
     const results = await Promise.allSettled(ready.map((a) => sendOne(a, sql, orgId, view, config, baseUrl)));
     results.forEach((result, i) => {
       if (result.status === 'rejected') {
-        console.warn(`[approval-channels] ${ready[i]?.id} send failed:`, (result.reason as Error)?.message);
+        console.warn(`[approval-channels] ${ready[i]?.id} send failed:`, describeError(result.reason));
       }
     });
 
@@ -180,7 +180,7 @@ export async function fireChannelApprovals(
       await pruneExpiredChannelTokens(sql, orgId).catch(() => {});
     }
   } catch (err) {
-    console.warn('[approval-channels] dispatch failed:', (err as Error)?.message);
+    console.warn('[approval-channels] dispatch failed:', describeError(err));
   }
 }
 
@@ -197,7 +197,7 @@ export async function clearChannelNotifications(
   try {
     await supersedeTokensForAction(sql, input.orgId, input.actionId);
   } catch (err) {
-    console.warn('[approval-channels] token supersede failed:', (err as Error)?.message);
+    console.warn('[approval-channels] token supersede failed:', describeError(err));
   }
 
   const mine = open.filter((n) => getChannelAdapter(n.channel)?.clear);
@@ -228,7 +228,7 @@ export async function clearChannelNotifications(
         text,
       }), SEND_TIMEOUT_MS, `${adapter.id} clear`);
     } catch (err) {
-      console.warn(`[approval-channels] ${n.channel} clear failed:`, (err as Error)?.message);
+      console.warn(`[approval-channels] ${n.channel} clear failed:`, describeError(err));
     }
   }));
 }

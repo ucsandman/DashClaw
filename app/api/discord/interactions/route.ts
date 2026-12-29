@@ -7,6 +7,7 @@ import { getSql } from '../../../lib/db';
 import { providerApiBase } from '../../../lib/approval-channels/endpoints';
 import { claimCallbackNonce } from '../../../lib/approval-channels/replay';
 import { resolveApprovalFromChannel } from '../../../lib/approval-channels/resolve';
+import { describeError } from '../../../lib/approval-channels/message';
 
 // custom_id shape: verb:action_id. Strict regex mitigates T-02-02-03.
 const CALLBACK_DATA_RE = /^(ap|dn):(act_[a-z0-9_-]{1,57})$/;
@@ -83,11 +84,24 @@ async function resolveApproval(
   discordUserId: string,
   appId: string,
   interactionToken: string,
+  interactionId: string,
 ) {
   const orgId = process.env.DISCORD_APPROVER_ORG_ID;
   if (!orgId) {
     await editOriginal(appId, interactionToken,
       'Server misconfigured: DISCORD_APPROVER_ORG_ID is not set');
+    return;
+  }
+
+  // One interaction id acts once. A replay is dropped without a word, and when
+  // the claim cannot be written nothing is resolved and the buttons stay.
+  const claim = await claimCallbackNonce(getSql(), {
+    orgId, channel: 'discord', nonce: interactionId, ttlSeconds: REPLAY_TTL_SECONDS,
+  });
+  if (claim === 'replayed') return;
+  if (claim !== 'unique') {
+    await editOriginal(appId, interactionToken,
+      'Not recorded, please press again or answer in DashClaw.', { keepButtons: true });
     return;
   }
 
@@ -121,7 +135,9 @@ async function resolveApproval(
   await editOriginal(appId, interactionToken, content);
 }
 
-async function editOriginal(appId: string, interactionToken: string, content: string) {
+async function editOriginal(
+  appId: string, interactionToken: string, content: string, options: { keepButtons?: boolean } = {},
+) {
   try {
     await fetch(
       // Path segments encodeURIComponent'd so a malformed appId/token can never
@@ -130,12 +146,12 @@ async function editOriginal(appId: string, interactionToken: string, content: st
       {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content, components: [] }),
+        body: JSON.stringify(options.keepButtons ? { content } : { content, components: [] }),
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       },
     );
   } catch (err) {
-    console.warn('[DiscordInteractions] editOriginal failed:', (err as Error).message);
+    console.warn('[DiscordInteractions] editOriginal failed:', describeError(err));
   }
 }
 
@@ -205,24 +221,13 @@ export async function POST(request: Request) {
   const appId = body.application_id;
   const interactionToken = body.token;
 
-  // One interaction id acts once. Without an org there is nothing to resolve,
-  // and resolveApproval reports the misconfiguration to the approver instead.
-  const orgId = process.env.DISCORD_APPROVER_ORG_ID;
-  if (orgId) {
-    const claim = await claimCallbackNonce(getSql(), {
-      orgId,
-      channel: 'discord',
-      nonce: body.id ? String(body.id) : '',
-      ttlSeconds: REPLAY_TTL_SECONDS,
-    });
-    if (claim === 'replayed') return NextResponse.json({ type: DEFERRED_UPDATE_MESSAGE });
-    if (claim !== 'unique') {
-      return NextResponse.json({ error: 'Temporarily unavailable' }, { status: 503 });
-    }
-  }
+  // The id is the replay nonce. A signed interaction without one is never acted on.
+  if (!body.id) return NextResponse.json({ error: 'Temporarily unavailable' }, { status: 503 });
 
-  // Ack inside the 3-second window; DB + PATCH @original happen in after().
-  after(() => resolveApproval(verb, actionId, discordUserId, appId, interactionToken));
+  // Ack inside the 3-second window. Everything that touches the database, the
+  // replay claim included, happens in after(): a waking database would
+  // otherwise make Discord report a failure for an answer that was recorded.
+  after(() => resolveApproval(verb, actionId, discordUserId, appId, interactionToken, String(body.id)));
 
   return NextResponse.json({ type: DEFERRED_UPDATE_MESSAGE });
 }

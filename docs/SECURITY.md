@@ -68,7 +68,7 @@ The hardened existing callbacks: `/api/telegram/webhook` now also requires a one
 
 **Analytics.** When analytics is enabled it never receives the `link` or `d` query parameters.
 
-**Masked actor.** Messages on other channels show a phone number as "a phone ending 0199" and a mailbox as "a***@example.com". The audit log keeps the full id.
+**Masked actor.** Messages on other channels show a phone number as "a phone ending 0199" and a mailbox as "a***@example.com". The action itself stores the masked form too (`sms:*0199`, `email:a***@example.com`), because that row reaches every member, the live stream and the agent. The audit log keeps the full id, and `GET /api/activity` shows it to admins only.
 
 **Emulator switch.** `DASHCLAW_CHANNEL_EMULATOR_URL` points provider calls at the local emulator hub. It is honored only for an `http` loopback address, so it cannot send a token to another machine. In that mode channel credentials stored in org settings are not loaded. Environment variables are still read, so use throwaway values when running the emulator.
 
