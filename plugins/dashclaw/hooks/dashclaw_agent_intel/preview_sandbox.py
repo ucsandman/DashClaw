@@ -243,6 +243,13 @@ def pick_stage_base():
 
 
 # -- network sink (runs inside the new network namespace) ---------------------
+def _net_ns_id():
+    try:
+        return os.stat("/proc/self/ns/net").st_ino
+    except OSError:
+        return None
+
+
 def _if_up_lo():
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
@@ -288,7 +295,14 @@ class _Sink:
         self.ok = False
         self.pkt = []
 
-    def start(self):
+    def start(self, host_net):
+        # The listeners below take every address. That is only safe in the
+        # snapshot's own network, which has nothing but loopback, so refuse to
+        # open them anywhere that is, or might be, the host's network.
+        own_net = _net_ns_id()
+        if host_net is None or own_net is None or own_net == host_net:
+            self.ok = False
+            return
         try:
             _if_up_lo()
             _route_all_local(socket.AF_INET)
@@ -653,6 +667,7 @@ def _child_main(spec, result_fd):
             marks[name] = round((now - tp[0]) * 1000, 1)
             tp[0] = now
         flags = CLONE_NEWUSER | CLONE_NEWNS | CLONE_NEWNET | CLONE_NEWIPC | CLONE_NEWUTS | CLONE_NEWPID
+        host_net = _net_ns_id()
         if libc.unshare(flags) != 0:
             err = ctypes.get_errno()
             out["reason"] = "this system does not allow an unprivileged snapshot (%s)" % os.strerror(err)
@@ -741,7 +756,7 @@ def _child_main(spec, result_fd):
 
         mark("dev")
         sink = _Sink()
-        sink.start()
+        sink.start(host_net)
         mark("sink")
         if not sink.ok:
             out["limits"].append("network attempts could not be recorded")

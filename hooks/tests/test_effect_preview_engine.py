@@ -17,7 +17,7 @@ import sys
 import tempfile
 import unittest
 
-from dashclaw_agent_intel import effect_preview
+from dashclaw_agent_intel import effect_preview, preview_sandbox  # noqa: E402
 
 # `git` on PATH can be a slow wrapper script on dev machines; the real binary
 # keeps the fixture and the engine's own git calls fast.
@@ -159,8 +159,15 @@ class TestEffectPreviewEngine(unittest.TestCase):
         self.assertEqual(result["verdict"], "unknown", result)
         self.assertNotEqual(result["status"], "observed")
         self.assertTrue(result["limits"], result)
-        self.assertTrue(any("example.com" in limit for limit in result["limits"]), result["limits"])
+        self.assertTrue(any(limit.startswith("It tried to reach example.com:80.") for limit in result["limits"]), result["limits"])
         self.assertIsNone(result["stage"], "a partly observed result is never kept for applying")
+
+    def test_network_listeners_never_open_on_the_host_network(self):
+        for host_net in (preview_sandbox._net_ns_id(), None):
+            sink = preview_sandbox._Sink()
+            sink.start(host_net)
+            self.assertFalse(sink.ok)
+            self.assertEqual(sink.socks, {})
 
     def test_gate_applies_a_harmless_command(self):
         result = effect_preview.gate("./build.sh", self.repo)
