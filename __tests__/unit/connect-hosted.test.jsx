@@ -48,6 +48,27 @@ describe('/connect hosted trial variant', () => {
     expect(hero.textContent).not.toContain('oc_live_');
   });
 
+  it('hosted instance: prints its own address and only what a visitor can set up', async () => {
+    vi.stubEnv('DASHCLAW_HOSTED', 'true');
+    vi.stubEnv('NEXTAUTH_URL', 'https://hosted.example.com');
+    const { container } = render(await ConnectPage({ searchParams: Promise.resolve({ hosted: 'org_x' }) }));
+    const text = container.textContent ?? '';
+
+    expect(text).toContain('https://hosted.example.com/api/mcp');
+    expect(text).toContain('https://hosted.example.com/approve');
+    expect(text).not.toMatch(/YOUR-INSTANCE|your-instance/);
+    expect(text).not.toContain('you need a running DashClaw instance');
+    // Both live in the instance's environment, which a visitor cannot edit.
+    expect(text).not.toMatch(/Discord bot|Telegram bot/);
+  });
+
+  it('no install command assumes a checkout or a CLI that is already there', async () => {
+    const { container } = render(await ConnectPage({ searchParams: Promise.resolve({}) }));
+    const blocks = [...container.querySelectorAll('pre')].map((el) => el.textContent ?? '');
+    expect(blocks.some((b) => b.includes('npx -y @dashclaw/cli install claude'))).toBe(true);
+    expect(blocks.filter((b) => /cp hooks\/|^dashclaw install (claude|openclaw)/.test(b))).toEqual([]);
+  });
+
   it('not hosted: renders the full guide unchanged (Step 1 at top, no hosted hero)', async () => {
     const ui = await ConnectPage({ searchParams: Promise.resolve({}) });
     const { container } = render(ui);

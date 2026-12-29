@@ -861,7 +861,10 @@ async function preTool(settings, data) {
   const context = buildContext(settings, data, tool, input, info, ungoverned);
   const answer = await api(settings, 'POST', '/api/guard?record=true', context, { retries: settings.guardRetries });
   if (answer.status === 401 || answer.status === 403) {
-    noDecision(settings, context, 'guard_unauthorized', `the DashClaw server at ${settings.baseUrl} rejected the API key. Check DASHCLAW_API_KEY.`);
+    const words = isObject(answer.json) && answer.json.error ? ` (${String(answer.json.error).replace(/\s+/g, ' ').slice(0, 200)})` : '';
+    log(`[DashClaw] If this key came from a free trial, the trial may have ended. Open ${settings.baseUrl}/connect to start again,`);
+    log("[DashClaw] or take the DashClaw hooks out of your agent's settings to work without it.");
+    noDecision(settings, context, 'guard_unauthorized', `the DashClaw server at ${settings.baseUrl} rejected the API key${words}. Check DASHCLAW_API_KEY.`);
   }
   if (answer.transient) {
     noDecision(settings, context, answer.status ? 'guard_transient' : 'guard_unreachable',

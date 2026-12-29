@@ -276,6 +276,8 @@ def log(msg):
 # error) so the guard path can report "invalid API key" instead of the misleading
 # "guard unreachable" — a 401 IS a response, not a connectivity failure.
 AUTH_FAILED = object()
+# The server's own words for that refusal, such as "trial expired".
+_auth_failed_words = ""
 
 # Sentinel returned by api_request(distinguish_transient=True) when the server
 # never produced an authoritative answer: a 5xx/408/429, or no HTTP status at
@@ -343,6 +345,7 @@ def api_request(method, path, body=None, timeout=None, retries=2, distinguish_au
         # failure. Surface auth rejection distinctly when asked; everything else
         # collapses to None as before.
         if distinguish_auth and exc.code in (401, 403):
+            _note_auth_refusal(exc)
             return AUTH_FAILED
         if distinguish_transient and (exc.code >= 500 or exc.code in (408, 429)):
             return TRANSIENT_FAILED
@@ -358,6 +361,15 @@ def api_request(method, path, body=None, timeout=None, retries=2, distinguish_au
         if distinguish_transient:
             return TRANSIENT_FAILED
         return None
+
+
+def _note_auth_refusal(exc):
+    global _auth_failed_words
+    try:
+        words = json.loads(exc.read().decode("utf-8")).get("error")
+        _auth_failed_words = " ".join(str(words or "").split())[:200]
+    except Exception:
+        _auth_failed_words = ""
 
 
 def _can_connect(url, timeout):
@@ -1971,7 +1983,7 @@ def handle_require_approval(guard_resp, context, tool_use_id):
     log("Replay:    " + BASE_URL + "/replay/" + action_id)
     log("")
     log("Approve from terminal: dashclaw approve " + action_id)
-    log("Or visit the approval queue in your DashClaw dashboard.")
+    log("Or approve in your browser: " + BASE_URL + "/approvals")
     log("Waiting for approval... (%ds timeout, then blocking)" % int(APPROVAL_TIMEOUT))
 
     _wait_for_approval(action_id, tool_use_id, context, guard_resp)
@@ -2218,7 +2230,9 @@ def handle_guard_unavailable(context, tool_use_id, reason="unreachable", detail=
     mode = HOOK_MODE
 
     if reason == "unauthorized":
-        state = "unauthorized - invalid or missing API key (HTTP 401); check DASHCLAW_API_KEY"
+        state = "unauthorized - " + (detail or "invalid or missing API key") + "; check DASHCLAW_API_KEY"
+        if "trial" in (detail or ""):
+            state = "refusing this key - " + detail
         orphan_reason = "guard_unauthorized"
     elif reason == "rejected":
         state = "rejected this action" + ((" - " + detail) if detail else "")
@@ -2281,6 +2295,9 @@ def handle_guard_unavailable(context, tool_use_id, reason="unreachable", detail=
         log("[DashClaw] Blocked: guard at " + BASE_URL + " is " + state + suffix + ".")
     log("Action: " + context.get("declared_goal", "unknown"))
     log("This is by design — destructive actions must not proceed without governance.")
+    if reason == "unauthorized":
+        log("If this key came from a free trial, the trial may have ended. Open " + BASE_URL + "/connect to start again,")
+        log("or take the DashClaw hooks out of your agent's settings to work without it.")
     # The outage policy cannot downgrade a refusal, so it is no way out of one.
     if reason != "rejected":
         log("To change: set DASHCLAW_GUARD_UNAVAILABLE_POLICY=warn or =allow (not recommended).")
@@ -2894,7 +2911,7 @@ def main():
     _request_folded_claim(context)
     guard_resp = guard_check(context)
     if guard_resp is AUTH_FAILED:
-        handle_guard_unavailable(context, tool_use_id, reason="unauthorized")
+        handle_guard_unavailable(context, tool_use_id, reason="unauthorized", detail=_auth_failed_words)
     if guard_resp is TRANSIENT_FAILED:
         handle_guard_unavailable(context, tool_use_id, reason="transient")
     # read_error_body returns whatever JSON an error carried. A value that is

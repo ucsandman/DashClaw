@@ -23,6 +23,7 @@ import FirstGovernedActionCard, {
 } from '@/connect/FirstGovernedActionCard';
 import { isSyntheticEvent } from '@/lib/calibration-mining.js';
 import { BROWSER_HELD_ACTION } from '@/lib/hosted/browser-action.js';
+import { describeAction } from '@/lib/plain-language';
 import { getViewerContextFromCookieHeader } from '@/lib/sessionViewer.mjs';
 import { getHostedWorkspace } from '@/lib/repositories/hosted-workspace.repository';
 import ConnectPage from '@/connect/page';
@@ -158,6 +159,25 @@ describe('FirstGovernedActionCard', () => {
     expect(container.querySelector('a[href="/approvals"]')).toBeTruthy();
     expect(container.querySelector('a[href="/decisions/act_held_9"]')).toBeTruthy();
     expect(container.textContent).toContain('That is you');
+  });
+
+  it('the approval card can explain the held preset, the first one a stranger sees', () => {
+    const plain = describeAction({ ...BROWSER_HELD_ACTION, risk_score: 90 });
+    expect(plain.confidence).toBe('high');
+    expect(plain.headline).toBe('Overwrites the shared code history on GitHub.');
+    expect(BROWSER_HELD_ACTION.agent_name).toContain('nothing is pushed');
+  });
+
+  it('a held action says how to approve it from a phone', async () => {
+    mockGuard({ decision: 'require_approval', recorded: true, action_id: 'act_held_9' });
+    const { getByText, container } = render(<FirstGovernedActionCard approveUrl="https://h.example/approve" />);
+
+    fireEvent.click(getByText('Send one your Short List holds'));
+    await waitFor(() => expect(getByText('Needs approval')).toBeTruthy());
+
+    expect(container.querySelector('a[href="/claim"]')).toBeTruthy();
+    expect(container.textContent).toContain('https://h.example/approve');
+    expect(container.textContent).toContain('the same Google account');
   });
 
   it('the held preset is not synthetic', () => {

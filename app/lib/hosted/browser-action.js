@@ -16,8 +16,13 @@ export const BROWSER_FIRST_ACTION_AGENT_ID = 'browser-first-action';
 // Short List seeded into every hosted trial holds for approval (pinned in
 // catastrophe-only-pack.test.js). Simulated: the guard only grades the act,
 // nothing is pushed.
+// The goal has the shape the Claude Code hook sends, 'Bash: <command>', so the
+// approval card can explain it in plain words. Any other wording makes the first
+// card a stranger ever sees say it cannot tell them what the action does. The
+// agent name carries the promise that this is only practice.
 export const BROWSER_HELD_ACTION = {
+  agent_name: 'Browser practice (nothing is pushed)',
   action_type: 'connect.first_action',
-  declared_goal: 'Force-push over main (simulated: nothing is pushed)',
+  declared_goal: `Bash: ${FIRST_HOLD_ACT.command}`,
   act: FIRST_HOLD_ACT,
 };

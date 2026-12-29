@@ -150,6 +150,10 @@ export async function getHostedWorkspace(
 export async function deleteHostedWorkspace(
   sql: SqlTag,
   orgId: string,
+  // countInFunnel: false is only for the empty org a Google sign-in creates on
+  // the way to a claim. The same person's trial is already counted, so a
+  // snapshot of the empty one would report a second stranger for ever.
+  { countInFunnel = true }: { countInFunnel?: boolean } = {},
 ): Promise<{ deleted: boolean; reason?: string }> {
   const existing = await sql`
     SELECT hosted_mode, claimed_at FROM organizations WHERE id = ${orgId} LIMIT 1
@@ -172,7 +176,7 @@ export async function deleteHostedWorkspace(
   // run); a best-effort write would silently recreate the survivorship bias
   // this table exists to prevent. Keys are already revoked, so the workspace
   // stays dead either way.
-  await snapshotTrialFunnelFacts(sql, orgId);
+  if (countInFunnel) await snapshotTrialFunnelFacts(sql, orgId);
 
   // Most org FKs predate cascade rules (32 of 47 are NO ACTION), and every org
   // has at least its api_keys row, so a bare DELETE FROM organizations always

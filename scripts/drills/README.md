@@ -20,6 +20,10 @@ not distribution/packaging breaks).
 npm run drill:fresh-windows   # Windows Sandbox — factory-fresh Windows 11
 npm run drill:fresh-linux     # Docker container — factory-fresh Linux
 npm run drill:hosted          # hosted-trial equivalent (built separately)
+npm run drill:hosted -- --local   # the whole hosted trial on this machine:
+                              # mint, key use, held action, phone approval,
+                              # day 8 return, funnel. Never leaves localhost
+                              # except to fetch the published CLI from npm.
 npm run drill:claim           # claim-your-workspace path (v5.13): mint →
                               # preview → claim → ownership/rebind/discard →
                               # trial-cookie revocation. Needs a hosted-mode
@@ -103,6 +107,42 @@ npm run drill:fresh-windows -- --cli @dashclaw/cli@0.7.1   # frozen-version / im
   `npx dashclaw up` instead of naming the CLI package (see above).
 - **hosted** (`drill:hosted`, built separately): the equivalent proof for a
   stranger hitting the hosted trial cold, with no local machine involved.
+- **hosted, local** (`drill:hosted -- --local`, `hosted-local.mjs`): the same
+  trial walked in a real browser against a hosted mode server on this machine.
+  It starts its own Postgres in Docker, builds the app, and runs it with made up
+  secrets. Needs no token, no account and no `.env` file, and hides the ones
+  this checkout has. See below.
+
+## hosted, local: the whole stranger path
+
+```bash
+npm run drill:hosted -- --local                 # about a minute with the build
+npm run drill:hosted -- --local --skip-build    # reuse the last drill's build
+npm run drill:hosted -- --local --shots out/    # also save screenshots
+```
+
+| Step | What must be true |
+|---|---|
+| `mint` | Two clicks from the landing page to a key, labelled `drill` |
+| `held-in-browser` | The Short List button on the page holds an action |
+| `approve-in-browser` | The same browser can allow it, and the card explains it in plain words |
+| `key-use` | The command the page prints runs in an empty home folder and wires Claude Code |
+| `phone-signed-out` | A phone with no session is told to claim first, and will return to `/approve` |
+| `claim` | The trial moves to a Google account |
+| `approve-on-phone` | One tap at 390 px releases the waiting agent hook |
+| `come-back` | 8 days later the browser that never claimed still opens its workspace |
+| `key-on-return` | Both keys still work |
+| `funnel` | Only the `drill` block of `/api/hosted/funnel` moved, by exactly two people |
+
+Time is simulated by moving the two workspaces' own dates back in the database.
+Two outside services are stood in for: the Cloudflare widget, and the redirect to
+Google (the session is signed with the drill's own secret, as in `claim-flow.mjs`).
+So a green run does not prove that Turnstile or Google sign in is configured on
+the real instance. The middleware's Neon driver is served by
+`hosted-local-standin.mjs`, which only ever listens on 127.0.0.1.
+
+`--skip-build` needs a build made by this drill: the landing page reads
+`DASHCLAW_HOSTED` at build time. A normal `npm run build` afterwards replaces it.
 
 ## Cadence
 

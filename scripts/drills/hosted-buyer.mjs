@@ -304,8 +304,8 @@ async function main() {
     await step('seed-user', async () => {
       const past = new Date(Date.now() + 7 * 86_400_000).toISOString();
       await sql`
-        INSERT INTO organizations (id, name, slug, plan, hosted_mode, trial_ends_at, trial_action_cap, trial_actions_used)
-        VALUES (${personalOrgId}, ${'Drill Buyer\'s workspace'}, ${`ws-drill-${runId}`}, 'free', TRUE, ${past}, 10, 0)
+        INSERT INTO organizations (id, name, slug, plan, hosted_mode, trial_ends_at, trial_action_cap, trial_actions_used, trial_mint_source)
+        VALUES (${personalOrgId}, ${'Drill Buyer\'s workspace'}, ${`ws-drill-${runId}`}, 'free', TRUE, ${past}, 10, 0, 'drill')
       `;
       // Registered as soon as the org row exists — before the user insert —
       // so a failure in that next statement still gets this row cleaned up.

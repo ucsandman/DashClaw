@@ -144,6 +144,14 @@ describe('deleteHostedWorkspace (v4.6 fail-closed snapshot)', () => {
     expect(orgDeleteIdx).toBeGreaterThan(snapIdx);
   });
 
+  it('leaves no funnel row for the empty org a claim discards', async () => {
+    const sql = makeSqlMock([[{ hosted_mode: true }], [], [], []]);
+    await expect(deleteHostedWorkspace(sql, 'org_abc', { countInFunnel: false })).resolves.toMatchObject({ deleted: true });
+    const texts = sql.calls.map((c) => c.text);
+    expect(texts.some((t) => t.includes('hosted_trial_snapshots'))).toBe(false);
+    expect(texts.some((t) => t.includes('DELETE FROM organizations'))).toBe(true);
+  });
+
   it('aborts the delete when the snapshot write fails', async () => {
     const sql = makeSqlMock(
       [[{ hosted_mode: true }], [], [factsRow]],

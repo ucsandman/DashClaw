@@ -225,6 +225,15 @@ class NodeFallbackTests(unittest.TestCase):
                 self.assertEqual(self.run_hook(DASHCLAW_HOOK_MODE="observe"), 0)
                 self.assertIn("[observe]", self.err)
 
+    def test_an_ended_trial_is_named_and_says_what_to_do(self):
+        # A stranger came back after a week to "invalid API key" on every command.
+        self.stub({"POST /api/guard": (403, {"error": "trial expired", "trial_ends_at": "2026-12-01"})})
+        for run in (run_node_hook, run_python_hook):
+            done = run(hook_env(self.home, self.server.url), payload())
+            self.assertEqual(done.returncode, 2)
+            for words in (b"trial expired", self.server.url.encode() + b"/connect"):
+                self.assertIn(words, done.stderr)
+
     def test_an_unreachable_server_stops_the_call_and_is_logged_for_backfill(self):
         self.stub()
         self.server.close()

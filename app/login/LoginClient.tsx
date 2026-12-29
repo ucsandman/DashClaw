@@ -12,9 +12,11 @@ import { DEFAULT_POST_LOGIN_PATH, postLoginPath, sameOriginPath } from './callba
 
 interface LoginClientProps {
   localAuthEnabled?: boolean;
+  /** Hosted trials: explain why a trial from another browser is not here. */
+  hostedMode?: boolean;
 }
 
-export default function LoginClient({ localAuthEnabled }: LoginClientProps) {
+export default function LoginClient({ localAuthEnabled, hostedMode = false }: LoginClientProps) {
   // BUG-03b: the previous `useSession().status === 'authenticated'` redirect
   // missed local-password admins (NextAuth doesn't see the local-session
   // cookie), so visiting /login while already signed in via the local path
@@ -135,6 +137,16 @@ export default function LoginClient({ localAuthEnabled }: LoginClientProps) {
 
           {localPasswordEnabled && <LocalPasswordForm />}
         </div>
+
+        {hostedMode && (
+          <div className="mt-6 rounded-lg border border-border bg-surface-secondary p-4 text-sm leading-relaxed text-secondary">
+            <p className="font-medium text-primary">Started a trial in another browser?</p>
+            <p className="mt-1">
+              Open DashClaw in that browser and press Claim workspace first. Then sign in here with the
+              same Google account. If you sign in before that, you get a new empty workspace.
+            </p>
+          </div>
+        )}
 
         {!isProd && !providers.some(p => p.id === 'oidc') && (
           <div className="mt-6 rounded-lg border border-border bg-surface-secondary p-3 text-center text-xs text-secondary">

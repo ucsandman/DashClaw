@@ -46,7 +46,8 @@ function decisionReason(result) {
   return null;
 }
 
-export default function FirstGovernedActionCard() {
+/** @param {{ approveUrl?: string | null }} props */
+export default function FirstGovernedActionCard({ approveUrl = null }) {
   const [goal, setGoal] = useState(FIRST_ACTION_DEFAULT_GOAL);
   const [actionType, setActionType] = useState(FIRST_ACTION_TYPES[0]);
   const [state, setState] = useState({ status: 'idle' });
@@ -217,8 +218,12 @@ export default function FirstGovernedActionCard() {
           {result.decision === 'require_approval' ? (
             <p className="text-sm text-text-secondary leading-relaxed">
               This action is waiting on an operator&rsquo;s approval before it
-              may proceed. That is you: open your Approvals inbox and click
-              Allow or Deny.
+              may proceed. That is you, and it is safe to allow: nothing is
+              pushed from this page. Open your Approvals inbox and click
+              Allow or Deny. To do it from your phone,{' '}
+              <a href="/claim" className="text-brand hover:text-brand-hover">claim the workspace</a>{' '}
+              here first. Then open <span className="font-mono text-xs text-text-primary">{approveUrl || '/approve'}</span>{' '}
+              on your phone and sign in with the same Google account.
             </p>
           ) : null}
 

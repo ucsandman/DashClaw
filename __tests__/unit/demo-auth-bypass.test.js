@@ -63,6 +63,16 @@ describe('middleware demo auth bypass', () => {
     expect(setCookie).toMatch(/SameSite=lax/i);
   });
 
+  it('/demo?sandbox=1 on a hosted instance shows the public demo, never the sign-in wall', async () => {
+    // The sandbox is not served there, so /decisions would only bounce to /login.
+    vi.stubEnv('DASHCLAW_HOSTED', 'true');
+    getToken.mockResolvedValue(null);
+    const res = await middleware(req('/demo?sandbox=1', { demoCookie: false }));
+
+    expect(res.headers.get('location')).toBe('http://localhost:3000/#live-demo');
+    expect(res.headers.get('set-cookie') || '').not.toMatch(/dashclaw_demo=1/);
+  });
+
   it('/demo?sandbox=1&leave=1 — leave wins; cookie cleared, no sandbox entry', async () => {
     getToken.mockResolvedValue(null);
     const res = await middleware(req('/demo?sandbox=1&leave=1'));

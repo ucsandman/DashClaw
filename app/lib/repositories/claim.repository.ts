@@ -201,7 +201,7 @@ export async function discardAbandonedPersonalOrg(sql: SqlTag, orgId: string): P
   if (!empty) return { discarded: false, reason: 'not_empty' };
 
   try {
-    await deleteHostedWorkspace(sql, orgId);
+    await deleteHostedWorkspace(sql, orgId, { countInFunnel: false });
     return { discarded: true };
   } catch (err) {
     console.error(`[CLAIM] discard of abandoned org ${orgId} failed (sweep will collect it):`, (err as Error).message);

@@ -891,6 +891,18 @@ async function authenticateTrialPage(request) {
   return { session: null, expired: process.env.DASHCLAW_HOSTED === 'true' };
 }
 
+// Send a signed-out visitor to /login and remember the page they asked for, so
+// a phone that opened /approve lands on /approve after sign-in. The login page
+// only honors same-origin paths (app/login/callbackUrl.ts).
+function loginRedirect(request, pathname) {
+  const login = new URL('/login', request.url);
+  const params = new URLSearchParams(request.nextUrl.search);
+  params.delete('_rsc');
+  const query = params.toString();
+  login.searchParams.set('callbackUrl', query ? `${pathname}?${query}` : pathname);
+  return NextResponse.redirect(login);
+}
+
 async function handlePageRequest(request, pathname, clearStaleDemoCookie) {
   // v5.13: explicit trial sign-out from the /connect workspace card. Clears
   // only the trial cookie and lands back on plain /connect. Same-origin
@@ -945,12 +957,12 @@ async function handlePageRequest(request, pathname, clearStaleDemoCookie) {
     } else if (trial.expired) {
       return trialExpiredRedirect(request);
     } else {
-      return NextResponse.redirect(new URL('/login', request.url));
+      return loginRedirect(request, pathname);
     }
   }
 
   const pageHeaders = buildPageOrgHeaders(request, session, authKind);
-  if (!pageHeaders) return NextResponse.redirect(new URL('/login', request.url));
+  if (!pageHeaders) return loginRedirect(request, pathname);
   const response = NextResponse.next({ request: { headers: pageHeaders } });
   // Best-effort: an authenticated visitor still carrying the stale dashclaw_demo
   // cookie (kicked the tires, then signed in) gets it cleared here, on the first

@@ -27,6 +27,9 @@
  *   HOSTED_ADMIN_API_KEY      optional — admin key on the hosted instance
  *                             for teardown DELETE (else trial auto-expires)
  *
+ * Local walk, which never touches a hosted instance (see hosted-local.mjs):
+ *   node scripts/drills/hosted-stranger.mjs --local
+ *
  * Exit code: 0 all steps green; 1 otherwise. Runs on bare Node 20+
  * (the env loader below is stdlib-only and no-ops when .env.local is absent).
  */
@@ -170,7 +173,12 @@ async function finish(workspaceId, baseUrl, hostedAdminKey) {
   process.exit(failed.length === 0 ? 0 : 1);
 }
 
-main().catch((err) => {
+async function local() {
+  const { runLocalDrill } = await import('./hosted-local.mjs');
+  process.exit(await runLocalDrill(process.argv.slice(2)));
+}
+
+(process.argv.includes('--local') ? local() : main()).catch((err) => {
   console.error(`FAIL: ${err.message}`);
   process.exit(1);
 });

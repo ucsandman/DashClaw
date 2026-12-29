@@ -43,7 +43,7 @@ npm run hosted:check-ready   # with the hosted env values exported — expect st
    ```bash
    curl -H "x-api-key: <minted-key>" https://<hosted-host>/api/policies
    ```
-   Expect the four `Claude Code Starter — …` policies (Hold Mass-Destructive Operations for Approval, Require Approval for Network Calls, Require Approval for Package Installs, Rate-Limit Runaway Agents). If the list is empty, check the Vercel function logs for `[HOSTED] starter-pack seeding failed` — provisioning deliberately succeeds even when seeding fails.
+   Expect the five `Catastrophe Pack` policies: runaway agents, force push over protected branches, secret file writes, real money spend and mass destructive operations. If the list is empty, check the Vercel function logs for `[HOSTED] starter-pack seeding failed` — provisioning deliberately succeeds even when seeding fails.
 3. **Governed request returns 200:**
    ```bash
    curl -X POST -H "x-api-key: <minted-key>" -H "Content-Type: application/json" \
@@ -63,14 +63,16 @@ npm i -g @dashclaw/cli
 DASHCLAW_HOSTED_URL=https://<hosted-host> dashclaw install claude --trial
 ```
 
-Expected: the browser opens `<hosted-host>/connect`; after signup, the key you paste is preflighted with two live calls (`GET /api/health`, then `GET /api/actions?limit=1` with the key — so a typo'd key fails fast, before anything is written). Then config lands in `~/.dashclaw/config.json`, hooks in `~/.dashclaw/claude-hooks/` (downloaded from the instance's own `/downloads/dashclaw-claude-code-hooks.zip`), and your existing `~/.claude/settings.json` is backed up once to `settings.json.dashclaw-bak` before the hook entries are merged in. Hook mode starts as `observe`. Then:
+Expected: the browser opens `<hosted-host>/connect`; after signup, the key you paste is preflighted with two live calls (`GET /api/health`, then `GET /api/actions?limit=1` with the key — so a typo'd key fails fast, before anything is written). Then config lands in `~/.dashclaw/config.json`, hooks in `~/.dashclaw/claude-hooks/` (downloaded from the instance's own `/downloads/dashclaw-claude-code-hooks.zip`), and your existing `~/.claude/settings.json` is backed up once to `settings.json.dashclaw-bak` before the hook entries are merged in. Hook mode starts as `enforce`, so the first risky command waits for an approval. Then:
 
 1. Start a Claude Code session and run any governed tool call (e.g. a Bash command).
 2. End the turn — the Stop hook prints `[DashClaw] Governed N action(s) this session — $X.XX … · <hosted-host>/decisions`.
 3. `dashclaw cost` prints the session's spend (it calls `/api/finops/spend`).
 4. The action appears in the trial workspace's Approvals.
 
-Once the hosted host is final, consider baking it in as the CLI's default trial URL so users don't need `DASHCLAW_HOSTED_URL` — today the CLI resolves the URL from flag → `DASHCLAW_BASE_URL` → `DASHCLAW_HOSTED_URL` → an interactive prompt, with no built-in default (`cli/lib/claude/install.js:287`).
+The connect page gives a stranger the same install with the key already filled in: `npx -y @dashclaw/cli install claude --endpoint https://<hosted-host> --key <minted-key>`. `--trial` with no other setting opens `https://hosted.dashclaw.io`; set `DASHCLAW_HOSTED_URL` to rehearse against another host.
+
+To rehearse the whole path with nothing deployed, run `npm run drill:hosted -- --local` (see [`scripts/drills/README.md`](../scripts/drills/README.md)).
 
 ## 5. Rollback
 

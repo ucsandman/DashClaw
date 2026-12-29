@@ -55,7 +55,12 @@ function getPathSegments(pathname) {
 // fixtures and writes are blocked. /demo?leave=1 exits the sandbox.
 export function handleDemoEntry(request) {
   const leave = request.nextUrl.searchParams.get('leave') === '1';
-  const sandbox = !leave && request.nextUrl.searchParams.get('sandbox') === '1';
+  // The sandbox is never served on a hosted instance (isCookieDemoRequest), so
+  // sending someone into it there only reaches the sign-in wall. They get the
+  // demo on the landing page instead.
+  const sandbox = !leave
+    && process.env.DASHCLAW_HOSTED !== 'true'
+    && request.nextUrl.searchParams.get('sandbox') === '1';
   const target = sandbox ? '/decisions' : '/#live-demo';
   const response = NextResponse.redirect(new URL(target, request.url));
 

@@ -40,11 +40,16 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 - **`dashclaw install openclaw` ended in an unexplained failure on OpenClaw 2026.9 and newer,** which asks the person to accept a plugin's capabilities. The installer now shows that question on a terminal, and without one prints the two commands to run. It never accepts for you.
 - **The Claude Code installer needed `unzip` or `tar` on the machine.** The CLI now unpacks the hooks itself.
 - **`up` could race the Docker database it had just started.** Docker opens the port before Postgres listens, so on a fast machine every migration failed with `read ECONNRESET`. `up` now waits until Postgres answers a query.
+- **The hosted trial handed Claude Code users a snippet that never governed anything.** It was a server entry for a file Claude Code does not read, so the agent ran as before. The page now gives one install command with the key filled in. The LangChain and MCP snippets, the human check, the sign in redirects and the phone instructions were also wrong and are fixed.
+- **One person who claimed a trial counted as two strangers in the funnel,** and two drills were not labelled as drills.
+- **An ended trial said "invalid API key" on every command.** The hooks now repeat the server's own words and name the page that starts again.
+- **`/login` could send a signed in person to another site** through a crafted `callbackUrl` such as `/.//example.com`.
 - **In observe mode every allowed call printed "Execution claim unresolved".** An observing hook never takes part in execution claims, so there was nothing to resolve. It no longer asks.
 
 ### Added
 
 - **One click to the first hold on a self hosted instance.** `/setup`, `/connect` and the empty `/approvals` queue now have a **Create a demo hold** button. It creates one simulated, clearly labelled held action that you Allow or Deny; nothing runs. It is left out of calibration and posture, sends no external alerts, and writes no hosted trial rows. API: `POST /api/approvals/demo` (admin, no body). This replaces writing a temporary policy rule by hand. The names `dashclaw-demo` (agent), `demo.first_hold` (action type) and `demo`, `bulk` and `floods` (action ids) are now reserved: `POST /api/guard` and `POST /api/actions` refuse them with a 400, so no agent can dress a real action as the demo or pick an id that an approval cannot reach.
+- **`npm run drill:hosted -- --local`** walks the hosted trial on one machine in a real browser: mint, install, first hold, approval from a phone, return on day 8. It never contacts a hosted server, and it fails if any stranger number moves.
 - **The Claude Code and Codex hooks work without Python.** On a machine with no Python 3.9 or newer, the installers wire a checker written in Node that asks your server the same questions and holds the same calls. It records no tool output and no token use. Install Python later and the full hooks take over by themselves.
 - **`DASHCLAW_DATABASE_URL`** gives `dashclaw up` your own Postgres without a prompt, on every system.
 - **`DASHCLAW_APP_TARBALL` and `DASHCLAW_APP_VERSION`** let `dashclaw up` install the app from a tarball you already hold, as a file path or a URL, with no call to GitHub. For machines that cannot reach GitHub, and for testing the install path against an unreleased tree.

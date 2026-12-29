@@ -1,20 +1,21 @@
 // Pure template functions for rendering per-stack integration snippets.
 // Given a provisioning result (endpoint, apiKey, workspaceId), returns
-// { language, code } the UI renders as a copy-paste block.
+// { language, code, note } the UI renders as a copy-paste block plus one line
+// of plain advice.
 //
-// All templates reference only packages that exist today (published on npm/PyPI)
-// or use DashClaw's own /api/mcp endpoint via URL-mode MCP (no client package needed).
+// Every snippet must work as printed on a machine that has never seen DashClaw:
+// no repo checkout, no globally installed CLI, only packages published today.
 
 export const STACK_OPTIONS = [
   {
     id: 'claude-code',
     label: 'Claude Code',
-    description: 'URL-mode MCP entry in ~/.claude/settings.json — the full governance toolset, zero install.',
+    description: 'One command in your terminal. Risky commands stop and wait for your approval.',
   },
   {
     id: 'mcp',
-    label: 'Claude Desktop / MCP host',
-    description: 'URL-mode MCP config for Claude Desktop, Cursor, Zed, or any MCP-compatible client.',
+    label: 'Cursor / MCP host',
+    description: 'Config for any MCP client that takes a URL and a header. The agent asks first, but nothing stops it if it does not.',
   },
   {
     id: 'openclaw',
@@ -24,27 +25,19 @@ export const STACK_OPTIONS = [
   {
     id: 'langchain',
     label: 'LangChain',
-    description: 'Python initializer that wraps your chain with DashClaw governance.',
+    description: 'Python wrapper for the work your tools do. It waits when a person has to approve.',
   },
 ];
 
 function claudeCode({ endpoint, apiKey }) {
-  return `{
-  "mcpServers": {
-    "dashclaw": {
-      "url": "${endpoint}/api/mcp",
-      "headers": {
-        "x-api-key": "${apiKey}"
-      }
-    }
-  }
-}`;
+  return `npx -y @dashclaw/cli install claude --endpoint ${endpoint} --key ${apiKey}`;
 }
 
 function mcp({ endpoint, apiKey }) {
   return `{
   "mcpServers": {
     "dashclaw": {
+      "type": "http",
       "url": "${endpoint}/api/mcp",
       "headers": {
         "x-api-key": "${apiKey}"
@@ -68,23 +61,48 @@ export DASHCLAW_API_KEY="${apiKey}"
 
 function langchain({ endpoint, apiKey }) {
   return `# pip install dashclaw
-import os
-from dashclaw import DashclawClient
+import uuid
+from dashclaw import DashClaw
 
-os.environ["DASHCLAW_URL"] = "${endpoint}"
-os.environ["DASHCLAW_API_KEY"] = "${apiKey}"
+client = DashClaw(
+    base_url="${endpoint}",
+    api_key="${apiKey}",
+    agent_id="my-langchain-agent",
+)
 
-client = DashclawClient()
-# Wrap each tool call:
-#   decision = client.guard(agent_id="my-agent", action_type="...", ...)
-#   if decision.allow: ... ; client.record_outcome(...)`;
+def push():
+    print("replace this with what your tool really does")
+
+# DashClaw checks the command first. push() runs only after you approve it.
+client.run_governed(
+    {"kind": "shell", "command": "git push --force origin main"},
+    {
+        "action_type": "deploy",
+        "declared_goal": "Force push over main",
+        # A new id for each call. Without it a repeat counts as the same action.
+        "idempotency_key": str(uuid.uuid4()),
+    },
+    push,
+)`;
 }
 
 const RENDERERS = {
-  'claude-code': { language: 'json', fn: claudeCode },
-  mcp: { language: 'json', fn: mcp },
+  'claude-code': {
+    language: 'bash',
+    fn: claudeCode,
+    note: () => 'Paste this into a terminal. It needs Node.js. Then restart Claude Code.',
+  },
+  mcp: {
+    language: 'json',
+    fn: mcp,
+    note: ({ endpoint }) => `Claude Desktop does not read this config. Claim your workspace first, then open Settings, Connectors, Add custom connector in Claude and paste ${endpoint}/api/mcp.`,
+  },
   openclaw: { language: 'bash', fn: openclaw },
-  langchain: { language: 'python', fn: langchain },
+  langchain: {
+    language: 'python',
+    fn: langchain,
+    note: () => 'Run it as it is to see your first held action. It waits up to five minutes for your approval.',
+  },
 };
 
 export function renderTemplate(stackId, { endpoint, apiKey, workspaceId }) {
@@ -93,5 +111,6 @@ export function renderTemplate(stackId, { endpoint, apiKey, workspaceId }) {
   return {
     language: entry.language,
     code: entry.fn({ endpoint, apiKey, workspaceId }),
+    note: entry.note ? entry.note({ endpoint }) : null,
   };
 }

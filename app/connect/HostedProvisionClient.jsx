@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, AlertCircle, Sparkles, ArrowRight } from 'lucide-react';
 import { STACK_OPTIONS, renderTemplate } from './hostedTemplates.js';
 
@@ -27,15 +27,65 @@ function CopyButton({ value, label = 'Copy config' }) {
   );
 }
 
+// The human check takes a moment to answer. A click that arrives first waits
+// for it instead of failing.
+const CHECK_WAIT_MS = 10_000;
+const CHECK_POLL_MS = 200;
+const CHECK_NOT_READY = 'The human check has not finished. Wait a moment and try again. If it stays empty, reload the page.';
+
+function readTurnstileToken() {
+  const form = document.getElementById('dashclaw-turnstile-form');
+  return form ? new FormData(form).get('cf-turnstile-response') || '' : '';
+}
+
+async function waitForTurnstileToken() {
+  const deadline = Date.now() + CHECK_WAIT_MS;
+  let token = readTurnstileToken();
+  while (!token && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, CHECK_POLL_MS));
+    token = readTurnstileToken();
+  }
+  return token;
+}
+
+function mintErrorMessage(status, body) {
+  if (typeof body.error === 'string' && body.error.startsWith('turnstile verification failed')) {
+    return 'The human check did not go through. Try again.';
+  }
+  if (status === 429) return 'Too many trials were started from your network today. Try again tomorrow.';
+  if (body.full) return 'All trial places are taken right now. Try again later.';
+  return body.error || `HTTP ${status}`;
+}
+
 export default function HostedProvisionClient({ turnstileSiteKey }) {
   const [selected, setSelected] = useState('claude-code');
   const [state, setState] = useState({ status: 'idle' });
+  const checkRef = useRef(null);
+
+  // Cloudflare's script draws the widget by itself only when it first loads.
+  // Someone who comes back to this page through a link gets an empty box, so
+  // draw it here when the script is already on the page.
+  useEffect(() => {
+    const el = checkRef.current;
+    if (turnstileSiteKey && el && el.childElementCount === 0 && window.turnstile?.render) {
+      window.turnstile.render(el, { sitekey: turnstileSiteKey, theme: 'dark' });
+    }
+  }, [turnstileSiteKey]);
+
+  function fail(error) {
+    // A token works once, so every retry needs a new one.
+    if (checkRef.current?.childElementCount) window.turnstile?.reset?.(checkRef.current);
+    setState({ status: 'error', error });
+  }
 
   async function onMint() {
     setState({ status: 'loading' });
     try {
-      const form = document.getElementById('dashclaw-turnstile-form');
-      const turnstileToken = form ? new FormData(form).get('cf-turnstile-response') || '' : '';
+      const turnstileToken = turnstileSiteKey ? await waitForTurnstileToken() : '';
+      if (turnstileSiteKey && !turnstileToken) {
+        fail(CHECK_NOT_READY);
+        return;
+      }
       // v6.4 reach attribution: the referrer + any UTM params already on this
       // page's URL, sent once with the mint. Sanitized and resolved server-side.
       const params = new URLSearchParams(window.location.search);
@@ -52,13 +102,13 @@ export default function HostedProvisionClient({ turnstileSiteKey }) {
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        setState({ status: 'error', error: body.error || `HTTP ${res.status}` });
+        fail(mintErrorMessage(res.status, body));
         return;
       }
       const body = await res.json();
       setState({ status: 'success', data: body });
     } catch (err) {
-      setState({ status: 'error', error: err.message || 'Network error' });
+      fail(err.message || 'Network error');
     }
   }
 
@@ -102,7 +152,7 @@ export default function HostedProvisionClient({ turnstileSiteKey }) {
 
         {turnstileSiteKey ? (
           <div className="mt-4">
-            <div className="cf-turnstile" data-sitekey={turnstileSiteKey} data-theme="dark" />
+            <div ref={checkRef} className="cf-turnstile" data-sitekey={turnstileSiteKey} data-theme="dark" />
           </div>
         ) : null}
       </form>
@@ -149,7 +199,7 @@ export default function HostedProvisionClient({ turnstileSiteKey }) {
               {state.data.api_key}
             </pre>
             <p className="mt-2 text-xs text-text-tertiary">
-              Running <code className="rounded border border-border bg-surface-primary px-1 py-0.5 font-mono text-[11px]">dashclaw install claude --trial</code>? Paste this key when the CLI asks.
+              Did a DashClaw command in your terminal open this page? Paste this key there.
             </p>
           </div>
 
@@ -163,6 +213,9 @@ export default function HostedProvisionClient({ turnstileSiteKey }) {
             <pre className="mt-2 overflow-x-auto rounded-xl border border-border bg-surface-primary p-4 text-xs leading-relaxed text-text-secondary">
               {rendered.code}
             </pre>
+            {rendered.note ? (
+              <p className="mt-2 text-xs leading-relaxed text-text-tertiary">{rendered.note}</p>
+            ) : null}
           </div>
 
           {/* v5.1: the mint also set a trial session cookie — the dashboard
