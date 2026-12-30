@@ -111,3 +111,14 @@ describe('buildContract', () => {
     expect(blocked.blocks.some((s) => s.text.includes('assumptions being invalidated'))).toBe(true);
   });
 });
+
+describe('buildContract — a rule limited to a host', () => {
+  it.each([
+    ['require_approval', 'interrupts'], ['block_action_type', 'blocks'], ['warn_action_type', 'silent'],
+  ] as const)('%s names the host', (policy_type, tier) => {
+    const rules = JSON.stringify({ action_types: ['api'], target_prefix: 'pay.example.com' });
+    const c = buildContract([{ id: 'gp_h', name: 'Host', policy_type, rules, active: 1 }], {});
+    expect(c[tier][0]?.text).toContain('api');
+    expect(c[tier][0]?.text).toContain('on pay.example.com');
+  });
+});

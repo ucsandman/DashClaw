@@ -5,6 +5,7 @@
 
 import { stripUnstorableChars } from './pg-text.js';
 import { isActFingerprint } from './act-fingerprint';
+import { ruleScopeError } from './rule-scope';
 
 const ACTION_TYPES = [
   'build', 'deploy', 'post', 'apply', 'security', 'message', 'api',
@@ -966,6 +967,10 @@ const POLICY_TYPE_VALIDATOR_MAP = new Map(Object.entries(POLICY_TYPE_VALIDATORS)
 // action_types is optional there (and must stay optional: a force-push arrives
 // under several action_type spellings).
 function validateActionTypesRequired(rules, addError, policyType) {
+  // A host or folder nobody can read would store a rule that looks active and
+  // never fires.
+  const scopeError = ruleScopeError(policyType, rules);
+  if (scopeError) addError(scopeError);
   const gitScoped = policyType !== 'warn_action_type' && rules.git_push !== undefined;
   if (gitScoped) validateGitPushPredicate(rules, 'git_push', addError);
   if (gitScoped && isPlainObject(rules.git_push)) return;

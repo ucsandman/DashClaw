@@ -310,3 +310,11 @@ describe('ShortListSection', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 });
+
+describe('a rule that can never fire', () => {
+  it('says so, with the reason', () => {
+    renderSection(summaryOf([line({ scopeProblem: 'DashClaw cannot use the * in "pay.*.com".' }), line({ id: 'gp_2', name: 'Other' })]));
+    expect(screen.getAllByText(/This rule may never fire/)).toHaveLength(1);
+    expect(screen.getByText(/cannot use the \*/)).toBeTruthy();
+  });
+});

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, X } from 'lucide-react';
 import type { PolicySummary, ShortListLine, PolicySuggestion } from '../../lib/policy-modes/summary';
+import NeverFires from './NeverFires';
 import {
   patchPolicy,
   createPolicy,
@@ -377,6 +378,7 @@ export default function ShortListSection({ summary, onChanged, onPickFromDecisio
                   </div>
 
                   <p className="mt-1.5 mb-0 text-[13px] leading-relaxed text-secondary">{line.scope}</p>
+                  {line.scopeProblem ? <NeverFires problem={line.scopeProblem} /> : null}
 
                   {!line.active && DORMANT_ON_INSTALL.has(line.policy_type) ? (
                     <p className="mt-1 mb-0 text-xs text-tertiary">{DORMANT_NOTE}</p>

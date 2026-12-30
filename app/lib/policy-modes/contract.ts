@@ -49,6 +49,9 @@ interface PolicyRowLike {
 const SECONDS_PER_INTERRUPT = 20;
 
 const listTypes = (ts: unknown) => (Array.isArray(ts) ? ts.join(', ') : '');
+/** Where a rule applies, when it is limited to a host or folder. */
+const onTarget = (rules: Record<string, unknown>) =>
+  (typeof rules.target_prefix === 'string' && rules.target_prefix ? ` on ${rules.target_prefix}` : '');
 
 export function buildContract(
   rows: PolicyRowLike[],
@@ -88,7 +91,7 @@ export function buildContract(
         if (!Array.isArray(rules.action_types) || rules.action_types.length === 0) {
           view.custom.push({ policy_id: row.id, name: row.name, policy_type: row.policy_type });
         } else {
-          view.interrupts.push(s(`action is one of: ${listTypes(rules.action_types)}`));
+          view.interrupts.push(s(`action is one of: ${listTypes(rules.action_types)}${onTarget(rules)}`));
         }
         break;
       case 'protected_path':
@@ -125,11 +128,11 @@ export function buildContract(
         if (!Array.isArray(rules.action_types) || rules.action_types.length === 0) {
           view.custom.push({ policy_id: row.id, name: row.name, policy_type: row.policy_type });
         } else {
-          view.silent.push(s(`${listTypes(rules.action_types)} calls (recorded for review)`));
+          view.silent.push(s(`${listTypes(rules.action_types)} calls${onTarget(rules)} (recorded for review)`));
         }
         break;
       case 'block_action_type':
-        view.blocks.push(s(`action is one of: ${listTypes(rules.action_types)}`));
+        view.blocks.push(s(`action is one of: ${listTypes(rules.action_types)}${onTarget(rules)}`));
         break;
       case 'delegation_constraint': {
         const parent = typeof rules.parent === 'string' && rules.parent !== '*' ? rules.parent : 'any parent';
