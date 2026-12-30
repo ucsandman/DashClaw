@@ -4584,7 +4584,7 @@
       "title": "Node / TypeScript SDK",
       "package": {
         "name": "dashclaw",
-        "version": "5.41.1",
+        "version": "5.41.2",
         "install": "npm install dashclaw",
         "description": "Govern agent callbacks with policy checks, remote approvals, execution claims, and outcome reporting.",
         "license": "MIT",
@@ -5261,7 +5261,7 @@
       "title": "Python SDK",
       "package": {
         "name": "dashclaw",
-        "version": "5.41.1",
+        "version": "5.41.2",
         "install": "pip install dashclaw",
         "source": "sdk-python/pyproject.toml, sdk-python/dashclaw/client.py, sdk-python/README.md",
         "requires_python": ">=3.7",
@@ -7392,7 +7392,7 @@
           "name": "@dashclaw/openclaw-plugin (OpenClaw gateway plugin)",
           "kind": "plugin",
           "status": "stable",
-          "statusEvidence": "package.json and openclaw.plugin.json are version 1.6.5 and declare OpenClaw compatibility >=2026.4.15.",
+          "statusEvidence": "package.json and openclaw.plugin.json are version 1.6.6 and declare OpenClaw compatibility >=2026.4.15.",
           "interface": "packages/openclaw-plugin/src/index.ts, built via `tsc` to dist/index.js; registered in openclaw.plugin.json (id: dashclaw-governance) with a configSchema; OpenClaw hooks: before_tool_call, after_tool_call, llm_output, agent_end",
           "purpose": "Routes each supported OpenClaw tool call through guard and optional approval, creates the action record, consumes the exact one-shot execution claim when protocol 1 is advertised, then records the outcome.",
           "envVars": [
@@ -7419,11 +7419,11 @@
       "package": {
         "bundle": {
           "name": "dashclaw",
-          "version": "3.5.0"
+          "version": "3.5.1"
         },
         "openclaw": {
           "name": "@dashclaw/openclaw-plugin",
-          "version": "1.6.5"
+          "version": "1.6.6"
         }
       }
     },
