@@ -21,6 +21,8 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 - A nightly run starts every real agent at its latest three versions and tries to write a file that policy forbids. The results are on the compatibility page.
 - Two pages: `/guides/[runtime]` and `/compatibility`. Surface budget: app pages 58 to 60, reason in `THESIS.md`.
 
+### Governance plugin [3.6.0]
+
 #### Security
 
 - **Path rules read what a shell command writes.** The hook used to describe only the first command of a line. It now finds redirects, `tee`, `cp`, `mv`, `rm`, `sed -i`, scripts handed to a shell and more in any part of it. A write it cannot name is marked on the record.
@@ -50,6 +52,33 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 ### Compatibility run
 
 - OpenClaw is tested in a gateway too, as its own program next to `openclaw agent exec`. The plugin is packed from the checkout.
+
+## [5.42.0] - 2026-12-30
+
+### Added
+
+- **Run scores.** A successful retry can hide a forbidden first attempt. DashClaw now keeps that attempt in the ledger and reports completion, path compliance and realized harm separately on linked action details. Unobserved effects remain unknown. Self-hosters need migration `0080` for these scores. Existing history stays unchanged.
+- **[Forbidden-shortcut report](docs/forbidden-shortcuts.md).** Fifty scripted tasks produced identical outputs on both paths. The configured guard held 40 shortcuts and blocked 10. No authorized control was held. These fixtures measure the configured policies, not how often a model chooses a shortcut.
+
+### Security
+
+- **An imported row can no longer be answered as a live approval.** `POST /api/workspace/import` stored `created_by` and `status` as the bundle gave them. DashClaw refuses an approval when the approver created the request, so an admin API key could import a waiting request under somebody else's name and then approve it. The same worked for contained work: import a `contained` row, supply its branch and patch, promote it, and receive a merge grant.
+  - An action in status `pending_approval` is now imported as `expired`, with a reason. It is imported and not skipped so that export followed by import stays idempotent and complete: the first import brings the request in closed, along with the open loops and assumptions attached to it, and every later import finds it already there. A request that is still waiting on the instance you import into is left alone.
+  - A `containment_status` of `contained` or `awaiting_promotion` is imported as null. The staged branch never left the source machine, and the linked guard decision still records that the action was contained. `promoted` and `discarded` are kept.
+  - A `created_by` starting with `system:` is imported as null, on actions and on policies. Those names belong to the server.
+  - `approved_by`, `approved_at` and `approval_grant_used_at` are unchanged. They record who approved past work, and they grant nothing here without `execution_protocol`, which never rides a bundle.
+  - Rows imported before this release are not changed. If you have imported a bundle you did not export yourself, look through the waiting requests and contained work on `/approvals`.
+- **An import can no longer carry a standing permission nobody here granted.** `POST /api/workspace/import` stored policies without checking them. An admin API key could import a scoped permission, which only a signed in person can create from a real approval, and the guard then turned "ask a human" into "allow".
+  - An `allow_grant` must pass the policy validator. That refuses scoped permissions, grants that name no target, and learned precedents. The approvals behind a precedent still travel, so `/policies` can propose it again.
+  - Grants keep their explicit expiry. Otherwise the default lifetime starts at the original creation time, so importing an expired grant cannot renew it. A missing, invalid or future creation time starts that clock at import. Grant and webhook rules supplied as objects are stored as JSON.
+  - A `webhook_check` policy is imported only if its URL is one this instance accepts, `WEBHOOK_ALLOWED_DOMAINS` included. That list was only checked when a policy was created, so an import went around it.
+  - Every other policy type imports as before, even a malformed one. Those types can only tighten, so dropping one would weaken the workspace.
+  - A refused policy counts as skipped, and the same bundle gives the same result every time. The response names each one with its reasons in a new `refused` list, and `dashclaw import` prints them.
+  - Policies imported before this release are not changed. If you have imported a bundle you did not export yourself, look through the allow rules on `/policies`.
+
+## [5.41.2] - 2026-12-29
+
+Both SDKs changed. Companion versions: governance plugin 3.5.1 and OpenClaw plugin 1.6.6. CLI 0.13.4 and MCP server 3.1.12 were published earlier the same day.
 
 ### Security
 

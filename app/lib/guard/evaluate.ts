@@ -14,6 +14,7 @@ import type { CalibrationAssessment } from './calibration';
 import { serverRiskTerms, computeEffectiveRisk, computeRiskAssessment } from './risk';
 import type { RiskBreakdown } from './risk';
 import { persistGuardDecision } from './persistence';
+import { runStamp } from './run-scoring';
 import { finalizeContainment } from './containment';
 import {
   guardDeadlineMs,
@@ -187,6 +188,7 @@ export async function evaluateGuard(orgId: string, context: GuardEvalContext, sq
   // is never returned, so there is nothing left for a grant to protect.
   let evaluationAbandoned = false;
   let executionPolicyVersions: string[] | null = null;
+  let scoringPolicies: PolicyRow[] | null = null;
   const runEvaluation = async (): Promise<'completed'> => {
     // Independent lookups (served from the hot-path caches when warm — 3s for
     // policies, 30s for risk templates/settings; on a
@@ -197,6 +199,7 @@ export async function evaluateGuard(orgId: string, context: GuardEvalContext, sq
         const snapshot = await loadApplicablePolicies(sql, orgId, context.agent_id || null, context.verification_status === 'verified');
         if (!evaluationAbandoned) {
           executionPolicyVersions = snapshot.executionPolicyVersions;
+          scoringPolicies = snapshot.applicable;
           applyExecutionPolicies(snapshot.applicable, context, liveAcc);
         }
         return snapshot.applicable;
@@ -480,7 +483,13 @@ export async function evaluateGuard(orgId: string, context: GuardEvalContext, sq
 
   // The audit persist is the mandatory blocking gate: a failure throws
   // GUARD_AUDIT_PERSIST_FAILED and no decision is ever returned.
-  await persistGuardDecision(sql, buildGuardDecisionRow(input));
+  const row = buildGuardDecisionRow(input);
+  row.context = {
+    ...(row.context as Record<string, unknown>),
+    _run_score: runStamp(context, decisionId, degradedDetail ? null : scoringPolicies,
+      acc.matchedPolicies, Boolean(acc.executionAuthorization)),
+  };
+  await persistGuardDecision(sql, row);
   publishGuardDecisionEvent(input);
   await persistPlanDeviationRow(sql, input);
   return buildGuardResult(input);

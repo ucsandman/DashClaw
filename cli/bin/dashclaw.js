@@ -775,9 +775,21 @@ async function cmdImport() {
       throw new Error(err.code === 'ENOENT' ? `File not found: ${file}` : `${file} is not valid JSON`);
     }
     const data = await apiRequest({ baseUrl, apiKey }, 'POST', '/api/workspace/import', { body: bundle });
-    console.log(green(`Imported ${data.imported} rows (${data.skipped} skipped — already present or missing their id).`));
+    const refused = data.refused || [];
+    const why = refused.length
+      ? 'already present, missing their id, or refused'
+      : 'already present or missing their id';
+    console.log(green(`Imported ${data.imported} rows (${data.skipped} skipped: ${why}).`));
     for (const [table, c] of Object.entries(data.counts || {})) {
       console.log(`  ${table}: +${c.imported}${c.skipped ? ` (${c.skipped} skipped)` : ''}`);
+    }
+    if (refused.length) {
+      console.log(yellow('\nNot imported. This instance only accepts these policies when somebody here creates them:'));
+      for (const p of refused) {
+        // The name comes from the file, so nothing in it may drive the terminal.
+        const label = JSON.stringify(p.name || p.id || 'unnamed policy').replace(/[\u007f-\u009f]/g, '');
+        console.log(`  ${label}: ${p.reasons.join('; ')}`);
+      }
     }
   } catch (err) {
     console.error(red(`Error: ${err.message}`));
