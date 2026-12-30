@@ -637,25 +637,28 @@ async function main() {
     const limit = (await overLimit()).limit || 10;
     const answer = (id, decision) => api('POST', `/api/approvals/${id}`, { decision });
 
-    // The caller that checks first and then creates the action: two decision
-    // rows for one ask, and only the second carries the denial.
-    let denied = 0;
-    for (let i = 0; i <= limit; i++) {
-      const payload = ask(`smokedeny${RUN} apply`);
-      await api('POST', '/api/guard?record=false', payload);
-      const created = await api('POST', '/api/actions', payload);
-      const id = created.json?.action_id || created.json?.action?.action_id;
-      if (id && (await answer(id, 'deny')).status < 400) denied += 1;
-    }
+    // Asked through /api/actions: the harness already spends most of the 100
+    // guard calls a minute one address gets, and that limit is per path.
+    const create = async (command) => {
+      const res = await api('POST', '/api/actions', ask(command));
+      return res.json?.action_id || res.json?.action?.action_id;
+    };
+
+    // Repeats of an open request return the action already waiting. Each one
+    // writes a decision row, and only the first row carries the denial.
+    const repeats = new Set();
+    for (let i = 0; i <= limit; i++) repeats.add(await create(`smokedeny${RUN} apply`));
+    const [open] = repeats;
+    const denied = repeats.size === 1 && open && (await answer(open, 'deny')).status < 400;
     const waiting = [];
     for (let i = 0; i <= limit; i++) {
-      const held = await api('POST', '/api/guard?record=true', ask(`smokewait${RUN} apply ${i}/x`));
-      if (held.json?.decision === 'require_approval' && held.json?.action_id) waiting.push(held.json.action_id);
+      const id = await create(`smokewait${RUN} apply ${i}/x`);
+      if (id) waiting.push(id);
     }
     const during = await overLimit();
     check('T2', `${limit + 1} denied asks of one command are not over the limit`,
-      denied === limit + 1 && !during.keys.includes(`smokedeny${RUN} apply`),
-      `denied=${denied} over=${JSON.stringify(during.keys)}`);
+      denied && !during.keys.includes(`smokedeny${RUN} apply`),
+      `denied=${denied} requests=${repeats.size} over=${JSON.stringify(during.keys)}`);
     check('T2', `${limit + 1} unanswered asks of one command still are`,
       waiting.length === limit + 1 && during.keys.includes(`smokewait${RUN} apply`),
       `waiting=${waiting.length} over=${JSON.stringify(during.keys)}`);
