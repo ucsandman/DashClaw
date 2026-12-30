@@ -3,7 +3,7 @@
     "id": "cline-marketplace",
     "venue": "Cline MCP Marketplace",
     "action_label": "Open the prefilled submission issue",
-    "url": "https://github.com/cline/mcp-marketplace/issues/new?template=mcp-server-submission.yml&title=%5BServer%20Submission%5D%3A%20DashClaw&repo-url=https%3A%2F%2Fgithub.com%2Fucsandman%2FDashClaw%2Ftree%2Fmain%2Fmcp-server&logo=https%3A%2F%2Fraw.githubusercontent.com%2Fucsandman%2FDashClaw%2Fmain%2Fdocs%2Flaunch%2Flistings%2Flogo-400.png&additional-info=DashClaw%20lets%20Cline%20check%20a%20policy%20before%20a%20risky%20action%2C%20record%20what%20it%20did%20and%20wait%20for%20my%20approval.%20Local%20stdio%20server%2C%20started%20with%20npx%20-y%20%40dashclaw%2Fmcp-server.%20It%20needs%20DASHCLAW_URL%20and%20DASHCLAW_API_KEY%20from%20a%20DashClaw%20instance%2C%20self%20hosted%20or%20a%20hosted%20trial.%20Without%20both%20it%20starts%20but%20lists%20no%20tools.%20With%20them%20it%20lists%2019%20tools.%20Install%20steps%20are%20in%20mcp-server%2Fllms-install.md.%20The%20tools%20are%20cooperative.%20They%20do%20not%20intercept%20other%20tools.%20If%20the%20working%20directory%20is%20not%20writable%2C%20set%20DASHCLAW_LOCAL_HOME.",
+    "url": "https://github.com/cline/mcp-marketplace/issues/new?template=mcp-server-submission.yml&title=%5BServer%20Submission%5D%3A%20DashClaw&repo-url=https%3A%2F%2Fgithub.com%2Fucsandman%2FDashClaw%2Ftree%2Fmain%2Fmcp-server&logo=https%3A%2F%2Fraw.githubusercontent.com%2Fucsandman%2FDashClaw%2Fmain%2Fdocs%2Flaunch%2Flistings%2Flogo-400.png&additional-info=DashClaw%20lets%20Cline%20check%20a%20policy%20before%20a%20risky%20action%2C%20record%20what%20it%20did%20and%20wait%20for%20my%20approval.%20Local%20stdio%20server%2C%20started%20with%20npx%20-y%20%40dashclaw%2Fmcp-server.%20It%20needs%20DASHCLAW_URL%20and%20DASHCLAW_API_KEY%20from%20a%20DashClaw%20instance%2C%20self%20hosted%20or%20a%20hosted%20trial.%20Without%20both%20it%20starts%20but%20lists%20no%20tools.%20With%20them%20it%20lists%2019%20tools.%20Install%20steps%20are%20in%20mcp-server%2Fllms-install.md.%20The%20tools%20are%20cooperative.%20They%20do%20not%20intercept%20other%20tools.",
     "prefilled": true,
     "fields": [
       {
@@ -20,7 +20,7 @@
       },
       {
         "label": "Additional Information",
-        "value": "DashClaw lets Cline check a policy before a risky action, record what it did and wait for my approval. Local stdio server, started with npx -y @dashclaw/mcp-server. It needs DASHCLAW_URL and DASHCLAW_API_KEY from a DashClaw instance, self hosted or a hosted trial. Without both it starts but lists no tools. With them it lists 19 tools. Install steps are in mcp-server/llms-install.md. The tools are cooperative. They do not intercept other tools. If the working directory is not writable, set DASHCLAW_LOCAL_HOME."
+        "value": "DashClaw lets Cline check a policy before a risky action, record what it did and wait for my approval. Local stdio server, started with npx -y @dashclaw/mcp-server. It needs DASHCLAW_URL and DASHCLAW_API_KEY from a DashClaw instance, self hosted or a hosted trial. Without both it starts but lists no tools. With them it lists 19 tools. Install steps are in mcp-server/llms-install.md. The tools are cooperative. They do not intercept other tools."
       },
       {
         "label": "Installation Testing, box 1 (tick only after you did it)",
@@ -31,8 +31,8 @@
         "value": "The server is stable and ready for public use"
       }
     ],
-    "prerequisite": "The files from this work must be on the main branch first. Then, in Cline with your own model, say: install the DashClaw MCP server using only mcp-server/llms-install.md. Confirm dashclaw_policies_list returns without an error. Tick box 1 only if that works.",
-    "evidence": "docs/launch/listings/install-test-2026-12-29.md. Tested: the settings entry from llms-install.md, followed by script, and Cline's own MCP client library (19 tools). Not tested: the Cline agent reading the file.",
+    "prerequisite": "In Cline with your own model, say: install the DashClaw MCP server using only mcp-server/llms-install.md. Confirm dashclaw_policies_list returns without an error. Tick box 1 only if that works.",
+    "evidence": "docs/launch/listings/install-test-2026-12-30.md. Tested: the settings entry from llms-install.md, followed by script, and Cline's own MCP client library (19 tools). Not tested: the Cline agent reading the file.",
     "why_owner": "The form asks the submitter to confirm a test in Cline. That test needs a model provider key and a person. It has not been done.",
     "est_minutes": 15
   },
@@ -97,8 +97,8 @@
         "value": "Policy checks, human approvals and action records for AI agents. Needs a DashClaw instance URL and API key."
       }
     ],
-    "prerequisite": "The files from this work must be on the main branch first. Decide whether to ship a bundle at all: the project retired its Claude Desktop .mcpb because Desktop's bundled Node crashed the server, and a Smithery user on Desktop could hit the same crash. That was not tested here.",
-    "evidence": "docs/launch/listings/install-test-2026-12-29.md (MCPB section). The bundle validated, unpacked and listed 19 tools. Publishing was not tried. smithery.ai could not be opened from the test machine.",
+    "prerequisite": "Decide whether to ship a bundle at all: the project retired its Claude Desktop .mcpb because Desktop's bundled Node crashed the server, and a Smithery user on Desktop could hit the same crash. That was not tested here.",
+    "evidence": "docs/launch/listings/install-test-2026-12-30.md (MCPB section). The bundle validated, unpacked and listed 19 tools. Publishing was not tried. smithery.ai could not be opened from the test machine.",
     "why_owner": "Publishing needs your Smithery sign in.",
     "est_minutes": 15
   },
@@ -119,7 +119,7 @@
       }
     ],
     "prerequisite": "Search mcp.so for DashClaw first. Search results report paid plans and disagree on a free one. Read the price on the page and pay only if you want to.",
-    "evidence": "mcp.so could not be opened from the test machine. The form and its two fields come from web search results, not from the page itself. docs/launch/listings/install-test-2026-12-29.md",
+    "evidence": "mcp.so could not be opened from the test machine. The form and its two fields come from web search results, not from the page itself. docs/launch/listings/install-test-2026-12-30.md",
     "why_owner": "The form may need your account and a payment choice.",
     "est_minutes": 5
   },
@@ -169,7 +169,7 @@
     "fields": [
       {
         "label": "Build step",
-        "value": "npm install -g @dashclaw/mcp-server@3.1.11"
+        "value": "npm install -g @dashclaw/mcp-server@3.1.12"
       },
       {
         "label": "Command",
@@ -185,7 +185,7 @@
       }
     ],
     "prerequisite": "Sign in to Glama as the listing maintainer. Check which version the current release shows. Skip this if it is already current.",
-    "evidence": "docs/launch/listings/install-test-2026-12-29.md. With placeholder values the package lists 19 tools. The listing page could not be opened from the test machine. A web search summary still showed 2.0.0.",
+    "evidence": "docs/launch/listings/install-test-2026-12-30.md. With placeholder values the package lists 19 tools. The listing page could not be opened from the test machine. A web search summary still showed 2.0.0.",
     "why_owner": "Releases are published from your signed in Glama session.",
     "est_minutes": 10
   }
