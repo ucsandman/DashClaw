@@ -2,7 +2,7 @@
 every command and the act must tell two different commands apart.
 
 Shared cases: __tests__/fixtures/act-masking-vectors.json. The server half is
-__tests__/unit/masked-approval-binding.test.ts.
+__tests__/unit/masked-approval-binding.test.js.
 """
 
 import json
@@ -121,6 +121,32 @@ class ActMaskingTests(unittest.TestCase):
         for send in SENDERS:
             with self.subTest(send.__name__):
                 self.assertEqual(self.act(send, "deploy --verbose"), shell("deploy --verbose"))
+
+    def test_failure_text_is_masked(self):
+        client = Client()
+
+        def fail():
+            raise RuntimeError("Command failed: deploy --token=Zx9Zx9Zx9")
+
+        with self.assertRaises(RuntimeError):
+            client.run_governed(shell("deploy --token=Zx9Zx9Zx9"), {"action_type": "deploy", "declared_goal": GOAL}, fail)
+        client.update_outcome("act_1", "failed", error_message="token=Zx9Zx9Zx9", output_summary="token=Zx9Zx9Zx9")
+        self.assertIn("Command failed: deploy --token=[REDACTED]", json.dumps(client.sent))
+        self.assertNotIn("Zx9Zx9Zx9", json.dumps(client.sent))
+
+    def test_a_durable_approval_accepts_a_masked_script(self):
+        client = Client()
+        act = {**shell("node a.mjs"), "script": {"path": "a.mjs", "content_excerpt": "const token = process.env.TOKEN;"}}
+        try:
+            client.run_governed(act, {"action_type": "deploy", "declared_goal": GOAL, "approval_window_seconds": 3600}, lambda: "ran")
+        except ValueError as error:
+            self.fail(str(error))
+        except Exception:  # the stub server knows nothing about durable approvals
+            pass
+        self.assertRegex(client.sent[0]["act"]["fingerprint"], r"^hmac-sha256:")
+        with self.assertRaises(ValueError):
+            client.run_governed(shell("deploy --token=abc"),
+                                {"action_type": "deploy", "declared_goal": GOAL, "approval_window_seconds": 3600}, lambda: "ran")
 
 
 if __name__ == "__main__":

@@ -6,28 +6,27 @@
  */
 import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { computeActContentHash } from '@/lib/act-content-hash.js';
+import { computeActContentHash, isApprovalForAnotherAct } from '@/lib/act-content-hash.js';
 import { evaluateGuard, __resetGuardCaches } from '@/lib/guard.js';
 import { buildApprovalPreview } from '@/lib/plain-language/approval-preview';
+import { commandShapeKey } from '@/lib/policy-shapes';
 import { scanSensitiveData } from '@/lib/security.js';
 import { validateGuardInput } from '@/lib/validate.js';
 import { DashClaw, scrubAct } from '../../sdk/dashclaw.js';
 import openclawPlugin from '../../packages/openclaw-plugin/src/index';
+import { hasRedactionMarker } from '../../cli/lib/contained.js';
 import vectors from '../fixtures/act-masking-vectors.json';
 
 vi.mock('@/lib/repositories/settings.repository.js', () => ({ getSettings: vi.fn(async () => []) }));
-
-type Act = Record<string, unknown> & { command: string; fingerprint?: string };
-type Sent = { path: string; method: string; body: Record<string, unknown> & { act: Act } };
 
 const APPROVED = 'deploy --token=abc';
 const REBOOT = 'deploy --token=abc;reboot';
 const OTHER_VALUE = 'deploy --token=xyz';
 const GOAL = 'Deploy the site';
 
-function captureFetch(): Sent[] {
-  const sent: Sent[] = [];
-  vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
+function captureFetch() {
+  const sent = [];
+  vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
     const path = new URL(String(url)).pathname;
     const method = init.method ?? 'GET';
     const body = init.body ? JSON.parse(String(init.body)) : {};
@@ -42,22 +41,26 @@ function captureFetch(): Sent[] {
 }
 
 const node = () => new DashClaw({ baseUrl: 'https://dashclaw.test', apiKey: 'test-key', agentId: 'a1' });
-const shell = (command: string) => ({ kind: 'shell', command });
+const shell = (command) => ({ kind: 'shell', command });
 
-async function throughOpenClaw(command: string): Promise<Sent[]> {
+let calls = 0;
+async function callOpenClaw(toolName, params, error) {
   const sent = captureFetch();
-  const handlers = new Map<string, (event: unknown, ctx: unknown) => Promise<unknown>>();
-  (openclawPlugin as unknown as { register(api: unknown): void }).register({
+  const handlers = new Map();
+  openclawPlugin.register({
     pluginConfig: { dashclawUrl: 'https://dashclaw.test', dashclawApiKey: 'test-key', agentId: 'a1', autoPairing: false },
-    on: (name: string, handler: (event: unknown, ctx: unknown) => Promise<unknown>) => handlers.set(name, handler),
+    on: (name, handler) => handlers.set(name, handler),
   });
-  await handlers.get('before_tool_call')!(
-    { toolName: 'bash', params: { command }, runId: `run_${command}`, toolCallId: `call_${command}` }, {});
-  return sent.filter((request) => request.body.act);
+  const call = { toolName, params, runId: 'run_1', toolCallId: `call_${++calls}` };
+  await handlers.get('before_tool_call')(call, {});
+  if (error) await handlers.get('after_tool_call')({ ...call, error }, {});
+  return sent;
 }
+const throughOpenClaw = async (command) =>
+  (await callOpenClaw('bash', { command })).filter((request) => request.body.act);
 
 /** Every request in which a client can put an act on the wire. */
-const CLIENTS: Array<[string, (command: string) => Promise<Sent[]>]> = [
+const CLIENTS = [
   ['Node SDK guard()', async (command) => {
     const sent = captureFetch();
     await node().guard({ action_type: 'deploy', declared_goal: GOAL, act: shell(command) }, { record: true });
@@ -77,19 +80,19 @@ const CLIENTS: Array<[string, (command: string) => Promise<Sent[]>]> = [
 ];
 
 /** The act a client puts on the wire. All requests for one command must agree. */
-async function actSent(send: (command: string) => Promise<Sent[]>, command: string): Promise<Act> {
+async function actSent(send, command) {
   const acts = (await send(command)).map((request) => request.body.act);
   expect(acts.length).toBeGreaterThan(0);
   for (const act of acts) expect(act).toEqual(acts[0]);
-  return acts[0]!;
+  return acts[0];
 }
 
 let orgs = 0;
 /** Ask the guard about `retry` while an approval for `approved` is on file. */
-async function decide(approved: Act, retry: Act) {
+async function decide(approved, retry) {
   __resetGuardCaches();
   const hash = computeActContentHash(approved);
-  const sql = ((strings: TemplateStringsArray, ...values: unknown[]) => {
+  const sql = (strings, ...values) => {
     const text = strings.join('?');
     if (text.includes('FROM guard_policies')) {
       return Promise.resolve([{ id: 'gp_1', name: 'Review deploys', policy_type: 'require_approval',
@@ -99,15 +102,15 @@ async function decide(approved: Act, retry: Act) {
       return Promise.resolve([{ action_id: 'act_approved', approved_by: 'user_admin', act_content_hash: hash }]);
     }
     return Promise.resolve([]);
-  }) as unknown as Parameters<typeof evaluateGuard>[2];
-  (sql as unknown as { query: () => Promise<unknown[]> }).query = async () => [];
+  };
+  sql.query = async () => [];
   return evaluateGuard(`org_masked_${++orgs}`, {
     agent_id: 'a1', action_type: 'deploy', declared_goal: GOAL, risk_score: 40,
     client_capabilities: ['execution_claims'], act: retry,
   }, sql);
 }
 
-function reviewerSees(act: Act): string {
+function reviewerSees(act) {
   const stored = JSON.parse(JSON.stringify({ act }), (_key, value) =>
     (typeof value === 'string' ? scanSensitiveData(value).redacted : value));
   return buildApprovalPreview({ action_id: 'act_1', status: 'pending_approval', action_type: 'deploy',
@@ -149,7 +152,7 @@ describe.each(CLIENTS)('an approval through %s', (_name, send) => {
   });
 
   it('gives the two commands different retry keys', async () => {
-    const keys = async (command: string) => (await send(command))
+    const keys = async (command) => (await send(command))
       .map((request) => request.body.idempotency_key).filter(Boolean);
     const [first, second] = [await keys(APPROVED), await keys(OTHER_VALUE)];
     expect(first.some((key) => second.includes(key))).toBe(false);
@@ -169,7 +172,7 @@ describe('the server', () => {
   });
 
   it('accepts a well formed fingerprint and rejects anything else in its place', () => {
-    const input = (fingerprint: unknown) => ({ action_type: 'deploy', act: { ...shell(APPROVED), fingerprint } });
+    const input = (fingerprint) => ({ action_type: 'deploy', act: { ...shell(APPROVED), fingerprint } });
     expect(validateGuardInput(input(vectors.fingerprint.value)).valid).toBe(true);
     expect(validateGuardInput(input('abc')).valid).toBe(false);
   });
@@ -180,6 +183,11 @@ describe('the server', () => {
     ['token= reboot', 'reboot'],
     ['$token = Restart-Computer', 'Restart-Computer'],
     ['x=Bearer reboot', 'reboot'],
+    ['x=1>Bearer reboot', 'reboot'],
+    ['env -u Bearer reboot', 'reboot'],
+    ['x=Bearer "reboot"', 'reboot'],
+    ['echo -----BEGIN ENCRYPTED PRIVATE KEY-----; reboot', 'reboot'],
+    ['echo -----BEGIN ENCRYPTED PRIVATE KEY-----\nreboot', 'reboot'],
     ['deploy --token\nreboot', 'reboot'],
   ])('shows the reviewer what follows a secret in %s', (command, visible) => {
     const text = reviewerSees({ kind: 'shell', command });
@@ -191,14 +199,108 @@ describe('the server', () => {
     'psql postgres://app:pw;reboot;x@db.example.com/main',
     `echo 'password='; reboot; echo 'done'`,
     'deploy --token="abc; $(reboot)"',
+    'API_KEY= wipe-production-database',
+    'A=Bearer wipe-production-database.sh',
+    'x=""Bearer wipe-production-database.sh',
+    'x="Authorization: "Bearer reboot',
+    'x=Authorization:Bearer reboot',
+    `x='-----BEGIN A PRIVATE KEY-----' ./wipe.sh '-----END A PRIVATE KEY-----'`,
   ])('says so when a secret it hides may hold a command: %s', (command) => {
-    expect(reviewerSees({ kind: 'shell', command })).toMatch(/reboot|hides a shell operator/);
+    const seen = reviewerSees({ kind: 'shell', command });
+    expect(seen).toMatch(/_may_hide_a_command\]/);
+    expect(hasRedactionMarker(seen)).toBe(true); // so `dashclaw promote` never replays it
+  });
+
+  it('warns the reviewer when an older client does not say what it hid', () => {
+    const consequences = (act) => buildApprovalPreview({ action_id: 'act_1', status: 'pending_approval', context: { act } }).consequences.join(' ');
+    const act = { kind: 'shell', command: 'deploy --token=[REDACTED]' };
+    expect(consequences(act)).toMatch(/a second command may be hidden/i);
+    expect(consequences({ ...act, fingerprint: vectors.fingerprint.value })).not.toMatch(/hidden/i);
+  });
+
+  it('adds no note to an ordinary masked header or private key', () => {
+    const key = `-----BEGIN PRIVATE KEY-----\n${'Ab1+'.repeat(16)}\n${'Ab1/'.repeat(8)}\n-----END PRIVATE KEY-----`;
+    const act = { kind: 'shell', command: `curl -H "Authorization: Bearer ${'Zx9'.repeat(8)}" -d '${key}'` };
+    const seen = buildApprovalPreview({ action_id: 'act_1', context: { act } }).evidence[0].text;
+    expect(seen).not.toMatch(/may_hide|Zx9|Ab1/);
+  });
+});
+
+describe('an approval on file for a masked command', () => {
+  const masked = { kind: 'shell', command: 'deploy --token=[REDACTED]' };
+  const bound = { ...masked, fingerprint: vectors.fingerprint.value };
+  const row = (act) => ({ status: 'running', approved_by: 'user_admin', act_content_hash: computeActContentHash(act) });
+
+  it('is not handed to another command through a shared retry key', () => {
+    expect(isApprovalForAnotherAct(row(masked), masked)).toBe(true);
+    expect(isApprovalForAnotherAct(row(bound), { ...bound, fingerprint: `hmac-sha256:${'0'.repeat(64)}` })).toBe(true);
+    expect(isApprovalForAnotherAct({ ...row(masked), approved_by: null, status: 'pending_approval' }, masked)).toBe(true);
+    expect(isApprovalForAnotherAct(row(bound), undefined)).toBe(true);
+  });
+
+  it('still answers a real retry, and an action nobody had to approve', () => {
+    expect(isApprovalForAnotherAct(row(bound), bound)).toBe(false);
+    expect(isApprovalForAnotherAct(row(shell('ls')), shell('ls'))).toBe(false);
+    expect(isApprovalForAnotherAct({ status: 'running', approved_by: null, act_content_hash: 'x' }, masked)).toBe(false);
+    expect(isApprovalForAnotherAct({ ...row(bound), act_content_hash: null }, undefined)).toBe(false);
+  });
+});
+
+describe('what a client sends besides the act', () => {
+  const failure = 'Command failed: deploy --token=Zx9Zx9Zx9';
+
+  it('masks the secret in failure text from the Node SDK', async () => {
+    const sent = captureFetch();
+    await node().runGoverned(shell('deploy --token=Zx9Zx9Zx9'), { action_type: 'deploy', declared_goal: GOAL },
+      async () => { throw new Error(failure); }).catch(() => {});
+    await node().updateOutcome('act_1', { status: 'failed', error_message: failure, output_summary: failure });
+    expect(JSON.stringify(sent)).toContain('Command failed: deploy --token=[REDACTED]');
+    expect(JSON.stringify(sent)).not.toContain('Zx9Zx9Zx9');
+  });
+
+  it('masks the secret in failure text from the OpenClaw plugin', async () => {
+    const sent = await callOpenClaw('bash', { command: 'deploy --token=Zx9Zx9Zx9' }, failure);
+    expect(JSON.stringify(sent)).toContain('Command failed: deploy --token=[REDACTED]');
+    expect(JSON.stringify(sent)).not.toContain('Zx9Zx9Zx9');
+  });
+
+  it.each([
+    ['a command too long to send', 'bash', (secret) => ({ command: `deploy --token=${secret} ${'x'.repeat(8300)}` })],
+    ['a tool without an act', 'cron', (secret) => ({ run: `deploy --token=${secret}` })],
+    ['a tool whose goal shows no input', 'apply_patch', (secret) => ({ input: `+token=${secret}` })],
+    ['a secret field', 'cron', (secret) => ({ apiToken: secret, secret: { value: [secret] } })],
+  ])('keeps two OpenClaw calls apart when no act can: %s', async (_name, tool, params) => {
+    const goal = async (secret) => {
+      const sent = await callOpenClaw(tool, params(secret));
+      expect(JSON.stringify(sent)).not.toContain(secret);
+      const goals = sent.map((request) => request.body.declared_goal).filter(Boolean);
+      expect(new Set(goals).size).toBe(1);
+      return goals[0];
+    };
+    expect(await goal('Zx9Zx9Zx9')).toBe(await goal('Zx9Zx9Zx9'));
+    expect(await goal('Zx9Zx9Zx9')).not.toBe(await goal('Qw7Qw7Qw7'));
+  });
+
+  it('shows the next line of a command inside a tool input', async () => {
+    const [request] = await callOpenClaw('cron', { run: 'deploy --token=abc\nreboot' });
+    expect(request.body.declared_goal).toContain('reboot');
+    // The server counts repeated asks by command word. The note must not be one.
+    expect(commandShapeKey(request.body.declared_goal)).toBe(commandShapeKey('cron: {"run":"deploy --token=[REDACTED]\\nreboot"}'));
+  });
+
+  it('keeps durable approvals working for a script or URL with a masked value', async () => {
+    const run = (act) => node().runGoverned(act, { action_type: 'deploy', declared_goal: GOAL, approval_window_seconds: 3600 }, async () => 'ran');
+    const sent = captureFetch();
+    const act = { ...shell('node a.mjs'), script: { path: 'a.mjs', content_excerpt: 'const token = process.env.TOKEN;' } };
+    await run(act).catch((error) => expect(error.message).not.toMatch(/without credentials/));
+    expect(sent[0].body.act.fingerprint).toMatch(/^hmac-sha256:/);
+    await expect(run(shell('deploy --token=abc'))).rejects.toThrow(/without credentials/);
   });
 });
 
 describe('client masks', () => {
-  const cjs = createRequire(import.meta.url)('../../sdk/index.cjs') as { scrubAct: typeof scrubAct };
-  const MASKS: Array<[string, (command: string) => string]> = [
+  const cjs = createRequire(import.meta.url)('../../sdk/index.cjs');
+  const MASKS = [
     ['sdk/dashclaw.js', (command) => scrubAct(shell(command)).command],
     ['sdk/index.cjs', (command) => cjs.scrubAct(shell(command)).command],
   ];

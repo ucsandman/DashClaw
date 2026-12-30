@@ -1,4 +1,5 @@
-import { scanSensitiveData } from '../security';
+import { isUnboundMaskedAct, UNBOUND_MASKED_ACT_WARNING } from '../act-fingerprint';
+import { redactionMarker, scanSensitiveData } from '../security';
 import { describeAction } from './index';
 import type { PermissionMode } from '../guard/scoped-permissions';
 import type { Confidence, PlainDescription } from './types';
@@ -48,9 +49,23 @@ const HOOK_GOAL_LIMIT = 2000;
 const ACT_COMMAND_LIMIT = 8192;
 const DISPLAY_LIMIT = 12000;
 const REDACTION_MARKER = /\[REDACTED(?::[^\]]*)?\]/i;
-const PRIVATE_KEY = /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----[\s\S]*?(?:-----END (?:[A-Z]+ )*PRIVATE KEY-----|$)/g;
+// A key that was cut off has no END line. Then only lines that look like a key are hidden.
+const PRIVATE_KEY = /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----(?:[\s\S]*?-----END (?:[A-Z]+ )*PRIVATE KEY-----|(?:(?:\s|\\[nr])+[A-Za-z0-9+/=]{20,})*)/g;
 const SENSITIVE_KEY = /^(?:authorization|proxy[-_]authorization|cookie|set[-_]cookie|password|passwd|secret|token|access[-_]?token|(?:x[-_])?api[-_]?key|client[-_]?secret|private[-_]?key)$/i;
-const INLINE_CREDENTIAL = /(?:\bBearer\s+|\b(?:password|passwd|token|secret|api[_-]?key)\s*=\s*|--(?:password|passwd|token|secret|api[_-]?key|authorization)\s+)(?:\[REDACTED(?::[^\]]*)?\]|"[^"\n]*"|'[^'\n]*'|[^\s&'"\]]+)/gi;
+// A bare value ends at a shell operator and never starts on the next line, and a
+// bare word given to a $variable is a PowerShell command, so what runs stays visible.
+const INLINE_CREDENTIAL = /(\$[\w:.{[\]]*)?(?:\b(?:password|passwd|token|secret|api[_-]?key)(?:=|[ \t]+=[ \t]*)|--(?:password|passwd|token|secret|api[_-]?key|authorization)[ \t]+)(?:\[REDACTED(?::[^\]]*)?\]|"[^"\n]*"|'[^'\n]*'|([^\s&'"\];|<>()`$]+))/gi;
+// `x=Bearer reboot` runs reboot: the same rule as the clients.
+const BEARER = /(Authorization["']?[ \t]*:[ \t]*["']?)?Bearer[ \t]+(\[REDACTED(?::[^\]]*)?\]|"[^"\n]*"|'[^'\n]*'|[^\s&'"\];|<>()`$]+)/gi;
+const STORED_BEARER = /(Authorization:[ \t]+)?\[REDACTED:bearer_token\]/gi;
+const KEY_TEXT = /^-----BEGIN [A-Z ]+-----(?:(?:\s|\\[nr])+[A-Za-z0-9+/=]{20,})*(?:\s|\\[nr])*(?:-----END [A-Z ]+-----)?$/;
+
+function maskBearer(match: string, header: string | undefined, value: string): string {
+  const plainHeader = /^Authorization:[ \t]+$/i.test(header ?? '');
+  if (value.startsWith('[REDACTED:') || (plainHeader && value === '[REDACTED]')) return match;
+  const token = header || value === '[REDACTED]' || (value.length >= 16 && /\d/.test(value));
+  return token ? `${header ?? ''}${redactionMarker('credential', match, !plainHeader || undefined)}` : match;
+}
 
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -66,8 +81,10 @@ function text(value: unknown): string | null {
 }
 
 function scan(value: string): string {
-  return scanSensitiveData(value.replace(PRIVATE_KEY, '[REDACTED:private_key]'))
-    .redacted.replace(INLINE_CREDENTIAL, (match) => REDACTION_MARKER.test(match) ? match : '[REDACTED:credential]')
+  return scanSensitiveData(value.replace(PRIVATE_KEY, (key) => redactionMarker('private_key', key, !KEY_TEXT.test(key))))
+    .redacted.replace(BEARER, maskBearer).replace(STORED_BEARER, (match, header?: string) =>
+      header ? match : '[REDACTED:bearer_token_may_hide_a_command]').replace(INLINE_CREDENTIAL, (match, variable?: string, bare?: string) =>
+      REDACTION_MARKER.test(match) || (variable && bare) ? match : redactionMarker('credential', match))
     .replace(/[\u202a-\u202e\u2066-\u2069]/g, '\ufffd');
 }
 
@@ -85,6 +102,7 @@ function evidence(kind: ApprovalEvidence['kind'], source: ApprovalEvidence['sour
 function evidenceJson(act: Record<string, unknown>): string | null {
   try {
     return JSON.stringify(act, (key, value: unknown) => {
+      if (key === 'fingerprint') return undefined;
       if (SENSITIVE_KEY.test(key)) return '[REDACTED:credential_field]';
       return typeof value === 'string' ? scan(value) : value;
     }, 2);
@@ -130,7 +148,7 @@ export function buildApprovalPreview(input: ActionReviewInput): ApprovalPreview 
       : text(act?.statement) ? 'Runs a SQL statement' : null;
   const partialAct = act?.truncated === true || act?.incomplete === true || context.act_truncated === true;
   const shellMetadata = act && command
-    ? Object.fromEntries(Object.entries(act).filter(([field]) => !['kind', 'command', 'script'].includes(field))) : null;
+    ? Object.fromEntries(Object.entries(act).filter(([field]) => !['kind', 'command', 'script', 'fingerprint'].includes(field))) : null;
   const items: ApprovalEvidence[] = [];
   if (command) items.push(evidence('command', 'guard', command, partialAct || command.length >= ACT_COMMAND_LIMIT - 1));
   if (script) {
@@ -166,9 +184,12 @@ export function buildApprovalPreview(input: ActionReviewInput): ApprovalPreview 
     confidence: translatedEvidence && incomplete ? 'partial' : translatedEvidence ? translated.confidence : structuredSummary ? 'partial' : 'unknown',
     intent,
     target: safeText(target),
-    consequences: translatedEvidence ? translated.warnings.map(scan)
-      : file ? ['The file may be created or changed.']
-        : method && /^(?:POST|PUT|PATCH|DELETE)$/.test(method) ? ['The receiving service may change data.'] : [],
+    consequences: [
+      ...(isUnboundMaskedAct(act) ? [UNBOUND_MASKED_ACT_WARNING] : []),
+      ...(translatedEvidence ? translated.warnings.map(scan)
+        : file ? ['The file may be created or changed.']
+          : method && /^(?:POST|PUT|PATCH|DELETE)$/.test(method) ? ['The receiving service may change data.'] : []),
+    ],
     reversibility: translatedEvidence && translated.reversible === false ? 'irreversible'
       : !incomplete && translated.confidence === 'high' && translated.reversible === true ? 'reversible' : 'unknown',
     reason: safeText(input.gating_reason) ?? safeText(context._gating_reason),

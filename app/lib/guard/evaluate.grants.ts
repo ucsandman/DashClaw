@@ -4,6 +4,7 @@
  */
 
 import { computeActContentHash } from '../act-content-hash';
+import { isUnboundMaskedAct, UNBOUND_MASKED_ACT_REASON } from '../act-fingerprint';
 import { grantMatches, grantIsExpired, grantCoversRisk, grantMaxRisk, commandShapeKey } from '../policy-shapes';
 import { INTERRUPTION_BUDGET_DEFAULTS } from '../posture/loosening';
 import type { GuardEvalContext, PolicyRow, PolicyRules } from './types';
@@ -398,7 +399,9 @@ const OPERATOR_APPROVAL_WINDOW_MINUTES = 15;
  * act, recomputed here from the retry's own payload. Rows without a stamp
  * keep the tuple match (legacy SDKs, non-act creators): the binding only
  * ever tightens a grant, it never loosens one. Approving act X can no longer
- * authorize a different act Y that shares the tuple.
+ * authorize a different act Y that shares the tuple. An act with a masked
+ * value and no fingerprint of the original is not one exact act, so no approval
+ * covers it (isUnboundMaskedAct).
  *
  * Like allow_grant, this can NEVER override block — blocks are absolute.
  * Best-effort: a lookup failure (including a pre-0045 schema missing the
@@ -409,6 +412,10 @@ export async function applyOperatorApprovalGrant(deps: GuardPhaseDeps, acc: Guar
   const { context, sql, orgId } = deps;
   if (!Array.isArray(context.client_capabilities) || !context.client_capabilities.includes('execution_claims')) return;
   if (!context.agent_id || !context.declared_goal) return;
+  if (isUnboundMaskedAct(context.act)) {
+    acc.reasons.push(UNBOUND_MASKED_ACT_REASON);
+    return;
+  }
   try {
     const actionType = context.action_type ?? null;
     const durableId = typeof context._durable_approval_action_id === 'string' ? context._durable_approval_action_id : null;
@@ -563,6 +570,7 @@ export async function applyPlanStepGrant(deps: GuardPhaseDeps, acc: GuardAccumul
   if (acc.highestDecision !== 'require_approval') return null;
   if (acc.gatingPolicies.some((gate) => gate.scopedGrantEligible !== undefined)) return null;
   if (!Array.isArray(context.client_capabilities) || !context.client_capabilities.includes('execution_claims')) return null;
+  if (isUnboundMaskedAct(context.act)) return null;
 
   try {
     const { findPlanExecutionAuthority } = await import('../repositories/actions.repository.execution');
