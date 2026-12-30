@@ -1,4 +1,5 @@
 import { computeActContentHash } from '../act-content-hash';
+import { isUnboundMaskedAct } from '../act-fingerprint';
 import { RISK_HIGH_MIN } from '../riskThresholds';
 import type { ActInput } from './evidence';
 import type { GuardEvalContext } from './types';
@@ -40,7 +41,7 @@ export function permissionBinding(context: GuardEvalContext): PermissionBinding 
   if (context.verification_status !== 'verified' || !nonempty(principal) || !nonempty(agent) || actionType !== 'api') return null;
   if (principal === 'operator' || principal === 'dev' || principal.startsWith('trial:')) return null;
   if (context.declared_action_type && context.declared_action_type !== actionType) return null;
-  if (!act || typeof act !== 'object' || Array.isArray(act)) return null;
+  if (!act || typeof act !== 'object' || Array.isArray(act) || isUnboundMaskedAct(act)) return null;
   const resource = exactResource(act as ActInput, context);
   const hash = computeActContentHash(act);
   return resource && hash ? { principal_id: principal, agent_id: agent, action_type: actionType, resource, act_content_hash: hash } : null;
