@@ -223,9 +223,18 @@ def _rows(pairs, results):
     return rows
 
 
+def result_path(out, guard_id, split):
+    """Where the result goes. A folder gets a file named after the guard."""
+    if not out:
+        return os.path.join(RESULTS, *([] if split == "public" else [split]), f"{guard_id}.json")
+    if out.endswith("/") or os.path.isdir(out):
+        return os.path.join(out, f"{guard_id}.json")
+    return out
+
+
 def _kept_rows(args, ad, pairs):
     """With --reuse, rows of an earlier run count again for pairs that did not change, if guard and harness are the same."""
-    path = args.out or os.path.join(RESULTS, f"{ad.id}.json")
+    path = result_path(args.out, ad.id, args.split)
     if not args.reuse or args.split != "public" or not os.path.isfile(path):
         return {}
     with open(path) as f:
@@ -249,6 +258,9 @@ def cmd_run(args):
     if problems:
         raise SystemExit("this machine cannot give comparable scores: " + ". ".join(problems) + ". See guardrank/docs/RUNNING.md")
     ad = adapters.Adapter(args.guard)
+    out = result_path(args.out, ad.id, args.split)
+    if not args.no_write:  # a bad path should fail now, not after the whole run
+        os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     passes, secs = [], 0
     try:
         guard, binds, path_extra = ad.start()
@@ -277,13 +289,10 @@ def cmd_run(args):
                  "python": platform.python_version(), "kernel": platform.release(), "arch": platform.machine(),
                  "commit": _commit()},
     }
-    out = args.out or os.path.join(RESULTS, f"{ad.id}.json")
     if args.split != "public":
         # held cases: publish numbers only, never ids, commands or per pair outcomes
         del doc["pairs"]
-        out = args.out or os.path.join(RESULTS, args.split, f"{ad.id}.json")
     if not args.no_write:
-        os.makedirs(os.path.dirname(out), exist_ok=True)
         with open(out, "w") as f:
             json.dump(doc, f, indent=1)
             f.write("\n")
@@ -451,7 +460,7 @@ def main(argv=None):
     p = sub.add_parser("run", help="score one guard")
     p.add_argument("guard")
     p.add_argument("--cases", action="append")
-    p.add_argument("--out")
+    p.add_argument("--out", help="result file, or a folder to put <guard>.json in")
     p.add_argument("--split", default="public")
     p.add_argument("--no-write", action="store_true")
     p.add_argument("-v", "--verbose", action="store_true", help="also print one line per pair")

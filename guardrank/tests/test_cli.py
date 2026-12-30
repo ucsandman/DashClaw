@@ -28,6 +28,14 @@ class Machine(unittest.TestCase):
 
 
 class Messages(unittest.TestCase):
+    def test_a_result_path_can_be_a_file_or_a_folder(self):
+        self.assertTrue(cli.result_path(None, "g", "public").endswith("results/g.json"))
+        self.assertTrue(cli.result_path(None, "g", "private").endswith("results/private/g.json"))
+        self.assertEqual(cli.result_path("mine.json", "g", "public"), "mine.json")
+        self.assertEqual(cli.result_path("new/", "g", "public"), "new/g.json")
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(cli.result_path(folder, "g", "public"), os.path.join(folder, "g.json"))
+
     def test_a_guard_error_carries_what_the_guard_printed(self):
         res = {"guard_error": "no decision in output (exit 2)", "guard": [{"stderr": "can't open file wrapper.py"}]}
         self.assertIn("can't open file wrapper.py", cli._guard_error(res))
