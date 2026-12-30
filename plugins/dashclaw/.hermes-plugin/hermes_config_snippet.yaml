@@ -44,8 +44,9 @@ hooks:
   #    its own rather than inheriting another runtime's green (drizzle/0072).
   #    `--source session-start` throttles it to once/12h and detaches, so
   #    session start is never delayed.
-  #    The third entry sends this repository's facts, secret values removed, so
-  #    the server can write a policy pack for it; you review the pack on
+  #    The third entry sends this repository's facts to your DashClaw server
+  #    only (what looks like a secret is blanked first, best effort), so the
+  #    server can write a policy pack for it; you review the pack on
   #    /policies/packs and nothing turns on until you click. Set
   #    DASHCLAW_REPO_PACK=off to stop it. It works detached.
   on_session_start:

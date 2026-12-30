@@ -110,7 +110,7 @@ export async function generatePack(checkout, base) {
   const { buildProfile } = await import(pathToFileURL(profiler).href);
   const { generateRepoPack } = await import(pathToFileURL(generator).href);
   const profile = buildProfile(digest);
-  const pack = generateRepoPack(profile, { base, defaultBranch: digest.git?.default_branch ?? null });
+  const pack = generateRepoPack(profile, { base, defaultBranch: digest.git?.default_branch ?? null, tree: digest.tree });
   return { digest, profile, pack, policies: pack.policies };
 }
 

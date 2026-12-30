@@ -217,16 +217,20 @@ If the server is unreachable, the credentials are missing, or `settings.local.js
 
 `dashclaw_repo_pack.py` is a third, independent SessionStart hook. It sends facts about the repository the session starts in to `POST /api/policies/generate`, and the server writes a policy pack that names that repository's own production targets, ship commands, secret files and the files git cannot bring back. You read the pack on `/policies/packs`, in the card "Written from this repository". **It never changes a policy.** Nothing turns on until an admin clicks "Turn on this pack".
 
-What leaves the machine, and only to the DashClaw instance you configured:
+Names, hosts, commands and settings from the repository, and the calls your agent made there, are sent to your DashClaw server only. Values that look like secrets are blanked before they leave your machine. That is best effort: a secret that does not look like one, such as a password written as an ordinary word in a command, can still arrive. Set `DASHCLAW_REPO_PACK=off` and nothing is collected or sent.
 
-- git facts: branch, remote (credentials removed) and tag names, and names of files and folders;
-- the text of config and script files such as `package.json`, CI workflows and deploy configs, capped, with secret values removed;
-- for env files, the variable names and the shape of each value (for example the host of a URL, or a length). A secret value is never sent;
-- up to 1,500 tool calls that Claude Code recorded in this repository in the last 14 days, in the form the PreToolUse hook sends live. The server tries the pack on them so the card can say how often it would have interrupted you. This can include calls from before DashClaw was installed. The server keeps at most 30 of them, the ones the pack would have stopped, with recognized tokens removed.
+What is sent:
+
+- git facts: branch, remote (without the login in its address) and tag names, and names of files and folders;
+- the text of config, script and documentation files such as `package.json`, CI workflows and deploy configs, capped, with values that look like secrets blanked;
+- for env files, the variable names and the shape of each value: the host of a URL, a plain word such as `production`, or only the length of a value that looks like a secret;
+- up to 1,500 tool calls that Claude Code recorded in this checkout in the last 14 days: the shell command, the path a file tool wrote, the settings a config file write changed, the names an MCP call was aimed at, and the text of a script when the command runs one that git tracks here. The text of a file write and the prompt of a sub-agent are left out. Commit messages and files written inside a command (`cat > x <<EOF`) are reduced where the hook recognizes them. The server tries the pack on the calls so the card can say how often it would have interrupted you. This can include calls from before DashClaw was installed. The server keeps at most 30 of them, the ones the pack would have stopped.
+
+The upload does not follow redirects: it reaches the configured address or fails.
 
 The hook decides what to do in one small file read and does the work in a detached process, so session start is not delayed. It uploads only when the repository's facts changed or the last upload is more than 7 days old (state: `.claude/.dashclaw-repo-pack.json`). Any failure is silent and leaves the session alone.
 
-Set `DASHCLAW_REPO_PACK=off` to turn it off without uninstalling.
+`DASHCLAW_REPO_PACK=off` turns the hook off without uninstalling it.
 
 Codex and Hermes register the same hook. The comparison with recorded calls reads Claude Code transcripts, so a repository that only Codex or Hermes works in gets a pack without it. An instance needs the `0080_repo_pack_proposals` migration (`npm run db:migrate`).
 

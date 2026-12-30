@@ -4,7 +4,7 @@
 import type { Evidence, ProfileCommand, TargetKind } from '../types';
 import { labelOfUnit, type CiUnit } from './ci';
 import { family, gatherNames, judge, runKeysOf, type Knowledge } from './commands';
-import { labelInName, tierOfLabel, type Tier } from './labels';
+import { labelInName, tierOfLabel, tierOfVarName, type Tier } from './labels';
 import type { Judged, Runnable } from './runnables';
 import type { Scan } from './scan';
 import { readScript, segmentsOf, withDefaults } from './shell';
@@ -21,6 +21,9 @@ export function isLongLived(branch: string): boolean {
 export function tierOfUnit(scan: Scan, unit: CiUnit): Tier | null {
   const label = labelOfUnit(unit, (w) => scan.labelFor(w));
   if (label) return label;
+  const named = [...namesInWith(unit).map((f) => f.value), ...unit.run.flatMap((t) => t.slice(0, 4000).split(/[\s"'=,;()]+/))];
+  const told = new Set(named.map((v) => scan.said.get(v.toLowerCase())).filter((s) => s?.place).map((s) => s?.tier).filter((t): t is Tier => t != null));
+  if (told.size === 1) return [...told][0] ?? null;
   if (unit.tags.length > 0 || unit.onRelease) return 'prod';
   const def = scan.digest.git?.default_branch ?? null;
   for (const b of unit.branches) {
@@ -49,23 +52,38 @@ const DEPLOY_ACTIONS: Array<[RegExp, 'deploy' | 'publish']> = [
   [/capistrano-deploy|kamal/, 'deploy'],
   [/actions\/deploy-pages|actions-gh-pages|github-pages-deploy-action/, 'deploy'],
   [/pulumi\/actions|hashicorp\/tfc-workflows|terraform-apply/, 'deploy'],
-  [/gh-action-pypi-publish|npm-publish|publish-crates|rubygems\/release-gem|semantic-release-action|changesets\/action|goreleaser-action|action-gh-release|create-release|release-action|upload-google-play|upload-testflight/, 'publish'],
+  [/gh-action-pypi-publish|chart-releaser|npm-publish|publish-crates|rubygems\/release-gem|semantic-release-action|changesets\/action|goreleaser-action|action-gh-release|create-release|release-action|upload-google-play|upload-testflight/, 'publish'],
 ];
 
+const SHIP_WORD = /(?:^|[^a-z])(?:deploy(?:s|ment|er)?|rollout|roll-out|release|publish|ship|promote|go-?live)(?![a-z])/;
+// Steps around a deploy that ship nothing themselves.
+const HARMLESS_ACTION = /artifact|cache|checkout|(?:^|[/_-])setup|release-(?:drafter|notes|please)|changelog|metadata|login|sarif|codecov|coverage|slack|notif|discord|lint|scan|semantic-pull|get-|download|wait|status|test|tag|bump|version/;
+
+/** Does this step ship, going by the action it uses? An action nobody here knows is judged by its own name. */
 export function deployAction(uses: string | null): 'deploy' | 'publish' | null {
   if (!uses) return null;
   for (const [re, kind] of DEPLOY_ACTIONS) if (re.test(uses)) return kind;
+  if (/^azure-task\/(?:azure(?:rm)?webapp|azurefunctionapp|azurewebappcontainer|azurecontainerapps|kubernetesmanifest|helmdeploy|azurermwebappdeployment|azureresource\w*deployment|iiswebappdeployment\w*|copyfilesoverssh|ssh$|azurestaticwebapp|awss3upload|beanstalkdeploy\w*|ecsdeploy\w*|lambdadeploy\w*)/.test(uses)) return 'deploy';
+  if (/^(?:azure-task\/(?:dotnetcorecli|nugetcommand|npm)$|travis-deploy\/(?:npm|pypi|rubygems|releases|cargo|packagecloud))/.test(uses)) return /dotnet|nugetcommand|azure-task\/npm/.test(uses) ? null : 'publish';
+  if (/^(?:travis|appveyor)-deploy\/|^codemagic\/publish-/.test(uses)) return 'deploy';
+  if (!HARMLESS_ACTION.test(uses) && (SHIP_WORD.test(uses) || /(?:^|\/)(?:drone-(?:ssh|scp|kubectl|helm|ecs|gke)|push-to-)/.test(uses))) return 'deploy';
   return null;
 }
+
+const SHIP_JOB = /(?:^|[^a-z])(?:deploy(?:s|ment|ing)?|rollout|release|publish|ship|promote|go-?live)(?![a-z])/i;
+/** `curl -X POST "$DEPLOY_HOOK_URL"`: the platform is told to deploy, and nothing else says so. */
+const DEPLOY_HOOK = /\b(?:curl|wget|http|Invoke-(?:WebRequest|RestMethod))\b[^\n]*(?:\$\{?\w*(?:DEPLOY|RENDER|FORGE|COOLIFY|VERCEL|NETLIFY|DOKPLOY|PLOI|PORTAINER)\w*(?:HOOK|URL|TRIGGER)|deploy_?hooks?|build_hooks|api\.render\.com\/deploy|forge\.laravel\.com|\/webhooks?\/(?:deploy|redeploy)|\/deploy\/)/i;
 
 /** Actions that point later steps at a target without shipping themselves. */
 const TARGET_ACTION = /get-gke-credentials|aws-actions\/configure-aws-credentials|google-github-actions\/auth|azure\/(?:login|aks-set-context)|kubectl-config|set-kubeconfig|setup-gcloud|setup-kubectl|amazon-ecs/;
 
 const WITH_KIND: Record<string, TargetKind> = {
+  appname: 'app', webappname: 'app', functionappname: 'app', containerappname: 'app', 'stack-name': 'app', stackname: 'app', 'function-app-name': 'app', family: 'app', release: 'app', releasename: 'app', repo: 'app',
+  kubernetescluster: 'context', 'cluster-id': 'context', resourcegroupname: 'project', resourcegroup: 'project', azuresubscription: 'project', connectedservicename: 'project', gcp_project: 'project', database: 'db',
   'app-name': 'app', app_name: 'app', heroku_app_name: 'app', service: 'app', 'service-name': 'app', function_name: 'app', 'function-name': 'app',
   application_name: 'app', environment_name: 'app', site_id: 'app', 'project-name': 'app', projectname: 'app', app: 'app', name: 'app',
   cluster: 'context', cluster_name: 'context', 'cluster-name': 'context', context: 'context',
-  project_id: 'project', projectid: 'project', project: 'project', 'resource-group': 'project', namespace: 'namespace', bucket: 'bucket', aws_s3_bucket: 'bucket',
+  project_id: 'project', projectid: 'project', project: 'project', 'resource-group': 'project', namespace: 'namespace', bucket: 'bucket', aws_s3_bucket: 'bucket', bucketname: 'bucket',
 };
 
 interface Found { kind: TargetKind; value: string }
@@ -92,7 +110,11 @@ function linesOf(unit: CiUnit): string[] {
   for (const text of unit.run) {
     const body = readScript([...(unit.cwd ? [`cd ${unit.cwd}`] : []), text].join('\n'));
     for (const line of body.lines.slice(0, 120)) {
-      out.push(withDefaults(line.text, body.params));
+      out.push(withDefaults(line.text, body.params).replace(/\$(?:\{(\w+)\}|(\w+))/g, (whole, a?: string, b?: string) => {
+        // `--kube-context $CTX` where the job says `CTX: pier-admin`.
+        const value = unit.env[a ?? b ?? ''];
+        return value && /^[\w./:@-]{1,200}$/.test(value) ? value : whole;
+      }));
     }
   }
   return out;
@@ -111,8 +133,12 @@ export interface UnitShip { ships: boolean; what: string | null }
 
 /** Does this step change its environment? */
 export function unitShips(unit: CiUnit, know: Knowledge, labelled: boolean): UnitShip {
+  let guess: string | null = null;
   const action = deployAction(unit.uses);
   if (action) return { ships: true, what: unit.uses };
+  const named = SHIP_JOB.test(`${unit.job} ${unit.step ?? ''}`);
+  // `status() { curl …; }`: what the step itself defines says nothing by its name.
+  const own = new Set(unit.run.flatMap((t) => [...t.matchAll(/(?:^|[\n;])[ \t]*(?:function[ \t]+)?([\w-]{1,60})[ \t]*\(\)[ \t]*\{/g)].map((m) => m[1] ?? '')));
   for (const text of linesOf(unit)) {
     for (const seg of segmentsOf(text)) {
       if (!seg.program || seg.inert || (seg.subcommand ?? []).some((s) => PREPARES.test(s))) continue;
@@ -120,10 +146,16 @@ export function unitShips(unit: CiUnit, know: Knowledge, labelled: boolean): Uni
       if (v.reach === 'prod' || v.reach === 'deploy?') return { ships: true, what: seg.raw };
       if (v.reach === 'change?' && (SHIP_PROGRAMS.has(family(seg.program)) || seg.effect === 'run')) return { ships: true, what: seg.raw };
       if (v.reach === 'env' && (labelled || Object.values(unit.env).some((x) => /^\$[A-Z]/.test(x)))) return { ships: true, what: seg.raw };
+      // A job somebody named "deploy" does deploy, even with a tool nobody here knows.
+      if (named && !own.has(seg.program) && !unit.pullRequestOnly && (seg.effect === 'unknown' || (seg.effect === 'run' && !know.runnable(runKeysOf(seg))?.reads)) && v.reach === 'none' && !LOCAL_WORK.test(seg.raw)) guess ??= seg.raw;
     }
+    if (DEPLOY_HOOK.test(text)) return { ships: true, what: text };
   }
-  return { ships: false, what: null };
+  return guess ? { ships: true, what: guess } : { ships: false, what: null };
 }
+
+// What a deploy job also does: building, testing, waiting, reporting.
+const LOCAL_WORK = /^\s*(?:sudo\s+)?(?:echo|printf|cd|ls|cat|mkdir|cp|mv|rm|chmod|export|source|sleep|set|test|\[|if|for|jq|sed|awk|grep|tar|zip|unzip|curl\s+-f?s*S?L?|apt(?:-get)?|apk|brew|pip3?|(?:npm|pnpm|yarn|bun)\s+(?:ci|install|i\b|test|run\s+(?:build|test|lint|typecheck|check|format|e2e)|build|test|lint)|npx\s+(?:tsc|eslint|jest|vitest|playwright)|go\s+(?:build|test|mod|vet)|cargo\s+(?:build|test|check|clippy|fmt)|mvn\s+[^\n]*(?:package|verify|test|install)|(?:\.\/)?(?:gradlew?|mvnw)\s+[^\n]*(?:build|test|assemble|check|package|verify)|dotnet\s+(?:build|test|restore|publish|pack)|bundle\s+(?:install|exec\s+(?:rspec|rubocop))|composer\s+(?:install|test)|make\s+(?:build|test|lint|check|install)|docker\s+(?:build|login|compose|tag|run)|git\s+(?:config|fetch|checkout|clone|log|describe|rev-parse|status|diff)|python3?\s+-m\s+(?:build|pytest|pip|venv)|pytest|tox|ruff|black|mypy|flutter\s+(?:build|test|pub|analyze)|hugo|jekyll|mkdocs\s+build)\b/;
 
 /** Record the names CI ships to, with the environment of the step that names them. */
 export function gatherFromCi(scan: Scan, units: CiUnit[], runnables: Runnable[]): void {
@@ -146,15 +178,23 @@ export function gatherFromCi(scan: Scan, units: CiUnit[], runnables: Runnable[])
       const when = unit.tags.length > 0 ? `a push of tag ${unit.tags[0]}` : unit.branches.length > 0 ? `a push to ${unit.branches.join(' or ')}` : 'this workflow';
       const base = { file: unit.file, line: unit.line, tier };
       for (const found of namesInWith(unit)) {
-        const mine = labelInName(found.value) ? null : tier;
+        // What starts a job is a guess at what it is for; the documentation says it.
+        const mine = labelInName(found.value) ? null : scan.said.get(found.value.toLowerCase())?.tier ?? tier;
         scan.note(found.kind, found.value, mine, unit.file, `Job ${unit.job.split(' ')[0]} uses it on ${when}.`, { line: unit.line, family: `ci-${found.kind}` });
       }
       for (const [key, value] of Object.entries(unit.env)) {
         if (/^\$|\$EXPR/.test(value)) continue;
-        for (const t of typedNames(key, value)) scan.note(t.kind, t.value, labelInName(t.value) ? null : tier, unit.file, `${key} of job ${unit.job.split(' ')[0]}.`, { line: scan.lineOf(scan.file(unit.file), key), family: `ci-${t.kind}` });
+        // `stage('Test')` sees the same variables as the deploy; that it tests says nothing about them.
+        const side = tier === 'dev' && !unit.environment && tierOfVarName(key) == null ? null : tier;
+        for (const t of typedNames(key, value)) scan.note(t.kind, t.value, t.local ? 'dev' : labelInName(t.value) ? null : side, unit.file, `${key} of job ${unit.job.split(' ')[0]}.`, { line: scan.lineOf(scan.file(unit.file), key), family: `ci-${t.kind}` });
       }
       for (const text of linesOf(unit)) {
         for (const seg of segmentsOf(text)) {
+          // `gcloud builds submit` with nothing said builds and ships what the file's own substitutions name.
+          if (/^cloudbuild\.(?:ya?ml|json)$/.test(unit.file) && seg.program === 'gcloud' && seg.effect === 'deploy') {
+            const app = seg.positionals[0];
+            if (app && /^[a-z][\w-]+$/.test(app) && !scan.defaults.some((d) => d.signature === 'gcloud builds submit')) scan.defaults.push({ tool: 'gcloud', signature: 'gcloud builds submit', target: { kind: 'app', value: app }, evidence: { file: unit.file, ...(unit.line != null ? { line: unit.line } : {}), note: `${unit.file} deploys ${app} unless a substitution says otherwise.` } });
+          }
           if (seg.program) scan.uses(family(seg.program), unit.file, `CI runs ${seg.program}.`, unit.line);
           const group = gatherNames(scan, seg, { ...base, note: `CI runs ${short(seg.raw || text)} on ${when}.` });
           if (group.length > 1) scan.groups.push(group);
@@ -244,6 +284,9 @@ const PUBLISH: Array<[RegExp, string, string[]]> = [
   [/\buv\s+publish\b/, 'uv', ['uv publish']],
   [/\bgem\s+push\b|rubygems\/release-gem/, 'gem', ['gem push', 'gem yank']],
   [/\bgoreleaser\b/, 'goreleaser', ['goreleaser release']],
+  [/\belectron-builder\b[^\n]{0,200}(?:--publish|-p)[ =](?:always|onTag\w*)/, 'electron-builder', ['electron-builder --publish always', 'electron-builder --publish onTag']],
+  [/\belectron-forge\s+publish\b/, 'electron-forge', ['electron-forge publish']],
+  [/\bbutler\s+push\b/, 'butler', ['butler push']],
   [/npm-publish|changesets\/action|semantic-release/, 'npm', ['npm publish', 'npm unpublish', 'npm deprecate', 'npm dist-tag']],
 ];
 

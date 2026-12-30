@@ -41,6 +41,8 @@ export interface EnvFinding {
   template: boolean;
   /** The key holds application data (a database, a cache, a bucket). */
   data: boolean;
+  /** Its side comes from the documentation, not from the file's name. */
+  told?: boolean;
 }
 
 export interface EnvResult {
@@ -100,6 +102,27 @@ function findingsOf(file: DigestEnvFile, v: EnvVarFact): Array<{ kind: TargetKin
   return out;
 }
 
+/**
+ * One env file leads to a database elsewhere while the others stay on this
+ * machine, and its name is no usual word (`.env.shelter`): that is the real one.
+ */
+function onlyRemote(scan: Scan, files: DigestEnvFile[]): string | null {
+  const away: string[] = [];
+  let here = false;
+  for (const file of files) {
+    const path = normPath(file.path);
+    const hosts = file.vars.flatMap((v) => (v && v.shape === 'url' && DATA_URL_KEY.test(v.key ?? '') ? [String(v.host ?? '').toLowerCase()] : [])).filter((h) => h && !PLACEHOLDER.test(h));
+    if (hosts.length === 0) continue;
+    const local = hosts.every((h) => isLocalHost(h) || isServiceHost(h));
+    if (local) here = true;
+    else if (!envFileKind(path).template) away.push(path);
+  }
+  const one = away[0];
+  if (!here || away.length !== 1 || !one || envFileKind(one).tier || scan.envSaid.has(one)) return null;
+  // `.env` and `.env.local` are whatever this machine works on; those are asked about, not judged.
+  return /(?:^|\/)\.env\.(?!local$)[a-z][\w-]*$/.test(one) ? one : null;
+}
+
 export function scanEnvFiles(scan: Scan): EnvResult {
   const findings: EnvFinding[] = [];
   const secretVars = new Set<string>();
@@ -110,10 +133,13 @@ export function scanEnvFiles(scan: Scan): EnvResult {
     .filter((f) => f && typeof f.path === 'string' && Array.isArray(f.vars))
     .sort((a, b) => a.path.localeCompare(b.path));
 
+  const alone = onlyRemote(scan, files);
   for (const file of files) {
     const path = normPath(file.path);
-    const kind = envFileKind(path);
-    if (!kind.template && kind.tier == null) hasDefaultFile = true;
+    const named = envFileKind(path);
+    if (!named.template && named.tier == null) hasDefaultFile = true;
+    const told = named.template || named.tier ? null : scan.envSaid.get(path)?.tier ?? (path === alone ? 'prod' : null);
+    const kind = told ? { ...named, tier: told } : named;
 
     for (const v of file.vars) {
       if (!v || typeof v.key !== 'string') continue;
@@ -132,6 +158,7 @@ export function scanEnvFiles(scan: Scan): EnvResult {
           local: found.local,
           template: kind.template,
           data: DATA_URL_KEY.test(v.key),
+          ...(told ? { told: true } : {}),
         });
       }
     }
@@ -160,7 +187,7 @@ export function scanEnvFiles(scan: Scan): EnvResult {
       continue;
     }
     const tier = f.tier ?? null;
-    const where = tier === 'prod' ? 'the production env file' : tier ? 'a non-production env file' : 'the default env file';
+    const where = f.told && f.file === alone ? `${f.file}, the only env file here that leaves this machine,` : f.told ? `${f.file}, which the documentation describes as ${tier === 'prod' ? 'the real one' : 'one to work with'},` : tier === 'prod' ? 'the production env file' : tier ? 'a non-production env file' : 'the default env file';
     const sentence = f.tier && tierOfVarName(f.key) === f.tier
       ? `${f.key} names ${f.value}.`
       : `${f.key} in ${where} points at ${f.value}.`;
@@ -170,6 +197,10 @@ export function scanEnvFiles(scan: Scan): EnvResult {
   for (const file of files) {
     const path = normPath(file.path);
     const kind = envFileKind(path);
+    const said = scan.envSaid.get(path);
+    if (!kind.template && !kind.tier && (path === alone || said?.tier === 'prod')) {
+      scan.note('path', path, 'prod', path === alone ? path : said?.file ?? path, path === alone ? 'The only env file here whose database is not on this machine.' : 'The documentation describes this env file as the real one.', { family: 'env-file' });
+    }
     if (kind.template || !kind.tier || !kind.label) continue;
     if (kind.tier === 'prod') {
       scan.note('path', path, 'prod', path, 'The name of this env file says production.', { family: 'env-file' });

@@ -64,7 +64,9 @@ export function labelInName(name: string): NameLabel | null {
     if (!tier) continue;
     // Ordinary English inside longer names (`next-app`, `edge-proxy`,
     // `docker-registry`): these say something only when they stand alone.
-    if (WORD_ONLY.has(token)) continue;
+    if (WORD_ONLY.has(token) && !(token === 'scratch' && i === tokens.length - 1)) continue;
+    // `ledger.pkg.dev`, `snip.workers.dev`: the ending of an address, not an environment.
+    if (token === 'dev' && i === tokens.length - 1 && /\.dev$/.test(lower) && !/(?:^|[./:])(?:settings|config|conf|env|envs|environments|profiles?)\.dev$/.test(lower)) continue;
     // `live-chat-widget` is a product; `acme-live` and `live.acme.io` are an environment.
     if (token === 'live' && i !== 0 && i !== tokens.length - 1) continue;
     return { tier, label: token, base: baseWithout(lower, token) };
@@ -111,6 +113,7 @@ const GENERIC = new Set([
   'assets', 'static', 'uploads', 'media', 'images', 'backup', 'backups', 'logs', 'app-db', 'appdb', 'mydb', 'myapp',
   'my-app', 'my-project', 'project', 'example', 'sample', 'template', 'name', 'none', 'null', 'true', 'false',
   'cluster', 'node', 'base', 'common', 'shared', 'core', 'infra', 'ops', 'platform', 'system', 'kube-system',
+  'bucket', 'buckets', 'host', 'hostname', 'dataset', 'table', 'tables', 'stack', 'context', 'namespace', 'account', 'region', 'env', 'environment', 'value', 'string', 'foo', 'bar', 'testdb',
   'us-east-1', 'us-east-2', 'us-west-1', 'us-west-2', 'eu-west-1', 'eu-central-1', 'us-central1', 'latest',
 ]);
 
@@ -122,7 +125,7 @@ const ENV_WORD = /^(?:production|prod|prd|live|staging|stage|stg|preprod|uat|qa|
  */
 export function isGenericName(kind: string, value: string): boolean {
   const v = value.toLowerCase().trim();
-  if (!v) return true;
+  if (!v || v.includes('redacted')) return true;
   if (kind === 'stage' || kind === 'path' || kind === 'var' || kind === 'remote') return false;
   if (/[\s"'`$<>{}()*?[\]|\\,;]/.test(v)) return true;
   if (GENERIC.has(v)) return true;
@@ -143,6 +146,8 @@ const VAR_DEV = /(?:^|_)(?:DEV|DEVELOPMENT|TEST|TESTING|LOCAL|CI|E2E)(?:_|$)/;
 /** Tier named inside an environment variable NAME: `PROD_DATABASE_URL`, `DATABASE_URL_STAGING`. */
 export function tierOfVarName(key: string): Tier | null {
   const k = key.toUpperCase();
+  // What a CI service sets itself says where a build runs, not what it is for.
+  if (/^(?:CI_(?:COMMIT|PIPELINE|JOB|PROJECT|REGISTRY|SERVER|DEFAULT|MERGE|ENVIRONMENT|API|NODE|RUNNER|REPOSITORY)|GITHUB_|GITLAB_|CIRCLE_|BUILDKITE_|DRONE_|TRAVIS_|BITBUCKET_|BUILD_(?:BUILD|SOURCE))/.test(k)) return null;
   if (VAR_PROD.test(k)) return 'prod';
   if (VAR_STAGING.test(k)) return 'staging';
   if (VAR_DEV.test(k)) return 'dev';

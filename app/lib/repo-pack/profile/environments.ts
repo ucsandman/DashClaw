@@ -33,7 +33,7 @@ const COMMON = new Set([
   'schema', 'schemas', 'values', 'group_vars', 'host_vars', 'roles', 'scripts', 'bootstrap', 'root', 'core', 'infra',
   'network', 'networking', 'app', 'apps', 'web', 'api', 'main', 'variables', 'outputs', 'versions', 'providers', 'backend',
   'terraform', 'initializers', 'locales', 'routes', 'database', 'webpack', 'keys', 'secrets', 'credentials', 'settings',
-  'users', 'policies', 'monitoring', 'ingress', 'service', 'services', 'deployment', 'override', 'in', 'tpl', 'dist', 'package',
+  'users', 'policies', 'compose', 'docker', 'dockerfile', 'monitoring', 'ingress', 'service', 'services', 'deployment', 'override', 'in', 'tpl', 'dist', 'package',
 ]);
 const ENV_PARENT = /^(?:envs?|environments?|overlays?|stages?|stacks?|live|clusters?|inventor(?:y|ies)|accounts?|deployments?|targets?|tenants?|regions?|workspaces?)$/i;
 
@@ -58,7 +58,7 @@ function shapeOf(file: DigestFile): Set<string> {
         keys.add(k);
         if (isRecord(v)) for (const kk of Object.keys(v)) keys.add(`${k}.${kk}`);
       }
-      if (!tree) for (const m of file.content.matchAll(/^\s*([A-Za-z_][\w.-]*)\s*[:=]/gm)) keys.add(m[1] ?? '');
+      if (!tree) for (const m of file.content.matchAll(/^[ \t]*([A-Za-z_][\w.-]*)\s*[:=]/gm)) keys.add(m[1] ?? '');
     }
   } catch {
     // Unreadable: no shape.
@@ -94,12 +94,14 @@ function folderSets(scan: Scan): EnvSet[] {
   for (const [parent, names] of children) {
     if (!parent && names.size > 40) continue;
     if (/(?:^|\/)(?:node_modules|vendor|src|test|tests|__tests__|spec|docs|\.github|migrations)(?:\/|$)/.test(parent)) continue;
-    const labelled = [...names].filter((n) => tierOfLabel(n, true) && !COMMON.has(n.toLowerCase()));
+    const labelled = [...names].filter((n) => scan.tierOfWord(n, true) && (scan.labelFor(n) || !COMMON.has(n.toLowerCase())));
     const knownParent = ENV_PARENT.test(baseName(parent)) || ENV_PARENT.test(baseName(dirName(parent)));
     if (labelled.length === 0 || (labelled.length < 2 && !knownParent)) continue;
+    // `app/lib/demo` beside `app/lib/hosted`: parts of a program, whatever they are called.
+    if (!knownParent && /(?:^|\/)(?:libs?|pkg|internal|cmd|components|pages|routes|views|controllers|models|hooks|features|modules|api)$/.test(parent)) continue;
     // `src/test` beside `src/main`: folders of a code layout, not environments.
-    if (!knownParent && !labelled.some((n) => tierOfLabel(n) === 'prod' || tierOfLabel(n) === 'staging')) continue;
-    const members: EnvMember[] = labelled.map((n) => ({ label: n.toLowerCase(), tier: tierOfLabel(n, true), path: parent ? `${parent}/${n}` : n, dir: true }));
+    if (!knownParent && !labelled.some((n) => scan.tierOfWord(n) === 'prod' || scan.tierOfWord(n) === 'staging')) continue;
+    const members: EnvMember[] = labelled.map((n) => ({ label: n.toLowerCase(), tier: scan.tierOfWord(n, true), path: parent ? `${parent}/${n}` : n, dir: true }));
     for (const name of names) {
       const lower = name.toLowerCase();
       if (labelled.includes(name) || COMMON.has(lower) || !LABELISH.test(lower)) continue;
@@ -138,6 +140,8 @@ function fileSets(scan: Scan): EnvSet[] {
   for (const file of scan.files) {
     const path = normPath(file.path);
     const base = baseName(path);
+    // In code only a settings folder names environments: `test-sdk-live.py` is a script about something live, not an environment.
+    if (/\.(?:py|rb)$/i.test(base) && !/(?:^|\/)(?:settings|configs?|environments?|deploy)\/[^/]+$/i.test(path)) continue;
     if (!CONFIG_FILE.test(base) || /^\.env/.test(base) || /(?:^|\/)\.github\//.test(path) || /^(?:package|tsconfig|jsconfig)(?:\.|$)/.test(base)) continue;
     for (const { skeleton, label } of tokensOf(base)) {
       const key = `${dirName(path)}/${skeleton}`;
@@ -148,9 +152,9 @@ function fileSets(scan: Scan): EnvSet[] {
   }
   const out: EnvSet[] = [];
   for (const [key, list] of groups) {
-    const labelled = list.filter((m) => tierOfLabel(m.label) && !COMMON.has(m.label));
+    const labelled = list.filter((m) => scan.tierOfWord(m.label) && (scan.labelFor(m.label) || !COMMON.has(m.label)));
     if (labelled.length === 0) continue;
-    const members: EnvMember[] = labelled.map((m) => ({ label: m.label, tier: tierOfLabel(m.label), path: normPath(m.file.path), dir: false }));
+    const members: EnvMember[] = labelled.map((m) => ({ label: m.label, tier: scan.tierOfWord(m.label), path: normPath(m.file.path), dir: false }));
     const shapes = labelled.map((m) => shapeOf(m.file));
     for (const m of list) {
       if (labelled.includes(m) || COMMON.has(m.label) || !LABELISH.test(m.label)) continue;
@@ -178,7 +182,13 @@ function envFileSet(scan: Scan): EnvSet | null {
     }
     const m = /^\.env[._-]([a-z][a-z0-9-]*)$/.exec(base) ?? /^([a-z][a-z0-9-]*)\.env$/.exec(base);
     const label = m?.[1] ?? '';
-    if (!label || label === 'local' || COMMON.has(label)) continue;
+    if (!label || label === 'local') continue;
+    const learned = scan.labelFor(label);
+    if (learned) {
+      members.push({ label, tier: learned, path, dir: false, ...(learned === 'prod' ? { why: `${path} holds the settings of ${label}, which the documentation describes as the real one.` } : {}) });
+      continue;
+    }
+    if (COMMON.has(label)) continue;
     const remote = file.vars.some((v) => v.shape === 'url' && v.host && !isLocalHost(v.host) && !isServiceHost(v.host));
     const says = file.vars.find((v) => v.shape === 'plain' && RUNTIME_KEY.test(v.key.toUpperCase()) && v.value.toLowerCase().split(/[._-]/).some((w) => tierOfLabel(w) === 'prod'));
     const member: EnvMember = { label, tier: null, path, dir: false };

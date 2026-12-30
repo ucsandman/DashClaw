@@ -10,8 +10,8 @@
  *
  * Reads:   `repo_packs` on GET /api/policies/templates (fetched by PackGallery)
  * Apply:   POST /api/policies/import   { repo_pack: { root_hash, policies } }
- * Dismiss: POST /api/policies/generate { repo_pack: { root_hash, status } }
- * Choose:  POST /api/policies/generate { repo_pack: { root_hash, choices } }
+ * Dismiss: POST /api/policies/generate { repo_pack: { root_hash, pack_hash, status } }
+ * Choose:  POST /api/policies/generate { repo_pack: { root_hash, pack_hash, choices } }
  *
  * Spec: docs/superpowers/specs/2026-12-29-repo-pack-generator.md
  */
@@ -22,6 +22,7 @@ import { Check, ChevronRight, GitBranch } from 'lucide-react';
 import { patchPolicy } from '../lib/shortListClient';
 import type { RepoPackView } from '../../lib/repo-pack/proposal';
 import type { RepoPackChange, RepoPackPlan } from '../../lib/guardrails/import-pack';
+import type { NeverAsked } from '../../lib/guardrails/repo-pack-exemptions';
 import type { PackLine } from '../../lib/repo-pack/types';
 
 export const REPO_PACK_ANCHOR = 'repository-pack';
@@ -39,6 +40,14 @@ function when(iso: string | null): string {
   const date = iso ? new Date(iso) : null;
   if (!date || Number.isNaN(date.getTime())) return '';
   return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+/** Who sent the digest, as the owner knows them. */
+function sentBy(sender: RepoPackView['sent_by']): string {
+  if (sender?.kind === 'user') return sender.name ?? 'a member of this workspace';
+  if (sender?.kind === 'key') return sender.name ? `the API key "${sender.name}"` : 'an API key without a name';
+  if (sender?.kind === 'operator') return 'the main API key of this server';
+  return 'an unknown sender';
 }
 
 /** "main", "main and release", "main, release and 2 more". */
@@ -98,19 +107,34 @@ export default function RepoPackSection({ packs, onChanged }: { packs: RepoPackV
             It names your own production targets, ship commands, secret files and the files git cannot bring back, and
             shows what it would have stopped in your recent sessions. Nothing turns on until you click.
           </p>
+          <WhatIsSent />
         </div>
       ) : (
         <>
-          <p className="mt-1.5 max-w-3xl text-xs leading-relaxed text-tertiary">
-            Read from the repository&apos;s own config files with secret values removed, then tried on the calls your
-            agent made there in the last 14 days. Nothing turns on until you click.
-          </p>
+          <div className="mt-1.5 max-w-3xl space-y-1.5 text-xs leading-relaxed text-tertiary">
+            <p>
+              Written from the repository&apos;s own config files, then tried on the calls your agent made there in the
+              last 14 days. Nothing turns on until you click.
+            </p>
+            <WhatIsSent />
+          </div>
           <div className="mt-4 divide-y divide-border border-t border-border">
             {packs.map((pack) => <RepoPack key={pack.repo.root_hash} pack={pack} onChanged={onChanged} />)}
           </div>
         </>
       )}
     </section>
+  );
+}
+
+/** The card is where the owner learns what left the machine, so it says exactly that, limits included. */
+function WhatIsSent() {
+  return (
+    <p>
+      Names, hosts, commands and settings from the repository, and the calls your agent made there, are sent to this
+      DashClaw server only. Values that look like secrets are blanked before they leave your machine. That is best
+      effort: a secret that does not look like one can still arrive here.
+    </p>
   );
 }
 
@@ -176,9 +200,12 @@ function RepoPack({ pack, onChanged }: { pack: RepoPackView; onChanged: () => vo
     setBusy('status');
     setError(null);
     try {
-      const res = await post('/api/policies/generate', { repo_pack: { root_hash: pack.repo.root_hash, status: next } });
+      const res = await post('/api/policies/generate', {
+        repo_pack: { root_hash: pack.repo.root_hash, pack_hash: pack.pack_hash, status: next },
+      });
       if (!res.ok) {
         setError(res.status === 403 ? 'Only an admin can decide on a pack.' : String(res.json.error ?? 'That did not save.'));
+        if (res.status === 409) await onChanged();
         return;
       }
       await onChanged();
@@ -187,7 +214,7 @@ function RepoPack({ pack, onChanged }: { pack: RepoPackView; onChanged: () => vo
     } finally {
       setBusy(null);
     }
-  }, [pack.repo.root_hash, onChanged]);
+  }, [pack.repo.root_hash, pack.pack_hash, onChanged]);
 
   const choosePushes = useCallback(async (next: 'ask' | 'record') => {
     setBusy('choice');
@@ -197,7 +224,7 @@ function RepoPack({ pack, onChanged }: { pack: RepoPackView; onChanged: () => vo
     setChose(false);
     try {
       const res = await post('/api/policies/generate', {
-        repo_pack: { root_hash: pack.repo.root_hash, choices: { ship_pushes: next } },
+        repo_pack: { root_hash: pack.repo.root_hash, pack_hash: pack.pack_hash, choices: { ship_pushes: next } },
       });
       if (!res.ok) {
         setError(res.status === 403 ? 'Only an admin can change this.' : String(res.json.error ?? 'That did not save.'));
@@ -211,7 +238,7 @@ function RepoPack({ pack, onChanged }: { pack: RepoPackView; onChanged: () => vo
     } finally {
       setBusy(null);
     }
-  }, [pack.repo.root_hash, onChanged]);
+  }, [pack.repo.root_hash, pack.pack_hash, onChanged]);
 
   const turnOff = useCallback(async (line: { id: string; name: string }) => {
     setBusy(line.id);
@@ -238,7 +265,9 @@ function RepoPack({ pack, onChanged }: { pack: RepoPackView; onChanged: () => vo
   const heading = (
     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
       <h3 className="text-sm font-medium text-primary">{pack.repo.name}</h3>
-      <span className="text-xs text-tertiary">Written {when(pack.generated_at)}</span>
+      <span className="min-w-0 break-words text-xs text-tertiary">
+        {pack.sent_by ? `Sent by ${sentBy(pack.sent_by)} on` : 'Written'} {when(pack.generated_at)}
+      </span>
       {live && (
         <span className="flex items-center gap-1 self-center rounded-full border border-status-success/30 px-2 py-0.5 text-[11px] uppercase tracking-wider text-success">
           <Check size={11} aria-hidden="true" />On
@@ -331,6 +360,8 @@ function RepoPack({ pack, onChanged }: { pack: RepoPackView; onChanged: () => vo
               </ul>
             </div>
           )}
+
+          <Passes groups={pack.never_asked} live={live} />
 
           {pack.open_questions.length > 0 && (
             <div className="mt-4">
@@ -528,6 +559,59 @@ function Line({ line, children }: { line: PackLine; children?: React.ReactNode }
   );
 }
 
+const passCount = (groups: NeverAsked[]) => groups.reduce((n, group) => n + Math.max(1, group.names.length), 0);
+
+/**
+ * What the pack lets through. Closed, with the number in sight: the owner
+ * approves these with the same click as the lines that ask.
+ */
+function Passes({ groups, live }: { groups: NeverAsked[]; live: boolean }) {
+  if (groups.length === 0) return null;
+  return (
+    <div className="mt-4" role="group" aria-label="Never asked about">
+      <span className={LABEL}>Never asked about</span>
+      <p className="mt-2 text-sm leading-relaxed text-secondary">
+        The lines above let these through without asking. A wrong name here is a hole in the pack
+        {live ? '.' : ', so read them before you turn it on.'}
+      </p>
+      <details className="group mt-1">
+        <Summary>{count(passCount(groups), 'thing')} it lets through</Summary>
+        <ul className="mt-2 space-y-3 border-l border-border pl-3">
+          {groups.map((group) => (
+            <li key={group.what}>
+              <p className="break-words text-xs leading-relaxed text-tertiary">
+                <Coded text={group.what} />{group.names.length > 0 ? ` (${group.names.length})` : ''}
+              </p>
+              {group.names.length > 0 && (
+                <ul className="mt-1 flex flex-wrap gap-1.5" aria-label={group.what.replaceAll('`', '')}>
+                  {group.names.map((name) => (
+                    <li key={name} className="break-all rounded border border-border px-1.5 py-0.5 font-mono text-[11px] text-secondary">{name}</li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ul>
+      </details>
+    </div>
+  );
+}
+
+/** The same in a comparison: what one rule lets through from now on, or no longer. Never shortened. */
+function PassChange({ title, groups }: { title: string; groups: NeverAsked[] }) {
+  if (groups.length === 0) return null;
+  return (
+    <span className="mt-1 block text-tertiary">
+      <span className="text-secondary">{title}</span>
+      {groups.map((group) => (
+        <span key={group.what} className="block break-words pl-3">
+          <Coded text={group.what} />{group.names.length > 0 ? `: ${group.names.join(', ')}` : ''}.
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function Changes({ changes, stale }: { changes: RepoPackChange[]; stale: RepoPackPlan['stale'] }) {
   const writes = changes.filter((c) => c.change === 'add' || c.change === 'update');
   const off = changes.filter((c) => c.change === 'kept' && !c.active);
@@ -542,6 +626,8 @@ function Changes({ changes, stale }: { changes: RepoPackChange[]; stale: RepoPac
             {c.change === 'add' ? (c.interrupts ? 'is new.' : 'is new. It only records.') : c.change === 'update' && c.turns_on ? 'is off now and will be turned on.' : 'is rewritten.'}
             {c.change === 'update' && c.added.length > 0 && <span className="block text-tertiary">Adds {c.added.join(', ')}.</span>}
             {c.change === 'update' && c.removed.length > 0 && <span className="block text-tertiary">Drops {c.removed.join(', ')}.</span>}
+            <PassChange title={c.change === 'add' ? 'Never asked about' : 'Never asked about from now on'} groups={c.lets_through} />
+            {c.change === 'update' && <PassChange title="No longer let through" groups={c.no_longer_lets_through} />}
           </li>
         ))}
         {off.map((c) => <li key={c.name}><span className="text-primary">{c.name}</span> is off now and stays off.</li>)}

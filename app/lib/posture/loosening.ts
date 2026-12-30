@@ -536,7 +536,7 @@ export interface BudgetProposal {
   policy_type: string;
   action_type: null;
   /** True when the guard is ALREADY auto-demoting this policy to warn. False
-   *  when it is over budget but `ungrantable`, so nothing was demoted and the
+   *  when it is over budget but `ungrantable` or `budget_exempt`, so nothing was demoted and the
    *  operator's click is the only way out. */
   auto_demoted: boolean;
   ungrantable: boolean;
@@ -603,6 +603,7 @@ export function deriveBudgetProposals(
 
     const rules = parseRules(p.rules);
     const ungrantable = rules.ungrantable === true;
+    const exempt = ungrantable || rules.budget_exempt === true;
     const policyName = typeof p.name === 'string' ? p.name : policyId;
     const policyType = typeof p.policy_type === 'string' ? p.policy_type : 'unknown';
     const exampleIds = Array.isArray(row.example_decision_ids)
@@ -617,14 +618,14 @@ export function deriveBudgetProposals(
       policy_name: policyName,
       policy_type: policyType,
       action_type: null,
-      auto_demoted: !ungrantable,
+      auto_demoted: !exempt,
       ungrantable,
       title: `"${policyName}" is interrupting ${overBy}× faster than you can answer`,
       summary:
         `${fired} ${plural(fired, 'interruption', 'interruptions')} in the last ${windowHours}h ` +
         `against a budget of ${budget}. ` +
-        (ungrantable
-          ? 'This rule is marked ungrantable, so nothing was relaxed automatically — ' +
+        (exempt
+          ? `This rule is marked ${ungrantable ? 'ungrantable' : 'to keep asking'}, so nothing was relaxed automatically — ` +
             'a rule that can be disarmed by firing it is not a rule. Deactivate it here, ' +
             'or fix what is scoring so high.'
           : `New interruptions from this rule are being downgraded to a warning for ` +

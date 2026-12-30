@@ -20,6 +20,7 @@ import {
   toWatchTier,
   watchPolicyType,
 } from './short-list';
+import { EXEMPTING_FIELDS, neverAsked, newlyNeverAsked, packNeverAsked, type NeverAsked } from './repo-pack-exemptions';
 import type { SqlTag } from '../types/db';
 
 export interface ImportedPolicySummary {
@@ -194,10 +195,16 @@ interface StoredPolicyLite {
 }
 
 export type RepoPackChange =
-  /** No row has this name: it will be created. */
-  | { name: string; change: 'add'; interrupts: boolean }
+  /** No row has this name: it will be created. `lets_through` leaves out what this repository's rows that are on let through already. */
+  | { name: string; change: 'add'; interrupts: boolean; lets_through: NeverAsked[] }
   /** This repository's row exists and differs (or is switched off): it will be rewritten in place and turned on. */
-  | { name: string; change: 'update'; id: string; added: string[]; removed: string[]; turns_on: boolean; interrupts: boolean }
+  | {
+    name: string; change: 'update'; id: string; turns_on: boolean; interrupts: boolean;
+    /** What it asks about from now on, and no longer. */
+    added: string[]; removed: string[];
+    /** What it never asks about from now on, and what it no longer lets through. */
+    lets_through: NeverAsked[]; no_longer_lets_through: NeverAsked[];
+  }
   /** This repository's row exists, is on, and already says exactly this. */
   | { name: string; change: 'same'; id: string }
   /** A row with this name exists that this repository did not write: left as it is. */
@@ -279,37 +286,57 @@ function storedName(row: RepoPackRow, byName: Map<string, StoredPolicyLite>, roo
 /** Plain words for the lists a generated rule carries, used to say what a rewrite adds and drops. */
 const FIELD_WORDS: Record<string, string> = {
   unscoped: 'production by default',
-  scoped: 'script that takes an environment',
   local_config: 'local config file',
   commands: 'ship command',
   branches: 'branch',
   tags: 'tag',
   paths: 'path',
-  free: 'free to delete',
   vars: 'secret variable',
+  also: 'also covers',
+  unsorted: 'not in git',
 };
 
-/** Every name a rule lists, as "what: name", so two versions of a rule can be compared as sets. */
+/** Plain words for the fields that are switched on or off. */
+const SWITCH_WORDS: Record<string, string> = {
+  merges: 'merging a pull request',
+  unproven_db: 'deletes in a database whose address the repository does not show',
+  budget_exempt: 'every time, however often it has asked before',
+  common_forms: 'the forms every repository shares, such as names that say production and scripts that say they ship',
+};
+
+/**
+ * Everything a rule asks about, as "what: name", so two versions of a rule can
+ * be compared as sets. What it lets through is not in here: that is
+ * neverAsked() in repo-pack-exemptions.ts, compared on its own.
+ */
 function namedEntries(rules: Record<string, unknown>): Set<string> {
   const out = new Set<string>();
   for (const [key, value] of Object.entries(rules)) {
-    if (key.startsWith('_')) continue;
-    if (Array.isArray(value)) {
-      for (const v of value) if (typeof v === 'string') out.add(`${FIELD_WORDS[key] ?? key}: ${v}`);
-    } else if (value && typeof value === 'object' && (key === 'targets' || key === 'safe')) {
-      const word = key === 'targets' ? 'production' : 'safe';
+    if (key.startsWith('_') || EXEMPTING_FIELDS.has(key) || value === undefined || value === null) continue;
+    if (key === 'targets' && typeof value === 'object') {
       for (const [kind, list] of Object.entries(value as Record<string, unknown>)) {
         if (!Array.isArray(list)) continue;
-        for (const v of list) if (typeof v === 'string') out.add(`${word} ${kind}: ${v}`);
+        for (const v of list) if (typeof v === 'string') out.add(`production ${kind}: ${v}`);
       }
     } else if (key === 'action' && typeof value === 'string') {
       out.add(`when it fires: ${value === 'block' ? 'refuse' : value === 'warn' ? 'record only' : 'ask first'}`);
-    } else if (key === 'merges' && value === true) {
-      out.add('merging a pull request');
+    } else if (Object.hasOwn(SWITCH_WORDS, key) && typeof value === 'boolean') {
+      if (value) out.add(SWITCH_WORDS[key]!);
+    } else if (key === 'proof_from' && typeof value === 'number') {
+      out.add(`calls graded ${value} or higher for risk, unless something shows they are harmless`);
+    } else if (Array.isArray(value)) {
+      for (const v of value) out.add(`${FIELD_WORDS[key] ?? key}: ${typeof v === 'string' ? v : stable(v)}`);
+    } else {
+      // A field this file has no words for yet. Named as it is: a rewrite that
+      // changes a rule must never look as if it changed nothing.
+      out.add(`${key}: ${typeof value === 'object' ? stable(value) : String(value)}`);
     }
   }
   return out;
 }
+
+const letsThrough = (row: Pick<RepoPackRow, 'policy_type' | 'rules'>): NeverAsked[] =>
+  (row.policy_type === 'repo_boundary' ? neverAsked(row.rules) : []);
 
 /**
  * What applying `rows` for the checkout `rootHash` would do to `existing`.
@@ -325,6 +352,8 @@ export function planRepoPackImport(
   const ownedBy = (row: StoredPolicyLite) => parseRules(row.rules)._repo === rootHash;
   const changes: RepoPackChange[] = [];
   const written = new Set<string>();
+  const owned = existing.filter(ownedBy);
+  const known = packNeverAsked(owned.filter(isActive).map((row) => ({ policy_type: String(row.policy_type), rules: parseRules(row.rules) })));
   let usedAfter = countShortListLines(existing.filter(isActive));
   const usedNow = usedAfter;
 
@@ -335,7 +364,7 @@ export function planRepoPackImport(
       // importPolicies keeps an interrupting action only for an explicit opt-in.
       const interrupts = row.rules.short_list === true;
       if (interrupts) usedAfter += 1;
-      changes.push({ name: row.name, change: 'add', interrupts });
+      changes.push({ name: row.name, change: 'add', interrupts, lets_through: newlyNeverAsked(known, letsThrough(row)) });
       written.add(row.name);
       continue;
     }
@@ -352,6 +381,8 @@ export function planRepoPackImport(
     }
     const was = namedEntries(before);
     const now = namedEntries(row.rules);
+    const passed = letsThrough({ policy_type: String(current.policy_type), rules: before });
+    const passes = letsThrough(row);
     const interrupts = isShortListLine(row.policy_type, row.rules);
     if (on && isShortListLine(current.policy_type, before)) usedAfter -= 1;
     if (interrupts) usedAfter += 1;
@@ -361,13 +392,14 @@ export function planRepoPackImport(
       id: String(current.id),
       added: [...now].filter((n) => !was.has(n)),
       removed: [...was].filter((n) => !now.has(n)),
+      lets_through: newlyNeverAsked(passed, passes),
+      no_longer_lets_through: newlyNeverAsked(passes, passed),
       turns_on: !on,
       interrupts,
     });
   }
 
   const inPack = new Set(changes.map((c) => c.name));
-  const owned = existing.filter(ownedBy);
   const stale = owned
     .filter((row) => !inPack.has(String(row.name)) && isActive(row))
     .map((row) => ({

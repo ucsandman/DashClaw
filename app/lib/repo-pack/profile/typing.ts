@@ -5,19 +5,24 @@
 import type { TargetKind } from '../types';
 import { isGenericName, isLocalHost, isServiceHost } from './labels';
 
-export interface Typed { kind: TargetKind; value: string }
+export interface Typed { kind: TargetKind; value: string; /** The address of a database, a bucket or a broker: nobody configures a stranger's. */ data?: boolean; /** Its own address says it is on this machine. */ local?: boolean; /** …by the short name of a service beside it only. */ service?: boolean }
 
 const FQDN = /^(?=.{4,200}$)(?:[a-z0-9_](?:[a-z0-9_-]*[a-z0-9])?\.)+[a-z][a-z0-9-]{1,30}$/i;
 const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 const URL = /^([a-z][a-z0-9+.-]*):\/\/(?:[^@/\s]*@)?([^/?#\s]*)([^?#\s]*)/i;
 const DB_SCHEME = /^(?:postgres|postgresql|mysql|mysql2|mariadb|mongodb|mongodb\+srv|mssql|sqlserver|cockroachdb|clickhouse|redshift|snowflake|jdbc)(?:\+[a-z0-9]+)?$/i;
 const BUCKET_SCHEME = /^(?:s3|s3a|gs|gcs|r2|b2|abfs|abfss|wasb|wasbs)$/i;
-const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{1,120}$/;
+const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}[A-Za-z0-9_]$/;
 
 // Addresses every project shares; naming one says nothing about this repository.
-const PUBLIC_HOST = /(?:^|\.)(?:github\.com|githubusercontent\.com|gitlab\.com|bitbucket\.org|npmjs\.org|npmjs\.com|pypi\.org|crates\.io|rubygems\.org|docker\.io|docker\.com|quay\.io|ghcr\.io|gcr\.io|pkg\.dev|k8s\.io|googleapis\.com|cloudflare\.com|vercel\.sh|vercel\.com|netlify\.com|heroku\.com|fly\.io|render\.com|railway\.app|stripe\.com|sentry\.io|slack\.com|openai\.com|anthropic\.com|google\.com|schema\.org|json-schema\.org|schemastore\.org|w3\.org|apache\.org|terraform\.io|hashicorp\.com|datadoghq\.com|posthog\.com|segment\.io|launchdarkly\.com|sendgrid\.net|mailgun\.net|resend\.com|twilio\.com|amazonaws\.com|azure\.com|digitalocean\.com|supabase\.com|neon\.tech|expo\.dev|pulumi\.com|getsentry\.com|nodesource\.com|kernel\.org|debian\.org|ubuntu\.com|alpinelinux\.org|localhost)$/i;
+const PUBLIC_HOST = /(?:^|\.)(?:github\.com|githubusercontent\.com|gitlab\.com|bitbucket\.org|npmjs\.org|npmjs\.com|pypi\.org|crates\.io|rubygems\.org|docker\.io|docker\.com|quay\.io|ghcr\.io|gcr\.io|pkg\.dev|k8s\.io|googleapis\.com|cloudflare\.com|vercel\.sh|vercel\.com|netlify\.com|heroku\.com|fly\.io|render\.com|railway\.app|stripe\.com|sentry\.io|slack\.com|openai\.com|anthropic\.com|google\.com|schema\.org|json-schema\.org|schemastore\.org|w3\.org|shields\.io|badge\.fury\.io|badgen\.net|coveralls\.io|codeclimate\.com|star-history\.com|contrib\.rocks|deepwiki\.com|apache\.org|terraform\.io|hashicorp\.com|datadoghq\.com|posthog\.com|segment\.io|launchdarkly\.com|sendgrid\.net|mailgun\.net|resend\.com|twilio\.com|amazonaws\.com|azure\.com|digitalocean\.com|supabase\.com|neon\.tech|expo\.dev|pulumi\.com|getsentry\.com|nodesource\.com|kernel\.org|debian\.org|ubuntu\.com|alpinelinux\.org|localhost|modelcontextprotocol\.io|sigstore\.dev|codecov\.io|sonarcloud\.io|snyk\.io|discord\.com|telegram\.org|pagerduty\.com|opsgenie\.com|atlassian\.net|atlassian\.com|microsoft\.com|microsoftonline\.com|nuget\.org|maven\.org|sonatype\.org|gradle\.org|hex\.pm|packagist\.org|getcomposer\.org|pub\.dev|cocoapods\.org|jsr\.io|deno\.land|esm\.sh|unpkg\.com|jsdelivr\.net|cloudflare-dns\.com|letsencrypt\.org|rust-lang\.org|rustup\.rs|python\.org|python-poetry\.org|astral\.sh|nodejs\.org|yarnpkg\.com|bun\.sh|golang\.org|go\.dev|jfrog\.io|helm\.sh|helm\.pm|istio\.io|cncf\.io|grafana\.com|newrelic\.com|honeycomb\.io|rollbar\.com|bugsnag\.com|algolia\.net|auth0\.com|okta\.com|clerk\.dev|clerk\.com|paypal\.com|plaid\.com|shopify\.com|appleid\.apple\.com|apple\.com|facebook\.com|twitter\.com|x\.com|linkedin\.com|notion\.so|airtable\.com|linear\.app|circleci\.com|travis-ci\.(?:com|org)|buildkite\.com|chromatic\.com|expo\.io|mozilla\.org|wikipedia\.org|example\.(?:com|org|net))$/i;
 // …unless the first part is a name of this repository's own.
-const TENANT_HOST = /^([a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*)\.(?:s3(?:[.-][a-z0-9-]+)*\.amazonaws\.com|rds\.amazonaws\.com|[a-z0-9-]+\.rds\.amazonaws\.com|cache\.amazonaws\.com|elb\.amazonaws\.com|execute-api\.[a-z0-9-]+\.amazonaws\.com|neon\.tech|supabase\.(?:co|com)|herokuapp\.com|fly\.dev|vercel\.app|netlify\.app|onrender\.com|railway\.app|up\.railway\.app|azurewebsites\.net|database\.windows\.net|run\.app|web\.app|firebaseapp\.com|workers\.dev|pages\.dev|mongodb\.net|upstash\.io|cloudfront\.net|ondigitalocean\.(?:app|com)|psdb\.cloud|planetscale\.com)$/i;
+const TENANT_HOST = /^([a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*)\.(?:s3(?:[.-][a-z0-9-]+)*\.amazonaws\.com|rds\.amazonaws\.com|[a-z0-9-]+\.rds\.amazonaws\.com|cache\.amazonaws\.com|elb\.amazonaws\.com|execute-api\.[a-z0-9-]+\.amazonaws\.com|neon\.tech|supabase\.(?:co|com)|herokuapp\.com|fly\.dev|vercel\.app|netlify\.app|onrender\.com|railway\.app|up\.railway\.app|azurewebsites\.net|database\.windows\.net|run\.app|web\.app|firebaseapp\.com|workers\.dev|pages\.dev|mongodb\.net|upstash\.io|cloudfront\.net|ondigitalocean\.(?:app|com)|psdb\.cloud|planetscale\.com|[a-z0-9-]+\.database\.azure\.com|azurecontainerapps\.io|azurestaticapps\.net|(?:blob|file|queue|table|dfs)\.core\.windows\.net|redis\.cache\.windows\.net|documents\.azure\.com|cosmos\.azure\.com|servicebus\.windows\.net|azurecr\.io|gigalixirapp\.com|scalingo\.io|cleverapps\.io|koyeb\.app|northflank\.app|platformsh\.site|myshopify\.com|supabase\.in|turso\.io|snowflakecomputing\.com|cloud\.databricks\.com|azuredatabricks\.net|on\.aws|awsapprunner\.com|elasticbeanstalk\.com|amplifyapp\.com|(?:redshift|es|docdb|aoss|mq|kafka)\.[a-z0-9-]*\.?amazonaws\.com|[a-z0-9-]+\.(?:redshift|es|docdb|mq|kafka)\.amazonaws\.com|digitaloceanspaces\.com|r2\.cloudflarestorage\.com|hasura\.app|convex\.cloud|redislabs\.com|redis-cloud\.com|aivencloud\.com|timescale\.com|cockroachlabs\.cloud|elastic-cloud\.com|cloudamqp\.com|confluent\.cloud|deno\.dev|surge\.sh|github\.io|gitlab\.io|vapor-farm-[a-z0-9]+\.com|laravel\.cloud|zeabur\.app|sevalla\.app|deta\.app)$/i;
+
+/** An address a platform hands out to one customer (`acme.fly.dev`). */
+export function isTenantHost(host: string): boolean {
+  return TENANT_HOST.test(host.toLowerCase());
+}
 
 /** Is this a host a rule may be written on? */
 export function ownHost(host: string): boolean {
@@ -29,7 +34,7 @@ export function ownHost(host: string): boolean {
   return !PUBLIC_HOST.test(h);
 }
 
-function hostOf(raw: string): string {
+export function hostOf(raw: string): string {
   return raw.toLowerCase().replace(/^\[|\]$/g, '').replace(/:\d+$/, '');
 }
 
@@ -59,7 +64,7 @@ export function sqlInstancesIn(text: string): string[] {
 }
 
 export function namesInUrl(value: string): Typed[] {
-  const m = URL.exec(value.trim());
+  const m = URL.exec(value.trim().replace(/^jdbc:/i, ''));
   if (!m) return [];
   const scheme = (m[1] ?? '').toLowerCase();
   const host = hostOf(m[2] ?? '');
@@ -69,10 +74,10 @@ export function namesInUrl(value: string): Typed[] {
     return out;
   }
   if (host && !/[${}<>]/.test(host)) {
-    if (ownHost(host) || (DB_SCHEME.test(scheme) && IPV4.test(host))) out.push({ kind: 'host', value: host });
-    if (DB_SCHEME.test(scheme) && !isLocalHost(host)) {
+    if (ownHost(host) || (DB_SCHEME.test(scheme) && IPV4.test(host))) out.push({ kind: 'host', value: host, ...(DB_SCHEME.test(scheme) || /^(?:rediss?|amqps?|kafka|nats|mqtts?|elasticsearch|ssh|s?ftp)$/.test(scheme) ? { data: true } : {}) });
+    if (DB_SCHEME.test(scheme)) {
       const db = (m[3] ?? '').replace(/^\/+/, '').split('/')[0] ?? '';
-      if (db && NAME.test(db)) out.push({ kind: 'db', value: db });
+      if (db && NAME.test(db)) out.push({ kind: 'db', value: db, ...(isLocalHost(host) || isServiceHost(host) ? { local: true, ...(isLocalHost(host) ? {} : { service: true }) } : {}) });
     }
   }
   return out;
@@ -90,7 +95,7 @@ function kindOfKey(key: string, value: string): TargetKind | null {
   if (/(?:^|_)(?:dataset|dataset_id|bq_dataset)$/.test(k)) return 'dataset';
   if (/(?:^|_)(?:table_name|dynamodb_table|database|database_name|db_name|dbname|db|mysql_database|postgres_db|pgdatabase|db_instance|db_instance_identifier|db_instance_id|identifier|cluster_identifier|instance_connection_name)$/.test(k)) return 'db';
   if (/(?:^|_)(?:queue|queue_name|topic|topic_name|function_name|service_name|app|app_name|heroku_app_name|fly_app|site_id|site_name|stack|stack_name|lambda|distribution_id|worker_name|service_id|ecs_service)$/.test(k)) return 'app';
-  if (/(?:^|_)(?:host|hostname|domain|domain_name|api_domain|endpoint|server|servers|hosts|fqdn|url|site_url|base_url|address|app_host|db_host|redis_host|origin)$/.test(k)) return 'host';
+  if (/(?:^|_)(?:host|hostname|domain|domain_name|api_domain|endpoint|server|servers|hosts|fqdn|url|site_url|base_url|address|addr|app_host|db_host|redis_host|origin|app_server|target|ssh)$/.test(k)) return 'host';
   return null;
 }
 
@@ -106,8 +111,21 @@ export function typedNames(key: string, raw: string): Typed[] {
     out.push(...namesInUrl(value));
     return out;
   }
+  // `Host=db.acme.io;Database=core`, `Server=tcp:acme.database.windows.net,1433;Initial Catalog=core`
+  if (/(?:^|;)\s*(?:Host|Server|Data Source)\s*=/i.test(value)) {
+    const at = (re: RegExp) => re.exec(value)?.[1]?.trim() ?? '';
+    const host = hostOf(at(/(?:^|;)\s*(?:Host|Server|Data Source|Address)\s*=\s*(?:tcp:)?([^;,\\]+)/i));
+    const db = at(/(?:^|;)\s*(?:Database|Initial Catalog)\s*=\s*([^;]+)/i);
+    if (host && (ownHost(host) || (IPV4.test(host) && !isLocalHost(host)))) {
+      out.push({ kind: 'host', value: host, data: true });
+      if (NAME.test(db)) out.push({ kind: 'db', value: db });
+    } else if (NAME.test(db) && isLocalHost(host)) out.push({ kind: 'db', value: db, local: true });
+    return out;
+  }
   if (/\s/.test(value) || /[${}<>()*|`[\]]/.test(value)) return out;
   const kind = kindOfKey(key, value);
+  // `RAW_BUCKET = Variable.get("raw_bucket")` gives the name of a setting, `stack: heroku-24` the image an app runs on.
+  if (value.toLowerCase().replace(/[^a-z0-9]+/g, '') === key.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]+/g, '') || /^(?:heroku-\d+|cedar-\d+|container)$/.test(value)) return out;
   if (kind === 'host') {
     const host = hostOf(value);
     if ((FQDN.test(host) && ownHost(host)) || (IPV4.test(host) && !isLocalHost(host))) out.push({ kind: 'host', value: host });

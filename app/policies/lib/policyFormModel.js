@@ -222,6 +222,11 @@ function repoBoundaryNames(rules) {
   }
 }
 
+// Only what is not already the row's own boundary, and only what is known.
+function alsoBoundaries(rules) {
+  return cleanStringList(rules.also).filter((b) => b !== rules.boundary && Object.hasOwn(REPO_BOUNDARY_SENTENCES, b));
+}
+
 /**
  * The plain sentence for one repository boundary, naming a few of its names
  * when the rule carries any. Returns null for an unknown boundary. Shared by
@@ -230,6 +235,9 @@ function repoBoundaryNames(rules) {
 export function repoBoundarySentence(rules = {}) {
   if (!Object.hasOwn(REPO_BOUNDARY_SENTENCES, rules.boundary)) return null;
   const base = REPO_BOUNDARY_SENTENCES[rules.boundary];
+  // A row that draws several lines says each of them; the names belong to the first.
+  const also = alsoBoundaries(rules);
+  if (also.length > 0) return [base, ...also.map((b) => REPO_BOUNDARY_SENTENCES[b])].join(', or ');
   const names = repoBoundaryNames(rules);
   if (names.length === 0) return base;
   const more = names.length > SHOWN_NAMES ? ` (+${names.length - SHOWN_NAMES} more)` : '';
@@ -237,13 +245,15 @@ export function repoBoundarySentence(rules = {}) {
   return `${lead}: ${names.slice(0, SHOWN_NAMES).join(', ')}${more}`;
 }
 
-// Trim the name lists and drop empty ones; every other key passes through.
+// Trim the name lists and drop the ones somebody emptied; every other key
+// passes through. A list that is not made of words (`reads` holds objects) and
+// one stored empty (`branches: []` still speaks about pushes) are kept as they are.
 function compileRepoRules(repoRules) {
   const rules = {};
   for (const [key, value] of Object.entries(repoRules || {})) {
     if (Array.isArray(value)) {
-      const list = cleanStringList(value);
-      if (list.length > 0) rules[key] = list;
+      const list = value.every((entry) => typeof entry === 'string') ? cleanStringList(value) : value;
+      if (list.length > 0 || value.length === 0) rules[key] = list;
     } else if ((key === 'targets' || key === 'safe') && value && typeof value === 'object') {
       const set = compileRepoRules(value);
       if (Object.keys(set).length > 0) rules[key] = set;

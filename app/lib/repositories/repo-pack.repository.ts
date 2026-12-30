@@ -17,8 +17,19 @@ export const REPO_PACK_STATUSES: RepoPackStatus[] = ['proposed', 'applied', 'dis
 /** A checkout id as the collector writes it: first 16 hex chars of sha256(root path). */
 export const ROOT_HASH_RE = /^[0-9a-f]{16}$/;
 
-/** How many checkouts one org keeps a proposal for. The oldest are dropped past this. */
-export const MAX_PROPOSALS_PER_ORG = 50;
+/** How many proposals nobody has answered one org keeps. The oldest of them are dropped past this. */
+export const MAX_OPEN_PROPOSALS_PER_ORG = 50;
+/** What one read returns at most. Answered proposals come first, so open ones can never push them out. */
+const MAX_PROPOSALS_READ = 200;
+
+/**
+ * SQL for "the owner has dealt with this one": it holds a verdict or a choice
+ * now, or it held a verdict before a changed digest re-opened it. The last part
+ * is the `answered` mark, kept in the proposal by every write in this file.
+ */
+const ANSWERED = `(status <> 'proposed' OR decided_at IS NOT NULL
+         OR COALESCE(proposal->>'answered', '') = 'true'
+         OR COALESCE(proposal->'choices', '{}'::jsonb) NOT IN ('{}'::jsonb, 'null'::jsonb))`;
 
 export interface RepoPackProposalRow {
   id: string;
@@ -27,7 +38,7 @@ export interface RepoPackProposalRow {
   repo_name: string;
   status: RepoPackStatus;
   digest_hash: string | null;
-  /** `{ pack, replay, pack_hash }` as stored; shape owned by app/lib/repo-pack/proposal.ts. */
+  /** `{ pack, replay, pack_hash }` as stored; shape owned by app/lib/repo-pack/proposal.ts, except `answered` (this file). */
   proposal: Record<string, unknown>;
   generated_at: string;
   decided_at: string | null;
@@ -135,7 +146,9 @@ export async function upsertRepoPackProposal(
        decided_by = CASE
          WHEN repo_pack_proposals.proposal->>'pack_hash' = $8::text THEN repo_pack_proposals.decided_by
          ELSE NULL END,
-       proposal = EXCLUDED.proposal,
+       proposal = EXCLUDED.proposal || CASE
+         WHEN repo_pack_proposals.status <> 'proposed' OR repo_pack_proposals.proposal->>'answered' = 'true'
+         THEN '{"answered": true}'::jsonb ELSE '{}'::jsonb END,
        generated_at = EXCLUDED.generated_at
      RETURNING *`,
     [
@@ -150,14 +163,17 @@ export async function upsertRepoPackProposal(
     ],
   );
   // Bound the table per org: a caller that invents checkout ids cannot grow it
-  // without limit. The newest proposals win.
+  // without limit. Only proposals nobody has answered give way, oldest first,
+  // so inventing ids cannot wipe what the owner decided either. Answered ones
+  // are as many as an admin clicked, so they need no bound of their own.
   await sql.query(
     `DELETE FROM repo_pack_proposals
-     WHERE org_id = $1 AND id NOT IN (
-       SELECT id FROM repo_pack_proposals WHERE org_id = $1
-       ORDER BY generated_at DESC, id DESC LIMIT $2
+     WHERE org_id = $1 AND id IN (
+       SELECT id FROM repo_pack_proposals
+       WHERE org_id = $1 AND NOT ${ANSWERED}
+       ORDER BY generated_at DESC, id DESC OFFSET $2
      )`,
-    [orgId, MAX_PROPOSALS_PER_ORG],
+    [orgId, MAX_OPEN_PROPOSALS_PER_ORG],
   );
   return mapRow(rows[0] ?? {
     id, org_id: orgId, root_hash: input.rootHash, repo_name: input.repoName, status: 'proposed',
@@ -165,17 +181,17 @@ export async function upsertRepoPackProposal(
   });
 }
 
-/** Every proposal the org holds, newest first. */
+/** The proposals the org holds, newest first. Answered ones are always among them. */
 export async function listRepoPackProposals(sql: SqlTag, orgId: string): Promise<RepoPackProposalRow[]> {
   await ensureTable(sql);
   const rows = await sql.query(
     `SELECT * FROM repo_pack_proposals
      WHERE org_id = $1
-     ORDER BY generated_at DESC, id DESC
+     ORDER BY ${ANSWERED} DESC, generated_at DESC, id DESC
      LIMIT $2`,
-    [orgId, MAX_PROPOSALS_PER_ORG],
+    [orgId, MAX_PROPOSALS_READ],
   );
-  return rows.map(mapRow);
+  return rows.map(mapRow).sort((a, b) => Date.parse(b.generated_at) - Date.parse(a.generated_at));
 }
 
 export async function getRepoPackProposal(
@@ -191,23 +207,28 @@ export async function getRepoPackProposal(
   return rows[0] ? mapRow(rows[0]) : null;
 }
 
-/** Record the owner's verdict. Returns null when the org holds no proposal for that checkout. */
+/**
+ * Record the owner's verdict. `whilePackHash` is the hash of the rows the owner
+ * was looking at: when a new digest replaced them in the meantime nothing is
+ * written and the answer is null, as it is when the org holds no proposal for
+ * that checkout. A verdict must never land on a pack nobody has seen.
+ */
 export async function setRepoPackProposalStatus(
   sql: SqlTag,
   orgId: string,
   rootHash: string,
-  status: RepoPackStatus,
-  decidedBy: string | null = null,
+  input: { status: RepoPackStatus; decidedBy: string | null; whilePackHash: string },
 ): Promise<RepoPackProposalRow | null> {
   await ensureTable(sql);
   const rows = await sql.query(
     `UPDATE repo_pack_proposals
      SET status = $3::text,
          decided_at = CASE WHEN $3::text = 'proposed' THEN NULL ELSE now() END,
-         decided_by = CASE WHEN $3::text = 'proposed' THEN NULL ELSE $4::text END
-     WHERE org_id = $1 AND root_hash = $2
+         decided_by = CASE WHEN $3::text = 'proposed' THEN NULL ELSE $4::text END,
+         proposal = proposal || '{"answered": true}'::jsonb
+     WHERE org_id = $1 AND root_hash = $2 AND proposal->>'pack_hash' = $5::text
      RETURNING *`,
-    [orgId, rootHash, status, decidedBy],
+    [orgId, rootHash, input.status, input.decidedBy, input.whilePackHash],
   );
   return rows[0] ? mapRow(rows[0]) : null;
 }
@@ -229,7 +250,7 @@ export async function setRepoPackProposalChoices(
   await ensureTable(sql);
   const rows = await sql.query(
     `UPDATE repo_pack_proposals
-     SET proposal = proposal || $3::text::jsonb,
+     SET proposal = proposal || $3::text::jsonb || '{"answered": true}'::jsonb,
          status = CASE WHEN $4::text = $5::text THEN status ELSE 'proposed' END,
          decided_at = CASE WHEN $4::text = $5::text THEN decided_at ELSE NULL END,
          decided_by = CASE WHEN $4::text = $5::text THEN decided_by ELSE NULL END
@@ -244,4 +265,29 @@ export async function setRepoPackProposalChoices(
     ],
   );
   return rows[0] ? mapRow(rows[0]) : null;
+}
+
+export type SenderKind = 'user' | 'key' | 'operator' | 'unknown';
+
+/** Who sent a digest, named as the owner knows them. */
+export interface Sender {
+  /** The principal middleware.js put in x-user-id: a user id, an API key id, or `operator` for DASHCLAW_API_KEY. */
+  id: string;
+  kind: SenderKind;
+  /** The user's name or email, or the key's label. Null when there is none. */
+  name: string | null;
+}
+
+/** Look up the principal behind an upload, inside the caller's org only. */
+export async function describeSender(sql: SqlTag, orgId: string, principal: string): Promise<Sender> {
+  const named = (kind: SenderKind, value: unknown): Sender => ({
+    id: principal, kind, name: typeof value === 'string' && value.trim() ? value.trim().slice(0, 120) : null,
+  });
+  if (!principal) return named('unknown', null);
+  if (principal === 'operator') return named('operator', null);
+  const [key] = await sql.query('SELECT label, key_prefix FROM api_keys WHERE id = $1 AND org_id = $2 LIMIT 1', [principal, orgId]);
+  if (key) return named('key', key.label || key.key_prefix);
+  const [user] = await sql.query('SELECT name, email FROM users WHERE id = $1 AND org_id = $2 LIMIT 1', [principal, orgId]);
+  if (user) return named('user', user.name || user.email);
+  return named('unknown', null);
 }

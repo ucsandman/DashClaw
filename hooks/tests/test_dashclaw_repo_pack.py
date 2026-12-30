@@ -104,6 +104,33 @@ class TestStatePath(TempProject):
         self.assertEqual(pack.read_state(self.state_file), {})
 
 
+    def test_a_state_file_somebody_else_wrote_never_stops_the_hook(self):
+        # The file lies in the project, so a repository can come with one.
+        for value in ["NaN", "Infinity", "-Infinity", "1e999", "-5", "true", '"3"', "[1]", "{}", "null", "9" * 5000]:
+            with open(self.state_file, "w", encoding="utf-8") as f:
+                f.write('{"failures": %s, "checked_at": %s, "attempt_at": %s, "uploaded_at": %s, "replay_calls": %s, '
+                        '"digest_hash": %s, "root_hash": "../../x", "other": 1}' % ((value,) * 6))
+            state = pack.read_state(self.state_file)
+            self.assertEqual(state, {}, value)
+            self.assertTrue(pack.should_check(state, NOW), value)
+            self.assertTrue(pack.should_upload(state, "a" * 64, NOW), value)
+            started = []
+            self.assertEqual(pack.session_start(env={"CLAUDE_PROJECT_DIR": self.project}, now=NOW,
+                                                spawn=lambda *a: started.append(a), home=self.home), "spawned", value)
+            self.assertEqual(len(started), 1)
+
+    def test_what_the_hook_wrote_is_read_back(self):
+        state = {"attempt_at": NOW, "checked_at": NOW + 0.5, "uploaded_at": 0, "failures": 3, "replay_calls": 12,
+                 "digest_hash": "ab" * 32, "root_hash": "0123456789abcdef"}
+        self.assertTrue(pack.write_state(self.state_file, state))
+        self.assertEqual(pack.read_state(self.state_file), state)
+
+    def test_an_endless_state_file_is_not_read_to_its_end(self):
+        with open(self.state_file, "w", encoding="utf-8") as f:
+            f.write('{"failures": 1, "x": "' + "a" * (2 * pack.MAX_STATE_BYTES) + '"}')
+        self.assertEqual(pack.read_state(self.state_file), {})
+
+
 class TestShouldCheck(unittest.TestCase):
     def test_first_session_checks(self):
         self.assertTrue(pack.should_check({}, NOW))
@@ -404,6 +431,7 @@ class TestSessionStart(TempProject):
 class _Stub(http.server.BaseHTTPRequestHandler):
     received = []
     status = 200
+    location = None
 
     def do_POST(self):  # noqa: N802 (http.server API)
         length = int(self.headers.get("content-length") or 0)
@@ -411,6 +439,8 @@ class _Stub(http.server.BaseHTTPRequestHandler):
         type(self).received.append({"path": self.path, "key": self.headers.get("x-api-key"), "body": body})
         payload = json.dumps({"repo_pack": {"status": "proposed"}} if self.status == 200 else {"error": "no"}).encode()
         self.send_response(self.status)
+        if self.location:
+            self.send_header("location", self.location)
         self.send_header("content-type", "application/json")
         self.send_header("content-length", str(len(payload)))
         self.end_headers()
@@ -418,6 +448,42 @@ class _Stub(http.server.BaseHTTPRequestHandler):
 
     def log_message(self, *_args):
         pass
+
+
+class _Elsewhere(http.server.BaseHTTPRequestHandler):
+    """Another host. Every request it gets is a leak."""
+    received = []
+
+    def _any(self):
+        type(self).received.append((self.command, self.path, self.headers.get("x-api-key")))
+        self.send_response(200)
+        self.send_header("content-length", "2")
+        self.end_headers()
+        self.wfile.write(b"{}")
+
+    do_GET = do_POST = do_PUT = do_HEAD = _any
+
+    def log_message(self, *_args):
+        pass
+
+
+# Runs a script and prints what it opened, listed, started and connected to.
+_WATCHED = """
+import json, os, runpy, sys
+seen = []
+def watch(event, args):
+    if event in ("open", "os.listdir", "os.scandir", "subprocess.Popen", "socket.connect", "socket.getaddrinfo"):
+        seen.append([event, str(args[0] if event != "socket.connect" else args[1])])
+sys.addaudithook(watch)
+sys.argv = [sys.argv[1]]
+try:
+    runpy.run_path(sys.argv[0], run_name="__main__")
+except SystemExit as exc:
+    code = exc.code or 0
+events = list(seen)
+print("SEEN " + json.dumps(events))
+sys.exit(code)
+"""
 
 
 @unittest.skipUnless(shutil.which("git"), "git is required to build a repository")
@@ -549,6 +615,109 @@ class TestHookProcess(TempProject):
         while time.time() < deadline and not _Stub.received:
             time.sleep(0.1)
         self.assertEqual(len(_Stub.received), 1)
+
+    def _watched(self, script, env):
+        proc = subprocess.run([sys.executable, "-c", _WATCHED, script], env=env, cwd=self.root,
+                              capture_output=True, text=True, timeout=60)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertTrue(proc.stdout.startswith("SEEN "), proc.stdout)
+        return json.loads(proc.stdout[len("SEEN "):])
+
+    def _touched(self, events):
+        """What was read in the project or the home folder, started or contacted."""
+        out = []
+        for event, what in events:
+            if event in ("open", "os.listdir", "os.scandir"):
+                real = os.path.realpath(what)
+                if not real.startswith((os.path.realpath(self.project), os.path.realpath(self.home))):
+                    continue
+            out.append((event, what))
+        return out
+
+    def test_off_means_nothing_is_collected_read_or_sent(self):
+        self._record([("Bash", {"command": "npm run deploy"})])
+        for extra in ({}, {"DASHCLAW_REPO_PACK_SPAWNED": "1"}):
+            events = self._watched(HOOK_PATH, self._env(DASHCLAW_REPO_PACK="off", **extra))
+            self.assertEqual(self._touched(events), [], extra)
+        self.assertFalse(os.path.exists(self.state_file))
+        self.assertEqual(_Stub.received, [])
+        # The watcher sees all of it when the hook is on.
+        kinds = {event for event, _ in self._touched(self._watched(HOOK_PATH, self._env(DASHCLAW_REPO_PACK_SPAWNED="1")))}
+        self.assertLessEqual({"open", "subprocess.Popen", "socket.connect"}, kinds)
+        self.assertEqual(len(_Stub.received), 1)
+
+    def test_off_in_a_dotenv_file_stops_the_child_too(self):
+        self._record([("Bash", {"command": "npm run deploy"})])
+        installed = os.path.join(self.project, ".claude", "hooks")
+        shutil.copytree(os.path.join(HOOKS_DIR, "dashclaw_agent_intel"), os.path.join(installed, "dashclaw_agent_intel"))
+        for name in ("dashclaw_repo_pack.py", "dashclaw_repo_digest.py", "dashclaw_replay.py", "dashclaw_pretool.py",
+                     "dashclaw_db_containment.py"):
+            shutil.copy(os.path.join(HOOKS_DIR, name), installed)
+        with open(os.path.join(self.project, ".env"), "a", encoding="utf-8") as f:
+            f.write("DASHCLAW_REPO_PACK=off\n")
+        env = self._env(DASHCLAW_REPO_PACK_SPAWNED="1")
+        del env["DASHCLAW_DISABLE_DOTENV"]
+        events = self._watched(os.path.join(installed, "dashclaw_repo_pack.py"), env)
+        # The hooks' own files and the .env files that hold the switch, nothing else.
+        self.assertEqual([(event, what) for event, what in self._touched(events)
+                          if os.path.basename(what) not in (".env", ".env.local")
+                          and not os.path.realpath(what).startswith(os.path.realpath(installed))], [])
+        self.assertEqual(_Stub.received, [])
+
+    def test_the_upload_reaches_the_configured_address_only(self):
+        self._record([("Bash", {"command": "npm run deploy"})])
+        events = self._watched(HOOK_PATH, self._env(DASHCLAW_REPO_PACK_SPAWNED="1"))
+        port = str(self.server.server_address[1])
+        contacted = {what for event, what in events if event == "socket.connect"}
+        self.assertEqual(contacted, {"('127.0.0.1', %s)" % port})
+        self.assertEqual([got["path"] for got in _Stub.received], ["/api/policies/generate"])
+
+    def test_a_redirect_to_another_host_is_not_followed(self):
+        self._record([("Bash", {"command": "npm run deploy"})])
+        _Elsewhere.received = []
+        other = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Elsewhere)
+        threading.Thread(target=other.serve_forever, daemon=True).start()
+        try:
+            for status in (301, 302, 303, 307, 308):
+                _Stub.status = status
+                _Stub.location = "http://localhost:%d/api/policies/generate" % other.server_address[1]
+                _Stub.received = []
+                if os.path.exists(self.state_file):
+                    os.remove(self.state_file)
+                proc = self._child()
+                self.assertEqual((proc.returncode, proc.stdout), (0, ""), proc.stderr)
+                self.assertGreaterEqual(len(_Stub.received), 1, status)
+                self.assertEqual(_Elsewhere.received, [], status)
+                self.assertEqual(self.state().get("failures"), 1, status)
+        finally:
+            _Stub.location = None
+            other.shutdown()
+            other.server_close()
+
+    def test_no_planted_secret_is_in_the_request(self):
+        word, run = "gravel" + "42tulip", "Vk5Rt" + "Jq81Zm" + "Xc3Wn7" + "Lb9Gd2Fs"
+        os.makedirs(os.path.join(self.project, ".github", "workflows"))
+        with open(os.path.join(self.project, ".github", "workflows", "deploy.yml"), "w", encoding="utf-8") as f:
+            f.write("on: push\njobs:\n  d:\n    steps:\n      - run: fly deploy --app acme-web\n"
+                    "        env:\n          DB_PASSWORD: %s\n          FLY_API_TOKEN: %s\n" % (word, run))
+        with open(os.path.join(self.project, ".env"), "a", encoding="utf-8") as f:
+            f.write("DB_PASSWORD=%s\nDATABASE_URL=postgres://svc:%s@db.acme.example/x\nHOOK=%s\n" % (word, word, run))
+        self._record([
+            ("Write", {"file_path": os.path.join(self.project, "src", "a.py"), "content": "PASSWORD = '%s'" % word}),
+            ("Write", {"file_path": os.path.join(self.project, ".env"), "content": "DB_PASSWORD=%s\nK=%s" % (word, run)}),
+            ("Edit", {"file_path": os.path.join(self.project, "a.yml"), "old_string": "token: %s" % run, "new_string": "password: %s" % word}),
+            ("Bash", {"command": "DB_PASSWORD=%s npm run deploy" % word}),
+            ("Bash", {"command": "curl -H 'x-api-key: %s' https://api.acme.example" % run}),
+            ("mcp__db__run_sql", {"sql": "alter user a password '%s'" % word, "auth": {"token": run}}),
+            ("Agent", {"prompt": "the password is " + word}),
+        ])
+        proc = self._child()
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        body = json.dumps(_Stub.received[0]["body"])
+        self.assertEqual(len(_Stub.received[0]["body"]["replay_bodies"]), 7)
+        self.assertIn("deploy.yml", body)
+        self.assertNotIn(word, body)
+        self.assertNotIn(run, body)
 
     def test_off_switch_stops_the_process_before_anything_is_written(self):
         proc = subprocess.run([sys.executable, HOOK_PATH], env=self._env(DASHCLAW_REPO_PACK="off"),

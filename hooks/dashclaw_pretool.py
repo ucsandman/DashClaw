@@ -10,6 +10,7 @@ Exit codes:
   2 - Block the tool (Claude Code shows stderr to user)
 """
 
+import bisect
 import hashlib
 import json
 import os
@@ -792,25 +793,25 @@ def _enrich_mcp(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
                 "status": health["status"],
                 "healthy": health["healthy"],
                 "error": health["error"],
-                # What the call is aimed at (project, branch, statement), with
-                # secret-shaped values scrubbed and the size capped, so a
+                # What the call is aimed at (project, branch, statement), so a
                 # repository's own rules can tell a production change from a
                 # read. Without it the server sees only the tool's name.
-                "input": _mcp_input_excerpt(tool_input),
+                "input": _mcp_input_excerpt(tool_name, tool_input),
             },
         },
     }
 
 
-_MCP_INPUT_CAP = 2000
-
-
-def _mcp_input_excerpt(tool_input):
-    """Scrubbed, capped JSON of an MCP tool's arguments. Fail-soft: ''."""
+def _mcp_input_excerpt(tool_name, tool_input):
+    """The arguments of an MCP call reduced to the names they are aimed at
+    (dashclaw_agent_intel/call_facts.py says what is kept). Imported here and
+    not at the top: only an MCP call pays for it. Fail-soft: '' and never the
+    raw arguments."""
     try:
-        text = json.dumps(tool_input, ensure_ascii=False, sort_keys=True, default=str)
-        return _clip_units(_scrub_act_text(text), _MCP_INPUT_CAP)
-    except Exception:
+        from dashclaw_agent_intel.call_facts import mcp_arguments
+        return mcp_arguments(tool_name, tool_input)
+    except Exception as exc:
+        _log_hook_error("mcp input left out: " + type(exc).__name__)
         return ""
 
 
@@ -2262,6 +2263,7 @@ def _enrich_tool(tool_name, tool_input, tool_info):
 
 
 _ACT_COMMAND_CAP = 8192
+_COMMAND_READ_MAX = 1024 * 1024
 _ACT_FILE_EXCERPT_CAP = 4096
 _ACT_SCRIPT_EXCERPT_CAP = 6144
 _ACT_SCRIPT_MAX_BYTES = 64 * 1024
@@ -2331,6 +2333,95 @@ def _build_act_script(command):
         return None
 
 
+# `cat > f <<'EOF'` and `tee f <<EOF`: the text below only fills a file.
+_FILE_HEREDOC = re.compile(
+    r"(?:^|[;&(]|\bthen\b|\bdo\b)[ \t]*(?:sudo[ \t]+)?(cat|tee)\b([^;&|<\n]{0,1000})<<-?[ \t]*([\"']?)([A-Za-z_]\w{0,80})\3([^\n]{0,1000})$")
+_HERE_STRING = re.compile(r"(?:^|[=(\s])@([\"'])[ \t]*$")
+_PS_WRITES = re.compile(r"\b(?:Set-Content|Out-File|Add-Content|WriteAllText|sc)\b|(?<![-=])>", re.IGNORECASE)
+# The last part of a path: a folder's name says nothing about the file.
+_FILE_NAME = re.compile(r"(?<![\w.@+-])[\w.@+][\w.@+-]{0,254}(?![\w.@+\-/\\])")
+# A line that may run a file it names: an interpreter, a path at the start of a
+# command, a file fed to standard input, or a file made executable.
+_RUNS_A_FILE = re.compile(
+    r"(?:^|[;&|(\s])(?:bash|sh|zsh|dash|ksh|source|eval|exec|sudo|env|chmod|python[\d.]*|node|tsx|ts-node|deno|bun|ruby|perl|php"
+    r"|pwsh|powershell|iex|Invoke-Expression|psql|mysql|mariadb|sqlite3|mongosh|redis-cli|kubectl|terraform|ansible-playbook)(?:\.exe)?\s"
+    r"|(?:^|[;&|(])[ \t]*&?[ \t]*[\"']?(?:\.{0,2}|~|[\w.-]+)[/\\]|(?:^|[;&|(])[ \t]*\.[ \t]|<[ \t]*[\w./~]", re.IGNORECASE)
+
+
+def _without_file_bodies(command):
+    """(command, dubious): the command without the text it only writes to files.
+
+    Used when a command is too long to send whole, so that what stands after a
+    long file is still seen. Lines of a body that the shell would run ($(...)
+    or backticks under an unquoted tag) stay. `dubious` is True when a line
+    further on may run a file written this way, because its text is gone.
+
+    One pass: every place a body can end is looked up, never searched for."""
+    lines = command.split("\n")
+    ends = {}
+    for i, line in enumerate(lines):
+        tag = line.strip("\t\r ")
+        if len(tag) <= 81 and re.fullmatch(r"[A-Za-z_]\w*", tag):
+            ends.setdefault(tag, []).append(i)
+        elif line[:2] in ("'@", '"@'):
+            ends.setdefault(line[:2], []).append(i)
+
+    def end_of(tag, start):
+        found = ends.get(tag) or ()
+        i = bisect.bisect_left(found, start)
+        return found[i] if i < len(found) else None
+
+    out = []
+    written = {}                              # file name -> first line after it was written
+    at = 0
+    while at < len(lines):
+        line = lines[at]
+        out.append(line)
+        at += 1
+        if len(line) > 4096:
+            continue                          # a line of this length opens no file worth cutting
+        bash = _FILE_HEREDOC.search(line)
+        here = None if bash else _HERE_STRING.search(line)
+        if bash and "|" not in bash.group(5) and (bash.group(1) == "tee" or ">" in bash.group(2) + bash.group(5)):
+            live = not bash.group(3)
+            end = end_of(bash.group(4), at)
+            named = bash.group(2) + " " + bash.group(5)
+        elif here:
+            live = here.group(1) == '"'
+            end = end_of(here.group(1) + "@", at)
+            named = line + " " + lines[end][2:4096] if end is not None else ""
+            if not _PS_WRITES.search(named):
+                continue
+            named = _PS_WRITES.sub(" ", named)
+        else:
+            continue
+        if end is None:
+            continue                          # no end: nothing here is known to be a body
+        if live:
+            out.extend(body for body in lines[at:end] if "$(" in body or "`" in body)
+        for name in _FILE_NAME.findall(named):
+            written.setdefault(name, len(out))
+        at = end
+    dubious = any(
+        written.get(name, len(out)) < i
+        for i, line in enumerate(out) if written and _RUNS_A_FILE.search(line)
+        for name in _FILE_NAME.findall(line))
+    return "\n".join(out), dubious
+
+
+def _shell_text(command):
+    """(text to send, cut): the command as typed when it fits, else without the
+    bodies of files it writes. `cut` says that part of it could not be sent."""
+    text = _scrub_act_text(command)
+    clipped = _clip_units(text, _ACT_COMMAND_CAP)
+    if clipped == text:
+        return text, False
+    # A text this long is not looked at closer; the server asks a person.
+    text, dubious = _without_file_bodies(text[:_COMMAND_READ_MAX])
+    clipped = _clip_units(text, _ACT_COMMAND_CAP)
+    return clipped, dubious or clipped != text or len(command) > _COMMAND_READ_MAX
+
+
 def _build_act(tool_name, tool_input):
     """Evidence-first guard: attach the actual act (shell command / file
     write) so the server can classify it and fold the derived risk in,
@@ -2342,7 +2433,7 @@ def _build_act(tool_name, tool_input):
         command = str(tool_input.get("command") or "")
         if not command:
             return None
-        act = {"kind": "shell", "command": _clip_units(_scrub_act_text(command), _ACT_COMMAND_CAP)}
+        act = {"kind": "shell", "command": _shell_text(command)[0]}
         script = _build_act_script(command)
         if script:
             act["script"] = script
@@ -2386,55 +2477,106 @@ CATEGORY_SYSTEMS = {
 _WORKSPACE_BRANCH_OVERRIDE = None
 
 
-def _git_dir_of(start):
-    """(<repo root>, <git dir>) for the checkout holding `start`, found by
-    walking up to the first `.git`. No subprocess: this runs on every governed
-    call. A linked worktree's `.git` is a FILE naming the real git dir."""
+def _first_line(path):
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return f.readline(4096).strip()
+
+
+_GIT_HEAD_RE = re.compile(r"^(?:ref:\s*refs/|[0-9a-f]{40}(?:[0-9a-f]{24})?$)")
+
+
+def _common_git_dir(git_dir):
+    """The git directory every worktree of a repository shares, or None when
+    `git_dir` is not a git directory. The same test git makes (a HEAD that
+    points somewhere, plus objects and refs), so an empty `.git` folder made
+    beside the work does not turn it into another repository."""
     try:
-        here = os.path.abspath(start)
-    except Exception:
-        return None, None
+        if not _GIT_HEAD_RE.match(_first_line(os.path.join(git_dir, "HEAD"))):
+            return None
+        common = git_dir
+        pointer = os.path.join(git_dir, "commondir")
+        if os.path.isfile(pointer):
+            common = os.path.join(git_dir, _first_line(pointer))
+        if os.path.isdir(os.path.join(common, "objects")) and os.path.isdir(os.path.join(common, "refs")):
+            return common
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def _git_dirs_of(start):
+    """(<top of the checkout>, <git dir>, <common git dir>) for the checkout
+    holding `start`, or three Nones. Walks up to the first `.git` that is a
+    repository. No subprocess: this runs on every governed call. In a linked
+    worktree or a submodule `.git` is a FILE naming the git directory."""
+    here = start
     for _ in range(64):
         dot_git = os.path.join(here, ".git")
+        git_dir = None
         if os.path.isdir(dot_git):
-            return here, dot_git
-        if os.path.isfile(dot_git):
+            git_dir = dot_git
+        elif os.path.isfile(dot_git):
             try:
-                with open(dot_git, encoding="utf-8", errors="replace") as f:
-                    line = f.readline().strip()
+                line = _first_line(dot_git)
             except OSError:
-                return here, None
+                line = ""
             if line.startswith("gitdir:"):
-                git_dir = line[len("gitdir:"):].strip()
-                if not os.path.isabs(git_dir):
-                    git_dir = os.path.join(here, git_dir)
-                return here, os.path.normpath(git_dir)
-            return here, None
+                git_dir = os.path.normpath(os.path.join(here, line[len("gitdir:"):].strip()))
+        common = _common_git_dir(git_dir) if git_dir else None
+        if common:
+            return here, git_dir, common
         parent = os.path.dirname(here)
         if parent == here:
             break
         here = parent
-    return None, None
+    return None, None, None
+
+
+def _repository_id(common_git_dir, folder):
+    """The id a repository's rules carry (`_repo`) and the digest reports as
+    `repo.root_hash`: a hash of one real path that is the same from every
+    worktree, subfolder and symlink.
+
+    The path is the parent of the common git directory. A common directory not
+    called `.git` (a submodule, a bare repository with worktrees) is taken
+    itself: its parent is shared with other repositories. Outside a repository
+    it is the folder. dashclaw_repo_digest.py computes the same value from
+    `git rev-parse --git-common-dir`; test_dashclaw_replay.py compares them."""
+    path = os.path.realpath(common_git_dir or folder)
+    if common_git_dir and os.path.basename(path) == ".git":
+        path = os.path.dirname(path)
+    return hashlib.sha256(path.encode("utf-8", "replace")).hexdigest()[:16]
 
 
 def _workspace_intel():
-    """Where this call runs: repository root, working directory, home and
-    branch. Lets a repository's own rules (guard policy type `repo_boundary`)
-    place the paths a command names, tell a push of the deploy branch from a
-    push of a feature branch, and stay out of calls from other checkouts.
-    Paths and a branch name only; no file content. Fail-soft: any error means
-    no workspace key."""
+    """Where this call runs: checkout, working directory, home and branch. Lets
+    a repository's own rules (guard policy type `repo_boundary`) place the
+    paths a command names, tell a push of the deploy branch from a push of a
+    feature branch, and stay out of calls from other repositories. Paths, an id
+    and a branch name only; no file content. Fail-soft: any error means no
+    workspace key."""
     try:
         start = _HOOK_CWD or WORKSPACE
-        root, git_dir = _git_dir_of(start) if start else (None, None)
-        if not root:
-            root = os.path.abspath(WORKSPACE) if WORKSPACE else None
-        if not root:
+        if not start:
             return None
+        start = os.path.abspath(start)
+        real = os.path.realpath(start)
+        # Git looks from where the folder really is, whatever link led there.
+        root, git_dir, common = _git_dirs_of(real)
+        if root and real != start:
+            # Same checkout seen through the link: keep the path as the
+            # harness writes it, so paths in the call can be placed under it.
+            seen_root, _, seen_common = _git_dirs_of(start)
+            if seen_common and os.path.realpath(seen_common) == os.path.realpath(common) \
+                    and os.path.realpath(seen_root) == root:
+                root = seen_root
+        if not root:
+            root = os.path.abspath(WORKSPACE) if WORKSPACE else start
         out = {
+            # The checkout this call runs in. In a linked worktree that is the
+            # worktree, so `id` is not a hash of `root`.
             "root": root[:1024],
-            # Same value the repository digest reports as repo.root_hash.
-            "id": hashlib.sha256(root.encode("utf-8", "replace")).hexdigest()[:16],
+            "id": _repository_id(common, root),
         }
         if _HOOK_CWD:
             out["cwd"] = os.path.abspath(_HOOK_CWD)[:1024]
@@ -2444,8 +2586,7 @@ def _workspace_intel():
         branch = _WORKSPACE_BRANCH_OVERRIDE
         if branch is None and git_dir:
             try:
-                with open(os.path.join(git_dir, "HEAD"), encoding="utf-8", errors="replace") as f:
-                    head = f.readline().strip()
+                head = _first_line(os.path.join(git_dir, "HEAD"))
                 if head.startswith("ref: refs/heads/"):
                     branch = head[len("ref: refs/heads/"):]
             except OSError:
@@ -2503,6 +2644,10 @@ def _build_guard_context(tool_name, tool_info, enrichment, tool_input):
     act = _build_act(tool_name, tool_input)
     if act:
         context["act"] = act
+    if act and act["kind"] == "shell" and _shell_text(str(tool_input.get("command") or ""))[1]:
+        # Said out loud: a rule that reads the command must not take a part of
+        # it for the whole.
+        context["intel"] = dict(context.get("intel") or {}, command_cut=True)
     workspace = _workspace_intel()
     if workspace:
         # A fresh dict: enrichment["intel"] may be shared with the caller.

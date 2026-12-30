@@ -4,9 +4,18 @@ import { makeRequest } from '../helpers.js';
 // The three routes that carry a repository pack, end to end over an in-memory
 // policy ledger and proposal store: the real validator, generator, replay and
 // import plan run; only the database is replaced.
-const db = vi.hoisted(() => ({ policies: [], proposals: new Map(), seq: 0 }));
+const db = vi.hoisted(() => ({ policies: [], proposals: new Map(), seq: 0, senders: {} }));
 
-vi.mock('@/lib/db.js', () => ({ getSql: () => Object.assign(async () => [], { query: async () => [] }) }));
+vi.mock('@/lib/db.js', () => ({
+  getSql: () => Object.assign(async () => [], {
+    // The only statements that reach the driver here: who sent this digest?
+    query: async (text, params) => {
+      const table = /FROM (api_keys|users)/.exec(text)?.[1];
+      const row = table && params[1] === 'org_1' ? db.senders[table]?.[params[0]] : null;
+      return row ? [row] : [];
+    },
+  }),
+}));
 vi.mock('@/lib/repositories/guardrails.repository.js', () => ({
   getAllPolicies: vi.fn(async () => db.policies.map((p) => ({ ...p }))),
   getActivePolicies: vi.fn(async () => db.policies.filter((p) => p.active === 1).map((p) => ({ ...p }))),
@@ -45,9 +54,9 @@ vi.mock('@/lib/repositories/repo-pack.repository', async (original) => ({
     if (packHash !== whilePackHash) Object.assign(row, { status: 'proposed', decided_at: null });
     return row;
   }),
-  setRepoPackProposalStatus: vi.fn(async (_sql, org, hash, status) => {
+  setRepoPackProposalStatus: vi.fn(async (_sql, org, hash, { status, whilePackHash }) => {
     const row = db.proposals.get(`${org}/${hash}`);
-    if (!row) return null;
+    if (!row || row.proposal.pack_hash !== whilePackHash) return null;
     Object.assign(row, { status, decided_at: status === 'proposed' ? null : '2026-12-29T10:00:00.000Z' });
     return row;
   }),
@@ -58,7 +67,9 @@ import { POST as importPack } from '@/api/policies/import/route';
 import { GET as templates } from '@/api/policies/templates/route';
 import { loadBaseRows } from '@/lib/repo-pack/proposal';
 import { repoPackHash } from '@/lib/guardrails/import-pack.js';
+import { __resetOrgRateLimit } from '@/lib/org-rate-limit';
 import { insertPolicy, reactivateModePolicy } from '@/lib/repositories/guardrails.repository.js';
+import { setRepoPackProposalStatus } from '@/lib/repositories/repo-pack.repository';
 
 const HASH = '0123456789abcdef';
 const ROOT = '/home/dev/shop';
@@ -111,6 +122,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   db.policies = [];
   db.proposals.clear();
+  db.senders = {};
+  __resetOrgRateLimit();
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
@@ -155,8 +168,83 @@ describe('POST /api/policies/generate { repo_digest }', () => {
     expect(bad.body.details).toHaveLength(3);
     expect((await send({ repo_digest: digest(), replay_bodies: 'x' })).status).toBe(400);
     expect((await send({ repo_digest: digest() }, 'member', { 'content-length': String(3 * 1024 * 1024) })).status).toBe(413);
-    expect((await send({ repo_digest: digest({ files: [{ path: 'a', content: 'x'.repeat(2 * 1024 * 1024) }] }) })).status).toBe(413);
     expect(db.proposals.size).toBe(0);
+  });
+
+  it('refuses one long file and more files than the collector sends, before any of them is read', async () => {
+    const files = (n, chars) => Array.from({ length: n }, (_, i) => ({ path: `f${i}.sh`, content: 'x'.repeat(chars), truncated: false }));
+    const long = await send({ repo_digest: digest({ files: files(1, 48 * 1024 + 1) }) }, 'member');
+    expect(long.status).toBe(413);
+    expect(long.body.error).toContain('f0.sh');
+    expect((await send({ repo_digest: digest({ files: files(401, 1) }) }, 'member')).status).toBe(413);
+    // Each file within its size, and all of them too much.
+    expect((await send({ repo_digest: digest({ files: files(30, 40 * 1024) }) }, 'member')).status).toBe(413);
+    expect(db.proposals.size).toBe(0);
+    expect((await send({ repo_digest: digest({ files: files(400, 1) }) }, 'member')).status).toBe(200);
+  });
+
+  it('takes 30 digests an hour from one key, and counts every key and org on its own', async () => {
+    const from = (user, org = 'org_1') => send({ repo_digest: 'x' }, 'member', { 'x-user-id': user, 'x-org-id': org });
+    for (let i = 0; i < 30; i += 1) expect((await from('key_a')).status).toBe(400);
+    const res = await generate(makeRequest('http://localhost/api/policies/generate', {
+      headers: { ...headers('member'), 'x-user-id': 'key_a' }, body: { repo_digest: digest() },
+    }));
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0);
+    expect(db.proposals.size).toBe(0);
+    expect((await from('key_b')).status).toBe(400);
+    expect((await from('key_a', 'org_2')).status).toBe(400);
+    // The owner's own clicks and the sentence path are not uploads.
+    expect((await send({ repo_pack: { root_hash: HASH, status: 'dismissed' } }, 'admin', { 'x-user-id': 'key_a' })).status).toBe(404);
+  });
+
+  it('keeps no password of a stopped call, in the command or in the reason', async () => {
+    const { body } = await send({ repo_digest: digest(), replay_bodies: [
+      shell('DB_PASSWORD=hunter2 npm run deploy'),
+      shell('mysql -u root -p hunter2 orders < x.sql && npm run deploy'),
+      shell('curl -u admin:hunter2 https://api.example.com/reset && npm run deploy'),
+      // The clip must not cut a secret in half before it is recognized.
+      shell(`npm run deploy -- ${'x'.repeat(265)} --password hunter2`),
+    ] }, 'member');
+    expect(body.repo_pack.replay.stopped).toHaveLength(4);
+    expect(body.repo_pack.replay.stopped.map((s) => s.text).slice(0, 3)).toEqual([
+      'DB_PASSWORD=[REDACTED] npm run deploy',
+      'mysql -u root -p [REDACTED] orders < x.sql && npm run deploy',
+      'curl -u admin:[REDACTED] https://api.example.com/reset && npm run deploy',
+    ]);
+    expect(JSON.stringify([...db.proposals.values()])).not.toMatch(/hunte/);
+  });
+
+  it('names who sent the digest: a key by its label, a person by name, the server key as such', async () => {
+    db.senders = { api_keys: { key_1: { label: 'build box', key_prefix: 'dc_live_ab' } }, users: { usr_9: { name: 'Sam Reed', email: 'sam@example.com' } } };
+    const from = async (user) => (await send({ repo_digest: digest() }, 'member', { 'x-user-id': user })).body.repo_pack;
+    const pack = await from('key_1');
+    expect(pack.sent_by).toEqual({ kind: 'key', name: 'build box' });
+    expect(Date.now() - Date.parse(pack.generated_at)).toBeLessThan(60_000);
+    expect(db.proposals.get(`org_1/${HASH}`).proposal.sent_by).toEqual({ id: 'key_1', kind: 'key', name: 'build box' });
+    expect((await from('usr_9')).sent_by).toEqual({ kind: 'user', name: 'Sam Reed' });
+    expect((await from('operator')).sent_by).toEqual({ kind: 'operator', name: null });
+    expect((await from('key_gone')).sent_by).toEqual({ kind: 'unknown', name: null });
+  });
+
+  it('says what the pack lets through, in the pack and in the comparison with the one that is on', async () => {
+    const env = (path, host) => ({ path, tracked: true, vars: [{ key: 'DATABASE_URL', shape: 'url', scheme: 'postgres', host, port: 5432, path: '/orders' }] });
+    const repo = (over) => digest({ env_files: [env('.env.production', 'orders-db.prod.acme.example')], ...over });
+    await defaultsOff();
+    const first = (await send({ repo_digest: repo() })).body.repo_pack;
+    expect((await apply(first)).status).toBe(201);
+    const next = (await send({ repo_digest: repo({ env_files: [env('.env.production', 'orders-db.prod.acme.example'), env('.env.staging', 'orders-db.staging.acme.example')] }) })).body.repo_pack;
+    const names = (groups) => groups.flatMap((g) => g.names);
+    expect(names(first.never_asked)).not.toContain('orders-db.staging.acme.example');
+    expect(next.never_asked.find((g) => g.names.includes('orders-db.staging.acme.example')).what).toBe('Hosts taken as not production');
+    // Every name in `safe` and every command in `reads` of every row is in the list.
+    for (const { rules } of next.policies) {
+      for (const list of Object.values(rules.safe ?? {})) for (const name of list) expect(names(next.never_asked)).toContain(name);
+      for (const { run } of rules.reads ?? []) expect(names(next.never_asked)).toContain(run);
+    }
+    const production = next.changes.changes.find((c) => c.change === 'update' && c.name.includes('production changes'));
+    expect(names(production.lets_through)).toContain('orders-db.staging.acme.example');
+    expect(production.added.join()).not.toContain('staging');
   });
 });
 
@@ -169,6 +257,44 @@ describe('POST /api/policies/generate { repo_pack } (Not now, Show it again)', (
     expect((await send({ repo_pack: { root_hash: 'f'.repeat(16), status: 'dismissed' } })).status).toBe(404);
     expect((await send({ repo_pack: { root_hash: HASH, status: 'dismissed' } })).body.repo_pack.status).toBe('dismissed');
     expect((await send({ repo_pack: { root_hash: HASH, status: 'proposed' } })).body.repo_pack.status).toBe('proposed');
+  });
+
+  const other = { deploy: 'vercel deploy --prod', 'deploy:eu': 'vercel deploy --prod --regions fra1' };
+
+  it('answers only the pack that was read: a newer one is neither set aside nor given a choice', async () => {
+    const read = (await send({ repo_digest: digest() })).body.repo_pack;
+    const newer = (await send({ repo_digest: digest({}, other) }, 'member')).body.repo_pack;
+    expect(newer.pack_hash).not.toBe(read.pack_hash);
+    for (const answer of [{ status: 'dismissed' }, { choices: { ship_pushes: 'record' } }]) {
+      const res = await send({ repo_pack: { root_hash: HASH, pack_hash: read.pack_hash, ...answer } });
+      expect(res).toMatchObject({ status: 409, body: { code: 'STALE_REPO_PACK' } });
+    }
+    expect(db.proposals.get(`org_1/${HASH}`)).toMatchObject({ status: 'proposed', proposal: { pack_hash: newer.pack_hash } });
+    expect((await send({ repo_pack: { root_hash: HASH, pack_hash: 7, status: 'dismissed' } })).status).toBe(400);
+    expect((await send({ repo_pack: { root_hash: HASH, pack_hash: newer.pack_hash, status: 'dismissed' } })).status).toBe(200);
+  });
+
+  it('does not mark a pack that lands while the answer is being written', async () => {
+    const write = vi.mocked(setRepoPackProposalStatus).getMockImplementation();
+    /** Lets a member's upload in at the last moment, between the check and the write. */
+    const uploadFirst = async (...args) => {
+      await send({ repo_digest: digest({}, other) }, 'member');
+      return write(...args);
+    };
+    await send({ repo_digest: digest() });
+    vi.mocked(setRepoPackProposalStatus).mockImplementationOnce(uploadFirst);
+    expect(await send({ repo_pack: { root_hash: HASH, status: 'dismissed' } })).toMatchObject({ status: 409, body: { code: 'STALE_REPO_PACK' } });
+    expect(db.proposals.get(`org_1/${HASH}`).status).toBe('proposed');
+
+    await defaultsOff();
+    const read = (await send({ repo_digest: digest() })).body.repo_pack;
+    vi.mocked(setRepoPackProposalStatus).mockImplementationOnce(uploadFirst);
+    const applied = await apply(read);
+    // What was read is on; what arrived meanwhile still has to be read.
+    expect(applied.status).toBe(201);
+    expect(applied.body.repo_pack.status).toBe('proposed');
+    expect(db.proposals.get(`org_1/${HASH}`).status).toBe('proposed');
+    expect(JSON.stringify(db.policies)).not.toContain('deploy:eu');
   });
 });
 
@@ -255,7 +381,7 @@ describe('POST /api/policies/generate { repo_pack: { choices } } (pushes to a br
     expect(chosen.status).toBe('proposed');
     expect(chosen.changes.changes.find((c) => c.name === ship)).toMatchObject({ change: 'update' });
     expect(chosen.changes.changes.find((c) => c.name === chosen.push_choice.policy)).toEqual({
-      name: chosen.push_choice.policy, change: 'add', interrupts: false,
+      name: chosen.push_choice.policy, change: 'add', interrupts: false, lets_through: [],
     });
     // The rows of the other answer are no longer the proposal.
     expect((await apply(asking)).body.code).toBe('STALE_REPO_PACK');
@@ -279,10 +405,11 @@ describe('POST /api/policies/generate { repo_pack: { choices } } (pushes to a br
   it('rewrites the asking line in place when pushes were all it held, so nothing is left on that stops', async () => {
     await defaultsOff();
     await upload();
-    // The same repository with no ship command of its own.
+    // A row that holds the pushes and nothing else.
     const row = stored();
     const at = row.proposal.pack.policies.findIndex((p) => p.rules.boundary === 'deploy');
     Object.assign(row.proposal.pack.policies[at].rules, { commands: [], tags: [] });
+    delete row.proposal.pack.policies[at].rules.common_forms;
     row.proposal.pack_hash = repoPackHash(row.proposal.pack.policies);
     const [asking] = (await (await templates(makeRequest('http://localhost/api/policies/templates', { headers: headers('admin') }))).json()).repo_packs;
     expect((await apply(asking)).status).toBe(201);
@@ -321,7 +448,7 @@ describe('POST /api/policies/import { repo_pack } (Turn on this pack)', () => {
     expect(on.body.added).toEqual(first.policies.map((p) => p.name).filter((n) => !defaults.includes(n)));
     expect(on.body.kept_off.sort()).toEqual([...defaults].sort());
     expect(on.body.errors).toEqual([]);
-    const ship = first.policies.find((p) => JSON.stringify(p.rules).includes('npm run deploy'));
+    const ship = first.policies.find((p) => p.rules.boundary === 'deploy');
     const { id } = own(ship.name);
 
     // The same rows again: the verdict stands and a second click writes nothing.
@@ -404,12 +531,12 @@ describe('POST /api/policies/import { repo_pack } (Turn on this pack)', () => {
     await defaultsOff();
     const first = (await send({ repo_digest: digest() })).body.repo_pack;
     expect((await apply(first)).status).toBe(201);
-    const next = (await send({ repo_digest: digest({}, { test: 'vitest' }) })).body.repo_pack;
-    const gone = first.policies.filter((p) => p.rules._repo && !next.policies.some((q) => q.name === p.name));
-    expect(gone.length).toBeGreaterThan(0);
+    // A line an older generator wrote for this checkout.
+    db.policies.push({ id: 'gp_old', name: 'shop: old line', policy_type: 'repo_boundary', active: 1, rules: JSON.stringify({ action: 'warn', boundary: 'deploy', commands: ['make old'], _repo: HASH }) });
+    const next = (await send({ repo_digest: digest({}, { deploy: 'vercel deploy --prod', test: 'vitest' }) })).body.repo_pack;
     const { body } = await apply(next);
-    expect(body.stale).toEqual(gone.map((p) => p.name));
-    for (const p of gone) expect(own(p.name).active).toBe(1);
+    expect(body.stale).toEqual(['shop: old line']);
+    expect(own('shop: old line').active).toBe(1);
   });
 });
 

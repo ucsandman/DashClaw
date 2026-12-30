@@ -35,10 +35,19 @@ export interface Param {
   name: string;
   /** Default when the caller gives nothing (`${1:-production}`); null when there is none. */
   fallback: string | null;
+  /** Which argument it is (`$2`), when it is one. */
+  at?: number;
 }
+
+/** `live) PROFILE=acme-main`: what a variable becomes when the caller picks that arm. */
+export interface ArmValue { name: string; value: string; arm: string; line: number }
 
 export interface ScriptBody {
   lines: ScriptLine[];
+  /** Values set inside a branch the caller chooses. */
+  arms?: ArmValue[];
+  /** How many leading arguments the script keeps before it hands on the rest (`shift`). */
+  shifts?: number;
   /** Variables whose value comes from the caller: positional arguments and unset environment variables. */
   params: Param[];
   /** Passes its own arguments on (`"$@"`). */
@@ -46,7 +55,7 @@ export interface ScriptBody {
 }
 
 const ASSIGN = /^(?:export\s+|readonly\s+|local\s+|declare\s+(?:-\w+\s+)*)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$/;
-const PARAM_DEFAULT = /^\$\{([A-Za-z_][A-Za-z0-9_]*|[1-9])(?::?[-=]([^}]*))?\}$/;
+const PARAM_DEFAULT = /^\$\{([A-Za-z_][A-Za-z0-9_]*|[1-9])(?::?(?:[-=]([^}]*)|\?[^}]*))?\}$/;
 const POSITIONAL = /^\$([1-9])$/;
 const CONTROL_ONLY = /^(?:then|else|fi|do|done|esac|\{|\}|;;|set\s+[-+][A-Za-z]+.*|shopt\s.*|trap\s.*|exit(?:\s+\d+)?|return(?:\s+\d+)?|break|continue|true|false|:|shift(?:\s+\d+)?)$/;
 
@@ -95,9 +104,26 @@ export function readScript(body: string): ScriptBody {
   const literals = new Map<string, string>();
   let forwardsArgs = false;
   // Stack of open blocks; true when the block was opened on a caller's choice.
-  const blocks: Array<{ kind: 'if' | 'case' | 'loop'; chosen: boolean; arm: string | null }> = [];
+  interface Block { kind: 'if' | 'case' | 'loop'; chosen: boolean; arm: string | null; subject?: string | null; loop?: { name: string; values: string[] } }
+  const blocks: Block[] = [];
+  const arms: ArmValue[] = [];
+  let shifts = 0;
+  const paramOf = (name: string) => params.find((p) => p.name === name);
+  /** `for env in staging live` runs its body once for each. */
+  const unroll = (text: string): string[] => {
+    let texts = [text];
+    for (const b of blocks) {
+      const loop = b.loop;
+      if (!loop || !new RegExp(`\\$\\{?${loop.name}\\b`).test(text)) continue;
+      texts = texts.flatMap((t) => loop.values.map((v) => substitute(t, new Map([[loop.name, v]]))));
+      if (texts.length > 24) return texts.slice(0, 24);
+    }
+    return texts;
+  };
   const raw = body.split(/\r?\n/);
   let heredocEnd: string | null = null;
+  // Lines split out of a one-line arm, so later line numbers stay right.
+  let extra = 0;
 
   for (let i = 0; i < raw.length && i < 600; i += 1) {
     let line = raw[i] ?? '';
@@ -105,7 +131,7 @@ export function readScript(body: string): ScriptBody {
       if (line.trim() === heredocEnd) heredocEnd = null;
       continue;
     }
-    const startLine = i + 1;
+    const startLine = i + 1 - extra;
     // Join continuation lines.
     while (/\\\s*$/.test(line) && i + 1 < raw.length) {
       i += 1;
@@ -120,7 +146,10 @@ export function readScript(body: string): ScriptBody {
     // Block structure.
     const caseOpen = /^case\s+(.+?)\s+in\b/.exec(line);
     if (caseOpen) {
-      blocks.push({ kind: 'case', chosen: mentionsParam(caseOpen[1] ?? '', params), arm: null });
+      const subject = caseOpen[1] ?? '';
+      const name = /\$\{?([A-Za-z_][A-Za-z0-9_]*|[1-9])/.exec(subject)?.[1] ?? '';
+      const inline = /\$\{[A-Za-z_1-9][A-Za-z0-9_]*:?-([^}]*)\}/.exec(subject)?.[1];
+      blocks.push({ kind: 'case', chosen: mentionsParam(subject, params), arm: null, subject: inline != null ? unquote(inline) : paramOf(name)?.fallback ?? null });
       continue;
     }
     if (line === 'esac' || /^esac\b/.test(line)) {
@@ -155,15 +184,35 @@ export function readScript(body: string): ScriptBody {
       if (blocks.length > 0) blocks.pop();
       continue;
     }
+    const oneLine = /^(for\s+[A-Za-z_][A-Za-z0-9_]*\s+in\s+[^;]+);\s*do\s+(.+?);?\s*done\b/.exec(line);
     if (/^(?:for|while|until|select)\b/.test(line)) {
-      blocks.push({ kind: 'loop', chosen: false, arm: null });
+      const each = /^for\s+([A-Za-z_][A-Za-z0-9_]*)\s+in\s+([^;]+?)\s*(?:;|$)/.exec(oneLine?.[1] ?? line);
+      const values = substitute(each?.[2] ?? '', literals).split(/\s+/).map(unquote).filter(Boolean);
+      const loop = each && values.length > 0 && values.length <= 12 && values.every((v) => /^[\w.:/@-]+$/.test(v)) ? { name: each[1] ?? '', values } : undefined;
+      blocks.push({ kind: 'loop', chosen: false, arm: null, loop });
+      if (!oneLine) continue;
+      for (const text of unroll(substitute(oneLine[2] ?? '', literals))) out.push({ text, line: startLine, conditional: blocks.some((b) => b.chosen), arm: null });
+      blocks.pop();
       continue;
     }
     if (/^done\b/.test(line)) {
       if (blocks.length > 0) blocks.pop();
       continue;
     }
+    const shift = /^shift(?:\s+(\d+))?(?:\s*\|\|.*)?$/.exec(line);
+    if (shift) {
+      shifts += Number(shift[1] ?? 1);
+      continue;
+    }
     if (/^(?:function\s+)?[A-Za-z_][A-Za-z0-9_-]*\s*\(\)\s*\{?$/.test(line) || CONTROL_ONLY.test(line)) continue;
+
+    // `dev) profile=a; cluster=b ;;`
+    const several = line.split(/;\s*/).filter(Boolean);
+    if (several.length > 1 && several.every((part) => { const m = ASSIGN.exec(part); return m != null && !/\s/.test(unquoteAware(m[2] ?? '')); })) {
+      raw.splice(i + 1, 0, ...several.slice(1));
+      extra += several.length - 1;
+      line = several[0] ?? '';
+    }
 
     // Assignments on their own line.
     const assign = ASSIGN.exec(line);
@@ -172,12 +221,27 @@ export function readScript(body: string): ScriptBody {
       const value = unquote(assign[2] ?? '');
       const def = PARAM_DEFAULT.exec(value);
       const pos = POSITIONAL.exec(value);
+      const choice = [...blocks].reverse().find((b) => b.chosen);
+      if (choice && !def && !pos && !/\$\(|`/.test(value)) {
+        // The caller's choice decides this value. Without one, the arm of the
+        // default choice does; an `if` leaves what was set before it.
+        const filled = substitute(value, literals);
+        const labels = (choice.arm ?? '').split('|').map((a) => a.trim());
+        if (choice.arm && choice.arm !== '*') arms.push({ name, value: filled, arm: labels[0] ?? '', line: startLine });
+        const isDefault = choice.kind === 'case' && choice.subject != null && labels.includes(choice.subject);
+        const known = paramOf(name);
+        if (!known) params.push({ name, fallback: isDefault ? filled : literals.get(name) ?? null });
+        else if (isDefault) known.fallback = filled;
+        literals.delete(name);
+        continue;
+      }
       if (def) {
         const fallback = def[2] != null ? substitute(unquote(def[2]), literals) : null;
-        if (!params.some((p) => p.name === name)) params.push({ name, fallback });
+        const at = /^[1-9]$/.test(def[1] ?? '') ? { at: shifts + Number(def[1]) } : {};
+        if (!params.some((p) => p.name === name)) params.push({ name, fallback: fallback?.startsWith('?') ? null : fallback, ...at });
         literals.delete(name);
       } else if (pos) {
-        if (!params.some((p) => p.name === name)) params.push({ name, fallback: null });
+        if (!params.some((p) => p.name === name)) params.push({ name, fallback: null, at: shifts + Number(pos[1]) });
         literals.delete(name);
       } else if (/\$\(|`/.test(value)) {
         literals.delete(name);
@@ -197,12 +261,9 @@ export function readScript(body: string): ScriptBody {
     }
 
     const chosenBlock = [...blocks].reverse().find((b) => b.chosen);
-    out.push({
-      text: substitute(line, literals),
-      line: startLine,
-      conditional: chosenBlock != null,
-      arm: chosenBlock?.arm ?? null,
-    });
+    for (const text of unroll(substitute(line, literals))) {
+      out.push({ text, line: startLine, conditional: chosenBlock != null, arm: chosenBlock?.arm ?? null });
+    }
   }
 
   // Inline `${1:-prod}` / `${STAGE:-dev}` used directly in a command.
@@ -218,7 +279,7 @@ export function readScript(body: string): ScriptBody {
       params.push({ name: (/\$([1-9])\b/.exec(l.text)?.[1]) ?? '1', fallback: null });
     }
   }
-  return { lines: out, params, forwardsArgs };
+  return { lines: out, params, forwardsArgs, arms, shifts };
 }
 
 function unquoteAware(value: string): string {
@@ -230,12 +291,15 @@ function unquoteAware(value: string): string {
 export function withDefaults(text: string, params: Param[]): string {
   let out = text;
   for (const p of params) {
-    const value = p.fallback ?? '';
-    if (/^[1-9]$/.test(p.name)) {
-      out = out.replace(new RegExp(`\\$\\{${p.name}(?::?[-=][^}]*)?\\}|\\$${p.name}\\b`, 'g'), value);
-    } else {
-      out = out.replace(new RegExp(`\\$\\{${p.name}(?::?[-=][^}]*)?\\}|\\$${p.name}\\b`, 'g'), value);
-    }
+    const re = new RegExp(`\\$\\{${p.name}(?::?[-=][^}]*)?\\}|\\$${p.name}\\b`, 'g');
+    out = out.replace(re, (whole, at: number) => {
+      if (p.fallback != null) return p.fallback;
+      // `-n $ns rollout`, `stacks/$name/compose.yml`: without its value the rest would be read as something else.
+      const before = out.slice(Math.max(0, at - 60), at);
+      const after = out[at + whole.length] ?? '';
+      const joined = /[^\s"']["']?$/.test(before) || /[^\s"';&|)]/.test(after);
+      return joined || /(?:^|\s)--?[A-Za-z][\w-]*\s+["']?$/.test(before) ? whole : '';
+    });
   }
   return out.replace(/"\$@"|\$@|\$\*/g, '').replace(/""|''/g, '');
 }

@@ -13,7 +13,7 @@ const { mockRedisClient, mockCreateClient } = vi.hoisted(() => {
 
 vi.mock('redis', () => ({ createClient: mockCreateClient }));
 
-import { checkOrgRateLimit, __resetOrgRateLimit } from '@/lib/org-rate-limit.js';
+import { checkOrgRateLimit, checkPrincipalRateLimit, __resetOrgRateLimit } from '@/lib/org-rate-limit.js';
 
 describe('checkOrgRateLimit', () => {
   beforeEach(() => {
@@ -55,6 +55,18 @@ describe('checkOrgRateLimit', () => {
       vi.setSystemTime(new Date('2026-08-09T12:01:01Z'));
       const result = await checkOrgRateLimit('org_a');
       expect(result.allowed).toBe(true);
+    });
+
+    it('counts a named operation per principal, apart from the org\'s ordinary traffic', async () => {
+      const take = (org, who) => checkPrincipalRateLimit('repo-digest', org, who, 2, 3600000);
+      expect((await take('org_a', 'key_1')).allowed).toBe(true);
+      expect((await take('org_a', 'key_1')).allowed).toBe(true);
+      const over = await take('org_a', 'key_1');
+      expect(over).toMatchObject({ allowed: false, limit: 2, backend: 'memory' });
+      expect(over.retryAfterMs).toBeGreaterThan(60000);
+      expect((await take('org_a', 'key_2')).allowed).toBe(true);
+      expect((await take('org_b', 'key_1')).allowed).toBe(true);
+      expect((await checkOrgRateLimit('org_a')).remaining).toBe(2);
     });
 
     it('limits each org independently', async () => {

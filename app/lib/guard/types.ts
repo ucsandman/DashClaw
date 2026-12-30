@@ -138,6 +138,11 @@ export interface PolicyRules {
    *  require_approval verdict cleared by an allow_grant (control-plane and
    *  catastrophe rules). */
   ungrantable?: boolean;
+  /** The rule keeps asking however often it asks: no automatic pass (the
+   *  interruption budget, the calibration controller) may turn its
+   *  require_approval into a warning. What a person decides still counts:
+   *  standing grants, an approval, the approval pause. */
+  budget_exempt?: boolean;
   /** catastrophe_floor: minimum risk score (0-100) for the floor to fire.
    *  Default 85. */
   min_risk?: number;
@@ -226,9 +231,16 @@ export interface PolicyRules {
   // repo_boundary: a boundary one repository draws, with the names that belong
   // to it (app/lib/guard/repo-boundary.ts). `boundary` picks the line:
   // production | deploy | irreplaceable | secret_egress | machine_trust | spend.
+  // `also` names further lines the same row draws (`['spend']` on the machine
+  // trust row). `common_forms` adds, for production and deploy, the forms every
+  // repository shares: `--env production`, `npm publish`, `deploy.sh`.
   // `paths` (above) carries path patterns; `reads` the repository's own read only runs.
-  reads?: Array<{ run: string; unless?: string[]; as?: string; skip?: number }>;
+  reads?: Array<{ run: string; unless?: string[]; only_with?: string[]; as?: string; skip?: number }>;
+  // `safe_default`: commands that land on a test target when they name none.
+  safe_default?: Array<{ run: string; unless?: string[] }>;
   boundary?: string;
+  also?: string[];
+  common_forms?: boolean;
   targets?: Record<string, string[]>;
   safe?: Record<string, string[]>;
   unscoped?: string[];
@@ -240,6 +252,9 @@ export interface PolicyRules {
   tags?: string[];
   merges?: boolean;
   free?: string[];
+  proof_from?: number;
+  tracked?: string[];
+  unsorted?: string[];
   vars?: string[];
   _repo?: string;
   _repo_name?: string;

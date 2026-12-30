@@ -4,8 +4,11 @@
 // confirms what a configuration file already names.
 
 import type { DigestFile, TargetKind } from '../types';
+import { family, namedByFlags } from './commands';
 import { isGenericName, tierOfLabel, tierOfName, type Tier } from './labels';
 import { normPath, type Scan } from './scan';
+import { segmentsOf } from './shell';
+import { docCommands } from './tunnels';
 import { namesInUrl, ownHost } from './typing';
 
 const PROD_PHRASE = /\b(?:production|prod|live|customer[- ]facing|customers? (?:use|run|traffic|see)|real (?:customers?|users?|orders?|data)|in use by customers)\b/i;
@@ -145,7 +148,29 @@ function readProse(scan: Scan, file: DigestFile): void {
   });
 }
 
+const DEPLOY_HEADING = /\b(?:deploy\w*|releas\w*|ship(?:ping)?|production|live|hosting|going live|rollout|operations|runbook|on the server|servers?)\b/i;
+
+/** `## Deploying` and the commands under it: for a small repository that is the whole pipeline. */
+function readDeploySections(scan: Scan): void {
+  for (const d of docCommands(scan)) {
+    const inSection = DEPLOY_HEADING.test(d.heading) && !NOT_PROD_PHRASE.test(d.heading);
+    for (const seg of segmentsOf(d.text)) {
+      if (!seg.program || seg.inert) continue;
+      scan.uses(family(seg.program), d.file, `The documentation shows ${seg.program}.`, d.line);
+      if (!inSection || seg.effect === 'read' && seg.program !== 'ssh') continue;
+      const says = `${d.before} ${d.text}`;
+      if (NOT_PROD_PHRASE.test(says)) continue;
+      for (const n of namedByFlags(seg)) {
+        if (n.kind === 'stage' || n.kind === 'path' || n.guest || isGenericName(n.kind, n.value)) continue;
+        const tier = scan.said.get(n.value.toLowerCase())?.tier ?? scan.tierInName(n.value);
+        scan.note(n.kind, n.value, tier, d.file, `The documentation uses it under "${d.heading.replace(/[`*]/g, '').slice(0, 40)}".`, { line: d.line, family: `doc-cmd-${n.kind}`, doc: true, ...(tier ? {} : { ships: true }) });
+      }
+    }
+  }
+}
+
 export function scanDocs(scan: Scan): void {
+  readDeploySections(scan);
   for (const file of scan.match(/\.(?:md|rst|txt|mdx)$/i)) {
     if (/(?:^|\/)(?:CHANGELOG|HISTORY|LICENSE)/i.test(file.path)) continue;
     readTables(scan, file);

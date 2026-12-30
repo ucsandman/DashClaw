@@ -81,8 +81,9 @@ export interface GuardAccumulator {
   shields: GuardShields;
   /** Policies whose result raised warn/require_approval this evaluation (F1):
    *  the grant post-pass consults these so a rule marked ungrantable can
-   *  never have its verdict cleared by an allow_grant. */
-  gatingPolicies: Array<{ id: string; name: string; ungrantable: boolean }>;
+   *  never have its verdict cleared by an allow_grant. `budget_exempt` rules
+   *  keep every relief a person gives and refuse only the automatic ones. */
+  gatingPolicies: Array<{ id: string; name: string; ungrantable: boolean; budget_exempt: boolean }>;
   /** Candidate authority; consumed only with an atomic execution claim. */
   executionAuthorization?: { kind: 'operator' | 'plan'; id: string };
 }

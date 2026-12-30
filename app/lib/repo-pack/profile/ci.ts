@@ -6,6 +6,7 @@
 import type { DigestFile } from '../types';
 import { asArray, asString, isRecord, readYaml } from './formats';
 import { labelInName, tierOfLabel, tierOfVarName, type Tier } from './labels';
+import { readPipeline } from './pipelines';
 import { normPath, type Scan } from './scan';
 
 export interface CiUnit {
@@ -139,11 +140,43 @@ function matrixRows(strategy: unknown): Array<Record<string, string>> {
   return rows.length > 0 ? rows : [{}];
 }
 
-function fromGithub(scan: Scan, file: DigestFile): CiUnit[] {
+/** How a workflow was called by another one of this repository. */
+interface Caller { triggers: Triggers; inputs: Record<string, string>; job: string; environment: string | null; depth: number }
+
+/** Values of `${{ inputs.x }}`: what the caller passes, else the declared default. */
+function inputsOf(declared: unknown, given: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (isRecord(declared)) for (const [k, v] of Object.entries(declared)) {
+    const d = isRecord(v) ? asString(v.default) : null;
+    if (d != null) out[k] = d;
+  }
+  return { ...out, ...given };
+}
+
+const fillInputs = (text: string, inputs: Record<string, string>) => text.replace(/\$\{\{\s*(?:github\.event\.)?inputs\.([\w-]+)\s*\}\}/g, (w, n: string) => inputs[n] ?? w);
+
+/** The steps of a composite action of this repository, with its inputs filled in. */
+function compositeSteps(scan: Scan, uses: string, given: Record<string, string>, depth = 0): Array<Record<string, unknown>> | null {
+  if (depth > 3 || !uses.startsWith('./')) return null;
+  const dir = normPath(uses);
+  const file = scan.file(`${dir}/action.yml`) ?? scan.file(`${dir}/action.yaml`);
+  const doc = file ? readYaml(file.content) : null;
+  if (!isRecord(doc) || !isRecord(doc.runs)) return null;
+  const inputs = inputsOf(doc.inputs, given);
+  const fill = (v: unknown): unknown => (typeof v === 'string' ? fillInputs(v, inputs) : isRecord(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) : v);
+  return asArray(doc.runs.steps).filter(isRecord).flatMap((step) => {
+    const filled = fill(step) as Record<string, unknown>;
+    return compositeSteps(scan, asString(filled.uses) ?? '', stringMap(filled.with), depth + 1) ?? [filled];
+  });
+}
+
+function fromGithub(scan: Scan, file: DigestFile, caller?: Caller): CiUnit[] {
   const doc = readYaml(file.content);
   if (!isRecord(doc) || !isRecord(doc.jobs)) return [];
   // YAML 1.1 reads a bare `on:` key as true.
-  const triggers = githubTriggers(doc.on ?? (doc as Record<string, unknown>).true, scan);
+  const on = doc.on ?? (doc as Record<string, unknown>).true;
+  const triggers = caller?.triggers ?? githubTriggers(on, scan);
+  const inputs = inputsOf(isRecord(on) ? { ...(isRecord(on.workflow_dispatch) && isRecord(on.workflow_dispatch.inputs) ? on.workflow_dispatch.inputs : {}), ...(isRecord(on.workflow_call) && isRecord(on.workflow_call.inputs) ? on.workflow_call.inputs : {}) } : null, caller?.inputs ?? {});
   const base = file.path.split('/').pop() ?? file.path;
   const wfEnv = stringMap(doc.env);
   const out: CiUnit[] = [];
@@ -153,20 +186,29 @@ function fromGithub(scan: Scan, file: DigestFile): CiUnit[] {
     const jobEnv = { ...wfEnv, ...stringMap(raw.env) };
     const defaults = isRecord(raw.defaults) && isRecord(raw.defaults.run) ? asString(raw.defaults.run['working-directory']) : null;
     const rows = matrixRows(raw.strategy);
-    const steps = asArray(raw.steps).filter(isRecord);
+    const steps = asArray(raw.steps).filter(isRecord).flatMap((step) => compositeSteps(scan, asString(step.uses) ?? '', stringMap(step.with))
+      ?.map((inner) => ({ ...inner, if: inner.if ?? step.if, name: inner.name ?? step.name, env: { ...stringMap(step.env), ...stringMap(inner.env) } })) ?? [step]);
     // A job that calls a reusable workflow.
     if (steps.length === 0 && asString(raw.uses)) steps.push({ uses: raw.uses, with: raw.with });
     for (const row of rows) {
       const fill = (text: string, env: Record<string, string>) => fillExpressions(
-        text.replace(/\$\{\{\s*matrix\.([A-Za-z_][\w.]*)\s*\}\}/g, (w, n: string) => row[n] ?? w), env, jobTriggers.tags.length > 0 && jobTriggers.branches.length === 0);
-      const environment = environmentName(raw.environment)
-        ?? (asString(raw.environment) || (isRecord(raw.environment) && asString(raw.environment.name)) ? fillMatrix(asString(raw.environment) ?? asString((raw.environment as Record<string, unknown>).name) ?? '', row) : null);
+        fillInputs(text, inputs).replace(/\$\{\{\s*matrix\.([A-Za-z_][\w.]*)\s*\}\}/g, (w, n: string) => row[n] ?? w), env, jobTriggers.tags.length > 0 && jobTriggers.branches.length === 0);
+      const declared = fillInputs(asString(raw.environment) ?? (isRecord(raw.environment) ? asString(raw.environment.name) : null) ?? '', inputs);
+      const environment = environmentName(declared) ?? (declared ? fillMatrix(declared, row) : null) ?? caller?.environment ?? null;
+      const url = isRecord(raw.environment) ? asString(raw.environment.url) : null;
       for (const step of steps) {
         const t = narrow(jobTriggers, asString(step.if));
         const env = { ...jobEnv, ...stringMap(step.env) };
         const run = asString(step.run);
         const uses = asString(step.uses);
         if (!run && !uses) continue;
+        // A workflow of this repository, called with these values.
+        const called = uses?.startsWith('./') && /\.ya?ml$/.test(uses) && (caller?.depth ?? 0) < 3 ? scan.file(normPath(uses)) : undefined;
+        if (called) {
+          const given = Object.fromEntries(Object.entries(stringMap(step.with)).map(([k, v]) => [k, fill(v, env)]));
+          out.push(...fromGithub(scan, called, { triggers: t, inputs: given, job: [job, asString(raw.name) ?? ''].filter(Boolean).join(' '), environment, depth: (caller?.depth ?? 0) + 1 }));
+          continue;
+        }
         const name = asString(step.name);
         const filledEnv = Object.fromEntries(Object.entries(env).map(([k, v]) => [k, fill(v, env)]));
         const first = run ? run.split('\n').map((l) => l.trim()).find((l) => l && !l.startsWith('#')) ?? '' : uses ?? '';
@@ -175,12 +217,12 @@ function fromGithub(scan: Scan, file: DigestFile): CiUnit[] {
           line: scan.lineOf(file, first.slice(0, 60)),
           workflow: base,
           workflowName: asString(doc.name),
-          job: [job, asString(raw.name) ?? ''].filter(Boolean).join(' '),
+          job: [job, asString(raw.name) ?? '', caller?.job ?? ''].filter(Boolean).join(' '),
           step: name,
           run: run ? [fill(run, env)] : [],
           uses: uses ? uses.replace(/@[^@]*$/, '').toLowerCase() : null,
           with: Object.fromEntries(Object.entries(stringMap(step.with)).map(([k, v]) => [k, fill(v, env)])),
-          env: filledEnv,
+          env: url && !url.includes('${{') ? { ...filledEnv, ENVIRONMENT_URL: url } : filledEnv,
           cwd: asString(step['working-directory']) ?? defaults,
           environment,
           branches: t.branches,
@@ -236,12 +278,27 @@ function gitlabRefs(job: Record<string, unknown>, def: string | null): { branche
   return out;
 }
 
+/** Templates and variables other files of the pipeline define, for `extends` across files. */
+function gitlabShared(scan: Scan): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const file of scan.match(GITLAB_FILE)) {
+    const doc = readYaml(file.content);
+    if (!isRecord(doc)) continue;
+    for (const [k, v] of Object.entries(doc)) if (k.startsWith('.')) out[k] ??= v;
+    if (isRecord(doc.variables)) out.variables = { ...stringMap(doc.variables), ...stringMap(out.variables) };
+  }
+  return out;
+}
+
+const GITLAB_FILE = /(?:^|\/)\.gitlab-ci[\w.-]*\.ya?ml$|(?:^|\/)\.gitlab\/[\w./-]+\.ya?ml$/;
+
 function fromGitlab(scan: Scan, file: DigestFile): CiUnit[] {
-  const doc = readYaml(file.content);
-  if (!isRecord(doc)) return [];
+  const own = readYaml(file.content);
+  if (!isRecord(own)) return [];
+  const doc: Record<string, unknown> = { ...gitlabShared(scan), ...own };
   const def = scan.digest.git?.default_branch ?? null;
   const out: CiUnit[] = [];
-  const globalEnv = stringMap(doc.variables);
+  const globalEnv = { ...stringMap(gitlabShared(scan).variables), ...stringMap(doc.variables) };
   const resolveExtends = (job: Record<string, unknown>, depth = 0): Record<string, unknown> => {
     let merged: Record<string, unknown> = {};
     for (const parent of strings(job.extends)) {
@@ -250,7 +307,7 @@ function fromGitlab(scan: Scan, file: DigestFile): CiUnit[] {
     }
     return { ...merged, ...job };
   };
-  for (const [name, raw] of Object.entries(doc)) {
+  for (const [name, raw] of Object.entries(own)) {
     if (GITLAB_RESERVED.has(name) || name.startsWith('.') || !isRecord(raw)) continue;
     const job = resolveExtends(raw);
     const script = [...strings(job.before_script), ...strings(asArray(job.script).flat())];
@@ -259,7 +316,7 @@ function fromGitlab(scan: Scan, file: DigestFile): CiUnit[] {
     const unfiltered = job.only == null && job.rules == null;
     out.push({
       file: normPath(file.path), line: scan.lineOf(file, `${name}:`), workflow: '.gitlab-ci.yml', workflowName: null, job: name, step: null,
-      run: [script.join('\n')], uses: null, with: {}, env: { ...globalEnv, ...stringMap(job.variables) }, cwd: null,
+      run: [script.join('\n')], uses: null, with: {}, env: { ...globalEnv, ...stringMap(job.variables), ...(isRecord(job.environment) && asString(job.environment.url) && !/\$/.test(asString(job.environment.url) ?? '') ? { ENVIRONMENT_URL: asString(job.environment.url) ?? '' } : {}) }, cwd: null,
       environment: environmentName(job.environment),
       branches: refs.branches.length === 0 && refs.tags.length === 0 && unfiltered && def ? [def] : refs.branches,
       tags: refs.tags, manual: refs.manual, pullRequestOnly: refs.pr && refs.branches.length === 0 && refs.tags.length === 0, onRelease: false,
@@ -270,9 +327,23 @@ function fromGitlab(scan: Scan, file: DigestFile): CiUnit[] {
 
 // ── CircleCI ────────────────────────────────────────────────────────────────
 
-function circleSteps(steps: unknown): string[] {
+interface OrbStep { uses: string; with: Record<string, string> }
+
+/** The commands of a job, its own reusable commands followed, and the orb steps apart. */
+function circleSteps(steps: unknown, commands: Record<string, unknown> = {}, orbs: OrbStep[] = [], depth = 0): string[] {
   const out: string[] = [];
   for (const step of asArray(steps)) {
+    const name = asString(step) ?? (isRecord(step) ? Object.keys(step)[0] ?? '' : '');
+    const given = isRecord(step) && isRecord(step[name]) ? stringMap(step[name]) : {};
+    const own = commands[name];
+    if (isRecord(own) && depth < 4) {
+      const values = inputsOf(own.parameters, given);
+      out.push(...circleSteps(own.steps, commands, orbs, depth + 1).map((t) => fillParams(t, values)));
+      continue;
+    }
+    if (name.includes('/')) orbs.push({ uses: name.toLowerCase(), with: given });
+    // `when: { condition: …, steps: […] }`
+    if (isRecord(step) && isRecord(step.when) && step.when.steps) out.push(...circleSteps(step.when.steps, commands, orbs, depth + 1));
     if (!isRecord(step)) continue;
     const run = step.run;
     const text = asString(run) ?? (isRecord(run) ? asString(run.command) : null);
@@ -281,9 +352,13 @@ function circleSteps(steps: unknown): string[] {
   return out;
 }
 
+const fillParams = (text: string, values: Record<string, string>) => text.replace(/<<\s*parameters\.([\w-]+)\s*>>/g, (w, n: string) => values[n] ?? w);
+
 function fromCircle(scan: Scan, file: DigestFile): CiUnit[] {
   const doc = readYaml(file.content);
-  if (!isRecord(doc) || !isRecord(doc.jobs)) return [];
+  if (!isRecord(doc)) return [];
+  const jobs = isRecord(doc.jobs) ? doc.jobs : {};
+  const commands = isRecord(doc.commands) ? doc.commands : {};
   const def = scan.digest.git?.default_branch ?? null;
   const out: CiUnit[] = [];
   const toGlob = (p: string) => {
@@ -297,25 +372,30 @@ function fromCircle(scan: Scan, file: DigestFile): CiUnit[] {
       const alias = asString(item) ?? (isRecord(item) ? Object.keys(item)[0] : null);
       if (!alias) continue;
       const options = isRecord(item) && isRecord(item[alias]) ? (item[alias] as Record<string, unknown>) : {};
-      const job = doc.jobs[alias];
-      if (!isRecord(job)) continue;
+      const known = jobs[alias];
+      if (!isRecord(known) && !alias.includes('/')) continue;
+      const job = isRecord(known) ? known : {};
+      const values = inputsOf(job.parameters, stringMap(options));
       const filters = isRecord(options.filters) ? options.filters : {};
       const branchFilter = isRecord(filters.branches) ? filters.branches : {};
       const tagFilter = isRecord(filters.tags) ? filters.tags : {};
       const branches = strings(branchFilter.only).map(toGlob).filter(Boolean);
       const tags = strings(tagFilter.only).map(toGlob).filter(Boolean);
       const ignoresAll = strings(branchFilter.ignore).some((b) => b === '/.*/');
-      const run = circleSteps(job.steps);
-      if (run.length === 0) continue;
+      const orbs: OrbStep[] = isRecord(known) ? [] : [{ uses: alias.toLowerCase(), with: stringMap(options) }];
+      const run = circleSteps(job.steps, commands, orbs).map((t) => fillParams(t, values));
+      if (run.length === 0 && orbs.length === 0) continue;
       const name = asString(options.name) ?? alias;
-      out.push({
+      const base: CiUnit = {
         file: normPath(file.path), line: scan.lineOf(file, `${alias}:`), workflow: 'config.yml', workflowName: null, job: name, step: null,
         run: [run.join('\n')], uses: null, with: Object.fromEntries(Object.entries(stringMap(options)).filter(([k]) => k !== 'name')),
         env: stringMap(job.environment), cwd: asString(job.working_directory),
         environment: asString(options.context) && tierOfLabel(asString(options.context) ?? '', true) ? asString(options.context) : null,
         branches: branches.length > 0 ? branches : ignoresAll || tags.length > 0 ? [] : def ? [def] : [],
         tags, manual: false, pullRequestOnly: false, onRelease: false,
-      });
+      };
+      if (run.length > 0) out.push(base);
+      for (const orb of orbs) out.push({ ...base, run: [], uses: orb.uses, with: Object.fromEntries(Object.entries(orb.with).map(([k, v]) => [k, fillParams(v, values)])) });
     }
   }
   return out;
@@ -339,8 +419,16 @@ function fromBitbucket(scan: Scan, file: DigestFile): CiUnit[] {
       const step = item.step;
       if (!isRecord(step)) continue;
       const run = strings(step.script);
-      if (run.length === 0) continue;
       const name = asString(step.name) ?? 'step';
+      for (const pipe of asArray(step.script).filter(isRecord)) {
+        const uses = asString(pipe.pipe);
+        if (uses) out.push({
+          file: normPath(file.path), line: scan.lineOf(file, uses), workflow: 'bitbucket-pipelines.yml', workflowName: null, job: name, step: null,
+          run: [], uses: uses.replace(/:[^:/]*$/, '').toLowerCase(), with: stringMap(pipe.variables), env: {}, cwd: null, environment: asString(step.deployment),
+          branches, tags, manual: manual || asString(step.trigger) === 'manual', pullRequestOnly: pr, onRelease: false,
+        });
+      }
+      if (run.length === 0) continue;
       out.push({
         file: normPath(file.path), line: scan.lineOf(file, run[0] ?? ''), workflow: 'bitbucket-pipelines.yml', workflowName: null, job: name, step: null,
         run: [run.join('\n')], uses: null, with: {}, env: {}, cwd: null, environment: asString(step.deployment),
@@ -362,10 +450,11 @@ export function readCi(scan: Scan): CiUnit[] {
   for (const file of scan.files) {
     const path = normPath(file.path);
     try {
-      if (/(?:^|\/)\.github\/workflows\/[^/]+\.ya?ml$/.test(path)) out.push(...fromGithub(scan, file));
-      else if (/(?:^|\/)\.gitlab-ci\.ya?ml$/.test(path)) out.push(...fromGitlab(scan, file));
+      if (/(?:^|\/)\.(?:github|gitea|forgejo)\/workflows\/[^/]+\.ya?ml$/.test(path)) out.push(...fromGithub(scan, file));
+      else if (GITLAB_FILE.test(path)) out.push(...fromGitlab(scan, file));
       else if (/(?:^|\/)\.circleci\/config\.ya?ml$/.test(path)) out.push(...fromCircle(scan, file));
       else if (/(?:^|\/)bitbucket-pipelines\.ya?ml$/.test(path)) out.push(...fromBitbucket(scan, file));
+      else out.push(...(readPipeline(scan, file) ?? []));
     } catch {
       // A pipeline we cannot read contributes nothing.
     }
@@ -398,14 +487,18 @@ export function labelOfUnit(unit: CiUnit, label: (word: string) => Tier | null):
   const declared = vote([unit.environment], true, label);
   if (declared) return declared;
   if (unit.pullRequestOnly) return 'staging';
-  const step = vote([unit.step], false, label);
+  // A job called `docker` or `ci` says how it works, not where it goes.
+  const plain = (w: string | null) => w?.replace(/\b(?:docker|compose|kind|ci|e2e|local)\b/gi, ' ') ?? null;
+  const step = vote([plain(unit.step)], false, label);
   if (step) return step;
-  const job = vote([unit.job], false, label);
+  const job = vote([plain(unit.job)], false, label);
   if (job) return job;
   const secrets = [...Object.keys(unit.env), ...Object.values(unit.env).flatMap((v) => [...v.matchAll(/\$([A-Z][A-Z0-9_]*)/g)].map((m) => m[1] ?? ''))];
   let prod = false;
   let other: Tier | null = null;
   for (const key of secrets) {
+    // `TEST_DB_URL` beside a job says it has tests, not that it ships to a test environment.
+    if (/(?:^|_)(?:TEST|TESTS|TESTING|CI|E2E|LOCAL)(?:_|$)/i.test(key)) continue;
     const t = tierOfVarName(key) ?? key.toLowerCase().split('_').map(label).find(Boolean) ?? null;
     if (t === 'prod') prod = true;
     else if (t) other = t;

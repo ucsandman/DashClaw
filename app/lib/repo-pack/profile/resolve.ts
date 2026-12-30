@@ -3,7 +3,9 @@
 
 import type { Evidence, ProfileTarget, TargetKind } from '../types';
 import { isGenericName, isLocalHost, labelInName, tierOfLabel, type Tier } from './labels';
-import type { Fact, Scan } from './scan';
+import { isTenantHost } from './typing';
+import { baseName, type Fact, type Scan } from './scan';
+import { readJson, dig, asString } from './formats';
 
 // Names the enforcer already treats as not production, whatever the repository.
 const ALWAYS_LOCAL = /^(?:kind-.*|k3d-.*|minikube|docker-desktop|docker-for-desktop|rancher-desktop|orbstack|colima|localstack|localhost|local|test|testing|dev|develop|development|ci|sandbox|preview|staging|stage|stg|qa|uat)$/;
@@ -13,6 +15,8 @@ const ALWAYS_LOCAL = /^(?:kind-.*|k3d-.*|minikube|docker-desktop|docker-for-desk
 const TARGET_KINDS: TargetKind[] = [
   'host', 'db', 'var', 'namespace', 'context', 'app', 'project', 'stage', 'bucket', 'path', 'remote', 'dataset',
 ];
+
+const BRANCH_WORD = /^(?:main|master|trunk|head|release|releases|www|default)$/;
 
 const MAX_PRODUCTION = 40;
 const MAX_SAFE = 40;
@@ -46,7 +50,8 @@ function settle(facts: Fact[]): { tier: Tier | null; shared: boolean } {
     // Configuration names it without a label, and the documentation says which
     // environment it belongs to: the two together settle it.
     const said = new Set<Tier>();
-    for (const f of facts) if (f.tier && f.weak) said.add(f.tier);
+    const sure = facts.some((f) => f.sure && f.tier);
+    for (const f of facts) if (f.tier && f.weak && (f.sure || !sure)) said.add(f.tier);
     const one = said.size === 1 ? [...said][0] ?? null : null;
     if (one && facts.some((f) => !f.weak || f.doc)) return { tier: one, shared: false };
     return { tier: null, shared: false };
@@ -96,6 +101,38 @@ function specificEnough(kind: TargetKind, value: string): boolean {
   return (value.length >= 5 && /[-_.\d]/.test(value)) || value.length >= 9;
 }
 
+// Words too common to tie a domain to a repository by.
+const PLAIN_WORD = /^(?:platform|service|services|server|client|website|backend|frontend|mobile|project|application|infra|infrastructure|tools?|scripts?|monorepo|public|private|internal|company|teams?|cloud|digital|software|systems?|labs?|studio|media|online|group|store|market|health|finance|payments?|analytics|pipeline|library|template|example|dashboard|console|portal|docs?)$/;
+
+/** Domain of a host without its public ending: `api.eu.acme.co.uk` gives `acme`. */
+function ownLabel(host: string): { label: string; domain: string } {
+  const parts = host.toLowerCase().split('.');
+  const tail = parts.length > 2 && /^(?:co|com|org|net|gov|ac|gob|gouv)$/.test(parts[parts.length - 2] ?? '') ? 3 : 2;
+  return { label: parts[parts.length - tail] ?? '', domain: parts.slice(-tail).join('.') };
+}
+
+/** Is a host the scripts merely call one of this project's own? */
+function makeOurs(scan: Scan): (host: string) => boolean {
+  const names = new Set<string>();
+  const addName = (raw: string | null | undefined) => {
+    if (!raw) return;
+    const whole = raw.toLowerCase().replace(/[^a-z0-9]+/g, '');
+    if (whole.length >= 4 && !PLAIN_WORD.test(whole)) names.add(whole);
+    for (const part of raw.toLowerCase().split(/[^a-z0-9]+/)) if (part.length >= 5 && !PLAIN_WORD.test(part)) names.add(part);
+  };
+  addName(scan.digest.repo?.name);
+  for (const r of scan.digest.git?.remotes ?? []) for (const part of r.url.replace(/\.git$/, '').split(/[/:]/).slice(-2)) if (!part.includes('.')) addName(part);
+  for (const f of scan.files) if (baseName(f.path) === 'package.json') addName(asString(dig(readJson(f.content), 'name'))?.replace(/^@/, ''));
+  const domains = new Set<string>();
+  for (const f of scan.facts) if (f.kind === 'host' && !f.guest && !f.weak) domains.add(ownLabel(f.value).domain);
+  return (host) => {
+    const { label, domain } = ownLabel(host);
+    const flat = label.replace(/[^a-z0-9]+/g, '');
+    if (domains.has(domain) || isTenantHost(host)) return true;
+    return [...names].some((n) => flat === n || (flat.length >= 5 && n.length >= 5 && (flat.startsWith(n) || n.startsWith(flat))));
+  };
+}
+
 export function resolveFacts(scan: Scan): Resolved {
   const entries = new Map<string, Entry>();
   for (const fact of scan.facts) {
@@ -105,16 +142,22 @@ export function resolveFacts(scan: Scan): Resolved {
     else entries.set(k, { kind: fact.kind, value: fact.value, facts: [fact], tier: null });
   }
 
+  const ours = makeOurs(scan);
   const sharedQuestions: string[] = [];
   for (const entry of entries.values()) {
+    // A release job calls registries, chat hooks and status pages: none of them is where this runs.
+    if (entry.kind === 'host' && entry.facts.every((f) => f.guest || f.weak) && !ours(entry.value)) {
+      entry.facts = entry.facts.map((f) => ({ ...f, tier: null, weak: true }));
+      continue;
+    }
     const { tier, shared } = settle(entry.facts);
     entry.tier = tier;
-    if (shared && tier === 'prod' && entry.kind !== 'stage') {
+    if (shared && tier === 'prod' && entry.kind !== 'stage' && !(entry.kind === 'host' && isLocalHost(entry.value.toLowerCase()))) {
       sharedQuestions.push(`${entry.value} is used by production and by staging, so it is treated as production.`);
     }
     if (entry.tier == null && !shared && entry.facts.some((f) => !f.weak)) {
       // The source gave no label: does the name carry one?
-      const own = entry.kind === 'stage' ? tierOfLabel(entry.value, true) : labelInName(entry.value)?.tier ?? null;
+      const own = entry.kind === 'stage' ? scan.tierOfWord(entry.value, true) : scan.tierInName(entry.value);
       if (own) {
         entry.tier = own;
         if (entry.kind !== 'stage') entry.inferred = `The name itself says ${own === 'prod' ? 'production' : own === 'staging' ? 'staging' : 'development'}.`;
@@ -151,6 +194,32 @@ export function resolveFacts(scan: Scan): Resolved {
     entry.inferred = `${variant.value} is the ${variant.tier === 'staging' ? 'staging' : 'development'} copy, so the plain name is production.`;
   }
 
+  // The documentation tells what a name is for without saying what kind of thing it is
+  // ("you work in acme-lab-19"), and the configuration only gives the kind.
+  const told = new Map<string, Entry>();
+  for (const entry of entries.values()) {
+    if (entry.tier && entry.kind !== 'stage' && /[-_.\d]/.test(entry.value) && entry.facts.some((f) => f.doc)) told.set(entry.value.toLowerCase(), entry);
+  }
+  for (const entry of entries.values()) {
+    if (entry.tier != null || entry.kind === 'stage' || entry.kind === 'path' || entry.kind === 'var') continue;
+    const other = told.get(entry.value.toLowerCase());
+    if (!other || other === entry || entry.facts.some((f) => f.tier && f.tier !== other.tier)) continue;
+    entry.tier = other.tier;
+    entry.inferred = other.facts.find((f) => f.doc)?.evidence.note ?? 'The documentation says so.';
+  }
+
+  // One environment, no label: a name this repository ships to, or keeps in its
+  // committed configuration, that nothing calls staging, test or local.
+  for (const entry of entries.values()) {
+    if (entry.tier != null || entry.kind === 'stage' || entry.kind === 'path' || entry.kind === 'var') continue;
+    const from = entry.facts.find((f) => f.ships);
+    // One project for everything: its name alone says nothing.
+    if (scan.both.has(entry.value.toLowerCase())) continue;
+    if (!from || settle(entry.facts).shared || entry.facts.some((f) => f.tier && f.tier !== 'prod')) continue;
+    entry.tier = 'prod';
+    entry.inferred = 'Nothing in the repository marks it as staging, test or local.';
+  }
+
   // Company: an unlabelled name used in the same command as a production name
   // (`gcloud composer environments run acme-airflow --project acme-warehouse`).
   for (let round = 0; round < 2; round += 1) {
@@ -175,6 +244,40 @@ export function resolveFacts(scan: Scan): Resolved {
     });
   }
 
+  // A tunnel is as much production as the far end is.
+  const portTiers = new Map<string, Set<Tier | null>>();
+  for (const t of scan.tunnels) {
+    const tiers = new Set<Tier>();
+    for (const word of t.words) for (const piece of [word, ...word.split(/[/:@=,]+/)]) {
+      if (!piece) continue;
+      for (const kind of TARGET_KINDS) {
+        const e = entries.get(keyOf(kind, piece));
+        if (e?.tier) tiers.add(e.tier);
+      }
+      const own = tierOfLabel(piece) ?? labelInName(piece)?.tier ?? scan.labelFor(piece);
+      if (own) tiers.add(own);
+    }
+    const tier: Tier | null = tiers.has('prod') ? 'prod' : [...tiers][0] ?? null;
+    portTiers.set(t.port, (portTiers.get(t.port) ?? new Set<Tier | null>()).add(tier));
+  }
+  for (const t of scan.tunnels) {
+    const tiers = portTiers.get(t.port) ?? new Set<Tier | null>();
+    if ([...tiers].some((x) => x === 'staging' || x === 'dev')) continue;
+    if (scan.localPorts.has(t.port)) {
+      scan.ask(`Port ${t.port} is used both by a local service and by a tunnel (${t.command}). A command on that port cannot be told apart.`);
+      continue;
+    }
+    for (const host of ['127.0.0.1', 'localhost']) {
+      const value = `${host}:${t.port}`;
+      const k = keyOf('host', value);
+      if (entries.has(k)) continue;
+      entries.set(k, {
+        kind: 'host', value, tier: 'prod',
+        facts: [{ kind: 'host', value, tier: 'prod', weak: false, doc: false, sticky: false, family: 'tunnel', evidence: { file: t.file, note: `${t.command} opens a tunnel to ${t.words.find((w) => w && !w.startsWith('-')) ?? 'another machine'} on this port.`, ...(t.line != null ? { line: t.line } : {}) } }],
+      });
+    }
+  }
+
   const unsettled = new Map<string, Entry[]>();
   for (const [family, members] of families) {
     const open = members.filter((e) => e.tier == null);
@@ -187,14 +290,16 @@ export function resolveFacts(scan: Scan): Resolved {
   for (const entry of entries.values()) {
     if (!entry.tier) continue;
     if (!entry.facts.some((f) => (!f.weak && (f.tier === entry.tier || f.tier == null || entry.inferred)) || f.doc || entry.inferred)) continue;
-    if (isGenericName(entry.kind, entry.value)) continue;
+    if (isGenericName(entry.kind, entry.value) && !entry.facts.some((f) => f.named)) continue;
     const lower = entry.value.toLowerCase();
     if (entry.tier === 'prod') {
-      if (entry.kind === 'stage' && tierOfLabel(lower, true) !== 'prod' && !/^[a-z][a-z0-9-]{1,30}$/.test(lower)) continue;
+      // A branch name used for an environment would match every pull request.
+      if (entry.kind === 'stage' && BRANCH_WORD.test(lower)) continue;
+      if (entry.kind === 'stage' && tierOfLabel(lower, true) !== 'prod' && !/^@?[a-z][a-z0-9_.-]{1,40}$/.test(lower)) continue;
       if (SLOT_KINDS.has(entry.kind) && entry.kind !== 'namespace' && entry.kind !== 'context' && collide.has(lower)) continue;
       if (!specificEnough(entry.kind, entry.value)) continue;
       // A name only the documentation gives must be distinctive to be matched.
-      if (entry.facts.every((f) => f.weak) && !/[-_.\d]/.test(entry.value)) continue;
+      if (entry.facts.every((f) => f.weak && !f.sure) && !/[-_.\d]/.test(entry.value)) continue;
       production.push(entry);
     } else {
       if (entry.kind === 'host' && isLocalHost(lower)) continue;

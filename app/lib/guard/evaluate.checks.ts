@@ -147,12 +147,12 @@ export async function runCalibrationController(
       acc.highestDecision === 'require_approval' &&
       acc.gatingPolicies.length > 0
     ) {
-      const ungrantable = acc.gatingPolicies.find((g) => g.ungrantable);
-      if (ungrantable) {
+      const exempt = acc.gatingPolicies.find((g) => g.ungrantable || g.budget_exempt);
+      if (exempt) {
         // Same F1 carve-out as the budget: a rule an attacker could disarm BY
         // FIRING IT is not a rule. The warning keeps the condition on the row.
         acc.warnings.push(
-          `${ungrantable.name}: marked ungrantable — the calibration controller cannot downgrade this verdict`
+          `${exempt.name}: marked ${exempt.ungrantable ? 'ungrantable' : 'budget_exempt'} — the calibration controller cannot downgrade this verdict`
         );
       } else {
         relieved = true;
@@ -288,7 +288,7 @@ export async function runDeviationCheck(
           if (!result) continue;
           applyResult(result, policy, acc);
           if (result.action === 'warn' || result.action === 'require_approval') {
-            acc.gatingPolicies.push({ id: policy.id, name: policy.name, ungrantable: rules.ungrantable === true });
+            acc.gatingPolicies.push({ id: policy.id, name: policy.name, ungrantable: rules.ungrantable === true, budget_exempt: rules.budget_exempt === true });
           }
           raiseDecision(acc, result.action);
           if (sevOf(result.action) > sevOf(policyOutcome)) policyOutcome = result.action;

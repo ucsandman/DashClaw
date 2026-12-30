@@ -78,6 +78,24 @@ describe('repository pack choices', () => {
     expect(await decide(chosen, ['git push origin main'])).toEqual(['warn']);
   });
 
+  it('goes on asking about publishing, tags and branches named for production when the row holds the shared forms', async () => {
+    const written = pack({ common_forms: true, tags: [] });
+    const chosen = applyChoices(written, { ship_pushes: 'record' });
+    expect(await decide(chosen, ['git push origin main', 'git push origin production', 'npm publish', './scripts/release.sh', 'npm run release']))
+      .toEqual(['warn', 'require_approval', 'require_approval', 'require_approval', 'require_approval']);
+    // An empty list, so that the asking row still speaks about pushes at all.
+    expect(chosen.policies.find((p) => p.name === 'acme: ship commands')?.rules).toMatchObject({ branches: [], merges: false, common_forms: true });
+    expect(chosen.policies.find((p) => p.name === 'acme: pushes that deploy')?.rules).toMatchObject({ common_forms: false, commands: [], tags: [] });
+    expect(chosen.lines[0]?.sentence).toMatch(/ Also pushing to a branch named production, live, stable or release, /);
+    for (const policy of chosen.policies) expect(validatePolicy(policy)).toMatchObject({ valid: true });
+  });
+
+  it('records the push even when the branch itself is named for production', async () => {
+    const chosen = applyChoices(pack({ common_forms: true, branches: ['production'] }), { ship_pushes: 'record' });
+    expect(await decide(chosen, ['git push origin production', 'npm publish'])).toEqual(['warn', 'require_approval']);
+    expect(chosen.policies.find((p) => p.name === 'acme: ship commands')?.rules).not.toHaveProperty('branches');
+  });
+
   it('does not touch the pack it is given, and gives the same answer twice', () => {
     const written = pack();
     const before = structuredClone(written);

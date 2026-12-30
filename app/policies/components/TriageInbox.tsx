@@ -219,7 +219,7 @@ function describe(item: InboxItem): Descriptor {
             <>budget <b>{p.evidence.budget}</b></>,
             p.auto_demoted
               ? <>now <b>warning only</b></>
-              : <><b>still interrupting</b> (ungrantable)</>,
+              : <><b>still interrupting</b> ({p.ungrantable ? 'ungrantable' : 'marked to keep asking'})</>,
           ],
         };
       }

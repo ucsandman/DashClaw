@@ -17,14 +17,21 @@ function pack(over: Partial<RepoPackView> = {}): RepoPackView {
     repo: { name: 'shop', root_hash: HASH },
     status: 'proposed',
     generated_at: '2026-12-29T10:00:00.000Z',
+    sent_by: { kind: 'key', name: 'build box' },
     decided_at: null,
     generator: 'g1',
+    pack_hash: 'h1',
     lines: [
       { tier: 'hold', policy: 'shop: ship commands', sentence: 'Ask before shipping to production: npm run deploy.', names: ['npm run deploy'], evidence: [{ file: 'package.json', line: 7, note: 'deploy runs vercel deploy.' }] },
       { tier: 'watch', policy: 'Rate limit', sentence: 'Record a burst of actions.', names: [], evidence: [] },
       { tier: 'free', policy: null, sentence: 'Free to delete without asking: dist.', names: ['dist'], evidence: [] },
     ] as unknown as RepoPackView['lines'],
     open_questions: ['Is staging.example production?'],
+    never_asked: [
+      { what: 'Hosts taken as not production', names: ['db.staging.acme.example', 'localhost'] },
+      { what: 'Commands taken as changing nothing until `--apply` is given', names: ['npm run backfill'] },
+      { what: 'Deletes that name no database, except with a command this pack takes as production by default', names: [] },
+    ],
     policies: [{ name: 'shop: ship commands', policy_type: 'repo_boundary', rules: { _repo: HASH, commands: ['npm run deploy'] } }] as unknown as RepoPackView['policies'],
     replay: {
       calls: 240, interrupts_now: 1, interrupts_with_pack: 3,
@@ -32,7 +39,7 @@ function pack(over: Partial<RepoPackView> = {}): RepoPackView {
     },
     push_choice: null,
     changes: {
-      changes: [{ name: 'shop: ship commands', change: 'add', interrupts: true }],
+      changes: [{ name: 'shop: ship commands', change: 'add', interrupts: true, lets_through: [] }],
       stale: [], has_applied: false, slots: NOTHING_ON,
     },
     ...over,
@@ -125,7 +132,7 @@ describe('"Written from this repository" on /policies/packs', () => {
 
   it('names what to turn off when the Short List is full, and turns it off with a click', async () => {
     const full = pack({
-      changes: { changes: [{ name: 'shop: ship commands', change: 'add', interrupts: true }], stale: [], has_applied: false, slots: { cap: 10, used_now: 10, used_after: 11, over_by: 1, candidates: [{ id: 'gp_9', name: 'Old line' }] } },
+      changes: { changes: [{ name: 'shop: ship commands', change: 'add', interrupts: true, lets_through: [] }], stale: [], has_applied: false, slots: { cap: 10, used_now: 10, used_after: 11, over_by: 1, candidates: [{ id: 'gp_9', name: 'Old line' }] } },
     });
     const calls = serve([[full], [pack()]], { 'PATCH /api/policies': { body: { policy: { id: 'gp_9', active: 0 } } } });
     render(<PackGallery />);
@@ -154,7 +161,10 @@ describe('"Written from this repository" on /policies/packs', () => {
     serve([[pack({
       changes: {
         changes: [
-          { name: 'shop: ship commands', change: 'update', id: 'gp_1', added: ['ship command: npm run deploy:eu'], removed: ['ship command: npm run old'], turns_on: false, interrupts: true },
+          { name: 'shop: ship commands', change: 'update', id: 'gp_1', added: ['ship command: npm run deploy:eu'], removed: ['ship command: npm run old'], turns_on: false, interrupts: true,
+            lets_through: [{ what: 'Hosts taken as not production', names: ['db.new.acme.example', 'db.live.acme.example'] }],
+            no_longer_lets_through: [{ what: 'Folders and files free to delete', names: ['uploads'] }] },
+          { name: 'shop: files git cannot bring back', change: 'add', interrupts: true, lets_through: [{ what: 'Folders and files free to delete', names: ['dist'] }] },
           { name: 'Machine trust files', change: 'kept', id: 'gp_2', active: false },
           { name: 'Rate limit', change: 'kept', id: 'gp_3', active: true },
         ],
@@ -169,6 +179,9 @@ describe('"Written from this repository" on /policies/packs', () => {
     expect(text).toContain('shop: ship commands is rewritten.');
     expect(text).toContain('Adds ship command: npm run deploy:eu.');
     expect(text).toContain('Drops ship command: npm run old.');
+    expect(text).toContain('Never asked about from now onHosts taken as not production: db.new.acme.example, db.live.acme.example.');
+    expect(text).toContain('No longer let throughFolders and files free to delete: uploads.');
+    expect(text).toContain('shop: files git cannot bring back is new.Never asked aboutFolders and files free to delete: dist.');
     expect(text).toContain('Machine trust files is off now and stays off.');
     expect(text).toContain('shop: production changes is no longer part of the pack. It can still stop your agent until you turn it off.');
     expect(text).toContain('1 line stays as it is.');
@@ -185,9 +198,60 @@ describe('"Written from this repository" on /policies/packs', () => {
     click('Show it again');
     await screen.findByRole('button', { name: 'Turn on this pack' });
     expect(calls.map((c) => c.body)).toEqual([
-      { repo_pack: { root_hash: HASH, status: 'dismissed' } },
-      { repo_pack: { root_hash: HASH, status: 'proposed' } },
+      { repo_pack: { root_hash: HASH, pack_hash: 'h1', status: 'dismissed' } },
+      { repo_pack: { root_hash: HASH, pack_hash: 'h1', status: 'proposed' } },
     ]);
+  });
+
+  it('shows the newer pack when the one on screen was replaced before "Not now"', async () => {
+    serve([[pack()], [pack({ pack_hash: 'h2', open_questions: ['A question from the newer pack?'] })]], {
+      'POST /api/policies/generate': { status: 409, body: { code: 'STALE_REPO_PACK', error: 'A newer pack was written.' } },
+    });
+    render(<PackGallery />);
+    await card();
+    click('Not now');
+    expect((await screen.findByRole('alert')).textContent).toBe('A newer pack was written.');
+    expect(await screen.findByText('A question from the newer pack?')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Show it again' })).toBeNull();
+  });
+
+  it('lists what a new pack never asks about, closed and with the number in sight', async () => {
+    serve([[pack()]]);
+    render(<PackGallery />);
+    await card();
+    const group = within(screen.getByRole('group', { name: 'Never asked about' }));
+    const summary = group.getByText('4 things it lets through');
+    expect((summary.closest('details') as HTMLDetailsElement).open).toBe(false);
+    expect(group.getByText('db.staging.acme.example')).toBeTruthy();
+    expect(group.getByRole('list', { name: 'Commands taken as changing nothing until --apply is given', hidden: true }).textContent).toBe('npm run backfill');
+    expect(group.getByText(/^Deletes that name no database/)).toBeTruthy();
+  });
+
+  it('says who sent the digest and when', async () => {
+    const line = async (sent_by: RepoPackView['sent_by']) => {
+      serve([[pack({ sent_by })]]);
+      const { unmount } = render(<PackGallery />);
+      const text = (await card()).getByText(/^(Sent|Written)/).textContent;
+      unmount();
+      return text;
+    };
+    expect(await line({ kind: 'key', name: 'build box' })).toMatch(/^Sent by the API key "build box" on .*2026/);
+    expect(await line({ kind: 'user', name: 'Sam Reed' })).toMatch(/^Sent by Sam Reed on .*2026/);
+    expect(await line({ kind: 'operator', name: null })).toMatch(/^Sent by the main API key of this server on /);
+    expect(await line({ kind: 'unknown', name: null })).toMatch(/^Sent by an unknown sender on /);
+    expect(await line(null)).toMatch(/^Written .*2026/);
+  });
+
+  it('says what leaves the machine and that blanking is best effort, with a pack and without one', async () => {
+    for (const packs of [[pack()], []]) {
+      serve([packs]);
+      const { unmount } = render(<PackGallery />);
+      const text = (await screen.findByText(/are sent to this DashClaw server only/)).textContent;
+      expect(text).toMatch(/^Names, hosts, commands and settings/);
+      expect(text).toContain('Values that look like secrets are blanked before they leave your machine. That is best effort');
+      expect(screen.queryByText(/secret values removed/)).toBeNull();
+      unmount();
+    }
   });
 
   it('does not claim nothing is on when an earlier pack still is', async () => {
@@ -226,7 +290,7 @@ describe('"Written from this repository" on /policies/packs', () => {
       fireEvent.click(ask);
       await screen.findByRole('button', { name: 'Only record pushes to main' });
       expect(calls).toEqual(['record', 'ask'].map((ship_pushes) => ({
-        url: '/api/policies/generate', method: 'POST', body: { repo_pack: { root_hash: HASH, choices: { ship_pushes } } },
+        url: '/api/policies/generate', method: 'POST', body: { repo_pack: { root_hash: HASH, pack_hash: 'h1', choices: { ship_pushes } } },
       })));
     });
 
@@ -247,8 +311,8 @@ describe('"Written from this repository" on /policies/packs', () => {
       serve([[asking(on)], [recording({
         changes: {
           changes: [
-            { name: 'shop: ship commands', change: 'update', id: 'gp_1', added: [], removed: ['branch: main'], turns_on: false, interrupts: true },
-            { name: 'shop: pushes that deploy', change: 'add', interrupts: false },
+            { name: 'shop: ship commands', change: 'update', id: 'gp_1', added: [], removed: ['branch: main'], turns_on: false, interrupts: true, lets_through: [], no_longer_lets_through: [] },
+            { name: 'shop: pushes that deploy', change: 'add', interrupts: false, lets_through: [] },
           ],
           stale: [], has_applied: true, slots: NOTHING_ON,
         },

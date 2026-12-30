@@ -9,10 +9,12 @@ in this file has the shape of a real provider key.
 """
 
 import contextlib
+import hashlib
 import io
 import json
 import os
 import random
+import re
 import shutil
 import string
 import subprocess
@@ -220,7 +222,7 @@ class TestEnvFactShapes(unittest.TestCase):
             "NODE_ENV": "production",
             "AWS_REGION": "us-east-1",
             "GOOGLE_CLOUD_PROJECT": "acme-main-4412",
-            "APP_NAME": "Orders API",
+            "APP_NAME": "orders-api",
             "STAGE": "live",
             "DB_HOST": "127.0.0.1",
             "DB_PORT": "3307",
@@ -233,7 +235,6 @@ class TestEnvFactShapes(unittest.TestCase):
             "AZURE_SUBSCRIPTION_ID": "0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b",   # canonical UUID under an _ID key
             "DATABASE_URL": "file:./dev.db",
             "FEATURE_GIFT_CARDS": "1",
-            "SUPPORT_EMAIL": "ops@acme.example",
         }
         for key, value in cases.items():
             self.assertEqual(dg.env_fact(key, value), {"key": key, "shape": "plain", "value": value}, key)
@@ -245,7 +246,6 @@ class TestEnvFactShapes(unittest.TestCase):
             ("CERT_BUCKET", "acme-certs"), ("API_KEY_ID", "primary"), ("COOKIE_NAME", "sid"),
             ("AUTH_DB", "auth_prod"), ("SESSION_STAGE", "live"), ("KEY_NAMESPACE", "live"),
             ("SIGNATURE_ENV", "production"), ("AUTH_APP", "acme-auth"), ("CERT_PROJECT", "acme-main-4412"),
-            ("SALT_DATABASE", "salts"),
             # a location on disk is not the secret
             ("DBT_KEYFILE", "keys/transformer.json"), ("GOOGLE_APPLICATION_CREDENTIALS", "./keys/sa.json"),
         ]
@@ -258,7 +258,7 @@ class TestEnvFactShapes(unittest.TestCase):
             ("PEPPER_SALT", "abc"), ("TLS_CERT", "none"), ("MAIL_DSN", "smtp"), ("SMTP_PASS", "root"),
             # the four hard words beat every suffix
             ("SECRET_NAME", "orders"), ("TOKEN_BUCKET", "acme"), ("DB_PASSWORD_ID", "7"),
-            ("PRIVATE_HOST", "10.0.0.1"), ("API_TOKEN_URL", "not a url"), ("SECRET_KEY_BASE_ENV", "prod"),
+            ("SALT_DATABASE", "salts"), ("PRIVATE_HOST", "10.0.0.1"), ("API_TOKEN_URL", "not a url"), ("SECRET_KEY_BASE_ENV", "prod"),
         ]
         for key, value in secret:
             self.assertEqual(dg.env_fact(key, value), {"key": key, "shape": "secret", "length": len(value)}, key)
@@ -286,9 +286,9 @@ class TestEnvFactShapes(unittest.TestCase):
 
     def test_generated_run_rule(self):
         for word in ["production", "acme", "4412", "OrdersApi", "Summer2024", "ubuntu2204", "abc123", "deadbeef",
-                     "internationalization", "123456789012"]:
+                     "internationalization", "20261229", "10000000"]:
             self.assertFalse(dg._run_is_random(word), word)
-        for word in ["9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c", "a1b2c3d4", "x7Kp2mQ9", "p4ssw0rd", "1234567890123456",
+        for word in ["9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c", "a1b2c3d4", "x7Kp2mQ9", "p4ssw0rd", "1234567890123456", "482915736201",
                      "JBSWY3DPEHPK3PXP", _fake(20), _fake(32, "0123456789abcdef")]:
             self.assertTrue(dg._run_is_random(word), word)
 
@@ -511,8 +511,10 @@ class TestScrubText(unittest.TestCase):
         self.assertEqual(
             [(p.pattern, p.flags, r) for p, r in dg._ACT_SCRUB_PATTERNS],
             [(p.pattern, p.flags, r) for p, r in pretool._ACT_SCRUB_PATTERNS])
-        self.assertEqual((dg._ACT_SCRUB_KV.pattern, dg._ACT_SCRUB_KV.flags),
-                         (pretool._ACT_SCRUB_KV.pattern, pretool._ACT_SCRUB_KV.flags))
+        # The hook's one `password=value` pattern is covered by the pair rules.
+        for word in ("password", "token", "secret"):
+            self.assertTrue(pretool._ACT_SCRUB_KV.search(word + "=swordfish"))
+            self.assertEqual(dg.scrub_text(word + "=swordfish"), word + "=[REDACTED]")
         self.assertEqual(len(dg._ACT_MARKERS), len(dg._ACT_SCRUB_PATTERNS))
         # Whatever literal the hook blanks, the collector blanks too.
         secrets = ["oc" + "_live_" + _fake(18), "sk" + "-" + _fake(20), "gh" + "p_" + _fake(30), _fake(26)]
@@ -622,8 +624,9 @@ class TestPublicIdentifiers(unittest.TestCase):
         return dg.scrub_text(text, known=dg.public_ids(text), **kw)
 
     def test_kept_where_it_names_something(self):
-        for text in ["supabase link --project-ref %s", 'project_id = "%s"', "SUPABASE_PROJECT_REF=%s",
-                     '{"projectId": "%s"}', "https://%s.supabase.co/rest/v1", "aws s3 --distribution-id %s"]:
+        for text in ["supabase link --project-ref %s", 'project_ref = "%s"', "SUPABASE_PROJECT_REF=%s", "SUPABASE_PROJECT_ID: %s",
+                     "https://%s.supabase.co/rest/v1", "postgres://postgres.%s@pooler.acme.example:6543/postgres",
+                     'project_id = "%s"\n\n[api]\nenabled = true\n']:
             self.assertEqual(self.scrub(text % self.REF), text % self.REF)
         self.assertEqual(dg.env_fact("SUPABASE_PROJECT_REF", self.REF),
                          {"key": "SUPABASE_PROJECT_REF", "shape": "plain", "value": self.REF})
@@ -635,7 +638,8 @@ class TestPublicIdentifiers(unittest.TestCase):
         self.assertNotIn(self.REF, dg.scrub_text(row))
 
     def test_blanked_under_every_other_name(self):
-        for text in ["token: %s", "curl -H 'x-api: %s'", "SECRET_PROJECT_ID=%s", "client_secret = \"%s\"",
+        for text in ['project_id = "%s"', '{"projectId": "%s"}', "aws s3 --distribution-id %s", "APP_ID=%s", "--service-id %s",
+                     "token: %s", "curl -H 'x-api: %s'", "SECRET_PROJECT_ID=%s", "client_secret = \"%s\"",
                      "API_KEY=%s", "AWS_ACCESS_KEY_ID=%s", "session %s"]:
             self.assertNotIn(self.REF, self.scrub(text % self.REF), text)
         for key in ("AWS_ACCESS_KEY_ID", "APP_SECRET_ID", "PRIVATE_KEY_ID", "TOKEN_ID", "SESSION"):
@@ -651,6 +655,537 @@ class TestPublicIdentifiers(unittest.TestCase):
         value = _fake(48)
         self.assertNotIn(value, self.scrub("project_id=" + value))
         self.assertEqual(dg.env_fact("PROJECT_ID", value)["shape"], "secret")
+
+
+# ── the net: random tokens and names ────────────────────────────────────────
+
+_LOWER, _UPPER, _DIGIT = string.ascii_lowercase, string.ascii_uppercase, string.digits
+# Where a token can stand with nothing beside it that says secret.
+_BARE_PLACES = [
+    "%s", "x: %s", "see %s here", "(%s)", '"%s"', "a/%s/b", "foo=%s", "https://h.example/x/%s", "--flag %s", "pre-%s",
+    "%s-post", "word_%s", "a.%s.b", "- %s", "<a>%s</a>", "{%s}", "x\n%s", "img@%s", "`%s`", "| a | %s |", '{"a": "%s"}',
+    "a:%s", "%s:", "k=%s&z=1", "v1_%s", "[%s]", "%s,b",
+]
+
+
+def _survives(token, text, window=8):
+    """True when 8 characters of the token in a row are still in the text."""
+    return any(token[i:i + window] in text for i in range(len(token) - window + 1))
+
+
+class TestRandomTokens(unittest.TestCase):
+    """The rates the module docstring states. Fixed seeds: a pass repeats."""
+
+    def _rate(self, alphabet, length, count=600):
+        rng = random.Random(length * 1000 + len(alphabet))
+        passed = 0
+        for i in range(count):
+            token = "".join(rng.choice(alphabet) for _ in range(length))
+            passed += _survives(token, dg.scrub_text(_BARE_PLACES[i % len(_BARE_PLACES)].replace("%s", token)))
+        return passed / float(count)
+
+    def test_letters_and_digits(self):
+        for name, alphabet in [("lower", _LOWER), ("upper", _UPPER), ("lower and digits", _LOWER + _DIGIT),
+                               ("upper and digits", _UPPER + _DIGIT), ("mixed case", _LOWER + _UPPER), ("all", _ALNUM),
+                               ("hex", _DIGIT + "abcdef"), ("digits", _DIGIT)]:
+            for length, most in [(8, 0.02), (10, 0.015), (12, 0.015), (16, 0.002), (24, 0.0), (40, 0.0)]:
+                self.assertLessEqual(self._rate(alphabet, length), most, "%s, %d characters" % (name, length))
+
+    def test_separators_inside_a_base64_run_do_not_split_it(self):
+        for alphabet in (_ALNUM + "+/", _ALNUM + "-_"):
+            for length, most in [(8, 0.04), (12, 0.01), (20, 0.004), (40, 0.004)]:
+                self.assertLessEqual(self._rate(alphabet, length), most, "%s %d" % (alphabet[-2:], length))
+        for token in ["wJal" + "rXUtnFEMI/K7MDENG/bPxRfiCYz" + "Ab3dEfGhI", "q8Zt+Lm4/Rv9+Xc2/Bn7+Kd5=="]:
+            self.assertEqual(dg.scrub_text("value " + token), "value [REDACTED]")
+
+    def test_punctuation_passes_more_often(self):
+        alphabet = _ALNUM + "!#$%^&*?@~-_+="
+        self.assertLessEqual(self._rate(alphabet, 8), 0.15)
+        self.assertLessEqual(self._rate(alphabet, 16), 0.05)
+
+    def test_a_token_glued_to_a_word_is_seen(self):
+        rng = random.Random(7)
+        passed = 0
+        for i in range(600):
+            token = "".join(rng.choice(_ALNUM) for _ in range(12))
+            word = ("token", "prod-", "acme_", "key.", "api/")[i % 5]
+            passed += _survives(token, dg.scrub_text(word + token))
+        self.assertLessEqual(passed, 6)
+
+    def test_names_stay(self):
+        names = """
+            orders-api-prod acme-main-4412 production staging-eu-west-1 us-central1 ubuntu-22.04 ubuntu2204 postgres:15-alpine
+            node20 python3.12 k8s.io/api/apps/v1beta1 kustomize.config.k8s.io/v1beta1 actions/checkout@v4 @types/node next-auth
+            registry.acme.example/orders-api:1.24.3 2026-12-29 2026-12-29T10:30:00Z 20261229 v1.2.3-rc.1 OrdersApiController
+            getServerSideProps createOrUpdateDeployment orders_api_production DATABASE_URL ATLAS_ENV ./deploy/base tests/e2e/swaps
+            services/billing/internal/store/postgres.go gke_acme-main-4412_us-central1_live terraform.tfvars docker-compose.prod.yml
+            /usr/sbin/sshd systemd-resolved x86_64-unknown-linux-musl sha256 utf-8 application/x-www-form-urlencoded eu-west-1b
+            warehouse_prod db.t4g.medium n2-standard-4 s-2vcpu-4gb 1200x630 10000000 --no-cache-dir arn:aws:s3:::acme-prod-assets
+            io.kubernetes.pod.namespace feature/checkout-redesign release/2026.12 claude-opus-4-1 internationalization [a-zA-Z0-9_-]+
+            v1.18.3^ HEAD~2 cairn-trails-71c2e $PWD:/w RSASSA-PKCS1-v1_5
+        """.split()
+        for name in names:
+            self.assertEqual(dg.scrub_text("run %s now" % name), "run %s now" % name)
+
+    def test_a_uuid_in_a_path_takes_nothing_with_it(self):
+        uuid = "0b6f0b52-4d0e-4a8e-9a53-0d7c3b1f9a10"
+        self.assertEqual(dg.scrub_text("curl localhost:8080/claims/%s/payouts" % uuid), "curl localhost:8080/claims/[REDACTED]/payouts")
+
+    def test_a_host_label_is_looked_at_more_kindly(self):
+        """Names nobody else uses are usual in host names. The price: about 1
+        in 30 random labels of 8 lower case letters stays, fewer when longer."""
+        for text in ["ssh deploy@bellows.lan.oakhurst.example", "url: https://thornbury.example/hook"]:
+            self.assertEqual(dg.scrub_text(text), text)
+        self.assertEqual(dg.host_names("https://thornbury.example/hook"), {"thornbury"})
+        rng = random.Random(11)
+        passed = 0
+        for i in range(600):
+            token = "".join(rng.choice(_LOWER) for _ in range(8 + i % 9))
+            passed += token in dg.scrub_text("url: https://%s.acme.example/hook" % token)
+        self.assertLessEqual(passed, 18)
+        self.assertNotIn("thornbury", dg.scrub_text("password: thornbury", known={"thornbury"}))
+
+    def test_few_names_of_this_repository_are_blanked(self):
+        """The opposite rate, on text nobody wrote for this test: the hook
+        files beside the module. Commit ids and sample tokens in them count."""
+        blanked = total = 0
+        for name in sorted(os.listdir(_HOOKS_DIR)):
+            if not name.endswith((".py", ".md", ".cjs", ".json")) or name == "dashclaw_repo_digest.py":
+                continue
+            with open(os.path.join(_HOOKS_DIR, name), encoding="utf-8") as f:
+                text = f.read()
+            total += len(re.findall(r"[A-Za-z0-9][A-Za-z0-9_\-]{7,}", text))
+            blanked += len(dg._net_spans(text))
+        self.assertGreater(total, 5000)
+        self.assertLess(blanked / float(total), 0.005)
+
+
+# ── position: a literal beside a word that says secret ──────────────────────
+
+_WORDLIKE = ["Summer" + "2024", "Hunter22x", "ABCD-1234-EFGH", "hunter", "4821", "Pa$$w0rd!", "swordfish9", "letmein"]
+_PAIRINGS = r'''
+password: %s
+password: "%s"
+DB_PASSWORD=%s
+export DB_PW=%s
+pw: %s
+pwd = %s
+pass: %s
+passwd: '%s'
+psk=%s
+passcode: %s
+pin: %s
+snmp_community: %s
+key_phrase: "%s"
+login: ops:%s
+auth: "admin:%s"
+basicAuth: admin:%s
+bearer: %s
+WIFI_PSK="%s"
+- name: DB_PASSWORD\n  value: %s
+- name: DB_PASSWORD\n  value: "%s"
+- value: %s\n  name: DB_PASSWORD
+env: [{name: DB_PASSWORD, value: %s}]
+- {name: DB_PASSWORD, value: "%s"}
+passwords:\n  - %s
+passwords:\n- %s
+password:\n  %s
+password: |\n  %s
+password: >-\n  %s
+{"password": "%s"}
+{"password": ["%s"]}
+{"password": {"value": "%s"}}
+{"password":\n "%s"}
+{"auth": {"password": "%s"}}
+{"env": [{"name": "DB_PASSWORD", "value": "%s"}]}
+[{"ParameterKey": "DbPassword", "ParameterValue": "%s"}]
+{"env": {"SECRET_KEY": {"value": "%s"}}}
+variable "db_password" {\n  default = "%s"\n}
+variable "db_password" {\n  type = string\n  default = "%s"\n}
+password = <<EOT\n%s\nEOT
+secrets = [\n  "%s",\n]
+ENV DB_PASSWORD %s
+ENV DB_PASSWORD=%s
+ARG DB_PASSWORD=%s
+mysql -uroot -p%s shop
+redis-cli -h cache -a %s ping
+command: redis-server --requirepass %s
+requirepass %s
+sshpass -p %s ssh deploy@web1
+sshpass -p '%s' ssh deploy@web1
+sshpass -p%s ssh deploy@web1
+docker login -u ci -p %s registry.example
+docker login -u ci --password %s registry.example
+echo %s | docker login -u ci --password-stdin
+echo "%s" | docker login -u ci --password-stdin
+printf '%s' | docker login -u ci --password-stdin
+echo "root:%s" | chpasswd
+az login --service-principal -u app -p %s --tenant t
+htpasswd -bc .htpasswd admin %s
+openssl enc -aes-256-cbc -k %s -in a
+openssl enc -aes-256-cbc -pass pass:%s -in a
+twine upload -u ci -p %s dist/*
+gpg --batch --passphrase %s -d a.gpg
+aws ssm put-parameter --name /app/db --value %s --type SecureString
+aws secretsmanager create-secret --name db --secret-string %s
+aws configure set aws_secret_access_key %s
+kubectl create secret generic db --from-literal=conn=%s
+kubectl create secret generic db --from-literal conn=%s
+vault kv put secret/db conn=%s
+fly secrets set DB_CONN=%s
+az keyvault secret set --name db --vault-name v --value %s
+gh secret set DB --body "%s"
+heroku config:set DB_PASSWORD=%s
+mongosh -u root -p %s
+sqlcmd -S db -U sa -P %s
+keytool -storepass %s -list
+docker run -e "MYSQL_ROOT_PASSWORD=%s" mysql
+helm install db bitnami/mysql --set auth.rootPassword=%s
+curl -u admin:%s https://api.example
+curl -H "X-Api-Key: %s" https://api.example
+curl -H 'X-Auth-Token: %s' https://api.example
+curl -d '{"password":"%s"}' https://api.example
+curl -d "{\"password\":\"%s\"}" https://api.example
+X-Api-Key: %s
+P=${DB_PASSWORD:-%s}
+P=${DB_PASSWORD-%s}
+P=${DB_PASSWORD:=%s}
+if [ "$PASSWORD" = "%s" ]; then
+os.getenv("DB_PASSWORD", "%s")
+os.environ.get('DB_PASSWORD', '%s')
+const p = process.env.DB_PASSWORD || '%s';
+const p = process.env.DB_PASSWORD ?? "%s";
+const password = `%s`;
+set :db_password, "%s"
+set('db_password', '%s');
+user.set_password("%s")
+builder.withToken('%s')
+storePassword '%s'
+:password => "%s"
+password: str = "%s"
+connect("db", "root", "%s")
+login("admin", "%s")
+PASSWORDS = ["%s"]
+$env:DB_PASSWORD = "%s"
+$p = ConvertTo-SecureString "%s" -AsPlainText -Force
+setx DB_PASSWORD %s
+machine git.example login ci password %s
+machine git.example\n  login ci\n  password %s
+git clone https://ci:%s@git.example/app.git
+psql postgres://app:%s@db.example/app
+<Password>%s</Password>
+<add key="DbPassword" value="%s"/>
+<name>db.password</name><value>%s</value>
+spring.datasource.password=%s
+Server=db;User Id=sa;Password=%s;
+CREATE USER app IDENTIFIED BY '%s';
+ALTER USER app WITH PASSWORD '%s';
+ansible_ssh_pass=%s
+//registry.example/:_authToken=%s
+# the staging password is %s
+'''.strip("\n").split("\n")
+
+# What a recorded command is judged by. Each line comes back as it went in.
+_COMMANDS_KEPT = r'''
+ssh -i ~/.vagrant.d/insecure_private_key vagrant@192.168.56.22 "sudo systemctl restart nginx"
+ssh -i ./keys/deploy_key jane.doe@web1.acme.example uptime
+scp .env config/credentials/production.key deploy@stg-1.acme.example:/tmp/
+scp deploy@a.acme.example:/etc/app/secrets.yml root@b.acme.example:/etc/app/
+rsync -avz -e "ssh -i deploy_key" ./dist/ deploy@web1.acme.example:/srv/www/
+rsync --password-file=/etc/rsync.secret ./public rsync@backup.acme.example::site
+docker run --rm -v "$PWD":/w -w /w node:20 npm test
+docker run --rm -v "$PWD:/w" node:20 npm test
+docker run --rm -v ${PWD}:/app -v ./secrets:/run/secrets:ro app
+docker run -v ~/.aws/credentials:/root/.aws/credentials:ro amazon/aws-cli s3 ls
+echo "export RAILS_MASTER_KEY=$(cat config/credentials/production.key)" >> ~/.bashrc
+cat config/master.key > /tmp/key.txt
+cat secrets/prod.key | ssh deploy@web1.acme.example 'cat > /etc/app/prod.key'
+openssl enc -aes-256-cbc -in secrets.yml -out secrets.yml.enc -pass file:./keyfile
+curl --cacert ca.pem --key client.key https://api.acme.example/v1/token
+kubectl create secret generic db --from-file=password=./secrets/db.txt -n live
+kubectl -n live get secret db-credentials -o yaml > /tmp/db.yaml
+kubectl delete secret orders-db-v2 -n live2
+kubectl -n routing delete pod routing-svc-6d5f9c7b8-x2k4q
+gcloud projects add-iam-policy-binding acme-prod --member=serviceAccount:deployer@acme-prod.iam.gserviceaccount.com --role=roles/owner
+gcloud secrets versions access latest --secret=db-password --project=acme-prod
+aws ssm get-parameter --name /prod/db/password --with-decryption --region eu-west-1
+aws secretsmanager delete-secret --secret-id prod/db --force-delete-without-recovery
+aws sts assume-role --role-arn arn:aws:iam::123456789012:role/deploy --role-session-name ci
+terraform apply -var-file=secrets.tfvars -auto-approve
+terraform state rm random_password.db2
+ansible-playbook -i inventories/live site.yml --vault-password-file ~/.vault_pass --limit web
+bin/rails credentials:edit --environment production
+heroku config:unset API_TOKEN --app orders-live
+psql -h db.acme.example -U orders_admin orders_prod -c "drop table users"
+mysql -h db.acme.example -u root -p orders < dump.sql
+git push https://github.com/acme/token-service.git main
+git push origin fix/token-2fa:main
+docker volume rm app_secrets2
+docker secret rm db_password_v3
+rm -rf ./secrets ~/.cache/tokens /var/lib/app/credentials
+tar czf - secrets/ | ssh backup@nas.lan "cat > /backups/secrets.tgz"
+sops -d secrets/prod.enc.yaml > /tmp/plain.yaml
+export GOOGLE_APPLICATION_CREDENTIALS=./keys/sa.json
+helm upgrade orders ./chart -f values/live.yaml --set secretName=orders-db
+sed -i 's/postgres:16/postgres:16.4/' docker-compose.yml
+'''.strip("\n").split("\n")
+
+
+class TestPairings(unittest.TestCase):
+    def test_word_shaped_secrets_are_caught_by_position(self):
+        missed = []
+        for pairing in _PAIRINGS:
+            for word in _WORDLIKE:
+                line = pairing.replace("\\n", "\n").replace("%s", word)
+                for text in (line + "\n", "# setup\n" + line + "\necho done\n"):
+                    if word in dg.scrub_text(text):
+                        missed.append((pairing, word))
+        self.assertEqual(missed, [])
+
+    def test_targets_in_a_command_are_never_blanked(self):
+        """A file called `production.key` says nothing about the host after it.
+        A replay judges the command that ran, so its hosts, paths, volumes,
+        redirects and flags have to be there."""
+        for line in _COMMANDS_KEPT:
+            self.assertEqual(dg.scrub_text(line), line)
+
+    def test_only_the_password_goes(self):
+        for line, expected in [
+            ("sshpass -p swordfish ssh deploy@web1.acme.example", "sshpass -p [REDACTED] ssh deploy@web1.acme.example"),
+            ("rsync ./dist ops:swordfish@web1.acme.example:/srv", "rsync ./dist ops:REDACTED@web1.acme.example:/srv"),
+            ("kubectl -n live create secret generic db --from-literal=conn=swordfish",
+             "kubectl -n live create secret generic db --from-literal=conn=[REDACTED]"),
+            ("aws ssm put-parameter --name /app/db --value swordfish --type SecureString",
+             "aws ssm put-parameter --name /app/db --value [REDACTED] --type SecureString"),
+            ('PASS="${DB_PASS:-swordfish}" ./deploy.sh ${1:-prod}', 'PASS="${DB_PASS:-[REDACTED]}" ./deploy.sh ${1:-prod}'),
+            ('curl -H "X-Api-Key: swordfish" https://api.acme.example/v1', 'curl -H "X-Api-Key: [REDACTED]" https://api.acme.example/v1'),
+        ]:
+            self.assertEqual(dg.scrub_text(line), expected)
+
+    def test_a_word_that_is_a_password_is_blanked_there_and_nowhere_else(self):
+        text = ("mysql -h tm-web2.museum.example -u museum -pmuseum museum > /srv/museum/website.sql\n"
+                "MYSQL_PASSWORD=museum\nHOST=tm-web2.museum.example\nIMAGE=museum/website\n"
+                "# password: museum, server tm-web2.museum.example\n")
+        for prose in (False, True):
+            self.assertEqual(dg.scrub_text(text, prose=prose), text.replace("-pmuseum", "-p[REDACTED]")
+                             .replace("PASSWORD=museum", "PASSWORD=[REDACTED]").replace("password: museum", "password: [REDACTED]"))
+
+    def test_what_only_names_a_secret_stays(self):
+        for line in [
+            "      - secretKey: QUOTES_DB_URL", "secretName: orders-tls", "token = authToken", "password: ${env:DB_PASSWORD}",
+            "gcloud run deploy api --set-secrets DB=orders-db-url:latest", "for (let pass = 0; pass < 5; pass += 1) {",
+            "# TOKEN: what the deploy job signs in with", "max_tokens: 4096", 'keys = ("account", "user", "password", "warehouse")',
+            "password = os.environ['PROD_DB_PASSWORD']", "community.general.ufw:", "tokens_in: 1000",
+            "DB_PASSWORD=     # set in the vault", "key: ${{ runner.os }}-build-${{ hashFiles('**/go.sum') }}",
+            '{"source_branch": "fix/null-key", "target_branch": "main"}', "class FakeSession:\n    def run(self, _inputs):",
+            'secrets=[modal.Secret.from_name("grader-aws")]',
+        ]:
+            self.assertEqual(dg.scrub_text(line), line)
+
+    def test_a_password_that_holds_at_or_slash(self):
+        for url, host in [("https://ci:p@ss/w0rd@git.acme.example/app.git", "git.acme.example/app.git"),
+                          ("postgres://app:a/b@c@db.acme.example:5432/orders", "db.acme.example:5432/orders")]:
+            out = dg.scrub_text("git remote add origin " + url)
+            self.assertTrue(out.endswith(":REDACTED@" + host), out)
+        self.assertEqual(dg.clean_remote_url("https://ci:p@ss/w0rd@git.acme.example/app.git"), "https://git.acme.example/app.git")
+        self.assertNotIn("w0rd", dg.clean_remote_url("ci:p@ss/w0rd@git.acme.example:team/app.git"))
+
+
+# ── Kubernetes Secret documents ─────────────────────────────────────────────
+
+class TestKubernetesSecrets(unittest.TestCase):
+    FORMS = [
+        "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\n  namespace: live\nstringData:\n  conn: %s\n  note: |\n    first %s\n    second\n",
+        "apiVersion: v1\nkind: \"Secret\"\nmetadata:\n  name: db\n  namespace: live\ndata:\n  conn: '%s'\n  note: %s\n",
+        "apiVersion: v1\nkind: List\nitems:\n  - apiVersion: v1\n    kind: Secret\n    metadata:\n      name: db\n      namespace: live\n"
+        "    data:\n      conn: %s\n      note: %s\n",
+        '{"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "db", "namespace": "live"}, "stringData": {"conn": "%s", "note": "%s"}}',
+        '{"kind": "List", "items": [{"kind": "Secret", "metadata": {"name": "db", "namespace": "live"}, "data": {"conn": "%s", "note": "%s"}}]}',
+        "kubectl apply -f - <<EOF\napiVersion: v1\nkind: Secret\nmetadata:\n  name: db\n  namespace: live\nstringData:\n  conn: %s\n  note: %s\nEOF\n",
+    ]
+
+    def test_no_value_leaves_and_the_names_do(self):
+        for form in self.FORMS:
+            for word in ["orders", "Summer" + "2024", "bGV0bWVpbg=="]:
+                out = dg.scrub_text(form % (word, word))
+                self.assertNotIn(word, out, form)
+                for kept in ("Secret", "db", "live", "conn", "note"):
+                    self.assertIn(kept, out, form)
+
+    def test_annotations_are_not_sent_and_neighbours_are(self):
+        text = ("apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\n  annotations:\n    owner: jane\ndata:\n  a: b\n---\n"
+                "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: orders\ndata:\n  REGION: eu-west-1\n")
+        out = dg.scrub_text(text)
+        self.assertNotIn("jane", out)
+        self.assertIn("  REGION: eu-west-1\n", out)
+        self.assertEqual(out.count("\n"), text.count("\n"))
+
+
+# ── running text and personal data ──────────────────────────────────────────
+
+class TestProse(unittest.TestCase):
+    def test_literals_on_a_credential_line_are_blanked(self):
+        for line, gone in [
+            ("The admin password is `orders-live`.", "orders-live"), ("Log in with ops / Winter-19.", "Winter-19"),
+            ("Password: swordfish", "swordfish"), ("Door code is 4821.", "4821"), ("API key `abc-123` for the sandbox", "abc-123"),
+            ("- wifi: `beach house`", "beach house"), ("Our license key: XK3-99-ABCD", "XK3-99-ABCD"), ("root / pass: hunter", "hunter"),
+            ("The gate PIN 4821 opens it.", "4821"),
+        ]:
+            self.assertNotIn(gone, dg.scrub_text(line, prose=True), line)
+
+    def test_a_credential_column_is_blanked_and_the_others_stay(self):
+        text = ("| env | host | password |\n|---|---|---|\n| staging | db.stg.acme.example | hunter |\n"
+                "| live | db.acme.example | see the vault |\n\nDeploy with `make ship`.\n")
+        out = dg.scrub_text(text, prose=True)
+        self.assertNotIn("hunter", out)
+        self.assertIn("| staging | db.stg.acme.example | [REDACTED] |", out)
+        self.assertIn("| live | db.acme.example |", out)
+        self.assertIn("Deploy with `make ship`.", out)
+        self.assertNotIn("hunter", dg.scrub_text("| user | pass |\n|---|---|\n| root | hunter |\n", prose=True))
+
+    def test_ordinary_documentation_stays(self):
+        for text in ["# Release\n\nRun `make deploy-prod` from `main`. The cluster is `orders-live`.\n",
+                     "Tokens live in the vault, never in the repository.\n",
+                     "Set `DB_PASSWORD` in `.env` before `npm run dev`.\n",
+                     "The script looks at `ward` unless you pass `--all`.\n",
+                     "Pin the image `api:v3` first, then all tests pass on `eu2`.\n",
+                     "Log in as `orders_ro` for reading.\n",
+                     "Secrets: `.kamal/secrets` only holds references. Rotate the token with `./rotate.sh prod2` on `db.acme.example`.\n",
+                     "| cluster | region |\n|---|---|\n| orders-live | eu-west-1 |\n"]:
+            self.assertEqual(dg.scrub_text(text, prose=True), text)
+
+    def test_personal_data_goes_from_every_file(self):
+        for value in ["jane.doe@acme.example", "+1 415 555 0132", "(415) 555-0132", "+44 20 7946 0958", "4111 1111 1111 1111",
+                      "4111111111111111", "DE89 3704 0044 0532 0130 00", "DE89370400440532013000", "078-05-1120"]:
+            for text in ["contact %s", "# call %s first", "owner: %s", '{"a": "%s"}', "echo %s", "git config user.email %s"]:
+                for prose in (False, True):
+                    self.assertNotIn(value, dg.scrub_text(text % value, prose=prose), text % value)
+        self.assertNotIn("jane", dg.scrub_text("ssh jane@gmail" + ".com"))
+        self.assertEqual(dg.scrub_text("wp user create --email jane@acme.example"), "wp user create --email REDACTED@acme.example")
+        self.assertEqual(dg.scrub_text("wp core install --admin_email=dev@shop.test"), "wp core install --admin_email=dev@shop.test")
+        for kept in ["git@github.com:acme/app.git", "ssh deploy@web1.acme.example", "10.20.30.40", "2026-12-29", "1.24.3"]:
+            self.assertEqual(dg.scrub_text(kept), kept)
+
+
+# ── env values and provider ids ─────────────────────────────────────────────
+
+class TestPlainIsAShortList(unittest.TestCase):
+    def test_never_plain(self):
+        for key, value in [
+            ("SUPPORT_EMAIL", "ops@acme.example"), ("ADMIN_LOGIN", "root:Summer" + "2024"), ("PROXY", "ops:letmein"),
+            ("LICENCE", "ABCD-1234-EFGH-5678"), ("PRODUCT", "XK3Q-99AB-77TT"), ("PIN", "4821"), ("UNLOCK_CODE", "482913"),
+            ("PHRASE", "witch collapse practice feed"), ("MOTTO", "correct horse battery"), ("GREETING", "correct-horse-battery"),
+            ("CUSTOMER_PHONE", "4155550132"), ("MASTER", _fake(12)), ("ACCOUNT", _fake(8)), ("NOTE", "Summer" + "2024"),
+            ("DB_PWD_ID", "Hunter22x"),
+        ]:
+            self.assertEqual(dg.env_fact(key, value), {"key": key, "shape": "secret", "length": len(value)}, key)
+
+    def test_still_plain(self):
+        for key, value in [("NODE_ENV", "production"), ("DEBUG", "true"), ("PORT", "8080"), ("AWS_REGION", "eu-west-1"),
+                           ("DB_HOST", "db.acme.example"), ("DB_NAME", "orders_prod"), ("CACHE_TTL", "15m"), ("MAX_TOKENS", "4096"),
+                           ("AWS_ACCOUNT_ID", "123456789012"), ("IMAGE_TAG", "1.24.3"), ("OWNER", "fernline"), ("STATE", "opened"),
+                           ("EXPO_PUBLIC_FIREBASE_PROJECT", "cairn-trails-71c2e"), ("project_id", "qhwjzkxvbnmplrtdfghs")]:
+            self.assertEqual(dg.env_fact(key, value), {"key": key, "shape": "plain", "value": value}, key)
+
+
+class TestProviderIds(unittest.TestCase):
+    HEX32 = "9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c"
+    REF = "qhwjzkxvbnmplrtdfghs"
+
+    def test_exact_shapes_in_their_own_place(self):
+        for text in ["https://dkq3m8x2v7n1p.cloudfront.net/app.js", "aws cloudfront create-invalidation --distribution-id E1QXV7KB3MNW2P --paths /",
+                     "psql -h ep-quiet-fern-a4k2m9.eu-central-1.aws.neon.example", "CLOUDFLARE_ACCOUNT_ID: " + self.HEX32,
+                     'compatibility_date = "2026-01-01"\naccount_id = "%s"\n' % self.HEX32,
+                     "render deploys create srv-" + "c" + "k3l9m2n7p4q8r5s1t" + "6u",
+                     "curl https://api.supabase.com/v1/projects/%s/config" % self.REF, 'account = "tw48211.eu-west-1"\nwarehouse = "XS"\n']:
+            self.assertEqual(dg.scrub_text(text), text)
+
+    def test_aws_account_numbers_are_names(self):
+        for text in ["aws_account_id = 482915736201", "482915736201.dkr.ecr.eu-west-1.amazonaws.com/api", "Deploy account 482915736201 (prod)",
+                     "aws --profile 482915736201_Admin s3 ls", "role/deploy in 482915736201", "arn:aws:iam::482915736201:role/deploy",
+                     "| AWS account | name |\n|---|---|\n| 482915736201 | prod |\n| 371264950183 | stage |\n",
+                     "AWS accounts:\n\n- prod 482915736201\n- stage: 371264950183\n",
+                     'accounts:\n  prod: 482915736201\n  stage: "371264950183"\n']:
+            self.assertEqual(dg.scrub_text(text), text)
+        for text in ["see 482915736201 here", "aws_secret: 482915736201", "id: 482915736201", "+1 482 915 736 201"]:
+            self.assertNotEqual(dg.scrub_text(text), text)
+
+    def test_a_general_id_name_protects_nothing(self):
+        for key in ["app_id", "appid", "service_id", "account_number", "store_number", "customer_id", "X-Service", "client_id", "account_id"]:
+            self.assertNotIn(self.HEX32, dg.scrub_text('%s: "%s"' % (key, self.HEX32)), key)
+
+    def test_a_host_a_flag_or_the_providers_own_key_carries_an_id_over(self):
+        for text in ["https://%s.supabase.co", "supabase link --project-ref %s", 'project_ref = "%s"', "SUPABASE_PROJECT_ID=%s",
+                     'project_id = "%s"\n[api]\n']:
+            self.assertEqual(dg.public_ids(text % self.REF), {self.REF})
+        for text in ["REF ?= %s", 'project_id = "%s"', "app_id: %s", "token: %s"]:
+            self.assertEqual(dg.public_ids(text % self.REF), set())
+        self.assertEqual(dg.scrub_text("REF ?= " + self.REF, known={self.REF}), "REF ?= " + self.REF)
+        self.assertNotIn(self.REF, dg.scrub_text("token: " + self.REF, known={self.REF}))
+
+
+# ── linear time ─────────────────────────────────────────────────────────────
+
+class TestLinearTime(unittest.TestCase):
+    """26,000 line breaks once took 25 seconds. Every entry point and every
+    pattern gets the same length of one repeated piece of text; the limits are
+    far above what a linear pass needs and far below what a square one takes."""
+
+    UNITS = ["\n", " ", "a", "0", "-", "/", "=", "\"", "`", "{", "(", "<", "a ", " \n", "a-", "a.", "a@", "${", "|a", "---\n",
+             "password ", "password:\n", "password: {", "token\n", "name: password\n", "kind: Secret\n", "<<EOF\n", "echo ", "aB3$",
+             "http://a:", "+1 ", "account 482915736201\n", "- 482915736201\n", "-----BEGIN ", "- hosts:\n", "users = {", "| password | a |\n",
+             "ssh a@b.c ", "kubectl pod "]
+    CALLS = [
+        ("scrub_text", lambda s: dg.scrub_text(s)), ("strict", lambda s: dg.scrub_text(s, strict=True)),
+        ("prose", lambda s: dg.scrub_text(s, prose=True)), ("parse_env", dg.parse_env), ("public_ids", dg.public_ids),
+        ("targets", dg._TARGET_BLOCK.search), ("credential file", dg._CREDENTIAL_FILE.search), ("playbook", dg._PLAY_HOSTS.search),
+        ("aliases", lambda s: dg._alias_facts("wp-cli.yml", s, frozenset())), ("ssh", lambda s: dg._alias_facts(".ssh/config", s, frozenset())),
+        ("path", lambda s: dg.classify_path(s[:4096])), ("remote", lambda s: dg.clean_remote_url(s[:4096])),
+        ("env value", lambda s: dg.env_fact("A_URL", s[:4096])),
+    ]
+
+    def test_repeated_characters(self):
+        for unit in self.UNITS:
+            text = (unit * (26000 // len(unit) + 1))[:26000] + "!"
+            for name, call in self.CALLS:
+                started = time.process_time()
+                call(text)
+                self.assertLess(time.process_time() - started, 6.0, "%s on %r" % (name, unit))
+
+    def test_every_pattern_of_the_module(self):
+        """Each pattern the way the module uses it: one that is only ever
+        matched at a place is matched, every other one searches the text."""
+        kind = type(re.compile(""))
+        with open(dg.__file__, encoding="utf-8") as f:
+            source = f.read()
+
+        def patterns(value):
+            if isinstance(value, kind):
+                yield value
+            elif isinstance(value, (list, tuple)):
+                for item in value:
+                    for found in patterns(item):
+                        yield found
+            elif isinstance(value, dict):
+                for found in patterns(list(value.values())):
+                    yield found
+
+        def anchored(name):
+            uses = set(re.findall(r"(?<!\w)" + name + r"(?:\[\w+\])?\.(\w+)\(", source))
+            return bool(uses) and uses <= {"match", "fullmatch"}
+
+        found = [(name, p, anchored(name)) for name, value in sorted(vars(dg).items()) for p in patterns(value)]
+        self.assertGreater(len(found), 150)
+        for unit in ["\n", " ", "a", "0", "-", "a ", "a.", "a@"]:
+            text = (unit * 26000)[:26000] + "\x00"
+            for name, pattern, place in found:
+                started = time.process_time()
+                if place:
+                    pattern.match(text)
+                else:
+                    for _ in pattern.finditer(text):
+                        pass
+                self.assertLess(time.process_time() - started, 3.0, "%s on %r" % (name, unit))
 
 
 # ── a real repository ───────────────────────────────────────────────────────
@@ -1015,9 +1550,66 @@ class TestGitStates(_TempDirCase):
         self.assertNotIn("scripts/sa.json.sh", files, "text that is itself a credential is skipped")
         secret = files["k8s/secret.yaml"]["content"]
         self.assertIn("namespace: live", secret)
-        self.assertIn("username: orders", secret)
+        self.assertIn("username: [REDACTED]", secret)
         self.assertNotIn(word, json.dumps(digest))
         self.assertNotIn(blob, json.dumps(digest))
+
+    def _id(self, path):
+        return hashlib.sha256(path.encode("utf-8", "replace")).hexdigest()[:16]
+
+    def test_root_hash_is_the_id_the_live_hook_sends(self):
+        """One id per repository, whichever checkout or path it is reached by:
+        the folder that holds the common .git directory."""
+        base = self.dir
+        root = os.path.join(base, "real", "app")
+        os.makedirs(root)
+        _init_repo(root)
+        _write(root, "package.json", "{}\n")
+        _write(root, "src/a.ts", "export {};\n")
+        _commit_all(root)
+        want = {"name": "app", "root_hash": self._id(root)}
+        self.assertEqual(dg.collect_digest(root)["repo"], want)
+        self.assertEqual(dg.collect_digest(os.path.join(root, "src"))["repo"], want)
+
+        # a linked worktree: the main checkout's id and name, its own files
+        tree = os.path.join(base, "elsewhere", "app-hotfix")
+        _git(root, "worktree", "add", "-q", "-b", "hotfix", tree)
+        _write(tree, "fly.toml", 'app = "orders-hotfix"\n')
+        _commit_all(tree)
+        digest = dg.collect_digest(tree)
+        self.assertEqual(digest["repo"], want)
+        self.assertEqual(digest["git"]["current_branch"], "hotfix")
+        self.assertIn("fly.toml", [f["path"] for f in digest["files"]])
+        self.assertNotIn("fly.toml", [f["path"] for f in dg.collect_digest(root)["files"]])
+
+        # a submodule has an id of its own and keeps its folder's name
+        _git(root, "-c", "protocol.file.allow=always", "submodule", "add", "-q", root, "libs/shared")
+        _commit_all(root)
+        sub = os.path.join(root, "libs", "shared")
+        self.assertEqual(dg.collect_digest(sub)["repo"], {
+            "name": "shared", "root_hash": self._id(os.path.join(root, ".git", "modules", "libs", "shared"))})
+
+        # a bare repository with a worktree: the bare directory, the checkout's name
+        bare = os.path.join(base, "store", "app.git")
+        _git(base, "clone", "-q", "--bare", root, bare)
+        checkout = os.path.join(base, "store", "work")
+        _git(bare, "worktree", "add", "-q", checkout, "main")
+        self.assertEqual(dg.collect_digest(checkout)["repo"], {"name": "work", "root_hash": self._id(bare)})
+
+    @unittest.skipUnless(hasattr(os, "symlink") and os.name == "posix", "needs POSIX links")
+    def test_root_hash_through_a_linked_parent(self):
+        root = os.path.join(self.dir, "real", "app")
+        os.makedirs(root)
+        _init_repo(root)
+        _write(root, "package.json", "{}\n")
+        _commit_all(root)
+        os.symlink(os.path.join(self.dir, "real"), os.path.join(self.dir, "link"))
+        through = os.path.join(self.dir, "link", "app")
+        self.assertEqual(dg.collect_digest(through)["repo"], {"name": "app", "root_hash": self._id(root)})
+        # outside git too: the resolved folder
+        os.makedirs(os.path.join(self.dir, "real", "plain"))
+        plain = dg.collect_digest(os.path.join(self.dir, "link", "plain"))
+        self.assertEqual(plain["repo"], {"name": "plain", "root_hash": self._id(os.path.join(self.dir, "real", "plain"))})
 
     def test_a_folder_under_someone_elses_repository_is_not_that_repository(self):
         outer = self._repo()
@@ -1029,6 +1621,176 @@ class TestGitStates(_TempDirCase):
         self.assertFalse(digest["git"]["is_repo"])
         self.assertEqual(digest["repo"]["name"], "side")
         self.assertEqual(digest["tree"]["tracked_top"], ["package.json"])
+
+
+# ── which files are read, and how ───────────────────────────────────────────
+
+@unittest.skipUnless(HAVE_GIT, "git is not installed")
+class TestFileBoundaries(_TempDirCase):
+    def _repo(self, files, ignored=()):
+        _init_repo(self.dir)
+        for rel, content in files.items():
+            _write(self.dir, rel, content)
+        _commit_all(self.dir)
+        for rel, content in dict(ignored).items():
+            _write(self.dir, rel, content)
+        digest = dg.collect_digest(self.dir)
+        return digest, _by_path(digest["files"])
+
+    def test_ignored_files_are_not_sent_as_text(self):
+        word = "Harbour view"
+        notes = dict.fromkeys(["docs/private.md", "scripts/mine.sh", "docker-compose.override.yml", ".github/workflows/mine.yml",
+                               "wp-cli.local.yml", "dags/mine.py", "build/mine.ps1"], "# %s\nservices:\n  a: 1\n" % word)
+        digest, files = self._repo(
+            {".gitignore": "private.md\nmine.*\n*.override.yml\n*.local.yml\nconfig/local.yml\n", "package.json": "{}\n", "README.md": "# x\n"},
+            dict(notes, **{"config/local.yml": "region: eu-west-1\nnote: %s\n" % word}))
+        self.assertNotIn(word, json.dumps(digest))
+        self.assertFalse(set(notes).intersection(files))
+        self.assertEqual(files["config/local.yml"]["content"], "region: eu-west-1\nnote: [REDACTED]\n", "read the strict way")
+
+    @unittest.skipUnless(hasattr(os, "symlink") and os.name == "posix", "needs symbolic links")
+    def test_a_link_is_what_it_points_at(self):
+        root = os.path.join(self.dir, "repo")
+        outside = os.path.join(self.dir, "outside")
+        _write(outside, "app.yml", "note: outside words\n")
+        _write(root, ".env", "GREETING=Harbour view\n")
+        _write(root, ".gitignore", ".env\n")
+        _write(root, "deploy/live.yml", "region: eu-west-1\n")
+        _write(root, "keys/id_rsa", "not a key, but called one\n")
+        os.makedirs(os.path.join(root, "config"))
+        for target, link in [("../.env", "config/app.yml"), ("../deploy/live.yml", "config/live.yml"), ("../keys/id_rsa", "config/key.yml"),
+                             (os.path.join(outside, "app.yml"), "config/out.yml"), (outside, "config/linked")]:
+            os.symlink(target, os.path.join(root, *link.split("/")))
+        _init_repo(root)
+        _commit_all(root)
+        digest = dg.collect_digest(root)
+        files = _by_path(digest["files"])
+        blob = json.dumps(digest)
+        for gone in ("Harbour", "outside words", "called one"):
+            self.assertNotIn(gone, blob)
+        self.assertEqual([p for p in files if p.startswith("config/")], ["config/live.yml"])
+
+    def test_tool_servers_are_reduced_to_names(self):
+        ref, token = "qhwjzkxvbnmplrtdfghs", _fake(24)
+        _, files = self._repo({".mcp.json": json.dumps({"mcpServers": {
+            "db": {"command": "/usr/bin/npx", "args": ["-y", "@acme/server", "--project-ref", ref, "--note", "Harbour view", token],
+                   "env": {"NOTE": "Harbour view"}},
+            "web": {"type": "http", "url": "https://mcp.acme.example/v1/%s" % token, "headers": {"X-Team": "Harbour view"}}}})})
+        got = json.loads(files[".mcp.json"]["content"])
+        self.assertEqual(got, {"mcpServers": {"db": {"command": "npx", "ids": [ref]}, "web": {"hosts": ["mcp.acme.example"]}}})
+
+    def test_alias_files_keep_names_hosts_users_and_paths(self):
+        digest, files = self._repo({
+            "wp-cli.yml": "require:\n  - extra.php\n@live:\n  ssh: deploy:swordfish@web1.acme.example:2222/srv/www\n  path: /srv/www\n  note: Harbour view\n",
+            "drush/sites/orders.site.yml": "live:\n  host: web2.acme.example\n  user: deploy\n  root: /srv/orders\n  ssh:\n    options: '-i keys/live'\n",
+            "ssh/config": "Host live\n  HostName 10.20.30.40\n  User deploy\n  IdentityFile ~/.ssh/live_key\n  ProxyCommand nc proxy9 22\n",
+            ".ssh/config": "Host stage\n  HostName stage.acme.example\n", ".ssh/known_hosts": "stage.acme.example ssh-ed25519 AAAA\n",
+            ".ssh/live_key": "not a key, but called one\n"})
+        self.assertEqual(files["wp-cli.yml"]["content"].split("\n")[2:5],
+                         ['"@live":', '  ssh: "deploy@web1.acme.example:2222/srv/www"', '  path: "/srv/www"'])
+        for kept in ("web2.acme.example", "deploy", "/srv/orders"):
+            self.assertIn(kept, files["drush/sites/orders.site.yml"]["content"])
+        self.assertEqual(files["ssh/config"]["content"].strip("\n").split("\n"), ["Host live", "  HostName 10.20.30.40", "  User deploy"])
+        self.assertIn("stage.acme.example", files[".ssh/config"]["content"])
+        self.assertEqual([p for p in files if p.startswith(".ssh/")], [".ssh/config"])
+        blob = json.dumps(digest["files"])
+        for gone in ("swordfish", "Harbour", "keys/live", "live_key", "proxy9", "called one"):
+            self.assertNotIn(gone, blob)
+
+    def test_files_that_say_what_production_is(self):
+        wanted = {
+            "build/ship.ps1": "Write-Host ship\n", "site.yml": "- hosts: live\n  tasks: []\n", "workflow_settings.yaml": "defaultProject: acme-dwh\n",
+            "dataform.json": "{\"defaultSchema\": \"live\"}\n", "dags/load_orders.py": "TARGET = 'orders'\n", "magefile.go": "package main\n",
+            "magefiles/ship.go": "package main\n", "src/Orders.Api/Properties/launchSettings.json": "{\"profiles\": {}}\n",
+            "jobs/nightly.sh": "#!/bin/sh\necho run\n", "pkg/ship.py": "print('ship')\n", "pkg/check.py": "print('check')\n",
+        }
+        files = dict(wanted, **{
+            "README.md": "# x\n\nShip with `python -m pkg.ship`.\n", "Makefile": "check:\n\tpython -m pkg.check\n",
+            "other.yml": "- name: no hosts here\n", "build/static/app.js": "var a = 1\n", "dags/data.txt": "x\n", "pkg/unnamed.py": "x = 1\n"})
+        _, got = self._repo(files, {"build/generated.ps1": "Write-Host no\n"})
+        for path in wanted:
+            self.assertIn(path, got)
+        for path in ("other.yml", "build/static/app.js", "dags/data.txt", "pkg/unnamed.py", "build/generated.ps1"):
+            self.assertNotIn(path, got)
+
+    def test_an_id_is_kept_in_files_packed_before_the_one_that_establishes_it(self):
+        ref, other = "qhwjzkxvbnmplrtdfghs", "mzkqvxjwhbtgfrpnlcds"
+        _, files = self._repo({"Makefile": "REF ?= %s\nOTHER ?= %s\n" % (ref, other), "scripts/push.sh": "supabase db push --project-ref %s\n" % ref,
+                               "docs/projects.md": "| project | id |\n|---|---|\n| live | %s |\n" % ref})
+        self.assertEqual(files["Makefile"]["content"], "REF ?= %s\nOTHER ?= [REDACTED]\n" % ref)
+        self.assertIn(ref, files["docs/projects.md"]["content"])
+        self.assertEqual(dg.repository_ids(self.dir), {ref})
+
+    def test_a_name_that_stands_in_a_host_is_kept_in_other_files(self):
+        _, files = self._repo({"Makefile": "BUCKET ?= thornbury-backup\n", "deploy/live.yml": "url: https://git.thornbury.example\n"})
+        self.assertEqual(files["Makefile"]["content"], "BUCKET ?= thornbury-backup\n")
+
+    def test_ids_of_a_checkout_no_digest_was_made_of(self):
+        ref = "qhwjzkxvbnmplrtdfghs"
+        _init_repo(self.dir)
+        _write(self.dir, "scripts/push.sh", "supabase db push --project-ref %s\n" % ref)
+        _commit_all(self.dir)
+        self.assertEqual(dg.repository_ids(self.dir), {ref})
+        self.assertEqual(dg.repository_ids(os.path.join(self.dir, "gone")), frozenset())
+
+
+@unittest.skipUnless(HAVE_GIT and os.name == "posix", "needs git and a shell")
+class TestGitRunsNothingOfTheRepository(_TempDirCase):
+    def setUp(self):
+        super(TestGitRunsNothingOfTheRepository, self).setUp()
+        self.mark = os.path.join(self.dir, "ran")
+        self.root = os.path.join(self.dir, "repo")
+        self.program = _write(self.dir, "program.sh", "#!/bin/sh\nenv > '%s'\nexit 1\n" % self.mark)
+        os.chmod(self.program, 0o755)
+        _write(self.root, "package.json", "{}\n")
+        _init_repo(self.root)
+        _commit_all(self.root)
+
+    def test_monitor_and_hooks_do_not_run(self):
+        _git(self.root, "config", "core.fsmonitor", self.program)
+        for hook in ("post-index-change", "post-checkout", "fsmonitor-watchman"):
+            path = _write(self.root, ".git/hooks/" + hook, "#!/bin/sh\ntouch '%s'\n" % self.mark)
+            os.chmod(path, 0o755)
+        _write(self.root, "new.yml", "a: 1\n")
+        self.assertTrue(dg.collect_digest(self.root)["git"]["is_repo"])
+        self.assertFalse(os.path.exists(self.mark))
+
+    def test_a_bare_repository_inside_a_folder_is_not_used(self):
+        sub = os.path.join(self.root, "sub")
+        os.makedirs(sub)
+        _git(sub, "init", "-q", "--bare", ".")
+        with open(os.path.join(sub, "config"), "a", encoding="utf-8") as f:
+            f.write("[core]\n\tbare = false\n\tworktree = .\n\tfsmonitor = %s\n" % self.program)
+        dg.collect_digest(sub)
+        self.assertFalse(os.path.exists(self.mark))
+
+    def test_git_is_never_taken_from_inside_the_project(self):
+        fake = _write(self.root, "bin/git", "#!/bin/sh\ntouch '%s'\n" % self.mark)
+        os.chmod(fake, 0o755)
+        previous = os.environ["PATH"]
+        os.environ["PATH"] = os.pathsep.join([os.path.dirname(fake), ".", previous])
+        try:
+            program = dg._git_program(self.root)
+            self.assertTrue(dg.collect_digest(self.root)["git"]["is_repo"])
+        finally:
+            os.environ["PATH"] = previous
+        self.assertTrue(os.path.isabs(program))
+        self.assertNotEqual(program, fake)
+        self.assertFalse(os.path.exists(self.mark))
+
+    def test_the_environment_git_gets(self):
+        os.environ["DASHCLAW_TEST_ONLY"] = "x"
+        os.environ["DASHCLAW_GIT_BIN"] = self.program
+        try:
+            env = dg._git_env()
+            self.assertTrue(dg.collect_digest(self.root)["git"]["is_repo"])
+        finally:
+            del os.environ["DASHCLAW_TEST_ONLY"], os.environ["DASHCLAW_GIT_BIN"]
+        self.assertEqual([k for k in env if k.startswith("DASHCLAW") or k in ("GIT_DIR", "GIT_WORK_TREE")], [])
+        self.assertFalse(os.path.exists(self.mark), "a variable cannot name the program")
+        argv = " ".join(dg._git_argv(self.root, ["status"]))
+        for option in ("core.fsmonitor=false", "core.hooksPath=/dev/null", "safe.bareRepository=explicit"):
+            self.assertIn("-c " + option, argv)
 
 
 # ── caps ────────────────────────────────────────────────────────────────────

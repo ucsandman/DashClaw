@@ -99,6 +99,40 @@ describe('repo_boundary form', () => {
     expect(validatePolicy(payload).valid).toBe(true);
   });
 
+  it('keeps every field the generator writes', () => {
+    for (const rules of [
+      {
+        ...production, budget_exempt: true, common_forms: true, proof_from: 100, unproven_db: true, scoped: ['npm run migrate'], local_config: ['.env'],
+        reads: [{ run: 'make logs' }, { run: 'npm run tidy', only_with: ['--count'] }, { run: './scripts/tf.sh', as: 'terraform', skip: 1 }],
+        safe_default: [{ run: 'serverless deploy', unless: ['--stage'] }],
+      },
+      { boundary: 'deploy', action: 'require_approval', common_forms: true, commands: ['npm run ship'], branches: [], tags: ['v*'], merges: false },
+      { boundary: 'irreplaceable', action: 'require_approval', proof_from: 100, paths: ['data/'], free: ['dist'], tracked: ['src/'], unsorted: ['results/'] },
+      { boundary: 'machine_trust', action: 'require_approval', also: ['spend'], paths: ['~/.ssh/**'] },
+    ]) {
+      const payload = compilePolicyPayload(decompilePolicyForm(row({ ...rules, short_list: true })));
+      expect(JSON.parse(payload.rules)).toEqual({ ...rules, short_list: true });
+      expect(validatePolicy(payload)).toMatchObject({ valid: true });
+    }
+  });
+
+  it('says each line of a row that draws two', () => {
+    const merged = decompilePolicyForm(row({ boundary: 'machine_trust', also: ['spend'], paths: ['~/.ssh/**'], action: 'require_approval' }));
+    const one = decompilePolicyForm(row({ boundary: 'machine_trust', paths: ['~/.ssh/**'], action: 'require_approval' }));
+    expect(buildPolicySummary(merged)).not.toBe(buildPolicySummary(one));
+    expect(buildPolicySummary(merged)).toContain(', or ');
+  });
+
+  it('shows the commands a rule lets through, each with a button that takes it off', () => {
+    const onChange = vi.fn();
+    const repoRules = { ...form.repoRules, reads: [{ run: 'make logs' }], safe_default: [{ run: 'serverless deploy', unless: ['--stage'] }, { run: 'make deploy' }] };
+    render(<PolicyRuleBuilderSection form={{ ...form, repoRules }} actionOptions={[]} onChange={onChange} />);
+    expect(screen.getByText('make logs changes nothing')).toBeTruthy();
+    expect(screen.getByText('serverless deploy goes to a test target until it is given --stage, or names another')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Remove serverless deploy'));
+    expect(onChange).toHaveBeenCalledWith('repoRules', { ...repoRules, safe_default: [{ run: 'make deploy' }] });
+  });
+
   it('drops blank lines on save', () => {
     const payload = compilePolicyPayload({
       ...form,

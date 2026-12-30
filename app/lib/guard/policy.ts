@@ -768,8 +768,8 @@ const POLICY_EVALUATORS: Record<string, PolicyEvaluator> = {
   //
   // Hot path: with no repo_boundary policy in the org this evaluator is never
   // dispatched, and it issues no queries when it is.
-  repo_boundary: async ({ policy, rules, context }) => {
-    const hit = evaluateRepoBoundary(rules, boundaryInputOf(context));
+  repo_boundary: async ({ policy, rules, context, effectiveRiskScore }) => {
+    const hit = evaluateRepoBoundary(rules, boundaryInputOf(context, effectiveRiskScore));
     if (!hit) return null;
     const action = rules.action === 'block' || rules.action === 'warn' ? rules.action : 'require_approval';
     return { action, reason: `${hit.reason} (rule "${policy.name || 'repository boundary'}")` };

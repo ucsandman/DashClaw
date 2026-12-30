@@ -8,9 +8,16 @@ import { getSql } from '../../../lib/db';
 import { apiErrorResponse } from '../../../lib/apiErrors';
 import { generatePolicies } from '../../../lib/policy-generator';
 import { insertPolicy } from '../../../lib/repositories/guardrails.repository';
+import { checkPrincipalRateLimit } from '../../../lib/org-rate-limit';
 import { hasWatchTier, parseRules, toWatchTier, watchPolicyType } from '../../../lib/guardrails/short-list';
 
 const MAX_INPUT_LENGTH = 5000;
+
+// A digest is profiled and replayed on this server, seconds of work, and any
+// member may send one. The hook looks at a checkout at most once an hour and
+// sends only what changed, so this leaves room for a team that shares one key.
+const REPO_DIGESTS_PER_HOUR = 30;
+const HOUR_MS = 60 * 60 * 1000;
 
 /**
  * POST /api/policies/generate
@@ -29,10 +36,13 @@ const MAX_INPUT_LENGTH = 5000;
  *   stores ONE proposal per org and checkout. Returns { repo_pack }. Open to
  *   any org member, like a dry run: a proposal never creates or changes a
  *   policy. The owner turns it on from /policies/packs
- *   (POST /api/policies/import, admin).
- * Body: { repo_pack: { root_hash, status: 'dismissed' | 'proposed' } }
+ *   (POST /api/policies/import, admin). At most 30 per API key or user and
+ *   hour (429 with Retry-After), and at most 400 files of 48 KB of text (413).
+ * Body: { repo_pack: { root_hash, status: 'dismissed' | 'proposed', pack_hash? } }
  *   The owner's "Not now" and "Show it again" on that card (admin only).
- * Body: { repo_pack: { root_hash, choices: { ship_pushes: 'ask' | 'record' } } }
+ *   `pack_hash` is the one the pack was read with: 409 when a newer pack
+ *   replaced it, so an answer never lands on a pack nobody has read.
+ * Body: { repo_pack: { root_hash, choices: { ship_pushes: 'ask' | 'record' }, pack_hash? } }
  *   Stop pushes to a branch that deploys, or only record them (admin only).
  *   Kept for the checkout when its pack is written again. Changes the proposal,
  *   never a policy that is on.
@@ -46,13 +56,22 @@ export async function POST(request: Request) {
     // Repository pack branch. Loaded on demand so the sentence path above does
     // not pay for the profiler and the guard engine the replay runs on.
     if (body && typeof body === 'object' && (body.repo_digest !== undefined || body.repo_pack !== undefined)) {
+      if (body.repo_digest !== undefined) {
+        const rate = await checkPrincipalRateLimit('repo-digest', orgId, getUserId(request), REPO_DIGESTS_PER_HOUR, HOUR_MS);
+        if (!rate.allowed) {
+          return NextResponse.json(
+            { error: `Too many repository digests. This key may send ${rate.limit} an hour.` },
+            { status: 429, headers: { 'Retry-After': String(Math.ceil(rate.retryAfterMs / 1000)) } },
+          );
+        }
+      }
       const declared = Number(request.headers.get('content-length') || 0);
       const repoPack = await import('../../../lib/repo-pack/proposal');
       if (declared > repoPack.MAX_REPO_PACK_BYTES) {
         return NextResponse.json({ error: 'Request body too large' }, { status: 413 });
       }
       const outcome = body.repo_digest !== undefined
-        ? await repoPack.createRepoPackProposal(sql, orgId, body.repo_digest, body.replay_bodies)
+        ? await repoPack.createRepoPackProposal(sql, orgId, body.repo_digest, body.replay_bodies, getUserId(request))
         : await repoPack.changeRepoPackStatus(sql, orgId, getOrgRole(request), body.repo_pack, getUserId(request) || null);
       return NextResponse.json(outcome.body, { status: outcome.status });
     }

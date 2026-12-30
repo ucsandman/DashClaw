@@ -242,9 +242,9 @@ const HOOK_EVENTS = {
       timeout: 10,
       optional: true,
     },
-    // dashclaw_repo_pack.py: sends the repository's facts (secret values
-    // removed) and its recorded calls, so the server can write a policy pack
-    // the owner reviews on /policies/packs. Works detached; never delays the
+    // dashclaw_repo_pack.py: sends the repository's facts and its recorded
+    // calls (what looks like a secret is blanked first, best effort), so the
+    // server can write a policy pack the owner reviews on /policies/packs. Works detached; never delays the
     // session and never changes a policy.
     {
       script: 'dashclaw_repo_pack.py',

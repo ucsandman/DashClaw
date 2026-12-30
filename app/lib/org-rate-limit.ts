@@ -149,7 +149,25 @@ function buildResult(
 export async function checkOrgRateLimit(orgId: string): Promise<OrgRateLimitResult> {
   const limit = parsePositiveInt(process.env.DASHCLAW_ORG_RATE_LIMIT_MAX, 600);
   const windowMs = parsePositiveInt(process.env.DASHCLAW_ORG_RATE_LIMIT_WINDOW_MS, 60000);
+  return takeFromWindow(`dc:orl:${orgId}`, limit, windowMs);
+}
 
+/**
+ * The same check for one expensive operation with a ceiling of its own, counted
+ * apart from the org's ordinary traffic: `bucket` names the operation, `who`
+ * the caller inside the org (the principal middleware put in x-user-id).
+ */
+export async function checkPrincipalRateLimit(
+  bucket: string,
+  orgId: string,
+  who: string,
+  limit: number,
+  windowMs: number,
+): Promise<OrgRateLimitResult> {
+  return takeFromWindow(`dc:prl:${bucket}:${orgId}:${who || 'unnamed'}`, limit, windowMs);
+}
+
+async function takeFromWindow(name: string, limit: number, windowMs: number): Promise<OrgRateLimitResult> {
   // Same escape hatch as the middleware IP limiter: dev/test convenience,
   // deliberately ignored in production.
   if (
@@ -161,7 +179,7 @@ export async function checkOrgRateLimit(orgId: string): Promise<OrgRateLimitResu
 
   const now = Date.now();
   const windowIndex = Math.floor(now / windowMs);
-  const key = `dc:orl:${orgId}:${windowIndex}`;
+  const key = `${name}:${windowIndex}`;
   const msUntilReset = (windowIndex + 1) * windowMs - now;
 
   const client = await getRedisClient();

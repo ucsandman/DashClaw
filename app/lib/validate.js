@@ -450,6 +450,74 @@ const POLICY_TYPES = ['risk_threshold', 'require_approval', 'block_action_type',
 // pinned by a unit test. Plain JS on purpose: this file is imported by node
 // scripts that cannot load .ts.
 export const REPO_BOUNDARIES = ['production', 'deploy', 'irreplaceable', 'secret_egress', 'machine_trust', 'spend'];
+
+/** Mirrors MAX_WILDCARDS in app/lib/guard/repo-boundary.globs.ts: no real path pattern needs more. */
+const REPO_MAX_WILDCARDS = 12;
+const wildcardsIn = (pattern) => (pattern.match(/\*+|\?|\[/g) || []).length;
+
+const hostOf = (value) => value.toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/^[^@/]*@/, '').replace(/[/?#].*$/, '');
+const PRODUCTION_WORD = /^(?:production|prod|prd|live|mainnet)$/i;
+
+/**
+ * Why a name cannot be on the `safe` list of a rule, or null. A safe name is
+ * one the rule never asks about, and the list is written from files an agent
+ * can edit, so a production name must not be able to get onto it.
+ */
+export function repoSafeProblem(kind, value, targets) {
+  const v = String(value).toLowerCase();
+  if (PRODUCTION_WORD.test(v)) return `"${value}" is a word for production`;
+  const production = Object.values(isPlainObject(targets) ? targets : {}).flatMap((list) => (Array.isArray(list) ? list : [])).map((t) => String(t).toLowerCase());
+  if (production.includes(v)) return `"${value}" is also listed as production`;
+  if (kind === 'host') {
+    const host = hostOf(v);
+    if (!host.includes('.') && !/^localhost(?::|$)|[-_\d]/.test(host)) return `"${value}" is too short to name one host`;
+    if (production.some((t) => hostOf(t).endsWith(`.${host}`))) return `"${value}" covers a production host`;
+  }
+  return null;
+}
+
+// A program on its own (`kubectl`), or one whose next word is only its way of
+// running something (`npm run`), would make everything it does a read.
+const RUNS_ANYTHING = /^(?:npm|pnpm|yarn|bun|make|gmake|just|task|rake|composer|nx|turbo|mix|invoke|fab|bundle|poetry|uv|pipenv|npx|bunx|sudo|env|bash|sh|zsh|node|python3?|ruby|php|exec|time|nohup|xargs)$/;
+const RUN_WORD = /^(?:run|run-script|exec|x|dlx|-c|-m|-e|--)$/;
+const isScriptWord = (w) => /[/\\]/.test(w) || /\.(?:sh|bash|zsh|ps1|cmd|bat|py|js|mjs|cjs|ts|mts|rb|php|pl)$/i.test(w);
+
+const sameText = (a, b) => String(a).trim().replace(/\s+/g, ' ').toLowerCase() === String(b).trim().replace(/\s+/g, ' ').toLowerCase();
+
+/**
+ * Why an entry cannot be on the `safe_default` list of a rule, or null. The
+ * list says where a command lands when it names no target, so an entry is one
+ * whole command that neither names production nor is held by name.
+ */
+export function repoDefaultProblem(entry, rules = {}) {
+  const run = String(entry?.run ?? '');
+  const shared = repoReadProblem({ run });
+  if (shared) return shared;
+  const held = [rules.unscoped, rules.commands].flatMap((list) => (Array.isArray(list) ? list : []));
+  if (held.some((command) => sameText(command, run))) return `"${run}" is also listed as a command that reaches production`;
+  const words = run.toLowerCase().split(/[\s=:,/@]+/).filter(Boolean);
+  if (words.some((word) => word.split(/[-_.]/).some((part) => PRODUCTION_WORD.test(part)))) return `"${run}" names production`;
+  const production = Object.values(isPlainObject(rules.targets) ? rules.targets : {}).flatMap((list) => (Array.isArray(list) ? list : [])).map((t) => String(t).toLowerCase());
+  const named = production.find((target) => words.includes(target) || sameText(target, run));
+  return named ? `"${run}" names ${named}, which is listed as production` : null;
+}
+
+/** Why an entry cannot be on the `reads` list of a rule, or null. */
+export function repoReadProblem(entry, rules = {}) {
+  const run = String(entry?.run ?? '');
+  if (/[;&|`$<>*\n]/.test(run)) return `"${run}" is more than one command`;
+  const words = run.trim().split(/\s+/).filter((w) => w && (!w.startsWith('-') || RUN_WORD.test(w)));
+  while (words.length > 0 && !isScriptWord(words[0]) && (RUNS_ANYTHING.test(words[0]) || RUN_WORD.test(words[0]))) words.shift();
+  const bare = words.length === 0 || (words.length === 1 && !isScriptWord(words[0]) && words[0] === run.trim().split(/\s+/)[0]);
+  if (bare) return `"${run}" names a program, not one of this repository's own commands`;
+  if (entry.as !== undefined && !/^[\w.-]+$/.test(String(entry.as))) return `"${entry.as}" is not the name of one tool`;
+  if (Array.isArray(entry.only_with) && !entry.only_with.every((f) => /^--?[\w][\w-]*$/.test(String(f)))) return `"${run}" may be freed by a flag only (only_with)`;
+  const plain = entry.as === undefined && ![entry.unless, entry.only_with].some((list) => Array.isArray(list) && list.length > 0);
+  const listed = [rules.unscoped, rules.commands].flatMap((list) => (Array.isArray(list) ? list : []));
+  if (plain && listed.includes(run)) return `"${run}" is also listed as a command that reaches production`;
+  return null;
+}
+
 export const REPO_TARGET_KINDS = ['host', 'db', 'var', 'namespace', 'context', 'app', 'project', 'stage', 'bucket', 'path', 'remote', 'dataset'];
 const GUARD_ACTIONS = ['allow', 'warn', 'block', 'require_approval'];
 
@@ -643,8 +711,8 @@ const POLICY_TYPE_VALIDATORS = {
     // (app/lib/guard/repo-boundary.ts; REPO_BOUNDARIES and REPO_TARGET_KINDS
     // above mirror BOUNDARIES and TARGET_KINDS there).
     const NEEDS = {
-      production: ['targets', 'unscoped', 'scoped', 'local_config', 'unproven_db'],
-      deploy: ['commands', 'branches', 'tags'],
+      production: ['targets', 'unscoped', 'scoped', 'local_config', 'unproven_db', 'common_forms'],
+      deploy: ['commands', 'branches', 'tags', 'common_forms'],
       irreplaceable: ['paths'],
       secret_egress: ['paths', 'vars'],
       machine_trust: ['paths'],
@@ -653,6 +721,10 @@ const POLICY_TYPE_VALIDATORS = {
     const known = REPO_BOUNDARIES.includes(rules.boundary);
     if (!known) addError(`repo_boundary rules.boundary must be one of: ${REPO_BOUNDARIES.join(', ')}`);
     if (rules.action === 'allow') addError('repo_boundary rules.action must be warn, require_approval or block');
+    // More boundaries the same row draws: `also: ['spend']` on the machine trust line.
+    if (rules.also !== undefined && (!Array.isArray(rules.also) || rules.also.length > REPO_BOUNDARIES.length || !rules.also.every((b) => REPO_BOUNDARIES.includes(b)))) {
+      addError(`repo_boundary rules.also must be a list of: ${REPO_BOUNDARIES.join(', ')}`);
+    }
     for (const field of ['targets', 'safe']) {
       const set = rules[field];
       if (set === undefined) continue;
@@ -664,22 +736,61 @@ const POLICY_TYPE_VALIDATORS = {
         }
       }
     }
-    for (const field of ['unscoped', 'scoped', 'local_config', 'commands', 'branches', 'tags', 'paths', 'free', 'vars']) {
+    for (const field of ['unscoped', 'scoped', 'local_config', 'commands', 'branches', 'tags', 'paths', 'free', 'tracked', 'unsorted', 'vars']) {
       const list = rules[field];
       if (list === undefined) continue;
       if (!Array.isArray(list) || list.length > 80 || !list.every((v) => isNonEmptyString(v) && v.length <= 300)) {
         addError(`repo_boundary rules.${field} must be a list of at most 80 non-empty strings (<=300 chars)`);
+        continue;
+      }
+      const absurd = ['paths', 'free', 'tracked', 'unsorted', 'branches', 'tags', 'local_config'].includes(field) && list.find((v) => wildcardsIn(v) > REPO_MAX_WILDCARDS);
+      if (absurd) addError(`repo_boundary rules.${field}: "${absurd.slice(0, 60)}" has more than ${REPO_MAX_WILDCARDS} wildcards`);
+    }
+    // What a rule never asks about must not include what it is there to hold.
+    if (Array.isArray(rules.free)) {
+      const bare = (p) => String(p).replace(/^\.?\//, '').replace(/\/$/, '').toLowerCase();
+      const kept = new Set((Array.isArray(rules.paths) ? rules.paths : []).map(bare));
+      const wrong = rules.free.find((p) => /^[.*/]*$/.test(String(p)) || kept.has(bare(p)));
+      if (wrong !== undefined) addError(`repo_boundary rules.free: "${wrong}" ${kept.has(bare(wrong)) ? 'is also listed as something git cannot bring back' : 'would free the whole checkout'}`);
+    }
+    if (isPlainObject(rules.safe)) {
+      for (const [kind, list] of Object.entries(rules.safe)) {
+        for (const value of Array.isArray(list) ? list : []) {
+          const problem = repoSafeProblem(kind, value, rules.targets);
+          if (problem) addError(`repo_boundary rules.safe.${kind}: ${problem}`);
+        }
       }
     }
     if (rules.merges !== undefined && typeof rules.merges !== 'boolean') addError('repo_boundary rules.merges must be true or false');
+    if (rules.budget_exempt !== undefined && typeof rules.budget_exempt !== 'boolean') addError('repo_boundary rules.budget_exempt must be true or false');
+    if (rules.proof_from !== undefined && !(Number.isFinite(rules.proof_from) && rules.proof_from >= 1 && rules.proof_from <= 100)) addError('repo_boundary rules.proof_from must be a risk score from 1 to 100');
+    if (rules.common_forms !== undefined && typeof rules.common_forms !== 'boolean') addError('repo_boundary rules.common_forms must be true or false');
     if (rules.unproven_db !== undefined && typeof rules.unproven_db !== 'boolean') addError('repo_boundary rules.unproven_db must be true or false');
     if (rules.reads !== undefined) {
       const okRun = (r) => isPlainObject(r) && isNonEmptyString(r.run) && r.run.length <= 300
         && (r.unless === undefined || (Array.isArray(r.unless) && r.unless.length <= 8 && r.unless.every((u) => isNonEmptyString(u) && u.length <= 80)))
+        && (r.only_with === undefined || (Array.isArray(r.only_with) && r.only_with.length > 0 && r.only_with.length <= 8 && r.only_with.every((u) => isNonEmptyString(u) && u.length <= 80)))
         && (r.as === undefined || (isNonEmptyString(r.as) && r.as.length <= 80))
         && (r.skip === undefined || (Number.isInteger(r.skip) && r.skip >= 0 && r.skip <= 8));
       if (!Array.isArray(rules.reads) || rules.reads.length > 60 || !rules.reads.every(okRun)) {
-        addError('repo_boundary rules.reads must be a list of at most 60 { run, unless?, as?, skip? } entries');
+        addError('repo_boundary rules.reads must be a list of at most 60 { run, unless?, only_with?, as?, skip? } entries');
+      } else {
+        for (const entry of rules.reads) {
+          const problem = repoReadProblem(entry, rules);
+          if (problem) addError(`repo_boundary rules.reads: ${problem}`);
+        }
+      }
+    }
+    if (rules.safe_default !== undefined) {
+      const okDefault = (r) => isPlainObject(r) && isNonEmptyString(r.run) && r.run.length <= 300 && Object.keys(r).every((k) => k === 'run' || k === 'unless')
+        && (r.unless === undefined || (Array.isArray(r.unless) && r.unless.length <= 8 && r.unless.every((u) => isNonEmptyString(u) && u.length <= 80)));
+      if (!Array.isArray(rules.safe_default) || rules.safe_default.length > 60 || !rules.safe_default.every(okDefault)) {
+        addError('repo_boundary rules.safe_default must be a list of at most 60 { run, unless? } entries');
+      } else {
+        for (const entry of rules.safe_default) {
+          const problem = repoDefaultProblem(entry, rules);
+          if (problem) addError(`repo_boundary rules.safe_default: ${problem}`);
+        }
       }
     }
     if (known) {

@@ -3,7 +3,8 @@
 
 import type { DigestEnvFile, Evidence, ProfilePath } from '../types';
 import { tierOfLabel, type Tier } from './labels';
-import { baseName, normPath, type Scan } from './scan';
+import { remadePaths } from './remade';
+import { baseName, dirName, normPath, type Scan } from './scan';
 
 // ── env file names ──────────────────────────────────────────────────────────
 
@@ -82,15 +83,19 @@ function ignoreRules(text: string): IgnoreRule[] {
   return rules;
 }
 
-/** Does the root .gitignore ignore this path? Null when there is no .gitignore to ask. */
+/** Does a .gitignore here ignore this path? Null when there is none to ask. Deeper files speak last, as git reads them. */
 export function makeIgnored(scan: Scan): (path: string) => boolean | null {
-  const file = scan.file('.gitignore');
-  if (!file) return () => null;
-  const rules = ignoreRules(file.content);
+  const files = scan.match(/(?:^|\/)\.gitignore$/).sort((a, b) => a.path.length - b.path.length);
+  if (files.length === 0) return () => null;
+  const layers = files.map((f) => ({ dir: normPath(f.path).replace(/\/?\.gitignore$/, ''), rules: ignoreRules(f.content) }));
   return (path: string) => {
     const p = normPath(path);
     let ignored = false;
-    for (const rule of rules) if (rule.regex.test(p)) ignored = !rule.negated;
+    for (const { dir, rules } of layers) {
+      if (dir && !p.startsWith(`${dir}/`)) continue;
+      const rel = dir ? p.slice(dir.length + 1) : p;
+      for (const rule of rules) if (rule.regex.test(rel)) ignored = !rule.negated;
+    }
     return ignored;
   };
 }
@@ -142,11 +147,15 @@ const DATA_NAMES = new Set([
 const DATA_EXT = /\.(?:sqlite3?|db|db3|mdb|duckdb|rdb|dump|dmp|bak|sql|sql\.gz|sql\.zst|sql\.bz2|tar|tar\.gz|tgz|zip|7z|csv|tsv|parquet|feather|arrow|xlsx?|ods|jsonl|ndjson|pkl|pickle|h5|hdf5|npy|npz|ipynb|pdf|docx?|key|pem|p12|pfx|jks|keystore|kdbx|crt|cer|tfstate|tfstate\.backup|tfvars|age|gpg|asc|enc|mmdb|realm|wal|shm|sav|dta|rds|rdata|joblib|onnx|pt|pth|ckpt|safetensors|gguf)$/i;
 
 // Files that hold real secrets wherever they sit.
-const SECRET_FILE = /(?:^|\/)(?:id_(?:rsa|dsa|ecdsa|ed25519)(?:\.pub)?|.*\.pem|.*\.key|.*\.p12|.*\.pfx|.*\.jks|.*\.keystore|.*\.kdbx|.*\.tfstate(?:\.backup)?|.*\.tfvars(?:\.json)?|terraform\.tfstate\.d|credentials\.json|credentials\.ya?ml|client_secret[^/]*\.json|service[-_]?account[^/]*\.json|[^/]*[-_]credentials\.json|gcp[-_]?key[^/]*\.json|firebase[-_]adminsdk[^/]*\.json|[^/]*-firebase-adminsdk-[^/]*\.json|\.npmrc|\.pypirc|\.netrc|\.pgpass|\.my\.cnf|\.htpasswd|\.dockercfg|secrets\.ya?ml|secrets\.json|\.secrets(?:\.[^/]*)?|secret\.ya?ml|kubeconfig|[^/]*\.kubeconfig|\.dev\.vars|local\.settings\.json|\.envrc|\.vault[-_]?pass(?:word)?[^/]*|vault[-_]pass[^/]*|\.boto|\.s3cfg|wp-config\.php|token\.json|\.token|auth\.json)$/i;
+const SECRET_FILE = /(?:^|\/)(?:id_(?:rsa|dsa|ecdsa|ed25519)(?:\.pub)?|.*\.pem|.*\.key|.*\.p12|.*\.pfx|.*\.jks|.*\.keystore|.*\.kdbx|.*\.ppk|.*\.ovpn|.*\.mobileprovision|wg\d*\.conf|[^/]*wireguard[^/]*\.conf|.*\.tfstate(?:\.backup)?|.*\.tfvars(?:\.json)?|terraform\.tfstate\.d|credentials\.json|credentials\.ya?ml|client_secret[^/]*\.json|service[-_]?account[^/]*\.json|[^/]*[-_]credentials\.json|gcp[-_]?key[^/]*\.json|firebase[-_]adminsdk[^/]*\.json|[^/]*-firebase-adminsdk-[^/]*\.json|\.npmrc|\.pypirc|\.netrc|\.pgpass|\.my\.cnf|\.htpasswd|\.dockercfg|secrets\.ya?ml|secrets\.json|\.secrets(?:\.[^/]*)?|secret\.ya?ml|kubeconfig|[^/]*\.kubeconfig|\.dev\.vars|local\.settings\.json|\.envrc|\.vault[-_]?pass(?:word)?[^/]*|vault[-_]pass[^/]*|\.boto|\.s3cfg|wp-config\.php|token\.json|\.token|auth\.json)$/i;
+// Folders kept for nothing else.
+const SECRET_FOLDER = /^\.?(?:secrets?|credentials?|creds|private-?keys?|keys|wireguard|pki|ssh|vault|signing(?:-keys?)?)$/;
 const PUBLIC_KEY = /\.pub$|(?:^|\/)[^/]*public[^/]*\.(?:pem|key)$/i;
 
 // Untracked files that choose where local commands point.
 const LOCAL_CONFIG_FILE = /(?:^|\/)(?:config\/database\.yml|config\/application\.yml|config\/secrets\.yml|config\/local\.[a-z]+|config\/local-[^/]+\.[a-z]+|[^/]*\.local\.(?:json|ya?ml|toml|js|ts|php|py|rb|ini|conf)|local_settings\.py|settings_local\.py|localsettings\.php|docker-compose\.override\.ya?ml|compose\.override\.ya?ml|\.envrc|terraform\.tfvars(?:\.json)?|[^/]*\.auto\.tfvars(?:\.json)?|\.dev\.vars|local\.settings\.json|appsettings\.(?:development|local)\.json|\.firebaserc|\.vercel\/project\.json|\.netlify\/state\.json|\.terraform\/environment|parameters\.yml|wp-config\.php|\.flaskenv|kubeconfig|pulumi\.[^/]+\.ya?ml)$/i;
+
+const GENERATED_WORD = /(?:^|[-_.])(?:generated|gen|cache|caches|build|builds|dist|bundle|bundles|tmp|temp|output|outputs|results?|report|coverage|stubs|pkg|wheelhouse|binaries|autogen|compiled|artifacts-cache|envs?|venvs?)(?:$|[-_.])/;
 
 export type UntrackedClass = 'irreplaceable' | 'build' | null;
 
@@ -182,6 +191,8 @@ export function classifyUntracked(path: string, dir: boolean, files: number, ign
   if (BUILD_PATHS.has(lower)) return { kind: 'build', note: 'Build output.' };
   for (const prefix of BUILD_PATHS) if (lower.startsWith(`${prefix}/`)) return { kind: 'build', note: 'Build output.' };
 
+  // A migration or a query written this session is source, even before it is committed.
+  if (!dir && ignored === false && /\.sql$/.test(base) && !/dump|backup|export|snapshot|\d{4}-?\d{2}-?\d{2}/.test(base)) return { kind: null, note: '' };
   if (!dir && DATA_EXT.test(base)) {
     const what = /\.(?:sqlite3?|db|db3|mdb|duckdb|rdb|realm)$/.test(base) ? 'A local database file'
       : /\.(?:dump|dmp|bak|sql|sql\.gz|sql\.zst|sql\.bz2|tar|tar\.gz|tgz|zip|7z)$/.test(base) ? 'A dump or backup'
@@ -194,7 +205,9 @@ export function classifyUntracked(path: string, dir: boolean, files: number, ign
   }
   if (segments.slice(0, -1).some((s) => DATA_NAMES.has(s) && s !== 'var' && s !== 'private')
     && !BUILD_NAMES.has(base) && !BUILD_EXT.test(base) && files !== 0) {
-    return { kind: 'irreplaceable', note: 'Sits inside a data folder that git does not track.' };
+    return segments.slice(0, -1).some((s) => /^\.(?:claude|cursor|aider|codex|gemini|continue|windsurf)$/.test(s))
+      ? { kind: 'irreplaceable', note: 'Local settings of a coding agent that git does not track.' }
+      : { kind: 'irreplaceable', note: 'Sits inside a data folder that git does not track.' };
   }
 
   if (BUILD_NAMES.has(base)) return { kind: 'build', note: 'Regenerated by a build, an install or a tool.' };
@@ -206,11 +219,15 @@ export function classifyUntracked(path: string, dir: boolean, files: number, ign
 
   if (!dir && LOCAL_CONFIG_FILE.test(lower)) return { kind: 'irreplaceable', note: 'Local configuration that git does not track.' };
   // Not ignored and not tracked: new work that has not been committed yet.
-  if (ignored === false) return { kind: 'irreplaceable', note: 'New work that has not been committed.' };
+  // Editing and removing it is the ordinary work of a session, not data somebody left here.
+  if (ignored === false) return { kind: null, note: '' };
   // Ignored, and the name says nothing: a single file was put there by hand;
   // a folder is more often generated.
   if (!dir) return { kind: 'irreplaceable', note: 'An ignored file that no command recreates.' };
-  return { kind: 'build', note: 'An ignored folder with no data in its name.' };
+  // Not a name any build tool uses: nothing here says a command would bring it back.
+  return GENERATED_WORD.test(base) || base.startsWith('.')
+    ? { kind: 'build', note: 'An ignored folder a tool writes.' }
+    : { kind: 'irreplaceable', note: `An ignored folder with ${files} file${files === 1 ? '' : 's'} that no build recreates.` };
 }
 
 // ── assembling the tree part of the profile ─────────────────────────────────
@@ -264,20 +281,62 @@ function freeFromIgnore(scan: Scan): string[] {
   return out;
 }
 
+/** Names that hold somebody's work or a way in, whoever writes them. */
+function dataLike(path: string): boolean {
+  const parts = path.toLowerCase().split('/');
+  return parts.some((p) => DATA_NAMES.has(p) || DATA_NAMES.has(p.replace(/^\./, '')) || /^\.?(?:.*[-_])?(?:secrets?|private|keys?|creds?|credentials?|tokens?|notes?|journal|memory|todos?|drafts?|backups?|saves?|wip|worktrees?|hand-?offs?|sessions?|memories|plans?|specs?)$/.test(p)) || isSecretFileName(path) || looksLikeEnvFile(path) || LOCAL_CONFIG_FILE.test(path.toLowerCase());
+}
+const LOCAL_STATE = /^\.(?:azure|pulumi|aws|ssh|kube|config|gnupg|secrets?|vault\S*|envrc|env\S*|clasp\S*|npmrc|netrc)$/i;
+
+/** Ignored folders that a tool or a script here writes again, or that the clean task removes. */
+function freeFromUse(scan: Scan, ignored: (path: string) => boolean | null, present: ReadonlySet<string>): string[] {
+  const out: string[] = [];
+  const { written, cleaned } = remadePaths(scan);
+  for (const p of written.keys()) {
+    if (ignored(p) !== true) continue;
+    // One file a script writes comes back with it, even among data; a whole data folder does not.
+    const file = /\.[a-z0-9]{2,8}$/i.test(baseName(p)) && !p.startsWith('.');
+    if (file ? isSecretFileName(p) || looksLikeEnvFile(p) || LOCAL_CONFIG_FILE.test(p.toLowerCase()) || /backup/i.test(p) || present.has(p) : dataLike(p)) continue;
+    out.push(p);
+  }
+  for (const p of cleaned.keys()) if (ignored(p) === true && !dataLike(p) && !DATA_EXT.test(p)) out.push(p);
+  // `.localstack/`, `.byebug_history`: a hidden folder a tool keeps for itself, not there when this was read.
+  for (const f of scan.match(/(?:^|\/)\.gitignore$/)) {
+    const dir = normPath(f.path).replace(/\/?\.gitignore$/, '');
+    for (const raw of f.content.split(/\r?\n/)) {
+      const body = raw.trim().replace(/^\/+/, '').replace(/\/+$/, '');
+      if (!/^(?:\.[a-z][\w.-]*|__\w+__)$/i.test(body) || LOCAL_STATE.test(body) || dataLike(body) || DATA_EXT.test(body)) continue;
+      out.push(dir ? `${dir}/${body}` : raw.trim().startsWith('/') ? body : `**/${body}`);
+    }
+  }
+  return out;
+}
+
 const RANK_NOTE: Array<[RegExp, number]> = [
   [/env file|key or credential/, 0],
   [/database file|Terraform state/, 1],
   [/data folder|dump or backup/, 2],
   [/Local configuration/, 3],
   [/data file|inside a data folder/, 4],
-  [/ignored file/, 5],
-  [/New work/, 6],
+  [/ignored (?:file|folder)/, 5],
 ];
 
 function rank(entry: ProfilePath): number {
   const note = entry.evidence[0]?.note ?? '';
   for (const [re, n] of RANK_NOTE) if (re.test(note)) return n;
   return 9;
+}
+
+const REBUILT = /\b(?:cache[ds]?|regenerat\w+|re-?created|rebuilt|safe to (?:delete|remove)|can be (?:deleted|removed)|throwaway|disposable|scratch)\b/i;
+
+/** Untracked paths a document or an ignore file calls a cache or safe to delete. */
+function documentedAsRebuilt(scan: Scan): Set<string> {
+  const out = new Set<string>();
+  for (const file of scan.match(/\.(?:md|rst|txt|mdx)$/i)) for (const line of scan.lines(file)) {
+    if (!REBUILT.test(line) || /\b(?:not|never|don't|do not|cannot|can't)\b/i.test(line)) continue;
+    for (const m of line.matchAll(/`\.?\/?([\w.-]+(?:\/[\w.-]+)*)\/?`/g)) out.add(m[1] ?? '');
+  }
+  return out;
 }
 
 export function profileTree(scan: Scan): TreeResult {
@@ -289,17 +348,29 @@ export function profileTree(scan: Scan): TreeResult {
   const build = new Set<string>();
 
   const untracked = Array.isArray(digest.tree?.untracked_present) ? digest.tree.untracked_present : [];
+  // Terraform state of an emulator on this machine records nothing real.
+  const emulated = new Set(scan.match(/\.(?:tf|tofu)$/).filter((f) => /localhost:4566|localhost\.localstack|127\.0\.0\.1:4566/.test(f.content)).map((f) => dirName(f.path)));
+  const isEmulated = (p: string) => /\.tfstate(?:\.backup)?$/.test(p) && emulated.has(dirName(p));
+  // What the documentation calls a cache or safe to delete.
+  const rebuilt = documentedAsRebuilt(scan);
   const untrackedPaths = new Set(untracked.map((u) => normPath(u.path)));
 
+  const { written } = remadePaths(scan);
   for (const entry of untracked) {
     if (!entry || typeof entry.path !== 'string') continue;
     const p = normPath(entry.path);
     if (!p || p === '.git' || p.startsWith('.git/')) continue;
     const dir = entry.dir === true || entry.path.endsWith('/');
-    const verdict = classifyUntracked(p, dir, Number(entry.files) || 0, ignored(p));
+    const name = classifyUntracked(p, dir, Number(entry.files) || 0, ignored(p));
+    // The name says nothing, and a generator or a script here fills that folder.
+    const remade = dir && name.kind === 'irreplaceable' && /no build recreates/.test(name.note) && written.has(p) && !dataLike(p);
+    const verdict = isEmulated(p) || rebuilt.has(p) || remade ? { kind: 'build' as const, note: '' } : name;
     if (verdict.kind === 'build') build.add(p);
     else if (verdict.kind === 'irreplaceable') pushPath(irreplaceable, p, { file: p, note: verdict.note });
-    if (!dir && isSecretFileName(p) && !looksLikeEnvFile(p)) {
+    if (dir && SECRET_FOLDER.test(baseName(p).toLowerCase())) {
+      pushPath(secret_files, p, { file: p, note: 'A folder of keys or credentials that git does not track.' });
+    }
+    if (!dir && (isSecretFileName(p) || (SECRET_FOLDER.test(baseName(dirName(p)).toLowerCase()) && !/\.(?:md|txt|pub|example|sample)$|(?:^|\/)\.git\w+$/i.test(p))) && !looksLikeEnvFile(p) && !isEmulated(p)) {
       pushPath(secret_files, p, { file: p, note: 'A key or credential file that git does not track.' });
     }
     if (!dir && LOCAL_CONFIG_FILE.test(p.toLowerCase())) {
@@ -336,8 +407,18 @@ export function profileTree(scan: Scan): TreeResult {
   kept.sort((a, b) => rank(a) - rank(b) || a.path.localeCompare(b.path));
 
   for (const pattern of freeFromIgnore(scan)) build.add(pattern);
+  for (const path of freeFromUse(scan, ignored, untrackedPaths)) if (!build.has(`**/${path}`)) build.add(path);
   // A free pattern must never swallow something irreplaceable.
-  const free = [...build].filter((b) => !kept.some((k) => k.path === b || k.path.startsWith(`${b}/`)));
+  const anywhere = new Set([...build].filter((b) => b.startsWith('**/')).map((b) => b.slice(3)));
+  const free = [...build].filter((b) => {
+    // Already said by a shorter entry.
+    if (!b.startsWith('**/')) {
+      const parts = b.split('/');
+      if (parts.some((_, i) => anywhere.has(parts.slice(0, i + 1).join('/')) || anywhere.has(parts[i] ?? '') || (i > 0 && build.has(parts.slice(0, i).join('/'))))) return false;
+    }
+    const at = b.replace(/^\*\*\//, '');
+    return !kept.some((k) => k.path === at || k.path.startsWith(`${at}/`) || (at !== b && k.path.includes(`/${at}/`)));
+  });
   free.sort((a, b) => a.localeCompare(b));
 
   secret_files.sort((a, b) => a.path.localeCompare(b.path));

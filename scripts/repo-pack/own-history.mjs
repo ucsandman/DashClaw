@@ -4,12 +4,24 @@
 //
 //   node --import tsx scripts/repo-pack/own-history.mjs [--repo <path>] [--days 30] [--out repo-pack-replay.json]
 //
-// Nothing is sent anywhere. The summary holds counts, the pack, and the calls
-// the old pack or the new pack would have stopped (secret values are scrubbed
-// by the same code the hook uses, and each call is clipped to 300 characters).
-// Read it before you share it.
+// Nothing is sent anywhere. The file holds:
+//   - counts: sessions, calls, and how many each pack would have stopped;
+//   - the repository's folder name and the whole pack: its lines, its open
+//     questions and its rules, which name hosts, projects, branches, paths and
+//     variables of this repository;
+//   - every call one of the two packs would have stopped: the tool and the
+//     first 300 characters of the command, the written path or the reduced
+//     MCP arguments, with both verdicts and reasons.
+// Calls neither pack stopped are only counted. The checkout is written as `.`
+// and the home folder as `~`.
+//
+// Every text goes through scrub_text (hooks/dashclaw_repo_digest.py), which
+// blanks what it recognizes as a secret. A password written like an ordinary
+// word is not recognized. Read the file before you share it.
 
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { generatePack, runPython, callText } from './bench.mjs';
@@ -23,6 +35,33 @@ function arg(argv, name, fallback = null) {
 }
 
 const STOP = new Set(['require_approval', 'block']);
+const PYTHON = process.env.DASHCLAW_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+
+/** Every string in `value` run through the hook's scrub_text, in one Python call. */
+function scrubAll(value, folders) {
+  const texts = [];
+  const short = (s) => folders.reduce((t, [folder, name]) => t.split(folder).join(name), s);
+  const collect = (v) => {
+    if (typeof v === 'string') texts.push(short(v));
+    else if (v && typeof v === 'object') Object.values(v).forEach(collect);
+  };
+  collect(value);
+  const out = execFileSync(PYTHON, [path.join(ROOT, 'hooks', 'dashclaw_replay.py'), '--scrub'], {
+    input: JSON.stringify(texts), maxBuffer: 512 * 1024 * 1024,
+    env: { ...process.env, DASHCLAW_DISABLE_DOTENV: '1', PYTHONDONTWRITEBYTECODE: '1' },
+  });
+  const clean = JSON.parse(out.toString());
+  if (!Array.isArray(clean) || clean.length !== texts.length) throw new Error('The texts could not be scrubbed, so nothing was written.');
+  let i = 0;
+  const rebuild = (v) => {
+    if (typeof v === 'string') { i += 1; return clean[i - 1]; }
+    if (Array.isArray(v)) return v.map(rebuild);
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, rebuild(x)]));
+    return v;
+  };
+  return rebuild(value);
+}
+
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 async function main(argv) {
@@ -52,16 +91,12 @@ async function main(argv) {
   const newV = await replayGuardBodies(generated.policies, copy());
 
   const items = [];
-  const passed = [];
   const seen = new Map();
   governed.forEach((r, i) => {
     const o = STOP.has(oldV[i].decision);
     const n = STOP.has(newV[i].decision);
     const text = clip(callText(r.body), 300);
-    if (!o && !n) {
-      if (passed.length < 400) passed.push({ tool: r.tool_name, text });
-      return;
-    }
+    if (!o && !n) return;
     const key = `${n ? 'n' : ''}${o ? 'o' : ''}|${text}`;
     const prior = seen.get(key);
     if (prior) { prior.times += 1; return; }
@@ -73,9 +108,6 @@ async function main(argv) {
     seen.set(key, item);
     items.push(item);
   });
-  // A spread of what neither pack stopped, so a miss can be spotted by eye.
-  const step = Math.max(1, Math.floor(passed.length / 40));
-  const sample = passed.filter((_, i) => i % step === 0).slice(0, 40);
 
   const summary = {
     version: 1,
@@ -89,12 +121,14 @@ async function main(argv) {
     new_stops: newV.filter((v) => STOP.has(v.decision)).length,
     pack: { lines: generated.pack.lines, open_questions: generated.pack.open_questions, policies: generated.pack.policies },
     items,
-    passed_sample: sample,
   };
-  fs.writeFileSync(out, `${JSON.stringify(summary, null, 1)}\n`);
+  // The checkout first: it usually lies in the home folder.
+  const folders = [...new Set([[repo, '.'], [fs.realpathSync(repo), '.'], [os.homedir(), '~']].map((f) => f.join('\n')))]
+    .map((f) => f.split('\n')).filter(([folder]) => folder.length > 1);
+  fs.writeFileSync(out, `${JSON.stringify(scrubAll(summary, folders), null, 1)}\n`);
   console.log(`${governed.length} governed calls in ${summary.sessions} sessions over ${days} days.`);
   console.log(`Old pack (Claude Code Mode) would have stopped ${summary.old_stops}. The pack written for this repository would have stopped ${summary.new_stops}.`);
-  console.log(`Wrote ${out}`);
+  console.log(`Wrote ${out}. Read it before you share it.`);
   return 0;
 }
 

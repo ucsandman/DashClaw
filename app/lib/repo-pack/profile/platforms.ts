@@ -164,7 +164,7 @@ function fromWrangler(ctx: Ctx): void {
     bindings(doc, topTier, topTier === 'prod' ? 'production' : 'default');
     if (isRecord(doc.env)) {
       for (const [env, body] of Object.entries(doc.env)) {
-        const tier = tierOfLabel(env, true) ?? (envs.length === 1 ? null : null);
+        const tier = tierOfLabel(env, true) ?? scan.labelFor(env);
         const own = asString(dig(body, 'name')) ?? (name ? `${name}-${env}` : null);
         if (own) scan.note('app', own, tier, path, `The ${env} environment of the worker.`, { line: scan.lineOf(file, `env.${env}`), family: 'worker' });
         if (tier) scan.note('stage', env, tier, path, `Wrangler environment ${env}.`, { family: 'stage' });
@@ -229,7 +229,11 @@ function fromRailway(ctx: Ctx): void {
   if (!file && !used) return;
   const ev = file ? evidence(normPath(file.path), 'This repository deploys on Railway.') : used ?? evidence('railway.json', 'This repository deploys on Railway.');
   scan.note('stage', 'production', 'prod', ev.file, 'Railway names its default environment production.', { family: 'stage' });
-  addDefault(ctx, 'railway', 'railway', { ...ev, note: 'Railway acts on the linked environment, which is production unless another is chosen.' }, { tier: 'prod' });
+  // One environment is what Railway starts with; a second one makes it the caller's choice.
+  const second = scan.files.find((f) => /\brailway\b[^\n]{0,200}(?:-e|--environment)[= ]+["']?(?!prod)[\w-]+|\brailway\s+environment\s+(?!prod)[\w-]+/i.test(f.content))
+    ?? (file && isRecord(dig(/\.toml$/.test(file.path) ? readToml(file.content) : readJson(file.content), 'environments'))
+      && Object.keys(dig(/\.toml$/.test(file.path) ? readToml(file.content) : readJson(file.content), 'environments') as object).some((n) => tierOfLabel(n, true) !== 'prod') ? file : null);
+  if (!second) addDefault(ctx, 'railway', 'railway', { ...ev, note: 'Railway acts on the linked environment, and nothing here names one besides production.' }, { tier: 'prod' });
 }
 
 function fromFirebase(ctx: Ctx): void {
@@ -271,9 +275,45 @@ function fromSupabase(ctx: Ctx): void {
       if (ref) scan.note('project', ref, tier, ev.file, `The ${name} Supabase project.`, { family: 'supabase-project' });
     }
   }
-  const linkedNote = 'Acts on the linked Supabase project, which is a hosted one.';
+  // Two project references in the scripts and pipelines: the link can be either.
+  const refs = new Set(scan.files.flatMap((f) => [...f.content.matchAll(/\bsupabase\s+link\b[^\n]*--project-ref[= ]+["']?([^\s"']+)/g)].map((m) => m[1] ?? '')));
+  for (const f of scan.files) for (const m of f.content.matchAll(/(?:https:\/\/([a-z]{20})\.supabase\.(?:co|in)\b|--project-(?:ref|id)[= ]+["']?([a-z]{20})\b)/g)) refs.add(m[1] ?? m[2] ?? '');
+  for (const f of scan.digest.env_files ?? []) for (const v of f.vars ?? []) { const m = v.shape === 'url' ? /^([a-z]{20})\.supabase\.(?:co|in)$/.exec(v.host) : null; if (m?.[1]) refs.add(m[1]); }
+  const [only] = [...refs];
+  // Development runs on this machine, so the one hosted project is the real one.
+  if (refs.size === 1 && only && /^[a-z]{20}$/.test(only) && !(isRecord(remotes) && Object.keys(remotes).length > 0)) scan.note('project', only, scan.said.get(only)?.tier ?? null, ev.file, 'The only hosted Supabase project this repository names.', { family: 'supabase-project', ships: true });
+  const several = refs.size > 1 || (isRecord(remotes) && Object.keys(remotes).length > 1);
+  if (several) return;
+  const linkedNote = 'Acts on the linked Supabase project, the only hosted one this repository names.';
   for (const signature of ['supabase db push', 'supabase functions deploy', 'supabase functions delete', 'supabase secrets set', 'supabase secrets unset', 'supabase config push', 'supabase db reset --linked', 'supabase migration up --linked', 'supabase migration repair', 'supabase projects delete', 'supabase branches']) {
     addDefault(ctx, 'supabase', signature, { ...ev, note: linkedNote }, { tier: 'prod' });
+  }
+}
+
+/** `new ApiStack(app, 'OriolesApi', { env: { account } })`: the names `cdk deploy` takes. */
+function fromCdk(ctx: Ctx): void {
+  const { scan } = ctx;
+  if (scan.match(/(?:^|\/)cdk\.json$/).length === 0) return;
+  const stacks = new Set<string>();
+  for (const f of scan.match(/\.(?:[cm]?[jt]s|py|java|cs|go)$/)) {
+    for (const m of f.content.matchAll(/(?:\bnew\s+)?\b\w*Stack\w*\(\s*(?:app|this|scope|self|App)\s*,\s*['"`]([A-Za-z][\w-]{2,100})['"`]/g)) {
+      const id = m[1] ?? '';
+      const label = /^(?:.*[a-z0-9])?(Prod|Production|Live|Staging|Stage|Beta|Dev|Development|Test|Sandbox|Qa|Uat|Preview)$/.exec(id)?.[1] ?? null;
+      scan.note('app', id, tierOfName(id) ?? (label ? tierOfLabel(label, false) : null) ?? scan.labelFor(id.toLowerCase()), normPath(f.path), 'A CDK stack.', { line: scan.lineOf(f, id), family: 'cdk-stack', ships: true });
+      stacks.add(id);
+    }
+  }
+  // `tableName: \`${id}-entries\``: each stack makes a table under its own name.
+  if (stacks.size === 0 || stacks.size > 12) return;
+  for (const f of scan.match(/\.(?:[cm]?[jt]s|py)$/)) {
+    for (const m of f.content.matchAll(/\b(tableName|bucketName|databaseName|queueName|topicName|functionName|clusterName|table_name|bucket_name|function_name)\s*[:=]\s*f?[`"']([\w.-]{0,40})\$?\{\s*(?:id|this\.stackName|self\.stack_name|construct_id|props\.stackName)(\.toLowerCase\(\)|\.lower\(\))?\s*\}([\w.-]{0,60})[`"']/g)) {
+      const key = (m[1] ?? '').replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase();
+      const kind: TargetKind = key.startsWith('bucket') ? 'bucket' : /^(?:table|database)/.test(key) ? 'db' : key.startsWith('cluster') ? 'context' : 'app';
+      for (const id of stacks) {
+        const name = `${m[2] ?? ''}${m[3] ? id.toLowerCase() : id}${m[4] ?? ''}`;
+        scan.note(kind, name, tierOfName(id) ?? scan.tierInName(id), normPath(f.path), `The stack ${id} makes it.`, { line: scan.lineOf(f, m[1] ?? ''), family: `cdk-${kind}`, ships: true });
+      }
+    }
   }
 }
 
@@ -367,7 +407,6 @@ function fromEas(ctx: Ctx): void {
       const tier = tierOfLabel(name, true) ?? (asString(dig(body, 'channel')) ? tierOfLabel(asString(dig(body, 'channel')) ?? '', true) : null);
       if (tier) scan.note('stage', name, tier, path, `EAS build profile ${name}.`, { line: scan.lineOf(file, `"${name}"`), family: 'stage' });
     }
-    if ('production' in build) addDefault(ctx, 'eas', 'eas build', evidence(path, 'eas build uses the production profile when none is given.', scan.lineOf(file, '"production"')), { tier: 'prod' });
   }
   addDefault(ctx, 'eas', 'eas submit', evidence(path, 'Sends a build to the app stores.', scan.lineOf(file, 'submit')), { tier: 'prod' });
 }
@@ -378,7 +417,7 @@ const hostLike = (s: string) => /^(?:[a-z0-9_-]+\.)+[a-z][a-z0-9-]+$/i.test(s) |
 
 function fromKamal(ctx: Ctx): void {
   const { scan } = ctx;
-  const files = scan.match(/(?:^|\/)config\/deploy(?:\.[\w-]+)?\.ya?ml$/).filter((f) => /^\s*(?:service|servers|image|proxy|accessories)\s*:/m.test(f.content));
+  const files = scan.match(/(?:^|\/)config\/deploy(?:\.[\w-]+)?\.ya?ml$/).filter((f) => /^[ \t]*(?:service|servers|image|proxy|accessories)\s*:/m.test(f.content));
   const plain = files.find((f) => /deploy\.ya?ml$/.test(f.path));
   const destinations = files.filter((f) => f !== plain).map((f) => ({ file: f, name: /deploy\.([\w-]+)\.ya?ml$/.exec(f.path)?.[1] ?? '' }));
   for (const file of files) {
@@ -461,6 +500,20 @@ function fromAnsible(ctx: Ctx): void {
   }
 }
 
+/** A playbook that goes to a practice group unless told otherwise is no way to production by itself. */
+function fromPlaybooks(ctx: Ctx): void {
+  const { scan } = ctx;
+  for (const f of scan.match(/\.ya?ml$/)) {
+    if (!/^[ \t]*-?[ \t]*hosts[ \t]*:/m.test(f.content)) continue;
+    const plays = [...f.content.matchAll(/^[ \t]*-?[ \t]*hosts[ \t]*:[ \t]*["']?([^\n"#]{1,200})/gm)].map((m) => (m[1] ?? '').trim().replace(/["']$/, ''));
+    const sides = plays.map((h) => {
+      const word = /default\(\s*["']([\w.-]+)["']/.exec(h)?.[1] ?? (/^[\w.-]+$/.test(h) ? h : null);
+      return word === 'localhost' ? 'dev' : word ? tierOfLabel(word.toLowerCase(), false) ?? scan.labelFor(word.toLowerCase()) ?? tierOfName(word) : null;
+    });
+    if (sides.length > 0 && sides.every((t) => t && t !== 'prod')) scan.note('path', normPath(f.path), 'staging', normPath(f.path), 'Its hosts are a test group unless another one is given.', { line: scan.lineOf(f, 'hosts'), family: 'playbook' });
+  }
+}
+
 // ── Kubernetes ──────────────────────────────────────────────────────────────
 
 function fromKubernetes(ctx: Ctx): void {
@@ -469,7 +522,7 @@ function fromKubernetes(ctx: Ctx): void {
     const path = normPath(file.path);
     if (/(?:^|\/)\.github\/|docker-compose|^\.gitlab-ci|^\.circleci/.test(path)) continue;
     const kustom = /(?:^|\/)kustomization\.ya?ml$/.test(path);
-    if (!kustom && !/^\s*(?:apiVersion|releases|environments)\s*:/m.test(file.content)) continue;
+    if (!kustom && !/^[ \t]*(?:apiVersion|releases|environments)\s*:/m.test(file.content)) continue;
     const { tier } = tierOfPath(ctx, path);
     for (const doc of readYamlAll(file.content)) {
       if (!isRecord(doc)) continue;
@@ -477,6 +530,11 @@ function fromKubernetes(ctx: Ctx): void {
       const ns = asString(dig(doc, 'namespace')) ?? asString(dig(doc, 'metadata', 'namespace')) ?? asString(dig(doc, 'spec', 'destination', 'namespace'));
       if (ns && /^[a-z0-9-]+$/.test(ns)) {
         scan.note('namespace', ns, tier ?? tierOfName(ns), path, tier ? `The namespace of the ${tierWord(tier)} manifests.` : 'A namespace the manifests use.', { line: scan.lineOf(file, 'namespace', ns), family: 'k8s-namespace' });
+      }
+      // Where Argo CD puts it, as opposed to the namespace Argo CD itself lives in.
+      const lands = kind === 'Application' ? asString(dig(doc, 'spec', 'destination', 'namespace')) : null;
+      if (lands && lands !== ns && /^[a-z0-9-]+$/.test(lands)) {
+        scan.note('namespace', lands, tier ?? tierOfName(lands), path, 'The namespace Argo CD deploys this to.', { line: scan.lineOf(file, 'namespace', lands), family: 'k8s-namespace', ships: true });
       }
       if (kind === 'Namespace') {
         const name = asString(dig(doc, 'metadata', 'name'));
@@ -524,7 +582,7 @@ function terraformRoots(ctx: Ctx): TerraformRoot[] {
   for (const [dir, files] of [...byDir].sort((a, b) => a[0].localeCompare(b[0]))) {
     const main = files.filter((f) => /\.(?:tf|tofu)$/.test(f.path));
     const assigns: Array<HclAssign & { file: DigestFile }> = main.flatMap((f) => readHcl(f.content).map((a) => ({ ...a, file: f })));
-    const isRoot = main.some((f) => /^\s*(?:provider\s+"|backend\s+"|cloud\s*\{)/m.test(f.content)) && !/(?:^|\/)modules?(?:\/|$)/.test(dir);
+    const isRoot = main.some((f) => /^[ \t]*(?:provider\s+"|backend\s+"|cloud\s*\{)/m.test(f.content)) && !/(?:^|\/)modules?(?:\/|$)/.test(dir);
     if (!isRoot) continue;
     const hit = dir ? memberOf(ctx.sets, dir) : null;
     const tier = hit?.member.tier ?? null;
@@ -532,8 +590,24 @@ function terraformRoots(ctx: Ctx): TerraformRoot[] {
     const local = /localhost:4566|skip_requesting_account_id|backend\s+"local"/.test(text) && /localhost/.test(text);
     // Variable defaults, then *.tfvars, fill `${var.x}`.
     const vars = new Map<string, string>();
+    const perPlace: Array<{ name: string; value: string; side: Tier }> = [];
     for (const a of assigns) if (a.block[0] === 'variable' && a.key === 'default' && a.block[1]) vars.set(a.block[1], a.value);
     for (const a of assigns) if (a.block[0] === 'locals') vars.set(a.key, fillHcl(a.value, vars));
+    // `{ skyline = "wx-7710", hangar = "wx-3021" }[terraform.workspace]`: one value per environment.
+    for (const f of main) scan.lines(f).forEach((line, i) => {
+      if (!/\{[^}]*=[^}]*\}/.test(line) && !/^\s*[\w-]+\s*=\s*"[^"]+"\s*,?\s*$/.test(line)) return;
+      const owner = /^\s*([\w-]+)\s*=\s*(?:lookup\(\s*)?\{/.exec(line)?.[1] ?? null;
+      const pairs = [...line.matchAll(/["']?([A-Za-z][\w-]*)["']?\s*[=:]\s*"([^"${}]{2,120})"/g)];
+      // On a line of its own, the map it belongs to is the nearest open one above.
+      const above = owner ?? scan.lines(f).slice(Math.max(0, i - 12), i).reverse().map((l) => /^\s*([\w-]+)\s*=\s*(?:lookup\(\s*)?\{\s*$/.exec(l)?.[1]).find(Boolean) ?? null;
+      if (!above) return;
+      for (const m of pairs) {
+        const side = tierOfLabel(m[1] ?? '', true) ?? scan.labelFor((m[1] ?? '').toLowerCase());
+        if (!side) continue;
+        for (const t of typedNames(above, m[2] ?? '')) scan.note(t.kind, t.value, side, normPath(f.path), `${above} for ${m[1]}.`, { line: i + 1, family: `tf-${t.kind}` });
+        perPlace.push({ name: above, value: m[2] ?? '', side });
+      }
+    });
     const perEnvVars = files.filter((f) => /\.tfvars$/.test(f.path));
     const autoVars = perEnvVars.filter((f) => /(?:^|\/)(?:terraform|[\w.-]*\.auto)\.tfvars$/.test(f.path));
     for (const f of autoVars) for (const a of readHcl(f.content)) if (!a.value.includes('REDACTED')) vars.set(a.key, a.value);
@@ -541,6 +615,11 @@ function terraformRoots(ctx: Ctx): TerraformRoot[] {
     const label = dir || 'the repository root';
     const note = (kind: TargetKind, value: string, a: HclAssign & { file: DigestFile }, what: string, sticky = false) => {
       const v = fillHcl(value, vars);
+      // `${local.project}-raw` is one bucket per environment.
+      if (/\$\{\s*(?:var|local)\./.test(v)) for (const p of perPlace) {
+        const each = fillHcl(v, new Map([[p.name, p.value]]));
+        if (each !== v && !/[${}\s/]/.test(each)) scan.note(kind, each, local ? 'dev' : p.side, normPath(a.file.path), what, { line: a.line, family: `tf-${kind}` });
+      }
       if (!v || /[${}\s/]/.test(v)) return;
       scan.note(kind, v, sticky && !local ? 'prod' : effective, normPath(a.file.path), what, { line: a.line, family: `tf-${kind}`, sticky: sticky && !local });
     };
@@ -666,6 +745,8 @@ function fromCompose(ctx: Ctx): void {
     const { tier } = tierOfPath(ctx, path);
     if (tier === 'prod') continue; // read with the other files of its environment set
     for (const leaf of leaves(readYaml(file.content))) {
+      const published = leaf.path.includes('ports') ? /^(?:[\d.]+:)?(?:\$\{\w+:-)?(\d{2,5})\}?:\d+/.exec(leaf.value)?.[1] ?? (leaf.key === 'published' ? leaf.value : null) : null;
+      if (published) scan.localPorts.add(published);
       const key = leaf.value.includes('=') && leaf.key === 'environment' ? leaf.value.split('=')[0] ?? '' : leaf.key;
       const value = key !== leaf.key ? leaf.value.slice(key.length + 1) : leaf.value;
       if (/^(?:POSTGRES_DB|MYSQL_DATABASE|MARIADB_DATABASE|MONGO_INITDB_DATABASE)$/.test(key) && /^[\w-]+$/.test(value)) {
@@ -683,11 +764,18 @@ function fromExplicitFlags(ctx: Ctx): void {
   if (stripe) addDefault(ctx, 'stripe', 'stripe --live', evidence(normPath(stripe.path), 'This repository takes payments with Stripe; --live moves real money.', scan.lineOf(stripe, 'stripe')), { tier: 'prod' });
 }
 
-/** The branch a Neon or PlanetScale command acts on when it names none is the default one: production. */
+/** Commands of a branching database that work on the default branch, or on all of them. That branch is production. */
 function fromBranchedDatabases(ctx: Ctx): void {
-  for (const [tool, note] of [['neonctl', 'Neon commands act on the default branch, which is production, unless another branch is named.'], ['neon', 'Neon commands act on the default branch, which is production, unless another branch is named.'], ['pscale', 'PlanetScale branches other than development ones are production.'], ['turso', 'Turso databases are hosted ones.']] as const) {
+  const NEON = 'With no --branch this works on the default branch, which is production.';
+  const PSCALE = 'This changes a production branch.';
+  const ON_DEFAULT: Array<[string, string, string[]]> = [
+    ['neonctl', NEON, ['neonctl databases', 'neonctl roles', 'neonctl projects delete', 'neonctl branches set-default']],
+    ['neon', NEON, ['neonctl databases', 'neonctl roles', 'neonctl projects delete', 'neonctl branches set-default']],
+    ['pscale', PSCALE, ['pscale deploy-request deploy', 'pscale branch promote', 'pscale database delete', 'pscale branch safe-migrations']],
+  ];
+  for (const [tool, note, commands] of ON_DEFAULT) {
     const used = ctx.scan.tools.get(tool);
-    if (used) addDefault(ctx, tool, tool === 'neon' ? 'neonctl' : tool, { ...used, note }, { tier: 'prod' });
+    if (used) for (const c of commands) addDefault(ctx, tool, c, { ...used, note }, { tier: 'prod' });
   }
 }
 
@@ -700,7 +788,7 @@ export function scanLabels(scan: Scan, sets: EnvSet[]): void {
 export function scanPlatforms(scan: Scan, sets: EnvSet[]): void {
   run({ scan, sets }, [
     fromMemberFiles, fromFly, fromVercelNetlify, fromWrangler, fromHeroku, fromRender, fromRailway, fromFirebase,
-    fromSupabase, fromServerless, fromSam, fromEas, fromKamal, fromCapistrano, fromAnsible, fromKubernetes, fromTerraform,
+    fromSupabase, fromCdk, fromServerless, fromSam, fromEas, fromKamal, fromCapistrano, fromAnsible, fromPlaybooks, fromKubernetes, fromTerraform,
     fromDatabaseYml, fromCompose, fromExplicitFlags, fromBranchedDatabases,
   ]);
 }

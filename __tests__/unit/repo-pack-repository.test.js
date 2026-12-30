@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createSqlMock } from '../helpers.js';
 import {
+  MAX_OPEN_PROPOSALS_PER_ORG,
   ROOT_HASH_RE,
   _resetRepoPackTableCheck,
+  describeSender,
   getRepoPackProposal,
   listRepoPackProposals,
   setRepoPackProposalChoices,
@@ -49,7 +51,26 @@ describe('repo-pack.repository', () => {
     expect(call.params).toContain(HASH);
     // The prune that follows only ever looks at the same org.
     expect(main(sql).text).toMatch(/DELETE FROM repo_pack_proposals\s+WHERE org_id = \$1/);
-    expect(main(sql).params[0]).toBe('org_1');
+    expect(main(sql).params).toEqual(['org_1', MAX_OPEN_PROPOSALS_PER_ORG]);
+  });
+
+  it('pushes out only proposals nobody has answered, the oldest first', async () => {
+    const sql = sqlReturning([ROW]);
+    await upsertRepoPackProposal(sql, 'org_1', {
+      rootHash: HASH, repoName: 'shop', digestHash: 'd', proposal: { pack_hash: 'p' }, generatedAt: ROW.generated_at,
+    });
+    const prune = main(sql).text;
+    // The newest ones are skipped, so what is left to delete is the oldest.
+    expect(prune).toMatch(/ORDER BY generated_at DESC, id DESC OFFSET \$2/);
+    const spared = /AND NOT \(([\s\S]*?)\)\s+ORDER BY/.exec(prune)[1];
+    expect(spared).toContain("status <> 'proposed'");
+    expect(spared).toContain('decided_at IS NOT NULL');
+    expect(spared).toContain("proposal->'choices'");
+    expect(spared).toContain("proposal->>'answered'");
+    // A changed digest re-opens the verdict. The mark that there was one stays,
+    // or a member could re-open a row first and push it out after.
+    const upsert = sql.queryCalls.find((c) => /INSERT INTO repo_pack_proposals/.test(c.text)).text;
+    expect(upsert).toMatch(/proposal = EXCLUDED\.proposal \|\| CASE\s+WHEN repo_pack_proposals\.status <> 'proposed' OR repo_pack_proposals\.proposal->>'answered' = 'true'\s+THEN '\{"answered": true\}'::jsonb/);
   });
 
   it('every read and write is scoped to the org', async () => {
@@ -59,9 +80,10 @@ describe('repo-pack.repository', () => {
     expect(main(sql).params[0]).toBe('org_1');
     expect((await getRepoPackProposal(sql, 'org_1', HASH)).id).toBe('rpp_1');
     expect(main(sql).params).toEqual(['org_1', HASH]);
-    await setRepoPackProposalStatus(sql, 'org_1', HASH, 'dismissed', 'usr_1');
-    expect(main(sql).text).toMatch(/WHERE org_id = \$1 AND root_hash = \$2/);
-    expect(main(sql).params).toEqual(['org_1', HASH, 'dismissed', 'usr_1']);
+    await setRepoPackProposalStatus(sql, 'org_1', HASH, { status: 'dismissed', decidedBy: 'usr_1', whilePackHash: 'p' });
+    // A verdict lands on the rows it was given for, or nowhere.
+    expect(main(sql).text).toMatch(/WHERE org_id = \$1 AND root_hash = \$2 AND proposal->>'pack_hash' = \$5::text/);
+    expect(main(sql).params).toEqual(['org_1', HASH, 'dismissed', 'usr_1', 'p']);
   });
 
   it('saves a choice only on the rows it was made on, and re-opens the verdict only when the rows change', async () => {
@@ -79,7 +101,16 @@ describe('repo-pack.repository', () => {
   it('answers null when the org holds no proposal for that checkout', async () => {
     const sql = sqlReturning([]);
     expect(await getRepoPackProposal(sql, 'org_1', HASH)).toBeNull();
-    expect(await setRepoPackProposalStatus(sql, 'org_1', HASH, 'applied')).toBeNull();
+    expect(await setRepoPackProposalStatus(sql, 'org_1', HASH, { status: 'applied', decidedBy: null, whilePackHash: 'p' })).toBeNull();
+  });
+
+  it('looks up a sender inside the org only, and never fails on one it does not know', async () => {
+    const sql = sqlReturning([{ label: '', key_prefix: 'dc_live_ab' }]);
+    expect(await describeSender(sql, 'org_1', 'key_1')).toEqual({ id: 'key_1', kind: 'key', name: 'dc_live_ab' });
+    expect(main(sql).text).toMatch(/WHERE id = \$1 AND org_id = \$2/);
+    expect(main(sql).params).toEqual(['key_1', 'org_1']);
+    expect(await describeSender(sqlReturning([]), 'org_1', 'key_x')).toEqual({ id: 'key_x', kind: 'unknown', name: null });
+    expect(await describeSender(sqlReturning([]), 'org_1', 'operator')).toEqual({ id: 'operator', kind: 'operator', name: null });
   });
 
   it('reads a proposal column that arrives as text', async () => {

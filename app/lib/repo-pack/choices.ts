@@ -12,6 +12,8 @@
 //
 // Spec: docs/superpowers/specs/2026-12-29-repo-pack-generator.md
 
+import { namedForProduction } from '../guard/repo-boundary';
+import { PUSH_FORMS, SHIP_FORMS } from './generate';
 import type { Evidence, PackLine, PackPolicy, RepoPack } from './types';
 
 export interface PackChoices {
@@ -54,6 +56,10 @@ export function applyChoices(pack: RepoPack, choices: PackChoices): RepoPack {
   const merges = ship.rules.merges === true;
   const commands = texts(ship.rules.commands);
   const tags = texts(ship.rules.tags);
+  // Publishing a package and scripts that say they ship go on asking.
+  const forms = ship.rules.common_forms === true;
+  const byName = !branches.some(namedForProduction);
+  const also = `${byName && forms ? `${PUSH_FORMS}, ` : ''}${SHIP_FORMS}`;
 
   const oldLine = pack.lines.find((l) => l.policy === ship.name);
   const evidence: Evidence[] = oldLine?.evidence ?? [];
@@ -61,7 +67,7 @@ export function applyChoices(pack: RepoPack, choices: PackChoices): RepoPack {
   const pushes: PackPolicy = {
     name: ship.name.replace(/ship commands$/, 'pushes that deploy'),
     policy_type: ship.policy_type,
-    rules: { ...structuredClone(rest), action: 'warn', commands: [], tags: [], reads: [] },
+    rules: { ...structuredClone(rest), action: 'warn', commands: [], tags: [], reads: [], ...(forms ? { common_forms: false } : {}) },
   };
   const pushNames = [...branches.map((b) => `push to ${b}`), ...(merges ? ['merging a pull request'] : [])];
   const pushLine: PackLine = {
@@ -76,12 +82,18 @@ export function applyChoices(pack: RepoPack, choices: PackChoices): RepoPack {
   const lines = pack.lines.filter((l) => l.policy !== ship.name);
   const at = oldLine ? pack.lines.indexOf(oldLine) : lines.length;
 
-  if (commands.length > 0 || tags.length > 0) {
+  if (commands.length > 0 || tags.length > 0 || forms) {
     const names = [...commands, ...tags.map((t) => `push of tag ${t}`)];
-    policies[index] = { ...ship, rules: { ...structuredClone(ship.rules), branches: [], merges: false } };
+    // An empty list still holds a push to a branch named for production. When
+    // that is the very branch the owner chose to record, the asking row says
+    // nothing about pushes at all.
+    const { branches: _pushes, ...asks } = ship.rules;
+    policies[index] = { ...ship, rules: { ...structuredClone(asks), ...(byName ? { branches: [] } : {}), merges: false } };
     policies.splice(index + 1, 0, pushes);
     lines.splice(at, 0, {
-      sentence: `Ask before shipping to production: ${listed(names)}.`,
+      sentence: names.length > 0
+        ? `Ask before shipping to production: ${listed(names)}.${forms ? ` Also ${also}.` : ''}`
+        : `Ask before shipping to production: ${also}.`,
       tier: 'hold',
       names: names.slice(0, NAMES_PER_LINE),
       evidence: evidence.filter((e) => !pushLine.evidence.includes(e)),

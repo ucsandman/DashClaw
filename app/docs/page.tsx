@@ -951,14 +951,14 @@ console.log(sim.summary.block, 'of', sim.summary.total, 'would block');`}
               <MethodEntry
                 id="generatePolicies"
                 signature="POST /api/policies/generate"
-                description="Generate guard-policy drafts from natural language. dry_run (default true) previews drafts and is open to any org member; dry_run: false creates the drafts and is admin-only. The dashboard saves the reviewed/edited draft via POST /api/policies rather than creating with dry_run: false. The same route takes repo_digest from the SessionStart hook: it writes a pack from the repository's facts and stores it as a proposal for /policies/packs. That call never creates or changes a policy."
+                description="Generate guard-policy drafts from natural language. dry_run (default true) previews drafts and is open to any org member; dry_run: false creates the drafts and is admin-only. The dashboard saves the reviewed/edited draft via POST /api/policies rather than creating with dry_run: false. The same route takes repo_digest from the SessionStart hook: it writes a pack from the repository's facts and stores it as a proposal for /policies/packs. That call never creates or changes a policy. One key or user may send 30 digests an hour (429 with Retry-After)."
                 params={[
                   { name: 'input_text', type: 'string', required: true, desc: 'Plain-English description of the policy you want (max 5000 chars). Not used with repo_digest' },
                   { name: 'dry_run', type: 'boolean', required: false, desc: 'Preview only (default true). false creates the drafts and requires an admin key' },
                   { name: 'answers', type: '[{ id, value }]', required: false, desc: 'Answers to clarifications from a prior dry-run call, used to refine the drafts' },
-                  { name: 'repo_digest', type: 'object', required: false, desc: 'Repository facts from hooks/dashclaw_repo_digest.py, secret values removed. Send it with replay_bodies (recorded guard requests) and nothing else' },
+                  { name: 'repo_digest', type: 'object', required: false, desc: 'Repository facts from hooks/dashclaw_repo_digest.py: names, hosts, commands and settings. Values that look like secrets are blanked before they are sent, as a best effort. At most 400 files of 48 KB of text. Send it with replay_bodies (recorded guard requests) and nothing else' },
                 ]}
-                returns="dry_run: { drafts: [{ name, policy_type, rules, confidence }], assumptions: string[], clarifications: [{ id, question, field, suggestions: string[], multi }], warnings, input_hash }. repo_digest: { repo_pack: { repo, status, lines, policies, open_questions, replay: { calls, interrupts_now, interrupts_with_pack, stopped }, changes } }"
+                returns="dry_run: { drafts: [{ name, policy_type, rules, confidence }], assumptions: string[], clarifications: [{ id, question, field, suggestions: string[], multi }], warnings, input_hash }. repo_digest: { repo_pack: { repo, status, sent_by, pack_hash, lines, never_asked: [{ what, names }], policies, open_questions, replay: { calls, interrupts_now, interrupts_with_pack, stopped }, changes } }"
                 example={
                   <CodeBlock title="Iterative dry-run">
 {`const res = await fetch(\`\${baseUrl}/api/policies/generate\`, {

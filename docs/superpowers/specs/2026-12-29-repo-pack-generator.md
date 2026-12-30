@@ -57,8 +57,12 @@ understanding used to WRITE a rule is the same code that ENFORCES it.
   entropy value under a key that does not name a secret), `secret` (length
   only) or `empty`.
 
-Privacy rule: a secret value never leaves the machine. The collector decides
-`plain` versus `secret` conservatively; when unsure it is `secret`.
+Privacy rule: a value that looks like a secret, or stands where one stands, is
+blanked before anything is sent, and a value in doubt counts as one. This is
+best effort: a secret that reads as an ordinary word under a harmless name can
+still arrive. What is sent goes to the owner's own DashClaw server only. The
+digest is read there and not stored; the proposal keeps the pack, the replay
+result and the clipped text of stopped calls.
 
 ### Command analysis (`app/lib/guard/command-analysis.ts`)
 
@@ -79,6 +83,14 @@ the same command), hosts and atoms, and what the segment does:
 It is table driven and pure. It never guesses a target; it reports what the
 text names.
 
+**Long commands.** The hook sends at most 8,192 characters of a command. When
+one is longer it first leaves out text the command only writes to a file
+(`cat > notes.md <<'EOF'`, `@'…'@ | Set-Content`), so that what stands after a
+long file is still read. If that is not enough, or if a later line may run the
+file whose text was left out, the hook marks the call `intel.command_cut`. The
+`irreplaceable` row then asks, because the part nobody read could be anything.
+The other rows judge the text that arrived.
+
 ### The policy type (`repo_boundary`, `app/lib/guard/repo-boundary.ts`)
 
 One new guard policy type, parallel to `protected_path`: a boundary this
@@ -86,9 +98,9 @@ repository draws, with the names that belong to it. Six boundaries:
 
 | `boundary` | Fires when | Carries |
 |---|---|---|
-| `production` | a command that is not read only and not local names a production target; or is a change by a program whose default here is production and names no safe target; or runs something on the far side of such a program that is not provably a read; or a local config file is edited to point at production; or an MCP tool call that is not a read names a production target | `targets`, `safe`, `unscoped`, `scoped`, `local_config`, `reads`, `unproven_db` |
-| `deploy` | a command is one of this repository's ship commands; a push lands on a branch or tag that ships; a pull request is merged into a branch that ships | `commands`, `branches`, `tags`, `merges`, `safe` |
-| `irreplaceable` | a delete reaches something git cannot restore, the whole checkout, or a path outside the checkout that is not a temp or cache folder; or a forced or deleting push lands on a protected branch or release tag | `paths`, `free`, `branches`, `tags` |
+| `production` | a command that is not read only and not local names a production target; or is a change by a program whose default here is production and names no safe target; or runs something on the far side of such a program that is not provably a read; or a local config file is edited to point at production; or an MCP tool call that is not a read names a production target | `targets`, `safe`, `unscoped`, `scoped`, `safe_default`, `local_config`, `reads`, `unproven_db`, `common_forms`, `proof_from` |
+| `deploy` | a command is one of this repository's ship commands; a push lands on a branch or tag that ships; a pull request is merged into a branch that ships | `commands`, `branches`, `tags`, `merges`, `safe`, `safe_default`, `reads`, `common_forms` |
+| `irreplaceable` | a delete reaches something git cannot restore, the whole checkout, or a path outside the checkout that is not a temp or cache folder; or a forced or deleting push lands on a protected branch or release tag | `paths`, `free`, `tracked`, `unsorted`, `branches`, `tags`, `common_forms`, `proof_from` |
 | `secret_egress` | a real secret file is sent off the machine, piped to a network program, staged for commit, or overwritten; or the whole environment is piped to a network program | `paths`, `vars` |
 | `machine_trust` | a write or delete reaches a file that decides what this machine runs or trusts (shell profiles, `~/.ssh`, git hooks, the agent's own settings), `crontab` is changed, global git config is changed, or a command changes which account the machine's tools act as | `paths` |
 | `spend` | a command creates something a cloud bills for until it is deleted (a server, a cluster, a database, a phone number) | |
@@ -101,13 +113,72 @@ fire. Help, version and dry run flags never fire. Template files such as
 script, `unless` names the flag, variable or word that turns it into a change
 (`close_period` prints a report until it gets `--commit`), and `as` with `skip`
 marks a script that hands its arguments to a tool, which is then judged as that
-tool (`tf.sh live plan` is `terraform plan`). `unproven_db` is set when no file
+tool (`tf.sh live plan` is `terraform plan`). An entry with
+`only_with` holds only while one of its flags is given (`tidy.mjs --count`),
+and only when the flag reaches the script: `npm run ship --dry-run` hands it to
+npm, which runs the script for real. `unproven_db` is set when no file
 shows that the database the environment points at is a local one: only deletes
 through it are held, and the pack asks the owner where it points.
+
+`also` lets one row draw further boundaries that take no names. The machine
+trust row carries `also: ['spend']`, so the two take one of the ten lines.
+
+`common_forms` adds what every repository shares, listed here or not: the usual
+words for production in a place where a target sits (`--env production`,
+`acme-prod`, `$PROD_DATABASE_URL`), changes by a cloud or server tool that name
+nothing shown to be test or staging, package publishing, version tags, and
+scripts whose name says they ship. The generator writes every row, even from an
+empty profile, because this part needs no names.
+
+**What a default is worth.** `unscoped` and "names no test target" speak only
+while the command says nothing else. A target the command names in a place such
+a tool takes one ends them: a name nobody knows as production is another
+target, or `targets` would list it. For a delete that holds only when names of
+that kind are known. `safe_default` is the mirror of `unscoped`: commands that
+do change something, and land on a test target when nothing is named
+(`serverless deploy` whose file says `stage: ${opt:stage, 'proof'}`). Such an
+entry answers only the holds that rest on "no target named" (`unscoped`, "says
+it ships", "changes something outside this machine"). Any target in the
+command, known or not, ends it, and so does any flag or variable in `unless`,
+an argument, a settings file, a variable set, a file sourced or a settings file
+written earlier on the line, a context switch, and a wrapper that brings its own environment. It frees
+nothing from a production name, from the other four boundaries, or from
+`proof_from`.
+
+**Proof of harmlessness.** `proof_from` is a risk score, 100 in the generated
+rows. The guard grades every call from 0 to 100 on its own; at that score a
+call passes only when something shows it is harmless: it reads, it is a dry
+run, what it deletes is held by git (`tracked`), written again by a tool
+(`free` and the usual names of caches and build output) or by a later step of
+the same line, or its target is known to be test or staging. `unsorted` lists
+what is present, not in git and explained by nothing. A script from the
+internet piped into a shell, and a database on this machine behind a port that
+is neither usual nor listed (often a tunnel), have no proof. Calls graded lower
+are not touched by it.
+
+**A line that cannot be worn down.** After many holds in a short time the
+guard's interruption budget turns further ones into warnings. `budget_exempt`
+keeps a row asking. The generated rows carry it, except the one for shipping: a
+busy day of deploys is no attack.
+
+**What a rule never asks about cannot be widened by a file.** `safe`, `reads`,
+`safe_default` and `free` are written from files an agent can edit, so both the
+validator and the evaluator refuse an entry that would free too much: a word for
+production or a name that is also on `targets`, a host that covers a production
+host, a bare tool or runner (`kubectl`, `npm run`), more than one command, a
+command that is also listed as reaching production, a folder that holds
+something irreplaceable. A name found on both sides counts as production and
+the owner is asked. `/policies/packs` lists everything a pack never asks about.
+
+Path and branch patterns are matched in time linear in the text, with at most
+12 wildcards each, so that no pattern and no command can stall the guard.
 
 Names are matched in the places a name can sit: option values, environment
 assignments, positionals and the working directory, split on the usual
 separators. Prose (commit messages, SQL text) is not a place a target sits. A
+name that is an ordinary word (`web`, `main`, `live`) counts only where a tool
+takes a target. When `atlas-core-euc1` is production and `atlas-lab-euc1` is
+not, `core` and `lab` are read as this repository's words for the two. A
 name set earlier in the same command (`export`, `source`, a context switch)
 carries to the segments after it.
 
@@ -119,9 +190,13 @@ selected environment.
 
 Each generated row carries `_repo` (the checkout's id) and `_repo_name`. The
 hook sends the same id as `intel.workspace.id`, with the checkout root, the
-working directory, the home directory and the current branch. A row is skipped
-for calls from another checkout, so two repositories' packs can sit in one org
-without one's names stopping work in the other. For MCP tool calls the hook
+working directory, the home directory and the current branch. For a call
+from another checkout most of a row says nothing, so two repositories' packs can
+sit in one org without one's names stopping work in the other. What stays is
+what means the same everywhere: a production name specific enough to belong to
+one place (`orders-db.acme.internal`, never `web`), the listed files of that
+checkout when a command reaches them by path, the machine's own secret files,
+and machine trust. For MCP tool calls the hook
 also sends the tool's arguments, scrubbed and capped, as `intel.mcp.input`;
 before this the server saw only the tool's name.
 
@@ -149,9 +224,15 @@ found:
 ### Pack (`app/lib/repo-pack/generate.ts`)
 
 At most 10 interrupting lines (the Short List cap), each a plain sentence with
-its names and its evidence. The base lines of the catastrophe pack (mass
-destruction, real money) are kept. Build folders are listed as free: facts, not
-rules.
+its names and its evidence. The generator writes five: production, shipping,
+files git cannot bring back, secrets, and one for machine trust and new billed
+resources. The five lines of the catastrophe pack (mass destruction, real money)
+are kept, which makes ten. Build folders are listed as free: facts, not rules.
+
+A rule holds at most 4000 characters. When a repository has more names than fit,
+the least important give way first: scripts that only read, then safe names,
+then commands with a test default, then scripts that follow the environment, and
+production names last. The owner is told how many were left out.
 
 ### The owner's choices (`app/lib/repo-pack/choices.ts`)
 
@@ -159,7 +240,8 @@ A push to a branch that deploys is a ship, so the pack asks. An owner who ships
 that way many times a day can click "Only record pushes to main" on the card.
 The ship row is then split in two: commands and release tags still ask, and
 pushes and merges to that branch become a `warn` row that takes no Short List
-slot. A forced push over the branch still asks, through the `irreplaceable`
+slot. The asking row keeps an empty `branches` list, so a push to a branch named
+for production still asks. A forced push over the branch still asks, through the `irreplaceable`
 row. The choice belongs to one checkout, is stored with its proposal, and is
 applied again whenever the pack is rewritten. It never changes a live policy by
 itself: the changed rows wait for "Turn on this pack" like any others.

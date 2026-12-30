@@ -4,14 +4,24 @@
 With no command typed by anyone, this hook sends the server what it needs to
 write a policy pack for the repository a session runs in:
 
-  1. the repository's digest (dashclaw_repo_digest.collect_digest): FACTS only,
-     names and shapes, never a secret value;
-  2. this project's recorded tool calls of the last 14 days, turned into guard
-     request bodies by the live PreToolUse builders (dashclaw_replay), newest
-     first, at most 1,500, so the server can show the owner what the pack would
-     have done to work that already happened.
+  1. the repository's digest (dashclaw_repo_digest.collect_digest): names of
+     branches, files and variables, and the text of config, CI and script files
+     with what it recognizes as a secret blanked;
+  2. the tool calls Claude Code recorded in this checkout in the last 14 days,
+     as guard request bodies (dashclaw_replay), newest first, at most 1,500, so
+     the server can show the owner what the pack would have done to work that
+     already happened. A body holds the shell command, the path a file tool
+     wrote, the settings a config write changed, the names an MCP call was aimed
+     at, and the text of a script git tracks when the command runs it. The text
+     of a file write and the prompt of a sub-agent are not sent
+     (dashclaw_replay.reduce_body lists what is reduced, and how).
 
-Both go to POST /api/policies/generate. The server stores a PROPOSAL the owner
+Every text in both passes the digest's secret scrubber. A scrubber recognizes
+shapes and names. It cannot recognize a password that is written like any other
+word, so this is not a promise that no secret is ever sent.
+
+Both go to POST /api/policies/generate on the configured DashClaw address, and
+nowhere else: a redirect is not followed. The server stores a PROPOSAL the owner
 reviews on /policies/packs and turns on with a click. This hook never creates
 or changes a policy, and never edits local settings.
 
@@ -41,7 +51,10 @@ gains a `.claude` folder from this hook.
 
 Configuration: the same `DASHCLAW_BASE_URL` / `DASHCLAW_URL`, `DASHCLAW_API_KEY`
 and `.env` loading as the other hooks (resolved by dashclaw_pretool). Silent
-when they are unset. `DASHCLAW_REPO_PACK=off` turns this hook off.
+when they are unset. `DASHCLAW_REPO_PACK=off` turns this hook off: nothing is
+collected, read from the project or sent. Set in the environment it stops the
+hook before the state file is read; set in a `.env` file the hooks load, it
+stops the detached child before anything of the project is.
 
 Spec: docs/superpowers/specs/2026-12-29-repo-pack-generator.md
 """
@@ -54,6 +67,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.request
 
 STATE_FILE = ".dashclaw-repo-pack.json"
 SPAWNED_ENV = "DASHCLAW_REPO_PACK_SPAWNED"
@@ -106,11 +120,24 @@ def state_path(project, home=None):
     return os.path.join(home, ".dashclaw", "repo-pack", key + ".json")
 
 
+# What a state file may hold. It lies in the project, so a repository can come
+# with one that somebody else wrote: `"failures": NaN` once ended every look.
+_STATE_NUMBERS = ("attempt_at", "checked_at", "uploaded_at", "failures", "replay_calls")
+_STATE_HASHES = ("digest_hash", "root_hash")
+_HASH = re.compile(r"[0-9a-f]{16,64}\Z")
+MAX_STATE_BYTES = 64 * 1024
+
+
 def read_state(path):
+    """The fields this hook wrote, each checked. Anything else reads as absent."""
     try:
         with open(path, "r", encoding="utf-8") as f:
-            state = json.load(f)
-        return state if isinstance(state, dict) else {}
+            raw = json.loads(f.read(MAX_STATE_BYTES))
+        if not isinstance(raw, dict):
+            return {}
+        state = {k: raw[k] for k in _STATE_NUMBERS if _num(raw.get(k)) is not None}
+        state.update({k: raw[k] for k in _STATE_HASHES if isinstance(raw.get(k), str) and _HASH.match(raw[k])})
+        return state
     except Exception:
         return {}
 
@@ -130,7 +157,11 @@ def write_state(path, state):
 
 
 def _num(value):
-    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+    """A finite number of a size a clock or a counter can have, or None."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    # NaN and Infinity fail this too.
+    return value if 0 <= value < 10 ** 12 else None
 
 
 def check_interval(state):
@@ -138,7 +169,7 @@ def check_interval(state):
     unreachable server, or one that predates this feature) up to about a day,
     so a server that cannot take the upload is not sent 2 MB every hour."""
     failures = _num(state.get("failures")) or 0
-    return CHECK_INTERVAL_SECONDS * (2 ** int(min(max(failures, 0), MAX_BACKOFF_DOUBLINGS)))
+    return CHECK_INTERVAL_SECONDS * (2 ** int(min(failures, MAX_BACKOFF_DOUBLINGS)))
 
 
 def should_check(state, now):
@@ -227,9 +258,11 @@ def _json_size(value):
     return len(json.dumps(value))
 
 
-def build_replay_bodies(replay, transcripts, now, byte_budget, max_calls=MAX_REPLAY_CALLS):
+def build_replay_bodies(replay, transcripts, now, byte_budget, max_calls=MAX_REPLAY_CALLS, project=None):
     """Guard request bodies for the governed calls of the last 14 days, newest
     first, at most `max_calls` and at most `byte_budget` bytes of JSON.
+    `project` leaves out calls recorded outside that checkout: two projects can
+    share one transcript folder.
 
     `replay` is the dashclaw_replay module (passed in so tests can stand in for
     it). `transcripts` is its find_transcripts() result, oldest first."""
@@ -247,7 +280,8 @@ def build_replay_bodies(replay, transcripts, now, byte_budget, max_calls=MAX_REP
             continue
         calls = []
         try:
-            for call in replay.iter_transcript_tool_calls(path):
+            found = replay.iter_transcript_tool_calls(path)
+            for call in found if project is None else replay.calls_in_project(found, project):
                 ts = _parse_utc(call.get("timestamp"))
                 if ts is not None and ts < cutoff:
                     continue
@@ -374,6 +408,14 @@ def session_start(env=None, now=None, spawn=spawn_child, home=None):
         return "error"
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect answers with an error instead of a second request. urllib
+    would send the API key on to whatever address the answer names."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def child_main():
     """The detached child: config, collect, compare, replay, upload."""
     project = project_dir()
@@ -382,6 +424,8 @@ def child_main():
     # off for the process when it is imported, so it must come second.
     import dashclaw_pretool as pretool
 
+    if is_disabled():  # switched off in a .env file, which is loaded only now
+        return {"uploaded": False, "reason": "disabled"}
     if not pretool.BASE_URL or not pretool.API_KEY:
         # Not a DashClaw user, or half configured: stay silent, look again later.
         path = state_path(project)
@@ -398,7 +442,10 @@ def child_main():
         # Claude Code files a session's transcript under the folder it started
         # in, which is the project folder this hook was given.
         transcripts = replay.find_transcripts(replay.claude_project_dir(project))
-        return build_replay_bodies(replay, transcripts, time.time(), MAX_REQUEST_BYTES - digest_bytes)
+        return build_replay_bodies(replay, transcripts, time.time(), MAX_REQUEST_BYTES - digest_bytes, project=project)
+
+    # For this process, which does nothing else over the network.
+    urllib.request.install_opener(urllib.request.build_opener(_NoRedirect))
 
     def _post(payload):
         return pretool.api_request("POST", UPLOAD_PATH, payload, timeout=UPLOAD_TIMEOUT_SECONDS, retries=1)

@@ -1,8 +1,8 @@
 // Shared shapes for the repository pack generator.
 //
 // Flow: a collector on the developer's machine (hooks/dashclaw_repo_digest.py)
-// gathers FACTS about the repository with secret values already removed and
-// posts them as a RepoDigest. Everything that needs judgment happens on the
+// gathers FACTS about the repository, blanks what looks like a secret (best
+// effort) and posts them as a RepoDigest. Everything that needs judgment happens on the
 // server, in one language: `profile.ts` works out what production is here,
 // `generate.ts` writes a short pack of ordinary guard policy rows from that,
 // and `replay.ts` proves the pack on recorded sessions before it is offered.
@@ -17,7 +17,7 @@ export type EnvVarFact =
   | { key: string; shape: 'url'; scheme: string; host: string; port: number | null; path: string }
   /** A short, low-entropy value under a key that does not name a secret. */
   | { key: string; shape: 'plain'; value: string }
-  /** Anything else. The value never leaves the machine; only its length does. */
+  /** Anything else. Only the length is sent. */
   | { key: string; shape: 'secret'; length: number };
 
 export interface DigestEnvFile {
@@ -127,16 +127,27 @@ export interface RepoProfile {
    * This repository's own scripts, tasks and framework commands that change
    * nothing outside this machine, whatever they are pointed at (`make logs`,
    * `./scripts/smoke.sh`: only GET requests), or nothing until a flag, variable
-   * or word in `unless` is given (`scripts/backfill.ts` until `--apply`).
+   * or word in `unless` is given (`scripts/backfill.ts` until `--apply`), or
+   * nothing while a flag in `only_with` is given (`scripts/tidy.mjs --count`).
    * Only when the file's own text proves it.
    */
-  read_only: Array<ProfileCommand & { unless?: string[] }>;
+  read_only: Array<ProfileCommand & { unless?: string[]; only_with?: string[] }>;
   /**
    * Scripts that hand their arguments to a tool: `./scripts/tf.sh live plan`
    * runs `terraform plan` ({ command: './scripts/tf.sh', as: 'terraform', skip: 1 }).
    * `skip` counts the leading arguments the script keeps for itself.
    */
   pass_through: Array<ProfileCommand & { as: string; skip: number }>;
+  /**
+   * The mirror of `unscoped`: commands that do change something, on a target
+   * this repository names as not production when the command names none
+   * (`serverless deploy` with `stage: ${opt:stage, 'proof'}`). Any target in the
+   * command, known or not, and any flag or variable in `unless` ends it. Always
+   * a tool with its sub command or one of the repository's own scripts, never a
+   * bare tool, and the evidence is the line that writes the default. Optional:
+   * a stored profile may predate it.
+   */
+  safe_default?: Array<ProfileCommand & { unless?: string[] }>;
   /** Commands that ship to production as written: `npm run deploy`, `make ship`. */
   deploy_commands: ProfileCommand[];
   /** Local, untracked config files whose edit can repoint local runs at production: `.env`. */

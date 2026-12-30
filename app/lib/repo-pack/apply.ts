@@ -113,10 +113,14 @@ export async function applyRepoPack(
 
   // Marked applied only when every row landed: a half-written pack must keep
   // saying "proposed" so the owner sees there is still something to turn on.
+  // And only on the pack that was applied. An upload that landed while the rows
+  // were being written is a pack nobody has read: it stays "proposed".
   let status = proposal.status;
   if (result.errors.length === 0) {
-    const row = await setRepoPackProposalStatus(sql, orgId, rootHash, 'applied', decidedBy);
-    status = row?.status ?? status;
+    const row = await setRepoPackProposalStatus(sql, orgId, rootHash, {
+      status: 'applied', decidedBy, whilePackHash: repoPackHash(rows),
+    });
+    status = row?.status ?? 'proposed';
   }
 
   return {

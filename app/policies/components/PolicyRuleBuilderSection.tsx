@@ -798,6 +798,8 @@ const REPO_LIST_LABELS: Record<string, string> = {
   tags: 'Deploy tag patterns',
   paths: 'Path patterns',
   free: 'Folders that are free to delete',
+  tracked: 'Folders git holds, so a delete can be undone',
+  unsorted: 'Folders git does not hold and nothing explains',
   vars: 'Secret variable names',
 };
 
@@ -811,7 +813,7 @@ const REPO_SET_LABELS: Record<string, string> = {
 const REPO_BOUNDARY_FIELDS: Record<string, string[]> = {
   production: ['targets', 'safe', 'unscoped', 'scoped', 'local_config'],
   deploy: ['commands', 'branches', 'tags', 'safe'],
-  irreplaceable: ['paths', 'free'],
+  irreplaceable: ['paths', 'free', 'tracked', 'unsorted'],
   secret_egress: ['paths', 'vars'],
   machine_trust: ['paths'],
   spend: [],
@@ -832,12 +834,59 @@ function RepoNameList({ label, value, onChange }: { label: string; value: unknow
   );
 }
 
+const REPO_SWITCHES: Array<{ field: string; label: string; boundaries: string[] }> = [
+  { field: 'merges', label: 'A merged pull request ships', boundaries: ['deploy'] },
+  { field: 'common_forms', label: 'Also hold what looks like this in any repository, listed here or not', boundaries: ['production', 'deploy', 'irreplaceable'] },
+  { field: 'budget_exempt', label: 'Keep asking, even after this rule has interrupted often', boundaries: [...REPO_BOUNDARIES] },
+];
+
+/** `scripts/tf.sh` runs `terraform`; `npm run backfill` changes nothing until `--apply`. */
+function readSentence(entry: { run?: string; unless?: string[]; only_with?: string[]; as?: string }): string {
+  if (entry.as) return `${entry.run} is judged as ${entry.as}`;
+  if (entry.only_with?.length) return `${entry.run} changes nothing while it is given ${entry.only_with.join(' or ')}`;
+  return entry.unless?.length ? `${entry.run} changes nothing until it is given ${entry.unless.join(' or ')}` : `${entry.run} changes nothing`;
+}
+
+/** `serverless deploy` goes to a test target until `--stage` is given. */
+function defaultSentence(entry: { run?: string; unless?: string[] }): string {
+  return `${entry.run} goes to a test target ${entry.unless?.length ? `until it is given ${entry.unless.join(' or ')}, or names another` : 'unless it names another'}`;
+}
+
+/** Commands a rule does not ask about, each with a way to take it off the list. */
+function RepoEntryList({ title, entries, sentence, onChange }: {
+  title: string; entries: Array<{ run?: string }>; sentence: (entry: any) => string; onChange: (next: Array<{ run?: string }>) => void;
+}) {
+  if (entries.length === 0) return null;
+  return (
+    <fieldset className="space-y-1">
+      <legend className="text-xs text-primary mb-1">{title}</legend>
+      <ul className="space-y-1">
+        {entries.map((entry, index) => (
+          <li key={`${entry.run}-${index}`} className="flex items-start justify-between gap-3 text-xs text-secondary">
+            <span className="break-all">{sentence(entry)}</span>
+            <button
+              type="button"
+              aria-label={`Remove ${entry.run}`}
+              onClick={() => onChange(entries.filter((_, i) => i !== index))}
+              className="shrink-0 text-tertiary hover:text-primary"
+            >
+              Remove
+            </button>
+          </li>
+        ))}
+      </ul>
+    </fieldset>
+  );
+}
+
 // A boundary one repository draws. The editor writes into form.repoRules, the
 // whole stored rules object, so keys without a control survive a save.
 function RepoBoundaryFields({ form, onChange }: DelegationConstraintFieldsProps) {
   const rules: Record<string, any> = form.repoRules || {};
   const set = (field: string, value: unknown) => onChange('repoRules', { ...rules, [field]: value });
   const boundaryFields = REPO_BOUNDARY_FIELDS[rules.boundary] ?? [];
+  const entries = (field: string): Array<{ run?: string }> => (Array.isArray(rules[field]) ? rules[field] : []);
+  const also = (Array.isArray(rules.also) ? rules.also : []).filter((b: string) => b !== rules.boundary && REPO_BOUNDARY_LABELS[b]);
   const shows = (field: string) => {
     const value = rules[field];
     const filled = Array.isArray(value) ? value.length > 0 : !!value && Object.keys(value).length > 0;
@@ -848,6 +897,7 @@ function RepoBoundaryFields({ form, onChange }: DelegationConstraintFieldsProps)
     <div className="space-y-4">
       <p className="text-xs text-tertiary">
         One line this repository draws, with the names that belong to it. Reads never trigger it.
+        {also.length > 0 && ` This rule also covers: ${also.map((b: string) => REPO_BOUNDARY_LABELS[b]!.toLowerCase()).join(', ')}.`}
       </p>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
@@ -909,15 +959,29 @@ function RepoBoundaryFields({ form, onChange }: DelegationConstraintFieldsProps)
         <RepoNameList key={field} label={label} value={rules[field]} onChange={(next) => set(field, next)} />
       ))}
 
-      {(rules.boundary === 'deploy' || rules.merges === true) && (
+      <RepoEntryList title="Commands proven to change nothing" entries={entries('reads')} sentence={readSentence} onChange={(next) => set('reads', next)} />
+      <RepoEntryList title="Commands that go to a test target when they name none" entries={entries('safe_default')} sentence={defaultSentence} onChange={(next) => set('safe_default', next)} />
+
+      {REPO_SWITCHES.filter(({ field, boundaries }) => boundaries.includes(rules.boundary) || rules[field] === true).map(({ field, label }) => (
+        <label key={field} className="flex items-start gap-2 text-xs text-secondary">
+          <input
+            type="checkbox"
+            checked={rules[field] === true}
+            onChange={(event) => set(field, event.target.checked)}
+            className="mt-0.5"
+          />
+          <span>{label}</span>
+        </label>
+      ))}
+      {(['production', 'irreplaceable'].includes(rules.boundary) || rules.proof_from !== undefined) && (
         <label className="flex items-start gap-2 text-xs text-secondary">
           <input
             type="checkbox"
-            checked={rules.merges === true}
-            onChange={(event) => set('merges', event.target.checked)}
+            checked={typeof rules.proof_from === 'number'}
+            onChange={(event) => set('proof_from', event.target.checked ? 100 : undefined)}
             className="mt-0.5"
           />
-          <span>A merged pull request ships</span>
+          <span>Ask about the most dangerous calls unless something shows they are harmless</span>
         </label>
       )}
     </div>

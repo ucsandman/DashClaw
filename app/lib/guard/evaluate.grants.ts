@@ -68,7 +68,7 @@ export async function runLocalPolicies(
     // and whether the operator marked it ungrantable, so the grant post-pass
     // can refuse to clear it. Blocks need no entry — grants never touch them.
     if (result.action === 'warn' || result.action === 'require_approval') {
-      acc.gatingPolicies.push({ id: policy.id, name: policy.name, ungrantable: rules.ungrantable === true });
+      acc.gatingPolicies.push({ id: policy.id, name: policy.name, ungrantable: rules.ungrantable === true, budget_exempt: rules.budget_exempt === true });
     }
     raiseDecision(acc, result.action);
   }
@@ -230,6 +230,9 @@ export async function applyApprovalPause(deps: GuardPhaseDeps, acc: GuardAccumul
  *    disarm BY FIRING IT is not a rule; catastrophe and control-plane
  *    interruptions keep reaching a human however noisy they get. Those surface
  *    as a proposal on /policies instead, where one click deactivates them.
+ *  - It never demotes a rule marked `budget_exempt`, for the same reason. That
+ *    flag refuses only this pass and the calibration controller; grants and the
+ *    approval pause, which a person set, still clear the rule.
  *  - It never demotes when ANY gating policy is under budget. One healthy rule
  *    on the same action keeps the interrupt: relief is only ever as wide as
  *    the defect.
@@ -271,10 +274,10 @@ export async function applyInterruptionBudget(deps: GuardPhaseDeps, acc: GuardAc
   // F1: an ungrantable rule is never auto-relaxed, however loud it gets. The
   // warning keeps the over-budget condition visible in the decision record so
   // the ledger explains why nothing was relaxed.
-  const ungrantable = acc.gatingPolicies.find((g) => g.ungrantable);
-  if (ungrantable) {
+  const exempt = acc.gatingPolicies.find((g) => g.ungrantable || g.budget_exempt);
+  if (exempt) {
     acc.warnings.push(
-      `${ungrantable.name}: marked ungrantable — the interruption budget cannot downgrade this verdict`
+      `${exempt.name}: marked ${exempt.ungrantable ? 'ungrantable' : 'budget_exempt'} — the interruption budget cannot downgrade this verdict`
     );
     return;
   }
