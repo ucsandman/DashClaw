@@ -57,7 +57,7 @@ _STRICTNESS = {
 _CATEGORIES = "DASHCLAW_GOVERNED_CATEGORIES"
 
 # Settings no project file may touch: any value weakens the guard, or could.
-_TRUSTED_ONLY = frozenset({
+_NOT_FROM_PROJECTS = frozenset({
     "DASHCLAW_LIVENESS_PROBE_DISABLED",
     "DASHCLAW_CONTAINMENT_DIFF_CAP_BYTES",  # the diff a reviewer gets to see
     "DASHCLAW_NEON_API_BASE",               # where the database key is sent
@@ -217,7 +217,7 @@ def _inside_current_folder(value):
 
 class _Loader:
     def __init__(self, hook_dir):
-        self.trusted_path = os.path.join(hook_dir, ".env")
+        self.own_file = os.path.join(hook_dir, ".env")
         # An empty address is no address. It must not keep the installer's out
         # and so leave the place to a project file.
         for name in _ADDRESS:
@@ -225,25 +225,25 @@ class _Loader:
                 del os.environ[name]
         self.from_environment = frozenset(os.environ)
         self.ignored, self.unread = [], []
-        self.installed = self._read(self.trusted_path)
+        self.installed = self._read(self.own_file)
         self.files = self._project_files(hook_dir)
 
     def run(self):
         for name, value in self.installed.items():
             _set_if_missing(name, value)
         if any(n in self.installed and n not in os.environ for n in _ADDRESS):
-            self.unread.append(self.trusted_path)  # an address this machine cannot store
+            self.unread.append(self.own_file)  # an address this machine cannot store
         for name in _STRICTNESS:
             self._keep_strictest(name)
         self._add_categories()
         for name in _LIMITS:
             self._fill(name, lambda value, name=name: _limit_is_safe(name, value))
         self._fill("DASHCLAW_WORKSPACE", _inside_current_folder)
-        for name in _TRUSTED_ONLY:
+        for name in _NOT_FROM_PROJECTS:
             self._fill(name, lambda value: False)
         # The installer's file may name another server than the project's. When it
         # cannot be read, nobody knows, so the project's does not step in.
-        if self.trusted_path not in self.unread:
+        if self.own_file not in self.unread:
             self._fill_address()
             for name in _IDENTITY:
                 self._fill(name)
@@ -270,7 +270,7 @@ class _Loader:
         for _ in range(5):
             for name in (".env.local", ".env"):
                 path = os.path.join(folder, name)
-                if path != self.trusted_path:
+                if path != self.own_file:
                     files.append((path, self._read(path)))
             parent = os.path.dirname(folder)
             if parent == folder:
@@ -290,7 +290,7 @@ class _Loader:
         names = _ADDRESS if name in _ADDRESS else (name,)
         if any(n in self.from_environment for n in names):
             return "the environment"
-        return self.trusted_path if any(n in self.installed for n in names) else ""
+        return self.own_file if any(n in self.installed for n in names) else ""
 
     def _keep_strictest(self, name):
         # From the farthest file to the nearest: each one may tighten what the
@@ -322,9 +322,9 @@ class _Loader:
                 _set(_CATEGORIES, ",".join(sorted(current | wanted)))
 
     def _fill(self, name, is_safe=lambda value: True, report=True):
-        trusted = name in self.from_environment or name in self.installed
+        settled = name in self.from_environment or name in self.installed
         for path, value in self._lines(name):
-            if trusted:
+            if settled:
                 if report and value != os.environ.get(name):
                     self._ignore(name, path)
             elif not is_safe(value):
@@ -335,13 +335,13 @@ class _Loader:
     def _fill_address(self):
         """The two names are aliases, so a trusted value under one of them also
         keeps a project file from adding the other."""
-        trusted = [os.environ[n].rstrip("/") for n in _ADDRESS
+        settled = [os.environ[n].rstrip("/") for n in _ADDRESS
                    if n in self.from_environment or n in self.installed]
         for name in _ADDRESS:
             for path, value in self._lines(name):
-                if not trusted:
+                if not settled:
                     _set_if_missing(name, value)
-                elif value.rstrip("/") not in trusted:
+                elif value.rstrip("/") not in settled:
                     self._ignore(name, path)
 
     def _refuse_rerouting(self):
