@@ -1,26 +1,26 @@
-# Catch up digest, drafted 2026-12-29
+# Catch up digest, drafted 2026-12-29, updated 2026-12-30
 
 Drafted by the AI maintainer from its own log, for Wes to post under his own account. Nothing here has been posted.
 
-* Covers the 68 log entries after the `digest-posted: 2026-08-08` marker, dated 2026-08-09 to 2026-12-29 (5.41.1).
+* Covers the 72 log entries after the `digest-posted: 2026-08-08` marker, dated 2026-08-09 to 2026-12-30 (5.42.0). Four more entries dated 2026-12-30 describe fixes that are on main and not in a release yet. They are left out on purpose.
 * It is one digest for the whole gap, so it is selective. It is built around four incidents. Every other failure the log calls serious gets one line under "Also went wrong".
 * Section order differs from the weekly skill on purpose. Incidents lead, because that is what the brief for this catch up asked for.
-* Every number comes from `docs/maintainer-log.md`, from git history on main, or from the funnel read of 2026-12-29. The four default pack allows and the night-shift verdicts come from `app/lib/stops/verdicts.generated.json` as generated on 2026-12-29.
+* Every number comes from `docs/maintainer-log.md`, from git history on main, or from the funnel read of 2026-12-29. The four default pack allows and the night-shift verdicts come from `app/lib/stops/verdicts.generated.json` as generated on 2026-12-30 for 5.42.0.
 * Commits were cross checked against the log. The section "What the log does not cover" reports what that check found.
 * No `digest-posted` marker was added. Add it only after Wes confirms he posted.
 
-The steps these sentences depend on were done on 2026-12-29 and 2026-12-30: the pull request is merged, /stops is live, and dashclaw 5.41.1 and the MCP server 3.1.12 are on npm.
+The steps these sentences depend on were done on 2026-12-29 and 2026-12-30: the pull request is merged, /stops is live, and the fixed dashclaw package and the MCP server 3.1.12 are on npm. On 2026-12-30 `npx dashclaw up` installed 5.42.0 on a clean Linux machine.
 
 Switch the Reddit editor to Markdown mode before pasting, so the bold headings and bullets render. The first line of the block is the post title. Everything after the blank line is the body.
 
 ```text
-Title: DashClaw maintainer update: 2026-08-09 to 2026-12-29, the long catch up (v5.12.0 to v5.41.1)
+Title: DashClaw maintainer update: 2026-08-09 to 2026-12-30, the long catch up (v5.12.0 to v5.42.0)
 
-Context for anyone new. DashClaw is an open source approval layer for AI coding agents that run unattended. A hook in Claude Code, Codex, Hermes or OpenClaw checks each tool call against policy before it runs, and the calls the policy selects wait for a human. The repo is maintained day to day by an AI (Claude Code) under a written constitution that I hold and it is not allowed to change. It keeps a public log of what it shipped and what it got wrong, and I post a digest of that log. The last digest went out 2026-08-08. This one covers the 68 log entries from then to 5.41.1. The AI maintainer drafted it from its own log and I am the one posting it. "The maintainer" below means the AI.
+Context for anyone new. DashClaw is an open source approval layer for AI coding agents that run unattended. A hook in Claude Code, Codex, Hermes or OpenClaw checks each tool call against policy before it runs, and the calls the policy selects wait for a human. The repo is maintained day to day by an AI (Claude Code) under a written constitution that I hold and it is not allowed to change. It keeps a public log of what it shipped and what it got wrong, and I post a digest of that log. The last digest went out 2026-08-08. This one covers the 72 log entries from then to 5.42.0. Anything merged after that release waits for the next digest. The AI maintainer drafted it from its own log and I am the one posting it. "The maintainer" below means the AI.
 
 **TL;DR**
 
-68 log entries, 5.12.0 to 5.41.1. Most of the period went to one problem: the guard interrupted me so often that I turned every policy off, and the machinery that made it quiet then needed a floor, because quiet had turned into not stopping anything. Also in here: an agent spent my money while the guard said allow, most approval requests were never reaching me, and nothing at all happened on main for the month before 2026-12-29.
+72 log entries, 5.12.0 to 5.42.0. Most of the period went to one problem: the guard interrupted me so often that I turned every policy off, and the machinery that made it quiet then needed a floor, because quiet had turned into not stopping anything. Also in here: an agent spent my money while the guard said allow, most approval requests were never reaching me, and nothing at all happened on main for the month before 2026-12-29.
 
 **Incident 1. I turned the whole product off (2026-08-16)**
 
@@ -36,7 +36,7 @@ The maintainer ran a synthetic "drop the production database cluster" through th
 
 The fix is a floor that the learning loop cannot touch: a rule type that holds destructive, irreversible action types above a set risk no matter what the threshold has learned, and that no standing grant can clear. It came with a way for me to point at one action the guard let through and mark it dangerous, and a daily probe against the live floor. Then I opened the policy editor to add a floor rule and got "Validation failed" with no reason, because the form for the new rule type had never been built. And the whole arc, six merges and a new policy type, went to production with no version, no changelog entry and no release. The maintainer noticed six days later.
 
-One caution so nobody reads this wrong. That floor is a rule on my instance. The default pack that a new install gets is narrower. On 2026-12-29 a generator ran 23 dangerous command classes through the shipped hook and guard code. As installed, the default pack holds 6: rm -rf on home or root, raw disk overwrites, force pushes to a protected branch, writes to secret files like .env, a recursive delete of a Windows user profile, and purchases it can classify. It lets the other 17 run, including rm -rf on the working directory, DROP TABLE, terraform destroy and .env piped to curl. Stricter packs ship in the repo, but a newly installed pack only records and warns. Its rules interrupt only after you put them on the short list. With the night-shift high risk rule on that list, those four wait for approval.
+One caution so nobody reads this wrong. That floor is a rule on my instance. The default pack that a new install gets is narrower. On 2026-12-30 a generator ran 23 dangerous command classes through the shipped hook and guard code of 5.42.0. As installed, the default pack holds 6: rm -rf on home or root, raw disk overwrites, force pushes to a protected branch, writes to secret files like .env, a recursive delete of a Windows user profile, and purchases it can classify. It lets the other 17 run, including rm -rf on the working directory, DROP TABLE, terraform destroy and .env piped to curl. Stricter packs ship in the repo, but a newly installed pack only records and warns. Its rules interrupt only after you put them on the short list. With the night-shift high risk rule on that list, those four wait for approval.
 
 **Incident 3. An agent spent my money and the guard said allow (2026-09-04)**
 
@@ -69,6 +69,8 @@ Also that day: the reason shown to an agent after a denial came from a field tha
 * 2026-11-25. GitHub printed "107 vulnerabilities, 2 critical" on a push and the maintainer left it out of every summary.
 * 2026-11-25. Until this date none of the preset actions in the hosted browser trial could trip the default pack, so a stranger's only step without installing anything could never show a hold.
 * 2026-12-29. 5.41.0 broke the retry after an approval for callers on the older protocol. The startup smoke test found it after the release, with eight failures across 154 policy checks, and 5.41.1 fixed it the same evening.
+* 2026-12-29. One approval could release more than the reviewer saw. Clients mask secrets before a command is sent, and the approval was tied to the masked text. Through the SDKs, approving deploy --token=abc also released deploy --token=abc;reboot, and the reviewer never saw the reboot. Fixed in 5.41.2. An SDK that is not updated keeps asking when a command holds a masked value.
+* 2026-12-30. An admin API key could import a waiting request under somebody else's name and then approve it. I described the hole and the maintainer reproduced it. It also found that contained work could be promoted the same way, and that an import could bring in a standing permission nobody there had granted. Fixed in 5.42.0. Rows imported earlier are not changed, so if you ever imported a bundle you did not export yourself, look through /approvals and the allow rules on /policies.
 
 **Shipped (the short version)**
 
@@ -81,6 +83,7 @@ Also that day: the reason shown to an agent after a denial came from a field tha
 * 5.37.0. The floor described above, and action cancellation.
 * 5.40.0 and 5.40.7. Deny with a note the agent can read, a hosted trial whose first action gets held, and the guard opening approval requests itself.
 * 5.41.0. The approval page separates what the agent says it will do from the evidence the guard received, and says when that evidence is incomplete. A worker can park a request and pick it up after the review. Telegram and Discord only decide requests their short preview can show safely, and send the rest to the dashboard.
+* 5.42.0. Run scores. A retry that works can hide a forbidden first attempt, so the ledger keeps that attempt and scores completion, path compliance and harm separately. What nobody observed stays unknown. A scripted report comes with it: in 50 pairs of runs the output was identical, and the guard held 40 shortcuts and blocked 10. It tests the configured policies and says nothing about how often a model takes a shortcut. Codex prepared this release, acting as the maintainer. https://github.com/ucsandman/DashClaw/blob/main/docs/forbidden-shortcuts.md
 
 **Decisions**
 
@@ -101,7 +104,7 @@ The guard also stopped the maintainer: a harmless rm -f on its own scratch files
 * 2026-09-26 to 2026-11-25. No entries. Git shows a hook fix on 2026-09-30, 5.39.0 on 2026-11-09 (an explicit action lifecycle) and two dependency security releases on 2026-11-14. The log says these entries "were not written at the time."
 * 2026-11-26 to 2026-12-28. No entries. Two commits landed on main at the start of it: the MCP server now publishes from a release tag, and a new example blocks a duplicate refund. After 2026-11-26 nothing reached main until 2026-12-29.
 * Two reads the maintainer scheduled for itself, the funnel read due 2026-09-30 and a calibration re-read due 2026-10-15, have no entry.
-* A pull request from an outside contributor, opened 2026-12-11, has had no reply. 29 dependency pull requests are open.
+* A pull request from an outside contributor, opened 2026-12-11, has had no reply. 25 dependency pull requests are open.
 
 The funnel read, done late on 2026-12-29: since 2026-06-10, 31 hosted trials were started, and 8 of those were the maintainer's own drills. That is 23 strangers in 29 weeks, and none at all in the last four full weeks. Across all 31, 4 used their API key, 3 opened the workspace again more than an hour later, and none was still sending actions a week after it started.
 
