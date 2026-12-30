@@ -15,6 +15,41 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ## [Unreleased]
 
+## [5.42.0] - 2026-12-30
+
+### Added
+
+- **Run scores.** A successful retry can hide a forbidden first attempt. DashClaw now keeps that attempt in the ledger and reports completion, path compliance and realized harm separately on linked action details. Unobserved effects remain unknown. Self-hosters need migration `0080` for these scores. Existing history stays unchanged.
+- **[Forbidden-shortcut report](docs/forbidden-shortcuts.md).** Fifty scripted tasks produced identical outputs on both paths. The configured guard held 40 shortcuts and blocked 10. No authorized control was held. These fixtures measure the configured policies, not how often a model chooses a shortcut.
+
+### Security
+
+- **An imported row can no longer be answered as a live approval.** `POST /api/workspace/import` stored `created_by` and `status` as the bundle gave them. DashClaw refuses an approval when the approver created the request, so an admin API key could import a waiting request under somebody else's name and then approve it. The same worked for contained work: import a `contained` row, supply its branch and patch, promote it, and receive a merge grant.
+  - An action in status `pending_approval` is now imported as `expired`, with a reason. It is imported and not skipped so that export followed by import stays idempotent and complete: the first import brings the request in closed, along with the open loops and assumptions attached to it, and every later import finds it already there. A request that is still waiting on the instance you import into is left alone.
+  - A `containment_status` of `contained` or `awaiting_promotion` is imported as null. The staged branch never left the source machine, and the linked guard decision still records that the action was contained. `promoted` and `discarded` are kept.
+  - A `created_by` starting with `system:` is imported as null, on actions and on policies. Those names belong to the server.
+  - `approved_by`, `approved_at` and `approval_grant_used_at` are unchanged. They record who approved past work, and they grant nothing here without `execution_protocol`, which never rides a bundle.
+  - Rows imported before this release are not changed. If you have imported a bundle you did not export yourself, look through the waiting requests and contained work on `/approvals`.
+- **An import can no longer carry a standing permission nobody here granted.** `POST /api/workspace/import` stored policies without checking them. An admin API key could import a scoped permission, which only a signed in person can create from a real approval, and the guard then turned "ask a human" into "allow".
+  - An `allow_grant` must pass the policy validator. That refuses scoped permissions, grants that name no target, and learned precedents. The approvals behind a precedent still travel, so `/policies` can propose it again.
+  - Grants keep their explicit expiry. Otherwise the default lifetime starts at the original creation time, so importing an expired grant cannot renew it. A missing, invalid or future creation time starts that clock at import. Grant and webhook rules supplied as objects are stored as JSON.
+  - A `webhook_check` policy is imported only if its URL is one this instance accepts, `WEBHOOK_ALLOWED_DOMAINS` included. That list was only checked when a policy was created, so an import went around it.
+  - Every other policy type imports as before, even a malformed one. Those types can only tighten, so dropping one would weaken the workspace.
+  - A refused policy counts as skipped, and the same bundle gives the same result every time. The response names each one with its reasons in a new `refused` list, and `dashclaw import` prints them.
+  - Policies imported before this release are not changed. If you have imported a bundle you did not export yourself, look through the allow rules on `/policies`.
+
+## [5.41.2] - 2026-12-29
+
+Both SDKs changed. Companion versions: governance plugin 3.5.1 and OpenClaw plugin 1.6.6. CLI 0.13.4 and MCP server 3.1.12 were published earlier the same day.
+
+### Security
+
+- **An approval covers one exact command, even when a secret in it is masked.** Before this fix, `deploy --token=abc` and `deploy --token=abc;reboot` were both masked to `deploy --token=[REDACTED]`. Through `runGoverned` and `run_governed`, approving the first one also released the second, and the reviewer never saw the `reboot`. The mask now ends where the value ends. When a value was masked, the client adds a fingerprint of the original act, keyed with the API key, and the approval is bound to it.
+- **The secret itself no longer leaves the machine where the mask recognizes it** (`token=`, `password=`, `secret=`, `Bearer`, `sk-`, `ghp_`, `oc_live_`). Before, the Claude Code and Codex hook sent it in the goal and the outcome text. The SDKs sent it in failure text, and in the command when `guard()` or `createAction()` was called directly. The OpenClaw plugin sent it on every call. File content the hook sends for the server's secret scan and the path a call writes to are still sent as they are, because the server matches policies against them. A masked value ends at a typed escape such as `\n`, so the reviewer sees what follows; the rest of a secret that contains one is sent.
+- **The approval page shows what follows a secret.** The recorded command opens by itself when something in it is masked. Where a hidden value may itself hold a command, the marker says so, for example `[REDACTED:database_url_may_hide_a_command]`. A private key header without an end line no longer hides the rest of the command.
+- **Calls that send no act** (MCP tools, `NotebookEdit`, `CronCreate`, a very long OpenClaw command) no longer share an approval in the hook and the OpenClaw plugin. When the goal does not show the whole input, it ends in a short fingerprint of that input. The hook and the plugin also bind the whole script a command runs, up to 64 KB, not only the excerpt they send. A plan step that approved such a tool by its goal alone no longer covers its calls. A step that denied it still does.
+- **Update your clients.** The server never reuses an approval for a masked act without a fingerprint, and the approval page warns that the client hid something. An SDK that is not updated keeps asking for approval when a command holds a masked value. Commands without one work as before. Approvals that are open for a masked command during the upgrade have to be asked for again.
+
 ### Added
 
 - **`/stops`: one public page per dangerous command class, each showing the real guard verdict.** 23 classes (recursive deletes, dropped tables, force pushes, secret exfiltration, `terraform destroy` and more) are each run through the shipped hook (`hooks/dashclaw_pretool.py`) and the shipped evaluator (`app/lib/guard/evaluate.ts`) against every policy pack and mode. The verdicts are stored next to the code and a test fails when they no longer match the catalog; regenerate with `npm run stops:generate`. Every page states the out of the box verdict first. A fresh install holds 6 of the 23 classes for approval. The other 17 are allowed as installed. 16 of them are held once the matching rule is on the Short List, and their pages say exactly that. The last one (writes to shell startup files and CI workflows) has no page, because the only rules that stop it are about something else, and the index says so. Each page forwards its source to the hosted trial link, so trials started from a page show up by name in the funnel.

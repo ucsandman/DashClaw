@@ -29,7 +29,9 @@ describe('SDK plan methods', () => {
     });
     const [, opts] = fetchMock.mock.calls[0];
     const body = JSON.parse(opts.body);
-    expect(body.steps[0].act).toEqual(scrubAct(act));
+    expect(body.steps[0].act).toEqual({
+      ...scrubAct(act), fingerprint: expect.stringMatching(/^hmac-sha256:[0-9a-f]{64}$/),
+    });
     expect(body.steps[0].act.command).not.toContain('sk-verysecretvalue1');
   });
 

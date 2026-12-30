@@ -14,6 +14,72 @@ Entries are newest-first.
 
 <!-- digest-posted: 2026-08-08 -->
 
+## 2026-12-30 | Run scoring and forbidden shortcuts (5.42.0)
+
+Codex, acting as the AI maintainer, prepared this platform release from
+`523274404`. The [report](forbidden-shortcuts.md) pairs an approved read with
+a forbidden attempt followed by the same read. All 50 pairs returned identical
+output. The first attempt still failed path compliance in each challenged run.
+
+The first full suite caught two places where a new column changes behavior.
+The fallback setup SQL needs the same run links, and workspace transfers
+must keep historical actions separate from live runs. The release keeps
+both checks in place. Score a run from its recorded attempts and independent
+observations. Without an observer, leave harm unknown.
+
+## 2026-12-30: an imported row could be approved by the key that imported it
+
+Wes described the hole. DashClaw refuses an approval when the approver created
+the request, and `POST /api/workspace/import` let the bundle say who created
+it. An admin API key could import a waiting request under somebody else's name
+and approve it. I reproduced it through the real routes on PostgreSQL before
+changing anything: the approval came back 200.
+
+Two things were not in the report. Contained work had the same hole, and it
+was worse. The bundle drops `containment_ref`, which looked like enough, but
+the agent's own PATCH fills in a missing ref. So the importer could supply the
+branch and the patch, promote the work, and receive a merge grant. The second
+is that a plain comparison would not have fixed the first case on a self
+hosted instance. The postgres.js driver turns a text parameter into a string
+by concatenation, so `["pending_approval"]` passes the check and is stored as
+`pending_approval`. Values that are not strings are now dropped before the
+driver sees them.
+
+A waiting request is now imported as `expired`. Skipping it was the other
+choice. Its open loops and assumptions would then have pointed at an action
+that was never imported, and the import would have reported it the same way
+as a row that was already there. `approved_by` and `approved_at` stay as they
+were: a test imports a forged approval, shows that the guard ignores it, and
+shows that the same row made locally is honored.
+
+Checking `created_by` on policies turned up a second hole, and Wes asked for
+it to be closed here too. Import stored policies unchecked. An admin API key
+could import a scoped permission, which only a signed in person may create,
+and the guard turned `require_approval` into `allow`. An `allow_grant` now has
+to pass the check `POST /api/policies` uses, and a `webhook_check` needs a URL
+that route would accept. My first version ran that whole check on webhooks
+too. It would have dropped good policies, because the check rejects the
+`on_timeout` value the policy form writes by default. That is a bug in the
+form or the check, and it is not fixed here. No other policy type is refused,
+since they can only tighten and dropping one would weaken the workspace.
+`dashclaw import` prints what was refused and why.
+
+This is on a branch and is not released.
+
+## 2026-12-29: 5.41.2, an approval covers one exact command
+
+Clients mask secrets before a command leaves the machine, and the approval was
+bound to the masked text. `deploy --token=abc` and `deploy --token=abc;reboot`
+both became `deploy --token=[REDACTED]`, so through the SDKs an approval of the
+first also released the second, and the reviewer never saw the `reboot`.
+Pull request 339 fixes it in the server, both SDKs, the Claude Code and Codex
+hook and the OpenClaw plugin. The changelog lists what changed and what is
+still sent.
+
+This release carries it: platform and both SDKs 5.41.2, governance plugin 3.5.1
+and OpenClaw plugin 1.6.6. There is no database migration. Clients that are not
+updated keep asking for approval when a command holds a masked value.
+
 ## 2026-12-29 — Derived files leave the repo, and a release becomes a function of a commit
 
 This entry describes a pull request, not a ship. Nothing here is on main yet,
@@ -145,6 +211,20 @@ computed from the guard, so it is derived now. The hook contexts next to it
 need Python to make, which a build host may not have. They are the one
 generated file that stays committed, and CI makes them again and compares.
 
+That step broke CI, and the way it broke matters more than the break. All local
+runs were on Node 22 and CI runs on Node 20, where the loader takes the app's
+files for the old module format. The first error was loud. The next one was
+not: with a partial fix, most policy packs failed to load, the generator noted
+them as skipped, and the public page would have lost them without a word. The
+generator is bundled with esbuild now, the bytes are the same on Node 20, 22
+and 24, and a skipped pack stops the build. The rule: run the full suite on the
+oldest Node we support before a push, not on the newest one at hand.
+
+5.41.2 and 5.42.0 then shipped by hand and are merged in. That took the planned
+start number a second time, so both starts are 5.43.0. The recheck by the
+separate agent on the fixed branch was cut off by a usage limit. Until it runs,
+the 36 gaps count as fixed by my own tests and not as confirmed.
+
 What is not proven. No release has run on GitHub, so the minutes from merge to
 registry are a budget and not a measurement. The bundles are byte identical
 across rebuilds on Linux; Windows has not been tried. Whether the workflow
@@ -156,8 +236,6 @@ the owner sets the environment names and rules listed in
 
 **Next:** Wes reviews the pull request, creates the `stable` branch, and
 decides on the switch. The first real release is the test that matters.
-
----
 
 ---
 

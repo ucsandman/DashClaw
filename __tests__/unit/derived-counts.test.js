@@ -107,6 +107,8 @@ describe('findCounts', () => {
     'five tool calls were blocked',
     'a six-hour run, cannot watch every tool',
     '3 minutes per tool',
+    'A command over 8192 characters and most other tools are sent without an act',
+    'A digest keyed with the API key goes along: two calls never look the same',
     'It returns 200 from every route.',
     '401 on protected routes',
     'RFC 9728 OAuth Protected Resource',

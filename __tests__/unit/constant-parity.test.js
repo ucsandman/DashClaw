@@ -254,7 +254,7 @@ const PAIRS = [
 
   // Limits. Text over a server limit is refused, and a hook that fails closed then blocks the call.
   { holds: 'the longest command', sides: [
-    js(VALIDATE, /act\.command\.length > /), py(PRETOOL, '_ACT_COMMAND_CAP'), js(OPENCLAW, /command\.length <= /),
+    js(VALIDATE, /act\.command\.length > /), py(PRETOOL, '_ACT_COMMAND_CAP'), js(OPENCLAW, /maskCommand\(command\)\.length <= /),
   ] },
   { holds: 'the longest script excerpt', sides: [
     js(VALIDATE, /act\.script\.content_excerpt\.length > /), py(PRETOOL, '_ACT_SCRIPT_EXCERPT_CAP'), js(OPENCLAW, 'SCRIPT_EXCERPT_MAX_CHARS'),
@@ -264,8 +264,8 @@ const PAIRS = [
   { holds: 'the longest request body excerpt', sides: [js(VALIDATE, /act\.request\.body_excerpt\.length > /), js(JS_SDK, /\bbody\.slice\(0, /)] },
   { holds: 'the longest declared goal', sides: [
     guardInput('declared_goal', 'maxLength'),
-    py(PRETOOL, /_clip_units\(label \+ ": " \+ command, /),
-    py(PRETOOL, /json\.dumps\(tool_input\)\)\)\[:/),
+    py(PRETOOL, /_clip_units\(label \+ ": " \+ scrub_command_text\(command\), /),
+    py(PRETOOL, /not API_KEY:\n\s+return goal\[:/),
     js('app/lib/plain-language/index.ts', 'GOAL_CAP'),
   ] },
   { holds: 'the shortest approval wait', sides: [

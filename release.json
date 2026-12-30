@@ -5,7 +5,7 @@
   "stableBranch": "stable",
   "units": {
     "platform": {
-      "start": "5.42.0",
+      "start": "5.43.0",
       "tagPrefix": "v",
       "handTagPrefixes": ["platform-v"],
       "about": "The server. `dashclaw up` installs the tarball of the newest v tag. The three docs patterns under `exclude` leave out every folder but docs/prompts/, which the app serves, so a change there counts.",
@@ -36,7 +36,7 @@
       "publish": [{ "to": "github-release" }]
     },
     "sdk": {
-      "start": "5.42.0",
+      "start": "5.43.0",
       "tagPrefix": "sdk-v",
       "about": "The Node and Python SDKs. They always carry the same version.",
       "paths": ["sdk/**", "sdk-python/**"],

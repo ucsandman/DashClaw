@@ -31,8 +31,8 @@ const LEADING = String.raw`(?<![\w.$#:,-]|\b(?:HTTP|layer|level|part|phase|port|
 const NOUN = String.raw`(?:(?:routes?|endpoints?|tools?|toolset|methods?|resources?|shields?|safety switch(?:es)?|policy (?:types?|kinds?)|(?:types?|kinds?) of (?:\w+ )?polic(?:y|ies))\b(?! (?:calls?|invocations?|results?|uses?)\b))`;
 const CALLS = '(?:calls|commands|functions|handlers|operations|paths|verbs)';
 
-// Words that end the noun phrase a number belongs to: "3 minutes per tool".
-const STOP = 'a|an|are|at|by|cannot|days?|each|every|for|from|hours?|if|in|is|it|minutes?|on|one|per|seconds?|than|that|the|then|this|to|via|was|when|which|while|with|your';
+// Words that end the noun phrase a number belongs to: "3 minutes per tool", "8192 characters and most tools".
+const STOP = 'a|an|are|at|by|bytes?|cannot|characters?|days?|each|every|for|from|hours?|if|in|is|it|lines?|minutes?|on|one|per|seconds?|than|that|the|then|this|to|via|was|when|which|while|with|your';
 
 // Text keeps its line breaks, so S stays on the line and only a cell edge may wrap.
 const S = String.raw`[^\S\n]`;
@@ -55,7 +55,7 @@ const PATTERNS = [
   String.raw`\b(?:agent identity|core governance|plans|retrospection|(?:Node|Python) SDK|team tasks)${S}*[(:]?${S}*${NUMBER}${END}`,
   String.raw`\b(?:across|in)${S}+${NUMBER}${S}+(?:tool${S}+)?groups\b`,
   // "the SDK has 41 functions"
-  String.raw`\b(?:API|MCP|SDK)\b[^.\n|]{0,40}?${LEADING}${S}+(?:[\w-]+${S}+)?${CALLS}\b`,
+  String.raw`\b(?:API|MCP|SDK)\b(?! keys?\b)[^.\n|]{0,40}?${LEADING}${S}+(?:[\w-]+${S}+)?${CALLS}\b`,
   String.raw`${LEADING}${S}+(?:[\w-]+${S}+)?(?:API|MCP|REST|SDK)${S}+${CALLS}\b`,
 ].map((p) => new RegExp(p, 'gi'));
 

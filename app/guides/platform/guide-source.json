@@ -4562,9 +4562,9 @@
           "inputs": {
             "body": "the JSON bundle produced by GET /api/workspace/export"
           },
-          "response": "{ imported, skipped, counts: { <table>: {imported, skipped} } }, 201",
+          "response": "{ imported, skipped, counts: { <table>: {imported, skipped} }, refused: [{ id, name, reasons }] }, 201",
           "errors": "403 'Admin access required'; 400 'Body must be a workspace bundle (JSON)' (invalid JSON) or a BundleValidationError message",
-          "gotchas": "Re-importing the same bundle is safe — rows already present are skipped, not duplicated or overwritten; API keys/OAuth tokens/secret values are never part of a bundle so they can't be re-imported this way.",
+          "gotchas": "Re-importing the same bundle is safe — rows already present are skipped, not duplicated or overwritten; API keys/OAuth tokens/secret values are never part of a bundle so they can't be re-imported this way. Imported rows are history and can never be approved here: an action in status 'pending_approval' is stored as 'expired', containment_status 'contained' or 'awaiting_promotion' is stored as null, and a created_by starting with 'system:' is stored as null. An allow_grant policy that POST /api/policies would not accept (a scoped permission, a learned precedent, a grant with no target_prefix) and a webhook_check whose URL it would not accept are not stored: each counts as skipped and is named in `refused`.",
           "file": "app/api/workspace/import/route.ts"
         }
       ]
@@ -6308,7 +6308,7 @@
             "DASHCLAW_BASE_URL",
             "DASHCLAW_API_KEY"
           ],
-          "gotchas": "Idempotent — re-running skips rows that already exist (reports imported/skipped counts per table). API keys, OAuth tokens, and secret values never ride a bundle by design."
+          "gotchas": "Idempotent — re-running skips rows that already exist (reports imported/skipped counts per table). API keys, OAuth tokens, and secret values never ride a bundle by design. A request still waiting for approval in the bundle arrives as 'expired', never as a live approval. Allow rules and webhook URLs this instance would not accept are not imported; the command prints each one with the reason."
         },
         {
           "id": "cli-dashclaw-approvals",
