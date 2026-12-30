@@ -317,10 +317,12 @@ export function targetPrefixCovers(prefix: string, context: GrantContext): boole
   const target = context.target ?? '';
   const paths = context.write_paths ?? [];
   if (!Array.isArray(paths)) return false;
-  // The guard copies the request into an empty target. It is already checked.
-  const targetDone = target === request || (typeof target === 'string' && !target.trim());
-  const entries = targetDone ? paths : [target, ...paths];
-  return (request !== undefined || entries.length > 0) && entries.every((entry) => entryCovered(prefix, entry));
+  if (!paths.every((path) => entryCovered(prefix, path))) return false;
+  if (typeof target === 'string' && !target.trim()) return paths.length > 0;
+  // The guard copies the request into an empty target. There a step up in the
+  // address is harmless, because it cannot be a file path.
+  if (typeof request === 'string' && target === request) return prefixMatches(prefix, normalizeTarget(request) ?? '');
+  return entryCovered(prefix, target);
 }
 
 /** Does an allow_grant's shape match this guard context? */

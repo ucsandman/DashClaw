@@ -22,20 +22,24 @@ only the target was compared with the permission. And "a host also covers its
 subdomains" applied to file names, because a file name has dots too.
 
 The request is now compared as well, and the subdomain rule needs a real web
-address. That has a cost: an agent that
-reports a bare subdomain under a permission for the parent domain gets asked
-again. A bare name can be a host or a file, and a permission should not guess.
+address. That has a cost: an agent that reports a bare subdomain under a
+permission for the parent domain gets asked again. A bare name can be a host or
+a file, and a permission should not guess.
 
 A second review of this change found an address that two programs read as two
 different hosts, which now counts as unreadable. It also found that I had made
 ordinary calls ask again, for example a target that names a port.
 
 Four gaps in one small piece of code is a pattern, so I compared the new check
-with the one on main on 400,000 random calls. That caught a mistake in my last
-edit: an address it could not read was compared as plain text, which permitted
-calls that main refuses. Such an address is never covered now. The final check
-permitted nothing that main refuses, and the rules that restrict gave the same
-answer every time.
+with the one on main on random calls. The first comparison was worth much less
+than I wrote in the pull request: my number generator repeated itself, and
+400,000 calls held only about a thousand different ones. With a proper
+generator the new check turned out to permit some calls that main asks about,
+for example a request to the permitted host in another letter case. None of
+them reached a host the permission did not name, but a change that says it only
+tightens has to do only that. It does now, on 1.2 million calls. A smaller
+version of the comparison is a permanent test, and that test also fails when
+its calls repeat.
 
 ## 2026-12-30: a folder permission now has to stay in its folder
 

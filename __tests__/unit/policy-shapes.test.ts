@@ -300,6 +300,48 @@ describe('a permission also has to cover the request in the act', () => {
   });
 });
 
+// A permission may only ever cover less than the wide match that rules use to
+// restrict. Random calls look for a case where it covers more.
+describe('a permission never covers a call the wide match does not see', () => {
+  const random = (seed: number) => (n: number) => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(seed ^ (seed >>> 15), seed | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return Math.floor((((t ^ (t >>> 14)) >>> 0) / 2 ** 32) * n);
+  };
+  const names = ['src', 'a.ts', '..', 'config.json', 'example.com', 'API.Example.com', 'other.test', '%2e%2e', 'team', ' ', 'localhost:3000', 'u@example.com', '\\@other.test', '?p='];
+  const starts = ['', '', './', '/', 'https://', 'https://', 'http://', 'https:/', ' HTTPS://', '//'];
+  const prefixes = ['example.com', 'API.Example.com', 'localhost:3000', 'example.com/team/', 'src/', 'src', 'config.json', '/'];
+
+  it('on 60,000 random calls', () => {
+    const pick = random(2026);
+    const one = <T,>(list: T[]) => list[pick(list.length)] as T;
+    const name = () => one(starts) + Array.from({ length: 1 + pick(3) }, () => one(names)).join(one(['/', '/', '\\', '']));
+    const seen = new Set<string>();
+    let covered = 0;
+    const wider: string[] = [];
+    for (let i = 0; i < 60_000; i++) {
+      const url = name();
+      const context = {
+        action_type: 'api',
+        target: one([url, name(), '  ']),
+        write_paths: one([undefined, [], [name()], [url]]),
+        act: one([undefined, { kind: 'http', request: { url } }, { kind: 'http', request: { url: name() } }]),
+      };
+      const prefix = one(prefixes);
+      const call = JSON.stringify([prefix, context]);
+      seen.add(call);
+      if (!grantMatches({ action_type: 'api', target_prefix: prefix }, context)) continue;
+      covered += 1;
+      if (!targetPrefixMatches(prefix, context)) wider.push(call);
+    }
+    expect(wider.slice(0, 3)).toEqual([]);
+    // The check means nothing if the calls repeat or none is ever covered.
+    expect(seen.size).toBeGreaterThan(50_000);
+    expect(covered).toBeGreaterThan(500);
+  });
+});
+
 // "example.com also covers api.example.com" is a rule about web addresses. A
 // file name has dots too, and there the same rule covers other files.
 describe('a permission for a name without a folder covers that name only', () => {
