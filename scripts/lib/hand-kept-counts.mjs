@@ -13,7 +13,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
-import { CATALOG, isProductDoc, isShippedCode, listFiles } from './product-files.mjs';
+import { CATALOG, isPlainAsset, isProductDoc, isShippedCode, listFiles } from './product-files.mjs';
+import { inDatedSection, isMarked } from './recorded-text.mjs';
 
 const ONES = 'two|three|four|five|six|seven|eight|nine';
 const TEENS = 'ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen';
@@ -90,10 +91,29 @@ function columnCounts(text) {
   return found;
 }
 
+// A number of tools that says nothing about how many we have: what an agent did
+// ("used 12 tools"), a limit ("at most 50 resources per page"), a list window
+// ("the last 10 tools"), or somebody else's tools ("three file tools").
+const ACTIVITY = /\b(?:called|hit|invoked|made|needed|opened|picked|ran|touched|tried|used|using) (?:(?:about|almost|around|at least|just|only|over|roughly|up to) )?$/i;
+const PAGE = /\b(?:a|each|every|one) (?:batch|page|request|response) (?:can |may )?(?:contains?|has|holds?|returns?|takes?) (?:(?:at most|up to) )?$/i;
+const LIMIT = /\b(?:at (?:least|most)|batch(?:es)? of|first|fewer than|last|limit(?:ed)?(?: is| of| to)?|max(?:imum)?(?: is| of)?|next|page(?:s)? of|top) $/i;
+const PER = /^ (?:at (?:a time|once)|(?:in (?:a single|one)|per|each|every) (?:batch|call|minute|page|query|request|response|run|second|session|step|turn))\b/i;
+const FOREIGN = /\b(?:agent's|browser|Claude Code|Codex|edit|file|Hermes|host|shell) tools?$/i;
+
+function saysNothingAboutUs(source, { index, end }) {
+  const before = source.slice(Math.max(0, index - 60), index).replace(/\s+/g, ' ');
+  const match = source.slice(index, end).replace(/\s+/g, ' ');
+  const after = source.slice(end, end + 40).replace(/\s+/g, ' ');
+  if (FOREIGN.test(match) || PER.test(after)) return true;
+  // "DashClaw used 41 tools" would still be about us, but no doc speaks that way.
+  return ACTIVITY.test(before) || PAGE.test(before) || (LIMIT.test(before) && !/\b(?:exposes?|has|have|offers?|provides?|ships?|with) [^.]{0,30}$/i.test(before));
+}
+
 /** Every typed count in `text`: { index, match }. */
 export function findCounts(text) {
   const source = plain(text);
   const found = PATTERNS.flatMap((re) => [...source.matchAll(re)])
+    .filter((m) => !saysNothingAboutUs(source, { index: m.index, end: m.index + m[0].length }))
     .map((m) => ({ index: m.index, end: m.index + m[0].length, match: m[0].replace(/[|\s]*\|[|\s]*/g, ' | ').replace(/\s+/g, ' ').trim() }))
     .sort((a, b) => a.index - b.index);
   return found
@@ -152,13 +172,14 @@ export function visibleText(source) {
 const CONSTANT = /\b\w*(?:tool|route|endpoint|method|resource|shield|policy_?type)s?_?(?:count|total|s)\b['"]?\s*[:=]\s*['"]?(?:[2-9]|\d{2,4})\b(?!\s*\/|\.)/gi;
 
 const MANIFEST = /(?:^|\/)(?:package|plugin|marketplace|server|glama|release|openclaw\.plugin|submission)\.json$|(?:^|\/)(?:plugin\.yaml|pyproject\.toml)$/;
-const PYTHON = /^(?:examples|sdk-python)\/(?!.*\btests?\b).*\.py$/;
+const PYTHON = /^(?:examples|hooks|sdk-python)\/(?!.*\btests?\b).*\.py$/;
 
 function countsIn(file, source) {
   // The numbers in an error list are HTTP status codes: "405 Method Not Allowed".
   if (file === CATALOG) return findCounts(source.replace(/"errors": ".*"/g, (m) => ' '.repeat(m.length)));
-  if (isProductDoc(file) || MANIFEST.test(file) || PYTHON.test(file)) return findCounts(source);
-  if (!isShippedCode(file) || file.endsWith('.py')) return [];
+  if (isProductDoc(file)) return findCounts(source).filter((f) => !inDatedSection(source, f.index));
+  if (MANIFEST.test(file) || PYTHON.test(file) || isPlainAsset(file)) return findCounts(source);
+  if (!isShippedCode(file)) return [];
   return [
     ...findCounts(visibleText(source)),
     ...[...source.matchAll(CONSTANT)].map((m) => ({ index: m.index, match: m[0] })),
@@ -168,9 +189,9 @@ function countsIn(file, source) {
 /** Every typed count in a checkout, as { file, line, match }. */
 export function findHandKeptCounts(root) {
   return listFiles(root).flatMap((file) => {
-    if (!/\.(?:[cm]?js|jsx|tsx?|py|mdx?|json|yaml|toml)$/.test(file)) return [];
+    if (!/\.(?:[cm]?js|jsx|tsx?|py|mdx?|json|yaml|toml)$/.test(file) && !isPlainAsset(file)) return [];
     const source = readFileSync(join(root, file), 'utf8');
-    return countsIn(file, source).map(({ index, match }) => ({
+    return countsIn(file, source).filter(({ index }) => !isMarked(source, index)).map(({ index, match }) => ({
       file, line: source.slice(0, index).split('\n').length, match,
     }));
   });

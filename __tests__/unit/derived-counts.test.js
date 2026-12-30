@@ -81,6 +81,11 @@ describe('findCounts', () => {
     '![tools](https://img.shields.io/badge/MCP_tools-17-orange)',
     '"description": "17 MCP tools for governance"',
     '**Core governance (5)**',
+    'The server offers at most 41 tools.',
+    'It ships with up to 41 tools.',
+    'Your agent used all 41 tools.',
+    'You can call 41 tools over MCP.',
+    'The downloads page lists 41 tools.',
     'across 6 groups',
   ])('catches %j', (text) => {
     expect(findCounts(text)).not.toEqual([]);
@@ -88,6 +93,15 @@ describe('findCounts', () => {
 
   it.each([
     'dozens of tools',
+    'The agent used 12 tools in one run.',
+    'In that session it called about 30 tools.',
+    'Resources come in pages of 50 resources.',
+    'Returns at most 100 resources.',
+    'up to 20 methods per call',
+    'The hook watches three file tools.',
+    'the last 10 tools',
+    'Each page holds 50 resources.',
+    'A page has at most 50 resources.',
     'one tool call',
     'Two transports, one tool surface',
     'five tool calls were blocked',
@@ -151,10 +165,12 @@ describe('findHandKeptCounts', () => {
       };
       const read = [
         '.claude-plugin/marketplace.json', 'README.md', 'app/page.tsx', 'docs/a-new-guide.md', 'examples/demo/main.py',
-        'glama.json', 'mcp-server/server.json', 'plugins/dashclaw/.hermes-plugin/plugin.yaml',
-        'plugins/dashclaw/skills/dashclaw-governance/SKILL.md', 'sdk-python/pyproject.toml', 'sdk/README.md',
+        'glama.json', 'hooks/a.py', 'install-mac.sh', 'mcp-server/server.json', 'plugins/dashclaw/.hermes-plugin/plugin.yaml',
+        'plugins/dashclaw/skills/dashclaw-governance/SKILL.md', 'public/embed.html', 'sdk-python/pyproject.toml', 'sdk/README.md',
       ];
       for (const file of read) put(file, file.endsWith('.tsx') ? '\n<p>17 MCP tools</p>' : '\n"17 MCP tools"');
+      put('app/marked.tsx', '\n// typed-number-ok: another product\nexport const T = "17 MCP tools";');
+      put('docs/dated.md', '## Tested on 2026-12-29\n\n17 MCP tools');
       put('app/stats.js', 'const TOOL_COUNT = 17;');
       for (const file of ['CHANGELOG.md', 'docs/releases/v5.md', 'app/page.test.tsx']) put(file, '<p>17 MCP tools</p>');
 

@@ -33,6 +33,13 @@ describe('typed versions in markdown', () => {
     ['history that is also current', 'Since v5.40.4 (current) the hook is on.'],
     ['a quoted line', '> 5.40.4 is out'],
     ['an HTML tag in front', '<strong>5.40.4</strong>'],
+    ['x.y in brackets', 'the CLI (5.40) reads it'],
+    ['x.y in a table cell', '| Server | 5.40 |'],
+    ['the platform in a table', '| Component | Version |\n|---|---|\n| Platform | 5.40 |'],
+    ['our package beside a tool name', 'the npm 5.40.4 package'],
+    ['a dated line about today', 'As of 2026-12-29 the latest release is 5.40.4.'],
+    ['one of our units in code marks', 'The `sdk` 5.40.4 has it.'],
+    ['a marker without a reason', 'Protocol 1.4.2 <!-- typed-number-ok: -->'],
     ['the allow comment, which only code may use', 'Release 5.40.4 <!-- version-hardcode-allowed -->'],
   ])('flags %s', (_, text) => {
     expect(scan('sdk/README.md', text)).toEqual(['literal']);
@@ -55,6 +62,17 @@ describe('typed versions in markdown', () => {
     ['IP addresses', 'Open http://127.0.0.1:3000 or bind 0.0.0.0, or map ::ffff:127.0.0.1.'],
     ['the placeholder', 'Manifests on main hold `0.0.0-dev`.'],
     ['a listed example value', 'declared_goal: "Ship v2.4.0 to production"'],
+    ['shipped in', 'The stops pages shipped in v5.41.0.'],
+    ['the version first, then what happened', 'Version 5.0.0 removed the legacy client.'],
+    ['an event with the version in brackets', 'The skill was retired (v5.3.0).'],
+    ['a dated observation', '| npm | `@dashclaw/mcp-server` 3.1.11 (checked 2026-12-29) |'],
+    ['a dated section', '## Tested on 2026-12-29\n\nPublished package 3.1.11, dummy credentials.'],
+    ['a database', 'Tested against Postgres 16.4.1 and `redis` 7.4.2.'],
+    ['a container tool', 'You need Docker 27.3.1 and Docker Compose v2.29.7.'],
+    ['an image tag', 'Built on `node:20.11.1`.'],
+    ['a third party package by name', 'The server uses zod 3.23.8 and `some-package` 1.4.2.'],
+    ['a reason on the line', 'Protocol 1.4.2 <!-- typed-number-ok: the protocol, not our release -->'],
+    ['a reason on the line above', '<!-- typed-number-ok: the protocol, not our release -->\nProtocol 1.4.2 is spoken.'],
     ['a dynamic badge', '![npm](https://img.shields.io/npm/v/dashclaw)'],
   ])('accepts %s', (_, text) => {
     expect(scan('sdk/README.md', text)).toEqual([]);
@@ -112,6 +130,35 @@ describe('typed versions in code', () => {
     expect(findVersionLiterals(root).map((f) => f.file)).toEqual([
       'cli/lib/a.js', 'hooks/a.py', 'mcp-server/src/a.ts', 'packages/x/src/a.ts', 'sdk-python/dashclaw/a.py', 'sdk/a.d.ts',
     ]);
+  });
+});
+
+describe('files that are neither docs nor source', () => {
+  it.each([
+    ['install-mac.sh', 'echo "DashClaw 5.40.4"', 'literal'],
+    ['scripts/install.ps1', 'npm install -g @dashclaw/cli@0.15.2', 'pin'],
+    ['install-windows.bat', 'npx dashclaw@5.40.4 up', 'pin'],
+    ['Dockerfile', 'RUN npm i -g dashclaw@5.40.4', 'pin'],
+    ['examples/a/requirements.txt', 'dashclaw==5.40.4', 'pin'],
+    ['public/embed.html', '<p>DashClaw 5.40.4</p>', 'literal'],
+    ['app/page.tsx', '<code>npm i dashclaw<b>@5.40.4</b></code>', 'pin'],
+    ['app/page.tsx', '<code>pip install dashclaw{"=="}5.40.4</code>', 'pin'],
+    ['glama.json', '{\n  "name": "dashclaw",\n  "version": "5.40.4"\n}', 'field'],
+    ['plugins/new-runtime/plugin.yaml', 'name: dashclaw\nversion: 1.2.3', 'field'],
+  ])('flags %s: %j', (file, text, rule) => {
+    expect(new Set(scan(file, text))).toEqual(new Set([rule]));
+  });
+
+  it.each([
+    ['sdk/package.json', '{\n  "version": "0.0.0-dev"\n}'],
+    ['package-lock.json', '{\n  "version": "1.2.3"\n}'],
+    ['docker-compose.yml', "version: '3'\nservices: {}"],
+    ['examples/a/package.json', '{\n  "version": "1.0.0"\n}'],
+    ['examples/a/requirements.txt', 'dashclaw>=4.8.0\ncrewai==1.11.0'],
+    ['Dockerfile', 'FROM node:20.11.1-alpine'],
+    ['openapi.yaml', 'info:\n  title: x'],
+  ])('accepts %s: %j', (file, text) => {
+    expect(scan(file, text)).toEqual([]);
   });
 });
 

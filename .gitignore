@@ -234,5 +234,6 @@ marketing/assets/**/cache.json
 /docs/api-inventory.md
 /docs/openapi/critical-stable.openapi.json
 /public/guides/platform-guide-data.json
+/app/lib/stops/verdicts.generated.json
 /app/lib/derived/counts.json
 # <<< derived files <<<

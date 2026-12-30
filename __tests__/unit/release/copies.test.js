@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { isRecord } from '../../../scripts/lib/product-files.mjs';
 
 /**
  * A copy that git tracks drifts from its original without a sound. So a copy is
@@ -11,7 +12,8 @@ const IDENTICAL = [
   // `gitnexus analyze` installs the same skills for each agent runtime.
   ['.agents/skills/gitnexus-', '.claude/skills/gitnexus-'],
 ];
-const SKIP = /^(marketing|media|docs|drizzle|public\/media|__tests__)\/|lock/;
+// A plan quotes the code it proposed, and a lockfile or snapshot is written by a tool.
+const isSkipped = (f) => /^drizzle\/|lock/.test(f) || (isRecord(f) && !f.includes('/skills/gitnexus-'));
 const TEXT = /\.(py|m?js|cjs|jsx|tsx?|md|json|ya?ml|sh|ps1|toml|txt|css|html)$/;
 const WINDOW = 4;
 
@@ -39,7 +41,7 @@ export function findCopies(files) {
 
 describe('tracked copies', () => {
   const tracked = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
-    .split('\0').filter((f) => f && TEXT.test(f) && !SKIP.test(f));
+    .split('\0').filter((f) => f && TEXT.test(f) && !isSkipped(f));
   const read = (path) => {
     try {
       return readFileSync(path, 'utf8');

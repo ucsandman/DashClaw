@@ -115,6 +115,7 @@ Derived files are **not committed on main at all**. `release.json` lists each on
 - `mcp-server/lib/` and `packages/openclaw-plugin/dist/`: the `src/` next to them
 - platform guide data: `app/guides/platform/guide-source.json`
 - API inventory, OpenAPI and counts: the code itself
+- `app/lib/stops/verdicts.generated.json`: `app/lib/stops/catalog/`, the guard and the policy packs (after a catalog or hook change, `npm run stops:generate` and commit `hook-contexts.generated.json`, the one captured input)
 - `public/downloads/*.zip`: the skill, plugin and hook sources above
 
 They are in a managed `.gitignore` block. `git add -f` of a derived file is blocked by the pre-commit hook and by CI (`npm run derive:check`).

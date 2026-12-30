@@ -69,7 +69,7 @@ jobs:
         run: |
           set -euo pipefail
           {
-            echo 'The daily registry check found a version on main that a registry does not serve.'
+            echo 'The daily registry check did not pass. Either a registry does not serve a version that is on main, or the versions could not be compared. The last lines say which.'
             echo
             echo '```'
             cat "$RUNNER_TEMP/plan.txt"

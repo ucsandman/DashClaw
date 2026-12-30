@@ -8,10 +8,12 @@
       "start": "5.42.0",
       "tagPrefix": "v",
       "handTagPrefixes": ["platform-v"],
-      "about": "The server. `dashclaw up` installs the tarball of the newest v tag.",
+      "about": "The server. `dashclaw up` installs the tarball of the newest v tag. The three docs patterns under `exclude` leave out every folder but docs/prompts/, which the app serves, so a change there counts.",
       "paths": ["**"],
       "exclude": [
-        "docs/**",
+        "docs/*",
+        "docs/[!p]*/**",
+        "docs/p[!r]*/**",
         "*.md",
         "__tests__/**",
         "tests/**",
@@ -80,7 +82,7 @@
       "start": "3.6.0",
       "tagPrefix": "plugin-v",
       "about": "The plugin bundle for Claude Code, Codex and Hermes. The marketplace reads it from the stable branch.",
-      "paths": ["plugins/dashclaw/**", "hooks/**", "scripts/release/steps/mirrors.mjs"],
+      "paths": ["plugins/dashclaw/**", "hooks/**", ".hermes/hooks/**", "scripts/release/steps/mirrors.mjs", "scripts/release/lib/context.mjs"],
       "exclude": ["hooks/tests/**"],
       "stamp": [
         { "file": "plugins/dashclaw/.claude-plugin/plugin.json", "kind": "json", "keys": ["version"] },
@@ -143,6 +145,7 @@
     { "path": "docs/api-inventory.md", "from": "app/api/**/route.*", "step": "api-docs" },
     { "path": "docs/openapi/critical-stable.openapi.json", "from": "app/api/**/route.*", "step": "api-docs" },
     { "path": "public/guides/platform-guide-data.json", "from": "app/guides/platform/guide-source.json plus versions and counts", "step": "guide" },
+    { "path": "app/lib/stops/verdicts.generated.json", "from": "app/lib/stops/catalog/, hook-contexts.generated.json next to it, the guard and the policy packs", "step": "stops" },
     { "path": "app/lib/derived/counts.json", "from": "routes, SDK clients, MCP tool and resource definitions, policy types, shields", "step": "counts" }
   ]
 }

@@ -2,7 +2,9 @@
 /**
  * Push a release that cut.mjs built: its tags, then the stable branch.
  *
- *   node scripts/release/push.mjs <dir>     <dir> holds release.bundle from `cut.mjs --bundle <dir>`
+ *   node scripts/release/push.mjs <dir> --expect <sha>
+ *                                           <dir> holds release.bundle from `cut.mjs --bundle <dir>`,
+ *                                           <sha> is the commit that script reported
  *   node scripts/release/push.mjs --finish  every tag is already pushed: only bring the stable
  *                                           branch up to them (a rerun after a half done release)
  *
@@ -12,8 +14,9 @@
  * and builds nothing. For the same reason this file imports nothing outside
  * Node and this folder.
  *
- * It trusts nothing in the bundle. The commit must pass shape.mjs, its source
- * must be the commit that is checked out here, and the tags are computed here.
+ * It trusts nothing in the bundle. The commit must be the one the build job
+ * verified, it must pass shape.mjs, its source must be the commit that is
+ * checked out here, and the tags are computed here.
  */
 import { appendFileSync, existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -104,7 +107,8 @@ async function main() {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
   const remote = 'origin';
   const file = arg && !finish ? join(resolve(arg), BUNDLE_FILE) : null;
-  if (!finish && (!file || !existsSync(file))) throw new Error(`usage: push.mjs <dir>, where <dir> holds ${BUNDLE_FILE} from cut.mjs --bundle, or push.mjs --finish`);
+  const expected = process.argv[3] === '--expect' && /^[0-9a-f]{40}$/.test(process.argv[4] ?? '') ? process.argv[4] : null;
+  if (!finish && (!file || !existsSync(file) || !expected)) throw new Error(`usage: push.mjs <dir> --expect <sha>, where <dir> holds ${BUNDLE_FILE} from cut.mjs --bundle, or push.mjs --finish`);
 
   const branch = loadManifest(root).stableBranch;
   assertBranchPossible(root, remote, branch);
@@ -128,6 +132,7 @@ async function main() {
     .map((ref) => git(root, ['rev-parse', '--verify', `${ref}^{commit}`]));
   const checked = [...new Set(candidates)].map((c) => checkShape(root, c));
   const { release: commit, source, tags } = checked.reduce((a, b) => (tryGit(root, ['merge-base', '--is-ancestor', a.source, b.source]) !== null ? b : a));
+  if (!finish && commit !== expected) throw new Error(`the bundle holds ${commit}, but the build job verified ${expected}. Nothing was pushed.`);
   const head = git(root, ['rev-parse', 'HEAD']);
   if (!finish && source !== head) throw new Error(`the release was cut from ${source}, but this checkout is ${head}. Nothing was pushed.`);
   for (const u of todo) if (tags[u.name] !== u.tag) throw new Error(`${u.name}: the plan says ${u.tag}, the release commit says ${tags[u.name]}`);

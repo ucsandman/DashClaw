@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
-import { buildPlan, handReleaseProblem, publishRefs } from '../../../scripts/release/plan.mjs';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { buildPlan, releaseProblem, publishRefs } from '../../../scripts/release/plan.mjs';
 import { cleanup, commitAll, git, initRepo, manifest, tempDir, touch, writeManifest } from './helpers.mjs';
 
 afterAll(cleanup);
@@ -74,7 +74,7 @@ describe('buildPlan --offline', () => {
     const plan = await buildPlan(root, { offline: true });
     expect(byName(plan).app).toMatchObject({ needsRelease: false, handTag: tag });
     expect(byName(plan).lib).toMatchObject({ needsRelease: true, handTag: null });
-    expect(handReleaseProblem(plan)).toContain(`${tag} was tagged by hand`);
+    expect(releaseProblem(plan)).toContain(`${tag} was tagged by hand`);
   });
 
   it('watches the tag names that only hand made releases use', async () => {
@@ -84,22 +84,22 @@ describe('buildPlan --offline', () => {
     writeManifest(root, m);
     commitAll(root, 'chore: init');
     git(root, 'tag', 'app-by-hand-v1.2.2');
-    expect(handReleaseProblem(await buildPlan(root, { offline: true }))).toBe(null);
+    expect(releaseProblem(await buildPlan(root, { offline: true }))).toBe(null);
     git(root, 'tag', 'app-by-hand-v1.2.3');
-    expect(handReleaseProblem(await buildPlan(root, { offline: true }))).toContain('app-by-hand-v1.2.3 was tagged by hand');
+    expect(releaseProblem(await buildPlan(root, { offline: true }))).toContain('app-by-hand-v1.2.3 was tagged by hand');
   });
 
   it('reports a version that a registry has and no release tag', () => {
     const unit = (extra) => ({ name: 'lib', version: '2.0.0', tag: 'lib-v2.0.0', handTag: null, needsRelease: true, targets: [{ to: 'npm', name: 'lib', state: 'published' }], ...extra });
-    expect(handReleaseProblem({ units: [unit()] })).toContain('lib 2.0.0 is already on npm');
-    expect(handReleaseProblem({ units: [unit({ needsRelease: false })] })).toBe(null);
-    expect(handReleaseProblem({ units: [unit({ targets: [{ to: 'npm', name: 'lib', state: 'missing' }] })] })).toBe(null);
+    expect(releaseProblem({ units: [unit()] })).toContain('lib 2.0.0 is already on npm');
+    expect(releaseProblem({ units: [unit({ needsRelease: false })] })).toBe(null);
+    expect(releaseProblem({ units: [unit({ targets: [{ to: 'npm', name: 'lib', state: 'missing' }] })] })).toBe(null);
   });
 
   it('accepts a tag on a release commit, and an older tag made by hand', async () => {
     const root = repo();
     git(root, 'tag', 'v1.2.0');
-    expect(handReleaseProblem(await buildPlan(root, { offline: true }))).toBe(null);
+    expect(releaseProblem(await buildPlan(root, { offline: true }))).toBe(null);
 
     const source = git(root, 'rev-parse', 'HEAD');
     mkdirSync(join(root, 'release'), { recursive: true });
@@ -110,7 +110,96 @@ describe('buildPlan --offline', () => {
     git(root, 'reset', '-q', '--hard', source);
     const plan = await buildPlan(root, { offline: true });
     expect(byName(plan).app).toMatchObject({ tagged: true, handTag: null });
-    expect(handReleaseProblem(plan)).toBe(null);
+    expect(releaseProblem(plan)).toBe(null);
+  });
+});
+
+describe('a computed version that is not newer than the last release', () => {
+  /** Release the current commit the way cut.mjs does: a stamped commit beside main, with a tag. */
+  function release(root, tag) {
+    const source = git(root, 'rev-parse', 'HEAD');
+    mkdirSync(join(root, 'release'), { recursive: true });
+    writeFileSync(join(root, 'release/stamp.json'), '{}\n');
+    git(root, 'add', '-f', 'release/stamp.json');
+    git(root, 'commit', '-q', '-m', `release: ${tag}`);
+    git(root, 'tag', tag);
+    git(root, 'reset', '-q', '--hard', source);
+    return source;
+  }
+  function released() {
+    const root = repo();
+    touch(root, 'lib/a.js', 'feat: a');
+    const old = git(root, 'rev-parse', 'HEAD');
+    touch(root, 'lib/b.js', 'feat: b');
+    release(root, 'lib-v0.6.0');
+    return { root, old };
+  }
+  const problem = async (root) => releaseProblem(await buildPlan(root, { offline: true }));
+
+  it('reports a start that was set below a released version', async () => {
+    const { root } = released();
+    writeManifest(root, manifest({ lib: '0.5.0' }));
+    commitAll(root, 'chore: start');
+    expect(await problem(root)).toContain('lib is computed as 0.5.0, but lib-v0.6.0 is already released');
+  });
+
+  it('reports a path list that stopped counting an earlier commit', async () => {
+    const { root } = released();
+    const m = manifest();
+    m.units.lib.exclude.push('lib/b.js');
+    writeManifest(root, m);
+    commitAll(root, 'chore: paths');
+    expect(await problem(root)).toContain('lib is computed as 0.5.0');
+  });
+
+  it('reports a start that equals a released version while the files changed', async () => {
+    const { root } = released();
+    writeManifest(root, manifest({ lib: '0.6.0' }));
+    touch(root, 'lib/c.js', 'fix: c');
+    expect(await problem(root)).toContain('lib 0.6.0 is already released, but its files have changed');
+  });
+
+  it('says nothing about an old commit that is run again, or about ordinary work', async () => {
+    const { root, old } = released();
+    expect(await problem(root)).toBe(null);
+    touch(root, 'docs/a.md', 'docs: a');
+    expect(await problem(root)).toBe(null);
+    touch(root, 'lib/c.js', 'fix: c');
+    expect(await problem(root)).toBe(null);
+    git(root, 'checkout', '-q', old);
+    const plan = await buildPlan(root, { offline: true });
+    expect(byName(plan).lib).toMatchObject({ version: '0.5.0', superseded: true, wrongVersion: null });
+    expect(releaseProblem(plan)).toBe(null);
+  });
+});
+
+describe('registries that do not answer', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+  const planWith = async (...statuses) => {
+    let n = 0;
+    const fetch = vi.fn(async () => {
+      const status = statuses[Math.min(n, statuses.length - 1)];
+      n += 1;
+      if (status === 0) throw new Error('unreachable');
+      return { status };
+    });
+    vi.stubGlobal('fetch', fetch);
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    const pending = buildPlan(repo(), { offline: true, registries: true });
+    await vi.runAllTimersAsync();
+    return { plan: await pending, calls: fetch.mock.calls.length };
+  };
+
+  it('asks three times, then says that it could not read the registry', async () => {
+    const { plan, calls } = await planWith(0);
+    expect(calls).toBe(3);
+    expect(plan.unread).toEqual(['example-lib on npm']);
+    expect(plan.trailing).toEqual([]);
+  });
+
+  it('takes the first clear answer', async () => {
+    expect((await planWith(503, 200)).plan.unread).toEqual([]);
+    expect((await planWith(429, 404)).plan.trailing).toEqual(['example-lib 0.4.0']);
   });
 });
 

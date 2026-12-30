@@ -2559,6 +2559,19 @@
           "file": "app/api/hosted/cleanup/route.ts"
         },
         {
+          "id": "post-api-hosted-exit",
+          "name": "POST /api/hosted/exit",
+          "kind": "api",
+          "status": "experimental",
+          "interface": "POST /api/hosted/exit",
+          "purpose": "Stores one anonymous answer to the hosted trial exit question, \"What stopped you?\": an allowlisted reason code and an optional comment of at most 500 characters. Body: { reason, comment? }.",
+          "auth": "public (middleware isHostedPublicRequest allows POST on this exact path; route also self-guards with isHostedMode)",
+          "response": "{ ok: true } with status 202",
+          "errors": "404 if not hosted mode; 403 { error: 'cross_site_request' } when the browser marks the request Sec-Fetch-Site: cross-site (an absent header passes); 415 { error: 'unsupported_media_type' } unless the content type is application/json; 413 { error: 'payload_too_large' } when the body is over 8192 bytes, declared or streamed; 400 { error: 'invalid_request' } when the body is not a JSON object or the reason is outside the allowlist",
+          "gotchas": "The 202 is the same whether the answer was stored, rate limited (5 per IP per day, in memory) or dropped by the instance wide ceiling of 200 a day, so the response says nothing about server state. A ceiling drop is logged with the reason code only, and the operator card on /setup says when the ceiling was reached. No IP, user agent, cookie or workspace id is stored. Reason counts surface in GET /api/hosted/funnel as annotations.exitReasons. The comment text is never public: only the hosted instance operator sees it, on /setup.",
+          "file": "app/api/hosted/exit/route.ts"
+        },
+        {
           "id": "get-api-hosted-funnel",
           "name": "GET /api/hosted/funnel",
           "kind": "api",
@@ -2566,7 +2579,7 @@
           "interface": "GET /api/hosted/funnel",
           "purpose": "Returns the aggregate trial activation funnel (conversion rates, cohort trends) with a 60s in-memory cache.",
           "auth": "public (middleware isHostedPublicRequest allows GET on this exact path; route also self-guards with isHostedMode)",
-          "response": "{ hosted: true, ...funnel data from getTrialFunnel }",
+          "response": "{ hosted: true, ...funnel data from getTrialFunnel }. annotations.exitReasons holds the exit answer counts by reason code (never the comment text); each cohorts[] week carries bySource [{ source, minted }], with the drill and drill-claimed labels never folded into other. Stranger mints per week are minted minus the drill label only; drill-claimed is a stranger",
           "errors": "404 if not hosted mode",
           "gotchas": "60-second per-instance in-memory cache (module-level variable, not per-request) so an unauthenticated hot loop hits memory, not the DB; discloses more than /api/hosted/capacity (conversion rates/trends) but no org ids, slugs, or key prefixes.",
           "file": "app/api/hosted/funnel/route.ts"

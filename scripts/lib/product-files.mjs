@@ -68,10 +68,15 @@ export function listFiles(root) {
   return [...new Set(files)].filter((f) => !derived.some((d) => matchesPattern(d.path, f))).sort();
 }
 
+/** True for a file that records a moment: a plan, an audit, a launch, an archive. */
+export function isRecord(file) {
+  return HISTORY.some((h) => (/[/-]$/.test(h) ? file.startsWith(h) : file === h));
+}
+
 /** True for markdown that a reader takes as a description of the current product. */
 export function isProductDoc(file) {
   if (!/\.mdx?$/i.test(file)) return false;
-  return !HISTORY.some((h) => (/[/-]$/.test(h) ? file.startsWith(h) : file === h));
+  return !isRecord(file);
 }
 
 /** The authored catalog behind /guides/platform: prose that visitors read, kept as JSON. */
@@ -79,6 +84,18 @@ export const CATALOG = 'app/guides/platform/guide-source.json';
 
 const CODE_DIRS = /^(?:app|cli\/(?:bin|lib)|hooks|mcp-server\/(?:bin|src)|packages\/[^/]+\/(?:bin|src)|plugins|sdk|sdk-python\/dashclaw)\//;
 const TEST = /(?:^|\/)(?:tests?|__tests__)\/|\.test\./;
+
+/** Scripts and pages that people run or open as they are: installers, image recipes, requirements, static HTML. */
+export function isPlainAsset(file) {
+  if (TEST.test(file) || /^(?:docs|marketing|media)\//.test(file)) return false;
+  return /\.(?:sh|ps1|bat|cmd)$|(?:^|\/)(?:[\w.-]*Dockerfile|requirements[\w.-]*\.txt|(?:docker-)?compose[\w.-]*\.ya?ml)$|^public\/.*\.(?:html?|webmanifest)$/i.test(file);
+}
+
+/** Authored JSON and YAML that may carry a version field. A lockfile and a database snapshot are written by tools. */
+export function isDataFile(file) {
+  if (TEST.test(file) || isRecord(file) || /^(?:drizzle|media)\//.test(file)) return false;
+  return /\.(?:json|ya?ml|webmanifest)$/.test(file) && !/(?:^|\/)[\w-]*lock\.(?:json|yaml)$/.test(file);
+}
 
 /** True for source that ships: the app, the packages and the plugin. */
 export function isShippedCode(file) {

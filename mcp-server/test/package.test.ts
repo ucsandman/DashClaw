@@ -18,8 +18,13 @@ function packedPaths(): string[] {
     cwd: process.cwd(),
     encoding: "utf8",
   });
-  const result = JSON.parse(out.slice(out.search(/^\[/m))) as PackResult[];
-  return result[0]!.files.map((f) => f.path);
+  // npm 11 and older print an array of packages. npm 12 prints an object keyed
+  // by package name, and the release workflow installs the newest npm. Build
+  // output can come first.
+  const result = JSON.parse(out.slice(out.search(/^[[{]/m))) as PackResult[] | Record<string, PackResult>;
+  const [packed] = Object.values(result);
+  if (!packed) throw new Error(`npm pack described no package: ${out}`);
+  return packed.files.map((f) => f.path);
 }
 
 function expectedLibFiles(): string[] {

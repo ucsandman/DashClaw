@@ -242,15 +242,23 @@ describe.skipIf(!fullHistory())('release cut and verify', () => {
 
     it('stops before any tag when the branch name is blocked', () => {
       git(clone, 'push', '-q', 'origin', `${source}:refs/heads/${manifest.stableBranch}/old`);
-      const r = script('push.mjs', bundle);
+      const r = script('push.mjs', bundle, '--expect', release);
       expect(r.status).toBe(1);
       expect(r.stderr).toContain('Nothing was pushed');
       expect(Object.keys(refs()).filter((n) => n.startsWith('refs/tags/'))).toEqual([]);
       git(clone, 'push', '-q', 'origin', '--delete', `refs/heads/${manifest.stableBranch}/old`);
     }, 60_000);
 
+    it('refuses a bundle that is not the commit the build job verified', () => {
+      const r = script('push.mjs', bundle, '--expect', source);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain(`the build job verified ${source}`);
+      expect(script('push.mjs', bundle).stderr).toContain('usage');
+      expect(Object.keys(refs()).filter((n) => n.startsWith('refs/tags/'))).toEqual([]);
+    }, 60_000);
+
     it('pushes every tag and the stable branch, and no other ref', () => {
-      const r = script('push.mjs', bundle);
+      const r = script('push.mjs', bundle, '--expect', release);
       expect(r.status, r.stderr).toBe(0);
       expect(refs()).toEqual({
         'refs/heads/main': source,

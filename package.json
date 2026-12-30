@@ -41,6 +41,8 @@
     "route-sql:baseline:generate": "node scripts/generate-route-sql-baseline.mjs",
     "route-sql:check": "node scripts/check-route-sql-guard.mjs",
     "surface:check": "node scripts/check-surface-budget.mjs",
+    "funnel:weekly": "node scripts/funnel-weekly.mjs",
+    "stops:generate": "node --import tsx scripts/stops/generate.mjs",
     "version:check": "node scripts/check-version-hardcodes.mjs",
     "sdk:count": "node scripts/count-sdk-methods.mjs",
     "hooks:install": "node scripts/install-hooks.mjs",

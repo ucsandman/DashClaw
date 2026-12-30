@@ -10,7 +10,8 @@
  * `npm run derive` builds public/guides/platform-guide-data.json.
  *
  * With --check it writes nothing. It asks the running server the same questions
- * and fails when an answer has another shape than the captured example. CI does
+ * and fails when a call or its sample code is not the one in the guide, or when an
+ * answer has another status or shape than the captured example. CI does
  * this on every push, against the server it starts for the live smoke tests, so
  * run this script without --check when that step says an example is out of date.
  *
@@ -24,7 +25,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { shapeDiff } from './lib/example-shape.mjs';
+import { exampleDiff } from './lib/example-shape.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -316,13 +317,6 @@ const datasetPath = resolve(ROOT, 'app/guides/platform/guide-source.json');
 const dataset = JSON.parse(readFileSync(datasetPath, 'utf8'));
 
 if (CHECK) {
-  const parse = (text) => {
-    try {
-      return JSON.parse(text);
-    } catch {
-      return text;
-    }
-  };
   const live = { http, mcp, sdkNode, ...(SKIP_PY ? {} : { sdkPython }) };
   const problems = [];
   for (const [group, answers] of Object.entries(live)) {
@@ -331,12 +325,12 @@ if (CHECK) {
       const example = inGuide.get(answer.id);
       inGuide.delete(answer.id);
       if (!example) problems.push(`${group} ${answer.id}: not in the guide`);
-      else for (const line of shapeDiff(parse(example.response), parse(answer.response))) problems.push(`${group} ${answer.id}: ${line}`);
+      else for (const line of exampleDiff(example, answer)) problems.push(`${group} ${answer.id}: ${line}`);
     }
     for (const id of inGuide.keys()) problems.push(`${group} ${id}: in the guide, but this script does not capture it`);
   }
   if (problems.length) {
-    console.error(`\nThe platform guide shows responses that this server no longer gives:\n  ${problems.join('\n  ')}`);
+    console.error(`\nThe platform guide shows examples that no longer match this server:\n  ${problems.join('\n  ')}`);
     console.error('\nCapture them again: node scripts/regen-platform-guide-examples.mjs (against a local instance).');
     process.exit(1);
   }

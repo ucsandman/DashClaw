@@ -7,22 +7,27 @@
  * release commit. So an `x.y.z` in shipped code or in a current product doc is a
  * number somebody typed, and it goes stale with the next commit.
  *
- * Three rules, one list of files (code that ships, plus every markdown file that
- * scripts/lib/product-files.mjs does not name as history):
+ * Four rules, one list of files (code that ships, installers and other plain
+ * assets, plus every markdown file that scripts/lib/product-files.mjs does not
+ * name as history):
  *
  *   literal   Any x.y.z, unless the text around it says why it cannot go stale:
- *             a since marker (`v2.13.3+`), history wording directly in front of
- *             it ("since", "removed in"), a range, or another product's version.
+ *             a since marker (`v2.13.3+`), history wording next to it ("since",
+ *             "shipped in", "v2.13.3 removed"), a date on the line or in the
+ *             heading, a range, or another product's name in front of it.
  *             Example values are listed below, per file and per exact value.
  *   pin       A DashClaw package followed by a version or a version variable.
  *             Install commands name no version, so they cannot name one that the
  *             registry does not serve.
+ *   field     A version field in a JSON or YAML file. Only the manifests that
+ *             release.json stamps have one, and on main it holds the placeholder.
  *   variable  A NEXT_PUBLIC_*_VERSION outside the files that may show it, or
  *             next to an SDK, CLI or install command. Units are versioned
  *             separately: the platform version is never the SDK's.
  *
- * In code (not in markdown) the comment `version-hardcode-allowed` on the line
- * switches off the literal rule for that line.
+ * A true sentence that no rule foresees gets the comment `typed-number-ok: why`
+ * on its line or on the line above, in any kind of file. In code the older
+ * `version-hardcode-allowed` on the line does the same for the literal rule.
  *
  * Exit 1 on a finding, 0 if clean.
  */
@@ -30,7 +35,8 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CATALOG, isProductDoc, isShippedCode, listFiles } from './lib/product-files.mjs';
+import { CATALOG, isDataFile, isPlainAsset, isProductDoc, isShippedCode, listFiles } from './lib/product-files.mjs';
+import { CURRENT, inDatedSection, isDatedLine, isMarked } from './lib/recorded-text.mjs';
 
 const REPO_ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
 
@@ -43,7 +49,9 @@ export const EXAMPLES = {
   'app/lib/demo/fixtures/feature-agents.ts': { '2.1': EXAMPLE_GOAL },
   'app/lib/demo/fixtures/journey-agents.ts': { '3.0': EXAMPLE_GOAL },
   'app/lib/guard/route-record.ts': { '5.30.0': 'since marker in a code comment' },
+  'app/lib/stops/catalog/incidents.js': { '2.0.34': 'the Claude Code version a public report names' },
   'app/lib/validate.js': { '127.0.1': 'the tail of a loopback address' },
+  'brand/brand.json': { '1.9.1': 'version of the historical logo kit' },
   'brand/BRAND_GUIDELINES.md': { '1.9.1': 'version of the historical logo kit' },
   'cli/lib/codex/trust.js': {
     '0.142.0': 'oldest Codex CLI that enforces hook trust',
@@ -66,7 +74,9 @@ export const EXAMPLES = {
   'scripts/drills/README.md': {
     '@dashclaw/cli@0.7.1': 'a known broken build, installed on purpose',
     '@dashclaw/cli@0.7.2': 'a known broken build, installed on purpose',
+    'dashclaw@5.40.4': 'a known broken build, installed on purpose',
   },
+  'scripts/drills/windows-sandbox/drill.ps1': { '3.12.7': 'the Python installer the drill downloads' },
   'sdk/README.md': { '2.4.0': EXAMPLE_GOAL },
   'sdk-python/README.md': { '2.4.0': EXAMPLE_GOAL },
 };
@@ -86,8 +96,9 @@ const VERSION_VARIABLES = {
 
 const LITERAL_RE = new RegExp([
   String.raw`(?<![\d.])v?(\d{1,3}\.\d{1,3}\.\d{1,3})(?!\d|\.\d)`,
-  // x.y is a version only right behind a word that says so: "DashClaw v5.40", "version-5.40"
-  String.raw`(?<=\b(?:dashclaw|version|release|SDK|CLI|server|plugin)[ :*\x60/-]{1,3})v?(\d{1,3}\.\d{1,3})(?![\d%]|\.\d)`,
+  // x.y is a version only right behind a word that says so: "DashClaw v5.40", "version-5.40",
+  // "SDK (5.40)", "| CLI | 5.40 |". Not "| CLI | 2.5 s |".
+  String.raw`(?<=\b(?:dashclaw|version|release|platform|SDK|CLI|server|plugin)(?: \(\w[\w. ]*\))?[ :*\x60/(\[|-]{1,8})v?(\d{1,3}\.\d{1,3})(?![\d%]|\.\d| ?(?:[KMG]B|m?s|min|x|hours?|minutes?|seconds?)\b)`,
 ].join('|'), 'gi');
 
 const PACKAGE = String.raw`(?:@dashclaw\/[\w-]+|(?<![\w@:]|ucsandman\/)dashclaw(?:-demo)?)(?:\[[\w, -]*\])?`;
@@ -98,21 +109,38 @@ const PIN_RE = new RegExp([
   String.raw`"${PACKAGE}"\s*:\s*"[\^~<>=]*v?\d[\w.+-]*`,
 ].join('|'), 'gi');
 
+// The same command with page markup in the middle: `dashclaw<b>@1.2.3</b>`.
+const SPLIT_PIN_RE = new RegExp(String.raw`${PACKAGE}\s{2,40}(?:@|==)\s*v?\d+\.[\w.+-]*|${PACKAGE}(?:@|==)\s{2,40}v?\d+\.[\w.+-]*`, 'gi');
+
 const VARIABLE_RE = /\bNEXT_PUBLIC_\w*VERSION\b/g;
 const INSTALL_RE = /\bSDKs?\b|\bCLI\b|\bnpm\b|\bnpx\b|\bpnpm\b|\byarn\b|\bpip\b|\binstall|Install|Command/;
 
-const CURRENT = /\b(?:current|currently|latest|newest|today|as of|up to date|now (?:at|on|is|runs?|ships?))\b/i;
 const CURRENT_AFTER = /^[ (,–—-]*(?:(?:which )?is )?(?:the |our )?(?:current|latest|newest)\b/i;
+// What happened to something in a release stays true: "shipped in", "retired (", "v2.13.3 removed".
+const EVENT = '(?:added|appeared|arrived|began|broke|brought|came|changed|deleted|deprecated|dropped|fixed|introduced|landed|launched|merged|moved|released|removed|renamed|replaced|retired|shipped|split|started)';
 const HISTORY_BEFORE = new RegExp([
   String.raw`\b(?:since|before|until|prior to|(?:older|earlier|newer|later) than)`,
-  String.raw`\b(?:added|changed|deleted|deprecated|dropped|fixed|introduced|removed|renamed|replaced|retired) in`,
+  String.raw`\b${EVENT} (?:in|with)`,
 ].map((p) => String.raw`${p}(?: the)?(?: (?:builds?|CLI|DashClaw|platform|plugin|release|SDK|server|version)){0,2} $`).concat(String.raw`\bpre-$`).join('|'), 'i');
-const HISTORY_AFTER = /^ (?:ceilings?|cull|failure|fix|incident)\b/i;
+const EVENT_BEFORE_BRACKET = new RegExp(String.raw`\b${EVENT} \($`, 'i');
+const HISTORY_AFTER = new RegExp(String.raw`^ (?:ceilings?|cull|failure|fix|incident|${EVENT})\b`, 'i');
 const PAST_TENSE = /^[^.;:!?]{0,80}?\b(?:was|were|had|did)\b/i;
 const RANGE_BEFORE = /(?:[<>]=|[≤≥^~]|[\s(][<>]) ?$/;
 const RANGE_AFTER = /^ (?:or|and) (?:above|earlier|higher|later|newer|older|up)\b/i;
 // A pinned third party package, or a product whose version is not ours.
 const OTHER_PRODUCT = /\b(?:ASVS|Claude Code|codex[- ]cli|Next\.js|Node(?:\.js)?(?= (?:1[89]|2\d)\.)|Python(?= 3\.)|React) [\d.]+$/i;
+// The name right in front of a version says whose it is: "Postgres 16.4.1", "zod 3.23.8", "node:20.11.1".
+const TOOLS = ['alpine', 'bun', 'caddy', 'chrome', 'chromium', 'claude code', 'cloudflared', 'codex', 'compose', 'cursor', 'debian', 'deno',
+  'docker', 'docker compose', 'docker desktop', 'docker engine', 'git', 'helm', 'k3s', 'kubernetes', 'macos', 'mysql', 'neon', 'nginx', 'node',
+  'npm', 'npx', 'openclaw', 'pgvector', 'pip', 'playwright', 'pnpm', 'podman', 'postgres', 'postgresql', 'powershell', 'python', 'redis',
+  'smithery', 'smithery cli', 'sqlite', 'supabase', 'terraform', 'ubuntu', 'uv', 'windows', 'wsl', 'yarn'];
+const DEPENDENCIES = ['package.json', 'cli/package.json', 'mcp-server/package.json'].flatMap((file) => {
+  const pkg = JSON.parse(readFileSync(join(REPO_ROOT, file), 'utf8'));
+  return Object.keys({ ...pkg.dependencies, ...pkg.devDependencies, ...pkg.optionalDependencies });
+}).filter((name) => name !== 'next' && !name.includes('dashclaw')); // "the next 5.40.4" is English
+const NAMED = new RegExp(String.raw`(?:^|[\s(,|/])(?:${[...TOOLS, ...DEPENDENCIES].map((n) => n.replace(/[.*+?^$()|[\]\\/]/g, String.raw`\$&`)).join('|')})(?: (?:release|version))?[ :]v?$`, 'i');
+// `any-package` 1.2.3, unless the name in the code marks is one of ours.
+const NAMED_IN_CODE = /`(?!(?:cli|demo|hooks?|main|mcp|openclaw|platform|plugin|release|sdk|server|stable|start|tag|version)`)(?![^`]*dashclaw)[@a-z][\w@./-]*` v?$/i;
 const OTHER_PACKAGE = /(?:^|[\s(,])(?!\S*(?:dashclaw|version)|(?:cli|platform|plugin|sdk)[@=])[\w@./-]+(?:@|==)$/i;
 
 const BLANK_LINE = /\n\s*\n/;
@@ -128,16 +156,36 @@ function cannotGoStale(text, start, end, value) {
   const before = flatten(text.slice(Math.max(0, start - 120), start).split(BLANK_LINE).pop());
   const after = flatten(text.slice(end, end + 120).split(BLANK_LINE)[0]);
   if (RANGE_BEFORE.test(before) || RANGE_AFTER.test(after)) return true;
+  if ((NAMED.test(before) && !/^ (?:package|build)\b/i.test(after)) || NAMED_IN_CODE.test(text.slice(Math.max(0, start - 60), start))) return true;
   if (OTHER_PRODUCT.test(before + value) || OTHER_PACKAGE.test(before) || before.endsWith('§')) return true;
 
   const clause = before.split(/[.;:!?]\s|[|()]/).pop();
   if (CURRENT.test(clause) || CURRENT_AFTER.test(after)) return false;
-  if (HISTORY_BEFORE.test(clause) || HISTORY_AFTER.test(after)) return true;
+  if (HISTORY_BEFORE.test(clause) || EVENT_BEFORE_BRACKET.test(before) || HISTORY_AFTER.test(after)) return true;
   return /^\W*In $/.test(clause) && PAST_TENSE.test(after);
+}
+
+/** Tags, JSX braces and quotes in the middle of a command become spaces. Every index still fits. */
+function withoutMarkup(text) {
+  return text.replace(/<\/?[a-z][^<>\n]*>|\{\s*["'`]|["'`]\s*\}/gi, (m) => ' '.repeat(m.length));
+}
+
+/** A version field with a real value: `"version": "1.2.3"`, `version: 1.2.3`. */
+const FIELD_RE = /^[ \t]*(?:"version"|version)[ \t]*:[ \t]*["']?v?(\d[\w.+-]*)/gim;
+
+function scanData(file, text, lineOf) {
+  // An example is an app of its own, so its package has a version of its own.
+  if (/^examples\//.test(file)) return [];
+  return [...text.matchAll(FIELD_RE)]
+    .filter((m) => !/^0\.0\.0/.test(m[1]) && !/^\d+$/.test(m[1]) && !EXAMPLES[file]?.[m[1]] && !isMarked(text, m.index))
+    .map((m) => ({ file, line: lineOf(m.index + m[0].length), rule: 'field', version: m[1], snippet: m[0].trim() }));
 }
 
 /** Every finding in one file's text: { rule, index, value }. */
 function scanText(file, text) {
+  if (isDataFile(file) && file !== CATALOG && !isPlainAsset(file)) {
+    return scanData(file, text, (index) => text.slice(0, index).split('\n').length);
+  }
   const isDoc = isProductDoc(file);
   // SVG path data is full of x.y.z runs. Blank it, keeping every position.
   const source = isDoc ? text : text.replace(/\bd="[^"]*"/g, (m) => ' '.repeat(m.length));
@@ -149,8 +197,12 @@ function scanText(file, text) {
     findings.push({ file, line, rule, version: value, snippet: lines[line - 1].trim().slice(0, 120) });
   };
 
+  // A minimum in a requirements file is a fact about the example, not a pin.
+  const isFloor = (m) => /requirements[\w.-]*\.txt$/.test(file) && />=/.test(m[0]);
   const pins = [...source.matchAll(PIN_RE)];
-  for (const m of pins) if (!EXAMPLES[file]?.[m[0]]) add('pin', m.index, m[0]);
+  const split = [...withoutMarkup(source).matchAll(SPLIT_PIN_RE)].filter((m) => !pins.some((p) => m.index < p.index + p[0].length && m.index + m[0].length > p.index));
+  pins.push(...split);
+  for (const m of pins) if (!EXAMPLES[file]?.[m[0]] && !isFloor(m) && !isMarked(source, m.index)) add('pin', m.index, m[0].replace(/\s+/g, ' '));
 
   for (const m of source.matchAll(LITERAL_RE)) {
     const end = m.index + m[0].length;
@@ -158,6 +210,7 @@ function scanText(file, text) {
     if (value === '0.0.0' || EXAMPLES[file]?.[value]) continue;
     if (pins.some((p) => m.index < p.index + p[0].length && end > p.index)) continue;
     if (!isDoc && lines[lineOf(m.index) - 1].includes('version-hardcode-allowed')) continue;
+    if (isMarked(source, m.index) || isDatedLine(source, m.index) || (isDoc && inDatedSection(source, m.index))) continue;
     if (!cannotGoStale(source, m.index, end, value)) add('literal', m.index, value);
   }
 
@@ -172,16 +225,18 @@ function scanText(file, text) {
 /** Every typed or misused version in the shipped code and product docs under `root`. */
 export function findVersionLiterals(root) {
   return listFiles(root)
-    .filter((f) => isProductDoc(f) || isShippedCode(f) || f === CATALOG)
+    .filter((f) => isProductDoc(f) || isShippedCode(f) || isPlainAsset(f) || isDataFile(f))
     .flatMap((f) => scanText(f, readFileSync(join(root, f), 'utf8')));
 }
 
 const FIXES = {
   literal: [
     'Say it without a number, or read it from the version variable of that unit (next.config.js).',
-    'For history, put the wording directly in front of the version: "since v2.13.3", "removed in v5.0.0", "(v2.13.3+)".',
+    'For history, say what happened next to the version: "since v2.13.3", "removed in v5.0.0", "(v2.13.3+)". A date on the line works too.',
     'For an example value, add the file and the exact value to EXAMPLES in scripts/check-version-hardcodes.mjs.',
+    'If the sentence stays true for another reason, say so on the line or above it: <!-- typed-number-ok: the reason -->',
   ],
+  field: ['Versions are computed. If this file ships with a unit, list it under that unit\'s `stamp` in release.json and write 0.0.0-dev here. If not, drop the field.'],
   pin: ['Install commands name no version: write `npm install dashclaw`, `pip install dashclaw`.'],
   variable: ['A unit shows only its own version, and only in the files named in VERSION_VARIABLES. Drop the label.'],
 };

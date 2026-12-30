@@ -1,0 +1,39 @@
+name: dashclaw
+image: mcp/dashclaw
+type: server
+meta:
+  category: devops
+  tags:
+    - devops
+    - security
+    - ai-agents
+about:
+  title: DashClaw
+  description: Policy checks, human approvals and action records for AI agents. Needs your own DashClaw instance. The tools are cooperative and do not intercept other tools.
+  icon: https://raw.githubusercontent.com/ucsandman/DashClaw/main/public/images/icon-512x512.png
+source:
+  project: https://github.com/ucsandman/DashClaw
+  commit: 652154e94c407414cc707d1c02da7104267515f0
+  directory: mcp-server
+config:
+  description: Connect to your DashClaw instance. Create the API key on the /api-keys page of that instance.
+  secrets:
+    - name: dashclaw.api_key
+      env: DASHCLAW_API_KEY
+      example: oc_live_replace_me
+  env:
+    - name: DASHCLAW_URL
+      example: https://your-dashclaw.example.com
+      value: "{{dashclaw.url}}"
+    - name: DASHCLAW_AGENT_ID
+      example: docker-mcp
+      value: "{{dashclaw.agent_id}}"
+  parameters:
+    type: object
+    properties:
+      url:
+        type: string
+      agent_id:
+        type: string
+    required:
+      - url

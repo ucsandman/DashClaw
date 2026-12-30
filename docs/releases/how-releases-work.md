@@ -19,7 +19,7 @@ There is nothing to regenerate and nothing to bump. Edit source, open a pull req
 Two things do depend on you:
 
 1. **The commit subject on main decides the size of the version step.** A subject that starts with `feat` (for example `feat(cli): add a flag`) raises the minor number. Every other subject raises the patch number. Only the subject that lands on main counts. With a squash merge, that is the title you confirm in the merge box. With a merge commit, it is the subject of the merge commit. For GitHub's default `Merge pull request ...` the pull request title is read instead, so a merged `feat` pull request raises the minor number.
-2. **A major version is a decision, so you make it by hand.** Edit the unit's `start` in `release.json`, in the same pull request as the breaking change. This is the only version edit a person ever makes. A `feat!` subject alone raises the minor number, not the major. The new `start` must be higher than the unit's newest released version, or the workflow skips the unit. If somebody released that version by hand, with a tag or straight to a registry, the plan stops with an error that names the unit and the `start` to raise. Without that error the release would be skipped, and nobody would notice.
+2. **A major version is a decision, so you make it by hand.** Edit the unit's `start` in `release.json`, in the same pull request as the breaking change. This is the only version edit a person ever makes. A `feat!` subject alone raises the minor number, not the major. The new `start` must be higher than the unit's newest released version. If it is not, or if somebody released that version by hand with a tag or straight to a registry, the plan stops with an error that names the unit and the `start` to raise. The same error comes when a change to a unit's path list makes its version go down. Without it the release would be skipped, and nobody would notice.
 
 Manifests on main, such as `package.json`, hold a placeholder instead of a version. Leave it alone.
 
@@ -44,6 +44,8 @@ You rarely need to run it. It also runs on `npm install`, before `npm run dev` a
 Derived files are ignored by git on main. `npm run derive:check` fails if one is tracked, or if the managed block in `.gitignore` does not match `release.json`. The pre-commit hook and CI both run it, so a file added with `git add -f` turns CI red. CI does not block a direct push to main, so it stops the release, not the push.
 
 A copy that git tracks is the same problem under another name. A test (`copies.test.js`) fails when a tracked file is mostly another tracked file, unless the pair is declared there and identical.
+
+One generated file is committed on purpose: `app/lib/stops/hook-contexts.generated.json`, what the Python hook makes of each tool call on the `/stops` pages. Making it needs Python, and a host that builds the app may have none. CI makes it again on every push and fails if it differs. After a change to the hook or to the catalog of those pages, run `npm run stops:generate` and commit that file.
 
 To add a derived file, add it to `derived` in `release.json`, build it in a step under `scripts/release/steps/`, then run `node scripts/release/gitignore.mjs --write`.
 
@@ -80,7 +82,7 @@ A merge to main starts the site's own Vercel deployment as it always has. That i
 2. When CI succeeds, the [`release-on-merge`](../../.github/workflows/release-on-merge.yml) workflow computes the versions and prints the release plan in its run summary.
 3. If the switch is off, it stops there. If the switch is on, or if the owner clicked **Run workflow**, it goes on.
 4. A job that can only read the repository installs the packages, builds the derived files and makes one release commit. It rebuilds that commit from scratch and compares the two.
-5. A second job that installs nothing checks what the commit contains, then pushes a tag for each unit that has a new version: `v*` for the platform, and `sdk-v*`, `cli-v*`, `mcp-v*`, `plugin-v*`, `openclaw-v*` and `demo-v*` for the rest. It moves the `stable` branch to the release commit.
+5. A second job that installs nothing checks that it received exactly the commit the first job verified, and what that commit contains, then pushes a tag for each unit that has a new version: `v*` for the platform, and `sdk-v*`, `cli-v*`, `mcp-v*`, `plugin-v*`, `openclaw-v*` and `demo-v*` for the rest. It moves the `stable` branch to the release commit.
 6. It creates the GitHub Release. The notes are generated from the commit subjects since the previous release. The download zips and their checksums are attached.
 7. It starts [`release.yml`](../../.github/workflows/release.yml) (npm and PyPI) and [`release-mcp-server.yml`](../../.github/workflows/release-mcp-server.yml) (npm and the MCP Registry) on each package's own new tag. Each one runs the checks again, then publishes that package if its registry does not have the version yet.
 8. A last job waits for the registries to serve the new versions and records the minutes from merge to registry.
@@ -116,9 +118,11 @@ The checks have limits:
 
 ## Is the package itself in order?
 
-Some mistakes used to surface only when somebody ran the publish. `packages.test.js` finds them in the pull request instead. Every package in the repository that is not marked `private` must be a unit in `release.json`. Each one must ship the files that its manifest points at and that its code imports, built and not source, and must name this repository, which npm requires for provenance.
+Some mistakes used to surface only when somebody ran the publish. `packages.test.js` finds them in the pull request instead. Every package in the repository that is not marked `private` must be a unit in `release.json`. Each one must ship the files that its manifest points at, that its code imports and that its code reads, built and not source. It must declare every package it imports, and it must name this repository, which npm requires for provenance.
 
-The platform guide shows real responses that were captured once. CI starts a server on every push and asks it the same questions. An example whose shape has changed fails the run, and the message says how to capture it again.
+Two more tests stand beside it. `unit-paths.test.js` asks git whether a change to each shipped file would give its unit a new version, and names the line to change in `release.json` if not. `plugin-config.test.js` checks that every script, folder and npm package named in the plugin's config exists.
+
+The platform guide shows real responses that were captured once. CI starts a server on every push and asks it the same questions. An example whose call, status, sample code or shape has changed fails the run, and the message says how to capture it again.
 
 ## The switch and the one click path
 
@@ -138,7 +142,7 @@ Agents prepare a release and ask for it. They do not run the publish workflows, 
 ## How to check the state
 
 - **On GitHub:** the summary of the latest `release-on-merge` run shows the plan. The Releases page shows what has been released.
-- **Every day:** the [`registry-check`](../../.github/workflows/registry-check.yml) workflow compares the versions computed from main with what the registries serve. If they differ, the run fails and it opens one issue named "A registry trails the repo". The issue closes itself when they match again. While the switch is off, expect this issue whenever main has a change that has not been released. The same run reports the share of recent commits that touched a derived file.
+- **Every day:** the [`registry-check`](../../.github/workflows/registry-check.yml) workflow compares the versions computed from main with what the registries serve. If they differ, the run fails and it opens one issue named "A registry trails the repo". The issue closes itself when they match again. A registry that does not answer after three tries also fails the run, because a check that could not ask has not passed. While the switch is off, expect this issue whenever main has a change that has not been released. The same run reports the share of recent commits that touched a derived file.
 - **On your machine:** this reads and prints, and changes nothing.
 
 ```powershell

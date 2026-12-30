@@ -90,6 +90,18 @@ jobs:
       - name: Run MCP server typecheck
         run: npm run typecheck --prefix mcp-server
 
+      # `npm run derive` compiles this package without looking at its types, and
+      # its npm tarball holds what derive compiled.
+      - name: Run OpenClaw plugin typecheck
+        run: |
+          npm ci --no-audit --no-fund --prefer-offline --ignore-scripts --prefix packages/openclaw-plugin
+          npm run typecheck --prefix packages/openclaw-plugin
+
+      # The one generated file that is committed, because making it needs Python
+      # and a build host may have none. This test makes it again and compares.
+      - name: Captured hook contexts of the stops pages are current
+        run: python3 -m unittest discover -s hooks/tests -p "test_stops_hook_contexts.py"
+
       - name: Run cross-SDK integration suite
         run: npm run sdk:integration
 

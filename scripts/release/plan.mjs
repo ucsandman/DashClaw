@@ -20,7 +20,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const { STAMP_PATH, loadManifest, resolveVersions, toPep440 } = require('./lib/versions.cjs');
+const { STAMP_PATH, loadManifest, pathspecs, resolveVersions, toPep440 } = require('./lib/versions.cjs');
 
 function tryGit(root, args) {
   try {
@@ -30,12 +30,15 @@ function tryGit(root, args) {
   }
 }
 
+/** The answer of a registry. A timeout, a rate limit or a server error gets two more tries. */
 async function httpStatus(url) {
-  try {
-    const res = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(15_000), headers: { accept: 'application/json' } });
-    return res.status;
-  } catch {
-    return 0;
+  for (let attempt = 1; ; attempt += 1) {
+    let status = 0;
+    try {
+      status = (await fetch(url, { method: 'GET', signal: AbortSignal.timeout(15_000), headers: { accept: 'application/json' } })).status;
+    } catch { /* unreachable: status 0 */ }
+    if (status === 200 || status === 404 || attempt === 3) return status;
+    await new Promise((r) => setTimeout(r, attempt * 2_000));
   }
 }
 
@@ -91,10 +94,30 @@ function newestHandTag(tags, prefixes) {
     .sort((a, b) => compareVersions(b.version, a.version))[0] ?? null;
 }
 
-/** What to tell the owner when a release made by hand stands in the way, or null. */
-export function handReleaseProblem(plan) {
+/**
+ * How this commit relates to the newest release of a unit, when versions alone
+ * would say "nothing to do":
+ *
+ *   'backwards'  a newer version is out, yet this commit is not older than the
+ *                commit it was cut from. So the number went down (a lowered
+ *                start, a path that no longer counts) and would never ship.
+ *   'unmoved'    the version is out, yet the unit's files have changed since.
+ *
+ * null for an old commit that is run again, and for a tag this checkout lacks.
+ */
+function wrongVersion(root, head, unit, tag, outdated) {
+  const cutFrom = tryGit(root, ['rev-parse', '--verify', '--quiet', `refs/tags/${tag}^{commit}^`]);
+  if (!cutFrom || !head || tryGit(root, ['merge-base', '--is-ancestor', head, cutFrom]) !== null) return null;
+  if (outdated) return 'backwards';
+  return tryGit(root, ['diff', '--quiet', cutFrom, head, '--', ...pathspecs(unit)]) === null ? 'unmoved' : null;
+}
+
+/** What to tell the owner when this commit cannot be released as computed, or null. */
+export function releaseProblem(plan) {
   const lines = [];
   for (const u of plan.units) {
+    if (u.wrongVersion === 'backwards') lines.push(`${u.name} is computed as ${u.version}, but ${u.newestTag} is already released and this commit is newer than that release. So "start" of ${u.name} in release.json was set too low, or its path list no longer counts a commit it counted before. Set "start" above ${u.newestTag.replace(/^.*?(?=\d+\.\d+\.\d+$)/, '')}.`);
+    if (u.wrongVersion === 'unmoved') lines.push(`${u.name} ${u.version} is already released, but its files have changed since. So "start" of ${u.name} in release.json equals a released version. Set it above ${u.version}.`);
     // Tags are pushed before anything is published, so a registry that has a
     // version without its tag got it from somewhere else.
     const taken = u.needsRelease && u.targets.find((t) => t.state === 'published');
@@ -136,6 +159,7 @@ export async function buildPlan(root, { offline = false, remote = 'origin', regi
     const byHand = newestHandTag(knownTags, unit.handTagPrefixes || []);
     const handTag = decidingTag && madeByHand(root, decidingTag) ? decidingTag
       : byHand && compareVersions(byHand.version, version) >= 0 ? `${byHand.prefix}${byHand.version}` : null;
+    const wrong = resolved.source === 'git' && decidingTag && !handTag ? wrongVersion(root, resolved.commit, unit, decidingTag, outdated) : null;
     const targets = [];
     for (const target of unit.publish || []) {
       const state = !registries || resolved.source !== 'git' ? 'unknown' : await registryState(target, version);
@@ -151,6 +175,7 @@ export async function buildPlan(root, { offline = false, remote = 'origin', regi
       outdated,
       newestTag: newest ? `${unit.tagPrefix}${newest}` : null,
       handTag,
+      wrongVersion: wrong,
       commitsSinceBase: resolved.detail[name]?.commits ?? null,
       targets,
     });
@@ -164,6 +189,7 @@ export async function buildPlan(root, { offline = false, remote = 'origin', regi
     units,
     release: units.some((u) => u.needsRelease),
     trailing: units.flatMap((u) => u.targets.filter((t) => t.state === 'missing').map((t) => `${t.name || t.to} ${u.version}`)),
+    unread: units.flatMap((u) => u.targets.filter((t) => registries && t.state === 'unknown').map((t) => `${t.name || t.to} on ${t.to}`)),
   };
 }
 
@@ -202,7 +228,7 @@ function render(plan) {
     }
   }
   lines.push('');
-  const problem = handReleaseProblem(plan);
+  const problem = releaseProblem(plan);
   if (problem) lines.push(`PROBLEM: ${problem}`, '');
   lines.push(plan.release
     ? `A release of this commit would tag: ${plan.units.filter((u) => u.needsRelease).map((u) => u.tag).join(', ')}`
@@ -258,7 +284,7 @@ async function main() {
       `needs_publish=${Object.values(refs).some((tags) => tags.length > 0)}`,
       '',
     ].join('\n'));
-    const problem = handReleaseProblem(plan);
+    const problem = releaseProblem(plan);
     if (problem) {
       // stderr, because the workflow sends stdout to a file.
       for (const line of problem.split('\n')) process.stderr.write(`::error::${line}\n`);
@@ -266,9 +292,14 @@ async function main() {
     }
   }
   if (args.has('--check')) {
-    const problem = handReleaseProblem(plan);
+    const problem = releaseProblem(plan);
     if (problem) {
       process.stderr.write(`\n${problem}\n`);
+      process.exit(1);
+    }
+    // Silence is not a yes: a check that could not ask has not passed.
+    if (plan.unread.length || plan.source !== 'git') {
+      process.stderr.write(`\nNot checked: ${plan.source !== 'git' ? 'versions could not be computed from git history' : `no clear answer about ${plan.unread.join(', ')}`}. This says nothing about the versions. Run it again.\n`);
       process.exit(1);
     }
     const untagged = plan.units.filter((u) => u.needsRelease).map((u) => u.tag);

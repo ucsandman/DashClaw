@@ -1,0 +1,13 @@
+-> {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"dashclaw-install-test","version":"1"}}}
+<- {"result":{"protocolVersion":"2025-06-18","capabilities":{"prompts":{}},"serverInfo":{"name":"@dashclaw/mcp-server","version":"3.1.11"}},"jsonrpc":"2.0","id":1}
+-> {"jsonrpc":"2.0","method":"notifications/initialized"}
+-> {"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}
+<- {"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"Method not found"}}
+-> {"jsonrpc":"2.0","id":3,"method":"resources/list","params":{}}
+<- {"jsonrpc":"2.0","id":3,"error":{"code":-32601,"message":"Method not found"}}
+-> {"jsonrpc":"2.0","id":4,"method":"resources/templates/list","params":{}}
+<- {"jsonrpc":"2.0","id":4,"error":{"code":-32601,"message":"Method not found"}}
+!! [dashclaw] WARNING: governance tools NOT registered — DASHCLAW_API_KEY is missing while its counterpart is set. Agents on this server are running UNGOVERNED (no dashclaw_guard/dashclaw_record). Set DASHCLAW_API_KEY to restore governance.
+!! {"timestamp":"2026-12-29T21:18:44.615Z","level":"info","event":"server.ready","name":"@dashclaw/mcp-server","version":"3.1.11","stateHome":"/tmp/dc-cwd-89zBRW/.dashclaw-local","governance":false}
+!! @dashclaw/mcp-server running on stdio
+!! [dashclaw] auto-derived agent_id from MCP clientInfo: dashclaw-install-test

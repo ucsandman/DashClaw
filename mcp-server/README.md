@@ -177,7 +177,7 @@ lives in [`.env.example`](./.env.example).
 | `--key` | `DASHCLAW_API_KEY` | (empty) | API key (`oc_live_` prefix) |
 | `--agent-id` | `DASHCLAW_AGENT_ID` | (empty) | Default agent ID (auto-derived from MCP `clientInfo.name` when empty) |
 | | `DASHCLAW_MODE` | `authoritative` | DashClaw gate mode (only `authoritative` is supported) |
-| | `DASHCLAW_LOCAL_HOME` | `<cwd>/.dashclaw-local` | Where local state lives (see Storage below) |
+| | `DASHCLAW_LOCAL_HOME` | `<cwd>/.dashclaw-local` | Where local state lives (see Storage and Troubleshooting below) |
 | | `DASHCLAW_TIMEOUT_MS` | `30000` | DashClaw API request timeout |
 | | `DASHCLAW_LOCK_STALE_MS` | `30000` | Stale file-lock threshold for local state files |
 | | `DASHCLAW_AUDIT_MAX_ENTRIES` | (unlimited) | Cap retained audit entries |
@@ -189,7 +189,7 @@ CLI args take precedence over environment variables.
 ## Storage
 
 Local-first state under **`.dashclaw-local/`** in the working directory
-(override with `DASHCLAW_LOCAL_HOME`). Plain JSON — human-readable,
+(override with `DASHCLAW_LOCAL_HOME`, fallbacks under Troubleshooting). Plain JSON — human-readable,
 diffable, zero native dependencies:
 
 | File | Holds |
@@ -199,6 +199,29 @@ diffable, zero native dependencies:
 
 Secrets are never written here — tokens stay in the environment, read at call
 time.
+
+## Troubleshooting
+
+### Where local state lives
+
+The server picks the first directory it can write to:
+
+1. `DASHCLAW_LOCAL_HOME`, when set. If it cannot be written the server stops
+   with an error that names the variable. It does not fall back.
+2. `.dashclaw-local` in the working directory.
+3. `.dashclaw-local` in your home directory.
+4. `dashclaw-local-<user>` in the system temporary directory. The system may
+   delete it, so set `DASHCLAW_LOCAL_HOME` if you want to keep the audit trail.
+
+MCP hosts often start a server in a directory it cannot write to, such as `/`.
+When the server uses option 3 or 4 it says which directory and why in one
+`state.home_fallback` line on stderr. The `server.ready` line also shows the
+directory in `stateHome`.
+
+### Agent driven installs
+
+An AI assistant that installs this server for you can follow
+[`llms-install.md`](https://github.com/ucsandman/DashClaw/blob/main/mcp-server/llms-install.md).
 
 ## License
 

@@ -26,6 +26,7 @@ import apiDocs from './steps/api-docs.mjs';
 import bundles from './steps/bundles.mjs';
 import counts from './steps/counts.mjs';
 import guide from './steps/guide.mjs';
+import stops from './steps/stops.mjs';
 
 const require = createRequire(import.meta.url);
 const { STAMP_PATH, toPep440 } = require('./lib/versions.cjs');
@@ -33,7 +34,7 @@ const { STAMP_PATH, toPep440 } = require('./lib/versions.cjs');
 // Order matters: bundles zip what mirrors produced. Mirrors come first because
 // they need no installed packages: a checkout before `npm install` still gets
 // the hook scripts that a running agent session depends on.
-export const STEPS = [mirrors, tsLib, apiDocs, counts, guide, bundles];
+export const STEPS = [mirrors, tsLib, apiDocs, counts, guide, stops, bundles];
 
 function stampManifests(ctx) {
   for (const [name, unit] of Object.entries(ctx.manifest.units)) {

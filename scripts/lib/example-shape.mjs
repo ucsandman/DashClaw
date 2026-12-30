@@ -12,6 +12,35 @@ const kind = (v) => (v === null || v === undefined ? 'nothing' : Array.isArray(v
 /** One object with the keys of every object in a list, so an optional key counts once. */
 const merged = (list) => Object.assign({}, ...list.filter((v) => kind(v) === 'object').reverse());
 
+// What differs between two runs and means nothing: the server's address, the
+// agent's name, the ids it gave out and the day of the capture.
+const settle = (value) => (typeof value === 'string' ? value : JSON.stringify(value) ?? '')
+  .replace(/https?:\/\/[\w.-]+(?::\d+)?/g, '<server>')
+  .replace(/\bguide-(?:capture-agent|check-\d+)\b/g, '<agent>')
+  .replace(/\b(?:act|asm|cap|gp)_(?:gd_)?(?:<\w+>|[a-f0-9-]{8,})/g, '<id>');
+
+/** What a reader copies or relies on: the call, its status and the sample code. */
+const EXACT = ['method', 'path', 'command', 'request', 'status', 'keyKind', 'tool', 'code'];
+
+/**
+ * Compare a captured example with a fresh one: the call word for word, and the
+ * response by its shape.
+ * @returns {string[]} one line per difference
+ */
+export function exampleDiff(example, fresh) {
+  const parse = (text) => {
+    try {
+      return JSON.parse(text);
+    } catch {
+      return text;
+    }
+  };
+  return [
+    ...EXACT.filter((key) => settle(example[key]) !== settle(fresh[key])).map((key) => `the ${key} in the guide is not the one that was sent or received`),
+    ...shapeDiff(parse(example.response), parse(fresh.response)),
+  ];
+}
+
 /** @returns {string[]} one line per difference, empty when the shapes agree */
 export function shapeDiff(captured, live, path = '') {
   const a = kind(captured);
