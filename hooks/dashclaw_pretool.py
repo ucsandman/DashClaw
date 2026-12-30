@@ -118,7 +118,7 @@ _load_dotenv()
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dashclaw_agent_intel import classify_bash, scan_file_operation, classify_tool, McpHealthMonitor
 from dashclaw_agent_intel.bash_classifier import is_bounded_rm, is_regenerable_artifact_rm
-from dashclaw_agent_intel.command_mask import scrub_command_text, scrub_values
+from dashclaw_agent_intel.command_mask import scrub_command_text, scrub_quoted_secrets, scrub_values
 from dashclaw_agent_intel.command_parser import parse_command
 from dashclaw_agent_intel.written_paths_ledger import (
     extract_exec_candidates,
@@ -1279,7 +1279,9 @@ def _db_containment_available(tool_name, tool_input):
     scan redacts a postgres(ql)://user:pass@host literal inside the recorded
     act, and promotion replays that recorded act byte-for-byte, so such an
     action could be staged and then never replayed. Those stay on the
-    approval rail, which is today's behavior for them."""
+    approval rail, which is today's behavior for them. A command with any
+    other masked secret is excluded for the same reason: the replay would run
+    it with "[REDACTED]" in place of the value."""
     if dashclaw_db_containment is None:
         return False
     if tool_name != "Bash":
@@ -1291,7 +1293,7 @@ def _db_containment_available(tool_name, tool_input):
     command = _bash_command(tool_input)
     if not command or not dashclaw_db_containment.is_db_command(command):
         return False
-    if dashclaw_db_containment.has_pg_url_literal(command):
+    if dashclaw_db_containment.has_pg_url_literal(command) or scrub_command_text(command) != command:
         return False
     return dashclaw_db_containment.detect_db_target(command, WORKSPACE) is not None
 
@@ -1895,6 +1897,11 @@ def _handle_contained_db(guard_resp, tool_name, tool_input, tool_use_id, action_
                              "the command carries an inline connection string, which the "
                              "ledger redacts — it could be staged but never replayed "
                              "byte-exact, so it belongs on the approval rail")
+    if scrub_command_text(command) != command:
+        _fail_db_containment(tool_use_id, action_id,
+                             "the command carries a secret, which is masked in the ledger "
+                             "-- it could be staged but never replayed as written, so it "
+                             "belongs on the approval rail")
     if not ref:
         _fail_db_containment(tool_use_id, action_id,
                              "the server stamped no usable containment ref")
@@ -2296,6 +2303,7 @@ def _scrub_act_text(text):
     Scrub BEFORE capping: a redaction can lengthen the text past the server cap."""
     if not text:
         return text
+    text = scrub_quoted_secrets(text)
     for pattern, replacement in _ACT_SCRUB_PATTERNS:
         text = pattern.sub(replacement, text)
     return _ACT_SCRUB_KV.sub(lambda m: m.group(1) + "=[REDACTED]", text)

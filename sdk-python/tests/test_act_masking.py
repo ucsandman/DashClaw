@@ -95,10 +95,10 @@ class ActMaskingTests(unittest.TestCase):
 
     def test_every_field_shows_what_follows_a_value(self):
         for name, mask in FIELDS.items():
-            for row in VECTORS["sdks"]["text"] + VECTORS["sdks"]["quoted"]:
+            for row in VECTORS["text"] + VECTORS["quoted"]:
                 with self.subTest(name, text=row["text"]):
                     self.assertEqual(mask(row["text"]), row["masked"])
-            for text in VECTORS["sdks"]["visible"]:
+            for text in VECTORS["visible"]:
                 with self.subTest(name, text=text):
                     self.assertEqual(mask(text), text)
 

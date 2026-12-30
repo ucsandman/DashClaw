@@ -94,6 +94,9 @@ _RUNS_STRINGS_PATTERN = re.compile(
 _UNCLEAR_QUOTES_PATTERN = re.compile("/\\*|<#|\\$\\w*\\$|[\u2018-\u201e]")
 
 
+_QUOTE_MARK_PATTERN = re.compile(r"[\"'\\`^\n]")
+
+
 class _QuoteTracker:
     """Tell whether an index is outside quotes. Shells disagree about escapes, and
     a comment may hold a lone apostrophe, so every reading of the text has to
@@ -102,27 +105,28 @@ class _QuoteTracker:
     def __init__(self, text):
         self._text = text
         self._at = 0
-        # [escape character, restarts on each line, open quote, skip next]
-        self._readings = [[escape, per_line, "", False]
+        # [escape character, restarts on each line, open quote, escaped index]
+        self._readings = [[escape, per_line, "", -1]
                           for escape in ("", "\\", "`", "^") for per_line in (False, True)]
 
     def outside(self, index):
-        for char in self._text[self._at:index]:
+        for mark in _QUOTE_MARK_PATTERN.finditer(self._text, self._at, index):
+            at, char = mark.start(), mark.group()
             for reading in self._readings:
-                escape, per_line, quote, skip = reading
+                escape, per_line, quote, escaped = reading
                 if per_line and char == "\n":
-                    reading[2], reading[3] = "", False
-                elif skip:
-                    reading[3] = False
+                    reading[2] = ""
+                elif at == escaped:
+                    pass
                 elif char == escape and quote != "'":
-                    reading[3] = True
+                    reading[3] = at + 1
                 elif quote:
                     if char == quote:
                         reading[2] = ""
                 elif char in "\"'":
                     reading[2] = char
-        self._at = max(self._at, index)
-        return not any(quote or skip for _, _, quote, skip in self._readings)
+        self._at = index
+        return not any(quote or escaped == index for _, _, quote, escaped in self._readings)
 
 
 def _scrub_quoted_secrets(text):

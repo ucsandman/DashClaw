@@ -28,7 +28,7 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dashclaw_agent_intel.http_client import request_with_retry, encode_json_body
 from dashclaw_agent_intel.stop_state import contained_turn_path as _contained_turn_path
-from dashclaw_agent_intel.command_mask import scrub_command_text
+from dashclaw_agent_intel.command_mask import scrub_command_text, scrub_quoted_secrets
 from dashclaw_agent_intel.command_parser import parse_command as _parse_command
 from dashclaw_agent_intel.written_paths_ledger import record_written_paths as _ledger_record
 
@@ -574,6 +574,7 @@ def _scrub_act_text(text):
     only on the copy a human reads."""
     if not text:
         return text
+    text = scrub_quoted_secrets(text)
     for pattern, replacement in _ACT_SCRUB_PATTERNS:
         text = pattern.sub(replacement, text)
     text = _ACT_SCRUB_KV.sub(lambda m: m.group(1) + "=[REDACTED]", text)

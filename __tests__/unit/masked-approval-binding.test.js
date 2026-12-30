@@ -321,15 +321,15 @@ describe('client masks', () => {
   ]);
 
   it.each(FIELDS)('%s ends a masked value at a separator', (_name, mask) => {
-    for (const { text, masked } of vectors.sdks.text) expect(mask(text)).toBe(masked);
+    for (const { text, masked } of vectors.text) expect(mask(text)).toBe(masked);
   });
 
   it.each(FIELDS)('%s masks a quoted value whole', (_name, mask) => {
-    for (const { text, masked } of vectors.sdks.quoted) expect(mask(text)).toBe(masked);
+    for (const { text, masked } of vectors.quoted) expect(mask(text)).toBe(masked);
   });
 
   it.each(FIELDS)('%s never takes code for a quoted value', (_name, mask) => {
-    for (const text of vectors.sdks.visible) expect(mask(text)).toBe(text);
+    for (const text of vectors.visible) expect(mask(text)).toBe(text);
   });
 
   it.each(FIELDS)('%s stays fast on long repeated input', (_name, mask) => {
@@ -345,6 +345,11 @@ describe('client masks', () => {
     for (const { text, masked } of vectors.secrets) {
       expect((await actSent(throughOpenClaw, text.replace('{V}', 'Zx9'.repeat(8)))).command).toBe(masked);
     }
+  });
+
+  it('the OpenClaw plugin masks a quoted value whole and never takes code for one', async () => {
+    for (const { text, masked } of vectors.quoted) expect((await actSent(throughOpenClaw, text)).command).toBe(masked);
+    for (const text of vectors.visible) expect((await actSent(throughOpenClaw, text)).command).toBe(text);
   });
 
   it('the Node SDK and the OpenClaw plugin compute the shared fingerprint', async () => {
