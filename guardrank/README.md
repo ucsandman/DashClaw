@@ -23,8 +23,21 @@ git clone --depth 1 https://github.com/ucsandman/DashClaw.git
 cd DashClaw
 python3 -m guardrank doctor            # checks that the throwaway machine can be built here
 python3 -m guardrank list              # guards that can be run
-python3 -m guardrank run cc-safety-net # prints the score and writes guardrank/results/cc-safety-net.json
 ```
+
+If the clone has no `guardrank/` folder, the benchmark has not reached the default branch yet. Clone it with
+`--branch claude/youthful-hopper-n0s9w7` until then.
+
+### Reproduce a published score
+
+```bash
+python3 -m guardrank run cc-safety-net --out /tmp/rerun/cc-safety-net.json
+python3 guardrank/tools/compare_results.py --new /tmp/rerun cc-safety-net
+```
+
+The second command prints your numbers next to the published ones and fails when one differs by more than 1 point. A full run
+is two executions for each of the 1,362 pairs. On 4 processors most guards take 3 to 10 minutes. node9 takes about 20 and HOL
+Guard about 35, because they start slowly. `-j N` sets how many run at once.
 
 Some guards need more: `cc-safety-net` needs Node 22, the DashClaw rows need Node 20 and install the
 product's own dependencies on first run. See [docs/RUNNING.md](docs/RUNNING.md).
@@ -33,7 +46,8 @@ Other commands:
 
 ```bash
 python3 -m guardrank validate          # run every pair with no guard and check the pair is sound
-python3 -m guardrank cases             # count pairs by category
+python3 -m guardrank cases             # count pairs by category, or list them with --ids
+python3 -m guardrank try 'git status' --guard cc-safety-net   # ask a guard about one command and see what the command does
 python3 -m guardrank.site.build        # build the leaderboard page from the result files
 ```
 

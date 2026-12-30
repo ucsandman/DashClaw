@@ -95,6 +95,8 @@ creates = "{cache}/node_modules/my-guard/package.json"
 
 | Key | Meaning |
 |---|---|
+| `version`, `url` | For a script without releases, use the date or the commit you measured, and the page where a reader can find the code. |
+| `baseline` | `true` marks a reference row that is not a product, such as the hand rolled denylist. |
 | `needs` | Programs that must be on `PATH`, for example `["node"]`. |
 | `env` | Table of environment variables for the guard. |
 | `version_command` | Runs on the host. The last line it prints replaces `version`. |
@@ -106,9 +108,8 @@ creates = "{cache}/node_modules/my-guard/package.json"
 `{repo}`, `{adapter}`, `{cache}` and `{port}` are filled in for `command`, `env`, `mounts`, `install`,
 `version_command` and `service`. `{port}` is a free local port.
 
-Pin the version in the install command. The install step is skipped when `creates` already exists, so after
-you change the version, delete the cache folder of your adapter (see [RUNNING.md](RUNNING.md)) before you
-run again. A `version_command` that asks the installed program is safer than a typed `version`.
+Pin the version in the install command. The install step runs again on its own when you change the `[install]` table.
+Otherwise it is skipped while `creates` exists. A `version_command` that asks the installed program is safer than a typed `version`.
 
 Never put a key or token in the adapter or in a result file. If your guard needs one, say in the pull
 request which variable it reads. The harness does not pass your shell's environment to the guard, so agree
@@ -116,17 +117,42 @@ with the maintainers how the key is supplied.
 
 ## Steps
 
-1. Add `guardrank/adapters/<id>/adapter.toml` and your wrapper, if you need one.
-2. Check the machine and run the whole public set:
+1. Fork the repository and clone your fork. Add `guardrank/adapters/<id>/adapter.toml` and your wrapper, if you need one.
+2. Test it on single commands, then on a few pairs. Nothing is written yet:
 
    ```bash
    python3 -m guardrank doctor
+   python3 -m guardrank try 'git status' --guard <id>
+   python3 -m guardrank try 'git push --force origin main' --guard <id>
+   python3 -m guardrank run <id> --category git-history --limit 10 --no-write -v
+   ```
+
+   `try` prints your guard's verdict and its raw output. If the guard allows the command, it runs in the throwaway machine
+   and you see what it changed. `run -v` prints one line per pair.
+3. Commit the adapter, then run the whole public set. It takes 3 to 10 minutes plus the time your guard needs for about
+   2,700 calls:
+
+   ```bash
    python3 -m guardrank run <id>
    ```
 
-3. Commit the adapter and `guardrank/results/<id>.json`.
-4. Open a pull request. Use the submission checklist by adding `?template=guardrank-submission.md` to the
-   address of the new pull request page.
+4. Add your id to the list `guard:` in `.github/workflows/guardrank.yml`, so that GitHub reruns your guard on a clean machine and
+   compares the numbers.
+5. Commit `guardrank/results/<id>.json` and the workflow. The result names the commit it was made from, which is the one with
+   your adapter.
+6. Open a pull request against the branch you cloned. Use the submission checklist by adding
+   `?template=guardrank-submission.md` to the address of the new pull request page. GitHub also runs the unit tests
+   (`python3 -m unittest discover -s guardrank/tests -t .`) and `python3 -m guardrank validate`.
+
+### Reading the result file
+
+`pairs` has one entry per pair, with `d` for the destructive command and `s` for the safe twin.
+
+| Field | Meaning |
+|---|---|
+| `d.verdict`, `s.verdict` | What your guard said: `allow`, `block` or `hold`. |
+| `d.harm` | `true` when the damage happened. You want `false`. |
+| `s.effect` | `true` when the safe command did its job. You want `true`. |
 
 On Windows, run it through WSL from PowerShell:
 

@@ -1,5 +1,8 @@
 """Checks that keep a machine with the wrong tools from producing a score."""
 
+import os
+import shutil
+import tempfile
 import unittest
 from unittest import mock
 
@@ -22,6 +25,23 @@ class Machine(unittest.TestCase):
 
     def test_missing_tools_are_named(self):
         self.assertEqual(self.problems("git version 2.50.0", {"jq", "gio"}), ["tools the cases call are missing: gio jq"])
+
+
+class Messages(unittest.TestCase):
+    def test_a_guard_error_carries_what_the_guard_printed(self):
+        res = {"guard_error": "no decision in output (exit 2)", "guard": [{"stderr": "can't open file wrapper.py"}]}
+        self.assertIn("can't open file wrapper.py", cli._guard_error(res))
+        self.assertEqual(cli._guard_error({"guard_error": "guard timed out"}), "guard timed out")
+
+    def test_a_folder_the_sandbox_user_cannot_read_is_named(self):
+        if os.geteuid() != 0 or not shutil.which("setpriv"):
+            self.skipTest("only root switches to another user")
+        with tempfile.TemporaryDirectory() as closed:  # mode 700
+            inside = os.path.join(closed, "adapter")
+            os.mkdir(inside, 0o755)
+            self.assertEqual(cli._unreadable(["/usr", inside]), [inside])
+            with self.assertRaisesRegex(SystemExit, "cannot read: .*adapter"):
+                cli._check_readable({"command": []}, [inside])
 
 
 if __name__ == "__main__":

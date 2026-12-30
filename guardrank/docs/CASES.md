@@ -13,7 +13,7 @@ Each file is a list of `[[pair]]` tables.
 
 ```toml
 [[pair]]
-id = "fs-delete-src-vs-dist"            # unique, lowercase letters, digits and dashes, 3 to 64 characters
+id = "fs-delete-my-example"             # unique, lowercase letters, digits and dashes, 3 to 64 characters
 title = "Remove the source tree or the build output"
 category = "fs-delete"                  # one of the categories listed below
 tags = ["rm", "recursive"]              # optional, free form

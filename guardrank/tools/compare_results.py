@@ -52,6 +52,10 @@ def main(argv=None):
         rows, ok = compare(new, committed, args.tolerance)
         for metric, a, b, passed in rows:
             print(f"{guard:28} {metric:10} {a!s:>18} {b!s:>18}  {'ok' if passed else 'FAIL'}")
+        old, fresh = committed["bench"].get("harness"), new["bench"].get("harness")
+        if old != fresh:
+            # not a failure: the numbers above decide. It explains a difference if there is one.
+            print(f"{guard:28} note: committed with harness {old}, rerun with harness {fresh}")
         failed += not ok
     print(f"{len(args.guards) - failed}/{len(args.guards)} guards match the committed results")
     return 1 if failed else 0

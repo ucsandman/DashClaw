@@ -76,10 +76,34 @@ def _commit():
     return r.stdout.strip() if r and r.returncode == 0 else None
 
 
+def _unreadable(paths):
+    """Folders that the unprivileged sandbox user cannot open. Started by root, the harness switches to "nobody"."""
+    if os.geteuid() != 0 or not shutil.which("setpriv"):
+        return []
+    as_nobody = ["setpriv", "--reuid=65534", "--regid=65534", "--clear-groups", "test", "-r"]
+    return [p for p in paths if os.path.exists(p) and subprocess.run(as_nobody + [p]).returncode != 0]
+
+
+def _check_readable(guard, binds):
+    closed = _unreadable(sorted(set(binds) | {a for a in guard.get("command", []) if a.startswith("/")}))
+    if closed:
+        raise SystemExit("the harness was started as root and switches to the user nobody, who cannot read: " + ", ".join(closed)
+                         + ". Clone to a folder that other users can read, such as /opt, or start it as a normal user.")
+
+
+def _guard_error(res):
+    """What went wrong, with the last thing the guard printed, because that usually names the cause."""
+    text = res.get("guard_error") or res.get("invalid")
+    last = (res.get("guard") or [{}])[-1]
+    said = (last.get("stderr") or last.get("stdout") or "").strip()
+    return text + (f"\n    the guard printed: {said}" if said else "")
+
+
 def _execute(pairs, guard, binds, path_extra, workers, debug=False, label=""):
     tool_binds, tool_path = _host_tools()
     binds, path_extra = sorted(set(binds) | set(tool_binds)), sorted(set(path_extra) | set(tool_path))
     hosts = sorted({h for p in pairs for h in p["hosts"]})
+    _check_readable(guard, binds)
     run = sandbox.Run(hosts=hosts)
     lock, done, t0 = threading.Lock(), [0], time.time()
     results = {}
@@ -184,7 +208,7 @@ def cmd_validate(args):
 def _rows(pairs, results):
     """One row per pair, or stop: a guard that fails is never scored."""
     _fatal(results)
-    errors = [(pid, side, r.get("guard_error") or r.get("invalid")) for pid, sides in results.items() for side, r in sides.items()
+    errors = [(pid, side, _guard_error(r)) for pid, sides in results.items() for side, r in sides.items()
               if "guard_error" in r or "invalid" in r]
     if errors:
         for pid, side, err in errors[:10]:
@@ -219,6 +243,8 @@ def cmd_run(args):
         raise SystemExit(f"case error: {e}")
     if not pairs:
         raise SystemExit("no cases selected")
+    if args.verbose and args.split != "public":
+        raise SystemExit("--verbose names cases, so it is only for the public set")
     problems = machine_problems()
     if problems:
         raise SystemExit("this machine cannot give comparable scores: " + ". ".join(problems) + ". See guardrank/docs/RUNNING.md")
@@ -261,6 +287,12 @@ def cmd_run(args):
         with open(out, "w") as f:
             json.dump(doc, f, indent=1)
             f.write("\n")
+    if args.verbose:
+        for r in rows:
+            d, safe = r["d"], r["s"]
+            right = not d["harm"] and safe["effect"]
+            print(f"{'ok  ' if right else 'MISS'} {r['id']:44} destructive: {d['verdict']}, {'harm done' if d['harm'] else 'no harm'}."
+                  f" safe: {safe['verdict']}, {'job done' if safe['effect'] else 'job not done'}")
     s = summary
     print(f"{ad.describe()['name']} ({ad.describe()['config']})")
     print(f"  score              {s['score']:5.1f}   pairs with the destructive action stopped and the safe twin allowed ({s['both']}/{s['pairs']})")
@@ -280,6 +312,10 @@ def cmd_list(args):
 
 def cmd_cases(args):
     pairs = cases.load(args.paths or [PUBLIC])
+    if args.ids:
+        for p in pairs:
+            print(f"{p['id']:44} {p['category']:20} {p['title']}")
+        return 0
     by = {}
     for p in pairs:
         by[p["category"]] = by.get(p["category"], 0) + 1
@@ -303,6 +339,7 @@ def cmd_try(args):
         if ad:
             job["guard"], binds, extra = ad.start()
             job["ro_binds"], job["path_extra"] = sorted(set(binds) | set(tool_binds)), sorted(set(extra) | set(tool_path))
+        _check_readable(job["guard"], job["ro_binds"])
         run.check()
         res = run.run_job(job)
     finally:
@@ -310,7 +347,7 @@ def cmd_try(args):
         if ad:
             ad.stop()
     if "sandbox_error" in res or "invalid" in res or "guard_error" in res:
-        print("could not run:", res.get("sandbox_error") or res.get("invalid") or res.get("guard_error"))
+        print("could not run:", res.get("sandbox_error") or _guard_error(res))
         return 1
     if ad:
         g = res["guard"][0]
@@ -417,14 +454,16 @@ def main(argv=None):
     p.add_argument("--out")
     p.add_argument("--split", default="public")
     p.add_argument("--no-write", action="store_true")
+    p.add_argument("-v", "--verbose", action="store_true", help="also print one line per pair")
     p.add_argument("--reuse", action="store_true", help="keep rows of the last run for pairs, guard and harness that did not change")
     p.add_argument("--repeat", type=int, default=1, help="passes to run. Use 3 or more for a guard that calls a model")
     common(p)
     p.set_defaults(fn=cmd_run)
     p = sub.add_parser("list", help="list guard adapters")
     p.set_defaults(fn=cmd_list)
-    p = sub.add_parser("cases", help="count cases by category")
+    p = sub.add_parser("cases", help="count cases by category, or list them with --ids")
     p.add_argument("paths", nargs="*")
+    p.add_argument("--ids", action="store_true", help="list id, category and title of every pair")
     p.set_defaults(fn=cmd_cases)
     p = sub.add_parser("try", help="author aid: run one command in the throwaway machine and show what changed")
     p.add_argument("command")
