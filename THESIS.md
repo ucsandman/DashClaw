@@ -412,8 +412,8 @@ recorded, deliberate act that falsifier #3 (Regrowth) watches for.
   or Discord. Zero new pages (`/approve?link=` is a mode of the existing
   page), zero new policy types, zero new SDK methods, zero new MCP tools, zero
   new CLI commands. Two new tables (`approval_channel_tokens`,
-  `push_subscriptions`). Written by the implementing agent and pending the
-  owner's ratification.
+  `push_subscriptions`). Written by the implementing agent and approved by
+  the owner on 2026-12-30.
 - **2026-12-29: App pages 56 to 58 (`/stops`, `/stops/[slug]`).** A public
   index of dangerous command classes and one page per class, for developers who
   run coding agents unattended and search for the command that just hurt them.
