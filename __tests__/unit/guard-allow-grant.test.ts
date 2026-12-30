@@ -340,9 +340,9 @@ describe('allow_grant on a host, through the whole guard', () => {
 
 describe('a rule limited to a host, through the whole guard', () => {
   beforeEach(() => __resetGuardCaches());
-  const decide = async (policyType: string, url: string, target?: string) => {
+  const decide = async (policyType: string, url: string, target?: string, host = 'pay.example.com') => {
     const sql = createSqlMock({ taggedResponses: [rows([
-      { policy_type: policyType, name: 'Payments rule', rules: { action_types: ['api'], target_prefix: 'pay.example.com' } },
+      { policy_type: policyType, name: 'Payments rule', rules: { action_types: ['api'], target_prefix: host } },
     ])] });
     return evaluateGuard(freshOrg(), {
       agent_id: 'agent_1', action_type: 'api', declared_goal: 'send a request',
@@ -358,6 +358,14 @@ describe('a rule limited to a host, through the whole guard', () => {
     expect((await decide(policyType, 'https://pay.example.com/v1', 'https://docs.example.com')).decision).toBe(decision);
     expect((await decide(policyType, 'https://pay.example.com/v1')).decision).toBe(decision);
   });
+
+  it.each(['https://pay.example.com', '*.example.com', '.example.com', 'pay.example.com:443', 'pay.example.com.', 'pay.example.com/*'])(
+    'fires when the host is written as %s',
+    async (host) => {
+      expect((await decide('block_action_type', 'https://pay.example.com/v1', 'docs', host)).decision).toBe('block');
+      expect((await decide('block_action_type', 'https://pay.other.test/v1', 'docs', host)).decision).toBe('allow');
+    },
+  );
 
   it('stays quiet when neither the target nor the request is that host', async () => {
     expect((await decide('require_approval', 'https://other.test/x', 'https://docs.example.com')).decision).toBe('allow');
