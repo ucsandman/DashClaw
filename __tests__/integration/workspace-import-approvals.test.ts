@@ -19,6 +19,7 @@ import { newAccumulator } from '../../app/lib/guard/evaluate.accumulator';
 import { applyAllowGrants, applyOperatorApprovalGrant, applyScopedAllowGrants } from '../../app/lib/guard/evaluate.grants';
 import { getActivePolicies } from '../../app/lib/repositories/guardrails.repository';
 import { permissionBinding } from '../../app/lib/guard/scoped-permissions';
+import { GRANT_DEFAULT_TTL_DAYS } from '../../app/lib/policy-shapes';
 import type { GuardEvalContext, GuardSql, PolicyRow } from '../../app/lib/guard/types';
 import type { SqlTag } from '../../app/lib/types/db';
 
@@ -247,8 +248,19 @@ describe.runIf(Boolean(DATABASE_URL))('workspace import never creates a live app
       await db`DELETE FROM guard_policies WHERE org_id = ${orgId}`;
     });
     const later = () => new Date(Date.now() + 3_600_000).toISOString();
+    const grantRules = { action_type: 'api', target_prefix: 'example.test' };
+    const grantTtl = GRANT_DEFAULT_TTL_DAYS * 86_400_000;
 
     const importPolicy = (policy: Row) => call(routes.importBundle, bundleOf([{ active: 1, ...policy }], 'guard_policies'));
+
+    async function storedPolicy(id: string) {
+      const [policy] = await db`
+        SELECT active, agent_ids, rules, EXTRACT(EPOCH FROM created_at) * 1000 AS created_ms
+        FROM guard_policies WHERE id = ${id}
+      `;
+      if (!policy) throw new Error(`Expected imported policy ${id}`);
+      return policy;
+    }
 
     /** What the guard makes of a held action, given every policy now active here. */
     async function verdict() {
@@ -266,6 +278,8 @@ describe.runIf(Boolean(DATABASE_URL))('workspace import never creates a live app
       ['a scoped permission, which only a signed in person may create', () => ({ policy_type: 'allow_grant', rules: scoped() })],
       ['the same, with a type and rules the driver flattens', () => ({ policy_type: ['allow_grant'], rules: [scoped()] })],
       ['a grant that names no target', () => ({ policy_type: 'allow_grant', rules: JSON.stringify({ action_type: 'api', expires_at: later() }) })],
+      ['a grant with invalid activation metadata', () => ({ policy_type: 'allow_grant', rules: grantRules, active: 2 })],
+      ['a grant with invalid agent scope metadata', () => ({ policy_type: 'allow_grant', rules: grantRules, agent_ids: { ids: ['agent_victim'] } })],
     ])('refuses %s', async (_label, policy) => {
       const id = `gp_import_${run}_${sequence++}`;
       const imported = await importPolicy({ id, name: `forged ${id}`, ...policy() });
@@ -278,12 +292,65 @@ describe.runIf(Boolean(DATABASE_URL))('workspace import never creates a live app
 
     it('still imports a grant POST /api/policies would accept, and the guard honors it', async () => {
       const id = `gp_import_${run}_${sequence++}`;
+      const expiresAt = later();
       const imported = await importPolicy({
         id, name: `granted ${id}`, policy_type: 'allow_grant', agent_ids: null,
-        rules: JSON.stringify({ action_type: 'api', target_prefix: 'example.test', expires_at: later(), max_risk: 60, _grant: true }),
+        created_at: new Date(Date.now() - 2 * grantTtl).toISOString(),
+        rules: JSON.stringify({ ...grantRules, expires_at: expiresAt, max_risk: 60, _grant: true }),
       });
       expect(imported.json).toMatchObject({ imported: 1, skipped: 0, refused: [] });
+      const policy = await storedPolicy(id);
+      expect(JSON.parse(policy.rules).expires_at).toBe(expiresAt);
       expect(await verdict()).toBe('allow');
+    });
+
+    it.each([
+      { label: 'missing', createdAt: undefined },
+      { label: 'null', createdAt: null },
+      { label: 'invalid', createdAt: 'unknown' },
+      { label: 'in the future', createdAt: '2099-01-01T00:00:00.000Z' },
+    ])('gives an untimed grant a bounded lifetime when created_at is $label', async ({ createdAt }) => {
+      const id = `gp_import_${run}_${sequence++}`;
+      const before = Date.now();
+      const imported = await importPolicy({
+        id, name: `granted ${id}`, policy_type: 'allow_grant', created_at: createdAt,
+        active: false, agent_ids: ['agent_victim'], rules: grantRules,
+      });
+      const after = Date.now();
+      expect(imported.json).toMatchObject({ imported: 1, skipped: 0, refused: [] });
+      const policy = await storedPolicy(id);
+      expect(policy.active).toBe(0);
+      expect(JSON.parse(policy.agent_ids)).toEqual(['agent_victim']);
+      const storedRules = JSON.parse(policy.rules);
+      expect(storedRules).toMatchObject(grantRules);
+      const expiry = Date.parse(storedRules.expires_at);
+      expect(expiry).toBeGreaterThanOrEqual(before + grantTtl);
+      expect(expiry).toBeLessThanOrEqual(after + grantTtl);
+      expect(Number(policy.created_ms) + grantTtl).toBe(expiry);
+      expect(await verdict()).toBe('require_approval');
+    });
+
+    it('keeps the age of an untimed legacy grant that already expired', async () => {
+      const id = `gp_import_${run}_${sequence++}`;
+      const createdAt = Date.now() - 2 * grantTtl;
+      const imported = await importPolicy({
+        id, name: `granted ${id}`, policy_type: 'allow_grant',
+        created_at: new Date(createdAt).toISOString(), rules: grantRules,
+      });
+      expect(imported.json).toMatchObject({ imported: 1, skipped: 0, refused: [] });
+      const policy = await storedPolicy(id);
+      expect(Number(policy.created_ms)).toBe(createdAt);
+      expect(Date.parse(JSON.parse(policy.rules).expires_at)).toBe(createdAt + grantTtl);
+      expect(await verdict()).toBe('require_approval');
+    });
+
+    it('stores object-form webhook rules without changing their timeout policy', async () => {
+      const id = `gp_import_${run}_${sequence++}`;
+      const rules = { url: 'https://hooks.example.com/guard', on_timeout: 'require_approval' };
+      const imported = await importPolicy({ id, name: `webhook ${id}`, policy_type: 'webhook_check', rules });
+      expect(imported.json).toMatchObject({ imported: 1, skipped: 0, refused: [] });
+      const policy = await storedPolicy(id);
+      expect(JSON.parse(policy.rules)).toEqual(rules);
     });
   });
 });

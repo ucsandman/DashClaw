@@ -21,6 +21,7 @@ import {
 } from '../../../schema/schema.js';
 import type { SqlTag } from '../types/db';
 import { parseRules } from '../guardrails/short-list';
+import { GRANT_DEFAULT_TTL_DAYS } from '../policy-shapes';
 import { isValidWebhookUrl, validatePolicy } from '../validate';
 
 export const BUNDLE_FORMAT = 'dashclaw-workspace-bundle';
@@ -188,7 +189,7 @@ export type ImportCounts = Record<string, { imported: number; skipped: number }>
 export type RefusedPolicy = { id: string | null; name: string | null; reasons: string[] };
 
 /**
- * Why a policy row may not be imported, or [] when it may.
+ * Normalize a copy of a policy row for storage, or return refusal reasons.
  *
  * Only two policy types can do more than tighten, and each is held to what
  * POST /api/policies accepts. Without this a bundle carries what that route
@@ -208,15 +209,36 @@ export type RefusedPolicy = { id: string | null; name: string | null; reasons: s
  * No other type is refused, however malformed. Dropping a tightening policy
  * would loosen the workspace, and the guard reports one it cannot enforce.
  */
-function policyRefusals({ name, policy_type, rules }: Record<string, unknown>): string[] {
+function normalizeImportedPolicy(row: Record<string, unknown>): string[] {
+  const { name, policy_type, rules, active, agent_ids } = row;
   if (policy_type === 'webhook_check') {
-    const urlError = isValidWebhookUrl(parseRules(rules).url);
-    return urlError ? [urlError] : [];
+    const webhookRules = parseRules(rules);
+    const urlError = isValidWebhookUrl(webhookRules.url);
+    if (urlError) return [urlError];
+    if (typeof rules !== 'string') row.rules = JSON.stringify(webhookRules);
+    return [];
   }
   // A type that is not a string goes to the validator, which refuses it: the
   // driver would flatten ['allow_grant'] to 'allow_grant' (importedAsHistory).
   if (typeof policy_type === 'string' && policy_type !== 'allow_grant') return [];
-  return validatePolicy({ name, policy_type, rules }).errors;
+
+  const { valid, data, errors } = validatePolicy({ name, policy_type, rules, active, agent_ids });
+  if (!valid) return errors;
+  Object.assign(row, data);
+  row.active = data.active ?? 1;
+  row.agent_ids = data.agent_ids || null;
+
+  const grantRules = JSON.parse(data.rules);
+  if (!grantRules.expires_at) {
+    const now = Date.now();
+    const sourceCreatedAt = typeof row.created_at === 'string' ? Date.parse(row.created_at) : NaN;
+    const createdAt = Number.isFinite(sourceCreatedAt) ? Math.min(sourceCreatedAt, now) : now;
+    // Preserve the age of legacy grants, including ones that already expired.
+    row.created_at = new Date(createdAt).toISOString();
+    grantRules.expires_at = new Date(createdAt + GRANT_DEFAULT_TTL_DAYS * 86_400_000).toISOString();
+    row.rules = JSON.stringify(grantRules);
+  }
+  return [];
 }
 
 /** Creator ids the server gives its own rows. No bundle may claim one. */
@@ -282,7 +304,7 @@ function importedAsHistory(spec: BundleTableSpec, source: Record<string, unknown
  * columns insert as NULL/defaults so older-instance bundles still import.
  * Rows still open on the source instance land closed (importedAsHistory), and
  * a policy that would hand out what this instance withholds is refused
- * (policyRefusals): counted as skipped, and named in `refused`.
+ * (normalizeImportedPolicy): counted as skipped, and named in `refused`.
  */
 export async function importWorkspaceBundle(
   sql: SqlTag,
@@ -304,7 +326,8 @@ export async function importWorkspaceBundle(
         skipped += 1;
         continue;
       }
-      const reasons = spec.name === 'guard_policies' ? policyRefusals(source) : [];
+      const row = importedAsHistory(spec, source);
+      const reasons = spec.name === 'guard_policies' ? normalizeImportedPolicy(row) : [];
       if (reasons.length > 0) {
         skipped += 1;
         refused.push({
@@ -314,7 +337,6 @@ export async function importWorkspaceBundle(
         });
         continue;
       }
-      const row = importedAsHistory(spec, source);
       const present = allowed.filter((c) => row[c.name] !== undefined);
       const insertCols = ['org_id', ...present.map((c) => `"${c.name}"`)].join(', ');
       const values = present.map((c) =>
