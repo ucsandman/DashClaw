@@ -7,9 +7,12 @@ import { commandShapeKey } from '@/lib/policy-shapes';
 import {
   BUDGET_RULE,
   INTERRUPTION_BUDGET_DEFAULTS,
+  MISFIRE_THRESHOLD,
   budgetProposalId,
   deriveBudgetProposals,
   deriveLooseningProposals,
+  deriveMisfires,
+  deriveOverBudgetShapes,
   tuningCanMove,
   type InterruptVolumeRow,
   type LooseningPolicyRow,
@@ -161,6 +164,44 @@ describe('deriveBudgetProposals', () => {
     const justOver = INTERRUPTION_BUDGET_DEFAULTS.perWindow + 1;
     expect(deriveBudgetProposals([volume(justOver)], [policy()])).toHaveLength(1);
     expect(deriveBudgetProposals([volume(INTERRUPTION_BUDGET_DEFAULTS.perWindow)], [policy()])).toHaveLength(0);
+  });
+});
+
+describe('an ask a person denied never counts toward the limit', () => {
+  const limit = INTERRUPTION_BUDGET_DEFAULTS.shapePerWindow;
+  const asks = (n: number, denied?: boolean | null) =>
+    Array.from({ length: n }, () => ({ declared_goal: 'Bash: git push --force origin main', denied }));
+
+  it('stays under the limit however often the same command is denied', () => {
+    expect(deriveOverBudgetShapes(asks(limit * 20, true), commandShapeKey)).toEqual([]);
+  });
+
+  it('still relieves asks nobody answered, with denied ones mixed in', () => {
+    const mixed = [...asks(limit * 20, true), ...asks(limit + 1, false)];
+    expect(deriveOverBudgetShapes(mixed, commandShapeKey)).toEqual([{ key: 'git push', fired: limit + 1 }]);
+    expect(deriveOverBudgetShapes([...asks(limit * 20, true), ...asks(limit, false)], commandShapeKey)).toEqual([]);
+  });
+
+  it('counts a row that says nothing about an answer', () => {
+    expect(deriveOverBudgetShapes(asks(limit + 1), commandShapeKey)).toHaveLength(1);
+    expect(deriveOverBudgetShapes(asks(limit + 1, null), commandShapeKey)).toHaveLength(1);
+  });
+
+  it('says so where the operator reads the count', () => {
+    const [card] = deriveBudgetProposals(
+      [{ policy_id: 'gp_1', fired: 60, example_decision_ids: [] }],
+      [{ id: 'gp_1', name: 'Rule', policy_type: 'require_approval', rules: '{}' }],
+      { budget: 50 },
+    );
+    expect(card!.summary).toContain('not counting the ones you denied');
+  });
+
+  it('keeps denied holds in the misfire report, which counts holds and not answers', () => {
+    const now = '2026-12-30T12:00:00Z';
+    const rows = asks(MISFIRE_THRESHOLD, true).map((r) => ({
+      ...r, matched_policies: '["gp_1"]', created_at: '2026-12-30T11:00:00Z',
+    }));
+    expect(deriveMisfires(rows, commandShapeKey, new Set(['gp_1']), now)).toHaveLength(1);
   });
 });
 

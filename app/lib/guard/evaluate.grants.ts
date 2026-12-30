@@ -290,6 +290,8 @@ export async function applyApprovalPause(deps: GuardPhaseDeps, acc: GuardAccumul
  *    disarm BY FIRING IT is not a rule; catastrophe and control-plane
  *    interruptions keep reaching a human however noisy they get. Those surface
  *    as a proposal on /policies instead, where one click deactivates them.
+ *  - It never counts an ask a person denied. Being told no is an answer, so
+ *    repeating a denied command cannot earn the downgrade.
  *  - It never demotes when ANY gating policy is under budget. One healthy rule
  *    on the same action keeps the interrupt: relief is only ever as wide as
  *    the defect.
@@ -364,7 +366,7 @@ export async function applyInterruptionBudget(deps: GuardPhaseDeps, acc: GuardAc
     demote(
       'builtin:shape_budget',
       `"${shapeKey}" has asked for approval more than ${INTERRUPTION_BUDGET_DEFAULTS.shapePerWindow}× ` +
-      `in ${INTERRUPTION_BUDGET_DEFAULTS.windowHours}h`,
+      `in ${INTERRUPTION_BUDGET_DEFAULTS.windowHours}h without being denied`,
     );
   } catch (err) {
     // Fail closed: an unreadable budget leaves require_approval standing.

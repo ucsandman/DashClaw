@@ -217,6 +217,7 @@ function describe(item: InboxItem): Descriptor {
           evidence: [
             <><b>{p.evidence.fired}&times;</b> in {p.evidence.window_hours}h</>,
             <>budget <b>{p.evidence.budget}</b></>,
+            <>denied asks not counted</>,
             p.auto_demoted
               ? <>now <b>warning only</b></>
               : <><b>still interrupting</b> (ungrantable)</>,

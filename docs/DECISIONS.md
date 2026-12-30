@@ -1,5 +1,32 @@
 # Decision log
 
+## 2026-12-30: An ask a person denied does not count toward the interruption limit
+
+**Decision.** Both grains of the interruption budget (50 a day for a rule, 10 a day for a
+command shape) leave out every ask a person answered with Deny. Unanswered and approved
+asks count as before. Wes's call on 2026-12-30: "Denials do not count".
+
+**Context.** The budget of 2026-08-16 read volume only, on purpose, so that relief could
+reach an operator who had stopped answering. That also counted the asks of an operator who
+was answering, with no. Repeating a denied command was a way to get it downgraded to a
+warning, which is the thing the same entry rules out for `ungrantable` rules.
+
+**How.** The evidence queries read the recorded answer of the action behind each decision.
+One ask can write two decision rows, because a caller that runs `guard()` and then creates
+the action is evaluated twice, and only one row carries the action. The other takes the
+answer the same agent got for the same goal. Any mistake falls toward asking again.
+
+**Alternatives rejected.**
+- *Marking the default force push and mass delete rules `ungrantable`.* It also takes away
+  "don't ask again", which those rules offer on purpose, and it fixes two rules, not the count.
+- *Counting only approved asks.* Relief would again need a person who answers.
+
+**Still true.** Asks nobody answers count, so a rule left alone for a day still falls back to
+warnings at the limit. That is the budget's purpose. Mark a rule `ungrantable` when it must
+hold with nobody there. Proven on every CI run by check T2 in `scripts/policy-smoke.mjs`.
+
+Files: `app/lib/repositories/loosening.repository.ts`, `app/lib/posture/loosening.ts`, `app/lib/guard/evaluate.grants.ts`
+
 ## 2026-09-05 - One positioning sentence everywhere: "the approval layer for unattended AI agents"
 
 Set while preparing the Product Hunt launch (v5.33.11). Three different framings were live at once: the site title said "approval layer for unattended AI agents", the OG card said "Agent decision infrastructure", and the README opened on "your AI coding agent". Wes's call, in order of what he rejected:

@@ -487,7 +487,8 @@ export function derivePrecedentProposals(
 // from any engine, and the operator disabled the entire policy set.
 //
 // This rule reads the one signal that survives an operator who has given up:
-// how often the policy fired. No join, no rate, no clicks.
+// how often the policy asked without being told no. It needs no rate and no
+// clicks, and an ask a person denied does not count toward it.
 //
 // It is a DEFECT REPORT, not an authorization. Volume says a rule is
 // miscalibrated; it never says the underlying act is safe. So the enforcement
@@ -500,6 +501,7 @@ export function derivePrecedentProposals(
 
 export const INTERRUPTION_BUDGET_DEFAULTS = {
   /** Interruptions per rolling window past which a policy is over budget.
+   *  An ask a person denied is not counted, at either grain.
    *  ~2/hour sustained. Wes's org ran at 251/day against this. */
   perWindow: 50,
   /** Rolling evidence window. */
@@ -622,7 +624,7 @@ export function deriveBudgetProposals(
       title: `"${policyName}" is interrupting ${overBy}× faster than you can answer`,
       summary:
         `${fired} ${plural(fired, 'interruption', 'interruptions')} in the last ${windowHours}h ` +
-        `against a budget of ${budget}. ` +
+        `against a budget of ${budget}, not counting the ones you denied. ` +
         (ungrantable
           ? 'This rule is marked ungrantable, so nothing was relaxed automatically — ' +
             'a rule that can be disarmed by firing it is not a rule. Deactivate it here, ' +
@@ -658,17 +660,21 @@ export interface OverBudgetShape {
  * groups differently from the enforcement would describe relief the operator
  * is not getting, which is worse than no UI at all.
  *
+ * An ask a person denied is not counted. Repeating a command until the limit
+ * is reached must not be a way past the person who keeps saying no.
+ *
  * `shapeKeyOf` is injected rather than imported so this stays pure and the
  * caller controls the normalizer version.
  */
 export function deriveOverBudgetShapes(
-  goals: Array<{ declared_goal?: unknown }>,
+  goals: Array<{ declared_goal?: unknown; denied?: unknown }>,
   shapeKeyOf: (goal: unknown) => string | null,
   budget: number = INTERRUPTION_BUDGET_DEFAULTS.shapePerWindow,
 ): OverBudgetShape[] {
   if (!Number.isFinite(budget) || budget <= 0) return [];
   const counts = new Map<string, number>();
   for (const g of goals) {
+    if (g?.denied === true) continue;
     const key = shapeKeyOf(g?.declared_goal);
     if (!key) continue; // an unreadable goal is never budgeted
     counts.set(key, (counts.get(key) ?? 0) + 1);

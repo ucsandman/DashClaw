@@ -615,6 +615,53 @@ async function main() {
     await retirePolicy(pid);
   }
 
+  // T2: a denied ask never counts toward the interruption limit
+  // (docs/DECISIONS.md, 2026-12-30). Read through the loosening route, which
+  // reports the shapes the guard would relieve without the guard's 60s cache.
+  {
+    const agent = agentFor('t2');
+    const pid = await createPolicy('denied-asks', 'require_approval',
+      { action_types: ['smoke.denied'], action: 'require_approval', short_list: true }, [agent]);
+    const ask = (command) => ({
+      action_type: 'smoke.denied', declared_goal: `Bash: ${command}`, agent_id: agent,
+    });
+    const overLimit = async () => {
+      const res = await api('GET', '/api/policies/loosening?include_synthetic=1');
+      const report = res.json?.interruption_budget;
+      return { limit: report?.shape_per_window, keys: (report?.shapes_over_budget || []).map((s) => s.key) };
+    };
+    const limit = (await overLimit()).limit || 10;
+    const answer = (id, decision) => api('POST', `/api/approvals/${id}`, { decision });
+
+    // The caller that checks first and then creates the action: two decision
+    // rows for one ask, and only the second carries the denial.
+    let denied = 0;
+    for (let i = 0; i <= limit; i++) {
+      const payload = ask(`smokedeny${RUN} apply`);
+      await api('POST', '/api/guard?record=false', payload);
+      const created = await api('POST', '/api/actions', payload);
+      const id = created.json?.action_id || created.json?.action?.action_id;
+      if (id && (await answer(id, 'deny')).status < 400) denied += 1;
+    }
+    const waiting = [];
+    for (let i = 0; i <= limit; i++) {
+      const held = await api('POST', '/api/guard?record=true', ask(`smokewait${RUN} apply ${i}/x`));
+      if (held.json?.decision === 'require_approval' && held.json?.action_id) waiting.push(held.json.action_id);
+    }
+    const during = await overLimit();
+    check('T2', `${limit + 1} denied asks of one command are not over the limit`,
+      denied === limit + 1 && !during.keys.includes(`smokedeny${RUN} apply`),
+      `denied=${denied} over=${JSON.stringify(during.keys)}`);
+    check('T2', `${limit + 1} unanswered asks of one command still are`,
+      waiting.length === limit + 1 && during.keys.includes(`smokewait${RUN} apply`),
+      `waiting=${waiting.length} over=${JSON.stringify(during.keys)}`);
+    for (const id of waiting) await answer(id, 'deny');
+    const after = await overLimit();
+    check('T2', 'denying the waiting ones brings that command back under the limit',
+      !after.keys.includes(`smokewait${RUN} apply`), `over=${JSON.stringify(after.keys)}`);
+    await retirePolicy(pid);
+  }
+
   // H: agent's-advocate rollup (owner roadmap item 4)
   // Spec: docs/superpowers/specs/2026-07-02-agents-advocate-surface.md
   {
