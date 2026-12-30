@@ -56,6 +56,7 @@ describe('Integrations page with an unreadable setting', () => {
   it('saving only a toggle leaves the unreadable value alone', async () => {
     render(<IntegrationsPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Fix Discord' }));
+    fireEvent.click(screen.getByRole('switch'));
     fireEvent.click(screen.getByText('Save settings'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(saved('DASHCLAW_ALERTS_DISCORD')).toBeTruthy();

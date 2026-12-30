@@ -118,6 +118,15 @@ The evidence-binding check (`content.ref === containment_ref`) is unchanged and 
 - Skew matrix: old server + new hook → server never emits `db_branch`, hook never sees it; new server + old hook → hook never advertises `allow_contained:db`, server downgrades to `require_approval`.
 - A branch is never promoted by data copy or restore. Promotion is always a replay of the reviewed statement, so concurrent production writes between staging and promotion are never overwritten.
 
+## Amendment (2026-12-30): the command has to stay on the branch
+
+Run against two real databases with `DATABASE_URL` set in the shell, the prefix form above did not contain most commands. The shell fills in `"$DATABASE_URL"` before a prefix assignment applies, the prefix reaches only the first command of a chain, and an own `-h`, connection string or `\connect` wins over `PGHOST`. Two changes:
+
+- The rewrite is now `unset PGHOSTADDR PGSERVICE; export DATABASE_URL='<branch_url>' PGHOST='<branch_host>'; <command>`.
+- The hook advertises `allow_contained:db` only for a command it can fully read and that uses nothing but those two (`stays_on_copy` in `hooks/dashclaw_db_containment.py`, checked again before staging). Everything else lands as `require_approval`.
+
+Known limits: the hook cannot see an address that is written into other project files, is set only in the shell's own profile, or is used by a function, an extension or a foreign table inside the database. Prisma and drizzle-kit are accepted only from a folder with its own `package.json` and with a config in its plain form, because both have many ways to pick another file or address. They also run code of the project (generators, schema files, seed) and write local files, as they do without containment; only their database is a copy.
+
 ## Not in v1 (recorded so they are not silently promised)
 
 - SDK/MCP callers staging their own branch (needs a client-side driver contract).
