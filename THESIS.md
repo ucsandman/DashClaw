@@ -399,10 +399,12 @@ recorded, deliberate act that falsifier #3 (Regrowth) watches for.
   can switch one channel to answer any request. An API key can only switch it
   back.
   `GET` and `POST /api/approval-channels` give an admin per channel readiness,
-  the approvers and the admins they can be linked to, and a "send test
-  approval" action, which is what `/integrations` renders so that setup is a
-  click. `GET`, `POST` and `DELETE /api/push/subscriptions`
-  let a signed in admin register or remove their own browser for web push.
+  the approvers and the admins they can be linked to, the phones that get
+  notifications, and a "send test approval" action, which is what
+  `/integrations` renders so that setup is a click. `GET`, `POST` and
+  `DELETE /api/push/subscriptions` let a signed in admin register their own
+  browser for web push, and remove any phone in the workspace, for one that was
+  lost or whose owner has left.
   This is delivery of a governance decision to a human and the human's answer
   coming back. It gives agents no tool and no messaging capability, so it
   stays inside the boundary this document draws. Without it the hero surface
