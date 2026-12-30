@@ -11,13 +11,16 @@
  * random org id and deletes those rows in teardown.
  */
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import postgres from 'postgres';
 import { makeRequest } from '../helpers.js';
 import { BUNDLE_FORMAT, BUNDLE_VERSION } from '../../app/lib/repositories/workspace-bundle.repository';
 import { newAccumulator } from '../../app/lib/guard/evaluate.accumulator';
-import { applyOperatorApprovalGrant } from '../../app/lib/guard/evaluate.grants';
-import type { GuardSql } from '../../app/lib/guard/types';
+import { applyAllowGrants, applyOperatorApprovalGrant, applyScopedAllowGrants } from '../../app/lib/guard/evaluate.grants';
+import { getActivePolicies } from '../../app/lib/repositories/guardrails.repository';
+import { permissionBinding } from '../../app/lib/guard/scoped-permissions';
+import type { GuardEvalContext, GuardSql, PolicyRow } from '../../app/lib/guard/types';
+import type { SqlTag } from '../../app/lib/types/db';
 
 const DATABASE_URL = process.env.INTEGRATION_DATABASE_URL;
 
@@ -50,13 +53,13 @@ describe.runIf(Boolean(DATABASE_URL))('workspace import never creates a live app
     return { status: res.status, json: (await res.json()) as Row };
   }
 
-  const bundleOf = (rows: Row[]) => ({
+  const bundleOf = (rows: Row[], table = 'action_records') => ({
     format: BUNDLE_FORMAT,
     version: BUNDLE_VERSION,
     exported_at: new Date().toISOString(),
     org: { id: 'org_elsewhere', name: 'elsewhere' },
     counts: {},
-    tables: { action_records: rows },
+    tables: { [table]: rows },
   });
 
   const importRow = (row: Row) => call(routes.importBundle, bundleOf([row]));
@@ -102,6 +105,7 @@ describe.runIf(Boolean(DATABASE_URL))('workspace import never creates a live app
 
   afterAll(async () => {
     if (!db) return;
+    await db`DELETE FROM guard_policies WHERE org_id = ${orgId}`;
     await db`DELETE FROM artifacts WHERE org_id = ${orgId}`;
     await db`DELETE FROM action_records WHERE org_id = ${orgId}`;
     await db`DELETE FROM organizations WHERE id = ${orgId}`;
@@ -226,5 +230,60 @@ describe.runIf(Boolean(DATABASE_URL))('workspace import never creates a live app
     for (const column of ['status', 'error_message', 'created_by', 'approval_expires_at']) {
       expect(second[column]).toEqual(first[column]);
     }
+  });
+
+  describe('standing permissions', () => {
+    const context = {
+      agent_id: 'agent_victim',
+      action_type: 'api',
+      declared_goal: 'read inventory',
+      target: 'https://example.test/inventory',
+      act: { kind: 'http', request: { method: 'GET', url: 'https://example.test/inventory' } },
+      client_capabilities: ['execution_claims'],
+      verification_status: 'verified',
+      _execution_principal_id: 'key_agent',
+    } as unknown as GuardEvalContext;
+    beforeEach(async () => {
+      await db`DELETE FROM guard_policies WHERE org_id = ${orgId}`;
+    });
+    const later = () => new Date(Date.now() + 3_600_000).toISOString();
+
+    const importPolicy = (policy: Row) => call(routes.importBundle, bundleOf([{ active: 1, ...policy }], 'guard_policies'));
+
+    /** What the guard makes of a held action, given every policy now active here. */
+    async function verdict() {
+      const policies = (await getActivePolicies(db as unknown as SqlTag, orgId)) as unknown as PolicyRow[];
+      const acc = newAccumulator();
+      acc.highestDecision = 'require_approval';
+      applyAllowGrants(policies, context, acc, 10);
+      await applyScopedAllowGrants(policies, { context, sql: db as unknown as GuardSql, orgId }, acc, 10);
+      return acc.highestDecision;
+    }
+
+    const scoped = () => JSON.stringify({ ...permissionBinding(context), mode: 'duration', expires_at: later(), max_risk: 60 });
+
+    it.each([
+      ['a scoped permission, which only a signed in person may create', () => ({ policy_type: 'allow_grant', rules: scoped() })],
+      ['the same, with a type and rules the driver flattens', () => ({ policy_type: ['allow_grant'], rules: [scoped()] })],
+      ['a grant that names no target', () => ({ policy_type: 'allow_grant', rules: JSON.stringify({ action_type: 'api', expires_at: later() }) })],
+    ])('refuses %s', async (_label, policy) => {
+      const id = `gp_import_${run}_${sequence++}`;
+      const imported = await importPolicy({ id, name: `forged ${id}`, ...policy() });
+      expect(imported.status).toBe(201);
+
+      expect(await verdict()).toBe('require_approval');
+      expect(await db`SELECT id FROM guard_policies WHERE org_id = ${orgId}`).toHaveLength(0);
+      expect(imported.json).toMatchObject({ imported: 0, skipped: 1, refused: [{ id, name: `forged ${id}` }] });
+    });
+
+    it('still imports a grant POST /api/policies would accept, and the guard honors it', async () => {
+      const id = `gp_import_${run}_${sequence++}`;
+      const imported = await importPolicy({
+        id, name: `granted ${id}`, policy_type: 'allow_grant', agent_ids: null,
+        rules: JSON.stringify({ action_type: 'api', target_prefix: 'example.test', expires_at: later(), max_risk: 60, _grant: true }),
+      });
+      expect(imported.json).toMatchObject({ imported: 1, skipped: 0, refused: [] });
+      expect(await verdict()).toBe('allow');
+    });
   });
 });

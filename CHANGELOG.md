@@ -30,6 +30,12 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
   - A `created_by` starting with `system:` is imported as null, on actions and on policies. Those names belong to the server.
   - `approved_by`, `approved_at` and `approval_grant_used_at` are unchanged. They record who approved past work, and they grant nothing here without `execution_protocol`, which never rides a bundle.
   - Rows imported before this release are not changed. If you have imported a bundle you did not export yourself, look through the waiting requests and contained work on `/approvals`.
+- **An import can no longer carry a standing permission nobody here granted.** `POST /api/workspace/import` stored policies without checking them. An admin API key could import a scoped permission, which only a signed in person can create from a real approval, and the guard then turned "ask a human" into "allow".
+  - An `allow_grant` policy is imported only if `POST /api/policies` would accept it. That refuses scoped permissions, grants that name no target, and learned precedents. The approvals behind a precedent still travel, so `/policies` can propose it again.
+  - A `webhook_check` policy is imported only if its URL is one this instance accepts, `WEBHOOK_ALLOWED_DOMAINS` included. That list was only checked when a policy was created, so an import went around it.
+  - Every other policy type imports as before, even a malformed one. Those types can only tighten, so dropping one would weaken the workspace.
+  - A refused policy counts as skipped, and the same bundle gives the same result every time. The response names each one with its reasons in a new `refused` list, and `dashclaw import` prints them.
+  - Policies imported before this release are not changed. If you have imported a bundle you did not export yourself, look through the allow rules on `/policies`.
 
 ### Fixed
 

@@ -39,6 +39,18 @@ as a row that was already there. `approved_by` and `approved_at` stay as they
 were: a test imports a forged approval, shows that the guard ignores it, and
 shows that the same row made locally is honored.
 
+Checking `created_by` on policies turned up a second hole, and Wes asked for
+it to be closed here too. Import stored policies unchecked. An admin API key
+could import a scoped permission, which only a signed in person may create,
+and the guard turned `require_approval` into `allow`. An `allow_grant` now has
+to pass the check `POST /api/policies` uses, and a `webhook_check` needs a URL
+that route would accept. My first version ran that whole check on webhooks
+too. It would have dropped good policies, because the check rejects the
+`on_timeout` value the policy form writes by default. That is a bug in the
+form or the check, and it is not fixed here. No other policy type is refused,
+since they can only tighten and dropping one would weaken the workspace.
+`dashclaw import` prints what was refused and why.
+
 This is on a branch and is not released.
 
 ## 2026-12-29: the acquisition engine, and what the guard really stops out of the box

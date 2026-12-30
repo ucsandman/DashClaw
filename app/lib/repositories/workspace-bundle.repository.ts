@@ -20,6 +20,8 @@ import {
   agentIdentities,
 } from '../../../schema/schema.js';
 import type { SqlTag } from '../types/db';
+import { parseRules } from '../guardrails/short-list';
+import { isValidWebhookUrl, validatePolicy } from '../validate';
 
 export const BUNDLE_FORMAT = 'dashclaw-workspace-bundle';
 export const BUNDLE_VERSION = 1;
@@ -182,6 +184,41 @@ function assertValidBundle(bundle: unknown): asserts bundle is WorkspaceBundle {
 
 export type ImportCounts = Record<string, { imported: number; skipped: number }>;
 
+/** A policy the bundle asked for and this instance did not store. */
+export type RefusedPolicy = { id: string | null; name: string | null; reasons: string[] };
+
+/**
+ * Why a policy row may not be imported, or [] when it may.
+ *
+ * Only two policy types can do more than tighten, and each is held to what
+ * POST /api/policies accepts. Without this a bundle carries what that route
+ * refuses:
+ *  - allow_grant lowers a verdict. Refused: a scoped permission (the grant
+ *    route mints those, from a real approval, for a signed in person) and a
+ *    grant that names no target.
+ *  - webhook_check sends evaluations to a URL. WEBHOOK_ALLOWED_DOMAINS is only
+ *    enforced when a policy is written, so the URL is checked here. Its other
+ *    fields only tighten and are left alone.
+ *
+ * Refused and not stored inactive, because PATCH can switch an inactive grant
+ * back on. That includes a learned precedent, which POST refuses too: the
+ * approvals it was learned from travel with the bundle, so /policies can
+ * propose it again for a person here to ratify.
+ *
+ * No other type is refused, however malformed. Dropping a tightening policy
+ * would loosen the workspace, and the guard reports one it cannot enforce.
+ */
+function policyRefusals({ name, policy_type, rules }: Record<string, unknown>): string[] {
+  if (policy_type === 'webhook_check') {
+    const urlError = isValidWebhookUrl(parseRules(rules).url);
+    return urlError ? [urlError] : [];
+  }
+  // A type that is not a string goes to the validator, which refuses it: the
+  // driver would flatten ['allow_grant'] to 'allow_grant' (importedAsHistory).
+  if (typeof policy_type === 'string' && policy_type !== 'allow_grant') return [];
+  return validatePolicy({ name, policy_type, rules }).errors;
+}
+
 /** Creator ids the server gives its own rows. No bundle may claim one. */
 const RESERVED_CREATOR_PREFIX = 'system:';
 
@@ -243,16 +280,19 @@ function importedAsHistory(spec: BundleTableSpec, source: Record<string, unknown
  * already exists in the target org is skipped, so re-importing the same
  * bundle is safe. Unknown row keys are dropped (never trusted); missing
  * columns insert as NULL/defaults so older-instance bundles still import.
- * Rows still open on the source instance land closed (importedAsHistory).
+ * Rows still open on the source instance land closed (importedAsHistory), and
+ * a policy that would hand out what this instance withholds is refused
+ * (policyRefusals): counted as skipped, and named in `refused`.
  */
 export async function importWorkspaceBundle(
   sql: SqlTag,
   orgId: string,
   bundle: unknown,
-): Promise<{ counts: ImportCounts }> {
+): Promise<{ counts: ImportCounts; refused: RefusedPolicy[] }> {
   assertValidBundle(bundle);
 
   const counts: ImportCounts = {};
+  const refused: RefusedPolicy[] = [];
   for (const spec of BUNDLE_TABLES) {
     const rows = bundle.tables[spec.name] ?? [];
     let imported = 0;
@@ -262,6 +302,16 @@ export async function importWorkspaceBundle(
       const key = source?.[spec.dedupeKey];
       if (key === null || key === undefined || typeof source !== 'object') {
         skipped += 1;
+        continue;
+      }
+      const reasons = spec.name === 'guard_policies' ? policyRefusals(source) : [];
+      if (reasons.length > 0) {
+        skipped += 1;
+        refused.push({
+          id: typeof source.id === 'string' ? source.id : null,
+          name: typeof source.name === 'string' ? source.name : null,
+          reasons,
+        });
         continue;
       }
       const row = importedAsHistory(spec, source);
@@ -307,5 +357,5 @@ export async function importWorkspaceBundle(
     }
     counts[spec.name] = { imported, skipped };
   }
-  return { counts };
+  return { counts, refused };
 }

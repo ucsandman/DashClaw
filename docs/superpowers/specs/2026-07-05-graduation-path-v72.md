@@ -68,6 +68,10 @@ called out inline.
    a `created_by` starting with `system:` as NULL. `approved_by`,
    `approved_at` and `approval_grant_used_at` still travel: a grant also
    needs `execution_protocol`, which never rides a bundle.
+   Policies are held to the same idea. An `allow_grant` that `POST
+   /api/policies` would refuse, or a `webhook_check` whose URL it would
+   refuse, is skipped and named in the response's `refused` list. The other
+   policy types can only tighten, so they always import.
 5. **The human's export step is one click.** A client component
    (`ExportWorkspaceButton`) on the `/connect` trial card fetches the
    route riding the trial session cookie (the `FirstGovernedActionCard`

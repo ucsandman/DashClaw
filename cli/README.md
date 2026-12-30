@@ -74,6 +74,8 @@ Load a workspace carry-out bundle — the file **Export workspace** downloads on
 
 Imported rows are history, so nothing in a bundle can be approved on the new instance. A request that was still waiting for approval arrives as `expired`; if the action is still wanted, have the agent ask again. Containment that nobody had promoted or discarded is dropped, because the staged branch stays on the old machine. A `created_by` starting with `system:` is cleared, since those names belong to the server.
 
+Some policies are not imported, and the command names each one with the reason. An allow rule has to be one this instance would let you create, so scoped permissions, learned precedents and rules that name no target stay behind. Grant those again on the new instance. A webhook policy needs a URL this instance accepts, including `WEBHOOK_ALLOWED_DOMAINS` when that is set: add the domain and run the import again. Policies that only tighten always come across.
+
 ```bash
 DASHCLAW_BASE_URL=http://localhost:3000 DASHCLAW_API_KEY=oc_live_... \
   dashclaw import dashclaw-workspace-*.json

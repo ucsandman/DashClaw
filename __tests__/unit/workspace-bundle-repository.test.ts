@@ -325,3 +325,60 @@ describe('importWorkspaceBundle never imports something a person could answer', 
     expect(await action(approval)).toMatchObject(approval);
   });
 });
+
+describe('importWorkspaceBundle refuses a policy that hands out what POST /api/policies withholds', () => {
+  const later = '2999-01-01T00:00:00.000Z';
+  const grant = { action_type: 'api', target_prefix: 'example.test', expires_at: later };
+
+  /** Import one policy and report what was stored, if anything, and what the caller is told. */
+  async function importPolicy(policy: Record<string, unknown>) {
+    const { sql, calls } = makeSql(() => [1]);
+    const row = { id: 'gp_1', name: 'p', active: 1, ...policy };
+    const result = await importWorkspaceBundle(sql, 'org_t', emptyBundle({ guard_policies: [row] }));
+    return { ...result, stored: calls.length };
+  }
+
+  it.each([
+    ['a scoped permission', { policy_type: 'allow_grant', rules: JSON.stringify({ ...grant, mode: 'duration' }) }],
+    ['a scoped permission stored switched off', { policy_type: 'allow_grant', active: 0, rules: JSON.stringify({ ...grant, mode: 'task' }) }],
+    ['a grant that names no target', { policy_type: 'allow_grant', rules: JSON.stringify({ action_type: 'api', expires_at: later }) }],
+    ['a learned precedent', { policy_type: 'allow_grant', rules: JSON.stringify({ action_type: 'cleanup', precedent_flags: ['destructive', 'regenerable_artifact'], expires_at: later }) }],
+    ['a grant whose rules are not JSON', { policy_type: 'allow_grant', rules: '{' }],
+    ['a grant whose rules the driver would flatten', { policy_type: 'allow_grant', rules: [JSON.stringify(grant)] }],
+    ['a type the driver would flatten', { policy_type: ['allow_grant'], rules: JSON.stringify(grant) }],
+    ['a policy with no type', { rules: '{}' }],
+    ['a webhook to a private address', { policy_type: 'webhook_check', rules: JSON.stringify({ url: 'https://169.254.169.254/latest' }) }],
+    ['a webhook whose rules the driver would flatten', { policy_type: 'webhook_check', rules: ['{"url":"https://hooks.example.com/x"}'] }],
+  ])('%s', async (_label, policy) => {
+    const { counts, refused, stored } = await importPolicy(policy);
+    expect(stored).toBe(0);
+    expect(counts.guard_policies).toEqual({ imported: 0, skipped: 1 });
+    expect(refused).toEqual([{ id: 'gp_1', name: 'p', reasons: expect.arrayContaining([expect.any(String)]) }]);
+  });
+
+  it.each([
+    ['a grant with a target', { policy_type: 'allow_grant', rules: JSON.stringify({ ...grant, max_risk: 60, _grant: true }) }],
+    // The policy form writes this on_timeout by default and the validator does
+    // not list it. It only tightens, so it is no reason to drop the policy.
+    ['a webhook that asks on timeout', { policy_type: 'webhook_check', rules: '{"url":"https://hooks.example.com/x","on_timeout":"require_approval"}' }],
+    // Dropping either of these would loosen the workspace.
+    ['a tightening policy today\'s validator refuses', { policy_type: 'require_approval', rules: '{"action_types":"deploy"}' }],
+    ['a policy type this version does not know', { policy_type: 'from_the_future', rules: '{}' }],
+  ])('but imports %s', async (_label, policy) => {
+    const { counts, refused, stored } = await importPolicy(policy);
+    expect(stored).toBe(1);
+    expect(counts.guard_policies).toEqual({ imported: 1, skipped: 0 });
+    expect(refused).toEqual([]);
+  });
+
+  it('holds a webhook to WEBHOOK_ALLOWED_DOMAINS, which nothing checks after the write', async () => {
+    vi.stubEnv('WEBHOOK_ALLOWED_DOMAINS', 'allowed.example');
+    try {
+      const to = (host: string) => importPolicy({ policy_type: 'webhook_check', rules: JSON.stringify({ url: `https://${host}/x` }) });
+      expect((await to('hooks.allowed.example')).refused).toEqual([]);
+      expect((await to('elsewhere.example')).refused[0]?.reasons).toEqual(['URL domain is not on the trusted allowlist']);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
