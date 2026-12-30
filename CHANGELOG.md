@@ -13,6 +13,14 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ## [Unreleased]
 
+### Fixed
+
+- **Three places stored or compared JSON as text on Postgres servers other than Neon.** The value was encoded twice, so the database held a JSON string where the code expected an object. Neon encoded these writes correctly.
+  - Calibration learned from the first approval verdict of an org and dropped every later one. It now counts them all. On any driver, a calibration row from an older release that lacked newer fields was stuck the same way, and now recovers.
+  - Policy suggestions proposed a policy for an action type the org already covered.
+  - `GET` and `POST /api/actions/[actionId]/outcome` returned `progress` as a string. It is an object again, and NUL characters inside it are dropped instead of failing the request on Neon.
+  - Migration `0081` repairs the stored rows. Until it runs, the app reads both shapes. Verdicts that were dropped before this release are not recovered.
+
 ## [5.42.0] - 2026-12-30
 
 ### Added
