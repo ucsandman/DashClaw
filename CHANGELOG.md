@@ -13,6 +13,10 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ## [Unreleased]
 
+## [5.41.2] - 2026-12-29
+
+Both SDKs changed. Companion versions: governance plugin 3.5.1 and OpenClaw plugin 1.6.6. CLI 0.13.4 and MCP server 3.1.12 were published earlier the same day.
+
 ### Security
 
 - **An approval covers one exact command, even when a secret in it is masked.** Before this fix, `deploy --token=abc` and `deploy --token=abc;reboot` were both masked to `deploy --token=[REDACTED]`. Through `runGoverned` and `run_governed`, approving the first one also released the second, and the reviewer never saw the `reboot`. The mask now ends where the value ends. When a value was masked, the client adds a fingerprint of the original act, keyed with the API key, and the approval is bound to it.

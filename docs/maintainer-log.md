@@ -14,6 +14,20 @@ Entries are newest-first.
 
 <!-- digest-posted: 2026-08-08 -->
 
+## 2026-12-29: 5.41.2, an approval covers one exact command
+
+Clients mask secrets before a command leaves the machine, and the approval was
+bound to the masked text. `deploy --token=abc` and `deploy --token=abc;reboot`
+both became `deploy --token=[REDACTED]`, so through the SDKs an approval of the
+first also released the second, and the reviewer never saw the `reboot`.
+Pull request 339 fixes it in the server, both SDKs, the Claude Code and Codex
+hook and the OpenClaw plugin. The changelog lists what changed and what is
+still sent.
+
+This release carries it: platform and both SDKs 5.41.2, governance plugin 3.5.1
+and OpenClaw plugin 1.6.6. There is no database migration. Clients that are not
+updated keep asking for approval when a command holds a masked value.
+
 ## 2026-12-29: the acquisition engine, and what the guard really stops out of the box
 
 Wes asked for the acquisition engine in one piece: a public page for every

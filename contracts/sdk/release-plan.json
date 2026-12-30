@@ -1,24 +1,29 @@
 {
   "node": {
-    "current_version": "5.41.1",
+    "current_version": "5.41.2",
     "next_bump": "none",
-    "reason": "5.41.1 restores platform compatibility for exact protocol-1 recorded retries after approval. No SDK source changed. The SDK registry release remains 5.41.0.",
+    "reason": "The Node SDK binds an approval to the exact act when it masks a value, ends the mask where the value ends, and masks secrets in guard, createAction and outcome text. SDK source changed and is eligible for publication at 5.41.2.",
     "domains": [
-      "platform"
+      "approvals",
+      "execution"
     ]
   },
   "python": {
-    "current_version": "5.41.1",
+    "current_version": "5.41.2",
     "next_bump": "none",
-    "reason": "5.41.1 restores platform compatibility for exact protocol-1 recorded retries after approval. No SDK source changed. The SDK registry release remains 5.41.0.",
+    "reason": "The Python SDK binds an approval to the exact act when it masks a value, ends the mask where the value ends, and masks secrets in guard, create_action and outcome text. SDK source changed and is eligible for publication at 5.41.2.",
     "domains": [
-      "platform"
+      "approvals",
+      "execution"
     ]
   },
-  "reason": "5.41.1 is a platform-only fix for exact protocol-1 recorded retries after approval. The unified manifests advance, and SDK and CLI publication remain on their 5.41.0 and 0.13.3 release tracks, respectively.",
+  "reason": "5.41.2 is a security release: an approval covers one exact command, even when a secret in it is masked. Both SDKs changed. Registry publication is a separate step. Companion manifests are CLI 0.13.4, governance plugin 3.5.1 and OpenClaw plugin 1.6.6.",
   "domains": [
     "approvals",
+    "execution",
     "guard",
+    "hooks",
+    "sdk",
     "platform"
   ]
 }
