@@ -1277,6 +1277,24 @@ describe('POST /api/approval-channels/slack: which message was pressed', () => {
 });
 
 describe('POST /api/approval-channels/[channel]: a provider that delivers again after an error', () => {
+  it('a failure before the code is claimed does not use the delivery up either', async () => {
+    const adapter = h.adapters.find((a) => a.id === 'pagerduty') as { retriesOnError?: boolean };
+    adapter.retriesOnError = true;
+    try {
+      const s = await scenario('pagerduty');
+      addAction();
+      onVerify('pagerduty', async () => decisionFor({ target: s.target, actor: s.actor }));
+      h.fail.findLiveTokenByReplyCode = 1;
+      expect((await post('pagerduty', s.body)).status).toBe(500);
+      expect(await (await post('pagerduty', s.body)).json()).toEqual({ outcome: 'resolved' });
+      // From here on it is an ordinary replay.
+      expect(await (await post('pagerduty', s.body)).json()).toEqual({ outcome: 'duplicate' });
+      expect(h.approvals).toHaveLength(1);
+    } finally {
+      adapter.retriesOnError = undefined;
+    }
+  });
+
   it.each([[true, 'resolved'], [undefined, 'duplicate']])('retriesOnError %j: the second delivery is %s', async (retriesOnError, second) => {
     const adapter = h.adapters.find((a) => a.id === 'pagerduty') as { retriesOnError?: boolean };
     adapter.retriesOnError = retriesOnError;

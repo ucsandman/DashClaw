@@ -312,9 +312,10 @@ describe('buildSmsBody', () => {
 
   it('uses the agreed wording', () => {
     expect(buildSmsBody(content, LINK)).toBe(
-      'DashClaw: deploy-bot wants to: custom_thing: rotate the key (risk 80, cannot be undone). '
+      'DashClaw: deploy-bot says: custom_thing: rotate the key (risk 80, cannot be undone, its own words). '
       + 'Reply YES K7FMQ3 to approve or NO K7FMQ3 to deny. https://d.example/approve?link=1#tok');
-    expect(buildSmsBody({ ...content, reversibleLabel: 'reversible' }, LINK)).toContain('(risk 80).');
+    expect(buildSmsBody({ ...content, reversibleLabel: 'reversible', agentWordsOnly: false }, LINK))
+      .toMatch(/^DashClaw: deploy-bot wants to: custom_thing: rotate the key \(risk 80\)\./);
   });
 
   it('names no agent and no goal for a strict channel, and still carries the code', () => {
@@ -350,7 +351,7 @@ describe('buildSmsBody', () => {
     expect(body.length).toBeLessThanOrEqual(300);
     expect(body.endsWith(`Reply YES K7FMQ3 to approve or NO K7FMQ3 to deny. ${url}`)).toBe(true);
     // Enough of the request survives to judge it.
-    expect(/custom_thing: x+/.exec(body)![0].length).toBeGreaterThanOrEqual(45);
+    expect(/custom_thing: x+/.exec(body)![0].length).toBeGreaterThanOrEqual(40);
   });
 
   it('never cuts a long link, and still says what is being approved', () => {

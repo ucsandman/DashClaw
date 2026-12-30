@@ -327,7 +327,7 @@ describe('pagerduty send', () => {
     const long = 'x'.repeat(50_000);
     const content = { ...buildApprovalContent(action({ declared_goal: long })), summary: long };
     const { payload } = buildTriggerEvent({
-      routingKey: 'r', content, replyCode: 'K7FMQ3', publicBaseUrl: 'https://dash.example',
+      routingKey: 'r', content, actionId: 'act_1', replyCode: 'K7FMQ3', publicBaseUrl: 'https://dash.example',
     });
     expect(payload.summary.length).toBeLessThanOrEqual(1024);
     expect(payload.summary).toMatch(/^DashClaw approval K7FMQ3: /);

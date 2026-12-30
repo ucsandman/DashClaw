@@ -38,7 +38,7 @@ import { REMOTE_APPROVAL_ROUTING_KEY } from '../remoteApprovalRouting';
 import type { SqlTag } from '../types/db';
 import { listLinkableAdmins } from './approver-accounts';
 import { channelEnabled, loadChannelConfig } from './config';
-import { buildApprovalContent, buildBoundedContent, storedActorId } from './message';
+import { buildApprovalContent, buildBoundedContent, maskMayHideACommand, storedActorId } from './message';
 import { answerAnyKey, APPROVER_LINKS_KEY, parseApproverLinks } from './policy-settings';
 import { CHANNEL_TEST_AGENT_ID, CHANNEL_TEST_PRINCIPAL } from './test-approval';
 import type { ApprovalActionView, ApprovalChannel, ApprovalMessageContent, ChannelConfig } from './types';
@@ -134,9 +134,11 @@ export async function loadApprovalGate(
 
   // A message can show the act the guard stored. The approval covers the one
   // act_content_hash was made from. They differ when DashClaw masked a secret
-  // on the way in, or when the guard decision is gone.
+  // on the way in, or when the guard decision is gone. And a secret that is
+  // masked only in the message may stand where a second command runs.
   const act = guardedAct(guard);
-  const hiddenPart = isUnboundMaskedAct(act) || (action.act_content_hash ?? null) !== computeActContentHash(act);
+  const hiddenPart = isUnboundMaskedAct(act) || (action.act_content_hash ?? null) !== computeActContentHash(act)
+    || maskMayHideACommand(action as unknown as ApprovalActionView, guard?.context);
 
   const approver: ApprovalGate['approver'] = (channel, actorId) => {
     if (!actorId.startsWith(`${channel}:`) || actorId.length <= channel.length + 1) return null;

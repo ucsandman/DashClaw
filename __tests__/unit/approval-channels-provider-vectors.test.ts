@@ -267,6 +267,7 @@ describe('PagerDuty', () => {
     const event = buildTriggerEvent({
       routingKey: 'e93facc04764012d7bfb002500d5d1a6',
       content: buildApprovalContent(largest()),
+      actionId: largest().action_id,
       replyCode: 'K7FMQ3',
       publicBaseUrl: 'https://dash.example',
     });

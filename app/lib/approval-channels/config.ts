@@ -119,8 +119,10 @@ export async function loadChannelConfig(
     if (emulated && !isSwitch(key) && !POLICY_KEY_SET.has(key) && (!RUNTIME_WRITTEN_KEYS.has(key) || key in config)) continue;
     const { value, unreadable } = readSettingValue(orgId, row);
     // The environment value it replaced does not come back: that may be the
-    // very secret somebody rotated away.
-    if (unreadable) delete config[key];
+    // very secret somebody rotated away. The Slack workspace check is optional,
+    // so an empty value would switch it off: keep one that matches no workspace.
+    if (unreadable && key === 'SLACK_TEAM_ID') config[key] = 'unreadable';
+    else if (unreadable) delete config[key];
     else if (value) config[key] = value;
   }
   return config;

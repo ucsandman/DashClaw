@@ -191,7 +191,8 @@ export function buildSlackBlocks(
       ],
     });
   }
-  blocks.push(actionIdBlock(content.actionId));
+  // Slack refuses a message with an empty text object.
+  if (content.actionId) blocks.push(actionIdBlock(content.actionId));
   return blocks;
 }
 

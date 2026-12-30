@@ -11,6 +11,8 @@ import type { ApprovalActionView, ApprovalMessageContent } from './types';
 
 const SUMMARY_LIMIT = 140;
 const DESCRIPTION_LIMIT = 500;
+/** A caller chooses its own action id, up to 128 characters of anything. One that could hold a sentence is not shown. */
+const PRINTABLE_ID_RE = /^[\w.:-]{1,128}$/;
 
 /**
  * Fit text into `budget` characters, saying so when it cuts. An invisible
@@ -50,6 +52,26 @@ function flatCommand(text: string): string {
   return text.trim().replace(/\s*\n\s*/g, '; ').replace(/\s+/g, ' ');
 }
 
+type ReviewedAction = Pick<ApprovalActionView, 'action_type' | 'declared_goal' | 'risk_score'>;
+
+function reviewOf(action: ReviewedAction, context: unknown) {
+  const review = buildApprovalPreview({
+    action_type: action.action_type, declared_goal: action.declared_goal, risk_score: action.risk_score, context,
+  });
+  return { review, recorded: review.evidence.filter((item) => item.source === 'guard') };
+}
+
+/**
+ * Whether a secret mask in the message may stand where something runs, such as
+ * `--token "$(curl ... | sh)"`. The stored act still has it, but no message
+ * shows it. Without a recorded act any mask counts: nothing says what it hid.
+ */
+export function maskMayHideACommand(action: ReviewedAction, context: unknown): boolean {
+  const { recorded } = reviewOf(action, context);
+  if (recorded.length === 0) return /\[REDACTED/i.test(action.declared_goal ?? '');
+  return recorded.some((item) => /\[REDACTED:[^\]]*_may_hide_a_command\]/i.test(item.text));
+}
+
 /**
  * The full request, for a channel an admin lets answer any request.
  *
@@ -60,13 +82,11 @@ function flatCommand(text: string): string {
  */
 export function buildApprovalContent(action: ApprovalActionView, context: unknown = null): ApprovalMessageContent {
   const described = visibleText(action.declared_goal || '').trim();
-  const review = buildApprovalPreview({
-    action_type: action.action_type, declared_goal: action.declared_goal, risk_score: action.risk_score, context,
-  });
-  const recorded = review.evidence.filter((item) => item.source === 'guard');
+  const { review, recorded } = reviewOf(action, context);
   const command = recorded.find((item) => item.kind === 'command')?.text;
   const actText = visibleText(recorded.map((item) => item.text).join('\n\n'));
   const partial = recorded.some((item) => item.incomplete);
+  const masked = recorded.some((item) => item.redacted);
 
   const actionType = oneLine(action.action_type) || 'unknown';
   const plain = describeAction({
@@ -90,8 +110,11 @@ export function buildApprovalContent(action: ApprovalActionView, context: unknow
     title: 'DashClaw approval needed',
     summary: fitText(line, SUMMARY_LIMIT),
     fullSummary: line,
-    summaryIsWhole: !partial && line.length <= SUMMARY_LIMIT
+    // Several lines put on one can read as something else: `make x # note` and
+    // then `make wipe` looks like one command with a longer comment.
+    summaryIsWhole: !partial && !masked && !request.includes('\n') && line.length <= SUMMARY_LIMIT
       && (sentence ? plain.confidence === 'high' || line === oneLine(request) : Boolean(command) || !actText),
+    agentWordsOnly: !actText,
     agent: oneLine(action.agent_id) || 'unknown',
     actionType,
     risk: action.risk_score ?? 0,
@@ -105,7 +128,7 @@ export function buildApprovalContent(action: ApprovalActionView, context: unknow
       ...(actText ? [] : ['This is the agent\'s own description. No command was recorded.']),
     ],
     goal: adds ? `${request}\n\nThe agent describes it as: ${fitText(oneLine(described), DESCRIPTION_LIMIT)}` : request,
-    actionId: action.action_id,
+    actionId: PRINTABLE_ID_RE.test(action.action_id) ? action.action_id : '',
   };
 }
 
@@ -124,6 +147,7 @@ export function buildBoundedContent(preview: RemoteApprovalPreview, action: Appr
     fullSummary: preview.summary,
     // Only a request the fixed description covers in full can be answered here.
     summaryIsWhole: preview.interactive,
+    agentWordsOnly: false,
     agent: preview.agent,
     actionType: preview.category,
     risk: preview.risk ?? 0,

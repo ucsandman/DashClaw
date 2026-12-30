@@ -69,6 +69,8 @@ export interface ApprovalMessageContent {
   fullSummary: string;
   /** Whether that line alone says all of it. When false, a short message points to the rest. */
   summaryIsWhole: boolean;
+  /** No act was recorded, so every word about the request is the agent's. A short message has to say so. */
+  agentWordsOnly: boolean;
   agent: string;
   actionType: string;
   risk: number;

@@ -192,6 +192,7 @@ describe('send', () => {
       answerable: true, url: '/approve?focus=act_123',
     });
     expect(payload.body).toContain('deploy-bot');
+    expect(payload.body).toContain('Its own words, no command recorded.');
     expect(b.read(fetchMock.mock.calls[1]![1].body)).toEqual(payload);
   });
 
@@ -231,6 +232,7 @@ describe('send', () => {
     ['boolean false', { reversible: false }],
     ['the integer the database returns', { reversible: 0 }],
     ['a goal the translator knows cannot be undone', { declared_goal: 'Bash: psql -c "DROP TABLE users"' }],
+    ['a goal of two lines', { declared_goal: 'some-tool x # quick check\nsome-tool wipe' }],
     ['text that does not fit in the notification', { declared_goal: `Bash: some-tool ${'a'.repeat(200)}` }],
   ])('asks for a review first from %s', async (_name, over) => {
     const phone = device('psub_a');

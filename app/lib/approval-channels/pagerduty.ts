@@ -77,6 +77,7 @@ export function verifyPagerDutySignature(rawBody: string, header: string | null,
 export function buildTriggerEvent(input: {
   routingKey: string;
   content: ApprovalMessageContent;
+  actionId: string;
   /** Null when no approver may answer this request with a note. */
   replyCode: string | null;
   publicBaseUrl: string;
@@ -86,7 +87,7 @@ export function buildTriggerEvent(input: {
   return {
     routing_key: routingKey,
     event_action: 'trigger',
-    dedup_key: dedupKey(content.actionId),
+    dedup_key: dedupKey(input.actionId),
     client: 'DashClaw',
     client_url: `${publicBaseUrl}/approvals`,
     // An incident is read by the whole on-call team, so it never carries a
@@ -170,6 +171,7 @@ export const pagerdutyAdapter: ChannelAdapter = {
     const event = buildTriggerEvent({
       routingKey,
       content: ctx.content,
+      actionId: ctx.action.action_id,
       replyCode,
       publicBaseUrl: ctx.publicBaseUrl,
       reviewUrl: ctx.reviewUrl,

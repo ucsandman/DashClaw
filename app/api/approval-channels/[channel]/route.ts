@@ -150,6 +150,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ cha
     if (tokens.length > 0) await burnButtonTokens(sql, { orgId, channel, tokens });
   };
 
+  /** Set while this delivery holds a nonce that a retry of the same delivery needs. */
+  let forgetDelivery: (() => Promise<void>) | null = null;
   try {
     const adapter = getChannelAdapter(channel);
     if (!orgId || !adapter?.verifyCallback) return unauthorized();
@@ -207,6 +209,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ cha
     if (claim === 'replayed') {
       outcome = { status: 'duplicate' };
     } else {
+      if (adapter.retriesOnError) {
+        const { nonce } = verified.replay;
+        forgetDelivery = () => releaseCallbackNonce(sql, { orgId, channel, nonce });
+      }
       const claimed = await claimTarget(sql, {
         orgId, channel, target: verified.target, decision: verified.decision,
       });
@@ -232,15 +238,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ cha
         const undecided = outcome.status === 'error' || outcome.status === 'review_required';
         if (undecided && !('buttonToken' in verified.target)) await claimed.release();
       }
-      if (outcome.status === 'error' && adapter.retriesOnError) {
-        await releaseCallbackNonce(sql, { orgId, channel, nonce: verified.replay.nonce });
-      }
+      if (outcome.status === 'error') await forgetDelivery?.();
+      forgetDelivery = null;
     }
 
     return toResponse(await verified.respond(outcome, ctx));
   } catch (err) {
     console.error(`[approval-channels] ${channel} callback failed:`, (err as Error)?.message);
     await burnPresented();
+    await forgetDelivery?.();
     return NextResponse.json({ error: 'Internal error' }, { status: 500 });
   }
 }

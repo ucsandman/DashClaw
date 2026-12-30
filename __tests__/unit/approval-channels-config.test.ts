@@ -57,6 +57,15 @@ describe('loadChannelConfig', () => {
     expect((await loadChannelConfig(sql, 'org_other')).SLACK_SIGNING_SECRET).toBeUndefined();
   });
 
+  it('keeps the Slack workspace check on when the stored id cannot be read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubEnv('SLACK_TEAM_ID', 'T_HOME');
+    h.rows = [{ key: 'SLACK_TEAM_ID', value: encrypt('T_OTHER', 'org_other:SLACK_TEAM_ID'), encrypted: true }];
+    const teamId = (await loadChannelConfig(sql, 'org_default')).SLACK_TEAM_ID;
+    expect(teamId).toBeTruthy();
+    expect(teamId).not.toMatch(/^T/);
+  });
+
   it('does not fall back to the environment for a stored secret it cannot read', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.stubEnv('SLACK_SIGNING_SECRET', 'the-one-that-was-rotated-away');

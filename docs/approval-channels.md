@@ -36,7 +36,7 @@ An admin can switch one channel to **Any request**. The other channels stay as t
 
 - **What it exposes.** The full request goes to that provider: the agent, the action, the risk, the command that was recorded and the agent's own description of it. Both can contain paths and names. Everyone who can read that Slack channel, PagerDuty incident or mailbox can read it.
 - **What it allows.** Everyone on that channel's approver list can approve any pending request, whatever its risk. For phone notifications that is every admin with notifications on. An approver who is not linked to an admin can answer what an agent created. A request that a signed in person created needs a linked approver, because DashClaw cannot otherwise tell whether they are the same person. An approver who is linked must still be a current admin, or they cannot answer.
-- **What it says.** The message starts with what DashClaw recorded, because that is what an approval covers. The agent's description comes after it, as "The agent describes it as". A message that has no room for all of it says so and links to the rest. When no command was recorded, it says that too: judge such a request in DashClaw.
+- **What it says.** The message starts with what DashClaw recorded, because that is what an approval covers. The agent's description comes after it, as "The agent describes it as". A message that has no room for all of it says so and links to the rest. When no command was recorded, it says that too: such a request rests on the agent's word alone.
 - **What it does not change.** Nobody can answer a request they created. A request in which DashClaw masked a secret is answered in DashClaw, because the message cannot show all that would run. A command in which an older DashClaw client hid a value without saying which one still has to be answered in DashClaw, because a second command may be hidden there. Update the client to stop seeing those. Routing rules, provider signatures, approver lists, one time credentials and expiry all still apply.
 
 To turn it on:
@@ -214,7 +214,7 @@ Only a signed in person can register a device. API keys, the operator key and OA
 - **Android:** open `/approve` as an admin and tap **Turn on notifications**.
 - **iPhone (iOS 16.4 or later):** open `/approve`, tap Share, then **Add to Home Screen**. Open it from the icon, then turn on notifications. Apple only allows web push for an installed home screen app.
 
-On Android and on a computer the notification has Approve and Deny buttons when the request can be answered there, and **Review** when it cannot. An action that cannot be undone never gets a one tap Approve, and neither does one the notification is too short to show in full. An iPhone shows no buttons, because Apple does not support them: tap the notification to open that request in DashClaw and answer there.
+On Android and on a computer the notification has Approve and Deny buttons when the request can be answered there, and **Review** when it cannot. An action that cannot be undone never gets a one tap Approve, and neither does one the notification does not show in full: a long command, one of several lines, or one with a masked value. An iPhone shows no buttons, because Apple does not support them: tap the notification to open that request in DashClaw and answer there.
 
 A notification button calls the normal signed in API as the admin who is signed in on that device, so push adds no unauthenticated entry point.
 

@@ -149,7 +149,7 @@ function approvalPayload(ctx: SendContext, userId: string) {
     type: 'approval',
     actionId: action.action_id,
     title: content.title,
-    body: fitText(`${content.summary}\nAgent: ${content.agent.slice(0, 80)}. Risk ${content.risk}.`, 300),
+    body: fitText(`${content.summary}\nAgent: ${content.agent.slice(0, 80)}. Risk ${content.risk}.${content.agentWordsOnly ? ' Its own words, no command recorded.' : ''}`, 300),
     risk: content.risk,
     reviewFirst: needsReview(content),
     answerable: ctx.mayAnswer(userId),

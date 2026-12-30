@@ -119,8 +119,10 @@ export function buildSmsBody(
   const name = smsText(content.agent) || 'unknown';
   const agent = name.length > MAX_AGENT_CHARS ? `${name.slice(0, MAX_AGENT_CHARS - 3)}...` : name;
   const undo = content.reversibleLabel === 'irreversible' ? ', cannot be undone' : '';
-  const head = content.goal ? `DashClaw: ${agent} wants to: ` : 'DashClaw approval: ';
-  const tail = ` (risk ${content.risk}${undo}). Reply YES ${link.replyCode} to approve or NO ${link.replyCode} to deny. ${link.url}`;
+  // The reader has to know when nothing but the agent's word stands behind this.
+  const unrecorded = content.agentWordsOnly ? ', its own words' : '';
+  const head = !content.goal ? 'DashClaw approval: ' : `DashClaw: ${agent} ${unrecorded ? 'says' : 'wants to'}: `;
+  const tail = ` (risk ${content.risk}${undo}${unrecorded}). Reply YES ${link.replyCode} to approve or NO ${link.replyCode} to deny. ${link.url}`;
   const budget = Math.max(MIN_SUMMARY_CHARS, MAX_BODY_CHARS - head.length - tail.length);
 
   let summary = smsText(content.summary);
