@@ -16,7 +16,12 @@ on:
   push:
     branches: ['claude/admiring-lovelace-70woyp']
     paths:
+      # What a new machine runs, and the farm itself.
+      - 'cli/**'
+      - 'hooks/**'
       - 'scripts/farm/**'
+      - 'scripts/prebuilt/**'
+      - 'sdk/bin/**'
       - '.github/workflows/farm.yml'
   # GitHub offers this only once the file is on the default branch.
   workflow_dispatch:
