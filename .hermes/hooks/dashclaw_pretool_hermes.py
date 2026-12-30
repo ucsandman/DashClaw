@@ -49,8 +49,12 @@ MAX_APPROVAL_WAIT_SECONDS = 240
 DELEGATE_TIMEOUT_SECONDS = 285
 
 
+# Lines the pretool prints about settings files before it gives its reason.
+_NOTES = ("[DashClaw] Could not read ", "[DashClaw] Ignored ")
+
+
 def _block(reason: str) -> int:
-    lines = [line.strip() for line in (reason or "").splitlines() if line.strip()]
+    lines = [line.strip() for line in (reason or "").splitlines() if line.strip() and not line.startswith(_NOTES)]
     picked = next(
         (line for marker in ("Blocked by policy", "Blocked", "Approval") for line in lines if marker in line),
         lines[0] if lines else "DashClaw governance adapter failed",

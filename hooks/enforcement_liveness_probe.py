@@ -119,47 +119,12 @@ except ImportError:  # pragma: no cover - only on Python <= 3.10
     except ImportError:
         tomllib = None
 
-# Same .env loading contract as the hooks (values already in the environment
-# win; DASHCLAW_DISABLE_DOTENV skips the walk for test isolation).
+# The same settings files, by the same rule as the hooks: a project file cannot
+# switch this probe off or point it at another server.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from dashclaw_agent_intel import settings_files
 
-
-def _apply_env_line(line):
-    line = line.strip()
-    if not line or line.startswith("#") or "=" not in line:
-        return
-    key, _, val = line.partition("=")
-    key = key.strip()
-    val = val.strip().strip('"').strip("'")
-    if " #" in val:
-        val = val[:val.index(" #")].strip()
-    if key and key not in os.environ:
-        os.environ[key] = val
-
-
-def _load_dotenv():
-    if os.environ.get("DASHCLAW_DISABLE_DOTENV"):
-        return
-    tried = set()
-    current = os.path.abspath(os.path.dirname(__file__))
-    for _ in range(5):
-        for fname in (".env.local", ".env"):
-            env_path = os.path.join(current, fname)
-            if env_path in tried:
-                continue
-            tried.add(env_path)
-            try:
-                with open(env_path, encoding="utf-8") as f:
-                    for line in f:
-                        _apply_env_line(line)
-            except FileNotFoundError:
-                pass
-        parent = os.path.dirname(current)
-        if parent == current:
-            break
-        current = parent
-
-
-_load_dotenv()
+settings_files.load(__file__)
 
 INT32_MAX_MS = 2**31 - 1
 DEFAULT_HOOK_TIMEOUT_SECONDS = 600  # harness default when the field is absent

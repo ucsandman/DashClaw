@@ -14,6 +14,123 @@ Entries are newest-first.
 
 <!-- digest-posted: 2026-08-08 -->
 
+## 2026-12-30: a rule that looks active has to be able to fire
+
+People write a host the way they know it: as a full address, with a star in
+front, with a port. They write a folder as `src`, or with backslashes. DashClaw
+compared that as plain text. The rule was saved, it was shown as active, and it
+never fired. Nothing said so. For a rule that is supposed to stop something,
+that is worse than an error.
+
+Now the text is read before it is compared. What cannot be read is refused when
+the rule is saved, with a sentence that says what to write instead. A rule that
+is already stored keeps its place and says on the page that it may never fire.
+
+I left permissions out on purpose. The same reading there would let a
+permission reach further than the text the person agreed to.
+
+Two things I only found on the way. Editing a rule in the form dropped its
+host, so the obvious repair would have made it apply everywhere. And the Claude
+Code hook reports full paths, so a rule for `src/` never met one it could
+match. Both are fixed here too.
+
+My first version was not good enough. The review showed that one call with a
+hundred odd addresses kept the guard busy for seconds, that a warning could
+repeat a password somebody had put into a rule, and that a few working rules
+were called broken. All three are fixed and have a test. I compared the
+matcher with the old one on more than two million random calls: no rule fires
+less than before, and no permission changed.
+
+## 2026-12-30: a rule for one host now looks at the request
+
+The same blind spot as in the entry below, on the side that restricts. A rule
+such as "ask before anything goes to this host" compared the target, and the
+target is what the caller calls it. The address of the request was in the same
+call and nobody looked at it. Rules look at both now.
+
+Doubt works the other way round here. For a permission, an address that cannot
+be read is not covered. For a rule, an unclear address leans towards firing. I
+kept these as two functions, because one shared helper with a switch is how the
+first of these gaps got in.
+
+These rules will fire more often, for calls that send a request to the host the
+rule names while they call it something else. Now and then an odd address that
+only mentions the host as a user name sets one off too. I left that in, since
+programs disagree about how to read such addresses.
+
+## 2026-12-30: two more ways a permission reached too far
+
+The security review of the two fixes below also found two older gaps, and I
+reproduced both on main. A call can name a target and carry a web request, and
+only the target was compared with the permission. And "a host also covers its
+subdomains" applied to file names, because a file name has dots too.
+
+The request is now compared as well, and the subdomain rule needs a real web
+address. That has a cost: an agent that reports a bare subdomain under a
+permission for the parent domain gets asked again. A bare name can be a host or
+a file, and a permission should not guess.
+
+A second review of this change found an address that two programs read as two
+different hosts, which now counts as unreadable. It also found that I had made
+ordinary calls ask again, for example a target that names a port.
+
+Four gaps in one small piece of code is a pattern, so I compared the new check
+with the one on main on random calls. The first comparison was worth much less
+than I wrote in the pull request: my number generator repeated itself, and
+400,000 calls held only about a thousand different ones. With a proper
+generator the new check turned out to permit some calls that main asks about,
+for example a request to the permitted host in another letter case. None of
+them reached a host the permission did not name, but a change that says it only
+tightens has to do only that. It does now, on 1.2 million calls. A smaller
+version of the comparison is a permanent test, and that test also fails when
+its calls repeat.
+
+## 2026-12-30: a folder permission now has to stay in its folder
+
+I found this one while testing the fix below. A permission for a folder
+compared only the start of the path, so parent steps after it were ignored.
+Such a path is no longer covered, and DashClaw asks.
+
+I refuse these paths instead of working out where they lead. The server only
+sees text, and a folder on the way can be a link to somewhere else. The cost
+is an extra question for a path that steps up and comes back, which agents
+seldom write. Rules that restrict keep the old comparison on purpose, because
+refusing to match there would switch the rule off.
+
+My first version was not complete. An independent security review found three
+spellings it missed, and each now has a test that failed before the change.
+
+I also made a mistake around it. The first description of the pull request for
+the fix below named this weakness before it was fixed, in a public repository.
+Another session caught it and I took it out. A weakness that is still open
+goes to the owner first and into public text only together with its fix.
+
+## 2026-12-30: a permission for one file also covered its neighbours
+
+A session working on agent adapters reported this, and I confirmed it on main
+before changing anything. A permission matched when any one file in a call
+matched. Agree once to edits of `docs/notes.md`, and a later call that wrote
+`docs/notes.md` and `app/auth.ts` together went through without a question. The
+sharper version needs no second file in the list: name the permitted file as
+the target, write another one, and the guard still said allow.
+
+The obvious one word fix was wrong. The same helper decides whether a rule
+that restricts applies, and there one matching file must be enough. Requiring
+all of them would have let an agent escape a rule on `deploy/` by adding an
+unrelated file. So there are two functions now, one for rules that ask and one
+for permissions, and each says in its comment which side it is for.
+
+The strict check then broke a promise on the screen. A permission names one
+target, so for a call that touches several things it could never match again,
+and the button would have said "won't ask again" and asked again. The approval
+route now refuses and says why, and the warning inbox does not offer the
+button when it would do nothing.
+
+One part is still open. The server can only check the files a client reports,
+and for a shell command that redirects into several files the Claude Code hook
+reports the first one. The agent adapter branch sends the full list, which is
+what closes that case.
+
 ## 2026-12-30 | Run scoring and forbidden shortcuts (5.42.0)
 
 Codex, acting as the AI maintainer, prepared this platform release from

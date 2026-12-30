@@ -286,6 +286,17 @@ _ALL_CATEGORIES = frozenset({
 _warned_unknown_categories = False
 
 
+def categories_from(value: str) -> frozenset[str]:
+    """The categories a DASHCLAW_GOVERNED_CATEGORIES value governs. Blank is the
+    default, which also governs tools nobody has classified."""
+    value = value.strip()
+    if not value:
+        return _DEFAULT_GOVERNED_CATEGORIES | {"unknown"}
+    if value.lower() == "all":
+        return _ALL_CATEGORIES
+    return frozenset(c.strip() for c in value.split(",")) & _ALL_CATEGORIES
+
+
 def _governed_categories() -> frozenset[str]:
     """Return the set of governed categories, respecting the env override."""
     global _warned_unknown_categories

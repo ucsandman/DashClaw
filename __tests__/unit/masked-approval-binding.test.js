@@ -189,6 +189,7 @@ describe('the server', () => {
     ['echo -----BEGIN ENCRYPTED PRIVATE KEY-----; reboot', 'reboot'],
     ['echo -----BEGIN ENCRYPTED PRIVATE KEY-----\nreboot', 'reboot'],
     ['deploy --token\nreboot', 'reboot'],
+    [`x='-----BEGIN A PRIVATE KEY-----' ./wipe.sh '-----END A PRIVATE KEY-----'`, './wipe.sh'],
   ])('shows the reviewer what follows a secret in %s', (command, visible) => {
     const text = reviewerSees({ kind: 'shell', command });
     expect(text).toContain(visible);
@@ -202,9 +203,11 @@ describe('the server', () => {
     'API_KEY= wipe-production-database',
     'A=Bearer wipe-production-database.sh',
     'x=""Bearer wipe-production-database.sh',
+    'env DB_PASSWORD=Hunter22x${IFS}reboot${IFS}a@h.example',
+    'env user:Hunter22x$IFS$9reboot@h.example',
+    'case a in a:Hunter22x)reboot@h.example;; esac',
     'x="Authorization: "Bearer reboot',
     'x=Authorization:Bearer reboot',
-    `x='-----BEGIN A PRIVATE KEY-----' ./wipe.sh '-----END A PRIVATE KEY-----'`,
   ])('says so when a secret it hides may hold a command: %s', (command) => {
     const seen = reviewerSees({ kind: 'shell', command });
     expect(seen).toMatch(/_may_hide_a_command\]/);

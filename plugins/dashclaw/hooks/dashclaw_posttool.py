@@ -49,55 +49,11 @@ except Exception:  # pragma: no cover - only reachable on a partial install
     dashclaw_db_containment = None
 
 # ---------------------------------------------------------------------------
-# Load .env file (C:/Projects/DashClaw/.env) before reading config.
-# Values already in the environment take precedence.
+# Load settings files before reading config, by the same rule as the PreToolUse
+# hook, so both resolve the same server. That hook names the ignored lines.
 # ---------------------------------------------------------------------------
 
-def _apply_env_line(line):
-    line = line.strip()
-    if not line or line.startswith("#") or "=" not in line:
-        return
-    key, _, val = line.partition("=")
-    key = key.strip()
-    val = val.strip().strip('"').strip("'")
-    if " #" in val:
-        val = val[:val.index(" #")].strip()
-    if key and key not in os.environ:
-        os.environ[key] = val
-
-
-def _apply_env_file(env_path):
-    try:
-        with open(env_path, encoding="utf-8") as f:
-            for line in f:
-                _apply_env_line(line)
-    except FileNotFoundError:
-        return
-
-
-def _load_dotenv():
-    # Test isolation escape hatch: when DASHCLAW_DISABLE_DOTENV is set, skip
-    # the .env walk entirely so the subprocess only sees env vars the test
-    # explicitly passed in. Never set this in production.
-    if os.environ.get("DASHCLAW_DISABLE_DOTENV"):
-        return
-    # Walk up from the hook file's directory looking for env files. Works
-    # whether this runs from hooks/X.py (project root is one parent up) or
-    # from .claude/hooks/X.py after install-hooks runs (project root is two
-    # parents up). Earlier files win because of `key not in os.environ`.
-    tried = set()
-    current = os.path.abspath(os.path.dirname(__file__))
-    for _ in range(5):
-        for fname in (".env.local", ".env"):
-            env_path = os.path.join(current, fname)
-            if env_path in tried:
-                continue
-            tried.add(env_path)
-            _apply_env_file(env_path)
-        parent = os.path.dirname(current)
-        if parent == current:
-            break
-        current = parent
+from dashclaw_agent_intel import settings_files
 
 
 def _resolve_base_url(base_explicit, url_explicit):
@@ -120,13 +76,13 @@ def _resolve_base_url(base_explicit, url_explicit):
     return base_val or url_val
 
 
-# Captured BEFORE _load_dotenv() fills gaps, so _resolve_base_url can tell an
+# Captured BEFORE the files fill gaps, so _resolve_base_url can tell an
 # explicitly-exported value apart from one that only exists because dotenv
 # populated it.
-_BASE_URL_EXPLICIT = "DASHCLAW_BASE_URL" in os.environ
-_URL_EXPLICIT = "DASHCLAW_URL" in os.environ
+_BASE_URL_EXPLICIT = bool(os.environ.get("DASHCLAW_BASE_URL"))
+_URL_EXPLICIT = bool(os.environ.get("DASHCLAW_URL"))
 
-_load_dotenv()
+settings_files.load(__file__)
 
 # ---------------------------------------------------------------------------
 # Configuration

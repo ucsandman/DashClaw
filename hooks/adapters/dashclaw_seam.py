@@ -423,9 +423,13 @@ def delegate_timeout_seconds() -> float:
     return approval + GUARD_BUDGET_SECONDS
 
 
+# What the canonical hook says about settings files, before it gives its reason.
+_NOTES = ("[DashClaw] Could not read ", "[DashClaw] Ignored ")
+
+
 def pick_reason(stderr_text: str, fallback: str) -> str:
     """The most useful single line of the canonical hook's stderr."""
-    lines = [line.strip() for line in (stderr_text or "").splitlines() if line.strip()]
+    lines = [line.strip() for line in (stderr_text or "").splitlines() if line.strip() and not line.startswith(_NOTES)]
     preferred = ("Blocked by policy", "Approval", "Blocked", "[DashClaw]")
     for marker in preferred:
         for line in lines:

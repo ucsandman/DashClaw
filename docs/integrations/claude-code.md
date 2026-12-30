@@ -32,6 +32,10 @@ Two ways to step down to observe (log everything, hold nothing): pass `--observe
 DASHCLAW_HOOK_MODE=observe
 ```
 
+On Windows the file is `%USERPROFILE%\.dashclaw\claude-hooks\.env`. In PowerShell, open it with `notepad "$HOME\.dashclaw\claude-hooks\.env"`.
+
+**A project's own `.env` cannot do this.** An agent can write to that file, so the hook ignores a line there that would loosen the guard, says so in the terminal and names the file above. A stricter value in a project file still counts. The full rule: [hook configuration](../../hooks/README.md#configuration).
+
 The hook's approval wait window is `DASHCLAW_APPROVAL_TIMEOUT` (seconds). The global default is 30, but fresh installs write **120** so a first-time human has time to find `/approvals` before the hold times out.
 
 ### Enforcement-liveness probe

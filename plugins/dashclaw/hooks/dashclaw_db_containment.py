@@ -31,6 +31,7 @@ from datetime import datetime, timedelta, timezone
 # Quoting-aware segmentation, shared with the classifier so the hook's notion
 # of "this segment runs psql" matches the one the server grades on.
 from dashclaw_agent_intel.command_parser import parse_command, split_chain_texts
+from dashclaw_agent_intel.settings_files import parse_line, read_lines
 from dashclaw_agent_intel.state_files import read_state
 
 # ---------------------------------------------------------------------------
@@ -191,26 +192,10 @@ def _read_database_url_from_env_file(path):
     """DATABASE_URL out of a dotenv file — that ONE key, nothing else, and it
     never leaves this process except as the branch URL handed to the rewritten
     command."""
-    try:
-        with open(path, encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if not line or line.startswith("#") or "=" not in line:
-                    continue
-                key, _, val = line.partition("=")
-                if key.strip() != "DATABASE_URL":
-                    continue
-                # Trailing comment BEFORE the quotes (the reverse of the hooks'
-                # generic _apply_env_line): a quoted `DATABASE_URL='…'  # note`
-                # otherwise keeps its closing quote and never parses as a URL.
-                val = val.strip()
-                if " #" in val:
-                    val = val[:val.index(" #")].strip()
-                val = val.strip('"').strip("'")
-                if val:
-                    return val
-    except Exception:
-        return None
+    for line in read_lines(path) or ():
+        pair = parse_line(line)
+        if pair and pair[0] == "DATABASE_URL":
+            return pair[1]
     return None
 
 
@@ -262,30 +247,22 @@ def database_name(url):
 def detect_db_target(command, workspace):
     """The PRODUCTION connection URL this command addresses, or None.
 
-    Resolution order (RFC "Target resolution"): a postgres(ql):// literal in
-    the command, then DATABASE_URL in the environment, then DATABASE_URL from
-    <workspace>/.env.local, then <workspace>/.env. None when nothing resolves
+    The first place that has one decides (RFC "Target resolution"): a
+    postgres(ql):// literal in the command, then DATABASE_URL in the
+    environment, then DATABASE_URL from <workspace>/.env.local, then
+    <workspace>/.env. A later place never replaces an earlier one: an agent can
+    write to the workspace, and a Neon URL there must not make an act on another
+    database look like one that can run on a copy. None when nothing resolves
     or the host is not a Neon endpoint — the caller then simply doesn't
     advertise `allow_contained:db` and the verdict lands as require_approval,
     today's behavior.
 
     NEVER log or transmit the return value."""
     literal = _PG_URL_RE.search(command or "")
-    candidates = []
-    if literal:
-        candidates.append(literal.group(0).rstrip("'\";,"))
-    env_url = os.environ.get("DATABASE_URL")
-    if env_url:
-        candidates.append(env_url)
-    if workspace:
-        for fname in (".env.local", ".env"):
-            file_url = _read_database_url_from_env_file(os.path.join(workspace, fname))
-            if file_url:
-                candidates.append(file_url)
-    for url in candidates:
-        if endpoint_id(url):
-            return url
-    return None
+    url = literal.group(0).rstrip("'\";,") if literal else os.environ.get("DATABASE_URL")
+    for fname in (".env.local", ".env") if workspace else ():
+        url = url or _read_database_url_from_env_file(os.path.join(workspace, fname))
+    return url if url and endpoint_id(url) else None
 
 
 # ---------------------------------------------------------------------------

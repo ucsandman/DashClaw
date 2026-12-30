@@ -1,5 +1,29 @@
 # Decision log
 
+## 2026-12-30: An ask a person denied does not count toward the interruption limit
+
+**Decision.** Both grains of the interruption budget (per rule and per command shape) leave
+out every ask a person answered with Deny. The misfire report, which offers to stop asking
+about a command, leaves them out too. Everything else about the budget is unchanged. Wes's
+call on 2026-12-30: "Denials do not count".
+
+**Context.** The budget of 2026-08-16 read volume only, on purpose, so that relief could
+reach an operator who had stopped answering. A person who answers with no is not that
+operator: they want the rule to keep asking.
+
+**How.** The evidence queries read the recorded answer of the action behind each decision.
+One ask can write two decision rows, because a caller that runs `guard()` and then creates
+the action is evaluated twice, and only one row carries the action. The other takes the
+answer the same agent got for the same goal. Any mistake falls toward asking again. Check
+T2 in `scripts/policy-smoke.mjs` covers it on every CI run.
+
+**Alternatives rejected.**
+- *Marking single default rules `ungrantable`.* It also takes away "don't ask again", which
+  those rules offer on purpose, and it changes a few rules, not the count.
+- *Counting only approved asks.* Relief would again need a person who answers.
+
+Files: `app/lib/repositories/loosening.repository.ts`, `app/lib/posture/loosening.ts`, `app/lib/guard/evaluate.grants.ts`
+
 ## 2026-12-29: Eight more coding agents get a real enforcement seam, before the 100 user mark
 
 **Decision.** DashClaw enforces policy inside Cursor, GitHub Copilot, Gemini CLI,
@@ -5113,3 +5137,16 @@ Two server-side risk modifiers were found dead on the Claude Code hook path. One
 - Alternative rejected: teaching the scorer the hook's category words instead. `app/landingData.js` and the demo fixtures use real system names (`stripe`, `postgres-prod`), so declared-system names are the public contract; the hook was the outlier.
 
 Files: `hooks/dashclaw_pretool.py`, `hooks/tests/test_pretool_systems_touched.py`, `app/lib/guard/risk.ts` (unchanged, referenced)
+
+
+## 2026-12-29 — Evidence Pack Buyer Ruling: Allowed as a Separate Paid Product, the Team Still Pays
+
+The owner was asked, before any work started, whether an auditor, insurance broker or underwriter is an allowed buyer, because `THESIS.md` ("Not compliance officers"; the 2026-09-04 amendment) excludes the compliance buyer while `docs/monetization-plan.md` names that buyer as the budget holder.
+
+- Ruling (Wes, owner): allowed as a separate paid product. The customer is still the team that runs coding agents. The auditor, broker or underwriter only reads and verifies the bundle. Core, homepage and the free promise stay untouched.
+- Code home (Wes, owner): a new private repository, `ucsandman/dashclaw-evidence-pack`. Nothing of the pack is committed to this public MIT repository, and the pack imports nothing from `app/`.
+- Recorded as the 2026-12-29 owner amendment in `THESIS.md`. No surface budget ceiling changes.
+- Alternatives the owner did not choose: making compliance, audit and insurance people a direct buyer of the pack; refusing the buyer and building nothing.
+- Finding recorded with the ruling: the decision ledger is not signed or hash chained at source (only non fabrication receipts and per action evidence bundles are signed; `GET /api/workspace/export` is unsigned JSON; `DELETE /api/actions` hard deletes). The pack seals and chains at collection time and discloses this. Sealing the ledger in the core is an open question, not decided.
+
+Files: `THESIS.md`, `docs/DECISIONS.md` (this entry). Pack code: `ucsandman/dashclaw-evidence-pack` (separate repository).

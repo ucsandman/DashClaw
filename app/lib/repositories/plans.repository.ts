@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'crypto';
 import { computeActContentHash } from '../act-content-hash';
+import { decodeJsonColumns, toJsonbText } from '../jsonb';
 import { redactAny } from '../security';
 import { sweepAbandonedSteps } from './plan-deviations.repository';
 
@@ -151,6 +152,10 @@ export async function createPlanWithSteps(
   return { plan: result.plan, steps: result.steps ?? [] };
 }
 
+// Rows from older releases can hold preview_reasons as JSON text.
+const decodeSteps = (steps: Record<string, unknown>[]) =>
+  steps.map((step) => decodeJsonColumns(step, ['preview_reasons']));
+
 export async function stampStepPreview(
   sql: SqlClient,
   orgId: string,
@@ -161,7 +166,7 @@ export async function stampStepPreview(
     UPDATE plan_authorization_steps
     SET preview_decision = ${preview.decision},
         preview_risk_score = ${preview.riskScore},
-        preview_reasons = ${JSON.stringify(preview.reasons)}
+        preview_reasons = ${toJsonbText(preview.reasons)}::text::jsonb
     WHERE org_id = ${orgId} AND step_id = ${stepId}
   `;
 }
@@ -214,10 +219,10 @@ export async function listPlans(
  */
 export async function listStepsForPlans(sql: SqlClient, orgId: string, planIds: string[]) {
   if (planIds.length === 0) return [];
-  return sql.query(
+  return decodeSteps(await sql.query(
     'SELECT * FROM plan_authorization_steps WHERE org_id = $1 AND plan_id = ANY($2) ORDER BY plan_id, seq ASC',
     [orgId, planIds],
-  );
+  ));
 }
 
 /**
@@ -236,7 +241,7 @@ export async function getPlanWithSteps(sql: SqlClient, orgId: string, planId: st
   const steps = await sql`
     SELECT * FROM plan_authorization_steps WHERE org_id = ${orgId} AND plan_id = ${planId} ORDER BY seq ASC
   `;
-  const result = { plan: applyDerivedStatus(plans[0], true), steps };
+  const result = { plan: applyDerivedStatus(plans[0], true), steps: decodeSteps(steps) };
   // step_abandoned lazy sweep (RFC 2026-08-11-plan-deviation-events §8): TTL
   // lapse has no writer, so the read path that DERIVES 'expired' is the
   // natural terminalisation hook. Idempotent (partial unique index) and
@@ -372,7 +377,7 @@ export async function reviewPlan(
     const steps = await sql`
       SELECT * FROM plan_authorization_steps WHERE org_id = ${orgId} AND plan_id = ${planId} ORDER BY seq ASC
     `;
-    return { plan: updated[0], steps };
+    return { plan: updated[0], steps: decodeSteps(steps) };
   }
 
   if (plan.status !== 'pending' && !(input.verdict === 'deny' && plan.status === 'denied')) return null;
@@ -402,7 +407,7 @@ export async function reviewPlan(
     `;
     const result = rows[0] as { plan?: Record<string, unknown>; steps?: Record<string, unknown>[] } | undefined;
     if (!result?.plan) return null;
-    return { plan: result.plan, steps: result.steps ?? [] };
+    return { plan: result.plan, steps: decodeSteps(result.steps ?? []) };
   }
 
   // approve (with optional per-step overrides). Compute verdicts up front
@@ -449,7 +454,7 @@ export async function reviewPlan(
   `;
   const result = rows[0] as { plan?: Record<string, unknown>; steps?: Record<string, unknown>[] } | undefined;
   if (!result?.plan) return null;
-  return { plan: result.plan, steps: result.steps ?? [] };
+  return { plan: result.plan, steps: decodeSteps(result.steps ?? []) };
 }
 
 /**

@@ -41,6 +41,8 @@ import {
 } from '../lib/policyFormModel';
 import type { PolicySummary, RuleBucket } from '../lib/modesClient';
 import { isShortListLine } from '../../lib/guardrails/short-list';
+import { ruleScopeProblem } from '../../lib/rule-scope';
+import NeverFires from './NeverFires';
 
 // ACTION_OPTIONS mirrors app/lib/guard action namespaces (copied from CustomTab).
 const ACTION_OPTIONS = [
@@ -211,6 +213,11 @@ function ruleVerb(action: unknown): string {
   return action === 'block' ? 'Block' : action === 'warn' ? 'Warn on' : 'Require approval for';
 }
 
+/** The host or folder a rule is limited to, when it has one. */
+function onTarget(rules: Record<string, any>): React.ReactNode {
+  return rules.target_prefix ? <> on <Code>{String(rules.target_prefix)}</Code></> : null;
+}
+
 /** Plain-English one-liner with action types as <code>. Falls back to the
  *  canonical buildPolicySummary for less common / retired types. */
 function describeRule(row: any, rules: Record<string, any>): React.ReactNode {
@@ -225,11 +232,11 @@ function describeRule(row: any, rules: Record<string, any>): React.ReactNode {
         </>
       );
     case 'require_approval':
-      return <>Require approval for {joinCodes(rules.action_types)}</>;
+      return <>Require approval for {joinCodes(rules.action_types)}{onTarget(rules)}</>;
     case 'block_action_type':
-      return <>Block {joinCodes(rules.action_types)} entirely</>;
+      return <>Block {joinCodes(rules.action_types)} {onTarget(rules) ?? 'entirely'}</>;
     case 'warn_action_type':
-      return <>Warn on {joinCodes(rules.action_types)}</>;
+      return <>Warn on {joinCodes(rules.action_types)}{onTarget(rules)}</>;
     case 'rate_limit':
       return <>{ruleVerb(rules.action)} past <Code>{`${rules.max_actions ?? '?'}/${rules.window_minutes ?? 60}min`}</Code> per agent</>;
     case 'allow_grant':
@@ -513,7 +520,8 @@ export default function Ledger({
   //  - a struck-through inert row to show. The strike-through and the grant
   //    that caused it live in the Table lens only, and an inert rule the human
   //    cannot see is the false confidence this product exists to prevent
-  //    (spec 4.1). Cheaper than teaching Sentences a second grammar.
+  //    (spec 4.1). Cheaper than teaching Sentences a second grammar. The same
+  //    goes for a rule whose host or folder nobody can read.
   useEffect(() => {
     if (loading || lensPicked.current) return;
     lensPicked.current = true;
@@ -521,7 +529,8 @@ export default function Ledger({
     // inert rule NOT on the Short List is the one that only the ledger shows.
     const onList = new Set((summary?.shortList ?? []).map((line) => line.id));
     const hasVisibleInert = (summary?.inert ?? []).some((p) => !onList.has(p.id));
-    if (policies.length < 10 && contract?.governed && !hasVisibleInert) setLens('sentences');
+    const neverFires = policies.some((p) => ruleScopeProblem(p.policy_type, parseRules(p.rules)));
+    if (policies.length < 10 && contract?.governed && !hasVisibleInert && !neverFires) setLens('sentences');
   }, [loading, policies, contract, summary]);
 
   /** Any deliberate lens choice — human or reveal — retires the size default. */
@@ -900,6 +909,7 @@ export default function Ledger({
             const isActive = row.active === 1;
             const onShortList = isShortListLine(row.policy_type, c.rules);
             const inert = onShortList ? undefined : inertById.get(row.id);
+            const scopeProblem = ruleScopeProblem(row.policy_type, c.rules);
             return (
               <tr
                 key={row.id}
@@ -920,6 +930,7 @@ export default function Ledger({
                       {c.retired && <span className={styles.retiredTag}>retired</span>}
                     </span>
                     <span className={styles.ruleEn}>{describeRule(row, c.rules)}</span>
+                    {scopeProblem && <NeverFires problem={scopeProblem} />}
                     {inert && (
                       <span className={styles.ruleEn}>
                         Inert — downgraded to allow by{' '}
