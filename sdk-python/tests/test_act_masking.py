@@ -8,6 +8,7 @@ __tests__/unit/masked-approval-binding.test.js.
 import json
 import os
 import sys
+import time
 import unittest
 from pathlib import Path
 
@@ -63,6 +64,15 @@ def submit_plan(command):
     return client.sent[0]["steps"]
 
 
+# Every field that can carry text.
+FIELDS = {
+    "command": lambda text: scrub_act({"command": text})["command"],
+    "statement": lambda text: scrub_act({"statement": text})["statement"],
+    "script": lambda text: scrub_act({"script": {"content_excerpt": text}})["script"]["content_excerpt"],
+    "url": lambda text: scrub_act({"request": {"url": text}})["request"]["url"],
+    "body": lambda text: scrub_act({"request": {"body_excerpt": text}})["request"]["body_excerpt"],
+    "file": lambda text: scrub_act({"file": {"content_excerpt": text}})["file"]["content_excerpt"],
+}
 SENDERS = (guard, create_action, run_governed, submit_plan)
 
 
@@ -95,6 +105,32 @@ class ActMaskingTests(unittest.TestCase):
         self.assertEqual(approved["tool"], other["tool"])
         self.assertNotEqual(approved["fingerprint"], other["fingerprint"])
         self.assertIn(";reboot", sent("deploy --token=abc;reboot")["tool"]["input_excerpt"])
+
+    def test_every_field_shows_what_follows_a_value(self):
+        for name, mask in FIELDS.items():
+            for row in VECTORS["text"] + VECTORS["quoted"]:
+                with self.subTest(name, text=row["text"]):
+                    self.assertEqual(mask(row["text"]), row["masked"])
+            for text in VECTORS["visible"]:
+                with self.subTest(name, text=text):
+                    self.assertEqual(mask(text), text)
+
+    def test_a_quoted_value_the_text_runs_stays_visible(self):
+        for name, mask in FIELDS.items():
+            for text in VECTORS["runs"]["visible"]:
+                with self.subTest(name, text=text):
+                    self.assertEqual(mask(text), text)
+            for row in VECTORS["runs"]["masked"]:
+                with self.subTest(name, text=row["text"]):
+                    self.assertEqual(mask(row["text"]), row["masked"])
+
+    def test_the_mask_stays_fast_on_long_repeated_input(self):
+        for name, mask in FIELDS.items():
+            started = time.perf_counter()
+            for unit in ('token="', "token='", 'token="a" ', "token ", "|", "$a", "'", "\\", "\n ", ";a=", ";a=b ", ";env -a ", "$token;"):
+                mask(unit * (65536 // len(unit)))
+            with self.subTest(name):
+                self.assertLess(time.perf_counter() - started, 10)
 
     def test_two_commands_never_share_an_act(self):
         for send in SENDERS:

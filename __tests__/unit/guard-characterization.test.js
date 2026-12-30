@@ -130,6 +130,23 @@ describe('guard characterization — decision matrix', () => {
     }
   });
 
+  it('a rule whose host cannot be read warns on every decision, and one that can stays quiet', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const sql = makeSql([
+        makePolicy('block_action_type', { action_types: ['api'], target_prefix: 'https://bot:pw12@pay.*.com' }, { id: 'gp_star' }),
+        makePolicy('block_action_type', { action_types: ['api'], target_prefix: '*.other.test' }, { id: 'gp_fine' }),
+      ]);
+      const result = await evaluateGuard(freshOrg(), { action_type: 'api', target: 'https://pay.example.com', agent_id: 'a1' }, sql);
+      expect(result.decision).toBe('allow');
+      expect(result.warnings.filter((w) => w.includes('cannot enforce'))).toEqual([expect.stringContaining('gp_star')]);
+      // The agent sees the warnings, so the text of the scope stays out of them.
+      expect(JSON.stringify(result) + JSON.stringify(warnSpy.mock.calls)).not.toContain('pw12');
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
   it('malformed rules JSON → policy skipped but LOUD: decision unchanged, unenforceable warning surfaced', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {

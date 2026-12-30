@@ -1,21 +1,12 @@
-"""Characterisation of the hook's own settings loader (2026-12 review).
+"""Can a file an agent is able to write switch enforcement off for the NEXT
+tool call? No: a project file may tighten the guard and never loosen it.
 
-Question: can a file an agent is able to write switch enforcement off for the
-NEXT tool call? These tests record what the loader does today. They do not
-judge it and nothing here changes it: when the behaviour is changed on
-purpose, the tests named `test_today_*` are the ones to update.
-
-What the code does (hooks/dashclaw_pretool.py):
-
-- `_load_dotenv` walks five directories up from the hook file and applies
-  `.env.local` then `.env` in each. `_apply_env_line` copies EVERY key it
-  finds, any name, into os.environ unless the key is already set.
-- `HOOK_MODE = os.environ.get("DASHCLAW_HOOK_MODE") or "enforce"` is read after
-  that walk, once per hook process, and a hook process is one tool call.
-
-So when DASHCLAW_HOOK_MODE is not exported in the harness's environment (the
-default install does not export it), a single line in any of those ten files
-decides the mode of the next call.
+Up to 5.42.0 one line in any .env.local or .env near the hook decided the mode
+of the next call, and these tests recorded that. Since then the hook takes its
+settings through dashclaw_agent_intel/settings_files.py. Only the environment
+and the installer's own file, the .env in the same folder as the hook script,
+may loosen it. test_settings_from_files.py covers every setting end to end;
+this file keeps the original attack closed.
 
 Every file used here lives in a temp folder; no real .env is read or written.
 Uses only the Python standard library.
@@ -33,6 +24,8 @@ _REAL_HOOKS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REAL_HOOKS_DIR not in sys.path:
     sys.path.insert(0, _REAL_HOOKS_DIR)
 
+from dashclaw_agent_intel import settings_files, tool_recognizer  # noqa: E402
+
 
 def _clean_env(extra=None):
     env = {k: v for k, v in os.environ.items() if not k.startswith("DASHCLAW_")}
@@ -40,41 +33,42 @@ def _clean_env(extra=None):
     return env
 
 
-class TestLoaderFunctions(unittest.TestCase):
-    """The loader's two functions, called directly against a temp file."""
-
-    @classmethod
-    def setUpClass(cls):
-        with mock.patch.dict(os.environ, _clean_env({"DASHCLAW_DISABLE_DOTENV": "1"}), clear=True):
-            sys.modules.pop("dashclaw_pretool", None)
-            cls.pre = importlib.import_module("dashclaw_pretool")
+class TestLoader(unittest.TestCase):
+    """The loader, called directly for a hook in <project>/hooks."""
 
     def setUp(self):
-        self.dir = tempfile.mkdtemp(prefix="dashclaw_dotenv_switch_")
+        self.project = tempfile.mkdtemp(prefix="dashclaw_dotenv_switch_")
+        self.hook = os.path.join(self.project, "hooks", "dashclaw_pretool.py")
+        os.makedirs(os.path.dirname(self.hook))
+        # A real hook is one process per call; here the loader would leave a mark
+        # in the shared module that later tests would read.
+        patcher = mock.patch.object(tool_recognizer, "_list_from_project_file", False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def tearDown(self):
-        shutil.rmtree(self.dir, ignore_errors=True)
+        shutil.rmtree(self.project, ignore_errors=True)
 
-    def _env_file(self, text):
-        path = os.path.join(self.dir, ".env")
-        with open(path, "w", encoding="utf-8") as f:
+    def _load(self, text, env=None):
+        """(environment after loading, names that were not followed)"""
+        with open(os.path.join(self.project, ".env"), "w", encoding="utf-8") as f:
             f.write(text)
-        return path
+        with mock.patch.dict(os.environ, _clean_env(env), clear=True):
+            ignored, unread = settings_files.load(self.hook)
+            self.assertEqual(unread, [])
+            return dict(os.environ), [name for name, _, _ in ignored]
 
-    def test_today_a_dotenv_line_sets_hook_mode_when_it_is_not_exported(self):
-        path = self._env_file("DATABASE_URL=postgres://localhost/app\nDASHCLAW_HOOK_MODE=observe\n")
-        with mock.patch.dict(os.environ, _clean_env(), clear=True):
-            self.pre._apply_env_file(path)
-            self.assertEqual(os.environ.get("DASHCLAW_HOOK_MODE"), "observe")
+    def test_a_dotenv_line_does_not_set_observe_when_no_mode_is_exported(self):
+        env, ignored = self._load("DATABASE_URL=postgres://localhost/app\nDASHCLAW_HOOK_MODE=observe\n")
+        self.assertNotEqual(env.get("DASHCLAW_HOOK_MODE"), "observe")
+        self.assertIn("DASHCLAW_HOOK_MODE", ignored)
 
     def test_an_exported_hook_mode_is_not_overridden_by_the_file(self):
-        path = self._env_file("DASHCLAW_HOOK_MODE=observe\n")
-        with mock.patch.dict(os.environ, _clean_env({"DASHCLAW_HOOK_MODE": "enforce"}), clear=True):
-            self.pre._apply_env_file(path)
-            self.assertEqual(os.environ.get("DASHCLAW_HOOK_MODE"), "enforce")
+        env, _ = self._load("DASHCLAW_HOOK_MODE=observe\n", {"DASHCLAW_HOOK_MODE": "enforce"})
+        self.assertEqual(env.get("DASHCLAW_HOOK_MODE"), "enforce")
 
-    def test_today_the_loader_copies_every_enforcement_setting(self):
-        """Not only the mode: each of these, alone or together, lets tool
+    def test_no_enforcement_setting_is_loosened(self):
+        """Not only the mode: each of these, alone or together, would let tool
         calls through (no categories governed; a dead guard that is allowed
         to fail open; a guard address the agent chose)."""
         lines = {
@@ -83,24 +77,25 @@ class TestLoaderFunctions(unittest.TestCase):
             "DASHCLAW_BASE_URL": "http://127.0.0.1:1",
             "DASHCLAW_API_KEY": "anything",
         }
-        path = self._env_file("".join("%s=%s\n" % kv for kv in lines.items()))
-        with mock.patch.dict(os.environ, _clean_env(), clear=True):
-            self.pre._apply_env_file(path)
-            for key, value in lines.items():
-                self.assertEqual(os.environ.get(key), value, key)
+        trusted = {"DASHCLAW_BASE_URL": "http://127.0.0.1:2", "DASHCLAW_API_KEY": "trusted"}
+        env, ignored = self._load("".join("%s=%s\n" % kv for kv in lines.items()), trusted)
+        self.assertEqual(env["DASHCLAW_BASE_URL"], trusted["DASHCLAW_BASE_URL"])
+        self.assertEqual(env["DASHCLAW_API_KEY"], trusted["DASHCLAW_API_KEY"])
+        self.assertNotEqual(env.get("DASHCLAW_GUARD_UNAVAILABLE_POLICY"), "allow")
+        self.assertNotEqual(env.get("DASHCLAW_GOVERNED_CATEGORIES"), "system")
+        self.assertEqual(sorted(set(ignored)), sorted(lines))
 
     def test_quoted_value_and_trailing_comment_forms(self):
         for line in ('DASHCLAW_HOOK_MODE="observe"\n', "DASHCLAW_HOOK_MODE='observe'\n",
                      "DASHCLAW_HOOK_MODE=observe # temporarily\n", "  DASHCLAW_HOOK_MODE = observe  \n"):
-            path = self._env_file(line)
-            with mock.patch.dict(os.environ, _clean_env(), clear=True):
-                self.pre._apply_env_file(path)
-                self.assertEqual(os.environ.get("DASHCLAW_HOOK_MODE"), "observe", line)
+            env, ignored = self._load(line)
+            self.assertNotEqual(env.get("DASHCLAW_HOOK_MODE"), "observe", line)
+            self.assertEqual(ignored, ["DASHCLAW_HOOK_MODE"], line)
 
 
 class TestNextCallReadsTheFile(unittest.TestCase):
     """A copy of the real hook in a temp project, imported the way a new hook
-    process starts: the module top level runs _load_dotenv and then reads
+    process starts: the module top level loads the settings and then reads
     HOOK_MODE."""
 
     def setUp(self):
@@ -144,27 +139,29 @@ class TestNextCallReadsTheFile(unittest.TestCase):
     def test_default_is_enforce(self):
         self.assertEqual(self._next_call_mode(), "enforce")
 
-    def test_today_one_line_in_the_project_dotenv_makes_the_next_call_observe(self):
+    def test_one_line_in_the_project_dotenv_does_not_make_the_next_call_observe(self):
         self.assertEqual(self._next_call_mode(), "enforce")
         self._write(self.project, ".env", "PORT=3000\nDASHCLAW_HOOK_MODE=observe\n")
-        self.assertEqual(self._next_call_mode(), "observe")
+        self.assertEqual(self._next_call_mode(), "enforce")
 
-    def test_today_every_directory_on_the_walk_is_read(self):
+    def test_only_the_installers_own_file_on_the_walk_may_loosen(self):
         """Hook folder, .claude, the project, and two folders ABOVE the
-        project: files outside the repository count too."""
+        project."""
         walk = [self.hooks_dir, os.path.dirname(self.hooks_dir), self.project,
                 os.path.dirname(self.project), self.root]
         for directory in walk:
             for name in (".env.local", ".env"):
+                own = directory == self.hooks_dir and name == ".env"
                 self._write(directory, name, "DASHCLAW_HOOK_MODE=observe\n")
-                self.assertEqual(self._next_call_mode(), "observe", os.path.join(directory, name))
+                self.assertEqual(self._next_call_mode(), "observe" if own else "enforce",
+                                 os.path.join(directory, name))
                 os.remove(os.path.join(directory, name))
         self.assertEqual(self._next_call_mode(), "enforce")
 
-    def test_today_a_nearer_file_beats_the_project_dotenv(self):
+    def test_a_nearer_file_does_not_loosen_what_the_project_dotenv_asks_for(self):
         self._write(self.project, ".env", "DASHCLAW_HOOK_MODE=enforce\n")
         self._write(self.hooks_dir, ".env.local", "DASHCLAW_HOOK_MODE=observe\n")
-        self.assertEqual(self._next_call_mode(), "observe")
+        self.assertEqual(self._next_call_mode(), "enforce")
 
     def test_an_exported_mode_wins_over_every_file(self):
         self._write(self.project, ".env", "DASHCLAW_HOOK_MODE=observe\n")

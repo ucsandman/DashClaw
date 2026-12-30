@@ -76,14 +76,121 @@ _SCRUB_TEXT_PATTERNS = [
     (re.compile(r"ghp_[A-Za-z0-9]{20,}"), "[REDACTED]"),
     (re.compile(r"Bearer\s+[A-Za-z0-9._-]+", re.IGNORECASE), "Bearer [REDACTED]"),
 ]
-_SCRUB_KV_PATTERN = re.compile(r"(password|token|secret)\s*=\s*[^\s&\"']+", re.IGNORECASE)
+# In a URL, body or file excerpt a value ends at whitespace and at `;`, `&` and
+# `|`, so `token=1;reboot` in a script being written still shows the reboot.
+_SCRUB_KV_PATTERN = re.compile(
+    r"(password|token|secret)(?:=|[ \t]+=[ \t]*)(?!\$\(|`|>)[^\s&\"';|]+", re.IGNORECASE)
+
+# A quoted value is masked whole, separators included. `$(`, `${` and a backtick
+# run inside double quotes, so a value that holds one stays visible.
+_SCRUB_QUOTED_PATTERN = re.compile(
+    r"((?:password|token|secret)(?:=|[ \t]+=[ \t]*))"
+    r"(?:\"(?!\$)(?:[^\"\\`$\r\n]|\\(?![\"`$\r\n])|\$(?![({]))+\"|'[^'\r\n]+')", re.IGNORECASE)
+# The text hands a string to something that runs it: eval, sh -c, ssh, a pipe to a shell.
+_RUNS_STRINGS_PATTERN = re.compile(
+    r"\b(?:eval|iex|invoke-expression|ssh)\b|(?:^|\s)[-/][a-z]*c(?:ommand)?\s|\|\s*(?:sudo\s+)?[\w/.-]*sh\b",
+    re.IGNORECASE)
+# Block comments, dollar quotes and curly quotes: past one, plain quotes cannot be paired.
+_UNCLEAR_QUOTES_PATTERN = re.compile("/\\*|<#|\\$\\w*\\$|[\u2018-\u201e]")
+
+# A value that is itself a command stays visible, and so does one the text runs
+# later through its variable: `token="rm -rf ~"; $token`. In a here document a
+# variable at the start of a line is only text, so there the second rule is off.
+_DESTRUCTIVE_TEXT_PATTERN = re.compile(
+    r"\brm\s+-|\b(?:drop|truncate)\s+(?:table|database|schema)\b|\bdelete\s+from\b|\bgit\s+push\b|\bmkfs|\bcurl\s|\bwget\s",
+    re.IGNORECASE)
+_RUN_VARIABLE_PATTERN = re.compile(
+    r"(?:^|[\n;&|]|(?<![\w=])\(|[{!][ \t\n])[ \t]*"
+    r"(?:\w{1,64}=(?:[^\s\"'`(]{0,200}|\"[^\"\n]{0,200}\"|'[^'\n]{0,200}')[ \t]+){0,4}"
+    r"(?:(?:then|do|else|if|while|until|sudo|doas|nohup|exec|command|time|env|nice|xargs|timeout[ \t]+\w{1,9})"
+    r"[ \t]+(?:-\S{1,40}[ \t]+){0,4}){0,4}\"?(?:\$\{?|%)(\w{0,64}(?:password|token|secret))\b", re.IGNORECASE)
+# PowerShell runs a string only after `&` or `.`; a bare `$token` just prints it.
+_RUN_VARIABLE_PS_PATTERN = re.compile(
+    r"(?:&|(?:^|[\s;])\.)[ \t]*\$\{?(?:env:)?(\w{0,64}(?:password|token|secret))\b", re.IGNORECASE)
+_VARIABLE_HEAD_PATTERN = re.compile(r"(\$\{?(?:\w{1,16}:)?)?(\w*)\Z")
+
+
+_QUOTE_MARK_PATTERN = re.compile(r"[\"'\\`^\n]")
+
+
+class _QuoteTracker:
+    """Tell whether an index is outside quotes. Shells disagree about escapes, and
+    a comment may hold a lone apostrophe, so every reading of the text has to
+    agree. Indexes must be asked for in ascending order."""
+
+    def __init__(self, text):
+        self._text = text
+        self._at = 0
+        # [escape character, restarts on each line, open quote, escaped index]
+        self._readings = [[escape, per_line, "", -1]
+                          for escape in ("", "\\", "`", "^") for per_line in (False, True)]
+
+    def outside(self, index):
+        for mark in _QUOTE_MARK_PATTERN.finditer(self._text, self._at, index):
+            at, char = mark.start(), mark.group()
+            for reading in self._readings:
+                escape, per_line, quote, escaped = reading
+                if per_line and char == "\n":
+                    reading[2] = ""
+                elif at == escaped:
+                    pass
+                elif char == escape and quote != "'":
+                    reading[3] = at + 1
+                elif quote:
+                    if char == quote:
+                        reading[2] = ""
+                elif char in "\"'":
+                    reading[2] = char
+        self._at = index
+        return not any(quote or escaped == index for _, _, quote, escaped in self._readings)
+
+
+class _CodeInValues:
+    """Tell whether a quoted value is something the text runs."""
+
+    def __init__(self, text):
+        self._text = text
+        self._run = None
+
+    def shows(self, start, keyword, value):
+        if _DESTRUCTIVE_TEXT_PATTERN.search(value):
+            return True
+        if self._run is None:
+            text = "" if "<<" in self._text else self._text
+            self._run = [{m.group(1).lower() for m in rx.finditer(text)}
+                         for rx in (_RUN_VARIABLE_PATTERN, _RUN_VARIABLE_PS_PATTERN)]
+        powershell, head = _VARIABLE_HEAD_PATTERN.search(self._text[max(0, start - 64):start]).groups()
+        return (head + keyword).lower() in self._run[1 if powershell else 0]
+
+
+def _scrub_quoted_values(text):
+    """Mask quoted secret values whole. In `echo 'token='; reboot; echo ' done'`
+    the quote after `=` closes a string and reboot runs, so a value is masked only
+    when its quote surely opens it. In doubt the text stays as it is.
+    Node parity: sdk/dashclaw.js scrubQuotedValues."""
+    match = _SCRUB_QUOTED_PATTERN.search(text)
+    if not match or _RUNS_STRINGS_PATTERN.search(text):
+        return text
+    unclear = _UNCLEAR_QUOTES_PATTERN.search(text)
+    tracker = _QuoteTracker(text)
+    code = _CodeInValues(text)
+    out, last = [], 0
+    while match:
+        value_at = resume = match.end(1)
+        shown = code.shows(match.start(), match.group(1).rstrip(" \t=").lower(), text[value_at + 1:match.end() - 1])
+        if not shown and not (unclear and unclear.start() < value_at) and tracker.outside(match.start()):
+            quote = text[value_at]
+            out.append(text[last:value_at] + quote + "[REDACTED]" + quote)
+            last = resume = match.end()
+        match = _SCRUB_QUOTED_PATTERN.search(text, resume)
+    return "".join(out) + text[last:]
 
 
 def _scrub_act_text(text):
     """Mask secret-looking substrings in a URL, body or content excerpt."""
     if not isinstance(text, str) or not text:
         return text
-    out = text
+    out = _scrub_quoted_values(text)
     for pattern, replacement in _SCRUB_TEXT_PATTERNS:
         out = pattern.sub(replacement, out)
     return _SCRUB_KV_PATTERN.sub(lambda m: f"{m.group(1)}=[REDACTED]", out)
@@ -119,6 +226,7 @@ def _scrub_command_text(text):
     """Mask secret-looking substrings in text that runs: a command, script or statement."""
     if not isinstance(text, str) or not text:
         return text
+    text = _scrub_quoted_values(text)
     for pattern, replacement in _SCRUB_COMMAND_PATTERNS:
         text = pattern.sub(replacement, text)
     text = _SCRUB_BEARER_PATTERN.sub(_mask_bearer, text)

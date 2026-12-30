@@ -278,6 +278,16 @@ class TestMaskedText(_HookCase):
             self.assertEqual(pre._build_act("Bash", {"command": text})["command"], want)
         self.assertEqual(pre._build_act("Bash", {"command": "TOKEN= rm -rf ~"})["command"], "TOKEN= rm -rf ~")
 
+    def test_a_quoted_secret_in_a_file_is_still_masked(self):
+        """Text a shell may run stays visible; that must not free a secret."""
+        for text in ("password = \"%s\"", "API_KEY=\"%s\"", "token= \"%s\"", "# don't\npassword='%s'", "eval token='%s'",
+                     "{\"password\": \"%s\"}", "bash -c x\nPASSWORD=\"correct horse %s\"", "secret=\"%s\\\\\"",
+                     "deploy --token = %s", "deploy --password = '%s'", "token='%s'; $token"):
+            with self.subTest(text):
+                self.assertNotIn(PW, pre._scrub_and_count(text % PW)[0])
+        out = pre._scrub_and_count("bash -c ls\nPASSWORD=\"correct horse battery\"")[0]
+        self.assertEqual(out, "bash -c ls\nPASSWORD=\"[REDACTED]\"")
+
     def test_a_password_inside_sql_is_masked_and_not_counted(self):
         for text in ("ALTER USER app PASSWORD '%s'", "UPDATE users SET password = '%s' WHERE id = 1",
                      "INSERT INTO users (email, password) VALUES ('a@b.example', '%s')"):
@@ -290,6 +300,7 @@ class TestMaskedText(_HookCase):
         The limit is generous for a slow machine; quadratic is far above it."""
         for unit in ("-eyJ", "-eyJaaaaaaaaaa.", "token", "token=\"", "password: ", "://a:", "https://a@", "https://a?b=c&",
                      "Cookie: a=b; ", "--password ", "curl -u a:b ", "mysql -pa ", "-----BEGIN ", "/bot1:", "password for a ",
+                     "token=\"a;b\" ", "api_key='a b' ", "token= \"ab\";$token;",
                      "Authorization: ", " ", "a", "aB1", "\"", "'", "\\"):
             text = (unit * 65536)[:65536]
             for scan in (pre._scrub_and_count, lambda t: pre._scrub_url("https://h.example/?" + t)):

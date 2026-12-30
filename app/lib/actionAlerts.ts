@@ -64,7 +64,7 @@ function buildEmbed(action: AlertAction, alertType: AlertType): DiscordEmbed {
 async function getDiscordWebhookUrl(sql: SqlTag, orgId: string): Promise<string | null> {
   try {
     const { getSettings } = await import('./repositories/settings.repository');
-    const { decrypt } = await import('./encryption');
+    const { readSettingValue } = await import('./setting-value');
 
     // Check alerts are not explicitly disabled
     const toggleRows = await getSettings(sql, orgId, { key: 'DASHCLAW_ALERTS_DISCORD' });
@@ -74,11 +74,7 @@ async function getDiscordWebhookUrl(sql: SqlTag, orgId: string): Promise<string 
     const row = rows?.[0];
     if (!row?.value) return null;
 
-    // row.value is a stored URL string at runtime; getSettings types it unknown.
-    const url: string | null = row.encrypted
-      ? decrypt(row.value, `${orgId}:DISCORD_WEBHOOK_URL`)
-      : (row.value as string);
-
+    const { value: url } = readSettingValue(orgId, row);
     if (!url || !url.startsWith('https://discord.com/api/webhooks/')) return null;
     return url;
   } catch {

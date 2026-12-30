@@ -1,5 +1,5 @@
 import { getSettings } from './repositories/settings.repository';
-import { decrypt } from './encryption';
+import { readSettingValue, unreadableSettingMessage } from './setting-value';
 import { shouldAutoEncrypt } from './repositories/settings.repository';
 import { getDefaultProviderModel } from './providers/providerRegistry';
 import { safeUrlWithIps, buildPinnedDispatcher } from './webhooks';
@@ -149,27 +149,36 @@ const HEALTH_CHECKERS: Record<string, HealthChecker> = {
   },
 };
 
+// The one credential each checker cannot run without. When it is saved but
+// unreadable the provider is reported as an error, not as "not configured".
+const PROBE_KEYS: Record<string, string> = {
+  openai: 'OPENAI_API_KEY',
+  anthropic: 'ANTHROPIC_API_KEY',
+  slack: 'SLACK_BOT_TOKEN',
+  discord: 'DISCORD_WEBHOOK_URL',
+  linear: 'LINEAR_API_KEY',
+  github: 'GITHUB_TOKEN',
+  neon: 'NEON_API_KEY',
+  resend: 'RESEND_API_KEY',
+  stripe: 'STRIPE_SECRET_KEY',
+};
+
 interface SettingRow {
   key: string;
   value: string | null;
   encrypted?: boolean | null;
 }
 
-/**
- * Decrypt settings values for health checking.
- * Mirrors the decryption logic in GET /api/settings.
- */
-function decryptSettings(settings: SettingRow[], orgId: string): Creds {
+/** Decrypt settings values for health checking. */
+function decryptSettings(settings: SettingRow[], orgId: string): { creds: Creds; unreadable: Set<string> } {
   const creds: Creds = {};
+  const unreadable = new Set<string>();
   for (const s of settings) {
-    let val = s.value;
-    if (s.encrypted && val) {
-      const decrypted = decrypt(val, `${orgId}:${s.key}`);
-      if (decrypted) val = decrypted;
-    }
-    creds[s.key] = val;
+    const read = readSettingValue(orgId, s);
+    creds[s.key] = read.value;
+    if (read.unreadable) unreadable.add(s.key);
   }
-  return creds;
+  return { creds, unreadable };
 }
 
 interface IntegrationHealthEntry extends HealthResult {
@@ -192,10 +201,14 @@ export async function checkAllIntegrations(
   sql: SqlClient,
 ): Promise<Record<string, IntegrationHealthEntry>> {
   const settings = await getSettings(sql, orgId, { category: 'integration' });
-  const creds = decryptSettings(settings as unknown as SettingRow[], orgId);
+  const { creds, unreadable } = decryptSettings(settings as unknown as SettingRow[], orgId);
 
   const entries = await Promise.all(
     Object.entries(HEALTH_CHECKERS).map(async ([provider, checker]): Promise<[string, IntegrationHealthEntry]> => {
+      const probeKey = PROBE_KEYS[provider];
+      if (probeKey && unreadable.has(probeKey)) {
+        return [provider, { status: 'error', message: unreadableSettingMessage(probeKey), checked_at: new Date().toISOString() }];
+      }
       try {
         return [provider, { ...await checker(creds), checked_at: new Date().toISOString() }];
       } catch (err) {

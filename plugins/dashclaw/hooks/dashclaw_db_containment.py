@@ -20,6 +20,7 @@ every string that leaves the machine goes through scrub_db_credentials()
 first. Callers must keep that property: log the host, never the URL.
 """
 
+import glob
 import json
 import os
 import re
@@ -31,6 +32,7 @@ from datetime import datetime, timedelta, timezone
 # Quoting-aware segmentation, shared with the classifier so the hook's notion
 # of "this segment runs psql" matches the one the server grades on.
 from dashclaw_agent_intel.command_parser import parse_command, split_chain_texts
+from dashclaw_agent_intel.settings_files import parse_line, read_lines
 
 # ---------------------------------------------------------------------------
 # Environment
@@ -190,26 +192,10 @@ def _read_database_url_from_env_file(path):
     """DATABASE_URL out of a dotenv file — that ONE key, nothing else, and it
     never leaves this process except as the branch URL handed to the rewritten
     command."""
-    try:
-        with open(path, encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if not line or line.startswith("#") or "=" not in line:
-                    continue
-                key, _, val = line.partition("=")
-                if key.strip() != "DATABASE_URL":
-                    continue
-                # Trailing comment BEFORE the quotes (the reverse of the hooks'
-                # generic _apply_env_line): a quoted `DATABASE_URL='…'  # note`
-                # otherwise keeps its closing quote and never parses as a URL.
-                val = val.strip()
-                if " #" in val:
-                    val = val[:val.index(" #")].strip()
-                val = val.strip('"').strip("'")
-                if val:
-                    return val
-    except Exception:
-        return None
+    for line in read_lines(path) or ():
+        pair = parse_line(line)
+        if pair and pair[0] == "DATABASE_URL":
+            return pair[1]
     return None
 
 
@@ -244,6 +230,10 @@ def endpoint_id(url):
     host = _host_of(url)
     if not host.lower().endswith(".neon.tech"):
         return None
+    # libpq prefers a server named in the options, so replacing the host in
+    # front would not move the connection.
+    if re.search(r"[?&]\s*(?:host|hostaddr|service)\s*=", urllib.parse.unquote(url), re.IGNORECASE):
+        return None
     candidate = host.split(".", 1)[0]
     return candidate if candidate.startswith("ep-") else None
 
@@ -261,30 +251,454 @@ def database_name(url):
 def detect_db_target(command, workspace):
     """The PRODUCTION connection URL this command addresses, or None.
 
-    Resolution order (RFC "Target resolution"): a postgres(ql):// literal in
-    the command, then DATABASE_URL in the environment, then DATABASE_URL from
-    <workspace>/.env.local, then <workspace>/.env. None when nothing resolves
+    The first place that has one decides (RFC "Target resolution"): a
+    postgres(ql):// literal in the command, then DATABASE_URL in the
+    environment, then DATABASE_URL from <workspace>/.env.local, then
+    <workspace>/.env. A later place never replaces an earlier one: an agent can
+    write to the workspace, and a Neon URL there must not make an act on another
+    database look like one that can run on a copy. None when nothing resolves
     or the host is not a Neon endpoint — the caller then simply doesn't
     advertise `allow_contained:db` and the verdict lands as require_approval,
     today's behavior.
 
     NEVER log or transmit the return value."""
     literal = _PG_URL_RE.search(command or "")
-    candidates = []
-    if literal:
-        candidates.append(literal.group(0).rstrip("'\";,"))
-    env_url = os.environ.get("DATABASE_URL")
-    if env_url:
-        candidates.append(env_url)
-    if workspace:
-        for fname in (".env.local", ".env"):
-            file_url = _read_database_url_from_env_file(os.path.join(workspace, fname))
-            if file_url:
-                candidates.append(file_url)
-    for url in candidates:
-        if endpoint_id(url):
-            return url
-    return None
+    url = literal.group(0).rstrip("'\";,") if literal else os.environ.get("DATABASE_URL")
+    for fname in (".env.local", ".env") if workspace else ():
+        url = url or _read_database_url_from_env_file(os.path.join(workspace, fname))
+    return url if url and endpoint_id(url) else None
+
+
+# ---------------------------------------------------------------------------
+# Does the command stay on the copy?
+#
+# A contained command runs without asking a person, because it only touches a
+# copy. That holds when every part of it uses the address the rewrite below
+# sets. So this reads the whole command and accepts only what it fully
+# understands. Everything else is not advertised, and a person decides.
+# ---------------------------------------------------------------------------
+
+# Stands for $DATABASE_URL in a word. No shell word can hold a NUL.
+_OWN_URL = "\0"
+_EXIT_CODE = "\0?"  # and for $?, which is a number and never a file name
+_OWN_URL_RE = r"\$(?:DATABASE_URL(?![A-Za-z0-9_])|\{DATABASE_URL\})"
+# One piece of a command line. What matches none of these is not understood:
+# other variables, substitutions, globs, braces, background jobs, files written.
+_PIECE_RE = re.compile(r"""
+    (?P<space>[ \t]+|\#[^\n]*)
+  | (?P<joined>\\\n)
+  | (?P<quiet>(?:2>&1|(?:&|[12])?>[ ]?/dev/null)(?=[\s;|&]))
+  | <<(?P<dash>-?)[ \t]*(?P<quote>['"]?)(?P<tag>\w+)(?P=quote)(?=[ \t\n])
+  | (?P<op>&&|\|\||[;|\n]|<(?![<(&>]))
+  | '(?P<single>[^']*)'
+  | "(?P<double>(?:[^"$`\\]|\$\?|OWN)*)"
+  | (?P<plain>(?:[\w@%+=:,./^-]|OWN)+)
+""".replace("OWN", _OWN_URL_RE), re.VERBOSE)
+
+# Another server inside the SQL: psql runs every backslash command it meets, so
+# \connect, \! and \i count anywhere. \. and \N belong to COPY data. The rest is
+# SQL that gives the database itself a link to another server, or that runs a
+# text it puts together, which can't be read here. psql does that too with the
+# last error message, which can hold a backslash command.
+_LEAVES_IN_SQL_RE = re.compile(r"""
+    \\(?!\.|N)
+  | (?i: \bdblink | _fdw | \bU&["'] | \bexecute\b | \bquery_to_xml | \bts_(?:stat|rewrite)\b | \bLAST_ERROR_
+  | \b(?:create|alter|drop)\s+subscription\b
+  | \A(?=.*\bsubscription\b).*\bconnection\b | \A(?=.*\bserver\b).*\boptions\b )
+""", re.VERBOSE | re.DOTALL)
+# An address a migration tool may use instead of DATABASE_URL, such as Prisma's
+# directUrl, a variable with another name in its settings, and the switch that
+# lets a .env replace what the rewrite sets.
+_OTHER_ADDRESS_RE = re.compile(
+    r"(?i:postgres(?:ql)?://|\.neon\.tech|\boverride\b[\"']?\s*:\s*true)"
+    r"|\benv(?:\.|[(\[]\s*[\"'])(?!DATABASE_URL\b)[A-Z]")
+# Settings that make a .env replace what the rewrite sets, or that name another
+# .env or another drizzle.config (TEST_CONFIG_PATH_PREFIX).
+_OTHER_FILE_RE = re.compile(r"\s*(?:export\s+)?(?:DOTENV_CONFIG_(?:OVERRIDE|PATH)|TEST_CONFIG_PATH_PREFIX)\b")
+# drizzle.config.ts and prisma.config.ts are programs, and there are endless ways
+# to write one that uses another address. So only the plain form is accepted:
+# these statements, then one object of known settings.
+_CONFIG_TOKEN_RE = re.compile(r"""//[^\n]*|/\*.*?\*/|\s+|'[^'\\\n]*'|"[^"\\\n]*"|[\w$]+|.""", re.DOTALL)
+_CONFIG_URL_RE = re.compile(
+    r"\bprocess \. env (?:\. DATABASE_URL\b|\[ (?:'DATABASE_URL'|\"DATABASE_URL\") \])(?: !| as string\b| (?:\| \||\? \?) (?:'[^']*'|\"[^\"]*\"))?"
+    r"|\benv \( (?:'DATABASE_URL'|\"DATABASE_URL\") \)")
+_CONFIG_STATEMENTS_RE = re.compile(r"""
+    import\ ['"]dotenv/config['"]\ (?:;\ )?
+  | import\ (?:type\ )?\{\ (?:type\ )?\w+(?:\ ,\ (?:type\ )?\w+){0,3}(?:\ ,)?\ \}\ from\ ['"](?:drizzle-kit|prisma/config|dotenv)['"]\ (?:;\ )?
+  | import\ (?:\*\ as\ )?dotenv\ from\ ['"]dotenv['"]\ (?:;\ )?
+  | (?:dotenv\ \.\ |require\ \(\ ['"]dotenv['"]\ \)\ \.\ )?config\ \(\ (?:\{\ path\ :\ ['"](?:\./)?\.env[\w.-]*(?<!\.example)(?<!\.sample)(?<!\.template)['"]\ (?:,\ )?\}\ )?\)\ (?:;\ )?
+  | if\ \(\ !\ \0\ \)\ (?:\{\ )?throw\ new\ Error\ \(\ (?:'[^']*'|"[^"]*")\ \)\ (?:;\ )?(?:\}\ )?
+""", re.VERBOSE)
+_CONFIG_OBJECT_RE = re.compile(
+    r"(?:export default|module \. exports =) (?:defineConfig \( (\{ .*\}) \)|(\{ .*\})(?: (?:satisfies|as) Config)?)(?: ;)? ?",
+    re.DOTALL)
+_CONFIG_KEYS = frozenset(
+    "dialect schema out dbCredentials url verbose strict breakpoints migrations table prefix tablesFilter schemaFilter "
+    "extensionsFilters casing introspect ssl rejectUnauthorized entities roles provider path seed engine datasource".split())
+_PRISMA_SCHEMAS = ("prisma/schema.prisma", "schema.prisma")
+_OWN_LINE_RE = re.compile(r"\s*(?:#|(?:export\s+)?DATABASE_URL\s*=)")
+_ENV_FILES = (".env*", "prisma/.env*")
+_LARGEST_SQL_FILE = 1024 * 1024
+
+# Commands that only print. What they print may go into a database client.
+_PRINTERS = frozenset({"echo", "cat"})
+_HARMLESS = _PRINTERS | {"true", "pwd", "head", "tail", "grep", "wc"}
+
+# (short flags, short options with a value, long flags, long options with a
+# value). An option that is missing here may name a server or a file to write.
+_PSQL_OPTIONS = (
+    "1aAbeEnqsStxXzwl", "cfvPFRTdUp",
+    "single-transaction echo-all echo-errors echo-queries echo-hidden no-align csv html no-readline quiet "
+    "single-step single-line tuples-only expanded no-psqlrc no-password list",
+    "command file set variable pset field-separator record-separator table-attr dbname username port",
+)
+_PG_RESTORE_OPTIONS = (
+    "aceCOsvx1w", "djnNtTFUpISP",
+    "data-only clean create exit-on-error no-owner schema-only verbose no-privileges no-acl single-transaction "
+    "if-exists no-password disable-triggers no-comments no-publications no-subscriptions no-tablespaces",
+    "dbname jobs schema exclude-schema table trigger format username port index superuser function section role",
+)
+_PRISMA_OPTIONS = (
+    "f", "n",
+    "accept-data-loss force-reset skip-generate skip-seed force create-only stdin", "name file schema",
+)
+_DRIZZLE_OPTIONS = ("", "", "force strict verbose", "")
+
+
+def _read_text(path):
+    """A plain file of a sensible size, else None. Also None when `a/../b` goes
+    through a link: some programs drop `a/..` first and open another file."""
+    try:
+        if not os.path.isfile(path) or os.path.getsize(path) > _LARGEST_SQL_FILE:
+            return None
+        if os.path.realpath(path) != os.path.realpath(os.path.normpath(path)):
+            return None
+        with open(path, encoding="utf-8", errors="replace", newline="") as f:
+            return f.read()
+    except Exception:
+        return None
+
+
+def _leaves_in_sql(text):
+    """Whether this SQL may reach another server, as far as it can be read."""
+    if _LEAVES_IN_SQL_RE.search(text):
+        return True
+    before = ""
+    for line in re.split(r"[\r\n]", text):
+        line = line.strip()
+        if line.startswith("'") and (before.endswith("'") or "--" in before):
+            return True  # SQL makes one string of two that a line break separates
+        before = line or before
+    return False
+
+
+def _shell_parts(command):
+    """The command as a list of {op, words, files, sql}: the operator before the
+    part, its words, the files it reads from and its heredoc. None when anything
+    in it is not understood."""
+    def new_part(op):
+        return {"op": op, "words": [], "files": [], "sql": ""}
+
+    if "\0" in command:
+        return None
+    text = command + "\n"  # so that the last part ends like every other
+    parts, part, word, wants_file, at = [], new_part(""), None, False, 0
+    heredoc = None  # (its piece, its part) until the line ends and the body starts
+    while at < len(text):
+        piece = _PIECE_RE.match(text, at)
+        if not piece:
+            return None
+        at, kind = piece.end(), piece.lastgroup
+        if kind == "joined":
+            if word is not None:
+                return None  # the shell joins the two halves of the word
+            continue
+        if kind in ("single", "double", "plain"):
+            found = piece.group(kind)
+            if kind != "single":
+                found = re.sub(_OWN_URL_RE, _OWN_URL, found).replace("$?", _EXIT_CODE)
+            word = (word or "") + found
+            continue
+        if word is not None:
+            if kind in ("quiet", "tag") or text[piece.start()] in "<#":
+                return None  # x2>&1 is not the word x and 2>&1, and 2<x has no word 2
+            part["files" if wants_file else "words"].append(word)
+            word, wants_file = None, False
+        if kind == "tag":
+            if heredoc or wants_file:
+                return None
+            heredoc = piece, part
+        elif kind == "op":
+            op = piece.group("op")
+            if wants_file:
+                return None
+            if op == "<":
+                wants_file = True
+                continue
+            if heredoc and op == "\n":
+                heredoc[1]["sql"], at = _heredoc_body(text, at, heredoc[0])
+                if heredoc[1]["sql"] is None:
+                    return None
+                heredoc = None
+            if part["words"]:
+                parts.append(part)
+                part = new_part(op)
+            elif part["files"] or part["sql"] or heredoc or op != "\n":
+                return None  # an empty line after `|` or `&&` changes nothing
+    # Something is left over when the command ends with a backslash.
+    return None if word is not None or part["words"] or wants_file else parts
+
+
+def _heredoc_body(command, start, heredoc):
+    """(body, where the command goes on), or (None, 0). The command ends with a
+    line break."""
+    at, body = start, []
+    while at < len(command):
+        end = command.index("\n", at)
+        line = command[at:end]
+        if (line.lstrip("\t") if heredoc.group("dash") else line) == heredoc.group("tag"):
+            text = "\n".join(body)
+            expands = not heredoc.group("quote") and re.search(r"[$`]", text)
+            return (None, 0) if expands else (text, end + 1)
+        body.append(line)
+        at = end + 1
+    return None, 0
+
+
+def _read_options(words, options):
+    """([(option, value)], [other words]), or None for an option that is not
+    listed. Long options must be written out: psql takes --ho for --host."""
+    flags, with_value, long_flags, long_with_value = options
+    found, others, at = [], [], 0
+    while at < len(words):
+        word = words[at]
+        at += 1
+        if word.startswith("--"):
+            name, given, value = word[2:].partition("=")
+            if name in long_flags.split() and not given:
+                continue
+            if name not in long_with_value.split():
+                return None
+            name = "--" + name
+        elif word.startswith("-"):
+            rest = word[1:].lstrip(flags)
+            if not rest and len(word) > 1:
+                continue
+            if not rest or rest[0] not in with_value:
+                return None
+            name, value = "-" + rest[0], rest[1:]
+            given = value
+        else:
+            others.append(word)
+            continue
+        if not given:
+            if at >= len(words):
+                return None
+            value = words[at]
+            at += 1
+        found.append((name, value))
+    return found, others
+
+
+def _reads_clean_sql(folder, names):
+    texts = [_read_text(os.path.join(folder, name)) for name in names]
+    return None not in texts and not any("\0" in text for text in texts) and not _leaves_in_sql("".join(texts))
+
+
+def _same_host(host, prod_url):
+    """Whether this host is the one of prod_url, pooled or not. No host counts."""
+    return not host or host.replace("-pooler.", ".") == _host_of(prod_url).replace("-pooler.", ".")
+
+
+def _client_stays(words, folder, prod_url):
+    """psql and pg_restore take the server from -h, from a connection string in
+    place of the database name, or from PGHOST."""
+    tool = words[0]
+    read = _read_options(words[1:], _PSQL_OPTIONS if tool == "psql" else _PG_RESTORE_OPTIONS)
+    if read is None:
+        return False
+    found, others = read
+    databases = [value for name, value in found if name in ("-d", "--dbname")]
+    if tool == "psql":
+        databases += others[:1]
+    if not all(d == _OWN_URL or re.fullmatch(r"\w[\w-]*", d) for d in databases):
+        return False
+    # psql puts the value of a variable into the SQL. These can't add a name.
+    values = [value for name, value in found if name in ("-v", "--set", "--variable")]
+    if tool == "psql" and not all(re.fullmatch(r"\w+(?:=(?:\d*|on|off|true|false))?", v) for v in values):
+        return False
+    if _OWN_URL not in databases and not _same_host(os.environ.get("PGHOST"), prod_url):
+        # The command goes where PGHOST says. When that is another database, a
+        # copy of this one would show the reviewer the wrong result.
+        return False
+    if tool == "pg_restore":
+        return bool(databases)
+    return _reads_clean_sql(folder, [value for name, value in found if name in ("-f", "--file") and value != "-"])
+
+
+def _names_only_our_url(path, text):
+    """Whether these settings of Prisma or drizzle-kit name DATABASE_URL and no
+    other address. None when they name no address at all."""
+    if path.endswith(".prisma"):
+        urls = re.findall(r"^[^\S\n]*\w*url\s*=\s*([^\n]*)", re.sub(r"//[^\n]*", "", text), re.IGNORECASE | re.MULTILINE)
+        return all(re.fullmatch(r"env\(\s*\"DATABASE_URL\"\s*\)\s*", url) for url in urls) if urls else None
+    tokens = [word for word in _CONFIG_TOKEN_RE.findall(text) if not word.isspace() and not word.startswith(("//", "/*"))]
+    if re.search("\r(?!\n)|[\0\1\u2028\u2029]", text) or any(word in ("'", '"', "`", "\\") for word in tokens):
+        return False  # a line end only JavaScript sees, an escape, or quotes that do not pair up on one line
+    # A string stays one word, whatever is in it.
+    code = _CONFIG_URL_RE.sub("\0", " ".join(word.replace(" ", "\1") for word in tokens)) + " "
+    start = 0
+    while True:
+        statement = _CONFIG_STATEMENTS_RE.match(code, start)
+        if not statement:
+            break
+        start = statement.end()
+    found = _CONFIG_OBJECT_RE.fullmatch(code, start)
+    if not found:
+        return False
+    words = re.findall(r"""'[^']*'|"[^"]*"|\S+""", found.group(1) or found.group(2))
+    named = None
+    for number, word in enumerate(words):
+        following = words[number + 1] if number + 1 < len(words) else ""
+        name = word.strip("'\"")
+        if following == ":":
+            value = words[number + 2] if number + 2 < len(words) else ""
+            if name not in _CONFIG_KEYS or (name == "url") != (value == "\0"):
+                return False
+            if os.path.basename(path).startswith("prisma.") and name == "schema" and (
+                    re.sub(r"^\./", "", value.strip("'\"")) not in _PRISMA_SCHEMAS):
+                return False  # a schema that is not read here
+            named = named or name == "url" or None
+        elif not (word in ("{", "}", "[", "]", ":", ",", "\0", "true", "false") or word[0] in "'\"" or word.isdigit()):
+            return False
+    return named
+
+
+def _looks_only_here(folder):
+    """Without a package.json Prisma uses the one of a parent folder and the .env
+    beside it, and `pnpm exec` starts the tool there. A schema named in
+    package.json and a config in .config are not read here either."""
+    if glob.glob(os.path.join(glob.escape(folder), ".config", "prisma*")):
+        return False
+    try:
+        return "schema" not in json.loads(_read_text(os.path.join(folder, "package.json"))).get("prisma", {})
+    except Exception:
+        return False
+
+
+def _after_the_host(url):
+    """Database and settings: `?schema=…` is another place on the same server."""
+    return re.sub(r"^\w+://[^/?#]*", "", url or "")
+
+
+def _migration_stays(words, folder, workspace, prod_url):
+    """Prisma and drizzle-kit read the server from their own files. It is
+    DATABASE_URL for sure only when no other address is at hand."""
+    prisma = words[0] == "prisma"
+    read = _read_options(words[3 if prisma else 2:], _PRISMA_OPTIONS if prisma else _DRIZZLE_OPTIONS)
+    if read is None or read[1]:
+        return False
+    if any(_OTHER_ADDRESS_RE.search(value) for name, value in os.environ.items() if name not in ("DATABASE_URL", "PGHOST")):
+        return False
+    if any(_OTHER_FILE_RE.match(name) for name in os.environ):
+        return False
+    def files(base, patterns):
+        found = [path for pattern in patterns for path in glob.glob(os.path.join(glob.escape(base), pattern))]
+        return [p for p in found if not os.path.isdir(p) and not p.endswith((".example", ".sample", ".template"))]
+
+    given = [os.path.join(folder, value) for name, value in read[0] if name == "--schema"]
+    settings = files(folder, ("drizzle.config.*",)) if not prisma else (
+        files(folder, ("prisma*.config.*",)) + (given or files(folder, _PRISMA_SCHEMAS)))
+    if not _looks_only_here(folder):
+        return False
+    names_it = False
+    env_files = [path for schema in given for path in files(os.path.dirname(schema), (".env*",))]
+    for path in settings + env_files + files(folder, _ENV_FILES) + files(workspace or folder, _ENV_FILES):
+        text = _read_text(path)
+        if text is None or any(_OTHER_ADDRESS_RE.search(line) and not _OWN_LINE_RE.match(line) or _OTHER_FILE_RE.match(line)
+                               for line in text.splitlines()):
+            return False
+        if path in settings:
+            named = _names_only_our_url(path, text)
+            if not named and (named is False or not prisma):
+                return False
+            names_it = names_it or bool(named)
+        elif not os.environ.get("DATABASE_URL"):
+            # Without the variable the tool takes the address from its own .env,
+            # and a copy of another database would show the wrong result.
+            for line in text.splitlines():
+                pair = parse_line(re.sub(r"^\s*export\s", "", line))
+                if pair and pair[0] == "DATABASE_URL" and not (
+                        _same_host(_host_of(pair[1]) or "?", prod_url) and _after_the_host(pair[1]) == _after_the_host(prod_url)):
+                    return False
+    if not names_it:
+        return False  # its settings are in a place that was not read here
+    return _reads_clean_sql(folder, [value for name, value in read[0] if name == "--file"])
+
+
+def _without_runner(words):
+    """`npx prisma …` and `pnpm exec drizzle-kit …` without the runner. Not
+    `pnpm prisma …`: that runs a script of the project when one has this name."""
+    runner, rest = words[0], words[1:]
+    if runner in ("npx", "bunx"):
+        return rest[1:] if rest[:1] in (["-y"], ["--yes"]) else rest
+    if runner in ("pnpm", "yarn"):
+        return rest[1:] if rest[:1] in (["exec"], ["dlx"]) else []
+    return words
+
+
+def stays_on_copy(command, prod_url, folder, workspace):
+    """True when the rewritten command can only reach the copy."""
+    parts = _shell_parts(command or "")
+    texts = [text for part in parts or () for text in part["words"] + [" ".join(part["words"]), part["sql"]]]
+    if not parts or any(_leaves_in_sql(text) for text in texts):
+        return False
+    if os.environ.get("PGHOSTADDR") or os.environ.get("PGSERVICE"):
+        return False  # both beat PGHOST, so the target is not DATABASE_URL
+    folder = folder or workspace or os.getcwd()
+    printed = False  # the stage before in this pipe only prints what is checked here
+    for number, part in enumerate(parts):
+        words = part["words"]
+        head, piped = words[0], part["op"] == "|"
+        if piped and not (printed or head in _HARMLESS):
+            return False
+        if head == "cd":
+            # Only at the start and never after || or in a pipe, so that it is
+            # sure to happen. `..` means something else behind a symlink.
+            around = {part["op"], parts[number + 1]["op"] if number + 1 < len(parts) else ""}
+            if (len(words) != 2 or words[1].startswith("-") or ".." in words[1] or os.environ.get("CDPATH")
+                    or around - {"", "&&", ";", "\n"} or any(p["words"][0] not in ("cd", "set") for p in parts[:number])):
+                return False
+            folder = os.path.join(folder, words[1])
+            if not os.path.isdir(folder):
+                return False
+            printed = False
+            continue
+        if head == "set":
+            # Not `set -k`, which turns NAME=value anywhere into an assignment.
+            if not all(re.fullmatch(r"[-+][euxo]+|pipefail", w) for w in words[1:]):
+                return False
+            printed = False
+            continue
+        if not _reads_clean_sql(folder, part["files"]):
+            return False
+        printed = head in _PRINTERS and (printed or not piped)
+        if head in _HARMLESS:
+            if head == "cat" and (any(w.startswith("-") for w in words) or not _reads_clean_sql(folder, words[1:])):
+                return False
+            continue
+        words = _without_runner(words)
+        kind = tuple(words[1:3])
+        if words[:1] in (["psql"], ["pg_restore"]) and words == part["words"]:
+            if not _client_stays(words, folder, prod_url):
+                return False
+        elif words[:1] == ["prisma"] and kind in _PRISMA_DB_SUBCOMMANDS or (
+                words[:1] == ["drizzle-kit"] and kind and kind[0].split(":")[0] in _DRIZZLE_DB_SUBCOMMANDS):
+            if not _migration_stays(words, folder, workspace, prod_url):
+                return False
+        else:
+            return False
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -315,13 +729,15 @@ def rewrite_command(command, prod_url, contained_url, branch_host):
     """The command as it will run against the contained branch.
 
     Two arms (RFC "Branch lifecycle"): a command carrying the production URL
-    literal gets every occurrence replaced; anything else is prefixed with the
-    branch's DATABASE_URL/PGHOST so a client reading either env var connects
-    to the branch instead of production."""
+    literal gets every occurrence replaced; anything else runs after the
+    branch's DATABASE_URL/PGHOST are exported. `DATABASE_URL=… psql …` would not
+    do: the shell fills in "$DATABASE_URL" before that assignment, and it only
+    reaches the first command of a chain. stays_on_copy says whether the command
+    uses these two and nothing else."""
     if prod_url and prod_url in command:
         return command.replace(prod_url, contained_url)
-    return ("DATABASE_URL=" + _single_quote(contained_url)
-            + " PGHOST=" + _single_quote(branch_host) + " " + command)
+    return ("unset PGHOSTADDR PGSERVICE; export DATABASE_URL=" + _single_quote(contained_url)
+            + " PGHOST=" + _single_quote(branch_host) + "; " + command)
 
 
 _PG_URL_PASSWORD_RE = re.compile(

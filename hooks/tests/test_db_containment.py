@@ -13,8 +13,11 @@ Uses only the Python standard library.
 import io
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -25,11 +28,12 @@ if _HOOKS_DIR not in sys.path:
 import dashclaw_db_containment as dbc  # noqa: E402
 
 _PROD_URL = "postgresql://neondb_owner:npg_s3cret@ep-cool-frost-12345.us-east-2.aws.neon.tech/neondb?sslmode=require"
+_PROD_HOST = "ep-cool-frost-12345.us-east-2.aws.neon.tech"
 _BRANCH_HOST = "ep-quiet-leaf-98765.us-east-2.aws.neon.tech"
 
 # Every env key that can change an answer here. Cleared per test.
 _ENV_KEYS = (
-    "DATABASE_URL", "PGHOST", "NEON_API_KEY", "NEON_PROJECT_ID",
+    "DATABASE_URL", "PGHOST", "PGHOSTADDR", "PGSERVICE", "NEON_API_KEY", "NEON_PROJECT_ID",
     "DASHCLAW_DB_CONTAINMENT", "DASHCLAW_DB_CONTAINMENT_TTL_HOURS",
     "DASHCLAW_NEON_API_BASE",
 )
@@ -113,6 +117,19 @@ class TestDetectDbTarget(_EnvIsolated):
         os.environ["DATABASE_URL"] = "postgresql://u:p@db.internal.example.com:5432/app"
         self.assertIsNone(dbc.detect_db_target('psql -c "select 1"', None))
 
+    def test_the_first_database_url_is_the_target_even_when_it_is_not_neon(self):
+        # Otherwise a line an agent writes into the workspace's .env would move
+        # an act on the real database off the approval rail.
+        with tempfile.TemporaryDirectory() as workspace:
+            with open(os.path.join(workspace, ".env"), "w", encoding="utf-8") as f:
+                f.write("DATABASE_URL=" + _PROD_URL + "\n")
+            os.environ["DATABASE_URL"] = "postgresql://u:p@db.internal.example.com:5432/app"
+            self.assertIsNone(dbc.detect_db_target('psql -c "select 1"', workspace))
+            del os.environ["DATABASE_URL"]
+            with open(os.path.join(workspace, ".env.local"), "w", encoding="utf-8") as f:
+                f.write("DATABASE_URL=postgresql://u:p@db.internal.example.com:5432/app\n")
+            self.assertIsNone(dbc.detect_db_target('psql -c "select 1"', workspace))
+
     def test_neon_host_without_an_endpoint_id_resolves_to_none(self):
         os.environ["DATABASE_URL"] = "postgresql://u:p@console.neon.tech/db"
         self.assertIsNone(dbc.detect_db_target('psql -c "select 1"', None))
@@ -160,6 +177,345 @@ class TestUrlHelpers(_EnvIsolated):
 
 
 # ---------------------------------------------------------------------------
+# stays_on_copy — a contained command runs without a person, so it may only be
+# one that can reach nothing but the copy
+# ---------------------------------------------------------------------------
+
+_DRIZZLE = """import 'dotenv/config';
+import { config } from "dotenv";
+import { defineConfig, type Config } from 'drizzle-kit';
+
+config({ path: '.env.local' });
+
+if (!process.env.DATABASE_URL) {
+  throw new Error('DATABASE_URL is missing; see https://example.com/docs');
+}
+
+export default defineConfig({
+  schema: ['./src/schema.ts', "./src/auth.ts"], // two files
+  out: './drizzle',
+  dialect: 'postgresql',
+  dbCredentials: { url: process.env.DATABASE_URL!, ssl: true },
+  /* say what happens */
+  verbose: true,
+  "strict": false,
+});
+"""
+_PRISMA_CONFIG = """import 'dotenv/config'
+import { defineConfig, env } from 'prisma/config'
+
+export default defineConfig({
+  schema: 'prisma/schema.prisma',
+  migrations: { path: 'prisma/migrations', seed: 'tsx prisma/seed.ts' },
+  datasource: { url: env('DATABASE_URL') },
+})
+"""
+
+
+class TestStaysOnCopy(_EnvIsolated):
+    def setUp(self):
+        super().setUp()
+        self.folder = tempfile.mkdtemp(prefix="dashclaw-stays-")
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        self.write("a.sql", "DROP TABLE users;\nCOPY t FROM stdin;\n1\t\\N\n\\.\n")
+        self.write("app/a.sql", "DROP TABLE users;\n")
+        self.write("evil.sql", "SELECT 1; \\connect app app prod.example.com\nDROP TABLE users;\n")
+        self.write_settings()
+
+    def write_settings(self):
+        for folder in ("", "app/"):
+            self.write(folder + ".env", "DATABASE_URL=" + _PROD_URL + "\n")
+            self.write(folder + "prisma/schema.prisma", 'url = env("DATABASE_URL")\n')
+            self.write(folder + "drizzle.config.ts", _DRIZZLE)
+            self.write(folder + "package.json", '{"name": "app"}')
+
+    def write(self, name, text):
+        path = os.path.join(self.folder, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def stays(self, command):
+        return dbc.stays_on_copy(command, _PROD_URL, self.folder, self.folder)
+
+    def test_commands_that_can_only_reach_the_copy(self):
+        for command in (
+            "psql -c 'DROP TABLE users'", 'psql "$DATABASE_URL" -c "DROP TABLE users"', "psql ${DATABASE_URL} -c 'select 1'",
+            'psql -d "$DATABASE_URL" -f a.sql', "psql --dbname=neondb --file=a.sql", "psql neondb -XqAt -c 'select 1'",
+            'psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f a.sql 2>&1 | tail -20', 'psql "$DATABASE_URL" < a.sql',
+            'cat a.sql | psql "$DATABASE_URL"', "echo 'DROP TABLE users;' | psql", "cd app && psql -f a.sql",
+            "set -euo pipefail\npsql -c 'select 1'\npsql -c 'select 2'", "psql \\\n  -c 'select 1' \\\n  -q",
+            "psql \"$DATABASE_URL\" <<'SQL'\nDO $$ BEGIN END $$;\nDROP TABLE users;\nSQL",
+            'pg_restore --clean --no-owner -d "$DATABASE_URL" backup.dump',
+            "psql -c 'DELETE FROM subscription WHERE server = 1'",
+            "psql <<'SQL'\nINSERT INTO a VALUES (\n  'x',\n  'y'\n);\nSQL",
+            "# clean up\npsql -c 'select 1' &>/dev/null; echo \"exit $?\"", "psql -f a.sql || true",
+            "cat <<'SQL' | psql \"$DATABASE_URL\"\nDROP TABLE users;\nSQL", "psql <<'SQL' 2>&1 | tail -5\nDROP TABLE users;\nSQL\necho done",
+            "psql <<'SQL' &&\nselect 1;\nSQL\necho ok",
+            "npx prisma migrate deploy", "cd app && npx prisma db push --accept-data-loss", "pnpm dlx drizzle-kit push --force", "yarn exec prisma migrate deploy",
+        ):
+            with self.subTest(command):
+                self.assertTrue(self.stays(command))
+
+    def test_commands_that_name_another_server(self):
+        host = "prod.example.com"
+        for command in (
+            "psql -h " + host, "psql -h" + host, "psql -Xqh " + host, "psql --host=" + host, "psql --host " + host, "psql --ho=" + host,
+            "psql 'host=" + host + " dbname=app'", "psql -d 'host=" + host + "'", "psql service=prod", 'psql "$DATABASE_URL?host=' + host + '"',
+            "PGHOST=" + host + " psql", "export PGHOST=" + host + "; psql", "env PGHOST=" + host + " psql", "unset PGHOST; psql",
+            'psql "$PROD_URL"', 'psql "$(cat url)"', "psql `cat url`", "psql {-h," + host + "}", "psql *", "psql $1",
+            "psql -\\\nh " + host, "psql\npsql -h " + host + " \\", "psql\npsql -h " + host + "\\", "psql -c 'select 1' && psql -h " + host, "psql -c 'select 1 <<x'\npsql -h " + host + "\nx",
+            "psql <<'SQL'\nselect 1;\nSQL\npsql -h " + host + "\nSQL", "psql <<SQL\nselect '$(psql -h " + host + ")';\nSQL",
+            "pg_restore -h " + host + " -d app backup.dump", "npx prisma db execute --url " + host + " --file a.sql",
+            "drizzle-kit push --url=" + host, "npx drizzle-kit push --config=prod.config.ts",
+            # A script in package.json with that name comes first, and `npx exec` runs a package called exec.
+            "pnpm drizzle-kit push --force", "yarn prisma migrate deploy", "npx exec prisma migrate deploy", "pnpm -y prisma migrate deploy",
+        ):
+            with self.subTest(command):
+                self.assertFalse(self.stays(command))
+
+    def test_sql_that_connects_somewhere_else(self):
+        self.write("nul.sql", "select dbl\0\nink_exec(1);\n")
+        for command in (
+            "psql -f evil.sql", "psql < evil.sql", "cat evil.sql | psql", "cat evil.sql |\npsql", "psql -c '\\c app app prod.example.com'",
+            "echo '\\c - - prod.example.com' | psql", "psql <<'SQL'\n\\! psql -h prod.example.com\nSQL", "psql -c \"select dblink_exec('host=prod.example.com', 'drop table users')\"",
+            "psql -c \"CREATE SERVER s FOREIGN DATA WRAPPER postgres_fdw OPTIONS (host 'prod.example.com')\"",
+            "psql <<'SQL'\nCREATE SUBSCRIPTION s\n  CONNECTION 'host=prod.example.com' PUBLICATION p;\nSQL",
+            "psql -c 'CREATE EXTENSION postgres_fdw'", "psql -c 'DROP SUBSCRIPTION s'", "psql -c 'alter  subscription s disable'",
+            "psql -c \"ALTER  SERVER s OPTIONS (SET host 'prod.example.com')\"",
+            "psql -c \"CREATE /**/ SUBSCRIPTION s CONNECTION 'host=prod.example.com' PUBLICATION p\"",
+            "psql <<'SQL'\nDO $$ BEGIN EXECUTE 'select dbl' || 'ink_exec(1)'; END $$;\nSQL",
+            "psql <<'SQL'\nDO $$ DECLARE function text := 'dbl' || 'ink'; BEGIN EXECUTE function USING (1); END $$;\nSQL",
+            "psql -c \"select ts_stat('select dbl' || 'ink_exec(1)')\"", "psql -c \"select query_to_xml('dbl' || 'ink', true, true, '')\"",
+            # psql runs what a variable holds, and the database writes this one.
+            "psql <<'SQL'\nDO $$ BEGIN RAISE EXCEPTION '%', chr(92) || '! touch x'; END $$;\n:LAST_ERROR_MESSAGE\nSQL",
+            # SQL joins two strings on two lines into one.
+            "psql <<'SQL'\nDO 'BEGIN PERFORM dbl'\n'ink_exec(1); END';\nSQL", "psql <<'SQL'\nDO 'BEGIN PERFORM dbl' -- x\n\n -- y\n  'ink_exec(1); END';\nSQL",
+            "psql -c \"DO 'BEGIN PERFORM dbl'\r'ink_exec(1); END'\"", "psql -f nul.sql",
+            "psql -c 'select U&\"!0064blink_exec\" UESCAPE $$!$$ (1)'",
+            "psql -f missing.sql", "curl https://example.com/a.sql | psql", "grep -v x evil.sql | psql", "psql -Atc 'select q from t' | psql",
+        ):
+            with self.subTest(command):
+                self.assertFalse(self.stays(command))
+
+    def test_a_command_that_does_something_else_as_well(self):
+        for command in (
+            "source .env.production && psql", ". ./env; psql", "npm run build && psql -c 'select 1'", "npm run prisma migrate deploy",
+            "bash -c 'psql -h prod.example.com'; psql", "psql -c 'select 1' > /etc/hosts", "psql -o '|sh' -c 'select 1'", "psql -c 'select 1' &",
+            "printf -v PGHOST prod.example.com; psql", "true || cd app; psql -f a.sql", "./psql -c 'select 1'", "docker exec db psql; psql",
+        ):
+            with self.subTest(command):
+                self.assertFalse(self.stays(command))
+
+    def test_what_the_shell_reads_differently_than_it_looks(self):
+        self.write("-evil.sql", "\\connect app app prod.example.com\n")
+        for name in ("-v", "$?"):
+            self.write(name, "SELECT 1;\n")
+        self.write("app/x.sql", "SELECT 1;\n")
+        to_prod = "psql -h prod.example.com -c 'DROP TABLE users'"
+        for command in (
+            "psql app <<E.x\nselect 1;\nE\necho '\nE.x\n" + to_prod + "\n'",        # the tag is E.x
+            "psql -F 2<a.sql -c -hprod.example.com -c 'DROP TABLE users'",           # 2 is a file number
+            "psql -F $DATABASE_URL\\\nX -c -hprod.example.com -c 'DROP TABLE users'",  # the variable DATABASE_URLX
+            "set -k; psql -c 'DROP TABLE users' app PGHOST=prod.example.com",        # an assignment anywhere
+            "set -o keyword; psql app PSQLRC=x.sql",
+            "printf '%q %s\\n' '!' 'touch x' | psql app", "printf '%c%s\\n' '\\n' 'c app app prod' | psql", "printf '%n' PGHOST; psql",
+            "cat -- -evil.sql | psql app", "cat -evil.sql | psql app", "cat -v a.sql | psql",
+            "psql -c 'select 1/0' && cd app; psql -f x.sql",                         # cd may not happen
+            "psql -f \"$?\"", "psql < \"$?\"", "cat \"$?\" | psql", "psql \"$?\"", "psql '\0'",
+            "set -e || cd app; psql -f x.sql", "cd app | cat; psql -f x.sql", "cd app || psql -f x.sql",
+            "cd app/.. && psql -f a.sql", "cd .. && psql", "cd -P app && psql -f x.sql",
+            "psql <<E | tail <<F\nselect 1;\nE\nselect 1;\nF", "psql <<E # it's\nselect 1;\nE\n" + to_prod, "psql -c x#y",
+            "psql -v a=dbl -v b=ink_exec -f a.sql", "echo CREATE SUBSCRIPTION s CONNECTION 'host=prod' PUBLICATION p | psql",
+        ):
+            with self.subTest(command):
+                self.assertFalse(self.stays(command))
+        with mock.patch.dict(os.environ, {"CDPATH": "/somewhere"}):
+            self.assertFalse(self.stays("cd app && psql -f x.sql"))
+
+    @unittest.skipIf(os.name == "nt", "needs symlinks")
+    def test_a_path_that_means_two_files(self):
+        # The system follows the link before `..`, psql removes both first.
+        self.write("deep/target/here", "")
+        self.write("deep/x.sql", "SELECT 1;\n")
+        self.write("x.sql", "\\connect app app prod.example.com\n")
+        os.symlink(os.path.join(self.folder, "deep", "target"), os.path.join(self.folder, "link"))
+        self.assertFalse(self.stays("psql -f link/../x.sql"))
+        self.assertTrue(self.stays("cd app && psql -f ../a.sql"))
+
+    def test_the_environment_can_name_another_server(self):
+        for name in ("PGHOSTADDR", "PGSERVICE"):
+            with mock.patch.dict(os.environ, {name: "prod"}):
+                self.assertFalse(self.stays('psql "$DATABASE_URL"'), name)
+        with mock.patch.dict(os.environ, {"PGHOST": "prod.example.com"}):
+            self.assertFalse(self.stays("psql -c 'select 1'"))
+            self.assertTrue(self.stays('psql "$DATABASE_URL"'))
+        with mock.patch.dict(os.environ, {"PGHOST": _PROD_HOST.replace(".", "-pooler.", 1)}):
+            self.assertTrue(self.stays("psql -c 'select 1'"), "the pooled name of the same database")
+
+    def test_a_migration_tool_with_another_address_at_hand(self):
+        for name, text in (
+            ("app/.env", "DATABASE_URL=x\nDIRECT_URL=" + _PROD_URL + "\n"), ("app/.env.production", "DB_HOST=" + _PROD_HOST + "\n"),
+            ("app/prisma/schema.prisma", 'directUrl = env("DIRECT_URL")\n'),
+            (".env", "DIRECT_URL=" + _PROD_URL + "\n"),
+        ):
+            with self.subTest(name, text=text):
+                self.write(name, text)
+                for tool, command in (("prisma", "npx prisma migrate deploy"), ("drizzle", "npx drizzle-kit push")):
+                    if tool in name or ".env" in name:
+                        self.assertFalse(self.stays("cd app && " + command), command)
+                os.remove(os.path.join(self.folder, name))
+                self.write_settings()
+        # The command would use the database this file names, not the one copied.
+        other = "DATABASE_URL=" + _PROD_URL.replace("cool-frost", "other-one") + "\n"
+        for name, text in (("app/.env", "export " + other), ("app/.env", "DATABASE_URL=" + _PROD_URL + "\n" + other), ("db/.env", other), ("app/.env", other)):
+            self.write("db/schema.prisma", 'url = env("DATABASE_URL")\n')
+            self.write(name, text)
+            command = "npx prisma migrate deploy --schema db/schema.prisma" if name == "db/.env" else "cd app && npx prisma migrate deploy"
+            self.assertFalse(self.stays(command), text)
+        with mock.patch.dict(os.environ, {"DATABASE_URL": _PROD_URL}):
+            self.assertTrue(self.stays("cd app && npx prisma migrate deploy"), "the environment comes before app/.env")
+        self.write("app/.env.example", "DIRECT_URL=" + _PROD_URL + "\n")
+        self.write("app/schemas/a.prisma", 'directUrl = env("DIRECT_URL")\n')
+        self.write("app/.env", "DATABASE_URL=" + _PROD_URL + "\nHOST=0.0.0.0\n")  # the web server's
+        for schema in ("schemas", "schemas/a.prisma", "missing.prisma"):
+            self.assertFalse(self.stays("cd app && npx prisma migrate deploy --schema " + schema))
+        self.assertTrue(self.stays("cd app && npx prisma migrate deploy --schema=prisma/schema.prisma"))
+        self.assertTrue(self.stays("cd app && npx prisma migrate deploy"))
+        self.assertTrue(self.stays("cd app && npx drizzle-kit push"))
+        os.remove(os.path.join(self.folder, "app/prisma/schema.prisma"))
+        self.assertFalse(self.stays("cd app && npx prisma migrate deploy"), "its settings are somewhere else")
+        self.write_settings()
+        with mock.patch.dict(os.environ, {"DIRECT_URL": _PROD_URL}):
+            self.assertFalse(self.stays("cd app && npx prisma migrate deploy"))
+
+    def test_the_settings_file_of_a_migration_tool_in_its_plain_form(self):
+        url = "process.env.DATABASE_URL"
+        for text in (
+            _DRIZZLE, _DRIZZLE.replace(url + "!", url), _DRIZZLE.replace(url + "!", url + " as string"),
+            _DRIZZLE.replace(url + "!", 'process.env["DATABASE_URL"]'), _DRIZZLE.replace("\n", "\r\n"),
+            _DRIZZLE.replace(url + "!", url + " ?? ''"), _DRIZZLE.replace("config({ path: '.env.local' });", "config();"),
+            "import type { Config } from 'drizzle-kit'\nexport default { dialect: 'postgresql', dbCredentials: { url: process.env.DATABASE_URL! } } satisfies Config\n",
+            "require('dotenv').config();\nmodule.exports = { dialect: 'postgresql', dbCredentials: { url: process.env.DATABASE_URL } };\n",
+            "import * as dotenv from 'dotenv'\ndotenv.config({ path: '.env' })\nexport default { dbCredentials: { url: process.env.DATABASE_URL } }",
+        ):
+            self.write("drizzle.config.ts", text)
+            self.assertTrue(self.stays("npx drizzle-kit push"), text)
+        for text in (_PRISMA_CONFIG, _PRISMA_CONFIG.replace("  datasource: { url: env('DATABASE_URL') },\n", "")):
+            self.write("prisma.config.ts", text)
+            self.assertTrue(self.stays("npx prisma migrate deploy"), text)
+
+        self.write("prisma/schema.prisma", 'url = env("DATABASE_URL") // the main one\n')
+        self.assertTrue(self.stays("npx prisma migrate deploy"))
+
+    def test_a_settings_file_that_may_use_another_address(self):
+        # One change each to a file that is accepted above. The ones that change
+        # the address in code reached the original database with drizzle-kit.
+        url, load, options = "process.env.DATABASE_URL!", "config({ path: '.env.local' });", "dbCredentials: { url: process.env.DATABASE_URL!, ssl: true }"
+        for old, new in (
+            (load, "config({ path: '.env', override: true });"), (load, "const override = true; config({ path: '.env', override });"),
+            (load, "const local = true; config({ path: '.env', override: local });"), (load, "config({ path: '.env', processEnv: other });"), (load, "config({ override: '.env' });"), (load, "config({ path: '.env.example' });"), ("'./drizzle'", "'./driz\\zle'"),
+            ("'./drizzle'", "'process . env . DATABASE_URL | | ' + (delete process.env.DATABASE_URL, config({ path: \".env\" }), \"\") + './drizzle'"),
+            (load, "delete process.env.DATABASE_URL; config({ path: '.env' });"), (load, "process.env['DATABASE_URL'] = get();"),
+            (load, "Object.assign(process.env, other);"), (load, "const url = new URL(process.env.DATABASE_URL!); url.hostname = '127.0.0.1';"),
+            (load, "Reflect.set(process.env, 'DATABASE_URL', other);"), (load, "import './env';"), (load, "// x\rdelete process.env.DATABASE_URL;"), (load, "// x\u2028delete process.env.DATABASE_URL;"),
+            (load, "config({ path: '../shared/.env' });"), ("'./drizzle'", "'process . env . DATABASE_URL | | ' + (delete process.env.DATABASE_URL, config(), '') + './drizzle'"),
+            (url, "'process . env . DATABASE_URL'"), (url, 'process.env["DIRECT_URL"]'), (load, "import { config as env } from 'dotenv';"),
+            ("import 'dotenv/config';", "import './src/env';"), ("from \"dotenv\"", "from './dotenv'"), ("from 'drizzle-kit'", "from './kit'"),
+            (url, "process.env.DATABASE_URL!.replace(/@[^:/]+/, '@127.0.0.1')"), (url, "process.env.DATABASE_URL_UNPOOLED!"),
+            (url, "process.env.POSTGRES_URL!"), (url, "env.DATABASE_URL"), (url, "from(text) ?? process.env.DATABASE_URL"),
+            (url, "'./local.db'"), (url, "`${process.env.DATABASE_URL}`"), (url, "process.env.DATABASE_URL + suffix"),
+            (url, "process.env.DATABASE_URL!, host: 'prod.example.com'"), (url, "process.env.DATABASE_URL!, 'host': 'prod.example.com'"),
+            (url, "process.env.DATABASE_URL!, ['host']: 'prod.example.com'"), (url, "process.env.DATABASE_URL!, ...other"),
+            (url, "process.env.DATABASE_URL!, url: other"), (url, "process.env.DATABASE_URL!, 'ur\\u006c': 'x'"),
+            (options, "dbCredentials: { host: 'prod.example.com', database: 'app' }"), (options, "dbCredentials"), (options, "strict: true"),
+            ("https://example.com/docs');", "x'); process.env.DATABASE_URL = other;"), ("});\n", "});\nprocess.env.DATABASE_URL = other;\n"),
+            ("/* say what happens */", "/* say */ } ), other({ /* */"), ("true,", "true,\0"),
+        ):
+            for name in ("drizzle.config.ts", "drizzle.config.js"):
+                with self.subTest(name, new=new):
+                    self.assertIn(old, _DRIZZLE)
+                    self.write(name, _DRIZZLE.replace(old, new))
+                    self.assertFalse(self.stays("npx drizzle-kit push"))
+                    self.write("drizzle.config.ts", _DRIZZLE)
+                    self.write("drizzle.config.js", _DRIZZLE)
+        for old, new in (
+            ("prisma/schema.prisma", "db/schema.prisma"), ("env('DATABASE_URL')", "env('DIRECT_URL')"),
+            ("env('DATABASE_URL') }", "env('DATABASE_URL'), shadowDatabaseUrl: other }"), ("env('DATABASE_URL')", "other.env('DATABASE_URL')"),
+        ):
+            with self.subTest(new=new):
+                self.assertIn(old, _PRISMA_CONFIG)
+                self.write("prisma.config.ts", _PRISMA_CONFIG.replace(old, new))
+                self.assertFalse(self.stays("npx prisma migrate deploy"))
+        self.write("prisma.config.ts", _PRISMA_CONFIG)
+        for text in ('url = env("DATABASE_URL")\ndirectUrl = "mysql://prod"\n', '// env("DATABASE_URL")\nurl = "mysql://prod"\n'):
+            self.write("prisma/schema.prisma", text)
+            self.assertFalse(self.stays("npx prisma migrate deploy"), text)
+        self.write_settings()
+        with mock.patch.dict(os.environ, {"DOTENV_CONFIG_OVERRIDE": "true"}):
+            self.assertFalse(self.stays("npx drizzle-kit push"))
+        for extra, stays in (("DOTENV_CONFIG_OVERRIDE=true", False), ("export DOTENV_CONFIG_PATH=x", False), ("TEST_CONFIG_PATH_PREFIX=alt/", False), ("DOTENV_CONFIG_QUIET=true", True)):
+            self.write(".env", "DATABASE_URL=" + _PROD_URL + "\n" + extra + "\n")
+            self.assertEqual(self.stays("npx drizzle-kit push"), stays, extra)
+        self.write_settings()
+        os.remove(os.path.join(self.folder, "prisma.config.ts"))
+        for name, text, stays in (
+            (".config/prisma.ts", "export default other", False), ("prisma7.config.ts", "export default other", False), (".config/prisma.ts", _PRISMA_CONFIG, False), (".config/prisma/schema.prisma", 'url = env("DATABASE_URL")', False),
+            ("package.json", '{"prisma": {"schema": "db/schema.prisma"}}', False), ("package.json", "{", False),
+            ("package.json", '{"prisma": {"seed": "tsx prisma/seed.ts"}}', True), ("package.json", '{"name": "app"}', True),
+        ):
+            self.write(name, text)
+            self.assertEqual(self.stays("npx prisma migrate deploy"), stays, name + text)
+            os.remove(os.path.join(self.folder, name))
+            shutil.rmtree(os.path.join(self.folder, ".config"), ignore_errors=True)
+            self.write_settings()
+        # Prisma and pnpm look for a package.json in the folders above.
+        for command in ("npx prisma migrate deploy", "pnpm exec drizzle-kit push --force"):
+            os.remove(os.path.join(self.folder, "app/package.json"))
+            self.assertFalse(self.stays("cd app && " + command))
+            self.write("app/package.json", "{}")
+            self.assertTrue(self.stays("cd app && " + command))
+        # The same server, but the command would change another database there.
+        self.write(".env", "DATABASE_URL=" + _PROD_URL.replace("/neondb", "/other") + "\n")
+        self.assertFalse(self.stays("npx drizzle-kit push"))
+        with mock.patch.dict(os.environ, {"DATABASE_URL": _PROD_URL}):
+            self.assertTrue(self.stays("npx drizzle-kit push"))
+
+    def test_a_large_file_does_not_hold_up_the_hook(self):
+        for text in ("ep-a-", "subscription ", "create ", "alter" + " " * 99, "override ", "a.neon."):
+            with self.subTest(text):
+                text = (text * 200000)[:1000000]
+                self.write("big.sql", text)
+                self.write("app/.env.big", text)
+                started = time.monotonic()
+                self.stays("psql -f big.sql; cd app; npx prisma migrate deploy")
+                self.stays("cd app && npx prisma migrate deploy")
+                self.assertLess(time.monotonic() - started, 5)
+
+    def test_a_url_that_names_its_server_twice_is_not_a_neon_target(self):
+        for option in ("host=prod.example.com", "sslmode=require&hostaddr=10.0.0.1", "%68ost=prod.example.com", "service=prod"):
+            with self.subTest(option):
+                self.assertIsNone(dbc.endpoint_id(_PROD_URL.split("?")[0] + "?" + option))
+
+    @unittest.skipIf(os.name == "nt" or not shutil.which("bash"), "needs bash")
+    def test_the_shell_hands_every_command_the_copy(self):
+        # A stand-in for psql that says where the real one would connect.
+        self.write("bin/psql", '#!/bin/sh\necho "${1:-$PGHOST}"\n')
+        os.chmod(os.path.join(self.folder, "bin/psql"), 0o755)
+        copy = dbc.branch_url(_PROD_URL, _BRANCH_HOST)
+        env = {"PATH": os.path.join(self.folder, "bin") + os.pathsep + os.environ["PATH"], "DATABASE_URL": _PROD_URL, "PGHOST": _PROD_HOST}
+        for command, expected in (
+            ("psql", [_BRANCH_HOST]), ('psql "$DATABASE_URL"', [copy]), ("cd app && psql", [_BRANCH_HOST]),
+            ('psql; psql "${DATABASE_URL}"', [_BRANCH_HOST, copy]), ('echo x | psql "$DATABASE_URL"', [copy]),
+        ):
+            with self.subTest(command):
+                self.assertTrue(self.stays(command))
+                rewritten = dbc.rewrite_command(command, _PROD_URL, copy, _BRANCH_HOST)
+                proc = subprocess.run(["bash", "-c", rewritten], capture_output=True, text=True, env=env, cwd=self.folder)
+                self.assertEqual(proc.stdout.split(), expected, proc.stderr)
+
+
+# ---------------------------------------------------------------------------
 # rewrite_command — literal replacement, else an env prefix
 # ---------------------------------------------------------------------------
 
@@ -176,7 +532,8 @@ class TestRewriteCommand(_EnvIsolated):
         rewritten = dbc.rewrite_command("npx prisma migrate deploy", _PROD_URL, contained, _BRANCH_HOST)
         self.assertEqual(
             rewritten,
-            "DATABASE_URL='" + contained + "' PGHOST='" + _BRANCH_HOST + "' npx prisma migrate deploy",
+            "unset PGHOSTADDR PGSERVICE; export DATABASE_URL='" + contained + "' PGHOST='" + _BRANCH_HOST
+            + "'; npx prisma migrate deploy",
         )
 
     def test_env_prefix_single_quotes_a_url_with_shell_metacharacters(self):

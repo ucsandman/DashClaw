@@ -51,6 +51,19 @@ describe('effectiveAction', () => {
     expect(effectiveAction('deviation_response', {})).toBe('require_approval');
   });
 
+  it('reads on_timeout for a webhook_check, whose evaluator ignores rules.action', () => {
+    expect(effectiveAction('webhook_check', {})).toBe('require_approval');
+    expect(effectiveAction('webhook_check', { on_timeout: 'require_approval' })).toBe('require_approval');
+    expect(effectiveAction('webhook_check', { on_timeout: 'block' })).toBe('block');
+    // The endpoint can still hold or block, so an open timeout is not a pass.
+    expect(effectiveAction('webhook_check', { on_timeout: 'allow' })).toBe('require_approval');
+    // Reading this key would drop a rule that interrupts off the list and the cap.
+    expect(effectiveAction('webhook_check', { action: 'warn' })).toBe('require_approval');
+    for (const on_timeout of ['allow', 'block', 'require_approval', undefined]) {
+      expect(isShortListLine('webhook_check', { on_timeout })).toBe(true);
+    }
+  });
+
   it('returns other for an unknown/retired policy type with no action key', () => {
     expect(effectiveAction('retired_thing', {})).toBe('other');
     expect(effectiveAction('retired_thing', { action: 'block' })).toBe('other');

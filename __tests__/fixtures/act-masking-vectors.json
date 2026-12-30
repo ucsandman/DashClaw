@@ -1,5 +1,5 @@
 {
-  "about": "What every client mask must produce for a command: hooks/dashclaw_pretool.py, sdk/dashclaw.js, sdk/index.cjs, sdk-python/dashclaw/client.py and packages/openclaw-plugin. A person approves the masked copy, so a mask must never swallow a command. {V} is a value the tests make up at run time.",
+  "about": "What every client mask must produce for a command: hooks/dashclaw_pretool.py, sdk/dashclaw.js, sdk/index.cjs, sdk-python/dashclaw/client.py and packages/openclaw-plugin. A person approves the masked copy, so a mask must never swallow a command. {V} is a value the tests make up at run time. quoted: a quoted value is masked whole. visible: these run something, or may, so nothing in them is masked. text: what the SDKs produce for a URL, body or file excerpt as well.",
   "commands": [
     { "command": "deploy --token=abc;reboot", "masked": "deploy --token=[REDACTED];reboot" },
     { "command": "token=1 reboot", "masked": "token=[REDACTED] reboot" },
@@ -44,5 +44,85 @@
     "key": "test-key",
     "act": { "kind": "shell", "command": "deploy --token=abc;reboot" },
     "value": "hmac-sha256:927e788795e1ce992a576d97503212c57a988c6db3f38c16e50c936ce5f2d85e"
+  },
+  "quoted": [
+    { "text": "token=\"abc;def\"", "masked": "token=\"[REDACTED]\"" },
+    { "text": "token=\"abc&def\" deploy", "masked": "token=\"[REDACTED]\" deploy" },
+    { "text": "token=\"abc|def\";reboot", "masked": "token=\"[REDACTED]\";reboot" },
+    { "text": "token=\"abc; def\"&&reboot", "masked": "token=\"[REDACTED]\"&&reboot" },
+    { "text": "token=\"abc def\"\nreboot", "masked": "token=\"[REDACTED]\"\nreboot" },
+    { "text": "token='abc;def'", "masked": "token='[REDACTED]'" },
+    { "text": "token='abc&def' deploy", "masked": "token='[REDACTED]' deploy" },
+    { "text": "token='abc|def';reboot", "masked": "token='[REDACTED]';reboot" },
+    { "text": "token='abc; def'&&reboot", "masked": "token='[REDACTED]'&&reboot" },
+    { "text": "token='abc def'\nreboot", "masked": "token='[REDACTED]'\nreboot" },
+    { "text": "deploy --password=\"abc;def\" --force", "masked": "deploy --password=\"[REDACTED]\" --force" },
+    { "text": "UPDATE users SET password = 'abc;def'; DROP TABLE users", "masked": "UPDATE users SET password = '[REDACTED]'; DROP TABLE users" },
+    { "text": "$env:TOKEN = 'abc;def'; Restart-Computer", "masked": "$env:TOKEN = '[REDACTED]'; Restart-Computer" },
+    { "text": "echo \"it's\"; token='abc;def'; reboot", "masked": "echo \"it's\"; token='[REDACTED]'; reboot" },
+    { "text": "echo 'token='; token='abc;def'; reboot", "masked": "echo 'token='; token='[REDACTED]'; reboot" },
+    { "text": "token=\"a$b;c\"", "masked": "token=\"[REDACTED]\"" }
+  ],
+  "visible": [
+    "echo 'password='; reboot; echo ' done'",
+    "echo \"password=\"; reboot; echo \" done\"",
+    "# don't\necho 'password='; reboot; echo ' done'",
+    "echo it\\'s 'password='; reboot; echo ' done'",
+    "echo `\" \"password=\"; reboot; echo \" done\"",
+    "echo ^\" \"password=\"&reboot&echo \" done\"",
+    "/* ' */ SELECT 'password='; DROP TABLE users; SELECT ' '",
+    "SELECT $$'$$, 'password='; DROP TABLE users; SELECT ' '",
+    "echo \u2019password='; reboot; echo ' done'",
+    "token=\"$(reboot)\"",
+    "token=\"abc; $(reboot)\"",
+    "token=\"abc; `reboot`\"",
+    "token=\"a\\\";reboot;\"",
+    "token=\"\";reboot",
+    "token= \"reboot\"",
+    "token=\"\nreboot\n\"",
+    "eval token='x;reboot'",
+    "bash -c token='x;reboot'",
+    "ssh host token='x;reboot'",
+    "echo token='x;reboot' | sudo sh"
+  ],
+  "text": [
+    { "text": "token=abc;reboot", "masked": "token=[REDACTED];reboot" },
+    { "text": "token=abc|sh", "masked": "token=[REDACTED]|sh" },
+    { "text": "token=abc&reboot", "masked": "token=[REDACTED]&reboot" },
+    { "text": "token=abc&&reboot", "masked": "token=[REDACTED]&&reboot" },
+    { "text": "token=abc\nreboot", "masked": "token=[REDACTED]\nreboot" },
+    { "text": "token=abc\r\nreboot", "masked": "token=[REDACTED]\r\nreboot" },
+    { "text": "token=abc reboot", "masked": "token=[REDACTED] reboot" },
+    { "text": "PASSWORD=abc;rm -rf ~", "masked": "PASSWORD=[REDACTED];rm -rf ~" },
+    { "text": "secret = abc;reboot", "masked": "secret=[REDACTED];reboot" },
+    { "text": "token= reboot", "masked": "token= reboot" },
+    { "text": "token=\nreboot", "masked": "token=\nreboot" },
+    { "text": "token=$(reboot)", "masked": "token=$(reboot)" },
+    { "text": "token=`reboot`", "masked": "token=`reboot`" },
+    { "text": "https://x.example.com/?token=abc&page=2", "masked": "https://x.example.com/?token=[REDACTED]&page=2" }
+  ],
+  "runs": {
+    "about": "The hook and the SDKs only. A quoted value stays visible when it is itself a command, or when the text runs it through its variable. The OpenClaw plugin masks these.",
+    "visible": [
+      "token=\"rm -rf ~\"; $token",
+      "cmd_token=\"rm -rf ~\"",
+      "token=\"reboot now\"; $token",
+      "token='reboot now' && ${token}",
+      "cmd_token=\"reboot now\"\nif true; then sudo -n $cmd_token; fi",
+      "token=\"reboot now\"; DEBUG=1 \"$token\"",
+      "token=\"reboot now\"; x=$($token)",
+      "set token=\"reboot now\" & %token%",
+      "$token = \"Restart-Computer -Force\"; & $token",
+      "$env:TOKEN = \"C:\\a b\\x.ps1\"; . $env:TOKEN"
+    ],
+    "masked": [
+      { "text": "token=\"abc;def\"; login $token", "masked": "token=\"[REDACTED]\"; login $token" },
+      { "text": "token=\"abc;def\"; AUTH=\"Bearer $token\"; go", "masked": "token=\"[REDACTED]\"; AUTH=\"Bearer $token\"; go" },
+      { "text": "token=\"abc;def\"; args=(\"$token\")", "masked": "token=\"[REDACTED]\"; args=(\"$token\")" },
+      { "text": "token=\"abc;def\"\ncat > f <<EOF\n$token\nEOF", "masked": "token=\"[REDACTED]\"\ncat > f <<EOF\n$token\nEOF" },
+      { "text": "token=\"abc;def\"; curl -d a=b $token", "masked": "token=\"[REDACTED]\"; curl -d a=b $token" },
+      { "text": "$password = \"abc;def\"; $password | Set-Clipboard", "masked": "$password = \"[REDACTED]\"; $password | Set-Clipboard" },
+      { "text": "password=\"abc;def\"; $token", "masked": "password=\"[REDACTED]\"; $token" }
+    ]
   }
 }

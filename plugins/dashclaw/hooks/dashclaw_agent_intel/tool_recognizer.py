@@ -300,6 +300,17 @@ _ALL_CATEGORIES = frozenset({
 _warned_unknown_categories = False
 
 
+def categories_from(value: str) -> frozenset[str]:
+    """The categories a DASHCLAW_GOVERNED_CATEGORIES value governs. Blank is the
+    default, which also governs tools nobody has classified."""
+    value = value.strip()
+    if not value:
+        return _DEFAULT_GOVERNED_CATEGORIES | {"unknown"}
+    if value.lower() == "all":
+        return _ALL_CATEGORIES
+    return frozenset(c.strip() for c in value.split(",")) & _ALL_CATEGORIES
+
+
 def _governed_categories() -> frozenset[str]:
     """Return the set of governed categories, respecting the env override."""
     global _warned_unknown_categories
@@ -395,6 +406,15 @@ EVIDENCE_SEND_RULES: dict[str, str] = {
 }
 
 
+_list_from_project_file = False
+
+
+def categories_come_from_project_file() -> None:
+    """settings_files calls this when no trusted source set the category list."""
+    global _list_from_project_file
+    _list_from_project_file = True
+
+
 def evidence_send_rule(tool_name: str) -> Optional[str]:
     """Rule under which an otherwise ungoverned call is still sent, or None.
 
@@ -402,8 +422,11 @@ def evidence_send_rule(tool_name: str) -> Optional[str]:
     and that list stands on its own (same contract as _governed_categories):
     with the override present this returns None and classify_tool's
     `governed` flag is the only authority, as it was before these rules.
+
+    A list that only a project file started is not the operator's. Such a file
+    may add categories (settings_files), so it does not end these sends.
     """
-    if os.environ.get("DASHCLAW_GOVERNED_CATEGORIES", "").strip():
+    if os.environ.get("DASHCLAW_GOVERNED_CATEGORIES", "").strip() and not _list_from_project_file:
         return None
     return EVIDENCE_SEND_RULES.get(tool_name)
 

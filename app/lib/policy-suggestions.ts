@@ -65,13 +65,15 @@ export async function generatePolicySuggestions(
   ` as unknown as NegativeTrendRow[];
 
   for (const trend of negativeTrends) {
-    // Check if a matching policy already exists
+    // Check if a matching policy already exists. `::text::jsonb`, never
+    // `::jsonb` alone: postgres.js would encode the text a second time and
+    // compare against a JSON string, which no policy contains.
     const existingPolicy = await sql`
       SELECT id FROM guard_policies
       WHERE org_id = ${orgId}
         AND active = 1
         AND (
-          rules::jsonb @> ${JSON.stringify({ action_types: [trend.action_type] })}::jsonb
+          rules::jsonb @> ${JSON.stringify({ action_types: [trend.action_type] })}::text::jsonb
           OR (agent_ids IS NOT NULL AND agent_ids::text LIKE ${`%${trend.agent_id}%`})
         )
       LIMIT 1

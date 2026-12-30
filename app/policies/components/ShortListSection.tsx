@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, X } from 'lucide-react';
 import type { PolicySummary, ShortListLine, PolicySuggestion } from '../../lib/policy-modes/summary';
+import NeverFires from './NeverFires';
 import {
   patchPolicy,
   createPolicy,
@@ -378,11 +379,14 @@ export default function ShortListSection({ summary, onChanged, onPickFromDecisio
                   </div>
 
                   <p className="mt-1.5 mb-0 text-[13px] leading-relaxed text-secondary">{line.scope}</p>
+                  {line.scopeProblem ? <NeverFires problem={line.scopeProblem} /> : null}
 
                   {!line.active && DORMANT_ON_INSTALL.has(line.policy_type) ? (
                     <p className="mt-1 mb-0 text-xs text-tertiary">{DORMANT_NOTE}</p>
                   ) : null}
-                  {line.tier === 'BLOCK' ? (
+                  {line.policy_type === 'webhook_check' ? (
+                    <p className="mt-1 mb-0 text-xs text-tertiary">Your endpoint decides. It can hold the action or block it.</p>
+                  ) : line.tier === 'BLOCK' ? (
                     <p className="mt-1 mb-0 text-xs text-tertiary">Refuses outright. Never waits on you.</p>
                   ) : null}
                   {line.ungrantable && line.tier !== 'WATCH' ? (

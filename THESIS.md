@@ -265,6 +265,53 @@ PreToolUse entry as `unprovable` → `broken`, and a fully stripped hook set
 as `stale` within 24h, surfaced as a posture finding — so falsifier #6 holds
 for the tamper case the review raised.
 
+## Owner amendment — 2026-12-29: a separate paid evidence pack
+
+**Adopted by Wes (owner), full authority.** Ruling given on 2026-12-29 in answer
+to a direct question, before any work started.
+
+**The question.** `docs/monetization-plan.md` names compliance and security
+stakeholders as "the budget holder". "For whom" above says "Not compliance
+officers", and the 2026-09-04 amendment kept "the compliance buyer and the
+framework wrappers" outside it. A proposed evidence pack sits on that
+contradiction: the decision ledger mapped control by control to AIUC-1, SOC 2,
+the EU AI Act logging and oversight duties and ISO/IEC 42001, with scheduled
+exports, a coverage report and an offline verifier.
+
+**The ruling: allowed, as a separate product, and the team still pays.**
+
+1. **Separate product, separate repository.** The evidence pack may be built
+   and sold. It lives in its own private repository
+   (`ucsandman/dashclaw-evidence-pack`), imports nothing from `app/`, and adds
+   nothing to the surface budget of this one.
+2. **The customer does not change.** The buyer is still the team that runs
+   coding agents, the "For whom" of this thesis. An auditor, insurance broker or
+   underwriter is the reader of the pack: they receive a bundle, verify it
+   offline and decide whether to accept it. They are never the customer. "Not
+   compliance officers" stands as written.
+3. **The core is untouched.** The homepage, the free promise and the rejected
+   framings (SOC 2, compliance team, enterprise compliance) stay as they are.
+
+**Maintainer's reading of what follows from the ruling** (not part of the
+owner's words; correct it if wrong):
+
+- The 2026-09-04 sentence still holds for the buyer. It is narrowed for the
+  wrappers only: framework mappings may exist, outside this repository.
+- The "budget holder" line in `docs/monetization-plan.md` is read through this
+  ruling: the team pays, because its auditor or insurer asks for proof.
+- `docs/decisions/2026-08-09-hosted-paid-tier.md` still binds: no safety
+  feature becomes paid only. The pack sells sealing, mapping and reporting of
+  evidence the free ledger already holds, and the offline verifier is free to
+  whoever receives a bundle.
+
+**A fact the pack must not paper over.** The work for this ruling found that the
+decision ledger is not signed or hash chained at source. Only non fabrication
+receipts and per action evidence bundles carry an Ed25519 signature; the
+workspace export is unsigned JSON, and an admin can change or hard delete rows.
+The pack therefore seals and chains the ledger at collection time and says so in
+every report. Whether the core should seal its own ledger (a free integrity
+feature on the loop) is an open question for the owner and is not decided here.
+
 ## Falsification — what would prove this thesis wrong
 
 Criteria that fire **without** strangers (the last eight eras prove stranger

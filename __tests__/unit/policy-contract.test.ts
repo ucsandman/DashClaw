@@ -68,6 +68,8 @@ describe('buildContract', () => {
     expect(scope('require_approval', { git_push: { force: true } })).toBe('force pushes to any branch');
     expect(scope('require_approval', { git_push: { force: true }, action_types: ['deploy'] }))
       .toBe('force pushes to any branch, when the action is one of: deploy');
+    expect(scope('block_action_type', { git_push: { branches: ['main'] }, target_prefix: 'github.com/acme/' }))
+      .toBe('pushes to main on github.com/acme/');
     expect(scope('require_approval', { action_types: ['deploy'] })).toBe('action is one of: deploy');
   });
 
@@ -121,5 +123,16 @@ describe('buildContract', () => {
     const blocked = buildContract([row({ escalate_action: 'block' })], {});
     expect(blocked.interrupts).toHaveLength(0);
     expect(blocked.blocks.some((s) => s.text.includes('assumptions being invalidated'))).toBe(true);
+  });
+});
+
+describe('buildContract — a rule limited to a host', () => {
+  it.each([
+    ['require_approval', 'interrupts'], ['block_action_type', 'blocks'], ['warn_action_type', 'silent'],
+  ] as const)('%s names the host', (policy_type, tier) => {
+    const rules = JSON.stringify({ action_types: ['api'], target_prefix: 'pay.example.com' });
+    const c = buildContract([{ id: 'gp_h', name: 'Host', policy_type, rules, active: 1 }], {});
+    expect(c[tier][0]?.text).toContain('api');
+    expect(c[tier][0]?.text).toContain('on pay.example.com');
   });
 });

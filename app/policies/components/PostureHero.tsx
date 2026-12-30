@@ -103,7 +103,8 @@ export function PostureCards({ summary, friction, onReviewSuppressed }: PostureC
           {overBudget > 0 && (
             <div className={styles.statSub}>
               {overBudget} {overBudget === 1 ? 'rule' : 'rules'} crossed {budget.budget} interruptions in{' '}
-              {budget.window_hours} hours and are warning instead of asking. They are in the list below.
+              {budget.window_hours} hours, not counting the ones you denied, and are warning instead of asking. They are
+              in the list below.
             </div>
           )}
         </div>

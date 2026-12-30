@@ -615,6 +615,63 @@ async function main() {
     await retirePolicy(pid);
   }
 
+  // T2: a denied ask never counts toward the interruption limit
+  // (docs/DECISIONS.md, 2026-12-30). Read through the loosening route, which
+  // reports the shapes the guard would relieve without the guard's 60s cache.
+  {
+    const agent = agentFor('t2');
+    const pid = await createPolicy('denied-asks', 'require_approval',
+      { action_types: ['smoke.denied'], action: 'require_approval', short_list: true }, [agent]);
+    const ask = (command) => ({
+      action_type: 'smoke.denied', declared_goal: `Bash: ${command}`, agent_id: agent,
+    });
+    const overLimit = async () => {
+      const res = await api('GET', '/api/policies/loosening?include_synthetic=1');
+      const report = res.json?.interruption_budget;
+      return {
+        limit: report?.shape_per_window,
+        keys: (report?.shapes_over_budget || []).map((s) => s.key),
+        misfires: (res.json?.misfires || []).map((m) => m.shape_key),
+      };
+    };
+    const limit = (await overLimit()).limit || 10;
+    const answer = (id, decision) => api('POST', `/api/approvals/${id}`, { decision });
+
+    // Asked through /api/actions: the harness already spends most of the 100
+    // guard calls a minute one address gets, and that limit is per path.
+    const create = async (command) => {
+      const res = await api('POST', '/api/actions', ask(command));
+      return res.json?.action_id || res.json?.action?.action_id;
+    };
+
+    // Repeats of an open request return the action already waiting. Each one
+    // writes a decision row, and only the first row carries the denial.
+    const repeats = new Set();
+    for (let i = 0; i <= limit; i++) repeats.add(await create(`smokedeny${RUN} apply`));
+    const [open] = repeats;
+    const denied = repeats.size === 1 && open && (await answer(open, 'deny')).status < 400;
+    const waiting = [];
+    for (let i = 0; i <= limit; i++) {
+      const id = await create(`smokewait${RUN} apply ${i}/x`);
+      if (id) waiting.push(id);
+    }
+    const during = await overLimit();
+    check('T2', `${limit + 1} denied asks of one command are not over the limit`,
+      denied && !during.keys.includes(`smokedeny${RUN} apply`),
+      `denied=${denied} requests=${repeats.size} over=${JSON.stringify(during.keys)}`);
+    check('T2', `${limit + 1} unanswered asks of one command still are`,
+      waiting.length === limit + 1 && during.keys.includes(`smokewait${RUN} apply`),
+      `waiting=${waiting.length} over=${JSON.stringify(during.keys)}`);
+    check('T2', 'the misfire report lists the unanswered command and not the denied one',
+      during.misfires.includes(`smokewait${RUN} apply`) && !during.misfires.includes(`smokedeny${RUN} apply`),
+      `misfires=${JSON.stringify(during.misfires)}`);
+    for (const id of waiting) await answer(id, 'deny');
+    const after = await overLimit();
+    check('T2', 'denying the waiting ones brings that command back under the limit',
+      !after.keys.includes(`smokewait${RUN} apply`), `over=${JSON.stringify(after.keys)}`);
+    await retirePolicy(pid);
+  }
+
   // H: agent's-advocate rollup (owner roadmap item 4)
   // Spec: docs/superpowers/specs/2026-07-02-agents-advocate-surface.md
   {

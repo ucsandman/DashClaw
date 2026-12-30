@@ -54,7 +54,7 @@ async function loadOrgSettings(sql: SqlTag, orgId: string): Promise<Record<strin
       // Decrypt with the same AAD the settings route writes; a row that cannot
       // be recovered is left out so the auth error names the missing setting.
       if (row.encrypted) {
-        const plain = decrypt(row.value, `${orgId}:${row.key as string}`);
+        const plain = decrypt(row.value, `${orgId}:${row.key as string}`, `setting ${row.key as string}`);
         if (plain !== null) orgSettings[row.key as string] = plain;
         continue;
       }

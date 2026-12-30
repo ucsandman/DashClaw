@@ -40,14 +40,98 @@ function makeLazyErrorClass(name) {
   return Placeholder;
 }
 
+// In a URL, body or file excerpt a value ends at whitespace and at `;`, `&` and
+// `|`, so `token=1;reboot` in a script being written still shows the reboot.
+const TEXT_SECRET_RE = /(password|token|secret)(?:=|[ \t]+=[ \t]*)(?!\$\(|`|>)[^\s&"';|]+/gi;
+
+// A quoted value is masked whole, separators included. `$(`, `${` and a backtick
+// run inside double quotes, so a value that holds one stays visible.
+const QUOTED_SECRET_RE = /((?:password|token|secret)(?:=|[ \t]+=[ \t]*))(?:"(?!\$)(?:[^"\\`$\r\n]|\\(?!["`$\r\n])|\$(?![({]))+"|'[^'\r\n]+')/gi;
+// The text hands a string to something that runs it: eval, sh -c, ssh, a pipe to a shell.
+const RUNS_STRINGS_RE = /\b(?:eval|iex|invoke-expression|ssh)\b|(?:^|\s)[-/][a-z]*c(?:ommand)?\s|\|\s*(?:sudo\s+)?[\w/.-]*sh\b/i;
+// Block comments, dollar quotes and curly quotes: past one, plain quotes cannot be paired.
+const UNCLEAR_QUOTES_RE = /\/\*|<#|\$\w*\$|[\u2018-\u201e]/;
+
+// A value that is itself a command stays visible, and so does one the text runs
+// later through its variable: `token="rm -rf ~"; $token`. In a here document a
+// variable at the start of a line is only text, so there the second rule is off.
+const DESTRUCTIVE_TEXT_RE = /\brm\s+-|\b(?:drop|truncate)\s+(?:table|database|schema)\b|\bdelete\s+from\b|\bgit\s+push\b|\bmkfs|\bcurl\s|\bwget\s/i;
+const RUN_VARIABLE_RE = /(?:^|[\n;&|]|(?<![\w=])\(|[{!][ \t\n])[ \t]*(?:\w{1,64}=(?:[^\s"'`(]{0,200}|"[^"\n]{0,200}"|'[^'\n]{0,200}')[ \t]+){0,4}(?:(?:then|do|else|if|while|until|sudo|doas|nohup|exec|command|time|env|nice|xargs|timeout[ \t]+\w{1,9})[ \t]+(?:-\S{1,40}[ \t]+){0,4}){0,4}"?(?:\$\{?|%)(\w{0,64}(?:password|token|secret))\b/gi;
+// PowerShell runs a string only after `&` or `.`; a bare `$token` just prints it.
+const RUN_VARIABLE_PS_RE = /(?:&|(?:^|[\s;])\.)[ \t]*\$\{?(?:env:)?(\w{0,64}(?:password|token|secret))\b/gi;
+const VARIABLE_HEAD_RE = /(\$\{?(?:\w{1,16}:)?)?(\w*)$/;
+
+/**
+ * Tell whether an index is outside quotes. Shells disagree about escapes, and a
+ * comment may hold a lone apostrophe, so every reading of the text has to agree.
+ * Indexes must be asked for in ascending order.
+ */
+function quoteTracker(text) {
+  const readings = ['', '\\', '`', '^'].flatMap((escape) =>
+    [false, true].map((perLine) => ({ escape, perLine, quote: '', skip: false })));
+  let at = 0;
+  return (index) => {
+    for (; at < index; at++) {
+      const char = text[at];
+      for (const reading of readings) {
+        if (reading.perLine && char === '\n') { reading.quote = ''; reading.skip = false; }
+        else if (reading.skip) reading.skip = false;
+        else if (char === reading.escape && reading.quote !== "'") reading.skip = true;
+        else if (reading.quote) { if (char === reading.quote) reading.quote = ''; }
+        else if (char === '"' || char === "'") reading.quote = char;
+      }
+    }
+    return readings.every((reading) => !reading.quote && !reading.skip);
+  };
+}
+
+/** Tell whether a quoted value is something the text runs. */
+function codeInValues(text) {
+  let run;
+  return (start, keyword, value) => {
+    if (DESTRUCTIVE_TEXT_RE.test(value)) return true;
+    run ??= [RUN_VARIABLE_RE, RUN_VARIABLE_PS_RE].map((pattern) =>
+      new Set(text.includes('<<') ? [] : [...text.matchAll(pattern)].map((match) => match[1].toLowerCase())));
+    const [, powershell, head] = VARIABLE_HEAD_RE.exec(text.slice(Math.max(0, start - 64), start));
+    return run[powershell ? 1 : 0].has((head + keyword).toLowerCase());
+  };
+}
+
+/**
+ * Mask quoted secret values whole. In `echo 'token='; reboot; echo ' done'` the
+ * quote after `=` closes a string and reboot runs, so a value is masked only when
+ * its quote surely opens it. In doubt the text stays as it is.
+ */
+function scrubQuotedValues(text) {
+  if (RUNS_STRINGS_RE.test(text)) return text;
+  const unclear = text.search(UNCLEAR_QUOTES_RE);
+  const outsideQuotes = quoteTracker(text);
+  const isCode = codeInValues(text);
+  let out = '';
+  let last = 0;
+  let match;
+  QUOTED_SECRET_RE.lastIndex = 0;
+  while ((match = QUOTED_SECRET_RE.exec(text))) {
+    const valueAt = match.index + match[1].length;
+    const shown = isCode(match.index, match[1].replace(/[ \t=]+$/, ''), match[0].slice(match[1].length + 1, -1));
+    if (shown || (unclear !== -1 && unclear < valueAt) || !outsideQuotes(match.index)) {
+      QUOTED_SECRET_RE.lastIndex = valueAt;
+      continue;
+    }
+    out += `${text.slice(last, valueAt)}${text[valueAt]}[REDACTED]${text[valueAt]}`;
+    last = QUOTED_SECRET_RE.lastIndex;
+  }
+  return out + text.slice(last);
+}
+
 function scrubActText(text) {
   if (typeof text !== 'string' || !text) return text;
-  return text
+  return scrubQuotedValues(text)
     .replace(/oc_live_[A-Za-z0-9_-]+/g, '[REDACTED]')
     .replace(/sk-[A-Za-z0-9_-]{10,}/g, '[REDACTED]')
     .replace(/ghp_[A-Za-z0-9]{20,}/g, '[REDACTED]')
     .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
-    .replace(/(password|token|secret)\s*=\s*[^\s&"']+/gi, (_match, key) => `${key}=[REDACTED]`);
+    .replace(TEXT_SECRET_RE, (_match, key) => `${key}=[REDACTED]`);
 }
 
 // A person approves the masked copy of a command, so its mask must never swallow
@@ -64,7 +148,7 @@ const COMMAND_SECRET_RE = /(\$[A-Za-z0-9_:{.[\]]*)?(password|token|secret)(?:=|[
 /** Mask secret-looking substrings in text that runs: a command, script or statement. */
 function scrubCommandText(text) {
   if (typeof text !== 'string' || !text) return text;
-  return text
+  return scrubQuotedValues(text)
     .replace(/oc_live_[A-Za-z0-9_-]+/g, '[REDACTED]')
     .replace(/(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{10,}/g, '[REDACTED]')
     .replace(/ghp_[A-Za-z0-9]{20,}/g, '[REDACTED]')
@@ -96,6 +180,8 @@ function scrubAct(act) {
   if (clone.file && typeof clone.file === 'object' && typeof clone.file.content_excerpt === 'string') {
     clone.file.content_excerpt = scrubActText(clone.file.content_excerpt);
   }
+  // A tool's input can hold a command or a statement, so it gets the mask that swallows none.
+  if (typeof clone.tool?.input_excerpt === 'string') clone.tool.input_excerpt = scrubCommandText(clone.tool.input_excerpt);
   return clone;
 }
 
