@@ -13,6 +13,10 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ## [Unreleased]
 
+### Added
+
+- **Three public incidents on `/stops`.** Each page covers one public report of a coding agent running a destructive command (`git push --force`, `prisma db push --force-reset`, `drizzle-kit push --force`), with the real guard verdict under every pack. A fresh install allows all three, and the pages say so and name the rule that holds them. Every quote was compared exactly with the original report.
+
 ### Changed
 
 - **The CLI now asks for Node 18.13.0 or later.** `@dashclaw/cli` said it supports Node 18.0.0, but it crashes at start on 18.0 to 18.3. 18.13.0 is the oldest version on which every CLI test file passes. `dashclaw up` also runs the app, which still needs Node 20.9 or later.

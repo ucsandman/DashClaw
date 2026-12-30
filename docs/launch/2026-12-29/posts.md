@@ -8,7 +8,7 @@ The reader of every post is a developer who runs coding agents unattended and ha
 
 1. Wait for the next DashClaw release and Wes's go-ahead. This holds for every post below.
 2. After that release, run `npx dashclaw up` from npm on a clean machine. The README leads with that command, and the Show HN first comment and the digest both say the fix is out. The fix is on npm, and the command passed on a clean Linux machine on 2026-12-30 with dashclaw 5.41.1 and CLI 0.13.4.
-3. Open https://www.dashclaw.io/stops, which went live on 2026-12-29, and check it against the one sentence in each post that describes it. The posts say 23 command classes were run, the default holds 6, 22 of the 23 have a page, and the index lists the one that has none (writes to shell startup files and CI workflows, which no shipped rule is aimed at). No post mentions incident pages. Three are written but stay hidden until Wes confirms their quotes. If they are live by then, that can be added.
+3. Open https://www.dashclaw.io/stops, which went live on 2026-12-29, and check it against the one sentence in each post that describes it. The posts say 23 command classes were run, the default holds 6, 22 of the 23 have a page, and the index lists the one that has none (writes to shell startup files and CI workflows, which no shipped rule is aimed at). No post mentions the three public incident pages, whose quotes were compared exactly with the original reports on 2026-12-30. They can be added once the change that opens them is live.
 4. Refresh two numbers if time has passed. Stars were 321 and the funnel read was 23 strangers, no trial still active a week after it started, both as of 2026-12-29.
 
 ## Order
@@ -386,12 +386,12 @@ MIT licensed. You can try it in a browser with no account: https://hosted.dashcl
 I would like criticism of where the default line sits, and of the AI maintainer idea.
 ```
 
-### Gallery shots to capture, with captions
+### Gallery shots in the gallery folder, with captions
 
 ```text
 1. The phone approval screen. Caption: Approve or deny an agent action from your phone.
 2. One /stops page with the verdict table. Caption: What the real guard does with this command, under every pack, default first.
-3. An approval card with the plain English sentence above the exact command. Caption: One sentence for what the command does. The exact command is always shown.
+3. An approval card with the plain English sentence above the exact command. Caption: One sentence for what the command does. The exact command is on the same card.
 4. The decisions list. Caption: Every decision is recorded.
 ```
 
@@ -399,7 +399,7 @@ I would like criticism of where the default line sits, and of the AI maintainer 
 
 Give it its own day, Tuesday to Thursday, scheduled for 12:01 AM Pacific, and not the day of the Show HN. Post the first comment the moment it is live, reply to every comment, and ask nobody for votes.
 
-Before posting: Wait for the next DashClaw release and Wes's go-ahead. Capture the gallery screenshots first.
+Before posting: Wait for the next DashClaw release and Wes's go-ahead. Upload the gallery screenshots from the gallery folder.
 
 ### The sentence most likely to be attacked
 
