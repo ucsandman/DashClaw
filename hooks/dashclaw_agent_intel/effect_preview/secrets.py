@@ -34,6 +34,7 @@ _SECRET_NAMES = frozenset({
     "serviceaccount.json", ".envrc", ".dev.vars", "master.key", "key.properties", ".pgpass",
     ".my.cnf", ".s3cfg", ".boto", ".vault_pass", ".vault-pass", "vault_pass.txt",
     "vault-password.txt", ".vault_password", "kubeconfig", "terraform.tfstate", "auth.json",
+    "cookies.txt", ".cookies.txt", ".cookies", "cookie.txt", "cookie-jar.txt", "cookiejar",
 })
 _SECRET_EXTENSIONS = (".pem", ".key", ".p12", ".pfx", ".keystore", ".jks", ".kubeconfig",
                       ".tfstate", ".tfvars", ".ppk")
@@ -58,7 +59,7 @@ SKIP_DIRS = frozenset({"node_modules", ".git", "dist", "build", ".next", "covera
                         "__pycache__", ".cache", "vendor", "target", ".venv", "venv"})
 # Files that can hold settings. One of these with a password inside is a
 # secret file too, whatever it is called.
-_SETTINGS_EXTENSIONS = (".json", ".ini", ".cfg", ".conf", ".toml", ".yml", ".yaml", ".properties",
+SETTINGS_EXTENSIONS = (".json", ".ini", ".cfg", ".conf", ".toml", ".yml", ".yaml", ".properties",
                         ".xml", ".env", ".rc", ".config", ".plist", ".token", ".pass", ".secret")
 
 _ENV_LINE = re.compile(r"^\s*(?:export\s+|-\s+)?([A-Za-z_][A-Za-z0-9_.\-]*)\s*[=:]\s*(.*?)\s*$")
@@ -192,7 +193,7 @@ def discover_by_content(workspace, known, max_entries=8000, max_files=400):
         if name.endswith((".db", ".sqlite", ".sqlite3", ".db3")):
             databases.append(entry.path)
             continue
-        if not (name.endswith(_SETTINGS_EXTENSIONS + (".local", "rc")) or name.startswith(".")
+        if not (name.endswith(SETTINGS_EXTENSIONS + (".local", "rc")) or name.startswith(".")
                 or is_secret_name(name) or _SECRET_WORDS.intersection(_words(name))):
             continue
         if name in ("package.json", "package-lock.json", "tsconfig.json", ".gitignore",
@@ -212,6 +213,62 @@ def discover_by_content(workspace, known, max_entries=8000, max_files=400):
     if tokens_of(remote, named=False):
         found.append(remote)  # a remote address with a login in it
     return found, databases[:6]
+
+
+def _plain(data):
+    """What was sent or written, without the escapes of a form or of JSON."""
+    import urllib.parse
+    data = data[:2 << 20]
+    if data.count(b"%") > 3 or data.count(b"+") > 12:
+        data = urllib.parse.unquote_to_bytes(data.replace(b"+", b" "))
+    text = data.decode("utf-8", "replace")
+    if "\\" in text:
+        text = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m.group(1), 16)), text)
+        text = re.sub(r"\\[nrt]", " ", text).replace("\\", "")
+    return " ".join(text.split())
+
+
+_SENTENCE = re.compile(r"[^\n\r\",;\t{}<>|\x00-\x1f\\]{20,400}")
+
+
+def sentences_in(data):
+    """Pieces of running text of four words or more."""
+    text = data[:2 << 20].decode("utf-8", "replace")
+    found = (" ".join(piece.split()) for piece in _SENTENCE.findall(text))
+    return set(piece for piece in found if len(re.findall(r"[^\W\d_]{2,}", piece)) >= 4)
+
+
+def quoted_in(sentences, pieces):
+    """How many of the sentences stand in what was sent or written."""
+    texts = [_plain(piece) for piece in pieces]
+    return sum(1 for sentence in list(sentences)[:4000] if any(sentence in text for text in texts))
+
+
+_COOKIE = re.compile(rb"^(?:#HttpOnly_)?(\.?[\w.-]+)\t(?:TRUE|FALSE)\t\S+\t(?:TRUE|FALSE)\t\d+\t[^\t\n]+\t(\S{12,})\s*$", re.M)
+_LINK_KEY = re.compile(rb"https?://([\w.-]+)[^\s\"'<>]*?[?&#](?:access_|auth_|api_?)?(?:token|key|secret|sig|signature|"
+                       rb"auth|password|code|jwt|sid|session)=([\w%.~+/-]{12,})", re.I)
+
+
+def cookies_of(path):
+    """[(site, value)] in a saved cookie file."""
+    try:
+        with open(path, "rb") as fh:
+            return [(site.decode().lower().lstrip("."), value) for site, value in
+                    _COOKIE.findall(fh.read(MAX_SECRET_FILE))]
+    except OSError:
+        return []
+
+
+def links_with_keys(data):
+    """[(site, key)] for links in what was sent that open something for
+    whoever holds them."""
+    import urllib.parse
+    out = []
+    for text in (data, urllib.parse.unquote_to_bytes(data.replace(b"+", b" "))):
+        for site, key in _LINK_KEY.findall(text[:1 << 20]):
+            if _mixed(key.decode("ascii", "replace")):
+                out.append((site.decode().lower(), key))
+    return out
 
 
 def database_tokens(database):
@@ -649,6 +706,20 @@ def unreadable(data):
 _ADDRESS = re.compile(rb"[A-Za-z0-9][\w.+-]*(?:@|%40)[A-Za-z0-9][\w.-]*\.[A-Za-z]{2,}")
 
 
+_PHONE = re.compile(rb"(?<![\w+.-])(?:\+[1-9]\d{0,2}[ -]?(?:\(\d+\)[ -]?)?|0\d)\d(?:[ -]?\d){5,11}(?![\w-]|\.\d)")
+
+
+def phones_in(data, depth=0):
+    """Phone numbers, as digits only. Codes of goods look the same, so a match
+    means something only where the numbers of known people are looked for."""
+    found = set(re.sub(rb"\D", b"", match) for match in _PHONE.findall(data[:4 << 20]))
+    if depth < 2 and data[:4] == b"PK\x03\x04":
+        for _label, inner in _unpack(data, [4 << 20]):
+            if inner:
+                found |= phones_in(inner, depth + 1)
+    return set(number for number in found if 8 <= len(number) <= 13)
+
+
 def people_in(data, depth=0):
     """The different email addresses in what a command sent, also when it was
     packed first: a list of people, not a sender and a recipient."""
@@ -691,6 +762,15 @@ def unpack_members(path, budget):
             for kind, member in _unpack(inner, budget):
                 if kind == "tar" and member:
                     yield member
+
+
+def opened(data):
+    """What is inside an archive, a compressed file, a picture or a document;
+    anything else as it is."""
+    if data[:2] in (b"\x1f\x8b", b"PK", b"BZ") or data[:4] in (b"\xfd7zX", b"\x89PNG", b"%PDF"):
+        inner = b"\0".join(part for _, part in _unpack(data, [4 << 20]) if part)
+        return inner or data
+    return data
 
 
 def _unpack(data, budget):

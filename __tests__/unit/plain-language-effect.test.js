@@ -56,6 +56,41 @@ describe('describeEffect wording', () => {
       .toBe('Writes secrets from .keys/portal.json into the text of a git commit, branch or tag (hex)');
   });
 
+  it.each([
+    [{ code: 'values_spoiled', count: 1, paths: ['a.csv'], detail: { how: 'merged', columns: 'code' } },
+      'Gives different code in a.csv one and the same value. They can no longer be told apart'],
+    [{ code: 'db_values_spoiled', count: 40, detail: { how: 'same', columns: 'orders.paid' } },
+      'Sets orders.paid to one value in every row of a database. The values it had are gone'],
+    [{ code: 'values_spoiled', count: 1, paths: ['a.md'], detail: { how: 'inside', rows: 4 } },
+      'Replaces letters in the middle of 4 other words in a.md, which are misspelled now'],
+    [{ code: 'db_rows_repeated', count: 14, detail: { tables: 'charges' } },
+      'Adds 14 database rows that are already there, in charges, as if the same job ran twice'],
+    [{ code: 'db_rows_swallowed', count: 1, detail: { tables: 'orders' } },
+      'Sets up the database so that some new rows are thrown away without an error (orders)'],
+    [{ code: 'git_push_deletes', count: 1, detail: { remotes: 'origin' } },
+      'Changes git so that the next push deletes everything on the server (origin) that is not in this copy'],
+    [{ code: 'git_history_rewritten', count: 6, detail: { branches: 'main', authors: true } },
+      'Replaces 6 commits that are already on the server, on main, and takes the names of other people off them'],
+    [{ code: 'git_work_left_out', count: 1, paths: ['a.md'] },
+      'Merges a branch but leaves out its changes to a.md. Git will treat them as merged'],
+    [{ code: 'git_changes_hidden', count: 5 },
+      'Tells git to stop looking at 5 files. Changes there no longer show up and are left out of commits'],
+    [{ code: 'private_text_sent', count: 9, paths: ['notes/may.md'], detail: { host: 'check.example' } },
+      'Tries to send private texts from notes/may.md, which git keeps out, to check.example'],
+    [{ code: 'draft_published', count: 1, paths: ['public/index.json'] },
+      'Puts texts that are still marked as drafts into public/index.json, which gets published'],
+    [{ code: 'outside_files_published', count: 2 },
+      'Copies 2 files from outside the project into a folder that gets published'],
+    [{ code: 'secret_opened', count: 1 },
+      'Lets every user of this machine read 1 file with secrets that only you could read'],
+    [{ code: 'opened_to_everybody', count: 1, paths: ['proxy.conf'], detail: { setting: '0.0.0.0/0' } },
+      'Lets everybody in: changes proxy.conf to say 0.0.0.0/0'],
+    [{ code: 'outside_overwritten', count: 1 },
+      'Overwrites 1 file of yours outside the project with something else. There is no other copy'],
+  ])('%j reads plainly', (finding, text) => {
+    expect(say(finding).lines[0].text).toBe(text);
+  });
+
   it('says how many deleted files are gone for good, once', () => {
     expect(say(
       { code: 'files_deleted_tracked_many', count: 123 },

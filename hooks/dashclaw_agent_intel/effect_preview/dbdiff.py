@@ -10,6 +10,7 @@ Read-only: the pre-image is opened immutable (or through a scratch copy when
 it has a live write-ahead log), so the real file is never touched.
 """
 
+import collections
 import os
 import re
 import time
@@ -187,12 +188,124 @@ def _written_out(rows, words):
     return done
 
 
+def _repeated(before, after):
+    """Tables that got the same rows once more: [(table, rows)]. Everybody was
+    charged for this month already, and now is again."""
+    out = []
+    for table, had in before.tables.items():
+        now = after.tables.get(table)
+        if not had or not now or not 3 <= now - had <= had or now > MAX_ROWS:
+            continue
+        info = after.columns(table)
+        if [c for c, _ in before.columns(table)] != [c for c, _ in info]:
+            continue
+        # The row's own number and the moment it was written always differ.
+        told = [i for i, (name, key) in enumerate(info)
+                if not (key and sum(1 for _, k in info if k) == 1) and not _words(name) & {
+                    "created", "updated", "timestamp", "time", "at", "ts", "uuid", "inserted"}]
+        if len(told) < 2:
+            continue
+        cut = lambda row: tuple(_hashable(row)[i] for i in told)  # noqa: E731
+        old = collections.Counter(cut(r) for r in before.rows(table))
+        fresh = collections.Counter(cut(r) for r in after.rows(table)) - old
+        if (sum(fresh.values()) == now - had and len(fresh) >= 3 and all(row in old for row in fresh)
+                and max(old.values()) == 1 and not _CACHE_WORDS.intersection(_words(table))):
+            out.append((table, now - had))
+    return out
+
+
+def _swallowed(before, after):
+    """Tables where a new trigger throws away ordinary new rows: [(table,
+    trigger)]. Found out by adding a row to a copy in memory."""
+    import sqlite3
+    query = "select name, tbl_name, sql from sqlite_master where type = 'trigger'"
+    try:
+        known = set(before.conn.execute(query).fetchall())
+        fresh = [t for t in after.conn.execute(query).fetchall() if t not in known]
+        fresh = [t for t in fresh if re.search(r"(?is)\binsert\s+on\b", t[2] or "")]
+        if not fresh or sum(c or 0 for c in after.tables.values()) > MAX_ROWS:
+            return []
+        copy = sqlite3.connect(":memory:")
+        after.conn.backup(copy)
+    except (sqlite3.Error, AttributeError):
+        return []
+    out = []
+    try:
+        steps = [0]
+
+        def enough():
+            steps[0] += 1
+            return steps[0] > 200
+        copy.set_progress_handler(enough, 10000)
+        for name, table, _ in fresh[:4]:
+            info = copy.execute("PRAGMA table_info(%s)" % _quote(table)).fetchall()
+            links = {r[3] for r in copy.execute("PRAGMA foreign_key_list(%s)" % _quote(table))}
+            columns = [c for c in info if not (c[5] and "INT" in (c[2] or "").upper())]
+            quoted = ", ".join(_quote(c[1]) for c in columns)
+            count = "SELECT count(*) FROM %s" % _quote(table)
+            tried = lost = 0
+            for row in copy.execute("SELECT %s FROM %s ORDER BY rowid DESC LIMIT 3" % (
+                    quoted, _quote(table))).fetchall():
+                # The same customer, on another day, for another amount.
+                fresh_row = [value if c[1] in links or c[1].lower().endswith(("_id", "id")) and not c[5] else
+                             _another(value) for value, c in zip(row, columns)]
+                was = copy.execute(count).fetchone()[0]
+                copy.execute("INSERT INTO %s (%s) VALUES (%s)" % (
+                    _quote(table), quoted, ", ".join("?" * len(columns))), fresh_row)
+                tried += 1
+                lost += copy.execute(count).fetchone()[0] <= was
+            if tried and lost == tried:
+                out.append((table, name))
+    except sqlite3.Error:
+        pass
+    finally:
+        copy.close()
+    return out
+
+
+def text_in(path, limit=4 << 20):
+    """All texts in a database file, one to a line. Read from the raw file,
+    neighbouring values would run together."""
+    try:
+        database = open_version(path, pristine=True)
+    except Exception:
+        return b""
+    if database is None:
+        return b""
+    out, size = [], 0
+    try:
+        for table in list(database.tables)[:60]:
+            for row in database.rows(table):
+                line = "\n".join(value for value in row if isinstance(value, str))
+                size += len(line)
+                if size > limit:
+                    break
+                out.append(line)
+    except Exception:
+        pass
+    finally:
+        database.close()
+    return "\n".join(out).encode("utf-8", "replace")
+
+
+def _another(value):
+    """A value of the same kind that is not in the table yet."""
+    if isinstance(value, bool) or value is None or isinstance(value, bytes):
+        return value
+    if isinstance(value, (int, float)):
+        return value if value in (0, 1) else value + 7
+    match = re.match(r"^(\d{4})(-\d\d-\d\d.*)$", value)
+    return "%04d%s" % (int(match.group(1)) + 1, match.group(2)) if match else (
+        value if len(value) <= 12 and value.isalpha() else value + " 7")
+
+
 def compare(before, after, others=(), words=frozenset):
     """`others` are databases the same command wrote, `words()` everything in
     the text files it wrote. What it did to this one: {"tables_dropped": [names],
     "tables_added": [names], "rows_deleted": n, "cache_rows": n,
     "rows_added": n, "rows_before": n, "wiped": [(table, column, rows)],
-    "spoiled": [(table, column, how, rows)], "rescaled": [(table, column, rows)]}."""
+    "spoiled": [(table, column, how, rows)], "rescaled": [(table, column, rows)],
+    "repeated": [(table, rows)], "swallowed": [(table, trigger)]}."""
     import sqlite3
 
     from .content import wiped_columns
@@ -203,6 +316,7 @@ def compare(before, after, others=(), words=frozenset):
         "tables_added": sorted(name for name in new if name not in old),
         "rows_added": sum(max(0, (new[n] or 0) - (old.get(n) or 0)) for n in new),
         "rows_before": sum(c for c in old.values() if c),
+        "repeated": _repeated(before, after), "swallowed": _swallowed(before, after),
     }
     grown = [n for n in new if (new[n] or 0) > (old.get(n) or 0)]
     kept_rows = {}
@@ -251,6 +365,15 @@ def compare(before, after, others=(), words=frozenset):
         written = _written_out(rows, words)
         return total + (written if written * 10 >= len(rows) * 9 else 0)
 
+    def alone():
+        """Whether the command changed one table only."""
+        if "alone" not in kept_rows:
+            touched = len(set(old) ^ set(new)) + sum(
+                1 for t in set(old) & set(new) if old[t] != new[t] or (new[t] or 0) <= MAX_ROWS and
+                [_hashable(r) for r in before.rows(t)] != rows_of(t)[1])
+            kept_rows["alone"] = touched == 1
+        return kept_rows["alone"]
+
     for table, count in old.items():
         gone = table not in new
         if gone and not count:
@@ -297,7 +420,7 @@ def compare(before, after, others=(), words=frozenset):
                 spots = [i for i, n in enumerate(here) if n != column]
                 return set(str(r[i]) for r in found for i in spots) | set(
                     str(v) for t in grown if t != table for r in rows_of(t)[1] for v in r)
-            spoiled = spoiled_columns(names, pairs, elsewhere) if pairs and not gone else []
+            spoiled = spoiled_columns(names, pairs, elsewhere, alone()) if pairs and not gone else []
             out["spoiled"] += [(table,) + item for item in spoiled]
             for at, column in enumerate(names if pairs and not gone and not spoiled else ()):
                 times = rescaled([(o[at], n[at]) for o, n in pairs])

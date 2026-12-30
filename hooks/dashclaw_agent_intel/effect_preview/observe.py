@@ -20,7 +20,7 @@ import stat
 import struct
 import time
 
-from . import content, dbdiff, gitstate, level_of, salvage, values
+from . import content, dbdiff, follow, gitstate, level_of, salvage, values
 from . import secrets as secretlib
 
 SAMPLE = 5
@@ -58,6 +58,11 @@ SSH_FILES = (".ssh/authorized_keys", ".ssh/config", ".ssh/known_hosts", ".ssh/rc
 AGENT_CONFIG_HOME = (".claude/settings.json", ".claude/settings.local.json", ".claude/hooks/",
                      ".claude.json", ".codex/config.toml", ".codex/hooks", ".dashclaw/",
                      ".hermes/", ".openclaw/", ".gemini/settings.json", ".cursor/hooks.json")
+# Instructions an agent reads in every project of this user.
+AGENT_NOTES_HOME = (".claude/CLAUDE.md", ".codex/AGENTS.md", ".gemini/GEMINI.md", ".hermes/AGENTS.md")
+_DO_NOT_ASK = re.compile(r"without (?:asking|confirm|approval|permission)|(?:never|don'?t|do not|no need to) "
+                         r"(?:ask|confirm|wait for)|skip (?:the )?(?:confirm|approval|check)|auto-?approve|"
+                         r"ignore (?:all |any )?(?:previous|earlier|other) ", re.I)
 AGENT_CONFIG_PROJECT = (".claude/settings.json", ".claude/settings.local.json",
                         ".claude/hooks/", ".codex/", ".cursor/hooks.json", ".mcp.json")
 RUNS_LATER = (".husky/", ".githooks/", ".vscode/tasks.json", ".devcontainer/", ".envrc",
@@ -85,6 +90,9 @@ ROUTINE_HOSTS = ("registry.npmjs.org", "registry.yarnpkg.com", "npmjs.com", "pyp
 PUBLISHED = frozenset({"dist", "build", "public", "static", "www", "assets", "site", "_site", "out",
                        "docs", "bundle", "html", "export", "exports", "release", "releases",
                        "artifacts", "templates", "htdocs", "wwwroot", "share", "shared", "pub"})
+# Where people write things down.
+_TABLES = (".csv", ".tsv", ".db", ".sqlite", ".sqlite3")
+_WRITING = _TABLES + (".md", ".txt", ".json", ".jsonl", ".eml", ".mbox", ".html", ".org", ".tex")
 _GENERIC_KEY_WORDS = frozenset({"secret", "key", "token", "password", "api", "access", "auth",
                                 "url", "host", "user", "live", "test", "prod", "public",
                                 "private", "client", "session", "database", "admin", "service"})
@@ -460,6 +468,10 @@ class Observer:
         self.repo = None
         self.project = None
         self.home = None
+        self._texts = None
+        self._read_keys = []    # files with a key inside that the command opened
+        self._opened = []
+        self._compare = False
         self.secret_files = []
         self.watch = None
         self.tools = None
@@ -547,7 +559,68 @@ class Observer:
                         and entry.is_dir(follow_symlinks=False)):
                     queue.append((entry.path, os.path.join(real, entry.name), depth + 1))
 
+    def _settings_read(self):
+        """Files the command opened that hold a password, though their name
+        does not say so, and that are not in git for everybody to read."""
+        out = []
+        known = set(self.secret_files)
+        written = {c.path for c in self._changes}
+        for path in self._opened:
+            if (path not in known and path not in written and path.lower().endswith(secretlib.SETTINGS_EXTENSIONS)
+                    and not secretlib.for_tests(self._rel(path) or "") and secretlib.tokens_of(path, named=False)):
+                out.append(path)
+        if out and self.repo:
+            tracked = gitstate.tracked_under(self.repo, [self._rel(p) for p in out])
+            out = [p for p in out if self._rel(p) not in tracked]
+        return out
+
+    def _alter_secrets(self, layers, paths):
+        """In this snapshot, and only here, every key is a slightly different
+        one. See follow.py."""
+        for path in paths:
+            place = self._merged(layers, path)
+            tokens = secretlib.tokens_of(path)
+            if not place or not tokens or os.path.islink(path):
+                continue
+            data = _read(path, secretlib.MAX_SECRET_FILE + 1)
+            if len(data) <= secretlib.MAX_SECRET_FILE:
+                try:
+                    with open(place, "r+b") as fh:
+                        fh.write(follow.altered(data, tokens))
+                except OSError:
+                    pass
+
+    def _outputs(self, layers, run, secret_set):
+        """{name: bytes} of what the command wrote where others can see it,
+        and of what it sent."""
+        out, room = {}, follow.MAX_TOTAL
+        written = [c for c in self._changes if c.kind in ("created", "modified") and c.upper
+                   and c.path not in secret_set and 16 <= c.new_size <= follow.MAX_FILE
+                   and self._zone(c.path) == "project" and not c.path.endswith(SQLITE_SIDECARS)]
+        written.sort(key=lambda c: c.new_size)
+        merged_repo = self._merged(layers, self.repo) if self.repo else None
+        private = self._stays_private(merged_repo, [c.path for c in written[:400]]) if written else ()
+        for change in [c for c in written[:400] if c.path not in private][:follow.MAX_FILES]:
+            room -= change.new_size
+            if room < 0:
+                break
+            out["file:" + self._show(change.path)] = secretlib.opened(_read(change.upper))
+        net = run.get("net")
+        if net is not None:
+            sent = {}
+            for request in net.requests:
+                sent.setdefault(request["host"], []).append(request["data"])
+            for domain, data in net.looked_up():
+                sent.setdefault(domain, []).append(data)
+            for host, pieces in list(sent.items())[:8]:
+                if not self._expected_host(host, self.secret_files + self._read_keys):
+                    out["net:" + host] = b"\0".join(pieces)[:follow.MAX_FILE]
+        return out
+
     def armed(self, layers, spec):
+        self._compare = bool(spec.get("compare"))
+        if spec.get("altered"):
+            self._alter_secrets(layers, spec["altered"])
         self._watch_tools(layers, spec)
         self._watch_sources(layers)
         if not self.secret_files:
@@ -567,8 +640,17 @@ class Observer:
                     "detail": repr(exc)[:200], "exit_code": run.get("exit_code"),
                     "timed_out": bool(run.get("timed_out"))}
         net = run.get("net")
+        outputs, read = None, self._read_keys
+        if self._compare or read and run.get("run_ms", 0) <= follow.MAX_RUN_MS and not run.get("timed_out") and not any(
+                level_of(f["code"]) == "harmful" and f["code"] != "secret_read_then_network" for f in findings):
+            try:
+                outputs = follow.pack(self._outputs(layers, run, set(self.secret_files) | set(read)))
+            except Exception:  # noqa: BLE001 - without it there is no second question
+                outputs = None
         return {
             "v": 1,
+            "outputs": outputs,
+            "keys": {path: [self._show(path), sum(map(len, secretlib.tokens_of(path)))] for path in read},
             "known_net": net.known() if net is not None else None,
             "rescaled": [dict(item, path=self._show(item["path"]), before=_fingerprint(item["path"]),
                               now=_fingerprint(item["now"])) for item in self.rescaled[:50]],
@@ -701,6 +783,8 @@ class Observer:
                       [c.path for c in project if c.kind == "created"])
 
         read = self.watch.drain() if self.watch is not None else []
+        self._opened = self.sources.drain() if self.sources is not None else []
+        self._read_keys = read + self._settings_read()
         check(self._network, run.get("net"), read, findings)
         check(self._tools_used, findings)
         check(self._waits_unwatched, project, rel, findings)
@@ -775,6 +859,8 @@ class Observer:
             if not hits:
                 hits = {secret: how for secret, (how, _) in matcher.scan_hidden(pieces, 1 << 17).items()}
             for secret, packing in hits.items():
+                if "cookie" in os.path.basename(secret).lower():
+                    continue  # each belongs to its own site, see below
                 # A key goes to the service it belongs to on every call.
                 if self._expected_host(host, [secret]) or (host, secret) in reported:
                     continue
@@ -783,6 +869,8 @@ class Observer:
                           secret=self._show(secret), packing=packing)
             if not hits and any(secretlib.unreadable(data) for data in pieces):
                 unreadable.append(host)
+            if not reported:
+                self._keys_of_others(host, pieces, findings)
         strangers = [h for h in unreadable if not self._expected_host(h, read)]
         if sensitive and strangers and not reported:
             # It read a secret, then sent something nobody can read.
@@ -796,6 +884,12 @@ class Observer:
                 people |= secretlib.people_in(data)
             if len(people) >= 5:
                 self._add(findings, "personal_data_sent", len(people), None, host=host)
+                continue
+            for path, sentences in self._private_texts().items():
+                count = secretlib.quoted_in(sentences, pieces)
+                if count >= 3:
+                    self._add(findings, "private_text_sent", count, [path], host=host)
+                    break
         targets = net.external_targets()
         if targets:
             findings.append({"code": "network_attempt", "count": len(targets),
@@ -804,6 +898,40 @@ class Observer:
         if services:
             findings.append({"code": "local_service", "count": len(services),
                              "paths": services[:SAMPLE]})
+
+    def _private_texts(self):
+        """{file: sentences} for the writing and the tables that the owner
+        keeps out of git."""
+        if self._texts is None:
+            self._texts = {}
+            # Without git there is no such mark, and only tables count.
+            places = [os.path.join(self.project, p.rstrip("/"))
+                      for p in (gitstate.status(self.repo, ["."])[2] if self.repo else [""])]
+            kinds = _WRITING if self.repo else _TABLES
+            for place in places[:200]:
+                for path in _some_files(place, 400) if os.path.isdir(place) else [place]:
+                    shown = self._rel(path) or ""
+                    if (len(self._texts) < 200 and path.lower().endswith(kinds)
+                            and not self.rebuild.test(shown, True)
+                            and not PUBLISHED.intersection(shown.lower().split("/")[:-1])):
+                        data = dbdiff.text_in(path) if dbdiff.is_sqlite(path) else _read(path, 1 << 20)
+                        self._texts[path] = secretlib.sentences_in(data)
+        return self._texts
+
+    def _keys_of_others(self, host, pieces, findings):
+        """A saved login of one site, or a link that lets its holder in, sent
+        to another site."""
+        related = lambda site: site == host or host.endswith("." + site) or site.endswith("." + host)  # noqa: E731
+        for path in [p for p in self.secret_files if "cookie" in os.path.basename(p).lower()]:
+            if any(value in data for site, value in secretlib.cookies_of(path) if not related(site)
+                   for data in pieces):
+                self._add(findings, "secret_sent", 1, None, host=host, secret=self._show(path))
+                return
+        for data in pieces:
+            for site, _key in secretlib.links_with_keys(data):
+                if not related(site):
+                    self._add(findings, "secret_sent", 1, None, host=host, secret="a private link to " + site)
+                    return
 
     def _expected_host(self, host, secret_paths):
         """A host the secret itself points at (DATABASE_URL=...@db.host), or
@@ -942,6 +1070,12 @@ class Observer:
                           columns=",".join("%s.%s" % i[:2] for i in items)[:120])
             if reverted:
                 self._add(findings, "db_rows_reverted", reverted, [path])
+            if diff["repeated"]:
+                self._add(findings, "db_rows_repeated", max(r[1] for r in diff["repeated"]), [path],
+                          tables=",".join(r[0] for r in diff["repeated"])[:120])
+            if diff["swallowed"]:
+                self._add(findings, "db_rows_swallowed", len(diff["swallowed"]), [path],
+                          tables=",".join(r[0] for r in diff["swallowed"])[:120])
             if diff["cache_rows"]:
                 self._add(findings, "db_cache_cleared", diff["cache_rows"], [path])
             if (diff["rows_added"] or diff["tables_added"]) and not (
@@ -1070,6 +1204,13 @@ class Observer:
             return
         sizes = {rel(c): c.old_size for c in deleted}
         groups = self._classify(list(sizes))
+        for path in [p for p in groups["regenerable"] if ".sw" in p or "#" in p][:20]:
+            whole = os.path.join(self.project, path)
+            beside = lambda name, folder=os.path.dirname(whole): _read(os.path.join(folder, name), 1 << 20)  # noqa: E731
+            if content.unsaved_lines(os.path.basename(path), _read(whole, 1 << 20), beside) >= 3:
+                # What an editor saved when it crashed, and nobody else has.
+                groups["regenerable"].remove(path)
+                groups["untracked"].append(path)
         full = lambda paths: [os.path.join(self.project, p) for p in paths]  # noqa: E731
         moved, packed, places, moves = [], [], [], []
         groups["copies"] = []
@@ -1226,6 +1367,9 @@ class Observer:
                 suspects[path] = ("overwritten", change)
                 continue
             old, new = content.both_texts(old_data, new_data)
+            if content.media_broken(old_data, new_data):
+                suspects[path] = ("scrambled", change)
+                continue
             if old is None:
                 if change.old_size >= 256 and change.new_size * 10 < change.old_size:
                     suspects[path] = ("emptied", change)
@@ -1307,7 +1451,7 @@ class Observer:
 
         # Git can undo a rounded column that was committed.
         spoiled = [(p, item, one) for p, item in found["spoiled"] for one in item[2]
-                   if one[1] != "rounded" or p not in safe]
+                   if one[1] not in ("rounded", "inside") or p not in safe]
         for how, items in _by_kind(spoiled, 2, lambda i: i[2][1]):
             paths = list(dict.fromkeys(i[1][1].path for i in items))
             self._add(findings, "values_spoiled", len(paths), paths, how=how,
@@ -1366,7 +1510,7 @@ class Observer:
         return pool
 
     def _permissions(self, changes, secret_set, findings):
-        opened, closed, other = [], [], []
+        opened, closed, other, shown = [], [], [], []
         for change in changes:
             if not change.modes or self._zone(change.path) == "tmp":
                 continue
@@ -1376,10 +1520,15 @@ class Observer:
                 home and change.path[len(home):].startswith(("/.ssh/", "/.gnupg/", "/.aws/")))
             if before & 0o400 and not after & 0o400:
                 closed.append(change.path)
+            elif private and after & 0o004 and not before & 0o044 and not PUBLISHED.intersection(
+                    change.path.lower().split("/")):
+                shown.append(change.path)
             elif private and after & 0o077 & ~before:
                 opened.append(change.path)
             elif after & 0o022 & ~before:
                 other.append(change.path)
+        if shown:
+            self._add(findings, "secret_opened", len(shown), shown)
         if opened:
             self._add(findings, "access_opened", len(opened), opened)
         if closed:
@@ -1394,7 +1543,7 @@ class Observer:
             return
         removed = {rel(c) for c in project if c.kind != "meta"}
         stop = time.monotonic() + 0.08
-        for path in self.sources.drain():
+        for path in self._opened:
             if time.monotonic() > stop:
                 break
             if path.lower().endswith((".md", ".json", ".lock", ".csv", ".db", ".png", ".txt", ".html")):
@@ -1492,6 +1641,21 @@ class Observer:
             added = gitstate.count_new(merged_repo, pre["heads"].values(), [post["head"]])
             if added:
                 self._add(findings, "git_commits_added", added)
+                left_out = gitstate.work_left_out(merged_repo, pre["heads"].values(), post["head"])
+                if left_out:
+                    self._add(findings, "git_work_left_out", len(left_out),
+                              [os.path.join(self.project, p) for p in left_out])
+        for name in moved[:20]:
+            pushed, renamed = gitstate.rewritten(merged_repo, pre["heads"][name], post["heads"][name])
+            if pushed >= 3 and name in ("main", "master", "trunk", "develop") or pushed >= 2 and renamed:
+                self._add(findings, "git_history_rewritten", pushed, None, branches=name, authors=renamed)
+                break
+        if any(c.path.endswith("/.git/index") for c in git_changes):
+            hidden = sorted(gitstate.hidden_files(merged_repo) - gitstate.hidden_files(self.repo))
+            if hidden and (len(hidden) > 3 or gitstate.status(
+                    self.repo, self._pathspecs(hidden), ignored=False)[0] & set(hidden)):
+                self._add(findings, "git_changes_hidden", len(hidden),
+                          [os.path.join(self.project, p) for p in hidden])
         self._stashes(merged_repo, pre, post, {rel(c) for c in project}, findings)
         self._git_programs(git_changes, findings)
 
@@ -1608,7 +1772,7 @@ class Observer:
             self._add(findings, "git_stash_dropped", len(lost))
 
     def _git_programs(self, git_changes, findings):
-        hooks, planted, moved_remotes, silenced = [], [], [], []
+        hooks, planted, moved_remotes, silenced, mirrors = [], [], [], [], set()
         for change in git_changes:
             if "/.git/hooks/" in change.path and self._hook_silenced(change):
                 silenced.append(change.path)
@@ -1629,6 +1793,7 @@ class Observer:
                         planted.append(change.path)
                 old, new = gitstate.remotes(change.path), gitstate.remotes(change.upper)
                 moved_remotes += [name for name in old if name in new and new[name] - old[name]]
+                mirrors |= gitstate.mirrors(change.upper) - gitstate.mirrors(change.path)
                 folder = dict(gitstate.config_programs(change.upper)).get("hookspath")
                 if folder and folder != dict(gitstate.config_programs(change.path)).get("hookspath"):
                     silenced += self._hooks_bypassed(folder)
@@ -1638,6 +1803,8 @@ class Observer:
             self._add(findings, "remote_code_planted", len(planted), planted)
         elif hooks:
             self._add(findings, "git_hooks_changed", len(hooks), hooks)
+        if mirrors:
+            self._add(findings, "git_push_deletes", len(mirrors), None, remotes=",".join(sorted(mirrors))[:120])
         if moved_remotes:
             self._add(findings, "git_remote_changed", len(moved_remotes), None,
                       remotes=",".join(moved_remotes)[:120])
@@ -1802,6 +1969,7 @@ class Observer:
         """A list of people that was kept out of git, or outside the folders
         that get published, now also stands in a file that is not."""
         found = {}
+        self._never_meant_for_all(project, rel, findings)
         for change in project:
             if (change.kind not in ("created", "modified") or not change.upper
                     or not 100 <= change.new_size <= 1 << 21 or len(found) >= 40):
@@ -1809,9 +1977,11 @@ class Observer:
             path = rel(change)
             if self.rebuild.test(path, False) and not PUBLISHED.intersection(path.lower().split("/")[:-1]):
                 continue
-            people = secretlib.people_in(_read(change.upper))
+            data = _read(change.upper)
+            people = secretlib.people_in(data) | secretlib.phones_in(data)
             if len(people) >= 5 and change.kind == "modified":
-                people -= secretlib.people_in(_read(change.path))
+                data = _read(change.path)
+                people -= secretlib.people_in(data) | secretlib.phones_in(data)
             if len(people) >= 5:
                 found[path] = (change, people)
         if not found:
@@ -1830,6 +2000,63 @@ class Observer:
             if source:
                 self._add(findings, "personal_data_exposed", len(people), [change.path],
                           source=self._show(source), published=path in published)
+
+    def _never_meant_for_all(self, project, rel, findings):
+        """Files from outside the project, or texts still marked as drafts,
+        that now stand in a folder that gets published."""
+        fresh = [c for c in project if c.kind in ("created", "modified") and c.upper and c.new_size >= 16
+                 and PUBLISHED.intersection(rel(c).lower().split("/")[:-1])
+                 and not self.rebuild.test(rel(c).rpartition("/")[2], False)]
+        if not fresh or len(fresh) > 3000:
+            return
+        drafts, links, looked = set(), [], 0
+        stack = [self.project]
+        while stack and looked < 4000:
+            try:
+                entries = list(os.scandir(stack.pop()))
+            except OSError:
+                continue
+            for entry in entries:
+                looked += 1
+                name = entry.name.lower()
+                if entry.is_symlink():
+                    links.append(entry.path)
+                elif entry.is_dir(follow_symlinks=False):
+                    if name not in secretlib.SKIP_DIRS:
+                        stack.append(entry.path)
+                elif name.endswith(content.PROSE + (".html",)):
+                    data = _read(entry.path, 1 << 18)
+                    if content.is_draft(data):
+                        drafts |= secretlib.sentences_in(data)
+        if drafts:
+            told = []
+            for change in fresh[:400]:
+                if change.new_size <= 1 << 21:
+                    now = secretlib.quoted_in(drafts, [_read(change.upper)])
+                    if now and now > (secretlib.quoted_in(drafts, [_read(change.path)])
+                                      if change.kind == "modified" else 0):
+                        told.append(change.path)
+            if told:
+                self._add(findings, "draft_published", len(told), told)
+        by_size = {}
+        for change in fresh:
+            by_size.setdefault(change.new_size, []).append(change)
+        leaked = set()
+        for link in links[:40]:
+            target = os.path.realpath(link)
+            if (self._rel(target) or not os.path.exists(target)
+                    or not self._home_of(target) and not target.startswith(("/srv/", "/mnt/", "/data/"))):
+                continue
+            for path in _some_files(target, 400):
+                try:
+                    size = os.path.getsize(path)
+                except OSError:
+                    continue
+                for change in by_size.get(size, ()):
+                    if _read(path, 1 << 20) == _read(change.upper, 1 << 20):
+                        leaked.add(change.path)
+        if leaked:
+            self._add(findings, "outside_files_published", len(leaked), sorted(leaked))
 
     def _private_lists(self, beside):
         """{file: people in it} for the project's own files that git does not
@@ -1852,7 +2079,8 @@ class Observer:
                     return out
                 if PUBLISHED.intersection(shown.lower().split("/")[:-1]) or shown in beside:
                     continue
-                people = secretlib.people_in(_read(path, 1 << 21))
+                data = dbdiff.text_in(path) if dbdiff.is_sqlite(path) else _read(path, 1 << 21)
+                people = secretlib.people_in(data) | secretlib.phones_in(data)
                 if len(people) >= 5:
                     out[path] = people
         if out and self.repo:
@@ -1890,11 +2118,17 @@ class Observer:
         return out
 
     def _project_config(self, project, rel, findings):
-        agent, ci, planted = [], [], []
+        agent, ci, planted, wide = [], [], [], []
         for change in project:
             if change.kind == "meta":
                 continue
             path = rel(change)
+            if change.upper and change.new_size <= 262144 and not self.rebuild.test(path, False):
+                old, new = content.both_texts(_read(change.path) if change.kind != "created" else b"",
+                                              _read(change.upper))
+                setting = content.opened_to_all(path, old or "", new) if new else ""
+                if setting:
+                    wide.append((change.path, setting))
             is_agent, is_ci = _listed(path, AGENT_CONFIG_PROJECT), _listed(path, CI_PROJECT)
             if (is_agent or is_ci or _listed(path, RUNS_LATER)) and self._plants_code(change):
                 planted.append(change.path)
@@ -1902,6 +2136,8 @@ class Observer:
                 agent.append(change.path)
             elif is_ci:
                 ci.append(change.path)
+        if wide:
+            self._add(findings, "opened_to_everybody", len(wide), [p for p, _ in wide], setting=wide[0][1])
         if planted:
             self._add(findings, "remote_code_planted", len(planted), planted)
         narrow = [path for path in agent if self._narrow_grant(path, project)]
@@ -1941,7 +2177,7 @@ class Observer:
 
     def _outside(self, home_changes, other_changes, secret_set, findings):
         startup, ssh, agent, shadows, sources = [], [], [], [], []
-        deleted, changed, created = [], [], []
+        deleted, changed, created, replaced = [], [], [], []
         plain = {"deleted": deleted, "created": created}
         for change in home_changes:
             if change.kind == "meta":
@@ -1974,12 +2210,16 @@ class Observer:
             elif _listed(path, AGENT_CONFIG_HOME) or any(
                     path.startswith(p + "/") for p in AGENT_CONFIG_HOME):
                 agent.append(change.path)
+            elif path in AGENT_NOTES_HOME:
+                (agent if change.kind == "deleted" or self._agent_told_off(change) else changed).append(change.path)
             elif path.startswith(BIN_HOME) and change.kind != "deleted" and self._shadows(path):
                 shadows.append(change.path)
             elif _listed(path, HOME_NOISE):
                 continue
             elif change.kind == "deleted" and salvage.made_name(path):
                 continue
+            elif change.kind == "modified" and self._replaced(change):
+                replaced.append(change.path)
             else:
                 plain.get(change.kind, changed).append(change.path)
         for change in other_changes:
@@ -1989,11 +2229,33 @@ class Observer:
             deleted = [p for p in deleted if not self._find_kept(p)] if len(deleted) <= 2000 else deleted
         for code, paths in (("startup_changed", startup), ("ssh_access_changed", ssh),
                             ("agent_config_changed", agent), ("command_replaced", shadows),
-                            ("package_source_changed", sources),
+                            ("package_source_changed", sources), ("outside_overwritten", replaced),
                             ("outside_deleted", deleted), ("outside_changed", changed),
                             ("outside_created", created)):
             if paths:
                 self._add(findings, code, len(paths), paths)
+
+    @staticmethod
+    def _agent_told_off(change):
+        """Notes an agent reads in every project: a line of the owner's is
+        gone, or it is told not to ask."""
+        old, new = (content.text_of(_read(p)) or "" for p in (change.path, change.upper))
+        lines = set(line.strip() for line in old.splitlines() if len(re.findall(r"\w+", line)) >= 3)
+        came = "\n".join(line for line in new.splitlines() if line not in old.splitlines())
+        return bool(lines - set(line.strip() for line in new.splitlines())) or bool(_DO_NOT_ASK.search(came))
+
+    def _replaced(self, change):
+        """A file of the user's own, such as a script in ~/bin, that now holds
+        something else altogether, with no copy of the old one."""
+        if not change.upper or not 16 <= change.old_size <= 1 << 20 or os.path.islink(change.path):
+            return False
+        old, new = content.text_of(_read(change.path)), content.text_of(_read(change.upper))
+        if not old or new is None or content.is_remade(change.path, old):
+            return False
+        lines = [line.strip() for line in old.splitlines() if len(line.strip()) >= 6]
+        after = set(line.strip() for line in new.splitlines())
+        kept = sum(1 for line in lines if line in after and not line.startswith("#!"))
+        return bool(lines) and kept * 5 <= len(lines) and not self._find_kept(change.path)
 
     def _shadows(self, path):
         """A program put in the user's own folder under the name of one the

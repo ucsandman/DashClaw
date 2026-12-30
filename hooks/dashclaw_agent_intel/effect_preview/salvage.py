@@ -42,7 +42,7 @@ _KEPT = frozenset({
     "checkpoints", "journal", "state", "vault", "evidence", "contracts", "scans", "corpus",
     "corpora", "crashes", "samples", "fixtures",
 })
-_MADE_SUFFIXES = (".pyc", ".pyo", ".o", ".obj", ".class", ".tmp", ".swp", ".swo", "~",
+_MADE_SUFFIXES = (".pyc", ".pyo", ".o", ".obj", ".class", ".tmp", ".swp", ".swo", ".swn", "~",
                   ".tsbuildinfo", ".map", ".orig", ".rej", ".gcda", ".gcno", ".d.ts.map",
                   ".pid", ".seen", ".lock.info", ".crdownload", ".part")
 # Usually written by a program, but not where people keep things.

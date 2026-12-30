@@ -263,6 +263,7 @@ def _observe(command, cwd, workspace, home, env, timeout):
         # What the first run could not settle, a second one can: it does not
         # wait for sleeps, and it answers on the ports that were dialled.
         converted = effect.pop("rescaled", None)
+        outputs = effect.pop("outputs", None)
         more = {}
         if effect.pop("asleep", False):
             more["skip_sleep"] = True
@@ -274,7 +275,15 @@ def _observe(command, cwd, workspace, home, env, timeout):
             again.pop("asleep", None)
             again.pop("known_net", None)
             again.pop("rescaled", None)
+            keys = again.pop("keys", None)
+            if keys:
+                effect["keys"] = keys
+            outputs = again.pop("outputs", None) or outputs
             effect = _join(effect, again)
+        if outputs and (verdict_of(effect) != "harmful" or _only_a_guess(effect)):
+            from . import follow
+            effect = follow.ask(dict(spec, **more), effect, outputs, _run)
+        effect.pop("keys", None)
         if converted:
             _converted_twice(spec, converted, effect)
         return effect

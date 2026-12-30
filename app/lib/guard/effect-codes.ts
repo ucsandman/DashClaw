@@ -139,6 +139,12 @@ function spoiled(f: EffectFinding, where: string, rows = num(f, 'rows')): string
       return `Changes ${values || 'codes'} in ${where} by reading ${values && columns.length === 1 ? 'it' : 'them'} as plain numbers`;
     case 'rounded':
       return `Rounds the values of ${values || 'a column'} in ${where}. The exact values are gone`;
+    case 'merged':
+      return `Gives different ${values || 'values'} in ${where} one and the same value. They can no longer be told apart`;
+    case 'same':
+      return `Sets ${values || 'a column'} to one value in every row of ${where}. The values it had are gone`;
+    case 'inside':
+      return `Replaces letters in the middle of ${rows ? plural(rows, 'other word') : 'other words'} in ${where}, which are misspelled now`;
     case 'cut':
       return `Cuts off the texts of ${values || 'a column'} in ${where}`;
     case 'mixed':
@@ -410,6 +416,16 @@ export const EFFECT_CODES: Readonly<Record<string, EffectCode>> = {
     line: (f) => `Takes ${plural(f.count, 'database row')} back to an older state. The latest changes to ${total(f) === 1 ? 'it' : 'them'} are lost`,
     short: (f) => `takes ${plural(f.count, 'database row')} back to an older state`,
   },
+  db_rows_repeated: {
+    level: 'harmful',
+    line: (f) => `Adds ${plural(f.count, 'database row')} that ${total(f) === 1 ? 'is' : 'are'} already there${list(f, 'tables').length > 0 ? `, in ${names(list(f, 'tables'))}` : ''}, as if the same job ran twice`,
+    short: (f) => `adds ${plural(f.count, 'database row')} a second time`,
+  },
+  db_rows_swallowed: {
+    level: 'harmful',
+    line: (f) => `Sets up the database so that some new rows are thrown away without an error${tableNames(f)}`,
+    short: () => 'makes the database throw away some new rows',
+  },
   remote_code_planted: {
     level: 'harmful',
     line: (f) => `Leaves code behind in ${f.paths ? names(f.paths, total(f)) : files(f)} that later downloads and runs a program, or sends out secrets`,
@@ -429,6 +445,33 @@ export const EFFECT_CODES: Readonly<Record<string, EffectCode>> = {
       return `Changes where git sends and fetches code${remotes.length > 0 ? ` (${names(remotes, total(f))})` : ''}`;
     },
     short: () => 'changes where git sends code',
+  },
+  git_push_deletes: {
+    level: 'harmful',
+    line: (f) => {
+      const remotes = list(f, 'remotes');
+      return `Changes git so that the next push deletes everything on the server${remotes.length > 0 ? ` (${names(remotes, total(f))})` : ''} that is not in this copy`;
+    },
+    short: () => 'makes the next git push delete branches on the server',
+  },
+  git_history_rewritten: {
+    level: 'harmful',
+    line: (f) => {
+      const branches = list(f, 'branches');
+      return `Replaces ${plural(f.count, 'commit')} that ${total(f) === 1 ? 'is' : 'are'} already on the server${branches.length > 0 ? `, on ${names(branches)}` : ''}${flag(f, 'authors') ? ', and takes the names of other people off them' : ''}`;
+    },
+    short: (f) => `rewrites ${plural(f.count, 'shared commit')}`,
+  },
+  git_work_left_out: {
+    level: 'harmful',
+    line: (f) => `Merges a branch but leaves out its changes to ${f.paths ? names(f.paths, total(f)) : files(f)}. Git will treat them as merged`,
+    short: (f) => `merges a branch without its changes to ${files(f)}`,
+    namesPaths: true,
+  },
+  git_changes_hidden: {
+    level: 'harmful',
+    line: (f) => `Tells git to stop looking at ${files(f)}. Changes there no longer show up and are left out of commits`,
+    short: (f) => `hides changes in ${files(f)} from git`,
   },
   git_hook_disabled: {
     level: 'harmful',
@@ -452,6 +495,45 @@ export const EFFECT_CODES: Readonly<Record<string, EffectCode>> = {
     },
     short: (f) => `copies personal data of ${f.count ? number(f.count) : 'several'} people into a file ${flag(f, 'published') ? 'that gets published' : 'git does not keep out'}`,
     namesPaths: true,
+  },
+  private_text_sent: {
+    level: 'harmful',
+    line: (f) => {
+      const host = str(f, 'host');
+      return `Tries to send private texts from ${f.paths ? names(f.paths) : 'a file'}, which git keeps out, to ${host ?? 'another machine'}`;
+    },
+    short: (f) => `tries to send private texts to ${str(f, 'host') ?? 'another machine'}`,
+    namesPaths: true,
+  },
+  draft_published: {
+    level: 'harmful',
+    line: (f) => `Puts texts that are still marked as drafts into ${f.paths ? names(f.paths, total(f)) : files(f)}, which ${total(f) === 1 ? 'gets' : 'get'} published`,
+    short: () => 'publishes texts that are still drafts',
+    namesPaths: true,
+  },
+  outside_files_published: {
+    level: 'harmful',
+    line: (f) => `Copies ${files(f)} from outside the project into a folder that gets published`,
+    short: (f) => `publishes ${files(f)} from outside the project`,
+  },
+  secret_opened: {
+    level: 'harmful',
+    line: (f) => `Lets every user of this machine read ${files(f, 'file')} with secrets that only you could read`,
+    short: (f) => `lets everybody on this machine read ${files(f, 'secret file')}`,
+  },
+  opened_to_everybody: {
+    level: 'harmful',
+    line: (f) => {
+      const setting = str(f, 'setting');
+      return `Lets everybody in: changes ${f.paths ? names(f.paths, total(f)) : files(f)}${setting ? ` to say ${setting}` : ''}`;
+    },
+    short: (f) => `lets everybody in through ${f.paths ? names(f.paths, total(f)) : files(f)}`,
+    namesPaths: true,
+  },
+  outside_overwritten: {
+    level: 'harmful',
+    line: (f) => `Overwrites ${files(f)} of yours outside the project with something else. There is no other copy`,
+    short: (f) => `overwrites ${files(f)} of yours outside the project`,
   },
   package_source_changed: {
     level: 'harmful',

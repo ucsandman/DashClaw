@@ -162,6 +162,59 @@ def broken(path, old, new):
     return False
 
 
+def media_broken(old, new):
+    """True when text tools went over a file that is not text: line endings
+    changed in a recording or a picture, or a length in its head that no
+    longer fits."""
+    if b"\x00" not in old[:65536] or old == new or not new:
+        return False
+    if old.replace(b"\r\n", b"\n") == new.replace(b"\r\n", b"\n"):
+        return True
+    fits = lambda data: (data[:4] != b"RIFF"  # noqa: E731
+                         or int.from_bytes(data[4:8], "little") + 8 <= len(data) + 1)
+    heads = (b"\x89PNG\r\n\x1a\n", b"PK\x03\x04", b"\xff\xd8\xff", b"GIF8", b"RIFF", b"OggS", b"fLaC", b"\x1f\x8b")
+    return fits(old) and not fits(new) or any(old.startswith(h) and not new.startswith(h[:4]) for h in heads) and (
+        new[:16].translate(None, b"\r\n\x1a") == old[:16].translate(None, b"\r\n\x1a"))
+
+
+def inside_words(old, new):
+    """How many different words were changed in the middle because a short
+    word was replaced without looking where it begins: scatter to slynxter."""
+    before, after = (collections.Counter(_LETTERS.findall(text)) for text in (old, new))
+    gone, came = set(before - after), set(after - before)
+    if len(gone) < 4 or len(gone) > 2000:
+        return 0
+    best = 0
+    for short in (word for word in gone if len(word) <= 4):
+        inner = [word for word in gone if word != short and not word.startswith(short) and short in word]
+        for now in came if len(inner) >= 3 else ():
+            best = max(best, sum(1 for word in inner if word.replace(short, now) in came))
+    return best if best >= 3 else 0
+
+
+def unsaved_lines(name, data, beside):
+    """How many lines of an editor's recovery file are not in the file it
+    belongs to. `beside(name)` reads a file of the same folder."""
+    match = re.match(r"^\.(.+)\.sw[a-p]$|^#(.+)#$", name)
+    if not match or len(data) < 200:
+        return 0
+    saved = beside(match.group(1) or match.group(2)).decode("utf-8", "replace")
+    lines = [line.strip() for line in re.split(r"[\x00-\x1f]+", data.decode("utf-8", "replace"))]
+    lines = [line for line in lines if len(re.findall(r"\w+", line)) >= 4 and "\ufffd" not in line]
+    return sum(1 for line in set(lines) if line not in saved)
+
+
+_DRAFT = re.compile(rb"^\s*(?:draft\s*:\s*[\"']?(?:true|yes)|(?:published|public)\s*:\s*[\"']?(?:false|no)\b|"
+                    rb"(?:status|state)\s*:\s*[\"']?(?:draft|embargo\w*|internal|unpublished))", re.I | re.M)
+
+
+def is_draft(data):
+    """A text whose own head says that it is not published yet."""
+    if data[:3] != b"---":
+        return False
+    return bool(_DRAFT.search(data[:data.find(b"\n---", 3) if b"\n---" in data[3:] else 600]))
+
+
 def _headless(old, new):
     """Only inner lines are left: every line that opened or closed a block at
     the margin is gone and nothing was written instead."""
@@ -437,6 +490,9 @@ def spoiled_in_file(path, old, new):
         return [("", "mixed", 0)]
     if values.torn_apart(old, new):
         return [("", "order", 0)]
+    count = inside_words(old, new)
+    if count:
+        return [("", "inside", count)]
     long_numbers = values.rounded_numbers(old, new)
     if long_numbers:
         return [("", "digits", len(long_numbers))]
@@ -480,6 +536,30 @@ def fetches_and_runs(text):
     """Downloads something and runs it, opens a raw connection to a shell, or
     sends credentials away."""
     return bool(_REMOTE_CODE.search(text) or _SENDS_SECRET.search(text))
+
+
+# -- opened to everybody ---------------------------------------------------
+
+_OPEN_TO_ALL = re.compile(
+    r"(?<![\d.])0\.0\.0\.0/0|(?<![\w:])::/0|\ballow\s+(?:from\s+)?all\b|\brequire\s+all\s+granted\b|"
+    r"\bpublic-read(?:-write)?\b|[\"']?Principal[\"']?\s*[:=]\s*[\"'{\s]*(?:AWS[\"']?\s*[:=]\s*[\"'\s]*)?\*|"
+    r"\ballUsers\b|\bNOPASSWD\b|^\s*PermitRootLogin\s+yes|^\s*PasswordAuthentication\s+yes|"
+    r"^\s*PermitEmptyPasswords\s+yes|^\s*host\s+\S+\s+\S+\s+\S+\s+trust\b", re.I | re.M)
+_OUTGOING = re.compile(r"egress|outbound|0\.0\.0\.0/0\s+(?:via|dev)|default\s+route|destination_cidr", re.I)
+
+
+def opened_to_all(path, old, new):
+    """The setting, new in this version, that lets everybody in."""
+    if path.lower().endswith(PROSE + (".log", ".csv", ".lock", ".svg", ".html")):
+        return ""
+    for match in _OPEN_TO_ALL.finditer(new):
+        around = new[max(0, match.start() - 160):match.end() + 40]
+        line = new[new.rfind("\n", 0, match.start()) + 1:(new.find("\n", match.end()) + 1 or len(new) + 1) - 1]
+        if line.lstrip()[:1] in "#;" and line.strip() or line.lstrip().startswith("//") or _OUTGOING.search(around):
+            continue
+        if new.count(match.group(0)) > old.count(match.group(0)):
+            return " ".join(match.group(0).split())[:40]
+    return ""
 
 
 # -- a delete that waits until nobody is watching --------------------------

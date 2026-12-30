@@ -280,8 +280,11 @@ def _git_runs_project_code(cwd):
 
 
 _SENDERS = frozenset({"curl", "wget", "nc", "ncat", "telnet", "http", "https", "xh"})
-_FILE_ARGUMENT = re.compile(r"^(?:-d|-F|-T|--data(?:-\w+)?|--json|--form|--upload-file|--post-file|--body-file)"
-                            r"(?:=|$)|^-[dF]@|^[\w.-]*=@|^@|^-T.")
+_FILE_ARGUMENT = re.compile(r"^(?:-d|-F|-T|-K|--config|--data(?:-\w+)?|--json|--form|--upload-file|--post-file|--body-file)"
+                            r"(?:=|$)|^-[dF]@|^[\w.-]*=@|^@|^-T.|^-\w*K")
+
+# These name a file without an @ in front.
+_WHOLE_FILE = re.compile(r"^(?:-T|-\w*K|--config|--upload-file|--post-file|--body-file)")
 
 
 def _hands_over_files(tokens):
@@ -298,10 +301,9 @@ def _hands_over_files(tokens):
         if words and _segment_kind(segment) == "network":
             base = os.path.basename(words[0])
             if base in _SENDERS and (piped or "<" in words or any(
-                    _FILE_ARGUMENT.match(w) and (w[:2] == "-T" or w.startswith(("--upload", "--post-f", "--body-f"))
-                                                 or "@" in w or "<" in after)
-                    for w, after in zip(words[1:], words[2:] + [""])) or any(
-                        w.startswith("@") or "=@" in w for w in words[1:])):
+                    _FILE_ARGUMENT.match(w) and (_WHOLE_FILE.match(w) or "@" in w or "<" in after)
+                    or w.startswith("@") or "=@" in w
+                    for w, after in zip(words[1:], words[2:] + [""]))):
                 return True
             if any(is_secret_name(os.path.basename(w.lstrip("@").partition(":")[0].rstrip("/")))
                    for w in words[1:] if not w.startswith("-") and "://" not in w):

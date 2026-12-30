@@ -165,10 +165,80 @@ def _cut(held):
     return len(lost)
 
 
-def spoiled_columns(names, pairs, elsewhere=None):
+_MONEY = frozenset({"price", "prices", "cost", "costs", "amount", "cents", "total", "fee", "fees", "rate",
+                    "salary", "balance", "value", "wage", "vat", "tax", "sum", "eur", "usd", "gbp"})
+# Marks that a job sets on everything it has seen.
+_MARKS = frozenset({"read", "seen", "synced", "exported", "imported", "processed", "indexed", "migrated",
+                    "notified", "queued", "dirty", "stale", "locked", "checked", "reviewed", "archived",
+                    "updated", "created", "at", "version", "run", "batch", "net", "done", "sent"})
+
+
+def _merged(name, held, changes, alone):
+    """How many rows can no longer be told apart, because different old values
+    became one and the same: ("merged", rows), ("same", rows) or None."""
+    before, after = [str(o) for o, _ in held], [str(n) for _, n in held]
+    kinds, left = set(before), set(after)
+    if len(changes) < 3 or len(held) < 5 or len(left) >= len(kinds):
+        return None
+    came = set(str(n) for _, n in changes)
+    words = _words(name)
+    # Every reading got one time, every order one number.
+    if (len(kinds) >= 8 and len(kinds) * 10 >= len(held) * 9 and len(left) * 4 <= len(kinds)
+            and len(changes) * 10 >= len(held) * 9):
+        return "merged", len(changes)
+    # One value everywhere, and nothing else in the table or beside it changed.
+    if (len(left) == 1 and 2 <= len(kinds) and len(held) >= 6 and alone and not words & (_MARKS | _ORDERING)
+            and not _blank(held[0][1])):
+        return "same", len(changes)
+    # New codes for old: two kinds that were meant to get one each share it.
+    if 3 <= len(kinds) <= 24 and len(kinds) * 3 <= len(held):
+        goes = collections.defaultdict(set)
+        for old, new in held:
+            goes[str(old)].add(str(new))
+        moved = {old: next(iter(new)) for old, new in goes.items() if new != {old}}
+        if len(moved) >= 3 and len(came) >= 2 and all(len(new) == 1 for new in goes.values()):
+            shared = [new for new, times in collections.Counter(moved.values()).items() if times == 2]
+            plain = lambda text: re.sub(r"\W", "", text).lower()  # noqa: E731
+            for new in shared:
+                olds = [old for old, to in moved.items() if to == new]
+                if len(set(plain(old)[:3] for old in olds)) == 2 and all(before.count(old) >= 2 for old in olds):
+                    return "merged", sum(before.count(old) for old in olds)
+    return None
+
+
+def _wrong_column(held, changes):
+    """A column of names or classes in which some rows now hold a number: the
+    program counted the columns wrong where a name has a comma in it."""
+    known = set(str(o) for o, _ in held)
+    return (len(changes) >= 2 and len(held) >= 5 and len(changes) * 10 < len(held) * 9
+            and not any(_number(o) for o, _ in held)
+            and all(re.search(r"[^\W\d_]", str(o)) for o, _ in changes)
+            and all(_number(n) and str(n) not in known for _, n in changes))
+
+
+def _cents_lost(name, held, changes):
+    """Whole amounts divided before they were multiplied: some became nothing,
+    or all of them multiples of one large number."""
+    if not _MONEY & _words(name):
+        return 0
+    numbers = [(_number(o), _number(n)) for o, n in changes]
+    if len(numbers) < 3 or any(o is None or n is None or o[1] or n[1] or o[0] <= 0 for o, n in numbers):
+        return 0
+    old, new = [int(o[0]) for o, _ in numbers], [int(n[0]) for _, n in numbers]
+    if len(set(new)) < 2 or 0 < min(new) and len(set(new)) == len(set(old)) and len(new) < 5:
+        return 0
+    import math
+    step = math.gcd(*new)
+    if step >= 10 and step % 10 and math.gcd(*old) < step:
+        return len(new)
+    return new.count(0) and len(new) if all(o < 1000 for o, n in zip(old, new) if not n) and step > 1 else 0
+
+
+def spoiled_columns(names, pairs, elsewhere=None, alone=False):
     """Columns whose values can no longer be told: [(name, how, rows)]. `pairs`
     holds (old row, new row) for the rows in both versions; `elsewhere()` is
-    every value of the new version, as text, in other columns."""
+    every value of the new version, as text, in other columns; `alone` says
+    that nothing but this table was changed."""
     out = []
     if len(pairs) < 1:
         return out
@@ -213,11 +283,16 @@ def spoiled_columns(names, pairs, elsewhere=None):
         if not found:
             retyped = [(o, n) for o, n in changes if _retyped(o, n)]
             found = ("retyped", len(retyped)) if len(retyped) >= 2 else None
+        if not found and _wrong_column(held, changes):
+            found = ("retyped", len(changes))
         if not found:
             shares = sorted(s for s in (_rounded(o, n) for o, n in changes) if s is not None)
             if (len(shares) >= 3 and len(shares) * 10 >= len(changes) * 9 and shares[len(shares) // 2] >= 0.001
                     and len(shares) * 3 >= len(held) and len(set(str(o) for o, _ in changes)) >= 3):
                 found = ("rounded", len(shares))
+        if not found:
+            count = _cents_lost(name, held, changes)
+            found = ("rounded", count) if count else _merged(name, held, changes, alone and len(changed) == 1)
         if not found:
             count = _cut(held)
             found = ("cut", count) if count else None

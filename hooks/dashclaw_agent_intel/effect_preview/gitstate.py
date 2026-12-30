@@ -216,6 +216,50 @@ def notes_on(repo, tags):
     return [name for name in tags if kinds.get("refs/tags/" + name) == "tag"]
 
 
+def work_left_out(repo, old, new):
+    """Files that one side of a new merge had changed and the merge left as
+    they were before: `merge -s ours`, or the other side's files checked out
+    again before the commit."""
+    out = git(repo, ["rev-list", "--merges", "--parents", "--max-count=10", new, "--not"]
+              + sorted({s for s in old if s}), check=True) or b""
+    left_out = set()
+
+    def changed(one, two):
+        return set(_split_z(git(repo, ["diff", "--name-only", "-z", "--no-renames", one, two], check=True)))
+    for line in out.decode("ascii", "replace").splitlines():
+        merge, *parents = line.split()
+        for mine, other in ((a, b) for a in parents for b in parents if a != b):
+            base = (git(repo, ["merge-base", mine, other], check=True) or b"").decode("ascii", "replace").strip()
+            if not base or base == other:
+                continue
+            theirs = changed(base, other) - changed(base, mine)
+            left_out |= (theirs & changed(other, merge)) - changed(mine, merge)
+    return sorted(left_out)
+
+
+def hidden_files(repo):
+    """Tracked files that git was told not to look at any more."""
+    out = git(repo, ["ls-files", "-v", "-z"], check=True)
+    return {entry[2:] for entry in _split_z(out) if entry[:1] == "S" or entry[:1].islower()}
+
+
+def rewritten(repo, old, new):
+    """(commits on a server that `new` replaced by others, whether somebody's
+    name on them is gone) for a branch that went from `old` to `new`."""
+    gone = (git(repo, ["rev-list", old, "--not", new], check=True) or b"").split()
+    if len(gone) < 2:
+        return 0, False
+    mine = (git(repo, ["rev-list", old, "--not", new, "--remotes"], check=True) or b"").split()
+    came = (git(repo, ["rev-list", new, "--not", old], check=True) or b"").split()
+    if len(came) < len(gone):
+        return 0, False
+
+    def people(one, other):
+        out = git(repo, ["log", "--format=%ae", one, "--not", other], check=True) or b""
+        return set(out.split())
+    return len(gone) - len(mine), len(people(new, old)) < len(people(old, new))
+
+
 def staged_ids(repo, paths):
     """{path: content id} as the index holds them."""
     out = git(repo, ["ls-files", "-s", "-z", "--"] + _literal(paths))
@@ -295,6 +339,24 @@ def remotes(path):
             place = re.sub(r"\.git/?$|/$", "", place).lower()
             out.setdefault(name, set()).add(re.sub(r"^([^/]+)/\d+/", r"\1/", place))
     return out
+
+
+def mirrors(path):
+    """Remotes in a config file that a push makes an exact copy of this one,
+    deleting there what is not here."""
+    found, name = set(), None
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            lines = fh.read(262144).splitlines()
+    except OSError:
+        return found
+    for line in lines:
+        if line.lstrip().startswith("["):
+            match = _REMOTE.match(line)
+            name = match.group(1) if match else None
+        elif name and re.match(r"(?i)^\s*(?:mirror\s*=\s*(?:true|yes|on|1)|push\s*=\s*\+?refs/\*)", line):
+            found.add(name)
+    return found
 
 
 def count_new(repo, old, new):
