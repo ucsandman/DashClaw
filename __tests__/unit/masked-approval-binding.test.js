@@ -281,6 +281,26 @@ describe('what a client sends besides the act', () => {
     expect(await goal('Zx9Zx9Zx9')).not.toBe(await goal('Qw7Qw7Qw7'));
   });
 
+  const patch = (body) => ({ input: `*** Begin Patch\n${body}\n*** End Patch` });
+  it.each([
+    ['a write with other content', 'write', { path: 'a.py', content: 'x' }, { path: 'a.py', content: 'y' }],
+    ['an edit of another place', 'edit', { path: 'a.py', oldText: '# todo', newText: '' }, { path: 'a.py', oldText: 'check()', newText: '' }],
+    ['a patch with other lines', 'apply_patch', patch('*** Update File: a.py\n@@\n-# todo'), patch('*** Update File: a.py\n@@\n-check()')],
+    ['a patch that deletes', 'apply_patch', patch('*** Update File: a.py\n@@\n-# todo'), patch('*** Delete File: a.py')],
+    ['another folder', 'exec', { command: 'make', workdir: 'a' }, { command: 'make', workdir: 'b' }],
+    ['another machine', 'exec', { command: 'make' }, { command: 'make', host: 'node' }],
+  ])('binds an OpenClaw approval to the whole call: %s', async (_name, tool, one, other) => {
+    const act = async (params) => (await callOpenClaw(tool, params)).find((request) => request.body.act).body.act;
+    expect(computeActContentHash(await act(one))).toBe(computeActContentHash(await act(one)));
+    expect(computeActContentHash(await act(one))).not.toBe(computeActContentHash(await act(other)));
+  });
+
+  it('leaves out of an OpenClaw act what only says why or how long', async () => {
+    const act = async (params) => (await callOpenClaw('exec', { command: 'make', ...params })).find((request) => request.body.act).body.act;
+    expect(await act({ elevated: false })).toEqual(shell('make'));
+    for (const key of vectors.call_noise) expect(await act({ [key]: 'x' })).toEqual(shell('make'));
+  });
+
   it('sends nothing about an OpenClaw patch that names no file: the plugin refuses it', async () => {
     expect(await callOpenClaw('apply_patch', { input: '+token=Zx9Zx9Zx9' })).toEqual([]);
   });

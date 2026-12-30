@@ -3,7 +3,7 @@
  * post-pass. Extracted verbatim from evaluate.ts; behavior unchanged.
  */
 
-import { computeActContentHash } from '../act-content-hash';
+import { computeActContentHash, computeShownActHash } from '../act-content-hash';
 import { isUnboundMaskedAct, UNBOUND_MASKED_ACT_REASON } from '../act-fingerprint';
 import { grantMatches, grantIsExpired, grantCoversRisk, grantMaxRisk, commandShapeKey } from '../policy-shapes';
 import { INTERRUPTION_BUDGET_DEFAULTS } from '../posture/loosening';
@@ -543,6 +543,7 @@ export async function applyPlanStepGrant(deps: GuardPhaseDeps, acc: GuardAccumul
         actionType: context.action_type ?? null,
         declaredGoal,
         actHash,
+        shownActHash: computeShownActHash(context.act),
       });
       if (denied) {
         applyBlockOverride(acc, `Plan step ${denied.step_id} was explicitly denied by ${denied.reviewed_by || 'operator'}`);

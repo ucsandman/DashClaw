@@ -470,7 +470,7 @@ export async function reviewPlan(
 export async function findDeniedStepMatch(
   sql: SqlClient,
   orgId: string,
-  input: { actionType: string | null; declaredGoal: string; actHash: string | null },
+  input: { actionType: string | null; declaredGoal: string; actHash: string | null; shownActHash?: string | null },
 ) {
   // The hook and the OpenClaw plugin end a goal in a fingerprint when it does not
   // show the whole input. Whoever denied the plain goal meant every such call.
@@ -495,6 +495,8 @@ export async function findDeniedStepMatch(
       -- partial-index predicate, so this per-guard-call probe rides
       -- idx_plan_authorization_steps_consume instead of scanning the table.
       AND st.grant_used_at IS NULL
+      -- A client adds a fingerprint for what an act leaves out. The denied step
+      -- names the act without one, so the hash of the shown part counts as well.
       -- S1b/V2: denials are fail-closed — a denied step matches on EITHER a
       -- byte-identical act hash (regardless of what action_type the caller
       -- happens to declare this time) OR the action_type+goal pair. Gating
@@ -508,7 +510,7 @@ export async function findDeniedStepMatch(
       -- hashless step naturally falls through to the goal branch. Grants
       -- (findPlanExecutionAuthority, then claimActionExecution) keep the
       -- strict match — only denials need to be fail-closed.
-      AND (st.act_content_hash = ${input.actHash} OR (st.action_type = ${input.actionType} AND st.step_goal IN (${input.declaredGoal}, ${plainGoal})))
+      AND (st.act_content_hash IN (${input.actHash}, ${input.shownActHash ?? input.actHash}) OR (st.action_type = ${input.actionType} AND st.step_goal IN (${input.declaredGoal}, ${plainGoal})))
     ORDER BY st.seq ASC
     LIMIT 1
   `;

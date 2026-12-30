@@ -809,6 +809,8 @@ def _enrich_file(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
     """Run file scanner and build enriched intel for a file tool call."""
     path = tool_input.get("file_path") or tool_input.get("path") or "unknown"
     content = tool_input.get("content") or ""
+    # Set by the adapters: no canonical tool deletes a file, so it comes as an edit.
+    deletes = tool_input.get("deletes_file") is True
 
     file_intel = scan_file_operation(path, content, workspace=WORKSPACE)
 
@@ -834,9 +836,10 @@ def _enrich_file(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
     return {
         "action_type": action_type,
         "risk_score": risk_score,
-        "reversible": True,
+        "reversible": not deletes,
         "declared_goal": _bound_goal("%s: %s" % (tool_name, path), tool_input)
-        if tool_name == "NotebookEdit" else "%s: %s" % (tool_name, path),
+        # Neither sends an act, so the goal has to tell the calls apart.
+        if tool_name == "NotebookEdit" or path == "unknown" else "%s: %s%s" % (tool_name, path, " (deletes the file)" if deletes else ""),
         # `target` is forwarded into the guard context so a protected_path policy
         # (Behavior Learning) can match the file being written. It is the only
         # path field that survives guard input validation.
@@ -861,14 +864,15 @@ def _enrich_file(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
 def _read_patch(tool_input: dict) -> dict:
     """What an apply_patch call does, read from the patch text.
 
-    Returns {files, paths, scans, riskiest, text, added, problem}. `paths` holds
+    Returns {key, files, paths, scans, riskiest, text, added, problem}. `paths` holds
     every absolute path the patch touches, in patch order. `riskiest` is the one
     to show the server as the act: it grades a single path, so it must not be
     handed a harmless one while a sensitive file sits further down the patch.
     Never raises. A crash here would exit 1, and Codex runs the tool call on
     any exit code but 2."""
-    text = next((tool_input[key] for key in ("command", "patch", "input") if tool_input.get(key)), "")
-    out = {"files": [], "paths": [], "scans": [], "riskiest": None,
+    key = next((key for key in ("command", "patch", "input") if tool_input.get(key)), "")
+    text = tool_input.get(key) or ""
+    out = {"key": key, "files": [], "paths": [], "scans": [], "riskiest": None,
            "text": text if isinstance(text, str) else repr(text), "added": "", "problem": ""}
     try:
         parsed = parse_patch(text)
@@ -1116,6 +1120,9 @@ def _append_session_tool_map(session_id, tool_use_id, action_id):
 # route action_ids into the per-session turn log without threading it
 # through every signature. Consumed by dashclaw_stop.py.
 _SESSION_ID = ""
+
+# The agent's own call, {"tool", "input"}, when an adapter translated it; set in main().
+_HARNESS_CALL = None
 
 # Hook-stdin cwd; set in main(). Relative script paths in a Bash command are
 # resolved against this for the written-paths ledger lookup (spec §4).
@@ -2519,24 +2526,66 @@ def _fingerprint(original):
         ("dashclaw-act-v1\n" + original).encode("utf-8", "surrogatepass"), hashlib.sha256).hexdigest()
 
 
+# Arguments that say why a call is made or how it is waited for. A model words
+# them anew on every try, so an approval that covered them would never fit the
+# retry. Anything that is not listed here counts as part of the call.
+_CALL_NOISE = frozenset((
+    "description", "explanation", "summary", "reason", "rationale", "justification", "thought",
+    "timeout", "timeoutms", "timeoutseconds", "timeoutsecs", "initialwait", "blockuntilms",
+    "yieldms", "yieldtimems", "maxoutputtokens", "securityrisk", "requiresapproval",
+    "background", "runinbackground", "isbackground", "detach",
+))
+
+
+def _call_arguments(tool_input, *shown):
+    """The arguments of a call without the noise and the ones named in `shown`.
+    An option that is off is the same as one that is not given."""
+    if not isinstance(tool_input, dict):
+        return tool_input
+    return {key: value for key, value in tool_input.items()
+            if value is not None and value is not False and key not in shown and re.sub(r"[^a-z0-9]", "", str(key).lower()) not in _CALL_NOISE}
+
+
+def _harness_call(tool_input):
+    """The call in the agent's own words, when an adapter translated it into
+    something else. What got lost in translation still tells two calls apart."""
+    if not isinstance(_HARNESS_CALL, dict):
+        return None
+    native = _call_arguments(_HARNESS_CALL.get("input"))
+    return None if native == _call_arguments(tool_input) else {**_HARNESS_CALL, "input": native}
+
+
+def _not_shown(tool_input, *shown):
+    """What an act does not say about its call: the text an edit removes, an
+    option such as `replace_all`. Not the folder the session is in: a declared plan
+    names a command without one, and it is matched by the act as well."""
+    hidden = {"input": _call_arguments(tool_input, *shown), "harness": _harness_call(tool_input)}
+    return {key: value for key, value in hidden.items() if value}
+
+
 def _bound_goal(goal, tool_input):
     """The goal of a tool that sends no act. An approval then covers the goal
     text, so two calls whose goal does not show the whole input must not look the
     same: the end of the goal says which one it is. The `=` keeps the note from
     being read as a command word (commandShapeKey)."""
-    shown = goal.endswith(": " + json.dumps(tool_input)) and len(goal) <= 2000
-    if shown or not tool_input or not API_KEY:
+    harness = _harness_call(tool_input)
+    shown = not harness and goal.endswith(": " + json.dumps(tool_input)) and len(goal) <= 2000
+    if shown or not (tool_input or harness) or not API_KEY:
         return goal[:2000]
-    original = json.dumps(tool_input, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    original = json.dumps({"input": tool_input, "harness": harness} if harness else tool_input,
+                          sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return goal[:1950] + " (fingerprint=" + _fingerprint(original)[-16:] + ")"
 
 
-def _bind_act(act, original):
+def _bind_act(act, original, not_shown=None):
     """Tie the act that is sent to the original one. When masking or cutting hid
-    anything, a fingerprint of the original, keyed with the API key, goes along:
-    two calls that differ only inside a masked value never look the same to the
-    server, so they never share an approval, and the value itself stays here.
+    anything, or the act leaves out part of the call, a fingerprint of the
+    original, keyed with the API key, goes along: two calls that differ only in
+    what is not sent never look the same to the server, so they never share an
+    approval, and the value itself stays here.
     A typed "[REDACTED]" gets one too; the server accepts no approval without it."""
+    if not_shown:
+        original = {**original, "call": not_shown}
     if not API_KEY or (act == original and "[REDACTED]" not in json.dumps(act)):
         return act
     text = json.dumps(original, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -2563,9 +2612,10 @@ def _build_act(tool_name, tool_input):
             if "content_excerpt" in script:
                 act["script"]["content_excerpt"] = _clip_units(
                     scrub_command_text(script["content_excerpt"]), _ACT_SCRIPT_EXCERPT_CAP)
-        return _bind_act(act, original)
+        return _bind_act(act, original, _not_shown(tool_input, "command"))
     if tool_name in ("Write", "Edit", "MultiEdit"):
-        path = tool_input.get("file_path") or tool_input.get("path") or ""
+        path_key = "file_path" if tool_input.get("file_path") else "path"
+        path = tool_input.get(path_key) or ""
         if not path:
             # act.file.path is required non-empty server-side; omit act rather
             # than send a payload the server would 400 on (ACT_TOO_LARGE's
@@ -2581,7 +2631,8 @@ def _build_act(tool_name, tool_input):
             },
         }
         excerpt = _clip_units(_scrub_act_text(content), _ACT_FILE_EXCERPT_CAP)
-        return _bind_act({"kind": "file", "file": {**original["file"], "content_excerpt": excerpt}}, original)
+        return _bind_act({"kind": "file", "file": {**original["file"], "content_excerpt": excerpt}}, original,
+                         _not_shown(tool_input, path_key, "content" if tool_name == "Write" else "new_string"))
     if tool_name == _PATCH_TOOL:
         patch = _read_patch(tool_input)
         if not patch["riskiest"]:
@@ -2594,7 +2645,8 @@ def _build_act(tool_name, tool_input):
             "bytes": len(patch["added"].encode("utf-8", errors="ignore")),
         }
         return _bind_act({"kind": "file", "file": shown},
-                         {"kind": "file", "file": {**shown, "content_excerpt": patch["text"]}})
+                         {"kind": "file", "file": {**shown, "content_excerpt": patch["text"]}},
+                         _not_shown(tool_input, patch["key"]))
     return None
 
 
@@ -2937,9 +2989,10 @@ def main():
     tool_input = data.get("tool_input") or {}
     tool_use_id = data.get("tool_use_id") or "unknown"
 
-    global _SESSION_ID, _HOOK_CWD
+    global _SESSION_ID, _HOOK_CWD, _HARNESS_CALL
     _SESSION_ID = data.get("session_id") or ""
     _HOOK_CWD = data.get("cwd") or ""
+    _HARNESS_CALL = data.get("harness_call")
 
     # Step 1: Classify the tool using the intel module
     tool_info = classify_tool(tool_name, tool_input)

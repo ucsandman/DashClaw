@@ -161,6 +161,43 @@ class ActMaskingTests(unittest.TestCase):
         self.assertNotIn("Zx9Zx9Zx9", json.dumps(refused))
         self.assertNotIn("Zx9Zx9Zx9", json.dumps(self.context("rm $X/token=Zx9Zx9Zx9")["intel"]))
 
+    def call(self, tool, tool_input):
+        info = self.hook.classify_tool(tool, tool_input)
+        return self.hook._build_guard_context(tool, info, self.hook._enrich_tool(tool, tool_input, info), tool_input)
+
+    def test_what_an_edit_removes_is_bound(self):
+        def edit(**more):
+            return self.call("Edit", {"file_path": "/w/a.py", "old_string": "# todo", "new_string": "", **more})["act"]
+        self.assertEqual(edit(), edit())
+        self.assertNotEqual(edit(), edit(old_string="check()"))
+        self.assertNotEqual(edit(), edit(replace_all=True))
+        self.assertNotIn("todo", json.dumps(edit()))  # bound, not sent
+
+        def multi(old):
+            return self.call("MultiEdit", {"file_path": "/w/a.py", "edits": [{"old_string": old, "new_string": "x"}]})["act"]
+        self.assertNotEqual(multi("a"), multi("b"))
+
+    def test_only_what_changes_the_call_is_bound(self):
+        def bash(**more):
+            return self.call("Bash", {"command": "make", **more})["act"]
+        self.assertEqual(bash(), {"kind": "shell", "command": "make"})
+        self.assertEqual(bash(description="Build", timeout=5, run_in_background=True, dangerouslyDisableSandbox=False), bash())
+        self.assertNotEqual(bash(dangerouslyDisableSandbox=True), bash())
+        self.assertEqual(sorted(self.hook._CALL_NOISE), VECTORS["call_noise"])
+        write = self.call("Write", {"file_path": "/w/a.py", "content": "x"})["act"]
+        self.assertNotIn("fingerprint", write)
+
+    def test_a_write_without_a_path_is_told_apart(self):
+        goals = [self.call("Write", {"content": text})["declared_goal"] for text in ("a", "b", "b")]
+        self.assertNotEqual(goals[0], goals[1])
+        self.assertEqual(goals[1], goals[2])
+
+    def test_a_line_the_patch_reader_does_not_know_is_masked(self):
+        for secret in ("token=Zx9Zx9Zx9", "x" * 90 + " ghp_" + "Zx9" * 8):
+            sent = json.dumps(self.patch("*** Begin Patch\n*** Copy File: %s\n*** Add File: a.txt\n+x\n*** End Patch" % secret))
+            self.assertIn("does not know", sent)
+            self.assertNotIn("Zx9", sent)
+
     def test_a_typed_marker_is_bound_too(self):
         self.assertIn("fingerprint", self.act("deploy --token=[REDACTED]"))
 

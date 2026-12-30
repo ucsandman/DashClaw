@@ -27,6 +27,13 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 - **Path rules read what a shell command writes.** The hook used to describe only the first command of a line. It now finds redirects, `tee`, `cp`, `mv`, `rm`, `sed -i`, scripts handed to a shell and more in any part of it. A write it cannot name is marked on the record.
 - Hermes and Codex file edits reach the policy with every path they touch.
+- **An approval for an edit covers that edit only.** The hook sent the new text and not the removed one, so an approval for deleting a comment also fit deleting a check in the same file. `replace_all` did not count either. Both are now part of the fingerprint, without being sent.
+
+### Platform
+
+#### Security
+
+- A denied plan step also blocks a call that shows the same act and carries a fingerprint for the rest. An approved step that names only a file no longer releases an OpenClaw write to it, because the step does not say what is written. Leave `act` out of the step to approve it by goal and action type.
 
 ### OpenClaw plugin [1.7.0]
 
@@ -35,6 +42,7 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 - **The plugin now enforces in an OpenClaw gateway.** Up to 1.6.5 the manifest did not ask to be loaded for its hooks. `openclaw agent exec` loaded the plugin, but `openclaw gateway run` skipped it without a message, although OpenClaw listed it as enabled. Every tool call of such a gateway ran without a policy check and without a ledger row (seen with 1.6.5 on OpenClaw 2026.12.23). **Update the plugin and restart the gateway:** `dashclaw install openclaw`.
 - **A shell command that writes a protected file is blocked.** The plugin works out what a command writes (redirects, `tee`, `cp`, `mv`, `rm`, `sed -i` and more) with the rules of the Python hook and sends the files as `target` and `write_paths`. Before, `echo x > protected` matched no path rule. One table of cases tests both readers.
 - **`apply_patch` reports every file it touches:** added, updated, deleted and moved ones. Before, its paths were not read and the record said `(unknown)`. A patch whose files cannot be read is blocked.
+- **An approval covers the whole call.** The act names a file and not its content, so an approval for one write or patch also fit another one to the same file, a deletion included. The same was true for a command with another `workdir` or `host`. The act now carries a fingerprint of what it leaves out.
 - Symbolic links and `..` are followed to the file the write lands in.
 - More than 100 files are checked in batches, and the strictest answer decides. A command past the limits of the reader, and any error while a call is checked, is a block.
 

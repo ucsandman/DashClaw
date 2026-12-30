@@ -29,6 +29,17 @@ export function computeActContentHash(act: unknown): string | null {
 }
 
 /**
+ * The hash of the act as it is shown, without the fingerprint a client adds for
+ * the part it left out. A plan step often names a command or a file and nothing
+ * more. A "no" to that step counts for every such call. Never use this to grant.
+ */
+export function computeShownActHash(act: unknown): string | null {
+  if (!act || typeof act !== 'object' || Array.isArray(act)) return null;
+  const { fingerprint: _fingerprint, ...shown } = act as Record<string, unknown>;
+  return computeActContentHash(shown);
+}
+
+/**
  * True when `existing`, found by a retry key alone, holds or waits for an
  * approval that was not given for `act`. Older clients build the key from the
  * goal, so two commands can share one. The caller then opens a new action.

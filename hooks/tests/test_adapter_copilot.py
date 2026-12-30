@@ -64,7 +64,7 @@ class Mapping(CopilotCase):
 
     def test_input_for_a_running_shell_is_a_shell_command(self):
         for text, command in (("rm -rf x{enter}", "rm -rf x"), ("ls\n", "ls"), ("cd /s{enter}echo x > k{enter}", "cd /s\necho x > k"),
-                              ("rm k{backspace}{backspace}{backspace}{backspace}ls{enter}", "ls"), ("{up}{down}ls{left}{right}", "ls"),
+                              ("rm k{backspace}{backspace}{backspace}{backspace}ls{enter}", "ls"), ("{up}ls{left}", "ls  # also presses {up} {left}"),
                               ("echo {other}", "echo {other}")):
             with self.subTest(text=text):
                 args = {"shellId": "s1", "input": text, "delay": 1}

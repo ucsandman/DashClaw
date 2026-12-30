@@ -40,6 +40,7 @@
     { "text": "key: ghp_{V}", "masked": "key: [REDACTED]" },
     { "text": "key: oc_live_{V}", "masked": "key: [REDACTED]" }
   ],
+  "call_noise": ["background", "blockuntilms", "description", "detach", "explanation", "initialwait", "isbackground", "justification", "maxoutputtokens", "rationale", "reason", "requiresapproval", "runinbackground", "securityrisk", "summary", "thought", "timeout", "timeoutms", "timeoutseconds", "timeoutsecs", "yieldms", "yieldtimems"],
   "fingerprint": {
     "key": "test-key",
     "act": { "kind": "shell", "command": "deploy --token=abc;reboot" },

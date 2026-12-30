@@ -6,7 +6,7 @@
 
 import { scanForPromptInjection } from '../promptInjection';
 import { EVENTS, publishOrgEvent } from '../events';
-import { computeActContentHash } from '../act-content-hash';
+import { computeActContentHash, computeShownActHash } from '../act-content-hash';
 import { commandShapeKey } from '../policy-shapes';
 import { DECISION_SEVERITY, sevOf } from './internal';
 import type { GuardSql, GuardEvalContext, PolicyRow, PolicyRules, PolicyResult, Preliminary } from './types';
@@ -253,6 +253,7 @@ export async function runDeviationCheck(
       action_type: context.action_type ?? null,
       declared_goal: context.declared_goal ?? null,
       act_hash: computeActContentHash(context.act),
+      shown_act_hash: computeShownActHash(context.act),
       target: typeof context.target === 'string' && context.target ? context.target : null,
       write_paths: declaredSpelling(context.write_paths),
       systems_touched: Array.isArray(context.systems_touched)

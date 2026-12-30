@@ -329,7 +329,7 @@ interface ActionClassification {
   unresolved?: string;
 }
 
-/** `fingerprint` is set when a value was masked: see bindAct. */
+/** `fingerprint` is set when the act does not show the whole call: see bindAct. */
 type GuardAct =
   | {
       kind: 'shell';
@@ -641,7 +641,7 @@ function classifyToolCall(
   const workspace = typeof event.workspace === 'string' ? event.workspace : bases[0];
   const act = buildGuardAct(tool, params, workspace, writes);
   if (act) {
-    result.act = bindAct(act, config.dashclawApiKey);
+    result.act = bindAct(act, params, config.dashclawApiKey);
     return result;
   }
 
@@ -720,16 +720,38 @@ function canonicalJson(value: unknown): string {
       : item);
 }
 
+// Arguments that say why a call is made or how it is waited for. A model words
+// them anew on every try, so an approval that covered them would never fit the
+// retry. Same list as _CALL_NOISE in hooks/dashclaw_pretool.py.
+const CALL_NOISE = new Set([
+  'description', 'explanation', 'summary', 'reason', 'rationale', 'justification', 'thought',
+  'timeout', 'timeoutms', 'timeoutseconds', 'timeoutsecs', 'initialwait', 'blockuntilms',
+  'yieldms', 'yieldtimems', 'maxoutputtokens', 'securityrisk', 'requiresapproval',
+  'background', 'runinbackground', 'isbackground', 'detach',
+]);
+
+/** What an act does not say about its call: the content of a write, the host or folder of a command. */
+function notShown(act: GuardAct, params: Record<string, unknown> | undefined): Record<string, unknown> | null {
+  const shownKey = act.kind === 'shell' ? 'command' : params?.file_path === act.file.path ? 'file_path' : 'path';
+  const shown = act.kind === 'shell' ? act.command : act.file.path;
+  const rest = Object.entries(params ?? {}).filter(([key, value]) =>
+    value !== undefined && value !== null && value !== false
+    && !(key === shownKey && value === shown)
+    && !CALL_NOISE.has(key.toLowerCase().replace(/[^a-z0-9]/g, '')));
+  return rest.length > 0 ? Object.fromEntries(rest) : null;
+}
+
 /**
- * The act to send. When masking hid anything, a fingerprint of the original act,
- * keyed with the API key, ties an approval to that exact act: two commands that
- * differ only inside a masked value never look the same to the server, and the
- * value itself stays here. A typed "[REDACTED]" gets one too, because the server
- * accepts no approval without it. Same as the DashClaw SDKs and hook.
+ * The act to send. When masking hid anything, or the act leaves out part of the
+ * call, a fingerprint of the original, keyed with the API key, ties an approval
+ * to that exact call: two calls that differ only in what is not sent never look
+ * the same to the server, and the value itself stays here. A typed "[REDACTED]"
+ * gets one too, because the server accepts no approval without it. Same as the
+ * DashClaw hook.
  */
-function bindAct(act: GuardAct, apiKey: string): GuardAct {
-  if (act.kind !== 'shell') return act;
-  const masked: GuardAct = {
+function bindAct(act: GuardAct, params: Record<string, unknown> | undefined, apiKey: string): GuardAct {
+  const call = notShown(act, params);
+  const masked: GuardAct = act.kind !== 'shell' ? act : {
     ...act,
     command: maskCommand(act.command),
     ...(act.script?.content_excerpt === undefined ? {} : {
@@ -742,7 +764,8 @@ function bindAct(act: GuardAct, apiKey: string): GuardAct {
     }),
   };
   const sent = canonicalJson(masked);
-  const original = canonicalJson(act);
+  let original: string;
+  try { original = canonicalJson(call ? { ...act, call: { input: call } } : act); } catch { original = randomUUID(); }
   if (sent === original && !sent.includes('[REDACTED]')) return act;
   return { ...masked, fingerprint: fingerprint(original, apiKey) };
 }

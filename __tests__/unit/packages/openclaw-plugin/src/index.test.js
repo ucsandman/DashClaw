@@ -304,9 +304,11 @@ describe('@dashclaw/openclaw-plugin', () => {
       runId: 'run_file_evidence',
     });
 
-    const expectedAct = { kind: 'file', file: { path: '.github/workflows/release.yml' } };
-    assert.deepEqual(findCall(calls, '/api/guard', 'POST').body.act, expectedAct);
-    assert.deepEqual(findCall(calls, '/api/actions', 'POST').body.act, expectedAct);
+    const { fingerprint, ...act } = findCall(calls, '/api/guard', 'POST').body.act;
+    assert.deepEqual(act, { kind: 'file', file: { path: '.github/workflows/release.yml' } });
+    // It says which content without sending the content.
+    assert.match(fingerprint, /^hmac-sha256:[0-9a-f]{64}$/);
+    assert.deepEqual(findCall(calls, '/api/actions', 'POST').body.act, { ...act, fingerprint });
     assert.doesNotMatch(JSON.stringify(findCall(calls, '/api/guard', 'POST').body.act), /do-not-copy/);
   });
 

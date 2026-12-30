@@ -65,7 +65,7 @@ class Mapping(AdapterCase):
         (cursor("Write", {"file_path": "/ws/a", "content": "x"}), "Write", {"file_path": "/ws/a", "content": "x"}),
         (cursor("Write", {"file_path": "a", "content": "x"}), "Write", {"file_path": N("/ws/a"), "content": "x"}),
         (cursor("StrReplace", {"path": "/ws/a", "old_string": "x", "new_string": "y"}), "Edit", {"file_path": "/ws/a", "old_string": "x", "new_string": "y"}),
-        (cursor("Delete", {"file_path": "/ws/a b"}), "Edit", {"file_path": "/ws/a b", "old_string": "", "new_string": ""}),
+        (cursor("Delete", {"file_path": "/ws/a b"}), "Edit", {"file_path": "/ws/a b", "old_string": "(whole file)", "new_string": "", "deletes_file": True}),
         (cursor("MCP:create", {"t": 1}, mcp_server_name="git"), "mcp__git__create", {"t": 1}),
         (cursor("Task", {"prompt": "p"}), "Agent", {"prompt": "p"}),
         (cursor("Fetch", {"url": "u"}), "WebFetch", {"url": "u"}),

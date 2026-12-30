@@ -99,8 +99,7 @@ def patch_calls(patch: Any, cwd: Optional[str]) -> List[seam.CanonicalCall]:
         if section["op"] == "Add":
             calls.append(seam.write_file(path, new))
         elif section["op"] == "Delete":
-            # No canonical delete exists. An edit to nothing keeps path policies in force.
-            calls.append(seam.edit_file(path, "(file deleted by apply_patch)", ""))
+            calls.append(seam.delete_file(path))
         else:
             calls.append(seam.edit_file(path, old, new))
         if section["move"]:
@@ -209,7 +208,12 @@ def body() -> int:
         os.environ["DASHCLAW_APPROVAL_TIMEOUT"] = "0"
     # OpenHands lets the call run when a hook outlives its timer, so several
     # approvals for one call must not add up past it.
-    verdict = seam.run_pretool_all(calls, deadline=time.monotonic() + seam.delegate_timeout_seconds(), **call)
+    verdict = seam.run_pretool_all(
+        calls,
+        native=(payload.get("tool_name"), payload.get("tool_input")),
+        deadline=time.monotonic() + seam.delegate_timeout_seconds(),
+        **call,
+    )
     if refused:
         if verdict.allow:
             # OpenHands reports no outcome for a cancelled call. Without this

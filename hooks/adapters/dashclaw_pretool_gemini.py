@@ -184,6 +184,7 @@ def body() -> int:
         session_id=payload.get("session_id"),
         cwd=working_dir(payload),
         workspace=workspace_dir(payload),
+        native=(payload.get("tool_name"), payload.get("tool_input")),
         # Gemini lets the call run when a hook outlives its timer, so several
         # approvals for one call must not add up past it.
         deadline=time.monotonic() + seam.delegate_timeout_seconds(),

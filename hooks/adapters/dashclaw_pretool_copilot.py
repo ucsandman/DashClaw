@@ -208,22 +208,14 @@ def patch_calls(patch: str, cwd: Optional[str]) -> List[seam.CanonicalCall]:
         if section["op"] == "add":
             calls.append(seam.write_file(path, "\n".join(new for _, new in hunks)))
         elif section["op"] == "delete":
-            calls.append(_delete(path))
+            calls.append(seam.delete_file(path))
         elif section["move"]:
             # A move writes the target and removes the source. Both are checked.
             calls.append(seam.multi_edit(_absolute(section["move"], cwd), hunks))
-            calls.append(_delete(path))
+            calls.append(seam.delete_file(path))
         else:
             calls.append(seam.multi_edit(path, hunks))
     return calls
-
-
-def _delete(path: str) -> seam.CanonicalCall:
-    # No canonical tool deletes a file, and `rm <path>` is not an answer: a
-    # protected path rule does not look at the operands of rm, so a patch could
-    # delete a protected file (seen on a real server). An edit to nothing
-    # carries the path where path rules read it.
-    return seam.edit_file(path, "(file deleted by apply_patch)", "")
 
 
 # ----------------------------------------------------------------------- mcp --
@@ -301,16 +293,21 @@ def _map_vscode(call: NativeCall) -> Optional[List[seam.CanonicalCall]]:
 
 def _typed_command(text: str) -> str:
     """What a shell would run after this input. Key names leave the text, and
-    {enter} ends a line as it does on the terminal."""
-    out = ""
+    {enter} ends a line as it does on the terminal. Any other key goes into a
+    comment: {up} brings back an earlier command, and whoever approves this has
+    to see that."""
+    out, others = "", []
     for part in re.split("(%s)" % _KEY_NAME.pattern, text):
         if part == "{enter}":
             out += "\n"
         elif part == "{backspace}":
             out = out[:-1]
-        elif not _KEY_NAME.fullmatch(part):
+        elif _KEY_NAME.fullmatch(part):
+            others.append(part)
+        else:
             out += part
-    return out.strip()
+    out = out.strip()
+    return "%s  # also presses %s" % (out, " ".join(others)) if out and others else out
 
 
 def _shell_call(shell: str, command: str) -> seam.CanonicalCall:
@@ -446,6 +443,7 @@ def body() -> int:
             session_id=call.session_id,
             cwd=call.cwd,
             native_call_id=call.call_id,
+            native=(call.tool, call.args),
             # Ends the canonical hook just before the timer above fires, so no
             # approval poll outlives the call it was for.
             deadline=started + _deadline_seconds() * 0.95,

@@ -22,7 +22,7 @@ import os
 import re
 import sys
 import time
-from typing import Any, Dict, List, NamedTuple, Optional
+from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 from urllib.parse import unquote, urlparse
 
 import dashclaw_seam as seam
@@ -45,6 +45,7 @@ _PATCH_MOVE = re.compile(r"^\s*\*\*\* Move to:\s*(.+?)\s*$")
 
 class NativeCall(NamedTuple):
     calls: List[seam.CanonicalCall]
+    native: Tuple[str, Any]
     call_id: Optional[str]
     session_id: Optional[str]
     cwd: Optional[str]
@@ -92,8 +93,7 @@ def patch_calls(patch_text: Any, root: str) -> List[seam.CanonicalCall]:
         if section["op"] == "Add":
             calls.append(seam.write_file(section["path"], "\n".join(new for _, new in edits)))
         elif section["op"] == "Delete":
-            # No canonical delete exists. An edit to nothing keeps path policies in force.
-            calls.append(seam.edit_file(section["path"], "(entire file)", ""))
+            calls.append(seam.delete_file(section["path"]))
         elif len(edits) > 1:
             calls.append(seam.multi_edit(section["path"], edits))
         else:
@@ -113,7 +113,9 @@ def map_tool(tool: str, args: Dict[str, Any], root: str) -> List[seam.CanonicalC
     if tool in READ_ONLY_TOOLS:
         return []
     if tool in SHELL_TOOLS:
-        return [seam.shell(args.get("command", args.get("cmd")), shell_dir(args, root), root)]
+        name, tool_input = seam.shell(args.get("command", args.get("cmd")), shell_dir(args, root), root)
+        # The same command on the other machine is another call.
+        return [(name, dict(tool_input, machine="mac") if tool == "mac_shell" else tool_input)]
     if tool in ("create_file", "mac_write_file"):
         return [seam.write_file(_absolute(args.get("path"), root), args.get("content"))]
     if tool == "edit_file":
@@ -150,6 +152,7 @@ def parse_native(payload: Optional[Dict[str, Any]]) -> Optional[NativeCall]:
     call_id = payload.get("toolUseID")
     return NativeCall(
         map_tool(payload["tool"], args, root),
+        (payload["tool"], args),
         str(call_id) if call_id else None,
         str(session) if session else None,
         (shell_dir(args, root) if payload["tool"] in SHELL_TOOLS else root) or None,
@@ -174,6 +177,7 @@ def main() -> int:
         session_id=native.session_id,
         cwd=native.cwd,
         workspace=native.workspace,
+        native=native.native,
         # Several files may each wait for a person. The plugin gives up on the
         # adapter soon after this, and must not leave a hook polling behind it.
         deadline=time.monotonic() + seam.delegate_timeout_seconds(),

@@ -260,20 +260,14 @@ def patch_calls(patch: Any, cwd: Optional[str]) -> List[seam.CanonicalCall]:
         if section["op"] == "add":
             calls.append(seam.write_file(path, "\n".join(new for _, new in hunks)))
         elif section["op"] == "delete":
-            calls.append(_delete(path))
+            calls.append(seam.delete_file(path))
         elif section["move"]:
             # A move writes the target and removes the source. Both are checked.
             calls.append(seam.multi_edit(_absolute(section["move"], cwd), hunks))
-            calls.append(_delete(path))
+            calls.append(seam.delete_file(path))
         else:
             calls.append(seam.multi_edit(path, hunks))
     return calls
-
-
-def _delete(path: str) -> seam.CanonicalCall:
-    # No canonical tool deletes a file, and protected path rules do not read the
-    # operands of `rm`. An edit to nothing carries the path where they look.
-    return seam.edit_file(path, "(file deleted by apply_patch)", "")
 
 
 # ------------------------------------------------------------------- mapping --
@@ -446,6 +440,7 @@ def body() -> int:
             session_id=call.session_id,
             cwd=call.cwd,
             native_call_id=call.call_id,
+            native=(call.tool, call.args),
             extra=call.extra or None,
         )
     except Unreadable as exc:

@@ -232,6 +232,15 @@ def edit_file(path: Any, old: Any = "", new: Any = "") -> CanonicalCall:
     }
 
 
+def delete_file(path: Any) -> CanonicalCall:
+    """No canonical tool deletes a file, and `rm <path>` is not an answer: a
+    protected path rule does not look at the operands of rm, so a patch could
+    delete a protected file (seen on a real server). An edit to nothing carries
+    the path where path rules read it, and the mark makes the goal say what it is."""
+    name, tool_input = edit_file(path, "(whole file)", "")
+    return name, dict(tool_input, deletes_file=True)
+
+
 def multi_edit(path: Any, edits: Iterable[Tuple[Any, Any]]) -> CanonicalCall:
     return "MultiEdit", {
         "file_path": "" if path is None else str(path),
@@ -652,6 +661,7 @@ def run_pretool_all(
     extra: Optional[Dict[str, Any]] = None,
     deadline: Optional[float] = None,
     workspace: Optional[str] = None,
+    native: Optional[Tuple[Any, Any]] = None,
 ) -> Verdict:
     """Evaluate every canonical call a native call expands to. The first block wins.
 
@@ -662,7 +672,13 @@ def run_pretool_all(
 
     `deadline` is a time.monotonic() value. Past it the answer is a block, and
     no canonical hook is left waiting. For `workspace` see run_pretool.
+
+    `native` is the agent's own (tool, arguments). A translation drops details,
+    such as the line an insert goes to, and an approval for one call must not
+    fit another call that only looks the same after it.
     """
+    if native:
+        extra = dict(extra or {}, harness_call={"tool": str(native[0] or ""), "input": native[1]})
     global _CURRENT_RUNTIME
     _CURRENT_RUNTIME = _CURRENT_RUNTIME or (str(runtime_id or "").strip().lower() or None)
     calls = list(calls)

@@ -16,6 +16,7 @@ import os
 import re
 from typing import NamedTuple
 
+from .command_mask import scrub_command_text
 from .shell_write_paths import through_link
 
 # Codex wants `*** Add File: `; Hermes also takes `***Add  File:`.
@@ -86,7 +87,8 @@ def parse_patch(text) -> ParsedPatch:
             continue
         if _KNOWN_MARKER_RE.match(line):
             continue
-        unknown = unknown or line[:120]
+        # This line ends up in the goal. Masked first: half a secret has no known shape.
+        unknown = unknown or scrub_command_text(line)[:120]
 
     added_text = "\n".join(added)
     if not files:

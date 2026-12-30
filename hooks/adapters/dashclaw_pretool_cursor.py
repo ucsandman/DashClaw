@@ -192,10 +192,7 @@ def map_calls(call: NativeCall) -> List[seam.CanonicalCall]:
     if tool in ("search_replace", "StrReplace", "Edit"):
         return [seam.edit_file(_path(call), args.get("old_string"), args.get("new_string"))]
     if tool == "Delete":
-        # No canonical tool deletes a file. A shell `rm` reads better in the
-        # ledger, but a protected path policy does not match its argument (seen
-        # on a real server), so the deletion is judged as an edit of the path.
-        return [seam.edit_file(_path(call), "", "")]
+        return [seam.delete_file(_path(call))]
 
     if tool in CANONICAL_NAMES:
         return [seam.other_tool(CANONICAL_NAMES[tool], args)]
@@ -304,6 +301,9 @@ def decide(call: NativeCall, calls: List[seam.CanonicalCall]) -> seam.Verdict:
             # One limit for the whole call, also when a link adds a second check.
             deadline=time.monotonic() + seam.delegate_timeout_seconds(),
             native_call_id=call_id,
+            # Nobody saw the end of a call that was cut, so no approval for it
+            # may fit another one that starts the same.
+            native=(call.tool, dict(call.args, truncated=uuid.uuid4().hex) if call.truncated else call.args),
             extra={"agent_type": call.subagent_type} if call.subagent_type else None,
         )
 

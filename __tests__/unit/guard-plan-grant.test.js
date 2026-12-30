@@ -14,6 +14,7 @@ vi.mock('@/lib/predictive-risk.js', () => ({ getPredictiveRisk: vi.fn(async () =
 vi.mock('@/lib/repositories/settings.repository.js', () => ({ getSettings: vi.fn(async () => []) }));
 
 import { evaluateGuard, __resetGuardCaches } from '@/lib/guard.js';
+import { computeActContentHash } from '@/lib/act-content-hash.js';
 
 function makePolicy(type, rules, overrides = {}) {
   return {
@@ -180,6 +181,15 @@ describe('applyPlanStepGrant (via evaluateGuard)', () => {
     expect(result.decision).toBe('block');
     expect(result.reasons.some((r) => r.includes('explicitly denied'))).toBe(true);
     expect(result.reasons.some((r) => r.includes('ps_denied1'))).toBe(true);
+  });
+
+  it('looks a denied step up by the act as shown, too', async () => {
+    const sql = makeSql();
+    const shown = { kind: 'file', file: { path: 'a.ts' } };
+    const act = { ...shown, fingerprint: `hmac-sha256:${'0'.repeat(64)}` };
+    await evaluateGuard('org_1', { agent_id: 'agent-a', action_type: 'apply', declared_goal: 'write: a.ts', act }, sql);
+    const [lookup] = sql.taggedCalls.filter((c) => /plan_authorization_steps/i.test(c.text));
+    expect(lookup.values).toEqual(expect.arrayContaining([computeActContentHash(act), computeActContentHash(shown)]));
   });
 
   it('does not select grant authority in simulate mode', async () => {

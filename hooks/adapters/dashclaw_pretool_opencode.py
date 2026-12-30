@@ -74,9 +74,7 @@ def patch_calls(patch_text, cwd=None):
         if kind == "Add":
             calls.append(seam.write_file(path, "\n".join(b[1:] for b in body if b.startswith("+"))))
         elif kind == "Delete":
-            # No canonical tool deletes a file. An edit to nothing puts the path
-            # where protected path rules read it.
-            calls.append(seam.edit_file(path, "(file deleted by apply_patch)", ""))
+            calls.append(seam.delete_file(path))
         else:
             edits = _chunks(body)
             calls.append(seam.multi_edit(path, edits))
@@ -180,6 +178,7 @@ def main():
         cwd=working_dir(payload),
         workspace=payload.get("cwd"),
         native_call_id=payload.get("callID"),
+        native=(payload.get("tool"), payload.get("args")),
     )
     return _answer(verdict.allow, verdict.reason)
 

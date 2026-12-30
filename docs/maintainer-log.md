@@ -126,6 +126,15 @@ and proxies taken from the agent's environment could switch enforcement off or
 answer in our place, and the probe could be led to run a program a repository
 brought along.
 
+A third review looked only at how the approval fix from main (#339) had been
+merged in, and found that I had lost part of it. A patch that names its file sent
+the path and no trace of the rest, so an approval for one patch fit any other to
+that file. The same gap was older for ordinary edits: the removed text was never
+part of what an approval covers. In the new adapters a deletion even looked like
+an empty edit. All of it is bound now, and a deletion says so. I also tried to
+bind the folder and took it back: plan steps, denied ones included, are matched
+by the act, and a plan names a command without a folder.
+
 The Hermes installer could add a second `hooks:` key to a config that had one.
 Hermes then drops the whole file and runs on defaults. It now merges or stops.
 `hermes dashclaw doctor`, which our own docs tell people to run, had never
@@ -136,6 +145,9 @@ Still open. A path rule does not see a write made inside a program such as
 raises the risk score, and that is all. After ten asks of one shape in a day a
 hold becomes a warning unless the policy is marked ungrantable. A standing grant
 for one folder also clears the approval for any other file in the same call.
+An approval for a command with a relative path fits the same command in another
+folder for 15 minutes. A secret used as a file name inside a command is sent in
+`write_paths`, because a rule has to match the real path.
 Codex runs the call when a hook never finishes. An agent package that was
 tampered with could report a false result for its own row in the table.
 

@@ -129,6 +129,18 @@ describe('runDeviationCheck (via evaluateGuard)', () => {
     expect(computeActContentHash(act)).not.toBe('sha256:not-the-live-hash');
   });
 
+  it('takes a step that names just the file as met by a write that names it', async () => {
+    const shown = { kind: 'file', file: { path: 'a.ts' } };
+    const act = { ...shown, fingerprint: `hmac-sha256:${'0'.repeat(64)}` };
+    const run = async (path) => {
+      const sql = makeSql({ hasLivePlan: true, planSteps: [step({ act_content_hash: computeActContentHash({ kind: 'file', file: { path } }) })] });
+      await evaluateGuard('org_1', { agent_id: 'agent-a', action_type: 'deploy', declared_goal: 'deploy web to staging', act }, sql);
+      return deviationInserts(sql).length;
+    };
+    expect(await run('a.ts')).toBe(0);
+    expect(await run('b.ts')).toBe(1);
+  });
+
   it('no live plan: the pre-gate answers from one EXISTS probe and nothing else runs', async () => {
     const sql = makeSql({ hasLivePlan: false });
     const result = await evaluateGuard('org_1', {

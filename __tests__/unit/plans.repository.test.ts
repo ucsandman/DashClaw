@@ -279,7 +279,7 @@ describe('plans.repository', () => {
     expect(q).not.toContain('act_content_hash IS NULL AND');
     // V2: action_type is now scoped to the goal branch only — the hash
     // branch matches on the act's content alone, independent of action_type.
-    expect(q).toContain('(st.act_content_hash = ? OR (st.action_type = ? AND st.step_goal IN (?, ?)))');
+    expect(q).toContain('(st.act_content_hash IN (?, ?) OR (st.action_type = ? AND st.step_goal IN (?, ?)))');
   });
 
   // V2: a byte-identical denied act blocks regardless of what action_type

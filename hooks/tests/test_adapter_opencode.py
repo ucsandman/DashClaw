@@ -75,7 +75,7 @@ class Mapping(OpencodeCase):
             ("MultiEdit", {"file_path": N("/w/src/a.py"), "edits": [{"old_string": "keep\nold", "new_string": "keep\nnew"}]}),
             ("Write", {"file_path": N("/w/src/b.py"), "content": "keep\nnew"}),
             # Not `rm <path>`: a protected path rule does not read its operand.
-            ("Edit", {"file_path": N("/w/gone file.txt"), "old_string": "(file deleted by apply_patch)", "new_string": ""}),
+            ("Edit", {"file_path": N("/w/gone file.txt"), "old_string": "(whole file)", "new_string": "", "deletes_file": True}),
         ])
 
     def test_patch_with_windows_line_endings(self):

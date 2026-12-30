@@ -343,6 +343,8 @@ def body() -> int:
         session_id=session_id(payload),
         cwd=working_dir(payload),
         workspace=workspace_dir(),
+        native=(payload.get("agent_action_name"), payload.get("tool_info")) if legacy
+        else (payload.get("tool_name"), payload.get("tool_input")),
         # Older builds let the call run when a hook outlives its timer, so
         # several approvals for one call must not add up past it.
         deadline=time.monotonic() + seam.delegate_timeout_seconds(),

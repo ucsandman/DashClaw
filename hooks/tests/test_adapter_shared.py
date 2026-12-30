@@ -16,10 +16,12 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from seam_testkit import ADAPTERS_DIR, make_bundle, run_adapter  # noqa: E402
+from test_pretool_execution_claim import load_hook  # noqa: E402
 
 SLOW_ALLOW = "import sys, time\nsys.stdin.read()\ntime.sleep(0.8)\n"
 
@@ -60,6 +62,10 @@ def openhands(tool, tool_input, root):
 
 def copilot(tool, args, root):
     return {"sessionId": "s", "cwd": root, "toolCallId": "t1", "toolName": tool, "toolArgs": args}
+
+
+def cline(tool, tool_input, root):
+    return {"tool_call": {"name": tool, "input": tool_input, "id": "t1"}, "workspaceRoots": [root]}
 
 
 class SharedCase(unittest.TestCase):
@@ -118,6 +124,102 @@ class ShellDirectory(SharedCase):
                 with self.subTest(name, tool=payload.get("tool_name"), directory=directory):
                     [call] = self.run_hook(name, payload).calls
                     self.assertEqual((call["tool_input"]["command"], call["cwd"]), (self.COMMAND, self.root))
+
+
+PATCH = "*** Begin Patch\n*** %s File: a.py\n%s*** End Patch"
+DELETE = PATCH % ("Delete", "")
+COMMENT_OUT, CHECK_OUT = (PATCH % ("Update", "@@\n def f():\n-%s\n+    return 1\n" % line) for line in ("    # todo", "    check()"))
+
+
+class OneApprovalOneCall(SharedCase):
+    """Two different calls never look the same to the server. If they did, the
+    approval a person gave for one would let the other one run."""
+
+    def pairs(self):
+        root = self.root
+        path = os.path.join(root, "a.py")
+
+        def edits(make, tool, path_key, old, new, *rest):
+            return [make(tool, {path_key: path, old: text, new: ""}, *rest) for text in ("# todo", "check()")]
+
+        def patches(make, key, *rest):
+            wrap = (lambda text: {key: text}) if key else (lambda text: text)
+            return [
+                ("other removed lines", make("apply_patch", wrap(COMMENT_OUT), *rest), make("apply_patch", wrap(CHECK_OUT), *rest)),
+                ("line or file", make("apply_patch", wrap(COMMENT_OUT), *rest), make("apply_patch", wrap(DELETE), *rest)),
+            ]
+
+        write = {"file_path": path, "content": "the part that arrived"}
+        return [
+            ("cursor", "edit", *edits(cursor, "StrReplace", "path", "old_string", "new_string", root)),
+            ("cursor", "delete", edits(cursor, "StrReplace", "path", "old_string", "new_string", root)[0], cursor("Delete", {"path": path}, root)),
+            ("cursor", "cut", *[cursor("Write", write, root, toolInputTruncated=True)] * 2),
+            ("gemini", "edit", *edits(gemini, "replace", "file_path", "old_string", "new_string", root)),
+            ("windsurf", "edit", *edits(windsurf, "edit", "file_path", "old_string", "new_string")),
+            ("windsurf", "process", *[windsurf("write_to_process", {"process_id": n, "text_input": "make\n"}) for n in ("1", "2")]),
+            ("opencode", "edit", *edits(opencode, "edit", "filePath", "oldString", "newString", root)),
+            ("openhands", "edit", *[openhands("file_editor", {"command": "str_replace", "path": path, "old_str": text, "new_str": ""}, root) for text in ("# todo", "check()")]),
+            ("openhands", "line", *[openhands("file_editor", {"command": "insert", "path": path, "insert_line": n, "new_str": "x"}, root) for n in (1, 90)]),
+            ("amp", "edit", *edits(amp, "edit_file", "path", "old_str", "new_str", root)),
+            ("amp", "machine", *[amp(tool, {"command": "make"}, root) for tool in ("shell_command", "mac_shell")]),
+            ("copilot", "edit", *edits(copilot, "edit", "path", "old_str", "new_str", root)),
+            ("copilot", "keys", *[copilot("write_bash", {"sessionId": "1", "input": text}, root) for text in ("; make{enter}", "{up}; make{enter}")]),
+            ("cline", "edit", *edits(cline, "editor", "path", "old_text", "new_text", root)),
+            *[("opencode", *pair) for pair in patches(opencode, "patchText", root)],
+            *[("openhands", *pair) for pair in patches(openhands, "patch", root)],
+            *[("amp", *pair) for pair in patches(amp, "patchText", root)],
+            *[("copilot", *pair) for pair in patches(copilot, None, root)],
+            *[("cline", *pair) for pair in patches(cline, "input", root)],
+            *[("windsurf", *pair) for pair in patches(windsurf, "patch")],
+        ]
+
+    def asked(self, name, payload):
+        """What the real hook tells the server about this call."""
+        hook, seen = self.hook, []
+        for call in self.run_hook(name, payload).calls:
+            tool, tool_input = call["tool_name"], call["tool_input"]
+            with mock.patch.object(hook, "_HARNESS_CALL", call.get("harness_call")), mock.patch.object(hook, "_HOOK_CWD", call["cwd"]):
+                info = hook.classify_tool(tool, tool_input)
+                context = hook._build_guard_context(tool, info, hook._enrich_tool(tool, tool_input, info), tool_input)
+            seen.append((context["action_type"], context["declared_goal"], json.dumps(context.get("act"), sort_keys=True)))
+        self.assertTrue(seen)
+        return seen
+
+    def test_calls_that_differ_are_told_apart(self):
+        self.hook = load_hook()
+        for name, what, one, other in self.pairs():
+            with self.subTest(name, what=what):
+                self.assertNotEqual(self.asked(name, one), self.asked(name, other))
+                if what != "cut":
+                    self.assertEqual(self.asked(name, one), self.asked(name, one))
+
+    def test_a_deletion_says_so(self):
+        self.hook = load_hook()
+        for name, payload in (
+            ("cursor", cursor("Delete", {"path": "a.py"}, self.root)),
+            ("opencode", opencode("apply_patch", {"patchText": DELETE}, self.root)),
+            ("openhands", openhands("apply_patch", {"patch": DELETE}, self.root)),
+            ("amp", amp("apply_patch", {"patchText": DELETE}, self.root)),
+            ("copilot", copilot("apply_patch", DELETE, self.root)),
+            ("cline", cline("apply_patch", {"input": DELETE}, self.root)),
+        ):
+            with self.subTest(name):
+                [(_, goal, _)] = self.asked(name, payload)
+                self.assertTrue(goal.endswith("a.py (deletes the file)"), goal)
+
+    def test_a_plain_command_stays_the_command_a_plan_can_name(self):
+        self.hook = load_hook()
+        for name, payload in (
+            ("cursor", cursor("Shell", {"command": "make", "description": "Build it", "timeout": 5}, self.root)),
+            ("gemini", gemini("run_shell_command", {"command": "make", "description": "Build it"}, self.root)),
+            ("windsurf", windsurf("exec", {"command": "make"})),
+            ("opencode", opencode("bash", {"command": "make", "description": "Build it"}, self.root)),
+            ("openhands", openhands("terminal", {"command": "make", "is_input": False}, self.root)),
+            ("amp", amp("shell_command", {"command": "make"}, self.root)),
+            ("copilot", copilot("bash", {"command": "make", "description": "Build it"}, self.root)),
+        ):
+            with self.subTest(name):
+                self.assertEqual(self.asked(name, payload)[0][2], json.dumps({"command": "make", "kind": "shell"}))
 
 
 class RegisteredCommands(unittest.TestCase):
