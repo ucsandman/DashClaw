@@ -31,7 +31,7 @@ detail = "On the board: DashClaw (two policy packs) and the open hook tools CC S
 [[milestone]]
 title = "A stranger reproduces a score within 1 point"
 state = "progress"
-detail = "Eleven entries, baselines included, were scored twice, each time on a new GitHub machine that started empty and followed the public setup steps. All three numbers of every entry came out the same to a tenth of a point. Three of them were also scored on a third machine with a different version of git and bash, with the same result. Nobody outside the project has tried it yet."
+detail = "Eleven entries, baselines included, were scored three times, each time on a new GitHub machine that started empty and followed the public setup steps. All three numbers of every entry came out the same to a tenth of a point each time. A job on GitHub now repeats this and compares the result with the published file whenever the cases, the harness or an adapter change. Nobody outside the project has tried it yet."
 
 [[milestone]]
 title = "One outside submission"

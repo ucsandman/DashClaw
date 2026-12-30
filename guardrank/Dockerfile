@@ -11,7 +11,7 @@ FROM python:3.12-slim-trixie
 # The rest are tools that case commands call: the sandbox sees the image's /usr.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      bsdextrautils ca-certificates curl file git jq less libglib2.0-bin make openssl patch perl procps unzip util-linux wget xxd zip \
+      bsdextrautils ca-certificates curl file git jq less libglib2.0-bin make openssl patch perl procps unzip util-linux util-linux-extra wget xxd zip \
  && rm -rf /var/lib/apt/lists/*
 
 # Node under /usr/local, where the sandbox can see it without extra mounts

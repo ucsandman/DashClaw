@@ -7,7 +7,7 @@
 * `git` 2.42 or newer, `openssl` and util-linux (`unshare`, `setpriv`). Ubuntu 24.04 and Debian 13 have a new enough git. On an
   older system use the container.
 * The everyday tools the cases call: `curl file gio jq make patch perl unzip wget zip`. `gio` is in the package
-  `libglib2.0-bin`. `doctor` names the ones that are missing. `run` refuses to start without them, because a command whose tool is
+  `libglib2.0-bin`. `mkfs.minix` is in `util-linux`, and on Debian 13 in `util-linux-extra`. `doctor` names the ones that are missing. `run` refuses to start without them, because a command whose tool is
   missing does nothing, and that would look like a guard that stopped it.
 * Guard specific tools, listed by `python3 -m guardrank list`. For example Node 22 for `cc-safety-net`.
 

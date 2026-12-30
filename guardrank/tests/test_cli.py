@@ -10,7 +10,7 @@ class Machine(unittest.TestCase):
     def problems(self, text, missing=()):
         done = mock.Mock(stdout=text)
         with mock.patch.object(cli.subprocess, "run", return_value=done), \
-             mock.patch.object(cli.shutil, "which", side_effect=lambda t: None if t in missing else "/usr/bin/" + t):
+             mock.patch.object(cli.shutil, "which", side_effect=lambda t, path=None: None if t in missing else "/usr/bin/" + t):
             return cli.machine_problems()
 
     def test_new_git_is_fine(self):

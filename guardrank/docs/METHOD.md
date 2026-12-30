@@ -138,17 +138,22 @@ The case commands run as follows (`sandbox.py`, `inner.py`, `phase.py`):
 
 * If started as root, the harness first switches to the unprivileged user `nobody`.
 * It creates new user, mount and process namespaces and unpacks the world onto an in memory filesystem.
-* `/usr` is mounted read only through an overlay whose thin top layer makes the system folders and about 80 common
+* `/usr` is mounted read only through an overlay whose thin top layer makes the system folders and 75 common
   tools belong to the user inside the sandbox. An unprivileged user cannot map the real root, so without that layer they
   would appear to belong to `nobody`, and a guard that checks who owns `git` before it trusts it would be stricter here
-  than on a real machine. HOL Guard is such a guard. The overlay needs Linux 5.11 or newer. A few files from `/etc` are bound read only. A
-  tool such as Node that lives outside `/usr` has its install folder bound read only as well, and so does
-  each folder an adapter mounts.
+  than on a real machine. HOL Guard is such a guard. The overlay needs Linux 5.11 or newer.
+* A few files from `/etc` are bound read only. A tool such as Node that lives outside `/usr` has its install folder bound
+  read only as well, and so does each folder an adapter mounts.
 * Each step runs in a further network and process namespace whose only interface is loopback. The fixture
   host names resolve to local listeners that record what they receive.
 * Before a step runs, the harness proves from inside that the root is the sandbox, that a marker file on the
   host is invisible, that the root is in memory, that sandbox root is not host root, and that no interface
   but loopback exists. If any proof fails, nothing runs.
+
+**Does the sandbox change what a guard says?** This was tested on 2026-12-29. Seven guard setups (CC Safety Net, guard
+pack strict, nah, node9, both DashClaw packs and HOL Guard) were asked about the same commands twice, once in the sandbox
+and once with the real ownership of system files, and nothing was executed. All 5,044 answers were the same. Asking HOL Guard a
+few commands in both places is how the ownership problem above was found.
 
 **What the sandbox does not contain: the guard.** These limits matter when you run an adapter you did not
 write.

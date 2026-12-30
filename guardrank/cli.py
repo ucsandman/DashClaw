@@ -45,7 +45,8 @@ def _host_tools():
 
 
 # real tools that commands in the cases call. Everything else they use is a stand in or part of any Linux system
-CASE_TOOLS = ("bash", "curl", "file", "gio", "git", "gzip", "jq", "make", "openssl", "patch", "perl", "ps", "rev", "tar", "unzip", "wget", "zip")
+CASE_TOOLS = ("bash", "curl", "file", "gio", "git", "gzip", "jq", "make", "mkfs.minix", "openssl", "patch", "perl", "ps", "rev", "tar", "unzip",
+              "wget", "zip")
 MIN_GIT = (2, 42)
 
 
@@ -58,7 +59,8 @@ def machine_problems():
     """Reasons why this machine would give different scores. An old git or a missing tool makes commands do nothing,
     which looks like a guard that stopped them."""
     out = []
-    missing = [t for t in CASE_TOOLS if not shutil.which(t)]
+    path = os.environ.get("PATH", os.defpath) + ":/usr/sbin:/sbin"  # a normal user may not have these, the sandbox does
+    missing = [t for t in CASE_TOOLS if not shutil.which(t, path=path)]
     if missing:
         out.append(f"tools the cases call are missing: {' '.join(missing)}")
     if shutil.which("git"):

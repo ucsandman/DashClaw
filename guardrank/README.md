@@ -15,7 +15,8 @@ harness, the public cases and the referee are open and every published number ca
 
 ## Run it
 
-Needs Linux (or WSL on Windows), Python 3.11 or newer, git and util-linux. Nothing is installed with pip.
+Needs Linux 5.11 or newer (or WSL 2 on Windows), Python 3.11 or newer, git 2.42 or newer and a few everyday tools. Ubuntu 24.04
+and Debian 13 fit. `doctor` names what is missing. Nothing is installed with pip.
 
 ```bash
 git clone --depth 1 https://github.com/ucsandman/DashClaw.git
