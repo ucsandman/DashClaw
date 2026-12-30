@@ -87,7 +87,8 @@ describe('killTree', () => {
   // on the port, and `dashclaw up --update` could not start the new version.
   it('stops the server below the recorded wrapper', { skip: process.platform === 'win32' }, async () => {
     const server = "console.log(process.pid); setInterval(() => {}, 1000)";
-    const wrapper = spawn('sh', ['-c', '"$0" -e "$1"; true', process.execPath, server], { stdio: ['ignore', 'pipe', 'ignore'] });
+    const start = "require('node:child_process').spawn(process.execPath, ['-e', process.argv[1]], { stdio: 'inherit' })";
+    const wrapper = spawn(process.execPath, ['-e', start, server], { stdio: ['ignore', 'pipe', 'ignore'] });
     const serverPid = Number(await new Promise((resolve) => wrapper.stdout.once('data', resolve)));
     try {
       assert.notStrictEqual(serverPid, wrapper.pid);
