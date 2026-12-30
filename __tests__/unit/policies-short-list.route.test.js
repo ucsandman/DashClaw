@@ -28,6 +28,7 @@ vi.mock('@/lib/repositories/guardrails.repository.js', () => ({
 }));
 
 import { POST, PATCH } from '@/api/policies/route.js';
+import { compilePolicyPayload, createDefaultPolicyFormState } from '@/policies/lib/policyFormModel.js';
 
 const ADMIN = { 'x-org-id': 'org_1', 'x-org-role': 'admin' };
 
@@ -312,6 +313,30 @@ describe('POST /api/policies — types with no Watch tier', () => {
     expect(res.status).toBe(409);
     expect((await res.json()).code).toBe('NO_WATCH_TIER');
     expect(insertedValues()).toBeUndefined();
+  });
+
+  it('stores a webhook_check saved from the policy form with default settings', async () => {
+    const { validatePolicy } = await vi.importActual('@/lib/validate');
+    mockValidatePolicy.mockImplementation(validatePolicy);
+    const res = await POST(makeRequest('http://localhost/api/policies', {
+      headers: ADMIN,
+      body: compilePolicyPayload({
+        ...createDefaultPolicyFormState(),
+        name: 'Webhook',
+        type: 'webhook_check',
+        webhookUrl: 'https://guard.example.com/check',
+      }),
+    }));
+    expect(await res.json()).not.toHaveProperty('error');
+    expect(res.status).toBe(201);
+    const values = insertedValues();
+    expect(values[4]).toBe('webhook_check');
+    expect(JSON.parse(values[5])).toEqual({
+      url: 'https://guard.example.com/check',
+      timeout_ms: 5000,
+      on_timeout: 'require_approval',
+      short_list: true,
+    });
   });
 
   it('the same rule installs when the operator opts it onto the Short List', async () => {

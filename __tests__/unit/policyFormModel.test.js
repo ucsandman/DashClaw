@@ -225,9 +225,14 @@ describe('policyFormModel — full-type characterization', () => {
 
   it('compiles webhook_check (trims url, defaults timeout/on_timeout)', () => {
     expect(rulesOf({ type: 'webhook_check', webhookUrl: '  https://x.com/c  ', webhookTimeout: 3000, webhookOnTimeout: 'block', agentIds: [] }))
-      .toEqual({ url: 'https://x.com/c', timeout_ms: 3000, on_timeout: 'block' });
+      .toEqual({ url: 'https://x.com/c', timeout_ms: 3000, on_timeout: 'block', short_list: true });
     expect(rulesOf({ type: 'webhook_check', webhookUrl: 'https://y.com', agentIds: [] }))
-      .toEqual({ url: 'https://y.com', timeout_ms: 5000, on_timeout: 'require_approval' });
+      .toEqual({ url: 'https://y.com', timeout_ms: 5000, on_timeout: 'require_approval', short_list: true });
+  });
+
+  it('compiles the ungrantable choice on a webhook_check, which is always on the Short List', () => {
+    const rules = rulesOf({ type: 'webhook_check', webhookUrl: 'https://y.com', ungrantable: true, agentIds: [] });
+    expect(rules).toMatchObject({ short_list: true, ungrantable: true });
   });
 
   it('compiles permission_escalation', () => {

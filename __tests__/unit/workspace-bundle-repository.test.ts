@@ -358,8 +358,7 @@ describe('importWorkspaceBundle refuses a policy that hands out what POST /api/p
 
   it.each([
     ['a grant with a target', { policy_type: 'allow_grant', rules: JSON.stringify({ ...grant, max_risk: 60, _grant: true }) }],
-    // The policy form writes this on_timeout by default and the validator does
-    // not list it. It only tightens, so it is no reason to drop the policy.
+    // The policy form writes this on_timeout by default.
     ['a webhook that asks on timeout', { policy_type: 'webhook_check', rules: '{"url":"https://hooks.example.com/x","on_timeout":"require_approval"}' }],
     // Dropping either of these would loosen the workspace.
     ['a tightening policy today\'s validator refuses', { policy_type: 'require_approval', rules: '{"action_types":"deploy"}' }],
