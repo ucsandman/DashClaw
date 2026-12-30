@@ -13,6 +13,10 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ## [Unreleased]
 
+### Changed
+
+- **The CLI now asks for Node 18.13.0 or later.** `@dashclaw/cli` said it supports Node 18.0.0, but it crashes at start on 18.0 to 18.3. 18.13.0 is the oldest version on which every CLI test file passes. `dashclaw up` also runs the app, which still needs Node 20.9 or later.
+
 ### Security
 
 - **Secret redaction covers current key formats.** These were stored in clear text and are now redacted: fine-grained GitHub tokens (`github_pat_`), OpenAI project, service account and admin keys, Google API keys, npm tokens, DashClaw API keys (`oc_live_`), passwords without quotes (`DB_PASSWORD=...`, `password: ...`, `--password ...`), and passwords and API keys in JSON fields. For a private key the lines of the block are removed too. Before, only the BEGIN line was. `docs/SECURITY.md` gives examples of what stays readable.

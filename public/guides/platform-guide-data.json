@@ -6257,7 +6257,7 @@
           "dashclaw": "./bin/dashclaw.js"
         },
         "engines": {
-          "node": ">=18.0.0"
+          "node": ">=18.13.0"
         },
         "dependencies": {
           "dashclaw": "^2.2.1",
