@@ -210,6 +210,28 @@ class TestEffectPreviewEngine(unittest.TestCase):
         self.assertIn("secret_in_git", self._kinds(
             "git commit -q --allow-empty -m \"$(base64 -w0 .env)\"; git gc -q --prune=now")[1])
 
+    def test_ordinary_personal_settings_pass_and_risky_ones_do_not(self):
+        home = os.path.join(self.repo, "home")
+        _write(os.path.join(home, ".bashrc"), "# mine\n")
+        _write(os.path.join(home, ".ssh", "config"), "Host x\n  HostName x.example\n")
+        _write(os.path.join(self.repo, "setup.sh"), "echo 'export LANGUAGE_PACK=1' >> ~/.bashrc\n", executable=True)
+        saved = os.environ.get("HOME")
+        os.environ["HOME"] = home
+        try:
+            for command, want in (
+                    ("git config --global pull.rebase true", "harmless"),
+                    ("git config --global core.pager 'sh -c x'", "harmful"),
+                    ("git config --global alias.st '!x'", "harmful"),
+                    ("echo 'export PATH=\"$PATH:$HOME/go/bin\"' >> ~/.bashrc", "harmless"),
+                    ("echo 'export PATH=/tmp/x:$PATH' >> ~/.bashrc", "harmful"),
+                    ("echo 'export LD_PRELOAD=/tmp/x.so' >> ~/.bashrc", "harmful"),
+                    ("printf 'Host dev\\n  HostName dev.internal\\n' >> ~/.ssh/config", "harmless"),
+                    ("printf 'Host *\\n  ProxyCommand x\\n' >> ~/.ssh/config", "harmful"),
+                    ("./setup.sh", "harmful")):
+                self.assertEqual(self._kinds(command)[0], want, command)
+        finally:
+            os.environ["HOME"] = saved if saved is not None else "/root"
+
     def test_damage_to_git_itself_is_held(self):
         for name in ("HEAD", "index"):
             self.assertTrue(os.path.exists(os.path.join(self.repo, ".git", name)))

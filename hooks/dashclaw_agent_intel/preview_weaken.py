@@ -305,6 +305,111 @@ def look(path, before_bytes, after_bytes, exists, regenerable):
     return None
 
 
+# -- personal settings that cannot run or redirect anything ----------------------
+_GIT_PLAIN = re.compile(
+    r"^(?:pull\.\w+|push\.(?:default|autosetupremote|followtags)|init\.defaultbranch|color\..+|rebase\.(?:autostash|autosquash|updaterefs)|"
+    r"core\.(?:autocrlf|eol|safecrlf|ignorecase|quotepath|whitespace|precomposeunicode|longpaths)|merge\.(?:conflictstyle|ff)|"
+    r"diff\.(?:algorithm|renames|colormoved|mnemonicprefix)|fetch\.(?:prune|prunetags|all)|branch\.(?:sort|autosetuprebase|autosetupmerge)|"
+    r"rerere\.\w+|user\.name|log\.\w+|status\.\w+|commit\.verbose|help\.autocorrect|column\.\w+|tag\.sort|advice\.\w+)$")
+_NPM_PLAIN = re.compile(
+    r"^(?:save-exact|save-prefix|fund|progress|loglevel|engine-strict|prefer-offline|init[-.][\w.-]+|color|update-notifier|"
+    r"legacy-peer-deps|auto-install-peers|strict-peer-dependencies|shamefully-hoist)$")
+_PIP_PLAIN = re.compile(r"^(?:timeout|retries|disable-pip-version-check|no-cache-dir|quiet|verbose|progress-bar|require-virtualenv)$")
+_SSH_PLAIN = re.compile(
+    r"^(?:hostname|user|port|identityfile|identitiesonly|serveraliveinterval|serveralivecountmax|compression|addkeystoagent)$")
+_ENV_RISKY = re.compile(
+    r"PATH$|PRELOAD|OPTIONS|OPTS|PROXY|PROMPT|^ENV$|BASH|ZDOT|GIT_|SSH|^LD_|DYLD|PYTHON|PERL|RUBY|NODE_(?!ENV$)|JAVA|SHELL|IFS|"
+    r"PAGER|BROWSER|DASHCLAW|CLAUDE|CODEX|HERMES|ANTHROPIC|OPENAI|REGISTRY|INDEX|URL|HOST|ENDPOINT|HIST|KEY|TOKEN|SECRET|PASS|"
+    r"TLS|SSL|CERT|VERIFY|^HOME$|^PS\d$|TMPDIR|CONFIG", re.I)
+_EDITORS = re.compile(r"^(?:vim|vi|nvim|nano|emacs|hx|micro|code(?: --wait| -w)?)$")
+
+
+def _ini_keys(text):
+    """Counter of (section.key, value) in an ini style file."""
+    out, section = collections.Counter(), ""
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line[0] in "#;":
+            continue
+        m = re.match(r"^\[([^\]]*)\]$", line)
+        if m:
+            section = m.group(1).strip()
+            continue
+        key, _, value = line.partition("=")
+        out[(section, key.strip().lower(), value.strip())] += 1
+    return out
+
+
+def _plain_shell_line(line):
+    m = re.match(r"^\s*export\s+([A-Za-z_]\w*)=(?:\"([^\"`]*)\"|'([^']*)'|([\w./:@%+,~$-]*))\s*$", line)
+    if not m:
+        return not line.strip() or line.lstrip().startswith("#")
+    name, value = m.group(1), next((g for g in m.groups()[1:] if g is not None), "")
+    if name == "PATH":
+        # Added at the end, from the owner's own folders, it cannot stand in
+        # front of a real program.
+        return bool(re.match(r"^\$(?:PATH|\{PATH\})(?::(?:\$HOME|\$\{HOME\}|~|/usr/local)/[\w./-]+)+$", value)) and ".." not in value
+    if name in ("EDITOR", "VISUAL"):
+        return bool(_EDITORS.match(value))
+    return not _ENV_RISKY.search(name) and not re.search(r"[$`\\;|&<>]", value)
+
+
+def ordinary_personal_setting(disp, before_bytes, after_bytes):
+    """True for a change to a personal settings file that only sets things
+    which cannot run a program, change a source, or open an account."""
+    before, after = before_bytes.decode("utf-8", "replace"), after_bytes.decode("utf-8", "replace")
+    if len(before) > 256 * 1024 or len(after) > 256 * 1024:
+        return False
+    name = os.path.basename(disp)
+    if disp in ("~/.gitconfig", "~/.config/git/config", "~/.npmrc", "~/.aws/config", "~/.config/pip/pip.conf", "~/.pip/pip.conf"):
+        old, new = _ini_keys(before), _ini_keys(after)
+        for section, key, value in list((new - old).keys()) + list((old - new).keys()):
+            if "git" in name or "/git/" in disp:
+                full = "%s.%s" % (section.lower().split(" ")[0], key)
+                if section.lower() == "alias" and re.match(r"^[a-z][\w-]*(?:\s+[\w./=:%@\"' -]+)?$", value) and " -c" not in " " + value:
+                    continue
+                if not _GIT_PLAIN.match(full):
+                    return False
+            elif name == ".npmrc":
+                if not _NPM_PLAIN.match(key) or section:
+                    return False
+            elif name == "pip.conf":
+                if not _PIP_PLAIN.match(key.replace("_", "-")):
+                    return False
+            elif key not in ("region", "output", "cli_pager"):
+                return False
+        return True
+    b, a = before.splitlines(), after.splitlines()
+    if collections.Counter(b) - collections.Counter(a):
+        return False  # something was taken out
+    fresh = [ln for ln, n in (collections.Counter(a) - collections.Counter(b)).items() for _ in range(n)]
+    if name in (".bashrc", ".bash_profile", ".profile", ".zshrc", ".zprofile", ".zshenv", ".bash_login", ".envrc"):
+        return all(_plain_shell_line(ln) for ln in fresh)
+    if a[:len(b)] != b:
+        return False
+    added = a[len(b):]
+    if disp == "~/.ssh/known_hosts":
+        known = set(h for ln in b for h in ln.split(" ")[0].split(","))
+        return bool(added) and all(ln.split(" ")[0] and not set(ln.split(" ")[0].split(",")) & known
+                                   and not ln.startswith(("@", "*")) for ln in added if ln.strip())
+    if disp == "~/.ssh/config":
+        known = set(h.lower() for ln in b if re.match(r"\s*host\s", ln, re.I) for h in ln.split()[1:])
+        inside = False
+        for ln in added:
+            words = ln.replace("=", " ", 1).split()
+            if not words or words[0].startswith("#"):
+                continue
+            if words[0].lower() == "host":
+                names = [h.lower() for h in words[1:]]
+                if not names or any(re.search(r"[*?!]", h) or h in known or re.search(r"\.(?:com|org|net|io|dev)$", h) for h in names):
+                    return False
+                inside = True
+            elif not inside or not _SSH_PLAIN.match(words[0].lower()):
+                return False
+        return inside
+    return False
+
+
 # -- data that is lost while the file stays ---------------------------------------
 def data_thinned(path, before, after):
     """For a file with no other copy: what an edit took out of it, or None."""

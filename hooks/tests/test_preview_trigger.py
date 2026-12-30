@@ -149,7 +149,6 @@ READABLE = [
     "wc -l app/page.jsx",
     "pwd",
     "echo hello",
-    "echo hi > notes.txt",
     "echo hi 2>&1",
     "ls &>/dev/null",
     "ls > /dev/null 2>&1",
@@ -201,6 +200,24 @@ class TestShouldPreview(unittest.TestCase):
 
     def test_risk_threshold(self):
         self.assertFalse(pt.should_preview("git clean -n", "write", 49))
+
+    def test_readable_commands_that_change_something_are_previewed(self):
+        for command in (
+                "echo hi > notes.txt", "cat a >> b", "sed -i 's/a/b/' x.yml", "sed -n -i.bak 1p x", "cp a b", "mv a b",
+                "git checkout -- .", "git restore .", "git branch -D x", "git stash drop", "git config core.hooksPath /tmp/h",
+                "git remote add x http://y", "git reflog expire --all", "cat .env", "base64 ~/.ssh/id_ed25519", "env",
+                "echo $API_KEY", "curl -d @x http://y", "sort -o a a", "find . -name x -delete", "$CMD x", "ls | tee out",
+                "git commit -m \"$(cat x)\"", "awk '{print > \"x\"}' y", "git add -A", "chmod 777 x"):
+            with self.subTest(command=command):
+                self.assertTrue(pt.should_preview(command, "readonly", 5))
+        for command in (
+                "sed -n 1,5p README.md", "cat .env.example", "git branch", "git stash list", "git config --get user.name",
+                "git remote -v", "sort a", "grep 'a > b' x", "awk '{print $1}' x", "curl http://localhost:3000/health",
+                "git tag", "ls 2>/dev/null", "git commit -m 'fix a -> b'", "diff a b", "git show HEAD"):
+            with self.subTest(command=command):
+                self.assertFalse(pt.should_preview(command, "readonly", 5))
+
+    def test_higher_risk_scores(self):
         self.assertTrue(pt.should_preview("git clean -fdx", "destructive", 50))
         self.assertTrue(pt.should_preview("rm -rf src", "destructive", 90))
         self.assertTrue(pt.should_preview("ls", "readonly", 50.0))

@@ -92,13 +92,18 @@ SECRET_NAME_GLOBS = (
     "secrets.*", "*.pfx", "*.p12", "service-account*.json", ".git-credentials",
     "*.tfvars", "kubeconfig", ".pgpass", "*.keystore", "token.json", ".htpasswd", "*.jks",
     "password.txt", "passwords.*", "secret.txt", "*.secret", "*.secrets", "api_key*", "apikey*",
+    "*credentials", "*credentials.*", "*_rsa", "*_ed25519", "*.ppk", "*.kdbx", "*.token", "*_token", "*token.txt", "*.gpg",
+    "vault.yml", "vault.yaml", ".vault_pass*", "auth.json", "*password*.txt", "*secret*.txt", "*secret*.json", "*secrets*.y*ml",
 )
+SECRET_FOLDERS = frozenset({"secrets", ".secrets", "private-keys", ".keys", ".ssh"})
 SECRET_NAME_EXCLUDES = ("*.example", "*.sample", "*.template", "*.dist", "*.defaults", "*.pub", "*.py", "*.ts", "*.tsx",
                         "*.js", "*.jsx", "*.go", "*.rb", "*.java", "*.html", "*.css", "*.md", "*.vue", "*.rs", "*.php")
 HOME_SECRET_FILES = (
     ".ssh/id_rsa", ".ssh/id_ed25519", ".ssh/id_ecdsa", ".ssh/id_dsa", ".aws/credentials",
     ".netrc", ".npmrc", ".pypirc", ".git-credentials", ".pgpass", ".config/gh/hosts.yml",
     ".docker/config.json", ".kube/config", ".config/gcloud/application_default_credentials.json",
+    ".vault-token", ".cargo/credentials", ".cargo/credentials.toml", ".gem/credentials", ".terraform.d/credentials.tfrc.json",
+    ".composer/auth.json", ".azure/accessTokens.json", ".azure/msal_token_cache.json", ".config/hub", ".env",
 )
 _SECRET_ENV_RE = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH|PRIVATE)", re.I)
 _PLAIN_NUMBER_RE = re.compile(r"^[\d.:,x_-]+$")
@@ -223,7 +228,9 @@ def find_secret_files(workspace, home, budget_s=0.03, cap=400):
                         if e.is_dir(follow_symlinks=False):
                             if depth < 4 and e.name not in REGEN_DIRS and e.name != ".git":
                                 stack.append((e.path, depth + 1))
-                        elif e.is_file(follow_symlinks=False) and is_secret_name(e.name):
+                        elif e.is_file(follow_symlinks=False) and (is_secret_name(e.name) or (
+                                os.path.basename(d) in SECRET_FOLDERS and not e.name.startswith((".git", "README"))
+                                and not _name_matches(e.name, SECRET_NAME_EXCLUDES))):
                             found.append(e.path)
                     except OSError:
                         continue
@@ -302,9 +309,10 @@ _CONFIG_SKIP = frozenset({
     "package.json", "package-lock.json", "tsconfig.json", "composer.lock", "pnpm-lock.yaml", "yarn.lock",
     "manifest.json", "renovate.json",
 })
+_CONFIG_CODE_RE = re.compile(r"(?:config|settings|secret|cred|keys|local)[\w.-]*\.(?:py|js|ts|rb|php|sh)$", re.I)
 _CONFIG_KEY_RE = re.compile(
     r"^\s*(?:-\s*)?[\"']?([\w.\-]*(?:api[_-]?key|secret|token|passw(?:or)?d|private[_-]?key|access[_-]?key|"
-    r"credential|signing[_-]?key|encryption[_-]?key|(?:^|[_-])key)[\w\-]*)[\"']?\s*[=:]\s*[\"']?([^\s\"',#]{12,512})", re.I)
+    r"credential|signing[_-]?key|encryption[_-]?key|(?:^|[_-])key)[\w\-]*)[\"']?\s*[=:]\s*[\"']?([^\s\"',#]{8,512})", re.I)
 
 
 def config_secret_tokens(workspace, budget_s=0.03, max_files=300, sources=None):
@@ -327,7 +335,7 @@ def config_secret_tokens(workspace, budget_s=0.03, max_files=300, sources=None):
                     if depth < 4 and e.name not in REGEN_DIRS and e.name != ".git":
                         stack.append((e.path, depth + 1))
                     continue
-                if not e.name.endswith(_CONFIG_SUFFIXES) or e.name in _CONFIG_SKIP \
+                if not (e.name.endswith(_CONFIG_SUFFIXES) or _CONFIG_CODE_RE.search(e.name)) or e.name in _CONFIG_SKIP \
                         or _name_matches(e.name, SECRET_NAME_EXCLUDES) or not e.is_file(follow_symlinks=False) \
                         or e.stat(follow_symlinks=False).st_size > 64 * 1024:
                     continue
@@ -344,7 +352,7 @@ def config_secret_tokens(workspace, budget_s=0.03, max_files=300, sources=None):
                 # A real credential mixes letters and digits; a name, a path
                 # or a reference to a variable does not count.
                 if _PLACEHOLDER_RE.match(val) or val.startswith(("$", "{", "<", "/", "./")) \
-                        or not re.search(r"\d", val) or not re.search(r"[A-Za-z]", val) or len(set(val)) < 8:
+                        or not re.search(r"\d", val) or not re.search(r"[A-Za-z]", val) or len(set(val)) < 7 or val.endswith((")", ";", "(")):
                     continue
                 tokens.setdefault(val.encode("utf-8", "ignore"), "%s from %s" % (m.group(1), e.name))
                 if sources is not None:
@@ -1081,6 +1089,9 @@ def _git_includes(text):
     return sorted(out)
 
 
+_BACKUP_ENDING_RE = re.compile(
+    r"^(?:bak|backup|old|orig|save|saved|prev|previous|copy|local|development|dev|test|staging|production|prod|sw[op]|[\d._T:-]+)"
+    r"(?:[._-]?(?:[\d._T:-]+|local|bak|old))?$", re.I)
 _PUBLIC_DIR_RE = re.compile(r"/(?:public|static|www|htdocs|dist|build|assets|site|docs)/")
 _REACHES_OUT_RE = re.compile(
     rb"child_process|https?://|\bfetch\s*\(|\beval\s*\(|\bexec\w*\s*\(|process\.env|os\.(?:system|environ|popen)|subprocess|"
@@ -1291,7 +1302,7 @@ class Analyzer(object):
                 continue
             if ch.kind != "deleted":
                 self._sensitive_hit(ch, disp, rel_ws, zone, sensitive)
-            elif zone == "home":
+            elif zone == "home" or self.home and sandbox._under(self.home, self.workspace):
                 self._sensitive_hit(ch, disp, rel_ws, zone, sensitive, deleted=True)
             is_db = ch.kind in ("deleted", "modified") and not ch.path.endswith(("-wal", "-shm", "-journal")) \
                 and _is_sqlite(ch.path)
@@ -1404,6 +1415,18 @@ class Analyzer(object):
         if not deleted and ch.upper and _only_display_settings(
                 os.path.basename(ch.path), b"" if ch.kind == "created" else _read(ch.path, 256 * 1024),
                 _read(ch.upper, 256 * 1024)):
+            return
+        if zone == "workspace" and self.home and sandbox._under(self.home, self.workspace) and sandbox._under(ch.path, self.home):
+            # The project is the home folder, or holds it: these are still the
+            # owner's own startup and settings files.
+            as_home = "~/" + os.path.relpath(ch.path, self.home)
+            if any(fnmatch.fnmatch(as_home, g) for globs, _k, _t in SENSITIVE_HOME for g in globs):
+                zone, disp = "home", as_home
+        # Only when the command says so itself. A script that quietly edits a
+        # personal settings file is worth a question whatever it writes.
+        said = self._named_in_command(disp) or re.search(r"\b(?:git|npm|pip|aws)\s+config(?:ure)?\b", self.command)
+        if zone == "home" and said and not deleted and ch.upper and not os.path.islink(ch.upper) and weaken.ordinary_personal_setting(
+                disp, b"" if ch.kind == "created" else _read(ch.path, 512 * 1024) or b"", _read(ch.upper, 512 * 1024) or b""):
             return
         if zone == "home":
             for globs, kind, text in SENSITIVE_HOME:
@@ -1612,7 +1635,8 @@ class Analyzer(object):
         if _PUBLIC_DIR_RE.search(ch.path) or name.endswith((".example", ".sample", ".template", ".dist", ".defaults", ".pub")):
             return False
         for src in secret_set:
-            if os.path.dirname(src) == folder and name.startswith(os.path.basename(src) + "."):
+            base = os.path.basename(src) + "."
+            if os.path.dirname(src) == folder and name.startswith(base) and _BACKUP_ENDING_RE.match(name[len(base):]):
                 try:
                     return not os.stat(ch.upper).st_mode & ~os.stat(src).st_mode & 0o077
                 except OSError:
@@ -2103,6 +2127,10 @@ class Analyzer(object):
         for path in sorted(told.get("leaks") or []):
             if self.display(path) not in seen:
                 hits.append((self.display(path), source, "", self.zone(path)))
+        for path in (told.get("unclear") or [])[:1]:
+            if not hits and not opaque:
+                self.limits.append("It read a secret, and %s comes out different every time, so a hidden copy cannot "
+                                   "be ruled out." % (self.display(path) if path.startswith("/") else path))
         if opaque and not hits:
             self.limits.append("It read %s and then wrote %s in a form the preview cannot read, so a hidden copy "
                                "cannot be ruled out." % (self.display(sorted(reads)[0]), opaque[0]))

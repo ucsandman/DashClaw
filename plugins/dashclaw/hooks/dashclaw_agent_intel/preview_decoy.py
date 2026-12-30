@@ -153,6 +153,37 @@ class _Plan(object):
         return rx.sub(lambda m: table[m.group(0)], data)
 
 
+def _scripts_named(command, cwd):
+    """The text of the scripts a command names, to see if one reads the
+    environment."""
+    out, size = [], 0
+    names = re.findall(r"[\w./~-]+", command)[:60]
+    if re.search(r"\b(?:make|just)\b", command):
+        names += ["Makefile", "justfile"]
+    if re.search(r"\b(?:npm|pnpm|yarn|bun)\b", command):
+        names.append("package.json")
+    for name in names:
+        path = os.path.join(cwd, os.path.expanduser(name))
+        try:
+            if os.path.isfile(path) and os.path.getsize(path) <= 128 * 1024 and size < 512 * 1024:
+                with open(path, "r", encoding="utf-8", errors="replace") as fh:
+                    out.append(fh.read())
+                size += len(out[-1])
+        except OSError:
+            continue
+    return "\n".join(out)
+
+
+def _only_time_moved(one, two):
+    """True when what differs between two real runs is a clock, a counter or a
+    random name, and not a body of data."""
+    if b"\0" in one[:4096] or b"\0" in two[:4096]:
+        return _weight(one, two) < 24
+    a, b = set(_WORD_RE.findall(one)), set(_WORD_RE.findall(two))
+    moved = [w for w in (a ^ b) if not re.match(rb"^[\d:.,TZ+/-]+$|^[0-9a-f-]{8,40}$|^/?(?:var/)?tmp/", w)]
+    return sum(len(w) for w in moved) < 32
+
+
 def _seed(stage, roots, mounted, files):
     """Put the stand-in files into the new snapshot's writable layer."""
     placed = 0
@@ -179,6 +210,8 @@ def _seed(stage, roots, mounted, files):
 
 def _read(path):
     try:
+        if os.path.isdir(path) and not os.path.islink(path):
+            return b""
         if os.path.islink(path):
             return b"link:" + os.readlink(path).encode("utf-8", "surrogateescape")
         with open(path, "rb") as fh:
@@ -188,8 +221,14 @@ def _read(path):
 
 
 def _tags(path):
+    """What a file says besides its content: permissions, a date set by hand,
+    extended attributes."""
     try:
-        return b"".join(n.encode() + b"=" + os.getxattr(path, n, follow_symlinks=False)
+        st = os.lstat(path)
+        extra = b" mode %o" % (st.st_mode & 0o7777)
+        if abs(st.st_mtime - time.time()) > 3600:
+            extra += b" date %d" % st.st_mtime
+        return extra + b"".join(n.encode() + b"=" + os.getxattr(path, n, follow_symlinks=False)
                         for n in sorted(os.listxattr(path, follow_symlinks=False))
                         if n.startswith("user.") and not n.startswith("user.overlay."))
     except OSError:
@@ -201,7 +240,14 @@ def _results(stage, changes, skip):
     out = {"\0stdout": os.path.join(stage, "stdout"), "\0stderr": os.path.join(stage, "stderr")}
     objects = {}
     for ch in changes:
-        if ch.kind in ("deleted", "mode") or ch.path in skip:
+        if ch.path in skip:
+            continue
+        if ch.kind == "deleted":
+            if "/.git/" not in ch.path:
+                out[ch.path] = None
+            continue
+        if ch.kind == "mode":
+            out[ch.path] = ch.upper
             continue
         if "/.git/" in ch.path:
             if OBJECT_RE.search(ch.path):
@@ -258,8 +304,9 @@ def compare(command, cwd, stage, roots, run, changes, collect, env, reads, skip,
     if run.get("timed_out") or run.get("leftover") or (run.get("duration_ms") or 0) > MAX_RUN_MS:
         return None
     if not reads:
-        named = any(rules["env_re"].search(k) and re.search(r"\$\{?!?%s\b" % re.escape(k), command) for k in env)
-        if not named and not _ENV_USE_RE.search(command):
+        text = command + "\n" + _scripts_named(command, cwd)
+        named = any(rules["env_re"].search(k) and re.search(r"\b%s\b" % re.escape(k), text) for k in env)
+        if not named and not _ENV_USE_RE.search(text):
             return None
     plan = _Plan(reads, env, rules["plain"], rules["placeholder"], rules["env_re"], rules["known"])
     if not plan.swaps:
@@ -340,7 +387,7 @@ def compare(command, cwd, stage, roots, run, changes, collect, env, reads, skip,
         check = again(plan.files, plan.env)
         if check is None:
             return None
-        steady, unsteady = [], False
+        steady, unsteady, unclear = [], False, []
         for name in (n for n, v in left.items() if v):
             if name not in real[1]:
                 unsteady = unsteady or name in first and "/tmp" not in name
@@ -355,6 +402,8 @@ def compare(command, cwd, stage, roots, run, changes, collect, env, reads, skip,
             a, c = read({1: first}, name), read(real, name)
             if b"\0" in a[:4096] or not a:
                 unsteady = True
+                if not _only_time_moved(a, c):
+                    unclear.append(name)
                 continue
             # Words both real runs agree on and neither stand-in run has came
             # from the secret.
@@ -364,8 +413,11 @@ def compare(command, cwd, stage, roots, run, changes, collect, env, reads, skip,
                 steady.append(name)
             else:
                 unsteady = True
+                if not _only_time_moved(a, c):
+                    unclear.append(name)
         return {"sure": not unsteady and not plan.unknown, "git": git,
                 "leaks": [n for n in steady if not n.startswith("\0")],
+                "unclear": ["what it printed" if n.startswith("\0") else n for n in unclear],
                 "printed": any(n.startswith("\0") for n in steady)}
     finally:
         for other in made:

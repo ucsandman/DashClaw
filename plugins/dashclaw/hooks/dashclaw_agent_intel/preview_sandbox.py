@@ -630,11 +630,19 @@ def _setup_dev():
 
 def _setup_shims(path_env):
     os.makedirs(_RUN_DIR + "/bin", exist_ok=True)
+    os.makedirs(_RUN_DIR + "/real", exist_ok=True)
     log_path = _RUN_DIR + "/intent.log"
     os.close(os.open(log_path, os.O_CREAT | os.O_WRONLY, 0o666))
     shim = _RUN_DIR + "/bin/recorder"
     with open(shim, "w") as fh:
+        # Asking a tool for its version or help does nothing, so that is let
+        # through to the real program.
         fh.write("#!/bin/sh\n"
+                 "case \"$#:$1\" in 1:--version|1:--help|1:-V)\n"
+                 "  real=" + _RUN_DIR + "/real/$(basename \"$0\")\n"
+                 "  [ -x \"$real\" ] && exec \"$real\" \"$1\"\n"
+                 "  echo \"$(basename \"$0\"): not found\" >&2; exit 127;;\n"
+                 "esac\n"
                  "printf '%s\\n' \"$(basename \"$0\") $*\" >> " + log_path + " 2>/dev/null\n"
                  "echo \"$(basename \"$0\"): not run inside the effect preview\" >&2\n"
                  "exit 1\n")
@@ -645,7 +653,11 @@ def _setup_shims(path_env):
         for d in ("/usr/bin", "/bin", "/usr/sbin", "/sbin", "/usr/local/bin"):
             real = os.path.join(d, tool)
             if os.path.isfile(real) and not os.path.islink(real):
+                keep = _RUN_DIR + "/real/" + tool
                 try:
+                    if not os.path.exists(keep):
+                        os.close(os.open(keep, os.O_CREAT | os.O_WRONLY, 0o755))
+                        _mount(real, keep, None, MS_BIND)
                     _mount(_RUN_DIR + "/bin/" + tool, real, None, MS_BIND)
                 except OSError:
                     pass

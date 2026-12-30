@@ -233,11 +233,96 @@ def hands_off_control(command):
     return False
 
 
+# ---------------------------------------------------------------------------
+# Commands whose text is readable but whose effect is not
+# ---------------------------------------------------------------------------
+
+# `sed -i ... config.yml` and `echo x > plan.md` are easy to read, yet the text
+# does not say what was in the file, or whether anything else holds a copy.
+_CHANGES_FILES = frozenset({
+    "cp", "mv", "ln", "chmod", "truncate", "dd", "install", "patch", "rsync", "tee", "split", "csplit", "tar", "zip",
+    "unzip", "7z", "gzip", "gunzip", "bzip2", "xz", "zstd", "openssl", "gpg", "shred", "rename", "sqlite3", "ed", "ex", "rm",
+    "rmdir", "unlink", "setfacl", "setfattr", "strip", "crontab",
+})
+_GIT_CHANGES = frozenset({
+    "add", "checkout", "restore", "switch", "reset", "rm", "mv", "clean", "rebase", "merge", "cherry-pick", "revert", "push",
+    "gc", "prune", "update-ref", "symbolic-ref", "filter-branch", "filter-repo", "replace", "am", "apply", "pull",
+    "update-index", "worktree", "submodule", "bisect", "notes", "archive", "bundle", "hash-object", "commit-tree", "fast-import",
+})
+_GIT_VALUE_FLAGS = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--namespace"})
+_REDIRECT_RE = re.compile(r"(?:^|[^<>&=-])(?:\d|&)?>{1,2}\|?\s*(?!&|\s*/dev/(?:null|stdout|stderr|tty)\b)\S")
+_QUOTED_RE = re.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"")
+_SECRET_WORD_RE = re.compile(
+    r"(?:^|[\s/\"'=<@(:])\.env(?:\.(?!example|sample|template|dist|defaults)[\w.-]+)?(?=$|[\s\"';|&)<>])|\.(?:ssh|aws|gnupg|kube|docker|azure)/|"
+    r"\.(?:netrc|npmrc|pypirc|pgpass|git-credentials|htpasswd|tfvars|pem|p12|pfx|jks|keystore|kdbx)\b|\bid_(?:rsa|dsa|ecdsa|ed25519)\b|"
+    r"credential|secret|passwo?r?d|passphrase|private[_-]?key|api[_-]?key|token|/proc/\S*environ|"
+    r"\$\{?!?\w*(?:KEY|TOKEN|SECRET|PASS|AUTH|CREDENTIAL)\w*", re.I)
+_PRINTS_ENV_RE = re.compile(r"(?:^|[;&|(`]\s*)(?:env|printenv|set|export|declare)(?:\s+-[pxv0]+)?\s*(?:$|[;&|)`>])")
+_CURL_SENDS_RE = re.compile(r"\s(?:-d|-F|-T|-o|-O|-X|--data\S*|--form\S*|--upload-file|--output|--request|--post-\S+|--json)\b")
+
+
+def _segment_changes_something(segment):
+    tokens = _strip_prefix(_tokenize(segment))
+    if not tokens:
+        return False
+    head, args = os.path.basename(tokens[0].rstrip(")")), tokens[1:]
+    if "$" in tokens[0] or "\\" in tokens[0] or "`" in tokens[0]:
+        return True  # the program's name is worked out when it runs
+    if head in _CHANGES_FILES:
+        return not (args and all(a in _INFO_FLAGS for a in args))
+    if head in ("sed", "yq", "sponge", "perl", "gsed"):
+        return head == "sponge" or any(re.match(r"-\w*i|--in-?place", a) for a in args)
+    if head == "sort":
+        return any(a.startswith(("-o", "--output")) for a in args)
+    if head in ("awk", "gawk", "mawk"):
+        return any(">" in a or "system(" in a or "| " in a for a in args)
+    if head == "find":
+        return any(a in ("-delete", "-fprint", "-fprintf", "-fls") for a in args)
+    if head in ("curl", "wget"):
+        return bool(_CURL_SENDS_RE.search(segment)) or head == "wget"
+    if head == "git":
+        i = 0
+        while i < len(args) and args[i].startswith("-"):
+            i += 2 if args[i] in _GIT_VALUE_FLAGS else 1
+        sub, rest = (args[i], args[i + 1:]) if i < len(args) else ("", [])
+        words = [a for a in rest if not a.startswith("-")]
+        if sub == "clean" and any(re.match(r"-\w*n|--dry-run", a) for a in rest):
+            return False
+        if sub in _GIT_CHANGES:
+            return not (sub in ("worktree", "notes") and words[:1] in ([], ["list"], ["show"]))
+        if sub == "stash":
+            return words[:1] not in (["list"], ["show"])
+        if sub in ("branch", "tag"):
+            return any(re.match(r"-\w*[dDfmM]|--delete|--force|--move", a) for a in rest) or "$" in segment or "`" in segment
+        if sub == "remote":
+            return words[:1] not in ([], ["show"], ["get-url"])
+        if sub == "reflog":
+            return words[:1] in (["expire"], ["delete"])
+        if sub == "config":
+            return len(words) >= 2 and not any(a.startswith(("--get", "-l", "--list")) for a in rest) \
+                or any(a.startswith(("--unset", "--remove", "--replace", "--add", "-e", "--edit")) for a in rest)
+        if sub == "commit":
+            return "$(" in segment or "`" in segment or "--amend" in rest or any(re.match(r"-\w*a", a) for a in rest if a[:2] != "--")
+        return "--output" in segment
+    return False
+
+
+def effect_needs_a_look(command):
+    """True for a command that is easy to read but changes files, git or
+    settings, or opens something secret: only running it shows the effect."""
+    if _SECRET_WORD_RE.search(command) or _PRINTS_ENV_RE.search(command):
+        return True
+    if _REDIRECT_RE.search(_QUOTED_RE.sub("Q", command)):
+        return True
+    return any(_segment_changes_something(seg) for seg in _segments(command))
+
+
 def should_preview(command, intent, risk_score):
     """Preview only what the classifier cannot vouch for: an unread command
-    (intent unknown), a risky one (score 50+), or one that hands control to a
-    script, task runner, package script or interpreter. Never raises; a
-    command this function cannot read is one worth previewing."""
+    (intent unknown), a risky one (score 50+), one that hands control to a
+    script, task runner, package script or interpreter, or one that changes
+    files, git or settings or opens something secret. Never raises; a command
+    this function cannot read is one worth previewing."""
     try:
         if not isinstance(command, str) or not command.strip():
             return False
@@ -248,7 +333,7 @@ def should_preview(command, intent, risk_score):
                 return True
         except (TypeError, ValueError):
             return True
-        return hands_off_control(command)
+        return hands_off_control(command) or effect_needs_a_look(command)
     except Exception:  # noqa: BLE001
         return True
 
