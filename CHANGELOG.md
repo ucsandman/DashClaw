@@ -13,6 +13,10 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ## [Unreleased]
 
+### Changed
+
+- **The CLI now asks for Node 18.13.0 or later.** `@dashclaw/cli` said it supports Node 18.0.0, but it crashes at start on 18.0 to 18.3. 18.13.0 is the oldest version on which every CLI test file passes. `dashclaw up` also runs the app, which still needs Node 20.9 or later.
+
 ### Security
 
 - **A rule limited to a host now also sees the request that is sent.** When a call named a target and also carried an HTTP request in its act, a rule that blocks, asks or warns for one host compared only the target. It compares the address in the request too now, whatever the target says. When it is unclear which host an address names, the rule leans towards firing. These rules can fire more often than before and never less. Calls that carry no request behave as before.
