@@ -12,6 +12,7 @@ import { EVENTS, publishOrgEvent } from '../events';
 import { buildContainmentRef, isContainableAct } from './containment';
 import { getAssumptionAlerts } from '../assumption-notify';
 import { DURABLE_APPROVAL_PROTOCOL } from './durable-approval';
+import { isUnboundMaskedAct } from '../act-fingerprint';
 
 export type GuardSql = ReturnType<typeof getSql>;
 export type GuardData = Record<string, unknown> & { agent_id?: string; agent_name?: string; declared_goal?: string; verification_status?: string; confidence?: number };
@@ -159,7 +160,8 @@ export async function recordRunningAction(
   // of opening a second one and prompting the operator again.
   // Strict approvals need the scope on this decision. The legacy open-request
   // lookup matches the act tuple and cannot establish that scope is identical.
-  if (opts.reuseOpenRequest && result.decision === 'require_approval' && !result.strict_execution_claim) {
+  if (opts.reuseOpenRequest && result.decision === 'require_approval' && !result.strict_execution_claim
+    && !isUnboundMaskedAct(data.act)) {
     const open = await findOpenApprovalRequest(sql, orgId, {
       agentId: record.agent_id,
       actionType: record.action_type,

@@ -57,8 +57,21 @@ export const SECURITY_PATTERNS: SecurityPattern[] = [
   // No bare "key" or "sig" alternatives: they match ordinary query params
   // like "?key=widget" or "?sig=asc" that carry no secret. "signature" and
   // "api_key"/"apikey" stay since those spellings are credential-specific.
-  { name: 'url_query_secret', pattern: /(?<=[?&#])(?:access[_-]?token|auth[_-]?token|token|bearer|api[_-]?key|password|passwd|secret|signature|session(?:id)?|cookie|credential)=[^&#\s'"]+/gi, category: 'url_credential', severity: 'high' },
+  // An unquoted shell operator ends the value: "?token=x;reboot" runs reboot.
+  { name: 'url_query_secret', pattern: /(?<=[?&#])(?:access[_-]?token|auth[_-]?token|token|bearer|api[_-]?key|password|passwd|secret|signature|session(?:id)?|cookie|credential)=[^&#\s'";|<>()`$]+/gi, category: 'url_credential', severity: 'high' },
 ];
+
+const MAY_HOLD_COMMAND = /[;|<>`\n]|\\[nrtcxu0-7]|\$\(|&(?![\w.-]+=)|\w=[ \t]/;
+
+/**
+ * The text that stands in for a secret. Some matches can also be a secret and
+ * the command after it, as in `KEY= reboot` or a password with a `;` in it. The
+ * reviewer of an approval has to know that, though the text stays hidden. Only
+ * letters and underscores: `dashclaw promote` finds redacted commands that way.
+ */
+export function redactionMarker(name: string, hidden: string, mayRun = MAY_HOLD_COMMAND.test(hidden)): string {
+  return `[REDACTED:${name}${mayRun ? '_may_hide_a_command' : ''}]`;
+}
 
 /**
  * Recursively redacts sensitive data from any value (string, array, or object).
@@ -116,7 +129,7 @@ export function scanSensitiveData(text: unknown): ScanResult {
       if (claimed.some(([s, e]) => start >= s && end <= e)) continue;
       claimed.push([start, end]);
       findings.push({ pattern: name, category, severity, preview: full.substring(0, 8) + '***' });
-      redacted = redacted.replace(full, `[REDACTED:${name}]`);
+      redacted = redacted.replace(full, redactionMarker(name, full));
     }
   }
 

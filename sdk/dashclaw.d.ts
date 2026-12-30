@@ -16,6 +16,8 @@ export type Act = {
     content_excerpt?: string;
     [key: string]: unknown;
   };
+  /** Set by the client when it masked a value: ties an approval to the exact act. */
+  fingerprint?: string;
   [key: string]: unknown;
 };
 

@@ -4,6 +4,7 @@
  */
 
 import { stripUnstorableChars } from './pg-text.js';
+import { isActFingerprint } from './act-fingerprint';
 
 const ACTION_TYPES = [
   'build', 'deploy', 'post', 'apply', 'security', 'message', 'api',
@@ -401,6 +402,10 @@ function validateActField(act, addError) {
   if (!ACT_KINDS.includes(act.kind)) {
     addError(`act.kind must be one of: ${ACT_KINDS.join(', ')}`);
     return;
+  }
+  // Bounded to a digest, so nothing else (a raw secret above all) rides in it.
+  if (act.fingerprint !== undefined && !isActFingerprint(act.fingerprint)) {
+    addError('act.fingerprint must be "hmac-sha256:" followed by 64 lowercase hex characters');
   }
   if (act.kind === 'shell') {
     if (typeof act.command !== 'string' || act.command.length === 0) addError('act.command must be a non-empty string for kind "shell"');

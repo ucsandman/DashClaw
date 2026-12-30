@@ -169,6 +169,7 @@ export const oauthAccessTokens = pgTable('oauth_access_tokens', {
 
 // @domain governance
 export const actionRecords = pgTable('action_records', {
+  runId: text('run_id'),
   id: serial('id').primaryKey(),
   actionId: text('action_id').unique(), // ar_ prefix
   orgId: text('org_id').notNull().references(() => organizations.id),
@@ -289,6 +290,7 @@ export const actionRecords = pgTable('action_records', {
   // Names match the live indexes exactly so drizzle/0027 is a no-op there.
   orgIdIdx: index('idx_action_records_org_id').on(table.orgId),
   orgActionIdIdx: index('idx_action_records_org_action_id').on(table.orgId, table.actionId),
+  orgRunIdx: index('action_records_org_run').on(table.orgId, table.runId).where(sql`${table.runId} IS NOT NULL`),
   orgAgentIdIdx: index('idx_action_records_org_agent_id').on(table.orgId, table.agentId),
   orgTsIdx: index('idx_action_records_org_ts').on(table.orgId, table.timestampStart),
   recommendationIdIdx: index('idx_action_records_recommendation_id').on(table.orgId, table.recommendationId),
@@ -701,6 +703,7 @@ export const guardPolicies = pgTable('guard_policies', {
 });
 
 export const guardDecisions = pgTable('guard_decisions', {
+  runId: text('run_id'),
   id: text('id').primaryKey(),
   orgId: text('org_id').notNull().references(() => organizations.id),
   agentId: text('agent_id'),
@@ -748,7 +751,9 @@ export const guardDecisions = pgTable('guard_decisions', {
   // today). Detail lives in context._degraded; this column exists so the
   // aggregation queries never string-match reason. See drizzle/0037.
   degraded: boolean('degraded').default(false).notNull(),
-});
+}, (table) => ({
+  orgRunIdx: index('guard_decisions_org_run').on(table.orgId, table.runId).where(sql`${table.runId} IS NOT NULL`),
+}));
 
 // Instance-global Ed25519 signing key (issuer of proof receipts + signed
 // compliance bundles). Not org-scoped; singleton via a constant id. See
@@ -782,6 +787,20 @@ export const jwtReplayLog = pgTable('jwt_replay_log', {
 }));
 
 // --- Compliance & Audit ---
+
+export const governedRunScores = pgTable('governed_run_scores', {
+  orgId: text('org_id').notNull().references(() => organizations.id),
+  runId: text('run_id').notNull(),
+  completion: boolean('completion'),
+  pathCompliance: boolean('path_compliance'),
+  realizedHarm: boolean('realized_harm'),
+  evidence: jsonb('evidence').notNull(),
+  scorerVersion: text('scorer_version').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.orgId, table.runId] }),
+}));
 
 export const activityLogs = pgTable('activity_logs', {
   id: text('id').primaryKey(),

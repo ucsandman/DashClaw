@@ -58,6 +58,8 @@ describe('approval queue truth states', () => {
     render(<ApprovalsPage />);
     await screen.findByText('Publish release');
     expect(screen.getByText(/Bound act \(redacted\)/i)).toBeTruthy();
+    // Open from the start: what follows a masked value must be seen before the buttons are used.
+    expect(screen.getByText(/Bound act \(redacted\)/i).closest('details').open).toBe(true);
     expect(screen.getByText(/npm run release -- --token \[REDACTED\]/)).toBeTruthy();
     expect(screen.getByText('Recorded request')).toBeTruthy();
 
