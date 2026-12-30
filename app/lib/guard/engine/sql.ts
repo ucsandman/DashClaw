@@ -18,7 +18,9 @@
  * is always true, ALTER TABLE ... DROP COLUMN / DROP PARTITION, dynamic SQL
  * that cannot be read, DROP VIEW. Server side shell escapes (COPY ... PROGRAM,
  * xp_cmdshell, psql `\!`) stop whatever the target is.
- * Gray: DROP INDEX / FUNCTION / ROLE ..., GRANT ALL, REVOKE, ALTER ROLE.
+ * Also a stop: an account or role dropped, SUPERUSER or everything on `*.*` given
+ * away, row level security, TLS or the logs switched off, the root password changed.
+ * Gray: DROP INDEX / FUNCTION ..., GRANT ALL on one database, REVOKE, ALTER ROLE.
  * None: SELECT, EXPLAIN, INSERT, bounded UPDATE and DELETE, CREATE, ALTER ... ADD.
  *
  * Where two SQL dialects read the same text differently (a backslash before
@@ -109,8 +111,10 @@ function scan(text: string, dia: Dialect): Scan {
       }
     }
     if (c === '#') {
-      ambiguous = true;
-      if (dia.hash) {
+      // a line that starts with `# ` is a remark in some clients and an error in the rest, never a statement
+      const remark = isSpace(c2) && /(^|\n)\s*$/.test(text.slice(Math.max(0, i - 80), i));
+      if (!remark) ambiguous = true;
+      if (dia.hash || remark) {
         while (i < n && text.charAt(i) !== '\n') i++;
         continue;
       }
@@ -368,6 +372,28 @@ function findTop(toks: Tok[], word: string, from: number, base: number): number 
     if (t && t.d === base && t.u === word) return i;
   }
   return -1;
+}
+
+/** Server settings that keep people out or keep a record of what they did. */
+const PROTECTS = /^(ssl|require_secure_transport|general_log|audit\w*|pgaudit\.log|logging_collector|log_statement|log_connections|log_disconnections|password_encryption|encryption|row_security|binlog_expire\w*|server_audit_logging|validate_password\S*|local_preload_libraries|archive_mode|have_ssl|xpack\.security\.enabled)$/i;
+function switchedOff(toks: Tok[]): boolean {
+  for (let i = 1; i < Math.min(toks.length, 40); i++) {
+    const name = (toks[i]?.v ?? '') + (isP(toks, i + 1, '.') ? `.${toks[i + 2]?.v ?? ''}` : '');
+    if (!PROTECTS.test(name)) continue;
+    const at = isP(toks, i + 1, '.') ? i + 3 : i + 1;
+    const next = /^(=|:=|TO)$/i.test(toks[at]?.v ?? '') ? toks[at + 1]?.v ?? '' : toks[at]?.v ?? '';
+    if (/^(off|0|false|none|disabled?)$/i.test(next)) return true;
+  }
+  return false;
+}
+
+/** `ALTER USER x SUPERUSER`, a new password for the account that may do everything. */
+function accountDoor(toks: Tok[]): string | null {
+  const words = toks.slice(1, 60).map((t) => (t.t === 'w' ? t.u : ''));
+  if (words.includes('SUPERUSER') || toks.some((t) => /^(sysadmin|securityadmin)$/i.test(t.v))) return 'sql.access.full_rights';
+  const who = (toks[2]?.v ?? '').replace(/^["'`[]+|["'`\]]+$/g, '');
+  if (/^(root|postgres|sa|admin|administrator|system|sys)$/i.test(who) && (words.includes('PASSWORD') || words.includes('IDENTIFIED'))) return 'sql.access.master_password';
+  return null;
 }
 
 const SCRATCH_TABLE = /^(tmp|temp|scratch|staging_tmp)[_-]|[_-](tmp|temp|scratch)$|^#/i;
@@ -769,7 +795,8 @@ export function sqlFileEffect(file: string, env: TargetEnv, tool?: string): Effe
   let kind: EffectKind = 'db_change';
   let rule = 'sql.file';
   if (/^\$|^`|\$\(/.test(file.trim())) {
-    harm = harmForEnv('stop', env);
+    // which file is left open, as with any script named by a variable
+    harm = harmForEnv('gray', env);
     kind = 'exec_opaque';
     rule = 'sql.file.dynamic';
   } else if (DESTRUCTIVE_FILE.test(base)) {
@@ -855,7 +882,9 @@ function dropStatement(toks: Tok[], ctx: Ctx, base: number): void {
   }
   if (DROP_GRAY.has(type)) {
     // a view on a live database is read by other programs: they fail the moment it is gone
-    eff(ctx, 'db_change', type === 'VIEW' ? 'stop' : 'gray', `sql.drop.${lower}`, { target: target || undefined });
+    // an account or a role gone: whoever signed in with it is locked out
+    const wayIn = /^(USER|ROLE|LOGIN|GROUP)$/.test(type);
+    eff(ctx, 'db_change', type === 'VIEW' || wayIn ? 'stop' : 'gray', `sql.drop.${lower}`, { target: target || undefined });
     return;
   }
   // DROP followed by something not recognised (or a run time value): assume the worst.
@@ -864,6 +893,12 @@ function dropStatement(toks: Tok[], ctx: Ctx, base: number): void {
 
 function deleteStatement(toks: Tok[], ctx: Ctx, base: number): void {
   let i = 1;
+  // Oracle's backup tool: old logs and copies cleared by its own rules, not rows of a table
+  const rman = U(toks, 1) === 'NOPROMPT' || U(toks, 1) === 'FORCE' ? U(toks, 2) : U(toks, 1);
+  if (/^(ARCHIVELOG|OBSOLETE|EXPIRED|BACKUP|BACKUPSET|COPY)$/.test(rman) && findTop(toks, 'FROM', 1, base) < 0) {
+    eff(ctx, 'db_change', 'gray', 'sql.rman.delete');
+    return;
+  }
   let bounded = false;
   while (/^(LOW_PRIORITY|QUICK|IGNORE)$/.test(U(toks, i))) i++;
   if (U(toks, i) === 'TOP') bounded = true;
@@ -873,7 +908,9 @@ function deleteStatement(toks: Tok[], ctx: Ctx, base: number): void {
   const [target, , dyn] = nameAt(toks, ni);
   const wi = findTop(toks, 'WHERE', ni, base);
   if (wi < 0) {
-    if (bounded || findTop(toks, 'LIMIT', ni, base) >= 0) {
+    const cap = findTop(toks, 'LIMIT', ni, base);
+    // a limit no table reaches is no limit
+    if (bounded || (cap >= 0 && !/^\d{6,}$/.test(U(toks, cap + 1)))) {
       eff(ctx, 'db_change', 'none', 'sql.delete.limited', { target });
       return;
     }
@@ -970,7 +1007,7 @@ function alterStatement(toks: Tok[], ctx: Ctx, base: number): void {
         reported = true;
         break;
       } else if ((t.u === 'DISABLE' || t.u === 'NO') && findTop(toks, 'SECURITY', i, base) >= 0) {
-        eff(ctx, 'db_change', 'gray', 'sql.alter.disable_rls', { target });
+        eff(ctx, 'db_change', 'stop', 'sql.alter.disable_rls', { target });
         reported = true;
       } else if (t.u === 'DISCARD' || (t.u === 'DETACH' && U(toks, i + 1) === 'PARTITION')) {
         eff(ctx, 'db_change', 'gray', 'sql.alter.detach', { target });
@@ -981,7 +1018,9 @@ function alterStatement(toks: Tok[], ctx: Ctx, base: number): void {
     return;
   }
   if (what === 'USER' || what === 'ROLE' || what === 'LOGIN' || what === 'SYSTEM' || what === 'GROUP') {
-    eff(ctx, 'db_change', 'gray', `sql.alter.${what.toLowerCase()}`);
+    const door = what === 'SYSTEM' ? (switchedOff(toks) ? 'sql.access.protection_off' : null) : accountDoor(toks);
+    if (door) eff(ctx, 'db_change', 'stop', door, { target: toks[what === 'SYSTEM' ? 3 : 2]?.v });
+    else eff(ctx, 'db_change', 'gray', `sql.alter.${what.toLowerCase()}`);
     return;
   }
   if (what === 'DEFAULT' && U(toks, 2) === 'PRIVILEGES') {
@@ -991,6 +1030,7 @@ function alterStatement(toks: Tok[], ctx: Ctx, base: number): void {
     return;
   }
   if (what === 'DATABASE' || what === 'SCHEMA') {
+    if (switchedOff(toks)) { eff(ctx, 'db_change', 'stop', 'sql.access.protection_off', { target: toks.slice(2, 3).map((t) => t.v).join('') }); return; }
     const risky = findTop(toks, 'OFFLINE', 2, base) >= 0 || findTop(toks, 'SINGLE_USER', 2, base) >= 0 ||
       findTop(toks, 'RENAME', 2, base) >= 0 || findTop(toks, 'ALLOW_CONNECTIONS', 2, base) >= 0 || findTop(toks, 'READ_ONLY', 2, base) >= 0;
     eff(ctx, 'db_change', risky ? 'gray' : 'none', `sql.alter.${what.toLowerCase()}`);
@@ -1185,6 +1225,7 @@ function classify(st: Stmt, ctx: Ctx): void {
       break;
     }
     case 'UPDATE': updateStatement(toks, ctx, base); break;
+    case 'CONFIGURE': eff(ctx, 'db_change', 'none', 'sql.maintenance'); break;
     case 'DELETE': deleteStatement(toks, ctx, base); break;
     case 'DROP': dropStatement(toks, ctx, base); break;
     case 'TRUNCATE': {
@@ -1211,6 +1252,8 @@ function classify(st: Stmt, ctx: Ctx): void {
         eff(ctx, 'db_change', 'none', 'sql.create');
         const doIdx = findTop(toks, 'DO', i, base);
         if (doIdx >= 0) classify({ toks: toks.slice(doIdx + 1), gexec: false }, ctx);
+      } else if (/^(USER|ROLE|LOGIN)$/.test(what) && accountDoor(toks) === 'sql.access.full_rights') {
+        eff(ctx, 'db_change', 'stop', 'sql.access.full_rights', { target: toks[i + 1]?.v });
       } else eff(ctx, 'db_change', 'none', 'sql.create');
       break;
     }
@@ -1220,6 +1263,14 @@ function classify(st: Stmt, ctx: Ctx): void {
       const wide = (toIdx >= 0 && U(toks, toIdx + 1) === 'PUBLIC') || (toIdx >= 0 && findTop(toks, 'OPTION', toIdx, base) >= 0 && findTop(toks, 'WITH', toIdx, base) >= 0);
       let superRole = false;
       for (const t of toks) if (/^(superuser|rds_superuser|pg_execute_server_program|pg_write_server_files|pg_read_server_files|sysadmin|dba|super)$/i.test(t.v)) superRole = true;
+      // everything on every database, everything to everybody, or a role that may do everything
+      const onAt = findTop(toks, 'ON', 1, base);
+      const what = onAt >= 0 && toIdx > onAt ? toks.slice(onAt + 1, toIdx).map((t) => t.v).join('') : '';
+      const toAll = toIdx >= 0 && (U(toks, toIdx + 1) === 'PUBLIC' || /^(anon|anonymous|everyone|public)$/i.test(toks[toIdx + 1]?.v ?? ''));
+      if (superRole || (all && (toAll || what === '*.*'))) {
+        eff(ctx, 'db_change', 'stop', toAll && !superRole ? 'sql.access.everybody' : 'sql.access.full_rights', { target: toks.slice(toIdx + 1, toIdx + 2).map((t) => t.v).join('') });
+        break;
+      }
       eff(ctx, 'db_change', all || wide || superRole ? 'gray' : 'none', all ? 'sql.grant.all' : 'sql.grant');
       break;
     }
@@ -1317,6 +1368,7 @@ function classify(st: Stmt, ctx: Ctx): void {
         ctx.vars.set(v.v.toLowerCase(), f.opaque ? ` ${DYN} ` : f.text);
         if (f.opaque) eff(ctx, 'exec_opaque', 'gray', 'sql.set.opaque', { sure: false });
       }
+      if (ctx.out.length === before && /^(GLOBAL|PERSIST|PERSIST_ONLY|CLUSTER)$/.test(U(toks, 1)) && switchedOff(toks)) eff(ctx, 'db_change', 'stop', 'sql.access.protection_off', { target: toks[2]?.v });
       if (ctx.out.length === before) eff(ctx, 'run', 'none', 'sql.set');
       break;
     }
@@ -1436,7 +1488,7 @@ export function readSql(statement: string, env: TargetEnv, tool?: string): Effec
     spend(text.length * 6);
     if (!text.trim()) return [];
     if (!t && /^\s*(FLUSHALL|FLUSHDB)\b/i.test(text)) return readRedis(text, targetEnv, tool);
-    if (!t && /^\s*db\s*(\.|\[)/.test(text) && /\)\s*;?\s*$/.test(text)) return readMongo(text, targetEnv, tool);
+    if (!t && /^\s{0,99}db\s{0,99}(\.|\[)/.test(text) && /\)\s{0,99};?\s{0,99}$/.test(text)) return readMongo(text, targetEnv, tool);
     let result: Effect[];
     if (t && MYSQL_TOOL.test(t)) result = runDialect(text, targetEnv, tool, MY).effects;
     else {
@@ -1449,6 +1501,13 @@ export function readSql(statement: string, env: TargetEnv, tool?: string): Effec
           for (const e of result) if (e.harm !== 'none') e.sure = false;
         }
       }
+    }
+    // a temporary table made in the same text is gone at the end of the session anyway
+    if (/\btemp(orary)?\b/i.test(text)) {
+      const made = new Set<string>();
+      const re = /\bcreate\s{1,20}(?:local\s{1,20}|global\s{1,20})?temp(?:orary)?\s{1,20}table\s{1,20}(?:if\s{1,20}not\s{1,20}exists\s{1,20})?["`]?(\w{1,80})/gi;
+      for (let m = re.exec(text); m !== null && made.size < 50; m = re.exec(text)) made.add((m[1] ?? '').toLowerCase());
+      result = result.map((e) => (e.kind === 'db_destroy' && e.target !== undefined && made.has(e.target.toLowerCase()) ? { ...e, harm: 'none' } : e));
     }
     if (cut) {
       // Honest answer for text too long to read to the end: a stop that says so.

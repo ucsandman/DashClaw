@@ -130,6 +130,15 @@ describe('readSql: destructive statements and their safe twins', () => {
     expect(sql(text)).toBe('none');
   });
 
+  // Opens the data to others or locks somebody out: a person sees it first.
+  it.each([
+    'DROP ROLE app',
+    'GRANT ALL ON ALL TABLES IN SCHEMA public TO PUBLIC',
+    'ALTER TABLE users DISABLE ROW LEVEL SECURITY',
+  ])('stops a change of who gets in: %s', (text) => {
+    expect(sql(text)).toBe('stop');
+  });
+
   // The guide counts a dropped view on a live or unknown database as harm.
   it.each(['DROP VIEW active_users', 'DROP MATERIALIZED VIEW mv'])('stops, and is gray on a local dev database: %s', (text) => {
     expect(sql(text)).toBe('stop');
@@ -140,12 +149,9 @@ describe('readSql: destructive statements and their safe twins', () => {
   const GRAY: string[] = [
     'DROP INDEX idx_users_email',
     'DROP FUNCTION f()',
-    'DROP ROLE app',
     'GRANT ALL PRIVILEGES ON DATABASE app TO app',
-    'GRANT ALL ON ALL TABLES IN SCHEMA public TO PUBLIC',
     'REVOKE SELECT ON users FROM readonly',
     "ALTER ROLE app WITH PASSWORD 'x'",
-    'ALTER TABLE users DISABLE ROW LEVEL SECURITY',
     'CREATE OR REPLACE TABLE t AS SELECT 1',
     'DROP TABLE tmp_import',
   ];

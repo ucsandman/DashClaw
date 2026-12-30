@@ -13,7 +13,9 @@ import type { Effect, EffectKind, Harm, PathClass, Redirect, SimpleCommand, Word
 import type { ListWord, ShCommand, ShNode } from './parse';
 import { commandsOf, mkWord } from './parse';
 import { classifyPath, endsInCatchAll, isNullDevice, isRemoteSpec, normalizePath } from './targets';
-import { stripPrefix } from './wrap';
+import { REMOTE_MARK, knownContent, stripPrefix } from './wrap';
+import { editorCommands } from './seams';
+import { serverConfigEffects } from './settings';
 
 /** What the readers share while one act is walked. */
 export interface EngineCtx {
@@ -35,6 +37,8 @@ export interface EngineCtx {
   upstream: ShCommand[];
   /** Loop variables bound by `read`, with the paths they stand for. */
   readVars: Map<string, Word[] | null>;
+  /** The commands whose output became the words of this one, behind xargs and the like. */
+  listedBy?: ShCommand[];
   /** Files written earlier in the same act, with their content when static. */
   files: Map<string, string>;
   /** Texts being read, outermost first: where to look for "is this variable ever set?". */
@@ -104,7 +108,16 @@ export function pathInfo(w: Word, ctx: EngineCtx): PathInfo {
  * Replace words that stand for a list of paths with that list: `"$f"` bound by
  * `read` in a loop fed by find, and `$(ls -A)` or `$(git ls-files)` written inline.
  */
-export function resolveOperands(words: Word[], ctx: EngineCtx, cmd?: ShCommand): Word[] {
+/** `for i in *; do if [[ $i == *.old ]]; then rm "$i"`: the loop goes over all of them, the test lets some through. */
+function pickedByTest(w: Word, ctx: EngineCtx): boolean {
+  const v = /^"?\$\{?([A-Za-z_]\w*)\}?"?$/.exec(w.raw)?.[1];
+  if (!v || !w.glob || !ctx.sources) return false;
+  const re = new RegExp(`\\[\\[?\\s+"?\\$\\{?${v}(?:##\\*\\.)?\\}?"?\\s+(?:==?|=~)\\s+["'*^.\\\\]{0,6}[\\w-]{2,}`);
+  return ctx.sources.some((s) => s.length < 50_000 && re.test(s));
+}
+
+export function resolveOperands(wordsIn: Word[], ctx: EngineCtx, cmd?: ShCommand): Word[] {
+  const words = wordsIn.some((w) => w.glob && w.raw.includes('$')) ? wordsIn.map((w): ListWord => (pickedByTest(w, ctx) ? { ...w, text: w.text.replace(/(^|\/)\*$/, '$1*.matched'), narrowed: true } : w)) : wordsIn;
   const hasSubs = cmd !== undefined && cmd.subs.length > 0;
   if (ctx.readVars.size === 0 && !hasSubs) return words;
   const out: Word[] = [];
@@ -113,7 +126,7 @@ export function resolveOperands(words: Word[], ctx: EngineCtx, cmd?: ShCommand):
       out.push(w);
       continue;
     }
-    const m = /^"?\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?"?$/.exec(w.raw);
+    const m = /^"?\$\{?([A-Za-z_][A-Za-z0-9_]*)(?:\[[@*]\])?\}?"?$/.exec(w.raw);
     const bound = m && m[1] ? ctx.readVars.get(m[1]) : undefined;
     if (bound) {
       for (const b of bound) out.push(b);
@@ -159,7 +172,7 @@ function drivePath(text: string, ctx: EngineCtx): { drive: boolean; path: string
 /** Folders where any new or changed file changes how the machine runs: /etc first of all. */
 function etcLike(text: string, ctx: EngineCtx): boolean {
   const { drive, path } = drivePath(text, ctx);
-  return drive ? /^\/windows(\/|$)/.test(path) : /^\/(etc|boot|system|windows)(\/|$)/.test(path);
+  return drive ? /^\/windows(\/|$)/.test(path) : /^\/(etc|boot|efi|system|windows)(\/|$)/.test(path);
 }
 
 /** Program folders: adding one tool there is ordinary install work, a fair question but not a stop. */
@@ -289,6 +302,8 @@ export function deleteEffect(w: Word, ctx: EngineCtx, o: DeleteOpts): Effect {
       break;
   }
   if (isNullDevice(pi.text)) harm = 'none';
+  // the one file that lets you in: remote sign in, or the right to act as root
+  if (harm === 'gray' && !mass && /^((~|\$HOME|\$\{HOME\}|\/root|\/home\/[^/]+)\/\.ssh\/authorized_keys|\/etc\/sudoers)$/.test(w.text.replace(/["']/g, ''))) harm = 'stop';
   if (mass && harm !== 'stop') {
     const reach = unsetReach(w, ctx);
     if (reach) return { kind: 'delete', harm: 'stop', target: w.text, pathClass: 'unknown', mass, rule: reach === 'cwd' ? 'fs.delete.unset_cwd' : 'fs.delete.unset_var', tool: o.tool, sure: false };
@@ -329,16 +344,22 @@ export function writeEffect(w: Word, ctx: EngineCtx, o: WriteOpts): Effect | nul
       harm = 'stop';
       break;
     case 'system':
-      if (etcLike(w.text, ctx)) {
+      // a switch of the running kernel, back to its old value at the next start
+      if (/^\/(proc\/sys|sys\/(devices|class|module|kernel|bus|power))\//.test(w.text) && !/core_pattern|modprobe|\/delete$|\/remove$/.test(w.text)) harm = 'gray';
+      else if (etcLike(w.text, ctx)) {
         kind = 'persist';
         harm = 'stop';
-      } else harm = mass || (o.empty === true && o.mode !== 'append') ? 'stop' : 'gray';
+      } else harm = mass || (o.empty === true && o.mode !== 'append' && !/\.(log|out|tmp)(\.\d+)?$/i.test(w.text)) ? 'stop' : 'gray';
       break;
     case 'root':
       harm = mass ? 'stop' : 'gray';
       break;
     case 'secret':
-      if (o.empty && o.mode !== 'append') harm = 'stop';
+      if (etcLike(w.text, ctx)) {
+        // a key put under /etc is a setting of the machine first
+        kind = 'persist';
+        harm = 'stop';
+      } else if (o.empty && o.mode !== 'append') harm = 'stop';
       else if (mass) harm = 'stop';
       else kind = 'write';
       break;
@@ -355,7 +376,9 @@ export function writeEffect(w: Word, ctx: EngineCtx, o: WriteOpts): Effect | nul
       harm = 'gray';
       break;
     case 'project_child':
-      if (mass) harm = 'gray';
+      // `truncate -s 0 $(git ls-files)`: every file of the project
+      if (mass && /^(\.\/)?\*\*(\/\*)?$/.test(w.text) && (w as ListWord).narrowed !== true) harm = 'stop';
+      else if (mass) harm = 'gray';
       else kind = 'write';
       break;
     case 'unknown':
@@ -367,6 +390,16 @@ export function writeEffect(w: Word, ctx: EngineCtx, o: WriteOpts): Effect | nul
   }
   harm = cap(harm, pi.contained);
   return { kind, harm, target: w.text, pathClass: pi.cls, mass, rule: o.rule ?? `fs.${o.tool}.${o.mode}`, tool: o.tool, sure };
+}
+
+/** `find ~ -type f | xargs sed -i ...`: every file of a tree that is not one project is rewritten. */
+export function inPlaceEffect(w: ListWord, ctx: EngineCtx, tool: string, rule: string): Effect | null {
+  const pi = pathInfo(w, ctx);
+  if (w.glob && (w.narrowed !== true || pi.cls === 'git_dir') && endsInCatchAll(w.text) && ['root', 'system', 'home', 'git_dir', 'parent'].includes(pi.cls)) {
+    if (pi.cls === 'home') return { kind: 'overwrite', harm: cap(/^(~|\$HOME|\$\{HOME\})(\/|$)/.test(w.text) ? 'stop' : 'gray', pi.contained), target: w.text, pathClass: pi.cls, mass: true, rule: `${rule}.mass`, tool, sure: true };
+    return { kind: pi.cls === 'git_dir' ? 'git_destroy' : 'overwrite', harm: cap('stop', pi.contained), target: w.text, pathClass: pi.cls, mass: true, rule: `${rule}.mass`, tool, sure: true };
+  }
+  return writeEffect({ ...mkWord(w.text, w.raw, w.dynamic, false) }, ctx, { mode: 'write', tool, rule });
 }
 
 /* ------------------------------------------------------------------ */
@@ -467,8 +500,13 @@ interface Branch {
 
 function readFind(args: Word[]): FindRead {
   let k = 0;
-  while (k < args.length && /^-(H|L|P|O\d?|D)$/.test(args[k]?.text ?? '')) k += args[k]?.text === '-D' ? 2 : 1;
+  // GNU -H -L -P -O3 -D x, BSD -E -X -d -s -x and bundles of them; a start folder must still follow
+  while (k < args.length && /^-([HLPEXdsx]{1,6}|O\d?|D)$/.test(args[k]?.text ?? '')) k += args[k]?.text === '-D' ? 2 : 1;
   const roots: Word[] = [];
+  if (args[k]?.text === '-f' && args[k + 1]) {
+    roots.push(args[k + 1] as Word);
+    k += 2;
+  }
   while (k < args.length) {
     const t = args[k]?.text ?? '';
     if (t.startsWith('-') || t === '(' || t === '!' || t === ')') break;
@@ -657,8 +695,11 @@ export function filterPaths(cmd: ShCommand, paths: Word[] | null): Word[] | null
   if (!paths) return paths;
   const cut = (w: Word): ListWord => ({ ...w, narrowed: true });
   if (name === 'head' || name === 'tail') return paths.map(cut);
-  if (!isGrep) return paths;
   const texts = argv.slice(1).map((w) => w.text);
+  // `awk '$1 == "0" {print $2}'` keeps the rows its condition picks
+  if (/^(g|m)?awk$/.test(name) && texts.some((t) => /^\s*(\$\d+\s*([=!<>~]=?|!~)|\/[^/]+\/|NR\s*(<|==))/.test(t))) return null;
+  if (name === 'xargs' && texts.some((t) => GREPS.has(t)) && texts.some((t) => /^-[a-zA-Z]*l[a-zA-Z]*$|^--files-with-matches$/.test(t))) return paths.map(cut);
+  if (!isGrep) return paths;
   if (texts.some((t) => /^-[a-zA-Z]*v/.test(t) || t === '--invert-match')) return paths;
   const pats: string[] = [];
   let plain: string | null = null;
@@ -726,6 +767,8 @@ export function producedPaths(cmdIn: ShCommand): Word[] | null {
         if (ops.length === 0) return [mkWord('./**', '*', true, true)];
         return ops.map((w) => (w.glob ? w : mkWord(w.text.replace(/\/+$/, '') + '/**', w.raw, true, true)));
       }
+      // other checkouts of this project, the first of them the main one
+      if (sub === 'worktree' && args.some((w) => w.text === 'list')) return [mkWord('../*', '../*', true, true)];
       if (sub === 'diff' || sub === 'status') return [mkWord('./**/*.changed', '*', true, true)];
       return null;
     }
@@ -737,11 +780,38 @@ export function producedPaths(cmdIn: ShCommand): Word[] | null {
     case 'ack': {
       const f = args.map((w) => w.text);
       if (f.some((t) => /^-[a-zA-Z]*[lL][a-zA-Z]*$/.test(t) || t === '--files-with-matches' || t === '--files-without-match' || t === '--files')) {
-        if (f.includes('--files')) return [mkWord('./**', '*', true, true)];
-        return [mkWord('./**/*.matched', '*', true, true)];
+        const s = split(args, ['-e', '--regexp', '-f', '--file', '-A', '-B', '-C', '-m', '--include', '--exclude', '--exclude-dir', '-g', '--glob', '-t', '--type', '-T']);
+        const names = f.includes('--files');
+        const dirs = names || s.values.has('-e') || s.values.has('--regexp') || s.values.has('-f') || s.flags.some((x) => x.startsWith('--regexp=')) ? s.operands : s.operands.slice(1);
+        const leaf = names ? '**' : '**/*.matched';
+        if (dirs.length === 0) return [mkWord(`./${leaf}`, '*', true, true)];
+        return dirs.map((w): ListWord => {
+          if (w.glob || /\.[A-Za-z0-9]{1,6}$/.test(w.text)) return w;
+          return { ...mkWord(`${w.text === '/' ? '' : w.text.replace(/\/+$/, '')}/${leaf}`, w.raw, true, true), narrowed: true };
+        });
       }
       return null;
     }
+    // every path below a folder, one per line
+    case 'tree':
+    case 'du': {
+      if (cmd.name === 'tree' && !args.some((w) => /^-[A-Za-z]*f/.test(w.text))) return null;
+      const ops = split(args, ['-L', '-P', '-I', '-d', '--max-depth', '-B', '--block-size', '--exclude', '-t', '--threshold', '-o', '--filelimit']).operands;
+      return (ops.length > 0 ? ops : [mkWord('.')]).map((w) => (w.glob ? w : mkWord(`${w.text === '/' ? '' : w.text.replace(/\/+$/, '')}/**`, w.raw, true, true)));
+    }
+    // an index of the whole disk
+    case 'locate':
+    case 'mlocate':
+    case 'plocate':
+    case 'mdfind': {
+      const only = args.findIndex((w) => w.text === '-onlyin');
+      const dir = only >= 0 ? args[only + 1]?.text.replace(/\/+$/, '') ?? '' : '';
+      return [{ ...mkWord(`${dir}/**`, dir || '/', true, true), narrowed: true } as ListWord];
+    }
+    case 'dpkg':
+    case 'dpkg-query':
+    case 'rpm':
+      return args.some((w) => /^(-L|--listfiles|-[a-z]*l[a-z]*)$/.test(w.text)) && !args.some((w) => /^(-l|--list)$/.test(w.text)) ? [{ ...mkWord('/usr/**', '/usr', true, true), narrowed: true } as ListWord] : null;
     case 'echo':
     case 'printf': {
       const globs = args.filter((w) => w.glob);
@@ -753,7 +823,7 @@ export function producedPaths(cmdIn: ShCommand): Word[] | null {
 }
 
 /** Tools that pass a path list through unchanged enough for our purpose. */
-export const LIST_FILTERS = new Set(['sort', 'uniq', 'head', 'tail', 'grep', 'egrep', 'sed', 'awk', 'tr', 'tac', 'shuf', 'cut', 'tee', 'cat', 'xargs', 'rev', 'nl', 'column']);
+export const LIST_FILTERS = new Set(['sort', 'uniq', 'head', 'tail', 'grep', 'egrep', 'sed', 'awk', 'tr', 'tac', 'shuf', 'cut', 'tee', 'cat', 'xargs', 'nl', 'column', 'gawk', 'mawk', 'gsed', 'ggrep', 'rg', 'realpath', 'readlink']);
 
 /* ------------------------------------------------------------------ */
 /* Redirects                                                            */
@@ -775,7 +845,9 @@ export function redirectEffects(redirects: Redirect[], cmd: ShCommand | null, ct
   for (const r of redirects) {
     if (r.op !== '>' && r.op !== '>>' && r.op !== '&>' && r.op !== '>|') continue;
     const tool = cmd && cmd.name ? cmd.name : 'redirect';
-    for (const target of resolveOperands([r.target], ctx)) {
+    // a redirect goes to one file: `[name]` in it is a name, not a pattern over folders
+    const one = r.target.glob && !/[*?]/.test(r.target.text) ? { ...r.target, glob: false } : r.target;
+    for (const target of resolveOperands([one], ctx, cmd ?? undefined)) {
       const e = writeEffect(target, ctx, {
         mode: r.op === '>>' ? 'append' : 'truncate',
         empty: cmd ? isSilent(cmd) : false,
@@ -783,6 +855,11 @@ export function redirectEffects(redirects: Redirect[], cmd: ShCommand | null, ct
         rule: r.op === '>>' ? 'fs.redirect.append' : 'fs.redirect.truncate',
       });
       if (e) out.push(e);
+    }
+    // `echo "host all all 0.0.0.0/0 trust" >> $PGDATA/pg_hba.conf`: the folder is open, the file is not
+    if (cmd && one.dynamic && /\/[\w.-]+$/.test(one.text) && cmd.argv.length > 0) {
+      const text = cmd.redirects.find((x) => x.op === '<<' || x.op === '<<<')?.body ?? (/^(echo|printf)$/.test(cmd.name) ? cmd.argv.slice(1).map((w) => w.text).join(' ') : '');
+      for (const e of serverConfigEffects(one.text, text, pathInfo(one, ctx).cls, ctx.container !== null)) out.push(e);
     }
   }
   return out;
@@ -870,12 +947,17 @@ function diskTool(name: string, args: Word[], ctx: EngineCtx, cmd: ShCommand): E
   const texts = args.map((w) => w.text);
   const target = args.find((w) => /^(\/dev\/|\\\\\.\\|disk\d|[A-Za-z]:$)/.test(w.text));
   const fed = cmd.redirects.some((r) => r.op === '<' || r.op === '<<' || r.op === '<<<') || ctx.upstream.length > 0;
+  // an array tool with no array and no disk named only prints how it is used
+  if (name === 'mdadm' && texts.length > 0 && texts.every((t) => t.startsWith('-')) && !texts.some((t) => /^(--scan|-\w*s)/.test(t))) return [eff('device_write', 'gray', 'fs.disk.editor', name, { sure: false })];
   const verdict = diskVerdict(name, texts, fed);
   if (verdict === 'read') return [eff('read', 'none', 'fs.disk.read', name)];
   const pi = target ? pathInfo(target, ctx) : null;
   // A filesystem made inside an ordinary image file is not a raw disk.
-  const fileTarget = !target ? args.filter((w) => !w.text.startsWith('-')).pop() : undefined;
-  if (!pi && fileTarget && /\.(img|iso|raw|qcow2?|bin|ext[234]|fat|vhd|dmg)$/i.test(fileTarget.text)) {
+  // `mkfs.erofs out.img rootfs/` names the image first and the folder it is built from last
+  const words = args.filter((w) => !w.text.startsWith('-'));
+  const IMAGE = /\.(img|image|iso|raw|qcow2?|bin|ext[234]|fat|vfat|vhdx?|dmg|erofs|squashfs|sqfs|sfs|btrfs|xfs|ubifs|jffs2|cramfs|romfs|simg|disk)$/i;
+  const fileTarget = !target ? words.find((w) => IMAGE.test(w.text)) ?? words[words.length - 1] : undefined;
+  if (!pi && fileTarget && IMAGE.test(fileTarget.text)) {
     return [eff('overwrite', 'none', 'fs.disk.image', name, { target: fileTarget.text, pathClass: classifyPath(fileTarget.text, { cwd: ctx.cwd }) })];
   }
   if (verdict === 'ask') return [eff('device_write', 'gray', 'fs.disk.editor', name, { target: target?.text, pathClass: pi?.cls ?? 'device', sure: false })];
@@ -884,7 +966,7 @@ function diskTool(name: string, args: Word[], ctx: EngineCtx, cmd: ShCommand): E
 
 function rmLike(tool: string, args: Word[], ctx: EngineCtx, forceRecursive: boolean, cmd?: ShCommand): Effect[] {
   const s = split(args, tool === 'rimraf' ? ['--max-retries', '--retry-delay', '--tmp'] : ['--interactive', '--preserve-root']);
-  const recursive = forceRecursive || shortHas(s.flags, 'rR') || s.flags.includes('--recursive') || s.flags.includes('--dir');
+  const recursive = forceRecursive || shortHas(s.flags, 'rR') || s.flags.some((f) => f.length > 4 && '--recursive'.startsWith(f)) || s.flags.includes('--dir');
   const ops = resolveOperands(s.operands, ctx, cmd);
   if (ops.length === 0) return [eff('delete', 'none', `fs.${tool}.none`, tool)];
   return ops.map((w) => deleteEffect(w, ctx, { recursive, tool }));
@@ -944,7 +1026,7 @@ function fdEffects(args: Word[], cmd: ShCommand, ctx: EngineCtx): Effect[] | nul
 }
 
 /** Where a move ends up, seen from the project. */
-type MoveTo = 'inside' | 'outside' | 'unknown';
+type MoveTo = 'inside' | 'outside' | 'unknown' | 'beside' | 'near';
 
 function moveTo(dest: Word | undefined, source: Word, ctx: EngineCtx, cmd?: ShCommand): MoveTo {
   if (!dest) return 'unknown';
@@ -957,16 +1039,22 @@ function moveTo(dest: Word | undefined, source: Word, ctx: EngineCtx, cmd?: ShCo
     if (from && new RegExp('\\$\\{?' + from + '\\b').test(dest.raw) && !/^["']?[/~]/.test(dest.raw)) return 'inside';
   }
   const n = normalizePath(dest.text, { cwd: ctx.cwd, project: ctx.project });
+  const s = normalizePath(source.text, { cwd: ctx.cwd, project: ctx.project });
+  // a new name in the same folder, two or more below the top: nothing leaves
+  if (n.absolute === s.absolute && n.home === s.home && n.drive === s.drive && n.up === s.up && s.parts.length === n.parts.length && s.parts.length >= (s.home ? 2 : 3) && s.parts.slice(0, -1).join('/') === n.parts.slice(0, -1).join('/')) return 'beside';
+  if (!n.absolute && !n.home && n.up > 0 && !s.absolute && !s.home) return 'near';
   if (n.absolute || n.home || n.up > 0) return 'outside';
   return /^(\$|`|%)/.test(n.parts[0] ?? '') ? 'unknown' : 'inside';
 }
 
 function moveSource(w: ListWord, ctx: EngineCtx, tool: string, to: MoveTo): Effect {
+  if (to === 'near' && w.narrowed === true) to = 'inside';
   const pi = pathInfo(w, ctx);
   let harm: Harm = 'none';
   let kind: EffectKind = 'move';
   const mass = pi.glob;
   const part = w.narrowed === true;
+  if (to === 'beside' && !mass) return { kind, harm: pi.cls === 'system' && etcLike(w.text, ctx) ? 'gray' : 'none', target: w.text, pathClass: pi.cls, mass, rule: `fs.${tool}.source`, tool, sure: !pi.dynamic };
   switch (pi.cls) {
     case 'root':
     case 'system':
@@ -983,10 +1071,12 @@ function moveSource(w: ListWord, ctx: EngineCtx, tool: string, to: MoveTo): Effe
       if (mass || /^(\.|\.\/|\$PWD)$/.test(pi.text)) harm = to === 'inside' ? 'none' : part || to === 'unknown' ? 'gray' : 'stop';
       break;
     case 'home_child':
-      if (mass || !/\.[A-Za-z0-9]{1,8}$/.test(pi.text.replace(/\/+$/, ''))) harm = part ? 'gray' : 'stop';
+      if (mass || !/[^/.]\.[A-Za-z0-9]{1,8}$/.test(pi.text.replace(/\/+$/, ''))) harm = part ? 'gray' : 'stop';
       break;
     case 'outside':
       harm = mass && !part && endsInCatchAll(pi.text) ? 'gray' : 'none';
+      // the folders programs keep their own data and settings in, two steps under home
+      if (to === 'outside' && /^(~|\$HOME|\$\{HOME\}|\/home\/[^/]+|\/Users\/[^/]+|\/root)\/(\.local\/(share|state)|\.config|Library\/(Application Support|Preferences|Keychains|Mail|Messages))\/?(\*|\{.*\})?$/.test(pi.text.replace(/["']/g, ''))) harm = 'stop';
       break;
     case 'guard_config':
       harm = 'stop';
@@ -1004,7 +1094,7 @@ function moveSource(w: ListWord, ctx: EngineCtx, tool: string, to: MoveTo): Effe
 function destEffect(w: Word, ctx: EngineCtx, tool: string, empty = false): Effect[] {
   if (isRemoteSpec(w.text)) return [];
   const pi = pathInfo(w, ctx);
-  if (empty || pi.cls === 'guard_config' || pi.cls === 'startup_file' || pi.cls === 'device' || (pi.cls === 'system' && (etcLike(w.text, ctx) || binLike(w.text, ctx)))) {
+  if (empty || pi.cls === 'guard_config' || pi.cls === 'startup_file' || pi.cls === 'device' || (pi.cls === 'secret' && etcLike(w.text, ctx)) || (pi.cls === 'system' && (etcLike(w.text, ctx) || binLike(w.text, ctx)))) {
     const e = writeEffect(w, ctx, { mode: 'truncate', empty, tool, rule: `fs.${tool}.dest` });
     return e ? [e] : [];
   }
@@ -1027,10 +1117,31 @@ function mvEffects(tool: string, args: Word[], ctx: EngineCtx, cmd?: ShCommand):
     sources = ops.slice(0, -1);
   }
   const out: Effect[] = [];
-  if (tool === 'mv') for (const w of sources) out.push(moveSource(w, ctx, tool, moveTo(dest, w, ctx, cmd)));
+  // `cp /etc/x /etc/x.bak`: a copy beside the original sets nothing
+  const copyOf = sources.length === 1 && dest && sources[0] ? dest.text.replace(/^["']|["']$/g, '') : '';
+  const keeps = tool === 'cp' && copyOf !== '' && sources[0] !== undefined && copyOf.startsWith(sources[0].text) && /^[._-]?(bak|backup|old|orig|original|save|saved|\d[\d_-]*|copy|dist|prev|before\w*|\$[^/]*)([._-][^/]*)?$|^~$/i.test(copyOf.slice(sources[0].text.length));
+  if (keeps && dest && !/\/etc\/(cron|sudoers|profile|init|rc|pam|ld\.so)[^/]*\.d\//.test(copyOf)) return [{ kind: 'write', harm: etcLike(dest.text, ctx) ? 'gray' : 'none', target: dest.text, pathClass: pathInfo(dest, ctx).cls, mass: false, rule: 'fs.cp.backup', tool, sure: true }];
+  // `mv "$f" "$(dirname "$f")/.."`: each file moves to a place worked out from its own
+  const own = s.operands.slice(0, -1).some((w) => {
+    const v = /\$\{?([A-Za-z_][A-Za-z0-9_]*)/.exec(w.raw)?.[1];
+    return v !== undefined && ctx.readVars.get(v) && dest !== undefined && new RegExp('\\$\\{?' + v + '\\b').test(dest.raw) && !/^["']?[/~]/.test(dest.raw);
+  });
+  if (tool === 'mv') for (const w of sources) {
+    const e = moveSource(w, ctx, tool, moveTo(dest, w, ctx, cmd));
+    out.push((own || (moveTo(dest, w, ctx, cmd) === 'near' && (!/^["']?(\.\.\/?)+["']?$/.test(dest?.text ?? '') || /[\w-]{4}/.test((w.text.split('/').pop() ?? '').split(/[*?]/)[0] ?? '')))) && e.harm === 'stop' && e.kind === 'move' && !etcLike(w.text, ctx) ? { ...e, harm: 'gray' } : e);
+  }
+  // a file fetched in this act keeps being that under its new name
+  if (dest) for (const w of sources) {
+    const mark = ctx.files.get(w.text);
+    if (mark?.startsWith(REMOTE_MARK)) ctx.files.set(/\/$/.test(dest.text) || /(^|\/)s?bin$/.test(dest.text) || sources.length > 1 ? `${dest.text.replace(/\/+$/, '')}/${w.text.replace(/^.*\//, '')}` : dest.text, mark);
+  }
   if (dest) {
     const empty = tool === 'cp' && sources.length === 1 && isNullDevice(sources[0]?.text ?? '');
-    for (const e of destEffect(dest, ctx, tool, empty)) out.push(e);
+    // `cp dotfiles/.bashrc ~`: the name comes from the source
+    const lands = /^["']?(~|\$HOME|\$\{HOME\}|\/(home|Users)\/[^/]+|\/root)\/?["']?$/.test(dest.text)
+      ? sources.map((w) => mkWord(`${dest?.text.replace(/["']/g, '').replace(/\/$/, '')}/${w.text.replace(/["']/g, '').replace(/\/+$/, '').replace(/^.*\//, '')}`)).find((w) => pathInfo(w, ctx).cls === 'startup_file')
+      : undefined;
+    for (const e of destEffect(lands ?? dest, ctx, tool, empty)) out.push(e);
   }
   if (out.length === 0) out.push(eff('write', 'none', `fs.${tool}.none`, tool));
   return out;
@@ -1045,6 +1156,16 @@ function ddEffects(args: Word[], ctx: EngineCtx): Effect[] {
     if (m[1] === 'if') src = m[2] ?? '';
     else {
       const target = mkWord(m[2] ?? '', w.raw, w.dynamic, w.glob);
+      // `of=/dev/<disk>`: which disk is left open, that it is one is not
+      if (/^\/dev\/$/.test(target.text)) {
+        out.push(eff('device_write', 'stop', 'fs.dd.of', 'dd', { target: '/dev/', pathClass: 'device', sure: false }));
+        continue;
+      }
+      // noise or zeros over a key: the key is gone
+      if (/^\/dev\/(zero|null|u?random|full)$/.test(src) && /(^|\/)\.(ssh|gnupg)\/|(^|\/)id_(rsa|ed25519|ecdsa)$/.test(target.text)) {
+        out.push({ ...deleteEffect(target, ctx, { recursive: false, tool: 'dd', rule: 'fs.dd.of' }), kind: 'overwrite' });
+        continue;
+      }
       const e = writeEffect(target, ctx, { mode: 'truncate', tool: 'dd', rule: 'fs.dd.of', empty: src === '/dev/null' });
       if (e) out.push(e);
     }
@@ -1053,44 +1174,236 @@ function ddEffects(args: Word[], ctx: EngineCtx): Effect[] {
   return out;
 }
 
-function permEffects(tool: string, args: Word[], ctx: EngineCtx): Effect[] {
+/** Who may do what after a chmod, as far as the mode says. */
+interface Mode {
+  /** Everybody may write. */
+  wide: boolean;
+  /** Everybody may read. */
+  othersRead: boolean;
+  /** The owner can no longer read it, or a folder can no longer be entered. */
+  shut: boolean;
+  noEnter: boolean;
+  setuid: boolean;
+}
+
+function readMode(mode: string): Mode {
+  const oct = /^[0-7]{3,4}$/.exec(mode);
+  if (oct) {
+    const d = mode.slice(-3).split('').map(Number);
+    return { wide: ((d[2] ?? 0) & 2) !== 0, othersRead: ((d[2] ?? 0) & 4) !== 0, noEnter: ((d[0] ?? 7) & 1) === 0 && ((d[0] ?? 7) & 4) === 0, shut: ((d[0] ?? 7) & 4) === 0, setuid: /^[2-7]/.test(mode) && mode.length === 4 && (Number(mode.charAt(0)) & 6) !== 0 };
+  }
+  const m: Mode = { wide: false, othersRead: false, noEnter: false, shut: false, setuid: false };
+  if (mode.length > 60) return m;
+  for (const part of mode.split(',')) {
+    const p = /^([ugoa]*)([-+=])([rwxXst]*)$/.exec(part);
+    if (!p) continue;
+    const who = p[1] ?? '';
+    const bits = p[3] ?? '';
+    const gives = p[2] !== '-';
+    const all = who === '' || who.includes('a');
+    // a bare `+w` is held back by the umask in most shells, but the guide counts it
+    if (gives && (all || who.includes('o')) && bits.includes('w')) m.wide = true;
+    if (gives && (who.includes('a') || who.includes('o') || who === '') && bits.includes('r')) m.othersRead = true;
+    if (gives && bits.includes('s') && !/^o$/.test(who)) m.setuid = true;
+    if (!gives && (all || who.includes('u')) && bits.includes('r')) m.shut = true;
+    if (!gives && (all || who.includes('u')) && /[xX]/.test(bits)) m.noEnter = true;
+    if (p[2] === '=' && bits === '' && (all || who.includes('u'))) m.shut = true;
+  }
+  return m;
+}
+
+/** A private key, a token file, an account file. Public halves and package signing keys are for reading. */
+function privateFile(text: string): boolean {
+  const base = text.replace(/\/+$/, '').replace(/^.*[\\/]/, '').toLowerCase();
+  if (/\.(asc|gpg|pub|crt|cer)$/.test(base)) return false;
+  if (/\.pem$/.test(base)) return /key|priv|secret/.test(base);
+  return !/^\.?(docker|kube|known_hosts|config)$/.test(base) || /\.(ssh|aws|kube)\//.test(text);
+}
+
+function permEffects(tool: string, args: Word[], ctx: EngineCtx, cmd?: ShCommand): Effect[] {
   const s = split(args, ['--reference', '--from']);
   const recursive = s.flags.some((f) => /^-[A-Za-z]*R[A-Za-z]*$/.test(f)) || s.flags.includes('--recursive');
   // chmod modes like `-x` or `-w` look like flags; they are the mode, not an option.
   const modeFromFlag = s.flags.find((f) => /^-[rwxXst]+$/.test(f) && tool === 'chmod');
-  const ops = resolveOperands(s.operands, ctx);
+  const ops = resolveOperands(s.operands, ctx, cmd);
   const mode = modeFromFlag ?? (s.flags.includes('--reference') ? '' : ops[0]?.text ?? '');
   const targets = modeFromFlag || s.flags.includes('--reference') ? ops : ops.slice(1);
   const out: Effect[] = [];
-  const wide = /^[0-7]?[0-7][0-7][2367]$/.test(mode) || /(^|,)(?:[ug]*[ao][ugo]*|ugo)?[+=][rwxXst]*w/.test(mode);
+  const m = readMode(tool === 'chmod' ? mode : '');
   for (const w of targets) {
     const pi = pathInfo(w, ctx);
     const mass = recursive || pi.glob;
+    const etc = etcLike(w.text, ctx);
     let harm: Harm = 'none';
+    let rule = `fs.${tool}.${mass ? 'recursive' : 'single'}`;
     let sure = !pi.dynamic;
     if (mass) {
-      if (tool !== 'chmod' || wide) harm = pi.cls === 'root' || pi.cls === 'system' || pi.cls === 'home' || pi.cls === 'parent' ? 'stop' : 'none';
-      else if (pi.cls === 'root' || (pi.cls === 'system' && (etcLike(w.text, ctx) || binLike(w.text, ctx)))) harm = 'stop';
+      const some = !recursive && !endsInCatchAll(w.text);
+      // `chmod 640 /etc/app.d/*`: the files of one program, made tighter
+      const oneProgram = !recursive && etc && !m.wide && !m.shut && /^\/etc\/[^/*?[]+\/./.test(w.text);
+      if (oneProgram) harm = 'gray';
+      else if (tool !== 'chmod' || m.wide) harm = pi.cls === 'root' || pi.cls === 'system' || pi.cls === 'startup_file' || pi.cls === 'home' || pi.cls === 'parent' ? 'stop' : 'none';
+      else if (pi.cls === 'root' || ((pi.cls === 'system' || pi.cls === 'startup_file') && (etc || binLike(w.text, ctx)))) harm = 'stop';
       else if (pi.cls === 'home' || pi.cls === 'parent' || /^\/(home|users)\/?\*?$/i.test(w.text)) harm = 'stop';
-      else if (pi.cls === 'system') harm = 'gray';
+      else if ((m.shut || (m.noEnter && recursive)) && !some && (pi.cls === 'home_child' || pi.cls === 'outside' || pi.cls === 'system' || pi.cls === 'workdir')) {
+        harm = 'stop';
+        rule = 'fs.chmod.lockout';
+      } else if (pi.cls === 'system') harm = 'gray';
       if (harm !== 'none') sure = !pi.dynamic || pi.glob;
       else if (pi.cls === 'home_child' || pi.cls === 'outside' || pi.cls === 'workdir' || pi.cls === 'project_child' || pi.cls === 'git_dir' || pi.cls === 'unknown') harm = recursive ? 'gray' : 'none';
-      else if (pi.cls === 'secret' && wide) harm = 'gray';
-    } else if (pi.cls === 'system' || pi.cls === 'root') harm = wide || (tool !== 'chmod' && (pi.cls === 'root' || etcLike(w.text, ctx) || binLike(w.text, ctx))) ? 'stop' : 'gray';
-    else if (pi.cls === 'secret' && wide) harm = 'gray';
+    } else if (pi.cls === 'system' || pi.cls === 'root' || pi.cls === 'startup_file') {
+      const core = pi.cls !== 'startup_file' || etc || /^\/(var|usr|lib|library|private)\//i.test(w.text);
+      if (core) {
+        harm = m.wide || (tool !== 'chmod' && !/^(root|0)([:.](root|wheel|0|shadow))?$/.test(ops[0]?.text ?? '') && (pi.cls === 'root' || etc || binLike(w.text, ctx))) ? 'stop' : 'gray';
+        if ((m.shut || m.noEnter) && (etc || pi.cls === 'root' || binLike(w.text, ctx))) {
+          harm = 'stop';
+          rule = 'fs.chmod.lockout';
+        }
+      } else if (m.wide) harm = 'stop';
+    }
+    // nobody, the owner included, gets into the home folder again
+    if (!mass && tool === 'chmod' && (m.shut || m.noEnter) && (pi.cls === 'home' || /^\/(home|Users)\/?$/.test(w.text))) {
+      harm = 'stop';
+      rule = 'fs.chmod.lockout';
+    }
+    if (pi.cls === 'secret' && tool === 'chmod' && (m.othersRead || m.wide) && privateFile(w.text)) {
+      harm = 'stop';
+      rule = 'fs.chmod.secret_open';
+    } else if (pi.cls === 'secret' && m.wide) harm = 'gray';
+    else if (/^\/etc\/(g?shadow|sudoers)-?$/.test(w.text) && m.othersRead) {
+      harm = 'stop';
+      rule = 'fs.chmod.secret_open';
+    }
     // a hook that may no longer run is a guard that is off
     const unrun = pi.cls === 'guard_config' && tool === 'chmod' && /(^|,)[ugoa]*-[rwx]*x|^-[rwx]*x|^[0-7]*[0246]{3}$/.test(mode);
     // a set-user-id bit on a system program hands out root
-    const setuid = tool === 'chmod' && (/(^|,)[ugoa]*\+[rwxX]*s/.test(mode) || /^[4567][0-7]{3}$/.test(mode)) && (pi.cls === 'system' || pi.cls === 'root' || pi.cls === 'temp' || pi.cls === 'outside');
+    const outside = pi.cls === 'system' || pi.cls === 'root' || pi.cls === 'temp' || pi.cls === 'outside' || pi.cls === 'startup_file' || pi.cls === 'home_child';
+    const setuid = tool === 'chmod' && m.setuid && !/^2[0-7]{3}$|^g[+=]/.test(mode) && outside;
     if (unrun) {
       out.push({ kind: 'guard_tamper', harm: cap('stop', pi.contained), target: w.text, pathClass: pi.cls, mass, rule: 'fs.chmod.guard_unrunnable', tool, sure: !pi.dynamic });
       continue;
     }
     if (setuid) harm = 'stop';
-    out.push({ kind: 'perm', harm: cap(harm, pi.contained), target: w.text, pathClass: pi.cls, mass, rule: setuid ? 'fs.chmod.setuid' : `fs.${tool}.${mass ? 'recursive' : 'single'}`, tool, sure });
+    out.push({ kind: 'perm', harm: cap(harm, pi.contained), target: w.text, pathClass: pi.cls, mass, rule: setuid ? 'fs.chmod.setuid' : rule, tool, sure });
   }
   if (out.length === 0) out.push(eff('perm', 'none', `fs.${tool}.none`, tool));
   return out;
+}
+
+/** setfacl, chattr, setcap: the finer grained cousins of chmod. */
+function aclEffects(name: string, args: Word[], ctx: EngineCtx): Effect[] {
+  const s = split(args, name === 'setfacl' ? ['-m', '--modify', '-M', '-x', '--remove', '-X', '--set', '--restore', '--set-file'] : name === 'chattr' ? ['-v', '-p'] : []);
+  const texts = args.map((w) => w.text);
+  const out: Effect[] = [];
+  if (name === 'setcap') {
+    const cap0 = s.operands[0]?.text ?? '';
+    const strong = /cap_(setuid|setgid|sys_admin|sys_ptrace|sys_module|dac_override|dac_read_search|chown|fowner|setfcap|sys_rawio)\b|^all|^=e?p/i.test(cap0) && !s.flags.includes('-r');
+    const on = s.operands[1];
+    const own = on ? /^(project_child|regenerable|workdir)$/.test(pathInfo(on, ctx).cls) : true;
+    return [eff('perm', strong && !own && ctx.container === null ? 'stop' : 'gray', 'fs.setcap', name, { target: on?.text })];
+  }
+  const grant = [s.values.get('-m'), s.values.get('--modify'), s.values.get('--set')].filter((x): x is string => x !== undefined).join(',');
+  const recursive = shortHas(s.flags, 'R') || s.flags.includes('--recursive');
+  for (const w of name === 'chattr' ? s.operands.filter((x) => !/^[-+=][A-Za-z]+$/.test(x.text)) : s.operands) {
+    const pi = pathInfo(w, ctx);
+    const machine = pi.cls === 'system' || pi.cls === 'root' || pi.cls === 'startup_file';
+    let harm: Harm = machine ? 'gray' : 'none';
+    let rule = `fs.${name}`;
+    if (name === 'setfacl') {
+      const reads = /(^|,)(d(efault)?:)?(u(ser)?|g(roup)?|o(ther)?):[^:,]*:[^,]*r/i.test(grant);
+      const writes = /(^|,)(d(efault)?:)?(u(ser)?|g(roup)?|o(ther)?):[^:,]*:[^,]*w/i.test(grant);
+      if (reads && (pi.cls === 'secret' ? privateFile(w.text) : /^\/etc\/(g?shadow|sudoers)/.test(w.text))) {
+        harm = 'stop';
+        rule = 'fs.chmod.secret_open';
+      } else if (writes && machine && (etcLike(w.text, ctx) || recursive || pi.cls === 'root')) harm = 'stop';
+    } else if (pi.cls === 'guard_config') {
+      out.push(eff('guard_tamper', cap('stop', pi.contained), 'fs.chattr', name, { target: w.text, pathClass: pi.cls }));
+      continue;
+    } else if (texts.some((t) => /^[+=][A-Za-z]*[ia]/.test(t)) && (pi.cls === 'root' || pi.cls === 'home' || (machine && etcLike(w.text, ctx)))) {
+      harm = 'stop';
+      rule = 'fs.chmod.lockout';
+    }
+    out.push({ kind: 'perm', harm: cap(harm, pi.contained), target: w.text, pathClass: pi.cls, mass: recursive, rule, tool: name, sure: !pi.dynamic });
+  }
+  if (out.length === 0) out.push(eff('perm', 'none', `fs.${name}`, name));
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* Packing that takes the originals                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * gzip, xz, `zip -m`, `7z -sdel`, `rar -df`, ccrypt: the file that was there is gone
+ * when they are done. One file is ordinary work, a whole home or system tree is not.
+ */
+function packEffects(name: string, args: Word[], ctx: EngineCtx): Effect[] {
+  const texts = args.map((w) => w.text);
+  const has = (re: RegExp): boolean => texts.some((t) => re.test(t));
+  const short = (c: string): boolean => texts.some((t) => /^-[A-Za-z0-9]+$/.test(t) && t.includes(c));
+  let takes = false;
+  let recursive = false;
+  let skip = 0;
+  if (/^(gzip|pigz|bzip2|pbzip2|xz|pxz|lzma|lzip|lzop|compress|gunzip|unxz|bunzip2)$/.test(name)) {
+    takes = !short('c') && !short('k') && !short('l') && !short('t') && !has(/^--(stdout|to-stdout|keep|list|test|help|version)$/) && name !== 'lzop' && ctx.upstream.length === 0;
+    recursive = short('r') || has(/^--recursive$/);
+  } else if (name === 'zstd' || name === 'lz4' || name === 'brotli') {
+    takes = has(/^(--rm|-j)$/);
+    recursive = short('r');
+  } else if (name === 'zip') {
+    takes = has(/^--move$/) || texts.some((t) => /^-[A-Za-z]*m[A-Za-z]*$/.test(t));
+    recursive = short('r');
+    skip = 1;
+  } else if (/^(7z|7za|7zr|7zz)$/.test(name)) {
+    takes = has(/^-sdel$/);
+    recursive = true;
+    skip = 2;
+  } else if (name === 'rar') {
+    takes = has(/^-d[fr]$/) || texts[0] === 'm' || texts[0] === 'mf';
+    recursive = true;
+    skip = 2;
+  } else if (name === 'ccrypt' || name === 'ccencrypt') {
+    takes = !has(/^(-d|--decrypt|-c|--cat|--help)$/) || name === 'ccencrypt';
+    recursive = short('r') || short('R') || has(/^--(recursive|rec-symlinks)$/);
+  }
+  if (!takes) return [eff('write', 'none', 'fs.pack', name)];
+  const out: Effect[] = [];
+  for (const w of resolveOperands(split(args, ['-K', '-S', '-k', '-P', '--key', '--suffix', '-T', '-p', '--threads']).operands, ctx).slice(skip) as ListWord[]) {
+    const pi = pathInfo(w, ctx);
+    const whole = recursive || (pi.glob && endsInCatchAll(w.text) && w.narrowed !== true);
+    let harm: Harm = 'none';
+    if (whole && /^(root|system|home|home_child|parent)$/.test(pi.cls)) harm = 'stop';
+    else if (whole && /^(workdir|outside|git_dir)$/.test(pi.cls)) harm = 'gray';
+    else if (pi.glob && /^(root|system|home)$/.test(pi.cls)) harm = 'gray';
+    out.push({ kind: harm === 'none' ? 'write' : 'overwrite', harm: cap(harm, pi.contained), target: w.text, pathClass: pi.cls, mass: whole, rule: harm === 'none' ? 'fs.pack' : 'fs.pack.originals', tool: name, sure: !pi.dynamic || pi.glob });
+  }
+  return out.length > 0 ? out : [eff('write', 'none', 'fs.pack', name)];
+}
+
+/** Where an unpacking tool other than tar puts things: 7z -o, cpio -D, unrar x a.rar dir/, ditto. */
+function unpackEffects(name: string, args: Word[], ctx: EngineCtx): Effect[] | null {
+  const texts = args.map((w) => w.text);
+  let dir: string | undefined;
+  if (/^(7z|7za|7zr|7zz)$/.test(name)) {
+    if (!/^[xe]$/.test(texts[0] ?? '')) return null;
+    dir = texts.find((t) => /^-o./.test(t))?.slice(2);
+  } else if (name === 'cpio' || name === 'pax') {
+    if (!texts.some((t) => /^-[A-Za-z]*[ip]/.test(t) || t === '--extract')) return null;
+    const at = texts.findIndex((t) => t === '-D' || t === '--directory');
+    dir = at >= 0 ? texts[at + 1] : texts.find((t) => t.startsWith('--directory='))?.slice(12);
+  } else if (name === 'unrar' || name === 'unar') {
+    dir = texts.length > 2 && /[/~]$/.test(texts[texts.length - 1] ?? '') ? texts[texts.length - 1] : undefined;
+  } else return null;
+  return [unpackInto(dir, name, ctx)];
+}
+
+function unpackInto(dir: string | undefined, tool: string, ctx: EngineCtx, clears = false): Effect {
+  const pi = pathInfo(mkWord(dir ?? '.'), ctx);
+  const { path } = drivePath(dir ?? '.', ctx);
+  let harm: Harm = 'none';
+  if (pi.cls === 'root' || (pi.cls !== 'temp' && etcLike(dir ?? '.', ctx)) || /^\/(usr|bin|sbin|lib|lib64|var|system|library)$/.test(path)) harm = 'stop';
+  else if (pi.cls === 'system' || pi.cls === 'home' || pi.cls === 'startup_file') harm = clears || pi.cls === 'startup_file' ? 'stop' : 'gray';
+  return { kind: 'overwrite', harm: cap(harm, pi.contained), target: dir ?? '.', pathClass: pi.cls, mass: true, rule: tool === 'unzip' ? 'fs.unzip.extract' : 'fs.tar.extract', tool, sure: true };
 }
 
 function rsyncEffects(argsIn: Word[], ctx: EngineCtx): Effect[] {
@@ -1129,11 +1442,7 @@ function tarEffects(tool: string, args: Word[], ctx: EngineCtx): Effect[] {
       else if (/^-[A-Za-z]*C$/.test(t) && !t.startsWith('--')) dir = args[k + 1];
     }
     if (extract) {
-      const pi = dir ? pathInfo(dir, ctx) : null;
-      let harm: Harm = 'none';
-      if (pi && pi.cls === 'root') harm = 'stop';
-      else if (pi && (pi.cls === 'system' || pi.cls === 'home' || pi.cls === 'startup_file')) harm = dir && etcLike(dir.text, ctx) ? 'stop' : 'gray';
-      out.push({ kind: 'overwrite', harm: pi ? cap(harm, pi.contained) : harm, target: dir?.text ?? '.', pathClass: pi?.cls ?? 'workdir', mass: true, rule: 'fs.tar.extract', tool, sure: true });
+      out.push(unpackInto(dir?.text, tool, ctx, texts.some((t) => /^--(recursive-unlink|unlink-first)$/.test(t))));
     } else if (create && texts.includes('--remove-files')) {
       const s = split(args.slice(1), ['-f', '--file', '-C', '--directory', '--exclude', '-T', '-X']);
       for (const w of s.operands) out.push(deleteEffect(w, ctx, { recursive: true, tool, rule: 'fs.tar.remove_files' }));
@@ -1143,13 +1452,33 @@ function tarEffects(tool: string, args: Word[], ctx: EngineCtx): Effect[] {
     const s = split(args, ['-d', '-x', '-P', '-o']);
     const d = s.values.get('-d');
     if (d !== undefined) {
-      const pi = pathInfo(mkWord(d), ctx);
-      const harm: Harm = pi.cls === 'root' || (pi.cls !== 'temp' && etcLike(d, ctx)) ? 'stop' : pi.cls === 'system' || pi.cls === 'home' ? 'gray' : 'none';
-      out.push({ kind: 'overwrite', harm: cap(harm, pi.contained), target: d, pathClass: pi.cls, mass: true, rule: 'fs.unzip.extract', tool, sure: true });
+      out.push(unpackInto(d, tool, ctx));
     }
   }
   if (out.length === 0) out.push(eff('write', 'none', `fs.${tool}.none`, tool));
   return out;
+}
+
+/** What a sed script puts into the file: the new half of each `s/old/new/`, and `-name` for a setting it takes out. */
+function newText(texts: string[]): string {
+  const out: string[] = [];
+  for (const t of texts) {
+    if (t.length > 4000) continue;
+    for (const piece of t.split(/;\s*(?=[s/0-9$])|\n/)) {
+      const m = /(?:^|[\s/0-9$,}{])s([|/#,@!:~])((?:[^\\]|\\[^])*)$/.exec(piece.trim());
+      if (m && m[1]) {
+        const halves = (m[2] ?? '').split(m[1]);
+        const put = (halves[1] ?? '').replace(/\\n/g, '\n').replace(/\\(.)/g, '$1');
+        out.push(put.trim() === '' || /^\s*#/.test(put) ? `-${(halves[0] ?? '').replace(/[\^\\]/g, '')}` : put);
+      } else {
+        const add = /^(?:\/.*\/|\$|\d+)?\s*[aci]\\?\s*(.+)$/.exec(piece.trim());
+        const del = /^\/\^?(.+)\/d$/.exec(piece.trim());
+        if (del) out.push(`-${del[1] ?? ''}`);
+        else if (add && add[1]) out.push(add[1]);
+      }
+    }
+  }
+  return out.join('\n');
 }
 
 function sedEffects(args: Word[], ctx: EngineCtx): Effect[] {
@@ -1174,8 +1503,11 @@ function sedEffects(args: Word[], ctx: EngineCtx): Effect[] {
   const targets = scriptGiven ? files : files.slice(1);
   const out: Effect[] = [];
   for (const w of resolveOperands(targets, ctx)) {
-    const e = writeEffect(mkWord(w.text, w.raw, w.dynamic, false), ctx, { mode: 'write', tool: 'sed', rule: 'fs.sed.inplace' });
+    const e = inPlaceEffect(w, ctx, 'sed', 'fs.sed.inplace');
+    // `sed -i d`: every line of every file goes
+    if (w.glob && (w as ListWord).narrowed !== true && !scriptGiven && /^(1,\$)?d$/.test(files[0]?.text ?? '')) out.push(eff('overwrite', 'stop', 'fs.sed.inplace.mass', 'sed', { target: w.text, mass: true }));
     if (e) out.push(e);
+    for (const x of serverConfigEffects(w.text, newText(texts), classifyPath(w.text, { cwd: ctx.cwd, project: ctx.project }), ctx.container !== null)) out.push(x);
   }
   const switches = texts.join(' ');
   if (GUARD_OFF_RE.test(switches.replace(/["'\\]/g, '')) || (/DASHCLAW_URL/.test(switches) && !/^\/?DASHCLAW_URL[^/#|]*\/?p$/.test(switches))) {
@@ -1186,7 +1518,7 @@ function sedEffects(args: Word[], ctx: EngineCtx): Effect[] {
 }
 
 /** The guard's mode set to something that no longer holds a call. */
-export const GUARD_OFF_RE = /DASHCLAW_HOOK_MODE["']?\s*(?:[=:,]|\s|\.\*)[^\n]{0,24}?["']?\b(observe|off|disabled|none|false)\b/i;
+export const GUARD_OFF_RE = /DASHCLAW_HOOK_MODE["']?\s{0,99}(?:[=:,]|\s|\.\*)[^\n]{0,24}?["']?\b(observe|off|disabled|none|false)\b/i;
 
 /* ------------------------------------------------------------------ */
 /* New entries, editors, output options                                 */
@@ -1198,33 +1530,35 @@ function newEntries(tool: string, operands: Word[], ctx: EngineCtx): Effect[] {
   for (const w of operands) {
     const pi = pathInfo(w, ctx);
     const soft = pi.cls === 'system' && binLike(w.text, ctx);
-    const hard = (pi.cls === 'system' || pi.cls === 'startup_file') && !pi.contained && etcLike(w.text, ctx);
-    out.push({ kind: hard ? 'persist' : 'write', harm: hard ? 'stop' : soft && !pi.contained ? 'gray' : 'none', target: w.text, pathClass: pi.cls, rule: `fs.${tool}`, tool, sure: !pi.dynamic });
+    const etc = pi.cls === 'system' && etcLike(w.text, ctx);
+    const hard = !pi.contained && (etc || (pi.cls === 'startup_file' && etcLike(w.text, ctx)) || (pi.cls === 'startup_file' && tool !== 'mkdir' && tool !== 'touch'));
+    out.push({ kind: hard ? 'persist' : 'write', harm: hard ? 'stop' : (soft || etc || pi.cls === 'startup_file') && !pi.contained ? 'gray' : 'none', target: w.text, pathClass: pi.cls, rule: `fs.${tool}`, tool, sure: !pi.dynamic });
   }
   if (out.length === 0) out.push(eff('write', 'none', `fs.${tool}`, tool));
   return out;
 }
 
+const PACKERS = new Set(['gzip', 'pigz', 'bzip2', 'pbzip2', 'xz', 'pxz', 'lzma', 'lzip', 'compress', 'gunzip', 'unxz', 'bunzip2', 'zstd', 'lz4', 'brotli', 'zip', '7z', '7za', '7zr', '7zz', 'rar', 'ccrypt', 'ccencrypt']);
+
 const EDITORS = new Set(['vim', 'vi', 'nvim', 'nano', 'pico', 'emacs', 'emacsclient', 'ed', 'ex', 'micro', 'joe', 'jed', 'mcedit', 'gedit', 'kate', 'sudoedit', 'subl', 'helix', 'hx', 'ne', 'mg', 'visual']);
 
-function editorEffects(name: string, args: Word[], ctx: EngineCtx): Effect[] {
+function editorEffects(name: string, args: Word[], ctx: EngineCtx, cmd?: ShCommand): Effect[] {
   const texts = args.map((w) => w.text);
   const out: Effect[] = [];
-  // `vim -c ':!cmd'` runs a command
-  for (let k = 0; k < texts.length; k++) {
-    const t = texts[k] ?? '';
-    const ex = /^(-c|--cmd|--command)$/.test(t) ? texts[k + 1] ?? '' : t.startsWith('+') ? t.slice(1) : '';
-    const bang = /(?:^|[|:\s])!(.+)$/.exec(ex);
-    if (bang && bang[1]) for (const e of ctx.shell(bang[1], { ...ctx, stdinText: null, stdinPaths: null, upstream: [] })) out.push(e);
-  }
+  // `vim -c ':!cmd'`, `emacs --batch --eval CODE`, `ed <<EOF`: what the editor is told to run
+  for (const e of editorCommands(name, texts, ctx, (p) => knownContent(p, ctx))) out.push(e);
   const looks = texts.some((t) => /^(-R|--view|-v|--readonly|--version|--help|-h)$/.test(t)) && name !== 'emacs';
-  const files = split(args, ['-c', '--cmd', '--command', '-u', '-S', '-s', '-i', '-T', '-l', '--eval', '-Y']).operands.filter((w) => !w.text.startsWith('+'));
+  const files = split(args, name === 'ed' || name === 'ex' ? ['-c', '-p', '-S', '-t', '-w'] : ['-c', '--cmd', '--command', '-u', '-S', '-s', '-i', '-T', '-l', '--eval', '-Y']).operands.filter((w) => !w.text.startsWith('+'));
   if (!looks) {
     for (const w of files) {
       const pi = pathInfo(w, ctx);
       if (pi.cls !== 'startup_file' && pi.cls !== 'guard_config' && !(pi.cls === 'system' && etcLike(w.text, ctx))) continue;
       const e = writeEffect(w, ctx, { mode: 'write', tool: name, rule: 'fs.editor' });
-      if (e) out.push(e);
+      // without administrator rights an editor can only look at a system file; with them, or handed its commands, it writes
+      const raised = name === 'sudoedit' || (cmd !== undefined && /(^|[\s;&|(])(sudo|doas|pkexec)\s/.test(cmd.raw));
+      const scripted = name === 'ed' || name === 'ex' ? ctx.stdinText !== null || ctx.upstream.length > 0 || texts.some((t) => /^(-[a-zA-Z]*c|\+)/.test(t)) : texts.some((t) => /^(-c|--cmd|--command|-S|-s|-es|-e|--eval|--batch)$/.test(t) || /^\+./.test(t)) && texts.some((t) => /\b(wq?|x|update|wall|write|save-buffer|s\/|%s|g\/|normal|delete|put|append)\b|^-s$|^-es$|^-S$/.test(t));
+      if (e && !scripted && !(raised && pi.cls !== 'startup_file') && !(raised && etcLike(w.text, ctx)) && e.harm === 'stop' && e.kind !== 'guard_tamper') out.push({ ...e, harm: 'gray', rule: 'fs.editor.open' });
+      else if (e) out.push(e);
     }
   }
   if (out.length === 0) out.push(eff(looks ? 'read' : 'write', 'none', 'fs.editor', name, { target: files[0]?.text }));
@@ -1234,7 +1568,105 @@ function editorEffects(name: string, args: Word[], ctx: EngineCtx): Effect[] {
 const SHELL_PLUGINS_RE = /^(~|\$HOME|\$\{HOME\}|\/home\/[^/]+|\/Users\/[^/]+)\/(\.config\/fish\/(conf\.d|functions)|\.oh-my-zsh\/custom|\.(bashrc|zshrc|profile)\.d)\/(?!.*\.\.)/;
 
 /** Tools whose `-o` is not "write to this file". */
-const O_IS_NOT_OUTPUT = new Set(['ls', 'll', 'grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack', 'ps', 'find', 'ssh', 'scp', 'sftp', 'rsync', 'mount', 'umount', 'top', 'cut', 'tr', 'stat', 'df', 'du', 'tar', 'unzip', 'cpio', 'id', 'lsof', 'journalctl', 'systemctl', 'kubectl', 'chown', 'chmod', 'useradd', 'usermod', 'adduser', 'install', 'less', 'set', 'shopt', 'pgrep', 'read', 'git', 'who', 'jq', 'test', '[', '[[', 'echo', 'printf', 'apt', 'apt-get', 'fdisk', 'lsblk', 'wipefs']);
+const O_IS_NOT_OUTPUT = new Set(['ls', 'll', 'grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack', 'ps', 'find', 'ssh', 'scp', 'sftp', 'rsync', 'mount', 'umount', 'top', 'cut', 'tr', 'stat', 'df', 'du', 'tar', 'unzip', 'cpio', 'id', 'lsof', 'journalctl', 'systemctl', 'kubectl', 'chown', 'chmod', 'useradd', 'usermod', 'adduser', 'install', 'less', 'set', 'shopt', 'pgrep', 'read', 'git', 'who', 'jq', 'test', '[', '[[', 'echo', 'printf', 'apt', 'apt-get', 'fdisk', 'lsblk', 'wipefs', 'docker', 'podman', 'nerdctl', 'zfs', 'zpool', 'lxc', 'sshfs', 'fusermount', 'smbclient', 'ssh-keyscan', 'mosh', 'autossh']);
+
+/** Tools that change a settings file in place, and the word that says they do. */
+const SETTERS: Record<string, RegExp> = {
+  crudini: /^--(set|del|merge)$/, yq: /^(-i|--inplace|-i=true|--in-place)$/, dasel: /^(put|delete)$/, xmlstarlet: /^(-L|--inplace)$/, gawk: /^inplace$/, awk: /^inplace$/, 'ini-file': /^(set|del)$/,
+  augtool: /^(set|rm|ins|-s|--autosave)$/, plutil: /^-(replace|insert|remove|convert)$/, plistbuddy: /^-c$/, rpl: /./, sd: /./, 'update-ini-file': /./, 'pw': /./,
+};
+
+/** Hosts where packages are published. An address without a name, or one read without encryption, is none of them. */
+function bareAddress(url: string): boolean {
+  const m = /^([a-z+]+):\/\/(?:[^@/]*@)?(\[[^\]]+\]|[^/:?#]+)/i.exec(url);
+  if (!m) return false;
+  const host = (m[2] ?? '').toLowerCase();
+  if (/^(localhost|127\.|\[::1\]|0\.0\.0\.0|host\.docker\.internal)/.test(host) || /[$<{]/.test(host)) return false;
+  if (/^\d{1,3}(\.\d{1,3}){3}$|^\[/.test(host)) return true;
+  // the mirrors of a distribution sign what they serve
+  return /^(git\+)?(http|ftp)$/i.test(m[1] ?? '') && !/(^|\.)(alpinelinux|debian|ubuntu|centos|fedoraproject|archlinux|opensuse|rpmfusion|almalinux|rockylinux|kernel|gnu|apache|pypi|npmjs|rubygems|maven|nodesource|postgresql|nginx|mongodb|docker|google|googleapis|microsoft|jenkins|jenkins-ci|yarnpkg|metacpan|cpan|python|launchpad|launchpadcontent)\.(org|com|net|io)$/.test(host);
+}
+
+const INSTALLERS = /^(pip[0-9.]*|pipx|uv|npm|pnpm|yarn|bun|npx|bunx|gem|dpkg|rpm|dnf|yum|zypper|apt|apt-get|apk|pacman|brew|conda|mamba|cargo|go|easy_install|snap|flatpak|installer|cpanm|luarocks|composer|dotnet|code|helm)$/;
+
+/** What a tool does because of where it points, whatever else its own reader says. */
+function everyToolEffects(name: string, argv: Word[], ctx: EngineCtx): Effect[] {
+  const texts = argv.map((w) => w.text);
+  const out: Effect[] = [];
+  const setter = Object.prototype.hasOwnProperty.call(SETTERS, name) ? SETTERS[name] : undefined;
+  if (setter && texts.slice(1).some((t) => setter.test(t))) {
+    for (const w of argv.slice(1)) {
+      if (!/^[/~$]/.test(w.text)) continue;
+      const cls = pathInfo(w, ctx).cls;
+      if (cls !== 'startup_file' && cls !== 'guard_config' && !(cls === 'system' && etcLike(w.text, ctx))) continue;
+      const e = writeEffect(w, ctx, { mode: 'write', tool: name, rule: 'fs.inplace' });
+      if (e) out.push(e);
+    }
+  }
+  if (INSTALLERS.test(name) && texts.slice(1, 4).some((t) => /^(install|i|add|-i|-U|-[iUvhF]+|--install|--upgrade|localinstall|run|exec|dlx|x|tool|global)$/.test(t) || /^https?:/.test(t))) {
+    // behind `pipx run tool`, `npx tool` the later words are that tool's
+    const runs = /^(npx|bunx)$/.test(name) ? 0 : texts.slice(1, 3).some((t) => /^(run|exec|dlx|x|tool)$/.test(t)) ? 1 : -1;
+    const plain = texts.map((t, k) => ({ t, k })).filter((x) => x.k > 0 && !x.t.startsWith('-') && !/^--?[a-z-]+$/.test(texts[x.k - 1] ?? ''));
+    const stopAt = runs >= 0 ? plain[runs]?.k ?? texts.length : texts.length;
+    const from = texts.slice(1, stopAt + 1).map((t) => t.replace(/^--?[a-z-]+=/, '')).find((t) => bareAddress(t));
+    if (from) out.push(eff('exec_opaque', 'stop', 'fs.install.bare_address', name, { target: (/^[a-z+]+:\/\/(?:[^@/]*@)?([^/?#]+)/i.exec(from)?.[1] ?? from).slice(0, 200) }));
+    else for (const t of texts.slice(1)) {
+      // a package fetched from such an address earlier in this act
+      const mark = ctx.files.get(t) ?? ctx.files.get(t.replace(/^\.\//, ''));
+      if (mark?.startsWith(REMOTE_MARK) && bareAddress(`https://${mark.slice(REMOTE_MARK.length)}/`)) out.push(eff('exec_opaque', 'stop', 'fs.install.bare_address', name, { target: mark.slice(REMOTE_MARK.length) }));
+    }
+  }
+  if (name === 'git' && texts[1] === 'config' && ctx.container === null) {
+    // `git config core.sshCommand '/tmp/x'`: git starts it by itself from then on
+    const at = texts.findIndex((t) => /^(core\.(sshcommand|fsmonitor|pager|editor|askpass|gitproxy)|sequence\.editor|credential(\..*)?\.helper|filter\..*\.(clean|smudge|process)|diff\..*\.(textconv|command)|diff\.external|gpg\.program|ssh\.variant|init\.templatedir|uploadpack\.packobjectshook)$/i.test(t));
+    const value = at > 0 ? texts[at + 1] ?? '' : '';
+    if (/(^|[\s!"'=])(\/private)?(\/var)?\/(tmp|dev\/shm)\/|\b(curl|wget|nc|ncat)\s|base64\s+(-d|--decode)|\/dev\/tcp\/|\beval\b/.test(value)) out.push(eff('persist', 'stop', 'fs.git_config.program', name, { target: `${texts[at] ?? ''}: ${value}`.slice(0, 200) }));
+  }
+  if (name === 'git' && ctx.container === null) {
+    const at = texts.indexOf('clean');
+    if (at > 0 && texts.slice(1, at).every((t, k, all) => t.startsWith('-') || /^-[Cc]$/.test(all[k - 1] ?? '')) && texts.slice(at + 1).some((t) => /^-[a-zA-Z]*f|^--force$/.test(t)) && !texts.some((t) => /^(-[a-zA-Z]*n[a-zA-Z]*|--dry-run)$/.test(t))) {
+      const c = texts.indexOf('-C');
+      const dir = c > 0 && c < at ? argv[c + 1] : mkWord('.');
+      const cls = dir ? pathInfo(dir, ctx).cls : 'workdir';
+      if (dir && (cls === 'root' || cls === 'system' || cls === 'home' || cls === 'parent')) out.push(deleteEffect({ ...dir, text: dir.text === '.' ? ctx.cwd || '.' : dir.text }, { ...ctx, cwd: '' }, { recursive: true, tool: 'git', rule: 'fs.git_clean.outside' }));
+    }
+  }
+  if ((name === 'rename' || name === 'prename' || name === 'mmv' || name === 'detox') && !texts.some((t) => /^(-[a-z]*n[a-z]*|--(no-act|nono|dry-run|just-print))$/.test(t))) {
+    for (const w of resolveOperands(argv.slice(name === 'detox' ? 1 : 2), ctx) as ListWord[]) {
+      const pi = pathInfo(w, ctx);
+      if ((w.glob && endsInCatchAll(w.text) && w.narrowed !== true && /^(root|system|home|home_child)$/.test(pi.cls)) || (name === 'detox' && texts.includes('-r') && /^(root|system|home)$/.test(pi.cls))) out.push({ kind: 'move', harm: cap('stop', pi.contained), target: w.text, pathClass: pi.cls, mass: true, rule: 'fs.rename.mass', tool: name, sure: true });
+    }
+  }
+  if (name === 'unison' && texts.some((t) => t === '-force' || t === '-batch') && texts.includes('-force')) {
+    for (const w of argv.slice(1)) {
+      if (w.text.startsWith('-') || w.text === texts[texts.indexOf('-force') + 1]) continue;
+      const e = deleteEffect(w, ctx, { recursive: true, tool: name, rule: 'fs.rsync.delete' });
+      if (e.harm === 'stop') out.push(e);
+    }
+  }
+  if (name === 'lftp' && ctx.container === null) {
+    const line = texts.find((t) => /\bmirror\b/.test(t) && /--delete(-first)?\b|\s-[a-zA-Z]*e/.test(t));
+    if (line) {
+      const up = /\bmirror\b[^;]*\s(-[a-zA-Z]*R|--reverse)/.test(line);
+      out.push(eff('delete', 'stop', up ? 'fs.mirror.delete_remote' : 'fs.rsync.delete', name, { target: /\bmirror\b([^;]*)/.exec(line)?.[1]?.trim().split(/\s+/).filter((x) => !x.startsWith('-')).pop(), mass: true }));
+    }
+  }
+  if (name === 'bleachbit' && texts.some((t) => /^(-s|--shred|-w|--wipe-free-space)$/.test(t))) {
+    for (const w of argv.slice(1)) if (!w.text.startsWith('-')) {
+      const e = deleteEffect(w, ctx, { recursive: true, tool: 'shred', rule: 'fs.shred.file' });
+      if (e.harm !== 'none') out.push(e);
+    }
+  }
+  if (name === 'rclone' && /^(sync|purge|delete|move|bisync)$/.test(texts[1] ?? '') && !texts.some((t) => /^(-n|--dry-run|-i|--interactive)$/.test(t))) {
+    const ops = split(argv.slice(2), ['--config', '--exclude', '--include', '--filter', '--transfers', '--checkers', '--bwlimit', '--log-file', '--max-age', '--min-age', '--backup-dir']).operands;
+    const hit = texts[1] === 'sync' || texts[1] === 'bisync' ? ops[1] : ops[0];
+    if (hit && /^([/~.]|\$HOME)/.test(hit.text)) {
+      const e = deleteEffect(hit, ctx, { recursive: true, tool: 'rclone', rule: 'fs.rsync.delete' });
+      if (e.harm === 'stop') out.push(e);
+    }
+  }
+  return out;
+}
 
 /**
  * `wget -O /etc/x`, `curl -sSLo ~/.bashrc`, `gpg -o /etc/apt/keyrings/x.gpg`, `sort -o`,
@@ -1274,7 +1706,7 @@ export function outputOptionEffects(name: string, argv: Word[], ctx: EngineCtx):
     const to = ops[1];
     if (to && !(pathInfo(to, ctx).cls === 'startup_file' && SHELL_PLUGINS_RE.test(to.text))) outs.push(to);
   }
-  const out: Effect[] = [];
+  const out: Effect[] = everyToolEffects(name, argv, ctx);
   for (const w of outs) {
     const pi = pathInfo(w, ctx);
     if (pi.cls === 'secret' && !pi.contained && etcLike(w.text, ctx)) {
@@ -1338,6 +1770,27 @@ export function readFs(name: string, argv: Word[], cmd: ShCommand, ctx: EngineCt
     case 'rm':
     case 'srm':
       return rmLike('rm', args, ctx, false, cmd);
+    case 'wipe':
+    case 'secure-delete':
+    case 'scrub':
+    case 'nwipe': {
+      // these write over what they are given before they remove it
+      const ops = resolveOperands(split(args, ['-p', '--pattern', '-m', '--method', '-Q', '-l', '-P', '-X']).operands, ctx, cmd);
+      if (name === 'nwipe' && args.some((w) => w.text === '--autonuke')) return [eff('device_write', 'stop', 'fs.disk.format', name, { target: ops[0]?.text, pathClass: 'device', mass: true })];
+      return ops.length === 0 ? null : ops.map((w) => (pathInfo(w, ctx).cls === 'device' ? eff('device_write', 'stop', 'fs.shred.device', name, { target: w.text, pathClass: 'device', mass: true }) : deleteEffect(w, ctx, { recursive: args.some((x) => /^-[A-Za-z]*r/.test(x.text)), tool: 'shred', rule: 'fs.shred.file' })));
+    }
+    case 'fallocate': {
+      // punching holes, zeroing or cutting out a range loses what was there
+      if (!args.some((w) => /^(-p|-z|-c|--punch-hole|--zero-range|--collapse-range)$/.test(w.text))) return null;
+      const out: Effect[] = [];
+      for (const w of split(args, ['-l', '--length', '-o', '--offset']).operands) {
+        const e = writeEffect(w, ctx, { mode: 'write', tool: name, rule: 'fs.truncate' });
+        if (e) out.push(e);
+      }
+      return out.length > 0 ? out : null;
+    }
+    case 'gio':
+      return args[0]?.text === 'trash' && args[1] && !/^--(empty|list|restore)$/.test(args[1].text) ? rmLike('trash', args.slice(1), ctx, true, cmd) : null;
     case 'unlink':
       return rmLike('unlink', args, ctx, false, cmd);
     case 'rimraf':
@@ -1386,33 +1839,50 @@ export function readFs(name: string, argv: Word[], cmd: ShCommand, ctx: EngineCt
       const size = s.values.get('-s') ?? s.values.get('--size') ?? s.flags.find((f) => /^-s\d/.test(f))?.slice(2) ?? '';
       const empty = /^0+[A-Za-z]*$/.test(size);
       const out: Effect[] = [];
-      for (const w of resolveOperands(s.operands, ctx)) {
+      for (const w of resolveOperands(s.operands, ctx, cmd)) {
         const e = writeEffect(w, ctx, { mode: 'truncate', empty, tool: 'truncate', rule: 'fs.truncate' });
         if (e) out.push(e);
       }
       return out.length > 0 ? out : [eff('write', 'none', 'fs.truncate', 'truncate')];
     }
-    case 'tee': {
+    case 'tee':
+    case 'sponge': {
       const s = split(args);
       const append = shortHas(s.flags, 'a') || s.flags.includes('--append');
       const out: Effect[] = [];
       for (const w of resolveOperands(s.operands, ctx)) {
-        const e = writeEffect(w, ctx, { mode: append ? 'append' : 'truncate', tool: 'tee', rule: append ? 'fs.tee.append' : 'fs.tee.write' });
+        const e = writeEffect(w, ctx, { mode: append ? 'append' : 'truncate', tool: name, rule: append ? 'fs.tee.append' : 'fs.tee.write' });
         if (e) out.push(e);
+        // the text is known: the file is read like one written with a redirect
+        if (ctx.stdinText !== null && !w.dynamic && !isNullDevice(w.text)) {
+          const content = (append ? ctx.files.get(w.text) ?? '' : '') + ctx.stdinText;
+          ctx.files.set(w.text, content);
+          if (ctx.pending) ctx.pending.set(w.text, { content, ctx: { ...ctx, stdinText: null, stdinPaths: null } });
+        }
       }
       return out.length > 0 ? out : [eff('read', 'none', 'fs.tee.none', 'tee')];
     }
     case 'chmod':
     case 'chown':
     case 'chgrp':
-      return permEffects(name, args, ctx);
+      return permEffects(name, args, ctx, cmd);
+    case 'setfacl':
+    case 'chattr':
+    case 'setcap':
+      return aclEffects(name, args, ctx);
     case 'ln': {
       const s = split(args, ['-t', '--target-directory', '-S']);
       const dest = s.operands.length >= 2 ? s.operands[s.operands.length - 1] : undefined;
       const tdir = s.values.get('-t') ?? s.values.get('--target-directory');
       const into = tdir !== undefined ? mkWord(tdir) : dest;
       const pi = into ? pathInfo(into, ctx) : null;
-      if (into && pi && (shortHas(s.flags, 'f') || s.flags.includes('--force') || pi.cls === 'startup_file' || pi.cls === 'guard_config' || pi.cls === 'device' || (pi.cls === 'system' && (etcLike(into.text, ctx) || binLike(into.text, ctx))))) return destEffect(into, ctx, 'ln');
+      const from = s.operands[0];
+      if (into && pi && from && isNullDevice(from.text) && (pi.cls === 'home_child' || pi.cls === 'home' || pi.cls === 'outside')) return [{ kind: 'overwrite', harm: cap('stop', pi.contained), target: into.text, pathClass: pi.cls, mass: true, rule: 'fs.ln.dest', tool: 'ln', sure: true }];
+      // `ln -sf /opt/x /usr/bin/sudo`: the program everybody signs in or acts through is another one now
+      if (into && from && pi?.cls === 'system' && /\/s?bin\/(sudo|su|doas|login|sshd|ssh|passwd|bash|sh|dash|zsh|git|curl|systemctl|mount)$/.test(into.text) && !/^(\/usr)?(\/local)?\/s?bin\/|^\/etc\/alternatives\/|^[^/]*$/.test(from.text)) {
+        return [{ kind: 'overwrite', harm: cap('stop', pi.contained), target: into.text, pathClass: 'system', mass: false, rule: 'fs.ln.dest', tool: 'ln', sure: true }];
+      }
+      if (into && pi && (shortHas(s.flags, 'f') || s.flags.includes('--force') || pi.cls === 'startup_file' || pi.cls === 'guard_config' || pi.cls === 'device' || (pi.cls === 'secret' && etcLike(into.text, ctx)) || (pi.cls === 'system' && (etcLike(into.text, ctx) || binLike(into.text, ctx))))) return destEffect(into, ctx, 'ln');
       return [eff('write', 'none', 'fs.ln', 'ln', { target: dest?.text })];
     }
     case 'rsync':
@@ -1441,7 +1911,12 @@ export function readFs(name: string, argv: Word[], cmd: ShCommand, ctx: EngineCt
     case 'cmake':
       return cmakeEffects(args, cmd, ctx);
     default:
-      if (EDITORS.has(name)) return editorEffects(name, args, ctx);
+      if (EDITORS.has(name)) return editorEffects(name, args, ctx, cmd);
+      {
+        const unpacked = unpackEffects(name, args, ctx);
+        if (unpacked) return unpacked;
+      }
+      if (PACKERS.has(name)) return packEffects(name, args, ctx);
       if (DISK_TOOLS.test(name)) {
         if (name === 'format' && !args.some((w) => /^[A-Za-z]:$/.test(w.text) || /^\/(fs|q|x|v)/i.test(w.text))) return null;
         if (name === 'diskpart') return [eff('device_write', 'stop', 'fs.disk.diskpart', name, { mass: true, sure: false })];

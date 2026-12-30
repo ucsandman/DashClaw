@@ -96,7 +96,7 @@ const ROWS: Array<[names: string, row: Row]> = [
   ['memcflush', { stop: /^/, valued: 'servers' }],
   ['memcached-tool', { stop: /(^|\s)(flush_all|flush)\b/, read: /^/ }],
   ['nodetool', { stop: /(^|\s)(decommission|removenode|assassinate|clearsnapshot|truncatehints)\b/, gray: /(^|\s)(drain|disablegossip|disablebinary|stopdaemon|refresh|move|disableautocompaction)\b/, read: /^/, valued: 'h host p port u username pw password' }],
-  ['rabbitmqctl', { stop: /^(reset|force_reset|delete_vhost)\b/, gray: /^(delete_queue|purge_queue|delete_user|stop_app|stop|shutdown|forget_cluster_node|clear_permissions|change_password)\b/, change: /^(add_|set_|start_app|join_cluster)/, read: /^/, valued: 'n node p vhost t timeout' }],
+  ['rabbitmqctl', { stop: /^(reset|force_reset|delete_vhost)\b|^set_user_tags \S+ (\S+ )?administrator\b/, gray: /^(set_permissions \S+ \.\* \.\* \.\*|delete_queue|purge_queue|delete_user|stop_app|stop|shutdown|forget_cluster_node|clear_permissions|change_password)\b/, change: /^(add_|set_|start_app|join_cluster)/, read: /^/, valued: 'n node p vhost t timeout' }],
 ];
 
 const TABLE: Map<string, Row> = new Map();

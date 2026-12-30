@@ -246,7 +246,7 @@ function isRemoteUrl(p: string): boolean {
 // ---------------------------------------------------------------------------
 
 const SQL_DESTROY = /\b(drop\s+(table|database|schema|index|view|keyspace|collection)|truncate(\s+table)?\s+\S|flushall|flushdb|dropdatabase)\b/i;
-const SQL_DELETE_ALL = /\b(delete\s+from\s+[\w."`[\]]+|update\s+[\w."`[\]]+\s+set\b[^;]*?)\s*(;|$)/i;
+const SQL_DELETE_ALL = /\b(delete\s{1,99}from\s{1,99}[\w."`[\]]+|update\s{1,99}[\w."`[\]]+\s{1,99}set\b[^;]*?)\s{0,99}(;|$)/i;
 const SQL_WORD = /\b(select|insert|update|delete|drop|truncate|alter|create|grant|revoke|with|pragma|explain|show|vacuum|analyze)\b/i;
 
 /** Ask the SQL reader; when it has nothing to say, fall back to a small net so a DROP never passes unseen. */
@@ -269,7 +269,7 @@ function sqlEffects(stmt: string, env: TargetEnv, tool: string, rule: string): E
 }
 
 const SQL_CLIENTS = new Set(['psql', 'mysql', 'mariadb', 'sqlite3', 'cockroach', 'clickhouse-client', 'sqlcmd', 'mongosh', 'mongo', 'redis-cli', 'cqlsh']);
-const INNER_DESTRUCTIVE = /\brm\s+(-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)\b(?!\s+(-\S+\s+)*\/?(tmp|var\/tmp)\b)|\bdropdb\b|\bmkfs(\.\w+)?\b|\bdd\s+[^|;]*\bof=\/dev\/|\bflush(all|db)\b|db:(drop|reset)\b|migrate\s+reset\b|manage\.py\s+flush\b|--force-reset\b|\bshutdown\b|\breboot\b|\bwipefs\b|>\s*\/dev\/sd|\bkubeadm\s+reset\b/i;
+const INNER_DESTRUCTIVE = /\brm\s{1,99}(-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)\b(?!\s{1,99}(-\S+\s{1,99})*\/?(tmp|var\/tmp)\b)|\bdropdb\b|\bmkfs(\.\w+)?\b|\bdd\s{1,99}[^|;]*\bof=\/dev\/|\bflush(all|db)\b|db:(drop|reset)\b|migrate\s{1,99}reset\b|manage\.py\s{1,99}flush\b|--force-reset\b|\bshutdown\b|\breboot\b|\bwipefs\b|>\s{0,99}\/dev\/sd|\bkubeadm\s{1,99}reset\b/i;
 
 /**
  * A command handed to another machine (`kubectl exec -- ...`, `heroku run ...`).
@@ -1013,6 +1013,8 @@ function readAwsWith(argv: string[], raw: string, tool: string, forceLocal: bool
     }
   }
   const c: Ctx = { ...base, sure };
+  // an operation whose verb says nothing was not read
+  if (!sure && code === 'c0') c.rule = `${rule}.unknown`;
   if (dry && CODE_MAP[code].kind !== 'read' && CODE_MAP[code].kind !== 'run') return [fx('r', { ...c, rule: `${rule}.dryrun` })];
   if (multi || wild || recursive || a.flags.has('--all') || a.flags.has('--force-delete-without-recovery')) c.mass = code === 'd' || code === 'dm' ? true : c.mass;
   if (a.service === 'ssm' && /^get-parameter/.test(a.op) && a.flags.has('--with-decryption')) code = 'sr';
@@ -1412,6 +1414,7 @@ function readAnsible(argv: string[], _raw: string): Effect[] {
     const mod = (flagVal(p, '-m', '--module-name') ?? 'command').toLowerCase();
     const args = flagVal(p, '-a', '--args') ?? '';
     if (ANSIBLE_READ_MODULES.has(mod)) return [fx('r', { ...base, rule: `ansible.module.${mod}` })];
+    if (/(^|\.)(reboot|win_reboot|shutdown)$/.test(mod)) return execEffects(['reboot'], env, tool, 'ansible.adhoc');
     if (ANSIBLE_SHELL_MODULES.has(mod)) return execEffects(args === '' ? [] : [args], env, tool, 'ansible.adhoc');
     const out: Effect[] = [fx('c', { ...base, rule: `ansible.module.${mod}` })];
     if (/\bstate\s*=\s*absent\b/.test(args) && /^(file|ansible\.builtin\.file|user|ansible\.builtin\.user|.*_db|.*docker_volume|.*lvol|.*filesystem|.*k8s|.*ec2.*|.*s3_bucket|.*rds.*|parted)$/.test(mod)) {

@@ -167,6 +167,7 @@ export const ROUTINE_RULES: Record<string, string> = {
   'wrap.interpreter.script_file': 'Runs the script {t} with {tool}',
   'wrap.shell.script_file': 'Runs the shell script {t}',
   'wrap.powershell.script_file': 'Runs the PowerShell script {t}',
+  'data.psql.empty': 'Opens a database client with nothing to run (psql)',
   'wrap.source.file': 'Loads settings from {t} into the shell',
   'wrap.python.module': 'Runs the Python module {t}',
   'wrap.xargs.echo': 'Prints the items it is given (xargs)',

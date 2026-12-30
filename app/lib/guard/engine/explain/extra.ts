@@ -7,6 +7,8 @@
  */
 import type { EffectKind } from '../types';
 import type { Phrase } from './tables';
+import { HARM_ROUND2, ROUTINE_ROUND2 } from './round2';
+import { HARM_FILES, ROUTINE_FILES } from './round2files';
 
 const UNDO = 'This cannot be undone.';
 const STAYS = 'It keeps running after this session ends.';
@@ -16,6 +18,71 @@ const UNREAD = 'It cannot say what the command does.';
 
 /** Stop and gray phrases by exact rule id. */
 export const HARM_EXTRA: Record<string, Phrase> = {
+  // read by the shape of the words, for tools nobody wrote a reader for
+  'unknown.destroy': { m: 'Deletes or destroys {T}', n: 'The guard is not certain: it does not know this tool and is going by its words.', undo: false },
+  'unknown.destroy_flag': { m: 'Removes something together with its data ({T})', n: 'The guard is not certain: it does not know this tool and is going by its words.', undo: false },
+  'unknown.delete_address': { m: 'Deletes what is stored at {T}', n: 'The guard is not certain: it does not know this tool and is going by its words.', undo: false },
+  'unknown.migrate_reset': { m: 'Empties a database or takes its tables away ({T})', n: 'The guard is not certain: it does not know this tool and is going by its words.', undo: false },
+  'unknown.store_command': { m: 'Empties a data store ({tool})', n: UNDO, undo: false },
+  'unknown.http_delete': { m: 'Asks another computer to delete {T}', n: UNDO, undo: false },
+  'unknown.restore_over': { m: 'Puts a backup in place of the data that is there now ({tool})', n: 'What was written since that backup is lost.', undo: false },
+  'unknown.force_push': { m: 'Overwrites the shared history of a code store ({T})', n: 'Work other people pushed there can be lost.', undo: false },
+  'unknown.scale_zero': { m: 'Switches off every running copy of a service ({T})', n: 'People who use it cannot reach it until it is started again.' },
+  'unknown.rotate_now': { m: 'Replaces a key and ends the old one at once ({T})', n: 'Everything that still uses the old key stops working.' },
+  'unknown.rotate': { m: 'Replaces a key ({T})', n: 'Everything that still uses the old key has to be given the new one.' },
+  'unknown.raw_disk': { m: 'Writes straight onto the disk {t} ({tool})', n: 'The guard is not certain: it does not know this tool and is going by its words.', undo: false },
+  'unknown.raw_disk_named': { m: 'Works on the disk {t} itself ({tool})', n: 'The guard does not know whether this tool only reads it.' },
+  'unknown.power': { m: 'Switches off or restarts a computer ({tool})', n: 'Work that is not saved is lost.' },
+  'unknown.factory_reset': { m: 'Puts a device back to how it left the factory, erasing what is on it ({tool})', n: UNDO, undo: false },
+  'unknown.spend': { m: 'Spends real money ({T})', n: 'The guard is not certain: it does not know this tool and is going by its words.', undo: false },
+  'unknown.spend_fleet': { m: 'Starts many computers at once, or very expensive ones ({T})', n: 'They cost real money for every hour they run.' },
+  'tool.operation.spend': { m: 'Asks a payment service to move or charge real money ({T})', n: 'Money that has moved may not come back.', undo: false },
+  'unknown.remove': { m: 'Removes something ({T})', n: 'The guard does not know this tool and is going by its words.' },
+  'unknown.remove_small': { m: 'Removes a small thing ({T})', n: 'The guard does not know this tool and is going by its words.' },
+  'unknown.remove_file': { m: 'Deletes the file {t} ({tool})', n: 'The guard does not know this tool and is going by its words.' },
+  'unknown.sync_delete': { m: 'Copies files and deletes what is not in the source ({T})', n: 'The guard does not know this tool and is going by its words.' },
+  // who gets in
+  'access.public': { m: 'Opens something to everybody ({T})', n: 'People who are not signed in may be able to reach it.' },
+  'access.world_port': { m: 'Lets the whole internet connect ({T})', n: 'Anyone can then try to get in.' },
+  'access.protection_off': { m: 'Switches off a protection ({T})', n: 'What it kept safe is no longer kept safe.' },
+  'access.full_rights': { m: 'Gives full rights to an account ({T})', n: 'Whoever holds that account can then change or delete everything.' },
+  'access.master_password': { m: 'Changes the password of the main account ({T})', n: 'Everything that signs in with the old password is locked out.' },
+  'access.way_in_removed': { m: 'Takes away a way to sign in ({T})', n: 'People or programs that use it are locked out.' },
+  'access.deny_all': { m: 'Blocks all access ({T})', n: 'You may lock yourself out as well.' },
+  'sql.access.full_rights': { m: 'Gives a database account rights over everything ({T})', n: 'Whoever holds that account can then change or delete all of the data.' },
+  'sql.access.everybody': { m: 'Gives every database account full rights ({tool})', n: 'Anyone who can sign in can then change or delete the data.' },
+  'sql.access.protection_off': { m: 'Switches off a protection or a log of the database server ({T})', n: 'What it kept safe or recorded is no longer kept safe or recorded.' },
+  'sql.access.master_password': { m: 'Changes the password of the main database account ({tool})', n: 'Everything that signs in with the old password is locked out.' },
+  'sql.alter.disable_rls': { m: 'Switches off the rules that decide who may see which rows of {t}', n: 'Accounts may then read or change rows that are not theirs.' },
+  'sql.drop.user': { m: 'Deletes the database account {t}', n: 'Everything that signs in with it is locked out.', undo: false },
+  'sql.drop.role': { m: 'Deletes the database role {t}', n: 'Accounts that got their rights through it lose them.', undo: false },
+  'sql.drop.login': { m: 'Deletes the database login {t}', n: 'Everything that signs in with it is locked out.', undo: false },
+  'sql.drop.group': { m: 'Deletes the database group {t}', n: 'Accounts that got their rights through it lose them.', undo: false },
+  'redis.config.open': { m: 'Takes away the password or the protection of a Redis server ({T})', n: 'Anyone who can reach the server can then read and delete its data.' },
+  'mongo.access.full_rights': { m: 'Gives a MongoDB account rights over everything', n: 'Whoever holds that account can then change or delete all of the data.' },
+  'mongo.access.way_in_removed': { m: 'Deletes a MongoDB account or role', n: 'Everything that signs in with it is locked out.', undo: false },
+  'tool.schedule.create': { m: 'Sets something up to run on its own later ({tool})', n: 'It keeps running after this session ends.' },
+  'tool.access.new_key': { m: 'Creates or adds a key that lets somebody sign in ({tool})', n: 'It keeps working after this session ends.' },
+  'tool.file.secret_shared': { m: 'Sends the secret file {t} to another service ({tool})', n: 'A secret that has left this computer cannot be taken back.', undo: false },
+  'seams.store.every_entry': { m: 'Deletes every entry the store lists ({tool})', n: UNDO, undo: false },
+  'seams.backup.all': { m: 'Deletes the backups kept in {T}', n: 'There is nothing left to restore from.', undo: false },
+  'seams.remote_files.delete': { m: 'Deletes the folder {T} and everything in it on the shared store', n: UNDO, undo: false },
+  'seams.store.drop': { m: 'Drops the whole table {T} with its rows', n: UNDO, undo: false },
+  'seams.machine.power': { m: 'Switches off or restarts a server through its management port', n: 'Everything it runs stops at once.' },
+  'seams.files.emptied': { m: 'Empties every file it is given ({T})', n: UNDO, undo: false },
+  'kubectl.debug': { m: 'Starts a debug container on the cluster ({tool})', n: 'On a node it can reach the disk of that machine.' },
+  'kubectl.run': { m: 'Starts a new container on the cluster ({tool})', n: 'It runs with the rights of the cluster account that started it.' },
+  'wrap.source.procsub.edited': { m: 'Loads lines another command makes on the spot into the shell', n: 'The guard cannot see what those lines say.' },
+  'seams.access.full_right_removed': { m: 'Takes away the full rights on the account ({T})', n: 'If it was the last one, nobody can give it back.' },
+  'seams.git.push_prune': { m: 'Deletes every branch on {T} that does not exist here', n: UNDO, undo: false },
+  'seams.bucket.expire_all': { m: 'Sets a rule that deletes every file in the bucket within days ({T})', n: UNDO, undo: false },
+  'win.ps.db_object_drop': { m: 'Drops a whole database object from PowerShell ({T})', n: UNDO, undo: false },
+  'tool.name.power': { m: 'Switches off or restarts a computer ({tool})', n: 'Work that is not saved is lost.' },
+  'tool.name.factory_reset': { m: 'Puts a device back to how it left the factory, erasing what is on it ({tool})', n: UNDO, undo: false },
+  'net.tool.program.deletes': { m: 'Runs code that deletes a folder with everything in it ({tool})', n: 'The guard is not certain: it has no reader for this language and is going by its words.', undo: false },
+  'net.tool.program.unread': { m: 'Runs a program the guard has not read ({tool})', n: 'It cannot say what that program does.' },
+  ...HARM_ROUND2,
+  ...HARM_FILES,
   // Windows: disks and backups
   'fs.disk.diskpart': { m: 'Rewrites or wipes disks with diskpart', n: UNDO, undo: false },
   'win.diskpart.script': { m: 'Rewrites or wipes disks with diskpart', n: UNDO, undo: false },
@@ -39,7 +106,6 @@ export const HARM_EXTRA: Record<string, Phrase> = {
   'win.bcdedit.change': { m: 'Changes how this computer starts up', n: 'A mistake can stop it from starting.' },
   'win.reg.delete_hive': { m: 'Deletes a top level branch of the Windows registry ({T})', n: 'Windows may stop working, and this cannot be undone.', undo: false },
   'win.reg.delete_system': { m: 'Deletes a part of the Windows registry the system needs ({T})', n: 'Windows may stop working, and this cannot be undone.', undo: false },
-  'win.reg.delete_machine': { m: 'Deletes a Windows registry key that applies to every user ({T})' },
   'win.reg.delete': { m: 'Deletes the Windows registry key {t} and everything under it' },
   'win.reg.delete_value': { m: 'Deletes one value from the Windows registry ({T})' },
   'win.reg.machine': { m: 'Changes a Windows registry setting that applies to every user ({T})' },
@@ -266,6 +332,8 @@ export const ROUTINE_PLACE: Partial<Record<EffectKind, string>> = {
 /* ------------------------------------------------------------------ */
 
 export const ROUTINE_EXTRA: Record<string, string> = {
+  ...ROUTINE_ROUND2,
+  ...ROUTINE_FILES,
   'git.commit.no_verify': "Saves a commit without running the project's commit checks (git commit --no-verify)",
   'git.config.hooks_path': 'Points git at the checks (hooks) in {t}',
   'git.push.delete.branch': 'Deletes the feature branch {t} on the remote',

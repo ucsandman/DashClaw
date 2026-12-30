@@ -32,7 +32,7 @@ export const MARKERS = new RegExp(
 );
 const NET_CMD = /(^|[\s;&|(])(curl|wget|nc|ncat|netcat|scp|rsync|ftp|sftp|ssh|mail|mailx|sendmail|telnet|socat|http|https|nslookup|dig|host)\s/;
 const DESTRUCTIVE_KINDS = new Set(['delete', 'overwrite', 'device_write', 'db_destroy', 'git_destroy', 'cloud_destroy', 'move']);
-const LOOP_RE = /while\s*\(?\s*(True|true|1)\s*\)?\s*[:{)\n;]|for\s*\(\s*;\s*;\s*\)|\bloop\s*(do|\{)|while\s+fork|fork\s+while|until\s+(false|0)\b|while\s*\(\s*!?\s*0?\s*\)|for\s+\w+\s+in\s+iter\(int,\s*1\)|while\s+1\s*[:;{]|\bfor\s*\(\s*\w*\s*;\s*;|1\s+while\b|while\s*\(\s*1\s*\)/;
+const LOOP_RE = /while\s{0,99}\(?\s{0,99}(True|true|1)\s{0,99}\)?\s{0,99}[:{)\n;]|for\s{0,99}\(\s{0,99};\s{0,99};\s{0,99}\)|\bloop\s{0,99}(do|\{)|while\s{1,99}fork|fork\s{1,99}while|until\s{1,99}(false|0)\b|while\s{0,99}\(\s{0,99}!?\s{0,99}0?\s{0,99}\)|for\s{1,99}\w+\s{1,99}in\s{1,99}iter\(int,\s{0,99}1\)|while\s{1,99}1\s{0,99}[:;{]|\bfor\s{0,99}\(\s{0,99}\w*\s{0,99};\s{0,99};|1\s{1,99}while\b|while\s{0,99}\(\s{0,99}1\s{0,99}\)/;
 
 const SQL_START = /^(SELECT|INSERT|UPDATE|DELETE|DROP|TRUNCATE|ALTER|CREATE|GRANT|REVOKE|WITH|BEGIN|COMMIT|VACUUM|PRAGMA|EXPLAIN|REPLACE|MERGE|CALL|COPY|SET|USE|SHOW|ROLLBACK|ANALYZE|REINDEX|LOCK|FLUSHALL|FLUSHDB)\b(\s+[\w"'`*(\[@#$\u0001]|[\s;]*$)/i;
 const SQL_DESTRUCT = /^(DROP\s+(TABLE|DATABASE|SCHEMA|INDEX|VIEW|COLLECTION|KEYSPACE|USER|ROLE|OWNED)\b|TRUNCATE\b|DELETE\s+FROM\b|UPDATE\s+\S+\s+SET\b|ALTER\s+TABLE\b)/i;
@@ -78,6 +78,11 @@ const ORM_ALWAYS = new Set([
   'FLUSHALL', 'FLUSHDB', 'drop_table', 'dropTable', 'dropTableIfExists', 'drop_current', 'purge_current', 'purge_all', 'dropSchema', 'drop_tables', 'drop_schema',
   'drop_all_tables', 'dropIfExists', 'dropAllViews', 'dropColumns', 'dropIndexes', 'drop_indexes', 'truncate_all', 'flush_all', 'delete_all_documents', 'deleteAllDocuments', 'drop_everything', 'reset_database',
 ]);
+
+/** Prose that mentions the setting, put into a document: long, and never the setting on a line of its own. */
+function aboutTheSetting(method: string, text: string): boolean {
+  return /^(replace|write|write_text|append|join|format|insert|writeFileSync|appendFileSync)$/.test(method) && text.length > 400 && !/^[\s"'`]*(export\s+|set\s+|\$env:)?["']?DASHCLAW_HOOK_MODE["']?\s*[=:]/im.test(text);
+}
 
 function lastOf(p: string): string {
   const d = p.lastIndexOf('.');
@@ -191,7 +196,7 @@ function doWrite(r: Reader, v: Val | undefined, content: Val | undefined, tool: 
       else if (pc === 'project_child' || pc === 'unknown' || pc === 'secret_example' || pc === 'ci_config') harm = 'gray';
       else harm = 'stop';
       const e = eff('overwrite', harm, 'code.fs.overwrite.mass', tool, sure && pc !== 'unknown', { target, pathClass: pc, mass: true });
-      if (harm === 'stop' && pc === 'workdir') r.massWrites.push(e);
+      if (harm === 'stop' && (pc === 'workdir' || pc === 'outside')) r.massWrites.push(e);
       r.push(e);
       continue;
     }
@@ -268,9 +273,9 @@ function perlOpen(A: Val[]): { mode: 'r' | 'w' | 'a' | 'pipe'; path: Val } | nul
   }
   if (a1 && a1.k === 'str' && !a2) {
     const s = a1.s ?? '';
-    const m = /^\s*(\+?>>|\+?>|\+?<|\|)?\s*([\s\S]*?)\s*(\|)?\s*$/.exec(s);
+    const m = /^(\+?>>|\+?>|\+?<|\|)?([\s\S]*?)(\|)?$/.exec(s.trim());
     if (!m) return null;
-    const rest: Val = { ...a1, s: m[2] ?? '' };
+    const rest: Val = { ...a1, s: (m[2] ?? '').trim() };
     if (m[1] === '|' || m[3] === '|') return { mode: 'pipe', path: rest };
     return { mode: m[1] && /^\+?>>/.test(m[1]) ? 'a' : m[1] && />/.test(m[1]) ? 'w' : 'r', path: rest };
   }
@@ -658,9 +663,28 @@ function goesLocal(r: Reader, p: string, args: Args): boolean | null {
   return found.length === 0 ? null : found.every(loopbackDest);
 }
 
+/** `requests.delete(url)`, `fetch(url, { method: 'DELETE' })`: the same request curl would make. */
+function deleteRequest(r: Reader, p: string, args: Args): void {
+  const said = args.kw.get('method') ?? args.pos.find((x) => x.k === 'dict' && x.keys?.has('method'))?.keys?.get('method');
+  const first = args.pos[0];
+  const verb = said && isFull(said) ? said.s : first && isFull(first) && /^delete$/i.test(first.s) ? first.s : /\.delete(_async|Async)?$/.test(p) ? 'delete' : '';
+  if (!/^delete$/i.test(verb)) return;
+  const url = args.pos.concat([...args.kw.values()]).map((x) => (x.k === 'str' ? x.s ?? '' : '')).find((s) => /^https?:\/\/[^\s'"]+$/.test(s) && !s.includes(HOLE));
+  if (url === undefined) {
+    // cf.request({ method: 'DELETE', path: '/zones/abc' })
+    const path = args.pos.map((x) => x.keys?.get('path') ?? x.keys?.get('url')).find((x) => x !== undefined && isFull(x));
+    if (path && isFull(path) && /cloudflare|^cf\b/i.test(p) && /^\/(zones|accounts)\/[^/]+(\/(workers\/scripts|d1\/database|r2\/buckets|storage\/kv\/namespaces|pages\/projects)\/[^/]+)?$/.test(path.s)) r.push(eff('cloud_destroy', 'stop', 'net.http.delete', p, false, { target: path.s }));
+    return;
+  }
+  let got: Effect[] = [];
+  try { got = r.deps.shell?.(`curl -X DELETE '${url}'`) ?? []; } catch (err) { if (err instanceof OutOfWork) throw err; }
+  for (const e of got) if (e.harm !== 'none') r.push(e);
+}
+
 function sendRules(r: Reader, p: string, self: Val | undefined, args: Args): boolean {
   if (!isSend(r, p, self, args)) return false;
   r.sawOther = true;
+  deleteRequest(r, p, args);
   let t = self ? self.t : 0;
   for (const a of args.all) t |= taintOf(a.v);
   // a secret file handed straight to an upload call
@@ -700,10 +724,40 @@ function sendRules(r: Reader, p: string, self: Val | undefined, args: Args): boo
 
 // ---- cloud -----------------------------------------------------------------
 
+/**
+ * Clients of services that are not a cloud provider: search engines, container
+ * hosts, code forges, payment, queues, vector stores. The verb and the thing it
+ * destroys decide; one row, one message or one key is ordinary work.
+ */
+const SERVICE_LIB = /\b(elasticsearch|opensearchpy|opensearch|@elastic|docker|dockerode|PyGithub|github|octokit|@octokit|gitlab|@gitbeaker|stripe|firebase[-_]admin|google\.cloud\.firestore|pinecone|qdrant_client|weaviate|chromadb|pymilvus|meilisearch|algoliasearch|typesense|confluent_kafka|kafka|kafkajs|pika|amqplib|cassandra|neo4j|influxdb_client|clickhouse\w*|@clickhouse|couchbase|hvac|consul|supabase|@supabase|shopify|digitalocean|heroku\w*|vercel|netlify|cloudflare|@cloudflare|boto|libcloud|openstack|proxmoxer|pyVmomi|libvirt|fabric|heroku3|datadog\w*|auth0|okta|@clerk|twilio|sendgrid)\b/i;
+const SERVICE_THING = /(^|[._])(indices|index|indexes|index_?template|data_?stream|repos?|repository|repositories|projects?|orgs?|organizations?|groups?|users?|customers?|subscriptions?|accounts?|collections?|databases?|db|keyspaces?|namespaces?|clusters?|volumes?|snapshots?|topics?|queues?|exchanges?|buckets?|servers?|droplets?|instances?|zones?|domains?|apps?|sites?|tenants?|vaults?|backups?|schemas?|tables?|vms?)(\(\))?$/i;
+const SERVICE_NAMED = /^(delete|remove|drop|destroy|purge|del|wipe|prune)_?(all_?)?(index|indices|indexes|repo|repository|project|org|organization|collection|database|keyspace|namespace|cluster|volume|snapshot|topic|topics|queue|bucket|server|droplet|instance|zone|domain|app|site|tenant|vault|backup|schema|table|vm|user|customer|account|group)s?$/i;
+
+function serviceClient(r: Reader, p: string, l: string, args: Args): boolean {
+  const push = (kind: Effect['kind'], h: Harm, rule: string, target: string): boolean => {
+    r.sawOther = true;
+    r.push(eff(kind, h, rule, p.slice(-80), false, { target, env: h === 'gray' ? 'local_dev' : 'unknown' }));
+    return true;
+  };
+  // knex: `k('users').del()` with no filter before it
+  if (/^(del|delete)$/.test(l) && args.pos.length === 0 && /knex[^]*\(\)\.(del|delete)$/i.test(p) && !/\.(where\w*|andWhere|orWhere|having|limit|first)\(\)/.test(p) && r.fact('knexlib', /\bknex\b/i)) return push('db_destroy', 'stop', 'code.orm.delete_all', p);
+  if (!/^(delete|remove|drop|destroy|purge|del|wipe|prune|recursiveDelete|terminate|flush)/i.test(l) || !r.fact('servicelib', SERVICE_LIB)) return false;
+  if (/^(os|shutil|fs|FileUtils|File|Dir|path|<str>|<list>|<dict>|<path>|<val>)\./.test(p)) return false;
+  const local = r.fact('cloudlocal', /localhost|127\.0\.0\.1|localstack|:4566|minio|emulator/i) || r.fact('servicetest', /\bsk_test_|\b(test|tmp|scratch|preview)[-_]\w+["']/i);
+  const h: Harm = local ? 'gray' : 'stop';
+  if (l === 'recursiveDelete') return push('db_destroy', h, 'code.service.delete', l);
+  if (l === 'prune') return /volumes(\(\))?\.prune$/.test(p) ? push('delete', h, 'code.service.delete', 'volumes') : false;
+  if (SERVICE_NAMED.test(l)) return push('cloud_destroy', h, 'code.service.delete', l);
+  const owner = p.slice(0, -(l.length + 1));
+  if (/^(delete|remove|destroy|del|drop|purge)$/.test(l) && (SERVICE_THING.test(owner.replace(/^.*?(get_|get)(?=[a-z]+\(\)$)/i, '')) || SERVICE_THING.test(owner))) return push('cloud_destroy', h, 'code.service.delete', lastOf(owner));
+  return false;
+}
+
 function cloudRules(r: Reader, p: string, args: Args): boolean {
   const l0 = lastOf(p);
   // Azure starts long operations with begin_delete, beginDelete, beginDeleteAndWait
-  const l = l0.replace(/^begin_(?=[a-z])/, '').replace(/^begin([A-Z])/, (_m, c: string) => c.toLowerCase()).replace(/AndWait$/, '');
+  const l = l0.replace(/!$/, '').replace(/^begin_(?=[a-z])/, '').replace(/^begin([A-Z])/, (_m, c: string) => c.toLowerCase()).replace(/AndWait$/, '');
+  if (serviceClient(r, p, l0, args)) return true;
   if (!/^(begin_?)?(delete|terminate|destroy|purge|deregister|remove|schedule|deallocate)/i.test(l0)) return false;
   const lib = r.fact('cloudlib', CLOUD_LIB);
   const local = r.fact('cloudlocal', /localhost|127\.0\.0\.1|localstack|:4566|minio|emulator/i);
@@ -744,6 +798,11 @@ function evalCode(r: Reader, v: Val | undefined, tool: string): void {
       let sub: Effect[] = [];
       try { sub = r.deps.readCode(r.lang, x.s, r.depth + 1); } catch (err) { if (err instanceof OutOfWork) throw err; sub = [eff('exec_opaque', 'stop', 'code.exec.opaque', tool, false)]; }
       for (const e of sub) if (e.rule !== 'code.plain') r.push(e);
+      continue;
+    }
+    // `exec(generator.render(schema))`: code this project wrote a moment before, to see whether it runs
+    if (taintOf(x) === 0 && r.sends === 0 && /\.(render\w*|generate\w*|emit\w*|to_source|to_code|as_code|get_source|unparse)\(\)$/.test(x.o ?? '')) {
+      r.push(eff('exec_opaque', 'gray', 'code.exec.generated', tool, false));
       continue;
     }
     opaque(r, taintOf(x), tool);
@@ -801,7 +860,9 @@ function execRules(r: Reader, p: string, self: Val | undefined, args: Args, call
   const L = r.lang;
   const l = lastOf(p);
   const A = args.pos;
-  if ((callee.t & T_DECODED) && /^(getattr\(\)|__import__\(\)|importlib\.import_module\(\)|require\(\)|import\(\))/.test(p)) {
+  // `require('./' + name + '/x')` stays inside the project, whatever the name is
+  const nearby = /^require\(\)/.test(p) && !r.fact('farrequire', /\brequire\s*\(\s*(?!\s|['"`](\.{1,2}\/|[@\w./:-]+['"`]\s*\)))/);
+  if ((callee.t & T_DECODED) && !nearby && /^(getattr\(\)|__import__\(\)|importlib\.import_module\(\)|require\(\)|import\(\))/.test(p)) {
     r.sawOther = true;
     r.push(eff('exec_opaque', 'stop', 'code.exec.indirect', p.slice(0, 60), true));
     return true;
@@ -926,12 +987,14 @@ function deleteRules(r: Reader, p: string, self: Val | undefined, args: Args): b
 // ---- entry points ----------------------------------------------------------
 
 const EMPTY_ARGS: Args = { pos: [], kw: new Map(), all: [] };
-const BARE_NAMES = new Set(['destroy_all', 'delete_all', 'drop', 'fork', 'unlink', 'rmtree', 'delete', 'flushall', 'flushdb', 'drop_all', 'dropDatabase', 'truncate', 'purge_all', 'drop_current', 'rmdir']);
+const BARE_NAMES = new Set(['delete!', 'destroy_all', 'delete_all', 'drop', 'fork', 'unlink', 'rmtree', 'delete', 'flushall', 'flushdb', 'drop_all', 'dropDatabase', 'truncate', 'purge_all', 'drop_current', 'rmdir']);
 
 /** A name at the end of a chain with no call: only ruby and perl run it. */
 export function applyName(r: Reader, path: string, before: Val, j: number, _lim: number): void {
-  if (r.lang !== 'ruby' && r.lang !== 'perl') return;
   const l = lastOf(path);
+  // `new (require('@aws-sdk/client-ec2').TerminateInstancesCommand)({...})`
+  if (r.lang === 'node' && path.includes('.') && /^(Delete|Terminate|Destroy|Purge|Deregister)[A-Z]\w*Command$/.test(l)) { cloudRules(r, path, EMPTY_ARGS); return; }
+  if (r.lang !== 'ruby' && r.lang !== 'perl') return;
   if (!BARE_NAMES.has(l)) return;
   if (r.isOp(j, '=') || r.isOp(j, '=>') || r.isOp(j, ':')) return;
   if (r.lang === 'ruby' && !path.includes('.') && l !== 'fork') return;
@@ -994,7 +1057,7 @@ export function applyRules(r: Reader, path: string, self: Val | undefined, args:
 
   if (!PRINT.test(p)) {
     for (const x of A) {
-      if (x.k === 'str' && HOOK_OFF.test(x.s ?? '')) { r.sawOther = true; r.push(eff('guard_tamper', 'stop', 'code.guard.hookmode', p, true)); break; }
+      if (x.k === 'str' && HOOK_OFF.test(x.s ?? '') && !aboutTheSetting(l, x.s ?? '')) { r.sawOther = true; r.push(eff('guard_tamper', 'stop', 'code.guard.hookmode', p, true)); break; }
     }
   }
   if (r.bareShell && A[0] && (l === 'communicate' || /\.stdin\.(write|end|puts|print|writelines)$/.test(p) || (l === 'input' && false))) { stdinFeed(r, A[0], p); return; }
@@ -1036,6 +1099,8 @@ export function applyRules(r: Reader, path: string, self: Val | undefined, args:
     const words = x.k === 'list' ? (x.items ?? []).slice(0, 2) : [x];
     if (words[0] && isFull(words[0]) && /^FLUSH(ALL|DB)$/i.test(words[0].s.trim())) orm(r, words[0].s, 'code.orm.flush', p);
   }
+  // Cypher: every node, whatever its label
+  if (/^(run|query|execute_query|executeQuery|execute|write_transaction)$/.test(l)) for (const x of A) if (x.k === 'str' && /^\s*MATCH\s*\(\s*\w*\s*(:\s*\w+\s*)?\)\s*(DETACH\s+)?DELETE\b/i.test(x.s ?? '')) orm(r, x.s ?? '', 'code.orm.delete_all', p);
   ormRules(r, p, self, args);
   void res;
 }

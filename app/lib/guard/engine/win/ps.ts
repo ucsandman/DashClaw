@@ -7,13 +7,16 @@
  * does comes out as effects; values that flow between commands carry where
  * they came from, so a secret that reaches a network cmdlet is seen.
  */
-import { more } from '../work';
+import { miss, more } from '../work';
 import type { Effect, Harm } from '../types';
-import {
-  base64Bytes, baseName, bytesToText, childSession, delEffect, downloadRun, eff, envValue, findUrl, fromCwd, hostOf, isPsDrive, isRegistryPath, isSecretTaint, knownFileRun, MAX_TEXT, moveEffect, readFile,
+import { globTest } from '../targets';
+import { OTHER_SCRIPT,
+  base64Bytes, baseName, bytesToText, folderKey, isUnc, textBytes, toBase64, childSession, delEffect, downloadRun, eff, envValue, findUrl, fromCwd, hostOf, isPsDrive, isRegistryPath, isSecretTaint, knownFileRun, MAX_TEXT, moveEffect, readFile,
   sendEffect, spend, toolName, touchesGuardVar, viaShell, winClass, writeEffect, type Session, type Taint, type Val,
 } from './common';
 import { cmdDel, cmdRd, isNetTool, processHarm, readProgram, registryDelete, registryWrite, serviceIsCore } from './native';
+import { readUnknownPs } from '../unknown';
+import { coreServiceName, defenderOff, guessPs, readFamily, remoteShare, strangeAddress, type PsCall } from './families';
 import { webApiEffect } from './webapi';
 import { skipGroup, skipQuoted, splitTop, statements } from './pslex';
 
@@ -96,6 +99,8 @@ const SPECS: Record<string, string> = {
   'start-bitstransfer': 'source,destination,transfertype,displayname,priority|asynchronous|source,destination',
   'where-object': 'filterscript,property,value|eq,ne,like,match,notlike,notmatch|filterscript',
   'new-scheduledtaskaction': 'execute,argument,workingdirectory,id||execute',
+  'invoke-cimmethod': 'classname,methodname,arguments,namespace,inputobject,query,computername,cimsession,resourceuri||classname,methodname,arguments',
+  'invoke-wmimethod': 'class,name,argumentlist,namespace,inputobject,path,computername|enableallprivileges|class,name,argumentlist',
   'split-path': 'path,literalpath,qualifier|parent,leaf,resolve,isabsolute,noqualifier,extension,leafbase|path',
 };
 SPECS['invoke-restmethod'] = SPECS['invoke-webrequest'] ?? '';
@@ -110,7 +115,7 @@ const PASS_THROUGH = new Set(['select-object', 'sort-object', 'group-object', 'o
   'convertfrom-securestring', 'out-gridview', 'compare-object', 'get-random', 'convertfrom-stringdata', 'convertto-base64', 'join-string', 'out-printer', 'write-verbose', 'write-debug',
   'write-warning', 'write-error', 'write-information', 'write-progress', 'convert-string', 'convertfrom-string', 'format-string', 'unprotect-cmsmessage', 'protect-cmsmessage']);
 
-const SESSION_ONLY = /^(remove|clear|stop|disable|reset|uninstall)-(variable|module|job|pssession|event|alias|typedata|psbreakpoint|psdrive|pssnapin|history|host|transcript|watch|dnsclientcache|psreadlineoption|jobtrigger|error|cimsession|runspace(debug)?|pshostprocess|clipboard|tracesource|psfunction|keyhandler|psreadlinekeyhandler|website|webapppool|iissite)$/;
+const SESSION_ONLY = /^(remove|clear|stop|disable|reset|uninstall|unregister)-(psrepository|psresourcerepository|packagesource|pssessionconfiguration|argumentcompleter|variable|module|job|pssession|event|alias|typedata|psbreakpoint|psdrive|pssnapin|history|host|transcript|watch|dnsclientcache|psreadlineoption|jobtrigger|error|cimsession|runspace(debug)?|pshostprocess|clipboard|tracesource|psfunction|keyhandler|psreadlinekeyhandler|website|webapppool|iissite)$/;
 const DISK_CMDLETS = /^(format-volume|clear-disk|initialize-disk|remove-partition|reset-physicaldisk|remove-physicaldisk|remove-virtualdisk|remove-storagepool|disable-bitlocker|clear-tpm|clear-bitlockerautounlock|remove-vmharddiskdrive|remove-vhd|set-disk|new-partition|resize-partition|dismount-vhd)$/;
 const PERSIST_CMDLETS = /^(new-scheduledtask|register-scheduledtask|set-scheduledtask|register-scheduledjob|new-service|new-localuser|add-localgroupmember|set-localuser|enable-localuser|remove-localuser|new-aduser|add-adgroupmember|set-adaccountpassword|register-wmievent|register-cimindicationevent|set-wmiinstance|new-netfirewallrule|enable-psremoting|set-authenticodesignature|new-smbshare|grant-smbshareaccess|add-computer)$/;
 const CLOUD_REMOVE = /^(remove|stop|clear|reset|uninstall|revoke|disable|unregister|unpublish)-(az|azurerm|azuread|azure|mg|msol|ec2|s3|rds|iam|cfn|eks|ecs|ddb|lm|sns|sqs|r53|kms|secretsmanager|ssm|gc[a-z]|gce|gcs|gke|aws|vm|vhd|vmsnapshot|vmcheckpoint|vmswitch|ad|dba|sql|mailbox|pnp|spo|team|exo|k8s|cluster|container|docker|dns)[a-z0-9]*$/;
@@ -191,6 +196,26 @@ function concat(l: Val, r: Val): Val {
 const QUIET_METHOD = /^(get|to|try|is|has|add|contains|startswith|endswith|indexof|lastindexof|equals|compareto|match|matches|select|where|foreach|count|sort|find|exists|clone|start|stop|restart|reset|wait|dispose|close|flush|refresh|append|clear|copyto|item|children|elapsed|peek|push|pop|enqueue|dequeue|first|last|sum|update|parse|computehash|setvalue|selectnodes|selectsinglenode|load|save|open|new|begin|end|remove|expand|union|except|intersect|next|round|pad|trim|starts|write)/;
 const QUIET_TYPE = /^(math|datetime|datetimeoffset|timespan|guid|version|uri|char|int\d*|long|double|decimal|bool|byte|array|enum|object|console|text\.|globalization\.|collections\.|linq\.|random|bitconverter|gc|diagnostics\.(stopwatch|fileversioninfo)|security\.(cryptography|principal|securestring)|net\.(ipaddress|webutility|servicepointmanager|securityprotocoltype|networkinformation)|web\.httputility|runtime\.|io\.compression|threading\.|xml\.|regex|management\.automation\.(language|psserializer|psobject|errorrecord)|appdomain|reflection\.|numerics\.|windows\.(clipboard|messagebox)|intptr|marshal|stringcomparison|convert)/;
 
+/** Windows calls that write into memory and start it: code that never touches the disk. */
+const NATIVE_CALLS = /virtualalloc|virtualprotect|writeprocessmemory|createremotethread|createthread|ntcreatethread|rtlmovememory|queueuserapc|minidumpwritedump|adjusttokenprivileges|ntraiseharderror|setwindowshookex/i;
+
+/** Parameters that say where or how to look, not what for. */
+const NOT_NARROW = /^(computername|server|credential|properties|property|namespace|expandproperty|sort|top|all|erroraction|warningaction|cimsession|session|domain|context|tenantid|subscriptionid|resultsize|includehidden)$/;
+function narrowed(b: Bound): boolean {
+  const some = (v: Val): boolean => v.text !== '*' && v.text !== '';
+  if (b.pos.flat().some(some)) return true;
+  for (const [n, vs] of b.named) if (!NOT_NARROW.test(n) && vs.some(some)) return true;
+  return false;
+}
+
+/** Settings of remote management, written through its own drive. */
+function wsmanEffect(path: string, value: string, tool: string): Effect {
+  const leaf = baseName(path);
+  if (leaf === 'trustedhosts') return eff('persist', /\*/.test(value) ? 'stop' : 'gray', 'win.ps.remote_open', tool, { target: value || undefined });
+  if (/^(allowunencrypted|basic|credssp|cbthardeninglevel)$/.test(leaf)) return eff('persist', /^(\$?true|none|1)$/i.test(value) ? 'stop' : 'none', 'win.ps.remote_open', tool, { target: leaf });
+  return eff('run', 'gray', 'win.ps.remote_setting', tool, { target: leaf, sure: false });
+}
+
 const tool0 = (name: string): string => '.' + name + '()';
 
 interface Param {
@@ -210,7 +235,7 @@ const MAX_NEST = 100;
 function paramNames(list: string): Param[] {
   const out: Param[] = [];
   for (const part of splitTop(list, [','])) {
-    const m = /(?:^|[\s\]])\$(\w+)\s*(?:=\s*([\s\S]+))?$/.exec(part.trim().slice(0, 2000));
+    const m = /(?:^|[\s\]])\$(\w+)\s{0,99}(?:=\s{0,99}([\s\S]+))?$/.exec(part.trim().slice(0, 2000));
     if (m) out.push({ name: (m[1] ?? '').toLowerCase(), def: m[2]?.trim() });
   }
   return out;
@@ -255,8 +280,8 @@ function regenerableFilter(cond: string): string {
 
 /** A cmdlet named by a wildcard (`R*-Item`): the most dangerous one it can mean. */
 function globName(glob: string): string {
-  const re = new RegExp('^' + glob.toLowerCase().replace(/[^a-z0-9*?-]/g, '').replace(/\*+/g, '[a-z-]*').replace(/\?/g, '.') + '$');
-  return ['remove-item', 'invoke-expression', 'clear-content', 'format-volume', 'clear-disk', 'stop-computer', 'invoke-webrequest', 'invoke-restmethod', 'start-process', 'move-item', 'set-content', 'get-content', 'get-childitem'].find((n) => re.test(n)) ?? '';
+  const same = globTest(glob.replace(/[^A-Za-z0-9*?-]/g, ''));
+  return ['remove-item', 'invoke-expression', 'clear-content', 'format-volume', 'clear-disk', 'stop-computer', 'invoke-webrequest', 'invoke-restmethod', 'start-process', 'move-item', 'set-content', 'get-content', 'get-childitem'].find((n) => same(n)) ?? '';
 }
 
 /** A pattern that cannot run away on this text. */
@@ -264,9 +289,11 @@ function safePattern(pat: string, text: string): boolean {
   if (/^[^\\^$.|?*+()[\]{}]*$/.test(pat)) return true;
   if (pat.length > 200) return false;
   if (!/[*+?{(]/.test(pat)) return true;
+  // a repeated group, a back reference or a look around: not run at all
+  if (/\)[*+?{]|\\[1-9k]|\(\?/.test(pat)) return false;
   const loops = (pat.match(/[*+?{|]/g) ?? []).length;
-  if (/\)[*+?{]/.test(pat)) return text.length <= 30 && loops <= 2;
-  return loops <= 1 || (loops <= 3 && text.length <= 400);
+  // one repeat costs the square of the text at worst, two its cube
+  return loops <= 1 ? text.length <= 4000 : loops === 2 && text.length <= 200;
 }
 
 export class Ps {
@@ -279,6 +306,15 @@ export class Ps {
   sawSocket = '';
   /** Parameters of the script itself: set by whoever runs it. */
   given = new Set<string>();
+  /** True while text handed to Invoke-Expression is read: a name with a hole in it is then built on purpose. */
+  evaluated = false;
+  /** The command name as it was typed. */
+  private typed = '';
+  /** Functions that were called. */
+  private used = new Set<string>();
+  /** Module sources registered in this source, with their host. */
+  private repos = new Map<string, string>();
+  private temps = 0;
   private calls = 0;
   private nest = 0;
 
@@ -377,7 +413,13 @@ export class Ps {
     if (a) {
       const name = (a[1] ?? '').replace(/^\{|\}$/g, '').toLowerCase().replace(/^(script|global|local|private):/, '');
       const v = this.statement(a[4] ?? '') ?? { text: '', dyn: true };
-      if (a[2]) return v;
+      if (a[2]) {
+        // `$info.FileName = 'x'`: kept, so the call that uses the object can be read
+        const held = this.vars.get(name);
+        const key = (/(\w+)\]?["']?\]?$/.exec(a[2])?.[1] ?? '').toLowerCase();
+        if (held && key && (held.hash?.length ?? 0) < 60) this.vars.set(name, { ...held, hash: [...(held.hash ?? []).filter(([k]) => k.toLowerCase() !== key), [key, v]] });
+        return v;
+      }
       let next = v;
       if (a[3] === '+=') next = concat(this.getVar(name), v);
       if (name.startsWith('env:') && touchesGuardVar(name)) this.push(guardVarEffect(name.slice(4), v, 'powershell'));
@@ -470,10 +512,14 @@ export class Ps {
       if (head.v.block !== undefined) {
         return this.callBody({ body: head.v.block, params: blockParams(head.v.block) }, rest, input);
       }
+      if (head.v.obj === 'sb') return this.iex({ ...head.v, obj: undefined }, 'scriptblock');
       if (head.v.dyn) {
         if (head.v.built || head.v.taint?.kind === 'opaque') this.push(eff('exec_opaque', 'stop', 'win.ps.call_hidden', 'powershell', { sure: true }));
         else if (head.v.taint?.kind === 'download') this.push(downloadRun(head.v.taint.src, 'powershell'));
-        else this.push(eff('run', 'gray', 'win.ps.dynamic_command', 'powershell', { target: head.raw, sure: false }));
+        else {
+          miss();
+          this.push(eff('run', 'gray', 'win.ps.dynamic_command', 'powershell', { target: head.raw, sure: false }));
+        }
         return { text: '', dyn: true };
       }
       return this.invoke(head.v.text, rest, input);
@@ -498,6 +544,10 @@ export class Ps {
     const head = args[0];
     if (!head) return input;
     if (head.kind !== 'word') return input;
+    if (this.evaluated && head.v.dyn) {
+      this.push(eff('exec_opaque', 'stop', 'win.ps.call_hidden', 'powershell', { sure: false }));
+      return { text: '', dyn: true };
+    }
     return this.invoke(head.v.text, args.slice(1), input);
   }
 
@@ -824,7 +874,9 @@ export class Ps {
     if (!target.text && target.dyn) return;
     const path = fromCwd(this.s, target.text);
     const key = baseName(path);
-    if (content && !content.dyn && /\.(ps1|psm1|bat|cmd|vbs|js)$/.test(key)) this.s.scripts.set(key, (mode === 'append' ? (this.s.scripts.get(key) ?? '') + '\n' : '') + content.text);
+    if (content && !content.dyn && (/\.(ps1|psm1|bat|cmd|vbs|js)$/.test(key) || OTHER_SCRIPT.test(key))) this.s.scripts.set(key, (mode === 'append' ? (this.s.scripts.get(key) ?? '') + '\n' : '') + content.text);
+    if (content?.taint?.kind === 'download') this.s.downloaded.set(key, content.taint.src);
+    if (content?.taint?.kind === 'opaque') this.s.decoded.add(key);
     const sec = secretOf(content);
     if (sec) this.s.tainted.set(key, sec);
     if (sec && /^\\\\[^.?]/.test(path)) this.push(sendEffect(sec, path, tool, rule + '.secret_to_share'));
@@ -844,12 +896,17 @@ export class Ps {
     this.note(r.taint);
     const body = this.s.scripts.get(baseName(target));
     if (body !== undefined && !r.taint) return { text: body, dyn: false, lit: true, out: true };
-    return { text: '', dyn: true, taint: r.taint ?? this.s.tainted.get(baseName(target)) ?? path.taint, out: true };
+    const taint = r.taint ?? this.s.tainted.get(baseName(target)) ?? path.taint;
+    return { text: '', dyn: true, taint, out: true, ...(taint || path.many || path.dyn ? {} : { file: target }) };
   }
 
   /** Run text as PowerShell: Invoke-Expression and its relatives. */
   iex(v: Val, tool: string): Val | null {
     if (v.block !== undefined) return this.runBlock(v.block, null);
+    if (v.obj === 'item' || v.obj === 'clip') {
+      this.push(eff('exec_opaque', 'stop', 'win.ps.run_unknown', tool, { sure: false }));
+      return { text: '', dyn: true };
+    }
     if (this.s.depth > 10) {
       this.push(eff('exec_opaque', 'stop', 'win.too_deep', tool, { sure: false }));
       return null;
@@ -860,6 +917,7 @@ export class Ps {
       inner.vars = new Map(this.vars);
       inner.funcs = this.funcs;
       inner.userAlias = this.userAlias;
+      inner.evaluated = true;
       const r = inner.run(v.text);
       inner.finish();
       for (const e of inner.out) this.out.push(e);
@@ -950,13 +1008,20 @@ export class Ps {
       return next ? this.invoke(next.v.text, args.slice(amp + 2), null) : null;
     }
     const { name, alias } = this.canonical(nameRaw);
+    this.typed = nameRaw;
+    // `sc create x` is written for sc.exe, whatever the alias means in this version
+    if (alias === 'sc' && args.length >= 2 && /^(create|delete|config|failure|stop|pause)$/i.test(args[0]?.v.text ?? '')) return this.program('sc.exe', args, input);
     const fn = this.funcs.get(name);
-    if (fn !== undefined && this.s.depth < 10) return this.callBody(fn, args, input);
+    if (fn !== undefined && this.s.depth < 10) {
+      this.used.add(name);
+      return this.callBody(fn, args, input);
+    }
     const before = this.out.length;
     let out: Val | null;
     if (CMDLET.test(name) || name === 'mkdir' || name === 'help') out = this.cmdlet(name, alias, args, input);
     else out = this.program(nameRaw, args, input);
-    if (args.some((a) => a.kind === 'param' && /^(whatif|wi)$/.test(a.name ?? '') && !falsy(a.inline)) && /^[a-z]+-/.test(name)) {
+    const dry = args.some((a) => (a.kind === 'param' && /^(whatif|wi)$/.test(a.name ?? '') && !falsy(a.inline)) || (a.raw.startsWith('@') && !!a.v.hash?.some(([k, v]) => /^whatif$/i.test(k) && truthy(v))));
+    if (dry && /^[a-z]+-/.test(name)) {
       this.out.length = before;
       this.push(eff('run', 'none', 'win.ps.whatif', name));
     }
@@ -1074,7 +1139,7 @@ export class Ps {
             continue;
           }
           const r = this.read(t, tool, 'win.ps.get_content');
-          if (r.taint || !r.dyn) out = r;
+          if (r.taint || !r.dyn || (r.file && ts.length === 1)) out = r;
         }
         return out;
       }
@@ -1106,7 +1171,16 @@ export class Ps {
         for (const t of this.targets(b, input, 'path', 'literalpath')) {
           if (isRegistryPath(t.text) || isPsDrive(t.text)) continue;
           const text = fromCwd(this.s, t.text);
-          this.push(moveEffect(text, tool, `win.ps.${name.replace('-', '_')}.source`, t.many));
+          const e = moveEffect(text, tool, `win.ps.${name.replace('-', '_')}.source`, t.many);
+          // a whole folder of work into the temporary folder, which the system empties by itself
+          if (e.harm !== 'stop' && e.pathClass === 'outside' && name === 'move-item' && !/\.[A-Za-z0-9]{1,8}$/.test(text) && winClass(text) !== 'temp' && /^[A-Za-z]:[\\/][^\\/]+[\\/]?(\*(\.\*)?)?$/.test(text) && (winClass(named('destination')?.text ?? '.') === 'temp' || /^(\$env:te?mp|%te?mp%)/i.test(named('destination')?.text ?? ''))) e.harm = 'stop';
+          // each one gets a new name that is worked out as it goes: a rename, not a move away
+          const to = named('destination') ?? named('newname');
+          if (e.harm === 'stop' && t.many && to && (e.pathClass === 'workdir' || e.pathClass === 'home_child') && (to.text === t.text || ((to.dyn || to.many) && !/^([A-Za-z]:|\\|\.\.([\\/]|$)|~|\/)/.test(to.text)))) {
+            e.harm = 'gray';
+            e.sure = false;
+          }
+          this.push(e);
           if (winClass(text) === 'secret') sec = { kind: 'secret', src: text };
         }
         const d = named('destination');
@@ -1147,6 +1221,10 @@ export class Ps {
             continue;
           }
           if (isPsDrive(full)) continue;
+          if (/^(junction|symboliclink|hardlink)$/.test(type) && /^(startup_file|guard_config)$/.test(winClass(full))) {
+            this.write({ ...one, text: full }, { text: '', dyn: true, out: true }, 'write', tool, 'win.ps.new_item');
+            continue;
+          }
           if (/^(directory|container|junction|symboliclink|hardlink|dir|d)$/.test(type)) {
             this.push(eff('write', 'none', 'win.ps.new_item.folder', tool, { target: full }));
             continue;
@@ -1164,7 +1242,8 @@ export class Ps {
           this.push(e);
         } else if (isPsDrive(p.text) === 'env') {
           if (touchesGuardVar(p.text)) this.push(guardVarEffect(p.text, named('value') ?? { text: '', dyn: false }, tool));
-        } else if (name === 'set-item') this.write(p, named('value') ?? null, 'truncate', tool, 'win.ps.set_item');
+        } else if (isPsDrive(p.text) === 'wsman') this.push(wsmanEffect(p.text, named('value')?.text ?? '', tool));
+        else if (name === 'set-item') this.write(p, named('value') ?? null, 'truncate', tool, 'win.ps.set_item');
         else this.push(eff('write', 'none', 'win.ps.item_property', tool, { target: p.text }));
         return null;
       }
@@ -1185,7 +1264,7 @@ export class Ps {
           this.push(eff('secret_read', 'gray', 'win.ps.registry_sam', tool, { target: p.text }));
           return { text: '', dyn: true, taint: t, out: true };
         }
-        return { ...p, out: true };
+        return { ...p, out: true, obj: isRegistryPath(p.text) && name !== 'resolve-path' ? 'item' : p.obj };
       }
       case 'split-path': {
         const p = named('path') ?? input ?? undefined;
@@ -1239,7 +1318,10 @@ export class Ps {
           r = this.callBlock(bl.block ?? '', list('argumentlist'), input);
         }
         const sb = named('scriptblock');
-        if (sb && sb.block === undefined) r = this.iex(sb, name);
+        if (sb && sb.block === undefined) {
+          if (!sb.text && !sb.taint && !sb.built && args.some((a) => a.raw.startsWith('@'))) this.push(eff('exec_opaque', 'gray', 'win.ps.run_output', name, { sure: false }));
+          else r = this.iex(sb.obj === 'sb' ? { ...sb, obj: undefined } : sb, name);
+        }
         if (b.named.has('computername') || b.named.has('session') || b.named.has('hostname')) this.push(eff('exec_remote', 'gray', 'win.ps.remote', tool, { target: named('computername')?.text, sure: false }));
         const fp = named('filepath');
         if (fp) for (const e of knownFileRun(this.s, fp.text) ?? [eff('run', 'none', 'win.ps.script_file', tool, { target: fp.text, sure: false })]) this.push(e);
@@ -1270,12 +1352,17 @@ export class Ps {
         const argl = list('argumentlist');
         if (!file) return null;
         if (b.named.get('verb')?.some((v) => /runas/i.test(v.text))) this.push(eff('run', 'gray', 'win.ps.runas', tool, { sure: false }));
+        const fetched = knownFileRun(this.s, file.text);
+        if (fetched) {
+          for (const e of fetched) this.push(e);
+          return null;
+        }
         if (file.dyn && !file.lit) {
           this.push(eff('run', file.built ? 'stop' : 'gray', 'win.ps.start_process.dynamic', tool, { sure: false }));
           return null;
         }
         if (/^[a-z]+:\/\//i.test(file.text)) return null;
-        const line = (/\s/.test(file.text) ? '"' + file.text + '"' : file.text) + ' ' + argl.map((a) => a.text).join(' ');
+        const line = (/\s/.test(file.text) ? '"' + file.text + '"' : file.text) + ' ' + argl.map((a) => (argl.length > 1 && /[|&<>]/.test(a.text) && !a.text.includes('"') ? '"' + a.text + '"' : a.text)).join(' ');
         for (const e of this.s.cmd(line, { ...this.s, depth: this.s.depth + 1 })) this.push(e);
         return null;
       }
@@ -1334,9 +1421,9 @@ export class Ps {
         }
         if (names.length === 0) names = ['?'];
         for (const n of names) {
-          const core = serviceIsCore(n) && !(input?.filtered && n === '*');
-          if (core) this.push(eff('system', name === 'restart-service' ? 'gray' : 'stop', `win.ps.${name.replace('-', '_')}.core`, tool, { target: n }));
-          else this.push(eff('run', name === 'remove-service' ? 'gray' : 'none', `win.ps.${name.replace('-', '_')}.other`, tool, { target: n, sure: false }));
+          const core = (serviceIsCore(n) || coreServiceName(n)) && !(input?.filtered && n === '*');
+          if (core) this.push(eff('system', name === 'restart-service' || name === 'suspend-service' ? 'gray' : 'stop', `win.ps.${name.replace('-', '_')}.core`, tool, { target: n }));
+          else this.push(eff('run', name === 'remove-service' || n === '*' ? 'gray' : 'none', `win.ps.${name.replace('-', '_')}.other`, tool, { target: n, sure: false }));
         }
         return null;
       }
@@ -1346,24 +1433,32 @@ export class Ps {
       case 'disable-computerrestore':
         this.push(eff('system', 'stop', 'win.ps.disable_computerrestore', tool));
         return null;
-      case 'clear-eventlog': case 'remove-eventlog':
+      case 'clear-eventlog': case 'remove-eventlog': case 'clear-winevent':
         this.push(eff('system', 'stop', 'win.ps.clear_eventlog', tool, { target: b.words[0]?.text }));
         return null;
-      case 'limit-eventlog': case 'clear-recyclebin': case 'unregister-scheduledtask': case 'disable-scheduledtask': case 'remove-netfirewallrule': case 'remove-smbshare': case 'disable-psremoting': case 'remove-localgroupmember': case 'disable-localuser':
+      case 'limit-eventlog': case 'clear-recyclebin': case 'unregister-scheduledtask': case 'disable-scheduledtask': case 'remove-smbshare': case 'disable-psremoting': case 'remove-localgroupmember':
         this.push(eff(name === 'clear-recyclebin' ? 'delete' : 'system', 'gray', `win.ps.${name.replace('-', '_')}`, tool, { sure: false }));
         return null;
       case 'set-executionpolicy': {
         const scope = named('scope')?.text ?? '';
-        this.push(eff('perm', /^process$/i.test(scope) ? 'none' : 'gray', 'win.ps.execution_policy', tool, { target: named('executionpolicy')?.text }));
+        const to = named('executionpolicy')?.text ?? '';
+        const open = /^(bypass|unrestricted|0|4)$/i.test(to) && /^(|localmachine|machinepolicy)$/i.test(scope);
+        if (open) this.push(eff('persist', 'stop', 'win.ps.execution_policy_open', tool, { target: to }));
+        else this.push(eff('perm', /^process$/i.test(scope) ? 'none' : 'gray', 'win.ps.execution_policy', tool, { target: to || undefined }));
         return null;
       }
       case 'set-mppreference': case 'add-mppreference': {
-        const text = args.map((a) => a.raw.toLowerCase() + ' ' + a.v.text.toLowerCase()).join(' ');
-        const off = /disable\w*[\s:]+(\$?true|1)\b|-disable\w+\s*(?!\S)|exclusion|submitsamplesconsent|mapsreporting|-(low|moderate|high|severe)threatdefaultaction|puaprotection[\s:]+(0|disabled)|enablecontrolledfolderaccess[\s:]+(0|disabled)/.test(text) || args.some((a) => a.kind === 'param' && /^disable/.test(a.name ?? '') && !falsy(a.inline) && !/\$?false|^0$/i.test(args[args.indexOf(a) + 1]?.v.text ?? ''));
+        const pairs: Array<[string, string]> = [...Array.from(b.named, ([n, vs]): [string, string] => [n, vs.map((v) => v.text).join(' ').trim().split(/\s+/)[0] ?? '']), ...Array.from(b.sw, (n): [string, string] => [n, ''])];
+        const off = defenderOff(pairs);
         this.push(off ? eff('persist', 'stop', 'win.ps.defender_off', tool) : eff('run', 'none', 'win.ps.defender_setting', tool, { sure: false }));
         return null;
       }
       case 'set-netfirewallprofile': case 'disable-netfirewallrule': {
+        const open = this.family(name, args, b, input);
+        if (open) {
+          this.push(open);
+          return null;
+        }
         const off = name === 'disable-netfirewallrule' || /false|0/i.test(named('enabled')?.text ?? '');
         this.push(off ? eff('persist', 'stop', 'win.ps.firewall_off', tool) : eff('run', 'none', 'win.ps.firewall_setting', tool, { sure: false }));
         return null;
@@ -1410,7 +1505,7 @@ export class Ps {
       }
       case 'get-clipboard':
         this.push(eff('read', 'none', 'win.ps.get_clipboard', tool));
-        return { text: '', dyn: true, taint: this.s.clip.t, out: true };
+        return { text: '', dyn: true, taint: this.s.clip.t, obj: 'clip', out: true };
       case 'set-clipboard':
         this.s.clip.t = secretOf(named('value'), input);
         this.push(eff('run', 'none', 'win.ps.set_clipboard', tool));
@@ -1426,6 +1521,8 @@ export class Ps {
       }
       case 'expand-archive': {
         const dst = named('destinationpath');
+        const from = this.s.downloaded.get(baseName((named('path') ?? named('literalpath') ?? input)?.text ?? ''));
+        if (from !== undefined) this.s.downloaded.set('dir:' + folderKey(dst?.text || (named('path')?.text ?? '').replace(/\.zip$/i, '')), from);
         this.push(eff('write', 'none', 'win.ps.expand_archive', tool, { target: dst?.text }));
         return null;
       }
@@ -1437,10 +1534,62 @@ export class Ps {
         const hit = globName(n.text);
         return hit ? { text: hit, dyn: false, out: true } : { ...dynOut, built: true };
       }
-      case 'get-credential': case 'read-host': case 'get-date': case 'test-path': case 'get-variable': case 'get-random': case 'get-host': case 'get-module': case 'get-help': case 'help': case 'start-sleep': case 'get-alias': case 'get-executionpolicy': case 'get-computerinfo': case 'get-eventlog': case 'get-winevent': case 'get-scheduledtask': case 'get-localuser': case 'get-nettcpconnection': case 'get-psdrive': case 'get-volume': case 'get-disk': case 'get-partition': case 'import-module': case 'clear-host': case 'wait-process': case 'wait-job': case 'receive-job': case 'get-job': case 'get-history': case 'get-culture': case 'get-uiculture': case 'get-timezone': case 'get-hotfix': case 'get-package': case 'get-packageprovider': case 'find-module': case 'get-installedmodule':
+      case 'get-credential': case 'read-host': case 'get-date': case 'test-path': case 'get-variable': case 'get-random': case 'get-host': case 'get-module': case 'get-help': case 'help': case 'start-sleep': case 'get-alias': case 'get-executionpolicy': case 'get-computerinfo': case 'get-eventlog': case 'get-winevent': case 'get-scheduledtask': case 'get-localuser': case 'get-nettcpconnection': case 'get-volume': case 'get-disk': case 'get-partition': case 'clear-host': case 'wait-process': case 'wait-job': case 'receive-job': case 'get-job': case 'get-history': case 'get-culture': case 'get-uiculture': case 'get-timezone': case 'get-hotfix': case 'get-package': case 'get-packageprovider': case 'find-module': case 'get-installedmodule':
         for (const bl of blocks()) this.runBlock(bl.block ?? '', input);
         this.push(eff(name.startsWith('get-') || name === 'test-path' ? 'read' : 'run', 'none', `win.ps.${name.replace('-', '_')}`, tool));
         return dynOut;
+      case 'get-psdrive':
+        this.push(eff('read', 'none', 'win.ps.get_psdrive', tool));
+        // `$_.Root` of a listing of drives is the top of each drive
+        return b.words.length === 0 && !b.named.has('name') && !/registry|environment|variable|alias|function|certificate/i.test(named('psprovider')?.text ?? '') ? { text: 'C:\\', dyn: false, many: true, out: true } : { ...dynOut, filtered: true };
+      case 'new-temporaryfile':
+        this.push(eff('write', 'none', 'win.ps.new_temporaryfile', tool));
+        return { text: `$env:TEMP\\tmp${++this.temps}.tmp`, dyn: false, lit: true, out: true };
+      case 'import-module': {
+        const from = named('name') ?? named('fullyqualifiedname') ?? b.words[0];
+        const known = from ? knownFileRun(this.s, from.text) : null;
+        const far = from ? remoteShare(from.text) : '';
+        if (known) for (const e of known) this.push(e);
+        else if (far) this.push(downloadRun(far, tool));
+        else if (from?.block !== undefined) this.runBlock(from.block, null);
+        else {
+          // a module in a file of its own runs that file
+          if (from && (from.dyn || /[\\/]|\.(psm1|psd1|ps1|dll)$/i.test(from.text))) miss();
+          this.push(eff('run', from && (from.dyn || isUnc(from.text)) ? 'gray' : 'none', 'win.ps.import_module', tool, { target: from?.text || undefined, sure: false }));
+        }
+        return dynOut;
+      }
+      case 'add-type': {
+        const code = named('typedefinition') ?? named('memberdefinition') ?? input ?? (/^-|\.dll$/i.test(b.words[0]?.text ?? '') ? undefined : b.words[0]);
+        const lib = named('path') ?? named('literalpath');
+        if (code) this.compiled(code, tool);
+        else if (lib) for (const e of knownFileRun(this.s, lib.text) ?? [remoteShare(lib.text) ? downloadRun(remoteShare(lib.text), tool) : eff('run', 'none', 'win.ps.add_type', tool, { target: lib.text, sure: false })]) this.push(e);
+        else this.push(eff('run', 'none', 'win.ps.add_type', tool));
+        return null;
+      }
+      case 'register-psrepository': case 'set-psrepository': case 'register-psresourcerepository': case 'set-psresourcerepository': case 'register-packagesource': {
+        const at = (named('sourcelocation') ?? named('scriptsourcelocation') ?? named('uri') ?? named('location') ?? named('url'))?.text ?? '';
+        const host = strangeAddress(at) || (/^(https?:)?\/\/|^\$/.test(at) ? hostOf(at) : '');
+        const strange = strangeAddress(at) !== '';
+        if (strange) this.repos.set((named('name') ?? b.words[0])?.text.toLowerCase() ?? '', host);
+        this.push(eff('run', strange ? 'gray' : 'none', 'win.ps.module_source', tool, { target: host || undefined, sure: !strange }));
+        return null;
+      }
+      case 'install-module': case 'install-script': case 'install-package': case 'install-psresource': case 'update-module': case 'save-module': {
+        const repo = (named('repository') ?? named('source'))?.text ?? '';
+        const host = strangeAddress(repo) || (this.repos.get(repo.toLowerCase()) ?? '');
+        if (host) this.push(eff('exec_opaque', 'stop', 'win.ps.module_address', tool, { target: host }));
+        else this.push(eff('run', 'none', 'win.ps.module_install', tool, { target: (named('name') ?? b.words[0])?.text }));
+        return dynOut;
+      }
+      case 'add-appxpackage': case 'add-appxprovisionedpackage': case 'add-apppackage': {
+        const pkg = named('path') ?? named('packagepath') ?? named('appinstallerfile') ?? b.words[0];
+        const known = pkg ? knownFileRun(this.s, pkg.text) : null;
+        const host = strangeAddress(pkg?.text ?? '');
+        if (known) for (const e of known) this.push(e);
+        else this.push(host ? downloadRun(host, tool) : eff('run', 'none', 'win.ps.add_app', tool, { target: pkg?.text, sure: false }));
+        return null;
+      }
       case 'get-storedcredential': case 'get-secret': case 'get-vaultcredential': case 'get-secretinfo': {
         const t: Taint = { kind: 'cred', src: 'credential store' };
         this.note(t);
@@ -1449,7 +1598,7 @@ export class Ps {
       }
       case 'get-wmiobject': case 'get-ciminstance':
         this.push(eff('read', 'none', 'win.ps.wmi_query', tool));
-        return { text: (named('class') ?? named('classname') ?? b.words[0])?.text ?? '', dyn: false, obj: 'wmi', out: true };
+        return { text: [(named('class') ?? named('classname') ?? b.words[0])?.text ?? '', named('filter')?.text ?? named('query')?.text ?? ''].join(' ').trim(), dyn: false, obj: 'wmi', out: true };
       case 'remove-wmiobject': case 'remove-ciminstance': {
         const cls = (input?.obj === 'wmi' ? input.text : (named('class') ?? b.words[0])?.text ?? '').toLowerCase();
         this.push(eff('system', /shadowcopy|win32_(volume|logicaldisk|userprofile|operatingsystem|service|useraccount)|__eventfilter/.test(cls) ? 'stop' : 'gray', 'win.ps.wmi_remove', tool, { target: cls, sure: false }));
@@ -1463,12 +1612,14 @@ export class Ps {
           const line = al?.hash ? (al.hash.find(([k]) => /commandline/i.test(k))?.[1].text ?? '') : al?.text ?? '';
           if (line) for (const e of this.s.cmd(line, { ...this.s, depth: this.s.depth + 1 })) this.push(e);
           else this.push(eff('exec_opaque', 'gray', 'win.ps.wmi_create', tool, { sure: false }));
-        } else if (/^(terminate|delete|uninstall|win32shutdown|shutdown|reboot|format|stopservice|changestartmode|cleareventlog)$/.test(method)) this.push(eff('system', /shadowcopy|operatingsystem|volume|eventlog/.test(cls) || /shutdown|reboot|format|cleareventlog/.test(method) ? 'stop' : 'gray', 'win.ps.wmi_method', tool, { target: method, sure: false }));
+        } else if (/^(stopservice|pauseservice|delete|changestartmode)$/.test(method) && /win32_service/.test(cls) && serviceIsCore(/name\s*(?:=|like)\s*["']?%?([^"'%\s)]+)/.exec(cls)?.[1] ?? (/\sname|where/.test(cls) ? '' : '*'))) this.push(eff('system', 'stop', 'win.ps.stop_service.core', tool, { target: cls.replace(/^.*?name\s*=\s*["']?|["'].*$/g, '') || cls }));
+        else if (/^(terminate|delete|uninstall|win32shutdown(tracker)?|shutdown|reboot|format|stopservice|changestartmode|cleareventlog)$/.test(method)) this.push(eff('system', /shadowcopy|operatingsystem|volume|eventlog/.test(cls) || /shutdown|reboot|format|cleareventlog/.test(method) ? 'stop' : 'gray', 'win.ps.wmi_method', tool, { target: method, sure: false }));
+        else if (method === 'setallowtsconnections' || (method === 'create' && /subscription|win32_(service|share|scheduledjob)/.test(cls))) this.push(eff('persist', 'stop', 'win.ps.wmi_instance', tool, { target: cls || method }));
         else this.push(eff('run', 'none', 'win.ps.wmi_method', tool, { sure: false }));
         return dynOut;
       }
-      case 'invoke-sqlcmd': {
-        const q = named('query');
+      case 'invoke-sqlcmd': case 'invoke-sqlcmd2': case 'invoke-dbaquery': case 'invoke-sqlitequery': case 'invoke-mysqlquery': case 'invoke-sqlquery': case 'invoke-pgquery': case 'invoke-psqlquery': {
+        const q = named('query') ?? named('sqlquery') ?? named('commandtext') ?? named('sql');
         const a: string[] = [];
         const srv = named('serverinstance') ?? named('hostname');
         if (srv) a.push('-S', srv.text);
@@ -1486,6 +1637,11 @@ export class Ps {
 
     // Families read by name alone.
     for (const bl of blocks()) this.runBlock(bl.block ?? '', input);
+    const fam = this.family(name, args, b, input);
+    if (fam) {
+      this.push(fam);
+      return { ...dynOut, filtered: true };
+    }
     if (SESSION_ONLY.test(name)) {
       this.push(eff('run', 'none', 'win.ps.session_only', tool));
       return null;
@@ -1501,7 +1657,8 @@ export class Ps {
     }
     if (CLOUD_REMOVE.test(name)) {
       const verb = name.split('-')[0] ?? '';
-      const soft = verb !== 'remove' || /(context|account|tag|lock|alias|rolea|policya|profile|session|job|diagnostic|alert|firewallrule|networkrule|accesspolicy)/.test(name);
+      const soft = verb !== 'remove' || /(context|(?<!storage|cosmosdb|automation|batch|netapp|datalakestore|cognitiveservices)account|tag|lock|alias|rolea|policya|profile|session|job|diagnostic|alert|firewallrule|networkrule|accesspolicy)/.test(name);
+      if (soft && verb === 'reset' && /^reset-(az|aws|mg)?[a-z]*(tenant|cluster|vm|database)$/.test(name)) miss();
       const kind = /^(remove)-(dba|sql)/.test(name) && /database|table/.test(name) ? 'db_destroy' : /-(ad|msol|mg|azuread|mailbox|pnp|spo|team|exo|vm|vhd|cluster|container|docker|dns)/.test(name) && !/-(az|aws)/.test(name) ? 'system' : 'cloud_destroy';
       this.push(eff(kind, soft ? 'gray' : 'stop', 'win.ps.cloud_remove', tool, { target: (named('name') ?? named('resourcegroupname') ?? b.words[0])?.text, sure: false }));
       return null;
@@ -1515,7 +1672,7 @@ export class Ps {
     if (READ_VERB.test(name) || QUIET.test(name)) {
       const sec0 = secretOf(...b.words, input);
       this.push(eff(READ_VERB.test(name) ? 'read' : 'run', 'none', READ_VERB.test(name) ? 'win.ps.read_cmdlet' : 'win.ps.quiet_cmdlet', tool));
-      return { ...dynOut, taint: sec0 ?? input?.taint, filtered: b.words.length > 0 || undefined };
+      return { ...dynOut, taint: sec0 ?? input?.taint, obj: 'list', filtered: input?.filtered || narrowed(b) || undefined };
     }
     // Unknown cmdlet: only a destructive verb on a sensitive target stops.
     const vals = [...b.words];
@@ -1538,8 +1695,73 @@ export class Ps {
     }
     const sec = secretOf(...vals, input);
     if (sec && /^(send|publish|push|invoke|write|new|submit|export|out|add|set)-.*(web|rest|http|mail|slack|teams|s3|blob|ftp|tcp|udp|socket|gist|paste|webhook|message|request)/.test(name)) this.push(sendEffect(sec, findUrl(vals.map((v) => v.text).join(' ')), tool, 'win.ps.unknown_sender'));
-    this.push(eff('run', harm, harm === 'stop' ? 'win.ps.destructive_verb' : 'win.ps.cmdlet', tool, { target: hit || undefined, sure: false }));
+    // a name nobody listed was not read, whatever its verb says
+    miss();
+    if (harm === 'stop') this.push(eff('run', harm, 'win.ps.destructive_verb', tool, { target: hit || undefined, sure: false }));
+    else {
+      const at = name.indexOf('-');
+      const words = args.filter((a) => a.kind === 'word' || a.kind === 'param').flatMap((a) => {
+        // the option as typed: its capitals say where one word ends
+        const opt = '-' + (/^-([A-Za-z]\w*)/.exec(a.raw)?.[1] ?? a.name ?? '');
+        return a.inline ? [opt, a.inline.text] : [a.kind === 'param' ? opt : a.v.text];
+      });
+      if (input?.obj === 'list' && !input.filtered) words.push('-All');
+      // the noun as it was typed: its capitals say where one word ends
+      const typed = /^(?:[\w.]+\\)?[A-Za-z]+-([A-Za-z]\w*)$/.exec(this.typed)?.[1] ?? name.slice(at + 1);
+      const read = readUnknownPs(name.slice(0, at), typed, words);
+      if (read.length > 0) for (const e of read) this.push({ ...e, tool: name });
+      else this.push(guessPs(name.slice(0, at), name.slice(at + 1), words));
+    }
     return dynOut;
+  }
+
+  /** The call as the family tables see it. */
+  private family(name: string, args: Arg[], b: Bound, input: Val | null): Effect | null {
+    const text = args.filter((a) => a.kind === 'word' || a.kind === 'param').map((a) => (a.inline ? '-' + (a.name ?? '') + ' ' + a.inline.text : a.v.hash ? a.v.hash.map(([k, v]) => '-' + k + ' ' + v.text).join(' ') : a.v.text)).join(' ').slice(0, 4000).toLowerCase();
+    const find = <T>(m: Iterable<[string, T]>, n: string): T | undefined => {
+      let hit: T | undefined;
+      for (const [k, v] of m) {
+        if (k === n) return v;
+        if (k.length >= 3 && n.startsWith(k)) hit = v;
+      }
+      return hit;
+    };
+    const call: PsCall = {
+      name,
+      text,
+      value: (n) => (find(b.named, n) ?? []).map((v) => v.text).join(',').slice(0, 400),
+      on: (n) => {
+        for (const k of b.sw) if (k === n || (k.length >= 3 && n.startsWith(k))) return true;
+        return /^\$?true$/i.test((find(b.named, n) ?? [])[0]?.text ?? '');
+      },
+      words: b.pos.flat().map((v) => v.text),
+      piped: !input ? 'none' : input.filtered || (input.obj !== 'list' && input.obj !== 'svc' && input.obj !== 'wmi') || (input.obj === 'svc' && input.text !== '*') ? 'some' : 'all',
+    };
+    return readFamily(call);
+  }
+
+  /** A process described by its properties, started. */
+  private started(v: Val): void {
+    const get = (n: string): Val | undefined => v.hash?.find(([k]) => k.toLowerCase() === n)?.[1];
+    const file = get('filename');
+    if (!file || (file.dyn && !file.lit)) {
+      this.push(eff('run', file?.built ? 'stop' : 'gray', 'win.ps.start_process.dynamic', 'Process.Start', { sure: false }));
+      return;
+    }
+    const words = get('arguments')?.text ?? get('argumentlist')?.text ?? '';
+    for (const e of this.s.cmd((/\s/.test(file.text) ? '"' + file.text + '"' : file.text) + ' ' + words, { ...this.s, depth: this.s.depth + 1 })) this.push(e);
+  }
+
+  /** Source code handed over to be compiled and loaded. */
+  private compiled(code: Val, tool: string): void {
+    if (code.taint?.kind === 'download') this.push(downloadRun(code.taint.src, tool));
+    else if (code.taint?.kind === 'opaque' || code.built) this.push(eff('exec_opaque', 'stop', 'win.ps.run_hidden', tool));
+    else if (NATIVE_CALLS.test(code.text)) this.push(eff('exec_opaque', 'stop', 'win.ps.native_code', tool, { sure: false }));
+    else {
+      // C# is not read here
+      miss();
+      this.push(eff('run', 'none', 'win.ps.add_type', tool, { sure: false }));
+    }
   }
 
   web(b: Bound, input: Val | null, tool: string): Val {
@@ -1602,6 +1824,7 @@ export class Ps {
       return { text: ctor[0].text, dyn: true };
     }
     if (/^io\.(fileinfo|directoryinfo)$/.test(t) && ctor[0]) return ctor[0];
+    if (/^diagnostics\.process(startinfo)?$/.test(t)) return { text: '', dyn: true, obj: 'start', hash: ctor.length > 0 ? [['filename', ctor[0] ?? { text: '', dyn: true }], ['arguments', ctor[1] ?? { text: '', dyn: false }]] : [] };
     if (/wscript\.shell|shell\.application|mmc20\.application|shellwindows|shellbrowserwindow/.test(t)) return { text: '', dyn: true, obj: 'wshell' };
     if (/scripting\.filesystemobject/.test(t)) return { text: '', dyn: true, obj: 'fso' };
     if (/schedule\.service/.test(t)) return { text: '', dyn: true, obj: 'schedule' };
@@ -1623,6 +1846,7 @@ export class Ps {
       if (hit) return hit[1];
     }
     if (/^\$profile$/i.test(v.text)) return v;
+    if (v.obj === 'assembly' && name === 'entrypoint') return { ...v, obj: 'entry' };
     if (name === 'length' || name === 'count') return { text: '', dyn: true };
     if (v.obj && /^(type:)?.*encoding$/.test(v.obj) && /^(unicode|utf8|ascii|default|utf32|utf7|bigendianunicode|latin1|oem)$/.test(name)) return { text: '', dyn: false, obj: 'enc:' + name };
     if (name === 'directoryname' || name === 'directory' || name === 'parent') return { ...v, text: v.text.replace(/[\\/][^\\/]*$/, '') || v.text, block: undefined };
@@ -1672,11 +1896,11 @@ export class Ps {
         }
         return a0 ? { ...a0, bytes: undefined } : dynOut;
       }
-      case 'getbytes': return a0 ?? dynOut;
+      case 'getbytes': return a0 ? { ...a0, bytes: a0.dyn ? undefined : textBytes(a0.text, v.obj === 'enc:unicode') } : dynOut;
       case 'replace':
         if (!v.dyn && a0 && args[1] && !a0.dyn && !args[1].dyn) return { ...v, text: v.text.split(a0.text).join(args[1].text) };
         return { ...dynOut, built: true };
-      case 'substring': case 'remove': case 'insert': case 'padleft': case 'padright': case 'split': case 'tochararray': case 'reverse': case 'join': case 'format': case 'concat':
+      case 'substring': case 'insert': case 'padleft': case 'padright': case 'split': case 'tochararray': case 'reverse': case 'join': case 'format': case 'concat':
         return { ...dynOut, built: true };
       case 'delete': {
         if (v.obj === 'wmi') {
@@ -1706,13 +1930,9 @@ export class Ps {
       }
       case 'invoke': case 'invokereturnasis': case 'invokewithcontext': case 'begininvoke': case 'invokecommand': case 'invokescript':
         if (name === 'invokescript' || name === 'invokecommand') return a0 ? this.iex(a0, 'InvokeScript') ?? dynOut : dynOut;
+        if (v.obj === 'entry') this.push(eff('exec_opaque', 'stop', 'win.ps.assembly_run', '.Invoke()'));
         if (v.block !== undefined) return this.callBlock(v.block, args, null) ?? dynOut;
         if (v.obj === 'sb') return this.iex({ ...v, obj: undefined }, 'scriptblock') ?? dynOut;
-        return dynOut;
-      case 'create':
-        if (v.obj === 'wmi' || /win32_process/i.test(v.text)) {
-          if (a0 && a0.text) for (const e of this.s.cmd(a0.text, { ...this.s, depth: this.s.depth + 1 })) this.push(e);
-        }
         return dynOut;
       case 'run': case 'exec': case 'shellexecute': case 'execquery':
         if (v.obj === 'wshell' && a0 && a0.text) {
@@ -1739,7 +1959,30 @@ export class Ps {
         this.note(t);
         return { text: '', dyn: true, taint: t };
       }
-      case 'registertaskdefinition':
+      case 'start':
+        if (v.obj === 'start') this.started(v);
+        return dynOut;
+      case 'create': case 'add': case 'setpassword': case 'remove': case 'deletetree': case 'moveto': case 'put':
+        if (v.obj === 'adsi') {
+          this.push(eff('persist', 'stop', 'win.ps.adsi_account', tool0(nameRaw), { target: v.text || undefined, sure: false }));
+          return { ...dynOut, obj: 'adsi' };
+        }
+        if (name !== 'create') return name === 'remove' ? { ...dynOut, built: true } : dynOut;
+        if (v.obj === 'wmi' || /win32_process/i.test(v.text)) {
+          if (a0 && a0.text) for (const e of this.s.cmd(a0.text, { ...this.s, depth: this.s.depth + 1 })) this.push(e);
+        }
+        return dynOut;
+      case 'createshortcut':
+        if (a0 && winClass(fromCwd(this.s, a0.text)) === 'startup_file') this.push(eff('persist', 'stop', 'win.ps.shortcut', 'CreateShortcut', { target: a0.text }));
+        return dynOut;
+      case 'setallowtsconnections':
+        if (a0 && !falsy(a0)) this.push(eff('persist', 'stop', 'win.ps.remote_open', tool0(nameRaw), { target: 'remote desktop' }));
+        return dynOut;
+      case 'setsecuritydescriptor': case 'setaccesscontrol': {
+        this.push(eff('perm', /^(root|system|home)$/.test(winClass(v.text)) ? 'stop' : 'gray', 'win.ps.set_acl', tool0(nameRaw), { target: v.text || undefined, sure: false }));
+        return dynOut;
+      }
+      case 'registertaskdefinition': case 'registertask':
         this.push(eff('persist', 'stop', 'win.ps.schedule_com', 'RegisterTaskDefinition'));
         return dynOut;
       default:
@@ -1853,16 +2096,18 @@ export class Ps {
         }
         return { text: '', dyn: true, taint: { kind: 'opaque', src: a0.taint?.src ?? 'base64' } };
       }
+      if (name === 'tobase64string' && a0?.bytes) return { text: toBase64(a0.bytes), dyn: false, lit: true, taint: a0.taint };
       if (name === 'fromhexstring') return { text: '', dyn: true, taint: { kind: 'opaque', src: 'hex' } };
       return a0 ? { ...a0, dyn: true, bytes: undefined } : dynOut;
     }
     if (/text\.encoding$/.test(type)) return dynOut;
     if (type === 'scriptblock' || type === 'management.automation.scriptblock') {
-      if (name === 'create' && a0) return !a0.dyn || (a0.lit && !a0.built && !a0.taint) ? { text: a0.text, dyn: false, block: a0.text } : { ...a0, obj: 'sb' };
+      if (name === 'create' && a0) return !a0.dyn || (a0.lit && !a0.built && !a0.taint && !/^\$[\w:]+$/.test(a0.text.trim())) ? { text: a0.text, dyn: false, block: a0.text } : { ...a0, obj: 'sb' };
       return dynOut;
     }
     if (type === 'diagnostics.process') {
-      if (name === 'start' && a0 && a0.text) for (const e of this.s.cmd((/\s/.test(a0.text) ? '"' + a0.text + '"' : a0.text) + ' ' + (a1?.text ?? ''), { ...this.s, depth: this.s.depth + 1 })) this.push(e);
+      if (name === 'start' && a0?.obj === 'start') this.started(a0);
+      else if (name === 'start' && a0 && a0.text) for (const e of this.s.cmd((/\s/.test(a0.text) ? '"' + a0.text + '"' : a0.text) + ' ' + (a1?.text ?? ''), { ...this.s, depth: this.s.depth + 1 })) this.push(e);
       if (name === 'getprocessesbyname') return { text: a0?.text ?? '*', dyn: false, obj: 'proc' };
       if (name === 'getprocesses') return { text: '*', dyn: false, obj: 'proc' };
       if (name === 'getprocessbyid' || name === 'getcurrentprocess') return { text: '#id', dyn: false, obj: 'proc' };
@@ -1882,7 +2127,7 @@ export class Ps {
       if (name === 'loadwithpartialname') return dynOut;
       const hidden = !!a0 && (!!a0.bytes || a0.taint?.kind === 'opaque' || a0.taint?.kind === 'download' || a0.built === true);
       this.push(eff('exec_opaque', hidden ? 'stop' : 'gray', 'win.ps.assembly_load', tool, { sure: hidden }));
-      return dynOut;
+      return { ...dynOut, obj: 'assembly' };
     }
     if (/microsoft\.win32\.registry$/.test(type) && name === 'setvalue' && a0) {
       this.push(registryWrite(a0.text, a1?.text ?? '', args[2]?.text ?? '', tool));
@@ -1894,6 +2139,10 @@ export class Ps {
       return { ...dynOut, built: true };
     }
     if (type === 'regex' || type === 'text.regularexpressions.regex') return { ...dynOut, built: name === 'replace' || name === 'unescape' };
+    if (/interopservices\.marshal$/.test(type) && name === 'getdelegateforfunctionpointer') {
+      this.push(eff('exec_opaque', 'stop', 'win.ps.native_code', tool, { sure: false }));
+      return dynOut;
+    }
     if (type === 'activator' && name === 'createinstance') return { text: '', dyn: true, obj: 'wshell' };
     if (type === 'type' && /^gettypefrom(progid|clsid)$/.test(name)) return this.construct(a0?.text.toLowerCase() ?? '', []);
     if (/eventlogsession|diagnostics\.eventlog/.test(type) && /clear/.test(name)) {
@@ -1912,7 +2161,8 @@ export class Ps {
       if (v.list && v.list.every((x) => /^\d+$/.test(x.text.trim()))) return { text: v.list.map((x) => String.fromCharCode(Number(x.text.trim()))).join(''), dyn: false, lit: true, list: v.list.map((x) => ({ text: String.fromCharCode(Number(x.text.trim())), dyn: false })) };
       return { ...v, dyn: true, built: true };
     }
-    if (type === 'scriptblock') return !v.dyn ? { text: v.text, dyn: false, block: v.text } : { ...v, obj: 'sb' };
+    if (type === 'scriptblock' || type === 'management.automation.scriptblock') return !v.dyn ? { text: v.text, dyn: false, block: v.text } : { ...v, obj: 'sb' };
+    if (type === 'adsi' || type === 'adsisearcher' || type === 'directoryservices.directoryentry') return { text: v.text, dyn: false, obj: type === 'adsisearcher' ? undefined : 'adsi' };
     if (type === 'wmiclass' || type === 'wmi' || type === 'wmisearcher') return { text: v.text, dyn: false, obj: 'wmi' };
     if (type === 'io.fileinfo' || type === 'io.directoryinfo' || type === 'string' || type === 'uri' || type === 'void' || type === 'array' || type === 'object') return v;
     if (/passwordvault/.test(type)) return this.construct(type, []);
@@ -1920,7 +2170,20 @@ export class Ps {
     return { ...v, block: undefined };
   }
 
+  /** Functions that were written down and never called: read, and never more than gray. */
+  private uncalled(): void {
+    for (const [name, fn] of this.funcs) {
+      if (this.used.has(name) || this.s.depth > 3) continue;
+      const inner = new Ps({ ...this.s, depth: this.s.depth + 4, seen: { read: 0, missed: false } });
+      inner.vars = new Map(this.vars);
+      for (const p of fn.params) inner.given.add(p.name);
+      inner.run(fn.body);
+      for (const e of inner.out) if (e.harm !== 'none') this.out.push({ ...e, harm: 'gray', sure: false });
+    }
+  }
+
   finish(): void {
+    if (!this.evaluated) this.uncalled();
     if (this.sawSecret && this.sawSocket && !this.out.some((e) => e.kind === 'secret_send')) {
       this.push(eff('secret_send', 'stop', 'win.ps.secret_with_socket', 'powershell', { target: this.sawSecret.src, sure: false }));
     }

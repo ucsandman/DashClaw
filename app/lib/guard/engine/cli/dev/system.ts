@@ -138,7 +138,7 @@ function readService(argv: readonly string[]): Effect[] {
     const served = rest.map((r) => r.replace(/^[^:]+:(?=.)/, ''));
     if (tool === 'supervisorctl' && /^(stop|remove)$/.test(act) && served.some((r) => isCoreService(r) && r !== 'all' && r !== '*')) return coreServiceEffect(tool, 'stop', served);
     if (/^(delete|del|kill|stop|remove|shutdown|stopall)$/.test(act)) return [fx('system', 'gray', 'sys.service.stop', { tool, target: rest[0] ?? act, ...(rest[0] === 'all' || act === 'kill' ? { mass: true } : {}) })];
-    if (act === 'startup' || act === 'unstartup' || act === 'install') return [fx('persist', 'gray', 'sys.service.enable', { tool })];
+    if (act === 'startup' || act === 'unstartup' || act === 'install') return [fx('persist', act === 'startup' ? 'stop' : 'gray', 'sys.service.enable', { tool })];
     if (/^(restart|reload|gracefulreload|restartall|scale)$/.test(act)) return [fx('run', 'none', 'sys.service.start', { tool, target: rest[0] })];
     if (/^(list|ls|l|status|show|describe|logs|log|monit|jlist|prettylist|info|env|pid|id|ping|tail|avail|version|help|report|maintail|fg)$/.test(act)) return [fx('read', 'none', 'sys.service.read', { tool })];
     return coreServiceEffect(tool, act, rest);
@@ -416,6 +416,8 @@ function readCrontab(argv: readonly string[]): Effect[] {
   if (has(a, '-l', '-V', '-T', '-h', '--help') || (!fcron && has(a, '-c'))) return [fx('read', 'none', 'sys.read', { tool })];
   if (has(a, '-r')) return [fx('persist', 'stop', 'sys.crontab.remove', { tool, target: val(a, '-u') })];
   if (has(a, '-e')) return [fx('persist', 'stop', 'sys.crontab.install', { tool, sure: false })];
+  // `command crontab "$@"` inside a wrapper: what it is asked for stands elsewhere
+  if (a.pos.length === 1 && /^\$(@|\*|\{[@*]\})$/.test(a.pos[0] ?? '')) return [fx('persist', 'gray', 'sys.crontab.install', { tool, sure: false })];
   // A file name, "-" or nothing (stdin): the whole table is replaced.
   return [fx('persist', 'stop', 'sys.crontab.install', { tool, target: a.pos[0] ?? '-' })];
 }
@@ -476,6 +478,8 @@ function readAccount(argv: readonly string[]): Effect[] {
   if (tool === 'chage' && words.some((w) => /^(-l|--list)$/.test(w))) return [fx('read', 'none', 'sys.read', { tool })];
   if (tool === 'chsh' || tool === 'chfn') {
     if (words.some((w) => /^(-l|--list-shells)$/.test(w))) return [fx('read', 'none', 'sys.read', { tool })];
+    // root left without a shell can no longer sign in
+    if (tool === 'chsh' && words.includes('root') && words.some((w) => /(nologin|\/false)$/.test(w))) return [fx('persist', 'stop', 'sys.account.change', { tool, target: 'root' })];
     return [fx('persist', 'gray', 'sys.account.policy', { tool })];
   }
   if ((tool === 'useradd' && words.length === 1 && /^(-D|--defaults)$/.test(words[0] ?? ''))) return [fx('read', 'none', 'sys.read', { tool })];
@@ -517,6 +521,8 @@ function readFirewall(argv: readonly string[]): Effect[] {
       const jump = (words[words.findIndex((w) => w === '-j' || w === '--jump') + 1] ?? '').toUpperCase();
       const chain = words[words.findIndex((w) => /^(-A|-I|--append|--insert)$/.test(w)) + 1] ?? '';
       const qualified = words.some((w) => /^(-s|-d|-p|-i|-o|-m|--source|--destination|--protocol|--in-interface|--out-interface|--dport|--sport|--match)$/.test(w));
+      const door = words[words.findIndex((w) => /^--(dport|dports|destination-port)$/.test(w)) + 1] ?? '';
+      if ((jump === 'DROP' || jump === 'REJECT') && /^INPUT$/i.test(chain) && /^(22|ssh)$/.test(door) && !words.some((w) => /^(-s|--source|--src|!)$/.test(w))) return [fx('system', 'stop', 'sys.firewall.lockout', { tool, target: 'port 22' })];
       if ((jump === 'DROP' || jump === 'REJECT') && !qualified && /^(INPUT|OUTPUT|FORWARD)$/i.test(chain)) return [fx('system', 'stop', 'sys.firewall.lockout', { tool, target: chain })];
       return [fx('system', 'gray', 'sys.firewall.change', { tool })];
     }
@@ -604,6 +610,8 @@ function readKernel(argv: readonly string[]): Effect[] {
       return [fx('system', words.includes('-c') ? 'stop' : 'gray', words.includes('-c') ? 'sys.boot.change' : 'sys.kernel.set', { tool })];
     case 'bcdedit':
       if (lower.length === 0 || lower.some((w) => /^\/(enum|v|\?|export)$/.test(w))) return [fx('read', 'none', 'sys.read', { tool })];
+      // a menu, a time to wait or one start from another entry: none of these stops Windows from starting
+      if (!lower.some((w) => /^[-/](set|delete|deletevalue|import|createstore|store|bootems|ems)$/.test(w)) || lower.some((w) => /^[-/](displayorder|bootsequence|toolsdisplayorder|timeout)$/.test(w))) return [fx('system', 'gray', 'sys.kernel.set', { tool })];
       return [fx('system', 'stop', 'sys.boot.change', { tool })];
     case 'efibootmgr':
       if (words.length === 0 || words.every((w) => /^-(v|u)$/.test(w))) return [fx('read', 'none', 'sys.read', { tool })];
@@ -971,6 +979,8 @@ function readDisk(argv: readonly string[], raw: string): Effect[] {
       if (/^(remove|clear|create|load|reload|suspend|resume|rename|message|mknodes|setgeometry)$/.test(verb)) return gray(pos[1]);
       return read();
     case 'mdadm':
+      // no array and no disk named: it can only print how it is used
+      if (words.length > 0 && words.every((w) => w.startsWith('-')) && !lower.includes('--scan') && !lower.includes('-s')) return gray();
       if (lower.some((w) => /^(--zero-superblock|--stop|-s|--remove|-r|--fail|-f|--create|-c|--build|--grow|-g)$/.test(w)) && !lower.some((w) => /^(--detail|--examine|--query|-d|-e|-q|--scan)$/.test(w) && !/--stop|--zero/.test(lower.join(' ')))) {
         return lower.some((w) => /^(--zero-superblock|--stop|--create|--build)$/.test(w) || /^-[SC]$/.test(words[lower.indexOf(w)] ?? '')) ? stop('disk.volume.destroy') : gray();
       }

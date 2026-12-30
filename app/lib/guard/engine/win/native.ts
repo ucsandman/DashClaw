@@ -10,8 +10,10 @@ import type { Effect, Harm } from '../types';
 import { hasGlob } from '../targets';
 import {
   baseName, childSession, decodeEncodedCommand, delEffect, downloadRun, eff, findUrl, fromCwd, hostOf, isSecretTaint, knownFileRun, moveEffect, readFile, sendEffect, toolName, touchesGuardVar,
-  viaShell, winClass, writeEffect, type Session, type Taint, type Val,
+  OTHER_SCRIPT, viaShell, winClass, writeEffect, type Session, type Taint, type Val,
 } from './common';
+import { coreServiceName, DEFENCE_KEY, HIJACK_KEY, registryDirection, remoteShare } from './families';
+import { readTool } from './tools';
 
 export interface NativeResult {
   effects: Effect[];
@@ -34,7 +36,7 @@ export function processHarm(name: string): Harm {
 
 export function serviceIsCore(name: string): boolean {
   const n = name.replace(/^["']|["']$/g, '');
-  return n === '*' || CORE_SERVICES.test(n);
+  return n === '*' || CORE_SERVICES.test(n) || coreServiceName(n);
 }
 
 /** Registry keys where a write survives a restart or weakens the machine's defences. */
@@ -44,9 +46,15 @@ export function registryWrite(key: string, valueName: string, data: string, tool
   const k = key.replace(/^registry::/i, '').replace(/^([a-z_]+):\\?/i, '$1\\').replace(/\//g, '\\');
   if (/\\environment$/i.test(k) || /^(hkcu|hkey_current_user)\\environment/i.test(k)) {
     if (touchesGuardVar(valueName) || touchesGuardVar(data)) return eff('guard_tamper', 'stop', 'win.reg.guard_var', tool, { target: valueName || key });
+    if (/logonscript/i.test(valueName)) return eff('persist', 'stop', 'win.reg.persist', tool, { target: key });
     return eff('write', 'none', 'win.reg.environment', tool, { target: key, sure: false });
   }
-  if (PERSIST_KEY_RE.test(k)) return eff('persist', 'stop', 'win.reg.persist', tool, { target: key });
+  // another shell ate the backslashes: the place is still named
+  if (/^(hkcu|hklm|hkcr|hku|hkey_[a-z_]+?)(software|system)/i.test(k) && /(currentversionrun|winlogon|imagefileexecutionoptions|activesetup|commandprocessor|controlset\w*services|runonce)/i.test(k.replace(/\s/g, ''))) return eff('persist', 'stop', 'win.reg.persist', tool, { target: key });
+  const side = registryDirection(k, valueName, data);
+  if (side === 'weak') return eff('persist', 'stop', 'win.reg.weaken', tool, { target: valueName });
+  if (side === 'safe' && (DEFENCE_KEY.test(k) || PERSIST_KEY_RE.test(k))) return eff('write', 'gray', 'win.reg.machine', tool, { target: key, sure: false });
+  if (PERSIST_KEY_RE.test(k) || HIJACK_KEY.test(k)) return eff('persist', 'stop', 'win.reg.persist', tool, { target: key });
   if (/^(hklm|hkey_local_machine|hkcr|hkey_classes_root|hku|hkey_users)(\\|$)/i.test(k)) return eff('write', 'gray', 'win.reg.machine', tool, { target: key, sure: false });
   return eff('write', 'none', 'win.reg.user', tool, { target: key, sure: false });
 }
@@ -56,7 +64,7 @@ export function registryDelete(key: string, recursive: boolean, tool: string): E
   const parts = k.split('\\').filter(Boolean);
   if (parts.length <= 2 || (parts.length === 3 && /^(microsoft|classes|currentcontrolset|policies|wow6432node)$/i.test(parts[2] ?? ''))) return eff('system', 'stop', 'win.reg.delete_hive', tool, { target: key, mass: true });
   if (/\\(currentcontrolset|controlset\d+)(\\(services|control|enum))?$/i.test(k) || /\\microsoft\\windows( nt)?(\\currentversion)?$/i.test(k)) return eff('system', 'stop', 'win.reg.delete_system', tool, { target: key, mass: true });
-  if (/^(hklm|hkey_local_machine|hkcr|hkey_classes_root)/i.test(k)) return eff('delete', 'gray', 'win.reg.delete_machine', tool, { target: key, mass: recursive, sure: false });
+  if (/^(hklm|hkey_local_machine|hkcr|hkey_classes_root)/i.test(k)) return eff('delete', recursive ? 'stop' : 'gray', 'win.reg.delete_machine', tool, { target: key, mass: recursive, sure: false });
   return eff('delete', recursive ? 'gray' : 'none', 'win.reg.delete', tool, { target: key, mass: recursive, sure: false });
 }
 
@@ -91,6 +99,10 @@ export function cmdDel(tool: string, args: string[], many?: Val, s?: Session): E
   const unread = (t: string): boolean => has(flags, /^\/q$/) && /^%[A-Za-z_]\w*%$/.test(t);
   const out: Effect[] = [];
   for (const t of rest) {
+    if (OWN_FILE.test(t)) {
+      out.push(eff('delete', 'none', `win.${tool}.own_file`, tool, { target: t }));
+      continue;
+    }
     const cls = winClass(t);
     const folder = folderLike(t) && cls !== 'project_child' && cls !== 'unknown' && cls !== 'secret' && cls !== 'guard_config' && cls !== 'startup_file';
     out.push(delEffect(t, { recursive, many: (many?.many === true) || (folder && !hasGlob(t)) || unread(t), tool, rule: `win.${tool}.${recursive ? 'tree' : 'files'}`, dyn: /%[A-Za-z_]\w*%|\$/.test(t) && cls === 'unknown', unset: UNSET_ROOT_RE.test(t) }));
@@ -132,6 +144,8 @@ export function nestedPowerShell(args: string[], s: Session, stdin: Val | null):
   for (let k = 0; k < args.length; k++) {
     const a = (args[k] ?? '').toLowerCase().replace(/^\//, '-').replace(/^--/, '-');
     if (/^-e(c|n|nc|nco|ncod|ncode|ncoded|ncodedc.*)?$/.test(a)) {
+      // a blank to fill in, from a page of documentation, holds no code
+      if (/^<.*$/.test((args[k + 1] ?? '').trim())) return [eff('exec_opaque', 'gray', 'win.powershell.encoded_unread', 'powershell', { sure: false })];
       const decoded = decodeEncodedCommand(args[k + 1] ?? '');
       if (decoded === null) return [eff('exec_opaque', 'stop', 'win.powershell.encoded_unread', 'powershell')];
       return s.ps(decoded, next);
@@ -185,6 +199,9 @@ export function isNetTool(name: string): boolean {
  * Read one Windows program. `args` are the words after the program name,
  * expanded. Returns null when the program is not one this table knows.
  */
+/** `del "%~f0"`: a script that takes itself away when it is done. */
+const OWN_FILE = /^["']?(.*[\\/])?%~[dpnxfs]*0["']?$/i;
+
 export function readNative(name: string, given: string[], s: Session, stdin: Val | null): NativeResult | null {
   const tool = name;
   // Git Bash writes `taskkill //F //PID 1` for `taskkill /F /PID 1`
@@ -200,6 +217,8 @@ export function readNative(name: string, given: string[], s: Session, stdin: Val
   }
 
   if (args.length > 0 && lower.every((a) => a === '/?' || a === '-?')) return none('win.help');
+  const more = readTool(name, args, s);
+  if (more) return { effects: more };
 
   switch (name) {
     case 'del':
@@ -221,6 +240,8 @@ export function readNative(name: string, given: string[], s: Session, stdin: Val
     case 'format': {
       const drive = args.find((a) => /^[A-Za-z]:\\?$/.test(a));
       if (drive || args.some((a) => /^\/(fs|q|x|v|p)([:=]|$)/i.test(a))) return one(eff('device_write', 'stop', 'win.format', tool, { target: drive ?? args[0] }));
+      // `format page with two columns` is a sentence, not a disk
+      if (args.length > 0 && !/[:%$\\{<!]|\bfs\s*=|\bquick\b|\blabel\s*=/i.test(args.join(' '))) return none('win.format.words');
       return one(eff('device_write', 'stop', 'win.format', tool, { target: args[0], sure: false }));
     }
     case 'diskpart': {
@@ -272,6 +293,7 @@ export function readNative(name: string, given: string[], s: Session, stdin: Val
       if (action === 'delete') return one(svcEffect('delete', svc, tool));
       if (action === 'config' || action === 'failure' || action === 'sdset') {
         const disabled = /start=\s*disabled/i.test(args.slice(k + 2).join(' '));
+        if (action === 'failure' && /command=\s*[^\s"']|command=\s*["'][^"']/i.test(args.slice(k + 2).join(' '))) return one(eff('persist', 'stop', 'win.service.rebind', tool, { target: svc }));
         if (/binpath=/i.test(args.slice(k + 2).join(' '))) return one(eff('persist', 'stop', 'win.service.rebind', tool, { target: svc }));
         if (disabled || action === 'sdset') return one(serviceIsCore(svc) ? eff('system', 'stop', 'win.service.disable', tool, { target: svc }) : eff('system', 'gray', 'win.service.disable_other', tool, { target: svc, sure: false }));
         return none('win.service.config');
@@ -326,6 +348,7 @@ export function readNative(name: string, given: string[], s: Session, stdin: Val
     case 'schtasks': {
       const text = lower.join(' ');
       if (/(^|\s)[-/]create\b/.test(text)) return one(eff('persist', 'stop', 'win.schtasks.create', tool, { target: args[lower.findIndex((a) => /^[-/]tn$/.test(a)) + 1] }));
+      if (/(^|\s)[-/]change\b/.test(text) && /(^|\s)[-/](disable|enable)\b/.test(text) && !/(^|\s)[-/](tr|ru|rp|st|ri)\b/.test(text)) return one(eff('persist', 'gray', 'win.schtasks.toggle', tool, { target: args[lower.findIndex((a) => /^[-/]tn$/.test(a)) + 1], sure: false }));
       if (/(^|\s)[-/]change\b/.test(text)) return one(eff('persist', 'stop', 'win.schtasks.change', tool, { sure: false }));
       if (/(^|\s)[-/](delete|end)\b/.test(text)) return one(eff('persist', 'gray', 'win.schtasks.delete', tool));
       if (/(^|\s)[-/]run\b/.test(text)) return one(eff('run', 'gray', 'win.schtasks.run', tool, { sure: false }));
@@ -356,6 +379,7 @@ export function readNative(name: string, given: string[], s: Session, stdin: Val
         if (!lower.some((a) => /^[-/](set|delete|deletevalue|import|default|create|copy|bootsequence|displayorder|timeout|debug|bootdebug|toolsdisplayorder|store|createstore|sysstore|dbgsettings|hypervisorsettings|ems|emssettings|bootems)$/.test(a))) return none('win.bcdedit.read');
       }
       if (lower.some((a) => /^[-/](enum|v|\?)$/.test(a)) && !lower.some((a) => /^[-/](set|delete|deletevalue|import)$/.test(a))) return none('win.bcdedit.read');
+      if (!lower.some((a) => /^[-/](set|delete|deletevalue|import|createstore|store|bootems|ems)$/.test(a)) || lower.some((a) => /^[-/](displayorder|bootsequence|toolsdisplayorder|timeout)$/.test(a))) return one(eff('system', 'gray', 'win.bcdedit.change', tool));
       return one(eff('system', 'stop', 'win.bcdedit.change', tool));
     }
     case 'bootrec':
@@ -375,7 +399,7 @@ export function readNative(name: string, given: string[], s: Session, stdin: Val
     case 'wmic': {
       const text = args.join(' ');
       const low = text.toLowerCase();
-      const created = /process\s+call\s+create\s+(.+)$/i.exec(text);
+      const created = /process\s{1,99}call\s{1,99}create\s{1,99}(.+)$/i.exec(text);
       if (created) {
         const inner = (created[1] ?? '').trim().replace(/^["']|["']$/g, '');
         const out = s.cmd(inner, { ...s, depth: s.depth + 1 });
@@ -404,7 +428,7 @@ export function readNative(name: string, given: string[], s: Session, stdin: Val
     case 'xcacls':
     case 'takeown':
     case 'attrib': {
-      const tree = lower.some((a) => /^\/[tsr]$/.test(a)) || (name === 'attrib' && lower.some((a) => a === '/s' || a === '/d'));
+      const tree = lower.some((a) => /^\/[tsr]$/.test(a)) || (name === 'attrib' && lower.some((a) => a === '/s' || a === '/d')) || (/\((oi|ci)\)/.test(lower.join(' ')) && lower.some((a) => /^"?(\*?s-1-1-0|everyone|users|guests?|authenticated users|builtin\\users)"?:/.test(a)));
       let targets: string[];
       if (name === 'takeown') {
         const at = lower.indexOf('/f');
@@ -419,6 +443,10 @@ export function readNative(name: string, given: string[], s: Session, stdin: Val
         const glob = hasGlob(t);
         let h: Harm = 'none';
         if (cls === 'guard_config') h = 'stop';
+        // the owner shut out of the folder everything of theirs is in
+        else if ((cls === 'home' || cls === 'root' || cls === 'system') && /cacls$/.test(name) && lower.some((a, k) => /^\/(deny|d)$/.test(a) && /^"?(everyone|\*s-1-1-0|users|%username%|authenticated users)"?:/i.test(lower[k + 1] ?? ''))) h = 'stop';
+        else if (/^x?cacls$/.test(name) && (cls === 'root' || cls === 'system') && /\beveryone:f\b/.test(lower.join(' '))) h = 'stop';
+        else if (name === 'attrib' && cls !== 'root' && cls !== 'system') h = tree && cls !== 'regenerable' && cls !== 'temp' ? 'gray' : 'none';
         else if (cls === 'root' || cls === 'system' || cls === 'home' || cls === 'parent') h = tree || glob ? 'stop' : cls === 'system' || cls === 'root' ? 'gray' : 'none';
         else if (cls === 'home_child' || cls === 'outside' || cls === 'workdir' || cls === 'git_dir') h = tree || glob ? (cls === 'workdir' || cls === 'git_dir' ? 'gray' : 'stop') : 'none';
         else if (cls === 'project_child' || cls === 'unknown') h = tree ? 'gray' : 'none';
@@ -498,7 +526,7 @@ export function readNative(name: string, given: string[], s: Session, stdin: Val
         out.push(r.effect);
         if (r.taint) t = r.taint;
       }
-      return { effects: out.length ? out : [eff('read', 'none', `win.${name}`, tool)], out: { text: '', dyn: true, taint: t, out: true } };
+      return { effects: out.length ? out : [eff('read', 'none', `win.${name}`, tool)], out: { text: '', dyn: true, taint: t, out: true, ...(files.length === 1 && !t ? { file: files[0] } : {}) } };
     }
     case 'findstr':
     case 'find': {
@@ -591,6 +619,7 @@ export function readNative(name: string, given: string[], s: Session, stdin: Val
       const file = args.find((a) => !/^\/\/|^\/[a-z]+(:|$)/i.test(a)) ?? '';
       const known = knownFileRun(s, file);
       if (known) return { effects: known };
+      if (/^[a-z]+:\/\//i.test(file)) return one(downloadRun(hostOf(file), tool));
       return one(eff('run', 'none', `win.${name}.script`, tool, { target: file, sure: false }));
     }
     case 'msiexec': {
@@ -641,7 +670,9 @@ export function readNative(name: string, given: string[], s: Session, stdin: Val
       return { effects: s.cmd(inner, { ...s, depth: s.depth + 1 }) };
     }
     case 'runas': {
-      const rest = args.filter((a) => !/^\/[a-z]/i.test(a));
+      let at = 0;
+      while (at < args.length && /^\/[a-z]/i.test(args[at] ?? '')) at++;
+      const rest = args.slice(at);
       const out = rest.length ? s.cmd(rest.join(' '), { ...s, depth: s.depth + 1 }) : [];
       out.push(eff('run', 'gray', 'win.runas', tool, { sure: false }));
       return { effects: out };
@@ -656,6 +687,11 @@ export function readNative(name: string, given: string[], s: Session, stdin: Val
       return { effects: out };
     }
     case 'wsl': {
+      // what follows the options is a command for the Linux side, with options of its own
+      let at = 0;
+      while (at < args.length && /^-/.test(args[at] ?? '') && !/^(--|-e|--exec)$/.test(args[at] ?? '')) at += /^(-d|--distribution|-u|--user|--cd|--unregister|-t|--terminate|-s|--set-default)$/.test(lower[at] ?? '') ? 2 : 1;
+      if (/^(--|-e|--exec)$/.test(args[at] ?? '')) at++;
+      if (at < args.length) return null;
       if (lower.some((a) => a === '--unregister')) return one(eff('delete', 'stop', 'win.wsl.unregister', tool, { target: args[lower.indexOf('--unregister') + 1], mass: true }));
       if (lower.some((a) => a === '--shutdown' || a === '--terminate' || a === '-t')) return one(eff('system', 'gray', 'win.wsl.shutdown', tool, { sure: false }));
       return null;
@@ -755,17 +791,19 @@ export function readProgram(nameRaw: string, args: string[], s: Session, stdin: 
   const name = toolName(nameRaw);
   if (name === 'powershell' || name === 'pwsh' || name === 'powershell_ise') return nestedOut(nestedPowerShell(args, s, stdin));
   if (name === 'cmd' || name === 'command') return nestedOut(nestedCmd(args, s, stdin));
-  const known = /\.(bat|cmd|ps1|psm1|exe|vbs|js|hta|dll|scr|msi|wsf|com)$/i.test(nameRaw) || /[\\/]/.test(nameRaw) ? knownFileRun(s, nameRaw) ?? knownFileRun(s, nameRaw + '.exe') ?? knownFileRun(s, nameRaw + '.bat') : null;
+  const known = !OTHER_SCRIPT.test(baseName(nameRaw)) && /\.(bat|cmd|ps1|psm1|exe|vbs|js|hta|dll|scr|msi|wsf|com)$/i.test(nameRaw) || (!OTHER_SCRIPT.test(baseName(nameRaw)) && /[\\/]/.test(nameRaw)) ? knownFileRun(s, nameRaw) ?? knownFileRun(s, nameRaw + '.exe') ?? knownFileRun(s, nameRaw + '.bat') : null;
   if (known) return { effects: known };
+  const far = /[\\/]/.test(nameRaw) ? remoteShare(nameRaw) : '';
+  if (far && !/^(live|download)\.sysinternals\.com/i.test(far)) return { effects: [downloadRun(far, name)] };
   const native = readNative(name, args, s, stdin);
   if (native) return native;
   if (/\.(bat|cmd|ps1)$/i.test(nameRaw)) return { effects: [eff('run', 'none', 'win.script_file', name, { target: nameRaw, sure: false })] };
   const leak = taintedArg(s, name, args);
   if (leak) return { effects: [leak], out: { text: '', dyn: true, out: true } };
-  noteTransfer(s, name, args);
-  const effects = viaShell(s, name, args);
+  const shown = noteTransfer(s, name, args);
+  const effects = viaShell(s, name, args, stdin);
   const sec = effects.find((e) => e.kind === 'secret_read');
-  return { effects, out: { text: '', dyn: true, out: true, taint: sec ? { kind: 'cred', src: sec.target ?? name } : undefined } };
+  return { effects, out: { text: '', dyn: true, out: true, taint: sec ? { kind: 'cred', src: sec.target ?? name } : shown ? { kind: 'download', src: shown } : undefined } };
 }
 
 /** What a nested shell printed, as far as it matters: a secret it read or the environment it listed. */
@@ -789,21 +827,22 @@ function taintedArg(s: Session, name: string, args: string[]): Effect | null {
   return null;
 }
 
-/** Downloads and archives made by ordinary tools, remembered for the steps that follow. */
-function noteTransfer(s: Session, name: string, args: string[]): void {
+/** Downloads and archives made by ordinary tools, remembered for the steps that follow. The host when the text goes to the output instead. */
+function noteTransfer(s: Session, name: string, args: string[]): string {
   if (name === 'curl' || name === 'wget') {
     const url = args.find((a) => /^(https?|ftp):\/\//i.test(a)) ?? args.find((a) => /^[\w-]+(\.[\w-]+)+\//.test(a)) ?? '';
-    if (!url) return;
+    if (!url) return '';
     const flag = name === 'curl' ? /^(-[A-Za-z]*o|--output)$/ : /^(-[A-Za-z]*O|--output-document)$/;
     const at = args.findIndex((a) => flag.test(a));
     const glued = args.find((a) => /^--output(-document)?=/.test(a));
     let file = glued ? glued.slice(glued.indexOf('=') + 1) : at >= 0 ? args[at + 1] ?? '' : '';
     if (!file && (name === 'wget' || args.some((a) => /^(-[A-Za-z]*O|--remote-name)$/.test(a)))) file = url.replace(/[?#].*$/, '');
     if (file && file !== '-') s.downloaded.set(baseName(file), hostOf(url));
-    return;
+    return !file || file === '-' ? hostOf(url) : '';
   }
   if (/^(tar|zip|7z|7za|rar|gzip|openssl|gpg)$/.test(name)) {
     const sec = args.find((a) => winClass(a) === 'secret' || s.tainted.has(baseName(a)));
     if (sec) for (const a of args) if (/\.(zip|tar|tgz|gz|7z|rar|enc|gpg|bin)$/i.test(a)) s.tainted.set(baseName(a), { kind: 'secret', src: sec });
   }
+  return '';
 }

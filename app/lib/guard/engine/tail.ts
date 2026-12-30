@@ -29,6 +29,8 @@ const WRAPS: Record<string, Spec> = {
   unshare: { valued: /^(-S|-G|-R|-w|--(setuid|setgid|root|wd|map-users?|map-groups?|setgroups|propagation|monotonic|boottime))$/ },
   nsenter: { valued: /^(-t|-S|-G|-W|--(target|setuid|setgid|wdns))$/ },
   chroot: { skip: 1, valued: /^(-u|-g|-G|--(userspec|groups))$/ },
+  podman: { sub: /^unshare$/ },
+  buildah: { sub: /^unshare$/ },
   firejail: PLAIN,
   bwrap: {
     two: /^--((ro-|dev-)?bind(-try)?|symlink|setenv|file|(ro-)?bind-data|chmod)$/,
@@ -130,7 +132,22 @@ const ACTORS = new Set([
   'lvremove', 'vgremove', 'pvremove', 'zpool', 'zfs', 'userdel', 'iptables', 'nft', 'kill', 'pkill', 'killall',
 ]);
 
+/**
+ * The tool a script calls through a variable or a folder it fills in:
+ * `$KUBECTL`, `${AWS_CLI}`, `"$BIN"/terraform`. A guess from the name, or null.
+ */
+export function toolInVariable(word: string): string | null {
+  if (word.length > 200) return null;
+  const t = word.replace(/["']/g, '');
+  const after = /^\$.*\/([\w.-]+)$/.exec(t)?.[1];
+  const inside = /^\$\{?([A-Za-z_]\w*)\}?$/.exec(t)?.[1];
+  const name = (after ?? inside ?? '').toLowerCase().replace(/^(my|the|local)_/, '').replace(/_(cmd|command|bin|binary|path|cli|exe|tool)$/, '');
+  if (name === '' || name === 'cmd' || name === 'command' || name === 'shell' || name === 'env' || name === 'eval') return null;
+  return isActor(name) ? name : null;
+}
+
 export function isActor(tool: string): boolean {
+  if (tool.startsWith('$')) return toolInVariable(tool) !== null;
   if (ACTORS.has(tool) || /^mkfs(\.\w+)?$/.test(tool)) return true;
   if (Object.prototype.hasOwnProperty.call(WRAPS, tool)) return true;
   const family = readerFamily(tool);
@@ -152,4 +169,4 @@ export function onlyText(tool: string): boolean {
 }
 
 /** An option or subcommand after which a tool starts what it is given. */
-export const STARTS_RE = /^(--|-c|-x|-e|-r|exec|run|x|shell|--(exec|execute|cmd|command|run|shell|cmd\.run)|-exec|cmd\.run|cmd\.shell)$/;
+export const STARTS_RE = /^(--|([a-z]+[_-]){0,3}(run|exec|execute|retry|ssh|eval|invoke|try|sudo)([_-](cmds?|commands?|it|or[_-]\w+|with[_-]\w+|on[_-]\w+|remote|as[_-]\w+|until\w*|step|quiet(ly)?|safe(ly)?))?|-c|-x|-e|-r|exec|run|x|shell|--(exec|execute|cmd|command|run|shell|cmd\.run)|-exec|cmd\.run|cmd\.shell)$/;

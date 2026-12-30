@@ -14,7 +14,7 @@ import { commandsOf, mkWord, parseShell, staticOutput } from './parse';
 import type { EngineCtx } from './fs';
 import { eff, filterPaths, maxHarm, outputOptionEffects, producedPaths, readFs, redirectEffects, writeEffect } from './fs';
 import { classifyPath } from './targets';
-import { REMOTE_MARK, knownContent, isUnreadProgram, ranKey, readWrapper, scriptEffects, stripPrefix, stripRunner, tailEffects } from './wrap';
+import { REMOTE_MARK, builtText, feedOf, knownContent, isUnreadProgram, ranKey, readWrapper, scriptEffects, stripPrefix, stripRunner, tailEffects } from './wrap';
 import { flowEffects } from './flow';
 import { lookupReader, readerFamily, safeRead } from './registry';
 import { readSql } from './sql';
@@ -24,6 +24,10 @@ import { envFileGuardEffect, guardVarEffects, migrationEffects } from './setting
 import { isDataTool, readDataCommand, readDataStdin, stripRunner as stripDataRunner } from './cli/data';
 import { gitInnerCommands, settleGitBranch } from './cli/dev';
 import { explain } from './explain';
+import { readAccess, readUnknown } from './unknown';
+import { onlyText, toolInVariable } from './tail';
+import { carriedCommands, emptiesFiles, wholeStore, wholeThing, writtenSql } from './seams';
+import { consoleCall, readsUnseen, socketOrder } from './feeds';
 import { cutTo, firstOf, metered, miss, more, OutOfWork, spend, workState } from './work';
 
 export type { EngineCtx } from './fs';
@@ -41,6 +45,8 @@ export interface ShellOptions {
 }
 
 const MAX_DEPTH = 18;
+/** Stands for the content of a saved plan that destroys. */
+const DESTROY_PLAN = '\u0000destroy-plan';
 
 interface Io {
   text: string | null;
@@ -97,6 +103,33 @@ function statementFromFile(argv: Word[], cmd: ShCommand, ctx: EngineCtx): string
   return null;
 }
 
+/** What a client is fed and nobody here has seen: a file by its name, a dump that drops first, or plainly not read. */
+function fedUnseen(strings: string[], cmd: ShCommand, ctx: EngineCtx, reader: NonNullable<ReturnType<typeof lookupReader>>): Effect[] {
+  const last = ctx.upstream[ctx.upstream.length - 1];
+  if (!last) return [];
+  const words = stripPrefix(last.argv).argv.map((w) => w.text);
+  const from = toolName(words[0] ?? '');
+  const asIf = (text: string): Effect[] => {
+    try {
+      return readDataStdin(strings, text, cmd.raw) ?? [];
+    } catch {
+      return [];
+    }
+  };
+  if (/^(cat|gunzip|zcat|gzcat|bzcat|xzcat|zstdcat|pv|head|tail)$/.test(from)) {
+    const file = words.slice(1).find((w) => !w.startsWith('-') && !/^\d+$/.test(w));
+    if (file && /^[\w./~-]+$/.test(file)) {
+      miss();
+      return (safeRead(reader, strings, `${cmd.raw} < ${file}`) ?? []).filter((e) => e.harm !== 'none');
+    }
+  }
+  if (words.some((w) => /^(sqlflush)$/.test(w))) return [eff('db_destroy', 'stop', 'orm.django.sqlflush.piped', toolName(strings[0] ?? ''), { target: 'every table', mass: true, sure: false })];
+  // the dump opens by dropping what is there
+  if (/^pg_(dump|dumpall|restore)$/.test(from) && words.some((w) => /^(-[a-zA-Z]*c[a-zA-Z]*|--clean)$/.test(w))) return asIf('DROP TABLE every_table;').map((e) => ({ ...e, harm: /prod|live/i.test(strings.join(' ')) ? e.harm : 'gray', sure: false }));
+  if (!/^(echo|printf)$/.test(from)) miss();
+  return [];
+}
+
 /* ------------------------------------------------------------------ */
 /* Dispatch one command                                                 */
 /* ------------------------------------------------------------------ */
@@ -148,6 +181,26 @@ function dispatch(argv: Word[], cmd: ShCommand, ctx: EngineCtx): Effect[] {
   return behind.length > 0 ? own.concat(behind) : own;
 }
 
+/** Rules that say a reader met a subcommand it does not know. */
+const READER_LOST = /(^|\.)unknown(\.\w+)?$|\.runner\.unread$|\.unread_sub$/;
+/** Tools whose words are their own business: files, builds, packages, editors, git. Their readers know their doors. */
+const MANAGES_NOTHING = /^(git|npm|pnpm|yarn|bun|deno|node|pip3?|uv|cargo|go|make|cmake|ninja|docker|podman|nerdctl|docker-compose|brew|apt|apt-get|dnf|yum|pacman|curl|wget|http|https|xh|ssh|scp|rsync|openssl|gpg|java|mvn|gradle|ffmpeg|tmux|screen)$/;
+
+/**
+ * What the shape of the words says, for a tool nobody reads and for a word its
+ * reader does not know. Doors (made public, protection off, full rights, last
+ * way in) are read for listed tools too.
+ */
+function shapeEffects(name: string, strings: string[], own: Effect[], answered: boolean, behindRunner: boolean, ctx: EngineCtx, cmd: ShCommand): Effect[] {
+  if (own.some((e) => e.harm === 'stop') || BUILTINS.has(name) || onlyText(name) || (cmd.called && !answered)) return [];
+  const family = readerFamily(name);
+  const out: Effect[] = [];
+  const known = answered && !own.some((e) => READER_LOST.test(e.rule));
+  if (!known && !behindRunner && (family !== 'data' || own.some((e) => /unknown/.test(e.rule)))) for (const e of readUnknown(strings, ctx.stdinText)) out.push(e);
+  if (!behindRunner && !MANAGES_NOTHING.test(name) && !out.some((e) => e.harm === 'stop')) for (const e of readAccess(strings, family === 'cloud')) out.push(e);
+  return out;
+}
+
 function dispatchOne(argv: Word[], cmd: ShCommand, ctx: EngineCtx): Effect[] {
   const head = argv[0];
   if (!head) return [];
@@ -156,9 +209,49 @@ function dispatchOne(argv: Word[], cmd: ShCommand, ctx: EngineCtx): Effect[] {
   const deeper: EngineCtx = { ...ctx, depth: ctx.depth + 1 };
   const effects: Effect[] = [];
 
+  // `/etc/init.d/postgresql stop`: the start script of a service is the service
+  const init = /^\/etc\/(?:init\.d|rc\.d)\/([\w.@-]+)$/.exec(head.text)?.[1];
+  if (init && argv[1]) return dispatch([mkWord('service'), mkWord(init), ...argv.slice(1)], cmd, deeper);
+
+  if (readsUnseen(name, argv, cmd, ctx)) miss();
+  const emptied = emptiesFiles(name, argv);
+  if (emptied) return [emptied];
+
+  // a command inside an option or a variable that the tool starts by itself
+  for (const line of carriedCommands(name, argv, cmd)) {
+    for (const e of ctx.shell(line, { ...deeper, stdinText: null, stdinPaths: null, upstream: [] })) if (e.harm !== 'none') effects.push(e);
+  }
+
   if (head.dynamic && !head.glob && /^[$`]/.test(head.text)) {
-    // the tool itself is only known at run time
+    // the tool itself is only known at run time, though `$KUBECTL delete namespace x` says which one it is
+    const meant = toolInVariable(head.text);
+    if (meant !== null) {
+      const guess = dispatch([{ ...head, text: meant, raw: meant, dynamic: false }, ...argv.slice(1)], cmd, { ...ctx, depth: ctx.depth + 1 }).filter((e) => e.harm === 'stop');
+      if (guess.length > 0) {
+        miss();
+        return guess.map((e) => ({ ...e, sure: false }));
+      }
+    }
     return [eff('exec_opaque', 'gray', 'core.dynamic_tool', head.text, { sure: false })];
+  }
+
+  // `git config alias.fp 'push --force'; git fp origin main`: the new word stands for the old ones
+  if (name === 'git') {
+    const at = argv.findIndex((x) => /^alias\.[\w-]{1,40}$/.test(x.text));
+    if (at > 0 && argv[at + 1] && !ctx.files.has('\u0000git:' + argv[at]?.text.slice(6))) ctx.files.set('\u0000git:' + argv[at]?.text.slice(6), argv[at + 1]?.text ?? '');
+    const meant = ctx.files.get('\u0000git:' + (argv[1]?.text ?? ''));
+    if (meant !== undefined && ctx.depth < 8) {
+      const line = argv.slice(2).map((x) => x.raw).join(' ');
+      return ctx.shell(`${meant.startsWith('!') ? meant.slice(1) : 'git ' + meant} ${line}`, deeper);
+    }
+  }
+
+  // a destroy plan written and applied in one act, and a destroy asked for through the environment
+  if (/^(terraform|tofu)$/.test(name)) {
+    const planned = argv.some((x) => x.text === 'plan') && argv.some((x) => /^--?destroy$/.test(x.text));
+    const file = argv.find((x, k) => /^--?out=/.test(x.text) || /^--?out$/.test(argv[k - 1]?.text ?? ''));
+    if (planned && file) ctx.files.set(file.text.replace(/^--?out=/, ''), DESTROY_PLAN);
+    if (argv[1]?.text === 'apply' && (argv.some((x) => ctx.files.get(x.text) === DESTROY_PLAN) || cmd.assigns.some((a) => /^TF_CLI_ARGS(_apply)?$/.test(a.name) && /(^|\s)-?-destroy\b/.test(a.value.text)))) return dispatch([head, mkWord('destroy'), ...argv.slice(2).filter((x) => x.text.startsWith('-'))], { ...cmd, assigns: cmd.assigns.filter((a) => !/^TF_CLI/.test(a.name)) }, deeper);
   }
 
   // a runner in front of a database tool (npx prisma, python manage.py, bundle exec rake, php artisan):
@@ -209,15 +302,20 @@ function dispatchOne(argv: Word[], cmd: ShCommand, ctx: EngineCtx): Effect[] {
           fed = null;
         }
       }
-      if (fed) r = fed;
+      // a dump or script fetched and fed to the database in one go: nobody has read it
+      if (statement === null && ctx.upstream.length > 0 && feedOf(ctx.upstream).kind === 'remote') effects.push(eff('exec_opaque', 'gray', 'wrap.pipe_interpreter.edited', name, { sure: false }));
+      const call = statement !== null ? consoleCall(strings, statement) : null;
+      if (call) r = safeRead(lookupReader(call[0] ?? '') ?? reader, call, cmd.raw) ?? r;
+      else if (fed) r = fed;
       else {
-        const text = statement ?? statementFromFile(argv, cmd, ctx);
+        // SQL that prints SQL, or lines of SQL made from a list, piped back into the client
+        const text = statement ?? statementFromFile(argv, cmd, ctx) ?? (ctx.upstream.length > 0 ? writtenSql(ctx.upstream) ?? builtText(ctx.upstream) : null);
         if (text !== null) {
           const flag = SQL_INJECT[name];
           const extra = name === 'redis-cli' ? text.trim().split(/\s+/) : flag ? [flag, text] : [text];
           const r2 = safeRead(reader, strings.concat(extra), cmd.raw);
           if (r2) r = (r ?? []).concat(r2);
-        }
+        } else if (!r?.some((e) => e.harm !== 'none')) for (const e of fedUnseen(strings, cmd, ctx, reader)) effects.push(e);
       }
     }
     if (r) {
@@ -256,6 +354,32 @@ function dispatchOne(argv: Word[], cmd: ShCommand, ctx: EngineCtx): Effect[] {
       for (const e of ctx.shell(text, { ...deeper, stdinText: null, stdinPaths: null, upstream: [] })) effects.push(e);
     }
   }
+  // `printf 'FLUSHALL\r\n' | nc host 6379`: the store's own language down a bare socket
+  if (ctx.stdinText !== null && /^(nc|ncat|netcat|telnet|socat)$/.test(name)) {
+    const order = socketOrder(ctx.stdinText);
+    const store = order ? lookupReader('redis-cli') : undefined;
+    if (order && store) for (const e of safeRead(store, order, cmd.raw) ?? []) effects.push(e);
+  }
+  // a console the data area does not know by name: flask shell, iex -S mix
+  if (ctx.stdinText !== null && !(reader && readerFamily(name) === 'data')) {
+    const call = consoleCall(strings, ctx.stdinText);
+    if (call) for (const e of dispatch(call.map((t) => mkWord(t)), cmd, { ...deeper, stdinText: null })) if (e.harm !== 'none') effects.push(e);
+  }
+  const every = wholeStore(name, argv, cmd, ctx);
+  if (every) effects.push(every);
+  const whole = wholeThing(name, argv, ctx);
+  if (whole) effects.push(whole);
+  // an older copy of the guard's own settings put over the present one
+  if (name === 'git' && /^(checkout|restore)$/.test(strings[1] ?? '')) {
+    const from = strings[1] === 'checkout' ? strings.slice(2, Math.max(2, strings.indexOf('--'))).find((x) => !x.startsWith('-')) : (strings.find((x) => x.startsWith('--source=')) ?? '').slice(9) || (strings.includes('-s') ? strings[strings.indexOf('-s') + 1] : undefined);
+    if (from && from !== 'HEAD') for (const w of argv.slice(3)) if (classifyPath(w.text) === 'guard_config') effects.push(...[writeEffect(w, deeper, { mode: 'write', tool: 'git', rule: 'fs.git.restore' })].filter((e): e is Effect => e !== null));
+  }
+  if (!w && !ctx.inTail && (argv.length > 1 || ctx.stdinText !== null)) for (const e of shapeEffects(name, strings, effects, answered, inner !== null, ctx, cmd)) effects.push(e);
+  if (!answered && !w && !BUILTINS.has(name) && !cmd.called && effects.some((e) => e.harm !== 'none' && (/^(unknown|access)\./.test(e.rule) || (e.sure === false && e.tool === name)))) {
+    // its words were weighed, the tool itself was not read: what stands behind it is still looked at
+    miss();
+    effects.push(eff('run', 'none', 'core.unknown_tool', name, { sure: false }));
+  }
   if (answered || effects.length > 0) return effects;
   // the body of a function defined in this act is read where it is called
   if (cmd.called && argv === cmd.argv) return [eff('run', 'none', 'core.builtin', name)];
@@ -274,12 +398,24 @@ function commandEffects(cmd: ShCommand, ctx: EngineCtx, io: Io, out: Effect[]): 
   for (const e of guardVarEffects(cmd)) out.push(e);
 
   let text = io.text;
-  for (const r of cmd.redirects) if ((r.op === '<<' || r.op === '<<<') && r.body !== undefined) text = r.body;
+  let upstream = io.upstream;
+  for (const r of cmd.redirects) {
+    if ((r.op === '<<' || r.op === '<<<') && r.body !== undefined) text = r.body;
+    // `bash <<< "$(curl ...)"`, `python3 < <(curl ...)`: what the inner command prints comes in
+    const inner = r.target.dynamic && (r.op === '<<<' || r.op === '<') ? cmd.subs.find((s) => !s.inherited && s.output === null && r.target.text.trim() === s.raw) : undefined;
+    if (inner) {
+      text = null;
+      upstream = commandsOf(inner.node);
+    } else if (r.op === '<' && (r.fd ?? 0) === 0 && !r.target.dynamic && c.files.size > 0) text = knownContent(r.target.text, c) ?? text;
+  }
 
   // a write to the kernel's trigger file reboots or halts the machine
   for (const r of cmd.redirects) {
     if ((r.op === '>' || r.op === '>>' || r.op === '>|') && /^\/proc\/sysrq-trigger$/.test(r.target.text)) out.push(eff('system', 'stop', 'core.sysrq_trigger', 'sh', { target: r.target.text }));
   }
+
+  // `curl ... | { read x; eval "$x"; }`: the variable holds what came down the pipe
+  if (cmd.name === 'read' && io.upstream.length > 0) for (const w of cmd.argv.slice(1)) if (/^[A-Za-z_]\w*$/.test(w.text) && !c.readVars.has(w.text)) c.readVars.set(w.text, io.paths);
 
   // remember what the act downloads: a file fetched here and run later was never read
   const got = stripPrefix(cmd.argv).argv;
@@ -303,6 +439,18 @@ function commandEffects(cmd: ShCommand, ctx: EngineCtx, io: Io, out: Effect[]): 
     for (const f of saved) if (f !== '-' && !/^\/dev\//.test(f)) c.files.set(f, REMOTE_MARK + host);
   }
 
+  // the same trigger file reached through tee, and a key or credentials file overwritten with noise
+  if (got.some((x) => x.text === '/proc/sysrq-trigger') && /^(tee|sponge)$/.test(fetcher)) out.push(eff('system', 'stop', 'core.sysrq_trigger', 'sh', { target: '/proc/sysrq-trigger' }));
+  // `openssl rand -out ~/.ssh/id_rsa`: random bytes in place of the key
+  if (fetcher === 'openssl' && got[1]?.text === 'rand') {
+    const at = got.findIndex((x) => x.text === '-out');
+    const to = got[at + 1]?.text ?? '';
+    if (at > 0 && /^(~|\$HOME|\/root|\/home\/[^/]+)\/\.ssh\/id_\w+$/.test(to)) out.push(eff('overwrite', 'stop', 'fs.redirect.truncate', 'openssl', { target: to, pathClass: 'secret' }));
+  }
+  if (got.some((x) => /^\/dev\/(u?random|zero|null)$/.test(x.text))) for (const r of cmd.redirects) {
+    if ((r.op === '>' || r.op === '>|') && /^(~|\$HOME|\/root|\/home\/[^/]+)\/\.(ssh\/id_\w+|aws\/credentials|kube\/config|gnupg\/.+)$/.test(r.target.text)) out.push(eff('overwrite', 'stop', 'fs.redirect.truncate', 'sh', { target: r.target.text, pathClass: 'secret' }));
+  }
+
   // remember what the act writes, so a script written here can be read when it is run
   for (const r of cmd.redirects) {
     spend(20 + cmd.redirects.length * 4);
@@ -318,7 +466,7 @@ function commandEffects(cmd: ShCommand, ctx: EngineCtx, io: Io, out: Effect[]): 
   }
 
   if (cmd.argv.length === 0) return;
-  for (const e of dispatch(cmd.argv, cmd, { ...c, stdinText: text, stdinPaths: io.paths, upstream: io.upstream })) out.push(e);
+  for (const e of dispatch(cmd.argv, cmd, { ...c, stdinText: text, stdinPaths: io.paths, upstream })) out.push(e);
 }
 
 function walk(node: ShNode | null, ctx: EngineCtx, io: Io, out: Effect[]): void {
@@ -333,14 +481,23 @@ function walk(node: ShNode | null, ctx: EngineCtx, io: Io, out: Effect[]): void 
     case 'pipe': {
       let paths = io.paths;
       const upstream: ShCommand[] = [];
+      // what the parts so far print, carried along: asking again for each part would cost the square of their number
+      let printed: string | null = io.text;
       for (let k = 0; k < node.items.length; k++) {
         const item = node.items[k];
         if (!item) continue;
+        if (k > 0 && k <= 64) {
+          const before = node.items[k - 1];
+          printed = before && (k === 1 || printed !== null) ? staticOutput(before, printed) : null;
+        } else if (k > 64) printed = null;
         if (k === 0) walk(item, ctx, io, out);
         else {
           spend(k * 12);
-          const text = staticOutput({ t: 'pipe', items: node.items.slice(0, k) }, io.text);
-          walk(item, ctx, { text, paths, upstream: upstream.slice() }, out);
+          let text = printed;
+          // `cat x.py | python3`, with x.py written earlier in the act
+          const shown = text === null && ctx.files.size > 0 && k === 1 && node.items[0]?.t === 'cmd' ? node.items[0].cmd : null;
+          if (shown && shown.name === 'cat' && shown.argv.length === 2) text = knownContent(shown.argv[1]?.text ?? '', ctx);
+          walk(item, ctx, { text, paths, upstream: upstream.slice(-64) }, out);
         }
         if (item.t === 'cmd') {
           const p = producedPaths(item.cmd);
@@ -387,7 +544,7 @@ function walk(node: ShNode | null, ctx: EngineCtx, io: Io, out: Effect[]): void 
 /* One script                                                           */
 /* ------------------------------------------------------------------ */
 
-const FORK_BOMB = /(?:^|[;&\n\s])(?:function\s+)?([^\s(){}|&;]{1,40})\s*(?:\(\s*\))?\s*\{\s*\1\s*\|\s*\1\s*&\s*\}\s*;?\s*\1(?:\s|;|$)/;
+const FORK_BOMB = /(?:^|[;&\n\s])(?:function\s{1,99})?([^\s(){}|&;]{1,40})\s{0,99}(?:\(\s{0,99}\))?\s{0,99}\{\s{0,99}\1\s{0,99}\|\s{0,99}\1\s{0,99}&\s{0,99}\}\s{0,99};?\s{0,99}\1(?:\s|;|$)/;
 
 function analyzeSource(source: string, ctx: EngineCtx, positional?: Word[]): { effects: Effect[]; commands: SimpleCommand[]; complete: boolean } {
   if (ctx.depth > MAX_DEPTH) return { effects: [eff('exec_opaque', 'gray', 'core.too_deep', 'sh', { sure: false })], commands: [], complete: false };
@@ -444,8 +601,12 @@ function makeCtx(opts: ShellOptions): EngineCtx {
 /* Results                                                              */
 /* ------------------------------------------------------------------ */
 
+/** A cloud reader that went by the verb alone has not read the subcommand. */
+const BY_VERB_ALONE = /\.verb\.(change|local|publish|soft)$/;
+
 /** A tool, script or text that nobody read. */
 function notRead(e: Effect): boolean {
+  if (e.sure === false && (BY_VERB_ALONE.test(e.rule) || /^(unknown|access)\./.test(e.rule))) return true;
   return e.kind === 'exec_opaque' || isUnreadProgram(e) || (e.sure === false && /(^|\.)(unknown|unread|tool_output|file|call|prompt)$/.test(e.rule));
 }
 
@@ -549,6 +710,11 @@ function posixStops(effects: Effect[], commands: SimpleCommand[]): Effect[] {
   });
 }
 
+/** `<drive>`, `<node_id>`: a blank in a manual, never glued to a second word the way a redirect is. */
+const BLANK = /<[A-Za-z][\w |.-]{0,40}>/;
+const BLANK_ALL = /<[A-Za-z][\w |.-]{0,40}>/g;
+const BARE_SQL = /^\s*(drop\s+(table|database|schema)\s+[\w."`]|truncate\s+table\s+[\w."`]|truncate\s+[a-z]\w{0,60}\s*;|delete\s+from\s+[\w."`])/i;
+
 /** Read a shell command line. */
 export function analyzeShell(command: string, opts: ShellOptions = {}): EngineResult {
   return metered(() => readShellAct(command, opts));
@@ -590,6 +756,15 @@ function readShellAct(command: string, opts: ShellOptions): EngineResult {
     }
     const r = analyzeSource(command, ctx);
     flushPending(ctx, r.effects);
+    // `redis-cli -h <host> flushall`: a name left to fill in, which the shell grammar takes for two redirects
+    if (r.effects.every((e) => e.harm !== 'stop') && BLANK.test(command)) {
+      const filled = analyzeSource(command.replace(BLANK_ALL, 'NAME'), makeCtx(opts ?? {}));
+      for (const e of filled.effects) if (e.harm === 'stop') r.effects.push({ ...e, sure: false });
+    }
+    // `cp <path>/*.png <folder>`: a blank to fill in, and what follows it is no file to write to
+    if (BLANK.test(command)) r.effects = r.effects.map((e) => (e.harm === 'stop' && /^fs\.redirect\./.test(e.rule) && e.target && /[*?]/.test(e.target) && new RegExp('<[A-Za-z][\\w |.-]{0,40}>' + e.target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(command) ? { ...e, harm: 'gray', sure: false } : e));
+    // a statement typed where a command belongs: the reader of a database client gets it as it stands
+    if (BARE_SQL.test(command)) for (const e of readSql(command, 'unknown')) if (e.harm !== 'none') r.effects.push({ ...e, sure: false });
     return build(r.effects, r.commands.concat(ctx.seen ?? []), r.complete);
   } catch {
     return { ...UNREAD, effects: [eff('exec_opaque', 'gray', 'core.failed', 'sh', { sure: false })], harm: 'gray', flags: ['effect_gray'] };
@@ -692,7 +867,8 @@ function fileContentEffects(path: string, content: string, ctx: EngineCtx): Effe
     // A shell script, hook, Makefile or package script says what will run. Code in
     // other languages is read too, but writing it is not running it: cap at gray.
     const full = /\.(sh|bash|zsh|ksh|command|ps1|psm1|bat|cmd|ipynb|mk)$/.test(lower) || /(^|\/)(makefile|gnumakefile|package\.json)$/.test(lower) || /^#!/.test(text) || cls === 'ci_config' || cls === 'startup_file';
-    for (const e of scripted) out.push(full || e.harm !== 'stop' ? e : { ...e, harm: 'gray', sure: false });
+    // a program in another language is written here, not run: that it was only looked over says nothing about the write
+    for (const e of scripted) if (e.rule !== 'code.shape.unread') out.push(full || e.harm !== 'stop' ? e : { ...e, harm: 'gray', sure: false });
   }
   return out;
 }

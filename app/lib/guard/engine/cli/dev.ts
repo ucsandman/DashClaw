@@ -1,6 +1,7 @@
 import type { CliReader } from '../types';
 import { ormReaders } from './data/orm';
 import { dockerReader } from './dev/container';
+import { LAYERS, leftOver } from './dev/desktop';
 import { diskWriteReader, diskWriteTools } from './dev/diskwrite';
 import { ghReader, glabReader } from './dev/forge';
 import { gitReader } from './dev/git';
@@ -10,6 +11,7 @@ import {
   cargoReader, composerReader, dotnetReader, gemReader, goReader, jvmReader, makeReader, mixReader, nodePmReader,
   packageToolReader, pipReader, pyPmReader, releaseToolReader, runnerReader, twineReader,
 } from './dev/packages';
+import { codeOfRunner, languageReaders } from './dev/langs';
 import { register, registry } from './dev/registry';
 import {
   accountReader, atReader, crontabReader, diskReader, firewallReader, kernelReader, keysReader, killReader,
@@ -112,6 +114,19 @@ register([...diskWriteTools], diskWriteReader);
 
 setPipReader(pipReader);
 
+// Languages without a full reader: the code is read by its shapes. They come last, and ask what stood there before when no code is in sight.
+for (const [names, reader] of languageReaders()) register(names, reader);
+for (const [names, first] of LAYERS) {
+  for (const name of names) {
+    const before = registry[name];
+    register([name], (argv, raw) => first(argv, raw) ?? (before ? before(argv, raw) : leftOver(argv)));
+  }
+}
+for (const name of ['mix', 'go']) {
+  const before = registry[name];
+  register([name], (argv, raw) => codeOfRunner(argv, raw) ?? (before ? before(argv, raw) : null));
+}
+
 /** Readers for git, GitHub, containers, package managers and system tools, keyed by tool name. */
 export const devReaders: Record<string, CliReader> = registry;
 
@@ -120,6 +135,7 @@ export type { DockerInner, DockerMount } from './dev/container';
 export { gitInnerCommands, settleGitBranch } from './dev/git';
 export { awkSystemCalls, harmlessToolCount, inlineCode } from './dev/harmless';
 export type { InlineCode } from './dev/harmless';
+export { hasInlineCode, programOnStdin, shapeLangOf } from './dev/langs';
 export { runnerInner } from './dev/packages';
 export type { RunnerInner } from './dev/packages';
 export { dispatch as readDev } from './dev/registry';

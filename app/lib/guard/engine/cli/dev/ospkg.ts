@@ -41,7 +41,7 @@ const CACHE_OPTION = /^(?:--(?:pkg-)?cache-?dir|--cache|--cache-location|--cache
 export function cleanedFolder(argv: readonly string[]): string | null {
   for (let i = 1; i < argv.length; i += 1) {
     const w = argv[i] ?? '';
-    const apt = /Dir(?:::Cache(?:::Archives)?|::State::Lists)?\s*=\s*(.+)$/i.exec(w);
+    const apt = /Dir(?:::Cache(?:::Archives)?|::State::Lists)?\s{0,99}=\s{0,99}(.+)$/i.exec(w);
     if (apt && (/^(-o|--option=)/.test(w) || /^(-o|--option)$/.test(argv[i - 1] ?? ''))) return (apt[1] ?? '').replace(/^["']|["';]+$/g, '');
     const eq = w.indexOf('=');
     const name = eq > 0 ? w.slice(0, eq) : w;

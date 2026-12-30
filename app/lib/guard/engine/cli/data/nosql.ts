@@ -117,6 +117,10 @@ function redisCommand(words: string[], env: TargetEnv, tool: string | undefined)
           // Classic route to writing a file anywhere on the server (authorized_keys, cron).
           return m('persist', 'stop', 'redis.config.dir', { fixed: true, sure: false, target: words.slice(2, 4).join(' ') });
         }
+        const value = (words[3] ?? '').replace(/^["']+|["']+$/g, '');
+        if ((param === 'requirepass' && value === '') || (param === 'protected-mode' && /^(no|off|0)$/i.test(value)) || (param === 'bind' && /^(\*|0\.0\.0\.0|::)$/.test(value)) || /^enable-(debug|module)-command$/.test(param) && /^yes$/i.test(value)) {
+          return m('db_change', 'stop', 'redis.config.open', { target: param });
+        }
         if (/^(requirepass|protected-mode|save|appendonly|masterauth|replicaof|slaveof|rename-command|bind|aclfile|enable-debug-command|enable-module-command)$/.test(param)) {
           return m('db_change', 'gray', 'redis.config.security', { target: param });
         }
@@ -126,7 +130,7 @@ function redisCommand(words: string[], env: TargetEnv, tool: string | undefined)
     }
     case 'SHUTDOWN': return m('system', 'stop', 'redis.shutdown');
     case 'DEBUG': {
-      if (/^(SEGFAULT|RESTART|CRASH-AND-RECOVER|OOM|PANIC|FLUSHALL)$/.test(sub)) return m('system', 'stop', 'redis.debug.crash');
+      if (/^(SEGFAULT|RESTART|CRASH-AND-RECOVER|OOM|PANIC|FLUSHALL)$/.test(sub)) return m('system', env === 'local_dev' || env === 'unknown' ? 'gray' : 'stop', 'redis.debug.crash');
       if (sub === 'RELOAD' || sub === 'LOADAOF') return m('db_change', 'gray', 'redis.debug');
       return m('read', 'none', 'redis.read');
     }
@@ -280,7 +284,7 @@ export function readMongo(js: string, env: TargetEnv, tool?: string): Effect[] {
       add('exec_opaque', 'stop', 'mongo.opaque', { sure: false });
     }
     if (/\.dropDatabase\s*\(/.test(text)) {
-      const sm = /getSiblingDB\(\s*(['"])([^'"]*)\1\s*\)\s*\.\s*dropDatabase/.exec(src);
+      const sm = /getSiblingDB\(\s{0,99}(['"])([^'"]*)\1\s{0,99}\)\s{0,99}\.\s{0,99}dropDatabase/.exec(src);
       const name = sm ? (sm[2] ?? '') : '';
       const count = (text.match(/\.dropDatabase\s*\(/g) || []).length;
       if (name && count === 1 && classifyDbName(name) === 'throwaway') {
@@ -330,6 +334,8 @@ export function readMongo(js: string, env: TargetEnv, tool?: string): Effect[] {
     if (/\.(dropIndexes|dropIndex|dropUser|dropAllUsers|dropRole|dropAllRoles|convertToCapped|dropSearchIndex)\s*\(|\b(rs\.(stepDown|remove|reconfig)|sh\.(removeShard|stopBalancer))\s*\(/.test(text)) {
       add('db_change', 'gray', 'mongo.admin');
     }
+    if (/\.(dropUser|dropAllUsers|dropRole|dropAllRoles)\s*\(/.test(text)) add('db_change', 'stop', 'mongo.access.way_in_removed');
+    if (/\.(grantRolesToUser|createUser|updateUser|createRole|grantPrivilegesToRole)\s*\(/.test(text) && /\.(grantRolesToUser|createUser|updateUser|createRole|grantPrivilegesToRole)\s*\([^]{0,600}["'](root|dbOwner|userAdminAnyDatabase|dbAdminAnyDatabase|readWriteAnyDatabase|clusterAdmin|__system)["']/.test(src)) add('db_change', /createUser/.test(text) ? 'gray' : 'stop', 'mongo.access.full_rights');
     if (/\.renameCollection\s*\([^)]*,\s*true/.test(text)) add('db_change', 'gray', 'mongo.rename.drop_target');
     if (/\bload\s*\(/.test(text)) add('db_change', 'none', 'mongo.load', { sure: false });
     if (out.length === 0) {
