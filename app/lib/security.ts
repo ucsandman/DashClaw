@@ -71,9 +71,10 @@ function privateKeyPattern(): RegExp {
 
 // No newline, and no space on one side only: `password= cmd` runs cmd.
 const SEPARATOR = raw`(?:=|[ \t]{1,8}=[ \t]{1,8}|[ \t]{0,8}:[ \t]{0,8})`;
-const VALUE_CHAR = raw`(?:[^\s'"\x60;|&<>(){},$%\\]|\$(?![\w({@*#?!$-])|%(?![0-9A-Fa-f]{2}))`;
+const valueChar = (quotes: string) => raw`(?:[^\s${quotes}\x60;|&<>(){},$%\\]|\$(?![\w({@*#?!$-])|%(?![0-9A-Fa-f]{2}))`;
+const VALUE_CHAR = valueChar(`'"`);
 // Inside double quotes a single quote is part of the value.
-const QUOTED_VALUE_CHAR = VALUE_CHAR.replace("'", '');
+const QUOTED_VALUE_CHAR = valueChar('"');
 const NOT_A_MASK = raw`(?!\[REDACTED|%\w+%|x{3}|\*{3}|\.{3}|your[_-]|change[_-]?me|https?:)`;
 // What stands unquoted after "password:" in code and settings.
 const NOT_CODE = raw`(?!(?:string|number|boolean|undefined|required|optional|enabled|disabled|password|Uint8Array)(?!${VALUE_CHAR})`
