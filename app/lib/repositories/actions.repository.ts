@@ -7,6 +7,7 @@ export {
   APPROVAL_EXPIRED_ERROR,
   APPROVAL_RETRY_GRACE_SECONDS,
   DEFAULT_APPROVAL_WAIT_SECONDS,
+  approveWithScopedGrant,
   computeApprovalExpiry,
   createApprovalGrant,
   expireOverdueApproval,

@@ -155,6 +155,61 @@ accepts the protocol-1 execution claim for the same action, principal, and act.
 A lost claim response is unknown authority and must be reconciled; the SDK does
 not automatically retry it or the callback.
 
+`guardedFetch()` rejects HTTP redirects when the guard or claim requires
+strict execution, keeping the effect on the resource that was checked. Custom
+HTTP callbacks must set `redirect: 'error'` and use the method and URL they
+submitted to guard. Strict `guardedFetch()` requests require a full URL and, if
+there is a request body, a complete non-sensitive string within the evidence
+limits. They omit credentials and reject custom headers and fetch options
+that could change the checked request.
+
+### Durable approvals for unattended workers
+
+Pass `approval_window_seconds` to `runGoverned()` to give an operator a
+server-side review window from 1 second to 7 days. If approval is required,
+`runGoverned()` throws `ApprovalPendingError` immediately. Persist its action
+ID with the job's intent reference so another worker can resume it. Use a stable
+`idempotency_key` for the submission so a retry after a lost response can find
+the original request.
+
+Pass complete non-sensitive act evidence to `runGoverned()` and
+`resumeGoverned()`. If the SDK would redact part of the act, it rejects the
+durable request. `guardedFetch()` derives an excerpt and supports synchronous
+approval only.
+
+```javascript
+import { ApprovalPendingError } from 'dashclaw';
+
+// Submit from the worker. loadCurrentIntent reads the current job inputs.
+const { act, context, execute } = await loadCurrentIntent(job.intentRef);
+try {
+  await claw.runGoverned(act, {
+    ...context,
+    idempotency_key: job.requestKey,
+    approval_window_seconds: 86_400,
+  }, execute);
+} catch (error) {
+  if (!(error instanceof ApprovalPendingError)) throw error;
+  await parkJob({ intentRef: job.intentRef, actionId: error.actionId });
+}
+```
+
+```javascript
+// Resume from the parked job after approval or during a scheduled check.
+const { act, context, execute } = await loadCurrentIntent(parkedJob.intentRef);
+await claw.resumeGoverned(parkedJob.actionId, act, context, execute);
+```
+
+`resumeGoverned()` throws `ApprovalPendingError` again while the request is
+pending. The error also exposes the server deadline as `approvalExpiresAt`.
+Use `waitForApproval(actionId, { timeout })` if the worker needs to wait briefly.
+The polling timeout only ends that wait. Supply fresh context and the exact act
+on resume so the server can check the original intent and reevaluate current
+policy before granting a one-shot execution claim. If the intent changed or
+the server rejects the claim on policy grounds, submit a fresh guarded request
+with a new request key. If a claim response is lost, reconcile the action
+before retrying. Use the same authenticated identity for both calls.
+
 ### Why guard and the server can disagree
 
 `guard()` is fast, in-memory, advisory. The server's `createAction` handler
@@ -263,9 +318,24 @@ const res = await claw.guardedFetch(
   `fetch()`; derives `act: { kind: 'http', request: { method, url, body_excerpt } }`
   from `init`. `params.action_type` defaults to `'api'` — the type the server derives for http acts, so the call grades as evidence.
 
-**Client-side scrub.** Before an `act` is sent, `Authorization`/`Cookie`/`x-api-key`
+**Client-side scrub.** Before an `act` is sent by `guard()`, `createAction()`,
+`runGoverned()`, `claimExecution()` or `submitPlan()`, `Authorization`/`Cookie`/`x-api-key`
 header values are stripped and `oc_live_*`/`sk-*`/`ghp_*`/`Bearer …` tokens and
-`password=`/`token=`/`secret=` substrings are masked in command/body excerpts.
+`password=`/`token=`/`secret=` values are masked in commands, scripts, statements,
+URLs and excerpts. In a command the mask ends where the value ends, so whoever
+reviews `deploy --token=abc;reboot` sees `deploy --token=[REDACTED];reboot`.
+
+**One approval, one command.** When a value was masked, the client adds
+`act.fingerprint`: a digest of the original act, keyed with your API key. It is
+part of the approved act, so two commands that differ only inside a masked value
+never share an approval. The value itself is neither sent nor stored. The server
+releases no approval for a masked act without a fingerprint, so a client older
+than this version has to be updated before a masked command that needs approval
+can run.
+Pass the act as it is and let the SDK mask it: an act that already contains
+`[REDACTED]` when it reaches the SDK cannot be approved. `declared_goal` is sent as
+you write it, so keep secrets out of it.
+
 The pure helper is exported for testing: `import { scrubAct } from 'dashclaw'`.
 The server still re-redacts — this is defense in depth, not the only layer.
 
@@ -283,7 +353,7 @@ Both SDKs expose policy, action recording, approval, execution claims, and outco
 
 | | Node SDK | Python SDK |
 |---|---|---|
-| **Focus** | Curated agent governance surface (41 methods) | Agent governance + conveniences (61 methods) |
+| **Focus** | Curated agent governance surface (42 methods) | Agent governance + conveniences (62 methods) |
 | **Guard / actions / approvals** | ✅ | ✅ |
 | **Assumptions / signals** | ✅ | ✅ |
 | **Sessions / action graph** | ✅ | ✅ |
@@ -312,6 +382,7 @@ The v2 SDK exposes the stable governance runtime plus promoted execution domains
 - `approveAction(id, decision, reasoning?)` -- Submit approval decisions from code
 - `getPendingApprovals(limit = 20, offset = 0)` -- List actions awaiting human review (paginated)
 - `runGoverned(act, params, fn)` -- Evidence-first guard: runs guard with `act` and records in the same HTTP call for supported guard fields; uses `createAction` for richer action metadata or if the server didn't record. If either response requires approval, waits before `fn()` (or raises `ApprovalPendingError` with `wait: false`), then reports the outcome. See [Evidence-first guard](#evidence-first-guard) above.
+- `resumeGoverned(actionId, act, context, fn)` runs a parked durable request once the server verifies current intent and grants the execution claim. See [Durable approvals for unattended workers](#durable-approvals-for-unattended-workers).
 - `guardedFetch(url, init, params?)` -- `runGoverned()` wrapped around a real `fetch()`; derives the `act` from the request.
 
 ### Policies

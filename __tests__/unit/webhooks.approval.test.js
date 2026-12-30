@@ -113,6 +113,38 @@ describe('fireWebhooksForApproval', () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
+  it('keeps event metadata while minimizing details under explicit remote routing', async () => {
+    const sql = createSqlMock({
+      taggedResponses: [
+        [{ id: 'wh_1', url: 'https://example.com/hook', secret: 'sec', events: '["all"]' }],
+        [{ key: 'REMOTE_APPROVAL_ROUTING', value: '[{"destination":"dashboard"}]' }],
+        [],
+      ],
+    });
+    mockFetch.mockResolvedValue({ ok: true, status: 200, text: async () => 'ok' });
+    await fireWebhooksForApproval('org_1', 'approval_pending', {
+      action_id: 'act_redacted',
+      agent_id: 'agent_1',
+      action_type: 'tool_call',
+      declared_goal: 'private original request',
+      risk_score: 80,
+      status: 'pending_approval',
+      reason: 'private guard evidence',
+      matched_policies: ['policy_1'],
+    }, sql);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body);
+    expect(body).toMatchObject({
+      event: 'approval_pending', org_id: 'org_1',
+      action: {
+        action_id: 'act_redacted', agent_id: 'agent_1', action_type: 'tool_call',
+        risk_score: 80, status: 'pending_approval', matched_policies: ['policy_1'],
+        declared_goal: '', reason: '',
+      },
+    });
+    expect(JSON.stringify(body)).not.toContain('private');
+  });
+
   it('delivers to webhooks subscribed to "all" events', async () => {
     const sql = createSqlMock({
       taggedResponses: [

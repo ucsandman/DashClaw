@@ -13,6 +13,9 @@ import {
 } from '../../../lib/repositories/actions.repository';
 import { getOutcomeTimeoutMinutes } from '../../../lib/outcome-timeout';
 import { sweepAbandonedSessions } from '../../../lib/sessions';
+import { claimDueApprovalReminders, sweepDueDurableApprovals } from '../../../lib/repositories/actions.repository.approvals';
+import { clearApprovalNotifications } from '../../../lib/approvalNotifications';
+import { sendApprovalReminder } from '../../../lib/approvalSurfaces';
 
 // listOrgsWithStaleOutcomes below still needs the floor: it scans for orgs
 // with ANY pending outcome older than the shortest possible timeout, before
@@ -53,6 +56,28 @@ export async function GET(request: Request) {
 
     const sql = getSql();
     const summary = { orgs_scanned: 0, rows_swept: 0, webhooks_fired: 0, sessions_closed: 0 };
+    let approvalReminders = 0;
+    let approvalsExpired = 0;
+
+    try {
+      const expired = await sweepDueDurableApprovals(sql);
+      approvalsExpired = expired.length;
+      await Promise.allSettled(expired.map(async (action) => {
+        const orgId = String(action.org_id);
+        await Promise.allSettled([
+          publishOrgEvent(EVENTS.ACTION_UPDATED, { orgId, action }),
+          clearApprovalNotifications(sql, {
+            orgId, actionId: String(action.action_id), decision: 'expire',
+            resolvedBy: 'system:expiry', resolvedVia: 'expiry',
+          }),
+        ]);
+      }));
+      const reminders = await claimDueApprovalReminders(sql);
+      approvalReminders = reminders.length;
+      await Promise.allSettled(reminders.map((action) => sendApprovalReminder(action, sql, String(action.org_id))));
+    } catch (err) {
+      console.warn('[outcome-sweep] durable approval maintenance failed:', (err as Error).message);
+    }
 
     // Reap abandoned sessions first (cross-org): a 'running' session dead for
     // 48h+ otherwise stays 'running' forever and pollutes /sessions and the
@@ -89,7 +114,10 @@ export async function GET(request: Request) {
       }
     }
 
-    return NextResponse.json({ ok: true, ...summary });
+    return NextResponse.json({ ok: true, ...summary }, { headers: {
+      'X-DashClaw-Approval-Reminder-Attempts': String(approvalReminders),
+      'X-DashClaw-Approvals-Expired': String(approvalsExpired),
+    } });
   } catch (err) {
     console.error('[cron/outcome-sweep] Error:', err);
     return NextResponse.json({ error: 'Sweep failed' }, { status: 500 });

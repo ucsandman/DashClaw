@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 _TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _TESTS_DIR)
@@ -27,6 +28,7 @@ from hook_stub import (  # noqa: E402
 )
 
 FALLBACK = os.path.join(HOOKS_DIR, "dashclaw_agent_intel", "pretool_fallback.cjs")
+VECTORS = os.path.join(os.path.dirname(HOOKS_DIR), "__tests__", "fixtures", "act-masking-vectors.json")
 PLUGIN_HOOKS = os.path.join(os.path.dirname(HOOKS_DIR), "plugins", "dashclaw", "hooks")
 CLAIMS = {"execution_claim_required": True, "claim_protocol": 1}
 
@@ -205,6 +207,28 @@ class NodeFallbackTests(unittest.TestCase):
         self.assertEqual(self.run_hook(), 2)
         self.assertIn("another attempt", self.err)
 
+    def test_a_strict_policy_needs_a_confirmed_claim(self):
+        row = {"GET /api/actions/act_1": (200, {"action": {"status": "running"}})}
+        refused = (409, {"error": "no", "claimed": False, "strict_execution_claim": True})
+        cancelled = "/api/actions/act_1/cancel"
+        self.guard(verdict("allow", claimed=False, strict_execution_claim=True, **CLAIMS), **row)
+        self.assertEqual(self.run_hook(), 2)
+        self.assertIn("confirmed execution claim", self.err)
+        self.assertEqual(len(self.server.sent("POST", cancelled)), 1)
+        # The refusal of the claim itself can be what says the policy is strict.
+        self.guard(verdict("allow", **CLAIMS), **row, **{"PATCH /api/actions/act_1": refused})
+        self.assertEqual(self.run_hook(), 2)
+        # The same answers without the strict word let an allowed call run.
+        self.guard(verdict("allow", claimed=False, **CLAIMS), **row)
+        self.assertEqual(self.run_hook(), 0, self.err)
+        # Nothing to claim, or a server that says strict and names no protocol.
+        self.guard({"decision": "allow", "strict_execution_claim": True, **CLAIMS}, **{"POST /api/actions": (201, {"action_id": "act_2"})})
+        self.assertEqual(self.run_hook(), 2)
+        self.assertIn("requires a recorded", self.err)
+        self.guard(verdict("allow", strict_execution_claim=True))
+        self.assertEqual(self.run_hook(), 2)
+        self.assertEqual(self.run_hook(DASHCLAW_HOOK_MODE="observe"), 0)
+
     def test_an_unknown_claim_protocol_stops_the_call(self):
         self.guard(verdict("allow", execution_claim_required=True, claim_protocol=9))
         self.assertEqual(self.run_hook(), 2)
@@ -349,10 +373,11 @@ class NodeFallbackTests(unittest.TestCase):
             const f = require(process.argv[1]);
             const cases = JSON.parse(require('fs').readFileSync(0, 'utf8'));
             const settings = { agentId: 'claude-code', mode: 'observe', workspace: process.argv[2],
-              approvalTimeout: 30, subagentIdentity: 'distinct' };
+              approvalTimeout: 30, subagentIdentity: 'distinct', apiKey: process.argv[3] };
             console.log(JSON.stringify(cases.map((c) =>
               f.buildContext(settings, c.data, c.tool, c.input, f.lookupTool(c.tool), []))));
-        """, json.dumps(cases), FALLBACK, os.path.realpath(self.home))
+        """, json.dumps(cases), FALLBACK, os.path.realpath(self.home), API_KEY)
+        self.python_key()
         pretool.WORKSPACE = os.path.realpath(self.home)
         pretool.AGENT_ID = "claude-code"
         self.addCleanup(setattr, pretool, "WORKSPACE", os.getcwd())
@@ -377,6 +402,71 @@ class NodeFallbackTests(unittest.TestCase):
             self.assertEqual(node["intel"].pop("hook"), {"runtime": "node_fallback"})
             self.assertEqual(node, theirs, case)
         pretool._SESSION_ID = ""
+
+    def python_key(self):
+        """Sign with the key the Node hook is given, so both fingerprints can be compared."""
+        patched = mock.patch.object(pretool, "API_KEY", API_KEY)
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    def contexts(self, *calls):
+        """The same calls as both hooks send them: [(node, python), ...]."""
+        self.python_key()
+        workspace = os.path.realpath(self.home)
+        ours = self.node("""
+            const f = require(process.argv[1]);
+            const settings = { agentId: 'a', mode: 'observe', workspace: process.argv[2], approvalTimeout: 30, apiKey: process.argv[3] };
+            console.log(JSON.stringify(JSON.parse(require('fs').readFileSync(0, 'utf8')).map(([tool, given]) =>
+              f.buildContext(settings, { cwd: settings.workspace }, tool, f.normalizeToolCall(tool, given, settings.workspace)[1], f.lookupTool(tool), []))));
+        """, json.dumps(calls), FALLBACK, workspace, API_KEY)
+        theirs = []
+        with mock.patch.object(pretool, "WORKSPACE", workspace), mock.patch.object(pretool, "_HOOK_CWD", workspace):
+            for tool, given in calls:
+                name, tool_input = pretool.normalize_tool_call(tool, given, workspace)
+                info = pretool.classify_tool(name, tool_input)
+                theirs.append(pretool._build_guard_context(name, info, pretool._enrich_tool(name, tool_input, info), tool_input))
+        return list(zip(ours, theirs))
+
+    def test_a_command_is_masked_and_bound_as_in_python(self):
+        with open(VECTORS, encoding="utf-8") as handle:
+            vectors = json.load(handle)
+        commands = [row["command"] for row in vectors["commands"]]
+        commands += [row["text"].replace("{V}", "Zx9" * 8) for row in vectors["secrets"]]
+        masked = [row["masked"] for row in vectors["commands"] + vectors["secrets"]]
+        for last in ("echo ok", "reboot"):
+            with open(os.path.join(self.home, last[:4] + ".sh"), "w", encoding="utf-8") as handle:
+                handle.write("#" + "x" * 6200 + "\ntoken=Zx9Zx9Zx9 " + last)
+        extra = ["echo " + "a" * 9000 + "; ls", "deploy --token=[REDACTED]", "deploy --token=abc\n\u00e9 \U0001f600",
+                 "bash ./echo.sh", "bash ./rebo.sh"]
+        found = self.contexts(*[(tool, {"command": c}) for tool in ("Bash", "PowerShell") for c in commands + extra])
+        for (node, python), command in zip(found, (commands + extra) * 2):
+            self.assertEqual(node["act"], python["act"], command)
+            self.assertEqual(node["declared_goal"], python["declared_goal"], command)
+        self.assertEqual([node["act"]["command"] for node, _ in found[:len(masked)]], masked)
+        self.assertNotIn("Zx9Zx9Zx9", json.dumps([{k: node[k] for k in ("act", "declared_goal")} for node, _ in found]))
+        one, two = (node["act"]["script"] for node, _ in found[len(commands) + 3:len(commands) + 5])
+        self.assertEqual(one["content_excerpt"], two["content_excerpt"])
+
+    def test_two_different_calls_never_look_the_same(self):
+        patch = "*** Begin Patch\n*** Update File: a.txt\n-%s\n+new\n*** Delete File: %s\n*** End Patch"
+        pairs = {
+            "Write": ({"file_path": ".env", "content": "TOKEN=abc"}, {"file_path": ".env", "content": "TOKEN=xyz"}),
+            "apply_patch": ({"input": patch % ("one", "b.txt")}, {"input": patch % ("two", "b.txt")}),
+            "NotebookEdit": ({"notebook_path": "n.ipynb", "new_source": "a"}, {"notebook_path": "n.ipynb", "new_source": "b"}),
+            "mcp__shell__exec": ({"command": "deploy"}, {"command": "reboot"}),
+            "CronCreate": ({"command": "deploy --token=Zx9Zx9Zx9"}, {"command": "deploy --token=Qw7Qw7Qw7"}),
+        }
+        for tool, (first, second) in pairs.items():
+            with self.subTest(tool):
+                found = self.contexts((tool, first), (tool, first), (tool, second))
+                for side in (0, 1):
+                    one, again, other = ([call[side].get("act"), call[side]["declared_goal"]] for call in found)
+                    self.assertEqual(one, again)
+                    self.assertNotEqual(one, other)
+                    self.assertNotIn("Zx9Zx9Zx9", json.dumps(one))
+                if tool in ("Write", "apply_patch", "NotebookEdit", "mcp__shell__exec"):
+                    self.assertEqual(found[0][0].get("act"), found[0][1].get("act"))
+                    self.assertEqual(found[0][0]["declared_goal"], found[0][1]["declared_goal"])
 
     def test_the_tool_table_matches_the_python_one(self):
         table = self.node("console.log(JSON.stringify(require(process.argv[1]).CATALOG))", "", FALLBACK)

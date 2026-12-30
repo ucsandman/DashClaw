@@ -43,3 +43,51 @@ export async function denyTrialPrincipal(request: Request): Promise<NextResponse
     );
   }
 }
+
+/** The verified viewer shape app/lib/sessionViewer.mjs returns. */
+export type HostedViewer = {
+  isAuthenticated?: boolean;
+  authType?: string | null;
+  session?: unknown;
+};
+
+/**
+ * Is this viewer the OPERATOR of the hosted instance? The page-side twin of
+ * denyTrialPrincipal, for server components on public page paths such as
+ * /setup, where middleware forwards no trusted principal headers. Pass the
+ * cookie-verified viewer (getViewerContextFromCookieHeader), never anything
+ * read from request headers.
+ *
+ * Every condition must hold, and any doubt is a no (fail closed):
+ * - the instance is hosted (off hosted there is no operator-only data here);
+ * - a real signed-in principal, not a trial session, with the same fields
+ *   middleware.js resolveSessionPrincipal requires;
+ * - role admin or owner;
+ * - the viewer's org IS the operator org, the one the bootstrap key and the
+ *   local admin session belong to. Same expression as the "Operator
+ *   organization required" check in app/api/keys/reveal/route.ts and
+ *   handleOperatorKey in middleware.js. Being an admin of some other
+ *   non-trial org is not enough: a tenant the operator created is still a
+ *   tenant;
+ * - that org is positively confirmed non-trial, as in denyTrialPrincipal.
+ */
+export async function isHostedOperatorViewer(viewer: HostedViewer | null | undefined): Promise<boolean> {
+  if (!isHostedMode()) return false;
+  if (!viewer?.isAuthenticated || viewer.authType === 'trial') return false;
+  const session = (viewer.session ?? {}) as { orgId?: unknown; role?: unknown; userId?: unknown; sub?: unknown };
+  const orgId = typeof session.orgId === 'string' ? session.orgId.trim() : '';
+  const role = typeof session.role === 'string' ? session.role.trim() : '';
+  const hasUser =
+    (typeof session.userId === 'string' && session.userId.trim().length > 0) ||
+    (viewer.authType === 'local' && session.sub === 'local-admin');
+  if (!orgId || !hasUser || (role !== 'admin' && role !== 'owner')) return false;
+  const operatorOrgId = process.env.DASHCLAW_API_KEY_ORG || 'org_default';
+  if (orgId !== operatorOrgId) return false;
+  try {
+    const org = await getHostedWorkspace(getSql(), orgId);
+    return Boolean(org && org.hostedMode === false);
+  } catch (err) {
+    console.error('[HOSTED] operator check failed, access withheld:', (err as Error)?.message);
+    return false;
+  }
+}

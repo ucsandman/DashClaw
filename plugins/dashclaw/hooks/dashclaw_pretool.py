@@ -11,6 +11,7 @@ Exit codes:
 """
 
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -116,6 +117,7 @@ _load_dotenv()
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dashclaw_agent_intel import classify_bash, scan_file_operation, classify_tool, McpHealthMonitor
 from dashclaw_agent_intel.bash_classifier import is_bounded_rm, is_regenerable_artifact_rm
+from dashclaw_agent_intel.command_mask import scrub_command_text, scrub_values
 from dashclaw_agent_intel.command_parser import parse_command
 from dashclaw_agent_intel.written_paths_ledger import (
     extract_exec_candidates,
@@ -286,6 +288,7 @@ _auth_failed_words = ""
 # refusal must block the tool call, a transient failure is worth one more
 # attempt (the database, not the hook, is what makes a claim one-shot).
 TRANSIENT_FAILED = object()
+STRICT_CLAIM_REFUSED = object()
 
 
 def derive_idempotency_key(parts):
@@ -307,7 +310,7 @@ def derive_idempotency_key(parts):
 
 
 def api_request(method, path, body=None, timeout=None, retries=2, distinguish_auth=False,
-                read_error_body=False, distinguish_transient=False):
+                read_error_body=False, distinguish_transient=False, detect_strict_claim_refusal=False):
     """Make an HTTP request to the DashClaw API. Returns parsed JSON or None.
 
     By default retries up to three times total with 0.4s then 0.8s backoff
@@ -323,6 +326,9 @@ def api_request(method, path, body=None, timeout=None, retries=2, distinguish_au
     returned instead of None. POST /api/actions answers 403 for a blocked
     create *with the created action in the body* — the observe-mode block
     path needs that action_id for the executed-despite witness (F0).
+
+    With detect_strict_claim_refusal, a structured strict claim refusal
+    returns STRICT_CLAIM_REFUSED instead of a generic claim failure.
     """
     if timeout is None:
         timeout = GUARD_TIMEOUT
@@ -349,11 +355,16 @@ def api_request(method, path, body=None, timeout=None, retries=2, distinguish_au
             return AUTH_FAILED
         if distinguish_transient and (exc.code >= 500 or exc.code in (408, 429)):
             return TRANSIENT_FAILED
-        if read_error_body:
+        if read_error_body or detect_strict_claim_refusal:
             try:
-                return json.loads(exc.read().decode("utf-8"))
+                error_body = json.loads(exc.read().decode("utf-8"))
             except Exception:
                 return None
+            if (detect_strict_claim_refusal and isinstance(error_body, dict)
+                    and error_body.get("strict_execution_claim") is True):
+                return STRICT_CLAIM_REFUSED
+            if read_error_body:
+                return error_body
         return None
     except Exception:
         # No HTTP status at all: DNS, connect refused, reset, timeout, or a
@@ -446,6 +457,10 @@ def _require_execution_claim_protocol(decision, guard_resp):
     if (isinstance(guard_resp, dict)
             and guard_resp.get("execution_claim_required") is True
             and guard_resp.get("claim_protocol") == 1):
+        if (guard_resp.get("strict_execution_claim") is True
+                and (guard_resp.get("recorded") is not True or not guard_resp.get("action_id"))):
+            log("[DashClaw] Blocked: strict execution requires a recorded guard action.")
+            sys.exit(2)
         return
     # Source checkouts can also be live harness installations. Until the
     # server is upgraded, retain the existing guard/approval enforcement.
@@ -454,6 +469,7 @@ def _require_execution_claim_protocol(decision, guard_resp):
     strict = os.environ.get("DASHCLAW_REQUIRE_EXECUTION_CLAIMS", "").lower() in ("1", "true")
     advertised = isinstance(guard_resp, dict) and (
         "claim_protocol" in guard_resp or "execution_claim_required" in guard_resp
+        or guard_resp.get("strict_execution_claim") is True
     )
     if not strict and not advertised:
         return
@@ -573,7 +589,10 @@ def _claim_execution(action_id, context, attempt_ids=None):
             body=_claim_body(context, attempt_id),
             retries=0,
             distinguish_transient=True,
+            detect_strict_claim_refusal=True,
         )
+        if response is STRICT_CLAIM_REFUSED:
+            return response
         if response is TRANSIENT_FAILED:
             transient_ids.append(attempt_id)
             continue
@@ -753,18 +772,22 @@ def _enrich_bash(tool_input: dict, tool_info: dict, label: str = "Bash") -> dict
         # 2000). The old 120-char slice amputated the very thing the approval
         # surfaces exist to show the operator (field report 2026-08-07: a Telegram
         # approval card cut a command mid-word, making it unjudgeable).
-        "declared_goal": _clip_units(label + ": " + command, 2000),
+        "declared_goal": _clip_units(label + ": " + scrub_command_text(command), 2000),
         # A shell redirection target is a write path; forward it as `target` so a
         # protected_path policy can gate `echo secret > app/secrets/x` style writes.
         # A script-then-execute hit forwards the script path instead, so
         # protected_path policies can match the file being executed.
+        # Policies match this path, so it is sent unmasked, like the path of a Write.
         "target": stx_target or next(iter(patched + redirect_targets), None),
         "intel": {
             "bash": {
                 "intent": bash_intel["intent"],
                 "risk_score": bash_intel["risk_score"],
                 "reversible": bash_intel["reversible"],
-                "validations": bash_intel["validations"] + stx_validations,
+                "validations": [
+                    {k: scrub_command_text(v) if isinstance(v, str) else v for k, v in found.items()}
+                    for found in bash_intel["validations"] + stx_validations
+                ],
             },
         },
     }
@@ -802,7 +825,8 @@ def _enrich_file(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
         "action_type": action_type,
         "risk_score": risk_score,
         "reversible": True,
-        "declared_goal": _clip_units("%s: %s" % (tool_name, path) + (
+        "declared_goal": _bound_goal("%s: %s" % (tool_name, path), tool_input)
+        if tool_name == "NotebookEdit" else _clip_units("%s: %s" % (tool_name, path) + (
             " (and %d more: %s)" % (len(write_paths) - 1, ", ".join(write_paths[1:])) if len(write_paths) > 1 else ""), 2000),
         "write_paths": write_paths if len(write_paths) > 1 else None,
         # `target` is forwarded into the guard context so a protected_path policy
@@ -845,7 +869,7 @@ def _enrich_mcp(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
         "action_type": "api",
         "risk_score": risk_score,
         "reversible": True,
-        "declared_goal": "MCP: %s" % tool_name,
+        "declared_goal": _bound_goal("MCP: %s" % tool_name, tool_input),
         "intel": {
             "mcp": {
                 "server": health["server"],
@@ -880,7 +904,7 @@ def _enrich_default(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
         # Same full-visibility rule as the Bash path: slice the WHOLE goal to the
         # server cap (2000), never the payload to 120 — operators judge approvals
         # by this string.
-        "declared_goal": ("%s: %s" % (tool_name, json.dumps(tool_input)))[:2000],
+        "declared_goal": _bound_goal("%s: %s" % (tool_name, json.dumps(scrub_values(tool_input))), tool_input),
         "intel": {},
     }
 
@@ -1726,9 +1750,9 @@ def _claim_held_by_other(action_id, attempt_ids):
 def _resolve_unclaimed_execution(action_id, guard_resp, attempt_ids, source):
     """Decide what an unresolved execution claim means for THIS tool call.
 
-    The guard rendered a permissive verdict before this point; the claim is
-    the ledger's exactly-once stamp on that verdict, not the authorization for
-    it. So exactly one outcome justifies taking the operator's tool call away:
+    Strict decisions require confirmed claim authority. For legacy decisions,
+    the claim stamps an already permissive guard verdict, and one outcome
+    justifies taking the operator's tool call away:
     another attempt already holds this action's execution slot, where
     proceeding could double-execute. Every other refusal is the runtime
     failing to stamp a verdict it had already granted -- blocking there buys
@@ -1748,6 +1772,12 @@ def _resolve_unclaimed_execution(action_id, guard_resp, attempt_ids, source):
     not worth trusting for the one decision that could double-execute, and the
     readback costs a single GET on a path that has already failed.
     """
+    if guard_resp.get("strict_execution_claim") is True:
+        _abandon_unclaimed_action(action_id, "strict execution claim unresolved (" + source + ")")
+        log("[DashClaw] Blocked: the current policy requires a confirmed execution claim.")
+        log("Action ID: " + action_id + ". Reconcile this attempt before retrying.")
+        sys.exit(2)
+
     conflict = _claim_held_by_other(action_id, attempt_ids)
 
     if conflict:
@@ -1784,14 +1814,17 @@ def _authorize_execution(action_id, context, tool_use_id, guard_resp, persist=Tr
     # main() validates the protocol before dispatch. Keeping the condition here
     # lets focused handler tests construct legacy fixtures without bypassing the
     # production entry point. A hook that is not enforcing never negotiated
-    # claims (_claims_in_force), so the server's blanket
-    # `execution_claim_required` does not apply to its rows.
-    if _claims_in_force() and guard_resp.get("execution_claim_required") is True:
+    # claims (_claims_in_force), so neither the server's blanket
+    # `execution_claim_required` nor a strict claim applies to its rows.
+    if _claims_in_force() and (guard_resp.get("execution_claim_required") is True
+                               or guard_resp.get("strict_execution_claim") is True):
         folded = _folded_claim_outcome(guard_resp, action_id, context)
         attempt_ids = [context.get("attempt_id") or ""]
         claimed = folded
         if folded is None:
             claimed = _claim_execution(action_id, context, attempt_ids=attempt_ids)
+        if claimed is STRICT_CLAIM_REFUSED:
+            guard_resp = {**guard_resp, "strict_execution_claim": True}
         if claimed is not True:
             source = "folded claim refused" if folded is False else "claim PATCH unresolved"
             _resolve_unclaimed_execution(action_id, guard_resp, attempt_ids, source)
@@ -2479,7 +2512,8 @@ def _build_act_script(command):
     truckside.io` bought two domains — the purchase was inside the script,
     invisible to both this hook's command-text classification and the
     server's grading of the command text alone). Fail-soft: any error means
-    no script key, never a broken act."""
+    no script key, never a broken act. The whole content comes back unmasked;
+    _build_act masks and cuts it."""
     try:
         parsed = parse_command(command)
         for cand in extract_exec_candidates(parsed):
@@ -2494,12 +2528,42 @@ def _build_act_script(command):
             script = {"path": resolved[:1024]}
             if not _is_sensitive_path(resolved):
                 with open(resolved, encoding="utf-8", errors="replace") as f:
-                    content = f.read(_ACT_SCRIPT_EXCERPT_CAP + 1)
-                script["content_excerpt"] = _clip_units(_scrub_act_text(content), _ACT_SCRIPT_EXCERPT_CAP)
+                    script["content_excerpt"] = f.read()
             return script
         return None
     except Exception:
         return None
+
+
+def _fingerprint(original):
+    """A digest of what was not sent as it is, keyed with the API key."""
+    return "hmac-sha256:" + hmac.new(
+        API_KEY.encode("utf-8"),
+        ("dashclaw-act-v1\n" + original).encode("utf-8", "surrogatepass"), hashlib.sha256).hexdigest()
+
+
+def _bound_goal(goal, tool_input):
+    """The goal of a tool that sends no act. An approval then covers the goal
+    text, so two calls whose goal does not show the whole input must not look the
+    same: the end of the goal says which one it is. The `=` keeps the note from
+    being read as a command word (commandShapeKey)."""
+    shown = goal.endswith(": " + json.dumps(tool_input)) and len(goal) <= 2000
+    if shown or not tool_input or not API_KEY:
+        return goal[:2000]
+    original = json.dumps(tool_input, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return goal[:1950] + " (fingerprint=" + _fingerprint(original)[-16:] + ")"
+
+
+def _bind_act(act, original):
+    """Tie the act that is sent to the original one. When masking or cutting hid
+    anything, a fingerprint of the original, keyed with the API key, goes along:
+    two calls that differ only inside a masked value never look the same to the
+    server, so they never share an approval, and the value itself stays here.
+    A typed "[REDACTED]" gets one too; the server accepts no approval without it."""
+    if not API_KEY or (act == original and "[REDACTED]" not in json.dumps(act)):
+        return act
+    text = json.dumps(original, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return {**act, "fingerprint": _fingerprint(text)}
 
 
 def _build_act(tool_name, tool_input):
@@ -2513,11 +2577,16 @@ def _build_act(tool_name, tool_input):
         command = str(tool_input.get("command") or "")
         if not command:
             return None
-        act = {"kind": "shell", "command": _clip_units(_scrub_act_text(command), _ACT_COMMAND_CAP)}
+        original = {"kind": "shell", "command": command}
+        act = {"kind": "shell", "command": _clip_units(scrub_command_text(command), _ACT_COMMAND_CAP)}
         script = _build_act_script(command)
         if script:
-            act["script"] = script
-        return act
+            original["script"] = script
+            act["script"] = dict(script)
+            if "content_excerpt" in script:
+                act["script"]["content_excerpt"] = _clip_units(
+                    scrub_command_text(script["content_excerpt"]), _ACT_SCRIPT_EXCERPT_CAP)
+        return _bind_act(act, original)
     if tool_name in ("Write", "Edit", "MultiEdit"):
         path = tool_input.get("file_path") or tool_input.get("path") or ""
         if not path:
@@ -2526,14 +2595,20 @@ def _build_act(tool_name, tool_input):
             # sibling validation error), which would break the tool call.
             return None
         content = str(_outbound_content(tool_name, tool_input) or "")
-        return {
+        original = {
             "kind": "file",
             "file": {
                 "path": path,
-                "content_excerpt": _clip_units(_scrub_act_text(content), _ACT_FILE_EXCERPT_CAP),
+                "content_excerpt": content,
                 "bytes": len(content.encode("utf-8", errors="ignore")),
             },
         }
+        if tool_input.get("patch"):
+            # The act names one file and the added lines. A patch can touch more
+            # files and remove lines, so the fingerprint covers all of its text.
+            original["patch"] = tool_input["patch"]
+        excerpt = _clip_units(_scrub_act_text(content), _ACT_FILE_EXCERPT_CAP)
+        return _bind_act({"kind": "file", "file": {**original["file"], "content_excerpt": excerpt}}, original)
     return None
 
 

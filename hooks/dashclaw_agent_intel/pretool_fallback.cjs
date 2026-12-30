@@ -373,7 +373,7 @@ function shellKind(running) {
     .find((kind) => kinds.includes(kind)) || 'unknown';
 }
 
-/** The local script a command runs, so the server can grade what is inside it. */
+/** The local script a command runs, so the server can grade what is inside it. describeShell masks and cuts it. */
 function scriptEvidence(running, cwd) {
   for (const { program, name, args } of running) {
     let script = /[\\/]/.test(program) ? program : null;
@@ -386,7 +386,7 @@ function scriptEvidence(running, cwd) {
       const info = fs.statSync(file);
       if (!info.isFile() || info.size > SCRIPT_MAX_BYTES) continue;
       const evidence = { path: file.slice(0, 1024) };
-      if (!isSensitiveName(file)) evidence.content_excerpt = scrub(fs.readFileSync(file, 'utf8')).slice(0, 6144);
+      if (!isSensitiveName(file)) evidence.content_excerpt = fs.readFileSync(file, 'utf8');
       return evidence;
     } catch { /* not a file this hook can read */ }
   }
@@ -479,22 +479,64 @@ function normalizeToolCall(tool, given, workspace) {
   if (name === 'Edit' && Array.isArray(input.edits)) call.new_string = input.edits.map((edit) => asText(isObject(edit) ? edit.newText : '')).join('\n');
   const patch = Object.hasOwn(PATCH_FIELDS, tool) ? PATCH_FIELDS[tool].map((field) => input[field]).find(Boolean) : undefined;
   if (patch) {
-    const read = readPatch(commandText(patch));
+    const text = commandText(patch);
+    const read = readPatch(text);
     if (!read.paths.length) return [name, null];
     paths = mostSensitiveFirst([...paths, ...read.paths], workspace);
-    call = { file_path: paths[0], new_string: read.added, write_paths: paths };
+    call = { file_path: paths[0], new_string: read.added, write_paths: paths, patch: text };
   }
   if (!paths.length) return [name, name === tool ? input : null];
   return [name, call];
 }
 
-/** Mask anything that looks like a secret before it leaves the machine. */
+/** Mask anything that looks like a secret in file content. */
 const scrub = (text) => text
   .replace(/oc_live_[A-Za-z0-9_-]+|sk-[A-Za-z0-9_-]{10,}|ghp_[A-Za-z0-9]{20,}/g, '[REDACTED]')
   .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
   .replace(/(password|token|secret)\s*=\s*[^\s&"']+/gi, '$1=[REDACTED]');
 
-function describeShell(tool, input, { baseRisk }, cwd, workspace) {
+// The rules of command_mask.py for text that runs. A person approves the masked
+// copy, so the mask must never swallow the next command. Shared cases:
+// __tests__/fixtures/act-masking-vectors.json.
+const BEARER_RE = /(Authorization["']?[ \t]*:[ \t]*["']?)?Bearer[ \t]+([A-Za-z0-9._-]+)/gi;
+const COMMAND_SECRET_RE = /(\$[A-Za-z0-9_:{.[\]]*)?(password|token|secret)(?:=|[ \t]+=[ \t]*)(?:[^\s&"';|<>()`$\\]|\\(?![nrtcxu0-7]))+/gi;
+const maskCommand = (text) => text
+  .replace(/oc_live_[A-Za-z0-9_-]+/g, '[REDACTED]')
+  .replace(/(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{10,}/g, '[REDACTED]')
+  .replace(/ghp_[A-Za-z0-9]{20,}/g, '[REDACTED]')
+  .replace(BEARER_RE, (match, header, value) => (header || (value.length >= 16 && /[0-9]/.test(value)) ? `${header || ''}Bearer [REDACTED]` : match))
+  .replace(COMMAND_SECRET_RE, (match, variable, key) => (variable ? match : `${key}=[REDACTED]`));
+
+/** Mask every string inside a tool input on its own, before it becomes JSON. */
+function maskValues(value, key = '') {
+  if (/(?:password|passwd|token|secret|api[_-]?key|authorization)$/i.test(key) && value !== null && value !== undefined && value !== '') return '[REDACTED]';
+  if (Array.isArray(value)) return value.map((one) => maskValues(one));
+  if (isObject(value)) return Object.fromEntries(Object.entries(value).map(([name, one]) => [name, maskValues(one, name)]));
+  return typeof value === 'string' ? maskCommand(value) : value;
+}
+
+/** JSON with sorted keys, so every client signs the same text for the same act. */
+const canonicalJson = (value) => JSON.stringify(value, (_key, item) => (isObject(item)
+  ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1))) : item));
+
+/** A digest of what was not sent as it is, keyed with the API key. */
+const fingerprint = (settings, original) => `hmac-sha256:${crypto.createHmac('sha256', settings.apiKey)
+  .update(`dashclaw-act-v1\n${canonicalJson(original)}`).digest('hex')}`;
+
+/** _bind_act: ties an approval to the exact act when masking or cutting hid part of it. */
+function bindAct(settings, act, original) {
+  const sent = canonicalJson(act);
+  return sent === canonicalJson(original) && !sent.includes('[REDACTED]') ? act : { ...act, fingerprint: fingerprint(settings, original) };
+}
+
+/** _bound_goal: without an act an approval covers the goal, so the goal says which input it was. */
+function boundGoal(settings, goal, input) {
+  if (!Object.keys(input).length || (goal.endsWith(`: ${JSON.stringify(input)}`) && goal.length <= 2000)) return goal;
+  return `${goal.slice(0, 1950)} (fingerprint=${fingerprint(settings, input).slice(-16)})`;
+}
+
+function describeShell(settings, tool, input, { baseRisk }, cwd) {
+  const { workspace } = settings;
   const command = String(input.command || '');
   const segments = shellSegments(command);
   const writes = segments.flatMap((segment) => segment.writes);
@@ -502,7 +544,7 @@ function describeShell(tool, input, { baseRisk }, cwd, workspace) {
   const script = scriptEvidence(running, cwd);
   const kind = shellKind(running);
   const described = {
-    action_type: Object.hasOwn(ACTION_BY_PROGRAM, kind) ? kind : 'other', declared_goal: `${tool}: ${command}`, target: writes[0],
+    action_type: Object.hasOwn(ACTION_BY_PROGRAM, kind) ? kind : 'other', declared_goal: `${tool}: ${maskCommand(command)}`, target: writes[0],
   };
   // The server scores the command. These two cases it cannot see as risky, so
   // they carry the score the Python hook gives them. The word lists are Unix
@@ -511,13 +553,17 @@ function describeShell(tool, input, { baseRisk }, cwd, workspace) {
   if (writes.some(isSystemPath)) described.risk_score = 75;
   if (input.write_paths) {
     // A patch applied from the shell writes files as surely as a file tool does.
-    const asFile = describeFile('Edit', { file_path: input.write_paths[0] }, lookupTool('Edit'), workspace);
+    const asFile = describeFile(settings, 'Edit', { file_path: input.write_paths[0] }, lookupTool('Edit'));
     described.risk_score = Math.max(described.risk_score || 0, asFile.risk_score);
     if (asFile.action_type === 'security') described.action_type = 'security';
     described.target = asFile.target;
     described.write_paths = input.write_paths;
   }
-  if (command) described.act = { kind: 'shell', command: scrub(command).slice(0, 8192), ...(script ? { script } : {}) };
+  if (command) {
+    const act = { kind: 'shell', command: maskCommand(command).slice(0, 8192), ...(script ? { script: { ...script } } : {}) };
+    if (script && 'content_excerpt' in script) act.script.content_excerpt = maskCommand(script.content_excerpt).slice(0, 6144);
+    described.act = bindAct(settings, act, { kind: 'shell', command, ...(script ? { script } : {}) });
+  }
   return described;
 }
 
@@ -529,7 +575,8 @@ function writtenText(tool, input) {
   return undefined;
 }
 
-function describeFile(tool, input, info, workspace) {
+function describeFile(settings, tool, input, info) {
+  const { workspace } = settings;
   const file = String(input.file_path || input.path || input.notebook_path || 'unknown');
   const resolved = path.resolve(workspace, file);
   const pattern = sensitivePattern(resolved) || sensitivePattern(file);
@@ -539,7 +586,8 @@ function describeFile(tool, input, info, workspace) {
   const text = String(writtenText(tool, input) ?? '');
   const described = {
     action_type: pattern ? 'security' : 'apply',
-    declared_goal: `${tool}: ${file}${others.length ? ` (and ${others.length} more: ${others.join(', ')})` : ''}`,
+    declared_goal: tool === 'NotebookEdit' ? boundGoal(settings, `${tool}: ${file}`, input)
+      : `${tool}: ${file}${others.length ? ` (and ${others.length} more: ${others.join(', ')})` : ''}`,
     write_paths: others.length ? input.write_paths : undefined,
     risk_score: Math.min(100, info.baseRisk + (traversal || outside ? 20 : 0) + (pattern ? 15 : 0)),
     reversible: true,
@@ -551,9 +599,9 @@ function describeFile(tool, input, info, workspace) {
     } },
   };
   if (tool !== 'NotebookEdit' && file !== 'unknown') {
-    described.act = { kind: 'file', file: {
-      path: file.slice(0, 1024), content_excerpt: scrub(text).slice(0, 4096), bytes: Buffer.byteLength(text),
-    } };
+    const evidence = { path: file.slice(0, 1024), content_excerpt: text, bytes: Buffer.byteLength(text) };
+    described.act = bindAct(settings, { kind: 'file', file: { ...evidence, content_excerpt: scrub(text).slice(0, 4096) } },
+      { kind: 'file', file: { ...evidence, path: file }, ...(input.patch ? { patch: input.patch } : {}) });
   }
   return described;
 }
@@ -563,13 +611,13 @@ function buildContext(settings, data, reportedTool, input, info, ungoverned) {
   const tool = canonicalName(reportedTool);
   if (SHELL_TOOLS.includes(tool)) {
     const workdir = typeof input.workdir === 'string' ? input.workdir.replace(/^~(?=\/|$)/, os.homedir()) : '';
-    described = describeShell(tool, input, info, path.resolve(String(data.cwd || settings.workspace), workdir), settings.workspace);
+    described = describeShell(settings, tool, input, info, path.resolve(String(data.cwd || settings.workspace), workdir));
   } else if (FILE_TOOLS.includes(tool)) {
-    described = describeFile(tool, input, info, settings.workspace);
+    described = describeFile(settings, tool, input, info);
   } else {
     described = {
       action_type: ACTION_BY_CATEGORY[info.category] || 'other', risk_score: info.baseRisk, reversible: true,
-      declared_goal: info.category === 'mcp' ? `MCP: ${tool}` : `${tool}: ${JSON.stringify(input)}`,
+      declared_goal: boundGoal(settings, info.category === 'mcp' ? `MCP: ${tool}` : `${tool}: ${JSON.stringify(maskValues(input))}`, input),
     };
   }
   const session = String(data.session_id || '');
@@ -718,15 +766,17 @@ async function readAction(settings, id) {
 
 /**
  * Take the action's single execution slot, then let the call run. The guard has
- * already said yes here, so only a slot held by another attempt stops the call.
- * Everything else the server can answer means the ledger row stays unclaimed.
+ * already said yes here, so only a slot held by another attempt stops the call,
+ * or a policy that demands a confirmed claim (strict_execution_claim). Everything
+ * else the server can answer means the ledger row stays unclaimed.
  */
 async function authorize(settings, context, guard, id, data) {
   if (!id) {
     // The server answered, so the outage setting does not apply.
     ungovernable({ ...settings, unavailablePolicy: 'block' }, `the action could not be recorded at ${settings.baseUrl}.`);
   }
-  if (settings.mode === 'enforce' && guard.execution_claim_required === true) {
+  if (settings.mode === 'enforce' && (guard.execution_claim_required === true || guard.strict_execution_claim === true)) {
+    let strict = guard.strict_execution_claim === true;
     const attempts = [context.attempt_id];
     let claimed = guard.claimed === true && guard.action_id === id && guard.attempt_id === context.attempt_id;
     if (!('claimed' in guard)) {
@@ -739,8 +789,16 @@ async function authorize(settings, context, guard, id, data) {
           claim_execution: true, attempt_id: attempt, agent_id: context.agent_id, ...(context.act ? { act: context.act } : {}),
         }, { retries: 0 });
         claimed = isObject(answer.json) && answer.json.claimed === true && answer.json.attempt_id === attempt;
+        if (isObject(answer.json) && answer.json.strict_execution_claim === true) strict = true;
         if (!answer.transient) break;
       }
+    }
+    const abandon = () => api(settings, 'POST', `/api/actions/${encodeURIComponent(id)}/cancel`, { reason: 'execution claim unresolved' }, { retries: 1 });
+    if (!claimed && strict) {
+      await abandon();
+      log('[DashClaw] Blocked: the current policy requires a confirmed execution claim.');
+      log(`Action ID: ${id}. Check that attempt before trying again.`);
+      stop();
     }
     if (!claimed) {
       const row = await readAction(settings, id);
@@ -751,7 +809,7 @@ async function authorize(settings, context, guard, id, data) {
       }
       if (!row || !row.execution_claimed_at) {
         if (settings.claimPolicy === 'block') {
-          await api(settings, 'POST', `/api/actions/${encodeURIComponent(id)}/cancel`, { reason: 'execution claim unresolved' }, { retries: 1 });
+          await abandon();
           log('[DashClaw] Blocked: the execution claim did not succeed and DASHCLAW_EXECUTION_CLAIM_POLICY is block.');
           log(`Action ID: ${id}.`);
           stop();
@@ -884,10 +942,14 @@ async function preTool(settings, data) {
   // A server that speaks of claims but not in a way this hook knows must not be
   // read as a server without claims.
   const claimsKnown = guard.execution_claim_required === true && guard.claim_protocol === 1;
-  const claimsMentioned = 'claim_protocol' in guard || 'execution_claim_required' in guard;
+  const claimsMentioned = 'claim_protocol' in guard || 'execution_claim_required' in guard || guard.strict_execution_claim === true;
   const claimsDemanded = ['1', 'true'].includes((process.env.DASHCLAW_REQUIRE_EXECUTION_CLAIMS || '').toLowerCase());
   if (settings.mode === 'enforce' && decision !== 'block' && !claimsKnown && (claimsMentioned || claimsDemanded)) {
     log('[DashClaw] Blocked: this DashClaw server does not support version 1 of the execution claim protocol. Upgrade the server first.');
+    stop();
+  }
+  if (settings.mode === 'enforce' && decision !== 'block' && guard.strict_execution_claim === true && !(guard.recorded === true && guard.action_id)) {
+    log('[DashClaw] Blocked: strict execution requires a recorded guard action.');
     stop();
   }
   try { await showAdvisories(settings, guard); } catch { /* advisories never decide */ }

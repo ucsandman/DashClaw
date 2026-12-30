@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, AlertCircle, Sparkles, ArrowRight } from 'lucide-react';
 import { STACK_OPTIONS, renderTemplate } from './hostedTemplates.js';
+import { rememberTrialEndsAt } from './trialExitStorage';
 
 function CopyButton({ value, label = 'Copy config' }) {
   const [copied, setCopied] = useState(false);
@@ -106,6 +107,9 @@ export default function HostedProvisionClient({ turnstileSiteKey }) {
         return;
       }
       const body = await res.json();
+      // Browser only: remember when this trial ends, so the same browser can
+      // be shown the honest "trial ended" notice after the cookie expires.
+      rememberTrialEndsAt(body.expires_at);
       setState({ status: 'success', data: body });
     } catch (err) {
       fail(err.message || 'Network error');

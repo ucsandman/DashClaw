@@ -303,8 +303,22 @@ describe('@dashclaw/openclaw-plugin', () => {
       runId: 'run_patch',
     });
     const guard = calls.find((c) => c.url.includes('/api/guard'));
-    assert.deepEqual(guard.body.act, { kind: 'file', file: { path } });
+    const { fingerprint, ...act } = guard.body.act;
+    assert.deepEqual(act, { kind: 'file', file: { path } });
+    assert.match(fingerprint, /^hmac-sha256:[0-9a-f]{64}$/);
     assert.equal(JSON.stringify(guard.body).includes('do-not-copy'), false);
+  });
+
+  it('never lets two patches of the same file share an approval', async () => {
+    const calls = installFetchMock();
+    const { api } = await registerPlugin();
+    const patch = (removed) => `*** Begin Patch\n*** Update File: a.txt\n-${removed}\n*** End Patch`;
+    for (const [i, input] of [patch('one'), patch('one'), patch('two')].entries()) {
+      await api.emit('before_tool_call', { toolName: 'apply_patch', params: { input }, toolCallId: `call_${i}`, runId: `run_${i}` });
+    }
+    const [first, again, other] = calls.filter((c) => c.url.includes('/api/guard')).map((c) => c.body.act);
+    assert.deepEqual(first, again);
+    assert.notDeepEqual(first, other);
   });
 
   it('carries file-path evidence through both calls without copying file content', async () => {

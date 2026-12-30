@@ -141,6 +141,33 @@ describe('resolveAppVersion', () => {
     assert.strictEqual(version, '4.63.2');
   });
 
+  // 2026-12-29: the newest release was platform-v5.41.1 and npm latest became
+  // 5.41.1 with no v5.41.1 tag, so every `dashclaw up` failed.
+  const onlyPlatformTag = (releases) => async (url) => {
+    if (url.endsWith('/releases/latest')) return releases();
+    if (url === 'https://registry.npmjs.org/dashclaw/latest') {
+      return new Response(JSON.stringify({ version: '5.41.1' }), { status: 200 });
+    }
+    return new Response(null, { status: url.endsWith('/refs/tags/platform-v5.41.1') ? 200 : 404 });
+  };
+
+  test('reads a platform-only release tag', async () => {
+    const warnings = [];
+    const fetchImpl = onlyPlatformTag(() => new Response(JSON.stringify({ tag_name: 'platform-v5.41.1' }), { status: 200 }));
+    assert.strictEqual(await resolveAppVersion(fetchImpl, { error: (m) => warnings.push(m) }), '5.41.1');
+    assert.deepStrictEqual(warnings, [], 'the releases lookup answered, so npm is not consulted');
+  });
+
+  test('accepts the platform tag for npm latest when the releases lookup fails', async () => {
+    const fetchImpl = onlyPlatformTag(() => new Response(null, { status: 403 }));
+    assert.strictEqual(await resolveAppVersion(fetchImpl, quiet), '5.41.1');
+  });
+
+  test('ignores a release tag that is not a platform version', async () => {
+    const fetchImpl = onlyPlatformTag(() => new Response(JSON.stringify({ tag_name: 'v../../x' }), { status: 200 }));
+    assert.strictEqual(await resolveAppVersion(fetchImpl, quiet), '5.41.1');
+  });
+
   test('throws a clear error when both GitHub and the npm tag are missing', async () => {
     const fetchImpl = async (url) => {
       if (url === 'https://registry.npmjs.org/dashclaw/latest') {
@@ -213,6 +240,31 @@ describe('tarballUrl', () => {
 });
 
 describe('downloadAndExtract', () => {
+  test('downloads the platform tag when there is no v tag', async () => {
+    const work = tempDir();
+    const srcDir = join(work, 'DashClaw-platform-v9.9.6');
+    mkdirSync(srcDir, { recursive: true });
+    writeFileSync(join(srcDir, 'package.json'), JSON.stringify({ name: 'x' }));
+    const tarPath = join(work, 'app.tgz');
+    await tar.c({ gzip: true, file: tarPath, cwd: work }, ['DashClaw-platform-v9.9.6']);
+
+    const urls = [];
+    const out = await downloadAndExtract({
+      version: '9.9.6',
+      baseDir: work,
+      fetchImpl: async (url) => {
+        urls.push(url.split('/refs/tags/')[1]);
+        return url.endsWith('/refs/tags/platform-v9.9.6')
+          ? new Response(readFileSync(tarPath), { status: 200 })
+          : new Response('404: Not Found', { status: 404 });
+      },
+      logger: { error() {} },
+    });
+    assert.deepStrictEqual(urls, ['v9.9.6', 'platform-v9.9.6']);
+    assert.ok(out.endsWith(join('app', '9.9.6')));
+    assert.ok(existsSync(join(out, 'package.json')));
+  });
+
   test('strips the wrapper dir and verifies package.json', async () => {
     const work = tempDir();
 

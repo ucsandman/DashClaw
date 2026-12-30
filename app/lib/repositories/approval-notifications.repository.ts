@@ -41,15 +41,18 @@ export async function listOpenApprovalNotifications(
   return rows as unknown as ApprovalNotificationRow[];
 }
 
-/** Stamp every open notification for an action as cleared (after a resolution fan-out). */
+/** Stamp the notifications successfully cleared by a resolution fan-out. */
 export async function markApprovalNotificationsCleared(
   sql: SqlTag,
   orgId: string,
   actionId: string,
+  ids: string[],
 ): Promise<void> {
+  if (!ids.length) return;
   await sql`
     UPDATE approval_notifications
     SET cleared_at = NOW()
     WHERE org_id = ${orgId} AND action_id = ${actionId} AND cleared_at IS NULL
+      AND id = ANY(${ids})
   `;
 }

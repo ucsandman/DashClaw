@@ -45,10 +45,10 @@
     ]
   },
   "summary": {
-    "total_routes": 137,
+    "total_routes": 138,
     "stable_routes": 43,
     "beta_routes": 18,
-    "experimental_routes": 76
+    "experimental_routes": 77
   },
   "routes": [
     {
@@ -558,6 +558,15 @@
       "maturity": "experimental",
       "matched_prefix": "(default)",
       "file": "app/api/hosted/cleanup/route.ts"
+    },
+    {
+      "path": "/api/hosted/exit",
+      "methods": [
+        "POST"
+      ],
+      "maturity": "experimental",
+      "matched_prefix": "(default)",
+      "file": "app/api/hosted/exit/route.ts"
     },
     {
       "path": "/api/hosted/funnel",

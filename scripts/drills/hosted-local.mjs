@@ -123,7 +123,18 @@ export function drillEnv({ port, standinUrl, fileKeys = [], parent = process.env
 
 /** Everything that must not move when only drills ran: all but `drill`. */
 export function strangerNumbers(funnel) {
-  return JSON.stringify({ ...funnel, drill: undefined, computedAt: undefined });
+  // The source table and the weekly rows list drills under their own label, so
+  // those two are compared without it. A weekly row's other counts cover every
+  // mint of the week, drills included.
+  const notDrill = (entry) => entry.source !== 'drill';
+  const strangers = (week) => (week.bySource ?? []).filter(notDrill).reduce((sum, entry) => sum + entry.minted, 0);
+  return JSON.stringify({
+    ...funnel,
+    drill: undefined,
+    computedAt: undefined,
+    annotations: { ...funnel.annotations, bySource: (funnel.annotations?.bySource ?? []).filter(notDrill) },
+    cohorts: (funnel.cohorts ?? []).map((week) => ({ weekStart: week.weekStart, strangers: strangers(week) })).filter((week) => week.strangers > 0),
+  });
 }
 
 // ── plumbing ────────────────────────────────────────────────────────────────

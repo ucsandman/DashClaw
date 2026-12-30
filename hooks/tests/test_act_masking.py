@@ -1,0 +1,142 @@
+"""A person approves the masked copy of a command, so the hook's mask must show
+every command and the act must tell two different commands apart.
+
+Shared cases: __tests__/fixtures/act-masking-vectors.json. The server half is
+__tests__/unit/masked-approval-binding.test.js.
+"""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from test_pretool_execution_claim import HOOK_PATH, load_hook
+
+VECTORS = json.loads(
+    (Path(__file__).resolve().parents[2] / "__tests__" / "fixtures" / "act-masking-vectors.json")
+    .read_text(encoding="utf-8"))
+
+
+class ActMaskingTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.hook = load_hook()
+        cls.posttool = load_hook(HOOK_PATH.with_name("dashclaw_posttool.py"))
+
+    def context(self, command, tool="Bash"):
+        tool_input = {"command": command}
+        info = self.hook.classify_tool(tool, tool_input)
+        return self.hook._build_guard_context(
+            tool, info, self.hook._enrich_tool(tool, tool_input, info), tool_input)
+
+    def act(self, command):
+        return self.context(command)["act"]
+
+    def test_the_mask_hides_secrets_and_no_command(self):
+        for row in VECTORS["commands"]:
+            with self.subTest(row["command"]):
+                self.assertEqual(self.act(row["command"])["command"], row["masked"])
+        for row in VECTORS["secrets"]:
+            with self.subTest(row["text"]):
+                self.assertEqual(self.act(row["text"].replace("{V}", "Zx9" * 8))["command"], row["masked"])
+
+    def test_two_commands_never_share_an_act(self):
+        approved = self.act("deploy --token=abc")
+        self.assertEqual(approved, self.act("deploy --token=abc"))
+        self.assertNotEqual(approved, self.act("deploy --token=abc;reboot"))
+        other = self.act("deploy --token=xyz")
+        self.assertEqual(approved["command"], other["command"])
+        self.assertNotEqual(approved, other)
+
+    def test_the_reviewer_sees_the_reboot(self):
+        context = self.context("deploy --token=abc;reboot")
+        self.assertEqual(context["act"]["command"], "deploy --token=[REDACTED];reboot")
+        self.assertEqual(context["declared_goal"], "Bash: deploy --token=[REDACTED];reboot")
+
+    def test_the_secret_leaves_in_no_field(self):
+        for tool in ("Bash", "PowerShell"):
+            self.assertNotIn("Zx9Zx9Zx9", json.dumps(self.context("deploy --token=Zx9Zx9Zx9", tool)))
+
+    def test_the_fingerprint_is_the_shared_one(self):
+        expected = VECTORS["fingerprint"]
+        self.assertEqual(self.act(expected["act"]["command"])["fingerprint"], expected["value"])
+
+    def test_the_fingerprint_needs_the_key(self):
+        first = self.act("deploy --token=abc")["fingerprint"]
+        with mock.patch.object(self.hook, "API_KEY", "another-key"):
+            self.assertNotEqual(self.act("deploy --token=abc")["fingerprint"], first)
+        with mock.patch.object(self.hook, "API_KEY", ""):
+            self.assertNotIn("fingerprint", self.act("deploy --token=abc"))
+
+    def test_an_ordinary_command_is_sent_as_it_is(self):
+        self.assertEqual(self.act("deploy --verbose"), {"kind": "shell", "command": "deploy --verbose"})
+
+    def test_a_cut_command_is_bound_too(self):
+        long = "echo " + "a" * 9000
+        self.assertEqual(self.act(long + "; ls")["command"], self.act(long + "; reboot")["command"])
+        self.assertNotEqual(self.act(long + "; ls"), self.act(long + "; reboot"))
+
+    def test_a_written_secret_is_bound_too(self):
+        def act(value):
+            return self.hook._build_act("Write", {"file_path": "/w/.env", "content": "TOKEN=" + value})
+        self.assertEqual(act("abc")["file"]["content_excerpt"], act("xyz")["file"]["content_excerpt"])
+        self.assertNotEqual(act("abc"), act("xyz"))
+
+    def test_the_whole_script_is_bound(self):
+        with tempfile.TemporaryDirectory() as folder:
+            script = Path(folder) / "run.sh"
+            acts = []
+            for last in ("echo ok", "reboot"):
+                script.write_text("#" + "x" * 6200 + "\n" + last, encoding="utf-8")
+                acts.append(self.act("bash " + str(script)))
+        self.assertEqual(acts[0]["script"], acts[1]["script"])
+        self.assertNotEqual(acts[0], acts[1])
+
+    def test_a_tool_without_an_act_is_masked_and_told_apart(self):
+        def goal(value):
+            return self.context("deploy --token=" + value, tool="CronCreate")["declared_goal"]
+        self.assertNotIn("Zx9Zx9Zx9", goal("Zx9Zx9Zx9"))
+        self.assertEqual(goal("Zx9Zx9Zx9"), goal("Zx9Zx9Zx9"))
+        self.assertNotEqual(goal("Zx9Zx9Zx9"), goal("Qw7Qw7Qw7"))
+        self.assertEqual(goal("Zx9").count("fingerprint"), 1)
+        self.assertNotIn("fingerprint", self.context("deploy", tool="CronCreate")["declared_goal"])
+
+    def test_a_tool_that_does_not_show_its_input_is_told_apart(self):
+        def goal(tool, command):
+            return self.context(command, tool=tool)["declared_goal"]
+        for tool in ("mcp__shell__exec", "NotebookEdit"):
+            with self.subTest(tool):
+                self.assertEqual(goal(tool, "deploy"), goal(tool, "deploy"))
+                self.assertNotEqual(goal(tool, "deploy --token=abc"), goal(tool, "deploy --token=abc;reboot"))
+                self.assertNotIn("abc", goal(tool, "deploy --token=abc"))
+
+    def test_the_goal_shows_the_next_line_and_hides_a_secret_field(self):
+        self.assertIn("reboot", self.context("deploy --token=abc\nreboot", tool="CronCreate")["declared_goal"])
+        tool_input = {"env": [{"apiToken": "Zx9Zx9Zx9", "secret": {"value": ["Zx9Zx9Zx9"]}}]}
+        info = self.hook.classify_tool("CronCreate", tool_input)
+        self.assertNotIn("Zx9Zx9Zx9", self.hook._enrich_tool("CronCreate", tool_input, info)["declared_goal"])
+
+    def test_the_mask_never_hides_where_a_write_goes(self):
+        for path in ("token=x/../infra/prod/a.env", "infra/sk-production-secrets/a.env", "certs/token=aaaaaaaaa1.pem"):
+            with self.subTest(path):
+                self.assertEqual(self.context("echo x > " + path)["target"], path)
+
+    def test_the_secret_is_in_no_other_field(self):
+        for command in ("git token=Zx9Zx9Zx9 push", "cp a token=Zx9Zx9Zx9/../b"):
+            with self.subTest(command):
+                self.assertNotIn("Zx9Zx9Zx9", json.dumps(self.context(command)))
+
+    def test_the_outcome_is_masked(self):
+        failure = "Command failed: deploy --token=Zx9Zx9Zx9"
+        for response in ({"error": failure}, {"exit_code": 1, "output": failure}, {"output": failure}):
+            with self.subTest(response):
+                _, summary, _ = self.posttool._extract_outcome(response)
+                self.assertEqual(summary, "Command failed: deploy --token=[REDACTED]")
+
+    def test_a_typed_marker_is_bound_too(self):
+        self.assertIn("fingerprint", self.act("deploy --token=[REDACTED]"))
+
+
+if __name__ == "__main__":
+    unittest.main()

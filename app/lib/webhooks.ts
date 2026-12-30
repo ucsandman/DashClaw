@@ -10,6 +10,8 @@ import { fetch } from 'undici';
 import { scanSensitiveData } from './security';
 import { buildPinnedDispatcher } from './url-safety';
 import { decryptWebhookSecret } from './repositories/webhooks.repository';
+import { getSettings } from './repositories/settings.repository';
+import { REMOTE_APPROVAL_ROUTING_KEY } from './remoteApprovalRouting';
 
 export { buildPinnedDispatcher };
 
@@ -796,7 +798,7 @@ export async function fireWebhooksForOrg(
 }
 
 /** Build the payload shared by every webhook fired for one approval event. */
-function buildApprovalPayload(orgId: string, eventType: string, action: ApprovalAction) {
+function buildApprovalPayload(orgId: string, eventType: string, action: ApprovalAction, minimizeDetails: boolean) {
   const baseUrl = process.env.NEXTAUTH_URL || (process.env.VERCEL_URL
     ? `https://${process.env.VERCEL_URL}` : 'http://localhost:3000');
 
@@ -808,11 +810,11 @@ function buildApprovalPayload(orgId: string, eventType: string, action: Approval
       action_id: action.action_id,
       agent_id: action.agent_id,
       action_type: action.action_type,
-      declared_goal: action.declared_goal,
+      declared_goal: minimizeDetails ? '' : action.declared_goal,
       risk_score: action.risk_score,
       status: action.status,
       matched_policies: action.matched_policies || [],
-      reason: action.reason || '',
+      reason: minimizeDetails ? '' : action.reason || '',
     },
     approval_url: `${baseUrl}/api/approvals/${action.action_id}`,
     replay_url: `${baseUrl}/replay/${action.action_id}`,
@@ -834,7 +836,10 @@ export async function fireWebhooksForApproval(
       WHERE org_id = ${orgId} AND active = 1
     `) as unknown as WebhookRow[];
 
-    const payload = buildApprovalPayload(orgId, eventType, action);
+    if (!webhooks.length) return;
+    const minimizeDetails = await getSettings(sql, orgId, { key: REMOTE_APPROVAL_ROUTING_KEY })
+      .then((rows) => rows.length > 0, () => true);
+    const payload = buildApprovalPayload(orgId, eventType, action, minimizeDetails);
 
     // Collect the deliveries: this function used to resolve as soon as the
     // loop finished, so callers wrapping it in after() were awaiting an

@@ -150,7 +150,7 @@ describe('demo hold on the approval card', () => {
       action_type: DEMO_HOLD_ACTION_TYPE,
       declared_goal: 'Demo only. Pretend force push over main. Nothing is pushed.',
       risk_score: 90,
-    }]);
+    }], true);
     expect(row.plain.confidence).not.toBe('unknown');
     expect(row.declared_goal).toMatch(/^Demo only/);
   });

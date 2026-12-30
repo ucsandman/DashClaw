@@ -495,11 +495,12 @@ def normalize_tool_call(tool_name: str, tool_input: Any, workspace: str = "/tmp"
             call["new_string"] = "\n".join(_as_text(e.get("newText")) for e in tool_input["edits"] if isinstance(e, dict))
         patch = next((tool_input[f] for f in _PATCH_FIELDS.get(tool_name, ()) if tool_input.get(f)), None)
         if patch:
-            patched, added = _read_patch(command_text(patch))
+            text = command_text(patch)
+            patched, added = _read_patch(text)
             if not patched:
                 return name, None
             paths = _most_sensitive_first(paths + patched, workspace)
-            call = {"file_path": paths[0], "new_string": added, "write_paths": paths}
+            call = {"file_path": paths[0], "new_string": added, "write_paths": paths, "patch": text}
         if not paths and name == tool_name:
             return name, tool_input  # Claude Code's own tool: sent as it is, without file evidence
         return name, call if paths else None

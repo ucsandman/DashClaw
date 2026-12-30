@@ -446,7 +446,10 @@ async function loadOrgPolicies(sql: GuardSql, orgId: string): Promise<PolicyRow[
   // created_at rides along for the allow_grant TTL (F1): a legacy grant with
   // no rules.expires_at ages out from its row age — see grantExpiresAt.
   const allPolicies = await sql`
-    SELECT id, name, policy_type, rules, agent_ids, created_at
+    SELECT id, name, policy_type, rules, agent_ids, created_at,
+      CASE WHEN policy_type IN ('hard_deny', 'execution_profile') THEN
+        encode(sha256(convert_to(jsonb_build_array(id, policy_type, rules, agent_ids)::text, 'UTF8')), 'hex')
+      END AS execution_policy_version
     FROM guard_policies
     WHERE org_id = ${orgId} AND active = 1
   ` as PolicyRow[];
@@ -458,10 +461,20 @@ async function loadOrgPolicies(sql: GuardSql, orgId: string): Promise<PolicyRow[
 
 // Load active org policies and filter to those that apply to this agent
 // (null/empty agent_ids = all agents; malformed scope fails closed).
-export async function loadApplicablePolicies(sql: GuardSql, orgId: string, currentAgentId: string | null): Promise<PolicyRow[]> {
+export async function loadApplicablePolicies(sql: GuardSql, orgId: string, currentAgentId: string | null, identityVerified = false) {
   const allPolicies = await loadOrgPolicies(sql, orgId);
-  return (allPolicies as PolicyRow[]).filter((p) => {
+  const versions = allPolicies
+    .filter((p) => p.policy_type === 'hard_deny' || p.policy_type === 'execution_profile')
+    .map((p) => p.execution_policy_version);
+  // Use the entire org snapshot so the atomic claim check also catches a
+  // policy whose agent scope changed since this evaluation.
+  const executionPolicyVersions = versions.every((v): v is string => typeof v === 'string') ? versions.sort() : null;
+  const applicable = allPolicies.filter((p) => {
     if (!p.agent_ids) return true; // null/empty = applies to all
+    const executionPolicy = p.policy_type === 'hard_deny' || p.policy_type === 'execution_profile';
+    // An opaque caller can claim any agent_id. Only verified identities may
+    // use a different scope to avoid an execution policy.
+    if (executionPolicy && !identityVerified) return true;
     try {
       const scoped = JSON.parse(p.agent_ids);
       if (!Array.isArray(scoped) || scoped.length === 0) return true;
@@ -473,12 +486,12 @@ export async function loadApplicablePolicies(sql: GuardSql, orgId: string, curre
       const base = baseAgentId(currentAgentId);
       return scoped.includes(currentAgentId) || Boolean(base && scoped.includes(base));
     } catch (parseErr) {
-      // Fail closed on malformed scope data: skip the policy rather than silently
-      // widening a targeted rule to govern every agent in the org.
-      console.error('[GUARD] Skipping policy with malformed agent_ids:', p.id, (parseErr as Error).message);
-      return false;
+      console.error('[GUARD] Policy has malformed agent_ids:', p.id, (parseErr as Error).message);
+      // Existing scoped policy types retain their historical skip behavior.
+      return executionPolicy;
     }
   });
+  return { applicable, executionPolicyVersions };
 }
 
 // Predictive-risk org settings, served from the short-TTL cache so the

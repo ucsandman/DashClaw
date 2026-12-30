@@ -88,6 +88,19 @@ for the *right* reason before trusting it to catch new breaks:
 ```bash
 npm run drill:fresh-windows -- --cli @dashclaw/cli@0.7.2   # historic VC++ runtime break class
 npm run drill:fresh-windows -- --cli @dashclaw/cli@0.7.1   # frozen-version / import-route break class
+npm run drill:fresh-linux   -- --cli dashclaw@5.40.4       # silent shim: `npx dashclaw up` exits 0, starts nothing
+```
+
+The default spec `@dashclaw/cli@latest` runs the CLI package directly and
+skips the `dashclaw` package shim. `--cli dashclaw@latest` is the form that
+exercises the documented `npx dashclaw up` command, including the shim.
+To drill an unpublished build on Linux, pass an `npm pack` tarball with
+`--cli-tarball <host path>`. It is bind mounted read only into the container
+and used as the package spec in place of `--cli`:
+
+```bash
+(cd sdk && npm pack --pack-destination /tmp)
+npm run drill:fresh-linux -- --cli-tarball /tmp/dashclaw-<version>.tgz
 ```
 
 ## What each drill proves

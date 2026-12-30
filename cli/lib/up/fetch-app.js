@@ -169,7 +169,7 @@ export async function resolveAppVersion(fetchImpl = fetch, logger = console, env
 
   if (!(await findTarballTag(version, fetchImpl))) {
     throw new Error(
-      `No installable version found: GitHub releases lookup failed and tag v${version} (npm latest) is missing on GitHub — report this at https://github.com/${REPO}/issues.`,
+      `No installable version found: GitHub releases lookup failed and neither tag v${version} nor platform-v${version} (npm latest) is on GitHub — report this at https://github.com/${REPO}/issues.`,
     );
   }
   logger.error(`[warn] GitHub releases lookup failed; using npm latest ${version} (may lag behind the newest platform release).`);

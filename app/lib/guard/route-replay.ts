@@ -5,6 +5,7 @@ import { getGuardDecisionByIdempotencyKey } from '../repositories/guard.reposito
 import { digestJson } from '../integrity/canonicalize';
 import { computeReplayBlockReason, computeActBindingBlockReason } from './evaluate.accumulator';
 import { recordRunningAction, attachAssumptionAlerts } from './route-record';
+import { attachRecordedApproval } from './durable-approval';
 import type { GuardSql, GuardData, PreparedRecordReads } from './route-record';
 
 /**
@@ -49,6 +50,9 @@ function buildReplayBinding(source: Record<string, unknown>): Record<string, unk
   return {
     act: source.act,
     act_status: source.act_status,
+    _durable_approval_context_digest: source._durable_approval_context_digest,
+    _execution_principal_id: source.task_id || source._durable_approval_context_digest
+      ? source._execution_principal_id : undefined,
     // The DECLARED type: on a declared/derived mismatch evaluate swaps
     // action_type for the evidence-derived one and parks the declared value
     // in declared_action_type, so the stored row needs unwinding.
@@ -64,6 +68,7 @@ function buildReplayBinding(source: Record<string, unknown>): Record<string, unk
     risk_score: source.risk_score,
     source_of_truth: source.source_of_truth,
     systems_touched: source.systems_touched,
+    task_id: source.task_id,
     target,
     tool: source.tool,
     verification_status: source.verification_status,
@@ -81,17 +86,16 @@ function requestBindingDigest(data: GuardData): string {
 }
 
 /**
- * Digest of the act the prior decision was made about. null when the row
- * carries no readable context — nothing to bind against, so no replay.
+ * The prior decision's recorded context. An unreadable row cannot replay.
  */
-function priorBindingDigest(prior: Record<string, unknown>): string | null {
+function readPriorContext(prior: Record<string, unknown>): Record<string, unknown> | null {
   const raw = prior.context;
   let context: unknown = raw;
   if (typeof raw === 'string') {
     try { context = JSON.parse(raw); } catch { return null; }
   }
   if (!context || typeof context !== 'object' || Array.isArray(context)) return null;
-  return digestJson(buildReplayBinding(context as Record<string, unknown>));
+  return context as Record<string, unknown>;
 }
 
 /**
@@ -108,7 +112,7 @@ export async function tryIdempotentReplay(
   sql: GuardSql,
   orgId: string,
   data: GuardData,
-  opts: { secretScan: Record<string, unknown> | null; recordParam: boolean; createdBy: string | null; prepared?: Promise<PreparedRecordReads | null> | null; openApprovalRequest?: boolean },
+  opts: { secretScan: Record<string, unknown> | null; recordParam: boolean; createdBy: string | null; prepared?: Promise<PreparedRecordReads | null> | null; openApprovalRequest?: boolean; approvalWindow?: number },
 ): Promise<NextResponse | null> {
   if (typeof data.idempotency_key !== 'string' || !data.idempotency_key) return null;
 
@@ -144,7 +148,8 @@ export async function tryIdempotentReplay(
   // The key alone is not enough: the cached verdict may only be served to the
   // same act it was made about (see buildReplayBinding). A mismatch is not an
   // error — fall through and evaluate the act that actually arrived.
-  if (priorBindingDigest(prior) !== requestBindingDigest(data)) return null;
+  const priorContext = readPriorContext(prior);
+  if (!priorContext || digestJson(buildReplayBinding(priorContext)) !== requestBindingDigest(data)) return null;
 
   let priorPolicies: unknown[] = [];
   try { priorPolicies = JSON.parse(String(prior.matched_policies ?? '[]')); } catch { priorPolicies = []; }
@@ -161,6 +166,8 @@ export async function tryIdempotentReplay(
     evaluated_at: prior.created_at,
     idempotent_replay: true,
     execution_claim_required: true,
+    ...(priorContext._strict_execution_claim === true || typeof priorContext._durable_review_scope === 'string'
+      ? { strict_execution_claim: true } : {}),
     claim_protocol: 1,
   };
   if (opts.secretScan) replay.secret_scan = opts.secretScan;
@@ -172,11 +179,20 @@ export async function tryIdempotentReplay(
     try {
       // recordRunningAction short-circuits on the existing action row;
       // when the prior record attempt failed it heals by creating one.
-      const rec = await recordRunningAction(sql, orgId, data, { decision: String(prior.decision), risk_score: prior.risk_score != null ? Number(prior.risk_score) : undefined, decision_id: String(prior.id), reason: prior.reason != null ? String(prior.reason) : null, matched_policies: priorPolicies as string[] }, opts.createdBy, opts.prepared, { reuseOpenRequest: opensRequest });
+      const rec = await recordRunningAction(sql, orgId, data, {
+        decision: String(prior.decision),
+        risk_score: prior.risk_score != null ? Number(prior.risk_score) : undefined,
+        decision_id: String(prior.id),
+        reason: prior.reason != null ? String(prior.reason) : null,
+        matched_policies: priorPolicies as string[],
+        effective_action_type: typeof prior.action_type === 'string' ? prior.action_type : undefined,
+        strict_execution_claim: replay.strict_execution_claim === true,
+      }, opts.createdBy, opts.prepared, { reuseOpenRequest: opensRequest, approvalWindow: opts.approvalWindow });
       replay.recorded = rec.recorded;
       if (rec.recorded && rec.action_id) replay.action_id = rec.action_id;
       else if (rec.reason) replay.recorded_error = rec.reason;
       if (rec.security) replay.security = rec.security;
+      attachRecordedApproval(replay, rec);
     } catch (err) {
       console.error('[Guard] record=true replay record failed:', (err as Error).message);
       replay.recorded = false;

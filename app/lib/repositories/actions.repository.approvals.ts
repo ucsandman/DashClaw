@@ -2,6 +2,7 @@ import { DEMO_HOLD_ACTION_TYPE, DEMO_HOLD_AGENT_ID, DEMO_HOLD_OUTPUT, DEMO_HOLD_
 import { buildPromotionGoal } from '../guard/containment';
 import { invalidateGuardPolicyCache } from '../guard';
 import { assertTransition } from '../action-lifecycle';
+import { DURABLE_APPROVAL_PROTOCOL } from '../guard/durable-approval';
 import type { Row, SqlClient } from './actions.repository.shared';
 
 // ── Approvals lifecycle hygiene (roadmap v2.3, drizzle/0039) ────────────────
@@ -22,9 +23,11 @@ const LEGACY_APPROVAL_TTL_HOURS = 24;
 
 export const APPROVAL_EXPIRED_ERROR =
   'Approval expired: the requesting client stopped waiting before a decision was made';
+const DURABLE_APPROVAL_EXPIRED_ERROR = 'Approval expired: no reviewer decided before the approval deadline';
 
 /** ISO expiry stamp for a new pending_approval row. */
-export function computeApprovalExpiry(waitSeconds?: unknown, nowMs: number = Date.now()): string {
+export function computeApprovalExpiry(waitSeconds?: unknown, nowMs: number = Date.now(), durableWindow?: number): string {
+  if (durableWindow !== undefined) return new Date(nowMs + durableWindow * 1000).toISOString();
   const parsed = Number(waitSeconds);
   const wait = Number.isFinite(parsed)
     ? Math.min(Math.max(Math.round(parsed), APPROVAL_WAIT_MIN_SECONDS), APPROVAL_WAIT_MAX_SECONDS)
@@ -73,6 +76,7 @@ export async function findOpenApprovalRequest(
       AND act_content_hash IS NOT DISTINCT FROM ${ask.actContentHash ?? null}::text
       AND created_by IS NOT DISTINCT FROM ${ask.createdBy ?? null}::text
       AND status = 'pending_approval'
+      AND (execution_protocol IS NULL OR execution_protocol = 1)
       AND approval_expires_at > NOW()
     ORDER BY created_at DESC
     LIMIT 1
@@ -89,7 +93,8 @@ export async function expireOverdueApproval(sql: SqlClient, orgId: string, actio
   const rows = await sql`
     UPDATE action_records
     SET status = 'expired',
-        error_message = ${APPROVAL_EXPIRED_ERROR},
+        error_message = CASE WHEN execution_protocol = ${DURABLE_APPROVAL_PROTOCOL}
+          THEN ${DURABLE_APPROVAL_EXPIRED_ERROR} ELSE ${APPROVAL_EXPIRED_ERROR} END,
         updated_at = CURRENT_TIMESTAMP
     WHERE action_id = ${actionId}
       AND org_id = ${orgId}
@@ -113,7 +118,8 @@ export async function sweepExpiredApprovals(sql: SqlClient, orgId: string, limit
   const rows = await sql`
     UPDATE action_records
     SET status = 'expired',
-        error_message = ${APPROVAL_EXPIRED_ERROR},
+        error_message = CASE WHEN execution_protocol = ${DURABLE_APPROVAL_PROTOCOL}
+          THEN ${DURABLE_APPROVAL_EXPIRED_ERROR} ELSE ${APPROVAL_EXPIRED_ERROR} END,
         updated_at = CURRENT_TIMESTAMP
     WHERE org_id = ${orgId}
       AND action_id IN (
@@ -128,6 +134,50 @@ export async function sweepExpiredApprovals(sql: SqlClient, orgId: string, limit
     RETURNING action_id, agent_id, action_type
   `;
   return rows;
+}
+
+/** Sweep unattended durable requests even when no worker or inbox is polling. */
+export async function sweepDueDurableApprovals(sql: SqlClient): Promise<Row[]> {
+  return sql`
+    WITH due AS (
+      SELECT org_id, action_id FROM action_records
+      WHERE execution_protocol = ${DURABLE_APPROVAL_PROTOCOL} AND status = 'pending_approval'
+        AND approval_expires_at < NOW()
+      ORDER BY approval_expires_at LIMIT 100
+      FOR UPDATE SKIP LOCKED
+    )
+    UPDATE action_records a
+    SET status = 'expired', error_message = ${DURABLE_APPROVAL_EXPIRED_ERROR}, updated_at = CURRENT_TIMESTAMP
+    FROM due WHERE a.org_id = due.org_id AND a.action_id = due.action_id
+    RETURNING a.org_id, a.action_id, a.agent_id, a.action_type, a.status
+  `;
+}
+
+/** At most one reminder attempt per request, shared by concurrent sweepers.
+ * The delivered reminders themselves are tracked per provider as usual. The
+ * cleared internal receipt reserves the send without appearing as a message
+ * that needs editing when a reviewer makes a decision. */
+export async function claimDueApprovalReminders(sql: SqlClient): Promise<Row[]> {
+  return sql`
+    WITH due AS (
+      SELECT a.*, 'apn_reminder:' || a.action_id AS reminder_id
+      FROM action_records a
+      WHERE a.execution_protocol = ${DURABLE_APPROVAL_PROTOCOL} AND a.status = 'pending_approval'
+        AND a.approval_expires_at >= NOW()
+        AND a.created_at + (a.approval_expires_at - a.created_at) / 2 <= NOW()
+        AND NOT EXISTS (
+          SELECT 1 FROM approval_notifications n WHERE n.id = 'apn_reminder:' || a.action_id
+        )
+      ORDER BY a.approval_expires_at LIMIT 20
+      FOR UPDATE OF a SKIP LOCKED
+    ), claimed AS (
+      INSERT INTO approval_notifications (id, org_id, action_id, channel, message_id, cleared_at)
+      SELECT reminder_id, org_id, action_id, 'internal:reminder', reminder_id, NOW() FROM due
+      ON CONFLICT (id) DO NOTHING
+      RETURNING id
+    )
+    SELECT due.* FROM due JOIN claimed ON due.reminder_id = claimed.id
+  `;
 }
 
 export async function hasAction(sql: SqlClient, orgId: string, actionId: string): Promise<boolean> {
@@ -153,7 +203,7 @@ export async function getActionRecord(sql: SqlClient, orgId: string, actionId: s
 
 export async function getActionStatus(sql: SqlClient, orgId: string, actionId: string): Promise<Row | null> {
   const rows = await sql`
-    SELECT status, agent_id, model, action_type, approval_expires_at, created_at, created_by,
+    SELECT status, agent_id, model, action_type, approval_expires_at, created_at, created_by, execution_protocol,
            containment_status, containment_ref
     FROM action_records
     WHERE action_id = ${actionId} AND org_id = ${orgId}
@@ -219,24 +269,32 @@ export async function recordApproval(
   // Caught live by policy-smoke T1 in CI (2026-07-01).
   const safeReasoning = data.safeReasoning || '';
 
+  // Use the same database instant for expiry and approval, after the row lock.
   const result = await sql`
-    UPDATE action_records
+    WITH candidate AS MATERIALIZED (
+      SELECT action_id, org_id, approval_expires_at, created_at
+      FROM action_records
+      WHERE action_id = ${actionId} AND org_id = ${orgId} AND status = 'pending_approval'
+        AND (${userId} = 'operator' OR ${userId} = 'trial:' || org_id OR created_by IS DISTINCT FROM ${userId})
+      FOR UPDATE OF action_records
+    ), decision_clock AS MATERIALIZED (
+      SELECT candidate.*, clock_timestamp() AS decided_at FROM candidate
+    )
+    UPDATE action_records a
     SET status = ${newStatus},
         error_message = ${errorMessage},
         approved_by = ${decision.toUpperCase() === 'ALLOW' ? userId : null},
-        approved_at = ${decision.toUpperCase() === 'ALLOW' ? sql`CURRENT_TIMESTAMP` : null},
-        reasoning = COALESCE(reasoning, '') || '
+        approved_at = CASE WHEN ${decision.toUpperCase() === 'ALLOW'} THEN source.decided_at ELSE NULL END,
+        reasoning = COALESCE(a.reasoning, '') || '
 
 [HITL Decision: ' || ${decision.toUpperCase()} || ' by ' || ${userId} || ']' ||
                     CASE WHEN ${safeReasoning} != '' THEN '
 Reason: ' || ${safeReasoning} ELSE '' END
-    WHERE action_id = ${actionId}
-      AND org_id = ${orgId}
-      AND status = 'pending_approval'
-      AND (approval_expires_at >= NOW()
-           OR (approval_expires_at IS NULL AND created_at >= NOW() - interval '24 hours'))
-      AND (${userId} = 'operator' OR ${userId} = 'trial:' || org_id OR created_by IS DISTINCT FROM ${userId})
-    RETURNING *
+    FROM decision_clock source
+    WHERE a.action_id = source.action_id AND a.org_id = source.org_id
+      AND (source.approval_expires_at >= source.decided_at
+           OR (source.approval_expires_at IS NULL AND source.created_at >= source.decided_at - interval '24 hours'))
+    RETURNING a.*
   `;
   return result[0] || null;
 }
@@ -454,19 +512,27 @@ export async function recordBulkApprovals(
     `\n\n[HITL Decision: ${decisionUpper} by ${userId}]` +
     (safeReasoning ? `\nReason: ${safeReasoning}` : '');
   const rows = await sql.query(
-    `UPDATE action_records
+    `WITH candidate AS MATERIALIZED (
+       SELECT action_id, org_id, approval_expires_at, created_at
+       FROM action_records
+       WHERE org_id = $6 AND action_id = ANY($7) AND status = 'pending_approval'
+         AND ($8 = 'operator' OR $8 = 'trial:' || org_id OR created_by IS DISTINCT FROM $8)
+       ORDER BY action_id
+       FOR UPDATE OF action_records
+     ), decision_clock AS MATERIALIZED (
+       SELECT candidate.*, clock_timestamp() AS decided_at FROM candidate
+     )
+     UPDATE action_records a
      SET status = $1,
          error_message = $2,
          approved_by = $3,
-         approved_at = CASE WHEN $4 THEN CURRENT_TIMESTAMP ELSE NULL END,
-         reasoning = COALESCE(reasoning, '') || $5
-     WHERE org_id = $6
-       AND action_id = ANY($7)
-       AND status = 'pending_approval'
-       AND (approval_expires_at >= NOW()
-            OR (approval_expires_at IS NULL AND created_at >= NOW() - interval '24 hours'))
-       AND ($8 = 'operator' OR $8 = 'trial:' || org_id OR created_by IS DISTINCT FROM $8)
-     RETURNING action_id`,
+         approved_at = CASE WHEN $4 THEN source.decided_at ELSE NULL END,
+         reasoning = COALESCE(a.reasoning, '') || $5
+     FROM decision_clock source
+     WHERE a.action_id = source.action_id AND a.org_id = source.org_id
+       AND (source.approval_expires_at >= source.decided_at
+            OR (source.approval_expires_at IS NULL AND source.created_at >= source.decided_at - interval '24 hours'))
+     RETURNING a.action_id`,
     [newStatus, errorMessage, approvedBy, decisionUpper === 'ALLOW', reasoningAppend, orgId, actionIds, userId],
   );
   return rows.map((r) => r.action_id as string);
@@ -521,6 +587,10 @@ export interface PendingApprovalForGrant {
   context: string | null;
   created_by: string | null;
   approval_expires_at: string | null;
+  agent_id: string | null;
+  act_content_hash: string | null;
+  decision: unknown;
+  matched_policies: unknown;
 }
 
 function serializedContext(value: unknown): string | null {
@@ -538,10 +608,11 @@ export async function getActionForGrant(
   sql: SqlClient,
   orgId: string,
   actionId: string,
-): Promise<{ action_id: string; agent_id: string | null; action_type: string; status: string; risk_score: number; context: string | null; guard_decision_id: string | null; created_by: string | null; approval_expires_at: string | null; created_at: string | null } | null> {
+): Promise<(PendingApprovalForGrant & { status: string; guard_decision_id: string | null; created_at: string | null }) | null> {
   const rows = await sql`
-    SELECT ar.action_id, ar.agent_id, ar.action_type, ar.status, ar.risk_score, gd.context,
-           ar.guard_decision_id, ar.created_by, ar.approval_expires_at, ar.created_at
+    SELECT ar.action_id, ar.action_type, ar.status, ar.risk_score, gd.context,
+           ar.guard_decision_id, ar.created_by, ar.approval_expires_at, ar.created_at,
+           ar.agent_id, ar.act_content_hash, gd.decision, gd.matched_policies
     FROM action_records ar
     LEFT JOIN guard_decisions gd
       ON gd.id = ar.guard_decision_id AND gd.org_id = ar.org_id
@@ -552,15 +623,18 @@ export async function getActionForGrant(
   if (!r) return null;
   return {
     action_id: String(r.action_id),
-    agent_id: r.agent_id == null ? null : String(r.agent_id),
     action_type: String(r.action_type ?? ''),
     status: String(r.status ?? ''),
-    risk_score: Number(r.risk_score) || 0,
+    risk_score: r.risk_score == null ? NaN : Number(r.risk_score),
     context: serializedContext(r.context),
     guard_decision_id: r.guard_decision_id == null ? null : String(r.guard_decision_id),
     created_by: r.created_by == null ? null : String(r.created_by),
     approval_expires_at: r.approval_expires_at == null ? null : String(r.approval_expires_at),
     created_at: r.created_at == null ? null : String(r.created_at),
+    agent_id: r.agent_id == null ? null : String(r.agent_id),
+    act_content_hash: r.act_content_hash == null ? null : String(r.act_content_hash),
+    decision: r.decision,
+    matched_policies: r.matched_policies,
   };
 }
 
@@ -568,11 +642,8 @@ export async function getActionForGrant(
  * Pending approvals of one action_type, carrying the fields a grant needs to
  * decide coverage: the context (target + write_paths) and the risk score.
  *
- * Only action_type is filtered in SQL. Shape and ceiling matching happen in JS
- * through the SAME predicates the guard uses (grantMatches / grantCoversRisk),
- * so the queue can never claim to release something enforcement would have
- * re-interrupted a moment later. Re-implementing prefix semantics as a LIKE
- * here is exactly how the two would drift apart.
+ * SQL bounds the queue scan. The caller uses the guard's exact binding and
+ * risk predicates to count covered requests.
  *
  * Overdue rows are excluded on the same predicate as other approval reads: a
  * sweep must never "approve" an approval whose client already stopped waiting
@@ -588,7 +659,8 @@ export async function listPendingApprovalsForGrant(
   const cap = Math.min(Math.max(1, limit), 200);
   const rows = await sql.query(
     `SELECT ar.action_id, ar.action_type, ar.risk_score, gd.context,
-            ar.created_by, ar.approval_expires_at, COUNT(*) OVER() AS total_candidates
+            ar.created_by, ar.approval_expires_at, ar.agent_id, ar.act_content_hash,
+            gd.decision, gd.matched_policies, COUNT(*) OVER() AS total_candidates
      FROM action_records ar
      LEFT JOIN guard_decisions gd
        ON gd.id = ar.guard_decision_id AND gd.org_id = ar.org_id
@@ -603,10 +675,14 @@ export async function listPendingApprovalsForGrant(
   const mapped = (rows as Array<Record<string, unknown>>).map((r) => ({
     action_id: String(r.action_id),
     action_type: String(r.action_type),
-    risk_score: Number(r.risk_score) || 0,
+    risk_score: r.risk_score == null ? NaN : Number(r.risk_score),
     context: serializedContext(r.context),
     created_by: r.created_by == null ? null : String(r.created_by),
     approval_expires_at: r.approval_expires_at == null ? null : String(r.approval_expires_at),
+    agent_id: r.agent_id == null ? null : String(r.agent_id),
+    act_content_hash: r.act_content_hash == null ? null : String(r.act_content_hash),
+    decision: r.decision,
+    matched_policies: r.matched_policies,
   }));
   const totalCandidates = Number((rows[0] as Record<string, unknown> | undefined)?.total_candidates);
   return { rows: mapped, truncated: Number.isFinite(totalCandidates) && totalCandidates > cap };
@@ -629,6 +705,7 @@ export async function createApprovalGrant(
         AND (approval_expires_at >= NOW()
              OR (approval_expires_at IS NULL AND created_at >= NOW() - interval '24 hours'))
         AND (${actorId} = 'operator' OR ${actorId} = 'trial:' || org_id OR created_by IS DISTINCT FROM ${actorId})
+      FOR SHARE
     )
     INSERT INTO guard_policies
       (id, org_id, name, policy_type, rules, active, created_by, created_at, updated_at)
@@ -638,6 +715,7 @@ export async function createApprovalGrant(
     ON CONFLICT (org_id, name) DO UPDATE
       SET rules = EXCLUDED.rules, active = 1, created_by = EXCLUDED.created_by,
           updated_at = CURRENT_TIMESTAMP
+    WHERE NOT (guard_policies.rules::jsonb ? 'mode')
     RETURNING *
   `;
   if (rows[0]) invalidateGuardPolicyCache(orgId);
@@ -668,4 +746,71 @@ export async function settleApprovedDemoHolds(sql: SqlClient, orgId: string): Pr
     RETURNING *
   `;
   return rows;
+}
+
+/** Lock the pending source before minting, then commit its approval with the new grant. */
+export async function approveWithScopedGrant(
+  sql: SqlClient,
+  orgId: string,
+  actionId: string,
+  actorId: string,
+  data: {
+    id: string; name: string; rules: string; maxRisk: number;
+    binding: { principal_id: string; agent_id: string; action_type: string; act_content_hash: string };
+    task: { id: string; revision: string } | null;
+  },
+): Promise<{ action: Row; policy: Row } | null> {
+  assertTransition('pending_approval', 'running', 'user');
+  const rows = await sql`
+    WITH current_task AS MATERIALIZED (
+      SELECT 1 FROM team_tasks t
+      WHERE t.org_id = ${orgId} AND t.id = ${data.task?.id ?? null}
+        AND t.lead_agent = ${data.binding.agent_id}
+        AND t.status IN ('in_progress', 'awaiting_approval')
+        AND t.updated_at::text = ${data.task?.revision ?? null}
+      FOR SHARE OF t
+    ), eligible AS MATERIALIZED (
+      SELECT a.action_id, a.org_id, a.approval_expires_at, a.created_at
+      FROM action_records a
+      WHERE action_id = ${actionId}
+        AND org_id = ${orgId}
+        AND status = 'pending_approval'
+        AND risk_score < ${data.maxRisk}
+        AND created_by = ${data.binding.principal_id}
+        AND agent_id = ${data.binding.agent_id}
+        AND action_type = ${data.binding.action_type}
+        AND act_content_hash = ${data.binding.act_content_hash}
+        AND (${data.task?.id ?? null}::text IS NULL OR EXISTS (SELECT 1 FROM current_task))
+        AND created_by IS DISTINCT FROM ${actorId}
+      FOR UPDATE OF a
+    ), decision_clock AS MATERIALIZED (
+      SELECT eligible.*, clock_timestamp() AS approved_at FROM eligible
+    ), inserted_grant AS (
+      INSERT INTO guard_policies
+        (id, org_id, name, policy_type, rules, active, created_by, created_at, updated_at)
+      SELECT ${data.id}, org_id, ${data.name}, 'allow_grant', ${data.rules}, 1,
+             ${actorId}, approved_at, approved_at
+      FROM decision_clock
+      WHERE approval_expires_at >= approved_at
+         OR (approval_expires_at IS NULL AND created_at >= approved_at - interval '24 hours')
+      ON CONFLICT (org_id, name) DO NOTHING
+      RETURNING *
+    ), approved_source AS (
+      UPDATE action_records a
+      SET status = 'running', error_message = NULL,
+          approved_by = ${actorId}, approved_at = source.approved_at,
+          reasoning = COALESCE(a.reasoning, '') || '
+
+[HITL Decision: ALLOW by ' || ${actorId} || ']'
+      FROM decision_clock source, inserted_grant grant_row
+      WHERE a.action_id = source.action_id AND a.org_id = source.org_id
+        AND a.org_id = grant_row.org_id
+      RETURNING a.*
+    )
+    SELECT row_to_json(a) AS action, row_to_json(g) AS policy
+    FROM approved_source a, inserted_grant g
+  `;
+  if (!rows[0]) return null;
+  invalidateGuardPolicyCache(orgId);
+  return rows[0] as { action: Row; policy: Row };
 }

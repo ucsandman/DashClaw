@@ -15,6 +15,15 @@ describe('approval grant safety contract', () => {
     expect(repository).toContain("created_by IS DISTINCT FROM");
   });
 
+  it.each(['recordApproval', 'recordBulkApprovals'])('checks %s expiry at the same database instant stamped after the lock', (name) => {
+    const start = repository.indexOf(`export async function ${name}(`);
+    const end = repository.indexOf('\nexport ', start + 1);
+    const statement = repository.slice(start, end);
+    expect(statement).toMatch(/FOR UPDATE OF a[\s\S]+clock_timestamp\(\) AS decided_at[\s\S]+UPDATE action_records a/);
+    expect(statement).toMatch(/approved_at = CASE WHEN [^\n]+ THEN source\.decided_at ELSE NULL END/);
+    expect(statement).toContain('source.approval_expires_at >= source.decided_at');
+  });
+
   it('offers a bounded GET preview and reads siblings before policy mutation', () => {
     expect(route).toContain('export async function GET');
     expect(route).toContain('matching_count');
