@@ -37,6 +37,7 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ### Fixed
 
+- **The alert switches on `/integrations` show whether alerts are on.** Alerts are sent unless the switch is saved as off, but a switch that was never set showed off. It now shows on, and one click turns alerts off. Saving a card without touching its switch no longer stores a value for it. Known limit: Telegram approvals are set up with environment variables on the server, so the Telegram card does not control them.
 - **An approver on a password sign in instance could not be linked for Telegram or Discord.** The setup guides say to copy "Your user ID" from Settings. On such an instance that is `usr_local_admin`, which the check refused because the account has no row in the users table. It is now accepted while `DASHCLAW_LOCAL_ADMIN_PASSWORD` is set, for the instance's own org.
 
 ## [5.43.0] - 2026-12-30
