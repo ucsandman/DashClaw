@@ -1,24 +1,22 @@
 {
   "node": {
-    "current_version": "5.41.1",
+    "current_version": "5.42.0",
     "next_bump": "none",
-    "reason": "5.41.1 restores platform compatibility for exact protocol-1 recorded retries after approval. No SDK source changed. The SDK registry release remains 5.41.0.",
+    "reason": "Run scoring is implemented on the platform. No Node SDK source changed or needs publication.",
     "domains": [
       "platform"
     ]
   },
   "python": {
-    "current_version": "5.41.1",
+    "current_version": "5.42.0",
     "next_bump": "none",
-    "reason": "5.41.1 restores platform compatibility for exact protocol-1 recorded retries after approval. No SDK source changed. The SDK registry release remains 5.41.0.",
+    "reason": "Run scoring is implemented on the platform. No Python SDK source changed or needs publication.",
     "domains": [
       "platform"
     ]
   },
-  "reason": "5.41.1 is a platform-only fix for exact protocol-1 recorded retries after approval. The unified manifests advance, and SDK and CLI publication remain on their 5.41.0 and 0.13.3 release tracks, respectively.",
+  "reason": "5.42.0 adds deterministic run scoring and forbidden-shortcut probes. Platform-only release. SDK manifests advance without registry publication.",
   "domains": [
-    "approvals",
-    "guard",
     "platform"
   ]
 }

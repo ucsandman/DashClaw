@@ -68,7 +68,9 @@ class TestSubmitPlan(unittest.TestCase):
         client.submit_plan("ship it", [{"action_type": "deploy", "step_goal": "push", "act": act}])
 
         call = client.calls[-1]
-        self.assertEqual(call["body"]["steps"][0]["act"], scrub_act(act))
+        sent = dict(call["body"]["steps"][0]["act"])
+        self.assertRegex(sent.pop("fingerprint"), r"^hmac-sha256:[0-9a-f]{64}$")
+        self.assertEqual(sent, scrub_act(act))
         self.assertNotIn("sk-verysecretvalue1", call["body"]["steps"][0]["act"]["command"])
 
 

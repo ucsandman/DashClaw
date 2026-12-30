@@ -12,7 +12,12 @@ import {
   findExpiredWorkspaces,
   computeFunnelAggregates,
   getTrialFunnel,
+  splitDrillMints,
   SOURCE_ROLLUP_CAP,
+  WEEKLY_SOURCE_ROLLUP_CAP,
+  DRILL_SOURCE_LABEL,
+  DRILL_CLAIMED_SOURCE_LABEL,
+  PINNED_SOURCE_LABELS,
   type TrialFunnelFacts,
 } from '../../app/lib/repositories/hosted-workspace.repository';
 import type { SqlTag } from '../../app/lib/types/db';
@@ -197,6 +202,7 @@ describe('computeFunnelAggregates', () => {
       firstActionVia: { browser: 0, agent: 0 },
       graduated: 0,
       bySource: [],
+      exitReasons: [],
     });
   });
 
@@ -322,7 +328,131 @@ describe('computeFunnelAggregates bySource (v6.4)', () => {
     expect(agg.annotations.bySource).toHaveLength(SOURCE_ROLLUP_CAP + 1);
     const other = agg.annotations.bySource.at(-1)!;
     expect(other.source).toBe('other');
-    expect(other.minted).toBe(3); // 13 distinct labels + 1 dup − top 10 = 3 rolled up
+    expect(other.minted).toBe(3); // cap + 3 distinct labels + 1 dup − top cap = 3 rolled up
+  });
+
+  it('the all time cap is 20 labels', () => {
+    expect(SOURCE_ROLLUP_CAP).toBe(20);
+    const facts = Array.from({ length: 20 }, (_, i) => mk({ orgId: `o${i}`, mintSource: `src-${i}` }));
+    const agg = computeFunnelAggregates(facts, NOW);
+    expect(agg.annotations.bySource).toHaveLength(20);
+    expect(agg.annotations.bySource.some((s) => s.source === 'other')).toBe(false);
+  });
+
+  it('never folds a drill label into other, however many junk labels outrank it', () => {
+    const facts = [
+      // 25 junk labels with 2 mints each outrank the single drill mints.
+      ...Array.from({ length: 25 }, (_, i) => [
+        mk({ orgId: `j${i}a`, mintSource: `junk-${String(i).padStart(2, '0')}` }),
+        mk({ orgId: `j${i}b`, mintSource: `junk-${String(i).padStart(2, '0')}` }),
+      ]).flat(),
+      mk({ orgId: 'd1', mintSource: 'drill', firstActionAtMs: 1 }),
+      mk({ orgId: 'd2', mintSource: 'drill-claimed' }),
+    ];
+    const by = computeFunnelAggregates(facts, NOW).annotations.bySource;
+    expect(by.find((s) => s.source === 'drill')).toEqual({ source: 'drill', minted: 1, firstAction: 1 });
+    expect(by.find((s) => s.source === 'drill-claimed')).toEqual({ source: 'drill-claimed', minted: 1, firstAction: 0 });
+    expect(by.at(-1)).toEqual({ source: 'other', minted: 10, firstAction: 0 }); // 5 junk labels × 2
+    expect(by.reduce((n, s) => n + s.minted, 0)).toBe(facts.length);
+  });
+
+  it('a real label named other merges into the rollup instead of appearing twice', () => {
+    const facts = [
+      mk({ orgId: 'x1', mintSource: 'other' }),
+      mk({ orgId: 'x2', mintSource: 'other' }),
+      ...Array.from({ length: SOURCE_ROLLUP_CAP + 2 }, (_, i) => mk({ orgId: `o${i}`, mintSource: `src-${String(i).padStart(2, '0')}` })),
+    ];
+    const by = computeFunnelAggregates(facts, NOW).annotations.bySource;
+    expect(by.filter((s) => s.source === 'other')).toHaveLength(1);
+    expect(by.reduce((n, s) => n + s.minted, 0)).toBe(facts.length);
+  });
+});
+
+// Weekly split by source: drill traffic stays labelled week by week.
+describe('computeFunnelAggregates cohorts[].bySource (weekly split)', () => {
+  const week = (weeksAgo: number) => NOW.getTime() - weeksAgo * 7 * DAY;
+
+  it('splits each mint week by source with the all time label rules', () => {
+    const agg = computeFunnelAggregates([
+      mk({ orgId: 'a', mintedAtMs: week(0), mintSource: 'reddit' }),
+      mk({ orgId: 'b', mintedAtMs: week(0), mintSource: 'reddit' }),
+      mk({ orgId: 'c', mintedAtMs: week(0), mintSource: 'drill' }),
+      mk({ orgId: 'd', mintedAtMs: week(0), mintSource: null }), // pre-v6.4 mint
+      mk({ orgId: 'e', mintedAtMs: week(1), mintSource: 'drill' }),
+      mk({ orgId: 'f', mintedAtMs: week(1), mintSource: 'drill-claimed' }),
+      mk({ orgId: 'g', mintedAtMs: week(1), mintSource: 'direct' }),
+    ], NOW);
+    expect(agg.cohorts).toHaveLength(2);
+    expect(agg.cohorts[0]!.bySource).toEqual([
+      { source: 'reddit', minted: 2 },
+      { source: 'drill', minted: 1 },
+      { source: 'unknown', minted: 1 },
+    ]);
+    expect(agg.cohorts[1]!.bySource).toEqual([
+      { source: 'direct', minted: 1 },
+      { source: 'drill', minted: 1 },
+      { source: 'drill-claimed', minted: 1 },
+    ]);
+  });
+
+  it('each week sums to its minted count, and the weekly split carries mint counts only', () => {
+    const facts = Array.from({ length: 30 }, (_, i) =>
+      mk({ orgId: `o${i}`, mintedAtMs: week(i % 3), mintSource: ['hn', 'drill', 'direct', null][i % 4] ?? null, firstActionAtMs: i }));
+    const agg = computeFunnelAggregates(facts, NOW);
+    for (const cohort of agg.cohorts) {
+      expect(cohort.bySource.reduce((n, s) => n + s.minted, 0)).toBe(cohort.minted);
+      for (const entry of cohort.bySource) expect(Object.keys(entry)).toEqual(['source', 'minted']);
+    }
+  });
+
+  it('caps each week at 10 labels then other, and still keeps drill and drill-claimed out of other', () => {
+    expect(WEEKLY_SOURCE_ROLLUP_CAP).toBe(10);
+    const facts = [
+      ...Array.from({ length: 14 }, (_, i) => [
+        mk({ orgId: `j${i}a`, mintedAtMs: week(0), mintSource: `junk-${String(i).padStart(2, '0')}` }),
+        mk({ orgId: `j${i}b`, mintedAtMs: week(0), mintSource: `junk-${String(i).padStart(2, '0')}` }),
+      ]).flat(),
+      mk({ orgId: 'd1', mintedAtMs: week(0), mintSource: 'drill' }),
+      mk({ orgId: 'd2', mintedAtMs: week(0), mintSource: 'drill-claimed' }),
+    ];
+    const cohort = computeFunnelAggregates(facts, NOW).cohorts[0]!;
+    expect(cohort.minted).toBe(30);
+    expect(cohort.bySource).toHaveLength(WEEKLY_SOURCE_ROLLUP_CAP + PINNED_SOURCE_LABELS.length + 1);
+    expect(cohort.bySource.slice(0, 10).every((s) => s.source.startsWith('junk-') && s.minted === 2)).toBe(true);
+    expect(cohort.bySource.at(-1)).toEqual({ source: 'other', minted: 8 }); // 4 junk labels × 2
+    // Stranger mints stay exact from the public split alone: only the server
+    // forced drill mint comes off. The claimed one is a stranger, and visible.
+    expect(splitDrillMints(cohort.bySource)).toEqual({ minted: 30, drill: 1, drillClaimed: 1, strangers: 29 });
+  });
+
+  it('a week with no drill mints reads as zero drill, all strangers', () => {
+    const agg = computeFunnelAggregates([
+      mk({ orgId: 'a', mintedAtMs: week(0), mintSource: 'hn' }),
+      mk({ orgId: 'b', mintedAtMs: week(0), mintSource: null }),
+    ], NOW);
+    expect(splitDrillMints(agg.cohorts[0]!.bySource)).toEqual({ minted: 2, drill: 0, drillClaimed: 0, strangers: 2 });
+  });
+});
+
+describe('splitDrillMints', () => {
+  it('subtracts only the server forced drill label; drill-claimed stays a stranger and is reported', () => {
+    expect(DRILL_SOURCE_LABEL).toBe('drill');
+    expect(DRILL_CLAIMED_SOURCE_LABEL).toBe('drill-claimed');
+    expect(PINNED_SOURCE_LABELS).toEqual(['drill', 'drill-claimed']);
+    expect(splitDrillMints([
+      { source: 'reddit', minted: 4 },
+      { source: 'drill', minted: 3 },
+      { source: 'drill-claimed', minted: 1 },
+      { source: 'unknown', minted: 2 },
+      { source: 'other', minted: 5 },
+    ])).toEqual({ minted: 15, drill: 3, drillClaimed: 1, strangers: 12 });
+    expect(splitDrillMints([])).toEqual({ minted: 0, drill: 0, drillClaimed: 0, strangers: 0 });
+  });
+
+  it('a stranger cannot select out of measurement by claiming to be a drill', () => {
+    // Every mint of the week claimed utm_source=drill. All of them still count.
+    expect(splitDrillMints([{ source: 'drill-claimed', minted: 7 }]))
+      .toEqual({ minted: 7, drill: 0, drillClaimed: 7, strangers: 7 });
   });
 });
 
@@ -337,5 +467,41 @@ describe('getTrialFunnel', () => {
     const agg = await getTrialFunnel(sql, { now: NOW });
     expect(agg.funnel.minted).toBe(2);
     expect(agg.source).toMatchObject({ live: 1, archived: 1 });
+  });
+
+  it('exposes exit answers as counts by reason code, and never the text', async () => {
+    const sql = makeSqlMock([
+      [factsRow], // live
+      [],         // snapshots
+      [           // exit answers; a wider row than the query asks for must still leak nothing
+        { reason: 'too_noisy', count: 2, comment: 'reach me at stranger@example.com' },
+        { reason: 'stranger@example.com typed this as a reason', count: 7 },
+      ],
+    ]);
+    const agg = await getTrialFunnel(sql, { now: NOW });
+    expect(agg.annotations.exitReasons).toEqual([
+      { reason: 'just_looking', count: 0 },
+      { reason: 'setup_too_hard', count: 0 },
+      { reason: 'did_not_catch', count: 0 },
+      { reason: 'too_noisy', count: 2 },
+      { reason: 'self_hosting', count: 0 },
+      { reason: 'other', count: 0 },
+    ]);
+    const serialized = JSON.stringify(agg);
+    expect(serialized).not.toMatch(/stranger|example\.com|comment/);
+    // The third query is the exit count read, and it never selects the comment.
+    const exitQuery = (sql as unknown as { calls: Call[] }).calls[2]!;
+    expect(exitQuery.text).toContain('FROM feedback');
+    expect(exitQuery.text).not.toMatch(/comment/i);
+  });
+
+  it('a failed exit answer read never fails the funnel: empty exitReasons, error logged', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const sql = makeSqlMock([[factsRow], []], { failOn: (text) => text.includes('FROM feedback') });
+    const agg = await getTrialFunnel(sql, { now: NOW });
+    expect(agg.funnel.minted).toBe(1);
+    expect(agg.annotations.exitReasons).toEqual([]);
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    errorSpy.mockRestore();
   });
 });

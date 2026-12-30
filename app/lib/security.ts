@@ -81,12 +81,15 @@ const NOT_CODE = raw`(?!(?:string|number|boolean|undefined|required|optional|ena
   + raw`|(?:process|import|os|env|config|cfg|settings|secrets|vars|self|this|req|request|ctx|context|props|state|data|body|params|args|opts|options|user|credentials|creds|input|form|values)\??\.[A-Za-z_])`;
 const NOT_A_PATH = raw`(?!(?:~|\.{1,2}|[A-Za-z]:)?[\\/])`;
 const NOT_IN_URL_QUERY = '(?<![?#]|(?<!&)&)';
+// PowerShell runs a bare word that is given to a variable:
+// `$password = Clear-Disk2` is a command, and a real secret there has quotes.
+const NOT_A_VARIABLE = raw`(?<!\$[\w:.{[\]]{0,64})`;
 
 /** `DB_PASSWORD=value`: upper case with no spaces is an environment assignment. */
 function envPasswordPattern(): RegExp {
   const service = 'DB|DATABASE|MYSQL|POSTGRES|PG|REDIS|MONGO|RABBITMQ|SMTP|MAIL|EMAIL|FTP|SSH|ADMIN|USER|ROOT|LOGIN|AUTH';
   const key = `(?:PASSWORD=|PASSWD=|(?<=${service})_PASS=|PWD=${NOT_A_PATH})`;
-  return new RegExp(`${NOT_IN_URL_QUERY}${key}${NOT_A_MASK}${NOT_CODE}${VALUE_CHAR}{6,}`, 'g');
+  return new RegExp(`${NOT_IN_URL_QUERY}${NOT_A_VARIABLE}${key}${NOT_A_MASK}${NOT_CODE}${VALUE_CHAR}{6,}`, 'g');
 }
 
 /**
@@ -97,7 +100,7 @@ function envPasswordPattern(): RegExp {
 function plainPasswordPattern(): RegExp {
   const key = raw`(?:(?:password|passwd|pwd)${SEPARATOR}|--(?:password|passwd)[ \t]{1,8}(?!-))`;
   const mixed = `(?=${VALUE_CHAR}{0,128}[0-9])(?=${VALUE_CHAR}{0,128}[A-Za-z])`;
-  return new RegExp(`${NOT_IN_URL_QUERY}${key}${NOT_A_PATH}${NOT_A_MASK}${NOT_CODE}${mixed}${VALUE_CHAR}{8,}`, 'gi');
+  return new RegExp(`${NOT_IN_URL_QUERY}${NOT_A_VARIABLE}${key}${NOT_A_PATH}${NOT_A_MASK}${NOT_CODE}${mixed}${VALUE_CHAR}{8,}`, 'gi');
 }
 
 /**
@@ -168,8 +171,22 @@ export const SECURITY_PATTERNS: SecurityPattern[] = [
   // No bare "key" or "sig" alternatives: they match ordinary query params
   // like "?key=widget" or "?sig=asc" that carry no secret. "signature" and
   // "api_key"/"apikey" stay since those spellings are credential-specific.
-  { name: 'url_query_secret', pattern: /(?<=[?&#])(?:access[_-]?token|auth[_-]?token|token|bearer|api[_-]?key|password|passwd|secret|signature|session(?:id)?|cookie|credential)=[^&#\s'"]+/gi, category: 'url_credential', severity: 'high' },
+  // An unquoted shell operator ends the value: "?token=x;reboot" runs reboot.
+  { name: 'url_query_secret', pattern: /(?<=[?&#])(?:access[_-]?token|auth[_-]?token|token|bearer|api[_-]?key|password|passwd|secret|signature|session(?:id)?|cookie|credential)=[^&#\s'";|<>()`$]+/gi, category: 'url_credential', severity: 'high' },
 ];
+
+// `env A=b${IFS}reboot` runs reboot, so any expansion counts, not only `$(`.
+const MAY_HOLD_COMMAND = /[;|<>`)\r\n]|\\[nrtcxu0-7]|\$[\w({]|&(?![\w.-]+=)|\w=[ \t]/;
+
+/**
+ * The text that stands in for a secret. Some matches can also be a secret and
+ * the command after it, as in `KEY= reboot` or a password with a `;` in it. The
+ * reviewer of an approval has to know that, though the text stays hidden. Only
+ * letters and underscores: `dashclaw promote` finds redacted commands that way.
+ */
+export function redactionMarker(name: string, hidden: string, mayRun = MAY_HOLD_COMMAND.test(hidden)): string {
+  return `[REDACTED:${name}${mayRun ? '_may_hide_a_command' : ''}]`;
+}
 
 /**
  * Recursively redacts sensitive data from any value (string, array, or object).
@@ -203,8 +220,8 @@ export function redactAny(value: unknown, findings: unknown[]): unknown {
  * extends a claimed one would otherwise leave its remainder in clear text.
  */
 function redactRanges(text: string, ranges: ClaimedRange[]): string {
-  const merged: Array<ClaimedRange & { rank: number }> = [];
-  const ordered = ranges.map((range, rank) => ({ ...range, rank })).sort((a, b) => a.start - b.start);
+  const merged: Array<ClaimedRange & { rank: number; joined: boolean }> = [];
+  const ordered = ranges.map((range, rank) => ({ ...range, rank, joined: false })).sort((a, b) => a.start - b.start);
   for (const range of ordered) {
     const last = merged[merged.length - 1];
     if (!last || range.start >= last.end) {
@@ -212,6 +229,7 @@ function redactRanges(text: string, ranges: ClaimedRange[]): string {
       continue;
     }
     last.end = Math.max(last.end, range.end);
+    last.joined = true;
     if (range.rank < last.rank) {
       last.rank = range.rank;
       last.name = range.name;
@@ -219,8 +237,11 @@ function redactRanges(text: string, ranges: ClaimedRange[]): string {
   }
   let out = '';
   let cursor = 0;
-  for (const { start, end, name } of merged) {
-    out += `${text.slice(cursor, start)}[REDACTED:${name}]`;
+  for (const { start, end, name, joined } of merged) {
+    const hidden = text.slice(start, end);
+    // privateKeyPattern accepts nothing but key data between its line breaks,
+    // so they are no reason to warn, unless another match extended the range.
+    out += text.slice(cursor, start) + redactionMarker(name, hidden, name === 'private_key' && !joined ? false : undefined);
     cursor = end;
   }
   return out + text.slice(cursor);

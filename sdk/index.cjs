@@ -50,12 +50,39 @@ function scrubActText(text) {
     .replace(/(password|token|secret)\s*=\s*[^\s&"']+/gi, (_match, key) => `${key}=[REDACTED]`);
 }
 
+// A person approves the masked copy of a command, so its mask must never swallow
+// the next command: `token=1;reboot`, `token= reboot` and
+// PowerShell's `$token = Restart-Computer` all run something. The value ends at
+// shell punctuation, a space after `=` counts only when one stands before it, and
+// a bare assignment to a $variable is left alone. Every client shares these rules:
+// __tests__/fixtures/act-masking-vectors.json.
+// `x=Bearer reboot` runs reboot too. Outside an Authorization header, only a value
+// that looks like a token is masked: 16 characters or more, with a digit.
+const BEARER_RE = /(Authorization["']?[ \t]*:[ \t]*["']?)?Bearer[ \t]+([A-Za-z0-9._-]+)/gi;
+const COMMAND_SECRET_RE = /(\$[A-Za-z0-9_:{.[\]]*)?(password|token|secret)(?:=|[ \t]+=[ \t]*)(?:[^\s&"';|<>()`$\\]|\\(?![nrtcxu0-7]))+/gi;
+
+/** Mask secret-looking substrings in text that runs: a command, script or statement. */
+function scrubCommandText(text) {
+  if (typeof text !== 'string' || !text) return text;
+  return text
+    .replace(/oc_live_[A-Za-z0-9_-]+/g, '[REDACTED]')
+    .replace(/(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{10,}/g, '[REDACTED]')
+    .replace(/ghp_[A-Za-z0-9]{20,}/g, '[REDACTED]')
+    .replace(BEARER_RE, (match, header, value) =>
+      (header || (value.length >= 16 && /\d/.test(value)) ? `${header ?? ''}Bearer [REDACTED]` : match))
+    .replace(COMMAND_SECRET_RE, (match, variable, key) => (variable ? match : `${key}=[REDACTED]`));
+}
+
 function scrubAct(act) {
   if (!act || typeof act !== 'object') return act;
   const clone = JSON.parse(JSON.stringify(act));
-  if (typeof clone.command === 'string') clone.command = scrubActText(clone.command);
-  if (typeof clone.statement === 'string') clone.statement = scrubActText(clone.statement);
+  if (typeof clone.command === 'string') clone.command = scrubCommandText(clone.command);
+  if (typeof clone.statement === 'string') clone.statement = scrubCommandText(clone.statement);
+  if (typeof clone.script?.content_excerpt === 'string') {
+    clone.script.content_excerpt = scrubCommandText(clone.script.content_excerpt);
+  }
   if (clone.request && typeof clone.request === 'object') {
+    if (typeof clone.request.url === 'string') clone.request.url = scrubActText(clone.request.url);
     if (typeof clone.request.body_excerpt === 'string') {
       clone.request.body_excerpt = scrubActText(clone.request.body_excerpt);
     }

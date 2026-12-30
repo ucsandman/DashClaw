@@ -472,6 +472,9 @@ export async function findDeniedStepMatch(
   orgId: string,
   input: { actionType: string | null; declaredGoal: string; actHash: string | null },
 ) {
+  // The hook and the OpenClaw plugin end a goal in a fingerprint when it does not
+  // show the whole input. Whoever denied the plain goal meant every such call.
+  const plainGoal = input.declaredGoal?.replace(/ \(fingerprint=[0-9a-f]{16}\)$/, '');
   const rows = await sql`
     SELECT st.step_id, st.plan_id, p.reviewed_by
     FROM plan_authorization_steps st
@@ -505,7 +508,7 @@ export async function findDeniedStepMatch(
       -- hashless step naturally falls through to the goal branch. Grants
       -- (findPlanExecutionAuthority, then claimActionExecution) keep the
       -- strict match — only denials need to be fail-closed.
-      AND (st.act_content_hash = ${input.actHash} OR (st.action_type = ${input.actionType} AND st.step_goal = ${input.declaredGoal}))
+      AND (st.act_content_hash = ${input.actHash} OR (st.action_type = ${input.actionType} AND st.step_goal IN (${input.declaredGoal}, ${plainGoal})))
     ORDER BY st.seq ASC
     LIMIT 1
   `;

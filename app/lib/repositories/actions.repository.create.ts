@@ -414,6 +414,14 @@ export async function getActionWithRelations(
   const action = actions[0];
   if (!action) return null;
 
+  if (action.run_id) {
+    const [scores] = await sql`
+      SELECT completion, path_compliance, realized_harm, evidence, scorer_version
+      FROM governed_run_scores WHERE org_id = ${orgId} AND run_id = ${action.run_id}
+    `;
+    action.run_scores = scores ?? null;
+  }
+
   // Agent's-advocate rollup: join the guard decision by the exact FK stamped
   // at write time (never the legacy action_type+timestamp heuristic). Only
   // queried when the link exists; absence renders as linked:false.

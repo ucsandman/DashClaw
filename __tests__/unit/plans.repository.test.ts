@@ -253,6 +253,15 @@ describe('plans.repository', () => {
     expect(sql.calls[0]!.text).not.toContain('agent_id');
   });
 
+  it('findDeniedStepMatch still finds a denial by goal when the hook ends the goal in a fingerprint', async () => {
+    const sql = sqlMock([[]]);
+    await findDeniedStepMatch(sql as never, 'org_1', {
+      actionType: 'api', declaredGoal: 'MCP: mcp__shell__exec (fingerprint=0123456789abcdef)', actHash: null,
+    });
+    expect(sql.calls[0]!.text).toContain('st.step_goal IN (?, ?)');
+    expect(sql.calls[0]!.v).toContain('MCP: mcp__shell__exec');
+  });
+
   it('S1b: findDeniedStepMatch raises on act hash OR (action_type AND goal) — a denied act-bound step still matches on a goal-only hit with a different act', async () => {
     // Fail-open regression guard: the old query gated each branch behind
     // its own NOT-NULL check ("act_content_hash IS NOT NULL AND hash = ?"
@@ -270,7 +279,7 @@ describe('plans.repository', () => {
     expect(q).not.toContain('act_content_hash IS NULL AND');
     // V2: action_type is now scoped to the goal branch only — the hash
     // branch matches on the act's content alone, independent of action_type.
-    expect(q).toContain('(st.act_content_hash = ? OR (st.action_type = ? AND st.step_goal = ?))');
+    expect(q).toContain('(st.act_content_hash = ? OR (st.action_type = ? AND st.step_goal IN (?, ?)))');
   });
 
   // V2: a byte-identical denied act blocks regardless of what action_type

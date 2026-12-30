@@ -219,6 +219,7 @@ export async function runChecks({ env = process.env } = {}) {
       await sql`DELETE FROM guard_policies WHERE id = ${canaryPolicyId} AND org_id = ${CANARY_ORG_ID}`;
       invalidateGuardPolicyCache(CANARY_ORG_ID);
       await sql`DELETE FROM guard_decisions WHERE org_id = ${CANARY_ORG_ID}`;
+      await sql`DELETE FROM governed_run_scores WHERE org_id = ${CANARY_ORG_ID}`;
     } catch (err) {
       console.warn('[Doctor] write-canary: enforcement canary cleanup failed:', err?.message || err);
     }

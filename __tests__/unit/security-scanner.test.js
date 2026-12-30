@@ -513,6 +513,33 @@ describe('scanSensitiveData: passwords without quotes and in JSON', () => {
   });
 });
 
+describe('scanSensitiveData: a mark that may cover a command', () => {
+  it('says so, also when two matches become one mark', () => {
+    expect(scanSensitiveData('psql postgres://app:pw;reboot;x@db.example.com/main').redacted)
+      .toMatch(/^psql \[REDACTED:\w+_may_hide_a_command\]/);
+    expect(scanSensitiveData(`password="${FAKE_PASSWORD}; reboot"`).redacted).toBe('[REDACTED:password_field_may_hide_a_command]');
+  });
+
+  it('adds no warning to an ordinary password, token or key block', () => {
+    const text = [`DB_PASSWORD=${FAKE_PASSWORD} deploy`, `github_pat_${FILLER}${FILLER}`, pem('PRIVATE KEY'), JSON.stringify(pem('RSA PRIVATE KEY'))].join(' ; ');
+    const { redacted } = scanSensitiveData(text);
+    expect(redacted.match(/\[REDACTED:/g)).toHaveLength(4);
+    expect(redacted).not.toContain('may_hide');
+  });
+
+  it.each([
+    '$password = Clear-Disk2',
+    '$env:DB_PASSWORD=Clear-Disk2',
+    '$script:cfg.password = Clear-Disk2',
+  ])('leaves the command that PowerShell would run visible: %s', (command) => {
+    expect(scanSensitiveData(command).redacted).toBe(command);
+  });
+
+  it('still hides a quoted password that is given to a PowerShell variable', () => {
+    expect(scanSensitiveData(`$password = "${FAKE_PASSWORD}"`).redacted).not.toContain(FAKE_PASSWORD);
+  });
+});
+
 describe('scanSensitiveData: redaction by position', () => {
   it('redacts the copy that matched, not an earlier look-alike', () => {
     const { redacted } = scanSensitiveData('token=abc123XYZ, then GET https://a.example/x?token=abc123XYZ');
