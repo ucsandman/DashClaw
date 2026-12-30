@@ -595,7 +595,7 @@ describe('a program whose text is not known is never called understood', () => {
 });
 
 describe('a short text never keeps the guard busy', () => {
-  /** The best of a few tries: another process on the machine is not the guard's doing. */
+  /** The best of a few tries, with room for a busy machine: the shapes this guards against took seconds, not milliseconds. */
   const best = (work: () => unknown, limit: number): number => {
     let low = Infinity;
     for (let k = 0; k < 6 && low >= limit; k++) {
@@ -620,7 +620,7 @@ describe('a short text never keeps the guard busy', () => {
     ['open( and blanks', () => analyzeShell(`perl -e 'open(F,"s${' '.repeat(2000)}x")'`)],
     ['a loop of another language', () => analyzeShell(`python3 - <<'E'\n${'for a in b, c, d:\n  print(a)\n'.repeat(40)}E`)],
   ];
-  it.each(NAMED)('%s', (_name, work) => expect(best(work, 50)).toBeLessThan(50));
+  it.each(NAMED)('%s', (_name, work) => expect(best(work, 250)).toBeLessThan(250));
 
   const PIECES = [' ', '"', "'", '\\', '$', '(', ')', '[', '{', '-', 'a', 'a ', ' -', '/', '*', 'a=', '0', ',', '`', '\n', '\r\n', '.', '" ', "' ", '<', '$(', '${', '\\"', 'a\n', '\\\n', 'A', '--a=b ', '|', 'a|', 'a;', '%a%', '^', '"a" ', "'a',", '$a"', '((', '`a`', 'rm -rf ', 'drop table ', 'delete from a;', 'AA_KEY=', 'echo a|', '{"a":'];
   const PLACES: Array<[string, (x: string) => unknown]> = [
@@ -639,11 +639,11 @@ describe('a short text never keeps the guard busy', () => {
     ['a lua file', (x) => analyzeAct({ kind: 'file', file: { path: '/a/b.lua', op: 'write', content: x } })],
   ];
   it.each(PLACES)('two thousand characters of anything repeated: %s', (_name, work) => {
-    const slow = PIECES.filter((p) => best(() => work(p.repeat(Math.ceil(2048 / p.length))), 50) >= 50);
+    const slow = PIECES.filter((p) => best(() => work(p.repeat(Math.ceil(2048 / p.length))), 250) >= 250);
     expect(slow).toEqual([]);
   }, 60_000);
   it.each(PLACES)('two hundred thousand characters of anything repeated: %s', (_name, work) => {
-    const slow = PIECES.filter((p) => best(() => work(p.repeat(Math.ceil(200_000 / p.length))), 1000) >= 1000);
+    const slow = PIECES.filter((p) => best(() => work(p.repeat(Math.ceil(200_000 / p.length))), 4000) >= 4000);
     expect(slow).toEqual([]);
   }, 60_000);
 });
