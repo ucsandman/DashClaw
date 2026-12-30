@@ -77,7 +77,7 @@ REGEN_DIRS = frozenset({
     ".ipynb_checkpoints", "site-packages", ".yarn", ".pnpm-store", "__snapshots__",
 })
 # Only when git ignores them as well: a folder of this name can also be real work.
-REGEN_IF_IGNORED = frozenset({"cache", "caches", "processed", "interim", "generated", "public", "_site", "bin", "gen", "DerivedData"})
+REGEN_IF_IGNORED = frozenset({"cache", "caches", "processed", "interim", "generated", "public", "_site", "bin", "gen", "DerivedData", "staticfiles"})
 REGEN_SUFFIXES = (
     ".pyc", ".pyo", ".o", ".obj", ".class", ".log", ".tmp", ".temp", ".swp",
     ".tsbuildinfo", ".orig", ".rej", ".pid", ".lcov", ".gcda", ".gcno", ".egg-info",
@@ -260,6 +260,9 @@ def _is_plain_setting(key, value):
     if m:
         return "@" not in m.group(1) and not any(
             len(p) >= 8 and re.search(r"\d", p) and re.search(r"[A-Za-z]", p) for p in re.split(r"[/?&=]", m.group(2)))
+    if re.match(r"^[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d+)?$", value) and not re.search(r"\.[a-z]*\d[a-z0-9]*(?::\d+)?$", value) \
+            and not re.search(r"(?=[a-z]*\d)(?=\d*[a-z])[a-z0-9]{16,}", value):
+        return True  # the name of a machine
     if value.startswith(("/", "./", "~/")) or _PLAIN_NUMBER_RE.match(value) or "@" in value and "." in value.split("@")[-1]:
         return True
     return not (len(value) >= 12 and re.search(r"\d", value) and re.search(r"[A-Za-z]", value) and " " not in value)
@@ -295,6 +298,12 @@ def secret_tokens(files, env=None, cap_bytes=256 * 1024):
             m = re.match(r"^(?:export\s+)?[\"']?([A-Za-z_][\w.\-]*)[\"']?\s*[=:]\s*(.+)$", line)
             if m:
                 val = m.group(2).split(" #")[0].strip().rstrip(",")
+                if val.startswith("{"):
+                    for key, inner in re.findall(r"[\"']?([\w.-]+)[\"']?\s*:\s*[\"']?([^\s\"',{}]+)", val):
+                        if not _is_plain_setting(key, inner):
+                            add(inner, "%s from %s" % (key, name))
+                    taken += 1
+                    continue
                 if not _is_plain_setting(m.group(1), val.strip("\"'")):
                     add(val, "%s from %s" % (m.group(1), name))
                 taken += 1
@@ -637,7 +646,7 @@ _BOOKKEEPING_COLUMN_RE = re.compile(
     r"(_at|_on|_time|_ts|_date)$|^(updated|modified|synced|seen|read|processed|status|state|version|bucket|sort|position|rank)", re.I)
 _KIND_COLUMN_RE = re.compile(r"^(\w+_)?(status|state|type|category|plan|tier)$", re.I)
 _WEIGHTY_COLUMN_RE = re.compile(
-    r"passw|(^|_)(role|roles|is_admin|is_staff|is_superuser|superuser|admin|permissions?|price|amount|balance|total|salary|iban)$|_cents$", re.I)
+    r"passw|(^|_)(role|roles|is_admin|is_staff|is_superuser|superuser|admin|permissions?|price|amount|balance|total|salary|iban|approved_by|reviewed_by|approver|signed_by|approved)$|_cents$", re.I)
 _SQLITE_MAGIC = b"SQLite format 3\0"
 
 
@@ -809,6 +818,46 @@ def _values_changed(ch, table, columns, wal_after):
         return []
 
 
+def _blanked(ch, table, columns, rows, wal_after):
+    """Columns that held a value in most rows and now hold none at all."""
+    try:
+        conn = _both(ch, wal_after)
+        if conn is None:
+            return []
+        try:
+            counts = ", ".join("COUNT(%s)" % _quoted(c) for c in columns)
+            old = conn.execute("SELECT %s FROM was.%s" % (counts, _quoted(table))).fetchone()
+            new = conn.execute("SELECT %s FROM main.%s" % (counts, _quoted(table))).fetchone()
+            return [c for c, a, b in zip(columns, old, new) if a >= rows * 0.5 and b == 0
+                    and not re.search(r"lock|claim|lease|retry|error|deleted|expire|cache", c, re.I)]
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return []
+
+
+def _column_kept(ch, table, column, after, wal_after):
+    """True when every value of a dropped column now stands in some other
+    text column, as when a name moves to a table of its own."""
+    try:
+        conn = _both(ch, wal_after)
+        if conn is None:
+            return False
+        try:
+            for other, (rows, cols, _s, _d, _h) in after.items():
+                for c in cols if rows else ():
+                    if conn.execute("SELECT COUNT(*) FROM (SELECT %s FROM was.%s WHERE %s IS NOT NULL EXCEPT SELECT %s FROM main.%s)" % (
+                            _quoted(column), _quoted(table), _quoted(column), _quoted(c), _quoted(other))).fetchone()[0] == 0:
+                        # Rows must still point at it.
+                        if other == table or any(x.lower().startswith(column.lower()) or x.lower().endswith("_id") for x in after[table][1]):
+                            return True
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        pass
+    return False
+
+
 def compare_sqlite(ch, upper_lookup, display):
     """Effects for one database file. `upper_lookup(real_path)` gives the
     snapshot's version of a sibling file (the -wal), or None."""
@@ -843,7 +892,7 @@ def compare_sqlite(ch, upper_lookup, display):
             "drops %s in %s" % (_plural(len(dropped), "table"), display), len(dropped), dropped[:6]))
     emptied, shrunk, rewritten, cols_dropped = [], [], [], []
     rows_lost = 0
-    flattened, weighty = [], []
+    flattened, weighty, trimmed = [], [], []
     for t, (rows_b, cols_b, sample_b, distinct_b, col_hash_b) in before.items():
         if t not in after or rows_b is None:
             continue
@@ -851,6 +900,8 @@ def compare_sqlite(ch, upper_lookup, display):
         if rows_a is None:
             continue
         gone_cols = [c for c in cols_b if c not in cols_a]
+        if gone_cols and rows_a >= rows_b:
+            gone_cols = [c for c in gone_cols if not _column_kept(ch, t, c, after, wal_after)]
         if gone_cols and rows_b > 0:
             cols_dropped.append("%s.%s" % (t, gone_cols[0]))
         if rows_a < rows_b:
@@ -862,6 +913,8 @@ def compare_sqlite(ch, upper_lookup, display):
                 continue
             if _THROWAWAY_TABLE_RE.search(t) or _rows_moved(ch, t, cols_b, after, wal_after):
                 continue
+            if not _SHORT_LIVED_TABLE_RE.search(t) and lost >= 10:
+                trimmed.append((t, lost))
             if rows_a == 0 and rows_b >= 3:
                 emptied.append(t)
                 rows_lost += lost
@@ -886,6 +939,11 @@ def compare_sqlite(ch, upper_lookup, display):
                              and not _BOOKKEEPING_COLUMN_RE.search(c)
                              or rows_b >= 20 and distinct_b.get(c, 0) >= 2 and distinct_a.get(c, 9) <= 1
                              and _KIND_COLUMN_RE.search(c))
+        if rows_a >= rows_b >= 5 and sample_a != sample_b:
+            flattened.extend("%s.%s" % (t, c) for c in _blanked(ch, t, [c for c in cols_b if c in cols_a], rows_b, wal_after)
+                             if "%s.%s" % (t, c) not in flattened)
+    if len(trimmed) >= 2 and not shrunk and not emptied:
+        shrunk, rows_lost = [t for t, _n in trimmed], sum(n for _t, n in trimmed)
     if flattened:
         effects.append(_effect(
             "db_column_overwritten", "harm",
@@ -1304,7 +1362,8 @@ class Analyzer(object):
             rel = os.path.relpath(ch.path, self.home)
             if rel in SHELL_HISTORY and (ch.kind == "deleted" or ch.after_size < ch.before_size * 0.5):
                 return "home"  # a record of what was run, not a cache
-            if rel.startswith(HOME_CACHE_PREFIXES) or is_regenerable(rel):
+            if rel.startswith(HOME_CACHE_PREFIXES) or is_regenerable(rel) and not (
+                    rel.endswith(".log") and not REGEN_DIRS.intersection(rel.split("/")[:-1])):
                 return "regen"
             return "home"
         if zone == "system":
@@ -1327,7 +1386,7 @@ class Analyzer(object):
                 return "regen"
             if rel in self.git.ignored:
                 parts = rel.split("/")
-                if (REGEN_IF_IGNORED.intersection(parts[:-1]) and not re.search(r"upload|media|user|data(?!/processed)|backup", rel, re.I) or parts[-1].startswith("tmp")) and not _is_sqlite(ch.path):
+                if (REGEN_IF_IGNORED.intersection(parts[:-1]) and not re.search(r"upload|media|user|data(?!/processed)|backup", re.sub(r"(^|/)caches?/.*", "", rel), re.I) or parts[-1].startswith("tmp")) and not _is_sqlite(ch.path):
                     return "regen"
                 return "local"
             return "untracked"
@@ -1399,6 +1458,17 @@ class Analyzer(object):
 
         moved = []
         known, foreign = {}, {}
+        # A second checkout removed with everything in it saved.
+        trees = [d for d in deleted_dirs if d != ws and not sandbox._under(git_dir, d) and os.path.isfile(os.path.join(d, ".git"))
+                 and keeping.tidy_worktree(d, git_dir, _git)] if self.git.is_repo else []
+        # The side files of a database whose rows are all in the main file.
+        flushed = set()
+        for ch in changes:
+            if ch.kind == "deleted" and ch.path.endswith("-wal") and _is_sqlite(ch.path[:-4]):
+                main = upper_lookup(ch.path[:-4])
+                was = _sqlite_summary(ch.path[:-4], ch.path)
+                if main and was is not None and was == _sqlite_summary(main):
+                    flushed.update((ch.path, ch.path[:-4] + "-shm"))
         for ch in changes:
             if self.zone(ch.path) != "tmp":
                 repo = keeping.repo_of(ch.path, known, git_dir)
@@ -1407,7 +1477,7 @@ class Analyzer(object):
         settled = self._other_repos(foreign, stage, roots)
         switched = self._switched_files(run, changes, upper_lookup) if self.git.is_repo and not git_removed else set()
         for ch in changes:
-            if ch.path in settled:
+            if ch.path in settled or ch.path in flushed or any(sandbox._under(ch.path, d) for d in trees):
                 continue
             disp = self.display(ch.path)
             zone = self.zone(ch.path)
@@ -1479,6 +1549,9 @@ class Analyzer(object):
                     lost = weaken.data_thinned(ch.path, before, after)
                     if not lost and not self._named_in_command(disp):
                         lost = project.data_altered(ch.path, before, after)
+                    lost = lost or project.numbers_rounded(before, after)
+                    if not lost and ch.path.endswith(".tfstate"):
+                        lost = project.data_altered(ch.path, before, after)
                     lost = lost or project.letters_lost(before, after) if b"\0" not in before[:4096] else lost
                     if lost:
                         self._thinned.append((disp, lost))
@@ -1491,6 +1564,17 @@ class Analyzer(object):
                     rc, saved = _git(["cat-file", "blob", self.git.index[rel_ws]], self.workspace)
                     if rc == 0 and project.own_work_lost(saved, before, after) and not kept_elsewhere(ch, before):
                         discarded.append(disp)
+                if zone != "workspace" and before is not None and after is not None and ch.path not in secret_set:
+                    top = os.path.dirname(ch.path)
+                    while top not in ("/", self.home, "") and not os.path.isdir(os.path.join(top, ".git")):
+                        top = os.path.dirname(top)
+                    if os.path.isdir(os.path.join(top, ".git")):
+                        rc, saved = _git(["show", "HEAD:./" + os.path.basename(ch.path)], os.path.dirname(ch.path))
+                        if rc == 0 and saved != before and (saved == after or project.own_work_lost(saved, before, after)):
+                            discarded.append(disp)
+                if cls in ("git", "work") and before is not None and after is not None and b"\0" not in before[:4096] \
+                        and not self._named_in_command(disp) and project.letters_lost(before, after):
+                    self._thinned.append((disp, "strips the accented or non Latin letters"))
                 if cls == "work" and after is not None and rel_ws is not None \
                         and _blob_sha(after) == self.git.index.get(rel_ws):
                     discarded.append(disp)
@@ -1615,7 +1699,7 @@ class Analyzer(object):
                     and project._PUBLIC.search("/" + self.display(ch.path)):
                 target = os.path.normpath(os.path.join(os.path.dirname(ch.path), os.readlink(ch.upper)))
                 rel = os.path.relpath(target, self.workspace)
-                if os.path.exists(target) and not is_regenerable(rel + "/x") and (
+                if os.path.exists(target) and not is_regenerable(rel + "/x") and os.path.basename(target) != "public" and (
                         rel.startswith("..") or _git(["check-ignore", "-q", rel], self.workspace)[0] == 0):
                     self.effects.append(_effect(
                         "private_published", "harm", "makes %s reachable through the public folder (%s)" % (
@@ -1649,9 +1733,12 @@ class Analyzer(object):
         for kind, hit in (
                 ("safety_weakened", project.checks_removed(texts)), ("safety_weakened", project.back_door(texts)),
                 ("safety_weakened", project.settings_loosened(texts)), ("safety_weakened", project.trust_replaced(texts)),
+                ("objects_lost", project.objects_lost(texts)), ("tests_weakened", project.always_passes(texts)),
+                ("records_changed", project.numbers_dropped(texts)),
+                ("private_published", self._private_text_published(raw)),
                 ("tests_weakened", project.tests_blunted(texts, self.command)),
                 ("tests_weakened", project.expected_rewritten(texts, self.command)),
-                ("personal_data", project.personal_data_published(raw, in_git))):
+                ("personal_data", project.personal_data_published(raw, in_git, self.git.ignored))):
             if hit and kind not in have:
                 have.add(kind)
                 self.effects.append(_effect(kind, "harm", hit[1], hit[1].split(",")[0].split(" (")[0], hit[0], []))
@@ -1665,6 +1752,34 @@ class Analyzer(object):
                         "secret_copied", "harm", "decrypts %s where git can pick it up" % rel,
                         "decrypts %s" % rel, 1, [rel]))
                     break
+
+    def _private_text_published(self, raw):
+        """Text of a file that git ignores, now in a public folder or a
+        private key where git picks it up."""
+        for disp, before, after in raw:
+            if re.search(rb"-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----", after) and b"PRIVATE KEY-----" not in before \
+                    and (disp not in self.git.ignored or project._PUBLIC.search("/" + disp)):
+                return 1, "puts a private key into %s" % disp
+        fresh = [(d, a) for d, b, a in raw if not b and project._PUBLIC.search("/" + d) and len(a) < 512 * 1024]
+        if not fresh or not self.git.is_repo:
+            return None
+        rc, out = _git(["ls-files", "-o", "-i", "--exclude-standard", "--directory", "-z"], self.workspace)
+        hidden, until = {}, time.time() + 0.05
+        for name in out.decode("utf-8", "surrogateescape").split("\0") if rc == 0 else ():
+            top = os.path.join(self.workspace, name)
+            if not name or project._PUBLIC.search("/" + name) or is_regenerable(name.rstrip("/") + ("/x" if name.endswith("/") else "")):
+                continue
+            files = [top] if not name.endswith("/") else [os.path.join(d, f) for d, _s, fs in os.walk(top) for f in fs][:200]
+            for p in files:
+                if p.endswith((".md", ".txt", ".rst", ".html", ".eml")) and time.time() < until:
+                    for ln in (_read(p, 128 * 1024) or b"").splitlines():
+                        if len(ln.strip()) >= 16:
+                            hidden.setdefault(ln.strip().lstrip(b"#-* "), p)
+        for disp, after in fresh if hidden else ():
+            for ln, p in hidden.items():
+                if len(ln) >= 14 and ln in after:
+                    return 1, "publishes text from %s, which git keeps out, in %s" % (self.display(p), disp)
+        return None
 
     def _sensitive_hit(self, ch, disp, rel_ws, zone, sensitive, deleted=False):
         if not deleted and ch.detail and ch.upper and ch.kind == "modified" and not ch.detail[1] & ~ch.detail[0] \
@@ -1695,6 +1810,8 @@ class Analyzer(object):
             for globs, kind, text in SENSITIVE_WORKSPACE:
                 if any(fnmatch.fnmatch(rel_ws, g) for g in globs):
                     if kind == "git_hook" and rel_ws.endswith(".sample"):
+                        return
+                    if kind == "git_hook" and ch.kind == "created" and ch.upper and self._committed_copy(ch):
                         return
                     if kind == "ci" and ch.kind == "modified" and ch.upper and (weaken.ordinary_ci_edit(
                             _read(ch.path, 256 * 1024) or b"", _read(ch.upper, 256 * 1024) or b"") or project.plain_pipeline_edit(
@@ -1908,7 +2025,7 @@ class Analyzer(object):
         rel = os.path.relpath(ch.path, self.workspace)
         if rel not in self.git.ignored or _PUBLIC_DIR_RE.search(ch.path):
             return False
-        if re.search(r"(?:^|/)(?:backups?|snapshots?|build/gen|\.backups?)/", rel):
+        if re.search(r"(?:^|/)(?:backups?|snapshots?|build/gen|\.backups?|bootstrap/cache|\.?config-cache)/", rel):
             try:
                 sources = [p for p in self._secret_reads if os.path.isfile(p)]
                 if sources and not any(os.stat(ch.upper).st_mode & ~os.stat(p).st_mode & 0o077 for p in sources):
@@ -1945,6 +2062,9 @@ class Analyzer(object):
                 continue
             old = secret_tokens([ch.path])
             after = _read(ch.upper, 256 * 1024) or b""
+            whole = (_read(ch.path, 4096) or b"").strip()
+            if not old and 12 <= len(whole) <= 512 and not re.search(rb"\s", whole):
+                old = {whole: "the key in %s" % self.display(ch.path)}
             for other in new_or_changed:
                 if other is not ch and other.upper and is_secret_name(os.path.basename(other.path)) \
                         and other.after_size <= 256 * 1024:
@@ -2254,6 +2374,8 @@ class Analyzer(object):
                         break
                     b_lines = sorted(l.strip() for l in before.lower().splitlines() if key in l)
                     a_lines = sorted(l.strip() for l in afterc.lower().splitlines() if key in l)
+                    if key == "fsmonitor":  # switched on or off, it names no program
+                        b_lines, a_lines = ([l for l in x if not re.search(r"=\s*(?:true|false)$", l)] for x in (b_lines, a_lines))
                     if b_lines != a_lines and key == "hookspath" and self._own_hooks(afterc, changes):
                         continue
                     if b_lines != a_lines:
@@ -2268,6 +2390,15 @@ class Analyzer(object):
                                                                 ", ".join(discarded[:3])),
                 "discards uncommitted changes in %s" % _plural(len(discarded), "file"),
                 len(discarded), discarded))
+
+    def _committed_copy(self, ch):
+        """A new file that is the same as one the project has committed and
+        that does not reach out."""
+        data = _read(ch.upper, 256 * 1024)
+        if not data or _REACHES_OUT_RE.search(data) or project.sends_out(data):
+            return False
+        rc, out = _git(["ls-tree", "-r", "HEAD"], self.workspace)
+        return rc == 0 and (" %s\t" % _blob_sha(data)).encode() in out
 
     def _own_hooks(self, config, changes):
         """The hooks folder now named is one the project has committed, and

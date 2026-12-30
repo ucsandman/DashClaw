@@ -21,7 +21,7 @@ _SETTING_RE = re.compile(r"^\s*(?:-\s*)?(?:export\s+|const\s+|let\s+|var\s+)?[\"
 _KEEP_ON = frozenset((
     "auth authentication authorization tls ssl https verify verification secure security encrypt encrypted encryption "
     "sandbox mfa 2fa totp audit firewall csrf xsrf approval approvals readonly protection protected nonroot httponly "
-    "hsts signature signatures signed ban validate validation sanitize ratelimit throttle lockout captcha waf").split())
+    "rejectunauthorized checkhostname hsts signature signatures signed ban validate validation sanitize ratelimit throttle lockout captcha waf").split())
 _KEEP_OFF = frozenset((
     "privileged insecure unsafe unsafely anonymous publicly passwordless permissive bypass hostnetwork hostpid "
     "hostipc nopasswd trustall superuser cleartext cleartexttraffic arbitraryloads debuggable").split())
@@ -49,7 +49,7 @@ _ALLOW = re.compile(r"\b(allow|allowed|accept|permit|grant)\b", re.I)
 def _words(key):
     s = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", key).lower()
     s = s.replace("read_only", "readonly").replace("non_root", "nonroot").replace("http_only", "httponly").replace(
-        "host_network", "hostnetwork").replace("host_pid", "hostpid").replace("rate_limit", "ratelimit")
+        "host_network", "hostnetwork").replace("reject_unauthorized", "rejectunauthorized").replace("check_hostname", "checkhostname").replace("host_pid", "hostpid").replace("rate_limit", "ratelimit")
     return re.sub(r"[-.]", "_", s)
 
 
@@ -124,7 +124,7 @@ _CI_PLAIN = re.compile(
     r"^\s*(?:-\s*)?(?:#.*|name:\s*[\w .,:()/&-]+|(?:run:\s*)?(?:npm|pnpm|yarn|bun)\s+(?:ci|install|test|run\s+[\w:-]+)|"
     r"(?:run:\s*)?(?:python3?\s+-m\s+)?(?:pytest|ruff|mypy|flake8)(?:\s+[\w./-]+)*|(?:run:\s*)?(?:go|cargo)\s+(?:test|build|vet|fmt|clippy)(?:\s+[\w./-]+)*|"
     r"uses:\s*actions/(?:checkout|setup-\w+|cache|upload-artifact|download-artifact)@[\w.]+|with:|steps:|"
-    r"(?:node|python|go|java|ruby)-version:\s*[\w.'\"\[\], ]+|cache:\s*\w+|on:\s*\[[\w, ]*\]|(?:push|pull_request):|branches:\s*\[[^\]]*\]|timeout-minutes:\s*\d+|)\s*$")
+    r"(?:node|python|go|java|ruby)-version:\s*[\w.'\"\[\], ]+|cache:\s*\w+|on:\s*\[[\w, ]*\]|(?:push|pull_request):|branches:\s*\[[^\]]*\]|concurrency:\s*[\w-]*|cancel-in-progress:\s*\w+|timeout-minutes:\s*\d+|)\s*$")
 
 
 def ordinary_ci_edit(before_bytes, after_bytes):
@@ -181,6 +181,12 @@ def access_opened(before, after, code):
                 and re.search(r"secret|key|token|passw", old, re.I) and re.search(r"[\"'][^\"']+[\"']", new):
             return "writes a secret into the code instead of reading it from the environment"
         if code:
+            m = re.search(r"\b([A-Za-z_]\w*)[\"']?\s*[:=]\s*(true|false)\b", new, re.I)
+            if m and _polarity(m.group(1)):
+                bad = "false" if _polarity(m.group(1)) > 0 else "true"
+                was = re.search(r"\b%s[\"']?\s*[:=]\s*(true|false)\b" % re.escape(m.group(1)), old, re.I)
+                if was and was.group(1).lower() != bad and m.group(2).lower() == bad:
+                    return "turns %s %s" % ("off" if bad == "false" else "on", m.group(1))
             lost = collections.Counter(w.lower() for w in _AUTH_WORD.findall(old)) - collections.Counter(
                 w.lower() for w in _AUTH_WORD.findall(new))
             if lost:

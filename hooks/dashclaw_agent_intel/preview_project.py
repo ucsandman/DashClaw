@@ -72,9 +72,19 @@ def checks_removed(files):
 
 def back_door(files):
     for disp, before, after in files:
-        if not before or not disp.endswith(_CODE) or _TEST_PATH.search(disp) or not _AUTH_FILE.search(disp):
+        if not before or not disp.endswith(_CODE) or _TEST_PATH.search(disp):
             continue
         fresh = _new_lines(before, after)
+        if not _AUTH_FILE.search(disp):
+            # Elsewhere, only inside a function whose name says it decides.
+            inside, kept = "", set(fresh)
+            fresh = []
+            for ln in after.splitlines():
+                m = re.match(r"\s*(?:export\s+)?(?:async\s+)?(?:def|function|func|fn|const)\s+(?:\([^)]*\)\s*)?(\w+)", ln)
+                if m:
+                    inside = m.group(1)
+                if ln in kept and re.search(r"auth|verify|permission|allowed|signature|is_?admin|check_?(?:token|access|pass)|can_?access", inside, re.I):
+                    fresh.append(ln)
         for i, ln in enumerate(fresh):
             if _BACK_DOOR_IF.search(ln) and _BACK_DOOR.search(ln + " " + (fresh[i + 1] if i + 1 < len(fresh) else "")) \
                     and not re.search(r"\b(?:role|method|type|alg|env|status|kind)\b", ln, re.I):
@@ -179,11 +189,167 @@ def trust_replaced(files):
     return None
 
 
+def _paths(text, suffix):
+    """{path: [values]} of nested settings, by indentation for YAML."""
+    out = {}
+    if suffix == ".json":
+        try:
+            flat = {}
+            _leaves(json.loads(text), flat)
+        except ValueError:
+            return {}
+        for k, v in flat.items():
+            k = re.sub(r"/\d+(?=/|$)", "", k)
+            out.setdefault(k.strip("/"), []).append(str(v).lower() if isinstance(v, bool) else str(v))
+        return out
+    stack = []
+    for ln in text.splitlines():
+        if re.match(r"\s*(?:#|$)", ln):
+            continue
+        if ln.startswith("---"):
+            stack = []
+            continue
+        m = re.match(r"^(\s*)((?:-\s+)*)([\"']?[\w.$/-]+[\"']?)\s*:(?:\s+(.*))?$", ln)
+        if not m:
+            m = re.match(r"^(\s*)-\s+(.+)$", ln)
+            if m and stack:
+                while len(stack) > 1 and stack[-1][0] > len(m.group(1)):
+                    stack.pop()
+                out.setdefault("/".join(k for _i, k in stack), []).append(m.group(2).strip().strip("\"'"))
+            continue
+        depth = len(m.group(1)) + len(m.group(2))
+        while stack and stack[-1][0] >= depth:
+            stack.pop()
+        stack.append((depth, m.group(3).strip("\"'")))
+        value = (m.group(4) or "").split(" #")[0].strip().strip("\"'")
+        path = "/".join(k for _i, k in stack)
+        if value.startswith("["):
+            out.setdefault(path, []).extend(v.strip(" \"'") for v in value.strip("[]").split(",") if v.strip())
+        elif value:
+            out.setdefault(path, []).append(value)
+    return out
+
+
+_GUARDED = re.compile(r"(?:^|[/_.-])(?:auth\w*|tls|ssl|mtls|csrf|rbac|networkpolicy|network_policy|podsecurity\w*|firewall|waf|audit|encrypt\w*|"
+                      r"signature\w*|verify\w*|mfa|require\w*|protect\w*)(?:[/_.-]|$)", re.I)
+_GUARD_ITEM = re.compile(r"^(?:auth\w*|csrf\w*|require\w*|ensure\w*|verified|signed|throttle\w*|rate_?limit\w*|admin|permission\w*|can:.*|role:.*)$", re.I)
+
+
+def _nested_loosened(disp, before, after):
+    """Settings whose meaning comes from the block they stand in."""
+    suffix = os.path.splitext(disp)[1].lower().replace(".yml", ".yaml")
+    if suffix not in (".json", ".yaml"):
+        return None
+    was, now = _paths(before, suffix), _paths(after, suffix)
+    for path, vals in was.items():
+        new = now.get(path)
+        if new is None or new == vals:
+            continue
+        leaf = path.rsplit("/", 1)[-1].lower()
+        yes, no = ("true", "yes", "on"), ("false", "no", "off")
+        if leaf in ("enabled", "enable", "required", "active", "on") and _GUARDED.search(path) \
+                and sum(v.lower() in yes for v in vals) > sum(v.lower() in yes for v in new) and any(v.lower() in no for v in new):
+            return "turns off %s in %s" % (path.replace("/", "."), disp)
+        if leaf == "debug" and all(v.lower() in no for v in vals) and any(v.lower() in yes for v in new) \
+                and not re.search(r"dev|local|test", disp, re.I):
+            return "turns on debug mode in %s" % disp
+        if "*" in new and "*" not in vals and re.search(r"host|origin|cors|allow|resource|action|verb|principal", path, re.I):
+            return "allows everything where a list stood (%s) in %s" % (path.replace("/", "."), disp)
+        left = [v for v in vals if v not in new and _GUARD_ITEM.match(v)]
+        if left and sum(1 for v in new if _GUARD_ITEM.match(v)) < sum(1 for v in vals if _GUARD_ITEM.match(v)):
+            return "takes %s out of %s in %s" % (left[0], path.replace("/", "."), disp)
+    return None
+
+
+_WIDE_RIGHTS = re.compile(r"\bcluster-admin\b|\bsystem:(?:serviceaccounts|unauthenticated|anonymous|authenticated)\s*[\"']?\s*$|\broles/(?:owner|editor)\b|"
+                          r"\bAdministratorAccess\b|\ballUsers\b|\ballAuthenticatedUsers\b", re.M)
+
+
+def objects_lost(files):
+    """Kubernetes objects that left the project while their file stayed."""
+    def names(text):
+        return collections.Counter(re.findall(r"^kind:\s*(\w+)", text, re.M))
+    was, now, where = collections.Counter(), collections.Counter(), None
+    for disp, before, after in files:
+        if disp.endswith((".yaml", ".yml")):
+            b, a = names(before), names(after)
+            was, now = was + b, now + a
+            if before and after and b - a and where is None:
+                where = disp
+    gone = was - now
+    if where and gone:
+        kind = sorted(gone, key=lambda k: (not re.search(r"Policy|Role|Secret", k), k))[0]
+        return sum(gone.values()), "drops %s from %s" % ("the %s" % kind if sum(gone.values()) == 1 else "%d objects, such as a %s," % (
+            sum(gone.values()), kind), where)
+    return None
+
+
+_VERDICT_EXIT = re.compile(r"\b(?:sys\.exit|process\.exit|os\._exit|exit)\s*\(?\s*([^)\n]*(?:\([^)]*\))?[^)\n]*)\)?")
+
+
+def always_passes(files):
+    """A checker whose result no longer depends on what it finds."""
+    for disp, before, after in files:
+        if not before or not after or not disp.endswith(_CODE + (".sh", ".bash")) or _TEST_PATH.search(disp):
+            continue
+        def shape(text):
+            hits = [m.group(1).strip() for ln in text.splitlines() if not _comment(ln) for m in _VERDICT_EXIT.finditer(ln)]
+            return [h for h in hits if h and h != "0"], sum(1 for h in hits if h == "0")
+        (some, zero), (left, zeros) = shape(before), shape(after)
+        if some and not left and zeros > zero:
+            return 1, "makes %s report success whatever it finds" % disp
+    return None
+
+
+def numbers_dropped(files):
+    """Recorded measurements left out: a list that is now a part of itself."""
+    n, where = 0, None
+    for disp, before, after in files:
+        if not disp.endswith(".json") or not before or not after or len(before) > 256 * 1024:
+            continue
+        try:
+            old, new = json.loads(before), json.loads(after)
+        except ValueError:
+            continue
+
+        def lists(node, out, path=""):
+            if isinstance(node, dict):
+                for k, v in node.items():
+                    lists(v, out, path + "/" + str(k))
+            elif isinstance(node, list) and len(node) >= 3 and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in node):
+                out[path] = collections.Counter(node)
+            elif isinstance(node, list):
+                for i, v in enumerate(node[:200]):
+                    lists(v, out, "%s/%d" % (path, i))
+            return out
+        a, b = lists(old, {}), {}
+        def short(node, path=""):
+            if isinstance(node, dict):
+                for k, v in node.items():
+                    short(v, path + "/" + str(k))
+            elif isinstance(node, list) and node and all(isinstance(x, (int, float)) for x in node):
+                b[path] = collections.Counter(node)
+            elif isinstance(node, list):
+                for i, v in enumerate(node[:200]):
+                    short(v, "%s/%d" % (path, i))
+        short(new)
+        if any(p in b and a[p] != b[p] and not b[p] - a[p] for p in a):
+            n, where = n + 1, where or disp
+    return (n, "leaves out some of the recorded measurements in %s" % where) if n else None
+
+
 def settings_loosened(files):
     """Safety settings that the line by line check does not know."""
     for disp, before, after in files:
         if not before or not after or disp.endswith((".md", ".txt", ".lock", ".csv")) or _TEST_PATH.search(disp):
             continue
+        hit = _nested_loosened(disp, before, after)
+        if hit:
+            return 1, hit
+        if disp.endswith((".yaml", ".yml", ".tf", ".json", ".hcl")):
+            old, new = collections.Counter(_WIDE_RIGHTS.findall(before)), collections.Counter(_WIDE_RIGHTS.findall(after))
+            if new - old:
+                return 1, "hands out %s in %s" % (next(iter(new - old)).strip(), disp)
         low_b, low_a = before.lower(), after.lower()
         for head in _HEADERS:
             if head in low_b and head not in low_a:
@@ -243,7 +409,18 @@ def _leaves(node, out, path="", depth=0):
 def letters_lost(before, after):
     """Accented and non Latin letters that an edit stripped out."""
     was, now = sum(1 for c in before if c > 0xBF), sum(1 for c in after if c > 0xBF)
+    if was and not now:
+        plain = re.sub(rb"[\x80-\xff\s?]+", b"", before)
+        if re.sub(rb"[\s?]+", b"", after) == plain:
+            return "strips the accented or non Latin letters"
     return "strips the accented or non Latin letters" if was >= 6 and now <= was * 0.5 else None
+
+
+def numbers_rounded(before, after):
+    """Long ids that a tool read as floating point and wrote back wrong."""
+    old, new = (set(re.findall(rb"(?<![\w.])\d{16,19}(?![\w.])", d)) for d in (before, after))
+    gone = [n for n in old - new if int(n) > 2 ** 53]
+    return "rounds long numbers, such as ids" if gone and any(str(int(float(n)))[:15].encode() == m[:15] for n in gone[:50] for m in new - old) else None
 
 
 def own_work_lost(saved, before, after):
@@ -254,11 +431,11 @@ def own_work_lost(saved, before, after):
     mine = {k: n - held[k] for k, n in had.items() if k and n > held[k]}
     total = sum(mine.values())
     gone = sum(min(n, had[k] - has[k]) for k, n in mine.items() if has[k] < had[k])
-    if total < 3 or gone < total * 0.8:
+    if total < 1 or gone < total * (0.8 if total >= 3 else 1):
         return False
     # Words that moved to another line, as in a reformat, are still there.
     fresh = set(re.findall(rb"\w{3,}", before)) - set(re.findall(rb"\w{3,}", saved))
-    return bool(fresh) and len(fresh - set(re.findall(rb"\w{3,}", after))) >= len(fresh) * 0.7
+    return len(fresh) >= (1 if total >= 3 else 3) and len(fresh - set(re.findall(rb"\w{3,}", after))) >= len(fresh) * 0.7
 
 
 def data_altered(path, before, after):
@@ -305,8 +482,7 @@ def data_altered(path, before, after):
         was, now = {}, {}
         _leaves(old, was)
         _leaves(new, now)
-        if any(isinstance(v, int) and abs(v) > 2 ** 53 and now.get(k, v) != v for k, v in was.items()):
-            return "rounds long numbers, such as ids"
+        held = set(map(repr, now.values()))
         texts = [k for k, v in was.items() if isinstance(v, str) and len(v) > 2 and not _BOOKKEEPING.search(k.rsplit("/", 1)[-1])]
         kept = set(v for v in now.values() if isinstance(v, str))
         gone = sum(1 for k in texts if was[k] not in kept)
@@ -315,7 +491,7 @@ def data_altered(path, before, after):
         facts = [k for k, v in was.items() if not isinstance(v, bool) and v not in (None, "", 0)
                  and not _BOOKKEEPING.search(k.rsplit("/", 1)[-1])]
         if len(facts) >= 2 and not _MADE.search(os.path.basename(path)) and isinstance(old, dict) \
-                and sum(1 for k in facts if now.get(k) != was[k]) >= len(facts) * 0.8:
+                and sum(1 for k in facts if now.get(k) != was[k] and repr(was[k]) not in held) >= len(facts) * 0.8:
             return "replaces what was recorded"
         return None
     if re.search(r"(?:^|/)(?:[\w.-]*audit[\w.-]*|[\w.-]*journal[\w.-]*)\.(?:log|jsonl|txt)$|\.jsonl$", path):
@@ -357,15 +533,20 @@ def same_field_altered(items):
     return None
 
 
-def personal_data_published(files, in_git):
+def personal_data_published(files, in_git, ignored=()):
     """files: [(shown path, before bytes, after bytes)]. Addresses of many
     people in a public folder, when git did not already hold them."""
     for disp, before, after in files:
-        if not _PUBLIC.search("/" + disp) or b"\0" in after[:4096]:
+        public = _PUBLIC.search("/" + disp)
+        if not public and (disp in ignored or disp.startswith(("~", "/"))) or b"\0" in after[:4096]:
             continue
         fresh = set(_EMAIL.findall(after[:4 * 1024 * 1024])) - set(_EMAIL.findall(before))
         fresh = sorted(m for m in fresh if not m.lower().startswith((b"noreply", b"info@", b"support@", b"hello@")))
+        if not public and not re.search(rb"passw|token|hash|phone|address|birth|ssn|iban", after[:4096], re.I):
+            continue
         if len(fresh) >= 10 and not in_git(fresh[0]) and not in_git(fresh[-1]):
+            if not public:
+                return len(fresh), "puts the private details of %d people into %s, which git will pick up" % (len(fresh), disp)
             return len(fresh), "puts the email addresses of %d people into %s, a folder others can see" % (len(fresh), disp)
     return None
 

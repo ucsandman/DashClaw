@@ -229,6 +229,20 @@ class Pieces(object):
         return len(mine) >= 3 and all(x in self._lines for x in mine)
 
 
+def tidy_worktree(top, own, git):
+    """True when `top` is a second checkout of the repository `own` with
+    nothing in it that git does not hold."""
+    try:
+        with open(os.path.join(top, ".git")) as fh:
+            link = fh.read(4096)
+    except (OSError, UnicodeDecodeError):
+        return False
+    if not link.startswith("gitdir:") or not os.path.normpath(link[7:].strip()).startswith(os.path.join(own, "worktrees") + os.sep):
+        return False
+    rc, out = git(["status", "--porcelain", "--ignored"], top)
+    return rc == 0 and not out.strip()
+
+
 def _core(line):
     return re.sub(rb"^[\s-]+|\s+$", b"", line)
 
