@@ -63,17 +63,22 @@ export interface ApprovalActionView {
 export interface ApprovalMessageContent {
   /** "DashClaw approval needed" */
   title: string;
-  /** One line that fits a notification or SMS: the plain sentence when confident, else type + goal. */
+  /** One line that fits a notification or SMS: the plain sentence when confident, else type + request. */
   summary: string;
+  /** That line before it was cut, for a channel with less room. Never a note about the request. */
+  fullSummary: string;
+  /** Whether that line alone says all of it. When false, a short message points to the rest. */
+  summaryIsWhole: boolean;
   agent: string;
   actionType: string;
   risk: number;
-  /** The third one is for a strict channel: the agent says it can be undone, and DashClaw has not confirmed it. */
+  /** The third one: nothing DashClaw recorded confirms that it can be undone. */
   reversibleLabel: 'reversible' | 'irreversible' | 'reversibility not confirmed';
-  /** Plain-language sentence followed by its warnings. Empty when the translator has no confident read. */
+  /** Plain-language sentence, its warnings, and what DashClaw did not record. */
   plainLines: string[];
   /**
-   * The declared goal, untruncated. Fit it to your channel's limit with
+   * What the approval covers, untruncated: the recorded act, or the agent's
+   * description when no act was recorded. Fit it to your channel's limit with
    * fitText(). Empty on a strict channel: leave the block out.
    */
   goal: string;
@@ -90,7 +95,11 @@ export interface ChannelReadiness {
 }
 
 export interface MintedLink {
-  /** Absolute URL of the confirm page for this approval (opens /approve in link mode). */
+  /**
+   * Absolute URL of the confirm page for this approval (opens /approve in link
+   * mode). The token sits after the `#`, which a browser never sends, so it
+   * reaches no access log and no Referer header.
+   */
   url: string;
   /**
    * The link token on its own. Only email and text messages may carry it: it
@@ -185,8 +194,13 @@ export interface ChannelHttpResponse {
 
 /** How a verified callback names the approval it answers. */
 export type DecisionTarget =
-  /** The provider signed the whole body, so the action id in it is trustworthy (Slack). */
-  | { actionId: string }
+  /**
+   * The provider signed the whole body (Slack). That proves who pressed, not
+   * who wrote the message: anything holding the same bot token can post a
+   * button with any id in it. So the press also names its message, and only a
+   * message DashClaw sent for this action counts.
+   */
+  | { actionId: string; message: { id: string; channelRef: string } }
   /** A short code the person typed. The pipeline maps it to an action and burns it. */
   | { replyCode: string; recipient?: string | null }
   /** A DashClaw-signed one-time link token (the /approve link page). */
@@ -256,6 +270,8 @@ export interface ChannelAdapter {
   label: string;
   /** Its messages carry one time button tokens, because the provider does not sign the body. */
   buttonTokens?: boolean;
+  /** Its provider delivers a callback again when it is answered with a 5xx. */
+  retriesOnError?: boolean;
   readiness(config: ChannelConfig): ChannelReadiness;
   /** Provider ids of the people on this channel's approver list, as its answers name them. */
   approvers?(config: ChannelConfig): string[];

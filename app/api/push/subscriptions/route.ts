@@ -5,11 +5,13 @@ import { NextResponse } from 'next/server';
 import { getSql } from '../../../lib/db';
 import { getOrgId, getOrgRole, getUserId } from '../../../lib/org';
 import { apiErrorResponse } from '../../../lib/apiErrors';
+import { logActivity } from '../../../lib/audit';
 import { loadChannelConfig } from '../../../lib/approval-channels/config';
 import { ensureVapid, isSafePushEndpoint } from '../../../lib/approval-channels/push';
 import {
   countPushSubscriptionsForUser,
   deletePushSubscriptionByEndpoint,
+  deletePushSubscriptionById,
   prunePushSubscriptionsForUser,
   upsertPushSubscription,
 } from '../../../lib/repositories/push-subscriptions.repository';
@@ -97,12 +99,28 @@ export async function POST(request: Request) {
   }
 }
 
-/** DELETE /api/push/subscriptions { endpoint }: stop notifying this browser. */
+/**
+ * DELETE /api/push/subscriptions
+ *   { endpoint }   stop notifying this browser, one of the caller's own
+ *   { id }         remove any phone in this org, for one that was lost or whose
+ *                  owner is gone. It can only be turned on again from that phone.
+ */
 export async function DELETE(request: Request) {
   try {
     const who = principalOrRefusal(request);
     if (who instanceof NextResponse) return who;
     const body = await request.json().catch(() => null);
+    if (typeof body?.id === 'string' && body.id) {
+      const sql = getSql();
+      if (!(await deletePushSubscriptionById(sql, who.orgId, body.id))) {
+        return NextResponse.json({ error: 'That phone is no longer registered' }, { status: 404 });
+      }
+      logActivity({
+        orgId: who.orgId, actorId: who.userId, action: 'push_device.removed',
+        resourceType: 'push_device', resourceId: body.id, request,
+      }, sql);
+      return NextResponse.json({ ok: true });
+    }
     const endpoint = body?.endpoint;
     if (typeof endpoint !== 'string' || !endpoint || endpoint.length >= MAX_ENDPOINT_CHARS) {
       return NextResponse.json({ error: 'endpoint is required' }, { status: 400 });

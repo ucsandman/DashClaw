@@ -172,7 +172,7 @@ describe('strict, the default', () => {
     stored({ ...action, created_by: 'system:approval-channel-test', agent_id: 'dashclaw-channel-test' });
     setting('REMOTE_APPROVAL_ROUTING', '[]');
     await send(action, sql, 'org_1');
-    expect(lastMessage().embeds[0].fields.at(-1)).toMatchObject({ name: 'Goal', value: action.declared_goal });
+    expect(lastMessage().embeds[0].fields.at(-1)).toMatchObject({ name: 'Request', value: action.declared_goal });
     expect(styles(lastMessage())).toEqual([3, 4, 5]);
   });
 

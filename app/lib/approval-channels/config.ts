@@ -120,7 +120,12 @@ export async function loadChannelConfig(
     let value = typeof row.value === 'string' ? row.value : '';
     if (row.encrypted && value) {
       const plain = decrypt(value, `${orgId}:${key}`);
-      if (!plain) continue; // undecryptable ciphertext is treated as unset, never used raw
+      if (!plain) {
+        // Unset, never used raw. The environment value it replaced does not
+        // come back: that may be the very secret somebody rotated away.
+        delete config[key];
+        continue;
+      }
       value = plain;
     }
     if (value !== '') config[key] = value;

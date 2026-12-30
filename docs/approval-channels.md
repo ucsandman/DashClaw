@@ -34,15 +34,16 @@ Every other request arrives without buttons, answer links or reply codes. It say
 
 An admin can switch one channel to **Any request**. The other channels stay as they are.
 
-- **What it exposes.** The full request goes to that provider: the agent, the action, the risk and the goal, which is text the agent wrote and can contain commands, paths and names. Everyone who can read that Slack channel, PagerDuty incident or mailbox can read it.
+- **What it exposes.** The full request goes to that provider: the agent, the action, the risk, the command that was recorded and the agent's own description of it. Both can contain paths and names. Everyone who can read that Slack channel, PagerDuty incident or mailbox can read it.
 - **What it allows.** Everyone on that channel's approver list can approve any pending request, whatever its risk. For phone notifications that is every admin with notifications on. An approver who is not linked to an admin can answer what an agent created. A request that a signed in person created needs a linked approver, because DashClaw cannot otherwise tell whether they are the same person. An approver who is linked must still be a current admin, or they cannot answer.
-- **What it does not change.** Nobody can answer a request they created. A command in which an older DashClaw client hid a value without saying which one still has to be answered in DashClaw, because a second command may be hidden there. Update the client to stop seeing those. Routing rules, provider signatures, approver lists, one time credentials and expiry all still apply.
+- **What it says.** The message starts with what DashClaw recorded, because that is what an approval covers. The agent's description comes after it, as "The agent describes it as". A message that has no room for all of it says so and links to the rest. When no command was recorded, it says that too: judge such a request in DashClaw.
+- **What it does not change.** Nobody can answer a request they created. A request in which DashClaw masked a secret is answered in DashClaw, because the message cannot show all that would run. A command in which an older DashClaw client hid a value without saying which one still has to be answered in DashClaw, because a second command may be hidden there. Update the client to stop seeing those. Routing rules, provider signatures, approver lists, one time credentials and expiry all still apply.
 
 To turn it on:
 
 1. Sign in to DashClaw as an admin and open **Integrations**.
 2. Open the channel's row under **Approval channels**.
-3. Under **Can answer**, choose **Any request**. DashClaw says what that allows and asks once more. For Slack the button reads **Let Slack answer any request**. **Keep safe requests only** leaves everything as it was.
+3. Under **Can answer**, choose **Any request**. DashClaw says what that allows and asks once more. For Slack the button reads **Let Slack answer any request**. **Keep safe requests only** leaves everything as it was. The question names everybody who is on the approver list at that moment. Read the names: an API key can add an approver while a channel answers safe requests only.
 
 Choose **Safe requests only** to go back. DashClaw checks the setting again when an answer arrives, so messages that are already out follow the change too.
 
@@ -113,7 +114,7 @@ The security design of the public callbacks is in the [Security guide](./SECURIT
 
 ## Before you start
 
-Behind a reverse proxy you control, set `TRUST_PROXY=true`. Rate limits then count each caller separately. Without it DashClaw cannot tell callers apart, so the shared limit is not applied to the callback endpoints: one stranger could otherwise use it up and lock every approver out.
+Behind a reverse proxy you control, set `TRUST_PROXY=true`. Rate limits then count each caller separately. Without it DashClaw cannot tell callers apart, so the shared limit is not applied to approval links. The provider callbacks are never limited this way, because a provider calls from the same addresses for all of its customers: one stranger could otherwise use the limit up and lock every approver out.
 
 1. `NEXTAUTH_URL` is your public https origin. Links use it, Twilio signs it, and a safe request can only be answered in a channel when it is set.
 2. `NEXTAUTH_SECRET` is at least 16 characters. It signs links and button tokens.
@@ -148,7 +149,7 @@ Replace `<host>` with your instance. The default org needs no query string. Any 
 
 Settings: `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, `SLACK_APPROVAL_CHANNEL_ID` (once approvers are listed, falls back to `SLACK_CHANNEL_ID`; an instance that only uses Slack for alerts never gets approvals there), `SLACK_APPROVER_USER_IDS`, `SLACK_TEAM_ID` (optional).
 
-1. At `api.slack.com/apps`, create an app in your workspace. Add the bot token scope `chat:write`. Install it, then copy the Bot User OAuth Token and the Signing Secret.
+1. At `api.slack.com/apps`, create an app in your workspace that only DashClaw uses. Whoever holds the bot token of an app can change its messages, so do not share this one with an agent or another tool. Add the bot token scope `chat:write`. Install it, then copy the Bot User OAuth Token and the Signing Secret.
 2. Under **Interactivity and Shortcuts**, turn interactivity on and set the Request URL to the Slack callback URL.
 3. Invite the bot to the approvals channel. Copy the channel id and each approver's member id (profile, three dots, **Copy member ID**). Copy the workspace id if you want the extra check.
 
@@ -192,6 +193,7 @@ Settings: `PAGERDUTY_ROUTING_KEY`, `PAGERDUTY_WEBHOOK_SECRET`, `PAGERDUTY_APPROV
 1. On a service, add an **Events API v2** integration and copy the integration (routing) key.
 2. Under **Integrations**, **Generic Webhooks (v3)**, add the PagerDuty callback URL with the event `incident.annotated`, scoped to that service. Copy the signing secret.
 3. Copy each approver's PagerDuty user id.
+4. Keep account level PagerDuty API keys away from agents. Such a key can write a note in anyone's name, so it can answer as an approver. While an agent holds one, leave this channel on **Safe requests only**.
 
 ## Telegram and Discord
 
@@ -207,12 +209,12 @@ Telegram buttons carry a one time token. Approvals that were already waiting whe
 
 Serve DashClaw over public https. No keys are required: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` are optional, and a key pair is generated and stored encrypted on first use (this needs `ENCRYPTION_KEY`).
 
-Only a signed in person can register a device. API keys, the operator key and OAuth clients are refused with 403. Only the person who registered a device can remove it.
+Only a signed in person can register a device. API keys, the operator key and OAuth clients are refused with 403. The person can turn notifications off on the device. For a phone that was lost, a signed in admin removes it on **Integrations**, in the Phone notification row under **Devices with notifications on**.
 
 - **Android:** open `/approve` as an admin and tap **Turn on notifications**.
 - **iPhone (iOS 16.4 or later):** open `/approve`, tap Share, then **Add to Home Screen**. Open it from the icon, then turn on notifications. Apple only allows web push for an installed home screen app.
 
-On Android and on a computer the notification has Approve and Deny buttons when the request can be answered there, and **Review** when it cannot. An action that cannot be undone never gets a one tap Approve. An iPhone shows no buttons, because Apple does not support them: tap the notification to open that request in DashClaw and answer there.
+On Android and on a computer the notification has Approve and Deny buttons when the request can be answered there, and **Review** when it cannot. An action that cannot be undone never gets a one tap Approve, and neither does one the notification is too short to show in full. An iPhone shows no buttons, because Apple does not support them: tap the notification to open that request in DashClaw and answer there.
 
 A notification button calls the normal signed in API as the admin who is signed in on that device, so push adds no unauthenticated entry point.
 
@@ -227,6 +229,10 @@ Open the **Integrations** page and choose **Send test approval**. Then answer it
 To try the channels without any provider account, run `npm run channels:demo`. It starts DashClaw and an emulator for each provider on your own machine. See [the harness README](../scripts/mobile-acceptance/README.md).
 
 ## Troubleshooting
+
+### Slack says "DashClaw did not send this message"
+
+The button was on a message that DashClaw did not send for that request, or the request was deleted. Nothing was recorded. Answer in DashClaw, and find out who posted the message: only something that holds the bot token of your Slack app can.
 
 ### The message says "Full review required"
 
@@ -270,7 +276,7 @@ That is intended. Acknowledge and Resolve never answer an approval. Add a note t
 
 ### An email or SMS link says it is no longer valid
 
-Links work once, die when the approval is answered anywhere, and expire with the approval. They also die when the recipient leaves the approver list or the channel is turned off.
+Links work once, die when the approval is answered anywhere, and expire with the approval. An answer that was refused uses the link up as well. They also die when the recipient leaves the approver list or the channel is turned off.
 
 ## Not yet verified live
 

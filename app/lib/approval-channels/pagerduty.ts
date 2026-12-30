@@ -108,7 +108,7 @@ export function buildTriggerEvent(input: {
         action: content.actionType,
         risk: content.risk,
         reversible: content.reversibleLabel,
-        ...(content.goal ? { goal: fitText(content.goal, GOAL_LIMIT) } : {}),
+        ...(content.goal ? { request: fitText(content.goal, GOAL_LIMIT) } : {}),
         action_id: content.actionId,
         ...(code ? { reply_code: code } : {}),
       },
@@ -142,6 +142,7 @@ async function resolveIncident(config: ChannelConfig, key: string): Promise<bool
 export const pagerdutyAdapter: ChannelAdapter = {
   id: 'pagerduty',
   label: 'PagerDuty',
+  retriesOnError: true,
   approvers: (config) => listSetting(config.PAGERDUTY_APPROVER_USER_IDS),
 
   readiness(config) {
@@ -241,7 +242,8 @@ export const pagerdutyAdapter: ChannelAdapter = {
             await resolveIncident(respondCtx.config, dedupKey(actionId));
           }
         }
-        return ok();
+        // PagerDuty has no way to tell the person, but it does deliver again.
+        return outcome.status === 'error' ? { status: 500 } : ok();
       },
     };
   },

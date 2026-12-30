@@ -75,7 +75,8 @@ export async function mintChannelLink(
     });
     if (stored) {
       return {
-        url: `${input.baseUrl}/approve?link=${encodeURIComponent(token)}`,
+        // After the #, so no browser sends the token to a server, a log or a Referer.
+        url: `${input.baseUrl}/approve?link=1#${token}`,
         token,
         buttons,
         replyCode,

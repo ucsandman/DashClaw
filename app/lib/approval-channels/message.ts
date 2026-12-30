@@ -4,10 +4,13 @@
  * of them say the same sentence the /approvals card shows.
  */
 import { describeAction, plainNotificationLines } from '../plain-language';
+import { IRREVERSIBLE_TEXT } from '../plain-language/types';
+import { buildApprovalPreview } from '../plain-language/approval-preview';
 import type { RemoteApprovalPreview } from '../remoteApprovals';
 import type { ApprovalActionView, ApprovalMessageContent } from './types';
 
 const SUMMARY_LIMIT = 140;
+const DESCRIPTION_LIMIT = 500;
 
 /**
  * Fit text into `budget` characters, saying so when it cuts. An invisible
@@ -27,25 +30,81 @@ function isIrreversible(flag: unknown): boolean {
   return flag === false || flag === 0 || flag === '0';
 }
 
-export function buildApprovalContent(action: ApprovalActionView): ApprovalMessageContent {
-  const goal = action.declared_goal || '—';
-  const actionType = action.action_type || 'unknown';
+/**
+ * Text an agent wrote can carry control characters and direction marks that
+ * make a command read differently from what it is. Show them as a visible mark.
+ */
+export function visibleText(text: string): string {
+  return text
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]|(?![\n\t])\p{Cc}/gu, '\ufffd');
+}
+
+/** For a labelled field: a line break in an agent's name must not start a line of its own. */
+function oneLine(text: unknown): string {
+  return visibleText(String(text ?? '')).replace(/\s+/g, ' ').trim();
+}
+
+/** A command over several lines, on one line and still read as several commands. */
+function flatCommand(text: string): string {
+  return text.trim().replace(/\s*\n\s*/g, '; ').replace(/\s+/g, ' ');
+}
+
+/**
+ * The full request, for a channel an admin lets answer any request.
+ *
+ * The approval covers the act the guard recorded, so that is what a message
+ * shows. The agent's own description comes after it and is labelled: an agent
+ * can describe one command and send another, and a hook cuts its description
+ * at 2000 characters. `context` is the stored context of the guard decision.
+ */
+export function buildApprovalContent(action: ApprovalActionView, context: unknown = null): ApprovalMessageContent {
+  const described = visibleText(action.declared_goal || '').trim();
+  const review = buildApprovalPreview({
+    action_type: action.action_type, declared_goal: action.declared_goal, risk_score: action.risk_score, context,
+  });
+  const recorded = review.evidence.filter((item) => item.source === 'guard');
+  const command = recorded.find((item) => item.kind === 'command')?.text;
+  const actText = visibleText(recorded.map((item) => item.text).join('\n\n'));
+  const partial = recorded.some((item) => item.incomplete);
+
+  const actionType = oneLine(action.action_type) || 'unknown';
   const plain = describeAction({
     action_type: action.action_type,
-    declared_goal: action.declared_goal,
+    declared_goal: command ? `Bash: ${command}` : actText ? null : action.declared_goal,
     risk_score: action.risk_score,
+    target: review.target,
   });
-  const plainLines = plainNotificationLines(plain);
-  const summarySource = plainLines.length > 0 ? (plainLines[0] as string) : `${actionType}: ${goal}`;
+  const plainLines = plainNotificationLines(plain).map(visibleText);
+  const sentence = plainLines[0];
+
+  const request = actText || described || '—';
+  const line = sentence ? oneLine(sentence)
+    : actText && !command ? oneLine(`${review.summary}: ${review.target ?? actText}`)
+      : `${actionType}: ${flatCommand(request)}`;
+  // Nothing to add when the description is the recorded command, whole or cut short.
+  const words = described.replace(/^[\w.-]+: /, '');
+  const adds = Boolean(actText && words && !actText.includes(words));
+
   return {
     title: 'DashClaw approval needed',
-    summary: fitText(summarySource.replace(/\s+/g, ' ').trim(), SUMMARY_LIMIT),
-    agent: action.agent_id || 'unknown',
+    summary: fitText(line, SUMMARY_LIMIT),
+    fullSummary: line,
+    summaryIsWhole: !partial && line.length <= SUMMARY_LIMIT
+      && (sentence ? plain.confidence === 'high' || line === oneLine(request) : Boolean(command) || !actText),
+    agent: oneLine(action.agent_id) || 'unknown',
     actionType,
     risk: action.risk_score ?? 0,
-    reversibleLabel: isIrreversible(action.reversible) ? 'irreversible' : 'reversible',
-    plainLines,
-    goal,
+    reversibleLabel: isIrreversible(action.reversible) || plain.reversible === false
+      || plain.warnings.includes(IRREVERSIBLE_TEXT) || review.reversibility === 'irreversible'
+      ? 'irreversible'
+      : review.reversibility === 'reversible' ? 'reversible' : 'reversibility not confirmed',
+    plainLines: [
+      ...plainLines,
+      ...(partial ? ['DashClaw recorded only part of this request.'] : []),
+      ...(actText ? [] : ['This is the agent\'s own description. No command was recorded.']),
+    ],
+    goal: adds ? `${request}\n\nThe agent describes it as: ${fitText(oneLine(described), DESCRIPTION_LIMIT)}` : request,
     actionId: action.action_id,
   };
 }
@@ -62,6 +121,9 @@ export function buildBoundedContent(preview: RemoteApprovalPreview, action: Appr
   return {
     title: 'DashClaw approval needed',
     summary: preview.summary,
+    fullSummary: preview.summary,
+    // Only a request the fixed description covers in full can be answered here.
+    summaryIsWhole: preview.interactive,
     agent: preview.agent,
     actionType: preview.category,
     risk: preview.risk ?? 0,

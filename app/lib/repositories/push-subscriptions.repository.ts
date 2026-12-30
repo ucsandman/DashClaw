@@ -6,6 +6,7 @@
  * has to be one atomic statement (see claimVapidKeys).
  */
 import crypto from 'node:crypto';
+import { LOCAL_ADMIN_ID, localAdminSignsIn } from '../approval-channels/approver-accounts';
 import type { SqlTag } from '../types/db';
 
 export interface PushSubscriptionRow {
@@ -86,8 +87,8 @@ export async function prunePushSubscriptionsForUser(
 /**
  * Every subscription that should hear about this org's approvals. A person who
  * is known to have left the org or lost the admin role is skipped: only admins
- * can approve, and a push shows the action. Principals with no users row (the
- * local admin, an API key) were checked when they subscribed.
+ * can approve, and a push shows the action. The shared password sign in has no
+ * users row, so its phones count only while that sign in is on.
  */
 export async function listPushSubscriptionsForOrg(sql: SqlTag, orgId: string): Promise<PushSubscriptionRow[]> {
   const rows = await sql`
@@ -100,7 +101,8 @@ export async function listPushSubscriptionsForOrg(sql: SqlTag, orgId: string): P
       )
     ORDER BY s.created_at DESC
   `;
-  return rows as unknown as PushSubscriptionRow[];
+  return (rows as unknown as PushSubscriptionRow[])
+    .filter((row) => row.user_id !== LOCAL_ADMIN_ID || localAdminSignsIn(orgId));
 }
 
 export async function getPushSubscriptionById(
@@ -120,7 +122,7 @@ export async function countPushSubscriptionsForUser(sql: SqlTag, orgId: string, 
   return Number(rows[0]?.count ?? 0);
 }
 
-/** A person removes their own device. Another admin's device is not theirs to remove. */
+/** A person turns notifications off on the device in their hand. */
 export async function deletePushSubscriptionByEndpoint(
   sql: SqlTag,
   orgId: string,
@@ -133,9 +135,10 @@ export async function deletePushSubscriptionByEndpoint(
   `;
 }
 
-/** Used when the push service says the subscription no longer exists. */
-export async function deletePushSubscriptionById(sql: SqlTag, orgId: string, id: string): Promise<void> {
-  await sql`DELETE FROM push_subscriptions WHERE id = ${id} AND org_id = ${orgId}`;
+/** The push service says it no longer exists, or an admin removed it. True when there was one. */
+export async function deletePushSubscriptionById(sql: SqlTag, orgId: string, id: string): Promise<boolean> {
+  const rows = await sql`DELETE FROM push_subscriptions WHERE id = ${id} AND org_id = ${orgId} RETURNING id`;
+  return rows.length > 0;
 }
 
 export async function markPushSuccess(sql: SqlTag, orgId: string, id: string): Promise<void> {

@@ -63,10 +63,10 @@ export function widensChannelPolicy(key: unknown, value: unknown): boolean {
 
 /** What decides who a channel's answers come from: its approver list, and what proves or delivers an answer. */
 const IDENTITY_KEYS: Partial<Record<RemoteApprovalChannel, readonly string[]>> = {
-  slack: ['SLACK_APPROVER_USER_IDS', 'SLACK_SIGNING_SECRET', 'SLACK_TEAM_ID'],
-  teams: ['TEAMS_APPROVER_AAD_IDS', 'TEAMS_APP_ID', 'TEAMS_TENANT_ID'],
-  email: ['APPROVAL_EMAIL_TO', 'RESEND_API_KEY', 'SENDGRID_API_KEY'],
-  sms: ['SMS_APPROVER_NUMBERS', 'TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN'],
+  slack: ['SLACK_APPROVER_USER_IDS', 'SLACK_SIGNING_SECRET', 'SLACK_TEAM_ID', 'SLACK_BOT_TOKEN', 'SLACK_APPROVAL_CHANNEL_ID', 'SLACK_CHANNEL_ID'],
+  teams: ['TEAMS_APPROVER_AAD_IDS', 'TEAMS_APP_ID', 'TEAMS_APP_PASSWORD', 'TEAMS_TENANT_ID', 'TEAMS_CONVERSATION_REF'],
+  email: ['APPROVAL_EMAIL_TO', 'APPROVAL_EMAIL_FROM', 'RESEND_API_KEY', 'SENDGRID_API_KEY', 'SENDGRID_FROM_EMAIL', 'ALERT_FROM_EMAIL'],
+  sms: ['SMS_APPROVER_NUMBERS', 'TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_PHONE_NUMBER'],
   pagerduty: ['PAGERDUTY_APPROVER_USER_IDS', 'PAGERDUTY_WEBHOOK_SECRET', 'PAGERDUTY_ROUTING_KEY'],
 };
 

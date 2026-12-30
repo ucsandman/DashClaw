@@ -35,6 +35,14 @@ export interface ApprovalChannelStatus {
   answersAny: boolean;
   approvers: ChannelApprover[];
   subscribedDevices?: number | null;
+  devices?: PushDevice[];
+}
+
+interface PushDevice {
+  id: string;
+  adminId: string;
+  device: string;
+  added_at: string;
 }
 
 export interface ApprovalChannelTest {
@@ -177,8 +185,8 @@ const DEMO_STATUS: StatusResponse = {
     { id: 'teams', label: 'Microsoft Teams', answersAny: false, approvers: [{ id: 'teams:00000000-0000-4000-8000-000000000001', adminId: null }], enabled: true, canSend: false, canReceive: true, missing: ['TEAMS_CONVERSATION_REF'], callbackUrl: 'https://dashclaw.example.com/api/approval-channels/teams', notes: "Sends a card to each approver's personal chat with the DashClaw bot. Each approver adds the bot to their own chat once." },
     { id: 'email', label: 'Email', answersAny: false, approvers: [{ id: 'email:dana@example.com', adminId: 'usr_demo_admin' }], enabled: true, canSend: true, canReceive: true, missing: [], callbackUrl: null, notes: 'Sends each approver their own message with single use links. A link stops working the moment the approval is answered anywhere.' },
     { id: 'sms', label: 'SMS', answersAny: false, approvers: [{ id: 'sms:+15005550001', adminId: null }], enabled: false, canSend: true, canReceive: true, missing: [], callbackUrl: 'https://dashclaw.example.com/api/approval-channels/sms', notes: 'Texts each approver a code and a single use link. They answer by replying YES or NO with the code. Both stop working the moment the approval is answered anywhere.' },
-    { id: 'pagerduty', label: 'PagerDuty', answersAny: false, approvers: [], enabled: true, canSend: true, canReceive: false, missing: ['PAGERDUTY_WEBHOOK_SECRET', 'PAGERDUTY_APPROVER_USER_IDS'], callbackUrl: 'https://dashclaw.example.com/api/approval-channels/pagerduty', notes: 'Opens an incident. It is answered by an incident note such as "approve K7FM". Acknowledge and Resolve never answer an approval.' },
-    { id: 'push', label: 'Phone notification', answersAny: false, approvers: [], enabled: true, canSend: true, canReceive: true, missing: [], callbackUrl: null, notes: 'Notifies every phone that turned on notifications on the phone approval page (/approve).', subscribedDevices: 2 },
+    { id: 'pagerduty', label: 'PagerDuty', answersAny: false, approvers: [], enabled: true, canSend: true, canReceive: false, missing: ['PAGERDUTY_WEBHOOK_SECRET', 'PAGERDUTY_APPROVER_USER_IDS'], callbackUrl: 'https://dashclaw.example.com/api/approval-channels/pagerduty', notes: 'Opens an incident. It is answered by an incident note such as "approve K7FMQ3". Acknowledge and Resolve never answer an approval.' },
+    { id: 'push', label: 'Phone notification', answersAny: false, approvers: [], enabled: true, canSend: true, canReceive: true, missing: [], callbackUrl: null, notes: 'Notifies every phone that turned on notifications on the phone approval page (/approve).', subscribedDevices: 2, devices: [{ id: 'psub_demo_1', adminId: 'usr_demo_admin', device: 'iPhone', added_at: '2026-12-01T09:00:00Z' }, { id: 'psub_demo_2', adminId: 'usr_demo_admin', device: 'Windows computer', added_at: '2026-12-08T14:30:00Z' }] },
     { id: 'telegram', label: 'Telegram', answersAny: false, approvers: [{ id: 'telegram:100200300', adminId: 'usr_demo_admin', linkedOnServer: true }], enabled: true, canSend: true, canReceive: true, missing: [], callbackUrl: 'https://dashclaw.example.com/api/telegram/webhook', notes: 'Sends a private message with Approve and Deny buttons to one admin. It is set up with environment variables on the server, once for the whole instance.' },
     { id: 'discord', label: 'Discord', answersAny: false, approvers: [], enabled: true, canSend: false, canReceive: false, missing: ['DISCORD_BOT_TOKEN', 'DISCORD_APPROVER_USER_ID', 'DISCORD_PUBLIC_KEY', 'DISCORD_APPROVER_ORG_ID'], callbackUrl: 'https://dashclaw.example.com/api/discord/interactions', notes: 'Sends a direct message with Approve and Deny buttons to one approver. It is set up with environment variables on the server, once for the whole instance.' },
   ],
@@ -409,6 +417,28 @@ export default function ApprovalChannelsSection({
       if (linked && !approver.linkedOnServer) links[approver.id] = linked;
     }
     void savePolicy(channel, APPROVER_LINKS_KEY, JSON.stringify(links), `${channel.label} approver account saved.`);
+  }
+
+  async function removeDevice(channel: ApprovalChannelStatus, device: PushDevice) {
+    if (busyRow) return;
+    setBusyRow(channel.id);
+    setRowError(null);
+    try {
+      const res = await fetch('/api/push/subscriptions', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: device.id }),
+      });
+      // 404: it is gone already, which is what was asked for.
+      if (!res.ok && res.status !== 404) throw new Error(await readError(res, `The phone was not removed (HTTP ${res.status}).`));
+      await load();
+      setAnnouncement(`${device.device} removed. It gets no more approval notifications.`);
+    } catch (err) {
+      setAnnouncement('');
+      setRowError({ id: channel.id, message: (err as Error).message || 'The phone was not removed.' });
+    } finally {
+      setBusyRow(null);
+    }
   }
 
   async function copyUrl(channel: ApprovalChannelStatus) {
@@ -700,6 +730,8 @@ export default function ApprovalChannelsSection({
                     channel={channel}
                     admins={data?.admins ?? []}
                     disabled={demo || busyRow !== null}
+                    // The approver list may have changed since this page was opened.
+                    onConfirmOpen={() => void load()}
                     onAnswerAny={(next) => saveAnswerAny(channel, next)}
                     onLink={(approverId, adminId) => saveLink(channel, approverId, adminId)}
                   />
@@ -714,6 +746,32 @@ export default function ApprovalChannelsSection({
                             {MISSING_LABELS[key] && !NOT_A_FIELD.has(key) && (
                               <span className="ml-2 font-mono text-[11px] text-tertiary">{key}</span>
                             )}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {channel.devices && channel.devices.length > 0 && (
+                    <div className="max-w-3xl">
+                      <p className="font-medium text-secondary">Devices with notifications on</p>
+                      <p className="mt-1 text-tertiary">Remove one that was lost or is not used any more. It can only be turned on again from that device.</p>
+                      <ul className="mt-2 space-y-2">
+                        {channel.devices.map((device) => (
+                          <li key={device.id} data-device={device.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <span className="text-secondary">{device.device}</span>
+                            <span className="min-w-0 break-all text-tertiary">
+                              {data?.admins?.find((admin) => admin.id === device.adminId)?.label ?? device.adminId}, added {new Date(device.added_at).toLocaleDateString()}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={demo || busyRow !== null}
+                              onClick={() => void removeDevice(channel, device)}
+                              aria-label={`Remove ${device.device} added ${new Date(device.added_at).toLocaleDateString()}`}
+                              className={BUTTON_QUIET}
+                            >
+                              Remove
+                            </button>
                           </li>
                         ))}
                       </ul>

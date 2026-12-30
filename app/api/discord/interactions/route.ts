@@ -4,6 +4,7 @@ export const revalidate = 0;
 import { NextResponse, after } from 'next/server';
 import { createPublicKey, verify as verifyEd25519 } from 'node:crypto';
 import { getSql } from '../../../lib/db';
+import { MAX_CALLBACK_BYTES, readBodyText } from '../../../lib/request-body';
 import { DISCORD_USER_AGENT, providerApiBase } from '../../../lib/approval-channels/endpoints';
 import { isAnswerableActionId } from '../../../lib/approval-channels/message';
 import { claimCallbackNonce } from '../../../lib/approval-channels/replay';
@@ -95,7 +96,8 @@ export async function POST(request: Request) {
   // CRITICAL: verify signature on raw body BEFORE JSON.parse. request.json()
   // would consume the stream and re-serialize, which breaks the signature
   // (Pitfall 1). T-02-02-01 mitigation.
-  const rawBody = await request.text();
+  const rawBody = await readBodyText(request, MAX_CALLBACK_BYTES);
+  if (rawBody === null) return NextResponse.json({ error: 'Payload too large' }, { status: 413 });
   const sig = request.headers.get('x-signature-ed25519');
   const ts = request.headers.get('x-signature-timestamp');
 

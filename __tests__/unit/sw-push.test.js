@@ -52,7 +52,7 @@ function boot({ ua = ANDROID, windows = [], fetchImpl = async () => new Response
 
 const approval = {
   type: 'approval', actionId: 'act_1', title: 'DashClaw approval needed', body: 'Deploys the site',
-  irreversible: false, answerable: true, url: '/approve?focus=act_1',
+  reviewFirst: false, answerable: true, url: '/approve?focus=act_1',
 };
 const resolved = { type: 'resolved', actionId: 'act_1', text: 'Approved by slack:U1.', decision: 'allow' };
 const data = { actionId: 'act_1', url: '/approve?focus=act_1' };
@@ -68,16 +68,16 @@ describe('push', () => {
     expect(sw.clients[0].postMessage).toHaveBeenCalledWith({ type: 'dashclaw-approvals-changed' });
   });
 
-  it.each([[true], [undefined]])('offers Review instead of Approve when irreversible is %s', async (irreversible) => {
+  it.each([[true], [undefined], [null], ['false'], [0]])('offers Review instead of Approve when reviewFirst is %j', async (reviewFirst) => {
     const sw = boot();
-    await sw.push({ ...approval, irreversible });
+    await sw.push({ ...approval, reviewFirst });
     expect(sw.shown()[0].actions.map((a) => a.action)).toEqual(['review', 'deny']);
   });
 
   it.each([[false], [undefined], [null], ['true'], [1]])('offers only Review when answerable is %j, and keeps no id to answer with', async (answerable) => {
-    for (const irreversible of [false, true]) {
+    for (const reviewFirst of [false, true]) {
       const sw = boot({ windows: ['/approve'] });
-      await sw.push({ ...approval, answerable, irreversible });
+      await sw.push({ ...approval, answerable, reviewFirst });
       expect(sw.shown()[0]).toMatchObject({
         title: 'DashClaw approval needed',
         actions: [{ action: 'review', title: 'Review' }],

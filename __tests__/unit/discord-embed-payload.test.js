@@ -63,13 +63,13 @@ describe('the full message, for a channel an admin lets answer any request', () 
     return buildEmbedPayload(row, undefined, { ...options, full: { content: buildApprovalContent(row), answerable } });
   };
 
-  it('has exactly the fields Agent, Action, Risk score and Goal', () => {
+  it('has exactly the fields Agent, Action, Risk score and Request', () => {
     const embed = full().embeds[0];
     expect(embed.fields).toEqual([
       { name: 'Agent', value: 'claude-code', inline: true },
       { name: 'Action', value: 'deploy', inline: true },
       { name: 'Risk score', value: '80, irreversible', inline: true },
-      { name: 'Goal', value: 'Private deploy example', inline: false },
+      { name: 'Request', value: 'Private deploy example', inline: false },
     ]);
     // Brand orange, the one hex allowed in code.
     expect(embed.color).toBe(0xf97316);
@@ -130,17 +130,18 @@ describe('the full message, for a channel an admin lets answer any request', () 
     expect(embed.description).toBe([
       'Deletes /tmp/build and everything inside it.',
       'Deleted files do not go to the Recycle Bin.',
+      'This is the agent\'s own description. No command was recorded.',
     ].join('\n'));
     // Exact command is never hidden or replaced.
-    expect(embed.fields[3]).toMatchObject({ name: 'Goal', value: 'Bash: rm -rf /tmp/build' });
+    expect(embed.fields[3]).toMatchObject({ name: 'Request', value: 'Bash: rm -rf /tmp/build' });
   });
 
   it('claims no meaning when the translator has no confident read', () => {
     expect(full({ declared_goal: 'Bash: some-tool --mystery-flag' }).embeds[0].description)
-      .toBe('deploy: Bash: some-tool --mystery-flag');
+      .toBe('This is the agent\'s own description. No command was recorded.');
   });
 
-  it('keeps the description intact even when the Goal field is cut for length (field report 2026-08-07)', () => {
+  it('keeps the description intact even when the Request field is cut for length (field report 2026-08-07)', () => {
     const embed = full({ declared_goal: `Bash: rm -rf /tmp/${'a'.repeat(4000)}` }).embeds[0];
     // The third line is the point of F2: this goal is past the hook's 2000 character
     // record cap, and the channel now says so instead of the operator finding
@@ -149,6 +150,7 @@ describe('the full message, for a channel an admin lets answer any request', () 
       `Deletes /tmp/${'a'.repeat(75)}… and everything inside it.`,
       'Deleted files do not go to the Recycle Bin.',
       'This command was too long to record in full, so I can only read the start of it.',
+      'This is the agent\'s own description. No command was recorded.',
     ].join('\n'));
     expect(embed.fields[3].value).toContain('more chars');
   });

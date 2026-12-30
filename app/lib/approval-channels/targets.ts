@@ -1,6 +1,6 @@
 /**
- * Turns what a verified callback named (an action id, a typed reply code, or a
- * signed one-time link token) into the action it may resolve, spending the
+ * Turns what a verified callback named (a press on a message DashClaw sent, a
+ * typed reply code, or a signed one-time link token) into the action it may resolve, spending the
  * code or token atomically so it works exactly once.
  */
 import {
@@ -11,6 +11,7 @@ import {
   releaseChannelToken,
   type ApprovalChannelTokenRow,
 } from '../repositories/approval-channel-tokens.repository';
+import { isDeliveredApprovalMessage } from '../repositories/approval-notifications.repository';
 import type { SqlTag } from '../types/db';
 import { hashLinkToken, hashesMatch, rowIdOfButtonToken, verifyButtonToken, verifyLinkToken } from './tokens';
 import { isAnswerableActionId } from './message';
@@ -20,6 +21,7 @@ export type ClaimedTarget =
   | { ok: true; actionId: string; row: ApprovalChannelTokenRow | null; release: () => Promise<void> }
   | { ok: false };
 
+const RECORD_WAIT_MS = 400;
 
 /**
  * Look up a signed link token without spending it. Returns the stored row only
@@ -44,6 +46,13 @@ export async function claimTarget(
 
   if ('actionId' in target) {
     if (!isAnswerableActionId(target.actionId)) return { ok: false };
+    const press = { orgId, channel, actionId: target.actionId, messageId: target.message.id, channelRef: target.message.channelRef };
+    // The row is written right after the provider accepts the message. A press
+    // can only beat it when the database is slow, so look once more.
+    if (!(await isDeliveredApprovalMessage(sql, press))) {
+      await new Promise((resolve) => setTimeout(resolve, RECORD_WAIT_MS));
+      if (!(await isDeliveredApprovalMessage(sql, press))) return { ok: false };
+    }
     return { ok: true, actionId: target.actionId, row: null, release: async () => {} };
   }
 

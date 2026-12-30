@@ -57,7 +57,7 @@ const eligible = {
 /** One the strict rule sends to the dashboard. */
 const risky = {
   ...eligible, action_type: 'deploy', risk_score: 80, reversible: 0,
-  declared_goal: 'Push release v0.4.2', act_content_hash: null,
+  declared_goal: 'Push release v0.4.2', act_content_hash: null, guard_decision_id: null,
 };
 
 const stored = (row) => { db.getStatus.mockResolvedValue(row); db.getRecord.mockResolvedValue(row); };

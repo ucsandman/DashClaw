@@ -6,6 +6,28 @@ import { storedActorId } from '../../lib/approval-channels/message';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
+/** The same number or address is in the details of an answer that an admin's channel gave. */
+function maskApprover(row: Record<string, unknown>): Record<string, unknown> {
+  const masked = { ...row };
+  if (typeof row.actor_id === 'string') masked.actor_id = storedActorId(row.actor_id);
+  let details = row.details;
+  if (typeof details === 'string' && details.includes('channel_actor')) {
+    try {
+      details = JSON.parse(details);
+    } catch {
+      // best-effort: details that cannot be read cannot be masked, so they are left out.
+      return { ...masked, details: null };
+    }
+  }
+  if (details && typeof details === 'object' && 'channel_actor' in details) {
+    const { channel, channel_actor: actor } = details as { channel?: unknown; channel_actor: unknown };
+    const channelActor = storedActorId(`${channel}:${actor}`).slice(`${channel}:`.length);
+    const safe = { ...details, channel_actor: channelActor };
+    masked.details = typeof row.details === 'string' ? JSON.stringify(safe) : safe;
+  }
+  return masked;
+}
+
 // GET /api/activity - List activity logs (all members can read)
 export async function GET(request: Request) {
   try {
@@ -90,9 +112,7 @@ export async function GET(request: Request) {
     const rows = await sql.query(query, params);
     // An approver who answered by text or email is recorded under their number
     // or address. Admins manage that list already; everyone else sees it masked.
-    const logs = isAdmin ? rows : rows.map((row: { actor_id?: unknown }) => (
-      typeof row.actor_id === 'string' ? { ...row, actor_id: storedActorId(row.actor_id) } : row
-    ));
+    const logs = isAdmin ? rows : rows.map(maskApprover);
 
     // Get counts for stats
     const countQuery = `

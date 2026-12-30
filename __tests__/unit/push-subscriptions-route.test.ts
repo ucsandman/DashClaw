@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Call = { text: string; values: unknown[] };
-const h = vi.hoisted(() => ({ calls: [] as Call[], count: 0, upsertRefused: false }));
+const h = vi.hoisted(() => ({ calls: [] as Call[], count: 0, upsertRefused: false, missing: false }));
 
 // The real repository runs, against a recording sql tag.
 vi.mock('../../app/lib/db', () => ({
@@ -12,6 +12,7 @@ vi.mock('../../app/lib/db', () => ({
     if (text.includes('COUNT(*)')) return [{ count: h.count }];
     // The conditional upsert returns nothing when the row belongs to someone else.
     if (text.startsWith('INSERT INTO push_subscriptions') && h.upsertRefused) return [];
+    if (text.startsWith('DELETE FROM push_subscriptions WHERE id') && h.missing) return [];
     return [{ id: 'psub_1' }];
   },
 }));
@@ -37,7 +38,7 @@ function request(method: string, body?: unknown, headers: Record<string, string>
   });
 }
 
-beforeEach(() => { h.calls = []; h.count = 0; h.upsertRefused = false; });
+beforeEach(() => { h.calls = []; h.count = 0; h.upsertRefused = false; h.missing = false; });
 
 describe('/api/push/subscriptions', () => {
   it.each([
@@ -124,6 +125,25 @@ describe('/api/push/subscriptions', () => {
       text: 'DELETE FROM push_subscriptions WHERE endpoint = ? AND org_id = ? AND user_id = ?',
       values: [endpoint, 'org_1', 'usr_1'],
     }]);
+  });
+
+  it('DELETE by id removes any phone of the org, for one that was lost, and records who did it', async () => {
+    const res = await DELETE(request('DELETE', { id: 'psub_lost' }));
+    expect(await res.json()).toEqual({ ok: true });
+    expect(h.calls[0]).toEqual({
+      text: 'DELETE FROM push_subscriptions WHERE id = ? AND org_id = ? RETURNING id', values: ['psub_lost', 'org_1'],
+    });
+    await vi.waitFor(() => expect(h.calls.some((c) => c.text.includes('activity_log') && c.values.includes('push_device.removed'))).toBe(true));
+  });
+
+  it('DELETE by id is refused for everybody but a signed in admin, and says when there is no such phone', async () => {
+    const others: Array<Record<string, string>> = [{ 'x-org-role': 'member' }, { 'x-user-id': '' }, { 'x-auth-kind': 'api-key', 'x-user-id': 'key_1' }];
+    for (const headers of others) {
+      expect((await DELETE(request('DELETE', { id: 'psub_1' }, headers))).status).toBe(403);
+    }
+    expect(h.calls).toEqual([]);
+    h.missing = true;
+    expect((await DELETE(request('DELETE', { id: 'psub_1' }))).status).toBe(404);
   });
 
   it('DELETE needs an endpoint', async () => {

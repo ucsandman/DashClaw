@@ -10,6 +10,11 @@ import type { SqlTag } from '../types/db';
 /** The principal app/api/auth/local signs in as. */
 export const LOCAL_ADMIN_ID = 'usr_local_admin';
 
+/** Whether somebody can still sign in to this org with the instance's one password. */
+export function localAdminSignsIn(orgId: string): boolean {
+  return Boolean(process.env.DASHCLAW_LOCAL_ADMIN_PASSWORD) && orgId === (process.env.DASHCLAW_API_KEY_ORG || 'org_default');
+}
+
 export interface LinkableAdmin {
   id: string;
   label: string;
@@ -20,8 +25,7 @@ export async function listLinkableAdmins(sql: SqlTag, orgId: string): Promise<Li
   const admins = members
     .filter((member) => member.role === 'admin' && member.id)
     .map((member) => ({ id: String(member.id), label: String(member.name || member.email || member.id) }));
-  const localOrg = process.env.DASHCLAW_API_KEY_ORG || 'org_default';
-  if (process.env.DASHCLAW_LOCAL_ADMIN_PASSWORD && orgId === localOrg && !admins.some((admin) => admin.id === LOCAL_ADMIN_ID)) {
+  if (localAdminSignsIn(orgId) && !admins.some((admin) => admin.id === LOCAL_ADMIN_ID)) {
     admins.push({ id: LOCAL_ADMIN_ID, label: 'Local admin (password sign in)' });
   }
   return admins;

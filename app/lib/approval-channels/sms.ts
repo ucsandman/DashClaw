@@ -44,6 +44,7 @@ const MIN_SUMMARY_CHARS = 60;
 const MAX_AGENT_CHARS = 24;
 
 const MESSAGE_SID_RE = /^(SM|MM)[0-9a-fA-F]{32}$/;
+const MORE_NOTE = ' (see link for the rest)';
 const HELP_TEXT = 'Reply YES and the code from the request to approve, or NO and the code to deny.';
 
 /** E.164 form of a phone number written with spaces, dashes, dots or parentheses. Null when it is not one. */
@@ -127,10 +128,14 @@ export function buildSmsBody(
     // Cut from the full sentence, not from the shared summary (which may be cut
     // already), so the count is right. The note is shorter than fitText()'s,
     // which would use up most of the room a text message has.
-    const full = smsText(content.plainLines[0] ?? `${content.actionType}: ${content.goal}`);
+    const full = smsText(content.fullSummary);
     const note = (n: number) => `... (+${n} more chars, see link)`;
     const keep = Math.max(0, budget - note(full.length).length);
     summary = full.length > budget ? `${full.slice(0, keep)}${note(full.length - keep)}` : full;
+  } else if (!content.summaryIsWhole && content.goal) {
+    // The words give way to the note, not the other way round.
+    const room = budget - MORE_NOTE.length;
+    summary = `${summary.length > room ? `${summary.slice(0, Math.max(0, room - 3))}...` : summary}${MORE_NOTE}`;
   }
   return `${head}${summary}${tail}`;
 }

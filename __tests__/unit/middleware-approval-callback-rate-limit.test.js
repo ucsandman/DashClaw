@@ -49,7 +49,12 @@ describe('rate limiting on approval callbacks', () => {
     expect(await flood(await load(), '/api/health')).toContain(429);
   });
 
-  it('a caller that can be told apart is still limited, and only that caller', async () => {
+  it.each(['slack', 'sms', 'pagerduty', 'teams'])('a flood through the addresses of the provider does not lock approvers out of %s', async (channel) => {
+    const middleware = await load({ TRUST_PROXY: 'true' });
+    expect(await flood(middleware, `/api/approval-channels/${channel}`, 12, '198.51.100.7')).not.toContain(429);
+  });
+
+  it('a link opener that can be told apart is still limited, and only that caller', async () => {
     const middleware = await load({ TRUST_PROXY: 'true' });
     expect(await flood(middleware, '/api/approval-channels/link', 12, '198.51.100.7')).toContain(429);
     expect((await middleware(req('/api/approval-channels/link', '203.0.113.9'))).status).toBe(200);

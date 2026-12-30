@@ -29,7 +29,7 @@ const STRANGER = '44444444-4444-4444-4444-444444444444';
 const CONVERSATION = 'a:ann/chat';
 const BO_CONVERSATION = 'a:bo/chat';
 const LINK_TOKEN = 'dcl2.link-token-secret.mac';
-const LINK_URL = `https://dash.example/approve?link=${LINK_TOKEN}`;
+const LINK_URL = `https://dash.example/approve?link=1#${LINK_TOKEN}`;
 const REVIEW_URL = 'https://dash.example/approvals#approval-act_123';
 const BUTTON = 'QUFBQUFBQUFBQUFBQUFBQQ.QkJCQkJCQkJCQkJCQkJCQg';
 

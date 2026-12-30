@@ -170,8 +170,9 @@ async function showApproval(message) {
   let actions = [{ action: 'review', title: 'Review' }];
   if (answerable) {
     actions = [
-      // An action that cannot be undone has no one tap Approve on a lock screen.
-      message.irreversible === false
+      // No one tap Approve on a lock screen for an action that cannot be
+      // undone, or one the notification does not show in full.
+      message.reviewFirst === false
         ? { action: 'approve', title: 'Approve' }
         : { action: 'review', title: 'Review' },
       { action: 'deny', title: 'Deny' },

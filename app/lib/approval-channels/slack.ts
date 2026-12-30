@@ -38,6 +38,7 @@ const ACTION_APPROVE = 'dashclaw_approve';
 const ACTION_DENY = 'dashclaw_deny';
 const ACTION_REVIEW = 'dashclaw_review';
 const NOTICE_BLOCK_ID = 'dashclaw_notice';
+const UNTRACKED_TEXT = 'DashClaw did not send this message, so nothing was recorded. Open DashClaw to answer the request.';
 const VALUE_RE = /^(ap|dn):(.+)$/;
 // Lowercase only. The signature is also the replay nonce, so there must be
 // exactly one accepted spelling of it.
@@ -292,8 +293,11 @@ function outcomeMessage(
   // already says who answered: leave it alone.
   if (outcome.status === 'duplicate') return null;
 
-  const text = escapeMrkdwn(outcomeText(outcome));
-  if (outcome.status === 'error') {
+  // Not a message DashClaw sent for this request. Say so on it: whoever pressed
+  // it was told something else by whoever posted it.
+  const untracked = outcome.status === 'invalid_target';
+  const text = untracked ? UNTRACKED_TEXT : escapeMrkdwn(outcomeText(outcome));
+  if (outcome.status === 'error' || untracked) {
     // Still pending: keep the card and its buttons, and say the click did not land.
     const original = click.message.blocks;
     if (!Array.isArray(original) || original.length === 0) return null;
@@ -341,7 +345,7 @@ async function verifyCallback(req: CallbackRequest, config: ChannelConfig): Prom
   return {
     kind: 'decision',
     decision,
-    target: { actionId },
+    target: { actionId, message: { id: ts, channelRef: channel } },
     actor: `slack:${userId}`,
     messageId: ts,
     replay: { nonce: signature, ttlSeconds: REPLAY_TTL_SECONDS },

@@ -43,9 +43,9 @@ function fullText(content: ApprovalMessageContent, reminder: boolean, answerable
     ...(content.plainLines.length > 0 ? [...content.plainLines, ''] : []),
   ];
   const tail = ['', content.actionId, ...(answerable ? [] : ['', 'Open DashClaw to answer this request.'])];
-  // Compose everything else first, then hand the goal the room that is left.
-  const overhead = [...head, 'Goal: ', ...tail].join('\n').length;
-  return [...head, `Goal: ${fitText(content.goal, Math.max(0, TELEGRAM_TEXT_LIMIT - overhead))}`, ...tail].join('\n');
+  // Compose everything else first, then hand the request the room that is left.
+  const overhead = [...head, 'Request: ', ...tail].join('\n').length;
+  return [...head, `Request: ${fitText(content.goal, Math.max(0, TELEGRAM_TEXT_LIMIT - overhead))}`, ...tail].join('\n');
 }
 
 export function buildTelegramMessage(

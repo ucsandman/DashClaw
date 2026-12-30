@@ -34,6 +34,8 @@ interface ChannelAnswerPolicyProps {
   admins: LinkableAdmin[];
   /** A save is running somewhere in the section, or this is the demo. */
   disabled: boolean;
+  /** The question whether to answer any request was opened: show who that would be, as of now. */
+  onConfirmOpen?: () => void;
   onAnswerAny: (next: boolean) => void;
   onLink: (approverId: string, adminId: string | null) => void;
 }
@@ -41,6 +43,12 @@ interface ChannelAnswerPolicyProps {
 const SERVER_LINK: Record<string, string> = {
   telegram: 'TELEGRAM_APPROVER_DASHCLAW_USER_ID',
   discord: 'DISCORD_APPROVER_DASHCLAW_USER_ID',
+};
+
+/** What else can answer once the channel takes any request, where the provider leaves a way. */
+const CONFIRM_WARNING: Record<string, string> = {
+  pagerduty: 'An account level PagerDuty API key can write a note in anyone\'s name, so it can answer as an approver. Do not switch this on while an agent holds such a key.',
+  slack: 'Use a Slack app that only DashClaw uses. Whoever holds its bot token can change what a card says.',
 };
 
 const FOCUS = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/40';
@@ -51,7 +59,7 @@ function approverName(id: string): string {
   return id.slice(id.indexOf(':') + 1);
 }
 
-export default function ChannelAnswerPolicy({ channel, admins, disabled, onAnswerAny, onLink }: ChannelAnswerPolicyProps) {
+export default function ChannelAnswerPolicy({ channel, admins, disabled, onConfirmOpen, onAnswerAny, onLink }: ChannelAnswerPolicyProps) {
   const group = useId();
   // Letting a channel answer anything takes a second click. Going back to safe does not.
   const [confirming, setConfirming] = useState(false);
@@ -92,7 +100,10 @@ export default function ChannelAnswerPolicy({ channel, admins, disabled, onAnswe
               name={group}
               checked={channel.answersAny || confirming}
               disabled={disabled}
-              onChange={() => setConfirming(true)}
+              onChange={() => {
+                setConfirming(true);
+                onConfirmOpen?.();
+              }}
               className={`mt-0.5 accent-brand ${FOCUS}`}
             />
             <span>
@@ -110,6 +121,17 @@ export default function ChannelAnswerPolicy({ channel, admins, disabled, onAnswe
                 ? 'Any signed in admin with notifications on will be able to approve high risk requests from the notification.'
                 : `Everyone on the ${channel.label} approver list will be able to approve high risk requests, and ${channel.label} will receive the full text of each one.`}
             </p>
+            {channel.id !== 'push' && (
+              <p className="mt-2 break-words">
+                {channel.approvers.length === 0
+                  ? 'Nobody is on the list yet.'
+                  : `On the list now: ${channel.approvers.map((approver) => {
+                    const admin = approver.adminId ? adminLabel(approver.adminId) : null;
+                    return `${approverName(approver.id)} (${admin ?? 'not linked to an admin'})`;
+                  }).join(', ')}.`}
+              </p>
+            )}
+            {CONFIRM_WARNING[channel.id] && <p className="mt-2">{CONFIRM_WARNING[channel.id]}</p>}
             <div className="mt-2 flex flex-wrap gap-2">
               <button
                 type="button"

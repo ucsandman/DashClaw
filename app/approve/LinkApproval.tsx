@@ -11,9 +11,10 @@ import { linkRequestBody } from './linkProof';
  * Link mode of the phone approval page: one approval, opened from a signed
  * link in an email or a text message.
  *
- * The token in the link is the credential. It leaves the address bar before
- * the first request goes out and is kept only in component state and this
- * tab's session storage (so a refresh works). Opening the link never answers
+ * The token in the link is the credential. It sits behind the `#`, which a
+ * browser never sends. It leaves the address bar before the first request goes
+ * out and is kept only in component state and this tab's session storage (so a
+ * refresh works). Opening the link never answers
  * anything, and a decision is never sent twice on its own.
  */
 
@@ -87,14 +88,14 @@ export const LINK_OPENED_MARKER = 'opened';
 export const LINK_SESSION_KEY = 'dashclaw-approve-link';
 
 /**
- * Take the token out of the address bar, so it is not left in history, in a
- * screenshot or in a referrer. The address keeps a harmless marker and the
+ * Take the token out of the address bar, so it is not left in history or in a
+ * screenshot. The address keeps a harmless marker and the
  * token moves to this tab's session storage, so a refresh of the same tab
  * still shows the approval instead of the sign in page.
  */
 function scrubUrl(token: string) {
+  if (!token) return;
   const url = new URL(window.location.href);
-  if (!url.searchParams.has('link') && !url.searchParams.has('d')) return;
   try {
     window.sessionStorage.setItem(LINK_SESSION_KEY, token);
   } catch {
@@ -102,7 +103,7 @@ function scrubUrl(token: string) {
   }
   url.searchParams.set('link', LINK_OPENED_MARKER);
   url.searchParams.delete('d');
-  window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  window.history.replaceState(null, '', `${url.pathname}${url.search}`);
 }
 
 async function post(body: Record<string, unknown>): Promise<{ status: number; json: any }> {

@@ -79,6 +79,17 @@ interface ChannelStatus {
   approvers: ChannelApprover[];
   /** Phone notifications only: how many devices in this org have them turned on. Null when unknown. */
   subscribedDevices?: number | null;
+  /** Those devices, so an admin can remove one that was lost. */
+  devices?: PushDevice[];
+}
+
+interface PushDevice {
+  id: string;
+  /** The admin who turned notifications on there. */
+  adminId: string;
+  /** "iPhone", "Android phone", ... from what the browser said about itself. */
+  device: string;
+  added_at: string;
 }
 
 type TestState = 'pending' | 'approved' | 'denied' | 'expired' | 'closed';
@@ -100,7 +111,7 @@ const ADAPTER_NOTES: Record<AdapterChannel, string> = {
   teams: "Sends a card to each approver's personal chat with the DashClaw bot. Each approver adds the bot to their own chat once.",
   email: 'Sends each approver their own message with single use links. A link stops working the moment the approval is answered anywhere.',
   sms: 'Texts each approver a code and a single use link. They answer by replying YES or NO with the code. Both stop working the moment the approval is answered anywhere.',
-  pagerduty: 'Opens an incident. It is answered by an incident note such as "approve K7FM". Acknowledge and Resolve never answer an approval.',
+  pagerduty: 'Opens an incident. It is answered by an incident note such as "approve K7FMQ3". Acknowledge and Resolve never answer an approval.',
   push: 'Notifies every phone that turned on notifications on the phone approval page (/approve).',
 };
 
@@ -178,12 +189,22 @@ function adminOrRefusal(request: Request): NextResponse | null {
   return null;
 }
 
-/** Devices in this org with phone notifications on. Null when the count could not be read. */
-async function countSubscribedDevices(sql: SqlTag, orgId: string): Promise<number | null> {
+const DEVICE_KINDS: ReadonlyArray<[RegExp, string]> = [
+  [/iPhone|iPod/, 'iPhone'], [/iPad/, 'iPad'], [/Android/, 'Android device'],
+  [/Macintosh/, 'Mac'], [/Windows/, 'Windows computer'], [/Linux|CrOS/, 'Linux computer'],
+];
+
+/** Devices in this org with phone notifications on. Null when they could not be read. */
+async function listSubscribedDevices(sql: SqlTag, orgId: string): Promise<PushDevice[] | null> {
   try {
-    return (await listPushSubscriptionsForOrg(sql, orgId)).length;
+    return (await listPushSubscriptionsForOrg(sql, orgId)).map((row) => ({
+      id: row.id,
+      adminId: row.user_id,
+      device: DEVICE_KINDS.find(([pattern]) => pattern.test(row.user_agent ?? ''))?.[1] ?? 'Unknown device',
+      added_at: row.created_at,
+    }));
   } catch (err) {
-    console.warn('[approval-channels] push subscription count failed:', (err as Error)?.message);
+    console.warn('[approval-channels] push subscriptions read failed:', (err as Error)?.message);
     return null;
   }
 }
@@ -237,7 +258,7 @@ function envChannelStatus(spec: EnvChannelSpec, orgId: string, base: string, ans
 async function buildChannelStatuses(sql: SqlTag, orgId: string): Promise<ChannelStatus[]> {
   const [config, devices] = await Promise.all([
     loadChannelConfig(sql, orgId),
-    countSubscribedDevices(sql, orgId),
+    listSubscribedDevices(sql, orgId),
   ]);
   const base = publicBaseUrl();
   const links = parseApproverLinks(config[APPROVER_LINKS_KEY] ?? '{}') ?? {};
@@ -261,7 +282,10 @@ async function buildChannelStatuses(sql: SqlTag, orgId: string): Promise<Channel
       callbackUrl: adapter.verifyCallback ? `${base}/api/approval-channels/${adapter.id}${orgQuery}` : null,
       notes: ADAPTER_NOTES[adapter.id],
     };
-    if (adapter.id === 'push') status.subscribedDevices = devices;
+    if (adapter.id === 'push') {
+      status.subscribedDevices = devices?.length ?? null;
+      status.devices = devices ?? [];
+    }
     return status;
   });
 

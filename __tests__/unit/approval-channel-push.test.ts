@@ -188,7 +188,7 @@ describe('send', () => {
 
     const payload = a.read(init.body);
     expect(payload).toMatchObject({
-      type: 'approval', actionId: 'act_123', title: 'DashClaw approval needed', risk: 42, irreversible: false,
+      type: 'approval', actionId: 'act_123', title: 'DashClaw approval needed', risk: 42, reviewFirst: false,
       answerable: true, url: '/approve?focus=act_123',
     });
     expect(payload.body).toContain('deploy-bot');
@@ -231,10 +231,11 @@ describe('send', () => {
     ['boolean false', { reversible: false }],
     ['the integer the database returns', { reversible: 0 }],
     ['a goal the translator knows cannot be undone', { declared_goal: 'Bash: psql -c "DROP TABLE users"' }],
-  ])('marks an action irreversible from %s', async (_name, over) => {
+    ['text that does not fit in the notification', { declared_goal: `Bash: some-tool ${'a'.repeat(200)}` }],
+  ])('asks for a review first from %s', async (_name, over) => {
     const phone = device('psub_a');
     await pushAdapter.send(sendCtx(over));
-    expect(phone.read(fetchMock.mock.calls[0]![1].body).irreversible).toBe(true);
+    expect(phone.read(fetchMock.mock.calls[0]![1].body).reviewFirst).toBe(true);
   });
 
   it.each([404, 410])('removes a subscription the push service reports gone (%i)', async (status) => {

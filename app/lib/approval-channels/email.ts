@@ -9,7 +9,7 @@
  */
 import { listSetting } from './config';
 import { providerApiBase } from './endpoints';
-import { fitText, REVIEW_REQUIRED_TEXT } from './message';
+import { fitText, isAnswerableActionId, REVIEW_REQUIRED_TEXT, visibleText } from './message';
 import { linkTokensAvailable } from './tokens';
 import type {
   ApprovalMessageContent,
@@ -74,16 +74,6 @@ function sender(config: ChannelConfig, api: Provider['api'] | undefined): Sender
   return parseSender(config.APPROVAL_EMAIL_FROM)
     ?? parseSender(config.ALERT_FROM_EMAIL)
     ?? (api === 'sendgrid' ? parseSender(config.SENDGRID_FROM_EMAIL) : null);
-}
-
-/**
- * Agent-written text can carry control characters and direction overrides that
- * make a command read differently from what it is. Show them as a visible mark.
- */
-function visibleText(text: string): string {
-  return text
-    .replace(/\r\n?/g, '\n')
-    .replace(/[\u202a-\u202e\u2066-\u2069]|(?![\n\t])\p{Cc}/gu, '\ufffd');
 }
 
 function escapeHtml(text: string): string {
@@ -153,7 +143,7 @@ function renderHtml(content: ApprovalMessageContent, targets: MailTargets): stri
         ${buttons.map(button).join('\n        ')}
       </tr></table>
       <p style="margin:16px 0 8px;font-size:13px;line-height:1.5;color:${muted};">${'reviewUrl' in targets ? REVIEW_REQUIRED_TEXT : LINK_NOTE}</p>
-      <p style="margin:0;font-size:12px;color:${muted};">Action ${escapeHtml(content.actionId)}</p>
+      <p style="margin:0;font-size:12px;color:${muted};">Action ${escapeHtml(visibleText(content.actionId))}</p>
   </div>
 </body>
 </html>`;
@@ -171,7 +161,7 @@ function renderText(content: ApprovalMessageContent, targets: MailTargets): stri
     ...('reviewUrl' in targets
       ? [REVIEW_REQUIRED_TEXT, `Review: ${targets.reviewUrl}`]
       : [`Approve: ${targets.allowUrl}\nDeny: ${targets.denyUrl}`, LINK_NOTE]),
-    `Action ${content.actionId}`,
+    `Action ${oneLine(content.actionId)}`,
   ].join('\n\n');
 }
 
@@ -197,7 +187,8 @@ async function deliver(via: Provider, from: Sender, mail: Mail): Promise<string 
         subject: mail.subject,
         html: mail.html,
         text: mail.text,
-        headers: { 'X-Entity-Ref-ID': mail.actionId },
+        // A caller may choose its own action id. Only a plain one goes in a mail header.
+        ...(isAnswerableActionId(mail.actionId) ? { headers: { 'X-Entity-Ref-ID': mail.actionId } } : {}),
       }]
     : ['/v3/mail/send', {
         personalizations: [{ to: [{ email: mail.to }] }],
@@ -243,7 +234,8 @@ async function send(ctx: SendContext): Promise<SentMessage[]> {
     let targets: MailTargets = { reviewUrl: ctx.reviewUrl };
     if (ctx.mayAnswer(address)) {
       const { url } = await ctx.mintLink({ recipient: address });
-      targets = { allowUrl: `${url}&d=allow`, denyUrl: `${url}&d=deny` };
+      // In front of the token, which is everything after the #.
+      targets = { allowUrl: url.replace('#', '&d=allow#'), denyUrl: url.replace('#', '&d=deny#') };
     }
     const id = await deliver(via, from, {
       to: address,

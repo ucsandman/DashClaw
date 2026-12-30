@@ -69,7 +69,7 @@ const eligible = {
 /** One the strict rule sends to the dashboard. */
 const risky = {
   ...eligible, action_type: 'deploy', risk_score: 80, reversible: 0,
-  declared_goal: 'Push release v0.4.2', act_content_hash: null,
+  declared_goal: 'Push release v0.4.2', act_content_hash: null, guard_decision_id: null,
 };
 
 const stored = (row) => { db.getStatus.mockResolvedValue(row); db.getRecord.mockResolvedValue(row); };
@@ -335,7 +335,7 @@ describe('from the message that was sent to the press on it', () => {
     answerAny();
     vi.stubEnv('TELEGRAM_APPROVER_DASHCLAW_USER_ID', undefined);
     const sent = await deliver({ ...risky, created_by: 'key_requester' });
-    expect(sent.message.text).toContain('Goal: Push release v0.4.2');
+    expect(sent.message.text).toContain('Request: Push release v0.4.2');
 
     await press(sent.deny);
     expect(db.record).toHaveBeenCalledWith(expect.anything(), 'org_tele', ACTION, expect.objectContaining({

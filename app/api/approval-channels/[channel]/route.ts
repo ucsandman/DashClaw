@@ -3,11 +3,12 @@ export const revalidate = 0;
 
 import { NextResponse, after } from 'next/server';
 import { getSql } from '../../../lib/db';
+import { MAX_CALLBACK_BYTES, readBodyText } from '../../../lib/request-body';
 import { channelEnabled, loadChannelConfig, resolveCallbackOrgId } from '../../../lib/approval-channels/config';
 import { publicBaseUrl } from '../../../lib/approval-channels/endpoints';
 import { previewLink, resolveLink } from '../../../lib/approval-channels/link';
 import { getChannelAdapter } from '../../../lib/approval-channels/registry';
-import { claimCallbackNonce } from '../../../lib/approval-channels/replay';
+import { claimCallbackNonce, releaseCallbackNonce } from '../../../lib/approval-channels/replay';
 import { resolveApprovalFromChannel } from '../../../lib/approval-channels/resolve';
 import { burnButtonTokens, claimTarget } from '../../../lib/approval-channels/targets';
 import {
@@ -40,8 +41,6 @@ import {
  *   4. map the target to an action, spending any code (atomic)
  *   5. resolve                                        (atomic, re-checks pending + unexpired)
  */
-
-const MAX_BODY_BYTES = 256 * 1024;
 
 function unauthorized(): NextResponse {
   return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -118,8 +117,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ cha
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
 
-  const rawBody = await request.text();
-  if (Buffer.byteLength(rawBody, 'utf8') > MAX_BODY_BYTES) {
+  const rawBody = await readBodyText(request, MAX_CALLBACK_BYTES);
+  if (rawBody === null) {
     return NextResponse.json({ error: 'Payload too large' }, { status: 413 });
   }
 
@@ -232,6 +231,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ cha
         // person is sent to DashClaw.
         const undecided = outcome.status === 'error' || outcome.status === 'review_required';
         if (undecided && !('buttonToken' in verified.target)) await claimed.release();
+      }
+      if (outcome.status === 'error' && adapter.retriesOnError) {
+        await releaseCallbackNonce(sql, { orgId, channel, nonce: verified.replay.nonce });
       }
     }
 

@@ -19,7 +19,7 @@ function context(config: Record<string, string>, action: Partial<ApprovalActionV
   let n = 0;
   const mintLink = vi.fn(async (_input?: { recipient?: string | null }) => {
     n += 1;
-    return { url: `https://dash.test/approve?link=dcl1.tok${n}.mac`, token: `dcl1.tok${n}.mac`, replyCode: null, expiresAt: '2030-01-01T00:00:00Z' };
+    return { url: `https://dash.test/approve?link=1#dcl1.tok${n}.mac`, token: `dcl1.tok${n}.mac`, replyCode: null, expiresAt: '2030-01-01T00:00:00Z' };
   });
   const ctx = {
     sql: {}, orgId: 'org_default', action: view, config, content: buildApprovalContent(view),
@@ -90,11 +90,11 @@ describe('email send', () => {
       from: 'DashClaw <gate@example.com>', to: ['ada@example.com'], headers: { 'X-Entity-Ref-ID': 'act_1' },
     });
     expect(body.subject).toMatch(/^Approval needed: /);
-    expect(body.html).toContain('href="https://dash.test/approve?link=dcl1.tok1.mac&amp;d=allow"');
-    expect(body.html).toContain('href="https://dash.test/approve?link=dcl1.tok1.mac&amp;d=deny"');
+    expect(body.html).toContain('href="https://dash.test/approve?link=1&amp;d=allow#dcl1.tok1.mac"');
+    expect(body.html).toContain('href="https://dash.test/approve?link=1&amp;d=deny#dcl1.tok1.mac"');
     expect(body.html).toContain('80 (irreversible)');
-    expect(body.text).toContain('Approve: https://dash.test/approve?link=dcl1.tok1.mac&d=allow');
-    expect(body.text).toContain('Deny: https://dash.test/approve?link=dcl1.tok1.mac&d=deny');
+    expect(body.text).toContain('Approve: https://dash.test/approve?link=1&d=allow#dcl1.tok1.mac');
+    expect(body.text).toContain('Deny: https://dash.test/approve?link=1&d=deny#dcl1.tok1.mac');
     expect(body.text).toContain('Opening a link does not decide anything.');
     expect(body.text).toContain('act_1');
   });
@@ -119,6 +119,15 @@ describe('email send', () => {
     expect(mock.mock.calls[0]![0]).toBe('http://127.0.0.1:4010/resend/emails');
   });
 
+  it('puts an unusual action id in no header, and shows it on one line', async () => {
+    const mock = stubFetch(() => Response.json({ id: 'm' }));
+    const { ctx } = context(RESEND, { action_id: 'act_x\r\nBcc: evil@example.com' });
+    await emailAdapter.send(ctx);
+    const body = bodyOf(mock);
+    expect(body.headers).toBeUndefined();
+    expect(body.text).not.toMatch(/^Bcc:/m);
+  });
+
   it('gives every valid recipient once their own link, and survives one failure', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const mock = stubFetch((_url, body) => (body.to[0] === 'bad@example.com'
@@ -130,7 +139,7 @@ describe('email send', () => {
       { messageId: 'm-bob@example.com', channelRef: 'bob@example.com' },
     ]);
     expect(mintLink).toHaveBeenCalledTimes(3);
-    const links = mock.mock.calls.map((_, i) => /link=([^&\s]+)/.exec(bodyOf(mock, i).text)![1]);
+    const links = mock.mock.calls.map((_, i) => /#(dcl1\.\S+)/.exec(bodyOf(mock, i).text)![1]);
     expect(new Set(links).size).toBe(3);
     expect(String(warn.mock.calls[0])).toContain('1 of 3');
     expect(String(warn.mock.calls[0])).not.toContain('bad@example.com');
@@ -165,7 +174,7 @@ describe('email send', () => {
     expect(await emailAdapter.send(ctx)).toHaveLength(2);
     expect(mintLink.mock.calls).toEqual([[{ recipient: 'bob@example.com' }]]);
     const mails = Object.fromEntries(mock.mock.calls.map((_, i) => [bodyOf(mock, i).to[0], bodyOf(mock, i)]));
-    expect(mails['bob@example.com'].text).toContain('link=dcl1.tok1.mac&d=allow');
+    expect(mails['bob@example.com'].text).toContain('link=1&d=allow#dcl1.tok1.mac');
     expect(mails['ada@example.com'].text).toContain(REVIEW_URL);
     expect(mails['ada@example.com'].text + mails['ada@example.com'].html).not.toContain('link=');
   });

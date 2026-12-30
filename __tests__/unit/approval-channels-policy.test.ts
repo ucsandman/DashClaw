@@ -159,17 +159,20 @@ function eligible(over: Record<string, unknown> = {}, act: Record<string, unknow
 const AGENT_WORDS = {
   agent: 'agent-zebra', goal: 'zebragoal wipe the archive', reasoning: 'zebrareason because', target: '/srv/zebratarget/db.sql', policy: 'zebrapolicy',
 };
+const FULL_REQUEST = `${JSON.stringify({ kind: 'file', path: AGENT_WORDS.target }, null, 2)}\n\nThe agent describes it as: ${AGENT_WORDS.goal}`;
 function risky(over: Record<string, unknown> = {}) {
+  const act = { kind: 'file', path: AGENT_WORDS.target };
   h.action = {
     action_id: ACTION, org_id: ORG, status: 'pending_approval', agent_id: AGENT_WORDS.agent, action_type: 'zebratype',
     declared_goal: AGENT_WORDS.goal, reasoning: AGENT_WORDS.reasoning, risk_score: 88, reversible: 0,
     systems_touched: JSON.stringify([AGENT_WORDS.target]), side_effects: JSON.stringify([AGENT_WORDS.target]),
     approval_expires_at: new Date(Date.now() + 600_000).toISOString(), guard_decision_id: 'gd_1', created_by: KEY,
+    act_content_hash: computeActContentHash(act),
     ...over,
   };
   h.guard = {
     id: 'gd_1', decision: 'require_approval', agent_id: AGENT_WORDS.agent, reason: AGENT_WORDS.policy, matched_policies: [AGENT_WORDS.policy],
-    context: { act: { kind: 'file', path: AGENT_WORDS.target }, declared_goal: AGENT_WORDS.goal },
+    context: { act, declared_goal: AGENT_WORDS.goal },
   };
 }
 
@@ -347,7 +350,10 @@ describe.each(LINKED_CHANNELS)('%s: who the approver is', (channel) => {
   it('switched on: a command with a hidden part nobody accounts for is read in DashClaw first', async () => {
     switchOn(channel);
     link(channel);
-    const masked = (act: Record<string, unknown>) => { risky(); h.guard = { ...h.guard, context: { act } }; };
+    const masked = (act: Record<string, unknown>) => {
+      risky({ act_content_hash: computeActContentHash(act) });
+      h.guard = { ...h.guard, context: { act } };
+    };
     masked(shell('deploy --token=[REDACTED]'));
     const g = await gate();
     expect(g.approver(channel, ACTOR[channel])).toBeNull();
@@ -358,6 +364,28 @@ describe.each(LINKED_CHANNELS)('%s: who the approver is', (channel) => {
     // With the client's fingerprint the approval is for one exact command.
     masked(shell('deploy --token=[REDACTED]', { fingerprint: `hmac-sha256:${'a'.repeat(64)}` }));
     expect(await answers(channel)).toEqual(AS_ANN);
+  });
+
+  it('switched on: a request that is stored differently from what the approval covers is read in DashClaw first', async () => {
+    switchOn(channel);
+    link(channel);
+    const sent = shell('deploy --key=SECRET-VALUE');
+    // DashClaw masked a secret on the way in: the message cannot show what would run.
+    risky({ act_content_hash: computeActContentHash(sent) });
+    h.guard = { ...h.guard, context: { act: shell('deploy --key=[REDACTED:aws_access_key]') } };
+    expect(await answers(channel)).toBeNull();
+    // The row names an act and the decision that held it is gone.
+    risky();
+    h.guard = null;
+    expect(await answers(channel)).toBeNull();
+    // The guard saw an act and the row names none.
+    risky({ act_content_hash: null });
+    expect(await answers(channel)).toBeNull();
+    // Neither has one: the agent's description is all there is, and the message says so.
+    risky({ act_content_hash: null });
+    h.guard = { id: 'gd_1', decision: 'require_approval', agent_id: AGENT_WORDS.agent, context: {} };
+    expect(await answers(channel)).toEqual(AS_ANN);
+    expect((await gate()).content(channel).plainLines.join(' ')).toContain('No command was recorded');
   });
 
   it('switched on: a linked approver still answers as the admin they are', async () => {
@@ -395,7 +423,7 @@ it.each(CHANNELS)('switching %s on changes no other channel', async (on) => {
   for (const channel of CHANNELS) {
     expect(g.approver(channel, ACTOR[channel]) !== null, channel).toBe(channel === on);
     expect(g.showsFullRequest(channel), channel).toBe(channel === on);
-    expect(g.content(channel).goal, channel).toBe(channel === on ? AGENT_WORDS.goal : '');
+    expect(g.content(channel).goal, channel).toBe(channel === on ? FULL_REQUEST : '');
   }
 });
 
@@ -500,16 +528,16 @@ describe.each(CHANNELS)('%s: the words it may carry', (channel) => {
     expect(JSON.stringify(content)).not.toContain('Bash:');
   });
 
-  it('switched on: the full request, in the agent\'s own words', async () => {
+  it('switched on: what was recorded first, then the agent\'s own words, named as such', async () => {
     switchOn(channel);
     risky();
-    expect((await gate()).content(channel)).toMatchObject({ goal: AGENT_WORDS.goal, agent: AGENT_WORDS.agent, actionType: 'zebratype' });
+    expect((await gate()).content(channel)).toMatchObject({ goal: FULL_REQUEST, agent: AGENT_WORDS.agent, actionType: 'zebratype' });
   });
 });
 
 describe('the test approval', () => {
   const TEST = {
-    agent_id: CHANNEL_TEST_AGENT_ID, created_by: CHANNEL_TEST_PRINCIPAL, action_type: 'test', declared_goal: 'TEST approval.', risk_score: 0, guard_decision_id: null,
+    agent_id: CHANNEL_TEST_AGENT_ID, created_by: CHANNEL_TEST_PRINCIPAL, action_type: 'test', declared_goal: 'TEST approval.', risk_score: 0, guard_decision_id: null, act_content_hash: null,
   };
 
   it.each(CHANNELS)('is answerable and reads in full on a strict %s, whatever the routing says', async (channel) => {
@@ -644,7 +672,7 @@ describe.each(CHANNELS)('%s: an answer coming back', (channel) => {
   it('lands while the channel may answer any request, and records nothing once it was switched back', async () => {
     risky();
     switchOn(channel);
-    expect(await answer()).toMatchObject({ status: 'resolved', content: { goal: AGENT_WORDS.goal } });
+    expect(await answer()).toMatchObject({ status: 'resolved', content: { goal: FULL_REQUEST } });
     expect(h.recorded).toHaveLength(1);
 
     h.recorded.length = 0;

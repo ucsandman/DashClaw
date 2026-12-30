@@ -173,7 +173,7 @@ describe('strict, the default', () => {
     stored({ ...action, created_by: 'system:approval-channel-test', agent_id: 'dashclaw-channel-test' });
     setting('REMOTE_APPROVAL_ROUTING', '[]');
     await send(action, sql, 'org_1');
-    expect(sent().text).toContain('Goal: ' + action.declared_goal);
+    expect(sent().text).toContain('Request: ' + action.declared_goal);
     expect(answerButtons(sent())).toHaveLength(2);
   });
 
@@ -238,19 +238,19 @@ describe('with the switch on', () => {
     expect(answerButtons(message)).toEqual([]);
     expect(buttons(message).map((button) => button.text)).toEqual(['Review in DashClaw']);
     expect(message.text).toContain('Open DashClaw to answer this request.');
-    expect(message.text).toContain('Goal: xxx');
+    expect(message.text).toContain('Request: xxx');
     expect(message.text.length).toBeLessThanOrEqual(4096);
   });
 
-  it('renders reversible actions with the reversible label', async () => {
+  it('does not take the agent\'s word that an action can be undone', async () => {
     const { text } = await sendRow({ risk_score: 10, reversible: true, declared_goal: 'read files' });
-    expect(text).toContain('Risk: 10, reversible');
+    expect(text).toContain('Risk: 10, reversibility not confirmed');
     expect(text).not.toContain('irreversible');
   });
 
-  it('puts the plain-language sentence and its warnings before the Goal line, exact command still present', async () => {
+  it('puts the plain-language sentence and its warnings before the Request line, exact command still present', async () => {
     const { text } = await sendRow({ declared_goal: 'Bash: rm -rf /tmp/build' });
-    const at = ['Deletes /tmp/build and everything inside it.', 'Deleted files do not go to the Recycle Bin.', 'Goal: Bash: rm -rf /tmp/build']
+    const at = ['Deletes /tmp/build and everything inside it.', 'Deleted files do not go to the Recycle Bin.', 'Request: Bash: rm -rf /tmp/build']
       .map((line) => text.indexOf(line));
     expect(at[0]).toBeGreaterThan(-1);
     expect(at).toEqual([...at].sort((a, b) => a - b));
@@ -265,7 +265,9 @@ describe('with the switch on', () => {
       'Action: deploy',
       'Risk: 50, irreversible',
       '',
-      'Goal: Bash: some-tool --mystery-flag',
+      'This is the agent\'s own description. No command was recorded.',
+      '',
+      'Request: Bash: some-tool --mystery-flag',
       '',
       action.action_id,
     ].join('\n'));
@@ -275,7 +277,7 @@ describe('with the switch on', () => {
     const { text } = await sendRow({ declared_goal: `Bash: rm -rf /tmp/${'a'.repeat(5000)}` });
     const headline = `Deletes /tmp/${'a'.repeat(75)}… and everything inside it.`;
     expect(text.indexOf(headline)).toBeGreaterThan(-1);
-    expect(text.indexOf(headline)).toBeLessThan(text.indexOf('Goal: '));
+    expect(text.indexOf(headline)).toBeLessThan(text.indexOf('Request: '));
     // The cut is named, the id after it survives, and Telegram's limit is used in full.
     expect(text).toMatch(/\(\+\d+ more chars, open the approval for the rest\)/);
     expect(text.endsWith('\n' + action.action_id)).toBe(true);

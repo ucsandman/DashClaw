@@ -305,7 +305,7 @@ describe('respond', () => {
   });
 });
 
-const LINK = { url: 'https://d.example/approve?link=tok', replyCode: 'K7FMQ3' };
+const LINK = { url: 'https://d.example/approve?link=1#tok', replyCode: 'K7FMQ3' };
 
 describe('buildSmsBody', () => {
   const content = { ...buildApprovalContent(ACTION), plainLines: [], summary: 'custom_thing: rotate the key' };
@@ -313,14 +313,14 @@ describe('buildSmsBody', () => {
   it('uses the agreed wording', () => {
     expect(buildSmsBody(content, LINK)).toBe(
       'DashClaw: deploy-bot wants to: custom_thing: rotate the key (risk 80, cannot be undone). '
-      + 'Reply YES K7FMQ3 to approve or NO K7FMQ3 to deny. https://d.example/approve?link=tok');
+      + 'Reply YES K7FMQ3 to approve or NO K7FMQ3 to deny. https://d.example/approve?link=1#tok');
     expect(buildSmsBody({ ...content, reversibleLabel: 'reversible' }, LINK)).toContain('(risk 80).');
   });
 
   it('names no agent and no goal for a strict channel, and still carries the code', () => {
     expect(buildSmsBody(BOUNDED, LINK)).toBe(
       'DashClaw approval: Recorded action (risk 80, cannot be undone). '
-      + 'Reply YES K7FMQ3 to approve or NO K7FMQ3 to deny. https://d.example/approve?link=tok');
+      + 'Reply YES K7FMQ3 to approve or NO K7FMQ3 to deny. https://d.example/approve?link=1#tok');
   });
 
   it('a request that is not answered by text says so and carries only the review page', () => {
@@ -330,7 +330,7 @@ describe('buildSmsBody', () => {
 
   it('caps a very long goal at 300 characters and says how much was cut', () => {
     const goal = 'x'.repeat(5000);
-    const long = { ...content, agent: 'a'.repeat(200), goal, summary: fitText(`custom_thing: ${goal}`, 140) };
+    const long = { ...content, agent: 'a'.repeat(200), goal, fullSummary: `custom_thing: ${goal}`, summary: fitText(`custom_thing: ${goal}`, 140) };
     const body = buildSmsBody(long, LINK);
     expect(body.length).toBeLessThanOrEqual(300);
     expect(body).toContain('more chars');
@@ -341,10 +341,10 @@ describe('buildSmsBody', () => {
   });
 
   it('stays within 300 characters with a real link in the worst case', () => {
-    const url = 'https://dash.example.com/approve?link=dcl1.AAAAAAAAAAAAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBBBB';
+    const url = 'https://dash.example.com/approve?link=1#dcl1.AAAAAAAAAAAAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBBBB';
     const goal = 'x'.repeat(5000);
     const body = buildSmsBody(
-      { ...content, agent: 'a'.repeat(200), risk: 100, goal, summary: fitText(`custom_thing: ${goal}`, 140) },
+      { ...content, agent: 'a'.repeat(200), risk: 100, goal, fullSummary: `custom_thing: ${goal}`, summary: fitText(`custom_thing: ${goal}`, 140) },
       { url, replyCode: 'K7FMQ3' },
     );
     expect(body.length).toBeLessThanOrEqual(300);
@@ -354,10 +354,32 @@ describe('buildSmsBody', () => {
   });
 
   it('never cuts a long link, and still says what is being approved', () => {
-    const url = `https://d.example/approve?link=${'t'.repeat(300)}`;
+    const url = `https://d.example/approve?link=1#${'t'.repeat(300)}`;
     const body = buildSmsBody({ ...content, summary: 'y'.repeat(60) }, { ...LINK, url });
     expect(body).toContain('y'.repeat(60));
     expect(body.endsWith(url)).toBe(true);
+  });
+
+  it('says that there is more whenever the words do not cover the whole request', () => {
+    const partial = { ...content, summaryIsWhole: false };
+    expect(buildSmsBody(partial, LINK)).toContain('custom_thing: rotate the key (see link for the rest) (risk 80');
+    // Also when the words alone fill the message.
+    for (let length = 100; length <= 140; length += 1) {
+      const body = buildSmsBody({ ...partial, summary: 'y'.repeat(length), fullSummary: 'y'.repeat(length) }, LINK);
+      expect(body, String(length)).toMatch(/see link/);
+      expect(body.length).toBeLessThanOrEqual(300);
+    }
+  });
+
+  it.each([
+    ['a command', { kind: 'shell', command: `some-tool --account main --move-to ${'other '.repeat(40)}`, truncated: true }, 'some-tool --account main'],
+    ['a request to a host', { kind: 'http', request: { method: 'POST', url: `https://api.example/${'x'.repeat(200)}` } }, 'https://api.example/x'],
+  ])('starts with what was recorded, never with a note about it: %s', (_name, act, shown) => {
+    const body = buildSmsBody(buildApprovalContent({ ...ACTION, declared_goal: 'Bash: git status' }, { act }), LINK);
+    expect(body).toContain(shown);
+    expect(body).toContain('see link');
+    expect(body).not.toMatch(/recorded only part|git status/);
+    expect(body.length).toBeLessThanOrEqual(300);
   });
 
   it('keeps to one line in the plain SMS alphabet', () => {

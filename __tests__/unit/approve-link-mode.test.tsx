@@ -42,7 +42,7 @@ const denyButton = () => screen.findByRole('button', { name: 'Deny action act_1'
 
 beforeEach(() => {
   calls = [];
-  window.history.replaceState(null, '', `/approve?link=${TOKEN}&d=allow&keep=1`);
+  window.history.replaceState(null, '', `/approve?link=1&d=allow&keep=1#${TOKEN}`);
 });
 afterEach(() => {
   cleanup();

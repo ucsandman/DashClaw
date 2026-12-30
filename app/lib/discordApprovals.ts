@@ -31,7 +31,7 @@ export function buildEmbedPayload(
     { name: 'Agent', value: fitText(full.content.agent, FIELD_LIMIT), inline: true },
     { name: 'Action', value: fitText(full.content.actionType, FIELD_LIMIT), inline: true },
     { name: 'Risk score', value: `${full.content.risk}, ${full.content.reversibleLabel}`, inline: true },
-    { name: 'Goal', value: fitText(full.content.goal, FIELD_LIMIT), inline: false },
+    { name: 'Request', value: fitText(full.content.goal, FIELD_LIMIT), inline: false },
   ] : [
     { name: 'Category', value: preview.category, inline: true },
     { name: 'Agent', value: preview.agent, inline: true },

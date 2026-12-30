@@ -183,6 +183,7 @@ const h = vi.hoisted(() => {
   };
 
   return {
+    delivered: vi.fn(async (..._args: unknown[]) => true),
     tokens, actions, settings, guards, members, calls, approvals, fail, tokenRepo, actionRepo, guardRepo, teamRepo, settingsRepo,
     clear: vi.fn(async (..._args: unknown[]) => {}),
     logActivity: vi.fn(async (..._args: unknown[]) => {}),
@@ -190,6 +191,7 @@ const h = vi.hoisted(() => {
 });
 
 vi.mock('@/lib/repositories/approval-channel-tokens.repository', () => h.tokenRepo);
+vi.mock('@/lib/repositories/approval-notifications.repository', () => ({ isDeliveredApprovalMessage: h.delivered }));
 vi.mock('@/lib/repositories/actions.repository', () => h.actionRepo);
 vi.mock('@/lib/repositories/guardrails.repository', () => h.guardRepo);
 vi.mock('@/lib/repositories/orgsTeam.repository', () => h.teamRepo);
@@ -413,9 +415,29 @@ describe('lookupLinkToken', () => {
   });
 });
 
-describe('claimTarget: action id targets', () => {
+describe('claimTarget: presses on a message', () => {
+  const MESSAGE = { id: '1700000000.000100', channelRef: 'C0APPROVALS' };
+  const press = (actionId: string, message = MESSAGE) => ({ actionId, message });
+  beforeEach(() => { h.delivered.mockReset().mockResolvedValue(true); });
+
+  it('counts only on the message that was sent for that action', async () => {
+    h.delivered.mockResolvedValue(false);
+    const claimed = await claimTarget(sql, { orgId: ORG, channel: 'slack', target: press(ACTION), decision: 'allow' });
+    expect(claimed).toEqual({ ok: false });
+    expect(h.delivered).toHaveBeenCalledWith(sql, {
+      orgId: ORG, channel: 'slack', actionId: ACTION, messageId: MESSAGE.id, channelRef: MESSAGE.channelRef,
+    });
+  });
+
+  it('looks once more, for a press that beats the row', async () => {
+    h.delivered.mockResolvedValueOnce(false);
+    const claimed = await claimTarget(sql, { orgId: ORG, channel: 'slack', target: press(ACTION), decision: 'allow' });
+    expect(claimed).toMatchObject({ ok: true, actionId: ACTION });
+    expect(h.delivered).toHaveBeenCalledTimes(2);
+  });
+
   it('accepts a well formed action id and spends nothing', async () => {
-    const claimed = await claimTarget(sql, { orgId: ORG, channel: 'slack', target: { actionId: ACTION }, decision: 'allow' });
+    const claimed = await claimTarget(sql, { orgId: ORG, channel: 'slack', target: press(ACTION), decision: 'allow' });
     expect(claimed).toMatchObject({ ok: true, actionId: ACTION, row: null });
     if (claimed.ok) await expect(claimed.release()).resolves.toBeUndefined();
     expect(h.calls).toEqual([]);
@@ -423,7 +445,7 @@ describe('claimTarget: action id targets', () => {
 
   it('accepts the longest allowed id and both separators', async () => {
     for (const actionId of [`act_${'a'.repeat(80)}`, 'act_A-b_9', 'act_0']) {
-      const claimed = await claimTarget(sql, { orgId: ORG, channel: 'slack', target: { actionId }, decision: 'deny' });
+      const claimed = await claimTarget(sql, { orgId: ORG, channel: 'slack', target: press(actionId), decision: 'deny' });
       expect(claimed.ok).toBe(true);
     }
   });
@@ -446,13 +468,13 @@ describe('claimTarget: action id targets', () => {
     ['a dot', 'act_a.b'],
     ['a reply code', CODE],
   ])('refuses an action id with %s', async (_name, actionId) => {
-    const claimed = await claimTarget(sql, { orgId: ORG, channel: 'slack', target: { actionId }, decision: 'allow' });
+    const claimed = await claimTarget(sql, { orgId: ORG, channel: 'slack', target: press(actionId), decision: 'allow' });
     expect(claimed).toEqual({ ok: false });
   });
 
   // RegExp.test() coerces its argument, so the type is checked as well as the shape.
   it('refuses an action id that is not a string', async () => {
-    const target = { actionId: ['act_deploy_0001'] } as unknown as { actionId: string };
+    const target = press(['act_deploy_0001'] as unknown as string);
     const claimed = await claimTarget(sql, { orgId: ORG, channel: 'slack', target, decision: 'allow' });
     expect(claimed).toEqual({ ok: false });
   });
@@ -1026,7 +1048,7 @@ describe('previewLink', () => {
         action_type: 'deploy',
         declared_goal: 'Ship the billing service to production',
         risk_score: 72,
-        reversible_label: 'reversible',
+        reversible_label: 'reversibility not confirmed',
       },
     });
     if (preview.state !== 'invalid') {
@@ -1119,15 +1141,15 @@ describe('previewLink', () => {
     expect(await previewLink(sql, cred(link.token, 'preview'))).toMatchObject({ state: 'expired' });
   });
 
-  it('says resolved, not pending, for a token that was spent or superseded while the action still reads pending', async () => {
+  it('says to look in DashClaw for a token that was spent or superseded while the action still reads pending', async () => {
     addAction();
     const spent = await issue();
     await h.tokenRepo.consumeChannelToken(sql, { id: spent.rowId, orgId: ORG, decision: 'allow' });
-    expect(await previewLink(sql, cred(spent.token, 'preview'))).toMatchObject({ state: 'resolved', current: 'pending_approval' });
+    expect(await previewLink(sql, cred(spent.token, 'preview'))).toMatchObject({ state: 'review' });
 
     const superseded = await issue({ recipient: BO });
     await h.tokenRepo.supersedeTokensForAction(sql, ORG, ACTION);
-    expect((await previewLink(sql, cred(superseded.token, 'preview'))).state).toBe('resolved');
+    expect((await previewLink(sql, cred(superseded.token, 'preview'))).state).toBe('review');
   });
 
   it('is invalid when the action is gone or belongs to another org', async () => {
@@ -1140,8 +1162,9 @@ describe('previewLink', () => {
   it.each([
     [0, 'irreversible'],
     [false, 'irreversible'],
-    [1, 'reversible'],
-    [true, 'reversible'],
+    // The agent says so. Nothing DashClaw recorded shows it.
+    [1, 'reversibility not confirmed'],
+    [true, 'reversibility not confirmed'],
   ] as const)('labels reversible=%j as %s', async (reversible, label) => {
     addAction({ reversible });
     const link = await issue();
@@ -1155,7 +1178,7 @@ describe('previewLink', () => {
     const link = await issue();
     expect(await previewLink(sql, cred(link.token, 'preview'))).toMatchObject({
       state: 'pending',
-      action: { agent_id: 'unknown', action_type: 'unknown', risk_score: 0, reversible_label: 'reversible' },
+      action: { agent_id: 'unknown', action_type: 'unknown', risk_score: 0, reversible_label: 'reversibility not confirmed' },
     });
   });
 });
@@ -1547,17 +1570,21 @@ describe('a link on a strict channel, the default', () => {
     expect(h.calls).not.toContain('recordApproval');
   });
 
-  it('a refusal does not use the link up, and the page never calls a waiting request answered', async () => {
+  it('a refusal uses the link up, and the page never calls a waiting request answered', async () => {
     eligible();
     strict();
     const link = await issue();
     expect(await answer(link.token, 'allow')).toEqual({ status: 'review_required' });
     expect((await previewLink(sql, cred(link.token, 'preview'))).state).toBe('review');
-    // The admin links the person: the same link now answers, once.
+    // A setting that changes later does not bring a refused answer back.
     strict(linked());
-    expect((await answer(link.token, 'allow')).status).toBe('resolved');
-    expect((await answer(link.token, 'allow')).status).toBe('already_resolved');
-    expect(h.approvals).toHaveLength(1);
+    expect(await answer(link.token, 'allow')).toEqual({ status: 'invalid_target' });
+    expect((await previewLink(sql, cred(link.token, 'preview'))).state).toBe('review');
+    expect(statusOf(ORG, ACTION)).toBe('pending_approval');
+    expect(h.approvals).toEqual([]);
+    // The answer they give in DashClaw is what the page reports from then on.
+    addAction({ status: 'running' });
+    expect(await previewLink(sql, cred(link.token, 'preview'))).toMatchObject({ state: 'resolved', current: 'running' });
   });
 
   it('the page follows the switch as it is now, not as it was when the message went out', async () => {

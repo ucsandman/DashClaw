@@ -61,6 +61,28 @@ describe('GET /api/activity', () => {
     expect((await (await GET(admin)).json()).events).toEqual(rows);
   });
 
+  it('masks the same person in the details of the answer, for a member', async () => {
+    const answer = { decision: 'allow', channel: 'sms', channel_actor: '+15551230199', reasoning: null };
+    const rows = [
+      { id: 'a', actor_id: 'usr_ann', details: JSON.stringify(answer) },
+      { id: 'b', actor_id: 'usr_ann', details: { ...answer, channel: 'email', channel_actor: 'ann@example.com' } },
+      { id: 'c', actor_id: 'usr_ann', details: '{"channel_actor": "+15551230199' },
+      { id: 'd', actor_id: 'usr_ann', details: '{"note":"unrelated"}' },
+      { id: 'e', actor_id: 'usr_ann', details: null },
+    ];
+    mockSqlQuery.mockReset().mockResolvedValueOnce(rows).mockResolvedValueOnce(defaultStats);
+    const { events } = await (await GET(req())).json();
+    expect(JSON.parse(events[0].details)).toEqual({ ...answer, channel_actor: '*0199' });
+    expect(events[1].details.channel_actor).toBe('a***@example.com');
+    expect(events[2].details).toBeNull();
+    expect(events.slice(3)).toEqual(rows.slice(3));
+    expect(JSON.stringify(events)).not.toMatch(/1230199|ann@example/);
+
+    mockSqlQuery.mockReset().mockResolvedValueOnce(rows).mockResolvedValueOnce(defaultStats);
+    const admin = makeRequest('http://localhost/api/activity', { headers: { 'x-org-id': 'org_test', 'x-org-role': 'admin' } });
+    expect((await (await GET(admin)).json()).events).toEqual(rows);
+  });
+
   it('does not let a member confirm a guessed phone number through the actor filter', async () => {
     await GET(req('?actor_id=sms%3A%2B15551230199'));
     const [text, params] = mockSqlQuery.mock.calls[0];

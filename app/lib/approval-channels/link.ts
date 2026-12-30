@@ -124,11 +124,9 @@ export async function previewLink(sql: SqlTag, credential: LinkCredential): Prom
   if (current === 'expired' || isApprovalOverdue(view) || tokenExpired(row)) {
     return { state: 'expired', channel: row.channel, action };
   }
-  if (row.consumed_at) {
-    // Spent or superseded while the approval still reads pending: the answer is landing.
-    return { state: 'resolved', channel: row.channel, current, action };
-  }
-  if (!gate.routedTo(channel) || !gate.approver(channel, `${channel}:${row.recipient ?? ''}`)) {
+  // A spent link whose request still waits was refused, or its answer is landing
+  // right now. Either way DashClaw is the place to look, and it is not "answered".
+  if (row.consumed_at || !gate.routedTo(channel) || !gate.approver(channel, `${channel}:${row.recipient ?? ''}`)) {
     return { state: 'review', channel: row.channel, action };
   }
   return { state: 'pending', channel: row.channel, expires_at: row.expires_at, action };
@@ -169,7 +167,9 @@ export async function resolveLink(
     reasoning: input.reasoning,
     defer: input.defer,
   });
-  // Nothing was decided, so the link is not used up and still says what is true.
-  if (outcome.status === 'error' || outcome.status === 'review_required') await claimed.release();
+  // Nothing was decided and it was not the person's doing, so they may try
+  // again. After a refusal the link stays spent: the same request could
+  // otherwise be sent again once a setting changes. They answer in DashClaw.
+  if (outcome.status === 'error') await claimed.release();
   return outcome;
 }

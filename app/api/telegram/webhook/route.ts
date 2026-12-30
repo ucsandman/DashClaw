@@ -4,6 +4,7 @@ export const revalidate = 0;
 import { NextResponse, after } from 'next/server';
 import { timingSafeEqual } from 'node:crypto';
 import { getSql } from '../../../lib/db';
+import { MAX_CALLBACK_BYTES, readBodyText } from '../../../lib/request-body';
 import { providerApiBase } from '../../../lib/approval-channels/endpoints';
 import { claimCallbackNonce } from '../../../lib/approval-channels/replay';
 import { burnButtonTokens, claimTarget, type ClaimedTarget } from '../../../lib/approval-channels/targets';
@@ -100,7 +101,8 @@ async function burnPresentedTokens(raw: string, body: any): Promise<void> {
 }
 
 export async function POST(request: Request) {
-  const raw = await request.text().catch(() => '');
+  const raw = await readBodyText(request, MAX_CALLBACK_BYTES).catch(() => '');
+  if (raw === null) return NextResponse.json({ error: 'Payload too large' }, { status: 413 });
   const body = parseJson(raw);
 
   // Timing-safe secret compare (Fix M1)

@@ -193,7 +193,7 @@ describe('GET /api/approval-channels', () => {
       'Slack', 'Microsoft Teams', 'Email', 'SMS', 'PagerDuty', 'Phone notification', 'Telegram', 'Discord',
     ]);
     for (const channel of data.channels) {
-      const fields = Object.keys(channel).filter((k) => k !== 'subscribedDevices').sort();
+      const fields = Object.keys(channel).filter((k) => k !== 'subscribedDevices' && k !== 'devices').sort();
       expect(fields).toEqual([
         'answersAny', 'approvers', 'callbackUrl', 'canReceive', 'canSend', 'enabled', 'id', 'label', 'missing', 'notes',
       ]);
@@ -245,6 +245,24 @@ describe('GET /api/approval-channels', () => {
     // Teams still waits for an approver to add the bot to their own chat.
     expect(c.teams).toMatchObject({ canSend: false, canReceive: true, missing: ['TEAMS_CONVERSATION_REF'] });
     expect(c.push.subscribedDevices).toBe(2);
+  });
+
+  it('lists each phone with whose it is and what it is, never how to reach it', async () => {
+    const row = { org_id: 'org_default', endpoint: 'https://fcm.googleapis.com/SECRET', p256dh: 'SECRET', auth: 'SECRET', created_at: '2026-12-01T09:00:00Z' };
+    h.pushRows = [
+      { ...row, id: 'psub_1', user_id: 'usr_ann', user_agent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' },
+      { ...row, id: 'psub_2', user_id: 'usr_ann', user_agent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9)' },
+      { ...row, id: 'psub_3', user_id: 'usr_ann', user_agent: null },
+      // The shared password sign in is off, so its phone gets nothing and is not listed.
+      { ...row, id: 'psub_4', user_id: 'usr_local_admin', user_agent: null },
+    ];
+    const { push } = await channelsFor();
+    expect(push.devices).toEqual([
+      { id: 'psub_1', adminId: 'usr_ann', device: 'iPhone', added_at: row.created_at },
+      { id: 'psub_2', adminId: 'usr_ann', device: 'Android device', added_at: row.created_at },
+      { id: 'psub_3', adminId: 'usr_ann', device: 'Unknown device', added_at: row.created_at },
+    ]);
+    expect(push.subscribedDevices).toBe(3);
   });
 
   it('never returns a setting value besides who the approvers are, only the names of what is missing', async () => {
@@ -485,7 +503,7 @@ describe('POST /api/approval-channels { action: "test" }', () => {
     expect(content.summary).toMatch(/TEST approval/);
     expect(content.summary).toMatch(/Nothing runs when you approve or deny\.$/);
     expect(content.risk).toBe(0);
-    expect(content.reversibleLabel).toBe('reversible');
+    expect(content.reversibleLabel).toBe('reversibility not confirmed');
     expect(payload.data.declared_goal).not.toMatch(/\u2014| - /);
   });
 

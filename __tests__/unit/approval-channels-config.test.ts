@@ -57,6 +57,13 @@ describe('loadChannelConfig', () => {
     expect((await loadChannelConfig(sql, 'org_other')).SLACK_SIGNING_SECRET).toBeUndefined();
   });
 
+  it('does not fall back to the environment for a stored secret it cannot read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubEnv('SLACK_SIGNING_SECRET', 'the-one-that-was-rotated-away');
+    h.rows = [{ key: 'SLACK_SIGNING_SECRET', value: encrypt('real-secret', 'org_other:SLACK_SIGNING_SECRET'), encrypted: true }];
+    expect((await loadChannelConfig(sql, 'org_default')).SLACK_SIGNING_SECRET).toBeUndefined();
+  });
+
   it('refuses to judge a callback when settings cannot be read, but keeps sending', async () => {
     vi.stubEnv('SLACK_BOT_TOKEN', 'from-env');
     h.fail = true;

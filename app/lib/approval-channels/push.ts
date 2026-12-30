@@ -10,8 +10,6 @@
 import crypto from 'node:crypto';
 import webpush from 'web-push';
 import { encrypt, decrypt } from '../encryption';
-import { describeAction } from '../plain-language';
-import { IRREVERSIBLE_TEXT } from '../plain-language/types';
 import {
   claimVapidKeys,
   deletePushSubscriptionById,
@@ -137,19 +135,11 @@ export function pushTtlSeconds(expiresAt: ApprovalActionView['approval_expires_a
 }
 
 /**
- * Whether the notification must not offer a one-tap Approve. Any sign that the
- * action cannot be undone counts. The database column is an integer, so 0 is
- * checked as well as false.
+ * Whether the notification must not offer a one tap Approve: the action cannot
+ * be undone, or the notification does not say all of it.
  */
-function isIrreversible(action: ApprovalActionView, content: ApprovalMessageContent): boolean {
-  const flag = action.reversible as unknown;
-  if (flag === false || flag === 0 || content.reversibleLabel === 'irreversible') return true;
-  const plain = describeAction({
-    action_type: action.action_type,
-    declared_goal: action.declared_goal,
-    risk_score: action.risk_score,
-  });
-  return plain.reversible === false || plain.warnings.includes(IRREVERSIBLE_TEXT);
+function needsReview(content: ApprovalMessageContent): boolean {
+  return content.reversibleLabel === 'irreversible' || !content.summaryIsWhole;
 }
 
 /** `answerable` is decided per person: a phone that may not answer gets a notification with Review only. */
@@ -161,7 +151,7 @@ function approvalPayload(ctx: SendContext, userId: string) {
     title: content.title,
     body: fitText(`${content.summary}\nAgent: ${content.agent.slice(0, 80)}. Risk ${content.risk}.`, 300),
     risk: content.risk,
-    irreversible: isIrreversible(action, content),
+    reviewFirst: needsReview(content),
     answerable: ctx.mayAnswer(userId),
     url: `/approve?focus=${encodeURIComponent(action.action_id)}`,
   };

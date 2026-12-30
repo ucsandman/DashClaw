@@ -205,6 +205,9 @@ const h = vi.hoisted(() => {
       nonces.set(key, input.expiresAt);
       return 'unique';
     },
+    async forgetRecorded(_sql: unknown, input: { jti: string; issuer: string }) {
+      nonces.delete(`${input.issuer}|${input.jti}`);
+    },
   };
 
   const list = (value: string | undefined) => (value ?? '').split(/[\s,]+/).filter(Boolean);
@@ -273,6 +276,12 @@ vi.mock('@/lib/approval-channels/registry', () => ({
 }));
 vi.mock('@/lib/repositories/approval-channel-tokens.repository', () => h.tokenRepo);
 vi.mock('@/lib/repositories/actions.repository', () => h.actionRepo);
+// A message DashClaw sent is named after the approval it was sent for.
+vi.mock('@/lib/repositories/approval-notifications.repository', () => ({
+  isDeliveredApprovalMessage: vi.fn(async (_sql: unknown, press: { orgId: string; actionId: string; messageId: string }) => (
+    press.messageId === `sent|${press.orgId}|${press.actionId}`
+  )),
+}));
 vi.mock('@/lib/repositories/guardrails.repository', () => h.guardRepo);
 vi.mock('@/lib/repositories/orgsTeam.repository', () => h.teamRepo);
 vi.mock('@/lib/repositories/settings.repository', () => h.settingsRepo);
@@ -384,6 +393,9 @@ const ANSWER_ANY = Object.fromEntries(
 
 const responded: ResolveOutcome[] = [];
 
+/** A press on the card that was sent for an approval. */
+const pressOn = (actionId: string, orgId = ORG, messageId = `sent|${orgId}|${actionId}`) => ({ actionId, message: { id: messageId, channelRef: 'C0APPROVALS' } });
+
 /** A verified decision the way an adapter returns one. respond() echoes the outcome so the test can read it back. */
 function decisionFor(over: Partial<{
   decision: 'allow' | 'deny'; target: DecisionTarget; actor: string; nonce: string; ttlSeconds: number; reasoning: string | null;
@@ -392,7 +404,7 @@ function decisionFor(over: Partial<{
   return {
     kind: 'decision',
     decision: over.decision ?? 'allow',
-    target: over.target ?? { actionId: ACTION },
+    target: over.target ?? pressOn(ACTION),
     actor: over.actor ?? 'slack:U1',
     replay: { nonce: over.nonce ?? 'nonce-1', ttlSeconds: over.ttlSeconds ?? 900 },
     reasoning: over.reasoning,
@@ -425,7 +437,7 @@ async function scenario(channel: Channel, over: { actionId?: string; orgId?: str
   const orgId = over.orgId ?? ORG;
   const code = over.code ?? CODE;
   if (channel === 'slack') {
-    return { target: { actionId } as DecisionTarget, actor: 'slack:U1', body: JSON.stringify({ action_id: actionId }), rowId: null as string | null, buttons: null };
+    return { target: pressOn(actionId, orgId) as DecisionTarget, actor: 'slack:U1', body: JSON.stringify({ action_id: actionId }), rowId: null as string | null, buttons: null };
   }
   if (channel === 'teams') {
     const card = await issue({ orgId, actionId, channel: 'teams', recipient: AAD });
@@ -933,7 +945,7 @@ describe.each(CALLBACK_CHANNELS)('POST /api/approval-channels/%s: decisions', (c
     await scenario(channel);
     addAction();
     const bad: Record<Channel, DecisionTarget> = {
-      slack: { actionId: 'not-an-action-id' },
+      slack: pressOn('not-an-action-id'),
       teams: { buttonToken: `${'A'.repeat(22)}.${'B'.repeat(22)}`, recipient: AAD },
       sms: { replyCode: 'XXXXXX', recipient: PHONE },
       pagerduty: { replyCode: 'XXXXXX' },
@@ -1250,11 +1262,44 @@ describe('POST /api/approval-channels/teams: button tokens are burned on every f
   });
 });
 
+describe('POST /api/approval-channels/slack: which message was pressed', () => {
+  it.each([
+    ['another message of the same bot', 'sent|org_alpha|act_something_else'],
+    ['a message in another org', `sent|${OTHER_ORG}|${ACTION}`],
+    ['no message at all', ''],
+  ])('a verified press on %s records nothing', async (_name, messageId) => {
+    addAction();
+    onVerify('slack', async () => decisionFor({ target: pressOn(ACTION, ORG, messageId) }));
+    expect(await (await post('slack')).json()).toEqual({ outcome: 'invalid_target' });
+    expect(statusOf(ORG, ACTION)).toBe('pending_approval');
+    expect(h.approvals).toEqual([]);
+  });
+});
+
+describe('POST /api/approval-channels/[channel]: a provider that delivers again after an error', () => {
+  it.each([[true, 'resolved'], [undefined, 'duplicate']])('retriesOnError %j: the second delivery is %s', async (retriesOnError, second) => {
+    const adapter = h.adapters.find((a) => a.id === 'pagerduty') as { retriesOnError?: boolean };
+    adapter.retriesOnError = retriesOnError;
+    try {
+      const s = await scenario('pagerduty');
+      addAction();
+      onVerify('pagerduty', async () => decisionFor({ target: s.target, actor: s.actor }));
+      h.fail.recordApproval = 1;
+      expect(await (await post('pagerduty', s.body)).json()).toEqual({ outcome: 'error' });
+      expect(statusOf(ORG, ACTION)).toBe('pending_approval');
+      expect(await (await post('pagerduty', s.body)).json()).toEqual({ outcome: second });
+      expect(h.approvals).toHaveLength(second === 'resolved' ? 1 : 0);
+    } finally {
+      adapter.retriesOnError = undefined;
+    }
+  });
+});
+
 describe('POST /api/approval-channels/[channel]: the adapter\'s answer', () => {
   it('passes status, headers and body through unchanged', async () => {
     addAction();
     onVerify('sms', async () => decisionFor({
-      target: { actionId: ACTION },
+      target: pressOn(ACTION),
       respond: async () => ({ status: 200, headers: { 'Content-Type': 'text/xml' }, body: '<Response><Message>ok</Message></Response>' }),
     }));
     const res = await post('sms');

@@ -113,7 +113,7 @@ describe('verifyCallback', () => {
     const ts = now();
     const result = await verify(body, { ts });
     expect(result).toMatchObject({
-      kind: 'decision', decision: 'allow', target: { actionId: 'act_123' }, actor: 'slack:U_ONE',
+      kind: 'decision', decision: 'allow', target: { actionId: 'act_123', message: { id: '1712345678.000100', channelRef: 'C_REAL' } }, actor: 'slack:U_ONE',
       messageId: '1712345678.000100',
       replay: { nonce: sign(body, ts), ttlSeconds: 900 },
     });
@@ -243,7 +243,6 @@ describe('respond', () => {
   it.each([
     [{ status: 'review_required' }, 'cannot be answered from here'],
     [{ status: 'not_found' }, 'not found'],
-    [{ status: 'invalid_target' }, 'not found'],
     [{ status: 'expired' }, 'expired'],
     [{ status: 'already_resolved', current: 'running' }, 'Already resolved (running)'],
   ] as Array<[ResolveOutcome, string]>)('is honest and drops the buttons for %o', async (outcome, text) => {
@@ -268,6 +267,12 @@ describe('respond', () => {
     const second = await decide(payload({ message: { blocks } }));
     await second.respond({ status: 'error' }, callbackCtx());
     expect(call(1).body.blocks).toHaveLength(blocks.length);
+  });
+  it('on a message DashClaw did not send, says so and changes nothing else', async () => {
+    await (await decide(payload())).respond({ status: 'invalid_target' }, callbackCtx());
+    const { body } = call();
+    expect(body.text).toContain('DashClaw did not send this message, so nothing was recorded');
+    expect(body.blocks.some((b: Any) => b.type === 'actions')).toBe(true);
   });
   it('leaves the message alone on error when the original blocks are unknown', async () => {
     await (await decide(payload({ message: {} }))).respond({ status: 'error' }, callbackCtx());
@@ -310,7 +315,7 @@ describe('send', () => {
       { type: 'button', action_id: 'dashclaw_deny', style: 'danger', text: { type: 'plain_text', text: 'Deny' }, value: 'dn:act_123' },
     ]);
     const json = JSON.stringify(body.blocks);
-    for (const part of ['deployer', 'ship build 42', '80 (reversible)', 'act_123']) expect(json).toContain(part);
+    for (const part of ['deployer', 'ship build 42', '80 (reversibility not confirmed)', 'act_123']) expect(json).toContain(part);
   });
   it('replaces the buttons with a link to the review page when no approver may answer', async () => {
     mintLink.mockClear();

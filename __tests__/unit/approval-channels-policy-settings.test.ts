@@ -292,7 +292,7 @@ describe('/api/settings', () => {
     expect((await remove('api-key', 'APPROVAL_EMAIL_TO')).status).toBeGreaterThanOrEqual(400);
     expect([...saved(), ...deleted()]).toEqual([]);
     // One that decides nothing about answers still saves.
-    expect((await post('api-key', 'SLACK_APPROVAL_CHANNEL_ID', 'C1')).status).toBe(200);
+    expect((await post('api-key', 'OPENAI_API_KEY', 'K1')).status).toBe(200);
   });
 
   it.each([[[]], [{}], [['']], [0], [false], [7], [true]])('an agent id of %j is refused, not taken for an agent', async (agentId) => {

@@ -22,7 +22,7 @@ const CONFIG = {
   PAGERDUTY_WEBHOOK_SECRET: SECRET,
   PAGERDUTY_APPROVER_USER_IDS: 'PABC123, PXYZ789',
 };
-const LINK = 'https://dash.example/approve?link=tok';
+const LINK = 'https://dash.example/approve?link=1#tok';
 const REVIEW_URL = 'https://dash.example/approvals#approval-act_1';
 
 const savedEnv = { ...process.env };
@@ -244,9 +244,15 @@ describe('pagerduty respond', () => {
 
   it.each<ResolveOutcome>([
     { status: 'not_found' }, { status: 'expired' }, { status: 'already_resolved', current: 'running' },
-    { status: 'duplicate' }, { status: 'invalid_target' }, { status: 'error' }, { status: 'review_required' },
+    { status: 'duplicate' }, { status: 'invalid_target' }, { status: 'review_required' },
   ])('answers 200 and leaves the incident alone for $status', async (outcome) => {
     expect(await respond(outcome)).toMatchObject({ status: 200, body: '{"ok":true}' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('answers 500 when the answer could not be recorded, so PagerDuty delivers it again', async () => {
+    expect(await respond({ status: 'error' })).toMatchObject({ status: 500 });
+    expect(pagerdutyAdapter.retriesOnError).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -284,7 +290,7 @@ describe('pagerduty send', () => {
           action: 'deploy',
           risk: 85,
           reversible: 'irreversible',
-          goal: 'Ship it',
+          request: 'Ship it',
           action_id: 'act_1',
           reply_code: 'K7FMQ3',
         },
@@ -317,7 +323,7 @@ describe('pagerduty send', () => {
     expect(sentBody().payload.custom_details.reply_code).toBe('K7FMQ3');
   });
 
-  it('caps the summary and the goal', () => {
+  it('caps the summary and the request', () => {
     const long = 'x'.repeat(50_000);
     const content = { ...buildApprovalContent(action({ declared_goal: long })), summary: long };
     const { payload } = buildTriggerEvent({
@@ -325,8 +331,8 @@ describe('pagerduty send', () => {
     });
     expect(payload.summary.length).toBeLessThanOrEqual(1024);
     expect(payload.summary).toMatch(/^DashClaw approval K7FMQ3: /);
-    expect(payload.custom_details.goal!.length).toBeLessThanOrEqual(2000);
-    expect(payload.custom_details.goal).toContain('more chars');
+    expect(payload.custom_details.request!.length).toBeLessThanOrEqual(2000);
+    expect(payload.custom_details.request).toContain('more chars');
   });
 
   it.each([[0, 'warning'], [69, 'warning'], [70, 'critical'], [100, 'critical']])('maps risk %i to %s', async (risk_score, severity) => {

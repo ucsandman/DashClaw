@@ -14,13 +14,15 @@
  * An admin can let ONE channel answer any request with the switch
  * DASHCLAW_APPROVALS_ANY_<CHANNEL>. Such a channel shows the full request and
  * takes an answer to it from anyone on its approver list. Nobody may answer a
- * request they created, in either mode. And no channel answers a command whose
- * client hid part of it without saying what: that is read on the DashClaw page.
+ * request they created, in either mode. And no channel answers a request it
+ * cannot show: a command whose client hid part of it without saying what, or
+ * one that DashClaw stored differently from what the approval covers.
  *
  * The switch, the approver links and the routing rules are read from this
  * org's settings only, never from the environment, so there is one place to
  * look and every change has an audit entry.
  */
+import { computeActContentHash } from '../act-content-hash';
 import { isUnboundMaskedAct } from '../act-fingerprint';
 import { getActionRecord } from '../repositories/actions.repository';
 import {
@@ -130,7 +132,11 @@ export async function loadApprovalGate(
     return links[actorId.toLowerCase()] ?? null;
   };
 
-  const hiddenPart = isUnboundMaskedAct(guardedAct(guard));
+  // A message can show the act the guard stored. The approval covers the one
+  // act_content_hash was made from. They differ when DashClaw masked a secret
+  // on the way in, or when the guard decision is gone.
+  const act = guardedAct(guard);
+  const hiddenPart = isUnboundMaskedAct(act) || (action.act_content_hash ?? null) !== computeActContentHash(act);
 
   const approver: ApprovalGate['approver'] = (channel, actorId) => {
     if (!actorId.startsWith(`${channel}:`) || actorId.length <= channel.length + 1) return null;
@@ -146,8 +152,8 @@ export async function loadApprovalGate(
     // A person created this one, and nothing says who is answering. It could be
     // the same person, so they answer in DashClaw, or an admin links them.
     if (createdBy && !adminId && !MACHINE_CREATOR_RE.test(createdBy)) return null;
-    // The agent's client hid part of the command without saying what, so a
-    // second command may be in there. Only the DashClaw page can show that.
+    // Part of what this approval covers is not in the message, and a second
+    // command may be in there. Only the DashClaw page can say so.
     if (hiddenPart) return null;
     // A link is a statement about who this is. If that person is no longer an
     // admin here, the channel identity stops working too, in either mode. The
@@ -169,7 +175,7 @@ export async function loadApprovalGate(
     approver,
     preview: (channel, actorId) => buildRemoteApprovalPreview(action, guard, approver(channel, actorId) !== null),
     content: (channel) => (showsFullRequest(channel)
-      ? buildApprovalContent(action as unknown as ApprovalActionView)
+      ? buildApprovalContent(action as unknown as ApprovalActionView, guard?.context)
       // The description of an eligible request is a fixed sentence, so it is
       // the same for a reader who may not answer it.
       : buildBoundedContent(buildRemoteApprovalPreview(action, guard, true), action as unknown as ApprovalActionView)),

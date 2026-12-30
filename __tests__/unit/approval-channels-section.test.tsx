@@ -42,7 +42,7 @@ function statusFixture(test: unknown = null) {
         canReceive: false,
         missing: ['PAGERDUTY_WEBHOOK_SECRET', 'PAGERDUTY_APPROVER_USER_IDS'],
         callbackUrl: `${BASE}/api/approval-channels/pagerduty`,
-        notes: 'Opens an incident. It is answered by an incident note such as "approve K7FM". Acknowledge and Resolve never answer an approval.',
+        notes: 'Opens an incident. It is answered by an incident note such as "approve K7FMQ3". Acknowledge and Resolve never answer an approval.',
       }),
       channel('push', 'Phone notification', { subscribedDevices: 0, approvers: [] }),
       channel('telegram', 'Telegram', { callbackUrl: `${BASE}/api/telegram/webhook` }),
@@ -83,6 +83,7 @@ beforeEach(() => {
     }
     if (url === '/api/approval-channels' && method === 'POST') return postResponse();
     if (url === '/api/settings' && method === 'POST') return settingsResponse();
+    if (url === '/api/push/subscriptions' && method === 'DELETE') return Response.json({ ok: true });
     return Response.json({ error: 'unexpected request' }, { status: 500 });
   }));
 });
@@ -475,6 +476,19 @@ describe('what a channel may answer', () => {
     expect(within(details('slack')).queryByRole('alert')).toBeNull();
   });
 
+  it('names who is on the list at that moment, not when the page was opened', async () => {
+    await renderLoaded();
+    open('pagerduty');
+    // A key put somebody on the list after the page was loaded.
+    const later = statusFixture();
+    later.channels[4]!.approvers = [{ id: 'pagerduty:PANN', adminId: 'usr_ann' }, { id: 'pagerduty:PWHO', adminId: null }];
+    statusResponses = [ok(later)];
+    fireEvent.click(option('pagerduty', /Any request/));
+    const warning = within(details('pagerduty')).getByRole('alert');
+    await waitFor(() => expect(warning.textContent).toContain('On the list now: PANN (Ann Lee), PWHO (not linked to an admin).'));
+    expect(warning.textContent).toContain('An account level PagerDuty API key can write a note in anyone\'s name');
+  });
+
   it('can be backed out of without saving', async () => {
     await renderLoaded();
     open('email');
@@ -544,6 +558,39 @@ describe('what a channel may answer', () => {
     expect(details('telegram').textContent).toContain('Answers as Ann Lee.');
     expect(details('telegram').textContent).toContain('TELEGRAM_APPROVER_DASHCLAW_USER_ID');
     expect(within(details('telegram')).queryByRole('combobox')).toBeNull();
+  });
+});
+
+describe('phones with notifications on', () => {
+  const withPhones = (devices: Array<Record<string, string>>) => {
+    const fixture = statusFixture();
+    Object.assign(fixture.channels[5]!, { subscribedDevices: devices.length, devices });
+    return ok(fixture);
+  };
+  const PHONES = [
+    { id: 'psub_1', adminId: 'usr_ann', device: 'iPhone', added_at: '2026-12-01T09:00:00Z' },
+    { id: 'psub_2', adminId: 'usr_gone', device: 'Android device', added_at: '2026-12-02T09:00:00Z' },
+  ];
+
+  it('lists them, and removes one with a click', async () => {
+    statusResponses = [withPhones(PHONES)];
+    await renderLoaded();
+    open('push');
+    expect(details('push').textContent).toContain('Ann Lee, added');
+    expect(details('push').textContent).toContain('usr_gone, added');
+    statusResponses = [withPhones(PHONES.slice(0, 1))];
+    fireEvent.click(within(details('push')).getByRole('button', { name: /Remove Android device/ }));
+    await waitFor(() => expect(details('push').textContent).not.toContain('Android device'));
+    expect(calls.filter((c) => c.method === 'DELETE')).toEqual([
+      { url: '/api/push/subscriptions', method: 'DELETE', body: { id: 'psub_2' } },
+    ]);
+    expect(row('push').textContent).toContain('1 phone subscribed');
+  });
+
+  it('shows no list when no phone has them on', async () => {
+    await renderLoaded();
+    open('push');
+    expect(details('push').textContent).not.toContain('Devices with notifications on');
   });
 });
 
