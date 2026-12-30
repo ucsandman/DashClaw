@@ -1,13 +1,15 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import {
-  Plug, Search, X, Eye, EyeOff, Info, Shield, Cloud, Settings, RefreshCw, AlertTriangle,
+  Plug, Search, X, Eye, EyeOff, Info, Shield, Cloud, Settings, RefreshCw, AlertTriangle, ArrowRight,
 } from 'lucide-react';
 import {
   INTEGRATION_CONFIGS as RAW_INTEGRATION_CONFIGS,
   CATEGORY_ICONS as RAW_CATEGORY_ICONS,
   CATEGORIES,
+  type ServerSetup,
 } from '../lib/integrationConfigs';
 
 // `../lib/integrationConfigs` is still a plain .js module, so allowJs infers a
@@ -15,7 +17,7 @@ import {
 // boundary as string-indexable Records so the dynamic key lookups below typecheck.
 const INTEGRATION_CONFIGS = RAW_INTEGRATION_CONFIGS as Record<
   string,
-  { name: string; category: string; description: string; fields: IntegrationField[] }
+  { name: string; category: string; description: string; fields: IntegrationField[]; serverSetup?: ServerSetup }
 >;
 const CATEGORY_ICONS = RAW_CATEGORY_ICONS as unknown as Record<
   string,
@@ -182,6 +184,9 @@ export default function IntegrationsPage() {
   const getIntegrationStatus = (integrationKey: string) => {
     const config = INTEGRATION_CONFIGS[integrationKey];
     if (!config) return 'not_configured';
+    if (config.serverSetup) {
+      return connectionsByProvider[integrationKey]?.some(c => c.status === 'active') ? 'agent_connected' : 'server_setup';
+    }
     if (config.fields.some((f: IntegrationField) => settings[f.key]?.unreadable)) return 'unreadable';
     const requiredFields = config.fields.filter((f: IntegrationField) => f.required);
     const hasAllRequired = requiredFields.every((f: IntegrationField) => settings[f.key]?.hasValue);
@@ -267,6 +272,13 @@ export default function IntegrationsPage() {
     }
   };
 
+  // Telegram ignores a value saved here, but a capability can use any saved
+  // setting as its credential, so the admin decides.
+  const removeUnusedValue = (key: string) => {
+    if (!window.confirm(`Remove the saved ${key}? A capability that uses it will stop working. This cannot be undone.`)) return;
+    void removeSavedValue(key);
+  };
+
   const testConnection = async () => {
     setTestResult({ status: 'testing', message: 'Testing connection...' });
 
@@ -309,6 +321,7 @@ export default function IntegrationsPage() {
       case 'agent_connected': return 'Agent connected';
       case 'configured': return 'Partial';
       case 'unreadable': return 'Save again';
+      case 'server_setup': return 'Managed on the server';
       default: return 'Not set';
     }
   };
@@ -325,7 +338,8 @@ export default function IntegrationsPage() {
   });
 
   const connectedCount = allIntegrations.filter(([k]) => getIntegrationStatus(k) === 'connected').length;
-  const notConfiguredCount = allIntegrations.length - connectedCount;
+  // The page cannot tell whether a server managed integration is set up.
+  const notConfiguredCount = allIntegrations.filter(([k, config]) => !config.serverSetup && getIntegrationStatus(k) !== 'connected').length;
   const unreadableIntegrations = allIntegrations.filter(([k]) => getIntegrationStatus(k) === 'unreadable');
 
   // Count integrations that have at least one agent-specific override
@@ -378,6 +392,10 @@ export default function IntegrationsPage() {
 
   const editingConfig =
     editingIntegration != null ? INTEGRATION_CONFIGS[editingIntegration] : undefined;
+  const serverSetup = editingConfig?.serverSetup;
+  const unusedKeys = (serverSetup?.variables ?? [])
+    .map((v) => v.key)
+    .filter((key) => settings[key]?.hasValue || settings[key]?.unreadable);
 
   return (
     <PageLayout agentFilter={false}
@@ -575,7 +593,7 @@ export default function IntegrationsPage() {
                   </div>
                   {isAdmin && (
                     <span className="text-xs text-tertiary transition-colors group-hover:text-brand">
-                      Configure
+                      {config.serverSetup ? 'View setup' : 'Configure'}
                     </span>
                   )}
                 </div>
@@ -608,9 +626,11 @@ export default function IntegrationsPage() {
                     <p className="text-sm text-secondary">
                       {editingConfig.description}
                     </p>
-                    <p className="mt-1 text-[11px] text-tertiary">
-                      Org-wide default. Agents can override from their profile.
-                    </p>
+                    {!serverSetup && (
+                      <p className="mt-1 text-[11px] text-tertiary">
+                        Org-wide default. Agents can override from their profile.
+                      </p>
+                    )}
                   </div>
                 </div>
                 <button
@@ -621,6 +641,44 @@ export default function IntegrationsPage() {
                   <X size={20} />
                 </button>
               </div>
+
+              {serverSetup && (
+                <div className="space-y-4 text-sm text-secondary">
+                  <p>{serverSetup.summary}</p>
+                  <dl className="divide-y divide-border rounded-lg border border-border bg-surface-tertiary">
+                    {serverSetup.variables.map(({ key, note }) => (
+                      <div key={key} className="px-3 py-2">
+                        <dt className="break-all font-mono text-xs text-white">{key}</dt>
+                        <dd className="text-xs text-tertiary">{note}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <p>Restart or redeploy the server after a change.</p>
+                  <Link href={serverSetup.guideHref} className="inline-flex items-center gap-1.5 font-medium text-brand transition-colors hover:text-brand-hover">
+                    {editingConfig.name} setup guide <ArrowRight size={14} aria-hidden="true" />
+                  </Link>
+                  {unusedKeys.length > 0 && (
+                    <div className="border-t border-border pt-4">
+                      <p>These values were saved on this page earlier. {editingConfig.name} approvals do not use them.</p>
+                      <ul className="mt-2 space-y-1">
+                        {unusedKeys.map((key) => (
+                          <li key={key} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="break-all font-mono text-tertiary">{key}</span>
+                            <button
+                              type="button"
+                              onClick={() => removeUnusedValue(key)}
+                              aria-label={`Remove saved ${key}`}
+                              className="underline underline-offset-2 transition-colors hover:text-white"
+                            >
+                              Remove saved value
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="space-y-4">
                 {editingConfig.fields.map((field: IntegrationField) => (
@@ -711,7 +769,7 @@ export default function IntegrationsPage() {
               )}
 
               {/* Actions */}
-              <div className="mt-6 flex gap-3">
+              {!serverSetup && <div className="mt-6 flex gap-3">
                 <button
                   onClick={testConnection}
                   className="flex-1 rounded-lg border border-border bg-surface-tertiary px-3 py-2 text-sm font-medium text-secondary transition-colors hover:border-border-hover hover:text-white"
@@ -725,7 +783,7 @@ export default function IntegrationsPage() {
                 >
                   {saving ? 'Saving…' : 'Save settings'}
                 </button>
-              </div>
+              </div>}
             </div>
           </div>
         </div>

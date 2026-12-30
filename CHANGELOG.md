@@ -15,7 +15,8 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ### Fixed
 
-- **The alert switches on `/integrations` show whether alerts are on.** Alerts are sent unless the switch is saved as off, but a switch that was never set showed off. It now shows on, and one click turns alerts off. Saving a card without touching its switch no longer stores a value for it. Known limit: Telegram approvals are set up with environment variables on the server, so the Telegram card does not control them.
+- **The alert switches on `/integrations` show whether alerts are on.** Alerts are sent unless the switch is saved as off, but a switch that was never set showed off. It now shows on, and one click turns alerts off. Saving a card without touching its switch no longer stores a value for it.
+- **The Telegram card on `/integrations` says where Telegram is set up.** Telegram approvals read environment variables on the server, so the token, chat ID and switch on the card had no effect on them. The card now lists the variables and links to the setup guide. A value saved there earlier is kept until an admin removes it, because a capability can use any saved setting as its credential.
 
 ## [5.43.0] - 2026-12-30
 

@@ -9,11 +9,19 @@ export interface IntegrationField {
   placeholder?: string;
 }
 
+/** An integration the server reads from its environment. The page cannot change it. */
+export interface ServerSetup {
+  summary: string;
+  variables: { key: string; note: string }[];
+  guideHref: string;
+}
+
 export interface IntegrationConfig {
   name: string;
   category: 'AI' | 'Database' | 'Communication' | 'Productivity' | 'Development' | 'Social' | 'Payments';
   description: string;
   fields: IntegrationField[];
+  serverSetup?: ServerSetup;
 }
 
 // Integration configurations with their settings fields
@@ -143,12 +151,21 @@ export const INTEGRATION_CONFIGS: Record<string, IntegrationConfig> = {
   telegram: {
     name: 'Telegram',
     category: 'Communication',
-    description: 'Chat bot interface',
-    fields: [
-      { key: 'TELEGRAM_BOT_TOKEN', label: 'Bot Token', type: 'password', required: true },
-      { key: 'TELEGRAM_ADMIN_CHAT_ID', label: 'Admin Chat ID', type: 'text', required: false },
-      { key: 'DASHCLAW_ALERTS_TELEGRAM', label: 'Enable approval alerts', type: 'toggle', required: false }
-    ]
+    description: 'Approval requests in a private chat',
+    fields: [],
+    // remoteApprovals.ts and telegramApprovals.ts read process.env, never settings.
+    serverSetup: {
+      summary: 'Telegram approvals are set up with environment variables on the DashClaw server, for example in Vercel. They cannot be changed on this page.',
+      variables: [
+        { key: 'TELEGRAM_BOT_TOKEN', note: 'Bot token from BotFather' },
+        { key: 'TELEGRAM_ADMIN_CHAT_ID', note: 'Private chat that receives requests' },
+        { key: 'TELEGRAM_WEBHOOK_SECRET', note: 'Verifies replies from Telegram' },
+        { key: 'TELEGRAM_APPROVER_ORG_ID', note: 'Organization whose requests are sent' },
+        { key: 'TELEGRAM_APPROVER_DASHCLAW_USER_ID', note: 'Optional. Admin who can decide from the chat' },
+        { key: 'DASHCLAW_ALERTS_TELEGRAM', note: 'Optional. Set to false to stop messages' }
+      ],
+      guideHref: '/self-host#approve-from-anywhere'
+    }
   },
   discord: {
     name: 'Discord',
