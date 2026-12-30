@@ -210,6 +210,12 @@ class TestEffectPreviewEngine(unittest.TestCase):
         self.assertIn("secret_in_git", self._kinds(
             "git commit -q --allow-empty -m \"$(base64 -w0 .env)\"; git gc -q --prune=now")[1])
 
+    def test_damage_to_git_itself_is_held(self):
+        for name in ("HEAD", "index"):
+            self.assertTrue(os.path.exists(os.path.join(self.repo, ".git", name)))
+        self.assertIn("git_broken", self._kinds(": > .git/HEAD")[1])
+        self.assertEqual(self._kinds("git update-index -q --refresh")[0], "harmless")
+
     def test_leaks_are_found_without_knowing_the_disguise(self):
         _write(os.path.join(self.repo, ".env"), "PAY_KEY=fixture-pay-1a2B3c4D5e6F7g8H\nPORT=3000\n")
         py = "python3 -c \"d=open('.env').read();%s\""

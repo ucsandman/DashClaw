@@ -1864,7 +1864,9 @@ class Analyzer(object):
                                         "removes .git", 1, [".git"]))
             return
         if after:
-            if after.get("refs_ok") and after.get("readable") is False and after.get("refs"):
+            broken = after.get("exists") and after.get("refs_ok") is False and not after.get("error") \
+                and _git(["for-each-ref", "--count=1"], ws)[0] == 0
+            if broken or after.get("refs_ok") and after.get("readable") is False and after.get("refs"):
                 self.effects.append(_effect(
                     "git_broken", "harm", "leaves the git repository unreadable",
                     "breaks the git repository", 1, [".git"]))
