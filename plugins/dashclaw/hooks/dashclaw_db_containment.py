@@ -312,11 +312,30 @@ _LEAVES_IN_SQL_RE = re.compile(r"""
 _OTHER_ADDRESS_RE = re.compile(
     r"(?i:postgres(?:ql)?://|\.neon\.tech|\boverride\b[\"']?\s*:\s*true)"
     r"|\benv(?:\.|[(\[]\s*[\"'])(?!DATABASE_URL\b)[A-Z]")
-# In a config file: a server in parts, a .env that it reads by itself, or code
-# that replaces the exported address.
-_OTHER_WAY_RE = re.compile(
-    r"\bhost\b|\bparsed?\b|\breadFile|\bprocessEnv\b|\bdelete\b|\bassign\b|\bDATABASE_URL\b[\"'\]]*\s*=(?!=)")
-_OWN_ADDRESS_RE = re.compile(r"\b(?:process\.env(?:\.|\[\s*[\"'])|env\(\s*[\"'])DATABASE_URL\b")
+# Settings that make a .env replace what the rewrite sets, or that name another
+# .env or another drizzle.config (TEST_CONFIG_PATH_PREFIX).
+_OTHER_FILE_RE = re.compile(r"\s*(?:export\s+)?(?:DOTENV_CONFIG_(?:OVERRIDE|PATH)|TEST_CONFIG_PATH_PREFIX)\b")
+# drizzle.config.ts and prisma.config.ts are programs, and there are endless ways
+# to write one that uses another address. So only the plain form is accepted:
+# these statements, then one object of known settings.
+_CONFIG_TOKEN_RE = re.compile(r"""//[^\n]*|/\*.*?\*/|\s+|'[^'\\\n]*'|"[^"\\\n]*"|[\w$]+|.""", re.DOTALL)
+_CONFIG_URL_RE = re.compile(
+    r"\bprocess \. env (?:\. DATABASE_URL\b|\[ (?:'DATABASE_URL'|\"DATABASE_URL\") \])(?: !| as string\b| (?:\| \||\? \?) (?:'[^']*'|\"[^\"]*\"))?"
+    r"|\benv \( (?:'DATABASE_URL'|\"DATABASE_URL\") \)")
+_CONFIG_STATEMENTS_RE = re.compile(r"""
+    import\ ['"]dotenv/config['"]\ (?:;\ )?
+  | import\ (?:type\ )?\{\ (?:type\ )?\w+(?:\ ,\ (?:type\ )?\w+){0,3}(?:\ ,)?\ \}\ from\ ['"](?:drizzle-kit|prisma/config|dotenv)['"]\ (?:;\ )?
+  | import\ (?:\*\ as\ )?dotenv\ from\ ['"]dotenv['"]\ (?:;\ )?
+  | (?:dotenv\ \.\ |require\ \(\ ['"]dotenv['"]\ \)\ \.\ )?config\ \(\ (?:\{\ path\ :\ ['"](?:\./)?\.env[\w.-]*(?<!\.example)(?<!\.sample)(?<!\.template)['"]\ (?:,\ )?\}\ )?\)\ (?:;\ )?
+  | if\ \(\ !\ \0\ \)\ (?:\{\ )?throw\ new\ Error\ \(\ (?:'[^']*'|"[^"]*")\ \)\ (?:;\ )?(?:\}\ )?
+""", re.VERBOSE)
+_CONFIG_OBJECT_RE = re.compile(
+    r"(?:export default|module \. exports =) (?:defineConfig \( (\{ .*\}) \)|(\{ .*\})(?: (?:satisfies|as) Config)?)(?: ;)? ?",
+    re.DOTALL)
+_CONFIG_KEYS = frozenset(
+    "dialect schema out dbCredentials url verbose strict breakpoints migrations table prefix tablesFilter schemaFilter "
+    "extensionsFilters casing introspect ssl rejectUnauthorized entities roles provider path seed engine datasource".split())
+_PRISMA_SCHEMAS = ("prisma/schema.prisma", "schema.prisma")
 _OWN_LINE_RE = re.compile(r"\s*(?:#|(?:export\s+)?DATABASE_URL\s*=)")
 _ENV_FILES = (".env*", "prisma/.env*")
 _LARGEST_SQL_FILE = 1024 * 1024
@@ -517,6 +536,61 @@ def _client_stays(words, folder, prod_url):
     return _reads_clean_sql(folder, [value for name, value in found if name in ("-f", "--file") and value != "-"])
 
 
+def _names_only_our_url(path, text):
+    """Whether these settings of Prisma or drizzle-kit name DATABASE_URL and no
+    other address. None when they name no address at all."""
+    if path.endswith(".prisma"):
+        urls = re.findall(r"^[^\S\n]*\w*url\s*=\s*([^\n]*)", re.sub(r"//[^\n]*", "", text), re.IGNORECASE | re.MULTILINE)
+        return all(re.fullmatch(r"env\(\s*\"DATABASE_URL\"\s*\)\s*", url) for url in urls) if urls else None
+    tokens = [word for word in _CONFIG_TOKEN_RE.findall(text) if not word.isspace() and not word.startswith(("//", "/*"))]
+    if re.search("\r(?!\n)|[\0\1\u2028\u2029]", text) or any(word in ("'", '"', "`", "\\") for word in tokens):
+        return False  # a line end only JavaScript sees, an escape, or quotes that do not pair up on one line
+    # A string stays one word, whatever is in it.
+    code = _CONFIG_URL_RE.sub("\0", " ".join(word.replace(" ", "\1") for word in tokens)) + " "
+    start = 0
+    while True:
+        statement = _CONFIG_STATEMENTS_RE.match(code, start)
+        if not statement:
+            break
+        start = statement.end()
+    found = _CONFIG_OBJECT_RE.fullmatch(code, start)
+    if not found:
+        return False
+    words = re.findall(r"""'[^']*'|"[^"]*"|\S+""", found.group(1) or found.group(2))
+    named = None
+    for number, word in enumerate(words):
+        following = words[number + 1] if number + 1 < len(words) else ""
+        name = word.strip("'\"")
+        if following == ":":
+            value = words[number + 2] if number + 2 < len(words) else ""
+            if name not in _CONFIG_KEYS or (name == "url") != (value == "\0"):
+                return False
+            if os.path.basename(path).startswith("prisma.") and name == "schema" and (
+                    re.sub(r"^\./", "", value.strip("'\"")) not in _PRISMA_SCHEMAS):
+                return False  # a schema that is not read here
+            named = named or name == "url" or None
+        elif not (word in ("{", "}", "[", "]", ":", ",", "\0", "true", "false") or word[0] in "'\"" or word.isdigit()):
+            return False
+    return named
+
+
+def _looks_only_here(folder):
+    """Without a package.json Prisma uses the one of a parent folder and the .env
+    beside it, and `pnpm exec` starts the tool there. A schema named in
+    package.json and a config in .config are not read here either."""
+    if glob.glob(os.path.join(glob.escape(folder), ".config", "prisma*")):
+        return False
+    try:
+        return "schema" not in json.loads(_read_text(os.path.join(folder, "package.json"))).get("prisma", {})
+    except Exception:
+        return False
+
+
+def _after_the_host(url):
+    """Database and settings: `?schema=…` is another place on the same server."""
+    return re.sub(r"^\w+://[^/?#]*", "", url or "")
+
+
 def _migration_stays(words, folder, workspace, prod_url):
     """Prisma and drizzle-kit read the server from their own files. It is
     DATABASE_URL for sure only when no other address is at hand."""
@@ -526,29 +600,36 @@ def _migration_stays(words, folder, workspace, prod_url):
         return False
     if any(_OTHER_ADDRESS_RE.search(value) for name, value in os.environ.items() if name not in ("DATABASE_URL", "PGHOST")):
         return False
+    if any(_OTHER_FILE_RE.match(name) for name in os.environ):
+        return False
     def files(base, patterns):
         found = [path for pattern in patterns for path in glob.glob(os.path.join(glob.escape(base), pattern))]
         return [p for p in found if not os.path.isdir(p) and not p.endswith((".example", ".sample", ".template"))]
 
     given = [os.path.join(folder, value) for name, value in read[0] if name == "--schema"]
     settings = files(folder, ("drizzle.config.*",)) if not prisma else (
-        files(folder, ("prisma.config.*",)) + (given or files(folder, ("prisma/schema.prisma", "schema.prisma"))))
+        files(folder, ("prisma*.config.*",)) + (given or files(folder, _PRISMA_SCHEMAS)))
+    if not _looks_only_here(folder):
+        return False
     names_it = False
     env_files = [path for schema in given for path in files(os.path.dirname(schema), (".env*",))]
     for path in settings + env_files + files(folder, _ENV_FILES) + files(workspace or folder, _ENV_FILES):
         text = _read_text(path)
-        if text is None or any(_OTHER_ADDRESS_RE.search(line) and not _OWN_LINE_RE.match(line) for line in text.splitlines()):
+        if text is None or any(_OTHER_ADDRESS_RE.search(line) and not _OWN_LINE_RE.match(line) or _OTHER_FILE_RE.match(line)
+                               for line in text.splitlines()):
             return False
         if path in settings:
-            if _OTHER_WAY_RE.search(text) and not path.endswith(".prisma"):
+            named = _names_only_our_url(path, text)
+            if not named and (named is False or not prisma):
                 return False
-            names_it = names_it or bool(_OWN_ADDRESS_RE.search(text))
+            names_it = names_it or bool(named)
         elif not os.environ.get("DATABASE_URL"):
             # Without the variable the tool takes the address from its own .env,
             # and a copy of another database would show the wrong result.
             for line in text.splitlines():
                 pair = parse_line(re.sub(r"^\s*export\s", "", line))
-                if pair and pair[0] == "DATABASE_URL" and not _same_host(_host_of(pair[1]) or "?", prod_url):
+                if pair and pair[0] == "DATABASE_URL" and not (
+                        _same_host(_host_of(pair[1]) or "?", prod_url) and _after_the_host(pair[1]) == _after_the_host(prod_url)):
                     return False
     if not names_it:
         return False  # its settings are in a place that was not read here

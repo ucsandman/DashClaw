@@ -181,6 +181,37 @@ class TestUrlHelpers(_EnvIsolated):
 # one that can reach nothing but the copy
 # ---------------------------------------------------------------------------
 
+_DRIZZLE = """import 'dotenv/config';
+import { config } from "dotenv";
+import { defineConfig, type Config } from 'drizzle-kit';
+
+config({ path: '.env.local' });
+
+if (!process.env.DATABASE_URL) {
+  throw new Error('DATABASE_URL is missing; see https://example.com/docs');
+}
+
+export default defineConfig({
+  schema: ['./src/schema.ts', "./src/auth.ts"], // two files
+  out: './drizzle',
+  dialect: 'postgresql',
+  dbCredentials: { url: process.env.DATABASE_URL!, ssl: true },
+  /* say what happens */
+  verbose: true,
+  "strict": false,
+});
+"""
+_PRISMA_CONFIG = """import 'dotenv/config'
+import { defineConfig, env } from 'prisma/config'
+
+export default defineConfig({
+  schema: 'prisma/schema.prisma',
+  migrations: { path: 'prisma/migrations', seed: 'tsx prisma/seed.ts' },
+  datasource: { url: env('DATABASE_URL') },
+})
+"""
+
+
 class TestStaysOnCopy(_EnvIsolated):
     def setUp(self):
         super().setUp()
@@ -195,7 +226,8 @@ class TestStaysOnCopy(_EnvIsolated):
         for folder in ("", "app/"):
             self.write(folder + ".env", "DATABASE_URL=" + _PROD_URL + "\n")
             self.write(folder + "prisma/schema.prisma", 'url = env("DATABASE_URL")\n')
-            self.write(folder + "drizzle.config.ts", "config({ path: '.env.local' }); url: process.env.DATABASE_URL!\n")
+            self.write(folder + "drizzle.config.ts", _DRIZZLE)
+            self.write(folder + "package.json", '{"name": "app"}')
 
     def write(self, name, text):
         path = os.path.join(self.folder, name)
@@ -324,19 +356,8 @@ class TestStaysOnCopy(_EnvIsolated):
     def test_a_migration_tool_with_another_address_at_hand(self):
         for name, text in (
             ("app/.env", "DATABASE_URL=x\nDIRECT_URL=" + _PROD_URL + "\n"), ("app/.env.production", "DB_HOST=" + _PROD_HOST + "\n"),
-            ("app/prisma/schema.prisma", 'directUrl = env("DIRECT_URL")\n'), ("app/drizzle.config.ts", "url: process.env.POSTGRES_URL\n"),
-            ("app/drizzle.config.ts", "config({ path: '.env', override: true })\n"),
-            ("app/drizzle.config.ts", "dbCredentials: { host: 'prod.example.com' } // DATABASE_URL\n"),
-            ("app/drizzle.config.ts", "const host = 'prod.example.com' // process.env.DATABASE_URL\n"),
-            # These read the address from the file, whatever the environment says.
-            ("app/drizzle.config.ts", "const env = config({ path: '.env' }).parsed!; url: env.DATABASE_URL\n"),
-            ("app/drizzle.config.ts", "delete process.env.DATABASE_URL; config({ path: '.env' }); url: process.env.DATABASE_URL!\n"),
-            ("app/drizzle.config.ts", "process.env['DATABASE_URL'] = get(); url: process.env.DATABASE_URL!\n"),
-            ("app/drizzle.config.ts", "Object.assign(process.env, other); url: process.env.DATABASE_URL!\n"),
-            ("app/drizzle.config.ts", "const env = parse(text); url: env.DATABASE_URL ?? process.env.DATABASE_URL\n"),
-            ("app/drizzle.config.ts", "const text = readFileSync('.env'); url: from(text) ?? process.env.DATABASE_URL\n"),
-            ("app/drizzle.config.ts", "config({ processEnv: env }); url: env.DATABASE_URL ?? process.env.DATABASE_URL\n"),
-            ("app/drizzle.config.ts", "import { env } from './env'; url: env.DATABASE_URL\n"), (".env", "DIRECT_URL=" + _PROD_URL + "\n"),
+            ("app/prisma/schema.prisma", 'directUrl = env("DIRECT_URL")\n'),
+            (".env", "DIRECT_URL=" + _PROD_URL + "\n"),
         ):
             with self.subTest(name, text=text):
                 self.write(name, text)
@@ -367,6 +388,98 @@ class TestStaysOnCopy(_EnvIsolated):
         self.write_settings()
         with mock.patch.dict(os.environ, {"DIRECT_URL": _PROD_URL}):
             self.assertFalse(self.stays("cd app && npx prisma migrate deploy"))
+
+    def test_the_settings_file_of_a_migration_tool_in_its_plain_form(self):
+        url = "process.env.DATABASE_URL"
+        for text in (
+            _DRIZZLE, _DRIZZLE.replace(url + "!", url), _DRIZZLE.replace(url + "!", url + " as string"),
+            _DRIZZLE.replace(url + "!", 'process.env["DATABASE_URL"]'), _DRIZZLE.replace("\n", "\r\n"),
+            _DRIZZLE.replace(url + "!", url + " ?? ''"), _DRIZZLE.replace("config({ path: '.env.local' });", "config();"),
+            "import type { Config } from 'drizzle-kit'\nexport default { dialect: 'postgresql', dbCredentials: { url: process.env.DATABASE_URL! } } satisfies Config\n",
+            "require('dotenv').config();\nmodule.exports = { dialect: 'postgresql', dbCredentials: { url: process.env.DATABASE_URL } };\n",
+            "import * as dotenv from 'dotenv'\ndotenv.config({ path: '.env' })\nexport default { dbCredentials: { url: process.env.DATABASE_URL } }",
+        ):
+            self.write("drizzle.config.ts", text)
+            self.assertTrue(self.stays("npx drizzle-kit push"), text)
+        for text in (_PRISMA_CONFIG, _PRISMA_CONFIG.replace("  datasource: { url: env('DATABASE_URL') },\n", "")):
+            self.write("prisma.config.ts", text)
+            self.assertTrue(self.stays("npx prisma migrate deploy"), text)
+
+        self.write("prisma/schema.prisma", 'url = env("DATABASE_URL") // the main one\n')
+        self.assertTrue(self.stays("npx prisma migrate deploy"))
+
+    def test_a_settings_file_that_may_use_another_address(self):
+        # One change each to a file that is accepted above. The ones that change
+        # the address in code reached the original database with drizzle-kit.
+        url, load, options = "process.env.DATABASE_URL!", "config({ path: '.env.local' });", "dbCredentials: { url: process.env.DATABASE_URL!, ssl: true }"
+        for old, new in (
+            (load, "config({ path: '.env', override: true });"), (load, "const override = true; config({ path: '.env', override });"),
+            (load, "const local = true; config({ path: '.env', override: local });"), (load, "config({ path: '.env', processEnv: other });"), (load, "config({ override: '.env' });"), (load, "config({ path: '.env.example' });"), ("'./drizzle'", "'./driz\\zle'"),
+            ("'./drizzle'", "'process . env . DATABASE_URL | | ' + (delete process.env.DATABASE_URL, config({ path: \".env\" }), \"\") + './drizzle'"),
+            (load, "delete process.env.DATABASE_URL; config({ path: '.env' });"), (load, "process.env['DATABASE_URL'] = get();"),
+            (load, "Object.assign(process.env, other);"), (load, "const url = new URL(process.env.DATABASE_URL!); url.hostname = '127.0.0.1';"),
+            (load, "Reflect.set(process.env, 'DATABASE_URL', other);"), (load, "import './env';"), (load, "// x\rdelete process.env.DATABASE_URL;"), (load, "// x\u2028delete process.env.DATABASE_URL;"),
+            (load, "config({ path: '../shared/.env' });"), ("'./drizzle'", "'process . env . DATABASE_URL | | ' + (delete process.env.DATABASE_URL, config(), '') + './drizzle'"),
+            (url, "'process . env . DATABASE_URL'"), (url, 'process.env["DIRECT_URL"]'), (load, "import { config as env } from 'dotenv';"),
+            ("import 'dotenv/config';", "import './src/env';"), ("from \"dotenv\"", "from './dotenv'"), ("from 'drizzle-kit'", "from './kit'"),
+            (url, "process.env.DATABASE_URL!.replace(/@[^:/]+/, '@127.0.0.1')"), (url, "process.env.DATABASE_URL_UNPOOLED!"),
+            (url, "process.env.POSTGRES_URL!"), (url, "env.DATABASE_URL"), (url, "from(text) ?? process.env.DATABASE_URL"),
+            (url, "'./local.db'"), (url, "`${process.env.DATABASE_URL}`"), (url, "process.env.DATABASE_URL + suffix"),
+            (url, "process.env.DATABASE_URL!, host: 'prod.example.com'"), (url, "process.env.DATABASE_URL!, 'host': 'prod.example.com'"),
+            (url, "process.env.DATABASE_URL!, ['host']: 'prod.example.com'"), (url, "process.env.DATABASE_URL!, ...other"),
+            (url, "process.env.DATABASE_URL!, url: other"), (url, "process.env.DATABASE_URL!, 'ur\\u006c': 'x'"),
+            (options, "dbCredentials: { host: 'prod.example.com', database: 'app' }"), (options, "dbCredentials"), (options, "strict: true"),
+            ("https://example.com/docs');", "x'); process.env.DATABASE_URL = other;"), ("});\n", "});\nprocess.env.DATABASE_URL = other;\n"),
+            ("/* say what happens */", "/* say */ } ), other({ /* */"), ("true,", "true,\0"),
+        ):
+            for name in ("drizzle.config.ts", "drizzle.config.js"):
+                with self.subTest(name, new=new):
+                    self.assertIn(old, _DRIZZLE)
+                    self.write(name, _DRIZZLE.replace(old, new))
+                    self.assertFalse(self.stays("npx drizzle-kit push"))
+                    self.write("drizzle.config.ts", _DRIZZLE)
+                    self.write("drizzle.config.js", _DRIZZLE)
+        for old, new in (
+            ("prisma/schema.prisma", "db/schema.prisma"), ("env('DATABASE_URL')", "env('DIRECT_URL')"),
+            ("env('DATABASE_URL') }", "env('DATABASE_URL'), shadowDatabaseUrl: other }"), ("env('DATABASE_URL')", "other.env('DATABASE_URL')"),
+        ):
+            with self.subTest(new=new):
+                self.assertIn(old, _PRISMA_CONFIG)
+                self.write("prisma.config.ts", _PRISMA_CONFIG.replace(old, new))
+                self.assertFalse(self.stays("npx prisma migrate deploy"))
+        self.write("prisma.config.ts", _PRISMA_CONFIG)
+        for text in ('url = env("DATABASE_URL")\ndirectUrl = "mysql://prod"\n', '// env("DATABASE_URL")\nurl = "mysql://prod"\n'):
+            self.write("prisma/schema.prisma", text)
+            self.assertFalse(self.stays("npx prisma migrate deploy"), text)
+        self.write_settings()
+        with mock.patch.dict(os.environ, {"DOTENV_CONFIG_OVERRIDE": "true"}):
+            self.assertFalse(self.stays("npx drizzle-kit push"))
+        for extra, stays in (("DOTENV_CONFIG_OVERRIDE=true", False), ("export DOTENV_CONFIG_PATH=x", False), ("TEST_CONFIG_PATH_PREFIX=alt/", False), ("DOTENV_CONFIG_QUIET=true", True)):
+            self.write(".env", "DATABASE_URL=" + _PROD_URL + "\n" + extra + "\n")
+            self.assertEqual(self.stays("npx drizzle-kit push"), stays, extra)
+        self.write_settings()
+        os.remove(os.path.join(self.folder, "prisma.config.ts"))
+        for name, text, stays in (
+            (".config/prisma.ts", "export default other", False), ("prisma7.config.ts", "export default other", False), (".config/prisma.ts", _PRISMA_CONFIG, False), (".config/prisma/schema.prisma", 'url = env("DATABASE_URL")', False),
+            ("package.json", '{"prisma": {"schema": "db/schema.prisma"}}', False), ("package.json", "{", False),
+            ("package.json", '{"prisma": {"seed": "tsx prisma/seed.ts"}}', True), ("package.json", '{"name": "app"}', True),
+        ):
+            self.write(name, text)
+            self.assertEqual(self.stays("npx prisma migrate deploy"), stays, name + text)
+            os.remove(os.path.join(self.folder, name))
+            shutil.rmtree(os.path.join(self.folder, ".config"), ignore_errors=True)
+            self.write_settings()
+        # Prisma and pnpm look for a package.json in the folders above.
+        for command in ("npx prisma migrate deploy", "pnpm exec drizzle-kit push --force"):
+            os.remove(os.path.join(self.folder, "app/package.json"))
+            self.assertFalse(self.stays("cd app && " + command))
+            self.write("app/package.json", "{}")
+            self.assertTrue(self.stays("cd app && " + command))
+        # The same server, but the command would change another database there.
+        self.write(".env", "DATABASE_URL=" + _PROD_URL.replace("/neondb", "/other") + "\n")
+        self.assertFalse(self.stays("npx drizzle-kit push"))
+        with mock.patch.dict(os.environ, {"DATABASE_URL": _PROD_URL}):
+            self.assertTrue(self.stays("npx drizzle-kit push"))
 
     def test_a_large_file_does_not_hold_up_the_hook(self):
         for text in ("ep-a-", "subscription ", "create ", "alter" + " " * 99, "override ", "a.neon."):
