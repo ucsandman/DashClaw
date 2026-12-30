@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
+import { RISK_CRITICAL_MIN, RISK_HIGH_MIN } from '../../lib/riskThresholds';
 
 const inputClass = 'w-full rounded-lg border border-border bg-surface-tertiary px-3 py-1.5 text-sm text-white placeholder-zinc-600 focus:border-brand/50 focus:outline-none';
 const selectClass = 'w-full rounded-lg border border-border bg-surface-tertiary px-3 py-1.5 text-sm text-white focus:border-brand/50 focus:outline-none';
@@ -779,6 +780,81 @@ function VerificationContractFields({
   );
 }
 
+// Effect preview: what an observed effect may do to a shell command's verdict.
+// The copy states the trade in full, because the second control is the one
+// place a report from the agent's own machine can remove a question.
+function EffectPreviewFields({ form, onChange }: DelegationConstraintFieldsProps) {
+  return (
+    <div className="space-y-4">
+      <p className="text-xs text-tertiary">
+        Before a risky shell command runs, the agent&apos;s machine can try it in a throwaway copy of
+        the workspace with the network cut, and report what changed. This rule decides what that
+        report may do. A preview that shows harm already asks you, with or without this rule.
+      </p>
+      <div className="sm:max-w-xs">
+        <label className="block text-xs text-secondary mb-1">When the preview shows harm</label>
+        <select
+          aria-label="Effect preview on harm"
+          value={form.onHarmful}
+          onChange={(event) => onChange('onHarmful', event.target.value)}
+          className={selectClass}
+        >
+          <option value="require_approval">Require Approval</option>
+          <option value="warn">Warn and let it run</option>
+        </select>
+      </div>
+      <label className="flex items-start gap-2 text-xs text-secondary">
+        <input
+          type="checkbox"
+          checked={form.autoPassHarmless === true}
+          onChange={(event) => onChange('autoPassHarmless', event.target.checked)}
+          className="mt-0.5"
+        />
+        <span>
+          <span className="block text-primary">Skip the question when the preview shows no harm</span>
+          The preview runs on the agent&apos;s machine, so turning this on means trusting that
+          machine&apos;s report. Blocks still block, and ungrantable rules, spending and high risk
+          commands still ask.
+        </span>
+      </label>
+      <div className="sm:max-w-xs">
+        <label htmlFor="effect-preview-max-risk" className="block text-xs text-secondary mb-1">Still ask at this risk or higher</label>
+        <input
+          id="effect-preview-max-risk"
+          type="number"
+          min="0"
+          max={RISK_CRITICAL_MIN}
+          placeholder={String(RISK_HIGH_MIN)}
+          disabled={form.autoPassHarmless !== true}
+          value={form.previewMaxRisk}
+          onChange={(event) => onChange('previewMaxRisk', event.target.value === ''
+            ? ''
+            : Math.max(0, Math.min(RISK_CRITICAL_MIN, parseInt(event.target.value, 10) || 0)))}
+          className={`${inputClass} disabled:opacity-50`}
+        />
+        <p className="mt-1 text-xs text-tertiary">
+          A command whose text does not say what it does scores {RISK_HIGH_MIN} or more. Set{' '}
+          {RISK_CRITICAL_MIN} to skip those too. The preview is then the only thing that looked at
+          what they do.
+        </p>
+      </div>
+      <label className="flex items-start gap-2 text-xs text-secondary">
+        <input
+          type="checkbox"
+          checked={form.ungrantable === true}
+          onChange={(event) => onChange('ungrantable', event.target.checked)}
+          className="mt-0.5"
+        />
+        <span>
+          <span className="block text-primary">Ungrantable</span>
+          When the preview shows harm, no grant, approval pause or interruption budget can lift the
+          question.
+        </span>
+      </label>
+    </div>
+  );
+}
+
 interface PolicyRuleBuilderSectionProps {
   form: any;
   actionOptions: string[];
@@ -1311,6 +1387,10 @@ export default function PolicyRuleBuilderSection({
 
       {form.type === 'verification_contract' && (
         <VerificationContractFields form={form} actionOptions={actionOptions} onChange={onChange} />
+      )}
+
+      {form.type === 'effect_preview' && (
+        <EffectPreviewFields form={form} onChange={onChange} />
       )}
 
     </>

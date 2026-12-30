@@ -171,7 +171,7 @@ export default function PolicyWorkbench() {
         </button>
       </div>
 
-      {/* Alert row + two stat cards + the approval-pause relief valve. */}
+      {/* Alert row, two stat cards, the approval pause, and the preview switch. */}
       <PostureCards
         summary={summary}
         friction={contract?.friction ?? null}
@@ -181,6 +181,8 @@ export default function PolicyWorkbench() {
           setForceLedgerOpen(true);
           ledgerActions.current?.revealSuppressed(grantIds);
         }}
+        refreshSignal={refreshSignal}
+        onChanged={refresh}
       />
 
       <div id="short-list">

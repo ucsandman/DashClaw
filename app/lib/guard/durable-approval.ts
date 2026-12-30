@@ -1,5 +1,6 @@
 import { canonicalJsonStringify } from '../canonical-json';
 import { sha256 } from '../integrity/canonicalize';
+import { effectBinding } from './effect';
 
 export const DURABLE_APPROVAL_PROTOCOL = 2;
 export const MAX_APPROVAL_WINDOW_SECONDS = 7 * 24 * 60 * 60;
@@ -14,6 +15,9 @@ export function durableIntentDigest(data: Record<string, unknown>): string {
     'verification_status', 'replay_status', 'jti', 'act_status', 'act_hash']) {
     delete intent[field];
   }
+  // The preview runs again on a resume. The same effect must match whatever its
+  // timings were, and another effect must not: nobody approved that one.
+  if (intent.observed_effect !== undefined) intent.observed_effect = effectBinding(intent.observed_effect);
   // Canonical key ordering without normalizing text: paths and commands are
   // byte-sensitive, even when two Unicode strings render the same way.
   return sha256(canonicalJsonStringify(intent));

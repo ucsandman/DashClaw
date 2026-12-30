@@ -32,6 +32,52 @@ Everything else stays attestation-plus-audit, and any surface that treats
 `agent_id` as provenance (reputation, receipts, compliance evidence) must
 carry `verification_status` alongside it.
 
+### Observed effects, and the one opt-in exception *(added 2026-12-29)*
+
+`observed_effect` is what the agent's own machine reports after running a shell
+command in a throwaway copy of the workspace with the network cut. The server
+did not watch that run, so the report is an attestation like the others and
+follows the same rule: **it can raise a verdict, never lower one.** The server
+ignores the verdict the client sends, looks every finding up in its own table
+(`app/lib/guard/effect-codes.ts`), and counts a code it does not know as
+something to check. Harm turns `allow` or `warn` into `require_approval`. A
+clean report changes nothing.
+
+There is one exception, and an operator has to switch it on: an `effect_preview`
+policy with `auto_pass_harmless: true` lets a clean report clear a hold. Turning
+it on means trusting the machine the agent runs on. A process that controls that
+machine could forge a clean report, and a command can behave differently in the
+copy than it does for real. The exception is therefore bounded:
+
+- It clears only holds raised by the org's own grantable policies. It never
+  touches a `block`, an `ungrantable` rule, a catastrophe floor, a
+  `containment_promote`, or an org halt.
+- It never covers spending, or an act whose evidence contradicts its declared
+  type. A derived type of `other` is not a contradiction: it is what the
+  classifier answers when it could not tell from the text.
+- It stops at a risk score. By default that is the ceiling an ordinary allow
+  grant has (70). `max_risk` on the rule raises it, up to the critical line (90)
+  and no further. When several rules apply, the lowest limit wins.
+- One caution, one unknown code, or a preview that did not finish is enough to
+  leave the hold in place.
+- Every pass is recorded as one: the reasons it cleared stay on the decision as
+  warnings, the policy is named in `matched_policies`, and the stored context
+  carries `_effect_preview` with the outcome `auto_passed`. It is never recorded
+  as a human approval.
+
+`max_risk` is a second choice with its own cost. A command whose text says
+nothing, such as `make clean`, scores 70 before anyone looks at it, so the
+default limit asks about exactly the commands a preview explains best. Raising
+the limit skips those, and then the preview is the only thing that looked at
+what they do. It also raises the limit for every other command below 90.
+
+**When the evaluation is cut short** (D2: the deadline fired, or a phase threw)
+the report can still raise and can no longer lower. Harm that was seen holds for
+a person even where `DASHCLAW_GUARD_FALLBACK=allow` would have let the call
+through, and even where the rule says `on_harmful: warn`. A hold that a clean
+report had already cleared comes back, because the later checks that could still
+have held the call never ran.
+
 ## D2 — Outage contract: one knob, one hard audit gate
 
 `DASHCLAW_GUARD_FALLBACK` governs **all** server-side degradation — the slow
@@ -40,7 +86,9 @@ path (evaluation deadline, `_degraded.kind: 'deadline'`) and the fast path
 DB error — `_degraded.kind: 'error'`). Both paths produce the same
 `resolveDegradedAction()` decision (per-policy override →
 `DASHCLAW_GUARD_FALLBACK` → `require_approval`), persisted through the same
-mandatory audit gate with a structured degradation marker.
+mandatory audit gate with a structured degradation marker. A verdict already
+reached is never lowered by it, and an observed harmful effect still holds under
+`allow` (D1).
 
 The audit gate stays absolute, and is *stronger* than an earlier draft of
 this ADR contemplated:

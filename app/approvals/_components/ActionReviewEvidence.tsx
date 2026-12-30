@@ -1,4 +1,5 @@
 import { AlertTriangle } from 'lucide-react';
+import ObservedEffect, { hasObservedEffect, reasonBesideEffect } from '../../components/ObservedEffect';
 import type { ApprovalEvidence, ApprovalPreview } from '../../lib/plain-language/approval-preview';
 
 const evidenceLabels: Record<ApprovalEvidence['kind'], string> = {
@@ -14,18 +15,25 @@ const reversibilityLabels: Record<ApprovalPreview['reversibility'], string> = {
   unknown: 'Unknown from the recorded evidence.',
 };
 
-export default function ActionReviewEvidence({ preview, boundActLabel, requestLabel, restricted = false }: {
+export default function ActionReviewEvidence({ preview, boundActLabel, requestLabel, restricted = false, effect }: {
   preview: ApprovalPreview;
   boundActLabel?: string;
   requestLabel: string;
   restricted?: boolean;
+  /** What a preview of the command saw (describeEffect). */
+  effect?: unknown;
 }) {
   const redacted = preview.evidence.some((item) => item.redacted);
   const incomplete = preview.evidence.some((item) => item.incomplete);
   const evidenceLabel = boundActLabel && preview.evidence.some((item) => item.source === 'guard') ? boundActLabel : 'Recorded evidence';
+  // A preview saw what the command did; the summary only read what it says. So
+  // the summary steps back when both exist, and what was seen comes first.
+  const observed = hasObservedEffect(effect);
+  const reason = reasonBesideEffect(preview.reason, effect);
   return (
     <div className="space-y-3">
-      <h3 className="break-words text-lg font-semibold text-primary">{preview.summary}</h3>
+      <h3 className={`break-words ${observed ? 'text-base font-medium text-secondary' : 'text-lg font-semibold text-primary'}`}>{preview.summary}</h3>
+      <ObservedEffect effect={effect} />
       <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
         <div className="min-w-0">
           <dt className="text-xs font-medium text-tertiary">Target</dt>
@@ -33,11 +41,11 @@ export default function ActionReviewEvidence({ preview, boundActLabel, requestLa
         </div>
         <div className="min-w-0">
           <dt className="text-xs font-medium text-tertiary">Why review was required</dt>
-          <dd className="break-words text-secondary">{preview.reason ? `Held because: ${preview.reason}` : 'No guard explanation recorded'}</dd>
+          <dd className="break-words text-secondary">{reason ? `Held because: ${reason}` : preview.reason && observed ? 'Held because of what the preview saw' : 'No guard explanation recorded'}</dd>
         </div>
         <div className="min-w-0">
           <dt className="text-xs font-medium text-tertiary">Reversibility</dt>
-          <dd className={preview.reversibility === 'irreversible' ? 'font-medium text-error' : 'text-secondary'}>{reversibilityLabels[preview.reversibility]}</dd>
+          <dd className={preview.reversibility === 'irreversible' ? 'font-medium text-error' : 'text-secondary'}>{observed && preview.reversibility === 'reversible' ? 'The preview above shows what it changes.' : reversibilityLabels[preview.reversibility]}</dd>
         </div>
         {preview.intent && (
           <div className="min-w-0">

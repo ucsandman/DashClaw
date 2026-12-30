@@ -3,6 +3,8 @@ import { getOrgHaltState } from '../guard';
 import { redactAny } from '../security';
 import { getGuardDecisionByIdempotencyKey } from '../repositories/guard.repository';
 import { digestJson } from '../integrity/canonicalize';
+import { describeEffect } from '../plain-language/effect';
+import { effectBinding } from './effect';
 import { computeReplayBlockReason, computeActBindingBlockReason } from './evaluate.accumulator';
 import { recordRunningAction, attachAssumptionAlerts } from './route-record';
 import { attachRecordedApproval } from './durable-approval';
@@ -62,6 +64,9 @@ function buildReplayBinding(source: Record<string, unknown>): Record<string, unk
     content: source.content,
     declared_goal: source.declared_goal,
     intel: source.intel,
+    // A preview can raise the verdict, so an answer given about one effect must
+    // not be served to a retry that saw another.
+    observed_effect: effectBinding(source.observed_effect),
     reversible: source.reversible,
     // Match resolveAuditStatuses' default for legacy contexts without a status.
     replay_status: source.replay_status || 'not_applicable',
@@ -170,6 +175,8 @@ export async function tryIdempotentReplay(
       ? { strict_execution_claim: true } : {}),
     claim_protocol: 1,
   };
+  const effect = describeEffect(priorContext.observed_effect);
+  if (effect) replay.observed_effect = { verdict: effect.verdict, headline: effect.headline };
   if (opts.secretScan) replay.secret_scan = opts.secretScan;
   await attachAssumptionAlerts(sql, orgId, data, replay);
   // A replayed approval ask hands back the request the first call opened (the

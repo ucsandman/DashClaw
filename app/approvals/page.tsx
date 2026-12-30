@@ -674,7 +674,7 @@ export default function ApprovalsPage() {
                       {/* Action Content */}
                       <div className="min-w-0 flex-1 space-y-4">
                         <div className="flex items-start justify-between gap-4">
-                          <div className="min-w-0">
+                          <div className="min-w-0 flex-1">
                             <div className="mb-2 flex flex-wrap items-center gap-2">
                               <Badge variant="warning">Awaiting Approval</Badge>
                               {action.act_content_hash && (
@@ -709,7 +709,7 @@ export default function ApprovalsPage() {
                                 className="font-mono text-[11px] text-tertiary"
                               />
                             </div>
-                            <ActionReviewEvidence preview={review} boundActLabel={action.act_content_hash ? 'Bound act' : undefined} requestLabel="Recorded request" restricted={!isAdmin && !isDemo} />
+                            <ActionReviewEvidence preview={review} boundActLabel={action.act_content_hash ? 'Bound act' : undefined} requestLabel="Recorded request" restricted={!isAdmin && !isDemo} effect={action.effect} />
                           </div>
                           <div className="shrink-0 text-right">
                             <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-tertiary">

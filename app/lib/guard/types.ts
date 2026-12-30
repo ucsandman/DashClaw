@@ -109,6 +109,13 @@ export interface GuardEvalContext {
    * Free-form object; normalized and capped in parseVerificationContract.
    */
   verification_contract?: unknown;
+  /**
+   * What the agent's machine saw when it ran the command in a throwaway copy
+   * first. CALLER-SUPPLIED, cleaned by app/lib/observed-effect.js. By default it
+   * only raises a verdict; the one way it can lower one is an effect_preview
+   * policy the operator turned on (app/lib/guard/evaluate.effect.ts).
+   */
+  observed_effect?: unknown;
   [field: string]: unknown;
 }
 
@@ -232,6 +239,14 @@ export interface PolicyRules {
   // other low-risk calls are never held; `escalate_action` (shared with the
   // constraint types above) is require_approval by default and only tightens.
   min_risk_score?: number;
+  // effect_preview: what a harmful preview does (hold by default, or only
+  // warn), and whether a harmless one may clear a hold (off by default).
+  on_harmful?: string;
+  auto_pass_harmless?: boolean;
+  // effect_preview: a harmless preview clears a hold only below this risk
+  // score. Absent means 70, and it never reaches past the critical line
+  // (previewMaxRisk in policy-shapes.ts). allow_grant reads the same field.
+  max_risk?: number;
 }
 
 export interface PolicyResult {

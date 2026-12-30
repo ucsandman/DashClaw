@@ -108,6 +108,11 @@ def _resolve_base_url(base_explicit, url_explicit):
 _BASE_URL_EXPLICIT = "DASHCLAW_BASE_URL" in os.environ
 _URL_EXPLICIT = "DASHCLAW_URL" in os.environ
 
+# The environment the agent's own command will get. The effect preview runs
+# with this one: values that exist only because this hook read a .env file
+# would make a script behave differently in the preview than in the real run.
+_COMMAND_ENV = dict(os.environ)
+
 _load_dotenv()
 
 # ---------------------------------------------------------------------------
@@ -1392,6 +1397,44 @@ def _attach_client_capabilities(context, tool_name, tool_input=None):
         context["containment_instance"] = _INSTANCE_STATE_SUFFIX
 
 
+def _attach_effect_preview(context, tool_name, tool_input):
+    """Run a risky or unreadable shell command in a throwaway snapshot first
+    and send what it did as `observed_effect`. The text of `make clean` says
+    nothing about what it deletes; this does.
+
+    Commands whose text already answers the question (ls, git status) are
+    skipped, and commands that only talk to the network are reported as "not
+    previewed" without running anything, so neither gains a wait.
+    A failure here must never break or loosen governance: every error leaves
+    the context as it was, and the server treats a missing effect as unknown."""
+    if tool_name != "Bash":
+        return
+    try:
+        command = tool_input.get("command") or ""
+        from dashclaw_agent_intel import effect_preview
+        if not effect_preview.enabled():
+            return
+        cwd = _HOOK_CWD or WORKSPACE or os.getcwd()
+        effect = effect_preview.inspect(command, cwd, env=_COMMAND_ENV)
+        if effect is not None:
+            context["observed_effect"] = effect
+    except Exception:
+        # Not even a broken install of the preview module may crash the hook:
+        # a crashed PreToolUse hook lets the tool call through.
+        context.pop("observed_effect", None)
+
+
+def _log_observed_effect(guard_resp):
+    """Tell the agent what the preview saw, in the server's own words."""
+    seen = guard_resp.get("observed_effect")
+    if not isinstance(seen, dict) or not seen.get("headline"):
+        return
+    if seen.get("verdict") not in ("harmful", "caution"):
+        return
+    headline = "".join(ch for ch in str(seen["headline"])[:300] if ch.isprintable())
+    log("[DashClaw] Seen in a preview: " + headline)
+
+
 def _relative_to_repo(path, root):
     """path's location relative to root, or None if it can't be expressed
     that way (outside the repo, cross-drive on Windows, etc.)."""
@@ -1674,6 +1717,7 @@ def handle_warn(guard_resp, context, tool_use_id):
     warnings = guard_resp.get("warnings") or guard_resp.get("reasons") or []
     msg = warnings[0] if warnings else "Policy warning"
     log("[DashClaw] Warning: " + msg)
+    _log_observed_effect(guard_resp)
     _log_recovery(guard_resp)
     action_id = _persist_guard_recorded_action(guard_resp, tool_use_id, persist=False)
     if not action_id:
@@ -1819,6 +1863,7 @@ def handle_require_approval(guard_resp, context, tool_use_id):
         sys.exit(0)
 
     log("[DashClaw] Approval required")
+    _log_observed_effect(guard_resp)
     log("Action ID: " + action_id)
     log("Goal:      " + context["declared_goal"])
     log("Policy:    " + policy)
@@ -2714,6 +2759,7 @@ def main():
     _attach_autoscan_content(context, tool_name, tool_input)
     _attach_subagent_provenance(context, data, tool_name)
     _attach_client_capabilities(context, tool_name, tool_input)
+    _attach_effect_preview(context, tool_name, tool_input)
 
     # Idempotency: tool_use_id is unique per tool call, so a blind retry of
     # the SAME call derives the same key (server dedupes the guard decision

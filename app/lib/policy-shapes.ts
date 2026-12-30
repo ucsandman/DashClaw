@@ -3,7 +3,7 @@
 // review-feed grouping. A shape is (action_type, normalized target prefix):
 // URLs normalize to their host; file paths group by their first two segments.
 
-import { RISK_HIGH_MIN } from './riskThresholds';
+import { RISK_CRITICAL_MIN, RISK_HIGH_MIN } from './riskThresholds';
 
 export interface ActionShape {
   action_type: string;
@@ -164,6 +164,15 @@ export function grantMaxRisk(rules: { max_risk?: unknown }): number {
 /** Does this grant reach an action scored `riskScore`? Ceiling is exclusive. */
 export function grantCoversRisk(rules: { max_risk?: unknown }, riskScore: number): boolean {
   return (Number(riskScore) || 0) < grantMaxRisk(rules);
+}
+
+/**
+ * The risk line at which an effect_preview rule stops skipping the question.
+ * Read like a grant's ceiling (exclusive, 70 when absent or not a number that
+ * makes sense), and never above the critical line whatever the row says.
+ */
+export function previewMaxRisk(rules: { max_risk?: unknown }): number {
+  return Math.min(grantMaxRisk(rules), RISK_CRITICAL_MIN);
 }
 
 /**

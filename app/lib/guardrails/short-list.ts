@@ -121,9 +121,25 @@ export function effectiveAction(policyType: string, rules: Record<string, unknow
   return decision === 'allow_contained' ? 'other' : decision;
 }
 
+/**
+ * Types whose interrupting behaviour is built in: it happens with no row at
+ * all, and the row only configures it. A harmful effect preview holds on a
+ * fresh install (app/lib/guard/evaluate.effect.ts), so a row that says "hold"
+ * adds no interruption. Charging it a slot would refuse the /policies switch
+ * on a full list, and demoting it on create would quietly turn the built-in
+ * hold into a warning. It takes a slot only when a person asks for one.
+ */
+const BUILT_IN_HOLD_TYPES = new Set(['effect_preview']);
+
+/** True when this rule's hold exists without the rule. See BUILT_IN_HOLD_TYPES. */
+export function isBuiltInHold(policyType: string): boolean {
+  return BUILT_IN_HOLD_TYPES.has(policyType);
+}
+
 /** True when this rule occupies a Short List slot. */
 export function isShortListLine(policyType: string, rules: Record<string, unknown>): boolean {
   if (rules?.short_list === true) return true;
+  if (isBuiltInHold(policyType)) return false;
   const action = effectiveAction(policyType, rules);
   return action === 'block' || action === 'require_approval';
 }
@@ -171,6 +187,16 @@ export function toWatchTier(
 ): Record<string, unknown> {
   const out = { ...rules };
   delete out.short_list;
+  if (isBuiltInHold(policyType)) {
+    // Writing "warn" here would loosen what a fresh install does, so the hold
+    // stays, `ungrantable` included. What goes is the opt-in: this is the path
+    // for rules nobody typed in by hand (mode apply, generated drafts), and
+    // letting harmless previews skip a person is a choice made on /policies,
+    // not one that arrives in bulk.
+    delete out.auto_pass_harmless;
+    delete out.max_risk; // how far that opt-in reaches; means nothing without it
+    return out;
+  }
   delete out.ungrantable;
 
   const action = effectiveAction(policyType, rules);

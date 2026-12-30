@@ -347,6 +347,10 @@ export function nominalDecision(policy: CompiledModePolicy): DecisionType {
         && !(r.require_contract === true && r.escalate_action === 'block')
         ? 'require_approval'
         : 'block';
+    case 'effect_preview':
+      // Never reads rules.action either. auto_pass_harmless can only clear a
+      // hold, so it does not change what this rule does when it fires.
+      return r.on_harmful === 'warn' ? 'warn' : 'require_approval';
     default:
       return (r.action as DecisionType) ?? 'block';
   }

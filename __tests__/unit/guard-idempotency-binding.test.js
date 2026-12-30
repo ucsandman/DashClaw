@@ -181,6 +181,42 @@ describe('/api/guard idempotency replay is bound to the act', () => {
     expect(mockEvaluateGuard).toHaveBeenCalledTimes(1);
   });
 
+  describe('with an observed effect', () => {
+    const effect = (extra = {}) => ({
+      v: 1, status: 'observed', network: 'cut', exit_code: 0, timed_out: false,
+      run_ms: 120, duration_ms: 900, overhead_ms: 780, detail: 'took 0.9s',
+      changed: { created: 0, modified: 0, deleted: 123 },
+      findings: [{ code: 'files_deleted_unrecoverable', count: 123, detail: { untracked: 123 } }],
+      ...extra,
+    });
+    const replay = async (stored, live) => {
+      mockGetPriorDecision.mockResolvedValue(priorRow(guardData({ act: LS_ACT, observed_effect: stored }), { decision: 'block' }));
+      return (await post(guardData({ act: LS_ACT, ...(live ? { observed_effect: live } : {}) }))).json();
+    };
+
+    it('replays when only the timings differ, and repeats what was seen', async () => {
+      const body = await replay(effect(), effect({ run_ms: 455, duration_ms: 1200, overhead_ms: 745, detail: 'took 1.2s' }));
+      expect(body.idempotent_replay).toBe(true);
+      expect(body.observed_effect).toEqual({ verdict: 'harmful', headline: expect.stringMatching(/^Deletes 123 files/) });
+    });
+
+    it('replays when an unfinished preview stopped at a different moment', async () => {
+      const cut = (seconds) => effect({ status: 'partial', timed_out: true, findings: [{ code: 'preview_incomplete', detail: { reason: 'time', seconds } }] });
+      expect((await replay(cut(4.01), cut(4.27))).idempotent_replay).toBe(true);
+    });
+
+    it.each([
+      ['another count', effect({ findings: [{ code: 'files_deleted_unrecoverable', count: 4000 }] })],
+      ['another finding', effect({ findings: [{ code: 'no_changes' }] })],
+      ['an incomplete run', effect({ status: 'partial' })],
+      ['no preview at all', null],
+    ])('re-evaluates when the retry saw %s', async (_name, live) => {
+      const body = await replay(effect(), live);
+      expect(body.idempotent_replay).toBeUndefined();
+      expect(mockEvaluateGuard).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('re-evaluates when the prior row carries no context to bind against', async () => {
     mockGetPriorDecision.mockResolvedValue({
       ...priorRow(guardData({ act: LS_ACT }), { decision: 'block' }),

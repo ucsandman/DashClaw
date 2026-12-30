@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Search, Users, X } from 'lucide-react';
+import { isBuiltInHold } from '../../lib/guardrails/short-list';
 import PolicyBasicsSection from './PolicyBasicsSection';
 import PolicyRuleBuilderSection from './PolicyRuleBuilderSection';
 import PolicySummaryCard from './PolicySummaryCard';
@@ -320,7 +321,11 @@ export default function PolicyAuthoringPanel({
         onChange={setField}
       />
 
-      <PolicyShortListSection form={form} onChange={setField} />
+      {/* A built-in hold interrupts without a Short List line, so "leave this
+          off and it never stops the agent" would be untrue for it. */}
+      {(!isBuiltInHold(form.type) || form.shortList === true) && (
+        <PolicyShortListSection form={form} onChange={setField} />
+      )}
 
       <PolicyAgentScope
         agentIds={form.agentIds || []}

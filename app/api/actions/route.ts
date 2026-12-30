@@ -22,6 +22,7 @@ import { actionProvenance } from '../../lib/repositories/actions.repository.shar
 import { incrementTrialActionCount } from '../../lib/repositories/hosted-workspace.repository';
 import { describeAction } from '../../lib/plain-language';
 import { buildApprovalPreview } from '../../lib/plain-language/approval-preview';
+import { describeEffect } from '../../lib/plain-language/effect';
 import {
   createActionRecord,
   createBlockedActionRecord,
@@ -106,6 +107,10 @@ export async function enrichWithPlainLanguage(
         ? { id: redactAny(taskId, []), revision: redactAny(taskRevision, []) }
         : null,
       gating_reason: review.reason,
+      // What the command did when the agent's machine ran it in a throwaway
+      // copy, in words. null when no preview was sent. Redacted first, so a
+      // secret in a file name cannot reach the card this way.
+      effect: describeEffect(redactAny(context?.observed_effect, [])),
       ...(xv
         ? {
             external_verdict: {

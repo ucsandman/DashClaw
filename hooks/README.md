@@ -249,6 +249,8 @@ If the server is unreachable, the credentials are missing, or `settings.local.js
 | `DASHCLAW_CONTAINMENT_DIFF_CAP_BYTES` | No | `1500000` | Byte cap on the staged-diff text uploaded as an artifact after a contained mutation (keeps a single artifact under the `/api/artifacts` request-body cap). |
 | `NEON_API_KEY` | No | unset | Enables database containment (basis `db_branch`). Without it the hook never advertises `allow_contained:db`, so an eligible database act lands on `require_approval` exactly as it does today. |
 | `NEON_PROJECT_ID` | No | unset | Optional: skips the project walk that resolves your `ep-…` endpoint to its project. |
+| `DASHCLAW_EFFECT_PREVIEW` | No | `1` | Set `0` to stop running commands in a throwaway snapshot before the guard call. Verdicts then rest on the command text alone. |
+| `DASHCLAW_PREVIEW_TIMEOUT` | No | `5` | Longest time in seconds a preview may run (0.5 to 600). A command that needs longer is reported as not fully seen, never as harmless. |
 | `DASHCLAW_DB_CONTAINMENT` | No | `1` | DB-only kill switch. `0` disables database containment while leaving file containment on; `DASHCLAW_CONTAINMENT=0` still disables both. |
 | `DASHCLAW_DB_CONTAINMENT_TTL_HOURS` | No | `72` | Expiry stamped on the contained Neon branch. Neon deletes the branch itself when it lapses — that expiry *is* the cleanup story, so an abandoned session leaves nothing behind. |
 
@@ -278,6 +280,23 @@ advertisement blocks even when that strict pin is unset.
 The PreToolUse hook attaches the tool's real input to the guard call as `act` evidence, so the server grades what the act does rather than the model's description of it. For a `Bash` call this is the command text. When that command runs a local script (`node buy.mjs`, `python deploy.py`, `bash release.sh`, `./task.mjs`), the hook also attaches the script itself as `act.script`: the resolved path and an excerpt of its contents, capped at 6144 characters. The server grades that excerpt with the same classifier it runs on the inline command and folds the two by the same max rule, so `node buy.mjs` is a plain `other` by its command line and a `spend` by what the file actually does. Without the excerpt the command text is all the server sees, and a purchase hidden one file away grades as an ordinary shell call. A script that lives on a sensitive path (`.env`, keys, `secrets/**`) attaches its path only, never its contents. The OpenClaw plugin 1.6.3 attaches the same shape.
 
 The PostToolUse hook runs after execution completes. It updates the action record with the outcome (completed or failed) and a summary of the output (up to 500 characters). The hook sends structured `outcome_metadata` including `exit_code` and `error_type` when applicable. Errors are classified into four types: `timeout`, `permission`, `not_found`, and `runtime`. The posttool hook never blocks.
+
+### Effect preview: what a command does, seen before it runs
+
+The text of `make clean` or `npm run format` does not say what it deletes. For a `Bash` call whose text does not settle that, the PreToolUse hook runs the command first in a throwaway snapshot of the project with the network cut, watches what it changes, and sends that as `observed_effect` with the guard call. The approval card then shows it in plain words: "Deletes 171 files (5 of them for good)", "Drops 3 database tables", "Copies secrets into public/debug/input-1.txt".
+
+- **It can only make a verdict stricter.** A harmful effect raises the call to an approval. A harmless one changes nothing unless you add an `effect_preview` policy with `auto_pass_harmless` on, and even that never passes a call a rule marked as ungrantable.
+- **Nothing real is touched.** Files are written to a layer in memory that is thrown away, processes started by the command are stopped (also when the hook itself is stopped halfway), and no packet leaves the machine. Needs no root and no container runtime.
+- **Commands the text already explains are not run.** `ls`, `git status` and other reading commands add no wait. Commands that act on another machine (`git push`, `curl`) are reported as not previewed, except for the project's own scripts behind them (an npm `postinstall`, a git `pre-push` hook), which are.
+- **What it tries to send is read.** Names, addresses and the text of a request are recorded inside the snapshot. A second run answers on the address the first one dialled, HTTPS included, so a secret on its way out is recognised even when it is packed or encoded. The certificate used for that exists only inside the snapshot.
+- **What it cannot see, it says.** A preview that ran out of time, met a refused write or tried the network is reported as such and never as harmless. A sleep does not hide what comes after it. Code that notices it is being watched, or that acts by time of day or by chance, still can.
+- **Where it runs.** Linux, in a snapshot where unprivileged user namespaces are allowed, else in a private copy of the project under Landlock and seccomp. macOS, in a private copy under the system's own sandbox. Elsewhere, native Windows included for now, the call goes to the guard as before, marked as not previewed.
+
+Try it by hand, from any project folder. It changes nothing:
+
+```bash
+python3 /path/to/DashClaw/hooks/dashclaw_agent_intel/effect_preview "make clean"
+```
 
 ### Database containment (Neon)
 

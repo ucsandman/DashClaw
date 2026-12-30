@@ -3,6 +3,7 @@ import {
   compilePolicyPayload,
   decompilePolicyForm,
   buildPolicySummary,
+  createDefaultPolicyFormState,
   POLICY_TYPE_OPTIONS,
 } from '../../app/policies/lib/policyFormModel.js';
 import { validatePolicy, POLICY_TYPES } from '../../app/lib/validate.js';
@@ -32,6 +33,7 @@ const FORMS = {
   assumption_hold: { name: 'Stale Assumption', type: 'assumption_hold', windowMinutes: 120, minRiskScore: 40, escalateAction: 'require_approval', agentIds: ['agent-1'] },
   catastrophe_floor: { name: 'Floor', type: 'catastrophe_floor', actionTypes: ['delete', 'destroy'], floorMinRisk: 85, floorRequireIrreversible: true, action: 'require_approval', ungrantable: true, agentIds: [] },
   verification_contract: { name: 'Contract', type: 'verification_contract', actionTypes: ['deploy'], floorMinRisk: 0, requireContract: false, onViolation: 'block', onUncheckedTestTier: 'block', onInsufficientSpec: 'require_approval', escalateAction: 'require_approval', agentIds: [] },
+  effect_preview: { name: 'Preview', type: 'effect_preview', onHarmful: 'require_approval', autoPassHarmless: true, previewMaxRisk: 90, ungrantable: true, agentIds: [] },
 };
 
 describe('policy type coverage (UI ↔ backend contract)', () => {
@@ -76,7 +78,7 @@ describe('policy type coverage (UI ↔ backend contract)', () => {
   });
 
   it('round-trips the added types through decompile', () => {
-    for (const type of ['permission_escalation', 'green_contract', 'branch_freshness', 'allow_grant', 'warn_action_type', 'execution_profile', 'hard_deny']) {
+    for (const type of ['permission_escalation', 'green_contract', 'branch_freshness', 'allow_grant', 'warn_action_type', 'execution_profile', 'hard_deny', 'effect_preview']) {
       const payload = compilePolicyPayload(FORMS[type]);
       const form = decompilePolicyForm({ ...payload, rules: payload.rules });
       expect(form.type).toBe(type);
@@ -90,6 +92,22 @@ describe('policy type coverage (UI ↔ backend contract)', () => {
     expect(buildPolicySummary({ ...FORMS.permission_escalation, enforce: false })).toMatch(/disabled/i);
     expect(buildPolicySummary(FORMS.green_contract)).toMatch(/workspace/i);
     expect(buildPolicySummary(FORMS.branch_freshness)).toMatch(/commits behind/i);
+  });
+
+  it('effect_preview starts with the opt in off and says so', () => {
+    const blank = { ...createDefaultPolicyFormState(), type: 'effect_preview' };
+    expect(JSON.parse(compilePolicyPayload(blank).rules)).toEqual({ on_harmful: 'require_approval', auto_pass_harmless: false });
+    expect(buildPolicySummary(blank)).toBe('When a preview of a shell command shows harm, ask for approval. When it shows no harm, nothing changes.');
+    expect(buildPolicySummary({ ...blank, autoPassHarmless: true })).toContain('skip the question below risk 70');
+    expect(buildPolicySummary({ ...blank, autoPassHarmless: true, previewMaxRisk: 90 })).toContain('skip the question below risk 90');
+  });
+
+  it('effect_preview writes a risk limit only while the opt in is on', () => {
+    const rulesOf = (form) => JSON.parse(compilePolicyPayload({ ...createDefaultPolicyFormState(), type: 'effect_preview', ...form }).rules);
+    expect(rulesOf({ autoPassHarmless: true })).toEqual({ on_harmful: 'require_approval', auto_pass_harmless: true });
+    expect(rulesOf({ autoPassHarmless: true, previewMaxRisk: 90 }).max_risk).toBe(90);
+    expect(rulesOf({ autoPassHarmless: true, previewMaxRisk: 0 }).max_risk).toBe(0);
+    expect(rulesOf({ autoPassHarmless: false, previewMaxRisk: 90 })).not.toHaveProperty('max_risk');
   });
 
   it('rejects a catastrophe_floor with no action types (the 2026-09-08 authoring gap)', () => {

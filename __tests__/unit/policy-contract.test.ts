@@ -110,4 +110,16 @@ describe('buildContract', () => {
     expect(blocked.interrupts).toHaveLength(0);
     expect(blocked.blocks.some((s) => s.text.includes('assumptions being invalidated'))).toBe(true);
   });
+
+  it('effect_preview reads as a sentence, and says when the opt in is on', () => {
+    const row = (rules: Record<string, unknown>) => ({
+      id: 'gp_ep', name: 'Effect preview', policy_type: 'effect_preview', rules: JSON.stringify(rules), active: 1 as const,
+    });
+    const asks = buildContract([row({})], {});
+    expect(asks.custom).toHaveLength(0);
+    expect(asks.interrupts[0]?.text).toBe('a preview of a shell command shows harm');
+    expect(buildContract([row({ auto_pass_harmless: true })], {}).interrupts[0]?.text).toContain('do not ask below risk 70');
+    expect(buildContract([row({ auto_pass_harmless: true, max_risk: 90 })], {}).interrupts[0]?.text).toContain('do not ask below risk 90');
+    expect(buildContract([row({ on_harmful: 'warn' })], {}).silent).toHaveLength(1);
+  });
 });

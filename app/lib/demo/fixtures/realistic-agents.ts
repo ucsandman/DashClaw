@@ -65,6 +65,7 @@ const PENDING_POOL: Record<string, unknown>[] = [
     risk_score: 90,
     reversible: 0,
     intel: { bash: { intent: 'destructive', risk_score: 90, reversible: false } },
+    observed_effect: { v: 1, status: 'unavailable', reason: 'acts_elsewhere', findings: [] },
   },
   {
     action_type: 'security',
@@ -80,6 +81,24 @@ const PENDING_POOL: Record<string, unknown>[] = [
     risk_score: 82,
     reversible: 0,
     intel: { bash: { intent: 'destructive', risk_score: 82, reversible: false } },
+    // The same shape a hook sends (docs/architecture/runtime-api.md). The
+    // command reads as a routine cleanup; the preview shows what it takes along.
+    observed_effect: {
+      v: 1,
+      status: 'observed',
+      network: 'cut',
+      exit_code: 0,
+      changed: { created: 0, modified: 0, deleted: 218 },
+      findings: [
+        {
+          code: 'files_deleted_unrecoverable',
+          count: 4,
+          paths: ['dist/reports/q3-notes.md', 'dist/reports/q3-export.csv'],
+          detail: { untracked: 4 },
+        },
+        { code: 'regenerable_removed', count: 214 },
+      ],
+    },
   },
   {
     // Deliberately unreadable: the demo should show the translator refusing

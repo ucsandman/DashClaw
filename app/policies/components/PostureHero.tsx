@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { ArrowRight, ShieldOff } from 'lucide-react';
 import type { PolicySummary } from '../lib/modesClient';
 import ApprovalPausePanel from './ApprovalPausePanel';
+import EffectPreviewPanel from './EffectPreviewPanel';
 import styles from '../policies.module.css';
 
 /**
@@ -21,6 +22,9 @@ interface PostureCardsProps {
   friction: { interrupts_7d: number; est_seconds: number } | null;
   /** Opens the ledger on the grants that nullified the inert rules. */
   onReviewSuppressed: (grantIds: string[]) => void;
+  /** Bumped after any change on the page; the preview switch re-reads on it. */
+  refreshSignal?: number;
+  onChanged?: () => void;
 }
 
 /** Attention spent, in the coarsest unit that still reads honestly. */
@@ -33,7 +37,7 @@ function estAttention(seconds: number): string {
   return rest > 0 ? `${hours} hr ${rest} min` : `${hours} hr`;
 }
 
-export function PostureCards({ summary, friction, onReviewSuppressed }: PostureCardsProps) {
+export function PostureCards({ summary, friction, onReviewSuppressed, refreshSignal, onChanged }: PostureCardsProps) {
   const interrupts = friction?.interrupts_7d ?? 0;
   const seconds = friction?.est_seconds ?? 0;
 
@@ -126,6 +130,9 @@ export function PostureCards({ summary, friction, onReviewSuppressed }: PostureC
           reads what this policy set has cost them in attention, so the relief
           valve belongs against it rather than buried in settings. */}
       <ApprovalPausePanel />
+
+      {/* The other answer to "too many prompts", so it sits beside the pause. */}
+      <EffectPreviewPanel refreshSignal={refreshSignal} onChanged={onChanged} />
     </>
   );
 }

@@ -1,3 +1,7 @@
+// Extensionless on purpose: riskThresholds is .ts, and Turbopack will not map a
+// .js specifier to .ts from a .js importer (same note in calibration-mining.js).
+import { RISK_HIGH_MIN } from '../../lib/riskThresholds';
+
 const DEFAULT_FORM_STATE = {
   name: '',
   type: 'risk_threshold',
@@ -86,6 +90,13 @@ const DEFAULT_FORM_STATE = {
   // require_irreversible defaults true so only irreversible acts trip it.
   floorMinRisk: 85,
   floorRequireIrreversible: true,
+  // effect_preview. onHarmful is the built-in behaviour, so the default form
+  // changes nothing. autoPassHarmless is the opt-in that lets a clean preview
+  // skip a question, and stays off until a person ticks it. previewMaxRisk is
+  // the risk score it stops at; '' means the ordinary limit.
+  onHarmful: 'require_approval',
+  autoPassHarmless: false,
+  previewMaxRisk: '',
   // optional inline test recipes (A1): [{ name, input, expect: { decision } }]
   tests: [],
 };
@@ -117,6 +128,7 @@ export const POLICY_TYPE_OPTIONS = [
   { value: 'assumption_hold', label: 'Assumption Hold', desc: 'Hold the next consequential action after one of the agent’s assumptions is invalidated — until a human confirms' },
   { value: 'catastrophe_floor', label: 'Catastrophe Floor', desc: 'Hold or block irreversible destructive action types at or above a risk floor — the backstop when the calibrated controller cannot interrupt' },
   { value: 'verification_contract', label: 'Verification Contract', desc: 'Refuse to let an unverified obligation read as a pass — block a failed or unrun check, and hold for a human when the spec never settled the question' },
+  { value: 'effect_preview', label: 'Effect Preview', desc: 'What a preview of a shell command may do: ask you when it shows harm and, only if you turn it on, skip the question when it shows none' },
 ];
 
 function cleanString(value) {
@@ -496,6 +508,29 @@ const POLICY_TYPE_HANDLERS = {
       return `On ${types}: ${violated} a violated contract item, ${unrun} one whose check never ran, and ${unsettled} an obligation the spec never settled${scoped}.${missing}`;
     },
   },
+  // Effect preview: the first two fields are ALWAYS emitted, so the stored rule
+  // says outright whether the opt-in is on instead of leaving it to a default.
+  // max_risk only says how far the opt-in reaches, so it goes when that goes.
+  effect_preview: {
+    compile: (form) => {
+      const rules = {
+        on_harmful: form.onHarmful === 'warn' ? 'warn' : 'require_approval',
+        auto_pass_harmless: form.autoPassHarmless === true,
+      };
+      if (rules.auto_pass_harmless && hasValue(form.previewMaxRisk)) rules.max_risk = Number(form.previewMaxRisk);
+      if (form.ungrantable === true) rules.ungrantable = true;
+      return rules;
+    },
+    summary: (form, scoped) => {
+      const harm = form.onHarmful === 'warn'
+        ? 'When a preview of a shell command shows harm, warn and let it run'
+        : 'When a preview of a shell command shows harm, ask for approval';
+      const clean = form.autoPassHarmless === true
+        ? ` When it shows no harm, skip the question below risk ${hasValue(form.previewMaxRisk) ? form.previewMaxRisk : RISK_HIGH_MIN}, unless the rule that asked cannot be granted.`
+        : ' When it shows no harm, nothing changes.';
+      return `${harm}${scoped}.${clean}`;
+    },
+  },
 };
 
 // --- Form state -> stored policy payload (compile) ---
@@ -592,6 +627,9 @@ export function decompilePolicyForm(policy) {
     requireContract: rules.require_contract === true,
     onUncheckedTestTier: orVal(rules.on_unchecked_test_tier, DEFAULT_FORM_STATE.onUncheckedTestTier),
     onInsufficientSpec: orVal(rules.on_insufficient_spec, DEFAULT_FORM_STATE.onInsufficientSpec),
+    onHarmful: orVal(rules.on_harmful, DEFAULT_FORM_STATE.onHarmful),
+    autoPassHarmless: rules.auto_pass_harmless === true,
+    previewMaxRisk: coalesce(rules.max_risk, DEFAULT_FORM_STATE.previewMaxRisk),
     shortList: rules.short_list === true,
     ungrantable: rules.ungrantable === true,
     tests: arrOr(rules.tests, []),
