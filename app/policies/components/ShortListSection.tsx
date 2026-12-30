@@ -381,7 +381,9 @@ export default function ShortListSection({ summary, onChanged, onPickFromDecisio
                   {!line.active && DORMANT_ON_INSTALL.has(line.policy_type) ? (
                     <p className="mt-1 mb-0 text-xs text-tertiary">{DORMANT_NOTE}</p>
                   ) : null}
-                  {line.tier === 'BLOCK' ? (
+                  {line.policy_type === 'webhook_check' ? (
+                    <p className="mt-1 mb-0 text-xs text-tertiary">Your endpoint decides. It can hold the action or block it.</p>
+                  ) : line.tier === 'BLOCK' ? (
                     <p className="mt-1 mb-0 text-xs text-tertiary">Refuses outright. Never waits on you.</p>
                   ) : null}
                   {line.ungrantable && line.tier !== 'WATCH' ? (

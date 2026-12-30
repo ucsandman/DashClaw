@@ -42,6 +42,7 @@ Re-run your installer to get the hook fixes: `dashclaw install claude`, `dashcla
 ### Fixed
 
 - **A webhook policy saved from the form with its default settings is accepted.** Two checks refused it, one after the other. The validator behind `POST /api/policies` did not accept the form's default `on_timeout`, `require_approval`, although the guard has always supported it. It now accepts `allow`, `block` and `require_approval`, and the error message names all three. The next check answered 409 `NO_WATCH_TIER`, because a webhook rule can only interrupt and the form left the Short List box off. The form now puts a webhook rule on the Short List itself and says so, as it already does for `execution_profile` and `hard_deny`. The rule still takes one of the ten slots, and a full list still refuses it. **Ungrantable** stays a choice. API callers still have to send `short_list: true`.
+- **A webhook rule is no longer shown as one that always blocks.** The Short List marked every webhook rule BLOCK, "Refuses outright. Never waits on you", because nothing read the rule's own setting. It is now HOLD, or BLOCK when `on_timeout` is `block`, and the line says that your endpoint decides. The rule table and the receipt on `/connect` follow. A webhook rule sent to the API with `action: "warn"` was treated as one that only records, a key the guard ignores for this type. It now needs `short_list: true` like any other webhook rule, and one already stored that way appears on the Short List and counts toward the ten.
 
 ## [5.42.0] - 2026-12-30
 

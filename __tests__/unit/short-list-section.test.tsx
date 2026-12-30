@@ -103,6 +103,12 @@ describe('ShortListSection', () => {
     expect(screen.getByText('+ Add a line from a decision you have seen. 6 slots left.')).toBeTruthy();
   });
 
+  it.each(['HOLD', 'BLOCK'] as const)('says the endpoint decides on a %s webhook line, not that it refuses outright', (tier) => {
+    renderSection(summaryOf([{ ...LINES[0]!, policy_type: 'webhook_check', tier }]));
+    expect(screen.getByText('Your endpoint decides. It can hold the action or block it.')).toBeTruthy();
+    expect(screen.queryByText('Refuses outright. Never waits on you.')).toBeNull();
+  });
+
   it('arms Off before it PATCHes — the first click writes nothing', async () => {
     patchPolicy.mockResolvedValue(OK);
     const { onChanged } = renderSection(summaryOf(LINES));
