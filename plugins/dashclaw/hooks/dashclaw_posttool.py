@@ -27,6 +27,7 @@ from datetime import datetime, timezone
 # Import the shared HTTP retry helper from the sibling intel package.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dashclaw_agent_intel.http_client import request_with_retry, encode_json_body
+from dashclaw_agent_intel.state_files import append_state, read_state
 from dashclaw_agent_intel.stop_state import contained_turn_path as _contained_turn_path
 from dashclaw_agent_intel.command_mask import scrub_command_text, scrub_quoted_values
 from dashclaw_agent_intel.command_parser import parse_command as _parse_command
@@ -150,8 +151,7 @@ def _log_always(tag, msg):
     try:
         path = os.path.join(tempfile.gettempdir(), "dashclaw_hook_errors.log")
         ts = datetime.now(timezone.utc).isoformat()
-        with open(path, "a", encoding="utf-8") as f:
-            f.write(ts + " posttool " + tag + ": " + str(msg) + "\n")
+        append_state(path, ts + " posttool " + tag + ": " + str(msg) + "\n")
     except Exception:
         pass
 
@@ -801,8 +801,7 @@ def _append_contained_turn_action(session_id, action_id, ref):
         return
     path = _contained_turn_path(session_id, _INSTANCE_STATE_SUFFIX)
     try:
-        with open(path, "a", encoding="utf-8") as f:
-            f.write(action_id + "\t" + ref + "\n")
+        append_state(path, action_id + "\t" + ref + "\n")
     except Exception:
         pass
 
@@ -852,8 +851,7 @@ def _read_action_state(tool_use_id):
     }
     path = _action_state_path(tool_use_id)
     try:
-        with open(path, "r", encoding="utf-8") as f:
-            raw = f.read().strip()
+        raw = read_state(path).strip()
     except Exception:
         return empty
     if not raw:

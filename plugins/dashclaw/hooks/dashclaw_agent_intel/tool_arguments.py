@@ -11,6 +11,9 @@ OpenClaw plugin. One table tests both: __tests__/fixtures/tool-argument-paths.js
 """
 
 import re
+import shlex
+
+from .code_write_paths import _is_secret
 
 MAX_VALUES = 5000  # more names and commands than this in one call is refused
 _MAX_SIZE = 200000  # and more arguments of any kind
@@ -37,6 +40,11 @@ _TYPES_INTO = frozenset(("terminal", "process", "shell", "console", "stdin", "tm
 _BY_TYPING = frozenset(("write", "send", "input", "type", "keys", "stdin", "submit", "interact", "feed", "paste", "run", "exec", "execute"))
 _ABOUT_FILES = frozenset(("file", "files", "filesystem", "fs", "dir", "directory", "folder", "path", "disk"))
 _TYPED = frozenset(("data", "text", "input", "keys", "stdin", "content"))
+# A tool that runs its command on this machine, unless it also says where.
+_RUNS = frozenset(("run", "exec", "execute", "bash", "sh", "shell", "terminal", "process", "console", "powershell", "pwsh", "spawn", "start", "launch"))
+_ELSEWHERE = frozenset(("image", "container", "host", "hostname", "pod", "service", "server"))
+_ARGUMENTS = ("args", "arguments", "argv")
+_ONLY_A_SHELL = re.compile(r"^(?:.*[/\\])?(?:sh|bash|zsh|dash|ksh|ash|fish|cmd|powershell|pwsh)(?:\.exe)?$", re.IGNORECASE)
 
 
 def _words(name):
@@ -48,17 +56,20 @@ class Arguments:
 
     def __init__(self):
         self.paths = []
-        self.commands = []
+        self.commands = []  # (text or words, what it reads on its input or None)
         self.programs = []  # (text, language)
+        self.unsure = []  # what the call may write without a name for it
+        self.runs_here = True  # whether its commands run on this machine for sure
         self.folder = None
         self.goes_away = False
         self.too_much = None  # why the call cannot be checked
 
 
 def _like_a_path(text, about_files):
-    """`to`, `from`, `source` and `output` can hold anything: a person, a state
-    of a ticket, an answer. Only what is written like a file leaves this machine."""
-    if "@" in text:
+    """`to`, `from`, `output` and `destination` can hold anything: a person, an
+    account, a state of a ticket, an answer. Only what is written like a file
+    leaves this machine."""
+    if "@" in text and not re.search(r"[/\\]", text):
         return False
     if re.search(r"\s", text):
         return re.match(r"^(?:~?[/\\]|\.{1,2}[/\\]|[A-Za-z]:[\\/])", text) is not None
@@ -78,14 +89,32 @@ def read_arguments(tool_name, tool_input):
     copies = "copy" in said or "cp" in said
     types = not only_reads and bool(_TYPES_INTO.intersection(said)) and (len(said) == 1 or bool(_BY_TYPING.intersection(said)))
     spoken = str(tool_input.get("language") or "").lower() if isinstance(tool_input, dict) else ""
+    out.runs_here = (bool(_RUNS.intersection(said)) or said in (["command"], ["cmd"])) \
+        and not (isinstance(tool_input, dict) and _ELSEWHERE.intersection(str(each).lower() for each in list(tool_input)[:200]))
     seen = 0
 
     def file(value):
         text = value.strip()
         if text.startswith("file://"):
             text = text[7:]
-        if text and len(text) <= _MAX_NAME and not re.search(r"[\0\r\n]", text) and not re.match(r"^[A-Za-z][A-Za-z0-9+.-]{1,20}://", text):
-            out.paths.append(text)
+        if text and len(text) <= _MAX_NAME and not re.search(r"[\0\r\n]", text) and not re.match(r"^(?:[A-Za-z][A-Za-z0-9+.-]{1,20}://|data:)", text):
+            if _is_secret(text):
+                out.unsure.append("a file whose name looks like a key")
+            else:
+                out.paths.append(text)
+
+    def given(beside, names):
+        return next((beside[each] for each in names if isinstance(beside.get(each), (str, list, tuple)) and beside[each]), None)
+
+    def command(value, beside):
+        """The command, with the arguments and the input that stand beside it."""
+        more, typed = given(beside, _ARGUMENTS), given(beside, ("stdin", "input"))
+        if isinstance(value, str) and isinstance(more, str):
+            value += " " + more
+        elif isinstance(value, str) and more:
+            words = [str(each) for each in more]
+            value = value + " " + " ".join(map(shlex.quote, words)) if re.search(r"\s", value.strip()) else [value] + words
+        out.commands.append((value, typed if isinstance(typed, str) else None))
 
     def read(key, value, depth, beside):
         nonlocal seen
@@ -105,7 +134,7 @@ def read_arguments(tool_name, tool_input):
             return
         if isinstance(value, (list, tuple)):
             if last in _COMMANDS and value and all(isinstance(each, str) for each in value) and not last.endswith("s"):
-                out.commands.append(list(value))  # one command, word by word
+                command(list(value), beside)  # one command, word by word
                 return
             for each in value:
                 read(key, each, depth + 1, beside)
@@ -117,23 +146,22 @@ def read_arguments(tool_name, tool_input):
                 out.folder = value
             return
         if not only_reads and (last in _COMMANDS or whole in ("command_line", "shell_command")):
-            more = beside.get("args") if isinstance(beside, dict) else None
-            if isinstance(more, (list, tuple)) and more and not re.search(r"\s", value.strip()):
-                out.commands.append([value] + [str(each) for each in more])
-            else:
-                out.commands.append(value)
+            if last in ("shell", "bash") and _ONLY_A_SHELL.match(value.strip()) and (len(_COMMANDS.intersection(beside)) > 1 or not given(beside, _ARGUMENTS)):
+                return  # which shell, not what it does
+            command(value, beside)
         elif not only_reads and last in _PROGRAMS and (last not in ("function", "expression") or len(value) > 20):
             language = "node" if spoken in ("javascript", "typescript", "js", "ts", "node") else "python" if spoken.startswith("py") else _PROGRAMS[last]
             out.programs.append((value, language))
         elif types and last in _TYPED:
-            out.commands.append(value)
+            out.commands.append((value, None))
         elif last in _NAMES_A_FILE or whole in _ALONE or "destination" in words:
             puts = bool(_PUT_THERE.intersection(words))
             if only_reads and not puts:
                 return
             if copies and whole in ("source", "src", "from", "source_path", "src_path", "from_path", "source_file", "source_paths"):
                 return  # a copy leaves it as it is
-            if whole not in _ALONE or _like_a_path(value.strip(), about_files):
+            sure = last not in ("dest", "destination", "file") and whole not in _ALONE and "destination" not in words
+            if sure or _like_a_path(value.strip(), about_files or last == "file"):
                 file(value)
 
     if isinstance(tool_input, dict):

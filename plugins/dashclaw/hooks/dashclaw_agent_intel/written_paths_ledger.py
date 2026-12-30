@@ -31,12 +31,13 @@ from .bash_classifier import (
     classify_bash,
 )
 from .command_mask import holds_secret
-from .state_files import read_state
+from .state_files import append_state, read_state, read_tail, write_state
 
 _SESSION_ID_SAFE_RE = re.compile(r"[^A-Za-z0-9._-]")
 _GIT_BASH_DRIVE_RE = re.compile(r"^/([a-zA-Z])(/|$)")
 
 _MAX_ENTRIES = 500
+_MAX_LEDGER = 1024 * 1024
 _CONTENT_CAP_BYTES = 256 * 1024
 _DEFAULT_TTL_MINUTES = 60
 
@@ -135,22 +136,29 @@ def normalize_exec_path(path, cwd, platform=None):
 
 
 def _load_entries(path, now):
+    """The newest entry for each path, oldest first. One line per entry, so two
+    hooks that run at the same time do not lose each other's."""
     try:
-        data = json.loads(read_state(path))
-        entries = list(data.get("entries") or [])
-    except (OSError, ValueError, TypeError, AttributeError, RecursionError):
+        lines = read_tail(path, _MAX_LEDGER).splitlines()
+    except (OSError, ValueError):
         return []
     ttl = _ttl_seconds()
-    fresh = []
-    for e in entries:
+    fresh = {}
+    for line in lines:
         try:
-            at = float(e["at"])
-            key = str(e["path"])
-        except (KeyError, TypeError, ValueError):
+            entry = json.loads(line)
+            at = float(entry["at"])
+            key = str(entry["path"])
+        except (KeyError, TypeError, ValueError, RecursionError):
             continue
         if now - at <= ttl:
-            fresh.append({"path": key, "at": at})
-    return fresh
+            fresh.pop(key, None)
+            fresh[key] = at
+    return [{"path": key, "at": at} for key, at in fresh.items()][-_MAX_ENTRIES:]
+
+
+def _as_lines(entries):
+    return "".join(json.dumps(entry) + "\n" for entry in entries)
 
 
 def record_written_paths(session_id, instance_suffix, paths, cwd, now=None):
@@ -167,15 +175,17 @@ def record_written_paths(session_id, instance_suffix, paths, cwd, now=None):
         if not keys:
             return
         path = ledger_path(session_id, instance_suffix)
-        entries = _load_entries(path, now)
-        keyset = set(keys)
-        entries = [e for e in entries if e["path"] not in keyset]
-        for k in keys:
-            entries.append({"path": k, "at": now})
-        entries.sort(key=lambda e: e["at"])
-        entries = entries[-_MAX_ENTRIES:]
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump({"entries": entries}, f)
+        new = [{"path": k, "at": now} for k in dict.fromkeys(keys)]
+        try:
+            fits = os.path.getsize(path) < _MAX_LEDGER // 2
+        except OSError:
+            fits = True
+        try:
+            if not fits:
+                raise OSError("time to clean up")
+            append_state(path, "\n" + _as_lines(new))  # the last line may be half of one
+        except OSError:  # too long, a link or a pipe: start a new one
+            write_state(path, _as_lines(_load_entries(path, now) + new))
     except Exception:
         pass
 
@@ -277,10 +287,7 @@ def save_shell_state(session_id, instance_suffix, cwd, state):
     """Only for this user to read, and never with the value of a secret."""
     variables = {name: value for name, value in state["vars"].items() if not holds_secret(name, value)}
     try:
-        path = _shell_state_path(session_id, instance_suffix)
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0), 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"folders": state["folders"], "vars": variables, "cwd": cwd or ""}, f)
+        write_state(_shell_state_path(session_id, instance_suffix), json.dumps({"folders": state["folders"], "vars": variables, "cwd": cwd or ""}))
     except (OSError, TypeError, ValueError):
         pass
 

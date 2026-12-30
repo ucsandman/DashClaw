@@ -20,6 +20,8 @@ every string that leaves the machine goes through scrub_db_credentials()
 first. Callers must keep that property: log the host, never the URL.
 """
 
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -32,7 +34,7 @@ from datetime import datetime, timedelta, timezone
 # of "this segment runs psql" matches the one the server grades on.
 from dashclaw_agent_intel.command_parser import parse_command, split_chain_texts
 from dashclaw_agent_intel.settings_files import parse_line, read_lines
-from dashclaw_agent_intel.state_files import read_state
+from dashclaw_agent_intel.state_files import read_state, write_state
 
 # ---------------------------------------------------------------------------
 # Environment
@@ -350,6 +352,15 @@ def session_state_path(session_id, instance_suffix):
     )
 
 
+def _seal(session_id, instance_suffix, state):
+    """The agent's shell can write this file too, and the hook hands the
+    database password to the host it names. So only a state that this hook
+    wrote for this session counts; the seal is keyed with the API key."""
+    text = json.dumps([session_id, instance_suffix, {field: state.get(field) for field in _STATE_FIELDS}], sort_keys=True)
+    key = os.environ.get("DASHCLAW_API_KEY") or ""
+    return hmac.new(key.encode("utf-8"), ("dashclaw-db-state-v1\n" + text).encode("utf-8"), hashlib.sha256).hexdigest()
+
+
 def read_session_state(session_id, instance_suffix):
     """The branch this session already created, or None. Never raises."""
     try:
@@ -357,6 +368,8 @@ def read_session_state(session_id, instance_suffix):
     except Exception:
         return None
     if not isinstance(data, dict) or not data.get("branch_id") or not data.get("host"):
+        return None
+    if not hmac.compare_digest(str(data.get("seal")).encode("utf-8"), _seal(session_id, instance_suffix, data).encode("utf-8")):
         return None
     return data
 
@@ -366,9 +379,9 @@ def write_session_state(session_id, instance_suffix, state):
     instead of creating a second one. Contains ids and the branch HOST only —
     never a connection URL."""
     payload = {field: state.get(field) for field in _STATE_FIELDS}
+    payload["seal"] = _seal(session_id, instance_suffix, state)
     try:
-        with open(session_state_path(session_id, instance_suffix), "w", encoding="utf-8") as f:
-            f.write(json.dumps(payload))
+        write_state(session_state_path(session_id, instance_suffix), json.dumps(payload))
     except Exception:
         pass
 

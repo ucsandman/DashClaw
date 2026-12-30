@@ -277,6 +277,15 @@ its memory and time. The review also saw passwords from inside a script and the
 address of a mail go out as "file names", and `bun test`, a shell `case` and a
 Jira issue with a list refused. All of it is fixed, and each has a test.
 
+One more review of those fixes found that my launcher fix did not reach the
+people it was for. The plugin shipped an old copy of the launcher, and our own
+installers never used one. A `.python-version` file in a repository was enough to
+stop Python and switch the hook off. A named pipe in the temp folder, in place of
+one of our state files, held the hook up until the agent gave up and ran the
+call. A forged state file could even choose the database server that receives a
+password. The hook now watches itself: every end that is not a clear answer is a
+block. Windows keeps one gap, and `hooks/README.md` names it.
+
 A name that a program works out while it runs stays out of reach
 for any reader of text. The guides say so, and point to a sandbox.
 

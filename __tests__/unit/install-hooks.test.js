@@ -166,10 +166,13 @@ describe('install-hooks python interpreter selection (Linux python3 fix)', () =>
     expect(detectPythonCommand()).toBe(process.platform === 'win32' ? 'python' : 'python3');
   });
 
+  // A Python that cannot start has to end in the one code that blocks the call.
+  const orBlock = process.platform === 'win32' ? '' : ' || exit 2';
+
   it('renders pure helpers with the literal "python" by default (deterministic)', () => {
     expect(globalStopCommand('C:\\Projects\\DashClaw')).toBe('python "C:/Projects/DashClaw/hooks/dashclaw_stop.py" --agent-id claude-code');
     expect(hookBlocks().PreToolUse[0].hooks[0].command)
-      .toBe('python "$CLAUDE_PROJECT_DIR/.claude/hooks/dashclaw_pretool.py" --agent-id claude-code');
+      .toBe('python "$CLAUDE_PROJECT_DIR/.claude/hooks/dashclaw_pretool.py" --agent-id claude-code' + orBlock);
   });
 
   it('matches the Workflow tool so dynamic-workflow fan-outs are governed (v4.3)', () => {
@@ -181,7 +184,7 @@ describe('install-hooks python interpreter selection (Linux python3 fix)', () =>
     expect(globalStopCommand('C:\\Projects\\DashClaw', 'python3'))
       .toBe('python3 "C:/Projects/DashClaw/hooks/dashclaw_stop.py" --agent-id claude-code');
     const blocks = hookBlocks('python3');
-    expect(blocks.PreToolUse[0].hooks[0].command).toBe('python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/dashclaw_pretool.py" --agent-id claude-code');
+    expect(blocks.PreToolUse[0].hooks[0].command).toBe('python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/dashclaw_pretool.py" --agent-id claude-code' + orBlock);
     expect(blocks.PostToolUse[0].hooks[0].command).toBe('python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/dashclaw_posttool.py" --agent-id claude-code');
     expect(blocks.Stop[0].hooks[0].command).toBe('python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/dashclaw_stop.py" --agent-id claude-code');
   });

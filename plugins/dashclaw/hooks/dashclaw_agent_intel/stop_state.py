@@ -17,6 +17,8 @@ import re
 import tempfile
 import time
 
+from .state_files import append_state, write_state
+
 # Session IDs come from untrusted stdin. Before we use one as a temp-file
 # suffix, replace anything outside this whitelist so a crafted session_id
 # like "../etc/passwd" cannot escape the tempdir.
@@ -36,8 +38,7 @@ def log_hook_error(message, source="stop"):
         path = os.path.join(tempfile.gettempdir(), "dashclaw_hook_errors.log")
         from datetime import datetime, timezone
         ts = datetime.now(timezone.utc).isoformat()
-        with open(path, "a", encoding="utf-8") as f:
-            f.write(ts + " " + source + " " + str(message) + "\n")
+        append_state(path, ts + " " + source + " " + str(message) + "\n")
     except Exception:
         pass
 
@@ -66,8 +67,7 @@ def write_cursor(session_id, uuid):
     if not uuid:
         return
     try:
-        with open(cursor_path(session_id), "w", encoding="utf-8") as f:
-            f.write(uuid)
+        write_state(cursor_path(session_id), uuid)
     except Exception:
         pass
 
@@ -131,9 +131,7 @@ def append_posted_assumption_keys(session_id, keys):
     if not keys:
         return
     try:
-        with open(assumptions_posted_path(session_id), "a", encoding="utf-8") as f:
-            for key in keys:
-                f.write(key + "\n")
+        append_state(assumptions_posted_path(session_id), "".join(key + "\n" for key in keys))
     except Exception:
         pass
 
@@ -160,9 +158,7 @@ def append_posted_deviation_keys(session_id, keys):
     if not keys:
         return
     try:
-        with open(deviations_posted_path(session_id), "a", encoding="utf-8") as f:
-            for key in keys:
-                f.write(key + "\n")
+        append_state(deviations_posted_path(session_id), "".join(key + "\n" for key in keys))
     except Exception:
         pass
 
@@ -247,9 +243,7 @@ def append_posted_containment_keys(session_id, keys, instance_suffix=""):
     if not keys:
         return
     try:
-        with open(contained_posted_path(session_id, instance_suffix), "a", encoding="utf-8") as f:
-            for key in keys:
-                f.write(key + "\n")
+        append_state(contained_posted_path(session_id, instance_suffix), "".join(key + "\n" for key in keys))
     except Exception:
         pass
 
@@ -274,8 +268,7 @@ def insights_due(throttle_seconds):
 
 def mark_insights_pushed():
     try:
-        with open(insights_marker_path(), "w", encoding="utf-8") as f:
-            f.write(str(time.time()))
+        write_state(insights_marker_path(), str(time.time()))
     except Exception:
         pass
 
@@ -296,8 +289,7 @@ def samples_push_due(throttle_seconds):
 
 def mark_samples_pushed():
     try:
-        with open(samples_marker_path(), "w", encoding="utf-8") as f:
-            f.write(str(time.time()))
+        write_state(samples_marker_path(), str(time.time()))
     except Exception:
         pass
 
@@ -318,7 +310,6 @@ def read_sample_offsets():
 
 def write_sample_offsets(offsets):
     try:
-        with open(samples_offsets_path(), "w", encoding="utf-8") as f:
-            f.write(json.dumps(offsets))
+        write_state(samples_offsets_path(), json.dumps(offsets))
     except Exception:
         pass

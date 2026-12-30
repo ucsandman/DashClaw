@@ -21,6 +21,7 @@ import fnmatch
 import glob
 import os
 import re
+import shlex
 import time
 from collections import deque
 from itertools import islice
@@ -48,6 +49,11 @@ _TOO_SLOW = "it takes too long to read"
 
 class TooMuch(Exception):
     """The command is larger than this reader is willing to follow."""
+
+
+class Waits(TooMuch):
+    """It opens a program that takes what somebody types."""
+
 
 _OPS = ("&>>", "<<<", "<<-", "&>", ">>", ">|", ">&", "<<", "<>", "<&", "&&", "||", "|&", ">", "<", "|", "&", ";", "(", ")", "\n")
 _WRITE_OPS = frozenset(("&>>", "&>", ">>", ">|", ">&", ">", "<>"))
@@ -107,7 +113,8 @@ _NOT_FILES = re.compile(r"^(?:/dev/(?:null|stdout|stderr|stdin|tty|fd/.*)|nul|\$
 
 
 class _Word(str):
-    """A word, with whether any of it was quoted (then it is no glob)."""
+    """A word, with whether any of it was quoted. One with a * or { outside the
+    quotes counts as not quoted: `.e"n"*` still stands for .env."""
     quoted = False
 
 
@@ -141,12 +148,12 @@ def _ansi(text):
     return _ANSI_ESCAPE.sub(one, text).partition("\0")[0]  # the shell stops there too
 
 
-def _matching_paren(text, start):
+def _matching_paren(text, start, arithmetic=False):
     """Index after the ")" that closes the "(" just before `start`.
 
     Knows quotes and here documents: `$(cat <<'EOF' ... don't ... EOF)` is how
     coding agents write a commit message, and the apostrophe is only text."""
-    depth, i, quote, markers = 1, start, None, []
+    depth, i, quote, markers, tries = 1, start, None, [], 0
     while i < len(text):
         ch = text[i]
         if ch == "\\" and quote != "'":
@@ -159,7 +166,14 @@ def _matching_paren(text, start):
             continue
         elif ch in "'\"":
             quote = ch
-        elif ch == "<" and text.startswith("<<", i) and not text.startswith("<<<", i):
+        elif ch == "(" and not arithmetic and tries < 200 and text.startswith("((", i):
+            tries += 1  # the << in $((1<<3)) opens no here document
+            end = _arithmetic_end(text, i)
+            if end is not None:
+                i = end
+                continue
+            depth += 1
+        elif ch == "<" and not arithmetic and text.startswith("<<", i) and not text.startswith("<<<", i):
             found = _HEREDOC.match(text, i)
             if found:
                 markers.append(next(g for g in found.groups() if g is not None))
@@ -197,7 +211,7 @@ def _matching_paren(text, start):
 def _arithmetic_end(text, start):
     """End of `((...))` whose "((" is at `start`, or None if it is no arithmetic."""
     line = text.find("\n", start, start + 400)
-    end = _matching_paren(text[start:line if line >= 0 else start + 400], 1) + start
+    end = _matching_paren(text[start:line if line >= 0 else start + 400], 1, True) + start
     return end if text[end - 2:end] == "))" else None
 
 
@@ -251,21 +265,25 @@ def _lex(text, powershell, stop_at=None):
     ("heredoc", body). A substitution is (index of the token it is part of, text)."""
     tokens, pending = [], []
     inner = _Parts(tokens)
-    buf, started, quoted = [], False, False
+    buf, started, quoted, spreads = [], False, False, False
+    first, testing = True, False  # a command begins here; between [[ and ]]
     escape = "`" if powershell else "\\"
     i, n = 0, len(text)
 
     def flush():
-        nonlocal buf, started, quoted
+        nonlocal buf, started, quoted, spreads, first, testing
         if started:
             word = _Word("".join(buf))
-            word.quoted = quoted
+            word.quoted = quoted and not spreads
+            if not quoted and (word == "]]" or (word == "[[" and first)):
+                testing = word == "[["
+            first = first and not quoted and word in _KEYWORDS
             if tokens and tokens[-1] in (("op", "<<"), ("op", "<<-")):
                 pending.append((str(word), quoted))
                 if len(pending) > _MAX_HEREDOCS:
                     raise TooMuch("it opens too many here documents")
             tokens.append(("word", word))
-        buf, started, quoted = [], False, False
+        buf, started, quoted, spreads = [], False, False, False
 
     def substitution(at):
         return _substitution(text, at, inner, powershell)
@@ -343,6 +361,23 @@ def _lex(text, powershell, stop_at=None):
                 _add_quoted(text[i + 2:end - 2], inner)
                 i = end
                 continue
+        if ch == "(" and not powershell and (started or testing):
+            # !(a|b) and =~ (a|b) are patterns. Only `!(rm x)` as a command runs.
+            spread = started and text[i - 1] in "@!?*+" and text[i - 2:i - 1] != "\\" and not (first and len(buf) == 1) and text[i + 1:i + 2] != ")"
+            if spread or (testing and (started or tokens[-1][0] == "word" and tokens[-1][1] != "[[")):
+                end = _matching_paren(text, i + 1)
+                within = text[i + 1:end - 1]
+                if re.search(r"\s", within):  # fish runs it
+                    inner.append(within)
+                else:
+                    _add_quoted(within, inner)
+                if spread:
+                    buf[-1], spreads = "*", True
+                else:
+                    buf.append(text[i:end])
+                started = True
+                i = end
+                continue
         op = next((o for o in _OPS if text.startswith(o, i)), None)
         if op:
             # "2>" and "{fd}>" name a descriptor, not a word.
@@ -350,6 +385,9 @@ def _lex(text, powershell, stop_at=None):
                 buf, started = [], False
             flush()
             i += len(op)
+            goes_on = op != "\n" or (tokens and tokens[-1][0] == "op" and tokens[-1][1] in ("&&", "||", "(", "\n"))
+            testing = testing and goes_on and op not in (";", "&", "|", "|&")
+            first = op not in _WRITE_OPS and op not in _READ_OPS and op not in ("<<", "<<-")
             tokens.append(("op", op))
             if op == "\n":
                 for marker, literal in pending:
@@ -364,6 +402,7 @@ def _lex(text, powershell, stop_at=None):
             i += 1
             continue
         buf.append(ch)
+        spreads = spreads or ch in "*?[{"
         started = True
         i += 1
     flush()
@@ -421,12 +460,6 @@ def _after_keywords(words):
     return words[at:]
 
 
-def _command_word(words, after):
-    """The first of `words` behind the keywords, if `after` words follow it."""
-    words = _after_keywords(words)
-    return words[0] if len(words) == after + 1 and not getattr(words[0], "quoted", False) and not getattr(words[-1], "quoted", False) else None
-
-
 def _after_pattern(tokens, i):
     """Index after the pattern of a `case` at `i`: `bash | zsh)` runs nothing.
     `i` itself when no pattern stands there."""
@@ -474,6 +507,7 @@ class _Reader:
         self.input = None  # what a pipe or <<< hands to the command being read
         self.fed = False  # its input does not come from whoever types
         self.in_program = False  # a program starts it, so nobody types there
+        self.compares = False  # the words stand in [[ ]] and name no command
         self.reads = None  # what to do with a text it takes its orders from
         self.made = {}  # files this line writes itself -> their text, None if not known
         self.running = set()  # scripts that are being read
@@ -569,6 +603,8 @@ class _Reader:
                 continue
             if "$" in name or "`" in name:
                 self.cannot_name(name[:80])
+            if len(name) > _MAX_VALUE * 4:
+                raise TooMuch("the name of a file in it is too long")
             for path in self.resolve(name):
                 paths = [path]
                 if not getattr(word, "quoted", False) and any(ch in name for ch in "*?["):
@@ -604,7 +640,8 @@ class _Reader:
 
     # -- commands ------------------------------------------------------------
 
-    def read(self, text, powershell=False, depth=0):
+    def read(self, text, powershell=False, depth=0, given=None):
+        """`given` is what a pipe or a caller hands to all of it."""
         if not text:
             return
         if depth > _MAX_DEPTH:
@@ -612,15 +649,20 @@ class _Reader:
         tokens, inner = _lex(text, powershell, self.stop_at)
         inner = deque(inner)
         words, targets, stack, i = [], [], [], 0
-        given, fed, chain, waiting = None, False, [[None]], []
-        piped = None  # what a pipe hands to the group or loop being read
+        fed, chain, waiting = False, [[None]], []
+        piped = given  # what a pipe hands to the group or loop being read
         cases = 0  # how many `case` are open
+        lead = 0  # so many keywords stand before the command in `words`
+        names = names_before = True  # until now `words` only sets variables
+        compares = False  # a [[ is still open
 
         def finish():
             """Read the command in `words`, with the input it is given."""
-            nonlocal words, targets, fed
-            self.input, self.fed, self.reads = given, fed or given is not None, None
+            nonlocal words, targets, fed, compares
+            self.input, self.fed, self.reads, self.compares = given, fed or given is not None, None, compares
+            compares = self.in_test(words) or (compares and "]]" not in words)
             self.command(words, powershell, depth)
+            self.compares = False
             self.keep(words, targets)
             if self.reads:  # so is what stands before it in the pipe
                 for each in chain:
@@ -633,11 +675,17 @@ class _Reader:
             kind, value = tokens[i]
             i += 1
             if kind == "word":
+                if not words:
+                    lead, names = 0, True
+                keyword = lead == len(words) and not value.quoted and value in _KEYWORDS and value != "esac"
                 words.append(value)
-                if value == "in" and not powershell and len(words) > 2 and _command_word(words, 2) == "case":
+                lead, names_before = lead + keyword, names
+                names = names and (keyword or value in _DECLARES or value.startswith("-") or _ASSIGNMENT.match(value) is not None)
+                behind = len(words) - lead
+                if value == "in" and behind == 3 and words[lead] == "case" and not (powershell or words[lead].quoted or value.quoted):
                     cases, words = cases + 1, []
                     i = _after_pattern(tokens, i)
-                elif value == "esac" and _command_word(words, 0) == "esac":
+                elif value == "esac" and behind == 1 and not value.quoted:
                     cases = max(0, cases - 1)
             elif kind == "heredoc":
                 reads = waiting.pop(0)[0] if waiting else None
@@ -658,8 +706,8 @@ class _Reader:
                 i += 1  # the file that is read
             elif value in _WRITE_OPS:
                 if i < len(tokens) and tokens[i][0] == "word":
-                    if not self.in_test(words):
-                        target = tokens[i][1]
+                    target = tokens[i][1]
+                    if not self.in_test(words) or not re.search(r"[$`]", target):  # sh knows no [[ and writes
                         if not (value == ">&" and re.match(r"^\d+-?$|^-$", target)):
                             self.write(target)
                             targets.append(target)
@@ -667,9 +715,8 @@ class _Reader:
             elif value == "(" and not powershell and words and tokens[i:i + 1] == [("op", ")")] and len(_after_keywords(words)) == 1:
                 words = []  # python() { ...; } gives a name, it runs nothing
                 i += 1
-            elif value == "(" and not powershell and words and _ARRAY.match(words[-1]) and _items(tokens, i) is not None \
-                    and all(_ASSIGNMENT.match(w) or w in _DECLARES or w.startswith("-") for w in _after_keywords(words)[:-1]):
-                name = _ARRAY.match(words.pop()).group(1)
+            elif value == "(" and not powershell and words and names_before and _ARRAY.match(words[-1]) and _items(tokens, i) is not None:
+                name, names = _ARRAY.match(words.pop()).group(1), True
                 items = _items(tokens, i)
                 self.arrays[name] = (self.arrays.get(name, []) if tokens[i - 2][1].endswith("+=") else []) + items
                 self.check_count(self.arrays[name])
@@ -699,7 +746,9 @@ class _Reader:
                     piped = given
                 elif words[:1] and words[0] in _CLOSES:
                     piped = None
+                goes_on = value in ("&&", "||") or value == "\n" and not words
                 finish()
+                compares = compares and goes_on
                 given, chain = piped, [[None]]
                 if cases and value == ";" and tokens[i:i + 1] in ([("op", ";")], [("op", "&")]):  # ;; ;& ;;&
                     i += 2 if tokens[i:i + 2] == [("op", ";"), ("op", "&")] else 1
@@ -830,18 +879,23 @@ class _Reader:
         elif not self.fed:
             # Some agents can type into a program that is still running, and no
             # hook hears about it. So the last moment to check is before it opens.
-            raise TooMuch("it opens %s and waits for typed commands, which no rule can see (hand them over with the call instead)" % name)
+            raise Waits("it opens %s and waits for typed commands, which no rule can see (hand them over with the call instead)" % name)
 
     def command(self, words, powershell, depth):
-        words = [each for word in words for each in self.items_of(word)]
+        given, words = words, []
+        for word in given:
+            words += self.items_of(word)
+            if len(words) > MAX_COMMAND:
+                break
         self.check_words(words)
-        if not powershell and words[:1] == ["function"]:  # function f { rm x; }
-            words = words[2:]
         while words:  # each round takes off a keyword, an assignment or a wrapper
             if time.monotonic() > self.stop_at:
                 raise TooMuch(_TOO_SLOW)
             if words[0] in _KEYWORDS:
                 words = words[1:]
+                continue
+            if words[0] == "function" and not powershell:  # function f { rm x; }
+                words = words[2:]
                 continue
             if powershell:
                 assigned = _PS_ASSIGNMENT.match(words[0])
@@ -870,8 +924,10 @@ class _Reader:
             wrapped = words
             while words and (words[0].startswith("-") or (name == "env" and _ASSIGNMENT.match(words[0]))):
                 if name == "env" and re.match(r"^(?:-S|--split-string)", words[0]):  # env -S "rm x"
-                    line = re.sub(r"^(?:-S|--split-string)=?", "", words[0]) or (words[1] if len(words) > 1 else "")
-                    self.nested(self.expand(line), False, depth)
+                    line, rest = re.sub(r"^(?:-S|--split-string)=?", "", words[0]), words[1:]
+                    if not line:
+                        line, rest = "".join(rest[:1]), rest[1:]
+                    self.nested(self.expand(" ".join([line] + [shlex.quote(w) for w in rest])), False, depth)
                     return
                 if name in ("npx", "npm", "flock") and words[0] in ("-c", "--call", "--command") and len(words) > 1:
                     self.nested(self.expand(words[1]), False, depth)
@@ -900,7 +956,7 @@ class _Reader:
             if any(ch in words[0] for ch in "/\\") or re.search(r"\.(?:sh|bash|zsh|ps1|py|js|mjs|cjs|ts|rb|pl)$", words[0]):
                 self.run_file(words[0], "", depth)
             name = self.program(words[0])
-            if (len(words) > 1 or "[" in name) and name.startswith("$") and not powershell:
+            if (len(words) > 1 or "[" in name) and name.startswith("$") and not powershell and not self.compares:
                 self.cannot_name("the files %s changes" % name[:40])
             self.run(name, words[1:], powershell, depth)
 
@@ -911,7 +967,7 @@ class _Reader:
 
     def check_words(self, words):
         """No command line can be this long, so this one was put together here."""
-        if sum(map(len, words)) > MAX_COMMAND * 2:
+        if len(words) > MAX_COMMAND or sum(map(len, words)) > MAX_COMMAND * 2:
             raise TooMuch("it is longer than %d characters" % MAX_COMMAND)
 
     def program(self, word):
@@ -1048,12 +1104,13 @@ class _Reader:
             self.cmdlet(alias, args)
         elif name in _ALL_OPERANDS:
             operands, flags = _operands(args, _ALL_OPERANDS[name])
-            if name in _PACKERS and any(_has_flag(f, "cklt") or f in ("--stdout", "--keep", "--list", "--test") for f in flags):
+            if name in _PACKERS and any(_has_flag(f, "clt") or f in ("--stdout", "--list", "--test") for f in flags):
                 return
+            keeps = name in _PACKERS and any(_has_flag(f, "k") or f == "--keep" for f in flags)
             whole = name == "rmdir" or (name == "rm" and any(_has_flag(f, "rR") or f == "--recursive" for f in flags))
             whole = whole or name == "rimraf"
             for operand in operands:
-                if not (name in ("del", "erase") and re.match(r"^/[a-zA-Z]$", operand)):
+                if not (keeps or name in ("del", "erase") and re.match(r"^/[a-zA-Z]$", operand)):
                     self.write(operand, folder=whole)
                 if name in _PACKERS:  # gunzip x.gz writes x
                     plain = re.sub(r"\.(?:gz|bz2|xz)$", "", operand)
@@ -1141,16 +1198,18 @@ class _Reader:
         if name == "screen":
             if "stuff" in words:
                 self.nested(" ".join(words[words.index("stuff") + 1:]), False, depth)
-            else:
-                operands, _ = _operands(args, ("-S", "-c", "-e", "-h", "-p", "-s", "-T", "-t"))
-                self.command(operands[1:] if any(re.match(r"^-[a-zA-Z]*S$", w) for w in words) and "-S" not in words else operands, False, depth + 1)
+                return
+            while args and args[0].startswith("-"):  # -dmS NAME, then the command as it is
+                args = args[2:] if re.match(r"^-[a-zA-Z]*[ScehpsTt]$", args[0]) else args[1:]
+            self.input = _UNKNOWN  # who types there does it with `screen -X stuff`
+            self.command(args, False, depth + 1)
             return
         at = next((i for i, w in enumerate(words) if w in _TMUX_RUNS), None)
         if at is None:
             return
         operands, _ = _operands(args[at + 1:], ("-t", "-s", "-n", "-c", "-e", "-x", "-y", "-F", "-l", "-p", "-N"))
         text = " ".join(self.expand(o) for o in operands if not re.match(r"^(?:Enter|Escape|Space|Tab|BSpace|(?:[CMS]-)+\w+)$", o))
-        self.nested(text, False, depth)
+        self.nested(text, False, depth, _UNKNOWN)
 
     def interpreter(self, name, args, depth):
         """python, node, perl, ruby ... with a program, a file or neither."""
@@ -1159,8 +1218,10 @@ class _Reader:
             for each in _operands(args[1:])[0]:
                 self.run_file(each, language, depth)
             return
-        if name in ("deno", "bun") and args[:1] == ["run"]:
+        if name in ("deno", "bun") and args[:1] in (["run"], ["repl"]):
             args = args[1:]
+        elif name == "bun" and not args:
+            return  # it explains itself
         texts, script, i = [], None, 0
         if name == "deno" and args[:1] == ["eval"]:
             texts, args = [" ".join(a for a in args[1:] if not a.startswith("-"))], []
@@ -1195,7 +1256,7 @@ class _Reader:
             self.code("\n".join(texts), language, depth)
         elif script is not None and script != "-":
             self.run_file(script, language, depth)
-        if any(re.match(r"^(?:--?version|--?help|-h|-V|-m|-i|--ini|--r[a-z] .*)$" if language == "php" else r"^(?:--?version|--?help|-h|-VV?)$", a) or (a == "-v" and language != "python") for a in args):
+        if any(re.match(r"^(?:--?version|--?help|-h|-V|-m|-i|--ini|--r[a-z] .*)$" if language == "php" else r"^(?:--?version|--?help(?:-[a-z]+)*|-h|-VV?)$", a) or (a == "-v" and language != "python") for a in args):
             return
         if not texts and script in (None, "-"):
             self.takes_orders(name, lambda text: self.code(text, language, depth))
@@ -1282,6 +1343,8 @@ class _Reader:
         for word in command[1:]:
             if word == "{}":
                 args += spelled + [_Word(each) for each in found]
+                if len(args) > MAX_NAMES * 10:
+                    raise TooMuch("it names more than %d files" % (MAX_NAMES * 10))
             elif "{}" in word and self.program(command[0]) not in _SHELLS:
                 args += [_Word(self.swap(word, "{}", each)) for each in found]
             else:
@@ -1291,9 +1354,9 @@ class _Reader:
         if len(self.found) > before or self.program(command[0]) in _SHELLS:
             self.cannot_name("the files find hands to %s" % str(command[0])[:40])
 
-    def nested(self, script, powershell, depth):
+    def nested(self, script, powershell, depth, given=None):
         saved = (list(self.cwds), list(self.folders), self.input, self.fed, self.reads)
-        self.read(script, powershell, depth + 1)
+        self.read(script, powershell, depth + 1, given)
         self.cwds, self.folders, self.input, self.fed, self.reads = saved
 
     def change_folder(self, args):
@@ -1460,10 +1523,10 @@ def _shell_script(args):
     i = 0
     while i < len(args):
         arg = args[i]
+        if arg in ("--version", "--help", "-version", "-help"):
+            return "none", None
         if _has_flag(arg, "c"):
             return "text", next((a for a in args[i + 1:] if not a.startswith("-")), "")
-        if arg in ("--version", "--help"):
-            return "none", None
         if arg == "-" or _has_flag(arg, "s"):
             return "input", None
         if not re.match(r"^[-+].", arg):
@@ -1525,20 +1588,29 @@ def argument_write_paths(tool_name, tool_input, cwd=None, script_text=None):
             reader.write(word, folder=said.goes_away)
         if said.folder:
             reader.cwds = reader.resolve(reader.expand(said.folder))[:_MAX_CWDS]
-        for each in said.commands + [text for text, _ in said.programs]:
+        for each in [command for command, _ in said.commands] + [text for text, _ in said.programs]:
             if len(each) + (0 if isinstance(each, str) else sum(map(len, each))) > MAX_COMMAND:
                 raise TooMuch("it is longer than %d characters" % MAX_COMMAND)
-        for command in said.commands:
-            reader.fed = False
-            if isinstance(command, str):
-                reader.nested(command, False, 0)
-            else:
-                reader.input = None
-                reader.command([_Word(each) for each in command], False, 1)
+        for name in said.unsure:
+            reader.cannot_name(name)
+        for command, typed in said.commands:
+            reader.fed = typed is not None
+            folders = list(reader.cwds)
+            try:
+                if isinstance(command, str):
+                    reader.nested(command, False, 0, typed)
+                else:
+                    reader.input = typed
+                    reader.command([_Word(each) for each in command], False, 1)
+            except Waits:
+                if said.runs_here:
+                    raise
+                reader.cwds = folders
+                reader.cannot_name("what the command does")
         for text, language in said.programs:
             reader.code(text, language, 0)
 
-    return _collect("x" if said.paths or said.commands or said.programs or said.too_much else "", cwd, script_text, read)
+    return _collect("x" if said.paths or said.commands or said.programs or said.unsure or said.too_much else "", cwd, script_text, read)
 
 
 def _collect(text, cwd, script_text, read):

@@ -245,7 +245,14 @@ export function isManagedHookEntry(entry) {
   );
 }
 
-function buildEntryForSpec(hooksDir, python, agentId, spec) {
+/**
+ * Claude Code and Codex run the tool call on every exit code of the hook but 2.
+ * So a Python that cannot start, or is killed, has to end in a 2. Not on
+ * Windows, where PowerShell 5 does not know `||`.
+ */
+export const OR_BLOCK = process.platform === 'win32' ? '' : '|| exit 2';
+
+function buildEntryForSpec(hooksDir, python, agentId, spec, blocks) {
   const hook = {
     type: 'command',
     // --agent-id is the per-harness identity declaration (roadmap v2.2):
@@ -258,14 +265,15 @@ function buildEntryForSpec(hooksDir, python, agentId, spec) {
       '--agent-id',
       `"${agentId}"`,
       ...(spec.args || []),
-    ].join(' '),
+      ...(blocks && spec.script === 'dashclaw_pretool.py' ? [OR_BLOCK] : []),
+    ].filter(Boolean).join(' '),
     ...(spec.timeout ? { timeout: spec.timeout } : {}),
   };
   return { ...(spec.matcher ? { matcher: spec.matcher } : {}), hooks: [hook] };
 }
 
 /** Build the managed hook entries pointing at <hooksDir> via <python>. */
-export function buildHookEntries(hooksDir, python, agentId = DEFAULT_AGENT_ID) {
+export function buildHookEntries(hooksDir, python, agentId = DEFAULT_AGENT_ID, blocks = true) {
   const entries = {};
   for (const [event, specOrSpecs] of Object.entries(HOOK_EVENTS)) {
     const specs = Array.isArray(specOrSpecs) ? specOrSpecs : [specOrSpecs];
@@ -275,7 +283,7 @@ export function buildHookEntries(hooksDir, python, agentId = DEFAULT_AGENT_ID) {
       // when the script is not present in the hooks dir — never register a
       // hook pointing at a missing file (older hosted bundles predate them).
       if (spec.optional && !existsSync(join(hooksDir, spec.script))) continue;
-      built.push(buildEntryForSpec(hooksDir, python, agentId, spec));
+      built.push(buildEntryForSpec(hooksDir, python, agentId, spec, blocks));
     }
     if (built.length) entries[event] = built;
   }
@@ -286,7 +294,7 @@ export function buildHookEntries(hooksDir, python, agentId = DEFAULT_AGENT_ID) {
  * Merge the managed hook entries into a Claude Code settings.json file:
  * previous dashclaw-managed entries are replaced, everything else preserved.
  */
-export function mergeClaudeSettings(settingsPath, hooksDir, python, agentId = DEFAULT_AGENT_ID) {
+export function mergeClaudeSettings(settingsPath, hooksDir, python, agentId = DEFAULT_AGENT_ID, blocks = true) {
   let settings = {};
   if (existsSync(settingsPath)) {
     try {
@@ -298,7 +306,7 @@ export function mergeClaudeSettings(settingsPath, hooksDir, python, agentId = DE
     if (!existsSync(bak)) copyFileSync(settingsPath, bak);
   }
   settings.hooks = settings.hooks || {};
-  const managed = buildHookEntries(hooksDir, python, agentId);
+  const managed = buildHookEntries(hooksDir, python, agentId, blocks);
   for (const [event, entries] of Object.entries(managed)) {
     const existing = Array.isArray(settings.hooks[event]) ? settings.hooks[event] : [];
     settings.hooks[event] = [...existing.filter((e) => !isManagedHookEntry(e)), ...entries];
@@ -445,15 +453,15 @@ export async function installClaude({
   }
   const settingsPath = join(homeDir, '.claude', 'settings.json');
   logger.log(`  Wiring hooks into ${settingsPath} (python: ${python}, agent: ${agentId})`);
-  mergeClaudeSettings(settingsPath, hooksDir, python, agentId);
-
-  // 5. Credentials -------------------------------------------------------------
   // Re-install ALWAYS preserves the operator's existing mode + approval timeout
   // (never clobber their choice). Only a genuinely-fresh install picks a
   // default: enforce, unless --observe was passed.
   const hookEnvPath = join(hooksDir, '.env');
   const prior = readExistingHookEnv(hookEnvPath);
   const hookMode = observe ? 'observe' : (prior.hookMode || 'enforce');
+  mergeClaudeSettings(settingsPath, hooksDir, python, agentId, hookMode !== 'observe');
+
+  // 5. Credentials -------------------------------------------------------------
   const approvalTimeout = prior.approvalTimeout ?? 120;
   writeFileSync(hookEnvPath, buildHookEnv({ endpoint, apiKey, agentId, hookMode, approvalTimeout }), { mode: 0o600 });
   const existing = readConfigForHome(homeDir);

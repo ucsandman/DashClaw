@@ -10,17 +10,76 @@ Exit codes:
   2 - Block the tool (Claude Code shows stderr to user)
 """
 
+import os
+import signal
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+_GUARDED_BY = None  # the process that waits for this one, see _stand_guard
+
+
+def _end_without_answer(why):
+    """This hook ends before it has an answer. Claude Code and others run the
+    tool call on every exit code but 2, so that has to be a block, unless
+    DashClaw only observes or is not set up here."""
+    try:
+        from dashclaw_agent_intel import settings_files as files
+        files.load(__file__)
+        get = os.environ.get
+        set_up = get("DASHCLAW_REQUIRE_CONFIGURED") or ((get("DASHCLAW_BASE_URL") or get("DASHCLAW_URL")) and get("DASHCLAW_API_KEY"))
+    except BaseException:
+        set_up = True
+    observe = os.environ.get("DASHCLAW_HOOK_MODE") == "observe"
+    if set_up:
+        text = ("[DashClaw] %sthe hook %s before it could check this call. If this happens on every call, "
+                "set DASHCLAW_HOOK_MODE=observe where your agent starts and report it.\n")
+        os.write(2, (text % ("[observe] " if observe else "Blocked: ", why)).encode("utf-8", "replace"))
+    os._exit(2 if set_up and not observe else 0)
+
+
+def _stand_guard():
+    """Go on in a child process on Linux, where a hook that uses up the memory is
+    killed on the spot. The parent stays small and only waits for the answer."""
+    global _GUARDED_BY
+    sys.excepthook = lambda kind, _error, _trace: _end_without_answer("failed (%s)" % kind.__name__)
+    try:
+        os.getcwd()
+    except OSError:  # the folder is gone; the call says which one it is about
+        os.chdir(os.path.dirname(os.path.abspath(__file__)))
+    if not sys.platform.startswith("linux"):
+        return
+    here = os.getpid()
+    try:
+        child = os.fork()
+    except OSError:
+        return
+    if child == 0:
+        _GUARDED_BY = here
+        return
+
+    def stop(_number, _frame):
+        os.kill(child, signal.SIGKILL)
+        _end_without_answer("was stopped")
+
+    for each in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(each, stop)
+    status = os.waitpid(child, 0)[1]
+    if os.WIFEXITED(status) and os.WEXITSTATUS(status) in (0, 2):
+        os._exit(os.WEXITSTATUS(status))
+    _end_without_answer("was stopped by signal %d" % os.WTERMSIG(status) if os.WIFSIGNALED(status) else "failed")
+
+
+if __name__ == "__main__":
+    _stand_guard()
+
 import contextlib
 import hashlib
 import hmac
 import json
-import os
 import re
 import shutil
-import signal
 import socket
 import subprocess
-import sys
 import tempfile
 import threading
 import time
@@ -29,12 +88,16 @@ import urllib.parse
 import urllib.request
 import uuid
 
+try:
+    tempfile.gettempdir()
+except OSError:  # no folder can be written, a full disk for one: go on without state files
+    tempfile.tempdir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "no-temp-folder")
+
 # ---------------------------------------------------------------------------
 # Load settings files before reading config. dashclaw_agent_intel.settings_files
 # holds the rule: a project file may tighten the guard, never loosen it.
 # ---------------------------------------------------------------------------
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dashclaw_agent_intel import settings_files
 
 
@@ -80,7 +143,7 @@ from dashclaw_agent_intel import classify_bash, scan_file_operation, classify_to
 from dashclaw_agent_intel.bash_classifier import is_bounded_rm, is_regenerable_artifact_rm
 from dashclaw_agent_intel.command_mask import scrub_command_text, scrub_quoted_values, scrub_values
 from dashclaw_agent_intel.command_parser import parse_command
-from dashclaw_agent_intel.state_files import read_state
+from dashclaw_agent_intel.state_files import append_state, read_state, read_tail, write_state
 from dashclaw_agent_intel.patch_parser import PatchFile, parse_patch, resolve_patch_path
 from dashclaw_agent_intel.shell_write_paths import MAX_PATHS, argument_write_paths, shell_write_paths, through_link
 from dashclaw_agent_intel.written_paths_ledger import (
@@ -89,6 +152,7 @@ from dashclaw_agent_intel.written_paths_ledger import (
     SHELL_STAYS_OPEN,
     load_shell_state,
     lookup_written_path,
+    record_written_paths,
     written_script_text,
 )
 from dashclaw_agent_intel.file_scanner import is_placeholder_path
@@ -171,6 +235,8 @@ GUARD_CONNECT_TIMEOUT = _env_seconds("DASHCLAW_GUARD_CONNECT_TIMEOUT", 2.0)
 APPROVAL_TIMEOUT = _env_seconds("DASHCLAW_APPROVAL_TIMEOUT", 30.0)
 # Most seconds spent on reading one tool call before asking the guard.
 ENRICH_TIMEOUT = 20
+# Most seconds for everything else, next to the wait for an approval.
+STEP_TIMEOUT = 240
 GUARD_UNAVAILABLE_POLICY = (os.environ.get("DASHCLAW_GUARD_UNAVAILABLE_POLICY") or "block").lower()
 # What an UNRESOLVED execution claim means for the tool call. The guard has
 # already rendered a permissive verdict by this point; the claim is the
@@ -1111,8 +1177,7 @@ def write_action_id(tool_use_id, action_id):
     """
     path = _action_state_path(tool_use_id)
     try:
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(action_id)
+        write_state(path, action_id)
     except Exception:
         pass
     if _SESSION_ID and tool_use_id and action_id:
@@ -1129,8 +1194,7 @@ def _write_unenforced_action_state(tool_use_id, action_id, verdict):
     governed tool_use."""
     path = _action_state_path(tool_use_id)
     try:
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(json.dumps({"action_id": action_id or "", "unenforced_verdict": verdict}))
+        write_state(path, json.dumps({"action_id": action_id or "", "unenforced_verdict": verdict}))
     except Exception:
         pass
     if _SESSION_ID and tool_use_id and action_id:
@@ -1145,8 +1209,7 @@ def _append_session_tool_map(session_id, tool_use_id, action_id):
         "dashclaw_session_tool_map_" + _safe_session_id(session_id),
     )
     try:
-        with open(path, "a", encoding="utf-8") as f:
-            f.write(tool_use_id + "\t" + action_id + "\n")
+        append_state(path, tool_use_id + "\t" + action_id + "\n")
     except Exception:
         pass
 
@@ -1171,8 +1234,7 @@ def _log_hook_error(message):
         path = os.path.join(tempfile.gettempdir(), "dashclaw_hook_errors.log")
         from datetime import datetime, timezone
         ts = datetime.now(timezone.utc).isoformat()
-        with open(path, "a", encoding="utf-8") as f:
-            f.write(ts + " pretool " + str(message) + "\n")
+        append_state(path, ts + " pretool " + str(message) + "\n")
     except Exception:
         pass
 
@@ -1199,8 +1261,7 @@ def append_turn_action(session_id, action_id):
         return
     path = os.path.join(tempfile.gettempdir(), "dashclaw_turn_" + _safe_session_id(session_id))
     try:
-        with open(path, "a", encoding="utf-8") as f:
-            f.write(action_id + "\n")
+        append_state(path, action_id + "\n")
     except Exception as e:
         _log_hook_error("append_turn_action(" + session_id + "): " + type(e).__name__ + ": " + str(e))
 
@@ -1337,7 +1398,13 @@ def _read_containment_session_state(session_id):
         base_sha = data.get("base_sha")
     except Exception:
         return None
-    if not worktree_path or not ref or not os.path.isdir(worktree_path):
+    if not isinstance(ref, str) or not _SERVER_CONTAINMENT_REF_RE.match(ref) or not isinstance(worktree_path, str):
+        return None
+    # The agent's shell can write this file too. Only the folder this hook makes
+    # itself counts, or a "contained" write would land in the real file.
+    root = _repo_root()
+    own = root and os.path.join(os.path.realpath(root), ".dashclaw", "contained", ref[len("dashclaw/contained-"):])
+    if not own or not os.path.isdir(own) or os.path.realpath(worktree_path) != own:
         return None
     return worktree_path, ref, base_sha
 
@@ -1349,8 +1416,7 @@ def _write_containment_session_state(session_id, worktree_path, ref, base_sha):
     PostToolUse can later compute a cumulative `git diff base_sha HEAD`."""
     path = _containment_session_state_path(session_id)
     try:
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(json.dumps({"worktree_path": worktree_path, "ref": ref, "base_sha": base_sha}))
+        write_state(path, json.dumps({"worktree_path": worktree_path, "ref": ref, "base_sha": base_sha}))
     except Exception:
         pass
 
@@ -1675,8 +1741,7 @@ def _write_containment_action_state(tool_use_id, action_id, containment_ref, wor
     if db:
         payload["containment_db"] = db
     try:
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(json.dumps(payload))
+        write_state(path, json.dumps(payload))
     except Exception:
         pass
 
@@ -1968,8 +2033,11 @@ def _wait_for_approval(action_id, tool_use_id, context, guard_resp):
     return so the caller can block. Same polling cadence and decision rules as
     before — only the nesting is flattened."""
     deadline = time.time() + APPROVAL_TIMEOUT
+    _watch(APPROVAL_TIMEOUT + STEP_TIMEOUT)
     while time.time() < deadline:
         time.sleep(3)
+        if _GUARDED_BY and os.getppid() != _GUARDED_BY:  # nobody waits for the answer any more
+            os._exit(2)
         action_resp = get_action(action_id)
         if not action_resp:
             continue
@@ -2327,8 +2395,7 @@ def handle_guard_unavailable(context, tool_use_id, reason="unreachable", detail=
         }
         if detail:
             record["detail"] = detail
-        with open(orphan_path, "a", encoding="utf-8") as f:
-            f.write(json.dumps(record) + "\n")
+        append_state(orphan_path, json.dumps(record) + "\n")
     except Exception as e:
         _log_hook_error("handle_guard_unavailable: orphan log write failed: " + type(e).__name__ + ": " + str(e))
 
@@ -2396,8 +2463,7 @@ def _read_demo_check_cache(path):
 def _write_demo_check_cache(path, mode):
     """Best-effort cache write; failures are silent (warning still surfaces)."""
     try:
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(str(time.time()) + "\n" + mode + "\n")
+        write_state(path, str(time.time()) + "\n" + mode + "\n")
     except Exception:
         pass
 
@@ -2487,16 +2553,19 @@ def _read_hook_input():
     Code, so exiting 0 silently is right. A payload that WAS present and could
     not be parsed is different: a real tool call is about to run and this hook
     cannot govern it, which the old blanket exit 0 made indistinguishable from
-    "not governed" (client fail-open review, 2026-08-11)."""
+    "not governed" (client fail-open review, 2026-08-11). One that is nested too
+    deep is the work of whoever wrote the call, so no outage policy lets it run."""
     try:
-        raw = sys.stdin.buffer.read().decode("utf-8-sig").strip()
-    except Exception:
+        raw = sys.stdin.buffer.read().decode("utf-8-sig", "replace").strip()
+    except (OSError, ValueError, AttributeError):  # there is no input
         sys.exit(0)
     if not raw:
         return {}
     try:
         return json.loads(raw)
-    except Exception:
+    except RecursionError:
+        _stop("the arguments of this call are nested too deep to read.")
+    except ValueError:
         _exit_ungovernable(
             "the hook received a tool payload it could not parse, so this call was NOT governed.",
             "Check that the DashClaw hooks match your Claude Code version, then retry.")
@@ -2896,18 +2965,9 @@ def _read_attestation(transcript_path):
     """
     if not transcript_path:
         return "", ""
-    try:
-        size = os.path.getsize(transcript_path)
-    except OSError:
-        return "", ""
-
     model = version = ""
     try:
-        with open(transcript_path, "rb") as fh:
-            if size > _TRANSCRIPT_TAIL_BYTES:
-                fh.seek(size - _TRANSCRIPT_TAIL_BYTES)
-                fh.readline()  # discard the partial line the seek landed inside
-            tail = fh.read().decode("utf-8", "replace")
+        tail = read_tail(transcript_path, _TRANSCRIPT_TAIL_BYTES)
         for line in reversed(tail.splitlines()):
             line = line.strip()
             if not line or '"assistant"' not in line:
@@ -3092,6 +3152,7 @@ def main():
 
     if enrichment.get("refused"):
         _refuse(context, tool_use_id, enrichment["refused"])
+    _WRITES.extend(context.get("write_paths") or ([context["target"]] if context.get("target") else []))
     if len(context.get("write_paths") or ()) > MAX_PATHS:
         if len(context["write_paths"]) > MAX_PATHS * _BATCH_LIMIT:
             _refuse(context, tool_use_id, "This call changes too many files to check at once. Split it into smaller steps.")
@@ -3200,13 +3261,34 @@ def _memory_limit():
         resource.setrlimit(resource.RLIMIT_AS, (soft, hard))
 
 
+_WRITES = []  # the files this call changes, once they are known
+_watching = None
+
+
+def _watch(seconds):
+    """Nothing here should wait for longer. If something does, it is a block
+    before the agent loses patience and runs the call."""
+    global _watching
+    if _watching:
+        _watching.cancel()
+    _watching = threading.Timer(seconds, _stop, ["checking this tool call took longer than %d seconds." % seconds])
+    _watching.daemon = True
+    _watching.start()
+
+
 def _run():
     """main(), with every failure turned into a block. Claude Code reads any
     exit code but 2 as "go ahead", so a crash would let the tool call through,
     and a tool call can be written to cause one."""
+    _watch(STEP_TIMEOUT)
     try:
         main()
-    except SystemExit:
+    except SystemExit as end:
+        # The post hook records it too, once it is done. Some agents report a
+        # finished call so late that the next one, which runs the new script, is
+        # already here.
+        if not end.code and _WRITES:
+            record_written_paths(_SESSION_ID, _INSTANCE_STATE_SUFFIX, _WRITES[:100], _HOOK_CWD)
         raise
     except BaseException as error:  # RecursionError and MemoryError included
         _log_hook_error("crash: " + type(error).__name__ + ": " + str(error)[:300])

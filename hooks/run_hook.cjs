@@ -54,15 +54,34 @@ function resolvePython() {
   return readCachedPython() || probePython();
 }
 
-// Observe mode never blocks. It is set in the environment, or by the installer
-// in the .env next to this file.
-function observesOnly() {
-  if (process.env.DASHCLAW_HOOK_MODE) return process.env.DASHCLAW_HOOK_MODE === 'observe';
-  try {
-    return /^[ \t]*DASHCLAW_HOOK_MODE[ \t]*=[ \t]*["']?observe\b/m.test(fs.readFileSync(path.join(__dirname, '.env'), 'utf8'));
-  } catch {
-    return false;
+// A setting from the environment, or from `files`. The first line counts, as in
+// the hooks.
+function setting(name, files) {
+  if (process.env[name]) return process.env[name];
+  const line = new RegExp(`^[ \\t]*(?:export[ \\t]+)?${name}[ \\t]*=[ \\t]*["']?([^"'\\r\\n]+)`, 'm');
+  for (const file of files) {
+    try {
+      const found = fs.statSync(file).isFile() && line.exec(fs.readFileSync(file, 'utf8'));
+      if (found) return found[1].trim();
+    } catch { /* not there */ }
   }
+  return '';
+}
+
+// The call was not checked. Claude Code runs it on any exit code but 2, so this
+// is a block for the hook that decides, unless DashClaw only observes or is not
+// set up here. The other hooks only report and must never disturb a call.
+function endUnchecked(why, remedy) {
+  const own = path.join(__dirname, '.env'); // written by the installer
+  const files = [own]; // and those of the project, which may not switch the guard off
+  for (let folder = __dirname; ; folder = path.dirname(folder)) {
+    files.push(path.join(folder, '.env.local'), path.join(folder, '.env'));
+    if (path.dirname(folder) === folder) break;
+  }
+  const setUp = (setting('DASHCLAW_BASE_URL', files) || setting('DASHCLAW_URL', files)) && setting('DASHCLAW_API_KEY', files);
+  const blocks = script === 'dashclaw_pretool.py' && setUp && setting('DASHCLAW_HOOK_MODE', [own]) !== 'observe';
+  console.error(`[DashClaw] ${blocks ? 'Blocked: ' : ''}${why} ${blocks ? remedy : 'The governance hook was skipped for this call.'}`);
+  process.exit(blocks ? 2 : 0);
 }
 
 const script = process.argv[2];
@@ -71,32 +90,21 @@ if (!script || script.includes('/') || script.includes('\\') || script.includes(
   process.exit(0); // never break the user's tool call over launcher misuse
 }
 
+const NO_PYTHON = ['No python3 or python on PATH could be started.', 'Install Python 3.10 or newer, or set DASHCLAW_HOOK_MODE=observe where your agent starts.'];
 const python = resolvePython();
-if (!python) {
-  console.error('[DashClaw] No python3 or python found on PATH — governance hook skipped for this call.');
-  process.exit(0); // proceed-with-notice: do not hard-block tool calls on a missing interpreter
-}
+if (!python) endUnchecked(...NO_PYTHON);
 
 const hookArgs = [path.join(__dirname, script), ...process.argv.slice(3)];
 let result = spawnSync(python, hookArgs, { stdio: 'inherit' });
-if (result.error && result.error.code === 'ENOENT') {
-  // Cached interpreter vanished — re-probe once, run exactly once.
+if (result.status !== 0 && result.status !== 2) {
+  // The remembered interpreter is gone, or was never one: the cache is a file
+  // in the temp folder. Look again, and run the hook once with another one.
   try { fs.unlinkSync(PYTHON_CACHE_FILE); } catch { /* already gone */ }
   const fresh = probePython();
-  if (!fresh) {
-    console.error('[DashClaw] No python3 or python found on PATH — governance hook skipped for this call.');
-    process.exit(0);
-  }
-  result = spawnSync(fresh, hookArgs, { stdio: 'inherit' });
+  if (!fresh) endUnchecked(...NO_PYTHON);
+  if (fresh !== python) result = spawnSync(fresh, hookArgs, { stdio: 'inherit' });
 }
-if (result.status !== null) process.exit(result.status);
-
-// The hook was killed or never started. Claude Code runs the tool call on any
-// exit code but 2, and a command can be written to use up the memory of the
-// hook that reads it, so a call that was not checked is a blocked call.
-if (script === 'dashclaw_pretool.py' && !observesOnly()) {
-  const why = result.signal ? `was stopped by ${result.signal}` : `could not start (${result.error ? result.error.code : 'unknown'})`;
-  console.error(`[DashClaw] Blocked: the hook ${why} before it could check this call. Try a smaller step. If it happens on every call, set DASHCLAW_HOOK_MODE=observe where your agent starts and report it.`);
-  process.exit(2);
-}
-process.exit(0);
+if (result.status === 0 || result.status === 2) process.exit(result.status);
+if (script !== 'dashclaw_pretool.py' && result.status !== null) process.exit(result.status);
+const how = result.signal ? `was stopped by ${result.signal}` : `could not run (${result.error ? result.error.code : `exit code ${result.status}`})`;
+endUnchecked(`The hook ${how} before it could check this call.`, 'Try a smaller step. If this happens on every call, set DASHCLAW_HOOK_MODE=observe where your agent starts and report it.');

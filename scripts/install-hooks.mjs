@@ -128,6 +128,11 @@ export function detectPythonCommand() {
 //
 // `python` defaults to the literal "python" so the pure render stays deterministic
 // for tests; the install paths below inject detectPythonCommand() for the real machine.
+//
+// Claude Code runs the tool call on every exit code of the hook but 2, so a
+// Python that cannot start has to end in a 2. PowerShell 5 does not know `||`.
+const OR_BLOCK = process.platform === 'win32' ? '' : ' || exit 2';
+
 export function hookBlocks(python = 'python') {
   // --agent-id: per-harness identity via argv (roadmap v2.2) — these are
   // Claude Code hook wirings, so they declare claude-code explicitly.
@@ -138,7 +143,7 @@ export function hookBlocks(python = 'python') {
         hooks: [
           {
             type: 'command',
-            command: `${python} "$CLAUDE_PROJECT_DIR/.claude/hooks/dashclaw_pretool.py" --agent-id claude-code`,
+            command: `${python} "$CLAUDE_PROJECT_DIR/.claude/hooks/dashclaw_pretool.py" --agent-id claude-code${OR_BLOCK}`,
             // Seconds, not ms. 3600000 (a ms value pasted into a seconds field)
             // overflows the harness's 32-bit timer, which cancels the hook
             // instantly and FAILS OPEN — blocks and approval waits are skipped.
@@ -300,7 +305,7 @@ export function globalGovernanceBlocks(repoRoot, python = 'python') {
   const cmd = (name) => `${python} "${toPosixPath(join(repoRoot, 'hooks', name))}" --agent-id claude-code`;
   const matcher = 'Agent|Task|Workflow|Bash|PowerShell|Monitor|Edit|Write|MultiEdit|NotebookEdit|mcp__.*';
   return {
-    PreToolUse: [{ matcher, hooks: [{ type: 'command', command: cmd('dashclaw_pretool.py'), timeout: 3660 }] }],
+    PreToolUse: [{ matcher, hooks: [{ type: 'command', command: cmd('dashclaw_pretool.py') + OR_BLOCK, timeout: 3660 }] }],
     PostToolUse: [{ matcher, hooks: [{ type: 'command', command: cmd('dashclaw_posttool.py') }] }],
     Stop: [{ hooks: [{ type: 'command', command: cmd('dashclaw_stop.py') }] }],
     SessionStart: [

@@ -189,8 +189,7 @@ class TestLedgerRoundTrip(unittest.TestCase):
         # TOCTOU-shaped mistake.
         record_written_paths(self.sid, SUFFIX, ["/tmp/x.sh"], cwd="/tmp")
         with open(ledger_path(self.sid, SUFFIX), encoding="utf-8") as f:
-            data = json.load(f)
-        entry = data["entries"][0]
+            entry = json.loads(f.read().strip())
         self.assertEqual(sorted(entry.keys()), ["at", "path"])
 
 

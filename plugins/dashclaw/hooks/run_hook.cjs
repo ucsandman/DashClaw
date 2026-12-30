@@ -15,16 +15,73 @@
 'use strict';
 
 const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
-function resolvePython() {
+// The `--version` probe is a whole extra process per tool call (two when
+// `python3` is the Windows Store alias), on top of the hook itself. Remember
+// the answer for a day; a stale entry (interpreter uninstalled) is detected
+// by the real spawn's ENOENT below and re-probed on the spot.
+const PYTHON_CACHE_FILE = path.join(os.tmpdir(), 'dashclaw-run-hook-python.txt');
+const PYTHON_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+function readCachedPython() {
+  try {
+    const st = fs.statSync(PYTHON_CACHE_FILE);
+    if (!st.isFile() || st.size > 100 || Date.now() - st.mtimeMs > PYTHON_CACHE_TTL_MS) return null;
+    const cmd = fs.readFileSync(PYTHON_CACHE_FILE, 'utf8').trim();
+    return cmd === 'python3' || cmd === 'python' ? cmd : null;
+  } catch {
+    return null;
+  }
+}
+
+function probePython() {
   for (const cmd of ['python3', 'python']) {
     // The Windows Store `python3` alias exits non-zero without running
     // anything, so a successful --version is required, not just spawnability.
     const probe = spawnSync(cmd, ['--version'], { stdio: 'ignore' });
-    if (!probe.error && probe.status === 0) return cmd;
+    if (!probe.error && probe.status === 0) {
+      try { fs.writeFileSync(PYTHON_CACHE_FILE, cmd); } catch { /* cache is best-effort */ }
+      return cmd;
+    }
   }
   return null;
+}
+
+function resolvePython() {
+  return readCachedPython() || probePython();
+}
+
+// A setting from the environment, or from `files`. The first line counts, as in
+// the hooks.
+function setting(name, files) {
+  if (process.env[name]) return process.env[name];
+  const line = new RegExp(`^[ \\t]*(?:export[ \\t]+)?${name}[ \\t]*=[ \\t]*["']?([^"'\\r\\n]+)`, 'm');
+  for (const file of files) {
+    try {
+      const found = fs.statSync(file).isFile() && line.exec(fs.readFileSync(file, 'utf8'));
+      if (found) return found[1].trim();
+    } catch { /* not there */ }
+  }
+  return '';
+}
+
+// The call was not checked. Claude Code runs it on any exit code but 2, so this
+// is a block for the hook that decides, unless DashClaw only observes or is not
+// set up here. The other hooks only report and must never disturb a call.
+function endUnchecked(why, remedy) {
+  const own = path.join(__dirname, '.env'); // written by the installer
+  const files = [own]; // and those of the project, which may not switch the guard off
+  for (let folder = __dirname; ; folder = path.dirname(folder)) {
+    files.push(path.join(folder, '.env.local'), path.join(folder, '.env'));
+    if (path.dirname(folder) === folder) break;
+  }
+  const setUp = (setting('DASHCLAW_BASE_URL', files) || setting('DASHCLAW_URL', files)) && setting('DASHCLAW_API_KEY', files);
+  const blocks = script === 'dashclaw_pretool.py' && setUp && setting('DASHCLAW_HOOK_MODE', [own]) !== 'observe';
+  console.error(`[DashClaw] ${blocks ? 'Blocked: ' : ''}${why} ${blocks ? remedy : 'The governance hook was skipped for this call.'}`);
+  process.exit(blocks ? 2 : 0);
 }
 
 const script = process.argv[2];
@@ -33,13 +90,21 @@ if (!script || script.includes('/') || script.includes('\\') || script.includes(
   process.exit(0); // never break the user's tool call over launcher misuse
 }
 
+const NO_PYTHON = ['No python3 or python on PATH could be started.', 'Install Python 3.10 or newer, or set DASHCLAW_HOOK_MODE=observe where your agent starts.'];
 const python = resolvePython();
-if (!python) {
-  console.error('[DashClaw] No python3 or python found on PATH — governance hook skipped for this call.');
-  process.exit(0); // proceed-with-notice: do not hard-block tool calls on a missing interpreter
-}
+if (!python) endUnchecked(...NO_PYTHON);
 
-const result = spawnSync(python, [path.join(__dirname, script), ...process.argv.slice(3)], {
-  stdio: 'inherit',
-});
-process.exit(result.status === null ? 0 : result.status);
+const hookArgs = [path.join(__dirname, script), ...process.argv.slice(3)];
+let result = spawnSync(python, hookArgs, { stdio: 'inherit' });
+if (result.status !== 0 && result.status !== 2) {
+  // The remembered interpreter is gone, or was never one: the cache is a file
+  // in the temp folder. Look again, and run the hook once with another one.
+  try { fs.unlinkSync(PYTHON_CACHE_FILE); } catch { /* already gone */ }
+  const fresh = probePython();
+  if (!fresh) endUnchecked(...NO_PYTHON);
+  if (fresh !== python) result = spawnSync(fresh, hookArgs, { stdio: 'inherit' });
+}
+if (result.status === 0 || result.status === 2) process.exit(result.status);
+if (script !== 'dashclaw_pretool.py' && result.status !== null) process.exit(result.status);
+const how = result.signal ? `was stopped by ${result.signal}` : `could not run (${result.error ? result.error.code : `exit code ${result.status}`})`;
+endUnchecked(`The hook ${how} before it could check this call.`, 'Try a smaller step. If this happens on every call, set DASHCLAW_HOOK_MODE=observe where your agent starts and report it.');

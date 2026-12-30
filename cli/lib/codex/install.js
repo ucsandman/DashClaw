@@ -42,6 +42,7 @@ import { homedir } from 'node:os';
 import { parse as parseToml } from 'smol-toml';
 
 import { autoTrustHooks } from './trust.js';
+import { OR_BLOCK } from '../claude/install.js';
 
 // -----------------------------------------------------------------------------
 // Constants
@@ -369,7 +370,7 @@ export function buildConfigTomlBlock({
     // the hooks' argv identity beats the machine-ambient DASHCLAW_AGENT_ID
     // env var, so Codex tool calls are never mis-attributed to another
     // harness (roadmap v2.2).
-    `command = ${tomlString(`${py} ${pre} --agent-id ${agentId}`)}`,
+    `command = ${tomlString(`${py} ${pre} --agent-id ${agentId} ${OR_BLOCK}`.trim())}`,
     // serde renames codex's timeout_sec field to `timeout` in config.toml;
     // any other spelling is silently ignored and the 600s default applies.
     'timeout = 3600',

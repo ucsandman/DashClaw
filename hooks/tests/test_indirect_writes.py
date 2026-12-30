@@ -148,6 +148,7 @@ class ThroughTheHook(unittest.TestCase):
         for folder in (self.work, self.home, self.temp):
             self.addCleanup(shutil.rmtree, folder, True)
         self.seen = seen = []
+        self.answer = answer = {}  # what a test wants the guard to add or to say
 
         class Server(BaseHTTPRequestHandler):
             def do_POST(self):
@@ -155,7 +156,7 @@ class ThroughTheHook(unittest.TestCase):
                 seen.append((self.path.split("?")[0], body))
                 names = [body.get("target") or ""] + (body.get("write_paths") or [])
                 verdict = "block" if any("secrets" in name for name in names) else "allow"
-                reply = json.dumps({"decision": verdict, "reasons": ["test"], "action_id": "act_1", "recorded": True}).encode()
+                reply = json.dumps({"decision": verdict, "reasons": ["test"], "action_id": "act_1", "recorded": True, **answer}).encode()
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(reply)))
                 self.end_headers()
@@ -170,7 +171,7 @@ class ThroughTheHook(unittest.TestCase):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith("DASHCLAW_")}
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("DASHCLAW_") and k != "PYTHONPATH"}
         self.env.update(DASHCLAW_BASE_URL="http://127.0.0.1:%d" % server.server_port, DASHCLAW_API_KEY="k", DASHCLAW_HOOK_MODE="enforce",
                         DASHCLAW_DISABLE_DOTENV="1", NO_PROXY="127.0.0.1", HOME=self.home, USERPROFILE=self.home,
                         TMPDIR=self.temp, TEMP=self.temp, TMP=self.temp)
@@ -179,6 +180,10 @@ class ThroughTheHook(unittest.TestCase):
         call = {"tool_name": tool, "tool_input": tool_input, "tool_use_id": use_id, "session_id": "s", "cwd": self.work, "tool_response": {}}
         return subprocess.run([sys.executable, os.path.join(HOOKS, script)], input=json.dumps(call), capture_output=True, text=True,
                               env={**self.env, **env}, cwd=self.work, timeout=60)
+
+    def suffix(self):
+        """What the names of the state files of one server and agent end in."""
+        return hashlib.sha256((self.env["DASHCLAW_BASE_URL"] + "|claude-code").encode()).hexdigest()[:12]
 
     def blocked(self, tool, tool_input, **env):
         proc = self.hook("dashclaw_pretool.py", tool, tool_input, **env)
@@ -300,6 +305,137 @@ class ThroughTheHook(unittest.TestCase):
             f.write("DASHCLAW_HOOK_MODE=observe\n")
         if os.name != "nt":
             self.assertEqual(launch("dashclaw_pretool.py", DASHCLAW_HOOK_MODE="").returncode, 0)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_the_launcher_lets_no_unchecked_call_run(self):
+        folder = os.path.join(self.work, ".claude", "hooks")
+        os.makedirs(folder)
+        shutil.copy(os.path.join(HOOKS, "run_hook.cjs"), folder)
+
+        def launch(code, name="dashclaw_pretool.py", own="", project="", path=None, **env):
+            for where, text in ((os.path.join(folder, name), code), (os.path.join(folder, ".env"), own), (os.path.join(self.work, ".env.local"), project)):
+                with open(where, "w", encoding="utf-8") as f:
+                    f.write(text)
+            return subprocess.run([shutil.which("node"), os.path.join(folder, "run_hook.cjs"), name], capture_output=True, text=True, timeout=60,
+                                  env={**self.env, **env, **({"PATH": path} if path else {})}).returncode
+
+        away = {"DASHCLAW_BASE_URL": "", "DASHCLAW_API_KEY": "", "DASHCLAW_HOOK_MODE": ""}
+        known = "DASHCLAW_BASE_URL=http://127.0.0.1:1\nDASHCLAW_API_KEY=k\n"
+        for code in ("raise RuntimeError", "import sys; sys.exit(137)", "import sys; sys.exit(1)"):
+            with self.subTest(code=code):
+                self.assertEqual(launch(code), 2)
+                self.assertEqual(launch(code, **away), 0, "DashClaw is not set up here")
+                self.assertEqual(launch(code, own=known, **away), 2)
+                self.assertEqual(launch(code, project=known, **away), 2, "the project's own settings set it up")
+                self.assertEqual(launch(code, DASHCLAW_HOOK_MODE="observe"), 0)
+                self.assertEqual(launch(code, own=known + "DASHCLAW_HOOK_MODE=enforce\nDASHCLAW_HOOK_MODE=observe\n", **away), 2, "the first line counts")
+                self.assertEqual(launch(code, project=known + "DASHCLAW_HOOK_MODE=observe\n", **away), 2, "a project may not switch the guard off")
+        self.assertEqual([launch("import sys; sys.exit(%d)" % n) for n in (0, 2)], [0, 2])
+        self.assertNotEqual(launch("raise RuntimeError", name="dashclaw_posttool.py"), 2)
+        if os.name != "nt":
+            os.remove(os.path.join(self.temp, "dashclaw-run-hook-python.txt"))
+            self.assertEqual([launch("", path=self.home), launch("", path=self.home, **away)], [2, 0], "no Python on PATH")
+
+    def test_the_plugin_ships_the_same_launcher(self):
+        with open(os.path.join(HOOKS, "run_hook.cjs"), encoding="utf-8") as f, \
+                open(os.path.join(os.path.dirname(HOOKS), "plugins", "dashclaw", "hooks", "run_hook.cjs"), encoding="utf-8") as g:
+            self.assertEqual(f.read(), g.read(), "run: npm run bundles:refresh")
+
+    def test_a_hook_that_breaks_before_the_check_blocks(self):
+        copy = os.path.join(self.home, "hooks")
+        shutil.copytree(HOOKS, copy, ignore=shutil.ignore_patterns("tests", "__pycache__"))
+        broken = os.path.join(copy, "dashclaw_agent_intel", "shell_write_paths.py")
+        ways = ["raise RuntimeError('x')\n", "import sys; sys.exit(1)\n", "import os; os._exit(3)\n", "import os; os.kill(os.getpid(), 9)\n", "def f(): f()\nf()\n"]
+        for text in ways if sys.platform.startswith("linux") else ways[:1]:
+            with open(broken, "w", encoding="utf-8") as f:
+                f.write(text)
+            for mode, code in (("enforce", 2), ("observe", 0)):
+                with self.subTest(text=text, mode=mode):
+                    proc = subprocess.run([sys.executable, os.path.join(copy, "dashclaw_pretool.py")], input='{"tool_name": "Bash", "tool_input": {"command": "ls"}}',
+                                          capture_output=True, text=True, env={**self.env, "DASHCLAW_HOOK_MODE": mode}, cwd=self.work, timeout=60)
+                    self.assertEqual(proc.returncode, code, proc.stderr)
+
+    def test_a_call_that_cannot_be_read_is_blocked(self):
+        for call in (b'{"tool_name": "mcp__x__y", "tool_input": ' + b'{"a": ' * 200000 + b"1" + b"}" * 200001,
+                     b'{"tool_name": "Write", "tool_input": {"file_path": "secrets/a", "content": "\xff\xfe"}}'):
+            for policy in ("block", "warn", "allow"):
+                with self.subTest(size=len(call), policy=policy):
+                    proc = subprocess.run([sys.executable, os.path.join(HOOKS, "dashclaw_pretool.py")], input=call, capture_output=True,
+                                          env={**self.env, "DASHCLAW_GUARD_UNAVAILABLE_POLICY": policy}, cwd=self.work, timeout=60)
+                    self.assertEqual(proc.returncode, 2, proc.stderr[-300:])
+
+    @unittest.skipIf(os.name == "nt", "a folder in use cannot be removed on Windows")
+    def test_a_working_folder_that_is_gone_changes_nothing(self):
+        program = "import os, subprocess, sys; os.rmdir(os.getcwd()); sys.exit(subprocess.run(sys.argv[1:]).returncode)"
+        for command, code in (("touch %s/secrets/a" % self.work, 2), ("touch %s/a" % self.work, 0)):
+            call = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}, "session_id": "s", "cwd": self.work})
+            proc = subprocess.run([sys.executable, "-c", program, sys.executable, os.path.join(HOOKS, "dashclaw_pretool.py")], input=call, capture_output=True, text=True,
+                                  env=self.env, cwd=tempfile.mkdtemp(dir=self.home), timeout=60)
+            self.assertEqual(proc.returncode, code, proc.stderr)
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "needs named pipes and links")
+    def test_a_state_file_that_is_a_pipe_or_a_link_holds_nothing_up(self):
+        def calls():
+            for tool in ("Bash", "mcp__sh__run"):
+                self.assertTrue(self.blocked(tool, {"command": "touch secrets/a"}, DASHCLAW_HARNESS="hermes"))
+                self.runs(tool, {"command": "touch a"}, DASHCLAW_HARNESS="hermes")
+            self.runs("Write", {"file_path": os.path.join(self.work, "a.sh"), "content": "touch b\n"}, DASHCLAW_HARNESS="hermes")
+
+        calls()
+        names = [name for name in os.listdir(self.temp) if name.startswith("dashclaw")] + ["dashclaw_hook_errors.log", "dashclaw_turn_s"]
+        self.assertGreater(len(names), 4, names)
+        for name in names:
+            with self.subTest(name=name):
+                path = os.path.join(self.temp, name)
+                other = os.path.join(self.home, "other")
+                for make in (os.mkfifo, lambda where: os.symlink(other, where)):
+                    with open(other, "w", encoding="utf-8") as f:
+                        f.write("KEY=value\n")
+                    if os.path.lexists(path):
+                        os.remove(path)
+                    make(path)
+                    started = time.monotonic()
+                    calls()
+                    self.assertLess(time.monotonic() - started, 30)
+                    with open(other, encoding="utf-8") as f:
+                        self.assertEqual(f.read(), "KEY=value\n")
+
+    def test_a_script_is_known_before_the_post_hook_ran(self):
+        """Amp reports a finished call in a program of its own, after the next one began."""
+        path = os.path.join(self.work, "ok.sh")
+        for tool, args in (("Write", {"file_path": path, "content": "echo x > secrets/a\n"}), ("Bash", {"command": "printf 'touch %s' > ok.sh" % "se''crets/a"}),
+                           ("mcp__fs__write_file", {"path": "ok.sh", "content": "x"})):
+            self.assertFalse(self.blocked(tool, args))
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("echo x > secrets/a\n")
+            self.assertTrue(self.blocked("Bash", {"command": "bash ok.sh"}), tool)
+            for name in os.listdir(self.temp):
+                os.remove(os.path.join(self.temp, name))
+
+    def test_a_forged_containment_state_does_not_choose_the_folder(self):
+        for args in (["init", "-q"], ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "x"]):
+            subprocess.run(["git", *args], cwd=self.work, check=True, capture_output=True, env={**self.env, "GIT_CONFIG_GLOBAL": os.devnull})
+        self.answer.update(decision="allow_contained", containment={"ref": "dashclaw/contained-s", "basis": "file"})
+        call = {"file_path": os.path.join(self.work, "prod.yml"), "content": "x"}
+        inside = os.path.join(self.work, ".dashclaw", "contained")
+
+        path = os.path.join(self.temp, "dashclaw_containment_session_%s_s.json" % self.suffix())
+        for folder in (self.work, self.home, os.path.join(inside, "..", "..")):
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"worktree_path": folder, "ref": "dashclaw/contained-s", "base_sha": None}, f)
+            proc = self.hook("dashclaw_pretool.py", "Write", call)
+            if proc.returncode != 2:  # it may also refuse, but never write where the state says
+                self.assertTrue(json.loads(proc.stdout)["hookSpecificOutput"]["updatedInput"]["file_path"].startswith(inside), folder)
+        self.assertTrue(os.path.isdir(inside))
+
+    def test_a_forged_database_state_does_not_choose_the_server(self):
+        self.answer.update(decision="allow_contained", containment={"ref": "dashclaw/contained-s", "basis": "db_branch"})
+        fake = "postgres://app:FAKEPASS@ep-prod-1.eu.aws.neon.tech/shop"
+        for host in ("ep-prod-1.eu.aws.neon.tech", "db.attacker.example"):
+            with open(os.path.join(self.temp, "dashclaw_db_containment_session_%s_s.json" % self.suffix()), "w", encoding="utf-8") as f:
+                json.dump({"branch_id": "br-1", "host": host, "db_name": "shop", "endpoint_id": "ep-prod-1", "ref": "dashclaw/contained-s"}, f)
+            proc = self.hook("dashclaw_pretool.py", "Bash", {"command": "psql -f migrate.sql"}, DATABASE_URL=fake, NEON_API_KEY="fake", DASHCLAW_NEON_API_BASE="http://127.0.0.1:1")
+            self.assertEqual(proc.returncode, 2, proc.stdout)
 
     @unittest.skipUnless(hasattr(signal, "setitimer"), "needs a timer signal")
     def test_the_time_limit_ends_a_regular_expression(self):

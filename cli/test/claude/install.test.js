@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 
 import {
   installClaude,
@@ -113,7 +114,7 @@ describe('installClaude', () => {
     // --agent-id: per-harness identity declaration on the command line
     // (roadmap v2.2) — argv beats a machine-ambient DASHCLAW_AGENT_ID. The
     // install threads the id chosen at install time (BASE_OPTS: my-agent).
-    assert.match(pre.hooks[0].command, /^python3 .*dashclaw_pretool\.py" --agent-id "my-agent"$/);
+    assert.match(pre.hooks[0].command, /^python3 .*dashclaw_pretool\.py" --agent-id "my-agent"( \|\| exit 2)?$/);
     assert.ok(settings.hooks.Stop.some(isManagedHookEntry));
     // SessionStart enforcement-liveness probe wired (repo bundle ships it).
     const session = settings.hooks.SessionStart.find(isManagedHookEntry);
@@ -290,12 +291,20 @@ describe('installClaude', () => {
 describe('buildHookEntries / buildHookEnv', () => {
   it('hook commands point at the hooks dir with the given python', () => {
     const entries = buildHookEntries('/tmp/hooks', 'python3');
-    assert.match(entries.PreToolUse[0].hooks[0].command, /^python3 ".*dashclaw_pretool\.py" --agent-id "claude-code"$/);
+    assert.match(entries.PreToolUse[0].hooks[0].command, /^python3 ".*dashclaw_pretool\.py" --agent-id "claude-code"( \|\| exit 2)?$/);
     // Seconds — a ms-scale value here overflows the harness timer and the
     // hook is cancelled instantly (fail-open). Must stay under 2147483.
     assert.equal(entries.PreToolUse[0].hooks[0].timeout, 3660);
     assert.ok(entries.PreToolUse[0].hooks[0].timeout < 2147483);
     assert.equal(entries.Stop[0].matcher, undefined);
+  });
+
+  it('a hook that cannot start blocks the call, but only the one that decides and not in observe mode', { skip: process.platform === 'win32' }, () => {
+    const entries = buildHookEntries('/tmp/hooks', 'no-such-python');
+    const ends = (command) => spawnSync('sh', ['-c', command]).status;
+    assert.equal(ends(entries.PreToolUse[0].hooks[0].command), 2);
+    assert.doesNotMatch(entries.PostToolUse[0].hooks[0].command + entries.Stop[0].hooks[0].command, /exit 2/);
+    assert.doesNotMatch(buildHookEntries('/tmp/hooks', 'python3', 'claude-code', false).PreToolUse[0].hooks[0].command, /exit 2/);
   });
 
   it('hook commands carry a custom agent id when one is chosen at install', () => {

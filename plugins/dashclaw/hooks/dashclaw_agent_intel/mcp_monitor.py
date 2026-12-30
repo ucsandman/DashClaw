@@ -12,7 +12,7 @@ import os
 import tempfile
 from typing import Optional
 
-from .state_files import read_state
+from .state_files import read_state, write_state
 
 
 # ---------------------------------------------------------------------------
@@ -122,8 +122,7 @@ class McpHealthMonitor:
         need to handle persistence failures.
         """
         try:
-            with open(self._state_file, "w", encoding="utf-8") as f:
-                json.dump(self._servers, f)
+            write_state(self._state_file, json.dumps(self._servers))
         except OSError:
             pass
 

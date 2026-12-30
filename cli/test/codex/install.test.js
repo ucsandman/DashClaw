@@ -145,7 +145,9 @@ describe('buildConfigTomlBlock', () => {
     );
     assert.equal(hookCommands.length, 3);
     for (const line of hookCommands) {
-      assert.match(line, / --agent-id codex"$/);
+      assert.match(line, / --agent-id codex( \|\| exit 2)?"$/);
+      // A Python that cannot start has to block, but only in the hook that decides.
+      assert.equal(line.includes('|| exit 2'), line.includes('dashclaw_pretool.py') && process.platform !== 'win32');
     }
   });
 
