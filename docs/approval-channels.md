@@ -117,7 +117,7 @@ Behind a reverse proxy you control, set `TRUST_PROXY=true`. Rate limits then cou
 
 1. `NEXTAUTH_URL` is your public https origin. Links use it, Twilio signs it, and a safe request can only be answered in a channel when it is set.
 2. `NEXTAUTH_SECRET` is at least 16 characters. It signs links and button tokens.
-3. The database is migrated (`npm run db:migrate`), which adds `drizzle/0081_approval_channels.sql`.
+3. The database is migrated (`npm run db:migrate`), which adds `drizzle/0083_approval_channels.sql`.
 
 Settings for Slack, Teams, email, SMS and PagerDuty are saved per org on the **Integrations** page. The same names work as environment variables for the default org (`org_default`, or the value of `DASHCLAW_APPROVAL_CHANNEL_ORG_ID`). An org setting wins over the environment. The **Any request** switches, the approver links and the routing rules are org settings only. See [`.env.example`](../.env.example) for every name.
 

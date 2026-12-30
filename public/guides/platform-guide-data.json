@@ -1551,7 +1551,7 @@
             "query.ttl_hours": "1 | 24 | 168 | 720, optional (default 24) — previews the grant lease"
           },
           "response": "{ scope: string, target: string, matching_count: number, release_ids: string[], truncated: boolean } — release_ids[0] is the clicked action",
-          "errors": "403 Admin access required / APPROVER_IDENTITY_REQUIRED / SELF_APPROVAL_FORBIDDEN; 403 GRANT_RISK_CEILING; 403 GRANT_REFUSED_BY_POLICY; 400 UNSCOPED_GRANT_REJECTED / INVALID_TTL / action not pending_approval; 404 Action not found; 410 APPROVAL_EXPIRED",
+          "errors": "403 Admin access required / APPROVER_IDENTITY_REQUIRED / SELF_APPROVAL_FORBIDDEN; 403 GRANT_RISK_CEILING; 403 GRANT_REFUSED_BY_POLICY; 400 UNSCOPED_GRANT_REJECTED / GRANT_DOES_NOT_COVER_ACTION / INVALID_TTL / action not pending_approval; 404 Action not found; 410 APPROVAL_EXPIRED",
           "gotchas": "GET and POST share prepareGrant, so preview scope and release_ids use the same grantMatches/grantCoversRisk calculation. GET is read-only: it does not create the grant or approve any returned action.",
           "file": "app/api/approvals/[actionId]/grant/route.ts",
           "liveVerified": false
@@ -1569,8 +1569,8 @@
             "body.ttl_hours": "1 | 24 | 168 | 720, optional (default 24) — the grant's lease"
           },
           "response": "{ ok: true, policy: {...allow_grant policy row...}, release_ids: string[] } — release_ids[0] is always the clicked action",
-          "errors": "403 Admin access required / APPROVER_IDENTITY_REQUIRED; 403 GRANT_RISK_CEILING (risk_score >= 70 — a grant could not cover it anyway); 403 GRANT_REFUSED_BY_POLICY (a matched gating rule is marked ungrantable); 400 UNSCOPED_GRANT_REJECTED (the action's shape has no target prefix — F1, governance gap audit 2026-08-05); 400 INVALID_TTL; 400 action not pending_approval; 404 Action not found",
-          "gotchas": "Scope is server-derived via extractDecisionShape and is the EXACT target — never a folder. Prefix widening on file paths is a fixed bug (targetPrefixOf shortens hosts only), so a grant covers one file, not its directory. The grant is stamped max_risk: 70; since v5.21.0 a grant with no max_risk also defaults to 70 rather than unlimited, which tightens grants created earlier. Coverage is computed with the same grantMatches/grantCoversRisk predicates the guard uses, so the queue and enforcement cannot disagree.",
+          "errors": "403 Admin access required / APPROVER_IDENTITY_REQUIRED; 403 GRANT_RISK_CEILING (risk_score >= 70 — a grant could not cover it anyway); 403 GRANT_REFUSED_BY_POLICY (a matched gating rule is marked ungrantable); 400 UNSCOPED_GRANT_REJECTED (the action's shape has no target prefix — F1, governance gap audit 2026-08-05); 400 GRANT_DOES_NOT_COVER_ACTION (the action also touches something outside its own target, so the grant would never match it again); 400 INVALID_TTL; 400 action not pending_approval; 404 Action not found",
+          "gotchas": "Scope is server-derived via extractDecisionShape and is the EXACT target — never a folder. Prefix widening on file paths is a fixed bug (targetPrefixOf shortens hosts only), so a grant covers one file, not its directory. A grant applies to a call only when the target and every entry in write_paths are inside it. A path with a parent step below the granted folder is not inside it. When the act carries an HTTP request, its address has to be inside the grant too. The grant is stamped max_risk: 70; since v5.21.0 a grant with no max_risk also defaults to 70 rather than unlimited, which tightens grants created earlier. Coverage is computed with the same grantMatches/grantCoversRisk predicates the guard uses, so the queue and enforcement cannot disagree.",
           "liveVerified": false
         }
       ]

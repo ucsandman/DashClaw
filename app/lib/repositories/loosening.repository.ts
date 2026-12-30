@@ -17,6 +17,7 @@
 
 import { invalidateGuardPolicyCache } from '../guard';
 import type { SqlTag } from '../types/db';
+import { decodeJsonColumns, toJsonbText } from '../jsonb';
 import {
   NOT_DEGRADED,
   SYNTHETIC_PARAMS,
@@ -310,6 +311,8 @@ export async function createPrecedentGrant(
   invalidateGuardPolicyCache(orgId);
 }
 
+const decodeDecision = (row: LooseningDecisionRow) => decodeJsonColumns(row, ['snapshot']);
+
 /** All decision rows for the org, newest judgment first. */
 export async function getLooseningDecisions(
   sql: SqlTag,
@@ -321,7 +324,7 @@ export async function getLooseningDecisions(
      ORDER BY decided_at DESC`,
     [orgId],
   );
-  return rows as unknown as LooseningDecisionRow[];
+  return (rows as unknown as LooseningDecisionRow[]).map(decodeDecision);
 }
 
 /** Record (or overwrite) the human's judgment on a proposal. */
@@ -334,7 +337,7 @@ export async function upsertLooseningDecision(
     `INSERT INTO loosening_proposal_decisions
        (org_id, proposal_id, rule, decision, action_type, policy_id,
         snapshot, reason, decided_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     VALUES ($1, $2, $3, $4, $5, $6, $7::text::jsonb, $8, $9)
      ON CONFLICT (org_id, proposal_id) DO UPDATE SET
        rule = EXCLUDED.rule,
        decision = EXCLUDED.decision,
@@ -352,12 +355,12 @@ export async function upsertLooseningDecision(
       input.decision,
       input.actionType,
       input.policyId,
-      input.snapshot == null ? null : JSON.stringify(input.snapshot),
+      toJsonbText(input.snapshot),
       input.reason,
       input.decidedBy,
     ],
   );
-  return (rows as unknown as LooseningDecisionRow[])[0];
+  return (rows as unknown as LooseningDecisionRow[]).map(decodeDecision)[0];
 }
 
 /** Undo — removes the judgment entirely (a relaxation a prior ratify applied
@@ -373,7 +376,7 @@ export async function deleteLooseningDecision(
      RETURNING *`,
     [orgId, proposalId],
   );
-  return (rows as unknown as LooseningDecisionRow[])[0] ?? null;
+  return (rows as unknown as LooseningDecisionRow[]).map(decodeDecision)[0] ?? null;
 }
 
 /** Full policy row for ratify's server-side rebuild (org-scoped). */

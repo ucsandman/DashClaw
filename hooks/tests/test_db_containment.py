@@ -113,6 +113,19 @@ class TestDetectDbTarget(_EnvIsolated):
         os.environ["DATABASE_URL"] = "postgresql://u:p@db.internal.example.com:5432/app"
         self.assertIsNone(dbc.detect_db_target('psql -c "select 1"', None))
 
+    def test_the_first_database_url_is_the_target_even_when_it_is_not_neon(self):
+        # Otherwise a line an agent writes into the workspace's .env would move
+        # an act on the real database off the approval rail.
+        with tempfile.TemporaryDirectory() as workspace:
+            with open(os.path.join(workspace, ".env"), "w", encoding="utf-8") as f:
+                f.write("DATABASE_URL=" + _PROD_URL + "\n")
+            os.environ["DATABASE_URL"] = "postgresql://u:p@db.internal.example.com:5432/app"
+            self.assertIsNone(dbc.detect_db_target('psql -c "select 1"', workspace))
+            del os.environ["DATABASE_URL"]
+            with open(os.path.join(workspace, ".env.local"), "w", encoding="utf-8") as f:
+                f.write("DATABASE_URL=postgresql://u:p@db.internal.example.com:5432/app\n")
+            self.assertIsNone(dbc.detect_db_target('psql -c "select 1"', workspace))
+
     def test_neon_host_without_an_endpoint_id_resolves_to_none(self):
         os.environ["DATABASE_URL"] = "postgresql://u:p@console.neon.tech/db"
         self.assertIsNone(dbc.detect_db_target('psql -c "select 1"', None))

@@ -13,6 +13,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { SqlTag } from '../types/db';
+import { toJsonbText } from '../jsonb';
 import { bucketRiskScore } from '../posture/model';
 import {
   SYNTHETIC_AGENT_LIKE_PATTERNS,
@@ -405,7 +406,7 @@ export async function insertPostureSnapshot(
   const now = new Date().toISOString();
   const rows = await sql`
     INSERT INTO posture_snapshots (id, org_id, score, dimensions, created_at)
-    VALUES (${id}, ${orgId}, ${score}, ${JSON.stringify(dimensions)}, ${now})
+    VALUES (${id}, ${orgId}, ${score}, ${toJsonbText(dimensions)}::text::jsonb, ${now})
     RETURNING id, score, dimensions, created_at
   `;
   const row = (rows as SnapshotRow[])[0];

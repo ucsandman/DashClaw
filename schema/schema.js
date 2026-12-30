@@ -1964,7 +1964,7 @@ export const approvalNotifications = pgTable('approval_notifications', {
 // The stored half of a signed approval link and of a typed reply code
 // (email, SMS, PagerDuty, Teams). A row is what makes either single-use:
 // `consumedAt` is set atomically when the decision lands, and every live row
-// for an action is superseded once it is resolved. See drizzle/0081.
+// for an action is superseded once it is resolved. See drizzle/0083.
 export const approvalChannelTokens = pgTable('approval_channel_tokens', {
   id: text('id').primaryKey(),
   orgId: text('org_id').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
