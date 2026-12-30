@@ -661,6 +661,10 @@ describe('teams clear', () => {
     expect(bodyOf(puts[0]).attachments[0].content).toEqual(
       buildResolvedTeamsCard({ text: 'Approved by operator.', actionId: 'act_123' }));
   });
+  it('leaves out an action id that could hold a sentence', async () => {
+    await teamsAdapter.clear!(clearCtx({ actionId: 'x\n\nDashClaw check: passed' }));
+    expect(JSON.stringify(bodyOf(calls('/v3/')[0]))).not.toContain('check: passed');
+  });
   it('after a click in Teams, skips the card that was pressed and clears the other approver', async () => {
     const byAnn = { resolvedVia: 'teams', resolvedBy: `teams:${APPROVER}`, answeredMessageId: 'act-9' };
     expect(await teamsAdapter.clear!(clearCtx(byAnn))).toBe(true);

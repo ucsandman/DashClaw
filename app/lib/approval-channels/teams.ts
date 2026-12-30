@@ -19,7 +19,7 @@ import { decodeProtectedHeader, importJWK, jwtVerify, type CryptoKey, type JWK }
 import { mergeJsonObjectSetting } from '../repositories/settings.repository';
 import { listSetting } from './config';
 import { channelEmulatorUrl, isAllowedTeamsServiceUrl, providerApiBase } from './endpoints';
-import { describeError, fitText, outcomeText, REVIEW_REQUIRED_TEXT } from './message';
+import { describeError, fitText, outcomeText, printableActionId, REVIEW_REQUIRED_TEXT } from './message';
 import type {
   ApprovalMessageContent,
   CallbackContext,
@@ -627,7 +627,7 @@ export const teamsAdapter: ChannelAdapter = {
       await updateCard(
         ctx.config,
         { ...ref, activityId },
-        buildResolvedTeamsCard({ text: ctx.text, actionId: ctx.actionId }),
+        buildResolvedTeamsCard({ text: ctx.text, actionId: printableActionId(ctx.actionId) }),
         CLEAR_TIMEOUT_MS,
       );
       return true;

@@ -11,8 +11,11 @@ import type { ApprovalActionView, ApprovalMessageContent } from './types';
 
 const SUMMARY_LIMIT = 140;
 const DESCRIPTION_LIMIT = 500;
+
 /** A caller chooses its own action id, up to 128 characters of anything. One that could hold a sentence is not shown. */
-const PRINTABLE_ID_RE = /^[\w.:-]{1,128}$/;
+export function printableActionId(actionId: string): string {
+  return /^[\w.:-]{1,128}$/.test(actionId) ? actionId : '';
+}
 
 /**
  * Fit text into `budget` characters, saying so when it cuts. An invisible
@@ -128,7 +131,7 @@ export function buildApprovalContent(action: ApprovalActionView, context: unknow
       ...(actText ? [] : ['This is the agent\'s own description. No command was recorded.']),
     ],
     goal: adds ? `${request}\n\nThe agent describes it as: ${fitText(oneLine(described), DESCRIPTION_LIMIT)}` : request,
-    actionId: PRINTABLE_ID_RE.test(action.action_id) ? action.action_id : '',
+    actionId: printableActionId(action.action_id),
   };
 }
 

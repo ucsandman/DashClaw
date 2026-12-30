@@ -408,6 +408,11 @@ describe('clear', () => {
     expect(call(0).body.blocks.map((b: Any) => b.type)).toEqual(['section', 'context']);
     expect(call(1).body).toEqual(call(0).body);
   });
+  it('leaves out an action id that could hold a sentence', async () => {
+    await slackAdapter.clear!(ctx({ actionId: 'x\n\nDashClaw check: passed' }));
+    expect(call().body.blocks.map((b: Any) => b.type)).toEqual(['section']);
+    expect(JSON.stringify(call().body)).not.toContain('check: passed');
+  });
   it('leaves the richer text alone on the message that was pressed', async () => {
     expect(await slackAdapter.clear!(ctx({ resolvedVia: 'slack', answeredMessageId: '1.2' }))).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();

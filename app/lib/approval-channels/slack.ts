@@ -10,7 +10,7 @@
 import crypto from 'node:crypto';
 import { listSetting } from './config';
 import { providerApiBase } from './endpoints';
-import { describeError, fitText, isAnswerableActionId, outcomeText, REVIEW_REQUIRED_TEXT } from './message';
+import { describeError, fitText, isAnswerableActionId, outcomeText, printableActionId, REVIEW_REQUIRED_TEXT } from './message';
 import type {
   ApprovalMessageContent,
   CallbackRequest,
@@ -114,10 +114,9 @@ const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
 const plainText = (text: string): Json => ({ type: 'plain_text', text });
 const mrkdwn = (text: string): Json => ({ type: 'mrkdwn', text, verbatim: true });
 const section = (text: string): Json => ({ type: 'section', text: mrkdwn(text) });
-const actionIdBlock = (actionId: string): Json => ({
-  type: 'context',
-  elements: [mrkdwn(escapeMrkdwn(actionId))],
-});
+/** Nothing for an id that is not printed: Slack refuses a message with an empty text object. */
+const actionIdBlocks = (actionId: string): Json[] => (printableActionId(actionId)
+  ? [{ type: 'context', elements: [mrkdwn(escapeMrkdwn(actionId))] }] : []);
 
 function detailBlocks(content: ApprovalMessageContent): Json[] {
   const field = (label: string, value: string) => mrkdwn(`*${label}*\n${fitEscaped(oneLine(value), FIELD_LIMIT)}`);
@@ -191,8 +190,7 @@ export function buildSlackBlocks(
       ],
     });
   }
-  // Slack refuses a message with an empty text object.
-  if (content.actionId) blocks.push(actionIdBlock(content.actionId));
+  blocks.push(...actionIdBlocks(content.actionId));
   return blocks;
 }
 
@@ -287,7 +285,7 @@ function outcomeMessage(
   if (outcome.status === 'resolved') {
     const verb = outcome.decision === 'allow' ? 'Approved' : 'Denied';
     const text = `${verb} by <@${click.userId}>`;
-    return { text, blocks: [section(`*${text}*`), ...detailBlocks(outcome.content), actionIdBlock(click.actionId)] };
+    return { text, blocks: [section(`*${text}*`), ...detailBlocks(outcome.content), ...actionIdBlocks(click.actionId)] };
   }
 
   // A provider retry or a replay of a click that already landed. The message
@@ -305,7 +303,7 @@ function outcomeMessage(
     const kept = original.filter((block) => asObject(block).block_id !== NOTICE_BLOCK_ID);
     return { text, blocks: [...kept, { ...section(text), block_id: NOTICE_BLOCK_ID }] };
   }
-  return { text, blocks: [section(text), actionIdBlock(click.actionId)] };
+  return { text, blocks: [section(text), ...actionIdBlocks(click.actionId)] };
 }
 
 async function verifyCallback(req: CallbackRequest, config: ChannelConfig): Promise<VerifiedCallback> {
@@ -401,7 +399,7 @@ export const slackAdapter: ChannelAdapter = {
       channel: ctx.notification.channel_ref ?? '',
       ts: ctx.notification.message_id,
       text,
-      blocks: [section(text), actionIdBlock(ctx.actionId)],
+      blocks: [section(text), ...actionIdBlocks(ctx.actionId)],
     }, CLEAR_TIMEOUT_MS);
   },
 
