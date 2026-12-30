@@ -27,62 +27,19 @@ import urllib.request
 import uuid
 
 # ---------------------------------------------------------------------------
-# Load .env file (C:/Projects/DashClaw/.env) before reading config.
-# Values already in the environment take precedence.
+# Load settings files before reading config. dashclaw_agent_intel.settings_files
+# holds the rule: a project file may tighten the guard, never loosen it.
 # ---------------------------------------------------------------------------
 
-def _apply_env_line(line):
-    line = line.strip()
-    if not line or line.startswith("#") or "=" not in line:
-        return
-    key, _, val = line.partition("=")
-    key = key.strip()
-    val = val.strip().strip('"').strip("'")
-    if " #" in val:
-        val = val[:val.index(" #")].strip()
-    if key and key not in os.environ:
-        os.environ[key] = val
-
-
-def _apply_env_file(env_path):
-    try:
-        with open(env_path, encoding="utf-8") as f:
-            for line in f:
-                _apply_env_line(line)
-    except FileNotFoundError:
-        return
-
-
-def _load_dotenv():
-    # Test isolation escape hatch: when DASHCLAW_DISABLE_DOTENV is set, skip
-    # the .env walk entirely so the subprocess only sees env vars the test
-    # explicitly passed in. Never set this in production.
-    if os.environ.get("DASHCLAW_DISABLE_DOTENV"):
-        return
-    # Walk up from the hook file's directory looking for env files. Works
-    # whether this runs from hooks/X.py (project root is one parent up) or
-    # from .claude/hooks/X.py after install-hooks runs (project root is two
-    # parents up). Earlier files win because of `key not in os.environ`.
-    tried = set()
-    current = os.path.abspath(os.path.dirname(__file__))
-    for _ in range(5):
-        for fname in (".env.local", ".env"):
-            env_path = os.path.join(current, fname)
-            if env_path in tried:
-                continue
-            tried.add(env_path)
-            _apply_env_file(env_path)
-        parent = os.path.dirname(current)
-        if parent == current:
-            break
-        current = parent
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from dashclaw_agent_intel import settings_files
 
 
 def _resolve_base_url(base_explicit, url_explicit):
     """Resolve DASHCLAW_BASE_URL/DASHCLAW_URL with explicit-env-beats-dotenv
     precedence: explicit BASE_URL > explicit URL > dotenv BASE_URL > dotenv
     URL. `base_explicit`/`url_explicit` say whether the process env already
-    had that key set BEFORE _load_dotenv() ran (captured below).
+    had that key set BEFORE the files were loaded (captured below).
 
     Without this, a repo's own .env setting DASHCLAW_BASE_URL silently wins
     over an explicitly-exported DASHCLAW_URL merely because BASE_URL is
@@ -103,19 +60,19 @@ def _resolve_base_url(base_explicit, url_explicit):
     return base_val or url_val
 
 
-# Captured BEFORE _load_dotenv() fills gaps, so _resolve_base_url can tell an
-# explicitly-exported value apart from one that only exists because dotenv
-# populated it.
-_BASE_URL_EXPLICIT = "DASHCLAW_BASE_URL" in os.environ
-_URL_EXPLICIT = "DASHCLAW_URL" in os.environ
+# Captured BEFORE the files are loaded, so _resolve_base_url can tell an
+# explicitly-exported value apart from one that came from a file.
+_BASE_URL_EXPLICIT = bool(os.environ.get("DASHCLAW_BASE_URL"))
+_URL_EXPLICIT = bool(os.environ.get("DASHCLAW_URL"))
 
-_load_dotenv()
+# Project file lines that were not followed, [(name, path, owner), ...], and the
+# files that could not be read.
+_IGNORED_SETTINGS, _UNREAD_FILES = settings_files.load(__file__)
 
 # ---------------------------------------------------------------------------
 # Import dashclaw_agent_intel (sibling directory)
 # ---------------------------------------------------------------------------
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dashclaw_agent_intel import classify_bash, scan_file_operation, classify_tool, McpHealthMonitor
 from dashclaw_agent_intel.bash_classifier import is_bounded_rm, is_regenerable_artifact_rm
 from dashclaw_agent_intel.command_mask import scrub_command_text, scrub_quoted_values, scrub_values
@@ -159,6 +116,21 @@ def _argv_agent_id():
     return ""
 
 
+def _env_seconds(name, default):
+    """A duration from the environment. A value that is not a usable number
+    falls back to the default: raising here would crash the hook, and Claude
+    Code runs the tool call when a PreToolUse hook crashes."""
+    raw = os.environ.get(name) or ""
+    try:
+        value = float(raw) if raw else default
+    except ValueError:
+        value = -1.0
+    if value >= 0:  # false for NaN
+        return min(value, 86400.0)
+    sys.stderr.write("[DashClaw] \u26a0 %s is not a number of seconds; using %g.\n" % (name, default))
+    return default
+
+
 BASE_URL = _resolve_base_url(_BASE_URL_EXPLICIT, _URL_EXPLICIT).rstrip("/")
 API_KEY = os.environ.get("DASHCLAW_API_KEY") or ""
 AGENT_ID = _argv_agent_id() or os.environ.get("DASHCLAW_AGENT_ID") or "claude-code"
@@ -176,7 +148,7 @@ _INSTANCE_STATE_SUFFIX = hashlib.sha256((BASE_URL + "|" + AGENT_ID).encode("utf-
 HOOK_MODE = os.environ.get("DASHCLAW_HOOK_MODE") or "enforce"
 WORKSPACE = os.environ.get("DASHCLAW_WORKSPACE") or os.getcwd()
 PERMISSION_MODE = os.environ.get("DASHCLAW_PERMISSION_MODE") or "danger"
-GUARD_TIMEOUT = float(os.environ.get("DASHCLAW_GUARD_TIMEOUT") or "5")
+GUARD_TIMEOUT = _env_seconds("DASHCLAW_GUARD_TIMEOUT", 5.0)
 # Guard call retry count (extra attempts AFTER the first). Default 0: one
 # attempt, so an unreachable instance fails closed in ~one connect timeout
 # instead of ~8s of retries+backoff per tool call. Override for flaky
@@ -186,8 +158,8 @@ GUARD_RETRIES = env_retries("DASHCLAW_GUARD_RETRIES", 0)
 # read, so a SYN-blackholed host would otherwise burn the full GUARD_TIMEOUT
 # (5s) before failing closed. A 2s connect check bounds the dead-host case
 # while a live-but-cold server still gets the full read window.
-GUARD_CONNECT_TIMEOUT = float(os.environ.get("DASHCLAW_GUARD_CONNECT_TIMEOUT") or "2")
-APPROVAL_TIMEOUT = float(os.environ.get("DASHCLAW_APPROVAL_TIMEOUT") or "30")
+GUARD_CONNECT_TIMEOUT = _env_seconds("DASHCLAW_GUARD_CONNECT_TIMEOUT", 2.0)
+APPROVAL_TIMEOUT = _env_seconds("DASHCLAW_APPROVAL_TIMEOUT", 30.0)
 GUARD_UNAVAILABLE_POLICY = (os.environ.get("DASHCLAW_GUARD_UNAVAILABLE_POLICY") or "block").lower()
 # What an UNRESOLVED execution claim means for the tool call. The guard has
 # already rendered a permissive verdict by this point; the claim is the
@@ -257,6 +229,23 @@ def log(msg):
     sys.stderr.flush()
 
 
+def _how_to_fail_open():
+    """Names the place too: in a project file the setting is ignored."""
+    place = settings_files.installer_file(__file__)
+    return ("To change: set DASHCLAW_GUARD_UNAVAILABLE_POLICY=warn or =allow in "
+            + (place + " or in " if place else "")
+            + "the environment that starts your agent (not recommended).")
+
+
+def _warn_ignored_settings():
+    """One stderr line for each file that could not be read, and for each project
+    file setting that was not followed."""
+    for path in _UNREAD_FILES:
+        log("[DashClaw] Could not read %s, so settings in it may not count." % path)
+    for name, path, owner in _IGNORED_SETTINGS:
+        log(settings_files.ignored_sentence(name, path, owner, __file__))
+
+
 # ---------------------------------------------------------------------------
 # HTTP helpers (stdlib only, no third-party)
 # ---------------------------------------------------------------------------
@@ -320,16 +309,17 @@ def api_request(method, path, body=None, timeout=None, retries=2, distinguish_au
         timeout = GUARD_TIMEOUT
     url = BASE_URL + path
     data = encode_json_body(body) if body else None
-    req = urllib.request.Request(
-        url,
-        data=data,
-        headers={
-            "Content-Type": "application/json",
-            "x-api-key": API_KEY,
-        },
-        method=method,
-    )
     try:
+        # Inside the try: an address without http:// raises here.
+        req = urllib.request.Request(
+            url,
+            data=data,
+            headers={
+                "Content-Type": "application/json",
+                "x-api-key": API_KEY,
+            },
+            method=method,
+        )
         body_bytes = request_with_retry(req, timeout=timeout, retries=retries)
         return json.loads(body_bytes.decode("utf-8"))
     except urllib.error.HTTPError as exc:
@@ -2040,7 +2030,7 @@ def _exit_ungovernable(headline, remedy):
     log("[DashClaw] Blocked: " + headline)
     log(remedy)
     log("This is by design — an action that could not be governed must not proceed.")
-    log("To change: set DASHCLAW_GUARD_UNAVAILABLE_POLICY=warn or =allow (not recommended).")
+    log(_how_to_fail_open())
     sys.exit(2)
 
 
@@ -2150,7 +2140,7 @@ def handle_guard_unavailable(context, tool_use_id, reason="unreachable", detail=
     log("This is by design — destructive actions must not proceed without governance.")
     # The outage policy cannot downgrade a refusal, so it is no way out of one.
     if reason != "rejected":
-        log("To change: set DASHCLAW_GUARD_UNAVAILABLE_POLICY=warn or =allow (not recommended).")
+        log(_how_to_fail_open())
     log("Action logged to ~/.dashclaw/orphan-actions.jsonl for backfill on guard recovery.")
     sys.exit(2)
 
@@ -2240,9 +2230,22 @@ def _check_configured():
     """Exit silently when DashClaw isn't configured at all — someone who never set
     it up must never see hook noise. But if EXACTLY ONE of the two is present,
     the setup is half-done: surface a one-line reason so "nothing happened"
-    is diagnosable instead of an invisible exit (the #1 setup trap)."""
+    is diagnosable instead of an invisible exit (the #1 setup trap).
+
+    A settings file that is there but cannot be read may hold the setup, so it
+    is never silent either. When it is the installer's own file, DashClaw is set
+    up here and the call must not run unseen."""
     if BASE_URL and API_KEY:
         return
+    if _UNREAD_FILES:
+        _warn_ignored_settings()
+        own_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+        if own_file in _UNREAD_FILES:
+            _exit_ungovernable(
+                "the hook could not read its own settings file, so this call was NOT governed.",
+                "Check that %s is a plain file you may read, then retry." % own_file)
+        log("[DashClaw] ⚠ Without it the server address or the API key is missing, so this action was NOT governed.")
+        sys.exit(0)
     if BASE_URL or API_KEY:
         missing = "DASHCLAW_API_KEY" if not API_KEY else "DASHCLAW_BASE_URL (or DASHCLAW_URL)"
         log("[DashClaw] ⚠ Governance hook is half-configured — %s is not set, so this action was NOT governed." % missing)
@@ -2756,6 +2759,7 @@ def main():
     # Step 2: If not governed, exit 0 immediately
     if not tool_info["governed"]:
         sys.exit(0)
+    _warn_ignored_settings()
 
     # Step 3: Build enriched intel context based on tool type
     enrichment = _enrich_tool(tool_name, tool_input, tool_info)

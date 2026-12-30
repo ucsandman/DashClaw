@@ -60,11 +60,25 @@ Do not treat a missing, `failed`, or `lost_confirmation` outcome as proof that t
 
 Fresh installs default to **enforce**; if you installed with `--observe` or set `DASHCLAW_HOOK_MODE=observe`, decisions **log** but nothing blocks. Re-installs keep whichever mode you chose.
 
+### The hook prints "Ignored DASHCLAW_... because a project file may not loosen the guard"
+
+A `.env` or `.env.local` in your project has a line that would weaken the hook, for example `DASHCLAW_HOOK_MODE=observe`. An agent can write to that file, so the hook does not follow the line. To keep the setting, move the line to the place the message names: the `.env` next to the installed hook scripts, usually `~/.dashclaw/claude-hooks/.env`, or the environment that starts your agent.
+
+```bash
+DASHCLAW_HOOK_MODE=observe claude
+```
+
+```powershell
+$env:DASHCLAW_HOOK_MODE = "observe"; claude
+```
+
+If the message ends with "change it there if you want another value", a trusted place already has a value for that setting. Change it there, or delete the line from the project file.
+
 ### Some tool calls land in `/decisions` but whole categories are missing
 
 Bash runs, or file writes, or sub-agent spawns never appear at all, while other tools record normally. That is governance **scope**, not a broken hook: `DASHCLAW_GOVERNED_CATEGORIES` decides which categories call guard, and the hook exits before the network call for one it excludes — so those calls produce no row and no signal, and the ledger looks clean because nothing was recorded, not because nothing happened.
 
-Check that variable in `~/.dashclaw/claude-hooks/.env` (and the machine env, which shadows it). Remove it to restore the default scope, or set it to `all`. A **typo silently drops a real category** — `file-io` is not `file_io`, and the misspelled name is simply never governed.
+Check that variable in `~/.dashclaw/claude-hooks/.env` (and the machine env, which shadows it). A project's `.env` cannot narrow the scope, the hook ignores such a line. Remove the variable to restore the default scope, or set it to `all`. A **typo silently drops a real category** — `file-io` is not `file_io`, and the misspelled name is simply never governed.
 
 Since v5.20 you do not have to catch this by hand: the hook declares the categories it is not governing on the calls it does still make, and any category dropped below the default (`execution,orchestration,file_io,interactive,mcp`) raises the red **Governance scope narrowed** signal on `/approvals`, naming what is unwatched. `search` and `system` are ungoverned out of the box by design and never raise it.
 
