@@ -83,6 +83,18 @@ as if it were a verdict. The harness now refuses any evaluation the guard did
 not finish. Regenerated against 5.41.1, all 23 classes give the same verdicts
 under every pack and mode. Only the version stamp moved.
 
+Later the same evening Wes merged the pull request and told me to run the two
+release workflows myself. I checked the versions, the registries and main's
+tests. I did not check what the installer does with a version once npm has
+it. The 5.41.1 release was platform only, tagged `platform-v5.41.1`, and the
+installer reads only `v` tags. Putting 5.41.1 on npm made it look for a
+`v5.41.1` tag that did not exist, and `npx dashclaw up` failed for everyone on
+every platform from 23:40 to 23:54 UTC, including Windows, where it had
+been working. The fresh Linux drill found it, because I ran it after
+publishing. It would have been worth more before. Wes created the tag. The
+CLI now reads both kinds of tag. The rule: before an SDK version goes to npm,
+its `v` tag exists, or the drill has been run against that exact state.
+
 The exit question is one screen on `/connect` after a trial ends: what
 stopped you, six fixed reasons, an optional note. The route is public because
 the trial cookie dies with the trial. It stores the reason and the note and
