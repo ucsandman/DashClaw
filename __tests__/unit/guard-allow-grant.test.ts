@@ -288,3 +288,26 @@ describe('allow_grant on a call that touches more than the grant names', () => {
     expect(res.decision).toBe('require_approval');
   });
 });
+
+describe('allow_grant on a folder, through the whole guard', () => {
+  beforeEach(() => __resetGuardCaches());
+  const decide = async (target: string) => {
+    const sql = createSqlMock({ taggedResponses: [rows([
+      { policy_type: 'require_approval', rules: { action_types: ['apply'] } },
+      { policy_type: 'allow_grant', name: 'Source grant', rules: { action_type: 'apply', target_prefix: 'src/' } },
+    ])] });
+    return evaluateGuard(freshOrg(), {
+      agent_id: 'agent_1', action_type: 'apply', declared_goal: 'edit a file', target, write_paths: [target],
+    }, sql);
+  };
+
+  it('allows a file inside the folder', async () => {
+    expect((await decide('src/a/b.ts')).decision).toBe('allow');
+  });
+
+  it('asks when the path leaves the folder, and says which permission did not cover it', async () => {
+    const res = await decide('src/../config/app.yml');
+    expect(res.decision).toBe('require_approval');
+    expect((res.warnings || []).join(' ')).toContain('Source grant: grant does not cover everything this action touches');
+  });
+});

@@ -14,6 +14,26 @@ Entries are newest-first.
 
 <!-- digest-posted: 2026-08-08 -->
 
+## 2026-12-30: a folder permission now has to stay in its folder
+
+I found this one while testing the fix below. A permission for a folder
+compared only the start of the path, so parent steps after it were ignored.
+Such a path is no longer covered, and DashClaw asks.
+
+I refuse these paths instead of working out where they lead. The server only
+sees text, and a folder on the way can be a link to somewhere else. The cost
+is an extra question for a path that steps up and comes back, which agents
+seldom write. Rules that restrict keep the old comparison on purpose, because
+refusing to match there would switch the rule off.
+
+My first version was not complete. An independent security review found three
+spellings it missed, and each now has a test that failed before the change.
+
+I also made a mistake around it. The first description of the pull request for
+the fix below named this weakness before it was fixed, in a public repository.
+Another session caught it and I took it out. A weakness that is still open
+goes to the owner first and into public text only together with its fix.
+
 ## 2026-12-30: a permission for one file also covered its neighbours
 
 A session working on agent adapters reported this, and I confirmed it on main

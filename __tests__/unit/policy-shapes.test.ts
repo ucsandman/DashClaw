@@ -201,6 +201,62 @@ describe('grantMatches covers the whole call, not one file of it', () => {
   });
 });
 
+// A folder permission compares the start of a path, so the rest of the path has
+// to stay inside the folder too.
+describe('a folder permission covers only what is inside the folder', () => {
+  const matches = (prefix: string, target: string) => grantMatches(
+    { action_type: 'apply', target_prefix: prefix }, { action_type: 'apply', target, write_paths: [target] },
+  );
+
+  it.each([
+    ['one step up', 'src/', 'src/../config/app.yml'],
+    ['no slash at the end of the permission', '/repo/src', '/repo/src/../config/app.yml'],
+    ['a step up further along', 'src/', 'src/a/b/../../../config/app.yml'],
+    ['Windows separators', 'C:/repo/src/', 'C:/repo/src/..\\config\\app.yml'],
+    ['a step up at the very end', 'src/', 'src/..'],
+    ['spaces around the step, which Windows drops', 'src/', 'src/.. /config/app.yml'],
+    ['an encoded step on a host path', 'example.com/team/', 'example.com/team/%2e%2E/other'],
+    ['an encoded separator after the step', 'example.com/team/', 'example.com/team/..%2fother'],
+    ['a file path that reads like a web address', 'files.example.com', 'https://files.example.com/../../config/app.yml'],
+    // Stays inside by the text alone, but "a" can be a link to anywhere.
+    ['a step up that comes back', 'src/', 'src/a/../b.ts'],
+  ])('does not match: %s', (_name, prefix, target) => {
+    expect(matches(prefix, target)).toBe(false);
+  });
+
+  it.each([
+    ['a file in the folder', 'src/', 'src/a/b.ts'],
+    ['names that only contain dots', 'src/', 'src/..config/a..b/[...slug]/...rest.ts'],
+    ['a hidden file and a single dot', 'src/', 'src/./.eslintrc'],
+    ['a permission that itself starts further up', '../shared/', '../shared/a.ts'],
+    ['the exact path the person agreed to', '../shared/a.ts', '../shared/a.ts'],
+    ['a web address with dots in its query', 'api.example.com', 'https://api.example.com/v1?range=1..5&next=../b'],
+  ])('still matches: %s', (_name, prefix, target) => {
+    expect(matches(prefix, target)).toBe(true);
+  });
+});
+
+// A folder with a dot in its name reads like a host, and hosts are shortened to
+// two segments. Shortened there, the permission would name the folder above.
+describe('a permission created from a path with a step up', () => {
+  it('keeps the exact path', () => {
+    const target = 'my.dir/../config/app.yml';
+    const shape = extractDecisionShape({ action_type: 'apply', context: JSON.stringify({ target }) });
+    expect(shape.target_prefix).toBe(target);
+    const rules = { action_type: 'apply', target_prefix: shape.target_prefix };
+    expect(grantMatches(rules, { action_type: 'apply', target })).toBe(true);
+    expect(grantMatches(rules, { action_type: 'apply', target: 'my.dir/../other/b.yml' })).toBe(false);
+  });
+});
+
+// Refusing such a path is right for a permission and wrong for a rule that
+// restricts: there it would be a way around the rule.
+describe('targetPrefixMatches still fires on a path with a step up', () => {
+  it('matches a path that starts inside the restricted folder', () => {
+    expect(targetPrefixMatches('deploy/', { target: 'deploy/a/../prod.yml' })).toBe(true);
+  });
+});
+
 // The same prefix on a rule that RESTRICTS must keep firing on any one file:
 // one protected file in a call of ten is reason enough to ask.
 describe('targetPrefixMatches stays any-match for restricting rules', () => {

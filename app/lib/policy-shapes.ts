@@ -75,6 +75,14 @@ export function shapeIsGrantable(targetPrefix: string | null | undefined): boole
 // `github.com` and `api.stripe.com` match; `.next`, `C:`, `Users`, `..` do not.
 const HOST_SEGMENT_RE = /^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)+$/i;
 
+// A path segment that means "one folder up": two dots, also when encoded or
+// padded with the dots and spaces that Windows drops.
+const PARENT_SEGMENT_RE = /^\s*(?:\.|%2e){2}[.\s]*$/i;
+
+function stepsUp(path: string): boolean {
+  return path.split(/[\\/]|%2f|%5c/i).some((segment) => PARENT_SEGMENT_RE.test(segment));
+}
+
 /**
  * Reduce a URL-ish path to `host/first-segment/` so deep trees group sanely.
  *
@@ -96,6 +104,8 @@ function pathPrefix(p: string): string {
   if (parts.length <= 2) return p;
   if (p.startsWith('/')) return p;
   if (!HOST_SEGMENT_RE.test(parts[0] ?? '')) return p;
+  // `my.dir/../x` shortened to two segments would name the folder above my.dir.
+  if (stepsUp(p)) return p;
   return `${parts[0]}/${parts[1]}/`;
 }
 
@@ -234,17 +244,43 @@ export function targetPrefixMatches(prefix: string, context: GrantContext): bool
 }
 
 /**
+ * Does the part of a target below the prefix step back up?
+ *
+ * prefixMatches compares text, so it cannot tell that such a path may end up
+ * outside the folder. Resolving the steps would not settle it either, because a
+ * folder on the way can be a link. Steps inside the prefix itself are fine: the
+ * person agreed to that text.
+ */
+function stepsUpBelow(prefix: string, target: string): boolean {
+  if (target === prefix) return false;
+  return stepsUp(target.startsWith(prefix) ? target.slice(prefix.length) : target);
+}
+
+/**
+ * normalizeTarget reduces a web address to its host, which hides steps up in
+ * the rest of it. As a request that is harmless. As a file path it is not, and
+ * a guard context does not say which of the two an entry is.
+ */
+function urlStepsUp(raw: unknown): boolean {
+  return typeof raw === 'string' && /^\s*https?:\/\//i.test(raw) && stepsUp(raw);
+}
+
+/**
  * Is EVERYTHING this guard context touches inside a target prefix?
  *
  * For grants, which PERMIT. A grant names what a person agreed to, so one file
  * inside it says nothing about the other files in the same call. Until
  * 2026-12-30 grants used targetPrefixMatches, and "don't ask again" for one
  * file cleared the approval for every file written alongside it. An entry
- * nobody can read is not covered, and neither is a call that names nothing.
+ * nobody can read is not covered, and neither is a call that names nothing or
+ * a path that steps back up below the prefix.
  */
 export function targetPrefixCovers(prefix: string, context: GrantContext): boolean {
+  const paths = Array.isArray(context.write_paths) ? context.write_paths : [];
+  if ([context.target, ...paths].some(urlStepsUp)) return false;
   const touched = touchedTargets(context);
-  return touched.length > 0 && touched.every((t) => t !== null && prefixMatches(prefix, t));
+  return touched.length > 0
+    && touched.every((t) => t !== null && prefixMatches(prefix, t) && !stepsUpBelow(prefix, t));
 }
 
 /** Does an allow_grant's shape match this guard context? */
