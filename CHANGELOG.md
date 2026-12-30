@@ -61,6 +61,12 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 - OpenClaw is tested in a gateway too, as its own program next to `openclaw agent exec`. The plugin is packed from the checkout.
 
+### Security
+
+- **The SDK mask no longer hides what follows a secret in a URL, body or file excerpt.** In a script being written, `TOKEN=abc;reboot` reached the server as `TOKEN=[REDACTED]`, so the guard never saw the reboot. Commands, scripts and statements were fixed in 5.41.2. Now a masked value ends at whitespace, `;`, `&` and `|` in every field, in the Node and Python SDKs.
+- **Every client masks a quoted secret whole.** The SDKs, the Claude Code, Codex and Hermes hooks and the OpenClaw plugin sent `--token="a;b"` as it is; they now send `--token="[REDACTED]"`. A quoted value stays visible when it may hold something that runs. A durable approval refuses a command with a masked value, so it now refuses a quoted secret too.
+- **A database command with a masked secret is no longer staged on a Neon branch.** Promote replays the recorded command, so `PGPASSWORD=abc psql -f a.sql` would have run on production with `[REDACTED]` as the password. The hook now leaves such a command on the approval rail, as it already did for an inline connection string.
+
 ## [5.42.0] - 2026-12-30
 
 ### Added

@@ -41,6 +41,39 @@ class ActMaskingTests(unittest.TestCase):
             with self.subTest(row["text"]):
                 self.assertEqual(self.act(row["text"].replace("{V}", "Zx9" * 8))["command"], row["masked"])
 
+    def test_a_quoted_value_is_masked_whole_and_code_is_not(self):
+        masks = {
+            "command": lambda text: self.act(text)["command"],
+            "written file": lambda text: self.hook._build_act(
+                "Write", {"file_path": "/w/a.sh", "content": text})["file"]["content_excerpt"],
+            "outcome": lambda text: self.posttool._extract_outcome({"output": text})[1],
+            "contained diff": self.posttool._scrub_act_text,
+        }
+        for name, mask in masks.items():
+            for row in VECTORS["quoted"]:
+                with self.subTest(name, text=row["text"]):
+                    self.assertEqual(mask(row["text"]), row["masked"])
+            for text in VECTORS["visible"]:
+                with self.subTest(name, text=text):
+                    self.assertEqual(mask(text), text)
+
+    def test_a_command_with_a_secret_is_never_staged_on_a_database_branch(self):
+        """Promote replays the recorded command, and its secret is masked there."""
+        containment = mock.Mock(**{
+            "has_pg_url_literal.return_value": False, "detect_db_target.return_value": "postgres://db"})
+        with mock.patch.object(self.hook, "dashclaw_db_containment", containment):
+            def available(command):
+                return self.hook._db_containment_available("Bash", {"command": command})
+            self.assertTrue(available("psql -f a.sql"))
+            for command in ("PGPASSWORD='abc;def' psql -f a.sql", "PGPASSWORD=abc psql -f a.sql"):
+                with self.subTest(command):
+                    self.assertFalse(available(command))
+                    with mock.patch.object(self.hook, "_fail_db_containment", side_effect=SystemExit) as fail:
+                        with self.assertRaises(SystemExit):
+                            self.hook._handle_contained_db(
+                                {"containment_ref": "dashclaw/contained-db-x"}, "Bash", {"command": command}, "t1", "act_1", {})
+                    self.assertIn("secret", fail.call_args[0][2])
+
     def test_two_commands_never_share_an_act(self):
         approved = self.act("deploy --token=abc")
         self.assertEqual(approved, self.act("deploy --token=abc"))
