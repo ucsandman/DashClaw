@@ -37,6 +37,7 @@ const DEFAULT_FORM_STATE = {
   maxCommitsBehind: 0,
   // protected_path (Behavior Learning)
   protectedPaths: [],
+  routineHttpUrls: [],
   // agent_allowlist (Behavior Learning)
   allowedActionTypes: [],
   // require_evidence
@@ -106,6 +107,8 @@ export const POLICY_TYPE_OPTIONS = [
   { value: 'branch_freshness', label: 'Branch Freshness', desc: 'Block actions when the branch is stale/diverged or too many commits behind' },
   { value: 'non_fabrication', label: 'Non-Fabrication', desc: 'Block or route to approval outbound content that states a fact not traceable to its source-of-truth' },
   { value: 'protected_path', label: 'Protected Path', desc: 'Warn or require approval when an action touches sensitive paths (auth, secrets, billing, middleware, …)' },
+  { value: 'execution_profile', label: 'Restrictive Execution Profile', desc: 'Require approval outside configured routine HTTPS reads' },
+  { value: 'hard_deny', label: 'Hard Deny', desc: 'Block prohibited action types and protected filesystem access even after approval' },
   { value: 'agent_allowlist', label: 'Agent Allowlist', desc: 'Warn (or escalate) when an agent uses an action type outside its observed safe envelope' },
   { value: 'require_evidence', label: 'Evidence Required', desc: 'Escalate guard calls that declare intent without attaching the actual act (command, request, statement, or file write)' },
   { value: 'delegation_constraint', label: 'Subagent Constraint', desc: 'Cap what a spawned subagent may do — risk ceiling, action types, paths, depth' },
@@ -312,6 +315,16 @@ const POLICY_TYPE_HANDLERS = {
       return `${actionVerb(form.action)} actions that touch ${count > 0 ? `${count} protected path pattern${count === 1 ? '' : 's'}` : 'protected paths'}${scoped}.`;
     },
   },
+  execution_profile: {
+    compile: (form) => ({ routine_http_urls: cleanStringList(form.routineHttpUrls), short_list: true }),
+    summary: (_form, scoped) => `Require approval outside configured routine HTTPS reads${scoped}.`,
+  },
+  hard_deny: {
+    compile: (form) => ({ action_types: cleanStringList(form.actionTypes), paths: cleanStringList(form.protectedPaths), short_list: true }),
+    summary: (form, scoped) => cleanStringList(form.protectedPaths).length
+      ? `Block all actions other than standalone HTTP requests, plus any listed action types${scoped}.`
+      : `Block the listed action types even after approval${scoped}.`,
+  },
   agent_allowlist: {
     compile: (form) => ({
       allowed_action_types: cleanStringList(form.allowedActionTypes),
@@ -504,7 +517,7 @@ export function compilePolicyPayload(formState) {
 
   if (form.shortList === true) {
     rules.short_list = true;
-    if (form.ungrantable === true) rules.ungrantable = true;
+    if (form.ungrantable === true && form.type !== 'execution_profile' && form.type !== 'hard_deny') rules.ungrantable = true;
   }
 
   return {
@@ -556,6 +569,7 @@ export function decompilePolicyForm(policy) {
     actionType: orVal(rules.action_type, ''),
     targetPrefix: orVal(rules.target_prefix, ''),
     protectedPaths: arrOr(rules.paths, DEFAULT_FORM_STATE.protectedPaths),
+    routineHttpUrls: arrOr(rules.routine_http_urls, DEFAULT_FORM_STATE.routineHttpUrls),
     allowedActionTypes: arrOr(rules.allowed_action_types, DEFAULT_FORM_STATE.allowedActionTypes),
     parent: orVal(rules.parent, DEFAULT_FORM_STATE.parent),
     childTypes: arrOr(rules.child_types, DEFAULT_FORM_STATE.childTypes),

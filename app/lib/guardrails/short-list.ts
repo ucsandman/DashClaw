@@ -16,7 +16,7 @@ import { nominalDecision } from '../policy-modes/compile';
 // from demoMiddleware, which compiles into the EDGE middleware bundle, and
 // guard/policy drags the whole guard engine (webhooks, undici, node:net,
 // node:dns, crypto) in with it. validate.js is a leaf with zero imports and
-// carries the SAME 20 types the validator accepts.
+// carries the canonical types the validator accepts.
 import { POLICY_TYPES } from '../validate.js';
 import type { GuardPolicyType } from '../types';
 
@@ -59,6 +59,8 @@ const ESCALATE_ACTION_TYPES = new Set([
  * promotes them from /policies, which runs the PATCH cap check.
  */
 const NO_WATCH_TIER_TYPES = new Set([
+  'execution_profile',
+  'hard_deny',
   'non_fabrication',
   'delegation_constraint',
   'role_constraint',

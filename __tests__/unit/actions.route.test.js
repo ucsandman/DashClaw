@@ -695,6 +695,18 @@ describe('/api/actions POST', () => {
       });
     });
 
+    it('opens a new request for a masked act that does not say which command it stands for', async () => {
+      const body = { ...validBody, act: { kind: 'shell', command: 'deploy --token=[REDACTED]' } };
+      mockValidateActionRecord.mockReturnValue({ valid: true, data: body, errors: [] });
+      mockEvaluateGuard.mockResolvedValue(needsApproval);
+      mockCreateActionRecord.mockResolvedValue({ ...body, action_id: 'act_new', status: 'pending_approval' });
+
+      const res = await POST(makeRequest('http://localhost/api/actions', { headers: { 'x-org-id': 'org_1' }, body }));
+
+      expect(await res.json()).not.toHaveProperty('open_request_reused');
+      expect(mockFindOpenApprovalRequest).not.toHaveBeenCalled();
+    });
+
     it('creates the request when none is open', async () => {
       mockEvaluateGuard.mockResolvedValue(needsApproval);
       mockCreateActionRecord.mockResolvedValue({ ...validBody, action_id: 'act_new', status: 'pending_approval' });
@@ -868,6 +880,18 @@ describe('/api/actions POST', () => {
       // no create, no signature verification.
       expect(mockEvaluateGuard).not.toHaveBeenCalled();
       expect(mockCreateActionRecord).not.toHaveBeenCalled();
+    });
+
+    it('hands no approval to another masked command that came with the same key', async () => {
+      const body = { ...validBody, idempotency_key: 'k1', act: { kind: 'shell', command: 'deploy --token=[REDACTED]' } };
+      mockValidateActionRecord.mockReturnValue({ valid: true, data: { ...body }, errors: [] });
+      mockGetActionByIdempotencyKey.mockResolvedValue({ action_id: 'act_prev', status: 'running', approved_by: 'user_admin' });
+
+      const res = await POST(makeRequest('http://localhost/api/actions', { headers: { 'x-org-id': 'org_1' }, body }));
+
+      expect(await res.json()).not.toHaveProperty('idempotent_replay');
+      expect(mockCreateActionRecord).toHaveBeenCalledTimes(1);
+      expect(mockCreateActionRecord.mock.calls[0][1].data.idempotency_key).toBeUndefined();
     });
 
     it('proceeds normally when idempotency_key is supplied but no prior row exists', async () => {

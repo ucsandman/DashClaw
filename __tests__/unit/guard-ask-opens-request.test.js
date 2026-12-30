@@ -197,6 +197,18 @@ describe('/api/guard: an approval ask opens a request a human can answer', () =>
     expect(mockFireActionAlert).not.toHaveBeenCalled();
   });
 
+  it('opens a strict ask without reusing an older request matched only by the legacy tuple', async () => {
+    mockEvaluateGuard.mockImplementation(async () => ({ ...NEEDS_APPROVAL, strict_execution_claim: true }));
+    mockFindOpenRequest.mockResolvedValue({ action_id: 'act_open1', status: 'pending_approval' });
+
+    const body = await (await post(ASK)).json();
+
+    expect(body).toMatchObject({ recorded: true, decision: 'require_approval', strict_execution_claim: true });
+    expect(body.action_id).not.toBe('act_open1');
+    expect(mockFindOpenRequest).not.toHaveBeenCalled();
+    expect(mockCreateActionRecord).toHaveBeenCalledOnce();
+  });
+
   it('matches an open request on the act as well, so a different command is a different ask', async () => {
     mockEvaluateGuard.mockImplementation(async () => ({ ...NEEDS_APPROVAL }));
     const act = { kind: 'shell', command: 'git push --force origin main' };
@@ -206,6 +218,18 @@ describe('/api/guard: an approval ask opens a request a human can answer', () =>
     const expected = computeActContentHash(act);
     expect(expected).toEqual(expect.any(String));
     expect(mockFindOpenRequest.mock.calls[0][2].actContentHash).toBe(expected);
+  });
+
+  it('hands no request to a masked act that does not say which command it stands for', async () => {
+    mockEvaluateGuard.mockImplementation(async () => ({ ...NEEDS_APPROVAL }));
+    const ask = { ...ASK, idempotency_key: 'k1', act: { kind: 'shell', command: 'deploy --token=[REDACTED]' } };
+
+    const body = await (await post(ask)).json();
+
+    expect(body.action_id).toMatch(/^act_/);
+    expect(mockFindOpenRequest).not.toHaveBeenCalled();
+    expect(mockGetPriorDecision).not.toHaveBeenCalled();
+    expect(mockGetActionByKey).not.toHaveBeenCalled();
   });
 
   it('does not look for an open request on the ?record=true path', async () => {

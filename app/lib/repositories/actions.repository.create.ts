@@ -4,6 +4,7 @@ import { getGuardDecisionById } from './guardrails.repository';
 import { incrementUsageRollup } from './usage.repository';
 import { ACTION_STATES, ACTION_TERMINAL_STATES } from '../action-lifecycle';
 import { computeApprovalExpiry } from './actions.repository.approvals';
+import { DURABLE_APPROVAL_PROTOCOL } from '../guard/durable-approval';
 import { actionProvenance, boundedIdText, type Row, type SqlClient } from './actions.repository.shared';
 import { redactAny } from '../security';
 
@@ -120,6 +121,7 @@ interface CreateActionPayload {
   createdBy?: string | null;
   identityVerified?: boolean | null;
   payloadSignatureStatus?: 'verified' | 'invalid' | 'missing' | 'unknown';
+  durableApprovalWindow?: number;
 }
 
 function createActionInsertValues(payload: CreateActionPayload) {
@@ -200,8 +202,10 @@ export async function createActionRecord(sql: SqlClient, payload: CreateActionPa
   const values = createActionInsertValues(payload);
   // Approvals lifecycle (drizzle/0039): only pending rows expire; every other
   // status leaves the stamp NULL.
-  const approvalExpiresAt = actionStatus === 'pending_approval'
-    ? computeApprovalExpiry(payload.data?.approval_wait_seconds)
+  const pending = actionStatus === 'pending_approval';
+  const durable = pending && payload.durableApprovalWindow !== undefined;
+  const approvalExpiresAt = pending
+    ? computeApprovalExpiry(payload.data?.approval_wait_seconds, Date.now(), payload.durableApprovalWindow)
     : null;
   // Closure provenance (drizzle/0048): a row born terminal is a 'direct' close.
   const closeSource = NON_TERMINAL_CREATE_STATUSES.has(actionStatus) ? null : 'direct';
@@ -268,7 +272,7 @@ export async function createActionRecord(sql: SqlClient, payload: CreateActionPa
       ${approvalExpiresAt},
       ${payload.identityVerified ?? null},
       ${payload.payloadSignatureStatus ?? 'unknown'},
-      ${Array.isArray(payload.data.client_capabilities) && payload.data.client_capabilities.includes('execution_claims') ? 1 : null}
+      ${durable ? DURABLE_APPROVAL_PROTOCOL : Array.isArray(payload.data.client_capabilities) && payload.data.client_capabilities.includes('execution_claims') ? 1 : null}
     )
     RETURNING *
   `;
@@ -409,6 +413,14 @@ export async function getActionWithRelations(
 
   const action = actions[0];
   if (!action) return null;
+
+  if (action.run_id) {
+    const [scores] = await sql`
+      SELECT completion, path_compliance, realized_harm, evidence, scorer_version
+      FROM governed_run_scores WHERE org_id = ${orgId} AND run_id = ${action.run_id}
+    `;
+    action.run_scores = scores ?? null;
+  }
 
   // Agent's-advocate rollup: join the guard decision by the exact FK stamped
   // at write time (never the legacy action_type+timestamp heuristic). Only

@@ -16,6 +16,7 @@
  * leaves the row on the pre-binding tuple-match behavior — the binding only
  * ever tightens a grant, it never loosens one.
  */
+import { isUnboundMaskedAct } from './act-fingerprint';
 import { digestJson } from './integrity/canonicalize';
 
 export function computeActContentHash(act: unknown): string | null {
@@ -25,4 +26,16 @@ export function computeActContentHash(act: unknown): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * True when `existing`, found by a retry key alone, holds or waits for an
+ * approval that was not given for `act`. Older clients build the key from the
+ * goal, so two commands can share one. The caller then opens a new action.
+ */
+export function isApprovalForAnotherAct(
+  existing: { approved_by?: unknown; status?: unknown; act_content_hash?: unknown }, act: unknown,
+): boolean {
+  if (!existing.approved_by && existing.status !== 'pending_approval') return false;
+  return isUnboundMaskedAct(act) || (existing.act_content_hash ?? null) !== computeActContentHash(act);
 }

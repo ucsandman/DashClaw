@@ -15,7 +15,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = marketingPageMetadata({
   title: 'Discord approvals for DashClaw',
   description:
-    'Wire a Discord bot to your DashClaw instance. Inline Approve and Deny buttons in your DMs, full audit evidence, no extra infrastructure.',
+    'Send approval requests to a Discord direct message and review them in DashClaw.',
   path: '/guides/discord-approvals',
 });
 
@@ -27,7 +27,9 @@ export default async function DiscordApprovalsGuidePage() {
   const envVarsBlock = `DISCORD_BOT_TOKEN=<token from step 2>
 DISCORD_APPROVER_USER_ID=<user id from step 3>
 DISCORD_APPROVER_ORG_ID=<org id from step 4>
-DISCORD_PUBLIC_KEY=<public key from step 1>`;
+DISCORD_PUBLIC_KEY=<public key from step 1>
+# Optional. Enables direct decisions on eligible requests.
+DISCORD_APPROVER_DASHCLAW_USER_ID=<DashClaw org admin user ID>`;
 
   const orgQuery = `select id, name, slug, plan
 from organizations
@@ -37,13 +39,13 @@ order by created_at desc;`;
   action_type: 'review',
   declared_goal: 'Discord setup verification',
   risk_score: 75,
-});`;
+}, { record: true });`;
 
   const guardrailsYaml = `version: 1
 project: discord-governed-agent
 description: >
-  Governance policy that hands high risk actions to Discord for
-  human approval. Pair this with the four env vars in step 5.
+  Governance policy that sends high-risk review links to Discord.
+  Operators review the full request in DashClaw.
 
 policies:
   - id: approve_production_deploys
@@ -118,9 +120,9 @@ policies:
     },
     {
       number: 5,
-      title: 'Set the four env vars on Vercel',
+      title: 'Set the environment variables on Vercel',
       summary:
-        'Open your Vercel project and add all four values to Production scope, then trigger a redeploy. Vercel does not apply env var changes to existing deployments; you must redeploy.',
+        'Add the bot configuration to the deployment environment. For direct decisions, sign in to DashClaw as the Discord recipient and copy Your user ID from Settings, Setup & Verify, Environment. Set DISCORD_APPROVER_DASHCLAW_USER_ID to that value. The linked account must be a current admin and must differ from the requester.',
       codeTitle: 'Vercel environment variables',
       codeBody: envVarsBlock,
       note:
@@ -136,7 +138,7 @@ policies:
       number: 7,
       title: 'Save the Interactions Endpoint URL',
       summary:
-        "Back in the Discord Developer Portal, on the General Information page of your application, scroll to Interactions Endpoint URL. Paste the URL below and click Save Changes. Discord immediately PINGs that endpoint; your route responds {type: 1} and Discord saves the URL. If the save fails with \"interactions endpoint url could not be validated,\" return to step 5 and confirm all four env vars are in Production scope and the redeploy completed.",
+        'On the General Information page of the Discord application, enter the Interactions Endpoint URL below and save it. Discord checks the endpoint before saving. If validation fails, confirm the deployment has the Discord public key and bot configuration.',
       codeTitle: 'Interactions Endpoint URL',
       codeBody: 'https://<your-instance>/api/discord/interactions',
     },
@@ -156,19 +158,19 @@ policies:
       number: 10,
       title: 'Trigger an approval and verify',
       summary:
-        'From a terminal where the SDK is wired against your instance, call guard with a risk score high enough to require approval. Within about a second you receive a DM from the bot: an orange embed titled "DashClaw approval needed" with fields for Agent, Action, Risk score (reversible or irreversible), and Goal; the action ID in the footer; and two buttons below the embed (green Approve, red Deny). Click Approve. The message rewrites itself within a couple seconds to plain text showing APPROVED, the timestamp, agent, action, goal, and action ID. Buttons disappear. The agent\'s waitForApproval call unblocks via SSE within about one second. The dashboard /approvals page drops the action from the pending list. Run the test once more and click Deny to verify the negative path; the resolved message shows DENIED instead of APPROVED.',
+        'Call guard with a request that a policy holds for approval. For a high-risk request, click Review in DashClaw in the direct message and decide in the approval inbox. A linked admin can decide directly from Discord when DashClaw has complete, bound evidence for an eligible low-risk read-only shell action.',
       codeTitle: 'Trigger an approval',
       codeBody: verifyCall,
     },
   ];
 
   const proofMoment =
-    'The DM from the bot arrives within about a second of the guard call. Click Approve and the message rewrites in place to APPROVED with the timestamp and action ID. Click Deny and you get DENIED. Either way, the resolved action lands in /decisions with approved_by starting with discord:, and the agent\'s waitForApproval call unblocks via SSE within about one second.';
+    'A resolved approval loses its buttons across tracked messages. The decision ledger shows the linked DashClaw admin and identifies Discord as the source of a direct decision.';
 
   const subhead = (
     <>
-      Wire a Discord bot to your DashClaw instance so pending approvals land in your DMs with one
-      tap Approve and Deny buttons. About 15 minutes end to end the first time.
+      Wire a Discord bot to receive approval summaries and review links in your direct messages.
+      Eligible low-risk requests support direct decisions by a linked DashClaw admin.
     </>
   );
 
@@ -189,18 +191,22 @@ policies:
         'Signature verification is failing inbound. Almost always means DISCORD_PUBLIC_KEY is set to the wrong value (sometimes the bot token gets pasted into the public key slot by accident). Pull the function logs for /api/discord/interactions and look for unauthorized() returns.',
     },
     {
-      symptom: 'Click works but the message changes to "Action not found"',
+      symptom: 'The message requires full review',
       cause:
-        'DISCORD_APPROVER_ORG_ID is wrong. Run the org ID query from step 4 again and confirm the value.',
+        'Open the DashClaw link for the full evidence. Complex, sensitive, incomplete, or high-risk requests require a dashboard decision.',
     },
     {
-      symptom: 'Click works but the message changes to "Already resolved by another channel"',
+      symptom: 'The message says the approval is closed',
       cause:
-        'Another approval surface (dashboard, CLI, Telegram, Mobile PWA) resolved the action between the DM rendering and your click. Working as designed.',
+        'Another approval surface may have recorded the decision first. Open the decision ledger to see the outcome.',
     },
   ];
 
   const nextSteps = [
+    {
+      href: '/integrations',
+      label: 'Configure approval routing by agent, deployment environment, category, risk, or policy',
+    },
     {
       href: '/docs',
       label: 'Browse policy examples in the docs',
@@ -222,7 +228,7 @@ policies:
           '@context': 'https://schema.org',
           '@type': 'TechArticle',
           headline: 'Discord approvals for DashClaw',
-          description: 'Wire a Discord bot to your DashClaw instance. Inline Approve and Deny buttons in your DMs, full audit evidence, no extra infrastructure.',
+          description: 'Send approval requests to a Discord direct message and review them in DashClaw.',
           url: 'https://www.dashclaw.io/guides/discord-approvals',
         }}
       />
@@ -282,6 +288,12 @@ policies:
             guardrailsYaml={guardrailsYaml}
             baseUrl={baseUrl}
           />
+
+          <p className="mt-6 text-sm text-secondary">
+            DashClaw sends to the configured private chats for the request’s organization by default.
+            When custom routing is saved, unmatched requests stay in the Approvals inbox. Machine
+            approval webhooks still deliver event metadata and omit the request goal and reason.
+          </p>
 
           {/* Troubleshooting */}
           <section className="mt-6 rounded-xl border border-border-hover bg-surface-secondary p-6 sm:p-8">

@@ -13,16 +13,30 @@
 
 import type { Metadata } from 'next';
 
+import { getStopEntries } from './stops';
+
 /** Canonical origin: the apex 307s to www, so www is the indexable host. */
 export const MARKETING_ORIGIN = 'https://www.dashclaw.io';
+
+/**
+ * The /stops evidence pages: the index plus one route per entry the stops
+ * data module publishes. Derived, never listed by hand, so the sitemap can
+ * neither miss a published page nor advertise one that 404s. An entry is
+ * published only when at least one shipped pack holds or blocks its command.
+ */
+export const STOPS_ROUTES: readonly string[] = [
+  '/stops',
+  ...(getStopEntries() as ReadonlyArray<{ slug: string }>).map((entry) => `/stops/${entry.slug}`),
+];
 
 /**
  * Every public marketing route, in sitemap order. Routes added or removed
  * from the marketing surface must be updated here in the same change.
  */
-export const MARKETING_ROUTES = [
+export const MARKETING_ROUTES: readonly string[] = [
   '/',
   '/proof',
+  ...STOPS_ROUTES,
   '/guides/claude-code',
   '/guides/codex',
   '/guides/hermes',
@@ -49,7 +63,7 @@ export const MARKETING_ROUTES = [
   '/agents',
   '/downloads',
   '/practical-systems',
-] as const;
+];
 
 interface MarketingPageMeta {
   title: string;

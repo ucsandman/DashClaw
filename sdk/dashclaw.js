@@ -7,7 +7,7 @@
  * read it at runtime via `import pkg from 'dashclaw/package.json'`.
  */
 
-import { createHash, randomUUID } from 'crypto';
+import { createHash, createHmac, randomUUID } from 'crypto';
 
 class ApprovalDeniedError extends Error {
   constructor(message, decision) {
@@ -26,10 +26,14 @@ class GuardBlockedError extends Error {
 }
 
 class ApprovalPendingError extends Error {
-  constructor(actionId) {
-    super(`Action ${actionId} is pending approval — the governed work was NOT executed. Poll waitForApproval('${actionId}') and re-run once approved.`);
+  constructor(actionId, approvalExpiresAt) {
+    const next = approvalExpiresAt
+      ? `The request expires at ${approvalExpiresAt}. Call resumeGoverned with its action ID and current intent.`
+      : `Poll waitForApproval('${actionId}') and re-run once approved.`;
+    super(`Action ${actionId} is pending approval. The governed work did not run. ${next}`);
     this.name = 'ApprovalPendingError';
     this.actionId = actionId;
+    if (approvalExpiresAt) this.approvalExpiresAt = approvalExpiresAt;
   }
 }
 
@@ -119,6 +123,7 @@ async function readBlockedStreamDecision(res) {
 // ---------------------------------------------------------------------------
 
 const SCRUB_HEADER_KEYS = new Set(['authorization', 'cookie', 'x-api-key']);
+const STRICT_EXECUTE = Symbol('strict execution callback');
 
 // V5: waitForPlanReview's terminal set. 'pending' and 'previewing' are both
 // non-terminal — a plan dry-running its steps ('previewing') hasn't reached
@@ -130,7 +135,7 @@ const PLAN_REVIEW_TERMINAL_STATUSES = new Set(['approved', 'partially_approved',
 // leaves so a typo is a synchronous throw, not a round trip to the 400.
 const CONTAINMENT_VERDICTS = new Set(['promote', 'discard']);
 
-/** Mask secret-looking substrings in a command/body/content excerpt. */
+/** Mask secret-looking substrings in a URL, body or content excerpt. */
 function scrubActText(text) {
   if (typeof text !== 'string' || !text) return text;
   return text
@@ -139,6 +144,29 @@ function scrubActText(text) {
     .replace(/ghp_[A-Za-z0-9]{20,}/g, '[REDACTED]')
     .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
     .replace(/(password|token|secret)\s*=\s*[^\s&"']+/gi, (_m, key) => `${key}=[REDACTED]`);
+}
+
+// A person approves the masked copy of a command, so its mask must never swallow
+// the next command: `token=1;reboot`, `token= reboot` and
+// PowerShell's `$token = Restart-Computer` all run something. The value ends at
+// shell punctuation, a space after `=` counts only when one stands before it, and
+// a bare assignment to a $variable is left alone. Every client shares these rules:
+// __tests__/fixtures/act-masking-vectors.json.
+// `x=Bearer reboot` runs reboot too. Outside an Authorization header, only a value
+// that looks like a token is masked: 16 characters or more, with a digit.
+const BEARER_RE = /(Authorization["']?[ \t]*:[ \t]*["']?)?Bearer[ \t]+([A-Za-z0-9._-]+)/gi;
+const COMMAND_SECRET_RE = /(\$[A-Za-z0-9_:{.[\]]*)?(password|token|secret)(?:=|[ \t]+=[ \t]*)(?:[^\s&"';|<>()`$\\]|\\(?![nrtcxu0-7]))+/gi;
+
+/** Mask secret-looking substrings in text that runs: a command, script or statement. */
+function scrubCommandText(text) {
+  if (typeof text !== 'string' || !text) return text;
+  return text
+    .replace(/oc_live_[A-Za-z0-9_-]+/g, '[REDACTED]')
+    .replace(/(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{10,}/g, '[REDACTED]')
+    .replace(/ghp_[A-Za-z0-9]{20,}/g, '[REDACTED]')
+    .replace(BEARER_RE, (match, header, value) =>
+      (header || (value.length >= 16 && /\d/.test(value)) ? `${header ?? ''}Bearer [REDACTED]` : match))
+    .replace(COMMAND_SECRET_RE, (match, variable, key) => (variable ? match : `${key}=[REDACTED]`));
 }
 
 /** Drop Authorization/Cookie/x-api-key entries from a headers map. */
@@ -161,9 +189,13 @@ function scrubActHeaders(headers) {
 function scrubAct(act) {
   if (!act || typeof act !== 'object') return act;
   const clone = JSON.parse(JSON.stringify(act));
-  if (typeof clone.command === 'string') clone.command = scrubActText(clone.command);
-  if (typeof clone.statement === 'string') clone.statement = scrubActText(clone.statement);
+  if (typeof clone.command === 'string') clone.command = scrubCommandText(clone.command);
+  if (typeof clone.statement === 'string') clone.statement = scrubCommandText(clone.statement);
+  if (typeof clone.script?.content_excerpt === 'string') {
+    clone.script.content_excerpt = scrubCommandText(clone.script.content_excerpt);
+  }
   if (clone.request && typeof clone.request === 'object') {
+    if (typeof clone.request.url === 'string') clone.request.url = scrubActText(clone.request.url);
     if (typeof clone.request.body_excerpt === 'string') {
       clone.request.body_excerpt = scrubActText(clone.request.body_excerpt);
     }
@@ -173,6 +205,46 @@ function scrubAct(act) {
     clone.file.content_excerpt = scrubActText(clone.file.content_excerpt);
   }
   return clone;
+}
+
+/** JSON with sorted keys, so every client signs the same text for the same act. */
+function canonicalJson(value) {
+  return JSON.stringify(value, (_key, item) => (item && typeof item === 'object' && !Array.isArray(item)
+    ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1)))
+    : item));
+}
+
+/**
+ * The act to send. When masking hid anything, a fingerprint of the original act,
+ * keyed with the API key, ties an approval to that exact act: two commands that
+ * differ only inside a masked value never look the same to the server, and the
+ * value itself stays here. An act that needs no mask is sent as it is.
+ */
+function bindAct(act, apiKey) {
+  const scrubbed = scrubAct(act);
+  if (!scrubbed || typeof scrubbed !== 'object') return act;
+  const original = canonicalJson(act);
+  if (canonicalJson(scrubbed) === original) return act;
+  const digest = createHmac('sha256', apiKey).update(`dashclaw-act-v1\n${original}`).digest('hex');
+  return { ...scrubbed, fingerprint: `hmac-sha256:${digest}` };
+}
+
+function scrubDurableAct(act, apiKey) {
+  // The fingerprint covers a masked script or URL. Any other masked field cannot be resumed.
+  const rest = { ...act, script: undefined, request: act?.request && { ...act.request, url: undefined } };
+  if (canonicalJson(scrubAct(rest)) !== canonicalJson(rest)) {
+    throw new TypeError('Durable approvals require concrete act evidence without credentials or redacted fields.');
+  }
+  return bindAct(act, apiKey);
+}
+
+/** Mask secrets in the text of an outcome. A failure often quotes the command. */
+function scrubOutcome(outcome) {
+  const clean = { ...outcome };
+  for (const field of ['error_message', 'output_summary', 'summary']) {
+    if (typeof clean[field] === 'string') clean[field] = scrubCommandText(clean[field]);
+  }
+  return clean;
 }
 
 function withExecutionClaimCapability(capabilities) {
@@ -485,6 +557,7 @@ class DashClaw {
       // (300s); pass approval_wait_seconds in context to override.
       approval_wait_seconds: 300,
       ...context,
+      ...(context.act ? { act: bindAct(context.act, this.apiKey) } : {}),
       agent_id: context.agent_id || this.agentId,
       // Include agent_name for audit attribution if not already provided by caller
       ...(context.agent_name == null && this.agentName ? { agent_name: this.agentName } : {}),
@@ -498,6 +571,7 @@ class DashClaw {
         declared_goal: payload.declared_goal ?? '',
         session_id: payload.session_id ?? '',
         ts_bucket: Math.floor(Date.now() / 3600000),
+        ...(payload.act?.fingerprint ? { act: payload.act.fingerprint } : {}),
       });
     }
     return this._post('/api/guard', payload, record ? { record: true } : null);
@@ -524,6 +598,7 @@ class DashClaw {
       // actions created directly as pending_approval (caller value wins).
       approval_wait_seconds: 300,
       ...action,
+      ...(action.act ? { act: bindAct(action.act, this.apiKey) } : {}),
       agent_id: this.agentId,
     };
     // Auto-derive an idempotency key when the caller didn't supply one
@@ -538,6 +613,7 @@ class DashClaw {
         declared_goal: payload.declared_goal ?? '',
         session_id: payload.session_id ?? '',
         ts_bucket: Math.floor(Date.now() / 3600000),
+        ...(payload.act?.fingerprint ? { act: payload.act.fingerprint } : {}),
       });
     }
     return this._post('/api/actions', payload);
@@ -565,7 +641,8 @@ class DashClaw {
    *   declared_goal, risk_score, ...). `wait` (default true) controls whether
    *   to block on a pending approval; pass `wait: false` to get an
    *   ApprovalPendingError instead of blocking — the governed work is NEVER
-   *   run while the approval is pending. Poll and re-run once approved.
+   *   run while the approval is pending. Set `approval_window_seconds` to
+   *   park a pending action for explicit resumption with current intent.
    * @param {Function} fn - the real work to run once guard/approval clears.
    * @returns {Promise<*>} fn()'s return value.
    * @throws {GuardBlockedError} when guard blocks the action.
@@ -579,7 +656,11 @@ class DashClaw {
    */
   async runGoverned(act, params, fn) {
     const { wait, ...context } = params || {};
-    const scrubbedAct = scrubAct(act);
+    const durable = context.approval_window_seconds !== undefined;
+    if (durable && wait === true) {
+      throw new TypeError('Durable approvals park the work. Use resumeGoverned to execute after approval.');
+    }
+    const scrubbedAct = durable ? scrubDurableAct(act, this.apiKey) : bindAct(act, this.apiKey);
     const guardContext = {
       ...context,
       act: scrubbedAct,
@@ -592,14 +673,33 @@ class DashClaw {
       'action_type', 'declared_goal', 'risk_score', 'agent_name', 'systems_touched',
       'reversible', 'target', 'content', 'source_of_truth', 'intel', 'tool',
       'write_paths', 'trigger', 'swarm_id', 'idempotency_key',
-      'approval_wait_seconds', 'client_capabilities', 'metadata', 'confidence',
+      'approval_wait_seconds', 'approval_window_seconds', 'client_capabilities',
+      'metadata', 'confidence', 'task_id',
     ]);
     const record = Object.keys(context).every((key) => recordFields.has(key));
+    if (durable && !record) throw new TypeError('Durable approvals require guard-recordable fields.');
     const decision = await this.guard(guardContext, { record });
     if (decision.decision === 'block') throw new GuardBlockedError(decision);
 
     let action_id = decision.action_id;
     let requiresApproval = decision.decision === 'require_approval';
+    if (decision.strict_execution_claim === true && (!record || decision.recorded !== true || !action_id)) {
+      throw new Error('Strict execution requires a recorded guard action.');
+    }
+    if (durable) {
+      if (decision.recorded !== true || !action_id) {
+        throw new Error('DashClaw did not confirm the durable guard record.');
+      }
+      if (requiresApproval) {
+        if (decision.approval_mode !== 'durable' || !decision.approval_expires_at) {
+          throw new Error('DashClaw did not confirm the durable approval deadline.');
+        }
+        throw new ApprovalPendingError(action_id, decision.approval_expires_at);
+      }
+      if (decision.decision !== 'allow' && decision.decision !== 'warn') {
+        throw new GuardBlockedError(decision);
+      }
+    }
     if (!record || decision.recorded !== true || !action_id) {
       // Server didn't record the action on the guard call — fall back to the
       // compatible two-call recording path. Governed execution still requires
@@ -618,8 +718,34 @@ class DashClaw {
       await this.waitForApproval(action_id);
     }
 
-    await this.claimExecution(action_id, scrubbedAct);
+    const claim = await this.claimExecution(action_id, scrubbedAct);
+    const strict = decision.strict_execution_claim === true || claim?.strict_execution_claim === true;
+    return this._runClaimed(action_id, strict && fn[STRICT_EXECUTE] ? fn[STRICT_EXECUTE] : fn);
+  }
 
+  /** Resume a durable request with the caller's current intent and exact act. */
+  async resumeGoverned(actionId, act, context, fn) {
+    const scrubbedAct = scrubDurableAct(act, this.apiKey);
+    const { action } = await this.getAction(actionId);
+    if (action?.action_id !== actionId || action.approval_mode !== 'durable') {
+      throw new Error(`Action ${actionId} is not a confirmed durable approval request.`);
+    }
+    if (action.status === 'pending_approval' && action.approval_expires_at) {
+      throw new ApprovalPendingError(actionId, action.approval_expires_at);
+    }
+    if (action.status !== 'running' || !action.approved_by) {
+      const state = evaluateApprovalState(action);
+      throw state.error ?? new Error(`Action ${actionId} is not executable (status: ${action.status}).`);
+    }
+
+    await this.claimExecution(actionId, scrubbedAct, {
+      ...context,
+      client_capabilities: withExecutionClaimCapability(context?.client_capabilities),
+    });
+    return this._runClaimed(actionId, fn);
+  }
+
+  async _runClaimed(action_id, fn) {
     let result;
     try {
       result = await fn();
@@ -647,7 +773,7 @@ class DashClaw {
    * Claim one execution attempt before running governed work. A lost or
    * mismatched response never grants authority to execute and is not retried.
    */
-  async claimExecution(actionId, act) {
+  async claimExecution(actionId, act, guardContext) {
     const attemptId = randomUUID();
     let response;
     try {
@@ -655,7 +781,8 @@ class DashClaw {
         claim_execution: true,
         attempt_id: attemptId,
         agent_id: this.agentId,
-        act,
+        act: bindAct(act, this.apiKey),
+        ...(guardContext !== undefined && { guard_context: guardContext }),
       });
     } catch (cause) {
       const upgrade = cause?.status === 404
@@ -673,6 +800,7 @@ class DashClaw {
       response?.claimed !== true
       || response.action_id !== actionId
       || response.attempt_id !== attemptId
+      || (guardContext !== undefined && response.approval_mode !== 'durable')
     ) {
       throw new ExecutionClaimError(
         actionId,
@@ -695,21 +823,49 @@ class DashClaw {
    * @returns {Promise<Response>}
    */
   async guardedFetch(url, init = {}, params = {}) {
+    if (params?.approval_window_seconds !== undefined) {
+      throw new TypeError('Use runGoverned with complete act evidence for durable approvals.');
+    }
     const method = (init.method || 'GET').toUpperCase();
-    const bodyExcerpt = typeof init.body === 'string' ? init.body.slice(0, 4096) : undefined;
+    const requestUrl = String(url);
+    const body = init.body;
+    const bodyExcerpt = typeof body === 'string' ? body.slice(0, 4096) : undefined;
+    const strictInit = { method, body, signal: init.signal, redirect: 'error', credentials: 'omit' };
+    const strictOptions = new Set(['method', 'body', 'signal', 'redirect', 'credentials', 'headers']);
+    const hasUnreviewedOptions = (init.credentials !== undefined && init.credentials !== 'omit')
+      || Object.entries(init).some(([key, value]) => value !== undefined && !strictOptions.has(key));
+    let hasHeaders;
+    try {
+      hasHeaders = !new Headers(init.headers).keys().next().done;
+    } catch {
+      hasHeaders = true;
+    }
     const act = {
       kind: 'http',
       request: {
         method,
-        url: String(url).slice(0, 2048),
+        url: requestUrl.slice(0, 2048),
         ...(bodyExcerpt !== undefined ? { body_excerpt: bodyExcerpt } : {}),
       },
     };
+    const execute = () => fetch(url, init);
+    execute[STRICT_EXECUTE] = () => {
+      if (hasHeaders || hasUnreviewedOptions) {
+        throw new TypeError('Strict guardedFetch requires a request without custom headers or unreviewed fetch options.');
+      }
+      if (requestUrl !== act.request.url || (body != null && body !== act.request.body_excerpt)) {
+        throw new TypeError('Strict HTTP execution requires the full URL and a complete string body when present.');
+      }
+      if (body != null && scrubActText(body) !== body) {
+        throw new TypeError('Strict HTTP execution requires request-body evidence without redacted fields.');
+      }
+      return fetch(requestUrl, strictInit);
+    };
     return this.runGoverned(act, {
       action_type: 'api',
-      declared_goal: `HTTP ${method} ${url}`,
+      declared_goal: `HTTP ${method} ${scrubActText(requestUrl)}`,
       ...params,
-    }, () => fetch(url, init));
+    }, execute);
   }
 
   /**
@@ -717,7 +873,7 @@ class DashClaw {
    */
   async updateOutcome(actionId, outcome) {
     return this._patch(`/api/actions/${actionId}`, {
-      ...outcome,
+      ...scrubOutcome(outcome),
       timestamp_end: outcome.timestamp_end || new Date().toISOString()
     });
   }
@@ -1121,7 +1277,7 @@ class DashClaw {
    *   body for `current_status` before deciding what to do next.
    */
   async reportActionOutcome(actionId, payload) {
-    return this._post(`/api/actions/${actionId}/outcome`, payload);
+    return this._post(`/api/actions/${actionId}/outcome`, scrubOutcome(payload));
   }
 
   /**
@@ -1279,7 +1435,7 @@ class DashClaw {
     // to what an operator actually reviewed rather than a raw payload the
     // client could later resend unscrubbed under a mismatched hash.
     const steps = Array.isArray(plan?.steps)
-      ? plan.steps.map((s) => (s.act ? { ...s, act: scrubAct(s.act) } : s))
+      ? plan.steps.map((s) => (s.act ? { ...s, act: bindAct(s.act, this.apiKey) } : s))
       : plan?.steps;
     return this._post('/api/plans', { agent_id: this.agentId, ...plan, ...(steps ? { steps } : {}) });
   }

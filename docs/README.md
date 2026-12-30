@@ -53,6 +53,7 @@ You connected an agent. Now you are the operator.
 | Read | What it covers |
 |---|---|
 | [Operating DashClaw](./operations.md) | The operator's day: policies, approvals across five surfaces, the decisions ledger, posture, the emergency halt, and doctor. |
+| [Local approval workflow](./local-approval-workflow.md) | Review evidence, scoped grants, restrictive policies, and durable worker resumption. |
 | [Policy modes](./policy-modes.md) | Named policy packs (Claude Code starter, SOC 2 alignment, Enterprise Strict…) that compile to guard policies. |
 | [OpenClaw embedded-codex governance](./openclaw-codex-governance.md) | Replace per-command approval pings with risk-tiered guard enforcement for `agentRuntime: codex` gateway agents. |
 | [Telegram approvals](./telegram-setup.md) | Inline Approve/Reject buttons in an admin chat. |
@@ -76,7 +77,7 @@ You connected an agent. Now you are the operator.
 | Surface | Canonical reference |
 |---|---|
 | HTTP API — the core loop | [Runtime API contract](./architecture/runtime-api.md) |
-| HTTP API — all routes with maturity tier | [API inventory](./api-inventory.md) (generated; **136 routes**: 43 stable, 18 beta, 75 experimental) |
+| HTTP API — all routes with maturity tier | [API inventory](./api-inventory.md) (generated; **137 routes**: 43 stable, 18 beta, 76 experimental) |
 | HTTP API — pinned stable contract | [OpenAPI spec](./openapi/critical-stable.openapi.json) ([about](./openapi/README.md)) — covers the stable tier only; beta/experimental routes have no OpenAPI coverage by design |
 | Node SDK (`dashclaw` on npm) | [`sdk/README.md`](../sdk/README.md) — the canonical method catalogue |
 | Python SDK (`dashclaw` on PyPI) | [`sdk-python/README.md`](../sdk-python/README.md) — broader surface, snake_case, framework integrations |

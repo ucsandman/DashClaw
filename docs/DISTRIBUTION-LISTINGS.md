@@ -1,86 +1,103 @@
-# Distribution listings — runbook + submissions ledger
+# Distribution listings: runbook and submissions ledger
 
-The repo-side prep for every public listing channel is done (roadmap v2.7);
-roadmap v6.2 (2026-07-05) executed the submissions the project's own
-credentials can make. Framing update per the charter's outward-acts clause
-(MAINTAINER.md, amended 2026-07-05): outward acts are the **maintainer's**
-wherever project credentials suffice (GitHub, PR-able registries, web
-surfaces), with honest AI authorship and claims-proven-live; the venues that
-require Wes's accounts are listed as **accelerants — never gates**.
+Where DashClaw is listed, where it is not, and what was actually tested. Framing
+per the charter's outward acts clause (MAINTAINER.md, amended 2026-07-05):
+outward acts are the **maintainer's** wherever project credentials suffice, with
+honest AI authorship and claims proven live. Venues that need Wes's accounts are
+**accelerants, never gates**.
 
-## Live listings (each verified live 2026-07-05)
+Rows marked "last verified 2026-07-05" were not re-checked in the latest pass.
+
+## Tested here on 2026-12-29
+
+Evidence: [`launch/listings/install-test-2026-12-29.md`](launch/listings/install-test-2026-12-29.md)
+(rerun with `node scripts/listings/install-test.mjs --cline --mcpb`). Published
+package `@dashclaw/mcp-server` 3.1.11, dummy credentials, no DashClaw instance
+contacted.
+
+| What | Result |
+|---|---|
+| npm version equals `mcp-server/package.json` | 3.1.11 |
+| Fresh `npx -y @dashclaw/mcp-server`, no env | Starts and answers `initialize`. Lists **no** tools (`tools/list` returns "Method not found") |
+| Same, with `DASHCLAW_URL` and `DASHCLAW_API_KEY` | 19 tools (17 governance, 2 stdio support), 2 resources, 1 resource template |
+| `mcp-server/llms-install.md` entry, followed by script | Connects, 19 tools |
+| Cline's MCP client library (`@cline/core`) on that entry | Connects, 19 tools |
+| MCPB bundle of the published package | Validates, unpacks, 19 tools |
+| Image from `mcp-server/Dockerfile` | Builds. Same tool behaviour as npx |
+| Docker MCP Registry `validate`, `build -tools`, `catalog` | All pass, 19 tools ([log](launch/listings/docker-mcp-registry/checks-2026-12-29.txt)) |
+| Start with a working directory that is not writable | **Fails**: `EACCES ... mkdir '/.dashclaw-local'`, exit 1. `DASHCLAW_LOCAL_HOME` avoids it |
+
+**Not tested:** the Cline agent installing the server from `llms-install.md`
+(needs a model provider key and a person). Any tool call against a real DashClaw
+instance. The hosted endpoint. Publishing on any venue. Windows and macOS.
+
+## Live listings
 
 | Venue | State | Proof |
 |---|---|---|
-| npm | `@dashclaw/mcp-server` 2.0.1 (+ `dashclaw`, `@dashclaw/cli`, PyPI `dashclaw`) | `npm view @dashclaw/mcp-server version` |
-| Official MCP Registry | `io.github.ucsandman/dashclaw` **active, latest 2.0.1** (published 2026-06-11 via `npm run release:mcp`) | https://registry.modelcontextprotocol.io/v0/servers?search=dashclaw |
-| PulseMCP | Listed (auto-ingested from the official registry) | https://www.pulsemcp.com/servers/dashclaw |
-| Claude Code plugin marketplace | The repo **is** a marketplace: `/plugin marketplace add ucsandman/DashClaw` → install `dashclaw` | `.claude-plugin/marketplace.json` |
-| ClawHub | Platform-intelligence skill published — **STALE: the skill was retired with the livingcode subsystem (v5.3.0, 2026-07-10); the listing should be unpublished or repointed at the governance skill (human act)** | https://clawhub.ai/@dashclaw |
+| npm | `@dashclaw/mcp-server` 3.1.11 (checked 2026-12-29). `dashclaw`, `@dashclaw/cli`, PyPI `dashclaw`: last verified 2026-07-05 | `npm view @dashclaw/mcp-server version` |
+| punkpeye/awesome-mcp-servers | **Merged** 2026-09-15, entry in the README (checked 2026-12-29) | https://github.com/punkpeye/awesome-mcp-servers/pull/9313 |
+| Glama | Listed. The page could not be opened on 2026-12-29. The release was built from 2.0.1 on 2026-07-05 and a search summary still showed 2.0.0, so it is probably stale (accelerant 3) | https://glama.ai/mcp/servers/ucsandman/DashClaw |
+| Official MCP Registry | `io.github.ucsandman/dashclaw` active. Last verified 2026-07-05 (then 2.0.1) | https://registry.modelcontextprotocol.io/v0/servers?search=dashclaw |
+| PulseMCP | Listed (auto ingested from the official registry). Last verified 2026-07-05 | https://www.pulsemcp.com/servers/dashclaw |
+| Claude Code plugin marketplace | The repo **is** a marketplace: `/plugin marketplace add ucsandman/DashClaw`, then install `dashclaw`. Last verified 2026-07-05 | `.claude-plugin/marketplace.json` |
+| ClawHub | Platform intelligence skill published. **Stale: the skill was retired (v5.3.0). Unpublish or repoint (human act).** Last verified 2026-07-05 | https://clawhub.ai/@dashclaw |
 
-## Submitted by the maintainer (roadmap v6.2, 2026-07-05)
+## Ready to file (prepared, not submitted)
 
-| Venue | Act | Link / state |
+Every item has its URL and field text in
+[`launch/listings/queue.json`](launch/listings/queue.json).
+
+| Venue | Current requirement (read 2026-12-29) | State |
 |---|---|---|
-| punkpeye/awesome-mcp-servers (~70k★) | PR adding DashClaw to the Security section, agent-PR fast-track opt-in (🤖🤖🤖), AI authorship stated in the body | https://github.com/punkpeye/awesome-mcp-servers/pull/9313 (open) |
-| Glama (glama.ai) | `mcp-server/glama.json` added (schema-verified; `maintainers: ["ucsandman"]`) + `mcp-server/Dockerfile` (build + credential-free introspection verified in Docker: `initialize` and `tools/list` answer with no env vars, 33 tools). **PR #9313's bot now requires a Glama listing + score badge to merge** — and Glama's "Add Server" flow is an authenticated web session, so the listing itself is accelerant #3 (below), now the PR's merge-blocker. [Status reply posted on the PR](https://github.com/punkpeye/awesome-mcp-servers/pull/9313#issuecomment-4885818236) with honest authorship; badge gets pushed to the PR branch once the listing exists. | **LIVE — submitted by Wes 2026-07-05 (Add Server, Server tab), approved same day.** Listing at https://glama.ai/mcp/servers/ucsandman/DashClaw. Same day, the maintainer drove Wes's authenticated Glama session (Chrome DevTools MCP, Wes logged in): **Glama release 0.1.0 published** (build spec: debian:trixie-slim, `npm install -g @dashclaw/mcp-server@2.0.1`, CMD `dashclaw-mcp`, dummy placeholders — server introspects credential-free; first build attempt failed on Glama's own infra pulling the base image, retry green), repo synced, `glama.json` moved to repo root (their checklist reads it there), profile 25%→67%. Score checklist: release ✓ glama.json ✓ license ✓ README ✓ author ✓. **Scan landed (verified 2026-07-05, later session): License A · Quality A · Maintenance A.** Badge pushed to the PR branch ([comment](https://github.com/punkpeye/awesome-mcp-servers/pull/9313#issuecomment-4885845180)); #9313 now waits only on the maintainer merge |
+| Cline MCP Marketplace | Issue form with repo URL, 400x400 PNG logo, and a ticked box saying the submitter tested that Cline can set the server up from `README.md` or `llms-install.md`. [README](https://github.com/cline/mcp-marketplace), [template](https://github.com/cline/mcp-marketplace/blob/main/.github/ISSUE_TEMPLATE/mcp-server-submission.yml) | `llms-install.md` and logo ready. The attestation is still Wes's: run it in Cline first |
+| Docker MCP Registry | Pull request adding `servers/<name>/server.yaml`, a Dockerfile in the source repo, pinned commit, permissive license, CI, Docker team review, test credentials by form. [CONTRIBUTING](https://github.com/docker/mcp-registry/blob/main/CONTRIBUTING.md) | Entry written and its checks pass. Open question: the image installs from npm, so the pinned commit does not pin the running code |
+| Smithery | CLI 4.11.1 publishes a public server URL or an `.mcpb` bundle (25 MB limit). `smithery.yaml` supplies only the name and target. Source: the [`@smithery/cli`](https://www.npmjs.com/package/@smithery/cli) package. smithery.ai could not be opened | Bundle tested, `mcp-server/smithery.yaml` written. Needs Wes's sign in. A bundle may crash on Claude Desktop's bundled Node, as the retired `.mcpb` did (untested) |
+| mcp.so | A submit form at https://mcp.so/submit asking for a GitHub URL, with paid plans reported. From web search only, the page could not be opened | Fields ready. The 2026-07-05 finding of no submission path is out of date |
+| hesreallyhim/awesome-claude-code | Web issue form, submitted by a person. Resource at least 14 days old or 100 stars. [CONTRIBUTING](https://github.com/hesreallyhim/awesome-claude-code/blob/main/CONTRIBUTING.md) | Form prefilled in Wes's voice. DashClaw not found in their README on 2026-12-29 |
 
-## Declined venues, and why (recorded per v6.2 acceptance)
+## Declined venues, and why (last verified 2026-07-05)
 
 | Venue | Reason |
 |---|---|
-| Smithery | Publishing requires an interactive web/GitHub-OAuth account session; built for HTTP-reachable/bundled servers, not a bare stdio npm package. |
-| Docker MCP Registry | Requires a Dockerfile/built image; our server is stdio-over-npx — authoring a container path just to list is new work the transport doesn't need. |
-| mcp.so | No submission mechanism found (auto-crawled directory; `mcp.so/server/dashclaw` = "Project not found", no PR/issue path). Nothing to act on. |
-| modelcontextprotocol/servers | Community list frozen; README directs to the official registry, where we are already listed. |
-| claude-plugins-official | Anthropic-curated at their discretion; no application path exists. |
-| Cline MCP Marketplace | The required attestation ("I have tested that Cline can successfully set up this server") cannot be honestly checked without a Cline environment. Revisit if/when a real Cline install test is run. |
-| ccplugins/awesome-claude-code-plugins | Mechanism vendors a plugin *copy* into their repo — a staleness/parity hazard for a fast-moving plugin; no external-marketplace link format exists there; low reach (~870★). |
-| hesreallyhim/awesome-claude-code (~48k★) | CONTRIBUTING explicitly requires a **human** submitter via their issue form. The honesty rule forbids faking one — moved to accelerants. |
+| modelcontextprotocol/servers | Community list frozen. README directs to the official registry, where we are already listed. |
+| claude-plugins-official | Anthropic curated at their discretion. No application path exists. |
+| ccplugins/awesome-claude-code-plugins | Mechanism vendors a plugin *copy* into their repo, a staleness hazard for a fast moving plugin. No external marketplace link format. Low reach. |
 
-## Accelerants (Wes's accounts; never gates)
+## Accelerants (Wes's accounts, never gates)
 
-1. **Anthropic community plugin directory** — Console form at
-   https://platform.claude.com/plugins/submit (individual-author path; the
-   Team/Enterprise path is `claude.ai` admin settings → directory
-   submissions). Paste repo URL `https://github.com/ucsandman/DashClaw`;
-   run `claude plugin validate` first.
-2. **hesreallyhim/awesome-claude-code** — file their issue form as yourself
-   (they require a human submitter); highest-reach plugin list (~48k★).
-3. **Glama listing (now the merge-blocker for awesome-mcp-servers PR
-   #9313)** — sign in at https://glama.ai/mcp/servers → **Add Server**,
-   submit `https://github.com/ucsandman/DashClaw`, and when it asks for a
-   Dockerfile paste the contents of
-   [`mcp-server/Dockerfile`](../mcp-server/Dockerfile) (verified: builds
-   and answers MCP introspection with no env vars — their checks only need
-   start + introspection). Once the listing at
-   `glama.ai/mcp/servers/ucsandman/DashClaw` exists, tell the maintainer —
-   the score badge gets pushed to the PR branch and #9313 can merge.
-   (`mcp-server/glama.json` already names `ucsandman` as maintainer for
-   the claim.)
-4. **Anthropic Connectors Directory** (Claude custom connector) — unchanged
-   from the v2.7 runbook: needs a Claude.ai **Team/Enterprise** org. The
-   instance to list is `hosted.dashclaw.io`; OAuth connector + privacy
-   policy are live (`https://hosted.dashclaw.io/api/mcp`,
-   `https://hosted.dashclaw.io/privacy`); reviewer test account is
-   self-serve via `https://hosted.dashclaw.io/connect` (Turnstile mint,
-   30 days / 10,000 actions). Form wants the connector URL, privacy URL,
-   the reviewer account, and 3 example prompts (e.g. "list my active
-   governance policies", "guard and record this deploy action", "show my
-   recent decisions").
+1. **Anthropic community plugin directory** (last verified 2026-07-05): Console
+   form at https://platform.claude.com/plugins/submit (individual author path;
+   the Team/Enterprise path is `claude.ai` admin settings, directory
+   submissions). Paste repo URL `https://github.com/ucsandman/DashClaw`. Run
+   `claude plugin validate` first.
+2. **The queue above**: Cline, Docker, Smithery, mcp.so, awesome-claude-code.
+3. **Glama release refresh**: publish a new release with
+   `npm install -g @dashclaw/mcp-server@<current>`, command `dashclaw-mcp`, and
+   placeholder values for `DASHCLAW_URL` and `DASHCLAW_API_KEY`. Placeholders are
+   required: without them the server lists no tools.
+4. **Anthropic Connectors Directory** (Claude custom connector, last verified
+   2026-07-05): needs a Claude.ai **Team/Enterprise** org. The instance to list
+   is `hosted.dashclaw.io`; OAuth connector and privacy policy
+   (`https://hosted.dashclaw.io/api/mcp`,
+   `https://hosted.dashclaw.io/privacy`); reviewer test account is self serve via
+   `https://hosted.dashclaw.io/connect` (Turnstile mint, 30 days, 10,000
+   actions). Form wants the connector URL, privacy URL, the reviewer account and
+   3 example prompts (e.g. "list my active governance policies", "guard and
+   record this deploy action", "show my recent decisions").
 
 ## Keeping the official registry current
 
-`npm run release:mcp` (idempotent) re-syncs `mcp-server/server.json`, skips
-the npm publish when the version is already up, and pushes the registry
-entry via `mcp-publisher` (one-time GitHub device-flow login on first run).
-Run it whenever the MCP server version bumps.
+`npm run release:mcp` (idempotent) re-syncs `mcp-server/server.json`, skips the
+npm publish when the version is already up, and pushes the registry entry via
+`mcp-publisher` (one time GitHub device flow login on first run). Run it whenever
+the MCP server version bumps.
 **Verify:** the registry search URL above shows the same version as
 `npm view @dashclaw/mcp-server version`.
 
 ## When any of this drifts
 
-`npm view` the packages against the manifests (standing chore), and re-check
-this file's claims whenever the connector, OAuth flow, plugin manifests, or
-any listing above changes — it is a description of live behavior, subject to
-the same documentation contract as everything else.
+Rerun `node scripts/listings/install-test.mjs`, `npm view` the packages against
+the manifests, and re-check this file's claims whenever the connector, OAuth
+flow, plugin manifests or any listing above changes. It is a description of live
+behavior, subject to the same documentation contract as everything else.

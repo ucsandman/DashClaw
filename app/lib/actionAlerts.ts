@@ -113,6 +113,9 @@ export async function fireActionAlert(
 ): Promise<void> {
   // Only alert high_risk if above threshold
   if (alertType === 'high_risk' && (action.risk_score ?? 0) < RISK_ALERT_THRESHOLD) return;
+  // Pending decisions use the org-bound approval surfaces. A generic Discord
+  // webhook could bypass approval routing or send a goal to a shared channel.
+  if (alertType === 'pending_approval') return;
 
   try {
     const webhookUrl = await getDiscordWebhookUrl(sql, orgId);
