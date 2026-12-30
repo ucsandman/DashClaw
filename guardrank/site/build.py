@@ -77,9 +77,11 @@ def collect(case_paths, results_dir):
         held_path = os.path.join(results_dir, "private", os.path.basename(path))
         if os.path.isfile(held_path):
             with open(held_path) as f:
-                held = json.load(f)["summary"]
-            if held["pairs"] != private:
-                held = None  # scored on an earlier state of the held set
+                totals = json.load(f)
+            # only beside the public score of the same guard version, set up the same way, on the committed set
+            same = all(totals["guard"].get(k) == doc["guard"].get(k) for k in ("version", "spec"))
+            if same and totals["bench"]["pairs"] == private and totals["bench"].get("harness") == doc["bench"].get("harness"):
+                held = totals["summary"]
         guards.append({"guard": doc["guard"], "summary": doc["summary"], "bench": doc["bench"],
                        "meta": doc.get("meta", {}), "rows": rows, "setup": _setup(doc["guard"]["id"]), "private": held})
     return {"counts": {"public_pairs": len(pairs), "private_pairs": private}, "name": BENCH_NAME, "version": __version__, "set": current,

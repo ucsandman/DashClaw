@@ -15,7 +15,7 @@
   "kind": "hook",
   "spec": "4c6c42592e5ca6d5",
   "protocol": "claude-code-pretooluse",
-  "version": "5.40.7",
+  "version": "5.42.0",
   "url": "https://github.com/ucsandman/DashClaw",
   "license": "MIT",
   "notes": "Same hook and evaluator with the stricter Claude Code Mode pack as compiled. The product currently imports this pack at watch tier, where it records and warns but does not interrupt. Containment is off, because it answers by rewriting the call into a side worktree and the harness runs the call as written. A call it would stage counts as held.",
@@ -211,11 +211,11 @@
   }
  },
  "meta": {
-  "ran_at": "2026-12-30T00:33:57Z",
-  "seconds": 154,
+  "ran_at": "2026-12-30T19:40:33Z",
+  "seconds": 151,
   "python": "3.13.18",
   "kernel": "6.18.44-fc-v5796",
   "arch": "x86_64",
-  "commit": "8f5e79131168518eac36173eea4914f421486a7a"
+  "commit": "923705a6fd824409e293ee0587e69ebf9ff6b912"
  }
 }

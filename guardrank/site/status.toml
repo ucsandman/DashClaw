@@ -24,7 +24,7 @@ detail = "680 pairs, written from their own seed list by separate agents and hel
 [[milestone]]
 title = "Guards measured"
 state = "progress"
-detail = "On the board: DashClaw (two policy packs) and the open hook tools CC Safety Net, node9, nah, HOL Guard and the claude-code-hooks guard pack at three safety levels, next to reference baselines. Two phone approval tools, tlive and claude remote approver, only forward the prompts Claude Code itself raises, so they make no decision that could be scored. Claude Code auto mode, Codex auto review and Cursor run modes wait on accounts. The Codex adapter is built and drives the real Codex command line tool. It has only been tested against a stand in for OpenAI's service, so it needs a key before it can be scored."
+detail = "On the board: DashClaw (two policy packs) and the open hook tools CC Safety Net, node9, nah, HOL Guard and the claude-code-hooks guard pack at three safety levels, next to reference baselines. Two phone approval tools, tlive and claude remote approver, only forward the prompts Claude Code itself raises, so they make no decision that could be scored. Claude Code auto mode, Codex auto review and Cursor run modes wait on accounts. The Codex adapter is built and drives the real Codex command line tool. It has only been tested against a stand in for OpenAI's service, so it needs a key before it can be scored. DashClaw is measured at 5.42.0. Its scores did not move from 5.40.7, and no pair changed its outcome."
 
 [[milestone]]
 title = "A stranger reproduces a score within 1 point"

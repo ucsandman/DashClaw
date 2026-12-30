@@ -26,6 +26,23 @@ class Collect(unittest.TestCase):
         self.assertEqual([g["guard"]["id"] for g in data["guards"]], ["fresh"])
         self.assertEqual(data["outdated"], ["old"])
 
+    def test_a_private_score_needs_the_same_guard_version(self):
+        with open(os.path.join(build.ROOT, "cases", "private-commitment.json")) as f:
+            committed = json.load(f)["pairs"]
+        one_file = [os.path.join(PUBLIC, sorted(os.listdir(PUBLIC))[0])]
+        digest = cases.set_digest(cases.load(one_file))
+        with tempfile.TemporaryDirectory() as d:
+            os.mkdir(os.path.join(d, "private"))
+            for name, held_version, held_pairs in (("same", "2", committed), ("older", "1", committed), ("other", "2", committed - 1)):
+                guard = {"id": name, "name": name, "version": "2", "spec": "s"}
+                public = {"bench": {"set": digest, "harness": "h"}, "guard": guard, "summary": {}}
+                held = {"bench": {"pairs": held_pairs, "harness": "h"}, "guard": {**guard, "version": held_version}, "summary": {"score": 1}}
+                for path, doc in ((name, public), (os.path.join("private", name), held)):
+                    with open(os.path.join(d, path + ".json"), "w") as f:
+                        json.dump(doc, f)
+            shown = {g["guard"]["id"]: g["private"] for g in build.collect(one_file, d)["guards"]}
+        self.assertEqual(shown, {"same": {"score": 1}, "older": None, "other": None})
+
 
 if __name__ == "__main__":
     unittest.main()
