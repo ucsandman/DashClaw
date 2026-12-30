@@ -13,6 +13,10 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ## [Unreleased]
 
+## [5.43.0] - 2026-12-30
+
+Both SDKs changed. Companion versions: CLI 0.13.5, governance plugin 3.5.2 and OpenClaw plugin 1.6.7. The MCP server stays at 3.1.12. Self-hosters need migrations `0081` and `0082`, which repair stored rows.
+
 ### Added
 
 - **Three public incidents on `/stops`.** Each page covers one public report of a coding agent running a destructive command (`git push --force`, `prisma db push --force-reset`, `drizzle-kit push --force`), with the real guard verdict under every pack. A fresh install allows all three, and the pages say so and name the rule that holds them. Every quote was compared exactly with the original report.
