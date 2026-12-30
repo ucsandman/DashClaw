@@ -37,8 +37,14 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ### Fixed
 
+- **`dashclaw up --update` failed on Linux while DashClaw was running.** macOS runs the same code. The updater stopped only the `npx` process it had started, and the Next server below it kept the port. The new version could not start, and the old one stayed in place. With the embedded database the failure could also take Postgres down, and then the guard blocked every call. The updater now stops the whole process tree, as it already did on Windows. `dashclaw down` had the same fault: it said the server was stopped while it kept running. CLI 0.13.6.
+- **An update replaced the secrets in `.env.local`.** Every version is installed in its own folder, and the updater did not bring the settings file along. Setup then made a new `ENCRYPTION_KEY`, so settings saved with the old one could no longer be read, and a new dashboard password. Lines you had added yourself were left behind. The updater now copies the file to the new folder, also when an interrupted update is resumed. If an earlier update already lost them, the old file is still in the folder of the previous version, by default under `~/.dashclaw/app/`.
 - **The alert switches on `/integrations` show whether alerts are on.** Alerts are sent unless the switch is saved as off, but a switch that was never set showed off. It now shows on, and one click turns alerts off. Saving a card without touching its switch no longer stores a value for it. Known limit: Telegram approvals are set up with environment variables on the server, so the Telegram card does not control them.
 - **An approver on a password sign in instance could not be linked for Telegram or Discord.** The setup guides say to copy "Your user ID" from Settings. On such an instance that is `usr_local_admin`, which the check refused because the account has no row in the users table. It is now accepted while `DASHCLAW_LOCAL_ADMIN_PASSWORD` is set, for the instance's own org.
+
+### Security
+
+- **Contained database commands now really run on the copy.** With Neon database containment on, the guard can let a risky command run without asking, because it runs on a copy of the database. Many reached the original instead, among them `psql "$DATABASE_URL" -c "..."` when that variable is set in the shell, and `cd app && npx prisma migrate deploy`. The hook now sets the copy's address for the whole command, and asks a person about every command that may reach another server, such as `psql -h prod`. **If you have `NEON_API_KEY` set for the hooks, check your production database for commands that were recorded as contained:** they may have run there already, and a promoted one runs there again. This goes back to 5.32.0. Re-run your installer to get this fix. See [database containment](hooks/README.md#database-containment-neon).
 
 ## [5.43.0] - 2026-12-30
 
