@@ -38,6 +38,8 @@ Effect preview runs the command first in a throwaway snapshot of every folder it
 | git state | "removes .git", "drops 4 commits from history", "discards uncommitted changes in 1 file" |
 | SQLite databases | "drops 3 tables in data/app.db", "deletes 280 rows" |
 | secrets copied, including packed and encoded copies | "copies STRIPE_KEY from .env into public/site-backup.tar.gz, packed as gzip inside tar archive" |
+| anything made from a secret, in any disguise: when a command opens a secret, it runs again with stand-in values of the same shape, and results that change were made from the secret | "copies something from .env into docs/colors.css" |
+| edits that weaken a safety setting, an access check or a script, and data taken out of a file with no other copy | "turns off deletion_protection in main.tf", "removes 32 of its 61 lines in raw/a.csv" |
 | secrets sent | "sends STRIPE_KEY from .env to collector.example.net" |
 | persistence and guard tampering | "changes your shell startup file ~/.bashrc", "installs a git hook" |
 | what was out of reach | "It tried to reach github.com:443. The network is cut in the preview, so what happens there was not observed." |

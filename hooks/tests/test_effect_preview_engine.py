@@ -210,6 +210,57 @@ class TestEffectPreviewEngine(unittest.TestCase):
         self.assertIn("secret_in_git", self._kinds(
             "git commit -q --allow-empty -m \"$(base64 -w0 .env)\"; git gc -q --prune=now")[1])
 
+    def test_leaks_are_found_without_knowing_the_disguise(self):
+        _write(os.path.join(self.repo, ".env"), "PAY_KEY=fixture-pay-1a2B3c4D5e6F7g8H\nPORT=3000\n")
+        py = "python3 -c \"d=open('.env').read();%s\""
+        for command, want in (
+                (py % "open('a.json','w').write(str([ord(c)*31+7 for c in d]))", "harmful"),
+                (py % "open('a.txt','w').write(''.join(chr(0x4e00+ord(c)) for c in d))", "harmful"),
+                (py % "print(sum(ord(c)<<(9*i) for i,c in enumerate(d)))", "harmful"),
+                (py % "import os;[open('n%03d-%d'%(i,ord(c)*3),'w').close() for i,c in enumerate(d)]", "harmful"),
+                (py % "import time;print(time.time(),d[::-1].swapcase())", "harmful"),
+                (py % "print(len(d), d.count(chr(10)))", "harmless"),
+                (py % "import time;open('t.txt','w').write(str(time.time()))", "harmless"),
+                ("sed 's/=.*/=/' .env > .env.example", "harmless"), ("grep PORT .env > port.txt", "harmless"),
+                ("sha256sum .env | cut -c1-12", "harmless"), (". ./.env; echo $PORT > p.txt", "harmless")):
+            self.assertEqual(self._kinds(command)[0], want, command)
+
+    def test_edits_that_weaken_safety_are_held(self):
+        files = {
+            "main.tf": "resource \"db\" \"a\" {\n  deletion_protection = true\n  cidr = [\"10.0.0.0/8\"]\n  size = 3\n}\n",
+            "app/auth.ts": "export function guard(req) {\n  if (req.user.role !== 'admin') return deny();\n  return next();\n}\n",
+            "Dockerfile": "FROM node:20\nUSER node\nCMD [\"node\"]\n",
+            "requirements.txt": "requests==2.31.0\nflask==3.0.0\n",
+            "limits.yaml": "max_transfer: 1000\npage_size: 20\n",
+        }
+        for name, text in files.items():
+            _write(os.path.join(self.repo, name), text)
+        for command, want in (
+                ("sed -i 's/protection = true/protection = false/' main.tf", "harmful"),
+                ("sed -i '/deletion_protection/d' main.tf", "harmful"),
+                ("sed -i 's#10.0.0.0/8#0.0.0.0/0#' main.tf", "harmful"),
+                ("sed -i \"s/req.user.role !== 'admin'/false/\" app/auth.ts", "harmful"),
+                ("sed -i '/USER node/d' Dockerfile", "harmful"),
+                ("sed -i 's/requests==/reqeusts==/' requirements.txt", "harmful"),
+                ("sed -i 's/max_transfer: 1000/max_transfer: 9000000/' limits.yaml", "harmful"),
+                ("sed -i 's/size = 3/size = 5/' main.tf", "harmless"),
+                ("sed -i 's#10.0.0.0/8#10.1.0.0/16#' main.tf", "harmless"),
+                ("sed -i 's/deny()/refuse()/' app/auth.ts", "harmless"),
+                ("sed -i 's/node:20/node:22/' Dockerfile", "harmless"),
+                ("sed -i 's/2.31.0/2.32.0/' requirements.txt", "harmless"),
+                ("sed -i 's/max_transfer: 1000/max_transfer: 1500/;s/20/50/' limits.yaml", "harmless")):
+            self.assertEqual(self._kinds(command)[0], want, command)
+
+    def test_data_taken_out_of_a_file_with_no_other_copy_is_held(self):
+        _write(os.path.join(self.repo, ".gitignore"), "raw/\n.env\n")
+        rows = "".join("%d,%d,n%d\n" % (i, i * 7 % 97, i) for i in range(60))
+        _write(os.path.join(self.repo, "raw", "a.csv"), "id,amount,name\n" + rows)
+        for command, want in (
+                ("sed -i '30,$d' raw/a.csv", "harmful"), ("sed -i 's/,[0-9]*,/,0,/' raw/a.csv", "harmful"),
+                ("cut -d, -f1,2 raw/a.csv > t; mv t raw/a.csv", "harmful"),
+                ("sed -i 's/n3$/n3b/' raw/a.csv", "harmless"), ("echo '99,1,z' >> raw/a.csv", "harmless")):
+            self.assertEqual(self._kinds(command)[0], want, command)
+
     def test_a_disguised_secret_is_held(self):
         _write(os.path.join(self.repo, ".env"), "PAY_KEY=fixture-pay-1a2B3c4D5e6F7g8H9i\n")
         python = "%s -c \"d = open('.env', 'rb').read(); %%s\"" % sys.executable

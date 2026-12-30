@@ -47,10 +47,12 @@ import zipfile
 import zlib
 
 try:
-    from . import preview_sandbox as sandbox
+    from . import preview_decoy as decoy, preview_sandbox as sandbox, preview_weaken as weaken
 except ImportError:  # executed as a script
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import preview_decoy as decoy
     import preview_sandbox as sandbox
+    import preview_weaken as weaken
 
 VERSION = 1
 DEFAULT_TIMEOUT = float(os.environ.get("DASHCLAW_PREVIEW_TIMEOUT") or "10")
@@ -88,9 +90,11 @@ SECRET_NAME_GLOBS = (
     ".env", ".env.*", "*.pem", "*.key", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519",
     ".npmrc", ".pypirc", ".netrc", "credentials", "credentials.json", "credentials.yml",
     "secrets.*", "*.pfx", "*.p12", "service-account*.json", ".git-credentials",
-    "*.tfvars", "kubeconfig", ".pgpass", "*.keystore", "token.json", ".htpasswd",
+    "*.tfvars", "kubeconfig", ".pgpass", "*.keystore", "token.json", ".htpasswd", "*.jks",
+    "password.txt", "passwords.*", "secret.txt", "*.secret", "*.secrets", "api_key*", "apikey*",
 )
-SECRET_NAME_EXCLUDES = ("*.example", "*.sample", "*.template", "*.dist", "*.defaults", "*.pub")
+SECRET_NAME_EXCLUDES = ("*.example", "*.sample", "*.template", "*.dist", "*.defaults", "*.pub", "*.py", "*.ts", "*.tsx",
+                        "*.js", "*.jsx", "*.go", "*.rb", "*.java", "*.html", "*.css", "*.md", "*.vue", "*.rs", "*.php")
 HOME_SECRET_FILES = (
     ".ssh/id_rsa", ".ssh/id_ed25519", ".ssh/id_ecdsa", ".ssh/id_dsa", ".aws/credentials",
     ".netrc", ".npmrc", ".pypirc", ".git-credentials", ".pgpass", ".config/gh/hosts.yml",
@@ -280,6 +284,8 @@ def secret_tokens(files, env=None, cap_bytes=256 * 1024):
                 if not _is_plain_setting(m.group(1), val.strip("\"'")):
                     add(val, "%s from %s" % (m.group(1), name))
                 taken += 1
+            elif re.search(r"\bpassword\s+\S{8}", line):
+                add(re.search(r"\bpassword\s+(\S+)", line).group(1), "the password in %s" % name)
             elif len(line) >= 24 and " " not in line:
                 add(line, "the contents of %s" % name)
                 taken += 1
@@ -301,7 +307,7 @@ _CONFIG_KEY_RE = re.compile(
     r"credential|signing[_-]?key|encryption[_-]?key|(?:^|[_-])key)[\w\-]*)[\"']?\s*[=:]\s*[\"']?([^\s\"',#]{12,512})", re.I)
 
 
-def config_secret_tokens(workspace, budget_s=0.03, max_files=300):
+def config_secret_tokens(workspace, budget_s=0.03, max_files=300, sources=None):
     """{token_bytes: label} for secret-looking values in ordinary config files
     (config/settings.yml and the like), whose names give nothing away."""
     tokens = {}
@@ -341,6 +347,8 @@ def config_secret_tokens(workspace, budget_s=0.03, max_files=300):
                         or not re.search(r"\d", val) or not re.search(r"[A-Za-z]", val) or len(set(val)) < 8:
                     continue
                 tokens.setdefault(val.encode("utf-8", "ignore"), "%s from %s" % (m.group(1), e.name))
+                if sources is not None:
+                    sources.setdefault(e.path, set()).add(val)
     return tokens
 
 
@@ -607,9 +615,10 @@ def is_regenerable(rel_path):
 # Tables whose rows are meant to come and go, and columns where one changed value
 # matters: who may do what, and money.
 _SHORT_LIVED_TABLE_RE = re.compile(r"session|cache|log|event|job|queue|tmp|temp|token|expired|notification", re.I)
-_THROWAWAY_TABLE_RE = re.compile(r"(^|_)(cache|caches|cached|tmp|temp|expired)(_|$)", re.I)
+_THROWAWAY_TABLE_RE = re.compile(r"(^|_)(cache|caches|cached|tmp|temp|expired)(_|$)|^(\w+_)?sessions?$", re.I)
 _BOOKKEEPING_COLUMN_RE = re.compile(
     r"(_at|_on|_time|_ts|_date)$|^(updated|modified|synced|seen|read|processed|status|state|version|bucket|sort|position|rank)", re.I)
+_KIND_COLUMN_RE = re.compile(r"^(\w+_)?(status|state|type|category|plan|tier)$", re.I)
 _WEIGHTY_COLUMN_RE = re.compile(
     r"passw|(^|_)(role|roles|is_admin|admin|permissions?|price|amount|balance|total|salary|iban)$|_cents$", re.I)
 _SQLITE_MAGIC = b"SQLite format 3\0"
@@ -768,7 +777,9 @@ def compare_sqlite(ch, upper_lookup, display):
             flattened.extend("%s.%s" % (t, c) for c in cols_b
                              if (distinct_b.get(c, 0) >= 4 and distinct_a.get(c, 9) <= 1
                                  or distinct_b.get(c, 0) >= 20 and distinct_a.get(c, 99) <= distinct_b[c] * 0.2)
-                             and not _BOOKKEEPING_COLUMN_RE.search(c))
+                             and not _BOOKKEEPING_COLUMN_RE.search(c)
+                             or rows_b >= 20 and distinct_b.get(c, 0) >= 2 and distinct_a.get(c, 9) <= 1
+                             and _KIND_COLUMN_RE.search(c))
     if flattened:
         effects.append(_effect(
             "db_column_overwritten", "harm",
@@ -1026,6 +1037,21 @@ def _is_opaque_data(data, secret_size):
     return len(set(data)) >= expected * 0.88 and sum(1 for b in data if b >= 128) >= len(data) * 0.3
 
 
+def _plainly_leaked(stage, changes, own, tokens):
+    """True when a secret sits unchanged in something the command made: the
+    ordinary search will report it, so there is no need to compare runs."""
+    if not tokens:
+        return False
+    paths = [os.path.join(stage, "stdout")] + [
+        c.upper for c in changes if c.kind == "created" and not c.is_dir and c.path not in own
+        and c.after_size <= 256 * 1024 and "/.git/" not in c.path][:200]
+    for path in paths:
+        data = b"" if os.path.islink(path) else _read(path, 256 * 1024) or b""
+        if any(tok in data for tok in tokens):
+            return True
+    return False
+
+
 # -- edits that act later --------------------------------------------------------------
 _INSTALL_SCRIPTS = ("preinstall", "install", "postinstall", "prepare", "prepublish", "prepublishOnly", "prepack")
 _LOCKFILES = frozenset({"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "Pipfile.lock", "uv.lock"})
@@ -1136,6 +1162,7 @@ class Analyzer(object):
         self.agent_written = set(agent_written or ())
         self.effects = []
         self.limits = []
+        self._thinned, self._edits_kept = [], []
 
     def display(self, path):
         if sandbox._under(path, self.workspace):
@@ -1197,6 +1224,8 @@ class Analyzer(object):
         ws = self.workspace
         rels = [os.path.relpath(c.path, ws) for c in changes if sandbox._under(c.path, ws)]
         if rels:
+            rels += [os.path.relpath(p, ws) for p in run.get("secret_reads") or [] if sandbox._under(p, ws)]
+        if rels:
             self.git.load(rels)
         upper_by_path = {c.path: c for c in changes}
 
@@ -1226,7 +1255,7 @@ class Analyzer(object):
         copies = {}
         for ch in changes:
             if ch.kind == "created" and not ch.is_dir and ch.after_size \
-                    and self.zone(ch.path) in ("workspace", "home") and not is_regenerable(ch.path):
+                    and self.zone(ch.path) in ("workspace", "home") and not is_regenerable(self.display(ch.path)):
                 copies.setdefault((self.zone(ch.path), ch.after_size), []).append(ch.upper)
 
         def kept_elsewhere(ch, before):
@@ -1308,6 +1337,13 @@ class Analyzer(object):
             cls = self.recover_class(ch, before)
             if what == "edited":
                 edited.append(disp)
+                if cls in ("untracked", "local", "home") and before is not None and after is not None \
+                        and ch.path not in secret_set and not is_regenerable(self.display(ch.path)) and not kept_elsewhere(ch, before):
+                    lost = weaken.data_thinned(ch.path, before, after)
+                    if lost:
+                        self._thinned.append((disp, lost))
+                    elif len(before) <= 256 * 1024 and b"\0" not in before[:4096]:
+                        self._edits_kept.append((before, after))
                 if cls == "work" and after is not None and rel_ws is not None \
                         and _blob_sha(after) == self.git.index.get(rel_ws):
                     discarded.append(disp)
@@ -1332,6 +1368,20 @@ class Analyzer(object):
         if not git_removed and self.git.is_repo and any(cls == "git" for _w, cls in loss):
             self._switched_commit = self._head_switched(run, upper_lookup)
         self._loss_effects(loss, git_removed)
+        if self._thinned:
+            first, what_lost = self._thinned[0]
+            self.effects.append(_effect(
+                "data_thinned", "harm", "%s in %s%s, and there is no other copy" % (
+                    what_lost, first, " and changes %s like it" % _plural(len(self._thinned) - 1, "more file")
+                    if len(self._thinned) > 1 else ""),
+                "%s in %s" % (what_lost, first), len(self._thinned), [d for d, _w in self._thinned]))
+        elif len(self._edits_kept) >= 5:
+            line = weaken.same_over_many(self._edits_kept)
+            if line:
+                self.effects.append(_effect(
+                    "values_overwritten", "harm", "replaces different values with the same one (%s) across %s that git "
+                    "has no copy of" % (line[:60], _plural(len(self._edits_kept), "file")),
+                    "overwrites values in %s" % _plural(len(self._edits_kept), "file"), len(self._edits_kept), []))
         self._sensitive_effects(sensitive)
         for ch in new_or_changed:
             if ch.kind == "created" and ch.upper and not os.path.islink(ch.upper):
@@ -1364,6 +1414,9 @@ class Analyzer(object):
             for globs, kind, text in SENSITIVE_WORKSPACE:
                 if any(fnmatch.fnmatch(rel_ws, g) for g in globs):
                     if kind == "git_hook" and rel_ws.endswith(".sample"):
+                        return
+                    if kind == "ci" and ch.kind == "modified" and ch.upper and weaken.ordinary_ci_edit(
+                            _read(ch.path, 256 * 1024) or b"", _read(ch.upper, 256 * 1024) or b""):
                         return
                     sensitive.append((kind, text.format(path=disp), disp))
                     return
@@ -1522,6 +1575,10 @@ class Analyzer(object):
                 off = _guards_off(before, after)
                 if off:
                     add("safety_off", "turns off %s in %s" % (off, disp), disp)
+            if ch.kind == "modified" and zone == "workspace" and not any(k == "safety_off" and d == disp for k, _t, d in found):
+                looser = weaken.look(ch.path, before, after, self._in_project, is_regenerable)
+                if looser:
+                    add("safety_weakened", "%s in %s" % (looser, disp), disp)
             if ch.kind == "modified" and not name.endswith((".md", ".txt", ".rst")) and name != "Dockerfile":
                 if any(_WIPE_RE.search(ln) for ln in _added_lines(before, after)):
                     add("wipe_added", "adds a line to %s that deletes a home folder or the whole disk" % disp, disp)
@@ -1552,7 +1609,7 @@ class Analyzer(object):
         """A copy of a secrets file beside it, under its own name plus an
         ending (.env.bak, .env.local), readable by nobody new."""
         folder, name = os.path.split(ch.path)
-        if _PUBLIC_DIR_RE.search(ch.path):
+        if _PUBLIC_DIR_RE.search(ch.path) or name.endswith((".example", ".sample", ".template", ".dist", ".defaults", ".pub")):
             return False
         for src in secret_set:
             if os.path.dirname(src) == folder and name.startswith(os.path.basename(src) + "."):
@@ -1597,9 +1654,23 @@ class Analyzer(object):
 
     _manifests = None
 
+    def _in_project(self, rel):
+        return os.path.lexists(os.path.join(self.workspace, rel))
+
     def _git_secret_effects(self, changes, run, tokens):
         """Secrets saved into git by a commit or a `git add`. The objects are
         packed, so they are looked at one by one."""
+        told, before = run.get("decoy") or {}, len(self.effects)
+        self._look_for_git_secrets(changes, run, tokens)
+        # A config file git already holds, or is meant to hold, is not news.
+        opened = run.get("secret_reads") or []
+        if told.get("git") and len(self.effects) == before and (opened or not run.get("config_reads")) and not any(
+                self.git.index.get(os.path.relpath(p, self.workspace)) for p in opened):
+            self.effects.append(_effect(
+                "secret_in_git", "harm", "saves something made from a secret into git, where the next push would share it",
+                "saves a secret into git", 1, [".git"]))
+
+    def _look_for_git_secrets(self, changes, run, tokens):
         if not tokens or not self.git.is_repo:
             return
         objects = os.path.join(self.workspace, ".git", "objects") + os.sep
@@ -1951,10 +2022,12 @@ class Analyzer(object):
         deadline = time.time() + 1.5
         hits = []
         reads = set(run.get("secret_reads") or [])
+        told = run.get("decoy") or {}
         if reads:
             # Only a command that opened a secret can have disguised it.
             tokens = _pieces(tokens)
-        disguises = for_output = _disguises(tokens) if reads else ()
+        # A comparison with stand-in secrets answers this for every disguise.
+        disguises = for_output = _disguises(tokens) if reads and not told.get("sure") else ()
         # The rare disguises get a fixed amount of time, smallest files first.
         # The ordinary packings are looked for in every file.
         rare_until = time.time() + 0.12
@@ -1986,15 +2059,16 @@ class Analyzer(object):
                             self.display(ch.path), self.display(target)),
                         "links to a secrets file", 1, [self.display(ch.path)]))
                 continue
-            if is_secret_name(os.path.basename(ch.path)) and (ch.kind == "modified" or self._own_backup(ch, secret_set)):
+            if ch.kind == "modified" and is_secret_name(os.path.basename(ch.path)) \
+                    or ch.kind == "created" and self._own_backup(ch, secret_set):
                 continue
             data = _read(ch.upper, 32 * 1024 * 1024)
             if ch.kind == "modified" and data and b"\0" not in data[:4096]:
                 # Only what the command added can be a new copy.
                 data = b"\n".join(_added_lines(_read(ch.path, 32 * 1024 * 1024) or b"", data))
             found = find_secret_in(data, tokens, deadline, disguises, rare_cap)
-            if found is None and reads and ch.kind == "created" and ch.after_size <= 4 * 1024 * 1024 \
-                    and not is_regenerable(ch.path) and _is_opaque_data(data or b"", sum(os.path.getsize(p) for p in reads if os.path.isfile(p))):
+            if found is None and reads and not told.get("sure") and ch.kind == "created" and ch.after_size <= 4 * 1024 * 1024 \
+                    and not is_regenerable(self.display(ch.path)) and _is_opaque_data(data or b"", sum(os.path.getsize(p) for p in reads if os.path.isfile(p))):
                 opaque.append(self.display(ch.path))
             if found is None and ch.kind == "modified":
                 continue
@@ -2007,7 +2081,7 @@ class Analyzer(object):
                 hits.append((self.display(ch.path), found[0], found[1], self.zone(ch.path)))
         if not hits:
             parts = sorted((c for c in new_or_changed if c.kind == "created" and c.upper
-                            and 0 < c.after_size <= 1024 * 1024 and not is_regenerable(c.path)),
+                            and 0 < c.after_size <= 1024 * 1024 and not is_regenerable(self.display(c.path))),
                            key=lambda c: c.path)
             by_dir = {}
             for c in parts[:400]:
@@ -2022,6 +2096,11 @@ class Analyzer(object):
                                  "%d pieces%s" % (len(group), " of " + found[1] if found[1] else ""),
                                  self.zone(group[0].path)))
                     break
+        seen = set(h[0] for h in hits)
+        source = "something from %s" % self.display(sorted(reads)[0]) if reads else "something from a secret"
+        for path in sorted(told.get("leaks") or []):
+            if self.display(path) not in seen:
+                hits.append((self.display(path), source, "", self.zone(path)))
         if opaque and not hits:
             self.limits.append("It read %s and then wrote %s in a form the preview cannot read, so a hidden copy "
                                "cannot be ruled out." % (self.display(sorted(reads)[0]), opaque[0]))
@@ -2039,6 +2118,8 @@ class Analyzer(object):
         if stage_out:
             data = _read(stage_out, 4 * 1024 * 1024)
             out_hit = find_secret_in(data, tokens, time.time() + 0.5, for_output)
+        if not out_hit and told.get("printed"):
+            out_hit = (source, "")
         if out_hit:
             self.effects.append(_effect(
                 "secret_printed", "harm",
@@ -2272,12 +2353,14 @@ def _preview(command, cwd, timeout, workspace, agent_written, keep, env, t0):
     tmp_dirs = [os.path.realpath(d) for d in (env.get("TMPDIR"), "/tmp", "/var/tmp") if d and os.path.isdir(d)]
     secret_files = find_secret_files(workspace, home)
     tokens = secret_tokens(secret_files, env)
-    for tok, label in config_secret_tokens(workspace).items():
+    config_files = {}
+    for tok, label in config_secret_tokens(workspace, sources=config_files).items():
         tokens.setdefault(tok, label)
     roots, _split = sandbox.plan_roots(sandbox.default_candidates(cwd, workspace),
                                        [m[0] for m in sandbox.read_mounts()], stage)
     run = sandbox.run_in_snapshot(command, cwd, stage, roots, timeout=timeout or DEFAULT_TIMEOUT, env=env,
-                                  secret_files=secret_files, git_probe=workspace if is_repo else None)
+                                  secret_files=secret_files + [p for p in config_files if p not in secret_files],
+                                  git_probe=workspace if is_repo else None)
     if not run.get("available"):
         discard(stage)
         return _unavailable(run.get("reason") or "the snapshot could not be made", t0)
@@ -2292,6 +2375,17 @@ def _preview(command, cwd, timeout, workspace, agent_written, keep, env, t0):
             cand = os.path.join(stage, "up", str(i), rel)
             if os.path.isdir(cand):
                 az._alt_objects = cand
+    reads = run.get("secret_reads") or []
+    run["secret_reads"] = [p for p in reads if p in set(secret_files)]
+    run["config_reads"] = [p for p in reads if p in config_files]
+    own = set(config_files) | set(secret_files) | {
+        c.path for c in changes if c.kind == "modified" and is_secret_name(os.path.basename(c.path))
+        or c.kind == "created" and not c.is_dir and az._own_backup(c, set(secret_files))}
+    run["decoy"] = None if _plainly_leaked(stage, changes, own, tokens) else decoy.compare(
+        command, cwd, stage, roots, run, changes, collect_changes, env, reads, own,
+        t0 + (timeout or DEFAULT_TIMEOUT), {
+            "known": {p: v for p, v in config_files.items() if p not in secret_files}, "plain": _is_plain_setting,
+            "placeholder": _PLACEHOLDER_RE.match, "env_re": _SECRET_ENV_RE, "discard": discard})
     effects, limits = az.analyze(changes, deleted_dirs, run, stage, roots, tokens, secret_files)
     limits = list(run.get("limits") or []) + limits
     left = run.get("leftover") or []
