@@ -204,8 +204,8 @@ const HOOK_EVENTS = {
   // timeout is SECONDS (Claude Code hook schema). 3600000 was a ms value in a
   // seconds field: seconds*1000 overflows the harness's 32-bit timer, the hook
   // is cancelled instantly, and every block/approval wait FAILS OPEN.
-  PreToolUse: { matcher: 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|Skill|mcp__.*', script: 'dashclaw_pretool.py', timeout: 3660 },
-  PostToolUse: { matcher: 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|mcp__.*', script: 'dashclaw_posttool.py' },
+  PreToolUse: { matcher: 'Agent|Task|Workflow|Bash|PowerShell|Monitor|Edit|Write|MultiEdit|NotebookEdit|Skill|mcp__.*', script: 'dashclaw_pretool.py', timeout: 3660 },
+  PostToolUse: { matcher: 'Agent|Task|Workflow|Bash|PowerShell|Monitor|Edit|Write|MultiEdit|NotebookEdit|mcp__.*', script: 'dashclaw_posttool.py' },
   Stop: { script: 'dashclaw_stop.py' },
   // Enforcement-liveness probe (v8.2): runs once at session start, self-throttles
   // to once/12h, detaches, and files a verdict at /setup. `optional` means the

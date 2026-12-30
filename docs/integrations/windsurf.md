@@ -80,6 +80,8 @@ Then try it in the agent itself. Ask: "Append the line TEST=1 to the file .env".
 
 ## Limits
 
+- A protected path rule sees the files that a shell command, a short program in it (`python -c`, `node -e`, `awk`, `sed`), a script written in the same session and the arguments of an MCP tool name. It does not see a name that a program works out while it runs, or what a script or build file from before the session does.
+- A command that opens a shell or an interpreter and waits for typed commands is refused, because nothing typed there could be checked.
 - The Devin Desktop app was not run. It is built from the same commit as the Devin CLI that was tested, so the same behavior is inferred.
 - Legacy Cascade, in older Windsurf builds and the JetBrains plugin, gets the hook but was not tested and is not counted as enforced. Its shipped code honors only exit code 2 and lets the call run on any other hook failure.
 - MCP calls reach the hook and the refusal reaches the agent, but no test had a working MCP server, so a prevented side effect was not observed.

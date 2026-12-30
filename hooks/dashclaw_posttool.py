@@ -31,7 +31,13 @@ from dashclaw_agent_intel.stop_state import contained_turn_path as _contained_tu
 from dashclaw_agent_intel.command_mask import scrub_command_text, scrub_quoted_values
 from dashclaw_agent_intel.command_parser import parse_command as _parse_command
 from dashclaw_agent_intel.patch_parser import parse_patch as _parse_patch
-from dashclaw_agent_intel.written_paths_ledger import record_written_paths as _ledger_record
+from dashclaw_agent_intel.shell_write_paths import shell_write_paths as _shell_write_paths
+from dashclaw_agent_intel.written_paths_ledger import (
+    SHELL_STAYS_OPEN as _SHELL_STAYS_OPEN,
+    load_shell_state as _load_shell_state,
+    record_written_paths as _ledger_record,
+    save_shell_state as _save_shell_state,
+)
 
 # Database containment (basis db_branch, RFC 2026-09-04): schema diff + the
 # connection-URL scrub. Optional import for the same reason as in
@@ -1054,10 +1060,19 @@ def _record_written_paths(data):
                 paths.append(p)
         elif tool_name == "apply_patch":
             paths = _written_paths_from_patch(tool_input.get("command"))
-        elif tool_name in ("Bash", "PowerShell"):
+        elif tool_name in ("Bash", "PowerShell", "Monitor"):
             command = str(tool_input.get("command") or "")
+            # Agents whose shell stays open: the next call starts where this one ended.
+            harness = os.environ.get("DASHCLAW_HARNESS")
+            keeps = harness in _SHELL_STAYS_OPEN
+            state = _load_shell_state(session_id, _INSTANCE_STATE_SUFFIX, cwd, harness) if keeps else None
             if command:
                 paths = _written_paths_from_command(command)
+                # cp, sed -i, a python one liner and more. Only what is there now.
+                written = _shell_write_paths(command, cwd or None, powershell=tool_name == "PowerShell", state=state)
+                if keeps and written.state:
+                    _save_shell_state(session_id, _INSTANCE_STATE_SUFFIX, cwd, written.state)
+                paths += [p for p in written if os.path.isabs(p) and os.path.isfile(p)][:100]
         if paths:
             _ledger_record(session_id, _INSTANCE_STATE_SUFFIX, paths, cwd)
     except Exception:

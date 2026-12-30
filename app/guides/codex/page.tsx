@@ -35,14 +35,14 @@ command = "node"
 args = ["/path/to/DashClaw/mcp-server/bin/dashclaw-mcp.js", "--agent-id", "codex"]
 
 [[hooks.PreToolUse]]
-matcher = "Bash|Edit|Write|MultiEdit"
+matcher = "Bash|Edit|Write|MultiEdit|mcp__.*"
 [[hooks.PreToolUse.hooks]]
 type = "command"
 command = "python /Users/<you>/.codex/hooks/dashclaw/dashclaw_pretool.py --agent-id codex"
 timeout = 3600
 
 [[hooks.PostToolUse]]
-matcher = "Bash|Edit|Write|MultiEdit"
+matcher = "Bash|Edit|Write|MultiEdit|mcp__.*"
 [[hooks.PostToolUse.hooks]]
 type = "command"
 command = "python /Users/<you>/.codex/hooks/dashclaw/dashclaw_posttool.py --agent-id codex"
@@ -212,9 +212,9 @@ codex hooks trust ~/.codex/config.toml:stop:0:0
 ### Tool surface
 Codex reports every shell tool to hooks as Bash, and edits files with
 apply_patch. The matcher in the managed config.toml block is
-"Bash|Edit|Write|MultiEdit", and Codex lets Edit and Write match apply_patch,
-so both are checked. Newer models run their tools from a script (code mode).
-Those calls go through the same hook.
+"Bash|Edit|Write|MultiEdit|mcp__.*", and Codex lets Edit and Write match
+apply_patch, so both are checked, and so is every MCP tool call. Newer models
+run their tools from a script (code mode). Those calls go through the same hook.
 
 One patch can add, update, delete and move many files. DashClaw reads every
 path out of the patch, and one protected path is enough to block all of it. A
@@ -223,8 +223,8 @@ that touches more files than one check can hold is refused, and Codex is told
 to split it.
 
 ### What the hook does not see
-- MCP tools and Codex's other built-in tools are outside the matcher. They are
-  governed only when Codex calls the DashClaw MCP tools itself.
+- Codex's other built-in tools are outside the matcher. They are governed only
+  when Codex calls the DashClaw MCP tools itself.
 - Text typed into a command that is already running is not checked again. The
   command was checked when it started.
 - Codex runs the tool call when a hook crashes or times out. DashClaw answers a

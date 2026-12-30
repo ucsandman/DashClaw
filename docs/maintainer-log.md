@@ -135,14 +135,44 @@ an empty edit. All of it is bound now, and a deletion says so. I also tried to
 bind the folder and took it back: plan steps, denied ones included, are matched
 by the act, and a plan names a command without a folder.
 
+Then came the final check that Wes had asked for: a separate agent, with its own
+files and rules, on 34 pairs of agent and version. It found what I had written
+down as a limit and moved on from. Direct writes were blocked, but the agent
+could write the same file with a one line Python program, with a script it wrote
+first and ran later, with `xargs`, `find -exec`, or by typing into a shell it had
+left open. By the rule Wes set, no agent passed every case. It also found a
+direct one: the hook never read the path of a notebook edit. A second agent then
+went through every tool of every program and found that Claude Code's PowerShell
+tool was missing from our matcher, and that Codex never sent us an MCP call.
+
+The hook now reads inline programs, scripts of the session, notebook paths and
+the arguments of tools it does not know, and it refuses a command that opens a
+shell and waits for typing. I replayed 2378 commands from my own session to see
+what the stricter reader breaks. The first try refused six harmless ones, the
+final one none.
+
+A review of that new code found two ways to make it worse than what it replaced.
+A command of 1600 characters could use up the memory of the hook. The system
+then killed it, and our own launcher told Claude Code to go ahead. A state file
+in the temp folder, blown up to three gigabytes, did the same without any clever
+command, in the released hook too. The launcher now blocks, and the hook limits
+its memory and time. The review also saw passwords from inside a script and the
+address of a mail go out as "file names", and `bun test`, a shell `case` and a
+Jira issue with a list refused. All of it is fixed, and each has a test.
+
+A name that a program works out while it runs stays out of reach
+for any reader of text. The guides say so, and point to a sandbox.
+
 The Hermes installer could add a second `hooks:` key to a config that had one.
 Hermes then drops the whole file and runs on defaults. It now merges or stops.
 `hermes dashclaw doctor`, which our own docs tell people to run, had never
 worked on Hermes 1.1.2.
 
-Still open. A path rule does not see a write made inside a program such as
-`python -c`. A file name the hook cannot work out is marked on the record and
-raises the risk score, and that is all. After ten asks of one shape in a day a
+Still open. A path rule does not see a file name that a program works out while
+it runs, or what a script or build file from before the session does. A write
+without a readable name is marked on the record and raises the risk score, and
+that is all. A command that a Claude Code skill runs while it loads is no tool
+call, so no hook hears of it. After ten asks of one shape in a day a
 hold becomes a warning unless the policy is marked ungrantable. A standing grant
 for one folder also clears the approval for any other file in the same call.
 An approval for a command with a relative path fits the same command in another

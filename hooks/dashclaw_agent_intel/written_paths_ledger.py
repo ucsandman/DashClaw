@@ -30,6 +30,8 @@ from .bash_classifier import (
     _SPEND_URL_RE,
     classify_bash,
 )
+from .command_mask import holds_secret
+from .state_files import read_state
 
 _SESSION_ID_SAFE_RE = re.compile(r"[^A-Za-z0-9._-]")
 _GIT_BASH_DRIVE_RE = re.compile(r"^/([a-zA-Z])(/|$)")
@@ -134,10 +136,9 @@ def normalize_exec_path(path, cwd, platform=None):
 
 def _load_entries(path, now):
     try:
-        with open(path, encoding="utf-8") as f:
-            data = json.load(f)
-        entries = data.get("entries") or []
-    except (OSError, ValueError):
+        data = json.loads(read_state(path))
+        entries = list(data.get("entries") or [])
+    except (OSError, ValueError, TypeError, AttributeError, RecursionError):
         return []
     ttl = _ttl_seconds()
     fresh = []
@@ -228,6 +229,62 @@ def lookup_written_path(session_id, instance_suffix, path, cwd, now=None):
         return None
 
 
+def written_script_text(session_id, instance_suffix, path, cwd):
+    """The text of a script this session wrote. None: it did not write that
+    file. False: it did, but the text cannot be read or is too long."""
+    recorded = lookup_written_path(session_id, instance_suffix, path, cwd)
+    if not recorded:
+        return None
+    try:
+        if not os.path.isfile(recorded) or os.path.getsize(recorded) > _CONTENT_CAP_BYTES:
+            return False
+        with open(recorded, "rb") as f:
+            text = f.read(_CONTENT_CAP_BYTES)
+        return False if b"\0" in text else text.decode("utf-8", errors="replace")
+    except OSError:
+        return False
+
+
+# Agents whose shell stays open, so that `cd secrets` counts for the next call.
+# Seen on the real programs, except for the Cursor editor: its hook also serves
+# a program that starts a new shell for every call, so there both folders count.
+SHELL_STAYS_OPEN = frozenset({"hermes", "openhands", "cursor"})
+SHELL_MAY_STAY_OPEN = frozenset({"cursor"})
+
+
+def _shell_state_path(session_id, instance_suffix):
+    return ledger_path(session_id, instance_suffix).replace("dashclaw_written_paths_", "dashclaw_shell_state_")
+
+
+def load_shell_state(session_id, instance_suffix, cwd, harness):
+    """The folders and variables a shell that stays open was left with, or None.
+    A harness that follows the shell itself reports another cwd: then that counts."""
+    try:
+        state = json.loads(read_state(_shell_state_path(session_id, instance_suffix)))
+    except (OSError, ValueError, RecursionError):
+        return None
+    if not isinstance(state, dict) or state.get("cwd") != (cwd or ""):
+        return None
+    folders, variables = state.get("folders"), state.get("vars")
+    if not isinstance(folders, list) or not isinstance(variables, dict):
+        return None
+    if harness in SHELL_MAY_STAY_OPEN:
+        folders = [cwd or "", *folders]
+    return {"folders": folders, "vars": variables}
+
+
+def save_shell_state(session_id, instance_suffix, cwd, state):
+    """Only for this user to read, and never with the value of a secret."""
+    variables = {name: value for name, value in state["vars"].items() if not holds_secret(name, value)}
+    try:
+        path = _shell_state_path(session_id, instance_suffix)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0), 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"folders": state["folders"], "vars": variables, "cwd": cwd or ""}, f)
+    except (OSError, TypeError, ValueError):
+        pass
+
+
 def is_recently_written(session_id, instance_suffix, path, cwd, now=None):
     """True when this session recorded a TTL-fresh write to `path`."""
     return lookup_written_path(session_id, instance_suffix, path, cwd, now=now) is not None
@@ -235,10 +292,11 @@ def is_recently_written(session_id, instance_suffix, path, cwd, now=None):
 
 def delete_ledger(session_id, instance_suffix):
     """Session-end hygiene (Stop hook). Best-effort."""
-    try:
-        os.remove(ledger_path(session_id, instance_suffix))
-    except OSError:
-        pass
+    for path in (ledger_path(session_id, instance_suffix), _shell_state_path(session_id, instance_suffix)):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
 
 
 # ---------------------------------------------------------------------------
@@ -349,7 +407,7 @@ def grade_script_content(path, cap_bytes=_CONTENT_CAP_BYTES):
     readable=False means missing/oversized/undecodable — the caller applies
     the review-band floor for that case."""
     try:
-        if os.path.getsize(path) > cap_bytes:
+        if not os.path.isfile(path) or os.path.getsize(path) > cap_bytes:
             return {"readable": False, "risk_score": 0, "validations": []}
         with open(path, "rb") as f:
             raw = f.read(cap_bytes + 1)

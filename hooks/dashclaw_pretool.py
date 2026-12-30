@@ -17,6 +17,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -122,12 +123,16 @@ from dashclaw_agent_intel import classify_bash, scan_file_operation, classify_to
 from dashclaw_agent_intel.bash_classifier import is_bounded_rm, is_regenerable_artifact_rm
 from dashclaw_agent_intel.command_mask import scrub_command_text, scrub_quoted_values, scrub_values
 from dashclaw_agent_intel.command_parser import parse_command
+from dashclaw_agent_intel.state_files import read_state
 from dashclaw_agent_intel.patch_parser import PatchFile, parse_patch, resolve_patch_path
-from dashclaw_agent_intel.shell_write_paths import MAX_PATHS, shell_write_paths, through_link
+from dashclaw_agent_intel.shell_write_paths import MAX_PATHS, argument_write_paths, shell_write_paths, through_link
 from dashclaw_agent_intel.written_paths_ledger import (
     extract_exec_candidates,
     grade_script_content,
+    SHELL_STAYS_OPEN,
+    load_shell_state,
     lookup_written_path,
+    written_script_text,
 )
 from dashclaw_agent_intel.file_scanner import is_placeholder_path
 from dashclaw_agent_intel.tool_recognizer import ungoverned_default_categories
@@ -709,6 +714,24 @@ def _clip_units(text, cap):
     return text
 
 
+def _script_text(path):
+    """For the write path reader: a script this session wrote is read too."""
+    return written_script_text(_SESSION_ID, _INSTANCE_STATE_SUFFIX, path, _HOOK_CWD) if _SESSION_ID else None
+
+
+def _shell_state():
+    harness = os.environ.get("DASHCLAW_HARNESS")
+    if _SESSION_ID and harness in SHELL_STAYS_OPEN:
+        return load_shell_state(_SESSION_ID, _INSTANCE_STATE_SUFFIX, _HOOK_CWD, harness)
+    return None
+
+
+def _unseen_writes(write_paths):
+    """A path rule cannot match a file it was never told about: say so on the record."""
+    return [{"check": "write_paths", "result": "warn",
+             "reason": scrub_command_text("path rules did not see " + "; ".join(write_paths.unresolved))[:300]}] if write_paths.unresolved else []
+
+
 def _enrich_bash(tool_input: dict, tool_info: dict, label: str = "Bash") -> dict:
     """Run the command classifier and build enriched intel for a Bash or
     PowerShell tool call. PowerShell rides the same path: the classifier
@@ -718,7 +741,8 @@ def _enrich_bash(tool_input: dict, tool_info: dict, label: str = "Bash") -> dict
     command = tool_input.get("command") or ""
     # Read what the command writes first: it has limits of its own, and a
     # command past them is refused without the other checks looking at it.
-    write_paths = shell_write_paths(command, _HOOK_CWD or WORKSPACE, powershell=label == "PowerShell")
+    write_paths = shell_write_paths(command, _HOOK_CWD or WORKSPACE, powershell=label == "PowerShell",
+                                    script_text=_script_text, state=_shell_state())
     if write_paths.refused:
         return {
             "action_type": "other",
@@ -764,12 +788,8 @@ def _enrich_bash(tool_input: dict, tool_info: dict, label: str = "Bash") -> dict
     risk_score, stx_validations, stx_target = _apply_script_then_execute(parsed, risk_score)
 
     if write_paths.unresolved:
-        # A path rule cannot match a file it was never told about. Say so on
-        # the record, and do not let the call pass as a harmless one.
-        risk_score = max(risk_score, 50)
-        stx_validations = stx_validations + [{
-            "check": "write_paths", "result": "warn",
-            "reason": "path rules did not see " + "; ".join(write_paths.unresolved)[:300]}]
+        risk_score = max(risk_score, 50)  # not a harmless call
+        stx_validations = stx_validations + _unseen_writes(write_paths)
 
     risk_score = min(risk_score, 100)
 
@@ -807,7 +827,11 @@ def _enrich_bash(tool_input: dict, tool_info: dict, label: str = "Bash") -> dict
 
 def _enrich_file(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
     """Run file scanner and build enriched intel for a file tool call."""
-    path = tool_input.get("file_path") or tool_input.get("path") or "unknown"
+    names = ("file_path", "notebook_path", "path")
+    if tool_name == "NotebookEdit":
+        names = ("notebook_path", "file_path", "path")
+    path = next((tool_input[name] for name in names if tool_input.get(name)), None)
+    unnamed, path = path is None, path or "unknown"
     content = tool_input.get("content") or ""
     # Set by the adapters: no canonical tool deletes a file, so it comes as an edit.
     deletes = tool_input.get("deletes_file") is True
@@ -834,12 +858,14 @@ def _enrich_file(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
     risk_score = min(risk_score, 100)
 
     return {
+        # A path rule has nothing to compare, so the call cannot be let through.
+        **({"refused": "DashClaw cannot check this change because the call does not name the file."} if unnamed else {}),
         "action_type": action_type,
         "risk_score": risk_score,
         "reversible": not deletes,
         "declared_goal": _bound_goal("%s: %s" % (tool_name, path), tool_input)
         # Neither sends an act, so the goal has to tell the calls apart.
-        if tool_name == "NotebookEdit" or path == "unknown" else "%s: %s%s" % (tool_name, path, " (deletes the file)" if deletes else ""),
+        if tool_name == "NotebookEdit" or unnamed else "%s: %s%s" % (tool_name, path, " (deletes the file)" if deletes else ""),
         # `target` is forwarded into the guard context so a protected_path policy
         # (Behavior Learning) can match the file being written. It is the only
         # path field that survives guard input validation.
@@ -951,6 +977,20 @@ def _enrich_patch(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
     }
 
 
+def _enrich_arguments(tool_name: str, tool_input: dict) -> dict:
+    """The files and commands a call names in its arguments, for any tool that
+    has no reader of its own: `target` and `write_paths` for the path rules."""
+    found = argument_write_paths(tool_name, tool_input, _HOOK_CWD or WORKSPACE, _script_text)
+    out = {}
+    if found.refused:
+        out["refused"] = "DashClaw cannot check this call because %s." % found.refused
+    if found:
+        out.update(target=found[0], write_paths=found)
+    if found.unresolved:
+        out.update(risk_score=50, intel={"arguments": {"validations": _unseen_writes(found)}})
+    return out
+
+
 def _enrich_mcp(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
     """Check MCP server health and build enriched intel for an mcp__ tool."""
     # Extract server name: mcp__<server>__<method>
@@ -967,9 +1007,11 @@ def _enrich_mcp(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
     if not health["healthy"]:
         risk_score += 15
 
-    risk_score = min(risk_score, 100)
+    said = _enrich_arguments(tool_name, tool_input)
+    risk_score = min(max(risk_score, said.pop("risk_score", 0)), 100)
 
     return {
+        **said,
         "action_type": "api",
         "risk_score": risk_score,
         "reversible": True,
@@ -981,6 +1023,7 @@ def _enrich_mcp(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
                 "healthy": health["healthy"],
                 "error": health["error"],
             },
+            **said.get("intel", {}),
         },
     }
 
@@ -1000,16 +1043,18 @@ def _enrich_default(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
         "unknown": "other",
     }
     action_type = category_action_map.get(category, "other")
+    said = _enrich_arguments(tool_name, tool_input)
 
     return {
+        **said,
         "action_type": action_type,
-        "risk_score": base_risk,
+        "risk_score": max(base_risk, said.get("risk_score", 0)),
         "reversible": True,
         # Same full-visibility rule as the Bash path: slice the WHOLE goal to the
         # server cap (2000), never the payload to 120 — operators judge approvals
         # by this string.
         "declared_goal": _bound_goal("%s: %s" % (tool_name, json.dumps(scrub_values(tool_input))), tool_input),
-        "intel": {},
+        "intel": said.get("intel", {}),
     }
 
 
@@ -1296,8 +1341,7 @@ def _read_containment_session_state(session_id):
     predates F1 (no base_sha field) -- callers fall back accordingly."""
     path = _containment_session_state_path(session_id)
     try:
-        with open(path, encoding="utf-8") as f:
-            data = json.loads(f.read())
+        data = json.loads(read_state(path))
         worktree_path = data.get("worktree_path")
         ref = data.get("ref")
         base_sha = data.get("base_sha")
@@ -2232,6 +2276,18 @@ def _rejection_detail(body):
     return detail[:400]
 
 
+def _refuse(context, tool_use_id, detail):
+    """The hook itself blocks a call that no rule could be checked against.
+    The server is not asked, so the row in the ledger is written here."""
+    if len(context.get("write_paths") or ()) > MAX_PATHS:
+        context["write_paths"] = context["write_paths"][:MAX_PATHS]
+    action_id = _extract_action_id(create_action({**context, "risk_score": 100, "reasoning": detail}, status="blocked") or {})
+    if HOOK_MODE == "observe" and action_id:  # as in handle_block: the call runs all the same
+        _write_unenforced_action_state(tool_use_id, action_id, "block")
+        append_turn_action(_SESSION_ID, action_id)
+    handle_guard_unavailable(context, tool_use_id, reason="rejected", detail=detail)
+
+
 def handle_guard_unavailable(context, tool_use_id, reason="unreachable", detail=None):
     """Guard call did not yield a decision. Behavior governed by
     DASHCLAW_GUARD_UNAVAILABLE_POLICY.
@@ -2337,8 +2393,7 @@ def _read_demo_check_cache(path):
     A negative entry ("unreachable", written when the probe failed) uses its
     own short TTL so a recovered instance is re-probed within a minute."""
     try:
-        with open(path, encoding="utf-8") as f:
-            ts_line, mode_line = f.read().strip().split("\n", 1)
+        ts_line, mode_line = read_state(path, 1024).strip().split("\n", 1)
         mode = mode_line.strip()
         ttl = DEMO_CHECK_NEGATIVE_TTL_SECONDS if mode == "unreachable" else DEMO_CHECK_TTL_SECONDS
         if time.time() - float(ts_line) < ttl:
@@ -3002,6 +3057,11 @@ def main():
     _HOOK_CWD = data.get("cwd") or ""
     _HARNESS_CALL = data.get("harness_call")
 
+    if tool_name == "Monitor" and isinstance(tool_input, dict) and isinstance(tool_input.get("command"), str):
+        # Claude Code: a shell command that keeps running in the background.
+        tool_name = "Bash"
+        data.setdefault("harness_tool_name", "Monitor")
+
     # Step 1: Classify the tool using the intel module
     tool_info = classify_tool(tool_name, tool_input)
 
@@ -3013,8 +3073,8 @@ def main():
     with _time_limit(ENRICH_TIMEOUT):
         enrichment = _enrich_tool(tool_name, tool_input, tool_info)
 
-    # Step 4: Build guard context
-    context = _build_guard_context(tool_name, tool_info, enrichment, tool_input)
+        # Step 4: Build guard context
+        context = _build_guard_context(tool_name, tool_info, enrichment, tool_input)
     # An adapter that translates tool names also says what its harness calls
     # the tool. Policies that list tools match either name.
     harness_name = data.get("harness_tool_name")
@@ -3027,12 +3087,10 @@ def main():
     _attach_client_capabilities(context, tool_name, tool_input)
 
     if enrichment.get("refused"):
-        handle_guard_unavailable(context, tool_use_id, reason="rejected", detail=enrichment["refused"])
+        _refuse(context, tool_use_id, enrichment["refused"])
     if len(context.get("write_paths") or ()) > MAX_PATHS:
         if len(context["write_paths"]) > MAX_PATHS * _BATCH_LIMIT:
-            context["write_paths"] = context["write_paths"][:MAX_PATHS]
-            handle_guard_unavailable(context, tool_use_id, reason="rejected",
-                                     detail="This call changes too many files to check at once. Split it into smaller steps.")
+            _refuse(context, tool_use_id, "This call changes too many files to check at once. Split it into smaller steps.")
         context["write_paths"], unanswered = _deciding_paths(context)
         if unanswered:
             handle_guard_unavailable(context, tool_use_id, reason="transient")
@@ -3097,13 +3155,45 @@ def _stop(message):
 def _time_limit(seconds):
     """Reading a command must end. A harness that loses patience with this hook
     runs the tool, so this hook has to lose patience first."""
-    timer = threading.Timer(seconds, _stop, ["reading this tool call took longer than %d seconds." % seconds])
+    late = ["reading this tool call took longer than %d seconds." % seconds]
+    timer = threading.Timer(seconds, _stop, late)
     timer.daemon = True
     timer.start()
+    # A long regular expression keeps the timer's thread waiting, a signal not.
+    alarm = hasattr(signal, "setitimer") and threading.current_thread() is threading.main_thread()
+    if alarm:
+        before = signal.signal(signal.SIGALRM, lambda *_: _stop(*late))
+        signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        with _memory_limit():
+            yield
+    finally:
+        timer.cancel()
+        if alarm:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, before)
+
+
+@contextlib.contextmanager
+def _memory_limit():
+    """At most 1 GB more than now. Then Python raises MemoryError, which ends in
+    a block. Without it the system kills the hook, and the tool call runs."""
+    try:
+        import resource
+        with open("/proc/self/statm", encoding="ascii") as f:
+            used = int(f.read().split()[0]) * resource.getpagesize()
+        soft, hard = resource.getrlimit(resource.RLIMIT_AS)
+        limit = used + (1 << 30)
+        if soft != resource.RLIM_INFINITY and soft <= limit:
+            raise ValueError("there is a tighter one")
+        resource.setrlimit(resource.RLIMIT_AS, (limit, hard))
+    except (ImportError, OSError, ValueError):  # Windows and macOS have none
+        yield
+        return
     try:
         yield
     finally:
-        timer.cancel()
+        resource.setrlimit(resource.RLIMIT_AS, (soft, hard))
 
 
 def _run():

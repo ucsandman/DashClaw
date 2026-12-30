@@ -557,16 +557,21 @@ class TestPretoolIntegration(unittest.TestCase):
         self.assertEqual(len(body["act"]["file"]["content_excerpt"]), 4096)
         self.assertEqual(body["act"]["file"]["bytes"], 5000)
 
-    def test_write_without_a_path_omits_act(self):
-        """A file tool call with no resolvable path must not send a malformed
-        act.file (server requires a non-empty path) — omit act instead."""
-        code, _, _ = _run_hook(
+    def test_write_without_a_path_is_refused_and_recorded(self):
+        """No path rule can be compared with a call that names no file, so the
+        hook refuses it and writes the row itself, without an act (the server
+        requires a non-empty path there)."""
+        code, _, stderr = _run_hook(
             {"tool_name": "Write", "tool_input": {"content": "hello"}, "tool_use_id": "tu-act-009"},
             self._env(),
         )
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 2)
+        self.assertIn("does not name the file", stderr)
 
-        body = [r for r in self.log.get_all() if r["path"] == "/api/guard"][0]["body"]
+        requests = self.log.get_all()
+        self.assertEqual([r for r in requests if r["path"] == "/api/guard"], [])
+        body = [r for r in requests if r["path"] == "/api/actions"][0]["body"]
+        self.assertEqual(body["status"], "blocked")
         self.assertNotIn("act", body)
 
     def test_mcp_tool_has_no_act(self):

@@ -117,7 +117,7 @@ command = "python"
 args = [".../dashclaw-mcp.js", "--agent-id", "codex"]
 
 [[hooks.PreToolUse]]
-matcher = "Bash|Edit|Write|MultiEdit"
+matcher = "Bash|Edit|Write|MultiEdit|mcp__.*"
 [[hooks.PreToolUse.hooks]]
 type = "command"
 command = "python ~/.codex/hooks/dashclaw/dashclaw_pretool.py"

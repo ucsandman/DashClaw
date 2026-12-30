@@ -173,7 +173,8 @@ def _path(call: NativeCall) -> str:
 def map_calls(call: NativeCall) -> List[seam.CanonicalCall]:
     """Canonical calls for one native call. Empty means read only."""
     tool, args = call.tool, call.args
-    if tool in READ_ONLY_TOOLS:
+    # With a downloadPath this one saves a file.
+    if tool in READ_ONLY_TOOLS and not (tool == "FetchMcpResource" and args.get("downloadPath")):
         return []
 
     if tool in SHELL_TOOLS:

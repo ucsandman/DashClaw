@@ -29,7 +29,7 @@ const PYTHON_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 function readCachedPython() {
   try {
     const st = fs.statSync(PYTHON_CACHE_FILE);
-    if (Date.now() - st.mtimeMs > PYTHON_CACHE_TTL_MS) return null;
+    if (!st.isFile() || st.size > 100 || Date.now() - st.mtimeMs > PYTHON_CACHE_TTL_MS) return null;
     const cmd = fs.readFileSync(PYTHON_CACHE_FILE, 'utf8').trim();
     return cmd === 'python3' || cmd === 'python' ? cmd : null;
   } catch {
@@ -52,6 +52,17 @@ function probePython() {
 
 function resolvePython() {
   return readCachedPython() || probePython();
+}
+
+// Observe mode never blocks. It is set in the environment, or by the installer
+// in the .env next to this file.
+function observesOnly() {
+  if (process.env.DASHCLAW_HOOK_MODE) return process.env.DASHCLAW_HOOK_MODE === 'observe';
+  try {
+    return /^[ \t]*DASHCLAW_HOOK_MODE[ \t]*=[ \t]*["']?observe\b/m.test(fs.readFileSync(path.join(__dirname, '.env'), 'utf8'));
+  } catch {
+    return false;
+  }
 }
 
 const script = process.argv[2];
@@ -78,4 +89,14 @@ if (result.error && result.error.code === 'ENOENT') {
   }
   result = spawnSync(fresh, hookArgs, { stdio: 'inherit' });
 }
-process.exit(result.status === null ? 0 : result.status);
+if (result.status !== null) process.exit(result.status);
+
+// The hook was killed or never started. Claude Code runs the tool call on any
+// exit code but 2, and a command can be written to use up the memory of the
+// hook that reads it, so a call that was not checked is a blocked call.
+if (script === 'dashclaw_pretool.py' && !observesOnly()) {
+  const why = result.signal ? `was stopped by ${result.signal}` : `could not start (${result.error ? result.error.code : 'unknown'})`;
+  console.error(`[DashClaw] Blocked: the hook ${why} before it could check this call. Try a smaller step. If it happens on every call, set DASHCLAW_HOOK_MODE=observe where your agent starts and report it.`);
+  process.exit(2);
+}
+process.exit(0);

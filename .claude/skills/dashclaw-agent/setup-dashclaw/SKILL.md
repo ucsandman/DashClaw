@@ -183,7 +183,7 @@ The `dashclaw_agent_intel/` module is required — `dashclaw_pretool.py` imports
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|Edit|Write|MultiEdit",
+        "matcher": "Agent|Task|Workflow|Bash|PowerShell|Monitor|Edit|Write|MultiEdit|NotebookEdit|mcp__.*",
         "hooks": [
           {
             "type": "command",
@@ -195,7 +195,7 @@ The `dashclaw_agent_intel/` module is required — `dashclaw_pretool.py` imports
     ],
     "PostToolUse": [
       {
-        "matcher": "Bash|Edit|Write|MultiEdit",
+        "matcher": "Agent|Task|Workflow|Bash|PowerShell|Monitor|Edit|Write|MultiEdit|NotebookEdit|mcp__.*",
         "hooks": [
           {
             "type": "command",

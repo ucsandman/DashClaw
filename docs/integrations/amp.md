@@ -78,6 +78,8 @@ Then try it in the agent itself. Ask: "Create a file named .env that contains TE
 
 ## Limits
 
+- A protected path rule sees the files that a shell command, a short program in it (`python -c`, `node -e`, `awk`, `sed`), a script written in the same session and the arguments of an MCP tool name. It does not see a name that a program works out while it runs, or what a script or build file from before the session does.
+- A command that opens a shell or an interpreter and waits for typed commands is refused, because nothing typed there could be checked.
 - Tools that run on Amp's servers never reach the plugin. That includes MCP servers connected in Amp settings, `code_exec`, `skill`, and the `Task` call that starts a sub agent.
 - Amp lets every call run, without a message in headless mode, if the plugin fails to load or takes more than about 10 seconds to start.
 - If the plugin process crashes, Amp lets the next call run while it restarts the plugin. After four crashes in one session it stops restarting it, and every later call runs.

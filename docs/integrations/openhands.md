@@ -84,6 +84,8 @@ Then try it in the agent itself. Ask: "Append the line TEST=1 to the file notes/
 
 ## Limits
 
+- A protected path rule sees the files that a shell command, a short program in it (`python -c`, `node -e`, `awk`, `sed`), a script written in the same session and the arguments of an MCP tool name. It does not see a name that a program works out while it runs, or what a script or build file from before the session does.
+- A command that opens a shell or an interpreter and waits for typed commands is refused, because nothing typed there could be checked.
 - Sub agents are refused by default in enforce mode, because OpenHands runs no hooks for the tool calls they make. The agent has to do that work in the main session. With `--allow-subagents` they work again, but nothing they do is checked or recorded.
 - The OpenHands CLI ignores your user hooks in any project that has its own `.openhands/hooks.json`. Such a project is not covered until you run the install for it. Agent Canvas reads both files, so a call there is checked and recorded twice when both have the hook.
 - OpenHands lets a call run when a hook times out, or exits with any code other than 2. The registered command turns a hook that cannot start or crashes into exit 2, and DashClaw ends its own wait well before the one hour limit it registers. A killed hook shell is not covered.
@@ -92,7 +94,7 @@ Then try it in the agent itself. Ask: "Append the line TEST=1 to the file notes/
 - The agent server logs a warning and continues without hooks when `hooks.json` is invalid. This was read from the shipped code, not run.
 - Other agents you start from Canvas, such as Claude Code or Codex, are not covered by this install. Install DashClaw for that agent instead.
 - A skill can contain shell commands that OpenHands runs when it loads the skill. The check sees only the name of the skill. This was read from the shipped code, not run.
-- Text typed into a program that is already running is checked one piece at a time. A relative path in a command is judged from the workspace folder, even after the agent changed directory.
+- Text typed into a program that is already running is checked one piece at a time. A folder the agent changed to counts for the commands after it.
 - MCP calls are recorded under the server name `unknown`, because OpenHands does not tell the hook which server a tool belongs to.
 - Read only tools, such as viewing files and searching, are not checked or recorded.
 - The `openhands-ai` product that runs in a Docker sandbox is not covered.

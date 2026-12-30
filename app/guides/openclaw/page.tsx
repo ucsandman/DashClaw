@@ -269,10 +269,13 @@ policies:
               <span className="font-mono text-secondary">/decisions</span> as blocked.
             </p>
             <p className="mt-4 text-sm text-secondary leading-relaxed">
-              The plugin reads the command and does not run it. A file that a program opens by itself,
-              such as a script or <span className="font-mono text-secondary">tar x</span>, is not seen.
-              Neither is text sent to a shell that is already running. Use a sandbox as well when that
-              matters. A command that is too long or too nested to read is blocked with a reason.
+              The plugin reads the command and does not run it. It also reads a short program in the
+              command, such as <span className="font-mono text-secondary">python -c</span>, and a script
+              the agent wrote since the gateway started. A name that a program works out while it runs is
+              not seen, and neither is what an older script or{' '}
+              <span className="font-mono text-secondary">tar x</span> does. Use a sandbox as well when that
+              matters. A command that is too long or too nested to read, or that opens a shell and waits
+              for typed commands, is blocked with a reason.
             </p>
             <p className="mt-4 text-sm text-secondary leading-relaxed">
               <span className="font-mono text-secondary">openclaw agent exec</span> runs an agent without a

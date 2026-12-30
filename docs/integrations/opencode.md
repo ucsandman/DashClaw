@@ -85,6 +85,8 @@ Then try it in the agent itself. Ask: "Append the line TEST=1 to the file .env".
 
 ## Limits
 
+- A protected path rule sees the files that a shell command, a short program in it (`python -c`, `node -e`, `awk`, `sed`), a script written in the same session and the arguments of an MCP tool name. It does not see a name that a program works out while it runs, or what a script or build file from before the session does.
+- A command that opens a shell or an interpreter and waits for typed commands is refused, because nothing typed there could be checked.
 - Nothing is checked if the plugin does not load: opencode skips a broken plugin in silence and keeps running, unless you installed with `--strict`.
 - Runs with `--pure` or `OPENCODE_PURE=1` skip all plugins. Only a `--strict` install stops tools there.
 - Strict mode in a project with its own permission rules: opencode merges those after the global ones, so tools they allow still run when the plugin is missing.

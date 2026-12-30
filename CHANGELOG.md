@@ -26,6 +26,10 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 #### Security
 
 - **Path rules read what a shell command writes.** The hook used to describe only the first command of a line. It now finds redirects, `tee`, `cp`, `mv`, `rm`, `sed -i`, scripts handed to a shell and more in any part of it. A write it cannot name is marked on the record.
+- **Path rules see indirect writes too.** An independent check on the real agents got around a path rule with a one line Python program, with a script written first and run later, with `xargs`, `find -exec`, a notebook edit and a shell left open for typing. The hook now reads inline programs, scripts of the session, notebook paths and the arguments of MCP tools, and it refuses a command that opens a shell and waits for typed commands. The limits are in `hooks/README.md`.
+- **Claude Code: `PowerShell` and `Monitor` are in the hook matcher.** Both run shell commands and did not reach the hook. **Codex: MCP tool calls reach the hook.** Run `dashclaw install claude` or `dashclaw install codex` again to get the new matchers.
+- **A hook that is killed blocks the call.** A tool call can be written to use up the memory of the hook that reads it, and the launcher `run_hook.cjs` reported a killed hook as "go ahead". It now blocks, except in observe mode. The hook limits its own memory and time, and it ignores a state file in the temp folder that was blown up.
+- A file tool call that names no file is refused and recorded. In observe mode such a refusal is recorded too, and the call runs.
 - Hermes and Codex file edits reach the policy with every path they touch.
 - **An approval for an edit covers that edit only.** The hook sent the new text and not the removed one, so an approval for deleting a comment also fit deleting a check in the same file. `replace_all` did not count either. Both are now part of the fingerprint, without being sent.
 
@@ -43,6 +47,7 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 - **A shell command that writes a protected file is blocked.** The plugin works out what a command writes (redirects, `tee`, `cp`, `mv`, `rm`, `sed -i` and more) with the rules of the Python hook and sends the files as `target` and `write_paths`. Before, `echo x > protected` matched no path rule. One table of cases tests both readers.
 - **`apply_patch` reports every file it touches:** added, updated, deleted and moved ones. Before, its paths were not read and the record said `(unknown)`. A patch whose files cannot be read is blocked.
 - **An approval covers the whole call.** The act names a file and not its content, so an approval for one write or patch also fit another one to the same file, a deletion included. The same was true for a command with another `workdir` or `host`. The act now carries a fingerprint of what it leaves out.
+- Inline programs, scripts the agent wrote, text typed into a running process and the arguments of other tools are read for the files they change, with the rules of the Python hook. A command that opens a shell and waits for typed commands is refused.
 - Symbolic links and `..` are followed to the file the write lands in.
 - More than 100 files are checked in batches, and the strictest answer decides. A command past the limits of the reader, and any error while a call is checked, is a block.
 

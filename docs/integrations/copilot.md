@@ -84,6 +84,8 @@ Then try it in the agent itself. Ask: "Append the line TEST=1 to the file .env".
 
 ## Limits
 
+- A protected path rule sees the files that a shell command, a short program in it (`python -c`, `node -e`, `awk`, `sed`), a script written in the same session and the arguments of an MCP tool name. It does not see a name that a program works out while it runs, or what a script or build file from before the session does.
+- A command that opens a shell or an interpreter and waits for typed commands is refused, because nothing typed there could be checked.
 - A trusted repository that sets `disableAllHooks` in its settings switches this hook off without a warning. Only a machine policy hook survives it (see Troubleshooting).
 - An organization that manages Copilot can allow only its own hooks. Copilot documents that this turns user hooks off, and we have not run it.
 - A hook file Copilot cannot parse is skipped without a warning, apart from one line in its own log, and every call then runs.

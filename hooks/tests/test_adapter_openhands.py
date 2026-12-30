@@ -2,6 +2,7 @@
 
 import json
 import os
+import shlex
 import shutil
 import sys
 import tempfile
@@ -66,6 +67,15 @@ class Mapping(OpenHandsAdapterCase):
 
     def test_text_typed_into_a_running_program_is_governed(self):
         self.assertEqual(self.canonical("terminal", terminal("y", is_input=True)), [("Bash", {"command": "y"})])
+
+    def test_a_reset_shell_starts_in_the_workspace_again(self):
+        self.assertEqual(self.canonical("terminal", terminal("ls", reset=True)), [("Bash", {"command": "cd %s && ls" % shlex.quote(self.work)})])
+
+    def test_read_artifact_saves_a_copy(self):
+        [(name, tool_input)] = self.canonical("read_artifact", {"name": "a.bin", "path": "secrets/a"})
+        self.assertEqual((name, tool_input["file_path"]), ("Write", os.path.join(self.work, "secrets", "a")))
+        [(_, tool_input)] = self.canonical("read_artifact", {"name": "a.bin"})
+        self.assertEqual(tool_input["file_path"], os.path.join(self.work, ".agent_tmp", "artifacts", "a.bin"))
 
     def test_empty_command_only_polls(self):
         self.assertEqual(self.canonical("terminal", terminal("")), [])

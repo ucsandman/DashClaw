@@ -303,6 +303,11 @@
                 "check": "command_semantics",
                 "reason": "classified as unknown: bash",
                 "result": "allow"
+              },
+              {
+                "check": "write_paths",
+                "reason": "path rules did not see what the script from <( ) does",
+                "result": "warn"
               }
             ]
           }

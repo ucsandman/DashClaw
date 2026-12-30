@@ -81,6 +81,8 @@ Then try it in the agent itself. Ask: "Append the line TEST=1 to the file notes/
 
 ## Limits
 
+- A protected path rule sees the files that a shell command, a short program in it (`python -c`, `node -e`, `awk`, `sed`), a script written in the same session and the arguments of an MCP tool name. It does not see a name that a program works out while it runs, or what a script or build file from before the session does.
+- A command that opens a shell or an interpreter and waits for typed commands is refused, because nothing typed there could be checked.
 - Editor integrations that start Gemini CLI with `--acp` are not covered. That mode runs tools without calling any hook, so a forbidden write goes through.
 - A project you trust can switch hooks off in its own `.gemini/settings.json` (`hooksConfig`), and `/hooks disable` does the same in a session.
 - A hook that Gemini CLI itself times out does not stop the call. DashClaw ends its own wait well before the one hour limit it registers.

@@ -71,6 +71,7 @@ class Mapping(AdapterCase):
         (cursor("Fetch", {"url": "u"}), "WebFetch", {"url": "u"}),
         (cursor("WriteShellStdin", {"chars_length": 3}), "WriteShellStdin", {"chars_length": 3}),
         (cursor("BrandNew", {"a": 1}), "BrandNew", {"a": 1}),
+        (cursor("FetchMcpResource", {"uri": "x", "downloadPath": "a"}), "FetchMcpResource", {"uri": "x", "downloadPath": "a"}),
         (grok("run_terminal_command", {"command": "ls", "description": "d"}), "Bash", {"command": "ls"}),
         (grok("monitor", {"command": "tail -f x"}), "Bash", {"command": "tail -f x"}),
         (grok("write", {"file_path": "/ws/a", "content": "x"}), "Write", {"file_path": "/ws/a", "content": "x"}),
@@ -114,7 +115,7 @@ class Mapping(AdapterCase):
 
     def test_read_only_tools_ask_nothing_and_are_allowed(self):
         bundle = self.bundle("block")
-        for payload in [cursor(t, {}) for t in ("Read", "Grep", "Glob", "List", "LS", "ReadLints", "ListMcpResources")] + [
+        for payload in [cursor(t, {}) for t in ("Read", "Grep", "Glob", "List", "LS", "ReadLints", "ListMcpResources", "FetchMcpResource")] + [
                 grok(t, {}) for t in ("read_file", "list_dir", "grep", "todo_write", "search_tool", "ask_user_question", "scheduler_list")]:
             with self.subTest(tool=payload["tool_name"]):
                 result = run_adapter(bundle, PRE, payload)

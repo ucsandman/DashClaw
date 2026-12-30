@@ -41,7 +41,7 @@ UNGOVERNED_TOOLS = frozenset({
     "think", "finish", "task_tracker", "ask_user",
     "read_file", "list_directory", "glob", "grep",
     "browser_get_state", "browser_get_content", "browser_list_tabs",
-    "list_workers", "read_worker", "list_artifacts", "read_artifact",
+    "list_workers", "read_worker", "list_artifacts",
     "read_project_memory", "find_conversations", "read_conversation",
 })
 
@@ -119,12 +119,13 @@ def _file_editor(tool_input: Dict[str, Any], cwd: Optional[str]) -> List[seam.Ca
     return [seam.edit_file(path, tool_input.get("old_str"), tool_input.get("new_str"))]
 
 
-def _terminal(tool_input: Dict[str, Any]) -> List[seam.CanonicalCall]:
+def _terminal(tool_input: Dict[str, Any], cwd: Optional[str]) -> List[seam.CanonicalCall]:
     command = tool_input.get("command")
     if not isinstance(command, str):
         raise Unmappable("the terminal call carries no command")
     # An empty command only reads more output from the running one.
-    return [seam.shell(command)] if command else []
+    # A reset opens a new shell in the workspace, whatever folder the old one was in.
+    return [seam.shell(command, cwd if tool_input.get("reset") is True else None)] if command else []
 
 
 def map_calls(payload: Dict[str, Any]) -> List[seam.CanonicalCall]:
@@ -147,7 +148,7 @@ def map_calls(payload: Dict[str, Any]) -> List[seam.CanonicalCall]:
     if name in UNGOVERNED_TOOLS:
         return []
     if name in ("terminal", "bash", "execute_bash"):
-        return _terminal(tool_input)
+        return _terminal(tool_input, cwd)
     if name in ("file_editor", "planning_file_editor", "str_replace_editor"):
         return _file_editor(tool_input, cwd)
     if name == "write_file":
@@ -157,6 +158,10 @@ def map_calls(payload: Dict[str, Any]) -> List[seam.CanonicalCall]:
         return [seam.edit_file(path, tool_input.get("old_string"), tool_input.get("new_string"))]
     if name == "apply_patch":
         return patch_calls(tool_input.get("patch"), cwd)
+    if name == "read_artifact":
+        # It reads a small text, or copies any other file into the workspace.
+        copy = tool_input.get("path") or (tool_input.get("name") and os.path.join(".agent_tmp", "artifacts", str(tool_input["name"])))
+        return [seam.write_file(target_path(copy, cwd))]
     if name == "task":
         # The canonical name for a sub agent spawn.
         return [seam.other_tool("Agent", {key: tool_input.get(key) for key in ("subagent_type", "description", "prompt")})]

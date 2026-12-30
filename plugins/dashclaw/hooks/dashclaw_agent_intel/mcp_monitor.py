@@ -12,6 +12,8 @@ import os
 import tempfile
 from typing import Optional
 
+from .state_files import read_state
+
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -135,8 +137,7 @@ class McpHealthMonitor:
         resolved = path or _DEFAULT_STATE_FILE
         monitor = cls(state_file=resolved)
         try:
-            with open(resolved, encoding="utf-8") as f:
-                data = json.load(f)
+            data = json.loads(read_state(resolved))
             if isinstance(data, dict):
                 for name, entry in data.items():
                     if isinstance(entry, dict):

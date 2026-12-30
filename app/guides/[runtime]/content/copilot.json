@@ -38,6 +38,8 @@
     "Dynamic workflow source and runs"
   ],
   "limits": [
+    "A protected path rule sees the files that a shell command, a short program in it (python -c, node -e, awk, sed), a script written in the same session and the arguments of an MCP tool name. It does not see a name that a program works out while it runs, or what a script or build file from before the session does.",
+    "A command that opens a shell or an interpreter and waits for typed commands is refused, because nothing typed there could be checked.",
     "A trusted repository that sets disableAllHooks in its settings switches this hook off without a warning.",
     "An organization that manages Copilot can allow only its own hooks. Copilot documents that this turns user hooks off, and we have not run it.",
     "A hook file Copilot cannot parse is skipped without a warning, and every call then runs.",

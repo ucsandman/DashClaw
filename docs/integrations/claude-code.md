@@ -60,6 +60,13 @@ Then open `/decisions` on your instance: the evaluation should be the newest row
 - **Sub-agents are first-class.** Spawned sub-agents appear as their own fleet identities (e.g. `claude-code:explore`) grouped under their parent in `/agents`, inheriting its permissions, targeted policies, and spend budgets.
 - **Sessions are joined from evidence.** Every action carries its harness session id; a multi-agent fan-out reads as one governed unit with per-leaf attribution on the `/agents` Fan-outs panel.
 
+## Limits
+
+- A protected path rule sees the files that a command, a short program in it (`python -c`, `node -e`, `awk`, `sed`), a script written in the same session, a notebook edit and the arguments of an MCP tool name. It does not see a name that a program works out while it runs, or what a script or build file from before the session does.
+- A command that opens a shell or an interpreter and waits for typed commands is refused, because nothing typed there could be checked.
+- A shell command that a skill file runs while it loads (the `!` form in `SKILL.md`) is not a tool call, so this hook never hears of it. Review the skills you install.
+- Installed before CLI 0.14.0? Run `dashclaw install claude` again. The older matcher leaves out the `PowerShell` tool.
+
 ## What you get beyond guard/record
 
 - **Per-turn token and cost capture** — `dashclaw cost` prints your Claude Code spend from the terminal; `/analytics` prices the fleet.

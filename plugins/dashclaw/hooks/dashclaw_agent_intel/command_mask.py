@@ -111,6 +111,11 @@ def scrub_command_text(text):
 _SECRET_KEY = re.compile(r"(?:password|passwd|token|secret|api[_-]?key|authorization)$", re.IGNORECASE)
 
 
+def holds_secret(name, value):
+    """Whether `name=value` is one the masks above would hide."""
+    return bool(_SECRET_KEY.search(name)) or scrub_command_text(value) != value
+
+
 def scrub_values(value, key=""):
     """Mask every string inside a tool input, each on its own, before it becomes
     JSON: there a line break is two plain characters and no longer ends a value."""

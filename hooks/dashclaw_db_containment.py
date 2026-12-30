@@ -31,6 +31,7 @@ from datetime import datetime, timedelta, timezone
 # Quoting-aware segmentation, shared with the classifier so the hook's notion
 # of "this segment runs psql" matches the one the server grades on.
 from dashclaw_agent_intel.command_parser import parse_command, split_chain_texts
+from dashclaw_agent_intel.state_files import read_state
 
 # ---------------------------------------------------------------------------
 # Environment
@@ -375,8 +376,7 @@ def session_state_path(session_id, instance_suffix):
 def read_session_state(session_id, instance_suffix):
     """The branch this session already created, or None. Never raises."""
     try:
-        with open(session_state_path(session_id, instance_suffix), encoding="utf-8") as f:
-            data = json.loads(f.read())
+        data = json.loads(read_state(session_state_path(session_id, instance_suffix)))
     except Exception:
         return None
     if not isinstance(data, dict) or not data.get("branch_id") or not data.get("host"):

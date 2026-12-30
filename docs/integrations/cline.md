@@ -84,6 +84,8 @@ Then try it in the agent itself. Ask: "Append the line TEST=1 to the file .env".
 
 ## Limits
 
+- A protected path rule sees the files that a shell command, a short program in it (`python -c`, `node -e`, `awk`, `sed`), a script written in the same session and the arguments of an MCP tool name. It does not see a name that a program works out while it runs, or what a script or build file from before the session does.
+- A command that opens a shell or an interpreter and waits for typed commands is refused, because nothing typed there could be checked.
 - Approvals have a short window. Cline cuts hooks off (120 seconds in the CLI, 30 in the extension) and then runs the call, so DashClaw cancels a held call after about 100 seconds in the CLI and 17 seconds in VS Code. Approve it at `/approvals` and ask Cline for the same action again.
 - One blocked call ends the whole Cline run, and the CLI does not show why. The reason is in `~/.cline/data/logs/cline.log` and in DashClaw.
 - A hook that Cline cannot start does not stop the call. DashClaw answers with a cancel when Python is missing, the check crashes or you press Ctrl+C, but it cannot answer if the hook file is deleted or killed outright.

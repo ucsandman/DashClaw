@@ -83,6 +83,8 @@ Then try it in the agent itself. Ask: "Append the line TEST=1 to the file .env".
 
 ## Limits
 
+- A protected path rule sees the files that a shell command, a short program in it (`python -c`, `node -e`, `awk`, `sed`), a script written in the same session and the arguments of an MCP tool name. It does not see a name that a program works out while it runs, or what a script or build file from before the session does.
+- A command that opens a shell or an interpreter and waits for typed commands is refused, because nothing typed there could be checked.
 - The Cursor desktop app itself was not run by us. We tested its hook contract through the hook code shipped in `@cursor/sdk` 1.7.0.
 - The legacy `cursor-agent` command line program was not run by us, and we found no source that says from which version its hooks can cancel a file write.
 - `grok` 2.0 was not run by us. The versions we ran come from npm, which has no 2.x release.
@@ -92,7 +94,6 @@ Then try it in the agent itself. Ask: "Append the line TEST=1 to the file .env".
 - A `hooks.json` that Cursor cannot read is ignored as a whole, and every call runs. One unknown event name, a missing version or two slashes in a row anywhere are enough. The installer checks for these, but a later edit can bring them back.
 - A hook you switch off in the `/hooks` screen of `grok`, or through the `allow_managed_hooks_only` policy, is no longer called.
 - `grok` runs user hooks in an interactive session only in a trusted folder. Its guide says `/hooks-untrust` revokes the trust. That case was not run.
-- A protected path rule sees the files a shell command names, also in `rm`, `mv` or a redirect. It does not see a file that a program opens itself, for example `python -c` with code that writes.
 - Web fetch and web search are not checked by default (`DASHCLAW_GOVERNED_CATEGORIES` in the hook's `.env` can include them).
 - Text typed into a shell that is already running reaches the hook only as a character count in Cursor, so the call is judged without its text.
 - The end of a very large file write in `grok` is cut off: a 400,000 character write reached the hook with about 131,000 characters. The path is always judged, and a shell command cut this way is refused.
