@@ -10,6 +10,7 @@ import {
   budgetProposalId,
   deriveBudgetProposals,
   deriveLooseningProposals,
+  deriveOverBudgetShapes,
   tuningCanMove,
   type InterruptVolumeRow,
   type LooseningPolicyRow,
@@ -161,6 +162,36 @@ describe('deriveBudgetProposals', () => {
     const justOver = INTERRUPTION_BUDGET_DEFAULTS.perWindow + 1;
     expect(deriveBudgetProposals([volume(justOver)], [policy()])).toHaveLength(1);
     expect(deriveBudgetProposals([volume(INTERRUPTION_BUDGET_DEFAULTS.perWindow)], [policy()])).toHaveLength(0);
+  });
+});
+
+describe('an ask a person denied never counts toward the limit', () => {
+  const limit = INTERRUPTION_BUDGET_DEFAULTS.shapePerWindow;
+  const asks = (n: number, denied?: boolean | null) =>
+    Array.from({ length: n }, () => ({ declared_goal: 'Bash: git push --force origin main', denied }));
+
+  it('stays under the limit however often the same command is denied', () => {
+    expect(deriveOverBudgetShapes(asks(limit * 20, true), commandShapeKey)).toEqual([]);
+  });
+
+  it('still relieves asks nobody answered, with denied ones mixed in', () => {
+    const mixed = [...asks(limit * 20, true), ...asks(limit + 1, false)];
+    expect(deriveOverBudgetShapes(mixed, commandShapeKey)).toEqual([{ key: 'git push', fired: limit + 1 }]);
+    expect(deriveOverBudgetShapes([...asks(limit * 20, true), ...asks(limit, false)], commandShapeKey)).toEqual([]);
+  });
+
+  it('counts a row that says nothing about an answer', () => {
+    expect(deriveOverBudgetShapes(asks(limit + 1), commandShapeKey)).toHaveLength(1);
+    expect(deriveOverBudgetShapes(asks(limit + 1, null), commandShapeKey)).toHaveLength(1);
+  });
+
+  it('says so where the operator reads the count', () => {
+    const [card] = deriveBudgetProposals(
+      [{ policy_id: 'gp_1', fired: 60, example_decision_ids: [] }],
+      [{ id: 'gp_1', name: 'Rule', policy_type: 'require_approval', rules: '{}' }],
+      { budget: 50 },
+    );
+    expect(card!.summary).toContain('not counting the ones you denied');
   });
 });
 
