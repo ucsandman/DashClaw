@@ -19,6 +19,7 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 - **Eight more agents are enforced: Cursor, GitHub Copilot, Gemini CLI, Cline, Windsurf, opencode, Amp and OpenHands.** A blocked tool call is cancelled before it runs. `dashclaw install <agent>` sets each one up, the liveness probe checks it, and each has a guide page.
 - A nightly run starts every real agent at its latest three versions and tries to write a file that policy forbids. The results are on the compatibility page.
+- Two pages: `/guides/[runtime]` and `/compatibility`. Surface budget: app pages 58 to 60, reason in `THESIS.md`.
 
 #### Security
 

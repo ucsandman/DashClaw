@@ -18,8 +18,10 @@ Entries are newest-first.
 
 On a branch, not on main yet. Wes asked for a real enforcement seam for
 Cursor, GitHub Copilot, Gemini CLI, Cline, Windsurf, opencode, Amp and
-OpenHands: a blocked call is cancelled before it runs. He set the "after 100
-active users" rule aside for these eight and agreed to two more pages.
+OpenHands: a blocked call is cancelled before it runs. Wes set the "after
+100 active users" rule aside for these eight and agreed to two more pages. The
+`/stops` pages took the last two places on main while this was being built, so
+I asked again, and Wes raised the page limit from 58 to 60.
 
 The test is the real program. A scripted model tells the agent to write a file
 that policy forbids. It counts only if the file is absent and the ledger has a

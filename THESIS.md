@@ -327,7 +327,7 @@ source of truth for the gate, live in `contracts/surface-budget.json`:
 | Surface | Ceiling | Counted from |
 |---|---|---|
 | Active API routes | 137 | `app/api/**/route.{js,ts,tsx}` (must export ≥1 HTTP method) |
-| App pages | 58 | `app/**/page.{js,jsx,ts,tsx}` |
+| App pages | 60 | `app/**/page.{js,jsx,ts,tsx}` |
 | MCP tools | 17 | `mcp-server/src/tools.ts` |
 | MCP resources | 3 | `mcp-server/src/resources.ts` |
 | Node SDK methods | 42 | `sdk/dashclaw.js` (`scripts/count-sdk-methods.mjs`) |
@@ -345,9 +345,9 @@ recorded, deliberate act that falsifier #3 (Regrowth) watches for.
 
 **Amendment log:**
 - **2026-12-30: App pages 58 to 60 (`/guides/[runtime]`, `/compatibility`).**
-  WAITING FOR THE OWNER. They agreed to a limit of 58 while main stood at 56.
-  Main has since used 58 for `/stops`, so the ceiling in the table stays at 58,
-  and the gate stays red, until they agree to 60.
+  Approved by the owner on 2026-12-30. They had agreed to 58 for these two
+  pages while main stood at 56. `/stops` and `/stops/[slug]` used that room
+  first, so the number was put to them again and they agreed to 60.
   Eight more runtimes gained a real enforcement seam (Cursor, GitHub Copilot,
   Gemini CLI, Cline, Windsurf, opencode, Amp, OpenHands), each with an
   installer, a liveness probe entry and a guide. Every supported runtime gets a
