@@ -68,7 +68,7 @@ def _multiply(k, point=_G):
     return out[0] * square % _P, out[1] * square * inverse % _P
 
 
-def _secret_number():
+def _random_number():
     return int.from_bytes(os.urandom(40), "big") % (_N - 1) + 1
 
 
@@ -103,7 +103,7 @@ class Authority:
     """One run's certificate authority."""
 
     def __init__(self):
-        self._key = _secret_number()
+        self._key = _random_number()
         x, y = _multiply(self._key)
         self._point = b"\x04" + x.to_bytes(32, "big") + y.to_bytes(32, "big")
         self._issuer = _name("Effect preview, one run only")
@@ -112,7 +112,7 @@ class Authority:
     def _sign(self, data):
         digest = int.from_bytes(hashlib.sha256(data).digest(), "big")
         while True:
-            k = _secret_number()
+            k = _random_number()
             r = _multiply(k)[0] % _N
             s = pow(k, _N - 2, _N) * (digest + r * self._key) % _N
             if r and s:

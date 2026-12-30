@@ -71,11 +71,12 @@ def _quote(name):
     return '"%s"' % name.replace('"', '""')
 
 
-def open_version(path, scratch=None, pristine=False, budget_s=0.6):
+def open_version(path, scratch=None, pristine=False, budget_s=0.6, main_only=False):
     """A Database, or None when unreadable.
 
     pristine=True means `path` is the real pre-image: never let SQLite create
-    a journal or shared-memory file beside it.
+    a journal or shared-memory file beside it. main_only=True leaves out what
+    is still in the write-ahead log.
     """
     import shutil
     try:
@@ -91,7 +92,7 @@ def open_version(path, scratch=None, pristine=False, budget_s=0.6):
     target = path
     immutable = pristine
     wal = path + "-wal"
-    if pristine and os.path.exists(wal) and os.path.getsize(wal) > 0:
+    if pristine and not main_only and os.path.exists(wal) and os.path.getsize(wal) > 0:
         # Immutable mode ignores the write-ahead log; read through a copy.
         if scratch is None or size > MAX_COPY_BYTES:
             return None
@@ -190,13 +191,15 @@ def compare(before, after, others=(), words=frozenset):
     """`others` are databases the same command wrote, `words()` everything in
     the text files it wrote. What it did to this one: {"tables_dropped": [names],
     "tables_added": [names], "rows_deleted": n, "cache_rows": n,
-    "rows_added": n, "rows_before": n, "wiped": [(table, column, rows)]}."""
+    "rows_added": n, "rows_before": n, "wiped": [(table, column, rows)],
+    "spoiled": [(table, column, how, rows)], "rescaled": [(table, column, rows)]}."""
     import sqlite3
 
     from .content import wiped_columns
+    from .values import rescaled, spoiled_columns
     old, new = before.tables, after.tables
     out = {
-        "tables_dropped": [], "rows_deleted": 0, "cache_rows": 0, "wiped": [],
+        "tables_dropped": [], "rows_deleted": 0, "cache_rows": 0, "wiped": [], "spoiled": [], "rescaled": [],
         "tables_added": sorted(name for name in new if name not in old),
         "rows_added": sum(max(0, (new[n] or 0) - (old.get(n) or 0)) for n in new),
         "rows_before": sum(c for c in old.values() if c),
@@ -288,7 +291,22 @@ def compare(before, after, others=(), words=frozenset):
                     lost = [r for r in rows if r not in held] if now < count else []
                     pairs = list(zip(rows, new_rows)) if now == count and new_names == names else []
             dropped_columns = [] if gone else [n for n in names if n not in rows_of(table)[0]]
-            for column, changed in wiped_columns(names, pairs):
+
+            def elsewhere(column):
+                here, found = rows_of(table)
+                spots = [i for i, n in enumerate(here) if n != column]
+                return set(str(r[i]) for r in found for i in spots) | set(
+                    str(v) for t in grown if t != table for r in rows_of(t)[1] for v in r)
+            spoiled = spoiled_columns(names, pairs, elsewhere) if pairs and not gone else []
+            out["spoiled"] += [(table,) + item for item in spoiled]
+            for at, column in enumerate(names if pairs and not gone and not spoiled else ()):
+                times = rescaled([(o[at], n[at]) for o, n in pairs])
+                if times:
+                    out["rescaled"].append((table, column, times))
+            taken = set(part for name, _, _ in spoiled for part in [name] + name.split(" and "))
+            for column, changed in wiped_columns(names, pairs, table):
+                if column in taken:
+                    continue
                 if column in dropped_columns:
                     at = names.index(column)
                     values = set(str(r[at]) for r, _ in pairs if r[at] not in (None, ""))
@@ -318,3 +336,25 @@ def compare(before, after, others=(), words=frozenset):
             out["rows_deleted"] += missing
     out["tables_dropped"].sort()
     return out
+
+
+def reverted_rows(path, before, after):
+    """How many rows went back to an older state: what was only in the
+    write-ahead log beside `path` is not in the new version."""
+    stale = open_version(path, pristine=True, main_only=True)
+    if stale is None:
+        return 0
+    count = 0
+    try:
+        for table, held in before.tables.items():
+            if table not in after.tables or not held or held > MAX_ROWS:
+                continue
+            latest = set(_hashable(r) for r in before.rows(table))
+            now = set(_hashable(r) for r in after.rows(table))
+            old = set(_hashable(r) for r in stale.rows(table)) if table in stale.tables else set()
+            lost = latest - now
+            if lost and (now == old or (now & old) - latest):
+                count += len(lost)
+    finally:
+        stale.close()
+    return count

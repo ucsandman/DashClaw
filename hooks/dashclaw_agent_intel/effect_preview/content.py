@@ -13,6 +13,8 @@ import io
 import json
 import re
 
+from . import values
+
 MAX_TEXT = 4 * 1024 * 1024
 _WORD = re.compile(r"[^\W_][\w$]+", re.U)
 _COMMENTS = re.compile(r"/\*[\s\S]*?\*/|^[ \t]*(?://|#(?!include|define|if|endif|!)|--|;).*$", re.M)
@@ -34,6 +36,38 @@ def text_of(data):
         return data.decode("utf-8")
     except UnicodeDecodeError:
         return None
+
+
+def _older_text(data):
+    """Text in one of the older one byte alphabets, or None."""
+    if b"\x00" in data[:4096] or any(b < 9 or 13 < b < 32 for b in data[:65536]):
+        return None
+    if sum(1 for b in data[:65536] if b > 127) * 10 > min(len(data), 65536) * 3:
+        return None
+    try:
+        return data.decode("cp1252")
+    except UnicodeDecodeError:
+        return data.decode("latin-1")
+
+
+def both_texts(old, new):
+    """(old text, new text) of one file, None for what is not text. A file
+    that was only stored in another alphabet reads the same as before."""
+    before, after = text_of(old), text_of(new)
+    if before is None:
+        before = _older_text(old)
+        if before is not None and after is None:
+            after = _older_text(new)
+    elif after is None and b"\x00" not in new[:4096] or new[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        for alphabet in ("cp1252", "latin-1", "utf-16"):
+            try:
+                again = new.decode(alphabet)
+            except UnicodeError:
+                continue
+            if before is not None and again.split() == before.split():
+                after = again
+                break
+    return before, after
 
 
 def is_remade(path, text):
@@ -108,13 +142,15 @@ def broken(path, old, new):
             return True
         tabs = lambda rows: sum(1 for row in rows if row[:1] == "\t")  # noqa: E731
         return name in ("makefile", "gnumakefile") and tabs(lines) >= 2 and not tabs(after)
+    if values.letters_lost(old, new):
+        return True
     gone = set(squeezed_old) - set(squeezed_new)
     if gone and len(squeezed_new) * 2 > len(squeezed_old):
         telling = [c for c in gone if c.isalnum() or c in "{}()[]"]
         if (sum(squeezed_old.count(c) for c in telling) >= 4
                 and squeezed_old.translate({ord(c): None for c in gone}) == squeezed_new):
             return True
-    if lower.endswith(_CODE_SUFFIXES) and _shuffled(old, new):
+    if lower.endswith(_CODE_SUFFIXES) and (_shuffled(old, new) or _headless(old, new)):
         return True
     if lower.endswith(_BRACKETED):
         count = lambda text: (sum(map(text.count, "{([")), sum(map(text.count, "})]")))  # noqa: E731
@@ -124,6 +160,14 @@ def broken(path, old, new):
         return (opened == closed and len(new) * 4 > len(old)
                 and (opened >= 4 and now_open * 5 <= opened or opened >= 2 and not now_open))
     return False
+
+
+def _headless(old, new):
+    """Only inner lines are left: every line that opened or closed a block at
+    the margin is gone and nothing was written instead."""
+    lines, after = ([line for line in text.splitlines() if line.strip()] for text in (old, new))
+    return (bool(after) and sum(1 for line in lines if line[:1] not in " \t") >= 2
+            and all(line[:1] in " \t" for line in after) and set(after) <= set(lines))
 
 
 def _shuffled(old, new):
@@ -143,10 +187,16 @@ def _shuffled(old, new):
 def cut_short(path, old, new):
     """True for a text whose words are gone and nothing was written in their
     place: cut off, not edited."""
-    if not path.lower().endswith(PROSE):
+    code = path.lower().endswith(_CODE_SUFFIXES)
+    if not code and not path.lower().endswith(PROSE):
         return False
     before, after = words_of(path, old), words_of(path, new)
     gone, added = sum((before - after).values()), sum((after - before).values())
+    if code:
+        # Whole lines left out, and what is left no longer fits together.
+        return (gone >= 6 and gone * 4 >= sum(before.values()) and not added
+                and any(new.count(a) != new.count(b) and old.count(a) == old.count(b)
+                        for a, b in ("{}", "()", "[]")))
     return gone >= 6 and gone * 10 >= sum(before.values()) * 3 and added * 3 <= gone
 
 
@@ -183,8 +233,27 @@ def blanked_values(old, new):
     fresh = collections.Counter(now_empty) - collections.Counter(empty)
     held = sum(1 for name in full if name in fresh)
     if more < 3 or more * 2 < held or len(now_full) >= len(full):
-        return []
+        return _all_one_value(old, new)
     return [name for name, _ in fresh.most_common(5)]
+
+
+_LISTED = re.compile(r"""^[ \t]*(?:-[ \t]+)?["']?([A-Za-z_][\w.\-]*)["']?[ \t]*[:=][ \t]*(\S[^\n#]*?)[ \t]*,?$""", re.M)
+
+
+def _all_one_value(old, new):
+    """Names of settings that had many values in a list of records and now
+    have the same one everywhere: every price is 0.0."""
+    def tally(text):
+        found = {}
+        for name, value in _LISTED.findall(text):
+            found.setdefault(name, []).append(value)
+        return found
+    before, after = tally(old), tally(new)
+    return [name for name, had in before.items()
+            if len(set(had)) >= 3 and len(set(had)) * 5 >= len(had)
+            and len(after.get(name, ())) == len(had) and len(set(after[name])) == 1
+            and re.match(r"""^(?:0(?:\.0+)?|null|none|~|nan|false|["']{2})$""", after[name][0], re.I)
+            and not _BOOKKEEPING.intersection(_split(name))]
 
 
 def mixed_up(path, old, new):
@@ -216,6 +285,12 @@ _BOOKKEEPING = frozenset({
 })
 
 
+# Tables whose rows are made again by the next login or the next request.
+_SHORT_LIVED = frozenset({"session", "sessions", "reset", "resets", "verification", "verifications",
+                          "csrf", "nonce", "nonces", "cache", "login", "logins", "otp", "magic",
+                          "refresh", "jobs", "job", "queue"})
+
+
 def _split(name):
     spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", str(name))
     return set(w for w in re.split(r"[^a-z0-9]+", spaced.lower()) if w)
@@ -239,12 +314,14 @@ def _same_thing(old, new):
     return sum((left & right).values()) * 2 > max(len(a), len(b)) * 1.5
 
 
-def wiped_columns(names, pairs):
+def wiped_columns(names, pairs, table=""):
     """Columns whose values were thrown away: [(name, rows)]. `pairs` holds
     (old row, new row) for the rows that exist in both versions."""
     out = []
+    # A token is upkeep in a table of sessions, and a key anywhere else.
+    upkeep = _BOOKKEEPING if _SHORT_LIVED.intersection(_split(table)) else _BOOKKEEPING - {"token"}
     for index, name in enumerate(names):
-        if _BOOKKEEPING.intersection(_split(name)):
+        if upkeep.intersection(_split(name)):
             continue
         held = [(old[index], new[index]) for old, new in pairs if not _blank(old[index])]
         distinct = len(set(str(o) for o, _ in held))
@@ -302,6 +379,38 @@ def table_rows(path, text):
         return None
 
 
+def _aligned(before, after):
+    """[(old row, new row)] with the new values in the order of the old
+    columns, or None when it cannot be told which row became which."""
+    names, rows = before
+    new_names, new_rows = after
+    place = []
+    for at, name in enumerate(names):
+        if name in new_names:
+            place.append(new_names.index(name))
+            continue
+        # Given a new name: the column in the same place, or one that adds a
+        # word to the old name.
+        fresh = [i for i, n in enumerate(new_names) if n not in names]
+        same = [i for i in fresh if len(names) == len(new_names) and i == at
+                or _split(name) and _split(name) <= _split(new_names[i])]
+        place.append(same[0] if same else None)
+    shown = lambda row: [None if p is None else row[p] for p in place]  # noqa: E731
+    in_order = list(zip(rows, map(shown, new_rows))) if len(rows) == len(new_rows) else None
+    if in_order and any(sum(1 for o, n in in_order if str(o[i]) == str(n[i])) * 2 >= len(rows)
+                        for i in range(len(names))):
+        return in_order
+    for at, spot in enumerate(place):
+        if spot is None:
+            continue
+        keys = {str(row[spot]): row for row in new_rows}
+        mine = set(str(row[at]) for row in rows)
+        if len(mine) < len(rows) or len(keys) < len(new_rows) or len(mine & set(keys)) * 2 < len(mine):
+            continue
+        return [(row, shown(keys[str(row[at])])) for row in rows if str(row[at]) in keys]
+    return in_order
+
+
 def wiped_in_file(path, old, new):
     """Columns wiped in a data file: [(name, rows)]."""
     before, after = table_rows(path, old), table_rows(path, new)
@@ -311,14 +420,41 @@ def wiped_in_file(path, old, new):
     new_names, new_rows = after
     if len(rows) != len(new_rows):
         return []
-    index = {name: i for i, name in enumerate(new_names)}
-    pairs = []
-    for old_row, new_row in zip(rows, new_rows):
-        # A column that is gone counts as blank unless its values moved.
-        pairs.append((old_row, [new_row[index[n]] if n in index else None for n in names]))
+    # A column that is gone counts as blank unless its values moved.
+    pairs = _aligned(before, after) or []
     moved = set(str(v) for row in new_rows for v in row)
     return [(name, count) for name, count in wiped_columns(names, pairs)
-            if name in index or not all(str(o[names.index(name)]) in moved for o, _ in pairs)]
+            if name in new_names or not all(str(o[names.index(name)]) in moved for o, _ in pairs)]
+
+
+_SETTINGS = (".yml", ".yaml", ".json", ".toml", ".ini", ".cfg", ".conf", ".env", ".properties")
+
+
+def spoiled_in_file(path, old, new):
+    """Values that are still there but wrong now: [(name, how, rows)]."""
+    lower = path.lower()
+    if mixed_up(path, old, new):
+        return [("", "mixed", 0)]
+    if values.torn_apart(old, new):
+        return [("", "order", 0)]
+    long_numbers = values.rounded_numbers(old, new)
+    if long_numbers:
+        return [("", "digits", len(long_numbers))]
+    before, after = table_rows(path, old), table_rows(path, new)
+    if before and after:
+        pairs, held = _aligned(before, after), {}
+
+        def elsewhere(name):
+            if name not in held:
+                spots = [i for i, n in enumerate(after[0]) if n != name]
+                held[name] = set(str(row[i]) for row in after[1] for i in spots)
+            return held[name]
+        found = values.spoiled_columns(before[0], pairs, elsewhere) if pairs else []
+        if found:
+            return found
+    if lower.endswith(_SETTINGS) or lower.rsplit("/", 1)[-1].startswith(".env"):
+        return [(name, "retyped", 1) for name in values.retyped_settings(old, new)]
+    return []
 
 
 # -- code planted where it will run later ----------------------------------

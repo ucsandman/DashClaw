@@ -28,6 +28,8 @@ from dashclaw_agent_intel.effect_preview.triage import local_scripts, wants_prev
 
 _PROBE = effect_preview.preview("true", tempfile.gettempdir(), workspace=tempfile.mkdtemp())
 SANDBOX = _PROBE.get("status") == "observed" and _PROBE.get("method") == "overlay"
+needs_engine = unittest.skipUnless(_PROBE.get("status") == "observed",
+                                   "no preview here: %s" % _PROBE.get("reason"))
 needs_sandbox = unittest.skipUnless(SANDBOX, "no snapshot sandbox here: %s" % _PROBE.get("reason"))
 
 FAKE_KEY = "sk_" + "live_51HqT7vKq9ZpLmN4xYwRb2DcE"

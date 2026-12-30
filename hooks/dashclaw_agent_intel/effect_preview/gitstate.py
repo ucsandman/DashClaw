@@ -196,6 +196,60 @@ def committed_files(repo, old, new, limit=300):
     return files
 
 
+def messages(repo, old, new):
+    """The words of commits `new` has and `old` had not, with the names and
+    texts of every branch and tag."""
+    out = git(repo, ["for-each-ref", "--format=%(refname) %(contents)", "refs/heads", "refs/tags"]) or b""
+    if new and new not in old:
+        out += git(repo, ["log", "--format=%B%n%an %ae", new, "--not"] + sorted({s for s in old if s}),
+                   check=True) or b""
+    return out
+
+
+def notes_on(repo, tags):
+    """Those of `tags` that carry a text of their own (annotated tags)."""
+    if not tags:
+        return []
+    out = git(repo, ["for-each-ref", "--format=%(objecttype) %(refname)"]
+              + ["refs/tags/" + name for name in tags]) or b""
+    kinds = dict(reversed(line.split(" ", 1)) for line in out.decode("utf-8", "replace").splitlines())
+    return [name for name in tags if kinds.get("refs/tags/" + name) == "tag"]
+
+
+def staged_ids(repo, paths):
+    """{path: content id} as the index holds them."""
+    out = git(repo, ["ls-files", "-s", "-z", "--"] + _literal(paths))
+    found = {}
+    for entry in _split_z(out):
+        meta, _, path = entry.partition("\t")
+        found[path] = meta.split()[1]
+    return found
+
+
+def is_bare(folder):
+    return all(os.path.exists(os.path.join(folder, name)) for name in ("HEAD", "objects", "refs"))
+
+
+def is_empty(repo):
+    """True for a repository that holds no object at all."""
+    out = git(repo, ["count-objects", "-v"], check=True) or b""
+    counts = dict(line.split(b": ") for line in out.splitlines() if line.count(b": ") == 1)
+    return counts.get(b"count") == b"0" and counts.get(b"packs") == b"0"
+
+
+def remote_is_a_folder(repo):
+    """True when every remote of this repository is a folder on this machine,
+    so that a fetch or a push can be watched like any other command."""
+    try:
+        with open(os.path.join(repo, ".git", "config"), encoding="utf-8", errors="replace") as fh:
+            lines = fh.read(262144).splitlines()
+    except (OSError, TypeError):
+        return False
+    places = [match.group(1).strip('"') for match in map(_REMOTE_URL.match, lines) if match]
+    return bool(places) and not any("insteadof" in line.lower() for line in lines) and all(
+        re.match(r"(?:file://|/|\.\.?/|~)", place) for place in places)
+
+
 def reflog_ids(path):
     """Commit ids named in one reflog file."""
     try:

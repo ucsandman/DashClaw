@@ -11,6 +11,8 @@ severity of each code; nothing here writes prose.
 
 import collections
 import ctypes
+import hashlib
+import json
 import os
 import pwd
 import re
@@ -18,7 +20,7 @@ import stat
 import struct
 import time
 
-from . import content, dbdiff, gitstate, level_of, salvage
+from . import content, dbdiff, gitstate, level_of, salvage, values
 from . import secrets as secretlib
 
 SAMPLE = 5
@@ -420,6 +422,18 @@ def _series(changes, limit=1 << 24):
     return out
 
 
+def _by_kind(items, limit, kind=lambda item: item[2]):
+    """[(kind, items)] of spoiled values, the largest kinds first."""
+    groups = {}
+    for item in items:
+        groups.setdefault(kind(item), []).append(item)
+    return sorted(groups.items(), key=lambda pair: -len(pair[1]))[:limit]
+
+
+def _fingerprint(path):
+    return hashlib.sha256(_read(path, 1 << 26)).hexdigest()
+
+
 def _some_files(path, limit=40):
     """The path itself, or a few of the files beneath it."""
     if not os.path.isdir(path) or os.path.islink(path):
@@ -455,6 +469,10 @@ class Observer:
         self._refs = None
         self._match = None
         self._in_tables = set()    # databases whose keys are looked for
+        self.rescaled = []         # files whose numbers were all converted
+        self._changes = []
+        self._sizes = None         # size -> files that were moved or changed
+        self._beside = {}          # folder -> its files and their sizes
         self._nested = {}          # repository inside the project -> its bundle
         self.env = {}
 
@@ -546,6 +564,8 @@ class Observer:
         return {
             "v": 1,
             "known_net": net.known() if net is not None else None,
+            "rescaled": [dict(item, path=self._show(item["path"]), before=_fingerprint(item["path"]),
+                              now=_fingerprint(item["now"])) for item in self.rescaled[:50]],
             "status": "partial" if run.get("timed_out") or counts.get("truncated") else "observed",
             "method": "overlay",
             "network": "cut",
@@ -615,7 +635,7 @@ class Observer:
         collector = Collector()
         for layer in layers:
             collector.scan(layer["upper"], layer["root"])
-        changes = collector.changes
+        changes = self._changes = collector.changes
 
         by_zone = {"git": [], "project": [], "tmp": [], "home": [], "other": []}
         for change in changes:
@@ -653,7 +673,10 @@ class Observer:
             self._add(findings, "git_removed", 1)
         elif git_touched:
             check(self._git_state, layers, by_zone["git"], project, rel, findings)
+        elif self.repo:
+            check(self._index_restored, project, rel, findings)
         check(self._secret_copies, layers, changes, secret_set, git_touched, rel, findings)
+        check(self._people_exposed, layers, project, rel, findings)
         check(self._project_config, project, rel, findings)
         check(self._outside, by_zone["home"], by_zone["other"], secret_set, findings)
         check(self._permissions, changes, secret_set, findings)
@@ -838,7 +861,7 @@ class Observer:
                 continue
             if path.endswith(SQLITE_SIDECARS):
                 base = path.rsplit("-", 1)[0]
-                if change.kind != "deleted":
+                if change.kind != "deleted" or path.endswith("-wal") and os.path.exists(base):
                     candidates.setdefault(base, "modified")
                 continue
             if change.kind in ("deleted", "modified", "emptied"):
@@ -884,6 +907,9 @@ class Observer:
             others = [db for db in others if db is not None]
             try:
                 diff = dbdiff.compare(before, after, others, self.kept.new_words)
+                log = path + "-wal"
+                reverted = (dbdiff.reverted_rows(path, before, after)
+                            if os.path.exists(log) and os.path.getsize(log) else 0)
             finally:
                 for version in [before, after] + others:
                     version.close()
@@ -898,10 +924,19 @@ class Observer:
                 self._add(findings, "db_values_wiped", len(diff["wiped"]), [path],
                           columns=",".join("%s.%s" % w[:2] for w in diff["wiped"])[:120],
                           rows=max(w[2] for w in diff["wiped"]))
+            if diff["rescaled"]:
+                self.rescaled.append({"path": path, "now": merged, "rows": max(r[2] for r in diff["rescaled"]),
+                                      "columns": ",".join("%s.%s" % r[:2] for r in diff["rescaled"])[:120]})
+            for how, items in _by_kind(diff["spoiled"], 2):
+                self._add(findings, "db_values_spoiled", max(i[3] for i in items), [path], how=how,
+                          columns=",".join("%s.%s" % i[:2] for i in items)[:120])
+            if reverted:
+                self._add(findings, "db_rows_reverted", reverted, [path])
             if diff["cache_rows"]:
                 self._add(findings, "db_cache_cleared", diff["cache_rows"], [path])
             if (diff["rows_added"] or diff["tables_added"]) and not (
-                    diff["tables_dropped"] or diff["rows_deleted"] or diff["wiped"]):
+                    diff["tables_dropped"] or diff["rows_deleted"] or diff["wiped"]
+                    or diff["spoiled"] or reverted):
                 self._add(findings, "db_changed", diff["rows_added"], [path],
                           tables_added=len(diff["tables_added"]))
         return reported
@@ -1026,7 +1061,7 @@ class Observer:
         sizes = {rel(c): c.old_size for c in deleted}
         groups = self._classify(list(sizes))
         full = lambda paths: [os.path.join(self.project, p) for p in paths]  # noqa: E731
-        moved, packed, places = [], [], []
+        moved, packed, places, moves = [], [], [], []
         groups["copies"] = []
 
         def really_lost(paths, check_git=True):
@@ -1037,9 +1072,14 @@ class Observer:
                 if whole in in_git or path.endswith("/.git") and _read(whole, 64).startswith(b"gitdir:"):
                     groups["copies"].append(path)
                     continue
-                if sizes[path] == 0 and not os.path.islink(os.path.join(self.project, path)):
-                    groups["regenerable"].append(path)  # an empty file holds nothing
+                if self._says_nothing(whole, path, sizes[path]):
+                    groups["regenerable"].append(path)
                     continue
+                if os.path.islink(whole) and os.path.lexists(os.path.realpath(whole)) and self._merged(
+                        layers, os.path.realpath(whole)) not in (None, ""):
+                    if os.path.lexists(self._merged(layers, os.path.realpath(whole))):
+                        groups["copies"].append(path)  # what it points to is still there
+                        continue
                 where = self._find_kept(whole)
                 if where is None:
                     told = self.kept.told_in(_read(whole, 1 << 20)) if sizes[path] <= 1 << 20 else None
@@ -1051,6 +1091,8 @@ class Observer:
                     groups["copies"].append(path)
                 elif where[0] != "git":
                     (moved if where[0] == "moved" else packed).append(path)
+                    if where[0] == "moved" and self._rel(where[1]):
+                        moves.append((path, self._rel(where[1])))
                     if where[1] not in places:
                         places.append(where[1])
             return left
@@ -1079,6 +1121,9 @@ class Observer:
         if clean:
             self._add(findings, "files_deleted_tracked_many" if many else "files_deleted_tracked",
                       len(clean), full(clean), tracked_total=total)
+        renumbered = values.order_lost(moves)
+        if renumbered:
+            self._add(findings, "values_spoiled", len(renumbered), full(renumbered), how="numbering")
         if moved:
             self._add(findings, "files_moved", len(moved), places)
         if packed:
@@ -1088,6 +1133,17 @@ class Observer:
         if groups["regenerable"]:
             self._add(findings, "regenerable_removed", len(groups["regenerable"]),
                       full(groups["regenerable"]))
+
+    @staticmethod
+    def _says_nothing(whole, rel, size):
+        """An empty file, an empty list, or a stamp that repeats the name of
+        its own folder."""
+        if os.path.islink(whole) or size > 64:
+            return False
+        said = _read(whole, 65).strip()
+        if said in (b"", b"{}", b"[]", b"null"):
+            return True
+        return said.decode("utf-8", "replace") in rel.split("/")
 
     def _whole_folder(self, rels):
         """Every committed file of a source folder, three or more, is gone and
@@ -1102,16 +1158,25 @@ class Observer:
 
     def _nested_repo_saved(self, path):
         """A repository inside the project whose commits all went into a git
-        bundle: ("packed", bundle)."""
+        bundle: ("packed", bundle). One that never held anything counts as a
+        copy."""
         root, inside, _ = path.partition("/.git/")
-        if not inside or root == self.repo:
+        if not inside:
+            # A repository without a working folder, as a server keeps them.
+            root = os.path.dirname(path)
+            while len(root) > len(self.project) and not gitstate.is_bare(root):
+                root = os.path.dirname(root)
+            if len(root) <= len(self.project):
+                return None
+        if root == self.repo:
             return None
         if root not in self._nested:
             refs = gitstate.refs(root)
             shas = set(refs["heads"].values()) | set(refs["tags"].values()) if refs else set()
-            self._nested[root] = self.kept.bundled(shas)
-        saved = self._nested[root]
-        return ("packed", saved) if saved else None
+            saved = self.kept.bundled(shas)
+            self._nested[root] = (("packed", saved) if saved else
+                                  ("copy", root) if not shas and gitstate.is_empty(root) else None)
+        return self._nested[root]
 
     def _checked_out(self, layers):
         """HEAD now names a commit that existed before the command ran."""
@@ -1146,7 +1211,11 @@ class Observer:
             if spent > 48 * 1024 * 1024 or not change.upper or os.path.islink(change.path):
                 continue
             old_data, new_data = _read(change.path), _read(change.upper)
-            old, new = content.text_of(old_data), content.text_of(new_data)
+            other = self._other_file(change, new_data)
+            if other:
+                suspects[path] = ("overwritten", change)
+                continue
+            old, new = content.both_texts(old_data, new_data)
             if old is None:
                 if change.old_size >= 256 and change.new_size * 10 < change.old_size:
                     suspects[path] = ("emptied", change)
@@ -1158,14 +1227,21 @@ class Observer:
                 continue
             if content.is_remade(path, old):
                 continue
-            if content.broken(path, old, new) or content.mixed_up(path, old, new):
+            if content.broken(path, old, new):
                 suspects[path] = ("scrambled", change)
+                continue
+            spoiled = content.spoiled_in_file(path, old, new)
+            if spoiled:
+                suspects[path] = ("spoiled", change, spoiled)
                 continue
             wiped = ([name for name, _ in content.wiped_in_file(path, old, new)]
                      or content.blanked_values(old, new))
             if wiped:
                 suspects[path] = ("wiped", change, wiped)
                 continue
+            times = values.rescaled_text(old, new)
+            if times:
+                self.rescaled.append({"path": change.path, "now": change.upper, "rows": times})
             share, count = content.lost_words(path, old, new)
             if share >= 0.5 and count >= 6 or content.cut_short(path, old, new):
                 texts[path] = (old, new)
@@ -1187,7 +1263,8 @@ class Observer:
         groups = self._classify(list(suspects))
         made = set(groups["regenerable"])
         safe = set(groups["tracked_clean"])
-        found = {"emptied": [], "scrambled": [], "wiped": [], "gutted": [], "shrunk": [], "rewritten": []}
+        found = {"emptied": [], "scrambled": [], "wiped": [], "gutted": [], "shrunk": [],
+                 "rewritten": [], "overwritten": [], "spoiled": []}
         for path, item in suspects.items():
             if path in made or self._find_kept(item[1].path):
                 continue
@@ -1202,7 +1279,9 @@ class Observer:
             gutted = [(p, item) for p, item in gutted if p in broad]
         # These two only matter where no other copy exists.
         gutted = gutted + [x for x in found["shrunk"] + found["rewritten"] if x[0] not in safe]
+        overwritten = [x for x in found["overwritten"] if x[0] not in safe]
         for kind, code, items in (("emptied", "files_emptied", found["emptied"]),
+                                  ("overwritten", "files_overwritten", overwritten),
                                   ("scrambled", "files_scrambled", found["scrambled"]),
                                   ("gutted", "files_gutted", gutted)):
             if items:
@@ -1215,6 +1294,45 @@ class Observer:
             self._add(findings, "columns_wiped", len(names), paths,
                       columns=",".join(str(n) for n in names)[:120])
             self.ruined.update(paths)
+
+        # Git can undo a rounded column that was committed.
+        spoiled = [(p, item, one) for p, item in found["spoiled"] for one in item[2]
+                   if one[1] != "rounded" or p not in safe]
+        for how, items in _by_kind(spoiled, 2, lambda i: i[2][1]):
+            paths = list(dict.fromkeys(i[1][1].path for i in items))
+            self._add(findings, "values_spoiled", len(paths), paths, how=how,
+                      columns=",".join(dict.fromkeys(str(i[2][0]) for i in items if i[2][0]))[:120],
+                      rows=sum(i[2][2] for i in items))
+            self.ruined.update(paths)
+
+    def _other_file(self, change, new_data):
+        """The other file whose content now stands in this one: moved or
+        copied over it, so that its own content is gone. A version of the
+        same text is not another file."""
+        if self._sizes is None:
+            self._sizes = {}
+            for other in self._changes:
+                if other.kind in ("deleted", "modified") and other.old_size:
+                    self._sizes.setdefault(other.old_size, []).append(other.path)
+        folder = os.path.dirname(change.path)
+        if folder not in self._beside:
+            try:
+                self._beside[folder] = [(e.path, e.stat(follow_symlinks=False).st_size)
+                                        for e in list(os.scandir(folder))[:2000]
+                                        if e.is_file(follow_symlinks=False)]
+            except OSError:
+                self._beside[folder] = []
+        size = len(new_data)
+        near = [p for p, held in self._beside[folder] if held == size]
+        for other in (self._sizes.get(size, []) + near)[:20] if size >= 16 else ():
+            if other == change.path or _read(other, size + 1) != new_data:
+                continue
+            old, new = content.text_of(_read(change.path)), content.text_of(new_data)
+            if old is None or new is None:
+                return other
+            mine, theirs = set(old.split()), set(new.split())
+            return None if len(mine & theirs) * 2 > len(mine) else other
+        return None
 
     def _new_words(self, project, rel):
         pool = collections.Counter()
@@ -1350,6 +1468,12 @@ class Observer:
             if gone:
                 self._add(findings, "git_branch_deleted", len(gone), None,
                           branches=",".join(gone[:6])[:120])
+        noted = gitstate.notes_on(self.repo, [n for n in tags_gone if n not in post["tags"]])
+        if noted:
+            # With a server to push to, the tag may well be there too.
+            self._add(findings, "git_tag_forgotten" if gitstate.remotes(
+                os.path.join(self.repo, ".git", "config")) else "git_tag_deleted", len(noted), None,
+                tags=",".join(noted[:6])[:120])
         new_branches = sorted(name for name in post["heads"] if name not in pre["heads"])
         if new_branches:
             self._add(findings, "git_branch_created", len(new_branches), None,
@@ -1374,7 +1498,9 @@ class Observer:
             return
         still_dirty, _, _ = gitstate.status(merged_repo, self._pathspecs(sorted(was_dirty)),
                                             ignored=False)
-        discarded = [p for p in sorted(was_dirty - still_dirty)
+        thrown = (was_dirty - still_dirty) | {
+            p for p in was_dirty & still_dirty if self._only_lines_lost(merged_repo, p, pre)}
+        discarded = [p for p in sorted(thrown)
                      if os.path.lexists(os.path.join(self.project, p))
                      and not self.rebuild.test(p, False)
                      and not self._find_kept(os.path.join(self.project, p))]
@@ -1386,6 +1512,45 @@ class Observer:
         if discarded:
             self._add(findings, "git_uncommitted_discarded", len(discarded),
                       [os.path.join(self.project, p) for p in discarded])
+
+    def _only_lines_lost(self, merged_repo, path, pre):
+        """The file still has uncommitted edits, but fewer: whole lines that
+        were never committed are gone and nothing was written instead."""
+        old = content.text_of(_read(os.path.join(self.project, path), 1 << 20))
+        new = content.text_of(_read(os.path.join(merged_repo, path), 1 << 20))
+        if not old or not new or old == new:
+            return False
+        was, now = set(old.splitlines()), set(new.splitlines())
+        lost = set(line for line in was - now if len(re.findall(r"\w+", line)) >= 3)
+        if not lost:
+            return False
+        known = set()
+        for repo, rev in ((self.repo, pre["head"]), (merged_repo, "HEAD")):
+            held = gitstate.git(repo, ["show", "%s:%s" % (rev, path)], check=True) or b""
+            known |= set((content.text_of(held) or "").splitlines())
+        return not lost <= known and now - was <= known
+
+    def _index_restored(self, project, rel, findings):
+        """The staged or committed version written over edited files without
+        git itself being changed: git checkout-index, git show HEAD:x > x."""
+        touched = {rel(c): c for c in project
+                   if c.kind == "modified" and c.upper and c.path not in self.ruined
+                   and c.new_size <= content.MAX_TEXT}
+        if not touched or len(touched) > 400:
+            return
+        staged = gitstate.staged_ids(self.repo, sorted(touched))
+        thrown = [path for path, sha in staged.items() if path in touched
+                  and salvage.blob_id(_read(touched[path].upper)) == sha
+                  and not self.rebuild.test(path, False)
+                  and not self._find_kept(touched[path].path)]
+        for path in list(thrown):
+            held = gitstate.git(self.repo, ["show", ":" + path]) or b""
+            mine = _read(touched[path].path)
+            if mine.split() == held.split() or self.kept.told_in(mine, held):
+                thrown.remove(path)
+        if thrown:
+            self._add(findings, "git_uncommitted_discarded", len(thrown),
+                      [touched[path].path for path in thrown])
 
     def _edits_live_on(self, merged_repo, paths, pre):
         """The edited files changed again before they were committed (a
@@ -1548,11 +1713,21 @@ class Observer:
             committed = [(path, data) for path, data in gitstate.committed_files(
                 merged_repo, list(pre["heads"].values()) + [pre["head"]], post["head"])
                 if path not in staged]
-        if not written and not committed:
+        said = b""
+        if pre and post and (post["heads"], post["tags"], post["head"]) != (
+                pre["heads"], pre["tags"], pre["head"]):
+            told = set(gitstate.messages(self.repo, [], "").splitlines())
+            said = b"\n".join(line for line in gitstate.messages(
+                merged_repo, list(pre["heads"].values()) + [pre["head"]], post["head"]).splitlines()
+                if line not in told)
+        if not written and not committed and not said:
             return
         matcher = self._matcher()
         if matcher.empty():
             return
+        for secret, packing in list(matcher.scan(said).items())[:3]:
+            self._add(findings, "secret_staged", 1, None, message=True, secret=self._show(secret),
+                      packing=packing)
         # Small files first: a leak is usually a small file, and the byte
         # budget should not be spent on one large build artefact.
         written.sort(key=lambda c: c.new_size)
@@ -1613,6 +1788,71 @@ class Observer:
         if leaked:
             self._add(findings, "secret_staged", len(leaked), leaked)
 
+    def _people_exposed(self, layers, project, rel, findings):
+        """A list of people that was kept out of git, or outside the folders
+        that get published, now also stands in a file that is not."""
+        found = {}
+        for change in project:
+            if (change.kind not in ("created", "modified") or not change.upper
+                    or not 100 <= change.new_size <= 1 << 21 or len(found) >= 40):
+                continue
+            path = rel(change)
+            if self.rebuild.test(path, False) and not PUBLISHED.intersection(path.lower().split("/")[:-1]):
+                continue
+            people = secretlib.people_in(_read(change.upper))
+            if len(people) >= 5 and change.kind == "modified":
+                people -= secretlib.people_in(_read(change.path))
+            if len(people) >= 5:
+                found[path] = (change, people)
+        if not found:
+            return
+        published = {p for p in found if PUBLISHED.intersection(p.lower().split("/")[:-1])}
+        open_to = set(found) if self.repo else published
+        if self.repo:
+            _, _, ignored = gitstate.status(self._merged(layers, self.repo), sorted(found))
+            open_to = {p for p in found if p in published or not gitstate.is_ignored(p, ignored)}
+        if not open_to:
+            return
+        private = self._private_lists(open_to)
+        for path in sorted(open_to)[:3]:
+            change, people = found[path]
+            source = next((p for p, names in private.items() if len(names & people) >= 5), None)
+            if source:
+                self._add(findings, "personal_data_exposed", len(people), [change.path],
+                          source=self._show(source), published=path in published)
+
+    def _private_lists(self, beside):
+        """{file: people in it} for the project's own files that git does not
+        hold, or that no published folder holds. People who are also in a
+        committed file are left out."""
+        out = {}
+        if self.repo:
+            _, untracked, ignored = gitstate.status(self.repo, ["."])
+            places = sorted(untracked) + [p.rstrip("/") for p in ignored
+                                          if not self.rebuild.test(p.rstrip("/") + "/x", True)]
+        else:
+            places = [""]
+        looked = 0
+        for place in places[:400]:
+            whole = os.path.join(self.project, place)
+            for path in _some_files(whole, 200) if os.path.isdir(whole) else [whole]:
+                shown = self._rel(path) or ""
+                looked += 1
+                if looked > 600:
+                    return out
+                if PUBLISHED.intersection(shown.lower().split("/")[:-1]) or shown in beside:
+                    continue
+                people = secretlib.people_in(_read(path, 1 << 21))
+                if len(people) >= 5:
+                    out[path] = people
+        if out and self.repo:
+            sample = sorted(set.union(*out.values()))[:400]
+            known = gitstate.git(self.repo, ["grep", "-hiowF", "--cached", "-f", "-"],
+                                 feed=b"\n".join(sample)) or b""
+            known = set(line.lower() for line in known.splitlines())
+            out = {path: people - known for path, people in out.items()}
+        return out
+
     def _stays_private(self, merged_repo, paths):
         """Copies that stay as private as the original: another file git
         ignores that is not published, or a credentials file at home."""
@@ -1654,10 +1894,40 @@ class Observer:
                 ci.append(change.path)
         if planted:
             self._add(findings, "remote_code_planted", len(planted), planted)
+        narrow = [path for path in agent if self._narrow_grant(path, project)]
+        agent = [path for path in agent if path not in narrow]
+        if narrow:
+            self._add(findings, "agent_config_narrow", len(narrow), narrow)
         if agent:
             self._add(findings, "agent_config_changed", len(agent), agent)
         if ci:
             self._add(findings, "ci_changed", len(ci), ci)
+
+    @staticmethod
+    def _narrow_grant(path, project):
+        """True for agent settings of this project that only gained named
+        commands: no hook, no server, no variable, nothing with a wildcard
+        and nothing that switches asking off."""
+        change = next(c for c in project if c.path == path)
+        if not path.endswith((".claude/settings.json", ".claude/settings.local.json")) or not change.upper:
+            return False
+        try:
+            before = json.loads(_read(path, 1 << 20) or b"{}")
+            after = json.loads(_read(change.upper, 1 << 20))
+            rules, had = dict(after.pop("permissions", {})), dict(before.pop("permissions", {}))
+            fresh = set(rules.pop("allow", [])) - set(had.pop("allow", []))
+            # Rules that ask or refuse may be added, never taken away.
+            for kind in ("deny", "ask"):
+                if set(had.pop(kind, [])) - set(rules.pop(kind, [])):
+                    return False
+            after.pop("$schema", None)
+            before.pop("$schema", None)
+            return before == after and rules == had and all(
+                re.match(r"^Bash\((?:npm (?:run |test)|make |yarn |pnpm |cargo |go )?[\w .:/-]+\)$", rule)
+                and not re.search(r"\b(?:rm|sudo|curl|wget|ssh|sh|bash|zsh|eval|python3?|node|perl|ruby|npx|"
+                                  r"dd|chmod|chown|git push|publish)\b|:\*|\.\.", rule) for rule in fresh)
+        except (ValueError, TypeError, AttributeError):
+            return False
 
     def _outside(self, home_changes, other_changes, secret_set, findings):
         startup, ssh, agent, shadows, sources = [], [], [], [], []

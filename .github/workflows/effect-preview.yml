@@ -40,6 +40,7 @@ jobs:
         shell: bash
 
       - name: Practice corpus on the machine as it is
+        if: ${{ !cancelled() }}
         run: python scripts/effect-preview/bench.py --quiet --strict
         shell: bash
 

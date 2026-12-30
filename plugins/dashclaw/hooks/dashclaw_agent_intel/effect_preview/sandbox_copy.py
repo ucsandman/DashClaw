@@ -362,7 +362,10 @@ class Mirror:
         if not os.path.isfile(store + "/HEAD") or _under(store, project):
             return None
         self.tree(store)
-        self.jobs.remove(dot_git)
+        if dot_git in self.jobs:
+            self.jobs.remove(dot_git)
+        else:  # cloned with the rest of the folder
+            os.unlink(self.at(dot_git))
         with open(self.at(dot_git), "w") as fh:
             fh.write("gitdir: %s\n" % self.at(gitdir))
         return store

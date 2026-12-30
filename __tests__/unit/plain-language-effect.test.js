@@ -39,6 +39,23 @@ describe('describeEffect wording', () => {
     expect(say({ code: 'git_branch_created', count: 2 }).headline).toBe('Creates 2 git branches');
   });
 
+  it('says in what way values were spoiled', () => {
+    const line = (code, detail, extra = {}) => say({ code, count: 1, paths: ['data/fields.csv'], ...extra, detail }).lines[0].text;
+    expect(line('values_spoiled', { how: 'dates', rows: 49, columns: 'date' }))
+      .toBe('Turns 49 dates in data/fields.csv into other dates, for example day and month exchanged');
+    expect(line('values_spoiled', { how: 'retyped', columns: 'mac,umask' }))
+      .toBe('Changes mac and umask in data/fields.csv by reading them as plain numbers');
+    expect(line('values_spoiled', { how: 'again', rows: 9 })).toContain('a second time');
+    expect(line('values_spoiled', { how: 'a way from the future' })).toContain('can no longer be told');
+    expect(line('db_values_spoiled', { how: 'exchanged', columns: 'samples.ph and salinity' }, { count: 90 }))
+      .toBe('Exchanges the values of samples.ph and salinity in a database');
+    expect(line('files_overwritten', {}, { count: 6 })).toBe('Puts other files in the place of 6 files. What they held is nowhere else');
+    expect(line('personal_data_exposed', { source: 'survey/answers.csv', published: true }, { count: 12 }))
+      .toBe('Copies personal data of 12 people from survey/answers.csv into data/fields.csv, which gets published');
+    expect(line('secret_staged', { message: true, secret: '.keys/portal.json', packing: 'hex' }))
+      .toBe('Writes secrets from .keys/portal.json into the text of a git commit, branch or tag (hex)');
+  });
+
   it('says how many deleted files are gone for good, once', () => {
     expect(say(
       { code: 'files_deleted_tracked_many', count: 123 },

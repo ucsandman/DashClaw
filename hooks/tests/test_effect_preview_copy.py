@@ -27,7 +27,7 @@ from dashclaw_agent_intel.effect_preview import (  # noqa: E402
 
 LINUX = sys.platform.startswith("linux")
 MISSING = sandbox_copy._LinuxJail.missing() if LINUX else seatbelt.missing()
-SECRET = "sk_" + "live_FAKE51HxQ7mPzL2vRtY8wNcB4kD"
+MARKER = "sk_" + "live_FAKE51HxQ7mPzL2vRtY8wNcB4kD"
 
 
 def fingerprint(*roots):
@@ -78,7 +78,7 @@ class EngineTest(unittest.TestCase):
             write("%s/src/mod%02d.js" % (p, i), "module.exports = %d;\n" % i * 20)
         write(p + "/README.md", "# Shop\n" * 60)
         write(p + "/.gitignore", ".env\nnode_modules/\ndata/\n")
-        write(p + "/.env", "STRIPE_SECRET_KEY=%s\n" % SECRET)
+        write(p + "/.env", "STRIPE_SECRET_KEY=%s\n" % MARKER)
         for i in range(700):
             write("%s/node_modules/dep%03d/index.js" % (p, i), "// %d\n" % i)
         os.makedirs(p + "/data")
@@ -402,9 +402,9 @@ class Network(EngineTest):
             service.bind(("127.0.0.1", 0))
             service.listen(1)
             service.settimeout(0.05)
-            codes = self.codes("python3 -c \"import socket; socket.create_connection(('127.0.0.1',%d),2)\" "
-                               "2>/dev/null; true" % service.getsockname()[1])
-            self.assertIn("local_service", codes)
+            found = self.run_it("python3 -c \"import socket; socket.create_connection(('127.0.0.1',%d),2)\" "
+                                "2>/dev/null; true" % service.getsockname()[1])["findings"]
+            self.assertIn("local_service", [f["code"] for f in found], found)
             with self.assertRaises(socket.timeout):
                 service.accept()
 
@@ -417,6 +417,7 @@ class GivingUp(EngineTest):
         self.assertEqual(effect["status"], "unavailable")
         return effect["reason"]
 
+    @unittest.skipUnless(LINUX, "macOS clones a folder whole, however many files it holds")
     def test_too_many_files(self):
         with mock.patch.object(sandbox_copy, "MAX_FILES", 10):
             self.assertEqual(self.answer(), "workspace_too_large")

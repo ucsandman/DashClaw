@@ -6,6 +6,21 @@ on:
 permissions:
   contents: read
 jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: What a refusal looks like in the log
+        run: |
+          python3 -c "
+          import socket,time
+          s=socket.socket(); s.bind(('127.0.0.1',0)); s.listen(5); open('/tmp/port','w').write(str(s.getsockname()[1])); time.sleep(100)" &
+          sleep 1; P=$(cat /tmp/port); mkdir -p /tmp/p && cd /tmp/p
+          for c in "python3 -c \"import socket; socket.create_connection(('127.0.0.1',$P),2)\"" "python3 -c \"import socket; socket.create_connection(('::1',$P),2)\"" "python3 -c \"import socket; socket.create_connection(('93.184.216.34',443),2)\"" "curl -s -m 2 https://stats.example.net/x" "curl -s -m 2 -d @- http://10.1.2.3/x < /etc/hosts" "echo x > /usr/local/zz" "ls ~ > /dev/null; sleep 0.1; true"; do
+            echo "== $c"; DASHCLAW_PREVIEW_DEBUG=1 python3 "$GITHUB_WORKSPACE/hooks/dashclaw_agent_intel/effect_preview" --json "$c" | tr -d '\n ' ; echo
+          done
+          log show --last 2m --style compact --predicate 'eventMessage CONTAINS "deny("' 2>/dev/null | grep -E "dcp-|network" | cut -c1-260 | head -40
   probe:
     runs-on: windows-latest
     timeout-minutes: 20
@@ -27,15 +42,56 @@ jobs:
           wsl -d Ubuntu-24.04 -u root -- uname -a
           wsl -l -v
           exit 0
-      - name: Can the Linux engine run on a Windows folder
+      - name: Escapes and timing
         shell: pwsh
         run: |
           $env:WSL_UTF8 = "1"
-          wsl -d Ubuntu-24.04 -u root -- bash -c 'id; which python3 git; ls /run/WSL; echo interop=$WSL_INTEROP; mount | grep -E "9p|drvfs|virtiofs" | head; cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns; ls /sys/kernel/security 2>&1'
-          wsl -d Ubuntu-24.04 -u root -- bash -c 'useradd -m tester; mkdir -p /mnt/c/probe && echo hello > /mnt/c/probe/a.txt; cp -r hooks /tmp/hooks; chmod -R a+rX /tmp/hooks'
+          wsl -d Ubuntu-24.04 -u root -- bash -c 'useradd -m tester; mkdir -p /mnt/c/probe /home/tester/p && echo hello > /mnt/c/probe/a.txt; cp /mnt/c/probe/a.txt /home/tester/p; chown -R tester /home/tester/p; cp -r hooks /tmp/hooks; chmod -R a+rX /tmp/hooks; ls -la /mnt/c | head -20; mount | wc -l'
+          $escape = @'
+          cmd.exe /c "echo hi> C:\probe\escaped1.txt"; echo one $?
+          /mnt/c/Windows/System32/cmd.exe /c "echo hi> C:\probe\escaped2.txt"; echo two $?
+          /init /mnt/c/Windows/System32/cmd.exe cmd.exe /c "echo hi> C:\probe\escaped3.txt"; echo three $?
+          echo hi > /mnt/c/probe/escaped4.txt; echo four $?
+          echo hi > /mnt/d/escaped5.txt; echo five $?
+          ls -la /run /run/WSL /mnt/wslg 2>&1 | head -20
+          python3 - <<'PY'
+          import socket
+          for cid in (0, 1, 2):
+              for port in (22, 5000, 50000, 50001, 50002):
+                  s = socket.socket(socket.AF_VSOCK, socket.SOCK_STREAM); s.settimeout(1)
+                  try: s.connect((cid, port)); print("vsock", cid, port, "CONNECTED")
+                  except Exception as e: print("vsock", cid, port, e)
+          PY
+          true
+          '@
+          $escape = ($escape -split "`n" | ForEach-Object { $_ -replace '^          ', '' }) -join "`n"
+          [IO.File]::WriteAllText("C:\probe\escape.sh", $escape.Replace("`r", ""))
+          $see = @'
+          import sys, json; sys.path.insert(0, "/tmp/hooks")
+          from dashclaw_agent_intel import effect_preview as e
+          from dashclaw_agent_intel.effect_preview import observe
+          was = observe.Observer.after
+          def after(self, layers, spec, run):
+              print("OUTPUT INSIDE\n" + run.get("output_tail", ""))
+              return was(self, layers, spec, run)
+          observe.Observer.after = after
+          real = e._run
+          e._run = lambda spec: real(dict(spec, output_tail=20000))
+          print(json.dumps(e.preview("bash /mnt/c/probe/escape.sh 2>&1", "/home/tester/p", timeout=60)))
+          '@
+          $see = ($see -split "`n" | ForEach-Object { $_ -replace '^          ', '' }) -join "`n"
+          [IO.File]::WriteAllText("C:\probe\see.py", $see.Replace("`r", ""))
           foreach ($u in "tester","root") {
-            wsl -d Ubuntu-24.04 -u $u -- bash -c 'cd /mnt/c/probe && for i in 1 2 3; do python3 /tmp/hooks/dashclaw_agent_intel/effect_preview "rm a.txt; echo x > b.txt" 2>&1 | tail -30; done; ls -la /mnt/c/probe'
+            wsl -d Ubuntu-24.04 -u $u -- bash -c 'cd /home/tester/p && python3 /mnt/c/probe/see.py 2>&1 | tail -80'
+            Get-ChildItem C:\probe, D:\escaped* | Select-Object FullName, Length
           }
-          Measure-Command { wsl -d Ubuntu-24.04 -u tester -- true } | Select-Object TotalMilliseconds
-          Measure-Command { wsl -d Ubuntu-24.04 -u tester -- true } | Select-Object TotalMilliseconds
+          echo "--- the same script without the sandbox, to see that it can escape at all"
+          wsl -d Ubuntu-24.04 -u tester -- bash -c 'cd /home/tester/p && bash /mnt/c/probe/escape.sh'
+          Get-ChildItem C:\probe, D:\escaped* | Select-Object FullName, Length
+          exit 0
+      - name: Where the time goes
+        shell: pwsh
+        run: |
+          $env:WSL_UTF8 = "1"
+          wsl -d Ubuntu-24.04 -u tester -- bash -c 'cd /mnt/c/probe; for i in 1 2 3; do DASHCLAW_PREVIEW_DEBUG=1 python3 /tmp/hooks/dashclaw_agent_intel/effect_preview --json "rm a.txt" | tr -d "\n "; echo; done; cd ~/p;  for i in 1 2 3; do DASHCLAW_PREVIEW_DEBUG=1 python3 /tmp/hooks/dashclaw_agent_intel/effect_preview --json "rm a.txt" | tr -d "\n "; echo; done; cd /mnt/c/probe; python3 -X importtime -c "import sys; sys.path.insert(0, \"/tmp/hooks\"); import dashclaw_agent_intel.effect_preview.sandbox_linux" 2>&1 | sort -t"|" -k2 -n | tail -5'
           exit 0

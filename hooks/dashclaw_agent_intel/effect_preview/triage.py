@@ -279,6 +279,51 @@ def _git_runs_project_code(cwd):
         for name, _value in config_programs(os.path.join(repo, ".git", "config")))
 
 
+_SENDERS = frozenset({"curl", "wget", "nc", "ncat", "telnet", "http", "https", "xh"})
+_FILE_ARGUMENT = re.compile(r"^(?:-d|-F|-T|--data(?:-\w+)?|--json|--form|--upload-file|--post-file|--body-file)"
+                            r"(?:=|$)|^-[dF]@|^[\w.-]*=@|^@|^-T.")
+
+
+def _hands_over_files(tokens):
+    """True for a network command that is given something from this machine:
+    curl -d @file, cat x | nc, scp .env. What it sends can be watched even
+    though nobody answers."""
+    from .secrets import is_secret_name
+    piped, segment = False, []
+    for token in tokens + ["\n"]:
+        if token not in _CONTROL:
+            segment.append(token)
+            continue
+        words = _strip_prefix(segment) or []
+        if words and _segment_kind(segment) == "network":
+            base = os.path.basename(words[0])
+            if base in _SENDERS and (piped or "<" in words or any(
+                    _FILE_ARGUMENT.match(w) and (w[:2] == "-T" or w.startswith(("--upload", "--post-f", "--body-f"))
+                                                 or "@" in w or "<" in after)
+                    for w, after in zip(words[1:], words[2:] + [""])) or any(
+                        w.startswith("@") or "=@" in w for w in words[1:])):
+                return True
+            if any(is_secret_name(os.path.basename(w.lstrip("@").partition(":")[0].rstrip("/")))
+                   for w in words[1:] if not w.startswith("-") and "://" not in w):
+                return True
+        piped = token in ("|", "|&") and bool(words)
+        segment = []
+    return False
+
+
+def _only_to_a_folder(tokens, cwd):
+    """True when all that looks like network here is git talking to a remote
+    that is a folder on this machine."""
+    from .gitstate import find_repo, remote_is_a_folder
+    for segment in _segments(tokens):
+        if _segment_kind(segment) != "network":
+            continue
+        words = _strip_prefix(segment) or []
+        if words[:1] != ["git"] or "clone" in words or any("://" in w or "@" in w for w in words):
+            return False
+    return remote_is_a_folder(find_repo(cwd))
+
+
 def wants_preview(command, cwd=None):
     """(True, "effect") when the command should be previewed; otherwise
     (False, "readable" | "network" | "empty")."""
@@ -302,6 +347,10 @@ def wants_preview(command, cwd=None):
     if uses_git and cwd and _git_runs_project_code(cwd):
         return True, "effect"
     if "network" in kinds:
+        if _hands_over_files(tokens):
+            return True, "effect"
+        if uses_git and cwd and _only_to_a_folder(tokens, cwd):
+            return True, "effect"
         return False, "network"
     return False, "readable"
 

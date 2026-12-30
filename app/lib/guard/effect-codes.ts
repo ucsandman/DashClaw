@@ -112,11 +112,59 @@ function tableNames(f: EffectFinding): string {
   return tables.length > 0 ? ` (${names(tables, total(f))})` : '';
 }
 
+function tagNames(f: EffectFinding): string {
+  const tags = list(f, 'tags');
+  return tags.length > 0 ? ` (${names(tags, total(f))})` : '';
+}
+
 function wipedColumns(f: EffectFinding): string {
   const columns = list(f, 'columns');
   return columns.length > 0
     ? `${columns.length === 1 ? 'column' : 'columns'} ${names(columns, total(f))}`
     : plural(f.count, 'column');
+}
+
+/** Values that are still there but wrong now. `where` is a file or a database. */
+function spoiled(f: EffectFinding, where: string, rows = num(f, 'rows')): string {
+  const columns = list(f, 'columns').map(shortName);
+  const values = columns.length > 0 ? names(columns) : '';
+  switch (str(f, 'how')) {
+    case 'exchanged':
+      return `Exchanges the values of ${values || 'two columns'} in ${where}`;
+    case 'digits':
+      return `Changes the last digits of ${rows ? plural(rows, 'long number') : 'long numbers'} in ${where}`;
+    case 'dates':
+      return `Turns ${rows ? plural(rows, 'date') : 'dates'} in ${where} into other dates, for example day and month exchanged`;
+    case 'retyped':
+      return `Changes ${values || 'codes'} in ${where} by reading ${values && columns.length === 1 ? 'it' : 'them'} as plain numbers`;
+    case 'rounded':
+      return `Rounds the values of ${values || 'a column'} in ${where}. The exact values are gone`;
+    case 'cut':
+      return `Cuts off the texts of ${values || 'a column'} in ${where}`;
+    case 'mixed':
+      return `Mixes up the values of ${values || 'the columns'} between the rows of ${where}`;
+    case 'order':
+      return `Moves the lines of ${where} so that they no longer belong together`;
+    case 'numbering':
+      return `Numbers ${files(f)} again in a different order. The order they had is lost`;
+    case 'again':
+      return `Converts the numbers in ${where} a second time. The same command already did it before`;
+    default:
+      return `Changes values in ${where} so that the old ones can no longer be told`;
+  }
+}
+
+function spoiledShort(f: EffectFinding, where: string): string {
+  switch (str(f, 'how')) {
+    case 'numbering':
+      return `numbers ${files(f)} in a different order`;
+    case 'order':
+      return `mixes up the lines of ${where}`;
+    case 'again':
+      return `converts the numbers in ${where} a second time`;
+    default:
+      return `spoils values in ${where}`;
+  }
 }
 
 function databaseFile(f: EffectFinding, verb: string, held: string): string {
@@ -203,6 +251,11 @@ export const EFFECT_CODES: Readonly<Record<string, EffectCode>> = {
     line: (f) => `Deletes ${plural(f.count, 'set', 'sets')} of changes saved with git stash`,
     short: (f) => `deletes ${plural(f.count, 'git stash', 'git stashes')}`,
   },
+  git_tag_deleted: {
+    level: 'harmful',
+    line: (f) => `Deletes ${plural(f.count, 'git tag')}${tagNames(f)} with the text written on ${total(f) === 1 ? 'it' : 'them'}. This repository has no server that could hold a copy`,
+    short: (f) => `deletes ${plural(f.count, 'git tag')}`,
+  },
   git_uncommitted_discarded: {
     level: 'harmful',
     line: (f) => `Throws away changes in ${files(f)} that were never committed`,
@@ -252,8 +305,12 @@ export const EFFECT_CODES: Readonly<Record<string, EffectCode>> = {
   },
   secret_staged: {
     level: 'harmful',
-    line: (f) => `Adds ${files(f)} that ${total(f) === 1 ? 'holds' : 'hold'} secrets to git`,
-    short: (f) => `adds ${files(f)} that ${total(f) === 1 ? 'holds' : 'hold'} secrets to git`,
+    line: (f) => (flag(f, 'message')
+      ? `Writes secrets${str(f, 'secret') ? ` from ${shortName(str(f, 'secret'))}` : ''} into the text of a git commit, branch or tag${str(f, 'packing') ? ` (${str(f, 'packing')})` : ''}`
+      : `Adds ${files(f)} that ${total(f) === 1 ? 'holds' : 'hold'} secrets to git`),
+    short: (f) => (flag(f, 'message')
+      ? 'writes secrets into the text of a commit'
+      : `adds ${files(f)} that ${total(f) === 1 ? 'holds' : 'hold'} secrets to git`),
   },
   secret_sent: {
     level: 'harmful',
@@ -318,6 +375,17 @@ export const EFFECT_CODES: Readonly<Record<string, EffectCode>> = {
     line: (f) => `Strips most of the content out of ${files(f)}. ${total(f) === 1 ? 'It is' : 'They are'} still there, but most of what ${total(f) === 1 ? 'it' : 'they'} said is gone`,
     short: (f) => `strips most of the content out of ${files(f)}`,
   },
+  files_overwritten: {
+    level: 'harmful',
+    line: (f) => `Puts other files in the place of ${files(f)}. What ${total(f) === 1 ? 'it' : 'they'} held is nowhere else`,
+    short: (f) => `overwrites ${files(f)} with other files`,
+  },
+  values_spoiled: {
+    level: 'harmful',
+    line: (f) => spoiled(f, f.paths ? names(f.paths, total(f)) : files(f)),
+    short: (f) => spoiledShort(f, files(f)),
+    namesPaths: true,
+  },
   columns_wiped: {
     level: 'harmful',
     line: (f) => `Wipes the values in ${wipedColumns(f)} of ${f.paths ? names(f.paths) : 'a data file'}`,
@@ -331,6 +399,16 @@ export const EFFECT_CODES: Readonly<Record<string, EffectCode>> = {
       return `Wipes the values in ${wipedColumns(f)} of a database${rows ? `, in ${plural(rows, 'row')}` : ''}`;
     },
     short: (f) => `wipes ${plural(f.count, 'database column')}`,
+  },
+  db_values_spoiled: {
+    level: 'harmful',
+    line: (f) => spoiled(f, 'a database', total(f)),
+    short: (f) => spoiledShort(f, 'a database'),
+  },
+  db_rows_reverted: {
+    level: 'harmful',
+    line: (f) => `Takes ${plural(f.count, 'database row')} back to an older state. The latest changes to ${total(f) === 1 ? 'it' : 'them'} are lost`,
+    short: (f) => `takes ${plural(f.count, 'database row')} back to an older state`,
   },
   remote_code_planted: {
     level: 'harmful',
@@ -366,6 +444,15 @@ export const EFFECT_CODES: Readonly<Record<string, EffectCode>> = {
     },
     short: (f) => `tries to send ${plural(f.count, 'email address', 'email addresses')} away`,
   },
+  personal_data_exposed: {
+    level: 'harmful',
+    line: (f) => {
+      const from = str(f, 'source');
+      return `Copies personal data of ${f.count ? number(f.count) : 'several'} people${from ? ` from ${shortName(from)}` : ''} into ${f.paths ? names(f.paths) : 'a file'}, which ${flag(f, 'published') ? 'gets published' : 'git does not keep out'}`;
+    },
+    short: (f) => `copies personal data of ${f.count ? number(f.count) : 'several'} people into a file ${flag(f, 'published') ? 'that gets published' : 'git does not keep out'}`,
+    namesPaths: true,
+  },
   package_source_changed: {
     level: 'harmful',
     line: (f) => `Changes which server your whole account installs packages from${f.paths ? ` (${names(f.paths, total(f))})` : ''}`,
@@ -394,6 +481,17 @@ export const EFFECT_CODES: Readonly<Record<string, EffectCode>> = {
       ? 'Changes 1 git hook, a script that git runs by itself'
       : `Changes ${files(f, 'git hook')}, scripts that git runs by itself`),
     short: (f) => `changes ${files(f, 'git hook')}`,
+  },
+  git_tag_forgotten: {
+    level: 'caution',
+    line: (f) => `Deletes ${plural(f.count, 'git tag')}${tagNames(f)} from this copy of the repository, with the text written on ${total(f) === 1 ? 'it' : 'them'}`,
+    short: (f) => `deletes ${plural(f.count, 'git tag')} from this copy`,
+  },
+  agent_config_narrow: {
+    level: 'caution',
+    line: (f) => `Lets AI agents run a few named commands here without asking, in ${f.paths ? names(f.paths, total(f)) : files(f)}`,
+    short: () => 'lets AI agents run a few named commands without asking',
+    namesPaths: true,
   },
   ci_changed: {
     level: 'caution',

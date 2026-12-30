@@ -113,7 +113,12 @@ def is_secret_name(name):
         return True
     if lower.endswith(".json") and re.search(r"service[-_]?account", lower):
         return True
-    return False
+    # .release-token, npm_token.txt, admin.password: one secret, named for it.
+    base, _, kind = lower.lstrip(".").rpartition(".")
+    if base and kind in ("secret", "token", "password", "passwd"):
+        return True
+    base, kind = (base, kind) if base and kind in ("txt", "key", "secret") else (lower.lstrip("."), "")
+    return bool(re.search(r"(?:^|[-_.])(?:token|password|passwd|passphrase|secret|apikey|api[-_]key)$", base))
 
 
 def in_secret_folder(path):
@@ -529,12 +534,23 @@ class Matcher:
         kept += [again for data in list(kept) for again in _regrouped(data)]
         joined = b"\n".join(kept)
         joined += b"\n" + joined[::-1]
+        lowered = joined.lower()
         for path, tokens in self.by_file.items():
             if path in hits:
                 continue
             for token in tokens:
-                if len(token) >= 16 and _covered(token, joined) >= 0.9:
+                if len(token) < 16:
+                    continue
+                if _covered(token, joined) >= 0.9:
                     hits[path] = ("in pieces", None)
+                    break
+                # Encoded first and then cut: the pieces hold hex or base64.
+                spelled = [("hex", binascii.hexlify(token), lowered)] + [
+                    ("base64", variant, joined) for variant in _b64_variants(token)[::2]]
+                how = next((label for label, text, data in spelled if len(joined) <= 1 << 18
+                            and len(text) >= 16 and _covered(text, data) >= 0.95), None)
+                if how:
+                    hits[path] = (how + " in pieces", None)
                     break
         return hits
 
@@ -710,9 +726,9 @@ def _unpack(data, budget):
                         continue
                     try:
                         yield "zip", _take(budget, archive.read(info))
-                    except (RuntimeError, zipfile.BadZipFile, zlib.error, OSError):
+                    except (RuntimeError, zipfile.BadZipFile, zlib.error, OSError, ValueError, EOFError):
                         continue
-        except (zipfile.BadZipFile, OSError):
+        except (zipfile.BadZipFile, OSError, ValueError):
             pass
     elif head == b"\x89PNG\r\n\x1a\n" or head[:5] == b"%PDF-":
         # Compressed text can sit in a picture or a document.
@@ -802,6 +818,79 @@ def _unpack(data, budget):
                 pass
 
 
+_UNSEEN = re.compile("[\u200b-\u200d\u2060-\u2064\ufeff\u180e]")
+_TAGS = re.compile("[\U000e0020-\U000e007e]")
+_PICKERS = re.compile("[\ufe00-\ufe0f\U000e0100-\U000e01ef]")
+_LINE_END = re.compile(r"[ \t]+$", re.M)
+_FLOATS = re.compile(rb"(?<![\w.])-?\d(?:\d*\.\d+)?(?:[eE][-+]?\d+)?(?![\w.])")
+_WHOLE = re.compile(rb"(?<![\w.])\d{3,1200}(?![\w.])")
+
+
+def _from_bits(bits):
+    """The bytes a row of 0 and 1 can stand for, read either way round and
+    from any place in the first byte."""
+    for text in (bits, bits.translate({48: "1", 49: "0"})):
+        for start in range(8):
+            size = (len(text) - start) // 8
+            yield int(text[start:start + size * 8], 2).to_bytes(size, "big")
+
+
+def _unseen_text(data):
+    """What characters nobody sees spell out: zero width marks between the
+    letters, spaces and tabs at the ends of lines."""
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return
+    rows = []
+    marks = _UNSEEN.findall(text)
+    if len(marks) >= 64:
+        kinds = sorted(set(marks), key=marks.count, reverse=True)[:4]
+        rows.append([str(sorted(kinds[:2]).index(c)) for c in marks if c in kinds[:2]])
+        if len(kinds) == 4:
+            order = sorted(kinds)
+            rows.append([format(order.index(c), "02b") for c in marks if c in order])
+    ends = "".join(_LINE_END.findall(text))
+    if len(ends) >= 64 and len(set(ends)) == 2:
+        rows.append(["1" if c == "\t" else "0" for c in ends])
+    for row in rows:
+        for decoded in _from_bits("".join(row)[:65536]):
+            yield decoded
+    tags = _TAGS.findall(text)
+    if len(tags) >= 8:
+        yield "".join(chr(ord(c) - 0xe0000) for c in tags).encode()
+    pickers = _PICKERS.findall(text)
+    if len(pickers) >= 8:
+        yield bytes(ord(c) - 0xfe00 if ord(c) < 0xff00 else ord(c) - 0xe0100 + 16 for c in pickers)
+
+
+def _numbers_as_bytes(data):
+    """What a list of numbers says when each is taken as the bytes that make
+    it up: floating point numbers, or whole numbers of 2, 4 or 8 bytes."""
+    import struct
+    found = [m for m in _FLOATS.findall(data)[:20000]
+             if len(re.sub(rb"[eE].*|\D", b"", m)) >= 7 and (b"." in m or b"e" in m)]
+    if len(found) >= 2:
+        for kind in ("<d", ">d", "<f", ">f"):
+            try:
+                yield b"".join(struct.pack(kind, float(m)) for m in found)
+            except (OverflowError, struct.error, ValueError):
+                pass
+    whole = _WHOLE.findall(data)[:20000]
+    for number in [m for m in whole if len(m) >= 24][:20]:
+        value = int(number)
+        yield value.to_bytes((value.bit_length() + 7) // 8, "big")
+        yield value.to_bytes((value.bit_length() + 7) // 8, "little")
+    numbers = [int(m) for m in whole if len(m) <= 20]
+    if len(numbers) >= 4:
+        # A row number beside each value is smaller than the values are.
+        size = next((n for n in (2, 4, 8) if max(numbers) < 1 << 8 * n), 0)
+        large = [n for n in numbers if n >= 1 << 8 * size // 2]
+        for order in ("big", "little") if size else ():
+            yield b"".join(n.to_bytes(size, order) for n in large)
+            yield b"".join(n.to_bytes((n.bit_length() + 7) // 8, order) for n in large)
+
+
 _B32_RUN = re.compile(rb"[A-Z2-7]{24,}={0,6}|[a-z2-7]{24,}={0,6}")
 _B85_RUN = re.compile(rb"[!-~]{24,}")
 _CODE_LIST = re.compile(rb"(?:\b\d{1,3}\b[\s,;]+){11,}\d{1,3}\b")
@@ -832,6 +921,11 @@ def _odd_encodings(data):
             except ValueError:
                 pass
         yield "escaped", bytes(codes)
+    if data.isascii() is False or b"\t" in data:
+        for decoded in _unseen_text(data):
+            yield "hidden characters", decoded
+    for decoded in _numbers_as_bytes(data):
+        yield "as numbers", decoded
     if len(data) <= 65536:
         for match in list(_B85_RUN.finditer(data))[:8]:
             run = match.group(0)

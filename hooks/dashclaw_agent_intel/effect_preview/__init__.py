@@ -189,6 +189,42 @@ def _run(spec):
     return sandbox_copy.run_in_copy(spec, Observer)
 
 
+def _converted_twice(spec, converted, effect):
+    """Ounces to grams is right once. When this command converted the same
+    numbers before, and the files still are as it left them, say so.
+
+    What it left is remembered as fingerprints, never as names or content, in
+    ~/.dashclaw/effect-preview-seen.json."""
+    import hashlib
+    import json
+    place = os.path.join(spec["home"], ".dashclaw", "effect-preview-seen.json")
+    try:
+        with open(place, encoding="utf-8") as fh:
+            seen = json.load(fh)
+        assert isinstance(seen, dict)
+    except (OSError, ValueError, AssertionError):
+        seen = {}
+    key = hashlib.sha256(("%s\0%s" % (spec["workspace"], spec["command"])).encode(
+        "utf-8", "surrogateescape")).hexdigest()
+    left = seen.pop(key, None)
+    left = left if isinstance(left, list) else []
+    again = [item for item in converted if item["before"] in left]
+    if again:
+        effect.setdefault("findings", []).insert(0, {
+            "code": "values_spoiled", "count": len(again), "paths": [i["path"] for i in again[:5]],
+            "detail": {"how": "again", "rows": sum(i["rows"] for i in again)}})
+    seen[key] = list(dict.fromkeys(left + [item["now"] for item in converted]))[-60:]
+    try:
+        os.makedirs(os.path.dirname(place), mode=0o700, exist_ok=True)
+        fresh = "%s.%d" % (place, os.getpid())
+        with os.fdopen(os.open(fresh, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w",
+                       encoding="utf-8") as fh:
+            json.dump(dict(list(seen.items())[-200:]), fh)
+        os.replace(fresh, place)
+    except OSError:
+        pass
+
+
 def _observe(command, cwd, workspace, home, env, timeout):
     try:
         if not sys.platform.startswith(("linux", "darwin")):
@@ -217,6 +253,7 @@ def _observe(command, cwd, workspace, home, env, timeout):
         effect = _run(spec)
         # What the first run could not settle, a second one can: it does not
         # wait for sleeps, and it answers on the ports that were dialled.
+        converted = effect.pop("rescaled", None)
         more = {}
         if effect.pop("asleep", False):
             more["skip_sleep"] = True
@@ -227,7 +264,10 @@ def _observe(command, cwd, workspace, home, env, timeout):
             again = _run(dict(spec, **more))
             again.pop("asleep", None)
             again.pop("known_net", None)
+            again.pop("rescaled", None)
             effect = _join(effect, again)
+        if converted:
+            _converted_twice(spec, converted, effect)
         return effect
     except Exception as exc:  # noqa: BLE001 - the hook must survive any preview bug
         return unavailable("error", repr(exc))
