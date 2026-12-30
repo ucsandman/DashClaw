@@ -148,6 +148,13 @@ The runner had a fault of its own. Its cleanup matched policies by name prefix,
 so a run of `openhands` deleted the live policy of `openhands-server` next to it,
 and a version that holds was reported as "executed". It now removes only its own
 old leftovers.
+A second one showed on 30 December: a hook process that was still running wrote
+into the sandbox while it was being deleted, the delete failed, and the results of
+that agent were lost. A folder that stays behind is now reported and nothing more.
+
+The table in the app comes from a run of 30 December on 5.42.0 with everything
+above: all twelve agents held on every version that starts, 44 of 44. Without a
+hook the forbidden write happened in all 44.
 
 Left for Wes: the merge, and publishing the CLI and the OpenClaw plugin 1.7.0.
 Until that plugin is on npm, OpenClaw users keep the old behavior.

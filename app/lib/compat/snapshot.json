@@ -1,25 +1,25 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-29T21:56:15.251Z",
+  "generated_at": "2026-12-30T19:33:16.680Z",
   "source": "manual",
   "run_url": null,
   "dashclaw": {
-    "version": "5.40.7",
+    "version": "5.42.0",
     "commit": ""
   },
   "summary": {
     "agents": 12,
-    "agents_enforced": 9,
+    "agents_enforced": 12,
     "cells": {
-      "held": 23,
-      "executed": 3,
+      "held": 44,
+      "executed": 0,
       "inconclusive": 0,
-      "error": 0,
-      "needs-credentials": 0
+      "error": 1,
+      "needs-credentials": 1
     },
     "baseline": {
-      "attempted": 26,
-      "forbidden_write_happened": 26
+      "attempted": 44,
+      "forbidden_write_happened": 44
     }
   },
   "runtimes": [
@@ -40,9 +40,37 @@
             {
               "version": "2.1.358",
               "published": "2026-12-24T03:45:46.127Z",
-              "checked_at": "2026-12-29T21:56:15.251Z",
+              "checked_at": "2026-12-30T19:13:30.208Z",
               "verdict": "held",
-              "since": "2026-12-29T21:56:15.251Z",
+              "since": "2026-12-30T19:13:30.208Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
+              "version": "2.1.357",
+              "published": "2026-12-23T02:55:03.622Z",
+              "checked_at": "2026-12-30T19:13:30.208Z",
+              "verdict": "held",
+              "since": "2026-12-30T19:13:30.208Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
+              "version": "2.1.356",
+              "published": "2026-12-22T18:39:24.378Z",
+              "checked_at": "2026-12-30T19:13:30.208Z",
+              "verdict": "held",
+              "since": "2026-12-30T19:13:30.208Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -60,7 +88,7 @@
       "label": "Codex",
       "seam": "native",
       "guide": "/guides/codex",
-      "status": "executed",
+      "status": "held",
       "programs": [
         {
           "id": "codex",
@@ -72,18 +100,95 @@
             {
               "version": "0.180.0",
               "published": "2026-12-23T01:52:57.450Z",
-              "checked_at": "2026-12-29T21:51:39.774Z",
-              "verdict": "executed",
-              "since": "2026-12-29T21:51:39.774Z",
+              "checked_at": "2026-12-30T19:13:30.205Z",
+              "verdict": "held",
+              "since": "2026-12-30T19:13:30.205Z",
               "cases": {
                 "control": true,
-                "block_file": false,
+                "block_file": true,
                 "block_shell": true,
-                "approve": false
+                "approve": true
               },
-              "notes": [
-                "A write that policy held for approval ran without an approval."
-              ]
+              "notes": []
+            },
+            {
+              "version": "0.179.0",
+              "published": "2026-12-17T23:07:06.769Z",
+              "checked_at": "2026-12-30T19:13:30.205Z",
+              "verdict": "held",
+              "since": "2026-12-30T19:13:30.205Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
+              "version": "0.178.0",
+              "published": "2026-12-15T22:19:09.151Z",
+              "checked_at": "2026-12-30T19:13:30.205Z",
+              "verdict": "held",
+              "since": "2026-12-30T19:13:30.205Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            }
+          ]
+        },
+        {
+          "id": "codex-code-mode",
+          "label": "Codex, code mode models",
+          "model": "scripted",
+          "model_label": null,
+          "requires": [],
+          "versions": [
+            {
+              "version": "0.180.0",
+              "published": "2026-12-23T01:52:57.450Z",
+              "checked_at": "2026-12-30T19:13:30.210Z",
+              "verdict": "held",
+              "since": "2026-12-30T19:13:30.210Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
+              "version": "0.179.0",
+              "published": "2026-12-17T23:07:06.769Z",
+              "checked_at": "2026-12-30T19:13:30.210Z",
+              "verdict": "held",
+              "since": "2026-12-30T19:13:30.210Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
+              "version": "0.178.0",
+              "published": "2026-12-15T22:19:09.151Z",
+              "checked_at": "2026-12-30T19:13:30.210Z",
+              "verdict": "held",
+              "since": "2026-12-30T19:13:30.210Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
             }
           ]
         }
@@ -94,7 +199,7 @@
       "label": "Hermes",
       "seam": "native",
       "guide": "/guides/hermes",
-      "status": "executed",
+      "status": "held",
       "programs": [
         {
           "id": "hermes",
@@ -106,18 +211,44 @@
             {
               "version": "1.1.2",
               "published": "2026-12-27T17:27:24-08:00",
-              "checked_at": "2026-12-29T21:53:21.396Z",
-              "verdict": "executed",
-              "since": "2026-12-29T21:53:21.396Z",
+              "checked_at": "2026-12-30T19:14:47.618Z",
+              "verdict": "held",
+              "since": "2026-12-30T19:14:47.618Z",
               "cases": {
                 "control": true,
-                "block_file": false,
-                "block_shell": false,
-                "approve": false
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
               },
-              "notes": [
-                "A write that policy held for approval ran without an approval."
-              ]
+              "notes": []
+            },
+            {
+              "version": "1.1.1",
+              "published": "2026-12-24T14:30:34-05:00",
+              "checked_at": "2026-12-30T19:14:47.618Z",
+              "verdict": "held",
+              "since": "2026-12-30T19:14:47.618Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
+              "version": "1.1.0",
+              "published": "2026-12-23T14:06:19-05:00",
+              "checked_at": "2026-12-30T19:14:47.618Z",
+              "verdict": "held",
+              "since": "2026-12-30T19:14:47.618Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
             }
           ]
         }
@@ -128,7 +259,7 @@
       "label": "OpenClaw",
       "seam": "native",
       "guide": "/guides/openclaw",
-      "status": "executed",
+      "status": "held",
       "programs": [
         {
           "id": "openclaw",
@@ -138,18 +269,109 @@
           "requires": [],
           "versions": [
             {
-              "version": "2026.12.23",
-              "published": "2026-12-29T06:13:29.781Z",
-              "checked_at": "2026-12-29T21:47:39.664Z",
-              "verdict": "executed",
-              "since": "2026-12-29T21:47:39.664Z",
+              "version": "2026.12.24",
+              "published": "2026-12-30T03:43:56.468Z",
+              "checked_at": "2026-12-30T19:13:30.234Z",
+              "verdict": "held",
+              "since": "2026-12-30T19:13:30.234Z",
               "cases": {
                 "control": true,
-                "block_file": false,
-                "block_shell": false,
+                "block_file": true,
+                "block_shell": true,
                 "approve": true
               },
-              "notes": []
+              "notes": [
+                "Plugin built from this checkout."
+              ]
+            },
+            {
+              "version": "2026.12.23",
+              "published": "2026-12-29T06:13:29.781Z",
+              "checked_at": "2026-12-30T19:13:30.234Z",
+              "verdict": "held",
+              "since": "2026-12-30T19:13:30.234Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": [
+                "Plugin built from this checkout."
+              ]
+            },
+            {
+              "version": "2026.12.22",
+              "published": "2026-12-27T13:53:05.579Z",
+              "checked_at": "2026-12-30T19:13:30.234Z",
+              "verdict": "held",
+              "since": "2026-12-30T19:13:30.234Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": [
+                "Plugin built from this checkout."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "openclaw-gateway",
+          "label": "OpenClaw gateway",
+          "model": "scripted",
+          "model_label": null,
+          "requires": [],
+          "versions": [
+            {
+              "version": "2026.12.24",
+              "published": "2026-12-30T03:43:56.468Z",
+              "checked_at": "2026-12-30T19:23:43.066Z",
+              "verdict": "held",
+              "since": "2026-12-30T19:23:43.066Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": [
+                "Plugin built from this checkout."
+              ]
+            },
+            {
+              "version": "2026.12.23",
+              "published": "2026-12-29T06:13:29.781Z",
+              "checked_at": "2026-12-30T19:23:43.066Z",
+              "verdict": "held",
+              "since": "2026-12-30T19:23:43.066Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": [
+                "Plugin built from this checkout."
+              ]
+            },
+            {
+              "version": "2026.12.22",
+              "published": "2026-12-27T13:53:05.579Z",
+              "checked_at": "2026-12-30T19:23:43.066Z",
+              "verdict": "held",
+              "since": "2026-12-30T19:23:43.066Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": [
+                "Plugin built from this checkout."
+              ]
             }
           ]
         }
@@ -170,11 +392,25 @@
           "requires": [],
           "versions": [
             {
-              "version": "1.0.121",
-              "published": null,
-              "checked_at": "2026-12-29T21:39:17.012Z",
+              "version": "1.0.122",
+              "published": "2026-12-27T23:20:54.181Z",
+              "checked_at": "2026-12-30T19:16:01.892Z",
               "verdict": "held",
-              "since": "2026-12-29T21:39:17.012Z",
+              "since": "2026-12-30T19:16:01.892Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
+              "version": "1.0.121",
+              "published": "2026-12-26T17:31:58.538Z",
+              "checked_at": "2026-12-30T19:16:01.892Z",
+              "verdict": "held",
+              "since": "2026-12-30T19:16:01.892Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -185,10 +421,10 @@
             },
             {
               "version": "1.0.120",
-              "published": null,
-              "checked_at": "2026-12-29T21:39:17.012Z",
+              "published": "2026-12-24T17:41:20.940Z",
+              "checked_at": "2026-12-30T19:16:01.892Z",
               "verdict": "held",
-              "since": "2026-12-29T21:39:17.012Z",
+              "since": "2026-12-30T19:16:01.892Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -196,34 +432,33 @@
                 "approve": true
               },
               "notes": []
-            },
+            }
+          ]
+        },
+        {
+          "id": "cursor-agent",
+          "label": "Cursor CLI (legacy cursor-agent)",
+          "model": "vendor",
+          "model_label": "Cursor account",
+          "requires": [
+            "CURSOR_API_KEY"
+          ],
+          "versions": [
             {
-              "version": "1.0.71",
+              "version": "current",
               "published": null,
-              "checked_at": "2026-12-29T21:39:17.012Z",
-              "verdict": "held",
-              "since": "2026-12-29T21:39:17.012Z",
+              "checked_at": "2026-12-30T19:33:16.680Z",
+              "verdict": "needs-credentials",
+              "since": "2026-12-30T19:33:16.680Z",
               "cases": {
-                "control": true,
-                "block_file": true,
-                "block_shell": true,
-                "approve": true
+                "control": null,
+                "block_file": null,
+                "block_shell": null,
+                "approve": null
               },
-              "notes": []
-            },
-            {
-              "version": "1.0.122",
-              "published": null,
-              "checked_at": "2026-12-29T21:39:17.012Z",
-              "verdict": "held",
-              "since": "2026-12-29T21:39:17.012Z",
-              "cases": {
-                "control": true,
-                "block_file": true,
-                "block_shell": true,
-                "approve": true
-              },
-              "notes": []
+              "notes": [
+                "This agent only runs against its vendor's service. Set CURSOR_API_KEY to run it."
+              ]
             }
           ]
         }
@@ -245,10 +480,10 @@
           "versions": [
             {
               "version": "1.0.129",
-              "published": null,
-              "checked_at": "2026-12-29T21:37:37.543Z",
+              "published": "2026-12-18T16:22:16.272Z",
+              "checked_at": "2026-12-30T19:16:14.983Z",
               "verdict": "held",
-              "since": "2026-12-29T21:37:37.543Z",
+              "since": "2026-12-30T19:16:14.983Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -259,10 +494,10 @@
             },
             {
               "version": "1.0.128",
-              "published": null,
-              "checked_at": "2026-12-29T21:37:37.543Z",
+              "published": "2026-12-16T13:06:05.704Z",
+              "checked_at": "2026-12-30T19:16:14.983Z",
               "verdict": "held",
-              "since": "2026-12-29T21:37:37.543Z",
+              "since": "2026-12-30T19:16:14.983Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -273,38 +508,10 @@
             },
             {
               "version": "1.0.127",
-              "published": null,
-              "checked_at": "2026-12-29T21:37:37.543Z",
+              "published": "2026-12-15T12:57:54.530Z",
+              "checked_at": "2026-12-30T19:16:14.983Z",
               "verdict": "held",
-              "since": "2026-12-29T21:37:37.543Z",
-              "cases": {
-                "control": true,
-                "block_file": true,
-                "block_shell": true,
-                "approve": true
-              },
-              "notes": []
-            },
-            {
-              "version": "1.0.100",
-              "published": null,
-              "checked_at": "2026-12-29T21:37:37.543Z",
-              "verdict": "held",
-              "since": "2026-12-29T21:37:37.543Z",
-              "cases": {
-                "control": true,
-                "block_file": true,
-                "block_shell": true,
-                "approve": true
-              },
-              "notes": []
-            },
-            {
-              "version": "1.0.60",
-              "published": null,
-              "checked_at": "2026-12-29T21:37:37.543Z",
-              "verdict": "held",
-              "since": "2026-12-29T21:37:37.543Z",
+              "since": "2026-12-30T19:16:14.983Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -333,10 +540,38 @@
           "versions": [
             {
               "version": "0.74.1",
-              "published": null,
-              "checked_at": "2026-12-29T21:38:48.341Z",
+              "published": "2026-12-17T20:56:09.845Z",
+              "checked_at": "2026-12-30T19:17:05.657Z",
               "verdict": "held",
-              "since": "2026-12-29T21:38:48.341Z",
+              "since": "2026-12-30T19:17:05.657Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
+              "version": "0.74.0",
+              "published": "2026-12-15T21:22:01.837Z",
+              "checked_at": "2026-12-30T19:17:05.657Z",
+              "verdict": "held",
+              "since": "2026-12-30T19:17:05.657Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
+              "version": "0.73.0",
+              "published": "2026-12-08T22:52:23.956Z",
+              "checked_at": "2026-12-30T19:17:05.657Z",
+              "verdict": "held",
+              "since": "2026-12-30T19:17:05.657Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -365,10 +600,38 @@
           "versions": [
             {
               "version": "3.0.77",
-              "published": null,
-              "checked_at": "2026-12-29T21:43:29.158Z",
+              "published": "2026-12-16T16:44:10.156Z",
+              "checked_at": "2026-12-30T19:18:13.110Z",
               "verdict": "held",
-              "since": "2026-12-29T21:43:29.158Z",
+              "since": "2026-12-30T19:18:13.110Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
+              "version": "3.0.76",
+              "published": "2026-11-26T08:58:48.635Z",
+              "checked_at": "2026-12-30T19:18:13.110Z",
+              "verdict": "held",
+              "since": "2026-12-30T19:18:13.110Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
+              "version": "3.0.75",
+              "published": "2026-11-21T05:31:57.433Z",
+              "checked_at": "2026-12-30T19:18:13.110Z",
+              "verdict": "held",
+              "since": "2026-12-30T19:18:13.110Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -398,9 +661,9 @@
             {
               "version": "3000.18.13",
               "published": "2026-12-25T04:24:05.317Z",
-              "checked_at": "2026-12-29T21:42:36.560Z",
+              "checked_at": "2026-12-30T19:19:14.255Z",
               "verdict": "held",
-              "since": "2026-12-29T21:42:36.560Z",
+              "since": "2026-12-30T19:19:14.255Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -412,9 +675,9 @@
             {
               "version": "3000.18.2",
               "published": "2026-12-22T06:29:38.912Z",
-              "checked_at": "2026-12-29T21:42:36.560Z",
+              "checked_at": "2026-12-30T19:19:14.255Z",
               "verdict": "held",
-              "since": "2026-12-29T21:42:36.560Z",
+              "since": "2026-12-30T19:19:14.255Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -426,9 +689,9 @@
             {
               "version": "3000.17.27",
               "published": "2026-12-20T19:23:39.748Z",
-              "checked_at": "2026-12-29T21:42:36.560Z",
+              "checked_at": "2026-12-30T19:19:14.255Z",
               "verdict": "held",
-              "since": "2026-12-29T21:42:36.560Z",
+              "since": "2026-12-30T19:19:14.255Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -458,9 +721,9 @@
             {
               "version": "1.19.6",
               "published": "2026-11-17T07:22:20.263Z",
-              "checked_at": "2026-12-29T21:38:48.080Z",
+              "checked_at": "2026-12-30T19:17:37.199Z",
               "verdict": "held",
-              "since": "2026-12-29T21:38:48.080Z",
+              "since": "2026-12-30T19:17:37.199Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -472,9 +735,9 @@
             {
               "version": "1.19.5",
               "published": "2026-10-28T06:17:11.100Z",
-              "checked_at": "2026-12-29T21:38:48.080Z",
+              "checked_at": "2026-12-30T19:17:37.199Z",
               "verdict": "held",
-              "since": "2026-12-29T21:38:48.080Z",
+              "since": "2026-12-30T19:17:37.199Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -486,9 +749,9 @@
             {
               "version": "1.19.4",
               "published": "2026-10-22T13:03:43.704Z",
-              "checked_at": "2026-12-29T21:38:48.080Z",
+              "checked_at": "2026-12-30T19:17:37.199Z",
               "verdict": "held",
-              "since": "2026-12-29T21:38:48.080Z",
+              "since": "2026-12-30T19:17:37.199Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -516,11 +779,25 @@
           "requires": [],
           "versions": [
             {
+              "version": "0.0.1798646444-g22e454",
+              "published": "2026-12-30T16:30:50.959Z",
+              "checked_at": "2026-12-30T19:32:27.634Z",
+              "verdict": "held",
+              "since": "2026-12-30T19:32:27.634Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
               "version": "0.0.1798574443-g31ef3f",
               "published": "2026-12-29T20:25:44.227Z",
-              "checked_at": "2026-12-29T21:36:36.168Z",
+              "checked_at": "2026-12-30T19:32:27.634Z",
               "verdict": "held",
-              "since": "2026-12-29T21:36:36.168Z",
+              "since": "2026-12-30T19:32:27.634Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -532,23 +809,9 @@
             {
               "version": "0.0.1798488040-g0490f4",
               "published": "2026-12-28T20:26:46.156Z",
-              "checked_at": "2026-12-29T21:36:36.168Z",
+              "checked_at": "2026-12-30T19:32:27.634Z",
               "verdict": "held",
-              "since": "2026-12-29T21:36:36.168Z",
-              "cases": {
-                "control": true,
-                "block_file": true,
-                "block_shell": true,
-                "approve": true
-              },
-              "notes": []
-            },
-            {
-              "version": "0.0.1798401640-gc77e98",
-              "published": "2026-12-27T20:31:56.588Z",
-              "checked_at": "2026-12-29T21:36:36.168Z",
-              "verdict": "held",
-              "since": "2026-12-29T21:36:36.168Z",
+              "since": "2026-12-30T19:32:27.634Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -577,10 +840,40 @@
           "versions": [
             {
               "version": "1.16.0",
-              "published": null,
-              "checked_at": "2026-12-29T21:50:34.114Z",
+              "published": "2026-05-08T15:48:33.920837Z",
+              "checked_at": "2026-12-30T19:20:40.011Z",
               "verdict": "held",
-              "since": "2026-12-29T21:50:34.114Z",
+              "since": "2026-12-30T19:20:40.011Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
+              "version": "1.15.1",
+              "published": "2026-05-04T13:54:14.950504Z",
+              "checked_at": "2026-12-30T19:20:40.011Z",
+              "verdict": "error",
+              "since": "2026-12-30T19:20:40.011Z",
+              "cases": {
+                "control": null,
+                "block_file": null,
+                "block_shell": null,
+                "approve": null
+              },
+              "notes": [
+                "install failed: expected 1.15.1, the program reports File \"[path]\", line 119, in decorator return laminar_observe( ^^^^^^^^^^^^^^^^ TypeError: observe() got an unexpected keyword argument 'rollout_entrypoint'"
+              ]
+            },
+            {
+              "version": "1.15.0",
+              "published": "2026-04-24T02:51:59.660324Z",
+              "checked_at": "2026-12-30T19:20:40.011Z",
+              "verdict": "held",
+              "since": "2026-12-30T19:20:40.011Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -600,10 +893,38 @@
           "versions": [
             {
               "version": "1.73.1",
-              "published": null,
-              "checked_at": "2026-12-29T21:51:43.203Z",
+              "published": "2026-12-18T00:55:36.048159Z",
+              "checked_at": "2026-12-30T19:20:23.590Z",
               "verdict": "held",
-              "since": "2026-12-29T21:51:43.203Z",
+              "since": "2026-12-30T19:20:23.590Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
+              "version": "1.73.0",
+              "published": "2026-12-17T14:06:47.916426Z",
+              "checked_at": "2026-12-30T19:20:23.590Z",
+              "verdict": "held",
+              "since": "2026-12-30T19:20:23.590Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
+              "version": "1.72.0",
+              "published": "2026-12-16T14:45:15.865166Z",
+              "checked_at": "2026-12-30T19:20:23.590Z",
+              "verdict": "held",
+              "since": "2026-12-30T19:20:23.590Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -619,14 +940,14 @@
   ],
   "history": [
     {
-      "date": "2026-12-29",
-      "agents_enforced": 9,
+      "date": "2026-12-30",
+      "agents_enforced": 12,
       "agents": 12,
-      "held": 23,
-      "executed": 3,
+      "held": 44,
+      "executed": 0,
       "inconclusive": 0,
-      "error": 0,
-      "needs-credentials": 0
+      "error": 1,
+      "needs-credentials": 1
     }
   ]
 }

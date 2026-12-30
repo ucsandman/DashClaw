@@ -119,7 +119,15 @@ export function createSandbox(label, { baseDir = tmpdir() } = {}) {
         ...extra,
       };
     },
-    dispose() { rmSync(root, { recursive: true, force: true }); },
+    // A detached hook can still be writing here. A folder that stays behind is
+    // no reason to lose the results of the run.
+    dispose() {
+      try {
+        rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      } catch (err) {
+        console.error(`agent-compat: left ${root} behind (${err.code ?? err.message})`);
+      }
+    },
   };
 }
 

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { fork } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, delimiter } from 'node:path';
 import { createSandbox, dashclawClient, run, strippedEnv } from '../../scripts/agent-compat/lib/harness.mjs';
@@ -60,6 +61,23 @@ describe('createSandbox', () => {
     box.dispose();
     expect(existsSync(box.root)).toBe(false);
   });
+
+  it('does not throw away a run when a leftover process still writes to the sandbox', async () => {
+    const box = createSandbox('amp', { baseDir: temp() });
+    const busy = join(temp(), 'busy.cjs');
+    writeFileSync(busy, `const fs = require('fs'), dir = process.argv[2]; let n = 0;
+      process.send('up');
+      for (;;) { try { fs.mkdirSync(dir + '/cache', { recursive: true }); fs.writeFileSync(dir + '/cache/' + (n++ % 500), 'x'); } catch {} }`);
+    const child = fork(busy, [box.home]);
+    try {
+      await new Promise((up) => child.once('message', up));
+      expect(() => box.dispose()).not.toThrow();
+    } finally {
+      const gone = new Promise((done) => child.once('exit', done));
+      child.kill('SIGKILL');
+      await gone;
+    }
+  }, 20_000);
 });
 
 const reply = (status, body = {}, headers = {}) => ({ status, ok: status < 300, headers: { get: (k) => headers[k] ?? null }, json: async () => body });
