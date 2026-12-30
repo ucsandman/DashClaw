@@ -19,7 +19,7 @@ from urllib.parse import unquote_plus
 
 import statemachine as sm
 from channel_person import (
-    NAMES, TYPED, Message, check_decided_by_dashboard, check_person_told, deny_in_dashboard, http_status_of, open_link_page, person_answers,
+    COPIES, NAMES, TYPED, Message, check_decided_by_dashboard, check_person_told, deny_in_dashboard, http_status_of, open_link_page, person_answers,
     press_notification, read_message, signed_by, text_of, what_the_person_sees,
 )
 from checks import (
@@ -34,8 +34,6 @@ from runner import CaseContext
 
 #: The fixed description DashClaw gives `ls` (app/lib/remoteApprovals.ts).
 REVIEW_WORDS = "List names in the current directory"
-#: How many messages one request makes. The second approver of these three has a copy of their own.
-COPIES = {"teams": 2, "email": 2, "sms": 2}
 #: What only a message that can be answered carries, in the body DashClaw sent the provider.
 ANSWERS_WITH = {"slack": ('"value"',), "teams": ("Action.Submit", "Action.Execute"), "telegram": ("callback_data",), "discord": ("custom_id",),
                 "sms": ("Reply YES",), "pagerduty": ("reply_code",), "email": (), "push": ('"answerable":true',)}

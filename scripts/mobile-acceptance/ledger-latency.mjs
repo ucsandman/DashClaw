@@ -8,7 +8,9 @@
  *   node scripts/mobile-acceptance/ledger-latency.mjs [--days 30] [--since 2026-12-01] [--json]
  *
  * --since splits the result into before and after that date, which is how to
- * see what turning on a channel changed. Only approvals are counted: the ledger
+ * see what turning on a channel changed. An approver who is linked to a DashClaw
+ * account is recorded as that account, so their answers count as "dashclaw"
+ * here, wherever they were given. Only approvals are counted: the ledger
  * does not store a decision time for a denial.
  */
 import { pathToFileURL } from 'node:url';

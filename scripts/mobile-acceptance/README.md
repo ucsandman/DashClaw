@@ -42,8 +42,38 @@ npm run test:mobile -- latency
 | `approval-happy-path` | One request is allowed on `/approve`. The held worker runs exactly once. |
 | `denial-path` | One request is denied on `/approve` with a note. The held worker never runs. |
 | `smoke` | The phone page only: sign in state, live connection, layout, and every queue state. Read only. |
-| `matrix` | Every channel times allow, deny, expiry, answered elsewhere and the attacks, then the timing. Three to four minutes. |
+| `matrix` | Every channel times allow, deny, expiry, answered elsewhere and the attacks, then the timing, then the strict default. Five to six minutes. |
 | `latency` | Only the timing. |
+
+### The two halves of the matrix
+
+A channel is strict until an admin switches it to "answer any request". The matrix shows both.
+
+First it signs in with the local admin password, switches every channel on, and runs allow, deny, expiry, answered elsewhere, the attacks and the timing. That is what an owner gets who flips the switch. Before that it tries the same change with an API key, which must be refused.
+
+Then it switches everything off again and runs the strict cases:
+
+| Case | What must be true |
+| --- | --- |
+| `high_risk` | A high risk request arrives as fixed words and a link to the review. Nothing the agent wrote is in any body sent to the provider, and there is no button, code or signed link. |
+| `eligible_allow`, `eligible_deny` | A plain `ls` that the guard held for another principal can be answered by an approver who is linked to an admin. |
+| `switched_off` | A request was sent while the switch was on. The genuine press after it was switched off is refused, the request stays pending, and the person is told to open DashClaw. A mailed link or a reply code works again once the switch is back on. |
+| `not_an_admin` | An approver who is linked to an account that is not an admin is refused, and a new request offers them nothing to answer with. |
+
+The person who answers on Telegram and Discord is linked when the server starts, so their `not_an_admin` case needs its own stack. Every matrix report says so under `not_covered_by_this_run`. That case shows that their message has no buttons. No press is tried, because there is none to make. Run it like this:
+
+```powershell
+node scripts/mobile-acceptance/stack.mjs --stop
+node scripts/mobile-acceptance/stack.mjs --once --server-approver usr_not_an_admin
+node scripts/mobile-acceptance/run.mjs matrix --channels "telegram,discord" --cases "strict" --repeat 0
+node scripts/mobile-acceptance/stack.mjs --stop
+```
+
+The local stack can only sign in as its admin. For phone notifications the `not_an_admin` case therefore uses the agent's own API key, whose role is member, and not a second person's browser.
+
+The settings are saved through `POST /api/settings` with the admin's session, never written to the database. The run puts back what it found.
+
+### Starting the stack
 
 The first command starts the local stack when it is not up, and leaves it running. The first start compiles DashClaw and can take a few minutes. Stop the stack with:
 
@@ -69,7 +99,13 @@ Then, in a second window:
 npm run test:mobile -- demo-approval
 ```
 
-This leaves one request waiting and prints an address for each emulated phone app. Answer it on any of them and watch it settle on all the others.
+This leaves one request waiting and prints an address for each emulated phone app. Under the strict default these apps only show it and point to DashClaw. To answer it on any of them, and watch it settle on all the others, switch the channels on before you create it:
+
+```powershell
+node scripts/mobile-acceptance/policy.mjs            # show what each channel may answer
+node scripts/mobile-acceptance/policy.mjs --open     # every channel answers any request
+node scripts/mobile-acceptance/policy.mjs --strict   # back to the default
+```
 
 ### Other commands
 
@@ -87,7 +123,7 @@ npm run test:mobile -- teardown
 node scripts/mobile-acceptance/push-service-worker.mjs
 ```
 
-This runs the real service worker in Chromium: DashClaw encrypts and sends the notification, the emulator decrypts it the way a browser would, the worker shows it, and its buttons answer the request. The push service, its decryption and the finger on the notification are simulated. It needs the running stack.
+This runs the real service worker in Chromium: DashClaw encrypts and sends the notification, the emulator decrypts it the way a browser would, the worker shows it, and its buttons answer the request. The push service, its decryption and the finger on the notification are simulated. It needs the running stack. It switches the channels on while it runs, checks the strict default at the end, and puts the switches back.
 
 ### Forged and replayed answers
 
@@ -95,15 +131,29 @@ This runs the real service worker in Chromium: DashClaw encrypts and sends the n
 node scripts/mobile-acceptance/redteam/run.mjs
 ```
 
-This attacks every channel's callback on the running local stack and takes about two minutes. Most attacks take a genuine answer to a waiting request, break one thing in it, send it, and check that the request is still waiting. The untouched answer is then delivered and must work, on the same request or on a twin where a refused press kills its own button. That shows the attack was aimed at something live. It exits with an error if any attack changed a request, if a genuine answer stopped working, or if an attack never reached the server.
+This attacks every channel's callback on the running local stack and takes about two minutes. Most attacks take a genuine answer to a waiting request, break one thing in it, send it, and check that the request is still waiting. The untouched answer is then delivered and must work, on the same request or on a twin where a refused press kills its own button. That shows the attack was aimed at something live.
+
+Every channel is switched on for the whole suite. On a strict channel each of these attacks would be refused only because nobody can answer such a request there, and that would prove nothing. The `aim` rows check this on every channel, before the first attack and after the last one: the switch reads on, and one genuine answer counts. The suite puts back the switches it found, after an error and after Ctrl+C too. If it is killed outright, its next run puts them back.
+
+It exits with an error if any attack changed a request, if a genuine answer stopped working, if an aim check failed, or if an attack never reached the server.
 
 The attacks were written by an agent that did not build the channels, and reviewed and extended afterwards. The suite runs against the emulators, so it cannot show how a live provider behaves.
 
 Its Teams part also records one known limit. Microsoft signs who sent a press and not its content, so someone who can intercept a press before it arrives can still deliver it. It can only record the decision and the person that were pressed.
 
+#### The strict default under attack
+
+```powershell
+node scripts/mobile-acceptance/redteam/strict.mjs
+```
+
+The mirror of `run.mjs`, with the channels at their strict default. It checks that nobody can answer a request there who should not, that no message carries a button, a code, an answer link or the agent's own words, and that opening a channel, linking an approver or routing a request gives exactly the intended person exactly the intended power. After each refused attack it repairs the one thing that was wrong and shows that the same person can then answer.
+
+It needs the running local stack, and the address of that stack's database, because DashClaw has no route to demote or remove a test user. A stack started with `--embedded` supplies the address itself. Otherwise set `DATABASE_URL` first. It refuses any database that is not on this machine, and it removes the users, policies and settings it made. Results go to `artifacts/mobile-acceptance/redteam/strict-results.json`.
+
 ### Timing on your own instance
 
-`ledger-latency.mjs` reads a real instance and reports the median time to an approval for each place it was answered. It only reads. The top of the file says which variables it needs.
+`ledger-latency.mjs` reads a real instance and reports the median time to an approval for each place it was answered. It only reads. The top of the file says which variables it needs. An approver who is linked to a DashClaw account is recorded as that account, so their answers count as `dashclaw` there and not as the channel.
 
 ### Useful options
 
@@ -151,6 +201,7 @@ A complete matrix run (all channels, all cases, with timing) also replaces `arti
     "slack": {
       "allow": "pass", "deny": "pass", "expiry": "pass", "elsewhere": "pass",
       "negative": { "intruder": "pass", "replay": "pass" },
+      "strict": { "high_risk": "pass", "switched_off": "pass" },
       "deliveryMs": { "median": 50, "samples": [50] },
       "resolveMs": { "median": 168, "samples": [168] },
       "failures": []
@@ -164,7 +215,7 @@ A case that was skipped or did not run counts as `fail` here, and `failures` say
 
 ### Reading the timing
 
-`deliveryMs` runs from the moment the action is held to the moment the provider emulator has the message. `resolveMs` runs from the same moment to the recorded answer of a scripted person who answers at once. Everything runs on one machine, so these numbers are the time DashClaw itself needs. A real provider adds its own network and queue time, and a real person adds theirs.
+`deliveryMs` runs from the moment the action is held to the moment the provider emulator has the message. `resolveMs` runs from the same moment to the recorded answer of a scripted person who answers as soon as the message is half a second old, so about half a second of it is that wait. The wait is there because a script can press a button a few milliseconds before DashClaw has recorded the message it just sent, which no person can. It is in the hub (`--settle-ms`), not in the product. Both are measured with every channel switched on. `metrics.json` and the report also hold the delivery time under the strict default, for a request the channels may answer there. Everything runs on one machine, so these numbers are the time DashClaw itself needs. A real provider adds its own network and queue time, and a real person adds theirs.
 
 The report also has a row for the dashboard alone. Nobody is notified there. The number says how soon the queue lists the request to somebody who is already looking, and it includes a little time of the harness itself.
 
@@ -218,10 +269,11 @@ npx eslint scripts/mobile-acceptance
 | --- | --- |
 | `cli.py` | Commands, preflight, exit codes. |
 | `runner.py`, `statemachine.py` | One case from start to cleanup. |
-| `flows_mvp.py`, `flows_matrix.py`, `checks.py` | What is done and what must be true. |
+| `flows_mvp.py`, `flows_matrix.py`, `flows_strict.py`, `channel_person.py`, `checks.py` | What is done and what must be true. |
+| `policy.mjs`, `policy.py` | What each channel may answer, changed as a signed in admin. |
 | `drivers.py`, `emulator_driver.py`, `emulator-driver.mjs`, `sidetap_driver.py` | The phone. |
 | `fixture.py`, `fixtures.mjs` | The test policy, the held actions and the waiting worker. |
 | `emulators/` | The hub and one module per provider. |
-| `push-service-worker.mjs`, `ledger-latency.mjs`, `redteam/run.mjs` | Three scripts that stand alone, described above. |
+| `push-service-worker.mjs`, `ledger-latency.mjs`, `redteam/run.mjs`, `redteam/strict.mjs` | Four scripts that stand alone, described above. |
 | `report.py`, `evidence.py`, `redaction.py` | What is written, and what is kept out of it. |
 | `scenarios/` | One manifest per scenario. In the three phone scenarios, a checkpoint that has no passing check fails the run. |

@@ -8,6 +8,7 @@ from typing import Any
 
 from dashclaw_client import summarize_action
 from fixture import Approval, HeldWorker, parse_time_ms
+from policy import LOCAL_ADMIN_ID
 from runner import CaseContext
 
 #: A PagerDuty resolve event carries no words, so a responder sees the incident
@@ -62,20 +63,22 @@ def check_pending(ctx: CaseContext, approval: Approval, name: str = "fixture_pen
     return action
 
 
-def check_decision(ctx: CaseContext, approval: Approval, decision: str, *, actor_prefix: str | None, linked_on: str | None = None,
+def check_decision(ctx: CaseContext, approval: Approval, decision: str, *, actor_prefix: str | None, answered_on: str | None = None,
                    note: str | None = None, name: str | None = None, timeout: float = 10.0) -> dict[str, Any]:
     """The backend recorded this decision once, from this surface, by a named person, at a time.
 
     A denied action has no approved_by (that is how the product works), so who
     denied comes from the decision line in the row and from the audit log.
 
-    `linked_on` names a channel whose approver is linked to a DashClaw account.
-    That account is then who answered, `actor_prefix` is its id, and the audit
-    log also says which channel identity the answer came from.
+    `answered_on` names the channel. The audit log then names it too, next to
+    exactly the person who answered there. For an approver who is linked to a
+    DashClaw account this is the only place that says who that was: the answer
+    itself is the account's, and `actor_prefix` is its id.
     """
     word = "ALLOW" if decision == "allow" else "DENY"
     name = name or ("backend_approved" if decision == "allow" else "backend_denied")
-    who = f"{actor_prefix}, from {linked_on}" if linked_on else f"{actor_prefix}…" if actor_prefix else "a signed in person"
+    who = f"{actor_prefix}…" if actor_prefix else "a signed in person"
+    who = f"{who}, from {answered_on}" if answered_on else who
     expected = {"status": "approved" if decision == "allow" else DENIED_STATUS, "decided": f"{word} once by {who}"}
     with ctx.check(name, expected, "backend_reconcile", fatal=False) as a:
         action = ctx.client.wait_for_status(approval.action_id, timeout=timeout)
@@ -91,10 +94,13 @@ def check_decision(ctx: CaseContext, approval: Approval, decision: str, *, actor
         full = str((row or {}).get("actor_id") or "")
         # The audit log keeps the full id. The row must hold its masked form and must not leak the rest.
         right_identity = bool(full) and actor == stored_actor(full) and (actor == full or full.partition(":")[2] not in str(action.get("reasoning")))
-        if linked_on:
-            channel, _, person = came_from.partition(":")
-            right_identity = (right_identity and full == actor_prefix and channel == linked_on == details.get("channel")
-                              and bool(person) and person not in str(action.get("reasoning")))
+        if answered_on:
+            person = LOCAL_ADMIN_ID if answered_on == "push" else ctx.hub.approver(answered_on).partition(":")[2]
+            a.observed["audit_names_the_approver"] = came_from == person
+            # An account answered, so the row names the account and not the person's id on the channel.
+            hidden = actor_prefix != LOCAL_ADMIN_ID or person not in str(action.get("reasoning"))
+            right_identity = (right_identity and details.get("channel") == answered_on and came_from == person and hidden
+                              and full == (f"{answered_on}:{person}" if actor_prefix == f"{answered_on}:" else LOCAL_ADMIN_ID))
         right_row = (action["status"] in APPROVED_STATUSES and action.get("approved_by") == actor and bool(action.get("approved_at"))
                      if decision == "allow" else action["status"] == DENIED_STATUS and bool(action.get("error_message")))
         right_note = note is None or action.get("error_message") == note

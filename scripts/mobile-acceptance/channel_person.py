@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -16,6 +17,8 @@ TYPED = {
     "sms": {"allow": "YES {code}", "deny": "NO {code}", "code": re.compile(r"\bYES ([A-Z0-9]{6})\b")},
     "pagerduty": {"allow": "approve {code}", "deny": "deny {code}", "code": re.compile(r"\"approve ([A-Z0-9]{6})\"")},
 }
+#: How many messages one request makes. The second approver of these three has a copy of their own.
+COPIES = {"teams": 2, "email": 2, "sms": 2}
 BUTTONS = ("slack", "teams", "telegram", "discord")
 NAMES = {"slack": "Slack", "teams": "Teams", "email": "Email", "sms": "SMS", "pagerduty": "PagerDuty",
          "telegram": "Telegram", "discord": "Discord", "push": "Phone notification"}
@@ -43,9 +46,8 @@ def actor_prefix(channel: str, linked: bool = False) -> str | None:
 
 
 def signed_by(channel: str, linked: bool = False) -> dict[str, str | None]:
-    """The same for check_decision, with the channel an account's answer came from."""
-    prefix = actor_prefix(channel, linked)
-    return {"actor_prefix": prefix, "linked_on": channel if prefix == LOCAL_ADMIN_ID else None}
+    """What check_decision must find: whose answer it was, and the channel it came from."""
+    return {"actor_prefix": actor_prefix(channel, linked), "answered_on": channel}
 
 
 def text_of(article: dict[str, Any]) -> str:
@@ -61,9 +63,15 @@ def read_message(ctx: CaseContext, channel: str, approval: Approval, words: str 
         a.observed = {"delivered_ms_after_pending": round(event["at"] - approval.created_at_ms)} if event else {"delivered_on": sorted(found)}
         a.passed = event is not None
     with ctx.check("message_visible", f"a waiting message carrying '{words}' that can be answered", "mobile_render") as a:
-        shown = ctx.driver.channel_messages(channel, approval.action_id, "pending", 8000).get("messages") or []
-        # Two approvers can each have a copy. Always act as the first of them, whichever copy arrived first.
-        waiting = sorted((m for m in shown if m.get("state") == "pending"), key=lambda m: str(m.get("from")))
+        # Two approvers can each have a copy. Always act as the first of them, so wait for both copies and not just for one.
+        ctx.hub.wait_messages(channel, approval.action_id, COPIES.get(channel, 1), 8)
+        deadline = time.monotonic() + 3
+        while True:
+            shown = ctx.driver.channel_messages(channel, approval.action_id, "pending", 8000).get("messages") or []
+            waiting = sorted((m for m in shown if m.get("state") == "pending"), key=lambda m: str(m.get("from")))
+            if len(waiting) >= COPIES.get(channel, 1) or time.monotonic() >= deadline:
+                break
+            time.sleep(0.1)
         first = waiting[0] if waiting else {}
         text = text_of(first)
         links = first.get("links") or []

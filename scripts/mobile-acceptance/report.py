@@ -88,7 +88,10 @@ def timing_table(run: Run) -> str:
         label = f"{name} (old)" if name in OLD_CHANNELS else "dashboard only (old baseline)" if name == "dashboard" else name
         rows.append([label, _seconds(d["median"]), f"{_seconds(d['min'])} to {_seconds(d['max'])}",
                      _seconds(r["median"]), f"{_seconds(r['min'])} to {_seconds(r['max'])}", len(r["samples"])])
-    return md_table(["surface", "median s to an actionable message", "range", "median s to resolved", "range", "samples"], rows)
+    tables = md_table(["surface", "median s to an actionable message", "range", "median s to resolved", "range", "samples"], rows)
+    strict = [[name, _seconds(d["median"]), f"{_seconds(d['min'])} to {_seconds(d['max'])}", len(d["samples"])]
+              for name, d in ((name, numbers["delivery_ms"]) for name, numbers in (run.metrics.get("strict_channels") or {}).items())]
+    return f"{tables}\n\n" + md_table(["under the strict default", "median s to an actionable message", "range", "samples"], strict) if strict else tables
 
 
 def build_report(run: Run, status: str, summary: str) -> str:
@@ -105,7 +108,7 @@ def build_report(run: Run, status: str, summary: str) -> str:
     if any(r.channel for r in run.results):
         lines += ["## Channel matrix", "", matrix_table(run), ""]
     if run.metrics.get("channels"):
-        lines += ["## Time", "", timing_table(run), "", run.metrics.get("how", ""), ""]
+        lines += ["## Time", "", timing_table(run), "", run.metrics.get("how", ""), run.metrics.get("strict_how", ""), ""]
     lines += ["## Cases", "", md_table(["case", "result", "seconds", "why"], [
         [r.id, r.status, f"{r.duration_ms / 1000:.1f}", (f"{r.boundary}: {r.reason}" if r.boundary else r.reason or "").replace("|", "/").replace("\n", " ")]
         for r in run.results]), ""]

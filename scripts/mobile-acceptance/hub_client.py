@@ -9,7 +9,8 @@ from dashclaw_client import Response, Unreachable, http_json
 
 #: The env setting that names a channel's approvers. The first of them is the person who acts.
 APPROVER_LISTS = {"slack": "SLACK_APPROVER_USER_IDS", "teams": "TEAMS_APPROVER_AAD_IDS", "email": "APPROVAL_EMAIL_TO",
-                  "sms": "SMS_APPROVER_NUMBERS", "pagerduty": "PAGERDUTY_APPROVER_USER_IDS"}
+                  "sms": "SMS_APPROVER_NUMBERS", "pagerduty": "PAGERDUTY_APPROVER_USER_IDS",
+                  "telegram": "TELEGRAM_ADMIN_CHAT_ID", "discord": "DISCORD_APPROVER_USER_ID"}
 
 
 class HubError(Exception):

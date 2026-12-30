@@ -32,7 +32,7 @@ from dashclaw_client import http_json, summarize_action
 from fixture import Approval, parse_time_ms
 from flows_mvp import DENY_NOTE, check_submitted, find_fixture_card, open_queue, submit
 from flows_strict import strict_cases, strict_cases_left_out
-from policy import LOCAL_ADMIN_ID, SERVER_LINKED, every_channel_open
+from policy import LOCAL_ADMIN_ID, SERVER_LINKED, every_channel_open, every_channel_strict
 from runner import CaseContext, Run
 
 #: Button tokens on these two travel in a body the provider's proof does not
@@ -73,7 +73,9 @@ def decide(ctx: CaseContext, channel: str, decision: str, *, by_link: bool = Fal
     result = submit(ctx, lambda: person_answers(ctx, answer_as, approval, message, decision))
     check_submitted(ctx, {**result, "http_status": http_status_of(answer_as, result)})
     note = DENY_NOTE if decision == "deny" and (use_link or channel == "push") else None
-    check_decision(ctx, approval, decision, **signed_by(channel), note=note)
+    # This case answers a notification on the page it opens. That is the dashboard, and the audit log names no channel for it.
+    signer = {"actor_prefix": None} if channel == "push" else signed_by(channel)
+    check_decision(ctx, approval, decision, **signer, note=note)
     ctx.go(sm.BACKEND_RECONCILED)
 
     word = "Approved" if decision == "allow" else "Denied"
@@ -536,6 +538,31 @@ def measure(run: Run, channels: list[str], repeat: int) -> None:
     run.bundle.write_json("metrics.json", run.metrics)
 
 
+def measure_strict(run: Run, channels: list[str], repeat: int) -> None:
+    """Delivery again under the strict default: one bounded request per round, which every channel shows and may answer."""
+    assert run.hub is not None
+    run.set_policy(every_channel_strict({run.hub.approver(c): LOCAL_ADMIN_ID for c in channels if c not in (*SERVER_LINKED, "push")}))
+    delivery: dict[str, list[float]] = {c: [] for c in channels}
+    failures: dict[str, list[str]] = {c: [] for c in channels}
+    run.log(f"timing {repeat} rounds under the strict default")
+    for number in range(repeat + 1):  # the first one is the warm up
+        approval = run.fixtures.create_review("timing under the strict default")
+        run.redactor.add(run.fixtures.agent_key)
+        events = run.hub.wait_delivered(approval.action_id, channels, DELIVERY_TIMEOUT)
+        run.client.decide(approval.action_id, "deny", "Timing")
+        for channel in channels if number else []:
+            if channel not in events:
+                failures[channel].append(f"strict timing round {number}: {channel} never got the request")
+                continue
+            delivery[channel].append(float(events[channel]["at"]) - approval.created_at_ms)
+            run.bundle.event("timing_strict", channel=channel, round=number, delivery_ms=round(delivery[channel][-1]))
+    run.metrics["strict_channels"] = {c: {"delivery_ms": summarize_samples(delivery[c]), "failures": failures[c]} for c in channels}
+    run.metrics["strict_how"] = (
+        "delivery under the strict default is measured the same way, on a bounded request (a plain `ls` the guard held) whose approver is "
+        "linked on every channel, so every channel may answer it. One request per round reaches all channels at once. The dashboard answers it.")
+    run.bundle.write_json("metrics.json", run.metrics)
+
+
 def measure_warm_up(run: Run) -> None:
     approval = run.fixtures.create("warm up, not counted")
     run.client.decide(approval.action_id, "deny", "Warm up")
@@ -611,11 +638,14 @@ def run_matrix(run: Run, channels: list[str], cases: list[str], repeat: int) -> 
             continue
         run_plan(run, channel, plan, present)
     if repeat > 0:
-        measure(run, [c for c in channels if c in (run.facts["live_channels"] or []) and (server_link_works or c not in SERVER_LINKED)], repeat)
+        timed = [c for c in channels if c in (run.facts["live_channels"] or []) and (server_link_works or c not in SERVER_LINKED)]
+        measure(run, timed, repeat)
 
     if "strict" not in cases:
         return
     run.log("every channel back to the strict default")
+    if repeat > 0:
+        measure_strict(run, timed, repeat)
     for channel in channels:
         left_out = strict_cases_left_out(channel, server_link_works)
         if left_out:

@@ -245,7 +245,7 @@ def finish(run: Run, started: float, error: str | None) -> dict[str, Any]:
     passed = sum(1 for r in run.results if r.status == PASS)
     failed = sum(1 for r in run.results if r.status == FAIL)
     skipped = sum(1 for r in run.results if r.status == SKIP)
-    timing_failures = [f for c in (run.metrics.get("channels") or {}).values() for f in c["failures"]]
+    timing_failures = [f for part in ("channels", "strict_channels") for c in (run.metrics.get(part) or {}).values() for f in c["failures"]]
     failed_required = sum(1 for r in run.records if r.status == "failed" and r.required) + len(timing_failures) + (1 if error else 0)
 
     def write(evidence_ok: bool) -> dict[str, Any]:
