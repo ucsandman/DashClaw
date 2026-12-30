@@ -68,7 +68,7 @@ Three behaviors keep approvals sane at fleet scale:
 
 - **Expiry.** A pending approval is only approvable while approving it can still release something. Clients declare their wait window; the server stamps an expiry (wait + 15-minute retry grace). Acting on an expired approval returns `410 Gone` — a truthful "this can no longer release anything," not a fake success.
 - **Approval authority.** For a caller that advertises execution claims, an eligible retry can select an unexpired approval for the same principal, agent, action type, exact goal, and null-safe act hash. Selection does not consume it. Immediately before execution, protocol 1 rechecks current policy and atomically consumes the selected authority with one attempt claim. A different act, expired approval, self-approval, or current `block` cannot ride the prior approval. Legacy clients do not receive this approval-reuse authority.
-- **Flood control.** When one policy (or the fleet) exceeds its interruption budget, per-action pings collapse into a single flood banner with pause and bulk-resolve controls. Pending approvals are never auto-resolved.
+- **Flood control.** When one policy (or the fleet) exceeds its interruption budget, per-action pings collapse into a single flood banner with pause and bulk-resolve controls. Pending approvals are never auto-resolved. A pause never lifts a Short List hold or a hold on a destructive action; it covers questions added by calibration and rules older than the Short List.
 
 ## Durable outcomes and one-attempt authority
 

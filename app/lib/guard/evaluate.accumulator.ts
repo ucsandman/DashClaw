@@ -82,7 +82,13 @@ export interface GuardAccumulator {
   /** Policies whose result raised warn/require_approval this evaluation (F1):
    *  the grant post-pass consults these so a rule marked ungrantable can
    *  never have its verdict cleared by an allow_grant. */
-  gatingPolicies: Array<{ id: string; name: string; ungrantable: boolean }>;
+  gatingPolicies: Array<{
+    id: string;
+    name: string;
+    ungrantable: boolean;
+    /** Held (not merely warned) by a rule the operator put on the Short List: an approval pause leaves it standing. */
+    shortListHold?: boolean;
+  }>;
   /** Candidate authority; consumed only with an atomic execution claim. */
   executionAuthorization?: { kind: 'operator' | 'plan'; id: string };
 }

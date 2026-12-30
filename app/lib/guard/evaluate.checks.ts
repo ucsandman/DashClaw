@@ -19,7 +19,7 @@ import type { CalibrationAssessment } from './calibration';
 import { raiseDecision, applyResult } from './evaluate.accumulator';
 import type { GuardAccumulator } from './evaluate.accumulator';
 import type { GuardOptions, GuardPhaseDeps } from './evaluate.types';
-import { notePolicyUnenforceable, demoteToWarn, readAsDestructive } from './evaluate.grants';
+import { notePolicyUnenforceable, demoteToWarn, gatingEntry, readAsDestructive } from './evaluate.grants';
 import type { PlanGrantInfo } from './evaluate.grants';
 import type { GuardFinalizeInput } from './evaluate.finalize';
 
@@ -290,7 +290,7 @@ export async function runDeviationCheck(
           if (!result) continue;
           applyResult(result, policy, acc);
           if (result.action === 'warn' || result.action === 'require_approval') {
-            acc.gatingPolicies.push({ id: policy.id, name: policy.name, ungrantable: rules.ungrantable === true });
+            acc.gatingPolicies.push(gatingEntry(policy, rules, result.action));
           }
           raiseDecision(acc, result.action);
           if (sevOf(result.action) > sevOf(policyOutcome)) policyOutcome = result.action;

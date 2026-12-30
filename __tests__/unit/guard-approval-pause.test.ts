@@ -5,10 +5,12 @@
  * reach for other than switching governance off wholesale — the act
  * MAINTAINER.md records happening for 18 days in June 2026. That only holds if
  * the pause is narrower than the thing it replaces, so these tests pin the
- * three boundaries it must never cross:
+ * boundaries it must never cross:
  *
  *   - block stays block (MAINTAINER.md §1, blocks are absolute)
  *   - an `ungrantable` gate still interrupts (F1, control-plane rules)
+ *   - a rule marked `short_list` still interrupts, as /policies promises
+ *   - an act the guard reads as destructive still interrupts, whatever rule held it
  *   - warn is untouched: the pause answers "stop ASKING me", not "stop telling
  *     me", and a warn never interrupted anyone in the first place
  *
@@ -126,6 +128,52 @@ describe('approval pause post-pass', () => {
     const res = await evaluateGuard(freshOrg(), CTX, sql);
     expect(res.decision).toBe('require_approval');
     expect((res.warnings ?? []).join(' | ')).toContain('the approval pause cannot clear this verdict');
+  });
+
+  it('NEVER lifts a hold from a Short List rule, and says so', async () => {
+    // /policies promises it: "A pause cannot lift a Short List hold."
+    mockGetSettings.mockResolvedValue(pausedFor(3_600_000));
+    const sql = createSqlMock({ taggedResponses: [rows([
+      { policy_type: 'require_approval', rules: { action_types: ['api'], short_list: true }, name: 'Hold card charges' },
+    ])] });
+    const res = await evaluateGuard(freshOrg(), CTX, sql);
+    expect(res.decision).toBe('require_approval');
+    const warnings = (res.warnings ?? []).join(' | ');
+    expect(warnings).toContain('Hold card charges: on the Short List');
+    expect(warnings).not.toContain('No human approved this action');
+  });
+
+  it('NEVER lifts a hold on a destructive act, even from an ordinary rule', async () => {
+    mockGetSettings.mockResolvedValue(pausedFor(3_600_000));
+    for (const command of ['psql "$DATABASE_URL" -c "DROP TABLE users;"', 'terraform destroy -auto-approve', 'rm -rf ~']) {
+      const sql = createSqlMock({ taggedResponses: [rows([
+        { policy_type: 'require_approval', rules: { action_types: ['apply'] } },
+      ])] });
+      const res = await evaluateGuard(freshOrg(), {
+        agent_id: 'agent_1', action_type: 'apply', declared_goal: `Bash: ${command}`, act: { kind: 'shell', command },
+      }, sql);
+      expect(res.decision, command).toBe('require_approval');
+      expect((res.warnings ?? []).join(' | '), command).toContain('the approval pause does not cover it');
+    }
+  });
+
+  it('is not blocked by a Short List rule that only warned', async () => {
+    mockGetSettings.mockResolvedValue(pausedFor(3_600_000));
+    const sql = createSqlMock({ taggedResponses: [rows([
+      { policy_type: 'warn_action_type', rules: { action_types: ['api'], short_list: true }, name: 'Only a warning' },
+      { policy_type: 'require_approval', rules: { action_types: ['api'] } },
+    ])] });
+    const res = await evaluateGuard(freshOrg(), CTX, sql);
+    expect(res.decision).toBe('allow');
+  });
+
+  it('adds no pause note to a Short List hold when no pause is set', async () => {
+    const sql = createSqlMock({ taggedResponses: [rows([
+      { policy_type: 'require_approval', rules: { action_types: ['api'], short_list: true } },
+    ])] });
+    const res = await evaluateGuard(freshOrg(), CTX, sql);
+    expect(res.decision).toBe('require_approval');
+    expect((res.warnings ?? []).join(' | ')).not.toContain('approval pause');
   });
 
   it('leaves warn alone — a warn never interrupted anyone', async () => {

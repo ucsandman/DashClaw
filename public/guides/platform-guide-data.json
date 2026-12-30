@@ -2488,7 +2488,7 @@
           "kind": "api",
           "status": "experimental",
           "interface": "POST /api/approval-pause",
-          "purpose": "Starts (or extends) the approval pause. While it is live, a require_approval verdict proceeds instead of waiting for a human — blocks are untouched and an `ungrantable` gate still interrupts.",
+          "purpose": "Starts (or extends) the approval pause. While it is live, a require_approval verdict proceeds instead of waiting for a human — blocks are untouched, and a Short List rule, an `ungrantable` rule or a destructive action still interrupts.",
           "auth": "admin (getOrgRole === 'admin')",
           "inputs": {
             "body.hours": "number, required, one of 1 | 4 | 8 | 24",

@@ -68,10 +68,24 @@ export async function runLocalPolicies(
     // and whether the operator marked it ungrantable, so the grant post-pass
     // can refuse to clear it. Blocks need no entry — grants never touch them.
     if (result.action === 'warn' || result.action === 'require_approval') {
-      acc.gatingPolicies.push({ id: policy.id, name: policy.name, ungrantable: rules.ungrantable === true });
+      acc.gatingPolicies.push(gatingEntry(policy, rules, result.action));
     }
     raiseDecision(acc, result.action);
   }
+}
+
+/** The gating ledger's record of one policy that raised warn or require_approval. */
+export function gatingEntry(
+  policy: { id: string; name: string },
+  rules: { ungrantable?: unknown; short_list?: unknown },
+  action: string,
+): GuardAccumulator['gatingPolicies'][number] {
+  return {
+    id: policy.id,
+    name: policy.name,
+    ungrantable: rules.ungrantable === true,
+    shortListHold: rules.short_list === true && action === 'require_approval',
+  };
 }
 
 /**
@@ -155,12 +169,19 @@ export function applyAllowGrants(
  * operators do anyway: they get relief without deleting their policy set, and
  * the posture restores itself instead of depending on anyone remembering.
  *
- * Four things it deliberately does NOT do:
+ * What it deliberately does NOT do:
  *  - It never touches `block`. Blocks are absolute (MAINTAINER.md §1), so this
  *    pass returns early on anything that is not exactly require_approval.
  *  - It never clears a verdict raised by an `ungrantable` rule (F1), so
  *    control-plane and catastrophe interruptions still reach a human. Opening
  *    those would make the pause a wider hole than the whole grant pile.
+ *  - It never clears a hold from a rule marked `short_list`. /policies promises
+ *    "A pause cannot lift a Short List hold"; the rules on that list are the few
+ *    the operator chose to be interrupted by. Interrupting rules older than the
+ *    mark, and questions the calibration controller adds, are what it relieves.
+ *  - It never clears a hold on an act the guard itself read as destructive,
+ *    whatever rule raised it: "stop asking me for an hour" is not consent to
+ *    drop a table.
  *  - It never edits a policy row. Configuration is untouched, so expiry
  *    restores the exact prior posture with nothing to reconcile.
  *  - It never claims a human approved anything. The downgrade is stamped onto
@@ -184,6 +205,16 @@ export async function applyApprovalPause(deps: GuardPhaseDeps, acc: GuardAccumul
   try {
     const pause = await getActiveApprovalPause(deps.sql, deps.orgId);
     if (!pause) return;
+    // Said only while a pause is live: the operator will wonder why this one still asked.
+    const listed = acc.gatingPolicies.find((g) => g.shortListHold);
+    if (listed) {
+      acc.warnings.push(`${listed.name}: on the Short List, so the approval pause does not cover it`);
+      return;
+    }
+    if (readAsDestructive(deps.context)) {
+      acc.warnings.push('This action is destructive, so the approval pause does not cover it');
+      return;
+    }
     acc.warnings.push(
       `Approval pause active until ${pause.until}${pause.actor ? ` (set by ${pause.actor})` : ''} — ` +
       'require_approval proceeded WITHOUT human review. No human approved this action.'

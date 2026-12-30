@@ -99,9 +99,9 @@ export default function ApprovalPausePanel() {
           </span>
         </div>
         <p className={styles.pauseBody}>
-          Actions that would normally wait for you are proceeding without review, and the ledger
-          records them as <b>proceeded under an operator pause</b> — not as approved. Blocks still
-          block, and rules marked ungrantable still interrupt. Resumes on its own
+          Other actions that would normally wait for you are proceeding without review, and the ledger
+          records them as <b>proceeded under an operator pause</b>, not as approved. Blocks, Short List
+          rules and destructive actions still stop the agent. Resumes on its own
           {pause.until ? <> at <b>{new Date(pause.until).toLocaleTimeString()}</b></> : null}.
         </p>
         <button
@@ -143,7 +143,8 @@ export default function ApprovalPausePanel() {
       {/* Spec 4.2: the pause is the relief valve for approval friction, so this
           is where the operator has to learn its ceiling — the Short List is not
           in scope for it. */}
-      <p className={styles.pauseHint}>A pause cannot lift a Short List hold.</p>
+      <p className={styles.pauseHint}>A pause cannot lift a Short List hold, or a hold on anything destructive. It covers questions
+        added by calibration, and rules older than the Short List.</p>
       {error && <p className={styles.pauseError}>{error}</p>}
     </div>
   );
