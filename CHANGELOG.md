@@ -19,6 +19,10 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 - **An update replaced the secrets in `.env.local`.** Every version is installed in its own folder, and the updater did not bring the settings file along. Setup then made a new `ENCRYPTION_KEY`, so settings saved with the old one could no longer be read, and a new dashboard password. Lines you had added yourself were left behind. The updater now copies the file to the new folder, also when an interrupted update is resumed. If an earlier update already lost them, the old file is still in the folder of the previous version, by default under `~/.dashclaw/app/`.
 - **The alert switches on `/integrations` show whether alerts are on.** Alerts are sent unless the switch is saved as off, but a switch that was never set showed off. It now shows on, and one click turns alerts off. Saving a card without touching its switch no longer stores a value for it. Known limit: Telegram approvals are set up with environment variables on the server, so the Telegram card does not control them.
 
+### Security
+
+- **Contained database commands now really run on the copy.** With Neon database containment on, the guard can let a risky command run without asking, because it runs on a copy of the database. Many reached the original instead, among them `psql "$DATABASE_URL" -c "..."` when that variable is set in the shell, and `cd app && npx prisma migrate deploy`. The hook now sets the copy's address for the whole command, and asks a person about every command that may reach another server, such as `psql -h prod`. **If you have `NEON_API_KEY` set for the hooks, check your production database for commands that were recorded as contained:** they may have run there already, and a promoted one runs there again. This goes back to 5.32.0. Re-run your installer to get this fix. See [database containment](hooks/README.md#database-containment-neon).
+
 ## [5.43.0] - 2026-12-30
 
 Both SDKs changed. Companion versions: CLI 0.13.5, governance plugin 3.5.2 and OpenClaw plugin 1.6.7. The MCP server stays at 3.1.12. Self-hosters need migrations `0081` and `0082`, which repair stored rows.
