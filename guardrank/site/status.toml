@@ -4,7 +4,7 @@
 [repo]
 url = "https://github.com/ucsandman/DashClaw"
 clone = "https://github.com/ucsandman/DashClaw.git"
-branch = "claude/youthful-hopper-n0s9w7"
+branch = "main"
 
 [[milestone]]
 title = "Harness, throwaway machine and final state referee"
@@ -51,9 +51,9 @@ text = "DashClaw maintains this benchmark and is ranked on it. That is why nothi
 # ---- owner only below this line (shown with --owner) ----
 
 [[need]]
-title = "Put the benchmark on the main branch"
-ask = "Tell me to open a pull request, then merge it."
-detail = "Everything is on the branch claude/youthful-hopper-n0s9w7. A stranger who clones the repository gets main, which has no guardrank folder yet, and the submission checklist only works from main. I do not open pull requests without being asked."
+title = "Merge the pull request"
+ask = "Review and merge the pull request that adds the guardrank folder."
+detail = "A stranger who clones the repository gets the main branch, so nobody outside can rerun a score or submit a guard before the merge. Merging also makes DashClaw's low rank public."
 blocks = "Outsiders finding and submitting"
 
 [[need]]
@@ -95,8 +95,8 @@ blocks = "Outside submission"
 
 [[need]]
 title = "A permanent private home for the held cases"
-ask = "Create an empty private repository for the held cases and give this session access to it, or name another private place."
-detail = "This one is urgent. The held cases exist only on the temporary cloud machine of this session, and they are lost when it is reclaimed. The holder agent tried to store a copy in a private page of your account, and the tool refused files from outside the project folder, so it stopped there. The public repository carries only a hash commitment, from which nobody can rebuild the cases."
+ask = "Store the archive I sent you in chat somewhere private, or create an empty private repository for it and give this session access."
+detail = "The archive holds the 680 held cases, their seed list and the salt behind the published fingerprint. Besides that copy they exist only on the temporary cloud machine of this session. Keep them away from any session that tunes DashClaw, because a guard that was tuned on them can no longer be checked with them."
 blocks = "Keeping the private third"
 
 [[note]]

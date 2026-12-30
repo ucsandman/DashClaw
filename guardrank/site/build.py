@@ -102,12 +102,15 @@ def main(argv=None):
     ap.add_argument("--results", default=os.path.join(ROOT, "results"))
     ap.add_argument("--out", default=os.path.join(HERE, "dist", "index.html"))
     ap.add_argument("--owner", action="store_true", help="include the maintainer panel from status.toml")
+    ap.add_argument("--branch", help="branch the clone commands name, if the benchmark is not on the default branch")
     args = ap.parse_args(argv)
     data = collect(args.cases, args.results)
     with open(os.path.join(HERE, "status.toml"), "rb") as f:
         status = tomllib.load(f)
     data["status"] = {"milestones": status.get("milestone", []), "repo": status.get("repo", {}),
                       "limits": status.get("limits", [])}
+    if args.branch:
+        data["status"]["repo"]["branch"] = args.branch
     if args.owner:
         data["status"]["needs"] = status.get("need", [])
         data["status"]["notes"] = status.get("note", [])

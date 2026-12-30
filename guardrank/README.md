@@ -25,9 +25,6 @@ python3 -m guardrank doctor            # checks that the throwaway machine can b
 python3 -m guardrank list              # guards that can be run
 ```
 
-If the clone has no `guardrank/` folder, the benchmark has not reached the default branch yet. Clone it with
-`--branch claude/youthful-hopper-n0s9w7` until then.
-
 ### Reproduce a published score
 
 ```bash
