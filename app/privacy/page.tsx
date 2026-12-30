@@ -12,7 +12,7 @@ export const metadata: Metadata = marketingPageMetadata({
   path: '/privacy',
 });
 
-const LAST_UPDATED = '2026-07-03';
+const LAST_UPDATED = '2026-12-29';
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
@@ -97,6 +97,19 @@ export default function PrivacyPage() {
                 <span className="text-text-primary font-medium">Marketing analytics.</span> Public
                 marketing pages (landing, docs, get-started) record anonymous page-view events so
                 we can tell which documentation works. Operational surfaces are not tracked.
+              </li>
+              <li>
+                <span className="text-text-primary font-medium">The exit answer, if you give one.</span>{' '}
+                When a trial ends or you leave it, we ask one optional question: what stopped
+                you. If you answer, we store the reason you picked and any text you chose to
+                add, with the time it was sent. The answer is anonymous. We store no IP address,
+                workspace id, or other identifier with it, which also means we cannot find or
+                delete a single answer later, so keep personal details out of the text. Reason
+                counts appear in the public trial funnel. The text is read only by the operators
+                of the hosted instance. So that we can ask after a trial session has expired,
+                your browser keeps the trial&apos;s end time in its own storage. If you choose to
+                leave a trial, your browser also keeps a small flag for that browser session, so
+                the question can be shown once. Neither value leaves your browser.
               </li>
             </ul>
           </Section>

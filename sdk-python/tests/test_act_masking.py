@@ -1,0 +1,166 @@
+"""A person approves the masked copy of a command, so the SDK's mask must show
+every command and the act must tell two different commands apart.
+
+Shared cases: __tests__/fixtures/act-masking-vectors.json. The server half is
+__tests__/unit/masked-approval-binding.test.js.
+"""
+
+import json
+import os
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
+from dashclaw import DashClaw, scrub_act  # noqa: E402
+
+VECTORS = json.loads(
+    (Path(__file__).resolve().parents[2] / "__tests__" / "fixtures" / "act-masking-vectors.json")
+    .read_text(encoding="utf-8"))
+GOAL = "Deploy the site"
+
+
+def shell(command):
+    return {"kind": "shell", "command": command}
+
+
+class Client(DashClaw):
+    def __init__(self):
+        super().__init__("https://dashclaw.test", "test-key", "a1")
+        self.sent = []
+
+    def _request(self, path, method="GET", **kwargs):
+        body = kwargs.get("json") or kwargs.get("body") or {}
+        self.sent.append(body)
+        if body.get("claim_execution"):
+            return {"claimed": True, "action_id": "act_1", "attempt_id": body["attempt_id"]}
+        return {"decision": "allow", "recorded": True, "action_id": "act_1",
+                "action": {"action_id": "act_1", "status": "running"}}
+
+
+def guard(command):
+    client = Client()
+    client.guard({"action_type": "deploy", "declared_goal": GOAL, "act": shell(command)}, record=True)
+    return client.sent
+
+
+def create_action(command):
+    client = Client()
+    client.create_action("deploy", GOAL, act=shell(command))
+    return client.sent
+
+
+def run_governed(command):
+    client = Client()
+    client.run_governed(shell(command), {"action_type": "deploy", "declared_goal": GOAL}, lambda: "ran")
+    return [body for body in client.sent if "act" in body]
+
+
+def submit_plan(command):
+    client = Client()
+    client.submit_plan(GOAL, [{"action_type": "deploy", "step_goal": GOAL, "act": shell(command)}])
+    return client.sent[0]["steps"]
+
+
+SENDERS = (guard, create_action, run_governed, submit_plan)
+
+
+class ActMaskingTests(unittest.TestCase):
+    def act(self, send, command):
+        acts = [body["act"] for body in send(command)]
+        self.assertTrue(acts)
+        for act in acts:
+            self.assertEqual(act, acts[0])
+        return acts[0]
+
+    def test_the_mask_hides_secrets_and_no_command(self):
+        for row in VECTORS["commands"]:
+            with self.subTest(row["command"]):
+                self.assertEqual(scrub_act(shell(row["command"]))["command"], row["masked"])
+        for row in VECTORS["secrets"]:
+            with self.subTest(row["text"]):
+                text = row["text"].replace("{V}", "Zx9" * 8)
+                self.assertEqual(scrub_act(shell(text))["command"], row["masked"])
+
+    def test_the_input_of_a_tool_call_is_masked_and_bound(self):
+        def sent(run):
+            client = Client()
+            act = {"kind": "tool", "tool": {"name": "cron", "input_excerpt": json.dumps({"run": run})}}
+            client.guard({"action_type": "other", "declared_goal": GOAL, "act": act})
+            return client.sent[0]["act"]
+
+        approved, other = sent("deploy --token=abc"), sent("deploy --token=xyz")
+        self.assertEqual(approved["tool"]["input_excerpt"], '{"run": "deploy --token=[REDACTED]"}')
+        self.assertEqual(approved["tool"], other["tool"])
+        self.assertNotEqual(approved["fingerprint"], other["fingerprint"])
+        self.assertIn(";reboot", sent("deploy --token=abc;reboot")["tool"]["input_excerpt"])
+
+    def test_two_commands_never_share_an_act(self):
+        for send in SENDERS:
+            with self.subTest(send.__name__):
+                approved = self.act(send, "deploy --token=abc")
+                self.assertEqual(approved, self.act(send, "deploy --token=abc"))
+                self.assertNotEqual(approved, self.act(send, "deploy --token=abc;reboot"))
+                other = self.act(send, "deploy --token=xyz")
+                self.assertEqual(approved["command"], other["command"])
+                self.assertNotEqual(approved, other)
+
+    def test_the_reviewer_sees_the_reboot(self):
+        for send in SENDERS:
+            with self.subTest(send.__name__):
+                self.assertEqual(self.act(send, "deploy --token=abc;reboot")["command"],
+                                 "deploy --token=[REDACTED];reboot")
+
+    def test_the_secret_leaves_in_no_field(self):
+        for send in SENDERS:
+            with self.subTest(send.__name__):
+                self.assertNotIn("Zx9Zx9Zx9", json.dumps(send("deploy --token=Zx9Zx9Zx9")))
+
+    def test_the_fingerprint_is_the_shared_one(self):
+        expected = VECTORS["fingerprint"]
+        for send in SENDERS:
+            with self.subTest(send.__name__):
+                self.assertEqual(self.act(send, expected["act"]["command"])["fingerprint"], expected["value"])
+
+    def test_the_two_commands_get_different_retry_keys(self):
+        for send in (guard, create_action):
+            with self.subTest(send.__name__):
+                keys = {send(command)[0]["idempotency_key"] for command in
+                        ("deploy --token=abc", "deploy --token=xyz")}
+                self.assertEqual(len(keys), 2)
+
+    def test_an_ordinary_command_is_sent_as_it_is(self):
+        for send in SENDERS:
+            with self.subTest(send.__name__):
+                self.assertEqual(self.act(send, "deploy --verbose"), shell("deploy --verbose"))
+
+    def test_failure_text_is_masked(self):
+        client = Client()
+
+        def fail():
+            raise RuntimeError("Command failed: deploy --token=Zx9Zx9Zx9")
+
+        with self.assertRaises(RuntimeError):
+            client.run_governed(shell("deploy --token=Zx9Zx9Zx9"), {"action_type": "deploy", "declared_goal": GOAL}, fail)
+        client.update_outcome("act_1", "failed", error_message="token=Zx9Zx9Zx9", output_summary="token=Zx9Zx9Zx9")
+        self.assertIn("Command failed: deploy --token=[REDACTED]", json.dumps(client.sent))
+        self.assertNotIn("Zx9Zx9Zx9", json.dumps(client.sent))
+
+    def test_a_durable_approval_accepts_a_masked_script(self):
+        client = Client()
+        act = {**shell("node a.mjs"), "script": {"path": "a.mjs", "content_excerpt": "const token = process.env.TOKEN;"}}
+        try:
+            client.run_governed(act, {"action_type": "deploy", "declared_goal": GOAL, "approval_window_seconds": 3600}, lambda: "ran")
+        except ValueError as error:
+            self.fail(str(error))
+        except Exception:  # the stub server knows nothing about durable approvals
+            pass
+        self.assertRegex(client.sent[0]["act"]["fingerprint"], r"^hmac-sha256:")
+        with self.assertRaises(ValueError):
+            client.run_governed(shell("deploy --token=abc"),
+                                {"action_type": "deploy", "declared_goal": GOAL, "approval_window_seconds": 3600}, lambda: "ran")
+
+
+if __name__ == "__main__":
+    unittest.main()

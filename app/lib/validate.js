@@ -4,6 +4,7 @@
  */
 
 import { stripUnstorableChars } from './pg-text.js';
+import { isActFingerprint } from './act-fingerprint';
 
 const ACTION_TYPES = [
   'build', 'deploy', 'post', 'apply', 'security', 'message', 'api',
@@ -320,6 +321,9 @@ const GUARD_INPUT_SCHEMA = {
   // here so the in-guard record keeps them; harmless without the param.
   trigger:         { type: 'string', maxLength: 1000 },
   swarm_id:        { type: 'string', maxLength: 128 },
+  // A task selector. It carries no authority until the persisted assignment
+  // is checked against the credential and verified agent at guard and claim.
+  task_id:         { type: 'string', maxLength: 128 },
   // End-to-end idempotency: hooks/MCP/SDK derive a stable key per logical
   // action (see sdk/dashclaw.js deriveIdempotencyKey). The ?record=true branch
   // short-circuits on an existing (org_id, idempotency_key) action row, and a
@@ -419,6 +423,10 @@ function validateActField(act, addError) {
   // Any kind: secrets the client found in what is about to leave (an http
   // act's URL). Kind "tool" carries its own count under act.tool.
   if (act.secrets_found !== undefined && !isActCount(act.secrets_found, ACT_SECRETS_FOUND_MAX)) addError(`act.secrets_found must be an integer from 0 to ${ACT_SECRETS_FOUND_MAX}`);
+  // Bounded to a digest, so nothing else (a raw secret above all) rides in it.
+  if (act.fingerprint !== undefined && !isActFingerprint(act.fingerprint)) {
+    addError('act.fingerprint must be "hmac-sha256:" followed by 64 lowercase hex characters');
+  }
   if (act.kind === 'shell') {
     if (typeof act.command !== 'string' || act.command.length === 0) addError('act.command must be a non-empty string for kind "shell"');
     else if (act.command.length > 8192) addError('act.command exceeds max length of 8192');
@@ -476,7 +484,7 @@ function validateClientCapabilities(context, addError) {
   }
 }
 
-const POLICY_TYPES = ['risk_threshold', 'require_approval', 'block_action_type', 'warn_action_type', 'allow_grant', 'rate_limit', 'webhook_check', 'permission_escalation', 'green_contract', 'branch_freshness', 'non_fabrication', 'protected_path', 'agent_allowlist', 'require_evidence', 'delegation_constraint', 'role_constraint', 'deviation_response', 'assumption_hold', 'catastrophe_floor', 'verification_contract'];
+const POLICY_TYPES = ['risk_threshold', 'require_approval', 'block_action_type', 'warn_action_type', 'allow_grant', 'rate_limit', 'webhook_check', 'permission_escalation', 'green_contract', 'branch_freshness', 'non_fabrication', 'protected_path', 'agent_allowlist', 'require_evidence', 'delegation_constraint', 'role_constraint', 'deviation_response', 'assumption_hold', 'catastrophe_floor', 'verification_contract', 'execution_profile', 'hard_deny'];
 const GUARD_ACTIONS = ['allow', 'warn', 'block', 'require_approval'];
 
 const POLICY_SCHEMA = {
@@ -598,7 +606,49 @@ function validateGitPushPredicate(rules, key, addError) {
 
 // One validator per policy type — each pushes type-specific errors via addError.
 // Mirrors the original per-type switch exactly (check order + messages preserved).
+export function isRoutineHttpUrl(value) {
+  if (typeof value !== 'string' || value.length > 512 || !/^https:\/\/[a-z0-9.-]+(?::[1-9][0-9]{0,4})?\/[a-zA-Z0-9/_.~-]*$/.test(value)) return false;
+  try {
+    return new URL(value).href === value;
+  } catch {
+    return false;
+  }
+}
+
+export function executionPolicyRulesError(policyType, rules) {
+  if (!isPlainObject(rules)) return 'Execution policy rules must be an object';
+  const keys = policyType === 'execution_profile' ? ['routine_http_urls'] : ['action_types', 'paths'];
+  if (Object.keys(rules).some((key) => ![...keys, 'short_list', 'tests'].includes(key))) {
+    return `Unsupported rules field for ${policyType}`;
+  }
+  if (policyType === 'execution_profile') {
+    const urls = rules.routine_http_urls;
+    if (urls !== undefined && (!Array.isArray(urls) || urls.length > 32 || !urls.every(isRoutineHttpUrl))) {
+      return 'rules.routine_http_urls must list up to 32 exact canonical HTTPS URLs without credentials, query, or fragments';
+    }
+    return null;
+  }
+  const { paths, action_types: types } = rules;
+  if (types !== undefined && (!Array.isArray(types) || types.length > 32 || !types.every((t) => typeof t === 'string' && /^[a-zA-Z0-9_.:-]{1,128}$/.test(t)))) {
+    return 'rules.action_types must list up to 32 exact action types';
+  }
+  if (paths !== undefined && (!Array.isArray(paths) || paths.length > 32 || !paths.every((p) =>
+    typeof p === 'string' && /^[a-zA-Z0-9_./*-]{1,256}$/.test(p) && !/\*{3}/.test(p) && p.split(/\*+/).length <= 3
+  ))) {
+    return 'rules.paths must list up to 32 forward-slash path globs with at most two * or ** wildcards each';
+  }
+  if (!types?.length && !paths?.length) return 'Hard deny requires at least one action type or path glob';
+  return null;
+}
+
+const validateExecutionPolicyRules = (rules, addError, type) => {
+  const error = executionPolicyRulesError(type, rules);
+  if (error) addError(error);
+};
+
 const POLICY_TYPE_VALIDATORS = {
+  execution_profile: validateExecutionPolicyRules,
+  hard_deny: validateExecutionPolicyRules,
   risk_threshold: (rules, addError) => {
     if (typeof rules.threshold !== 'number' || rules.threshold < 0 || rules.threshold > 100) {
       addError('risk_threshold policy requires rules.threshold (0-100)');
@@ -647,6 +697,9 @@ const POLICY_TYPE_VALIDATORS = {
   block_action_type: (rules, addError, policyType) => validateActionTypesRequired(rules, addError, policyType),
   warn_action_type: (rules, addError, policyType) => validateActionTypesRequired(rules, addError, policyType),
   allow_grant: (rules, addError) => {
+    if (rules.mode !== undefined) {
+      addError('Scoped permissions must be created from a pending approval');
+    }
     if (!isNonEmptyString(rules.action_type)) {
       addError('allow_grant policy requires rules.action_type string');
     }
@@ -979,6 +1032,11 @@ export function validatePolicy(body) {
     result.valid = false;
     result.errors.push(msg);
   };
+
+  if (!isPlainObject(rules)) {
+    addError('rules must be a JSON object');
+    return result;
+  }
 
   if (rules.action && !GUARD_ACTIONS.includes(rules.action)) {
     addError(`rules.action must be one of: ${GUARD_ACTIONS.join(', ')}`);

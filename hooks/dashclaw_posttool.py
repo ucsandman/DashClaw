@@ -28,6 +28,7 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dashclaw_agent_intel.http_client import request_with_retry, encode_json_body
 from dashclaw_agent_intel.stop_state import contained_turn_path as _contained_turn_path
+from dashclaw_agent_intel.command_mask import scrub_command_text
 from dashclaw_agent_intel.command_parser import parse_command as _parse_command
 from dashclaw_agent_intel.written_paths_ledger import record_written_paths as _ledger_record
 
@@ -242,6 +243,9 @@ def _extract_outcome(tool_response):
         output_val = "\n".join(t for t in texts if t)
     if not error_val and tool_response.get("isError"):
         error_val = output_val or "MCP tool returned isError"
+    # Mask before the cut below: a failure often quotes the command.
+    output_val = scrub_command_text(output_val)
+    error_val = scrub_command_text(str(error_val)) if error_val else None
 
     metadata = {}
 
@@ -543,10 +547,9 @@ def _git_diff_payload(worktree, cap_bytes, base_sha=None):
 # act payload, this text was never gated by the guard's own redaction and
 # could contain whatever secret-shaped string the agent's mutation touched
 # (an API key committed to a file, an env var echoed into a diff hunk).
-# Mirrors dashclaw_pretool.py's _ACT_SCRUB_PATTERNS, and its _ACT_SCRUB_KV
-# except that a value may run past ";" and "|" here: nothing grades this text
-# (duplicated, not imported -- same parity convention as the SDKs' scrub_act;
-# pretool.py is a sibling hook script, not a shared package). Scrubbing only
+# The same token shapes as command_mask.scrub_command_text, except that a value
+# may run past ";" and "|" here: this text is a diff, nothing grades it and
+# nothing in it runs. Scrubbing only
 # the UPLOADED copy is correct and sufficient: the merge itself (`git merge
 # --no-ff <containment_ref>`) replays the local worktree's real commits, so
 # redacting this artifact never changes what actually lands in the repo --
@@ -563,8 +566,7 @@ _ACT_SCRUB_KV = re.compile(r"(password|token|secret)\s*=\s*[^\s&\"']+", re.IGNOR
 def _scrub_act_text(text):
     """Mask secret-looking substrings before the text leaves the machine.
 
-    One INTENTIONAL divergence from pretool's mirror (the comment above
-    predates it): the postgres(ql)://user:pass@host password is redacted here
+    One INTENTIONAL divergence from the mask of a command: the postgres(ql)://user:pass@host password is redacted here
     and NOT in pretool. Promotion replays the action's original recorded act
     byte-for-byte (RFC 2026-09-04), so a password redacted at record time
     would be replayed as "[REDACTED]" against production. Redaction belongs
@@ -575,6 +577,14 @@ def _scrub_act_text(text):
         text = pattern.sub(replacement, text)
     text = _ACT_SCRUB_KV.sub(lambda m: m.group(1) + "=[REDACTED]", text)
     if dashclaw_db_containment is not None:
+        text = dashclaw_db_containment.scrub_db_credentials(text)
+    return text
+
+
+def _scrub_statement(statement):
+    """The copy of a contained database command that a person reviews."""
+    text = scrub_command_text(statement)
+    if text and dashclaw_db_containment is not None:
         text = dashclaw_db_containment.scrub_db_credentials(text)
     return text
 
@@ -762,7 +772,7 @@ def _maybe_post_containment_db_evidence(action_id, ref, db_state, tool_response)
             "kind": "db",
             "ref": ref,
             "diff": _capped_schema_diff(diff),
-            "statement": _scrub_act_text(db_state.get("statement") or ""),
+            "statement": _scrub_statement(db_state.get("statement") or ""),
             "stdout_tail": _tool_output_tail(tool_response),
             "project_id": project_id,
             "branch_id": branch_id,

@@ -132,8 +132,10 @@ function parseRules(raw: unknown): Record<string, any> {
 function bucketFallback(policyType: string): RuleBucket {
   switch (policyType) {
     case 'block_action_type':
+    case 'hard_deny':
     case 'protected_path': return 'block';
     case 'require_approval':
+    case 'execution_profile':
     case 'risk_threshold':
     case 'rate_limit': return 'require_approval';
     case 'warn_action_type': return 'warn';

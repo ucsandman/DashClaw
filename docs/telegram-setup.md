@@ -1,6 +1,6 @@
 # Telegram Approvals — Setup Guide
 
-One-tap approve/reject from your phone for any DashClaw action that lands on `pending_approval`. The dashboard, CLI, and mobile PWA continue to work — Telegram is an additional channel, not a replacement.
+Receive a review link in Telegram for requests that need approval. A linked DashClaw admin can decide eligible low-risk requests directly from a private chat.
 
 **Time to set up:** ~3 minutes with the wizard, ~5 manually. **Cost:** $0 (Telegram Bot API is free).
 
@@ -14,7 +14,7 @@ dashclaw install telegram
 
 No repo clone needed — the wizard ships in the [`@dashclaw/cli`](https://www.npmjs.com/package/@dashclaw/cli) package (`npm i -g @dashclaw/cli`, or `npx @dashclaw/cli install telegram`). From a repo clone, `npm run telegram:setup` runs the identical wizard and can additionally write the env vars into your local `.env`.
 
-Walks you through all 8 steps: bot creation, chat ID discovery, secret generation, deploy URL, API key + org discovery, env block, webhook registration, and round-trip smoke test. Auto-discovers your chat ID from Telegram, auto-generates the webhook secret, auto-discovers your org ID from your API key, and prints the exact env block to paste into Vercel. Most people are done in ~3 minutes.
+The wizard creates the base configuration, discovers your chat and organization IDs, generates the webhook secret, and registers the callback. For direct decisions, add the linked DashClaw admin ID from Step 4 after setup.
 
 The rest of this doc is the manual walkthrough for anyone who wants to understand every step or can't run the wizard.
 
@@ -27,7 +27,7 @@ You need:
 - A Telegram account
 - A DashClaw admin API key (starts with `oc_live_`). Get one from `/settings` → API Keys if you don't have one yet. The wizard uses this to auto-discover your org ID — you don't need to paste that manually.
 
-**Important constraint:** the bot must be used as a **1:1 DM** with a single human. Group/supergroup chats don't work — `chat.id` is negative in groups and `from.id` is the individual user, so the allowlist check will fail. If you want a team inbox later, that's v1.1 scope.
+The bot uses a single 1:1 chat. For team review, open the DashClaw Approvals inbox.
 
 ---
 
@@ -59,7 +59,7 @@ Copy the 64-character hex string. This is your **`TELEGRAM_WEBHOOK_SECRET`**.
 
 ## Step 4 — Set env vars on Vercel
 
-Go to your Vercel project → Settings → Environment Variables. Add these four, scoped to **Production only** (not Preview):
+Open your Vercel project settings and add the Telegram configuration to the Production scope. Set the linked DashClaw admin ID if you want eligible decisions in chat.
 
 | Variable | Value |
 |---|---|
@@ -67,6 +67,7 @@ Go to your Vercel project → Settings → Environment Variables. Add these four
 | `TELEGRAM_ADMIN_CHAT_ID` | from Step 2 |
 | `TELEGRAM_WEBHOOK_SECRET` | from Step 3 |
 | `TELEGRAM_APPROVER_ORG_ID` | the `id` field returned from `curl -H "x-api-key: oc_live_..." https://my-dashclaw.vercel.app/api/orgs` |
+| `TELEGRAM_APPROVER_DASHCLAW_USER_ID` | Optional. Sign in as the Telegram recipient and copy **Your user ID** from **Settings → Setup & Verify → Environment**. This DashClaw account must be a current organization admin to make direct decisions. |
 
 **Why Production only:** Telegram allows only one webhook per bot. If preview deploys share the same token, they can steal the production webhook. Keeping the token production-scoped prevents this.
 
@@ -102,40 +103,26 @@ DASHCLAW_API_KEY=oc_live_xxx \
   npm run telegram:verify -- --base https://my-dashclaw.vercel.app
 ```
 
-The script creates a synthetic `pending_approval` action, prints `Created act_verifyXXXX. Approve/Reject on Telegram…`, and starts polling.
-
-Check your phone. You should see a Telegram message from your bot:
-```
-⏳ DashClaw approval needed
-
-Agent:   telegram-verify
-Action:  deploy
-Risk:    80 • irreversible
-
-Goal: telegram:verify-loop smoke test
-
-act_verifyXXXX
-
-[ ✅ Approve ]   [ ❌ Reject ]
-```
-
-Tap **Approve**. Within a second or two, the script prints:
+The script creates a synthetic high-risk approval and starts polling. Check your phone for a message marked **Full review required in DashClaw**. Tap **Review in DashClaw** and approve or deny the test request from the inbox. The script confirms the resulting status:
 ```
 ✅ round-trip succeeded in 2.3s — final status: running
 ```
 
 The script auto-deletes the synthetic action when you exit, so no orphan rows pollute your dashboard.
 
-**You're done.** Every future `pending_approval` action will now ping your phone.
+The synthetic deploy tests delivery and the dashboard handoff. To test direct decisions, use an approval policy that holds a low-risk read-only shell request with full guard evidence, such as `Bash: pwd`. Use a requester whose DashClaw identity differs from the linked Telegram operator.
 
 ---
 
-## What this gives you
+## Review and routing
 
-- Every time a governed agent hits a capability that requires approval, your phone gets a card with the agent, action type, risk score, goal, and two buttons.
-- One tap → the action resolves through the same `/api/approvals/:id` path as every other approval surface.
-- Approvals made from Telegram are logged in the decision ledger with `approved_by: "telegram:<your-chat-id>"`.
-- Denials send the hardcoded reason `"Denied via Telegram"` (v1 is one-tap; no free-text deny yet).
+Messages show the operation class, risk, target class, policy count, expiry, and a link to the inbox. The original command, goal, private paths, and other full evidence are available in DashClaw. Complex, sensitive, incomplete, irreversible, or high-risk requests require full review.
+
+A linked admin can decide eligible low-risk requests from the direct message. DashClaw currently accepts fully recorded, bound shell evidence for `pwd`, `ls`, `ls -a`, and `ls -l`. Decisions use the linked DashClaw admin identity and record Telegram as the source. A requester cannot decide their own action.
+
+Admins can open **Integrations → Approval routing** to select which requests go to Telegram, Discord, both, or the inbox only. Rules match in order by agent ID, deployment environment, action category, risk band, and policy ID. The environment is the instance's Vercel environment or Node environment. Blank filters match any value. Unmatched requests and requests with an unavailable destination remain in the inbox.
+
+By default, DashClaw uses the configured private chats for that organization. Saving custom routing also omits the goal and reason from machine approval webhook events. Event IDs, status, category, and risk still reach existing subscriptions. Organizations that use default routing keep the original webhook payload.
 
 ---
 
@@ -153,13 +140,13 @@ Approvals still work via the dashboard / CLI / PWA. Flip back to `true` (or remo
 
 **Nothing happens when I tap a button.**
 - Check Vercel logs for `/api/telegram/webhook` 401s. A 401 means `TELEGRAM_WEBHOOK_SECRET` on Vercel doesn't match what you registered with Telegram. Rerun Step 5.
-- The message might say `⚠️ Server misconfigured: TELEGRAM_APPROVER_ORG_ID is not set` — set that env var on Vercel.
-- The message might say `⚠️ Action not found` — the action was resolved (or deleted) from another channel before your tap. Expected.
-- The message might say `⚠️ Already resolved — resolved by another channel` — a simultaneous approval happened elsewhere (dashboard/CLI/PWA). Expected.
+- Confirm the configured organization and the linked DashClaw admin still match the account authorized to decide.
+- Older messages and messages with incomplete evidence require review in the inbox. If another operator resolved the request first, DashClaw keeps the first outcome and clears the other buttons.
 
 **I don't receive any Telegram messages at all.**
 - Confirm you messaged the bot at least once (Step 2). Telegram won't deliver until a conversation exists.
 - Confirm `TELEGRAM_ADMIN_CHAT_ID` is set correctly. `getUpdates` only returns chats you've interacted with.
+- Confirm `TELEGRAM_APPROVER_ORG_ID` matches the request's organization and **Approval routing** selects Telegram.
 - Confirm `DASHCLAW_ALERTS_TELEGRAM` is NOT set to `false`.
 - Check Vercel logs for `[TelegramApprovals]` warnings — they indicate Telegram API errors.
 
@@ -181,7 +168,7 @@ Approvals still work via the dashboard / CLI / PWA. Flip back to `true` (or remo
 
 ## Known limitations (v1)
 
-- **Single admin chat only** — no per-agent or per-user routing yet. Every approval goes to the same `TELEGRAM_ADMIN_CHAT_ID`.
+- **Single configured direct chat per instance.** Agent-scoped routing selects when to use that chat.
 - **Approvals only** — no block-notifications, no outcome pings, no daily digest.
 - **One-tap deny with hardcoded reason** — no free-text "why?" prompt.
 - **No retry if Telegram is down** — if the outbound `sendMessage` fails, the action stays `pending_approval` and the operator needs to check the dashboard to find it. Use `DASHCLAW_ALERTS_TELEGRAM=false` if you don't want to depend on this at all.

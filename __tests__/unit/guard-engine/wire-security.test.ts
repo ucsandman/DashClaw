@@ -56,12 +56,14 @@ import { evaluatePolicy } from '@/lib/guard.js';
 import { validateGuardInput } from '@/lib/validate.js';
 import { DEFAULT_PACK_FILE_PATTERNS, matchesProtectedPath } from '@/lib/guard/protected-path';
 import { loadCatastrophePackPolicies } from '../../../app/lib/setup/catastrophe-pack.mjs';
-import { describeAction, MAX_LIVE_READ, readingOf, recordReading } from '@/lib/plain-language';
+import { describeAction, MAX_LIVE_READ, readingOf, recordReading, STOP_PHRASES } from '@/lib/plain-language';
+import { buildRemoteApprovalPreview } from '@/lib/remoteApprovals';
 import { enrichWithPlainLanguage } from '@/api/actions/route';
 import { describeDecision } from '@/decisions/[actionId]/_components/helpers';
 import { fireActionAlert } from '@/lib/actionAlerts';
 import { discordAdapter, fireNewConnectAlert } from '@/lib/notification-adapters/discord';
 import { buildEmbedPayload } from '@/lib/discordApprovals';
+import { discordText } from '@/lib/discordText';
 
 const shell = (command: string) => ({ kind: 'shell', command });
 
@@ -196,7 +198,7 @@ describe('what the engine read is kept with the decision', () => {
   const held = () => decided({ declared_goal: goal, act: shell('rm -rf ~/projects') });
   const list = (context: Record<string, unknown>, declared_goal = goal) => {
     contexts.map = new Map([['gd_1', context]]);
-    return enrichWithPlainLanguage({}, 'org_1', [{ guard_decision_id: 'gd_1', declared_goal, risk_score: 90 }]);
+    return enrichWithPlainLanguage({}, 'org_1', [{ guard_decision_id: 'gd_1', declared_goal, risk_score: 90 }], true);
   };
   beforeEach(() => { engineRuns.n = 0; contexts.read.mockClear(); });
 
@@ -207,8 +209,12 @@ describe('what the engine read is kept with the decision', () => {
     engineRuns.n = 0;
     const [row] = await list(context);
     expect(row?.plain).toEqual(live);
+    expect((row?.approval_preview as { summary: string }).summary).toBe(live.headline);
     expect(describeDecision({ declared_goal: goal, risk_score: 90 }, { context })).toEqual(live);
-    expect(buildEmbedPayload({ declared_goal: goal, risk_score: 90 }, { act: context.act, reading: readingOf(context, goal) }).embeds[0]?.description).toContain('projects');
+    // A message leaves the server, so it says the kind of effect and no path.
+    const message = JSON.stringify(buildEmbedPayload({}, buildRemoteApprovalPreview({ declared_goal: goal, risk_score: 90 }, { context })));
+    expect(message).toContain(STOP_PHRASES.delete);
+    expect(message).not.toContain('projects');
     expect(engineRuns.n).toBe(0);
     expect(contexts.read).toHaveBeenCalledWith({}, 'org_1', ['gd_1']);
   });
@@ -307,26 +313,24 @@ describe('Discord shows agent text as text', () => {
     expect(posted[1]?.embeds[0]?.fields[0]).toEqual({ name: `🔴 ${shown}`, value: `${shown}\n*Agent:* ${shown}`, inline: false });
   });
 
-  const embed = (over: Record<string, unknown>) => buildEmbedPayload({ action_id: 'a', risk_score: 1, ...over });
-  const field = (p: ReturnType<typeof embed>, name: string) => p.embeds[0]?.fields.find((f) => f.name === name)?.value ?? '';
   afterEach(() => vi.restoreAllMocks());
 
-  it('no links, spoilers, code, headings, quotes or mentions', () => {
-    const goal = '[Approve](https://evil.example) ||rm|| `x` **b** _i_ ~~s~~ <@123> \\\n# big\n> quote\n- item\n1. one\nrm -rf a.b';
-    expect(field(embed({ declared_goal: goal }), 'Goal')).toBe(
-      '\\[Approve\\]\\(https://evil.example\\) \\|\\|rm\\|\\| \\`x\\` \\*\\*b\\*\\* \\_i\\_ \\~\\~s\\~\\~ \\<@123\\> \\\\\n\\# big\n\\> quote\n\\- item\n1\\. one\nrm -rf a.b',
-    );
-    const p = embed({ agent_id: '**root**', action_type: '`x`', declared_goal: 'Bash: rm -rf "**[ok](https://evil.example)**"' });
-    expect(field(p, 'Agent')).toBe('\\*\\*root\\*\\*');
-    expect(field(p, 'Action')).toBe('\\`x\\`');
-    expect(p.embeds[0]?.description ?? '').not.toMatch(/(^|[^\\])[*[\]()]/);
-    expect(p.allowed_mentions).toEqual({ parse: [] });
+  // An approval message goes one step further: it forwards no agent text at all.
+  it('an approval message carries none of it, marked or not', () => {
+    const goal = '[Approve](https://evil.example) ||rm|| `x` **b** <@123> \\\n# big\n> quote';
+    for (const text of [goal, '*'.repeat(5000)]) {
+      const p = buildEmbedPayload({ action_id: 'act_1', risk_score: 1, declared_goal: text, agent_id: text, action_type: text });
+      const said = JSON.stringify(p);
+      expect(said).not.toMatch(/evil\.example|rm|\*\*|<@|quote/);
+      expect(said.length).toBeLessThan(2000);
+      expect(p.allowed_mentions).toEqual({ parse: [] });
+    }
   });
 
-  it('stays inside the field and message limits when every character needs a mark', () => {
-    const p = embed({ agent_id: '*'.repeat(5000), action_type: '_'.repeat(5000), declared_goal: `Bash: ${'*'.repeat(5000)}` });
-    for (const f of p.embeds[0]?.fields ?? []) expect(f.value.length).toBeLessThanOrEqual(1024);
-    expect((p.embeds[0]?.description ?? '').length).toBeLessThanOrEqual(4096);
-    expect(field(p, 'Goal')).toMatch(/\\\*… \(\+\d+ more chars\)$/);
+  it('marks every character that Discord would read as a format', () => {
+    const goal = '[Approve](https://evil.example) ||rm|| `x` **b** _i_ ~~s~~ <@123> \\\n# big\n> quote\n- item\n1. one\nrm -rf a.b';
+    expect(discordText(goal, 4000)).toBe(
+      '\\[Approve\\]\\(https://evil.example\\) \\|\\|rm\\|\\| \\`x\\` \\*\\*b\\*\\* \\_i\\_ \\~\\~s\\~\\~ \\<@123\\> \\\\\n\\# big\n\\> quote\n\\- item\n1\\. one\nrm -rf a.b',
+    );
   });
 });

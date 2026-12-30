@@ -7,12 +7,22 @@ import { getSql } from '../../../../lib/db';
 import { getOrgId, getOrgRole, getUserId } from '../../../../lib/org';
 import { logActivity } from '../../../../lib/audit';
 import { apiErrorResponse } from '../../../../lib/apiErrors';
+import { dispatchDashboardApprovalEffects } from '../../../../lib/dashboard-approval-effects';
+import { digestJson } from '../../../../lib/integrity/canonicalize';
 import {
+  approveWithScopedGrant,
   createApprovalGrant,
   getActionForGrant,
   isApprovalOverdue,
   listPendingApprovalsForGrant,
 } from '../../../../lib/repositories/actions.repository';
+import type { PendingApprovalForGrant } from '../../../../lib/repositories/actions.repository.approvals';
+import { getActivePermissionTask } from '../../../../lib/repositories/scoped-permissions.repository';
+import {
+  permissionBinding, permissionMode, permissionRiskCovered, samePermissionBinding,
+} from '../../../../lib/guard/scoped-permissions';
+import type { PermissionMode } from '../../../../lib/guard/scoped-permissions';
+import { DESTRUCTIVE_PERMISSION_REFUSAL, readAsDestructive, scopedPermissionRefusals } from '../../../../lib/grantable';
 import {
   getActivePolicies,
   getGuardDecisionById,
@@ -124,6 +134,88 @@ function authError(request: Request) {
   return null;
 }
 
+function scopedAuthError(request: Request) {
+  if (!['session', 'local-admin', 'trial'].includes(request.headers.get('x-auth-kind') ?? '')) {
+    return NextResponse.json({ error: 'Scoped permissions require an authenticated human dashboard session', code: 'HUMAN_SESSION_REQUIRED' }, { status: 403 });
+  }
+  return null;
+}
+
+function sourceBinding(action: PendingApprovalForGrant, context: Record<string, unknown>) {
+  if (action.decision !== 'require_approval' || !permissionRiskCovered(action.risk_score)) return null;
+  const binding = permissionBinding(context);
+  return binding && binding.action_type === action.action_type && binding.agent_id === action.agent_id
+    && binding.principal_id === action.created_by && binding.act_content_hash === action.act_content_hash
+    ? binding : null;
+}
+
+async function prepareScopedGrant(
+  sql: ReturnType<typeof getSql>, orgId: string, actionId: string, userId: string, ttlHours: number, mode: PermissionMode,
+) {
+  const action = await getActionForGrant(sql, orgId, actionId);
+  if (!action) return { error: 'Action not found', code: 'NOT_FOUND', status: 404 } as const;
+  if (action.status === 'expired' || isApprovalOverdue(action)) {
+    return { error: 'Approval expired', code: 'APPROVAL_EXPIRED', status: 410 } as const;
+  }
+  if (action.status !== 'pending_approval') return { error: 'Action is not pending approval', code: 'NOT_PENDING', status: 400 } as const;
+  if (action.created_by === userId) return { error: 'The credential that created this action cannot grant it.', code: 'SELF_APPROVAL_FORBIDDEN', status: 403 } as const;
+  if (!permissionRiskCovered(action.risk_score)) {
+    return { error: 'The recorded action exceeds the scope risk ceiling or has no verified risk score.', code: 'GRANT_RISK_CEILING', status: 403 } as const;
+  }
+
+  const context = parseJsonObject(action.context);
+  const binding = sourceBinding(action, context);
+  if (!binding) return { error: 'Scoped permissions require a verified agent and credential with an exact bodyless HTTP resource.', code: 'GRANT_SCOPE_UNVERIFIED', status: 409 } as const;
+
+  const task = mode === 'task' && typeof context.task_id === 'string' && context.task_id
+    ? await getActivePermissionTask(sql, orgId, context.task_id, binding.agent_id)
+    : null;
+  if (mode === 'task' && (!task || task.revision !== context._permission_task_revision)) {
+    return { error: 'A live task assigned to this verified agent could not be confirmed.', code: 'GRANT_TASK_UNVERIFIED', status: 409 } as const;
+  }
+
+  const refusals = scopedPermissionRefusals(await getActivePolicies(sql, orgId));
+  // Why the guard would ignore the permission for this action, or null.
+  const refusalFor = (candidate: PendingApprovalForGrant) => {
+    const held = parseIdArray(candidate.matched_policies).find((id) => refusals.has(id));
+    if (held) return refusals.get(held)!;
+    return readAsDestructive(parseJsonObject(candidate.context)) ? DESTRUCTIVE_PERMISSION_REFUSAL : null;
+  };
+  const refusal = refusalFor(action);
+  if (refusal) return { error: refusal, code: 'GRANT_REFUSED_BY_POLICY', status: 403 } as const;
+
+  const createdAt = new Date();
+  const expiresAt = new Date(createdAt.getTime() + ttlHours * 3_600_000).toISOString();
+  const rules = {
+    ...binding, mode, expires_at: expiresAt, max_risk: GRANT_DEFAULT_MAX_RISK, _grant: true,
+    ...(task ? { task } : {}),
+    _provenance: { source_action_id: actionId, actor_id: userId, created_at: createdAt.toISOString() },
+  };
+  const candidates = await listPendingApprovalsForGrant(sql, orgId, binding.action_type);
+  const siblings = candidates.rows.filter((candidate) => candidate.action_id !== actionId);
+  const matches = siblings.filter((candidate) => {
+    if (candidate.created_by === userId || refusalFor(candidate)) return false;
+    const candidateContext = parseJsonObject(candidate.context);
+    const candidateBinding = sourceBinding(candidate, candidateContext);
+    return candidateBinding && samePermissionBinding(rules, candidateBinding)
+      && (!task || (candidateContext.task_id === task.id && candidateContext._permission_task_revision === task.revision));
+  });
+  const matchedIds = [actionId, ...matches.map((candidate) => candidate.action_id)];
+  const included = new Set(matchedIds);
+
+  return {
+    binding, task, rules,
+    preview: {
+      preview_id: digestJson({ orgId, actionId, userId, ttlHours, mode, binding, task }),
+      mode, scope: binding.action_type, target: binding.resource, agent_id: binding.agent_id,
+      task_id: task?.id ?? null, task_revision: task?.revision ?? null, expires_at: expiresAt,
+      matching_count: matchedIds.length, matched_ids: matchedIds, nonmatching_count: siblings.length - matches.length,
+      nonmatching_ids: siblings.filter((candidate) => !included.has(candidate.action_id)).slice(0, 5).map((candidate) => candidate.action_id),
+      release_ids: [], truncated: candidates.truncated,
+    },
+  } as const;
+}
+
 export async function GET(request: Request, { params }: { params: Promise<{ actionId: string }> }) {
   try {
     const denied = authError(request);
@@ -131,6 +223,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ acti
     const ttlHours = ttlFromRequest(request);
     if (ttlHours == null) return NextResponse.json({ error: `ttl_hours must be one of ${ALLOWED_TTL_HOURS.join(', ')}`, code: 'INVALID_TTL' }, { status: 400 });
     const { actionId } = await params;
+    const mode = new URL(request.url).searchParams.get('mode');
+    if (mode !== null) {
+      if (!permissionMode(mode)) return NextResponse.json({ error: 'Invalid permission mode', code: 'INVALID_GRANT_MODE' }, { status: 400 });
+      const denied = scopedAuthError(request);
+      if (denied) return denied;
+      const prepared = await prepareScopedGrant(getSql(), getOrgId(request), actionId, getUserId(request)!, ttlHours, mode);
+      if ('error' in prepared) return NextResponse.json({ error: prepared.error, code: prepared.code }, { status: prepared.status });
+      return NextResponse.json(prepared.preview);
+    }
     const prepared = await prepareGrant(getSql(), getOrgId(request), actionId, getUserId(request)! , ttlHours);
     if ('error' in prepared) return NextResponse.json({ error: prepared.error, code: prepared.code }, { status: prepared.status });
     return NextResponse.json(prepared.preview);
@@ -143,7 +244,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ acti
  * POST /api/approvals/[actionId]/grant — mint an allow_grant from an approval
  * card and report which pending approvals it covers.
  *
- * This route deliberately does NOT approve anything. The caller fans the
+ * Explicit duration/task permission creation also approves the source in
+ * the same database transition. It never resolves a sibling approval.
+ * Legacy requests without a mode only create a grant. Their caller fans the
  * returned release_ids out over the existing per-item
  * POST /api/approvals/[actionId], exactly the way bulk approve already does
  * (app/lib/bulkAction.ts). That keeps ONE approval path carrying one audit,
@@ -160,11 +263,54 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
     const denied = authError(request);
     if (denied) return denied;
     const userId = getUserId(request);
-    const body = await request.json().catch(() => ({})) as Record<string, unknown>;
+    const rawBody = await request.text();
+    let body: Record<string, unknown> = {};
+    if (rawBody.trim()) {
+      try {
+        const parsed: unknown = JSON.parse(rawBody);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Expected an object');
+        body = parsed as Record<string, unknown>;
+      } catch {
+        return NextResponse.json({ error: 'Expected a JSON grant request', code: 'INVALID_GRANT_REQUEST' }, { status: 400 });
+      }
+    }
     const ttlHours = ttlFromRequest(request, body);
     if (ttlHours == null) return NextResponse.json({ error: `ttl_hours must be one of ${ALLOWED_TTL_HOURS.join(', ')}`, code: 'INVALID_TTL' }, { status: 400 });
 
     const sql = getSql();
+    const queryMode = new URL(request.url).searchParams.get('mode');
+    if (Object.hasOwn(body, 'mode') || queryMode !== null) {
+      const mode = Object.hasOwn(body, 'mode') ? body.mode : queryMode;
+      if (!permissionMode(mode) || (queryMode !== null && queryMode !== mode)) {
+        return NextResponse.json({ error: 'Invalid permission mode', code: 'INVALID_GRANT_MODE' }, { status: 400 });
+      }
+      const denied = scopedAuthError(request);
+      if (denied) return denied;
+      const prepared = await prepareScopedGrant(sql, orgId, actionId, userId!, ttlHours, mode);
+      if ('error' in prepared) return NextResponse.json({ error: prepared.error, code: prepared.code }, { status: prepared.status });
+      if (body.preview_id !== prepared.preview.preview_id) {
+        return NextResponse.json({ error: 'Review the current permission preview before confirming', code: 'GRANT_PREVIEW_CHANGED' }, { status: 409 });
+      }
+      const resolution = await approveWithScopedGrant(sql, orgId, actionId, userId!, {
+        id: `gp_${randomUUID().replace(/-/g, '').slice(0, 24)}`,
+        name: `[Permission] ${mode} ${actionId}`,
+        rules: JSON.stringify(prepared.rules),
+        binding: prepared.binding, task: prepared.task, maxRisk: RISK_HIGH_MIN,
+      });
+      if (!resolution) return NextResponse.json({ error: 'Permission already exists or the approval scope changed', code: 'GRANT_SOURCE_CHANGED' }, { status: 409 });
+      const { action, policy } = resolution;
+      after(() => logActivity({
+        orgId, actorId: userId, action: 'policy.grant_created', resourceType: 'policy',
+        resourceId: (policy as { id?: string }).id,
+        details: { from_action: actionId, mode, task_id: prepared.task?.id, ttl_hours: ttlHours, covers: prepared.preview.matching_count },
+        request,
+      }, sql));
+      await dispatchDashboardApprovalEffects(sql, {
+        orgId, actionId, userId: userId!, decision: 'allow', reasoning: '', request, action,
+        permissionId: String(policy.id),
+      });
+      return NextResponse.json({ ok: true, approved: true, policy, ...prepared.preview }, { status: 201 });
+    }
     const prepared = await prepareGrant(sql, orgId, actionId, userId!, ttlHours);
     if ('error' in prepared) return NextResponse.json({ error: prepared.error, code: prepared.code }, { status: prepared.status });
     const policy = await createApprovalGrant(sql, orgId, actionId, userId!, {

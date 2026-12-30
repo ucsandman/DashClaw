@@ -79,6 +79,7 @@ export interface GuardAccumulator {
   nonFabStripPaths: Set<string>;
   highestDecision: string;
   shields: GuardShields;
+  strictExecutionClaim?: boolean;
   /** Policies whose result raised warn/require_approval this evaluation (F1):
    *  the grant post-pass consults these so a rule marked ungrantable can
    *  never have its verdict cleared by an allow_grant. */
@@ -88,9 +89,11 @@ export interface GuardAccumulator {
     ungrantable: boolean;
     /** Held (not merely warned) by a rule the operator put on the Short List: an approval pause leaves it standing. */
     shortListHold?: boolean;
+    /** Set by an execution policy only: true when an exact scoped permission may clear this hold. */
+    scopedGrantEligible?: boolean;
   }>;
   /** Candidate authority; consumed only with an atomic execution claim. */
-  executionAuthorization?: { kind: 'operator' | 'plan'; id: string };
+  executionAuthorization?: { kind: 'operator' | 'plan' | 'scoped_policy'; id: string };
 }
 
 export function newAccumulator(): GuardAccumulator {

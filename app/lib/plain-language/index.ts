@@ -206,6 +206,16 @@ function recordedStop(flags: unknown): EngineResult | null {
   return { parsed: true, understood: false, effects, harm: 'stop', flags: ['effect_stop'], sentence: '', confident: false, reversible: null };
 }
 
+/**
+ * What the guard recorded about a stop, in fixed phrases that hold no data of
+ * the action. For a reader who may not see the evidence, and for a message that
+ * leaves the server.
+ */
+export function recordedStopPhrases(flags: unknown): string[] {
+  const stop = recordedStop(flags);
+  return stop ? stopPhrases(stop) : [];
+}
+
 /** Is the act longer than a page may read on the fly? Sizes are summed without copying the act. */
 function actTooLong(act: unknown): boolean {
   let left = MAX_LIVE_READ;

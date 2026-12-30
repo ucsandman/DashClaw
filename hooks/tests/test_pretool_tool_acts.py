@@ -330,7 +330,9 @@ class TestMaskedUrls(_HookCase):
                 ("https://h.example/blog/how-to-upgrade-to-nextjs-16-in-2026#step-2", None),
                 ("http://localhost:3000/@bob/a", None)):
             body = self.run_main("WebFetch", {"url": url, "prompt": "x"})
-            self.assertEqual(body["act"], {"kind": "http", "request": {"method": "GET", "url": want or url}})
+            sent = {"kind": "http", "request": {"method": "GET", "url": want or url}}
+            # What the mask hid is bound by a digest of the original.
+            self.assertEqual(body["act"], dict(sent, fingerprint=body["act"].get("fingerprint")) if want else sent)
 
     def test_a_secret_behind_long_padding_is_still_counted(self):
         out, found = pre._scrub_url("https://h.example/?pad=%s&token=%s" % ("A" * 20000, PW))
@@ -496,8 +498,8 @@ class TestPatchAndHermesActs(_HookCase):
     def test_single_file(self):
         act = pre._build_act("apply_patch", self.patch(
             "*** Update File: src/a.ts", "@@ def x", " keep", "-old", "+new", "+more"))
-        self.assertEqual(act, {"kind": "file", "file": {
-            "path": self.at("src/a.ts"), "op": "edit", "content_excerpt": "new\nmore", "bytes": 8}})
+        self.assertEqual(act["file"], {
+            "path": self.at("src/a.ts"), "op": "edit", "content_excerpt": "new\nmore", "bytes": 8})
 
     def test_ops_and_move(self):
         entries = pre._patch_entries("apply_patch", self.patch(
@@ -556,8 +558,9 @@ class TestPatchAndHermesActs(_HookCase):
         self.assertEqual(pre._build_act("terminal", {"command": "rm -rf ~"}), {"kind": "shell", "command": "rm -rf ~"})
         self.assertEqual(pre._build_act("write_file", {"path": ".env", "content": "A=1"}),
                          {"kind": "file", "file": {"path": ".env", "content_excerpt": "A=1", "bytes": 3}})
-        self.assertEqual(pre._build_act("patch", {"mode": "replace", "path": "a.py", "old_string": "x", "new_string": "y"}),
-                         {"kind": "file", "file": {"path": "a.py", "content_excerpt": "y", "bytes": 1}})
+        self.assertEqual(
+            pre._build_act("patch", {"mode": "replace", "path": "a.py", "old_string": "x", "new_string": "y"})["file"],
+            {"path": "a.py", "content_excerpt": "y", "bytes": 1})
         act = pre._build_act("patch", {"mode": "patch", "patch": "*** Begin Patch\n*** Move File: a.py -> b.py\n*** End Patch"})
         self.assertEqual(act["file"]["paths"], [self.at("a.py"), self.at("b.py")])
         self.assertEqual(act["file"]["op"], "delete")
@@ -566,12 +569,13 @@ class TestPatchAndHermesActs(_HookCase):
         self.assertGreaterEqual(body["risk_score"], 80)
         body = self.run_main("write_file", {"path": ".env", "content": "A=1"})
         self.assertEqual((body["target"], body["action_type"]), (".env", "security"))
+        self.assertNotIn(GH_TOKEN, json.dumps(self.run_main("write_file", {"path": "a.py", "content": GH_TOKEN})))
 
 
 class TestSentContexts(_HookCase):
     def test_mcp_context(self):
         body = self.run_main("mcp__github__update_ref", {"owner": "acme", "ref": "heads/main", "force": True})
-        self.assertEqual(body["declared_goal"], "MCP: mcp__github__update_ref")
+        self.assertRegex(body["declared_goal"], r"^MCP: mcp__github__update_ref \(fingerprint=[0-9a-f]{16}\)$")
         self.assertEqual(body["act"]["kind"], "tool")
         self.assertEqual(json.loads(body["act"]["tool"]["input_excerpt"])["force"], True)
 
@@ -583,7 +587,7 @@ class TestSentContexts(_HookCase):
 
     def test_notebook_edit_is_a_normal_file_act(self):
         body = self.run_main("NotebookEdit", {"notebook_path": "a.ipynb", "new_source": "!rm -rf ~\n"})
-        self.assertEqual(body["declared_goal"], "NotebookEdit: a.ipynb")
+        self.assertRegex(body["declared_goal"], r"^NotebookEdit: a.ipynb \(fingerprint=[0-9a-f]{16}\)$")
         self.assertEqual(body["target"], "a.ipynb")
         self.assertEqual(body["act"], {"kind": "file", "file": {"path": "a.ipynb", "content_excerpt": "!rm -rf ~\n", "bytes": 10}})
         self.assertEqual(body["content"], "!rm -rf ~\n")

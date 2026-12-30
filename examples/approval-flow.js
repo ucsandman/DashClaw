@@ -1,5 +1,8 @@
-import { DashClaw, ApprovalDeniedError } from '../sdk/dashclaw.js';
+import { randomUUID } from 'node:crypto';
+import { readFile, writeFile } from 'node:fs/promises';
+import { DashClaw, ApprovalPendingError } from '../sdk/dashclaw.js';
 import dotenv from 'dotenv';
+
 dotenv.config();
 
 const claw = new DashClaw({
@@ -8,43 +11,41 @@ const claw = new DashClaw({
   agentId: 'node-approval-agent',
 });
 
+const stateFile = 'approval-example-pending.json';
+
+// Reconstruct these from current application data when resuming real work.
+const act = { kind: 'http', request: { method: 'GET', url: 'https://example.com/' } };
+const intent = { action_type: 'api', declared_goal: 'Read the example page' };
+const execute = async () => {
+  const response = await fetch(act.request.url, { method: act.request.method });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  console.log(`Received HTTP ${response.status}`);
+};
+
 async function main() {
-  console.log('Initiating high-risk action...');
-
-  try {
-    // 1. Create action that requires approval
-    const { action } = await claw.createAction({
-      action_type: 'infrastructure',
-      declared_goal: 'Resize production database cluster',
-      risk_score: 95,
-      systems_touched: ['aws_rds', 'terraform'],
-      reversible: true
-    });
-
-    const actionId = action.action_id;
-    console.log(`Action created: ${actionId}. Waiting for human operator...`);
-
-    // 2. Wait for HITL decision (polls until approved/denied)
-    await claw.waitForApproval(actionId);
-    console.log('Approval received! Proceeding with execution...');
-
-    // 3. Perform the work
-    await new Promise(resolve => setTimeout(resolve, 2000)); // Simulate work
-
-    // 4. Record success
-    await claw.updateOutcome(actionId, {
-      status: 'completed',
-      output_summary: 'Cluster resized to 4x large successfully.'
-    });
-    console.log('Task complete.');
-
-  } catch (error) {
-    if (error instanceof ApprovalDeniedError) {
-      console.error(`Action DENIED by operator: ${error.message}`);
-    } else {
-      console.error(`Unexpected error: ${error.message}`);
+  const mode = process.argv[2];
+  if (mode === 'start') {
+    try {
+      await claw.runGoverned(act, {
+        ...intent,
+        idempotency_key: randomUUID(),
+        approval_window_seconds: 86400,
+      }, execute);
+    } catch (error) {
+      if (!(error instanceof ApprovalPendingError)) throw error;
+      // A production worker stores this ID with its own durable job record.
+      console.log(`Pending ${error.actionId}; expires ${error.approvalExpiresAt}. Review in Approvals, then resume.`);
+      await writeFile(stateFile, JSON.stringify({ actionId: error.actionId }, null, 2), { flag: 'wx' });
     }
+  } else if (mode === 'resume') {
+    const { actionId } = JSON.parse(await readFile(stateFile, 'utf8'));
+    await claw.resumeGoverned(actionId, act, intent, execute);
+  } else {
+    throw new Error('Use start or resume.');
   }
 }
 
-main();
+main().catch((error) => {
+  console.error(error.message);
+  process.exitCode = 1;
+});

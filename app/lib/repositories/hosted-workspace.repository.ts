@@ -6,6 +6,7 @@ import {
   SYNTHETIC_ACTION_TYPE_LIKE_PATTERNS,
 } from '../calibration-mining.js';
 import { BROWSER_FIRST_ACTION_AGENT_ID } from '../hosted/browser-action.js';
+import { getTrialExitReasonCounts } from './trial-exit.repository.js';
 import type { SqlTag } from '../types/db';
 import {
   invalidateGuardPolicyCache,
@@ -425,22 +426,66 @@ export type TrialFunnelAnnotations = {
   /**
    * v6.4 reach attribution: per-channel mints + first actions, minted-desc.
    * 'direct' = captured with no referrer/UTM; 'unknown' = pre-v6.4 mint
-   * (never guessed); labels beyond the top ten roll up into 'other' (labels
-   * are attacker-mintable strings on a public route). Truthful zeros: a
+   * (never guessed); labels beyond the top SOURCE_ROLLUP_CAP roll up into
+   * 'other' (labels are attacker-mintable strings on a public route). The
+   * drill labels are never rolled up, see rollupBySource. Truthful zeros: a
    * source with mints and no first actions renders exactly that.
    */
   bySource: Array<{ source: string; minted: number; firstAction: number }>;
+  /**
+   * Answers to the trial exit question ("What stopped you?"), counted by
+   * reason code. Counts only: the optional free text never leaves the
+   * trial-exit repository through the funnel. Every allowlisted reason is
+   * present, zeros included. An EMPTY array means the answers could not be
+   * read (the error is in server logs), never "nobody answered".
+   */
+  exitReasons: Array<{ reason: string; count: number }>;
 };
 
-/** Top-N cap before 'other' rollup on the public per-source annotation. */
-export const SOURCE_ROLLUP_CAP = 10;
+/** Top-N cap before 'other' rollup on the public all-time per-source annotation. */
+export const SOURCE_ROLLUP_CAP = 20;
+
+/** Top-N cap before 'other' rollup on each weekly cohort's per-source split. */
+export const WEEKLY_SOURCE_ROLLUP_CAP = 10;
+
+/**
+ * The one label that is NOT a stranger: 'drill' is forced by the server on
+ * drill-token mints (the maintainer's entry path drills). A client can never
+ * select it (app/lib/hosted/mint-source.ts).
+ */
+export const DRILL_SOURCE_LABEL = 'drill';
+
+/**
+ * What a client that merely CLAIMS to be a drill is relabeled to. It is a
+ * stranger mint and stays counted as one: the relabel exists so a stranger
+ * cannot select themselves out of measurement. It is reported as its own
+ * count so it stays visible.
+ */
+export const DRILL_CLAIMED_SOURCE_LABEL = 'drill-claimed';
+
+/**
+ * Labels that are never folded into 'other', so both stay readable in every
+ * split however many junk labels are minted around them.
+ */
+export const PINNED_SOURCE_LABELS: readonly string[] = [DRILL_SOURCE_LABEL, DRILL_CLAIMED_SOURCE_LABEL];
+
+/** One mint week of the funnel, with that week's mints split by source. */
+export type TrialFunnelCohort = TrialFunnelCounts & {
+  weekStart: string;
+  /**
+   * This week's mints by source label, minted-desc. Same label rules as the
+   * all-time annotations.bySource, capped at WEEKLY_SOURCE_ROLLUP_CAP labels
+   * then 'other'. Sums to `minted`.
+   */
+  bySource: Array<{ source: string; minted: number }>;
+};
 
 export type TrialFunnel = {
   computedAt: string;
   funnel: TrialFunnelCounts & { week1Pending: number };
   medianHoursToFirstAction: number | null;
   annotations: TrialFunnelAnnotations;
-  cohorts: Array<TrialFunnelCounts & { weekStart: string }>;
+  cohorts: TrialFunnelCohort[];
   source: { live: number; archived: number; truthfulSince: string | null };
 };
 
@@ -456,11 +501,70 @@ function weekStartUtc(ms: number): string {
 }
 
 /**
+ * Top-`cap` labels by mints, the rest folded into one 'other' entry. Input
+ * order does not matter; output is minted-desc, then label-asc. Two rules keep
+ * the result honest on a public route where labels are attacker-mintable:
+ * - PINNED_SOURCE_LABELS are pinned. An overflowing 'drill' or
+ *   'drill-claimed' label is kept as its own entry, so a flood of junk labels
+ *   can never hide drill mints inside 'other' (which would count drills as
+ *   strangers) or hide the claimed drills from view.
+ * - A real label that is literally 'other' merges into the rollup entry when
+ *   there is one, so the list never carries two 'other' entries.
+ */
+function rollupBySource<T extends { source: string; minted: number }>(
+  entries: T[],
+  cap: number,
+  merge: (a: T, b: T) => T,
+): T[] {
+  const sorted = [...entries].sort(
+    (a, b) => b.minted - a.minted || (a.source < b.source ? -1 : a.source > b.source ? 1 : 0),
+  );
+  const kept = sorted.slice(0, cap);
+  const overflow: T[] = [];
+  for (const entry of sorted.slice(cap)) {
+    if (PINNED_SOURCE_LABELS.includes(entry.source)) kept.push(entry);
+    else overflow.push(entry);
+  }
+  if (overflow.length === 0) return kept;
+  const literalOther = kept.findIndex((entry) => entry.source === 'other');
+  if (literalOther !== -1) overflow.push(...kept.splice(literalOther, 1));
+  const [first, ...rest] = overflow;
+  kept.push(rest.reduce((acc, entry) => merge(acc, entry), { ...(first as T), source: 'other' }));
+  return kept;
+}
+
+/**
+ * Split one week's (or any) per-source mint list into drill and stranger
+ * mints. Strangers = minted minus the server forced 'drill' label, and
+ * nothing else. 'drill-claimed' mints ARE strangers (see
+ * DRILL_CLAIMED_SOURCE_LABEL); `drillClaimed` reports how many of the
+ * strangers carry that label. Exact as long as the list came from
+ * rollupBySource, which never folds either label away.
+ */
+export function splitDrillMints(
+  bySource: ReadonlyArray<{ source: string; minted: number }>,
+): { minted: number; drill: number; drillClaimed: number; strangers: number } {
+  let minted = 0;
+  let drill = 0;
+  let drillClaimed = 0;
+  for (const entry of bySource) {
+    minted += entry.minted;
+    if (entry.source === DRILL_SOURCE_LABEL) drill += entry.minted;
+    else if (entry.source === DRILL_CLAIMED_SOURCE_LABEL) drillClaimed += entry.minted;
+  }
+  return { minted, drill, drillClaimed, strangers: minted - drill };
+}
+
+/**
  * Pure funnel math over merged live + archived facts. Truthful zeros: an
  * org younger than 7 days is week1Pending, never counted as not-retained.
  * Archived rows use the retained_week1 boolean frozen at deletion time.
  */
-export function computeFunnelAggregates(facts: TrialFunnelFacts[], now: Date): TrialFunnel {
+export function computeFunnelAggregates(
+  facts: TrialFunnelFacts[],
+  now: Date,
+  { exitReasons = [] }: { exitReasons?: TrialFunnelAnnotations['exitReasons'] } = {},
+): TrialFunnel {
   const nowMs = now.getTime();
   const isEligible = (f: TrialFunnelFacts) => nowMs - f.mintedAtMs >= WEEK_MS;
   const isRetained = (f: TrialFunnelFacts) =>
@@ -508,18 +612,11 @@ export function computeFunnelAggregates(facts: TrialFunnelFacts[], now: Date): T
     if (f.firstActionAtMs !== null) entry.firstAction += 1;
     bySourceMap.set(label, entry);
   }
-  const bySourceAll = [...bySourceMap.entries()]
-    .map(([source, counts]) => ({ source, ...counts }))
-    .sort((a, b) => b.minted - a.minted || (a.source < b.source ? -1 : 1));
-  const bySource = bySourceAll.slice(0, SOURCE_ROLLUP_CAP);
-  const overflow = bySourceAll.slice(SOURCE_ROLLUP_CAP);
-  if (overflow.length > 0) {
-    bySource.push({
-      source: 'other',
-      minted: overflow.reduce((n, s) => n + s.minted, 0),
-      firstAction: overflow.reduce((n, s) => n + s.firstAction, 0),
-    });
-  }
+  const bySource = rollupBySource(
+    [...bySourceMap.entries()].map(([source, counts]) => ({ source, ...counts })),
+    SOURCE_ROLLUP_CAP,
+    (a, b) => ({ ...a, minted: a.minted + b.minted, firstAction: a.firstAction + b.firstAction }),
+  );
 
   const annotations: TrialFunnelAnnotations = {
     returned: facts.filter(isReturned).length,
@@ -533,6 +630,7 @@ export function computeFunnelAggregates(facts: TrialFunnelFacts[], now: Date): T
     },
     graduated: facts.filter((f) => f.graduatedAtMs !== null).length,
     bySource,
+    exitReasons,
   };
 
   const byWeek = new Map<string, TrialFunnelFacts[]>();
@@ -545,7 +643,22 @@ export function computeFunnelAggregates(facts: TrialFunnelFacts[], now: Date): T
   const cohorts = [...byWeek.entries()]
     .sort((a, b) => (a[0] < b[0] ? 1 : -1))
     .slice(0, 8)
-    .map(([weekStart, list]) => ({ weekStart, ...count(list) }));
+    .map(([weekStart, list]) => {
+      // Weekly split by source: the same labels as the all-time annotation
+      // (null = explicit 'unknown'), so drill traffic stays labelled week by
+      // week and stranger mints per week can be read off the public endpoint.
+      const weekSources = new Map<string, number>();
+      for (const f of list) {
+        const label = f.mintSource ?? 'unknown';
+        weekSources.set(label, (weekSources.get(label) ?? 0) + 1);
+      }
+      const weekBySource = rollupBySource(
+        [...weekSources.entries()].map(([source, minted]) => ({ source, minted })),
+        WEEKLY_SOURCE_ROLLUP_CAP,
+        (a, b) => ({ ...a, minted: a.minted + b.minted }),
+      );
+      return { weekStart, ...count(list), bySource: weekBySource };
+    });
 
   return {
     computedAt: now.toISOString(),
@@ -607,7 +720,16 @@ export async function getTrialFunnel(
 ): Promise<TrialFunnel> {
   const live = await queryLiveTrialFacts(sql, null);
   const archived = await querySnapshotFacts(sql);
-  return computeFunnelAggregates([...live, ...archived], now);
+  // Exit answers are an annotation, never a reason for the funnel itself to
+  // fail: a failed read is logged and surfaces as an empty exitReasons list
+  // (documented on the type as "could not be read").
+  let exitReasons: TrialFunnelAnnotations['exitReasons'] = [];
+  try {
+    exitReasons = await getTrialExitReasonCounts(sql);
+  } catch (err) {
+    console.error('[HOSTED] trial exit reason counts unavailable:', (err as Error)?.message);
+  }
+  return computeFunnelAggregates([...live, ...archived], now, { exitReasons });
 }
 
 export async function incrementTrialActionCount(sql: SqlTag, orgId: string): Promise<void> {

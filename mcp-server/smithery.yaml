@@ -1,0 +1,5 @@
+# Read by `smithery mcp publish` (Smithery CLI 4.11.1) when run from this folder. That CLI takes only
+# `name` and `target` from this file. The config schema for a local server comes from the MCPB bundle
+# manifest, built by scripts/listings/build-mcpb.mjs. See docs/DISTRIBUTION-LISTINGS.md.
+name: dashclaw
+target: local

@@ -21,7 +21,8 @@ import { redactAny } from '../../lib/security';
 import { actionProvenance } from '../../lib/repositories/actions.repository.shared';
 import { incrementTrialActionCount } from '../../lib/repositories/hosted-workspace.repository';
 import { describeAction, readingOf } from '../../lib/plain-language';
-import { ungrantablePolicyIds } from '../../lib/grantable';
+import { buildApprovalPreview } from '../../lib/plain-language/approval-preview';
+import { readAsDestructive, scopedPermissionRefusals } from '../../lib/grantable';
 import { parseJsonArray } from '../../lib/parseJson';
 import { getActivePolicies } from '../../lib/repositories/guardrails.repository';
 import {
@@ -39,7 +40,8 @@ import {
   sweepExpiredApprovals,
 } from '../../lib/repositories/actions.repository';
 import { findOpenApprovalRequest } from '../../lib/repositories/actions.repository.approvals';
-import { computeActContentHash } from '../../lib/act-content-hash';
+import { computeActContentHash, isApprovalForAnotherAct } from '../../lib/act-content-hash';
+import { isUnboundMaskedAct } from '../../lib/act-fingerprint';
 import { getModelPricing, getSettings } from '../../lib/repositories/settings.repository';
 import { getLatestPatchRefs } from '../../lib/repositories/artifacts.repository';
 import { findInheritedConfidence, guardDecisionExists } from '../../lib/repositories/guard.repository';
@@ -63,6 +65,7 @@ export async function enrichWithPlainLanguage(
   sql: unknown,
   orgId: string,
   rows: Array<Record<string, unknown>>,
+  canReviewEvidence = false,
 ): Promise<Array<Record<string, unknown>>> {
   const ids = rows
     .map((r) => r.guard_decision_id)
@@ -73,13 +76,13 @@ export async function enrichWithPlainLanguage(
     return new Map<string, Record<string, unknown>>();
   });
 
-  // Rules marked ungrantable. If the read fails, every card keeps its button
-  // and the grant route still refuses, as it always did.
-  const ungrantable = contexts.size === 0 ? new Set<string>() : await getActivePolicies(sql as never, orgId)
-    .then(ungrantablePolicyIds)
+  // Rules no scoped permission may clear. If the read fails, every card keeps
+  // its button and the grant route still refuses, as it always did.
+  const refusals = contexts.size === 0 ? new Map<string, string>() : await getActivePolicies(sql as never, orgId)
+    .then(scopedPermissionRefusals)
     .catch((err: unknown) => {
       console.warn('[ACTIONS GET] policy read for grantable failed:', (err as Error)?.message);
-      return new Set<string>();
+      return new Map<string, string>();
     });
 
   return rows.map((row) => {
@@ -90,20 +93,49 @@ export async function enrichWithPlainLanguage(
     const xv = context._external_verdict as
       | { regime?: string; raw_verdict?: string; provider_id?: string }
       | undefined;
-    // Redacted again on the way out. The sentence below is written from this
-    // copy, so it can never quote something the response itself hides.
-    const shown = gdId && contexts.has(gdId) ? (redactAny(context, []) as Record<string, unknown>) : null;
+    // The context itself never leaves here: a reviewer gets the evidence in
+    // `approval_preview`, which redacts it. The sentence is written from a
+    // redacted copy too, so it can never quote something the response hides.
+    const shown = redactAny(context, []) as Record<string, unknown>;
+    const review = buildApprovalPreview({
+      action_id: typeof row.action_id === 'string' ? row.action_id : null,
+      status: typeof row.status === 'string' ? row.status : null,
+      action_type: typeof row.action_type === 'string' ? row.action_type : null,
+      declared_goal: typeof row.declared_goal === 'string' ? row.declared_goal : null,
+      risk_score: typeof row.risk_score === 'number' ? row.risk_score : null,
+      reasoning: typeof row.reasoning === 'string' ? row.reasoning : null,
+      context,
+    }, { restricted: !canReviewEvidence });
+    const taskId = context.task_id;
+    const taskRevision = context._permission_task_revision;
+    const plain = describeAction({
+      action_type: row.action_type as string | null,
+      declared_goal: row.declared_goal as string | null,
+      risk_score: row.risk_score as number | null,
+      // The guard context is the ONLY source of `target` here: action_records
+      // has no such column.
+      target: (context.target as string | null) ?? null,
+      intel: (context.intel as never) ?? null,
+      // What the guard read, and what it concluded: the only way an MCP call
+      // or a held script write can say what it does. Without the act, the tags
+      // still say what kind of stop it was, in fixed phrases.
+      evidence_flags: shown.evidence_flags,
+      ...(canReviewEvidence ? { act: shown.act, reading: readingOf(shown, row.declared_goal) } : {}),
+    });
     return {
       ...row,
-      context: shown,
+      ...(canReviewEvidence ? {} : { declared_goal: review.summary, reasoning: null }),
       provenance: actionProvenance(row),
-      // False when a rule that held this action can never be granted away: the
-      // same test POST /api/approvals/[actionId]/grant answers 403 on.
-      grantable: !parseJsonArray(matched).some((id) => ungrantable.has(String(id))),
+      approval_preview: review,
+      approval_task: typeof taskId === 'string' && typeof taskRevision === 'string'
+        ? { id: redactAny(taskId, []), revision: redactAny(taskRevision, []) }
+        : null,
+      // False when no scoped permission may answer for this action: the same
+      // test POST /api/approvals/[actionId]/grant answers 403 on.
+      grantable: !readAsDestructive(context) && !parseJsonArray(matched).some((id) => refusals.has(String(id))),
       // Why the guard held this action, as opposed to `row.reasoning`, which is
-      // the agent's own account of what it was doing. Carried on the context
-      // read as `_gating_reason` (actions.repository.create.ts).
-      gating_reason: typeof context._gating_reason === 'string' ? context._gating_reason : null,
+      // the agent's own account of what it was doing.
+      gating_reason: review.reason,
       ...(xv
         ? {
             external_verdict: {
@@ -113,23 +145,7 @@ export async function enrichWithPlainLanguage(
             },
           }
         : {}),
-      plain: describeAction({
-        action_type: row.action_type as string | null,
-        declared_goal: row.declared_goal as string | null,
-        risk_score: row.risk_score as number | null,
-        // The guard context is the ONLY source of `target` here.
-        // action_records has no such column (schema/schema.js:165), so the
-        // row can never carry one and reading it first only made this look
-        // like it had a fallback it never had.
-        target: (context.target as string | null) ?? null,
-        intel: (context.intel as never) ?? null,
-        // What the guard read, and what it concluded: the only way an MCP call
-        // or a held script write can say what it does. Both already travel in
-        // `context`; nothing new leaves here.
-        act: shown?.act,
-        evidence_flags: shown?.evidence_flags,
-        reading: readingOf(shown, row.declared_goal),
-      }),
+      plain: redactAny(canReviewEvidence ? plain : { ...plain, headline: review.summary, detail: undefined }, []),
     };
   });
 }
@@ -256,7 +272,7 @@ export async function GET(request: Request) {
     // enrich only the pending-approval queue — /approvals is the hero surface —
     // so every other list caller keeps today's payload and query count.
     if (status === 'pending_approval' && Array.isArray(actions)) {
-      actions = await enrichWithPlainLanguage(sql, orgId, actions);
+      actions = await enrichWithPlainLanguage(sql, orgId, actions, getOrgRole(request) === 'admin');
     }
 
     return NextResponse.json({
@@ -348,7 +364,9 @@ export async function POST(request: Request) {
 
     if (data.idempotency_key) {
       const existing = existingIdem;
-      if (existing) {
+      if (existing && isApprovalForAnotherAct(existing as Record<string, unknown>, data.act)) {
+        data.idempotency_key = undefined;
+      } else if (existing) {
         return NextResponse.json({
           action: existing,
           // Top-level convenience alias, matching the fresh-create response —
@@ -567,7 +585,7 @@ export async function POST(request: Request) {
     // and then records here gets that request back instead of a second pending
     // row and a second operator prompt. A caller that chose its own action_id
     // keeps its own row.
-    if (isPendingApproval && !data.action_id) {
+    if (isPendingApproval && !data.action_id && !isUnboundMaskedAct(data.act)) {
       const openRequest = await findOpenApprovalRequest(sql, orgId, {
         agentId: data.agent_id,
         actionType: data.action_type,

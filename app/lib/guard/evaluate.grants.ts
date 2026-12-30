@@ -4,6 +4,8 @@
  */
 
 import { computeActContentHash } from '../act-content-hash';
+import { isUnboundMaskedAct, UNBOUND_MASKED_ACT_REASON } from '../act-fingerprint';
+import { readAsDestructive } from '../grantable';
 import { grantMatches, grantIsExpired, grantCoversRisk, grantMaxRisk, commandShapeKey } from '../policy-shapes';
 import { INTERRUPTION_BUDGET_DEFAULTS } from '../posture/loosening';
 import type { GuardEvalContext, PolicyRow, PolicyRules } from './types';
@@ -12,6 +14,9 @@ import { getActiveApprovalPause, getOverBudgetPolicyIds, getOverBudgetShapeKeys 
 import { raiseDecision, applyResult, applyBlockOverride } from './evaluate.accumulator';
 import type { GuardAccumulator } from './evaluate.accumulator';
 import type { GuardPhaseDeps } from './evaluate.types';
+import { permissionBinding, permissionMode, permissionRiskCovered, permissionTask, samePermissionBinding } from './scoped-permissions';
+import type { TaskRevision } from './scoped-permissions';
+import { getActivePermissionTask } from '../repositories/scoped-permissions.repository';
 
 // A policy that is ACTIVE but cannot run is a silent-enforcement gap: the
 // operator sees it listed as on while it governs nothing. Surface it on every
@@ -130,7 +135,7 @@ export function applyAllowGrants(
     }
     // TTL (F1): an expired grant is inert. Silent skip — expiry is a normal
     // lifecycle state surfaced on /policies, not a misconfiguration.
-    if (grantIsExpired(rules, policy.created_at)) continue;
+    if (!rules || Object.hasOwn(rules, 'mode') || grantIsExpired(rules, policy.created_at)) continue;
     if (grantMatches(rules as { action_type?: unknown; target_prefix?: unknown }, context)) {
       // Risk ceiling. Without it a grant minted on a routine act keeps clearing
       // the approval gate for a matching act at ANY score for its whole TTL —
@@ -154,6 +159,91 @@ export function applyAllowGrants(
       acc.reasons.length = 0; // gating reasons no longer apply
       return;
     }
+  }
+}
+
+/** Why no scoped permission may clear this verdict, or null when one may. */
+function scopedGrantRefusal(context: GuardEvalContext, acc: GuardAccumulator): string | null {
+  const listed = acc.gatingPolicies.find((gate) => gate.shortListHold && gate.scopedGrantEligible !== true);
+  if (listed) return `${listed.name}: on the Short List, so a scoped permission does not cover it`;
+  if (readAsDestructive(context)) return 'This action is destructive, so a scoped permission does not cover it';
+  return null;
+}
+
+/** Is this policy a scoped permission for exactly this request, whatever its term? */
+function coversBinding(policy: PolicyRow, binding: NonNullable<ReturnType<typeof permissionBinding>>): boolean {
+  if (policy.policy_type !== 'allow_grant') return false;
+  try {
+    const rules = JSON.parse(policy.rules);
+    return Boolean(rules) && Boolean(permissionMode(rules.mode)) && samePermissionBinding(rules, binding);
+  } catch {
+    return false;
+  }
+}
+
+/** Scoped standing authority is selected here and checked again at the claim. */
+export async function applyScopedAllowGrants(
+  policies: PolicyRow[],
+  deps: GuardPhaseDeps,
+  acc: GuardAccumulator,
+  riskScore: number,
+): Promise<void> {
+  const { context, sql, orgId } = deps;
+  if (acc.highestDecision !== 'warn' && acc.highestDecision !== 'require_approval') return;
+  if (context.action_type === 'containment_promote' || context.declared_action_type === 'containment_promote') return;
+  if (acc.matchedPolicies.includes('builtin:plan_deny_failsafe')) return;
+  if (acc.gatingPolicies.some((gate) => gate.ungrantable && gate.scopedGrantEligible !== true)) return;
+  if (!Array.isArray(context.client_capabilities) || !context.client_capabilities.includes('execution_claims')) return;
+  const binding = permissionBinding(context);
+  if (!binding) return;
+  let current: TaskRevision | null = null;
+  const preserveOriginalTask = Boolean(context._durable_approval_context_digest || context._durable_approval_action_id);
+  if (!preserveOriginalTask) delete context._permission_task_revision;
+  if (typeof context.task_id === 'string' && context.task_id && permissionRiskCovered(riskScore)) {
+    try {
+      current = await getActivePermissionTask(sql, orgId, context.task_id, binding.agent_id);
+      if (current && !preserveOriginalTask) context._permission_task_revision = current.revision;
+    } catch {
+      acc.warnings.push('Current task assignment could not be verified');
+    }
+  }
+
+  // The same holds an approval pause leaves standing. A permission stands for
+  // requests nobody has seen yet, so it never answers for a Short List line or
+  // for an act the guard itself read as destructive. The one listed rule it may
+  // clear is the execution profile, which asks for exactly this permission.
+  const refusal = scopedGrantRefusal(context, acc);
+  if (refusal && policies.some((policy) => coversBinding(policy, binding))) {
+    acc.warnings.push(refusal);
+    return;
+  }
+
+  for (const policy of policies) {
+    if (policy.policy_type !== 'allow_grant') continue;
+    let rules: Record<string, unknown>;
+    try { rules = JSON.parse(policy.rules); } catch { continue; }
+    if (!rules || !permissionMode(rules.mode) || !samePermissionBinding(rules, binding)) continue;
+    const expiresAt = typeof rules.expires_at === 'string' ? Date.parse(rules.expires_at) : NaN;
+    if (!(expiresAt > Date.now()) || !permissionRiskCovered(riskScore) || !grantCoversRisk(rules, riskScore)) {
+      acc.warnings.push(`${policy.name}: permission expired or does not cover the current risk`);
+      continue;
+    }
+    if (rules.mode === 'task') {
+      const task = permissionTask(rules.task);
+      if (!current || current.id !== context.task_id || current.id !== task?.id || current.revision !== task.revision) {
+        acc.warnings.push(`${policy.name}: no active matching task assignment`);
+        continue;
+      }
+    } else if (rules.task !== undefined) {
+      continue;
+    }
+    acc.executionAuthorization = { kind: 'scoped_policy', id: policy.id };
+    acc.warnings.push(`${policy.name}: ${rules.mode} permission downgraded ${acc.highestDecision} to allow`);
+    acc.warnings.push(...acc.reasons.map((reason) => `superseded by scoped permission: ${reason}`));
+    acc.matchedPolicies.push(policy.id);
+    acc.highestDecision = 'allow';
+    acc.reasons.length = 0;
+    return;
   }
 }
 
@@ -275,17 +365,6 @@ export async function applyApprovalPause(deps: GuardPhaseDeps, acc: GuardAccumul
  * operation that consumes an operator's single-use approval.
  */
 /**
- * Did the guard itself read this act as destructive? Then no automated pass may
- * remove the interruption. What the act DOES outranks how often it was asked and
- * how it scored: volume proves a rule is miscalibrated, not that the eleventh
- * `terraform destroy` is safe. The flags are server-set (foldEvidenceIntoContext).
- */
-export function readAsDestructive(context: GuardPhaseDeps['context']): boolean {
-  const flags = Array.isArray(context.evidence_flags) ? context.evidence_flags : [];
-  return flags.some((f) => f === 'effect_stop' || f === 'protected_target');
-}
-
-/**
  * The one way an automated pass is allowed to remove an interruption:
  * require_approval → `warn`, never to `allow`. Shared by the interruption
  * budget and the calibration controller's demote arm so the two relief paths
@@ -384,7 +463,9 @@ const OPERATOR_APPROVAL_WINDOW_MINUTES = 15;
  * act, recomputed here from the retry's own payload. Rows without a stamp
  * keep the tuple match (legacy SDKs, non-act creators): the binding only
  * ever tightens a grant, it never loosens one. Approving act X can no longer
- * authorize a different act Y that shares the tuple.
+ * authorize a different act Y that shares the tuple. An act with a masked
+ * value and no fingerprint of the original is not one exact act, so no approval
+ * covers it (isUnboundMaskedAct).
  *
  * Like allow_grant, this can NEVER override block — blocks are absolute.
  * Best-effort: a lookup failure (including a pre-0045 schema missing the
@@ -395,20 +476,38 @@ export async function applyOperatorApprovalGrant(deps: GuardPhaseDeps, acc: Guar
   const { context, sql, orgId } = deps;
   if (!Array.isArray(context.client_capabilities) || !context.client_capabilities.includes('execution_claims')) return;
   if (!context.agent_id || !context.declared_goal) return;
+  if (isUnboundMaskedAct(context.act)) {
+    acc.reasons.push(UNBOUND_MASKED_ACT_REASON);
+    return;
+  }
   try {
     const actionType = context.action_type ?? null;
+    const durableId = typeof context._durable_approval_action_id === 'string' ? context._durable_approval_action_id : null;
+    const restrictiveGate = acc.gatingPolicies.find((gate) => gate.scopedGrantEligible !== undefined);
+    // Every protocol-1 claim supplies its action ID during reevaluation. Only
+    // a restrictive or previously bound review requires approval on that row.
+    const strictLegacyId = (restrictiveGate || typeof context._durable_review_scope === 'string')
+      && typeof context._strict_approval_action_id === 'string' ? context._strict_approval_action_id : null;
     // Recomputed server-side from the retry's act — a NULL here (no act on
     // the retry) can only match rows that were never act-stamped.
     const retryActHash = computeActContentHash(context.act);
+    if (restrictiveGate && (!restrictiveGate.scopedGrantEligible || (!durableId && !strictLegacyId) || !retryActHash || !context._execution_principal_id)) return;
     const rows = await sql`
         SELECT action_id, approved_by, act_content_hash
         FROM action_records AS approval
         WHERE org_id = ${orgId}
           AND agent_id = ${context.agent_id}
-          AND declared_goal = ${context.declared_goal}
+          AND (declared_goal = ${context.declared_goal} OR (execution_protocol = 2 AND action_id = ${durableId}))
           AND (${actionType}::text IS NULL OR action_type = ${actionType})
           AND act_content_hash IS NOT DISTINCT FROM ${retryActHash}::text
-          AND execution_protocol = 1
+          AND ((${durableId}::text IS NULL AND execution_protocol = 1
+                AND (${strictLegacyId}::text IS NULL OR action_id = ${strictLegacyId}))
+               OR (execution_protocol = 2 AND action_id = ${durableId}))
+          AND (execution_protocol = 2 OR action_id = ${context.action_id ?? null}::text OR NOT EXISTS (
+            SELECT 1 FROM guard_decisions original
+            WHERE original.id = approval.guard_decision_id AND original.org_id = approval.org_id
+              AND original.context::jsonb ->> '_durable_review_scope' IS NOT NULL
+          ))
           AND (${context._execution_principal_id ?? null}::text IS NULL
             OR created_by = ${context._execution_principal_id ?? null}
             OR (action_type = 'containment_promote' AND EXISTS (
@@ -533,7 +632,9 @@ export async function applyPlanStepGrant(deps: GuardPhaseDeps, acc: GuardAccumul
   // hash-only deny check), so it must be re-asserted here explicitly.
   if (!context.agent_id || !context.action_type || !declaredGoal) return null;
   if (acc.highestDecision !== 'require_approval') return null;
+  if (acc.gatingPolicies.some((gate) => gate.scopedGrantEligible !== undefined)) return null;
   if (!Array.isArray(context.client_capabilities) || !context.client_capabilities.includes('execution_claims')) return null;
+  if (isUnboundMaskedAct(context.act)) return null;
 
   try {
     const { findPlanExecutionAuthority } = await import('../repositories/actions.repository.execution');

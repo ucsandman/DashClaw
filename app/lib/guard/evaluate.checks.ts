@@ -19,7 +19,8 @@ import type { CalibrationAssessment } from './calibration';
 import { raiseDecision, applyResult } from './evaluate.accumulator';
 import type { GuardAccumulator } from './evaluate.accumulator';
 import type { GuardOptions, GuardPhaseDeps } from './evaluate.types';
-import { notePolicyUnenforceable, demoteToWarn, gatingEntry, readAsDestructive } from './evaluate.grants';
+import { notePolicyUnenforceable, demoteToWarn, gatingEntry } from './evaluate.grants';
+import { readAsDestructive } from '../grantable';
 import type { PlanGrantInfo } from './evaluate.grants';
 import type { GuardFinalizeInput } from './evaluate.finalize';
 

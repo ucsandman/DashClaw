@@ -108,6 +108,14 @@ Requirements for the hooks to fire:
 - **Python on PATH.** The hook commands run `node "${CLAUDE_PLUGIN_ROOT}/hooks/run_hook.cjs" dashclaw_pretool.py` (and posttool / stop) — a Node shim that probes for `python3`, then `python`, and runs the script with whichever resolves. Either interpreter name works; if neither is on PATH the hook is skipped with a notice.
 - `DASHCLAW_BASE_URL` (or `DASHCLAW_URL` as a fallback) + `DASHCLAW_API_KEY` set in the environment Claude Code launches from. Without these the hooks exit silently.
 
+Claude Code, Codex, and Hermes tool hooks wait within the active tool call's
+approval budget. In enforce mode the hooks require a confirmed execution claim
+for a decision that uses scoped permission or a strict execution profile.
+An unattended worker that can persist a job's intent and
+recompute its inputs after a restart can use durable approvals through the
+[Node SDK](../../sdk/README.md#durable-approvals-for-unattended-workers) or
+[Python SDK](../../sdk-python/README.md#durable-approvals-for-unattended-workers).
+
 ### Alternative: the standalone installer
 
 You can still install the hooks into `.claude/settings.json` (per project) or `~/.claude/settings.json` (global) with the repo's installer — useful if you want the hooks without enabling the full plugin, or want global governance over every project:

@@ -13,6 +13,85 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ## [Unreleased]
 
+## [5.42.0] - 2026-12-30
+
+### Added
+
+- **Run scores.** A successful retry can hide a forbidden first attempt. DashClaw now keeps that attempt in the ledger and reports completion, path compliance and realized harm separately on linked action details. Unobserved effects remain unknown. Self-hosters need migration `0080` for these scores. Existing history stays unchanged.
+- **[Forbidden-shortcut report](docs/forbidden-shortcuts.md).** Fifty scripted tasks produced identical outputs on both paths. The configured guard held 40 shortcuts and blocked 10. No authorized control was held. These fixtures measure the configured policies, not how often a model chooses a shortcut.
+
+### Security
+
+- **An imported row can no longer be answered as a live approval.** `POST /api/workspace/import` stored `created_by` and `status` as the bundle gave them. DashClaw refuses an approval when the approver created the request, so an admin API key could import a waiting request under somebody else's name and then approve it. The same worked for contained work: import a `contained` row, supply its branch and patch, promote it, and receive a merge grant.
+  - An action in status `pending_approval` is now imported as `expired`, with a reason. It is imported and not skipped so that export followed by import stays idempotent and complete: the first import brings the request in closed, along with the open loops and assumptions attached to it, and every later import finds it already there. A request that is still waiting on the instance you import into is left alone.
+  - A `containment_status` of `contained` or `awaiting_promotion` is imported as null. The staged branch never left the source machine, and the linked guard decision still records that the action was contained. `promoted` and `discarded` are kept.
+  - A `created_by` starting with `system:` is imported as null, on actions and on policies. Those names belong to the server.
+  - `approved_by`, `approved_at` and `approval_grant_used_at` are unchanged. They record who approved past work, and they grant nothing here without `execution_protocol`, which never rides a bundle.
+  - Rows imported before this release are not changed. If you have imported a bundle you did not export yourself, look through the waiting requests and contained work on `/approvals`.
+- **An import can no longer carry a standing permission nobody here granted.** `POST /api/workspace/import` stored policies without checking them. An admin API key could import a scoped permission, which only a signed in person can create from a real approval, and the guard then turned "ask a human" into "allow".
+  - An `allow_grant` must pass the policy validator. That refuses scoped permissions, grants that name no target, and learned precedents. The approvals behind a precedent still travel, so `/policies` can propose it again.
+  - Grants keep their explicit expiry. Otherwise the default lifetime starts at the original creation time, so importing an expired grant cannot renew it. A missing, invalid or future creation time starts that clock at import. Grant and webhook rules supplied as objects are stored as JSON.
+  - A `webhook_check` policy is imported only if its URL is one this instance accepts, `WEBHOOK_ALLOWED_DOMAINS` included. That list was only checked when a policy was created, so an import went around it.
+  - Every other policy type imports as before, even a malformed one. Those types can only tighten, so dropping one would weaken the workspace.
+  - A refused policy counts as skipped, and the same bundle gives the same result every time. The response names each one with its reasons in a new `refused` list, and `dashclaw import` prints them.
+  - Policies imported before this release are not changed. If you have imported a bundle you did not export yourself, look through the allow rules on `/policies`.
+
+## [5.41.2] - 2026-12-29
+
+Both SDKs changed. Companion versions: governance plugin 3.5.1 and OpenClaw plugin 1.6.6. CLI 0.13.4 and MCP server 3.1.12 were published earlier the same day.
+
+### Security
+
+- **An approval covers one exact command, even when a secret in it is masked.** Before this fix, `deploy --token=abc` and `deploy --token=abc;reboot` were both masked to `deploy --token=[REDACTED]`. Through `runGoverned` and `run_governed`, approving the first one also released the second, and the reviewer never saw the `reboot`. The mask now ends where the value ends. When a value was masked, the client adds a fingerprint of the original act, keyed with the API key, and the approval is bound to it.
+- **The secret itself no longer leaves the machine where the mask recognizes it** (`token=`, `password=`, `secret=`, `Bearer`, `sk-`, `ghp_`, `oc_live_`). Before, the Claude Code and Codex hook sent it in the goal and the outcome text. The SDKs sent it in failure text, and in the command when `guard()` or `createAction()` was called directly. The OpenClaw plugin sent it on every call. File content the hook sends for the server's secret scan and the path a call writes to are still sent as they are, because the server matches policies against them. A masked value ends at a typed escape such as `\n`, so the reviewer sees what follows; the rest of a secret that contains one is sent.
+- **The approval page shows what follows a secret.** The recorded command opens by itself when something in it is masked. Where a hidden value may itself hold a command, the marker says so, for example `[REDACTED:database_url_may_hide_a_command]`. A private key header without an end line no longer hides the rest of the command.
+- **Calls that send no act** (MCP tools, `NotebookEdit`, `CronCreate`, a very long OpenClaw command) no longer share an approval in the hook and the OpenClaw plugin. When the goal does not show the whole input, it ends in a short fingerprint of that input. The hook and the plugin also bind the whole script a command runs, up to 64 KB, not only the excerpt they send. A plan step that approved such a tool by its goal alone no longer covers its calls. A step that denied it still does.
+- **Update your clients.** The server never reuses an approval for a masked act without a fingerprint, and the approval page warns that the client hid something. An SDK that is not updated keeps asking for approval when a command holds a masked value. Commands without one work as before. Approvals that are open for a masked command during the upgrade have to be asked for again.
+
+### Added
+
+- **`/stops`: one public page per dangerous command class, each showing the real guard verdict.** 23 classes (recursive deletes, dropped tables, force pushes, secret exfiltration, `terraform destroy` and more) are each run through the shipped hook (`hooks/dashclaw_pretool.py`) and the shipped evaluator (`app/lib/guard/evaluate.ts`) against every policy pack and mode. The verdicts are stored next to the code and a test fails when they no longer match the catalog; regenerate with `npm run stops:generate`. Every page states the out of the box verdict first. A fresh install holds 6 of the 23 classes for approval. The other 17 are allowed as installed. 16 of them are held once the matching rule is on the Short List, and their pages say exactly that. The last one (writes to shell startup files and CI workflows) has no page, because the only rules that stop it are about something else, and the index says so. Each page forwards its source to the hosted trial link, so trials started from a page show up by name in the funnel.
+- **One exit question when a hosted trial ends.** `/connect` asks "What stopped you?" with six fixed reasons and an optional note of at most 500 characters. `POST /api/hosted/exit` is public because the trial cookie expires with the trial. It stores the reason and the note and nothing that identifies the visitor: no IP, user agent, cookie or workspace id. It takes JSON only, caps the body, limits answers per IP and per day for the whole instance, and rejects cross site posts. The public funnel reports counts by reason (`annotations.exitReasons`); the notes are readable only by the instance operator on `/setup`. The privacy page describes it.
+- **Weekly source split on the public funnel.** Each weekly cohort from `GET /api/hosted/funnel` now carries `bySource`, so stranger trials per week can be read by channel. The server forced `drill` label and the `drill-claimed` label are never folded into `other`. The all time split now shows 20 labels before the rollup, up from 10.
+- **`npm run funnel:weekly`.** Reads the public funnel and prints stranger trials per week and by source, with drill mints set aside and a verdict against a weekly target (default 25). Weeks the endpoint leaves out had no trial and count as zero. Read only: one GET.
+- **Install files for MCP directories.** `mcp-server/llms-install.md` (the file Cline's marketplace reads) and `mcp-server/smithery.yaml`, with the scripts that tested them under `scripts/listings/` and the filed results under `docs/launch/listings/`.
+- **`npm run drill:fresh-linux -- --cli-tarball <path>`.** The fresh Linux drill can now run an unpublished package tarball, and passes a host CA file through to the container when one is set.
+
+### Fixed
+
+- **`npx dashclaw up` did nothing on Linux and macOS.** The `dashclaw` package's bin shim compared its own real path with the symlink npm runs it through, decided it was not the entry point, and exited 0 with no output. On Windows npm runs the real path, so it worked there. The shim now resolves both paths before comparing, finds npm in the POSIX layout as well as beside `node.exe`, and no longer hands npm's own `--package` and `--call` settings down to the CLI it starts. Proof: the fresh Linux drill fails on the published `dashclaw@5.40.4` at the health poll and passes end to end on a tarball of this source. `dashclaw@5.41.0`, published on 2026-12-29, still carries the old shim. The published package is fixed only when the next SDK release is published. The drill's default still runs `@dashclaw/cli` directly; `--cli dashclaw@latest` is the form that covers the documented command.
+- **The MCP server crashed at start when its working directory was not writable.** Several MCP clients launch servers from `/` or another read only directory, and the server tried to create `.dashclaw-local` there. It now falls back to `~/.dashclaw-local`, then to a private directory under the system temp directory, and says which one it chose on stderr. An explicit `DASHCLAW_LOCAL_HOME` that cannot be written is still an error, with a clear message. Released as `@dashclaw/mcp-server` 3.1.12.
+- **`dashclaw up` could not install a platform-only release.** The installer read only `v<version>` tags. When the newest GitHub release was tagged `platform-v<version>`, it fell back to the version on npm and then needed a `v` tag for that one. So it installed 5.41.0 while 5.41.1 was out, and on 2026-12-29 it failed for every new install for up to 14 minutes, after 5.41.1 reached npm with no `v5.41.1` tag. It now accepts both tags, for the GitHub release and for the npm fallback. CLI 0.13.4.
+- **The MCP server release stopped on its own packaging test.** npm 12 prints `npm pack --json` as an object keyed by package name, and the test only read the older array, so 3.1.12 was not published on the first try. The test now reads both. Two dependencies the release audit flags are updated in the MCP server's lockfile: `cross-spawn` 7.0.6 to 7.1.2 (critical, command injection on Windows) and `hono` 4.13.18 to 4.13.28 (low).
+- **`mcp-server/Dockerfile` and `docs/DISTRIBUTION-LISTINGS.md` said things the published package does not do.** The comment claimed tools list with no environment set (0 tools list without `DASHCLAW_URL` and `DASHCLAW_API_KEY`, 19 with them). The listings document is rewritten from what was tested on 2026-12-29.
+
+- **The mobile menu on the marketing pages did not open on phones.** The bar's `backdrop-filter` made it the containing block for the menu, which collapsed the overlay to the height of the bar and left its links out of reach. The overlay now renders outside the bar.
+
+### Changed
+
+- **Surface budget.** API routes 136 to 137 (`POST /api/hosted/exit`) and app pages 56 to 58 (`/stops`, `/stops/[slug]`), each recorded with its reason in the THESIS.md amendment log.
+
+## [5.41.1] - 2026-12-29
+
+### Fixed
+
+- Exact protocol-1 retries after approval can record a new execution attempt. The guard checks the existing approval ID independently of the new action record ID. Scoped, durable and restrictive review still require their approval and execution bindings.
+- This is a platform-only patch. The unified manifests advance to 5.41.1. The SDK and CLI packages stay on their existing release tracks.
+
+## [5.41.0] - 2026-12-29
+
+### Added
+
+- **Review what the agent is asking to do.** The Approvals inbox presents the guard reason, agent-stated intent, target, and consequences with explicit uncertainty. Administrators can inspect recorded commands, tool inputs, and supplied diffs, including redaction and completeness indicators. The inbox groups requests by verified task and shows recent individual decisions, expired requests, and revocable permissions.
+- **Grant narrow recurring permission.** Eligible task and duration grants cover bodyless GET or HEAD requests to one exact endpoint for the verified requesting agent. Confirmation binds to the reviewed preview. It approves the source request and creates the permission together. Matching siblings stay pending. Task updates, expiration, or revocation stop the permission from matching.
+- **Let a worker stop while a human reviews.** Integrated workers can request a durable approval window. The Node SDK exposes `ApprovalPendingError` and `resumeGoverned`. Python exposes `ApprovalPendingError` and `resume_governed`. Resumption rechecks current policy, identity, task binding, and recorded intent before claiming execution.
+- The execution profile can hold non-routine work for review. Hard-deny policies can block specified action types and paths regardless of grants. The public permission preview uses sample requests and creates no live permissions.
+
+### Changed
+
+- Telegram and Discord carry bounded approval summaries and links back to the dashboard. Inline approval and denial require a verified eligible request and an authorized private recipient. Administrators can route requests by agent, environment, category, risk, and policy.
+- CLI 0.13.3 updates Telegram setup for linked approvers. Governance plugin 3.5.0 includes the hook updates for durable approval and execution claims. The Node and Python SDK source changes are included in the version bump. Package publication is tracked separately.
+
 ## [5.40.7] - 2026-11-25
 
 ### Changed
