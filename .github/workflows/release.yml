@@ -110,6 +110,12 @@ jobs:
             echo "npm already has @dashclaw/cli@$LOCAL; skipping"
             exit 0
           fi
+          # `dashclaw install openclaw` installs this exact plugin version.
+          PLUGIN=$(sed -n "s/^export const OPENCLAW_PLUGIN_VERSION = '\(.*\)';$/\1/p" lib/openclaw/install.js)
+          if [ -z "$PLUGIN" ] || [ "$(npm view "@dashclaw/openclaw-plugin@$PLUGIN" version 2>/dev/null)" != "$PLUGIN" ]; then
+            echo "::error::@dashclaw/openclaw-plugin@$PLUGIN is not on npm. Publish packages/openclaw-plugin first, then run this job again."
+            exit 1
+          fi
           npm publish --provenance --access public
 
   publish-pypi:

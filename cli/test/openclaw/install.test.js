@@ -13,6 +13,7 @@ import {
   manualPluginInstall,
   runOpenclaw,
   onlyConversationAccessNotes,
+  readProfile,
   HOOK_TIMEOUT_MS,
 } from '../../lib/openclaw/install.js';
 
@@ -164,5 +165,92 @@ describe('onlyConversationAccessNotes', () => {
   it('is false with any other diagnostic, or none', () => {
     assert.equal(onlyConversationAccessNotes(`Diagnostics:\n${note}\n- dashclaw-governance: failed to load\n`), false);
     assert.equal(onlyConversationAccessNotes('something broke'), false);
+  });
+});
+
+// Each openclaw command takes seconds to start, so an ordinary profile is read
+// from disk. Anything unusual must still be asked of openclaw.
+describe('readProfile', () => {
+  const profileOn = (config, { plugin } = {}) => {
+    const home = temp();
+    const dir = path.join(home, '.openclaw');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'openclaw.json'), typeof config === 'string' ? config : JSON.stringify(config));
+    if (plugin) {
+      const folder = path.join(dir, 'extensions', 'dashclaw-governance');
+      fs.mkdirSync(folder, { recursive: true });
+      if (plugin !== true) fs.writeFileSync(path.join(folder, 'package.json'), JSON.stringify({ version: plugin }));
+    }
+    return { home, read: (env = {}, bin) => readProfile({ home, env, bin }) };
+  };
+
+  it('answers for a plain config in the default place', () => {
+    const { home, read } = profileOn({ agents: { defaults: { workspace: '/w' } } });
+    assert.deepEqual(read(), { configPath: path.join(home, '.openclaw', 'openclaw.json'), workspace: '/w', version: null });
+    assert.equal(profileOn({}, { plugin: '1.6.5' }).read().version, '1.6.5');
+  });
+
+  it('leaves the plugin version to openclaw when the files do not settle it', () => {
+    assert.equal(profileOn({ plugins: { load: { paths: ['/x'] } } }).read().version, undefined);
+    assert.equal(profileOn({ plugins: { entries: { 'dashclaw-governance': {} } } }).read().version, undefined);
+    assert.equal(profileOn({}, { plugin: true }).read().version, undefined);
+  });
+
+  it('answers nothing when the profile could be elsewhere or is not plain JSON', () => {
+    const { read } = profileOn({});
+    for (const name of ['OPENCLAW_HOME', 'OPENCLAW_STATE_DIR', 'OPENCLAW_CONFIG_PATH', 'OPENCLAW_PROFILE', 'OPENCLAW_NIX_MODE']) {
+      assert.equal(read({ [name]: 'x' }), null, name);
+    }
+    assert.equal(read({}, '/opt/openclaw'), null);
+    assert.equal(readProfile({ home: temp(), env: {} }), null);
+    assert.equal(profileOn("{ // a comment\n agents: {} }").read(), null);
+    assert.equal(profileOn({ $include: './base.json' }).read(), null);
+    assert.equal(profileOn({ agents: { defaults: { workspace: '${WORK}' } } }).read(), null);
+  });
+});
+
+describe('installOpenclaw on an ordinary profile', () => {
+  const PLUGIN = 'dashclaw-governance';
+
+  async function install(config, { patchLands = true } = {}) {
+    const home = temp();
+    const configPath = path.join(home, '.openclaw', 'openclaw.json');
+    fs.mkdirSync(path.dirname(configPath));
+    fs.writeFileSync(configPath, JSON.stringify(config));
+    const seen = [];
+    const base = fakeOpenclaw(configPath, seen);
+    const run = async (argv, opts) => {
+      const res = await base(argv, opts);
+      if (argv[1] === 'install') return ok(); // never reach for npm in a test
+      if (argv[0] === 'config' && argv[1] === 'patch' && patchLands) {
+        const patch = JSON.parse(opts.input);
+        fs.writeFileSync(configPath, JSON.stringify({ ...config, plugins: { ...config.plugins, ...patch.plugins } }));
+      }
+      return res;
+    };
+    const workspace = temp();
+    const result = await installOpenclaw({
+      baseUrl: 'http://localhost:3000', apiKey: 'k', writeConfig: true, interactive: true, workspace,
+      env: {}, logger: silent, run, profile: readProfile({ home, env: {} }),
+      preflightImpl: async () => ({ ok: true, version: '2026.9.2' }),
+    });
+    return { result, commands: seen.map((c) => c.argv.join(' ')) };
+  }
+
+  it('asks openclaw only for what the files cannot show', async () => {
+    const { commands } = await install({});
+    for (const skipped of ['config file', 'plugins list --json', `plugins enable ${PLUGIN}`, `config get plugins.entries.${PLUGIN}.enabled`]) {
+      assert.ok(!commands.includes(skipped), skipped);
+    }
+    assert.ok(commands.some((c) => c.startsWith('plugins install')));
+    assert.ok(commands.includes('config patch --stdin'));
+  });
+
+  it('still enables the plugin when a list restricts plugins or the patch did not land', async () => {
+    const enable = `plugins enable ${PLUGIN}`;
+    assert.ok((await install({ plugins: { allow: ['other'] } })).commands.includes(enable));
+    assert.ok((await install({ plugins: { deny: [PLUGIN] } })).commands.includes(enable));
+    assert.ok((await install({ plugins: { enabled: false } })).commands.includes(enable));
+    assert.ok((await install({}, { patchLands: false })).commands.includes(enable));
   });
 });

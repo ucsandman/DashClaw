@@ -380,6 +380,52 @@ export function resolveApiKey({ apiKey = null, envPath = null, configPath = null
   return { apiKey: null, source: null, migrate: false };
 }
 
+const configAllowsPlugin = (config, id = PLUGIN_ENTRY_KEY) => {
+  const plugins = config?.plugins ?? {};
+  const listed = (list) => Array.isArray(list) && list.includes(id);
+  return plugins.entries?.[id]?.enabled === true
+    && plugins.enabled !== false
+    && !listed(plugins.deny)
+    && (!plugins.allow?.length || listed(plugins.allow));
+};
+
+/** openclaw.json as plain JSON. null when it is not, or when it pulls in other files or variables. */
+function readPlainConfig(configPath) {
+  try {
+    const text = readFileSync(configPath, 'utf8');
+    return /\$include|\$\{/.test(text) ? null : JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What this installer needs to know about an ordinary profile, read from disk.
+ * Every openclaw command takes seconds to start (far more on Windows), so the
+ * three questions asked before the first write are answered here when the answer
+ * is certain: the default binary, no OPENCLAW_* setting that moves the profile,
+ * and a plain JSON config in the default place. null means: ask openclaw.
+ *
+ * `version` is null when the plugin is certainly absent and undefined when only
+ * openclaw can tell (it can also load plugins from other folders).
+ */
+export function readProfile({ bin = 'openclaw', env = process.env, home = env.HOME || env.USERPROFILE || homedir() } = {}) {
+  const moved = ['OPENCLAW_HOME', 'OPENCLAW_STATE_DIR', 'OPENCLAW_CONFIG_PATH', 'OPENCLAW_PROFILE', 'OPENCLAW_NIX_MODE'];
+  if (bin !== 'openclaw' || moved.some((name) => env[name])) return null;
+  const configPath = join(home, '.openclaw', 'openclaw.json');
+  const config = readPlainConfig(configPath);
+  if (!config) return null;
+  const workspace = config.agents?.defaults?.workspace;
+  let version = null;
+  const folder = join(home, '.openclaw', 'extensions', PLUGIN_ENTRY_KEY);
+  if (existsSync(folder)) {
+    version = readPlainConfig(join(folder, 'package.json'))?.version;
+  } else if (config.plugins?.entries?.[PLUGIN_ENTRY_KEY] || config.plugins?.load || config.plugins?.installs) {
+    version = undefined;
+  }
+  return { configPath, workspace: typeof workspace === 'string' && workspace ? workspace : null, version };
+}
+
 /** Version of the already-installed governance plugin, or null if absent. */
 export async function installedPluginVersion({ run, id = PLUGIN_ENTRY_KEY }) {
   const res = await run(['plugins', 'list', '--json']);
@@ -539,7 +585,8 @@ function backupConfigOnce(configPath, knownKey = null) {
 }
 
 export const OPENCLAW_PLUGIN_SPEC = '@dashclaw/openclaw-plugin';
-export const OPENCLAW_PLUGIN_VERSION = '1.6.5';
+// Must be on npm before a CLI that names it is published (release.yml checks).
+export const OPENCLAW_PLUGIN_VERSION = '1.6.7';
 
 /**
  * `dashclaw install openclaw` orchestrator.
@@ -562,6 +609,7 @@ export async function installOpenclaw({
   env = process.env,
   logger = console,
   run = null,
+  profile = undefined,
   preflightImpl = preflight,
   interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY),
 }) {
@@ -573,7 +621,8 @@ export async function installOpenclaw({
   // The .env lives beside openclaw.json so it follows --profile. A hardcoded
   // ~/.openclaw/.env writes the key into the DEFAULT profile no matter which
   // profile the rest of the install just configured.
-  let configPath = null;
+  const known = profile === undefined ? (run ? null : readProfile({ bin, env })) : profile;
+  let configPath = known?.configPath ?? null;
   let resolvedEnvPath = envPath;
   const locate = async () => {
     if (!configPath) configPath = await resolveConfigPath({ run: exec });
@@ -600,16 +649,17 @@ export async function installOpenclaw({
   // the first write: the workspace used to be read at the last step, so an
   // unset agents.defaults.workspace exited 1 with governance already live and
   // no summary ever printed. Each openclaw command takes seconds to start, so
-  // these three reads run at the same time.
+  // what readProfile could not answer is asked at the same time.
   const [, workspaceRead, present] = await Promise.all([
     locate(),
-    workspace ? null : exec(['config', 'get', 'agents.defaults.workspace']),
-    installedPluginVersion({ run: exec }),
+    workspace || known ? null : exec(['config', 'get', 'agents.defaults.workspace']),
+    known && known.version !== undefined ? known.version : installedPluginVersion({ run: exec }),
   ]);
   // Mirrors openclaw's own default: OPENCLAW_WORKSPACE_DIR, else `workspace`
   // inside the state directory that holds openclaw.json.
   const runtimeDefault = env.OPENCLAW_WORKSPACE_DIR?.trim() || join(dirname(configPath), 'workspace');
-  const ws = expandHome(workspace || (await resolveWorkspace({ run: async () => workspaceRead, runtimeDefault })));
+  const ws = expandHome(workspace
+    || (known ? known.workspace ?? runtimeDefault : await resolveWorkspace({ run: async () => workspaceRead, runtimeDefault })));
   const agentsMdPath = join(ws, 'AGENTS.md');
   logger.info(`OpenClaw config: ${configPath}`);
   if (keySource && keySource !== 'argument') logger.info(`Using the API key found in ${keySource}`);
@@ -694,8 +744,11 @@ export async function installOpenclaw({
 
   // 7. Now make it live. `plugins enable` also owns plugins.allow (see
   // buildPluginConfigPatch) and does not overwrite the config just patched —
-  // both verified against the real CLI.
-  const enabled = await runWithConsent({ run: exec, argv: ['plugins', 'enable', PLUGIN_ENTRY_KEY], interactive });
+  // both verified against the real CLI. An ordinary profile that restricts no
+  // plugins is already complete after the patch, which the file itself shows.
+  const complete = () => Boolean(known) && configAllowsPlugin(readPlainConfig(configPath));
+  const enabled = complete() ? { ok: true }
+    : await runWithConsent({ run: exec, argv: ['plugins', 'enable', PLUGIN_ENTRY_KEY], interactive });
   if (!enabled.ok) {
     throw new Error(
       `openclaw plugins enable ${PLUGIN_ENTRY_KEY} failed: ${redactKey(enabled.stderr.trim(), key)}. ` +
@@ -719,7 +772,7 @@ export async function installOpenclaw({
     const [validated, doctor, live] = await Promise.all([
       exec(['config', 'validate']),
       exec(['plugins', 'doctor']),
-      exec(['config', 'get', `plugins.entries.${PLUGIN_ENTRY_KEY}.enabled`]),
+      complete() ? { ok: true, stdout: 'true' } : exec(['config', 'get', `plugins.entries.${PLUGIN_ENTRY_KEY}.enabled`]),
     ]);
     const isEnabled = live.ok && lastLine(live.stdout) === 'true';
     const conversationOnly = !doctor.ok && onlyConversationAccessNotes(doctor.stdout);

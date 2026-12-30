@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, it, vi } from 'vitest';
@@ -827,5 +827,16 @@ describe('@dashclaw/openclaw-plugin — codex absent-usage recovery', () => {
       const [, cfg] = autoPairMock.maybeAutoPair.mock.calls.at(-1);
       assert.equal(cfg.autoPairing, false);
     });
+  });
+});
+
+describe('@dashclaw/openclaw-plugin package', () => {
+  // As a required peer, npm downloads all of openclaw (304 MB) into the plugin
+  // folder, and openclaw then replaces that copy with a link to itself.
+  it('does not make npm download a second openclaw', () => {
+    const read = (file) => JSON.parse(readFileSync(join(process.cwd(), 'packages/openclaw-plugin', file), 'utf8'));
+    assert.equal(read('package.json').peerDependenciesMeta.openclaw.optional, true);
+    assert.equal(read('package.json').dependencies.openclaw, undefined);
+    assert.equal(read('openclaw.plugin.json').version, read('package.json').version);
   });
 });

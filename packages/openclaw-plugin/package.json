@@ -58,7 +58,7 @@
   },
   "peerDependenciesMeta": {
     "openclaw": {
-      "optional": false
+      "optional": true
     }
   },
   "devDependencies": {

@@ -4,6 +4,7 @@
 //
 //   <out>/cli.tgz            the @dashclaw/cli package (npm pack of cli/)
 //   <out>/sdk.tgz            the dashclaw package (npm pack of sdk/, holds the bare-name launcher)
+//   <out>/openclaw.tgz       the @dashclaw/openclaw-plugin package
 //   <out>/app.tgz            the app source, laid out like a GitHub tag tarball
 //   <out>/app-prebuilt.tgz   the prebuilt server bundle (only with --app prebuilt)
 //   <out>/manifest.json      versions, git revision, sizes, checksums
@@ -150,10 +151,12 @@ export function packCandidate(outDir, { tree = REPO_ROOT, app: appForm = 'source
   mkdirSync(out, { recursive: true });
   const cliPkg = readJson(join(root, 'cli', 'package.json'));
   const sdkPkg = readJson(join(root, 'sdk', 'package.json'));
+  const openclawPkg = readJson(join(root, 'packages', 'openclaw-plugin', 'package.json'));
   const appPkg = readJson(join(root, 'package.json'));
 
   const cli = npmPack(join(root, 'cli'), out, 'cli.tgz');
   const sdk = npmPack(join(root, 'sdk'), out, 'sdk.tgz');
+  const openclaw = npmPack(join(root, 'packages', 'openclaw-plugin'), out, 'openclaw.tgz');
   const app = packApp(root, out, appPkg.version);
   let prebuilt = null;
   if (appForm === 'prebuilt') {
@@ -179,6 +182,7 @@ export function packCandidate(outDir, { tree = REPO_ROOT, app: appForm = 'source
     // a packument entry on a machine that only downloaded the artifacts.
     cli: { name: cliPkg.name, version: cliPkg.version, bytes: statSync(cli).size, packageJson: cliPkg },
     sdk: { name: sdkPkg.name, version: sdkPkg.version, bytes: statSync(sdk).size, packageJson: sdkPkg },
+    openclaw: { name: openclawPkg.name, version: openclawPkg.version, bytes: statSync(openclaw).size, packageJson: openclawPkg },
     app: { version: appPkg.version, bytes: statSync(app.target).size, files: app.files, sha256: sha256(app.target) },
     prebuilt: prebuilt ? {
       version: appPkg.version,
@@ -207,7 +211,7 @@ function main() {
   }
   const manifest = packCandidate(out, { tree: flag('--tree') || REPO_ROOT, app, bundle: flag('--bundle') });
   const brief = (p) => ({ name: p.name, version: p.version, bytes: p.bytes });
-  console.log(JSON.stringify({ ...manifest, cli: brief(manifest.cli), sdk: brief(manifest.sdk) }, null, 2));
+  console.log(JSON.stringify({ ...manifest, cli: brief(manifest.cli), sdk: brief(manifest.sdk), openclaw: brief(manifest.openclaw) }, null, 2));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main();

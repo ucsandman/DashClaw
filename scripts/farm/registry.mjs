@@ -5,8 +5,8 @@
 // against code that is not published yet. Pointing npm at this registry
 // (npm_config_registry) does that without touching the command:
 //
-//   * `dashclaw` and `@dashclaw/cli` answer with the upstream packument MERGED
-//     with the candidate tarball packed from the working tree, and `latest`
+//   * `dashclaw`, `@dashclaw/cli` and `@dashclaw/openclaw-plugin` answer with
+//     the upstream packument MERGED with the candidate tarball packed from the working tree, and `latest`
 //     moved to the candidate. Old versions stay resolvable, because the CLI
 //     depends on an older `dashclaw` release line.
 //   * Every other request is passed through to the upstream registry. Only the
@@ -48,7 +48,7 @@ export function loadCandidate(packDir) {
   }
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
   const packages = new Map();
-  for (const [key, file] of [['cli', 'cli.tgz'], ['sdk', 'sdk.tgz']]) {
+  for (const [key, file] of [['cli', 'cli.tgz'], ['sdk', 'sdk.tgz'], ['openclaw', 'openclaw.tgz']]) {
     const path = join(dir, file);
     if (!existsSync(path)) throw new Error(`${path} not found.`);
     const pkg = manifest[key].packageJson;
