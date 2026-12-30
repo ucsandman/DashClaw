@@ -100,6 +100,7 @@ import { __resetTeamsCachesForTests } from '@/lib/approval-channels/teams';
 import { clearApprovalNotifications } from '@/lib/approvalNotifications';
 import { REMOTE_APPROVAL_CHANNELS, REMOTE_APPROVAL_ROUTING_KEY, type RemoteApprovalChannel } from '@/lib/remoteApprovalRouting';
 import { getTeamOrgAndMembers } from '@/lib/repositories/orgsTeam.repository';
+import { redactAny } from '@/lib/security';
 import type { SqlTag } from '@/lib/types/db';
 
 const sql = (() => { throw new Error('unexpected direct SQL'); }) as unknown as SqlTag;
@@ -640,14 +641,17 @@ describe.each(CHANNELS)('%s: an answer coming back', (channel) => {
 
   it('strict: records the linked admin, audits the channel identity, and answers in fixed words', async () => {
     link(channel);
+    const person = ACTOR[channel].slice(channel.length + 1);
     const outcome = await answer();
     expect(outcome).toMatchObject({ status: 'resolved', decision: 'allow', content: { goal: '', summary: 'Print the current directory' } });
     expect(h.recorded).toEqual([expect.objectContaining({ userId: ANN, separationId: ANN, decision: 'allow', newStatus: 'running' })]);
     expect(h.audit).toHaveBeenCalledTimes(1);
     expect(h.audit).toHaveBeenCalledWith({
       orgId: ORG, actorId: ANN, action: 'action.allowed', resourceType: 'action', resourceId: ACTION,
-      details: { decision: 'allow', channel, channel_actor: ACTOR[channel], reasoning: null },
+      details: { decision: 'allow', channel, channel_actor: person, reasoning: null },
     }, sql);
+    // The audit log runs every detail through this. An email address once came out as a leaked password.
+    expect(redactAny((h.audit.mock.calls as unknown as Array<[{ details: unknown }]>)[0]![0].details, [])).toMatchObject({ channel, channel_actor: person });
   });
 
   it('is refused once the routing rules keep the request from this channel', async () => {

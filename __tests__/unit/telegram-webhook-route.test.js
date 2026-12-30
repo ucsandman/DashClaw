@@ -271,7 +271,7 @@ describe('strict, the default', () => {
     await flushDeferred();
     expect(db.audit).toHaveBeenCalledWith(expect.objectContaining({
       actorId: 'usr_admin', action: 'action.allowed',
-      details: expect.objectContaining({ channel: 'telegram', channel_actor: 'telegram:42' }),
+      details: expect.objectContaining({ channel: 'telegram', channel_actor: '42' }),
     }), expect.anything());
     expect(db.webhooks).toHaveBeenCalledWith('org_tele', 'approval_granted', expect.anything(), expect.anything());
     // The chat is always the configured one, never the one named in the body.

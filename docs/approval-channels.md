@@ -61,7 +61,7 @@ A channel knows a Slack member id or a phone number. A link says which DashClaw 
 
 A channel shows **Sends only** while none of its approvers is linked to a current admin, because it can deliver requests but nobody can answer a safe one there. It changes when you link one, or when an admin switches the channel to **Any request**.
 
-A linked approver answers as that admin: the action's `approved_by` is the admin's user id, and the audit entry keeps the channel identity in `channel_actor`. Without a link, the masked channel identity is stored.
+A linked approver answers as that admin: the action's `approved_by` is the admin's user id, and the audit entry keeps the channel in `channel` and the identity there, such as the mailbox or phone number, in `channel_actor`. Without a link, the masked channel identity is stored.
 
 - If the linked person stops being an admin, that approver cannot answer any more, in either mode.
 - On an instance with password sign in, the list also offers **Local admin (password sign in)**, whose user id is `usr_local_admin`.

@@ -18,7 +18,7 @@ export async function dispatchDashboardApprovalEffects(sql: SqlTag, {
 }) {
   after(() => logActivity({
     orgId, actorId: userId, action: `action.${decision}ed`, resourceType: 'action', resourceId: actionId,
-    details: { decision, reasoning, ...(channel && { channel, channel_actor: `${channel}:${userId}` }), ...(permissionId && { source: 'permission_grant', permission_id: permissionId }) }, request,
+    details: { decision, reasoning, ...(channel && { channel, channel_actor: userId }), ...(permissionId && { source: 'permission_grant', permission_id: permissionId }) }, request,
   }, sql));
   after(() => publishOrgEvent(EVENTS.ACTION_UPDATED, { orgId, action }));
   after(() => clearApprovalNotifications(sql, {

@@ -140,7 +140,8 @@ export async function resolveApprovalFromChannel(sql: SqlTag, input: ResolveInpu
     later(() => logActivityStrict({
       orgId, actorId: approver.adminId ?? actorId, action: `action.${decision}ed`,
       resourceType: 'action', resourceId: actionId,
-      details: { decision, channel, channel_actor: actorId, reasoning: safeNote || null },
+      // Without the channel in front: the audit redactor reads "email:ann@example.com" as a user and a password.
+      details: { decision, channel, channel_actor: actorId.slice(actorId.indexOf(':') + 1), reasoning: safeNote || null },
     }, sql).catch((err: unknown) => {
       console.error('[approval-channels] audit write failed:', (err as Error)?.message);
     }));

@@ -1491,7 +1491,7 @@ describe('resolveLink', () => {
     expect(h.logActivity).toHaveBeenCalledWith(
       expect.objectContaining({
         orgId: ORG, actorId: `email:${ANN}`, action: 'action.allowed', resourceId: ACTION,
-        details: expect.objectContaining({ channel: 'email', channel_actor: `email:${ANN}` }),
+        details: expect.objectContaining({ channel: 'email', channel_actor: ANN }),
       }),
       sql,
     );

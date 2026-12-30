@@ -223,7 +223,7 @@ describe('strict, the default', () => {
     }));
     expect(db.audit).toHaveBeenCalledWith(expect.objectContaining({
       actorId: 'usr_admin', action: 'action.allowed',
-      details: expect.objectContaining({ channel: 'discord', channel_actor: 'discord:12' }),
+      details: expect.objectContaining({ channel: 'discord', channel_actor: '12' }),
     }), expect.anything());
     expect(db.publish).toHaveBeenCalledWith('action.updated', expect.objectContaining({ orgId: 'org_discord' }));
     expect(db.webhooks).toHaveBeenCalledWith('org_discord', 'approval_granted', expect.anything(), expect.anything());

@@ -785,7 +785,7 @@ describe.each(CALLBACK_CHANNELS)('POST /api/approval-channels/%s: decisions', (c
     expect(h.logActivity).toHaveBeenCalledWith(
       expect.objectContaining({
         orgId: ORG, actorId: s.actor, action: 'action.allowed', resourceId: ACTION,
-        details: expect.objectContaining({ decision: 'allow', channel, channel_actor: s.actor }),
+        details: expect.objectContaining({ decision: 'allow', channel, channel_actor: s.actor.slice(s.actor.indexOf(':') + 1) }),
       }),
       sql,
     );
@@ -1618,7 +1618,7 @@ describe.each(CALLBACK_CHANNELS)('POST /api/approval-channels/%s: strict, the de
     expect(h.approvals).toEqual([{ orgId: ORG, actionId: ACTION, decision: 'allow', userId: 'usr_ann', newStatus: 'running' }]);
     await flushAfter();
     expect(h.logActivity).toHaveBeenCalledWith(expect.objectContaining({
-      actorId: 'usr_ann', details: expect.objectContaining({ channel, channel_actor: s.actor }),
+      actorId: 'usr_ann', details: expect.objectContaining({ channel, channel_actor: s.actor.slice(s.actor.indexOf(':') + 1) }),
     }), sql);
   });
 

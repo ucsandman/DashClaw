@@ -189,7 +189,7 @@ it('the audit entry says when an answer came from a phone notification', async (
   expect((await fromPhone()).status).toBe(200);
   h.after[0]!();
   expect(h.audit).toHaveBeenCalledWith(expect.objectContaining({
-    actorId: 'usr_ann', details: expect.objectContaining({ decision: 'allow', channel: 'push', channel_actor: 'push:usr_ann' }),
+    actorId: 'usr_ann', details: expect.objectContaining({ decision: 'allow', channel: 'push', channel_actor: 'usr_ann' }),
   }), expect.anything());
 
   h.after = [];
