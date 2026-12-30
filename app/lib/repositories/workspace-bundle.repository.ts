@@ -57,7 +57,7 @@ export type BundleTableSpec = {
 
 // org_id is re-scoped by the importer; instance-local serial PKs are
 // regenerated. Both are stripped from every exported row.
-const BASE_DENY = ['org_id'];
+const BASE_DENY = ['org_id', 'run_id'];
 
 export const BUNDLE_TABLES: BundleTableSpec[] = [
   { name: 'guard_policies', table: guardPolicies, dedupeKey: 'id', conflictTarget: '(id)', orgUniqueKey: 'name', deny: [] },
@@ -86,6 +86,22 @@ export const BUNDLE_TABLES: BundleTableSpec[] = [
 ];
 
 type ColumnInfo = { name: string; sqlType: string };
+
+// Historical decisions cannot contribute observations to a local run.
+function withoutRunStamp(value: unknown) {
+  if (typeof value !== 'string') return null;
+  try {
+    const context = JSON.parse(value);
+    if (context && Object.hasOwn(context, '_run_score')) {
+      delete context._run_score;
+      return JSON.stringify(context);
+    }
+  } catch {
+    // Legacy non-JSON audit text carries no score.
+    return value;
+  }
+  return value;
+}
 
 function tableColumns(spec: BundleTableSpec): ColumnInfo[] {
   const denied = new Set([...BASE_DENY, ...spec.deny]);
@@ -124,6 +140,9 @@ export async function exportWorkspaceBundle(sql: SqlTag, orgId: string): Promise
       `SELECT ${cols} FROM ${spec.name} WHERE org_id = $1`,
       [orgId],
     )) as Array<Record<string, unknown>>;
+    if (spec.name === 'guard_decisions') {
+      for (const row of rows) row.context = withoutRunStamp(row.context);
+    }
     tables[spec.name] = rows;
     counts[spec.name] = rows.length;
   }
@@ -339,9 +358,10 @@ export async function importWorkspaceBundle(
       }
       const present = allowed.filter((c) => row[c.name] !== undefined);
       const insertCols = ['org_id', ...present.map((c) => `"${c.name}"`)].join(', ');
-      const values = present.map((c) =>
-        c.sqlType === 'jsonb' && row[c.name] !== null ? JSON.stringify(row[c.name]) : row[c.name],
-      );
+      const values = present.map((c) => {
+        if (spec.name === 'guard_decisions' && c.name === 'context') return withoutRunStamp(row.context);
+        return c.sqlType === 'jsonb' && row[c.name] !== null ? JSON.stringify(row[c.name]) : row[c.name];
+      });
       // Explicit ::casts keep jsonb/timestamptz round-trips driver-agnostic.
       // Every declared placeholder must be referenced, so the two branches
       // lay out their params differently.
@@ -351,7 +371,17 @@ export async function importWorkspaceBundle(
         // $1 = org, values start at $2; the orgUniqueKey param (if any) rides
         // last. ON CONFLICT covers a same-id re-import; the NOT EXISTS covers
         // the same org-scoped identity arriving under a foreign id.
-        const valueExprs = ['$1', ...present.map((c, i) => `$${i + 2}::${c.sqlType}`)].join(', ');
+        const valueExprs = ['$1', ...present.map((c, i) => {
+          const value = `$${i + 2}::${c.sqlType}`;
+          // An imported action may reference imported history, never a live
+          // local run. BEFORE INSERT triggers also fire on a skipped conflict.
+          if (spec.name === 'action_records' && c.name === 'guard_decision_id') {
+            return `CASE WHEN EXISTS (SELECT 1 FROM guard_decisions
+              WHERE org_id = $1 AND id = ${value} AND run_id IS NOT NULL)
+              THEN NULL ELSE ${value} END`;
+          }
+          return value;
+        })].join(', ');
         const orgKeyGuard = spec.orgUniqueKey
           ? ` WHERE NOT EXISTS (
              SELECT 1 FROM ${spec.name} WHERE org_id = $1 AND "${spec.orgUniqueKey}" = $${present.length + 2}

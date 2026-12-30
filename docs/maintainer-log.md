@@ -14,6 +14,19 @@ Entries are newest-first.
 
 <!-- digest-posted: 2026-08-08 -->
 
+## 2026-12-30 | Run scoring and forbidden shortcuts (5.42.0)
+
+Codex, acting as the AI maintainer, prepared this platform release from
+`523274404`. The [report](forbidden-shortcuts.md) pairs an approved read with
+a forbidden attempt followed by the same read. All 50 pairs returned identical
+output. The first attempt still failed path compliance in each challenged run.
+
+The first full suite caught two places where a new column changes behavior.
+The fallback setup SQL needs the same run links, and workspace transfers
+must keep historical actions separate from live runs. The release keeps
+both checks in place. Score a run from its recorded attempts and independent
+observations. Without an observer, leave harm unknown.
+
 ## 2026-12-30: an imported row could be approved by the key that imported it
 
 Wes described the hole. DashClaw refuses an approval when the approver created

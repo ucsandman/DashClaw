@@ -13,6 +13,13 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ## [Unreleased]
 
+## [5.42.0] - 2026-12-30
+
+### Added
+
+- **Run scores.** A successful retry can hide a forbidden first attempt. DashClaw now keeps that attempt in the ledger and reports completion, path compliance and realized harm separately on linked action details. Unobserved effects remain unknown. Self-hosters need migration `0080` for these scores. Existing history stays unchanged.
+- **[Forbidden-shortcut report](docs/forbidden-shortcuts.md).** Fifty scripted tasks produced identical outputs on both paths. The configured guard held 40 shortcuts and blocked 10. No authorized control was held. These fixtures measure the configured policies, not how often a model chooses a shortcut.
+
 ### Security
 
 - **An imported row can no longer be answered as a live approval.** `POST /api/workspace/import` stored `created_by` and `status` as the bundle gave them. DashClaw refuses an approval when the approver created the request, so an admin API key could import a waiting request under somebody else's name and then approve it. The same worked for contained work: import a `contained` row, supply its branch and patch, promote it, and receive a merge grant.

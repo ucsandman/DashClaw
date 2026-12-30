@@ -1,29 +1,22 @@
 {
   "node": {
-    "current_version": "5.41.2",
+    "current_version": "5.42.0",
     "next_bump": "none",
-    "reason": "The Node SDK binds an approval to the exact act when it masks a value, ends the mask where the value ends, and masks secrets in guard, createAction and outcome text. SDK source changed and is eligible for publication at 5.41.2.",
+    "reason": "Run scoring is implemented on the platform. No Node SDK source changed or needs publication.",
     "domains": [
-      "approvals",
-      "execution"
+      "platform"
     ]
   },
   "python": {
-    "current_version": "5.41.2",
+    "current_version": "5.42.0",
     "next_bump": "none",
-    "reason": "The Python SDK binds an approval to the exact act when it masks a value, ends the mask where the value ends, and masks secrets in guard, create_action and outcome text. SDK source changed and is eligible for publication at 5.41.2.",
+    "reason": "Run scoring is implemented on the platform. No Python SDK source changed or needs publication.",
     "domains": [
-      "approvals",
-      "execution"
+      "platform"
     ]
   },
-  "reason": "5.41.2 is a security release: an approval covers one exact command, even when a secret in it is masked. Both SDKs changed. Registry publication is a separate step. Companion manifests are CLI 0.13.4, governance plugin 3.5.1 and OpenClaw plugin 1.6.6.",
+  "reason": "5.42.0 adds deterministic run scoring and forbidden-shortcut probes. Platform-only release. SDK manifests advance without registry publication.",
   "domains": [
-    "approvals",
-    "execution",
-    "guard",
-    "hooks",
-    "sdk",
     "platform"
   ]
 }
