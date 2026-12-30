@@ -4,13 +4,15 @@ Runs one shell command against a throwaway copy-on-write view of the machine
 and hands the recorded changes to an observer. Nothing the command does can
 reach the real files, the network, or another process:
 
-  * every folder the user can write (home, the workspace, temp folders, and
-    for root every top-level folder) is covered by an overlay whose changes
-    land in a private scratch area;
+  * every folder the user can write (home, the workspace, temp folders, other
+    drives, and for root every top-level folder) is covered by an overlay whose
+    changes land in a private scratch area;
   * everything else is remounted read-only;
   * the command gets its own network, process, and IPC namespaces, a fresh
     /proc, a minimal /dev and an empty /run, so it cannot see or signal
-    outside processes, reach local daemons, or open a socket to anything.
+    outside processes, reach local daemons, or open a socket to anything;
+  * a seccomp filter refuses the few calls that no namespace contains: sockets
+    between a virtual machine and its host, io_uring, and the user's keyring.
 
 No root is needed: the namespaces are unprivileged user namespaces. Stdlib
 only (ctypes for the handful of syscalls Python does not wrap).
@@ -71,6 +73,13 @@ _PSEUDO_FS = frozenset({
     "fusectl", "hugetlbfs", "binfmt_misc", "autofs", "rpc_pipefs", "nsfs",
     "efivarfs", "selinuxfs",
 })
+
+# Folders a normal user cannot write to, left alone unless this one can.
+_SYSTEM_FOLDERS = frozenset({"usr", "bin", "sbin", "lib", "lib32", "lib64", "libx32", "boot", "etc",
+                             "root", "snap", "nix", "lost+found"})
+MAX_LAYERS = 48
+# What the kernel answers when a file of an outside group should change.
+_NOT_IN_HERE = os.strerror(errno.EOVERFLOW)
 
 # How long a command may keep going once it has started asking for the network,
 # and how long its background processes are watched after it returns.
@@ -173,8 +182,9 @@ def _pick_base():
 def plan_layers(workspace, home, uid, extra=()):
     """Choose which folders to overlay, most important first.
 
-    A folder is a candidate when the user could write under it. Candidates
-    already covered by an earlier one are dropped at mount time.
+    A folder is a candidate when the user could write under it: for a normal
+    user that leaves out the system's own folders. Candidates already covered
+    by an earlier one are dropped at mount time.
     """
     candidates = []
 
@@ -188,15 +198,17 @@ def plan_layers(workspace, home, uid, extra=()):
         if real != "/" and os.path.isdir(real) and real not in candidates:
             candidates.append(real)
 
-    if uid == 0:
-        try:
-            for name in sorted(os.listdir("/")):
-                top = "/" + name
-                if name in ("proc", "sys", "dev", "run") or os.path.islink(top):
-                    continue
+    try:
+        for name in sorted(os.listdir("/")):
+            top = "/" + name
+            if name in ("proc", "sys", "dev", "run") or os.path.islink(top):
+                continue
+            if uid == 0 or name not in _SYSTEM_FOLDERS or os.access(top, os.W_OK):
                 add(top)
-        except OSError:
-            pass
+    except OSError:
+        pass
+    if os.access("/usr/local", os.W_OK):
+        add("/usr/local")
     add(home)
     add(workspace)
     add("/tmp")
@@ -209,16 +221,26 @@ def plan_layers(workspace, home, uid, extra=()):
 
 def _mount_layers(base, candidates, mounts):
     """Stage one overlay per candidate under `base`. Returns the layers that
-    mounted: [{"root", "upper", "merged"}]. A candidate that cannot be
-    overlaid (it has other filesystems mounted beneath it, or its filesystem
-    cannot be a lower layer) is skipped and stays read-only for the command.
+    mounted: [{"root", "upper", "merged"}]. A candidate with other drives
+    mounted beneath it cannot be overlaid as a whole, so its folders are tried
+    one by one. What cannot be covered is skipped: it stays read-only for the
+    command.
     """
     layers = []
     skipped = []
     index = 0
+    settled = {point for point, fstype, options in mounts
+               if fstype in _PSEUDO_FS or "ro" in options.split(",")}
+    points = [point for point, _, _ in mounts]
     # Shortest first, so a parent that mounts covers its children.
-    for root in sorted(candidates, key=lambda p: (p.count("/"), p)):
-        if any(_under(root, layer["root"]) for layer in layers):
+    order = lambda path: (path.count("/"), path)  # noqa: E731
+    waiting = sorted(candidates, key=order)
+    while waiting:
+        root = waiting.pop(0)
+        if root in settled or any(_under(root, layer["root"]) for layer in layers):
+            continue
+        if index >= MAX_LAYERS:
+            skipped.append({"root": root, "errno": 0})
             continue
         index += 1
         upper = "%s/u%d" % (base, index)
@@ -228,8 +250,15 @@ def _mount_layers(base, candidates, mounts):
             os.mkdir(path)
         try:
             st = os.stat(root)
-            os.chown(upper, st.st_uid, st.st_gid)
-            os.chmod(upper, st.st_mode & 0o7777)
+            mode = st.st_mode & 0o7777
+            try:
+                os.chown(upper, st.st_uid, st.st_gid)
+            except OSError:
+                # Somebody else's folder. Ours now, so take the right to write
+                # out of it unless the user really has it.
+                if not os.access(root, os.W_OK):
+                    mode &= ~0o222
+            os.chmod(upper, mode)
         except OSError:
             pass
         opts = "lowerdir=%s,upperdir=%s,workdir=%s,userxattr" % (
@@ -237,7 +266,17 @@ def _mount_layers(base, candidates, mounts):
         try:
             _mount("overlay", merged, "overlay", 0, opts)
         except OSError as exc:
-            skipped.append({"root": root, "errno": exc.errno})
+            inside = []
+            if root.count("/") < 5 and any(point != root and _under(point, root) for point in points):
+                try:
+                    inside = [entry.path for entry in os.scandir(root)
+                              if entry.is_dir(follow_symlinks=False) and entry.path not in waiting]
+                except OSError:
+                    pass
+            if inside:
+                waiting = sorted(waiting + inside[:MAX_LAYERS], key=order)
+            else:
+                skipped.append({"root": root, "errno": exc.errno})
             continue
         layers.append({"root": root, "upper": upper, "merged": merged})
     return layers, skipped
@@ -329,7 +368,7 @@ def _trust_this_run(spec, base, net):
     try:
         os.mkdir(folder, 0o700)
         net.answerer = tlsread.Answerer(folder)
-        bundle = tlsread.trusted_bundle(spec["env"], net.answerer.authority.certificate)
+        bundle = tlsread.bundle_with(spec["env"], net.answerer.authority.certificate)
     except (OSError, ValueError, ImportError):
         net.answerer = None
         return spec
@@ -424,16 +463,17 @@ def _enter_command_view(base, layers, decoys, uid, gid, run_files=None):
         with open(path, "wb") as fh:
             fh.write(data)
         os.chmod(path, 0o644)
+    for fd, root in layer_fds:
+        _mount("/proc/self/fd/%d" % fd, root, None, MS_BIND)
+
     for fd, real in decoy_fds:
         try:
-            os.makedirs(os.path.dirname(real), exist_ok=True)
-            os.close(os.open(real, os.O_CREAT | os.O_WRONLY, 0o666))
+            if not os.path.lexists(real):  # in /run, which is empty now
+                os.makedirs(os.path.dirname(real), exist_ok=True)
+                os.close(os.open(real, os.O_CREAT | os.O_WRONLY, 0o666))
             _mount("/proc/self/fd/%d" % fd, real, None, MS_BIND)
         except OSError:
             continue
-
-    for fd, root in layer_fds:
-        _mount("/proc/self/fd/%d" % fd, root, None, MS_BIND)
 
     # /etc/resolv.conf often points into /run, which is now empty.
     if resolv and not os.path.exists("/etc/resolv.conf"):
@@ -496,11 +536,13 @@ def _run_command(spec, base, layers, decoys, uid, gid, ready_w, go_r, out_w):
         os.dup2(out_w, 1)
         os.dup2(out_w, 2)
         _close_fds((ready_w, go_r))
+        _prctl(PR_SET_NO_NEW_PRIVS, 1)
+        if not fastsleep.contain():
+            raise SandboxError("seccomp_unavailable", "")
         os.write(ready_w, b"ok")
         os.close(ready_w)
         os.read(go_r, 1)
         os.close(go_r)
-        _prctl(PR_SET_NO_NEW_PRIVS, 1)
         if spec.get("skip_sleep"):
             fastsleep.install()
         try:
@@ -654,7 +696,7 @@ def _supervise(spec, observer, result_w, control_r):
     net.start()
     if spec.get("known_net"):
         spec = _trust_this_run(spec, base, net)
-    decoys = _bind_decoys(base, service_sockets, net)
+    decoys = _bind_decoys(base, service_sockets + (spec.get("sockets") or []), net)
 
     candidates = plan_layers(spec["workspace"], spec.get("home"), 0 if spec.get("all_roots") else 1,
                              spec.get("extra_dirs") or ())
@@ -784,6 +826,8 @@ def _supervise(spec, observer, result_w, control_r):
         "skipped_layers": skipped,
         "layers": [layer["root"] for layer in layers],
     }
+    if _NOT_IN_HERE in run["output_tail"]:
+        raise SandboxError("foreign_group", "")
     observe_started = time.monotonic()
     result = observer.after(layers, spec, run)
     timings["observe_ms"] = (time.monotonic() - observe_started) * 1000.0
@@ -799,6 +843,18 @@ def _supervise(spec, observer, result_w, control_r):
         view = view[written:]
 
 
+def _foreign_group(workspace, uid, gid):
+    """Folders of ours that belong to another group (a site under /var/www)
+    cannot be changed in a snapshot: that group does not exist in there."""
+    try:
+        with os.scandir(workspace) as entries:
+            stats = [os.stat(workspace)] + [entry.stat(follow_symlinks=False) for _, entry in
+                                            zip(range(200), entries) if entry.is_dir(follow_symlinks=False)]
+    except OSError:
+        return False
+    return any(st.st_uid == uid and st.st_gid != gid for st in stats)
+
+
 def _stage0(spec, observer, result_w, control_r):
     """First child of the hook: enter the namespaces and become the parent of
     the supervisor. Never returns."""
@@ -807,7 +863,10 @@ def _stage0(spec, observer, result_w, control_r):
         os.setsid()
         uid, gid = os.getuid(), os.getgid()
         last_pid = _read_small("/proc/loadavg").split()[-1:]
-        spec = dict(spec, last_pid=int(last_pid[0]) if last_pid else 0, uid=uid, gid=gid, all_roots=(uid == 0))
+        spec = dict(spec, last_pid=int(last_pid[0]) if last_pid else 0, uid=uid, gid=gid,
+                    all_roots=(uid == 0), sockets=netwatch.service_sockets_elsewhere())
+        if uid and _foreign_group(spec["workspace"], uid, gid):
+            raise SandboxError("foreign_group", spec["workspace"])
         try:
             _unshare(CLONE_NEWUSER | CLONE_NEWNS | CLONE_NEWPID | CLONE_NEWNET | CLONE_NEWIPC)
             _write("/proc/self/setgroups", "deny")

@@ -155,7 +155,7 @@ class Authority:
         return self.key_pem() + self._certificate(host, host)
 
 
-def trusted_bundle(env, certificate):
+def bundle_with(env, certificate):
     """The authorities the command would trust anyway, plus this run's own."""
     for path in [env.get(name) for name in TRUST_VARS[:3]] + list(_SYSTEM_BUNDLES):
         if path and os.path.isfile(path):

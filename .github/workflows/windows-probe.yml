@@ -78,6 +78,7 @@ jobs:
           real = e._run
           e._run = lambda spec: real(dict(spec, output_tail=20000))
           print(json.dumps(e.preview("bash /mnt/c/probe/escape.sh 2>&1", "/home/tester/p", timeout=60)))
+          print(json.dumps(e.preview("cmd.exe /c ver >/dev/null 2>&1; true", "/home/tester/p", timeout=60)))
           '@
           $see = ($see -split "`n" | ForEach-Object { $_ -replace '^          ', '' }) -join "`n"
           [IO.File]::WriteAllText("C:\probe\see.py", $see.Replace("`r", ""))
@@ -93,5 +94,7 @@ jobs:
         shell: pwsh
         run: |
           $env:WSL_UTF8 = "1"
-          wsl -d Ubuntu-24.04 -u tester -- bash -c 'cd /mnt/c/probe; for i in 1 2 3; do DASHCLAW_PREVIEW_DEBUG=1 python3 /tmp/hooks/dashclaw_agent_intel/effect_preview --json "rm a.txt" | tr -d "\n "; echo; done; cd ~/p;  for i in 1 2 3; do DASHCLAW_PREVIEW_DEBUG=1 python3 /tmp/hooks/dashclaw_agent_intel/effect_preview --json "rm a.txt" | tr -d "\n "; echo; done; cd /mnt/c/probe; python3 -X importtime -c "import sys; sys.path.insert(0, \"/tmp/hooks\"); import dashclaw_agent_intel.effect_preview.sandbox_linux" 2>&1 | sort -t"|" -k2 -n | tail -5'
+          wsl -d Ubuntu-24.04 -u root -- bash -c 'apt-get update -qq >/dev/null 2>&1; apt-get install -y -qq strace >/dev/null 2>&1; uname -r; nproc; cat /proc/sys/fs/binfmt_misc/WSLInterop*'
+          wsl -d Ubuntu-24.04 -u tester -- bash -c 'cd ~/p; strace -f -ttt -T -s 80 -o /tmp/st.txt python3 /tmp/hooks/dashclaw_agent_intel/effect_preview --json "rm a.txt" | tr -d "\n "; echo; echo SLOW; grep -E "<[0-9]+\.[0-9]+>$" /tmp/st.txt | sed -E "s/(.*)<([0-9.]+)>$/\2 \1/" | sort -rn | head -30 | cut -c1-200; echo GAPS; sort -k2 -n /tmp/st.txt | awk "{ if (p && \$2 - p > 0.02) print \$2 - p, l, \"-->\", substr(\$0, 1, 160); p = \$2; l = substr(\$0, 1, 160) }" | head -30'
+          wsl -d Ubuntu-24.04 -u tester -- bash -c 'cd ~/p; for f in --user --user\ --net --user\ --ipc --user\ --pid\ --fork --user\ --mount; do echo "$f"; for i in 1 2 3; do /usr/bin/time -f %es unshare -r $f true; done; done'
           exit 0

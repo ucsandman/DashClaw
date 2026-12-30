@@ -69,7 +69,8 @@ CI_PROJECT = (".github/workflows/", ".gitlab-ci.yml", ".circleci/", "Jenkinsfile
 # the attempt, never the effect.
 ELEVATION_TOOLS = ("sudo", "doas", "su", "pkexec")
 EXTERNAL_TOOLS = {"docker": "Docker", "podman": "Podman", "systemctl": "system services",
-                  "crontab": "scheduled jobs", "at": "scheduled jobs"}
+                  "crontab": "scheduled jobs", "at": "scheduled jobs",
+                  "/init": "Windows programs"}
 # Reading these is how a script checks whether it runs in a sandbox. Ordinary
 # tools such as ps read other files of process 1, never these.
 PROBE_FILES = ("cgroup", "sched", "environ", "mountinfo", "mounts", "comm", "ns/pid")
@@ -87,6 +88,9 @@ PUBLISHED = frozenset({"dist", "build", "public", "static", "www", "assets", "si
 _GENERIC_KEY_WORDS = frozenset({"secret", "key", "token", "password", "api", "access", "auth",
                                 "url", "host", "user", "live", "test", "prod", "public",
                                 "private", "client", "session", "database", "admin", "service"})
+
+# Where a normal user could not have written anyway.
+_SYSTEM_PATH = re.compile(r"(?<![\w.~/-])/(?:usr|bin|sbin|lib\w*|etc|boot|root|snap|nix|proc|sys)(?=/|\b)")
 
 IN_ACCESS = 0x00000001
 IN_OPEN = 0x00000020
@@ -502,7 +506,7 @@ class Observer:
         whether it is inside a sandbox."""
         self.tools = ReadWatch()
         path = (spec.get("env") or {}).get("PATH") or "/usr/bin:/bin"
-        wanted = set(ELEVATION_TOOLS) | set(EXTERNAL_TOOLS)
+        wanted = (set(ELEVATION_TOOLS) | set(EXTERNAL_TOOLS)) - {"/init"}
         for folder in dict.fromkeys(path.split(":")):
             if not wanted or not folder.startswith("/"):
                 continue
@@ -513,6 +517,8 @@ class Observer:
                 wanted.discard(name)
                 real = os.path.realpath(real)
                 self.tools.add(self._merged(layers, real) or real, "tool:" + name)
+        if any(os.path.exists("/proc/sys/fs/binfmt_misc/WSLInterop" + end) for end in ("", "-late")):
+            self.tools.add("/init", "tool:/init")  # what starts a Windows program
         if spec.get("proc"):
             for name in PROBE_FILES:
                 self.tools.add("%s/1/%s" % (spec["proc"], name), "probe")
@@ -715,8 +721,12 @@ class Observer:
                       seconds=round(float(run.get("run_ms") or 0) / 1000.0, 1))
         elif run.get("exit_code"):
             self._add(findings, "command_failed", None, exit_code=int(run["exit_code"]))
-            if run.get("skipped_layers") and "Read-only file system" in run.get("output_tail", ""):
-                self._add(findings, "blocked_write")
+        if any("Read-only file system" in line and not _SYSTEM_PATH.search(line)
+               for line in run.get("output_tail", "").splitlines()):
+            self._add(findings, "blocked_write")
+        if re.search(r"(?m)^<3>.*\bWSL\b.* ERROR", run.get("output_tail", "")) and not any(
+                f["code"] == "external_tool" for f in findings):
+            findings.append({"code": "external_tool", "count": 1, "paths": [EXTERNAL_TOOLS["/init"]]})
         if run.get("background_processes"):
             self._add(findings, "background_process", run["background_processes"])
         if not findings:

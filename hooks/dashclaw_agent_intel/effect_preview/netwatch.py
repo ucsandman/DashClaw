@@ -33,7 +33,9 @@ _SERVICE_SOCKETS = re.compile(
     r"(^|/)(docker\.sock|podman\.sock|containerd\.sock|crio\.sock|\.s\.PGSQL\.\d+|"
     r"mysqld?\.sock|mariadb\.sock|redis[\w.-]*\.sock|mongodb-\d+\.sock|"
     r"system_bus_socket|bus)$")
+_AGENT_SOCKETS = re.compile(r"/ssh-[^/]+/agent\.\d+$|/S\.gpg-agent[\w.]*$|/docker\.raw\.sock$")
 _SERVICE_NAMES = (
+    ("/agent.", "the SSH agent"), ("gpg-agent", "the GPG agent"),
     ("docker", "Docker"), ("podman", "Podman"), ("containerd", "containerd"), ("crio", "CRI-O"),
     (".s.PGSQL", "PostgreSQL"), ("mysql", "MySQL"), ("mariadb", "MySQL"), ("redis", "Redis"),
     ("mongodb", "MongoDB"), ("bus", "system services"),
@@ -66,6 +68,27 @@ def find_service_sockets(root="/run", limit=600):
             except OSError:
                 continue
     return found
+
+
+def service_sockets_elsewhere(limit=8):
+    """The same for daemons that keep their socket outside /run, such as
+    PostgreSQL in /tmp or Docker Desktop in the home folder. Has to be asked
+    before the network is cut: the list belongs to the real one."""
+    found = []
+    try:
+        with open("/proc/net/unix", encoding="utf-8", errors="surrogateescape") as fh:
+            next(fh, None)
+            for line in fh:
+                parts = line.rstrip("\n").split(None, 7)
+                if len(parts) < 8 or parts[3] != "00010000" or not parts[7].startswith("/"):
+                    continue  # not listening, or not a file
+                path = os.path.realpath(parts[7])
+                if (_SERVICE_SOCKETS.search(path) or _AGENT_SOCKETS.search(path)) and not path.startswith(
+                        ("/run/", "/var/run/")) and path not in found and os.path.exists(path):
+                    found.append(path)
+    except OSError:
+        pass
+    return found[:limit]
 
 
 def service_name(path):

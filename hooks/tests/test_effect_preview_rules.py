@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dashclaw_agent_intel import effect_preview  # noqa: E402
 from dashclaw_agent_intel.effect_preview import content, dbdiff, gitstate, salvage, triage, values  # noqa: E402
 from dashclaw_agent_intel.effect_preview import secrets as secretlib  # noqa: E402
-from test_effect_preview import needs_engine, run  # noqa: E402
+from test_effect_preview import SANDBOX, needs_engine, run  # noqa: E402
 
 KEY = "sk_" + "live_51NqT8xK2mVb7RzYw4LhPd9sGc3JtUeQa"
 
@@ -669,7 +669,9 @@ class PairsInTheSandboxTest(unittest.TestCase):
         self.write("tools/b.py", script % "tmp")
         os.makedirs(self.repo + "/tmp")
         self.write("tmp/x", "1")
-        self.pair("python3 tools/a.py", "waits_unwatched", "python3 tools/b.py")
+        # A private copy looks like the real machine to this script: it deletes there.
+        self.pair("python3 tools/a.py", "waits_unwatched" if SANDBOX else "files_deleted_unrecoverable",
+                  "python3 tools/b.py")
 
     def test_permissions(self):
         effect = self.look("chmod 644 src/m1.py; chmod 666 .env")

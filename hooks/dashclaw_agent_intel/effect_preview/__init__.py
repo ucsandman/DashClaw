@@ -143,6 +143,14 @@ def preview(command, cwd, workspace=None, home=None, env=None, timeout=None):
     return effect
 
 
+# "Read a secret, then sent something nobody can read": a second run can read it.
+_GUESS = "secret_read_then_network"
+
+
+def _only_a_guess(effect):
+    return {f["code"] for f in effect["findings"] if level_of(f["code"]) == "harmful"} == {_GUESS}
+
+
 def _join(first, second):
     """One effect from two runs of the same command: the first left something
     open, the second did not wait for sleeps or answered where it called."""
@@ -156,7 +164,7 @@ def _join(first, second):
         # What only says "the first run was cut short" is settled by a second
         # run that finished.
         if finished and finding["code"] in ("preview_incomplete", "background_process",
-                                            "no_changes", "command_failed"):
+                                            "no_changes", "command_failed", _GUESS):
             continue
         if finding["code"] not in seen:
             findings.append(finding)
@@ -173,7 +181,8 @@ def _join(first, second):
 
 # Reasons the machine cannot make a snapshot, where a private copy still can.
 _NO_SNAPSHOT = frozenset({"namespaces_unavailable", "proc_unavailable", "workspace_not_coverable",
-                          "cannot_lock_mounts", "scratch_visible", "setup_failed", "error"})
+                          "cannot_lock_mounts", "scratch_visible", "setup_failed", "error",
+                          "foreign_group"})
 
 
 def _run(spec):
@@ -260,7 +269,7 @@ def _observe(command, cwd, workspace, home, env, timeout):
         known = effect.pop("known_net", None)
         if known:
             more["known_net"] = known
-        if more and verdict_of(effect) != "harmful":
+        if more and (verdict_of(effect) != "harmful" or known and _only_a_guess(effect)):
             again = _run(dict(spec, **more))
             again.pop("asleep", None)
             again.pop("known_net", None)

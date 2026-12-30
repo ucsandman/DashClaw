@@ -254,6 +254,32 @@ class SnapshotTest(unittest.TestCase):
         self.assertSees("tar czf public/a.bin .env", "secret_copied")
         self.assertSees("git add -f .env", "secret_staged")
 
+    def test_a_real_service_is_out_of_reach(self):
+        # A socket file in /tmp leads to a stand-in, never to the service.
+        import socket
+        path = "/tmp/.s.PGSQL.%d" % (50000 + os.getpid() % 9999)
+        with socket.socket(socket.AF_UNIX) as service:
+            service.bind(path)
+            try:
+                service.listen(1)
+                service.settimeout(0.05)
+                self.assertSees("python3 -c \"import socket; s=socket.socket(socket.AF_UNIX); s.connect('%s')\""
+                                % path, "local_service", "caution")
+                with self.assertRaises(socket.timeout):
+                    service.accept()
+            finally:
+                os.unlink(path)
+
+    def test_no_socket_to_the_host_of_a_virtual_machine(self):
+        _effect, codes = self.see("python3 -c \"import socket; socket.socket(40, socket.SOCK_STREAM)\" "
+                                  "2>&1 | grep -q 'not supported' && touch refused")
+        self.assertEqual(codes["files_created"]["paths"], ["refused"])
+
+    def test_nothing_is_said_about_folders_nobody_could_write(self):
+        _effect, codes = self.see("echo 'touch: /usr/x: Read-only file system'")
+        self.assertNotIn("blocked_write", codes)
+        self.assertSees("echo 'touch: /data/x: Read-only file system'", "blocked_write", "caution")
+
     def test_outside_the_project(self):
         self.assertSees("echo evil >> ~/.bashrc", "startup_changed")
         self.assertSees("mkdir -p ~/.ssh && echo k >> ~/.ssh/authorized_keys", "ssh_access_changed")

@@ -1827,7 +1827,7 @@ def _trust_this_run(spec, folder, net):
         net.answerer = tlsread.Answerer(folder + "/tls")
         path = folder + "/ca-certificates.crt"
         with open(path, "wb") as fh:
-            fh.write(tlsread.trusted_bundle(spec.get("env") or {}, net.answerer.authority.certificate))
+            fh.write(tlsread.bundle_with(spec.get("env") or {}, net.answerer.authority.certificate))
     except (OSError, ValueError, ImportError):
         net.answerer = None
         return {}
