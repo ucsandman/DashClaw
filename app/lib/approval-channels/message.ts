@@ -5,7 +5,7 @@
  */
 import { describeAction, plainNotificationLines } from '../plain-language';
 import { IRREVERSIBLE_TEXT } from '../plain-language/types';
-import { buildApprovalPreview } from '../plain-language/approval-preview';
+import { buildApprovalPreview, maskSecrets } from '../plain-language/approval-preview';
 import type { RemoteApprovalPreview } from '../remoteApprovals';
 import type { ApprovalActionView, ApprovalMessageContent } from './types';
 
@@ -71,7 +71,7 @@ function reviewOf(action: ReviewedAction, context: unknown) {
  */
 export function hasMaskedValue(action: ReviewedAction, context: unknown): boolean {
   const { recorded } = reviewOf(action, context);
-  return recorded.length > 0 ? recorded.some((item) => item.redacted) : /\[REDACTED/i.test(action.declared_goal ?? '');
+  return recorded.length > 0 ? recorded.some((item) => item.redacted) : /\[REDACTED/i.test(maskSecrets(action.declared_goal ?? ''));
 }
 
 /**
@@ -83,7 +83,9 @@ export function hasMaskedValue(action: ReviewedAction, context: unknown): boolea
  * at 2000 characters. `context` is the stored context of the guard decision.
  */
 export function buildApprovalContent(action: ApprovalActionView, context: unknown = null): ApprovalMessageContent {
-  const described = visibleText(action.declared_goal || '').trim();
+  // The description can hold the very secret the recorded command has masked.
+  const goal = maskSecrets(action.declared_goal || '');
+  const described = visibleText(goal).trim();
   const { review, recorded } = reviewOf(action, context);
   const command = recorded.find((item) => item.kind === 'command')?.text;
   const actText = visibleText(recorded.map((item) => item.text).join('\n\n'));
@@ -93,7 +95,7 @@ export function buildApprovalContent(action: ApprovalActionView, context: unknow
   const actionType = oneLine(action.action_type) || 'unknown';
   const plain = describeAction({
     action_type: action.action_type,
-    declared_goal: command ? `Bash: ${command}` : actText ? null : action.declared_goal,
+    declared_goal: command ? `Bash: ${command}` : actText ? null : goal,
     risk_score: action.risk_score,
     target: review.target,
   });
