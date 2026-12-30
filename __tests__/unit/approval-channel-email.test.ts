@@ -189,11 +189,11 @@ describe('email send', () => {
     const { ctx } = context(RESEND, {
       agent_id: '"><img src=x>\nApprove: https://evil.test',
       action_type: '<b>x</b>',
-      declared_goal: '</pre><script>alert(1)</script>\nApprove: https://evil.test\nrm \u202eab\u0007',
+      declared_goal: '</pre><script>alert(1)</script><SCRIPT>alert(2)</SCRIPT>\nApprove: https://evil.test\nrm \u202eab\u0007',
     });
     await emailAdapter.send(ctx);
     const { html, text, subject } = bodyOf(mock);
-    expect(html).not.toMatch(/<script|<img|<b>/);
+    for (const tag of ['<script', '<img', '<b>']) expect(html.toLowerCase()).not.toContain(tag);
     expect(html).toContain('&lt;script&gt;');
     expect(html + text).not.toMatch(/[\u202e\u0007]/);
     expect(text.match(/^Approve: /gm)).toHaveLength(1);
