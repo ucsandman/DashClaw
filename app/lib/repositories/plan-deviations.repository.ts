@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { decodeJsonColumns, toJsonbText } from '../jsonb';
 import { redactAny } from '../security';
 
 type SqlClient = {
@@ -24,6 +25,11 @@ export type DeviationSeverity = (typeof DEVIATION_SEVERITIES)[number];
 
 export const DEVIATION_RESOLUTIONS = ['acknowledged', 'accepted', 'rejected'] as const;
 export type DeviationResolution = (typeof DEVIATION_RESOLUTIONS)[number];
+
+type Row = Record<string, unknown>;
+
+// Rows from older releases can hold declared/observed as JSON text.
+const decodeDeviation = (row: Row) => decodeJsonColumns(row, ['declared', 'observed']);
 
 const mintId = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
 
@@ -56,8 +62,8 @@ export interface PlanDeviationInsert {
  */
 export async function insertPlanDeviation(sql: SqlClient, orgId: string, input: PlanDeviationInsert) {
   const deviationId = mintId('dv');
-  const declared = input.declared === undefined ? null : JSON.stringify(redactAny(input.declared, []));
-  const observed = input.observed === undefined ? null : JSON.stringify(redactAny(input.observed, []));
+  const declared = input.declared === undefined ? null : toJsonbText(redactAny(input.declared, []));
+  const observed = input.observed === undefined ? null : toJsonbText(redactAny(input.observed, []));
   const rows = await sql`
     INSERT INTO plan_deviations
       (deviation_id, org_id, agent_id, session_id, action_id, guard_decision_id,
@@ -67,7 +73,7 @@ export async function insertPlanDeviation(sql: SqlClient, orgId: string, input: 
       (${deviationId}, ${orgId}, ${input.agentId}, ${input.sessionId ?? null},
        ${input.actionId ?? null}, ${input.guardDecisionId ?? null},
        ${input.planId}, ${input.stepId ?? null}, ${input.kind}, ${input.dimension},
-       ${input.severity}, ${declared}, ${observed},
+       ${input.severity}, ${declared}::text::jsonb, ${observed}::text::jsonb,
        ${input.detector ?? 'server_derived'}, ${input.matchConfidence ?? null},
        ${input.agentNote ?? null}, ${input.policyOutcome ?? 'none'})
     ON CONFLICT DO NOTHING
@@ -77,12 +83,13 @@ export async function insertPlanDeviation(sql: SqlClient, orgId: string, input: 
 }
 
 export async function listDeviationsForPlan(sql: SqlClient, orgId: string, planId: string) {
-  return sql`
+  const rows = await sql`
     SELECT * FROM plan_deviations
     WHERE org_id = ${orgId} AND plan_id = ${planId}
     ORDER BY created_at DESC
     LIMIT 200
   `;
+  return rows.map(decodeDeviation);
 }
 
 /**
@@ -93,7 +100,7 @@ export async function listDeviationsForPlan(sql: SqlClient, orgId: string, planI
  */
 export async function listDeviationsForPlans(sql: SqlClient, orgId: string, planIds: string[]) {
   if (planIds.length === 0) return [];
-  return sql.query(
+  const rows = await sql.query(
     `SELECT d.* FROM plan_authorizations p
      CROSS JOIN LATERAL (
        SELECT * FROM plan_deviations
@@ -103,24 +110,27 @@ export async function listDeviationsForPlans(sql: SqlClient, orgId: string, plan
      ORDER BY d.plan_id, d.created_at DESC`,
     [orgId, planIds],
   );
+  return rows.map(decodeDeviation);
 }
 
 export async function listDeviationsForAction(sql: SqlClient, orgId: string, actionId: string) {
-  return sql`
+  const rows = await sql`
     SELECT * FROM plan_deviations
     WHERE org_id = ${orgId} AND action_id = ${actionId}
     ORDER BY created_at DESC
     LIMIT 50
   `;
+  return rows.map(decodeDeviation);
 }
 
 export async function listDeviationsForSession(sql: SqlClient, orgId: string, sessionId: string) {
-  return sql`
+  const rows = await sql`
     SELECT * FROM plan_deviations
     WHERE org_id = ${orgId} AND session_id = ${sessionId}
     ORDER BY created_at DESC
     LIMIT 200
   `;
+  return rows.map(decodeDeviation);
 }
 
 /**
@@ -156,7 +166,7 @@ export async function resolveDeviation(
         WHERE org_id = ${orgId} AND deviation_id = ${deviationId} AND status = 'open'
         RETURNING *
       `;
-  return rows[0] ?? null;
+  return rows[0] ? decodeDeviation(rows[0]) : null;
 }
 
 /**

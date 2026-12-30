@@ -1,5 +1,5 @@
 import { OUTCOME_FIELDS } from '../validate.js';
-import { stripUnstorableChars } from '../pg-text.js';
+import { decodeStoredJson, toJsonbText } from '../jsonb';
 import { ACTION_TERMINAL_STATES, assertTransition } from '../action-lifecycle';
 import { boundedIdText, type Row, type SqlClient } from './actions.repository.shared';
 import { DURABLE_APPROVAL_PROTOCOL } from '../guard/durable-approval';
@@ -38,15 +38,6 @@ const TERMINAL_CLOSE_STATUSES = [...ACTION_TERMINAL_STATES];
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
-function parseJsonContainer(text: string): unknown {
-  try {
-    const parsed: unknown = JSON.parse(text);
-    return parsed && typeof parsed === 'object' ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Decode a stored `outcome_progress`. Releases up to 5.42.0 encoded it twice
  * on postgres.js, which left two shapes behind:
@@ -57,15 +48,14 @@ function parseJsonContainer(text: string): unknown {
  * after that migration ran. Anything else, a plain text included, is returned
  * as it is.
  */
-function decodeStoredProgress(stored: unknown): unknown {
-  if (typeof stored === 'string') return parseJsonContainer(stored) ?? stored;
+export function decodeStoredProgress(stored: unknown): unknown {
   if (Array.isArray(stored) && stored.length > 1 && typeof stored[0] === 'string') {
     const [text, ...stamps] = stored as [string, ...unknown[]];
     const isStamp = (v: unknown) => isPlainObject(v) && Object.keys(v).join() === 'spawned_agent_uuid';
-    const progress = parseJsonContainer(text);
+    const progress = decodeStoredJson(text);
     if (isPlainObject(progress) && stamps.every(isStamp)) return Object.assign({}, progress, ...stamps);
   }
-  return stored;
+  return decodeStoredJson(stored);
 }
 
 interface NormalizedOutcomePatch {
@@ -235,7 +225,7 @@ export async function updateActionOutcome(
   const storedProgress = existing[0]?.outcome_progress;
   const decodedProgress = decodeStoredProgress(storedProgress);
   const repairedProgress = decodedProgress !== storedProgress && isPlainObject(decodedProgress)
-    ? JSON.stringify(stripUnstorableChars(decodedProgress))
+    ? toJsonbText(decodedProgress)
     : null;
 
   const { data, fields } = normalizeOutcomePatch(outcome);
@@ -366,8 +356,7 @@ export async function setActionOutcome(
     return { ok: false, reason: 'invalid_status' };
   }
 
-  // jsonb rejects NUL and lone surrogates, so drop them (see pg-text.js).
-  const progressJson = progress != null ? JSON.stringify(stripUnstorableChars(progress)) : null;
+  const progressJson = toJsonbText(progress);
 
   // Lifecycle reconciliation: the two closure paths were only symmetric in one
   // direction. A terminal PATCH implicitly advances `outcome_status`
@@ -393,8 +382,7 @@ export async function setActionOutcome(
   const closedAt = new Date().toISOString();
 
   //
-  // Progress is cast `::text::jsonb`, never `::jsonb` alone: postgres.js would
-  // encode the text a second time and store a JSON string instead of an object.
+  // Progress is cast `::text::jsonb`, never `::jsonb` alone (see jsonb.ts).
   const updated = await sql`
     UPDATE action_records
     SET outcome_status   = ${status},

@@ -15,11 +15,14 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ### Fixed
 
-- **Three places stored or compared JSON as text on Postgres servers other than Neon.** The value was encoded twice, so the database held a JSON string where the code expected an object. Neon encoded these writes correctly.
+- **JSON was stored or compared as text on Postgres servers other than Neon.** The value was encoded twice, so the database held a JSON string where the code expected an object. Neon encoded these writes correctly.
   - Calibration learned from the first approval verdict of an org and dropped every later one. It now counts them all. On any driver, a calibration row from an older release that lacked newer fields was stuck the same way, and now recovers.
   - Policy suggestions proposed a policy for an action type the org already covered.
   - `GET` and `POST /api/actions/[actionId]/outcome` returned `progress` as a string. It is an object again, and NUL characters inside it are dropped instead of failing the request on Neon.
-  - Migration `0081` repairs the stored rows. Until it runs, the app reads both shapes. Verdicts that were dropped before this release are not recovered.
+  - Accepting a plan deviation with "amend plan" resolved the deviation but never added the step to the plan. It does now. Amendments missed before this release are not replayed.
+  - Plan deviations, plan preview reasons, live canary checks, prompt injection scan categories, and the evidence on calibration, tightening and loosening decisions came back from the API as strings. They are objects and lists again.
+  - Posture snapshots, the raw source of a hosted trial, and `outcome_progress` in an imported workspace are stored correctly too. An import also repairs a value that an older instance exported as text.
+  - Migrations `0081` and `0082` repair the stored rows. Until they run, the app reads both shapes. Verdicts that were dropped before this release are not recovered.
 
 ## [5.42.0] - 2026-12-30
 

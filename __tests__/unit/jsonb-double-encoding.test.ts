@@ -9,9 +9,20 @@ import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { freshCalibrationState } from '../../app/lib/guard/calibration';
+import { decodeJsonColumns, decodeStoredJson, toJsonbText } from '../../app/lib/jsonb';
 import { generatePolicySuggestions } from '../../app/lib/policy-suggestions';
 import { getActionOutcome, setActionOutcome, updateActionOutcome } from '../../app/lib/repositories/actions.repository';
 import { getCalibrationState, saveCalibrationState } from '../../app/lib/repositories/calibration-state.repository';
+import { upsertProposalDecision } from '../../app/lib/repositories/calibration.repository';
+import { provisionHostedWorkspace } from '../../app/lib/repositories/hosted-workspace.repository';
+import { insertLiveCanaryRun } from '../../app/lib/repositories/live-canary.repository';
+import { upsertLooseningDecision } from '../../app/lib/repositories/loosening.repository';
+import { insertPlanDeviation } from '../../app/lib/repositories/plan-deviations.repository';
+import { stampStepPreview } from '../../app/lib/repositories/plans.repository';
+import { insertPostureSnapshot } from '../../app/lib/repositories/posture.repository';
+import { insertScan } from '../../app/lib/repositories/promptInjection.repository';
+import { upsertTighteningDecision } from '../../app/lib/repositories/tightening.repository';
+import { importWorkspaceBundle } from '../../app/lib/repositories/workspace-bundle.repository';
 import type { SqlTag } from '../../app/lib/types/db';
 
 type Row = Record<string, unknown>;
@@ -24,7 +35,10 @@ function fakeSql(answers: Array<[fragment: string, rows: Row[]]>) {
     calls.push({ text, values });
     return answers.find(([fragment]) => text.includes(fragment))?.[1] ?? [];
   }) as unknown as SqlTag;
-  sql.query = async () => [];
+  sql.query = async (text: string, values: unknown[] = []) => {
+    calls.push({ text, values });
+    return [];
+  };
   return { sql, find: (fragment: string) => calls.find((c) => c.text.includes(fragment)) };
 }
 
@@ -56,6 +70,53 @@ describe('a bound JSON text is never cast straight to jsonb', () => {
       const write = find(expected ? 'UPDATE guard_calibration_state' : 'INSERT INTO guard_calibration_state')!;
       expect(write.text.match(/\?::text::jsonb/g)).toHaveLength(expected ? 2 : 1);
     }
+  });
+});
+
+describe('every repository that fills a jsonb column casts through text', () => {
+  const marker = { marker: 1 };
+  const decision = { proposalId: 'p', rule: 'r', decision: 'dismissed', snapshot: marker, representative: marker };
+  const writers: Array<[string, number, (sql: SqlTag) => Promise<unknown>]> = [
+    ['INSERT INTO calibration_proposal_decisions', 1, (sql) => upsertProposalDecision(sql, 'o', decision as never)],
+    ['INSERT INTO tightening_proposal_decisions', 1, (sql) => upsertTighteningDecision(sql, 'o', decision as never)],
+    ['INSERT INTO loosening_proposal_decisions', 1, (sql) => upsertLooseningDecision(sql, 'o', decision as never)],
+    ['INSERT INTO live_canary_runs', 1, (sql) => insertLiveCanaryRun(sql, 'o', { checks: [marker] } as never)],
+    ['INSERT INTO posture_snapshots', 1, (sql) => insertPostureSnapshot(sql, 'o', 1, [marker] as never)],
+    ['INSERT INTO prompt_injection_scans', 1, (sql) => insertScan(sql, 'o', { categories: [marker] } as never)],
+    ['INSERT INTO plan_deviations', 2, (sql) => insertPlanDeviation(sql, 'o', { declared: marker, observed: marker } as never)],
+    ['UPDATE plan_authorization_steps', 1, (sql) => stampStepPreview(sql, 'o', 's', { decision: 'allow', riskScore: 1, reasons: [marker] })],
+    ['INSERT INTO organizations', 1, (sql) => provisionHostedWorkspace(sql, { trialDays: 1, trialActionCap: 1, mintSourceRaw: marker as never })],
+    ['INSERT INTO action_records', 1, (sql) => importWorkspaceBundle(sql, 'o', { format: 'dashclaw-workspace-bundle', version: 1, tables: { action_records: [{ action_id: 'a', outcome_progress: marker }] } } as never)],
+  ];
+  it.each(writers)('%s', async (statement, count, write) => {
+    const { sql, find } = fakeSql([]);
+    await write(sql);
+    const call = find(statement)!;
+    expect(call.values.filter((v) => typeof v === 'string' && v.includes('"marker":1'))).toHaveLength(count);
+    expect(call.text.match(/(\?|\$\d+)::text::jsonb/g)).toHaveLength(count);
+    expect(call.text).not.toMatch(/(\?|\$\d+)::jsonb/);
+  });
+});
+
+describe('jsonb helpers', () => {
+  it('drops characters jsonb rejects and keeps null as SQL NULL', () => {
+    expect(toJsonbText({ a: `x${String.fromCharCode(0)}y` })).toBe('{"a":"xy"}');
+    expect(toJsonbText(null)).toBeNull();
+    expect(toJsonbText(undefined)).toBeNull();
+    expect(toJsonbText([])).toBe('[]');
+  });
+
+  it('decodes only text that holds an object or an array', () => {
+    expect(decodeStoredJson('{"a":1}')).toEqual({ a: 1 });
+    expect(decodeStoredJson('[1]')).toEqual([1]);
+    for (const same of ['plain', '42', 'null', '{bad', '', 7, null, undefined]) expect(decodeStoredJson(same)).toBe(same);
+  });
+
+  it('touches only the named columns, and returns the same row when there is nothing to do', () => {
+    const row = { a: '{"x":1}', b: '{"x":1}' };
+    expect(decodeJsonColumns(row, ['a'])).toEqual({ a: { x: 1 }, b: '{"x":1}' });
+    const fine = { a: { x: 1 } };
+    expect(decodeJsonColumns(fine, ['a'])).toBe(fine);
   });
 });
 
