@@ -373,7 +373,11 @@ function InboxRow({
   // A warn group is grantable only when its shape carries a target. Most Bash
   // groups don't: the hook forwards `target` only for a shell redirection or a
   // script-then-execute hit, so the common case reaches this row unscoped.
-  const grantable = item.kind !== 'warn' || shapeIsGrantable(item.group.shape.target_prefix);
+  const scoped = item.kind !== 'warn' || shapeIsGrantable(item.group.shape.target_prefix);
+  // A grant covers a call only when it covers everything the call touches. When
+  // no call in the group qualifies, "Stop warning" would change nothing.
+  const uncovered = item.kind === 'warn' ? item.group.uncovered_count ?? 0 : 0;
+  const grantable = scoped && (item.kind !== 'warn' || uncovered < item.group.count);
 
   // ----- resolved: show the landed/dismissed strip + Undo -----
   let acts: ReactNode;
@@ -664,7 +668,23 @@ function InboxRow({
               everything else. Undo from the Short List &rarr; Details.
             </div>
           )}
-          {item.kind === 'warn' && !grantable && !resolution && (
+          {item.kind === 'warn' && scoped && uncovered > 0 && !resolution && (
+            <div className={styles.rowNote}>
+              {grantable ? (
+                <>
+                  {uncovered} of these {item.group.count} calls also touched something outside{' '}
+                  {code(item.group.shape.target_prefix ?? '')}. <b>Stop warning</b> covers only the other {item.group.count - uncovered}.
+                </>
+              ) : (
+                <>
+                  Every call here also touched something outside {code(item.group.shape.target_prefix ?? '')}, so a
+                  &ldquo;stop warning&rdquo; for it would not cover them.{' '}
+                  <b>Mark fine</b> hides this until it happens again; <b>Promote to Hold</b> makes it ask first.
+                </>
+              )}
+            </div>
+          )}
+          {item.kind === 'warn' && !scoped && !resolution && (
             <div className={styles.rowNote}>
               No target scope:{' '}
               {code(item.group.shape.action_type)}{' '}

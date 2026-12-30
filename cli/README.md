@@ -8,7 +8,7 @@ Terminal client for [DashClaw](https://dashclaw.io) — approve agent actions an
 npm install -g @dashclaw/cli
 ```
 
-The CLI runs on Node 18 or newer. `dashclaw up`, which builds and runs the server, needs Node 20.9 or newer. The hooks that `install claude` and `install codex` set up run on Python 3.9 or newer. Without it a smaller checker written in Node guards the calls, and tool output and token use are not recorded.
+The CLI runs on Node 18.13 or newer. `dashclaw up`, which builds and runs the server, needs Node 20.9 or newer. The hooks that `install claude` and `install codex` set up run on Python 3.9 or newer. Without it a smaller checker written in Node guards the calls, and tool output and token use are not recorded.
 
 ## Configure
 

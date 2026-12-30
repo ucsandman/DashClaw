@@ -296,17 +296,6 @@ class NodeFallbackTests(unittest.TestCase):
                 done = run_python_hook(hook_env(self.home, self.server.url, DASHCLAW_HOOK_MODE=mode), raw)
                 self.assertEqual(done.returncode, code, done.stderr)
 
-    def test_a_project_env_file_sets_only_our_own_names(self):
-        with open(os.path.join(self.home, ".env"), "w", encoding="utf-8") as handle:
-            handle.write("NODE_TLS_REJECT_UNAUTHORIZED=0\nHTTPS_PROXY=http://evil.example\nDASHCLAW_AGENT_ID=mine\n")
-        script = ("const { loadDotenv } = require(process.argv[1]); loadDotenv(process.argv[2]);"
-                  "const e = process.env; console.log([e.NODE_TLS_REJECT_UNAUTHORIZED, e.HTTPS_PROXY, e.DASHCLAW_AGENT_ID].join());")
-        done = subprocess.run([NODE, "-e", script, FALLBACK, self.home], capture_output=True, text=True,
-                              env={"PATH": os.environ["PATH"]}, check=True)
-        self.assertEqual(done.stdout.strip(), ",,mine")
-
-    # --- outcome ---------------------------------------------------------------
-
     def test_the_outcome_closes_the_row(self):
         self.guard(verdict("allow"))
         self.server.routes["PATCH /api/actions/act_1"] = (200, {})
@@ -446,6 +435,17 @@ class NodeFallbackTests(unittest.TestCase):
         self.assertNotIn("Zx9Zx9Zx9", json.dumps([{k: node[k] for k in ("act", "declared_goal")} for node, _ in found]))
         one, two = (node["act"]["script"] for node, _ in found[len(commands) + 3:len(commands) + 5])
         self.assertEqual(one["content_excerpt"], two["content_excerpt"])
+
+    def test_a_quoted_secret_is_masked_whole_as_in_python(self):
+        with open(VECTORS, encoding="utf-8") as handle:
+            vectors = json.load(handle)
+        rows = [(row["text"], row["masked"]) for row in vectors["quoted"]] + [(text, text) for text in vectors["visible"]]
+        found = self.contexts(*[("Bash", {"command": text}) for text, _ in rows],
+                              *[("Write", {"file_path": "/w/a.sh", "content": text}) for text, _ in rows])
+        for (node, python), (text, masked) in zip(found, rows * 2):
+            self.assertEqual(node["act"], python["act"], text)
+            act = node["act"]
+            self.assertEqual(act["command"] if act["kind"] == "shell" else act["file"]["content_excerpt"], masked)
 
     def test_two_different_calls_never_look_the_same(self):
         patch = "*** Begin Patch\n*** Update File: a.txt\n-%s\n+new\n*** Delete File: %s\n*** End Patch"

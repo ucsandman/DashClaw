@@ -282,7 +282,7 @@ function mergeSettings(targetRoot, python) {
 const toPosixPath = (p) => p.replace(/\\/g, '/');
 
 // The global Stop hook command. References THIS repo's dashclaw_stop.py by
-// absolute path (not a copy). The hook's own _load_dotenv() then walks one
+// absolute path (not a copy). The hook's settings loader then walks one
 // parent up to this repo's .env.local for DASHCLAW_BASE_URL / DASHCLAW_API_KEY /
 // DASHCLAW_CODE_SESSIONS_ENABLED — which is why no secret is written into the
 // global settings file, and why `git pull` upgrades the hook automatically.
@@ -408,6 +408,8 @@ function runGlobalGovernance({ settingsPath, settings, python, dryRun, uninstall
   console.log('');
   console.log('No secret is written here — the hooks read creds from the environment or this');
   console.log("repo's .env.local: DASHCLAW_BASE_URL (or DASHCLAW_URL) + DASHCLAW_API_KEY.");
+  console.log('Settings that loosen the guard, such as DASHCLAW_HOOK_MODE=observe, are ignored');
+  console.log(`there. Put them in the environment or in ${join(HOOKS_SRC, '.env')}.`);
   console.log('');
   if (dryRun) {
     console.log('[dry-run] Would set these hook events:');
@@ -526,12 +528,15 @@ function main() {
 
   console.log('');
   console.log('Done. Restart Claude Code (or open a new session) and ensure');
-  console.log('these env vars are set in your shell or .env file:');
+  console.log('these env vars are set in your shell or a .env file of the project:');
   console.log('  DASHCLAW_BASE_URL  (e.g. https://my-dashclaw.vercel.app)');
   console.log('  DASHCLAW_API_KEY   (oc_live_...)');
   console.log('  DASHCLAW_AGENT_ID  (optional, default: claude-code)');
-  console.log('  DASHCLAW_HOOK_MODE (optional: enforce | observe, default: enforce)');
-  console.log('  DASHCLAW_LIVENESS_PROBE_DISABLED (optional: 1 disables the SessionStart liveness probe)');
+  console.log('');
+  console.log('Settings that loosen the guard are ignored in a project .env, because an agent');
+  console.log(`can write to it. Put them in your shell or in ${join(hooksDest, '.env')}:`);
+  console.log('  DASHCLAW_HOOK_MODE=observe (log without blocking, default: enforce)');
+  console.log('  DASHCLAW_LIVENESS_PROBE_DISABLED=1 (switch off the SessionStart liveness probe)');
 }
 
 // Only run main() when executed directly via `node install-hooks.mjs`.

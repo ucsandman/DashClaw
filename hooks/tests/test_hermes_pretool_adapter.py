@@ -113,6 +113,9 @@ class HermesPretoolAdapterTests(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertEqual(body, {})
 
+        for notes in (b"", b"[DashClaw] Could not read /p/.env, so x\n[DashClaw] Ignored A in /p/.env, because x\n"):
+            noted = subprocess.CompletedProcess([], 2, stdout=b"", stderr=notes + b"[DashClaw] Blocked by policy: x\n")
+            self.assertEqual(self.invoke("{}", completed=noted)[1]["reason"], "[DashClaw] Blocked by policy: x")
         block = subprocess.CompletedProcess([], 2, stdout=b"", stderr=b"canonical block\nmore")
         result, body, _ = self.invoke("{}", completed=block)
         self.assertEqual(result, 0)

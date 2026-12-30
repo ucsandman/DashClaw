@@ -35,10 +35,13 @@ PRETOOL_SCRIPT = REPO_ROOT / "hooks" / "dashclaw_pretool.py"
 # approval wait and this adapter's own limit both stay under that.
 _MAX_APPROVAL_SECONDS = 270
 _DELEGATE_TIMEOUT_SECONDS = 290
+# Lines the pretool prints about settings files before it gives its reason.
+_NOTES = ("[DashClaw] Could not read ", "[DashClaw] Ignored ")
 
 
 def _block(reason: str) -> int:
-    first_line = (reason or "DashClaw governance adapter failed").strip().splitlines()[0]
+    lines = (reason or "DashClaw governance adapter failed").strip().splitlines()
+    first_line = next((line for line in lines if not line.startswith(_NOTES)), lines[0])
     sys.stdout.write(json.dumps({"decision": "block", "reason": first_line[:500]}))
     return 0
 

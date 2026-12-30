@@ -294,3 +294,39 @@ describe('GET /api/approvals/[actionId]/grant — preview', () => {
     expect(res.body.code).toBe('SELF_APPROVAL_FORBIDDEN');
   });
 });
+
+describe('a call that touches more than its own target', () => {
+  const wider = JSON.stringify({ target: SCRATCH, write_paths: [SCRATCH, 'app/auth.ts'] });
+
+  // The grant names one file, so it would never cover this call again. Creating
+  // it would tell the operator "won't ask again" and then ask again.
+  it('refuses to create a permission that would not cover the action it came from', async () => {
+    mockGetActionForGrant.mockResolvedValue({ ...ACTION, context: wider });
+    for (const res of [await post(), await get()]) {
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('GRANT_DOES_NOT_COVER_ACTION');
+    }
+    expect(mockCreateApprovalGrant).not.toHaveBeenCalled();
+  });
+
+  it('refuses when the request in the act goes somewhere else than the target', async () => {
+    const context = JSON.stringify({ target: SCRATCH, act: { kind: 'http', request: { method: 'POST', url: 'https://other.test/x' } } });
+    mockGetActionForGrant.mockResolvedValue({ ...ACTION, context });
+    const res = await post();
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('GRANT_DOES_NOT_COVER_ACTION');
+  });
+
+  it('does not release a waiting request that also touches another file', async () => {
+    mockListPendingApprovalsForGrant.mockResolvedValue({
+      rows: [
+        { action_id: 'act_same', action_type: 'apply', risk_score: 20, context: JSON.stringify({ target: SCRATCH, write_paths: [SCRATCH] }), created_by: 'agent' },
+        { action_id: 'act_wider', action_type: 'apply', risk_score: 20, context: wider, created_by: 'agent' },
+      ],
+      truncated: false,
+    });
+    const res = await get();
+    expect(res.status).toBe(200);
+    expect(res.body.release_ids).toEqual(['act_self', 'act_same']);
+  });
+});

@@ -20,6 +20,8 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const tls = require('node:tls');
+const { maskCommand, maskText, maskValues } = require('./command_mask.cjs');
+const files = require('./settings_files.cjs');
 
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 const sha256 = (text) => crypto.createHash('sha256').update(text).digest('hex');
@@ -30,45 +32,23 @@ function log(message) {
 }
 
 // ---------------------------------------------------------------------------
-// Settings: same variables, same .env walk and same precedence as the Python hook
+// Settings: same variables, same files and same precedence as the Python hook
 // ---------------------------------------------------------------------------
-
-function loadDotenv(hooksDir) {
-  if (process.env.DASHCLAW_DISABLE_DOTENV) return;
-  let dir = path.resolve(hooksDir);
-  for (let depth = 0; depth < 5; depth++) {
-    for (const name of ['.env.local', '.env']) {
-      let text;
-      try { text = fs.readFileSync(path.join(dir, name), 'utf8'); } catch { continue; }
-      for (const raw of text.split(/\r?\n/)) {
-        const line = raw.trim();
-        const at = line.indexOf('=');
-        if (at < 1 || line.startsWith('#')) continue;
-        const key = line.slice(0, at).trim();
-        let value = line.slice(at + 1).trim().replace(/^"+|"+$/g, '').replace(/^'+|'+$/g, '');
-        if (value.includes(' #')) value = value.slice(0, value.indexOf(' #')).trim();
-        // Only our own settings. A project's .env can hold anything, and Node
-        // obeys some names in it, such as NODE_TLS_REJECT_UNAUTHORIZED.
-        if (key.startsWith('DASHCLAW_') && !(key in process.env)) process.env[key] = value;
-      }
-    }
-    if (path.dirname(dir) === dir) break;
-    dir = path.dirname(dir);
-  }
-}
 
 function readSettings(hooksDir, argv) {
   const env = process.env;
-  const baseExplicit = 'DASHCLAW_BASE_URL' in env;
-  const urlExplicit = 'DASHCLAW_URL' in env;
-  loadDotenv(hooksDir);
+  const baseExplicit = Boolean(env.DASHCLAW_BASE_URL);
+  const urlExplicit = Boolean(env.DASHCLAW_URL);
+  const { ignored, unread } = files.load(hooksDir);
   const base = env.DASHCLAW_BASE_URL || '';
   const url = env.DASHCLAW_URL || '';
   // An exported DASHCLAW_URL beats a DASHCLAW_BASE_URL that only a .env file set.
-  const chosen = !(baseExplicit && base) && urlExplicit && url ? url : base || url;
-  const number = (name, fallback) => {
-    const value = Number.parseFloat(env[name] || '');
-    return Number.isFinite(value) ? value : fallback;
+  const chosen = !baseExplicit && urlExplicit ? url : base || url;
+  const seconds = (name, fallback) => {
+    const value = env[name] ? files.toNumber(env[name]) : fallback;
+    if (value >= 0) return Math.min(value, 86400);
+    log(`[DashClaw] ${name} is not a number of seconds; using ${fallback}.`);
+    return fallback;
   };
   let agentArg = '';
   argv.forEach((arg, i) => {
@@ -77,15 +57,18 @@ function readSettings(hooksDir, argv) {
     else if (arg.startsWith('--agent-id=')) agentArg = arg.slice('--agent-id='.length).trim();
   });
   return {
+    ignored,
+    unread,
+    hooksDir,
     baseUrl: chosen.replace(/\/+$/, ''),
     apiKey: env.DASHCLAW_API_KEY || '',
     agentId: agentArg || env.DASHCLAW_AGENT_ID || 'claude-code',
     mode: env.DASHCLAW_HOOK_MODE || 'enforce',
     workspace: path.resolve(env.DASHCLAW_WORKSPACE || process.cwd()),
-    guardTimeout: number('DASHCLAW_GUARD_TIMEOUT', 5),
-    connectTimeout: number('DASHCLAW_GUARD_CONNECT_TIMEOUT', 2),
-    guardRetries: Math.max(0, Math.trunc(number('DASHCLAW_GUARD_RETRIES', 0))),
-    approvalTimeout: number('DASHCLAW_APPROVAL_TIMEOUT', 30),
+    guardTimeout: seconds('DASHCLAW_GUARD_TIMEOUT', 5),
+    connectTimeout: seconds('DASHCLAW_GUARD_CONNECT_TIMEOUT', 2),
+    guardRetries: /^\s*\+?\d+\s*$/.test(env.DASHCLAW_GUARD_RETRIES || '') ? Number(env.DASHCLAW_GUARD_RETRIES) : 0,
+    approvalTimeout: seconds('DASHCLAW_APPROVAL_TIMEOUT', 30),
     unavailablePolicy: (env.DASHCLAW_GUARD_UNAVAILABLE_POLICY || 'block').toLowerCase(),
     claimPolicy: (env.DASHCLAW_EXECUTION_CLAIM_POLICY || 'proceed').toLowerCase(),
     subagentIdentity: (env.DASHCLAW_SUBAGENT_IDENTITY || 'distinct').toLowerCase(),
@@ -234,7 +217,6 @@ const CATALOG = [
   ['system', 'allow', { EnterPlanMode: 0, ExitPlanMode: 0, Config: 5, Sleep: 0, StructuredOutput: 0 }],
   ['interactive', 'prompt', { AskUserQuestion: 10, SendUserMessage: 10, SendMessage: 10 }],
 ];
-const DEFAULT_CATEGORIES = ['execution', 'file_io', 'interactive', 'mcp', 'orchestration'];
 const ACTION_BY_CATEGORY = { execution: 'security', orchestration: 'orchestration', file_io: 'apply', mcp: 'api' };
 const SYSTEMS_BY_CATEGORY = { execution: ['shell'], file_io: ['filesystem'] };
 
@@ -260,9 +242,9 @@ function lookupTool(reportedName) {
 function governance(category) {
   const list = (process.env.DASHCLAW_GOVERNED_CATEGORIES || '').trim();
   if (list.toLowerCase() === 'all') return { governed: true, ungoverned: [] };
-  if (!list) return { governed: category === 'unknown' || DEFAULT_CATEGORIES.includes(category), ungoverned: [] };
+  if (!list) return { governed: category === 'unknown' || files.DEFAULT_CATEGORIES.includes(category), ungoverned: [] };
   const chosen = list.split(',').map((entry) => entry.trim());
-  return { governed: chosen.includes(category), ungoverned: DEFAULT_CATEGORIES.filter((c) => !chosen.includes(c)) };
+  return { governed: chosen.includes(category), ungoverned: files.DEFAULT_CATEGORIES.filter((c) => !chosen.includes(c)) };
 }
 
 // Words and written files of each simple command in a shell line. Enough to name
@@ -489,32 +471,6 @@ function normalizeToolCall(tool, given, workspace) {
   return [name, call];
 }
 
-/** Mask anything that looks like a secret in file content. */
-const scrub = (text) => text
-  .replace(/oc_live_[A-Za-z0-9_-]+|sk-[A-Za-z0-9_-]{10,}|ghp_[A-Za-z0-9]{20,}/g, '[REDACTED]')
-  .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
-  .replace(/(password|token|secret)\s*=\s*[^\s&"']+/gi, '$1=[REDACTED]');
-
-// The rules of command_mask.py for text that runs. A person approves the masked
-// copy, so the mask must never swallow the next command. Shared cases:
-// __tests__/fixtures/act-masking-vectors.json.
-const BEARER_RE = /(Authorization["']?[ \t]*:[ \t]*["']?)?Bearer[ \t]+([A-Za-z0-9._-]+)/gi;
-const COMMAND_SECRET_RE = /(\$[A-Za-z0-9_:{.[\]]*)?(password|token|secret)(?:=|[ \t]+=[ \t]*)(?:[^\s&"';|<>()`$\\]|\\(?![nrtcxu0-7]))+/gi;
-const maskCommand = (text) => text
-  .replace(/oc_live_[A-Za-z0-9_-]+/g, '[REDACTED]')
-  .replace(/(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{10,}/g, '[REDACTED]')
-  .replace(/ghp_[A-Za-z0-9]{20,}/g, '[REDACTED]')
-  .replace(BEARER_RE, (match, header, value) => (header || (value.length >= 16 && /[0-9]/.test(value)) ? `${header || ''}Bearer [REDACTED]` : match))
-  .replace(COMMAND_SECRET_RE, (match, variable, key) => (variable ? match : `${key}=[REDACTED]`));
-
-/** Mask every string inside a tool input on its own, before it becomes JSON. */
-function maskValues(value, key = '') {
-  if (/(?:password|passwd|token|secret|api[_-]?key|authorization)$/i.test(key) && value !== null && value !== undefined && value !== '') return '[REDACTED]';
-  if (Array.isArray(value)) return value.map((one) => maskValues(one));
-  if (isObject(value)) return Object.fromEntries(Object.entries(value).map(([name, one]) => [name, maskValues(one, name)]));
-  return typeof value === 'string' ? maskCommand(value) : value;
-}
-
 /** JSON with sorted keys, so every client signs the same text for the same act. */
 const canonicalJson = (value) => JSON.stringify(value, (_key, item) => (isObject(item)
   ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1))) : item));
@@ -600,7 +556,7 @@ function describeFile(settings, tool, input, info) {
   };
   if (tool !== 'NotebookEdit' && file !== 'unknown') {
     const evidence = { path: file.slice(0, 1024), content_excerpt: text, bytes: Buffer.byteLength(text) };
-    described.act = bindAct(settings, { kind: 'file', file: { ...evidence, content_excerpt: scrub(text).slice(0, 4096) } },
+    described.act = bindAct(settings, { kind: 'file', file: { ...evidence, content_excerpt: maskText(text).slice(0, 4096) } },
       { kind: 'file', file: { ...evidence, path: file }, ...(input.patch ? { patch: input.patch } : {}) });
   }
   return described;
@@ -723,8 +679,17 @@ function ungovernable(settings, headline, remedy) {
   }
   log(`[DashClaw] Blocked: ${headline}`);
   if (remedy) log(remedy);
-  log('An action that could not be checked does not run. To change that, set DASHCLAW_GUARD_UNAVAILABLE_POLICY to warn or allow.');
+  const place = files.installerFile(settings.hooksDir);
+  log('An action that could not be checked does not run.');
+  log(`To change: set DASHCLAW_GUARD_UNAVAILABLE_POLICY=warn or =allow in ${place ? `${place} or in ` : ''}the environment that starts your agent (not recommended).`);
   stop();
+}
+
+/** One line for each file that could not be read and each project file setting
+ * that was not followed. */
+function warnIgnoredSettings(settings) {
+  for (const file of settings.unread) log(`[DashClaw] Could not read ${file}, so settings in it may not count.`);
+  for (const line of settings.ignored) log(files.ignoredSentence(line, settings.hooksDir));
 }
 
 function noDecision(settings, context, reason, headline) {
@@ -911,6 +876,7 @@ async function preTool(settings, data) {
   const info = lookupTool(tool);
   const { governed, ungoverned } = governance(info.category);
   if (!governed) proceed();
+  warnIgnoredSettings(settings);
   if (!input) {
     ungovernable(settings, `the ${tool} call names no ${SHELL_TOOLS.includes(known) ? 'command' : 'file'} this hook could read, so it was NOT governed.`,
       'Check that the DashClaw hooks match your agent version, then retry.');
@@ -1023,13 +989,25 @@ async function readInput() {
 /** Runs one hook event and exits the process. Called by run_hook.cjs. */
 async function run(script, argv, hooksDir) {
   const deciding = script === 'dashclaw_pretool.py';
-  let settings = { mode: process.env.DASHCLAW_HOOK_MODE || 'enforce', unavailablePolicy: 'block' };
+  let settings = { mode: process.env.DASHCLAW_HOOK_MODE || 'enforce', unavailablePolicy: 'block', hooksDir };
   let data = {};
   let code = 0;
   let notice = false;
   try {
     settings = readSettings(hooksDir, argv);
     if (!settings.baseUrl || !settings.apiKey) {
+      // A settings file that is there but cannot be read may hold the setup. When
+      // it is the installer's own, DashClaw is set up and the call must not run.
+      if (deciding && settings.unread.length) {
+        warnIgnoredSettings(settings);
+        const own = path.join(path.resolve(hooksDir), '.env');
+        if (settings.unread.includes(own)) {
+          ungovernable(settings, 'the hook could not read its own settings file, so this call was NOT governed.',
+            `Check that ${own} is a plain file you may read, then retry.`);
+        }
+        log('[DashClaw] Warning: without it the server address or the API key is missing, so this action was NOT governed.');
+        proceed();
+      }
       // Never set up: stay silent. Half set up: say what is missing.
       if (settings.baseUrl || settings.apiKey) {
         log(`[DashClaw] Warning: ${settings.apiKey ? 'DASHCLAW_BASE_URL' : 'DASHCLAW_API_KEY'} is not set, so this action was NOT governed.`);
@@ -1062,4 +1040,4 @@ async function run(script, argv, hooksDir) {
   process.exit(code);
 }
 
-module.exports = { run, ACTION_BY_PROGRAM, CATALOG, PATCH_FIELDS, TOOL_ALIASES, GIT_READS, GRADED_BY_SERVER, WRAPPERS, buildContext, loadDotenv, lookupTool, normalizeToolCall, proxyFor, shellSegments };
+module.exports = { run, ACTION_BY_PROGRAM, CATALOG, PATCH_FIELDS, TOOL_ALIASES, GIT_READS, GRADED_BY_SERVER, WRAPPERS, buildContext, lookupTool, normalizeToolCall, proxyFor, readSettings, shellSegments };

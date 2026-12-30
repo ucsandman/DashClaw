@@ -9,6 +9,7 @@ import { BROWSER_FIRST_ACTION_AGENT_ID } from '../hosted/browser-action.js';
 import { DRILL_MINT_SOURCE } from '../hosted/drill-mint';
 import { getTrialExitReasonCounts } from './trial-exit.repository.js';
 import type { SqlTag } from '../types/db';
+import { decodeStoredJson, toJsonbText } from '../jsonb';
 import {
   invalidateGuardPolicyCache,
   invalidateGuardRiskTemplateCache,
@@ -99,7 +100,7 @@ export async function provisionHostedWorkspace(
 
   await sql`
     INSERT INTO organizations (id, name, slug, plan, hosted_mode, trial_ends_at, trial_action_cap, trial_actions_used, trial_mint_source, trial_mint_source_raw)
-    VALUES (${orgId}, ${'Trial workspace'}, ${slug}, ${'free'}, TRUE, ${expiresAt}, ${trialActionCap}, 0, ${mintSource}, ${mintSourceRaw === null ? null : JSON.stringify(mintSourceRaw)})
+    VALUES (${orgId}, ${'Trial workspace'}, ${slug}, ${'free'}, TRUE, ${expiresAt}, ${trialActionCap}, 0, ${mintSource}, ${toJsonbText(mintSourceRaw)}::text::jsonb)
   `;
   try {
     const { apiKey, keyPrefix } = await mintOrgApiKey(sql, orgId, { label });
@@ -377,7 +378,7 @@ export async function snapshotTrialFunnelFacts(
   const rawRows = await sql`
     SELECT trial_mint_source_raw AS raw FROM organizations WHERE id = ${orgId} LIMIT 1
   `;
-  const mintSourceRaw = rawRows[0]?.raw ?? null;
+  const mintSourceRaw = decodeStoredJson(rawRows[0]?.raw ?? null);
   await sql`
     INSERT INTO hosted_trial_snapshots
       (org_id, minted_at, key_used, first_action_at, last_action_at, action_count, retained_week1,
@@ -396,7 +397,7 @@ export async function snapshotTrialFunnelFacts(
       ${iso(f.lastSeenAtMs)},
       ${f.firstActionVia},
       ${f.mintSource},
-      ${mintSourceRaw === null ? null : JSON.stringify(mintSourceRaw)},
+      ${toJsonbText(mintSourceRaw)}::text::jsonb,
       ${iso(f.graduatedAtMs)}
     )
     ON CONFLICT (org_id) DO NOTHING

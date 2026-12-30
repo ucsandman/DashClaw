@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { SqlTag } from '../types/db';
+import { decodeJsonColumns, toJsonbText } from '../jsonb';
 
 interface InsertScanData {
   agent_id?: string | null;
@@ -29,7 +30,7 @@ export async function insertScan(
 
   await sql`
     INSERT INTO prompt_injection_scans (id, org_id, agent_id, content_hash, findings_count, critical_count, categories, risk_level, recommendation, source, scanned_at)
-    VALUES (${id}, ${orgId}, ${data.agent_id || null}, ${data.content_hash}, ${data.findings_count}, ${data.critical_count}, ${JSON.stringify(data.categories)}, ${data.risk_level}, ${data.recommendation}, ${data.source || null}, ${now})
+    VALUES (${id}, ${orgId}, ${data.agent_id || null}, ${data.content_hash}, ${data.findings_count}, ${data.critical_count}, ${toJsonbText(data.categories)}::text::jsonb, ${data.risk_level}, ${data.recommendation}, ${data.source || null}, ${now})
   `;
 
   return { id, scanned_at: now };
@@ -52,5 +53,5 @@ export async function listScans(
     SELECT COUNT(*)::int AS total FROM prompt_injection_scans WHERE org_id = ${orgId}
   `;
 
-  return { scans, total: (countResult[0]?.total as number | undefined) || 0 };
+  return { scans: scans.map((scan) => decodeJsonColumns(scan, ['categories'])), total: (countResult[0]?.total as number | undefined) || 0 };
 }

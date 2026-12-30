@@ -3,7 +3,7 @@
 // Pure grouping logic is exported separately so it can be unit-tested without SQL.
 
 import type { SqlTag } from '../types/db';
-import { extractDecisionShape, type ActionShape } from '../policy-shapes';
+import { extractDecisionShape, targetPrefixCovers, type ActionShape } from '../policy-shapes';
 
 const WARN_SCAN_LIMIT = 500;
 
@@ -20,6 +20,11 @@ export interface WarnGroup {
    * group's riskiest row sits above.
    */
   max_risk: number;
+  /**
+   * How many of `count` also touch something outside the shape's own target. A
+   * grant on the shape does not cover those, so they keep warning after it.
+   */
+  uncovered_count: number;
 }
 
 export async function getWarnDecisionsSince(
@@ -71,6 +76,16 @@ export function toIso(v: unknown): string {
   return s;
 }
 
+/** Does this row touch anything a grant on its own shape would leave out? */
+function reachesPastShape(row: Record<string, unknown>, shape: ActionShape): boolean {
+  if (!shape.target_prefix || typeof row.context !== 'string') return false;
+  try {
+    return !targetPrefixCovers(shape.target_prefix, JSON.parse(row.context) as Record<string, unknown>);
+  } catch {
+    return false;
+  }
+}
+
 /** Pure: group warn rows by shape, drop shapes dismissed after their latest row. */
 export function groupWarnDecisions(
   rows: Array<Record<string, unknown>>,
@@ -81,9 +96,11 @@ export function groupWarnDecisions(
     const shape = extractDecisionShape(row);
     const createdAt = toIso(row.created_at);
     const risk = Math.max(0, Number(row.risk_score) || 0);
+    const uncovered = reachesPastShape(row, shape) ? 1 : 0;
     const existing = groups.get(shape.key);
     if (existing) {
       existing.count += 1;
+      existing.uncovered_count += uncovered;
       if (risk > existing.max_risk) existing.max_risk = risk;
       if (createdAt > existing.latest_at) existing.latest_at = createdAt;
     } else {
@@ -101,6 +118,7 @@ export function groupWarnDecisions(
         sample_id: String(row.id ?? ''),
         sample_goal: goal,
         max_risk: risk,
+        uncovered_count: uncovered,
       });
     }
   }

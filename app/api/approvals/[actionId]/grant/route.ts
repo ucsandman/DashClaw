@@ -29,6 +29,7 @@ import {
 import {
   extractDecisionShape,
   shapeIsGrantable,
+  targetPrefixCovers,
   grantMatches,
   grantCoversRisk,
   GRANT_DEFAULT_MAX_RISK,
@@ -87,6 +88,13 @@ async function prepareGrant(sql: ReturnType<typeof getSql>, orgId: string, actio
   const shape = extractDecisionShape({ action_type: action.action_type, context: action.context });
   if (!shapeIsGrantable(shape.target_prefix)) {
     return { error: `"${shape.label}" has no target scope — an unscoped grant would blanket-allow every "${shape.action_type}" action and silently disable any approval rule covering it. Review these individually instead.`, code: 'UNSCOPED_GRANT_REJECTED', status: 400 } as const;
+  }
+
+  // The shape names the action's target only. When the action also touches
+  // something outside it, the grant would never match that action again, and
+  // "won't ask again" would be untrue.
+  if (!targetPrefixCovers(String(shape.target_prefix), parseJsonObject(action.context))) {
+    return { error: `This action also touches files or hosts outside "${shape.target_prefix}". A permission for that target would not cover it, so DashClaw would keep asking. Approve this one on its own instead.`, code: 'GRANT_DOES_NOT_COVER_ACTION', status: 400 } as const;
   }
 
   const decision = action.guard_decision_id
