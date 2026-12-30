@@ -295,6 +295,14 @@ describe('a call that touches more than its own target', () => {
     expect(mockCreateApprovalGrant).not.toHaveBeenCalled();
   });
 
+  it('refuses when the request in the act goes somewhere else than the target', async () => {
+    const context = JSON.stringify({ target: SCRATCH, act: { kind: 'http', request: { method: 'POST', url: 'https://other.test/x' } } });
+    mockGetActionForGrant.mockResolvedValue({ ...ACTION, context });
+    const res = await post();
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('GRANT_DOES_NOT_COVER_ACTION');
+  });
+
   it('does not release a waiting request that also touches another file', async () => {
     mockListPendingApprovalsForGrant.mockResolvedValue({
       rows: [

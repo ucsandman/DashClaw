@@ -217,6 +217,8 @@ describe('a folder permission covers only what is inside the folder', () => {
     ['spaces around the step, which Windows drops', 'src/', 'src/.. /config/app.yml'],
     ['an encoded step on a host path', 'example.com/team/', 'example.com/team/%2e%2E/other'],
     ['an encoded separator after the step', 'example.com/team/', 'example.com/team/..%2fother'],
+    ['a step encoded twice', 'example.com/team/', 'example.com/team/%252e%252e/other'],
+    ['a step with a parameter', 'example.com/team/', 'example.com/team/..;a=b/other'],
     ['a file path that reads like a web address', 'files.example.com', 'https://files.example.com/../../config/app.yml'],
     // Stays inside by the text alone, but "a" can be a link to anywhere.
     ['a step up that comes back', 'src/', 'src/a/../b.ts'],
@@ -231,6 +233,94 @@ describe('a folder permission covers only what is inside the folder', () => {
     ['a permission that itself starts further up', '../shared/', '../shared/a.ts'],
     ['the exact path the person agreed to', '../shared/a.ts', '../shared/a.ts'],
     ['a web address with dots in its query', 'api.example.com', 'https://api.example.com/v1?range=1..5&next=../b'],
+  ])('still matches: %s', (_name, prefix, target) => {
+    expect(matches(prefix, target)).toBe(true);
+  });
+});
+
+// The act carries the request that is really sent. The target beside it is only
+// what the caller calls it.
+describe('a permission also has to cover the request in the act', () => {
+  const covers = (prefix: string, url: unknown, over: Record<string, unknown> = {}) => grantMatches(
+    { action_type: 'api', target_prefix: prefix },
+    { action_type: 'api', target: 'https://api.example.com/v1', act: { kind: 'http', request: { method: 'POST', url } }, ...over },
+  );
+
+  it.each([
+    ['another host', 'https://other.test/x'],
+    ['the permitted host as a user name', 'https://api.example.com@other.test/x'],
+    ['the permitted host in the path', 'https://other.test/api.example.com'],
+    ['a single slash after the scheme', 'https:/other.test/x.api.example.com'],
+    // Programs disagree about which host these two name.
+    ['a backslash before the host ends', 'https://api.example.com\\@other.test/x'],
+    ['two user names', 'https://a@api.example.com@api.example.com/x'],
+    ['an address nobody can read', 'https://'],
+    ['a value that is not text', { href: 'https://api.example.com/v1' }],
+    ['no address at all', undefined],
+  ])('does not match: %s', (_name, url) => {
+    expect(covers('api.example.com', url)).toBe(false);
+  });
+
+  it('does not match when the target is blank and only a write path is covered', () => {
+    expect(covers('src/', 'https://other.test/x', { target: '  ', write_paths: ['src/a.ts'] })).toBe(false);
+  });
+
+  it.each([
+    ['the same host', 'api.example.com', 'https://api.example.com/v1/items?q=a', {}],
+    ['a subdomain of the permitted host', 'example.com', 'https://api.example.com/v1', {}],
+    ['a different port and letter case', 'api.example.com', 'HTTPS://API.example.com:8443/v1', {}],
+    ['a permission for one folder of a host', 'example.com/team/', 'https://example.com/team/a', { target: 'example.com/team/a' }],
+    ['a target that names the port', 'localhost:3000', 'http://localhost:3000/v1', { target: 'localhost:3000' }],
+    ['a target in other letter case', 'API.Example.com', 'https://api.example.com/v1', { target: 'API.Example.com' }],
+    ['a user name for the permitted host', 'api.example.com', 'https://team@api.example.com/v1', {}],
+    // The guard copies the request into an empty target. It is a request there too.
+    ['steps in the path of the request itself', 'api.example.com', 'https://api.example.com/a/../b', { target: 'https://api.example.com/a/../b' }],
+    ['steps in its query', 'api.example.com', 'https://api.example.com/v1?p=/a/../b', { target: 'https://api.example.com/v1?p=/a/../b' }],
+  ])('still matches: %s', (_name, prefix, url, over) => {
+    expect(covers(prefix, url, over)).toBe(true);
+  });
+
+  it('does not match a request to another port than the permission names', () => {
+    expect(covers('localhost:3000', 'http://localhost:4000/v1', { target: 'localhost:3000' })).toBe(false);
+  });
+
+  it('does not match a request outside the permitted folder of a host', () => {
+    expect(covers('example.com/team/', 'https://example.com/other/a', { target: 'example.com/team/a' })).toBe(false);
+    expect(covers('example.com/team/', 'https://example.com/team/../other', { target: 'example.com/team/a' })).toBe(false);
+  });
+
+  // Comparing its text instead would let a permission that starts with https://
+  // cover a request to a host nobody can name.
+  it.each([
+    ['https://[hidden]/v1/items', 'https://[hidden]/v1/items'],
+    ['https://api.example.com\\@other.test/', 'https://api.example.com\\@other.test/x'],
+  ])('never covers an address it cannot read: %s', (prefix, url) => {
+    expect(covers(prefix, url, { target: url })).toBe(false);
+    expect(grantMatches({ action_type: 'api', target_prefix: prefix }, { action_type: 'api', target: url })).toBe(false);
+  });
+});
+
+// "example.com also covers api.example.com" is a rule about web addresses. A
+// file name has dots too, and there the same rule covers other files.
+describe('a permission for a name without a folder covers that name only', () => {
+  const matches = (prefix: string, target: string) => grantMatches(
+    { action_type: 'apply', target_prefix: prefix }, { action_type: 'apply', target, write_paths: [target] },
+  );
+
+  it.each([
+    ['a file in a folder that ends the same', 'config.json', 'settings/prod.config.json'],
+    ['a file beside it that ends the same', 'config.json', 'prod.config.json'],
+    ['a path that ends like the permitted host', 'example.com', 'settings/x.example.com'],
+    ['an address with one slash that ends like it', 'example.com', 'https:/other.test/x.example.com'],
+    ['an address that cannot be read and ends like it', 'example.com', 'https://a b/x.example.com'],
+  ])('does not match: %s', (_name, prefix, target) => {
+    expect(matches(prefix, target)).toBe(false);
+  });
+
+  it.each([
+    ['the file itself', 'config.json', 'config.json'],
+    ['the host itself', 'api.example.com', 'api.example.com'],
+    ['a subdomain written as a web address', 'example.com', 'https://api.example.com/v1'],
   ])('still matches: %s', (_name, prefix, target) => {
     expect(matches(prefix, target)).toBe(true);
   });
@@ -251,7 +341,11 @@ describe('a permission created from a path with a step up', () => {
 
 // Refusing such a path is right for a permission and wrong for a rule that
 // restricts: there it would be a way around the rule.
-describe('targetPrefixMatches still fires on a path with a step up', () => {
+describe('targetPrefixMatches keeps its wider match for rules that restrict', () => {
+  it('matches a name that ends in the restricted host', () => {
+    expect(targetPrefixMatches('example.com', { target: 'api.example.com' })).toBe(true);
+  });
+
   it('matches a path that starts inside the restricted folder', () => {
     expect(targetPrefixMatches('deploy/', { target: 'deploy/a/../prod.yml' })).toBe(true);
   });

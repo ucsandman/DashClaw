@@ -311,3 +311,29 @@ describe('allow_grant on a folder, through the whole guard', () => {
     expect((res.warnings || []).join(' ')).toContain('Source grant: grant does not cover everything this action touches');
   });
 });
+
+describe('allow_grant on a host, through the whole guard', () => {
+  beforeEach(() => __resetGuardCaches());
+  const decide = async (url: string, target?: string) => {
+    const sql = createSqlMock({ taggedResponses: [rows([
+      { policy_type: 'require_approval', rules: { action_types: ['api'] } },
+      { policy_type: 'allow_grant', name: 'Host grant', rules: { action_type: 'api', target_prefix: 'api.example.com' } },
+    ])] });
+    return evaluateGuard(freshOrg(), {
+      agent_id: 'agent_1', action_type: 'api', declared_goal: 'send a request',
+      ...(target ? { target } : {}), act: { kind: 'http', request: { method: 'POST', url } },
+    }, sql);
+  };
+
+  // The SDKs and the invoke route send no target, so the guard fills it in.
+  it('allows a request to the permitted host, with and without a target', async () => {
+    expect((await decide('https://api.example.com/v1')).decision).toBe('allow');
+    expect((await decide('https://api.example.com/v1', 'https://api.example.com/v1')).decision).toBe('allow');
+  });
+
+  it('asks when the request goes somewhere else than the target says', async () => {
+    const res = await decide('https://other.test/x', 'https://api.example.com/v1');
+    expect(res.decision).toBe('require_approval');
+    expect((res.warnings || []).join(' ')).toContain('Host grant: grant does not cover everything this action touches');
+  });
+});

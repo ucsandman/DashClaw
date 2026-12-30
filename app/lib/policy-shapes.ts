@@ -75,12 +75,13 @@ export function shapeIsGrantable(targetPrefix: string | null | undefined): boole
 // `github.com` and `api.stripe.com` match; `.next`, `C:`, `Users`, `..` do not.
 const HOST_SEGMENT_RE = /^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)+$/i;
 
-// A path segment that means "one folder up": two dots, also when encoded or
-// padded with the dots and spaces that Windows drops.
-const PARENT_SEGMENT_RE = /^\s*(?:\.|%2e){2}[.\s]*$/i;
+// A path segment that means "one folder up": two dots, also when encoded (even
+// more than once), padded with the dots and spaces that Windows drops, or
+// followed by a parameter that some web servers drop.
+const PARENT_SEGMENT_RE = /^\s*(?:\.|%(?:25)*2e){2}[.\s]*(?:;.*)?$/i;
 
 function stepsUp(path: string): boolean {
-  return path.split(/[\\/]|%2f|%5c/i).some((segment) => PARENT_SEGMENT_RE.test(segment));
+  return path.split(/[\\/]|%(?:25)*(?:2f|5c)/i).some((segment) => PARENT_SEGMENT_RE.test(segment));
 }
 
 /**
@@ -128,6 +129,7 @@ interface GrantContext {
   declared_action_type?: unknown;
   target?: unknown;
   write_paths?: unknown;
+  act?: unknown;
   /** SERVER-SET-ONLY (guard/types.ts). Never populated from request input. */
   evidence_flags?: unknown;
 }
@@ -218,29 +220,39 @@ export function prefixMatches(prefix: string, candidate: string): boolean {
 }
 
 /**
- * Everything a guard context says it touches: its target plus every write path,
- * normalized. An entry that names nothing readable comes back as null, so each
- * caller decides what an unknown file means for it.
- */
-function touchedTargets(context: GrantContext): Array<string | null> {
-  const touched: Array<string | null> = [];
-  const target = normalizeTarget(typeof context.target === 'string' ? context.target : null);
-  if (target) touched.push(target);
-  const paths = context.write_paths;
-  if (paths === undefined || paths === null) return touched;
-  if (!Array.isArray(paths)) return [...touched, null];
-  for (const p of paths) touched.push(normalizeTarget(typeof p === 'string' ? p : null));
-  return touched;
-}
-
-/**
  * Does this guard context's target (or any write path) match a target prefix?
  *
  * For rules that RESTRICT. One matching file is reason enough for a rule to
  * fire. Never use it to permit something: see targetPrefixCovers.
  */
 export function targetPrefixMatches(prefix: string, context: GrantContext): boolean {
-  return touchedTargets(context).some((t) => t !== null && prefixMatches(prefix, t));
+  const candidates: string[] = [];
+  const t = normalizeTarget(typeof context.target === 'string' ? context.target : null);
+  if (t) candidates.push(t);
+  if (Array.isArray(context.write_paths)) {
+    for (const p of context.write_paths) {
+      const n = normalizeTarget(typeof p === 'string' ? p : null);
+      if (n) candidates.push(n);
+    }
+  }
+  return candidates.some((c) => prefixMatches(prefix, c));
+}
+
+const WEB_ADDRESS_RE = /^\s*https?:\/\//i;
+
+/**
+ * Read a web address, or null when it cannot be read or when programs disagree
+ * about its host. With a backslash or a space before the first slash, or with
+ * two `@`, the host read here may not be the host the request reaches.
+ */
+function parseWebAddress(text: string): URL | null {
+  const authority = /^\s*https?:\/\/([^/?#]+)/i.exec(text)?.[1];
+  if (!authority || /[\\\s]/.test(authority) || authority.split('@').length > 2) return null;
+  try {
+    return new URL(text.trim());
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -256,13 +268,32 @@ function stepsUpBelow(prefix: string, target: string): boolean {
   return stepsUp(target.startsWith(prefix) ? target.slice(prefix.length) : target);
 }
 
-/**
- * normalizeTarget reduces a web address to its host, which hides steps up in
- * the rest of it. As a request that is harmless. As a file path it is not, and
- * a guard context does not say which of the two an entry is.
- */
-function urlStepsUp(raw: unknown): boolean {
-  return typeof raw === 'string' && /^\s*https?:\/\//i.test(raw) && stepsUp(raw);
+/** Is this one target or write path inside a grant's prefix? */
+function entryCovered(prefix: string, entry: unknown): boolean {
+  if (!prefix || typeof entry !== 'string') return false;
+  const name = entry.trim();
+  if (WEB_ADDRESS_RE.test(name)) {
+    const url = parseWebAddress(name);
+    // Reducing an address to its host hides steps up in the rest of it. As a
+    // request that is harmless, as a file path it is not, and the entry does
+    // not say which of the two it is.
+    return url !== null && !stepsUp(name) && prefixMatches(prefix, url.hostname);
+  }
+  // prefixMatches lets a host cover its subdomains. A file name has dots too,
+  // so without a web address around it only the exact name is covered.
+  if (!prefix.includes('/')) return name === prefix;
+  return prefixMatches(prefix, name) && !stepsUpBelow(prefix, name);
+}
+
+/** Is the request an http act carries inside a grant's prefix? */
+function requestCovered(prefix: string, address: unknown): boolean {
+  if (typeof address !== 'string') return false;
+  const url = parseWebAddress(address);
+  if (!url) return entryCovered(prefix, address);
+  // A parsed host is lowercase, and `host` adds a port that is not the default.
+  const permitted = prefix.replace(/^[^/]+/, (host) => host.toLowerCase());
+  return prefixMatches(permitted, url.hostname) || permitted === url.host
+    || [url.hostname, url.host].some((host) => entryCovered(permitted, `${host}${url.pathname}`));
 }
 
 /**
@@ -274,13 +305,22 @@ function urlStepsUp(raw: unknown): boolean {
  * file cleared the approval for every file written alongside it. An entry
  * nobody can read is not covered, and neither is a call that names nothing or
  * a path that steps back up below the prefix.
+ *
+ * The request in an http act counts as well. The target beside it is only what
+ * the caller calls it. A file act needs no such check, because the guard adds
+ * its path to write_paths.
  */
 export function targetPrefixCovers(prefix: string, context: GrantContext): boolean {
-  const paths = Array.isArray(context.write_paths) ? context.write_paths : [];
-  if ([context.target, ...paths].some(urlStepsUp)) return false;
-  const touched = touchedTargets(context);
-  return touched.length > 0
-    && touched.every((t) => t !== null && prefixMatches(prefix, t) && !stepsUpBelow(prefix, t));
+  const act = context.act as { kind?: unknown; request?: { url?: unknown } | null } | null | undefined;
+  const request = act?.kind === 'http' ? act.request?.url : undefined;
+  if (act?.kind === 'http' && !requestCovered(prefix, request)) return false;
+  const target = context.target ?? '';
+  const paths = context.write_paths ?? [];
+  if (!Array.isArray(paths)) return false;
+  // The guard copies the request into an empty target. It is already checked.
+  const targetDone = target === request || (typeof target === 'string' && !target.trim());
+  const entries = targetDone ? paths : [target, ...paths];
+  return (request !== undefined || entries.length > 0) && entries.every((entry) => entryCovered(prefix, entry));
 }
 
 /** Does an allow_grant's shape match this guard context? */
