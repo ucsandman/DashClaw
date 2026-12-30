@@ -57,26 +57,19 @@ class TestMissingConfigSuffix(unittest.TestCase):
 
 
 class TestEnvLineParsing(unittest.TestCase):
-    def setUp(self):
-        self.m = _import_stop()
+    """The four hook scripts share one parser. That an existing environment
+    value wins is pinned in test_settings_from_files.py."""
 
-    def test_quoted_value_is_unquoted_and_existing_env_wins(self):
-        key = "DASHCLAW_STOP_TEST_%d" % os.getpid()
-        try:
-            self.m._apply_env_line('%s="quoted value"' % key)
-            self.assertEqual(os.environ.get(key), "quoted value")
-            # Existing env must not be overwritten.
-            self.m._apply_env_line("%s=other" % key)
-            self.assertEqual(os.environ.get(key), "quoted value")
-        finally:
-            os.environ.pop(key, None)
+    def setUp(self):
+        self.parse = _import_stop().settings_files.parse_line
+
+    def test_quoted_value_is_unquoted(self):
+        self.assertEqual(self.parse('KEY="quoted value"'), ("KEY", "quoted value"))
+        self.assertEqual(self.parse("KEY='x'  # note"), ("KEY", "x"))
 
     def test_comments_and_blank_lines_are_ignored(self):
-        before = dict(os.environ)
-        self.m._apply_env_line("# comment")
-        self.m._apply_env_line("")
-        self.m._apply_env_line("no-equals-sign")
-        self.assertEqual(dict(os.environ), before)
+        for line in ("# comment", "", "no-equals-sign", "KEY=", 'KEY=""', "=value"):
+            self.assertIsNone(self.parse(line), line)
 
 
 class TestReadStdinPayload(unittest.TestCase):
