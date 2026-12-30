@@ -197,7 +197,10 @@ export default function IntegrationsPage() {
     if (!config) return;
     const initialData: Record<string, string> = {};
     config.fields.forEach((f: IntegrationField) => {
-      initialData[f.key] = settings[f.key]?.value || '';
+      const saved = settings[f.key]?.value || '';
+      // Every toggle is an alert switch, and the server sends alerts unless the
+      // value is exactly 'false'. Show an unset one as on.
+      initialData[f.key] = f.type === 'toggle' ? (saved === 'false' ? 'false' : 'true') : saved;
     });
     setFormData(initialData);
     setEditingIntegration(integrationKey);
@@ -223,6 +226,8 @@ export default function IntegrationsPage() {
         // An unreadable value opens as an empty field. Left empty, it stays as
         // it is: saving a toggle must not wipe it. "Remove saved value" does.
         if (settings[field.key]?.unreadable && !formData[field.key]) continue;
+        // Unset already means on. Saving it would mark an empty card "Partial".
+        if (field.type === 'toggle' && formData[field.key] === 'true' && !settings[field.key]?.value) continue;
         if (formData[field.key] !== undefined) {
           const payload = {
             key: field.key,

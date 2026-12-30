@@ -13,6 +13,10 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ## [Unreleased]
 
+### Fixed
+
+- **The alert switches on `/integrations` show whether alerts are on.** Alerts are sent unless the switch is saved as off, but a switch that was never set showed off. It now shows on, and one click turns alerts off. Saving a card without touching its switch no longer stores a value for it. Known limit: Telegram approvals are set up with environment variables on the server, so the Telegram card does not control them.
+
 ## [5.43.0] - 2026-12-30
 
 Both SDKs changed. Companion versions: CLI 0.13.5, governance plugin 3.5.2 and OpenClaw plugin 1.6.7. The MCP server stays at 3.1.12. Self-hosters need migrations `0081` and `0082`, which repair stored rows.
