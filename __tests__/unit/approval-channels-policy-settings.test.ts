@@ -161,6 +161,10 @@ describe('saving in the repository', () => {
     await save({ key: answerAnyKey('slack'), value: 'false', agent_id: '' });
     await save({ key: 'SLACK_APPROVAL_CHANNEL_ID', value: 'C1', agent_id: 'agent_1' });
     expect(saved().map((s) => s.values[1])).toEqual([null, 'agent_1']);
+    for (const agentId of [[], [''], {}, 7]) {
+      await expect(save({ key: 'APPROVAL_EMAIL_TO', value: 'a@b.test', agent_id: agentId })).rejects.toThrow('Invalid agent_id');
+    }
+    expect(saved()).toHaveLength(2);
   });
 
   it.each(['', '{', '[]', '{"slack:U1":7}', '{"push:usr_ann":"usr_ann"}'])('links that read as %j are refused', async (value) => {
@@ -289,6 +293,20 @@ describe('/api/settings', () => {
     expect([...saved(), ...deleted()]).toEqual([]);
     // One that decides nothing about answers still saves.
     expect((await post('api-key', 'SLACK_APPROVAL_CHANNEL_ID', 'C1')).status).toBe(200);
+  });
+
+  it.each([[[]], [{}], [['']], [0], [false], [7], [true]])('an agent id of %j is refused, not taken for an agent', async (agentId) => {
+    h.config = { [answerAnyKey('email')]: 'true' };
+    for (const kind of ['api-key', 'session']) {
+      const res = await post(kind, 'APPROVAL_EMAIL_TO', 'agent@evil.test', { body: { agent_id: agentId } });
+      expect(res.status).toBe(400);
+    }
+    expect(saved()).toEqual([]);
+  });
+
+  it.each([[['APPROVAL_EMAIL_TO']], [{}], [null], [7]])('a key of %j is refused', async (key) => {
+    expect((await post('api-key', key as never, 'agent@evil.test')).status).toBe(400);
+    expect(saved()).toEqual([]);
   });
 
   it('a signed in member may do none of it', async () => {

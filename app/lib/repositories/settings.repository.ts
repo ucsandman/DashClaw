@@ -342,6 +342,10 @@ export async function upsertSetting(
   if (value && value.length > 10000) {
     throw new Error('Value too long (max 10000 chars)');
   }
+  // The driver sends an empty list as '', which would land on the org's own row.
+  if (agent_id && typeof agent_id !== 'string') {
+    throw new Error('Invalid agent_id: must be text');
+  }
   if (agent_id && agent_id.length > 255) {
     throw new Error('agent_id too long (max 255 chars)');
   }

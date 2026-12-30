@@ -117,6 +117,12 @@ export async function POST(request: Request) {
     const body = await request.json();
     let { key, value, category = 'general', encrypted = false, agent_id = null } = body;
 
+    // Checked before the rules below read them: a list or an object is neither
+    // the org nor an agent, and what the database makes of one is a guess.
+    if (typeof key !== 'string' || (agent_id !== null && typeof agent_id !== 'string')) {
+      return NextResponse.json({ error: 'Invalid setting: key and agent_id must be text' }, { status: 400 });
+    }
+
     // Letting a channel answer more is a person's decision, made in the product.
     // An admin API key may be in an agent's hands, and it can only take away.
     if (!agent_id && !isHumanSession(request) && await settingNeedsPerson(sql, orgId, key, value ?? null)) {
