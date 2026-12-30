@@ -13,6 +13,12 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ## [Unreleased]
 
+### Security
+
+- **Secret redaction covers current key formats.** These were stored in clear text and are now redacted: fine-grained GitHub tokens (`github_pat_`), OpenAI project, service account and admin keys, Google API keys, npm tokens, DashClaw API keys (`oc_live_`), passwords without quotes (`DB_PASSWORD=...`, `password: ...`, `--password ...`), and passwords and API keys in JSON fields. For a private key the whole block is removed. Before, only the BEGIN line was.
+- Redaction works by position. It could replace an earlier copy of the same text and leave the matched one in place, or leave the rest of a token that wraps a JWT.
+- Rows that are already stored do not change. If one of these formats may have been recorded, replace that key and clean up the old rows. With `DASHCLAW_AUTOSCAN_BLOCK` on, content that carries one of these formats is now blocked.
+
 ## [5.41.1] - 2026-12-29
 
 ### Fixed

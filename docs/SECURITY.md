@@ -497,7 +497,7 @@ Current cron endpoints (see `vercel.json` for the registered schedule on the hos
 
 ### DLP Redaction (On Write + Before External Calls)
 
-DashClaw scans and redacts common secret patterns (examples: OpenAI keys, AWS access keys, common API token shapes) in two places:
+DashClaw scans and redacts common secret patterns in two places. The patterns cover OpenAI (including project, service account and admin keys), Anthropic, AWS, GitHub (classic and fine-grained), Google, Stripe, Slack, npm and DashClaw keys, JWTs, bearer tokens, whole private key blocks, credentials in URLs and connection strings, and passwords with or without quotes, including JSON fields. The list lives in `app/lib/security.ts`.
 
 - Before storing user/agent free-text in high-risk ingestion endpoints (docs/snippets/content/sync/actions/loops/assumptions/approvals).
 - Before sending content to external LLM APIs (embeddings + semantic guardrails), to reduce third-party exfil risk.
@@ -506,6 +506,8 @@ Limitations:
 
 - DLP is pattern-based and can miss secrets (false negatives) or redact benign strings (false positives).
 - Treat it as defense-in-depth; you should still keep secrets out of free text whenever possible.
+- Redaction runs when a row is written. A pattern added in a later version does not change rows that are already stored: replace a key that was recorded in clear text, then clean up the old row.
+- Redaction never swallows text that a shell would act on, so that a command placed behind a secret stays visible to the person approving. The price: a password without quotes or in JSON that contains a shell operator, `$name`, a comma, a brace, a quote, a backslash or a percent escape keeps its tail, and a short last line of a private key can remain.
 
 ### Webhook Security (SSRF + Optional Signing)
 
