@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import {
-  Plug, Search, X, Eye, EyeOff, Info, Shield, Cloud, Settings, RefreshCw,
+  Plug, Search, X, Eye, EyeOff, Info, Shield, Cloud, Settings, RefreshCw, AlertTriangle,
 } from 'lucide-react';
 import {
   INTEGRATION_CONFIGS as RAW_INTEGRATION_CONFIGS,
@@ -41,8 +41,10 @@ interface AgentConnection {
 
 interface SettingEntry {
   key: string;
-  value?: string;
+  value?: string | null;
   hasValue?: boolean;
+  /** Saved, but the server cannot decrypt it. It has to be saved again. */
+  unreadable?: boolean;
   is_inherited?: boolean;
 }
 
@@ -81,6 +83,7 @@ export default function IntegrationsPage() {
   const [formData, setFormData] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [testResult, setTestResult] = useState<TestResult | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
   const [showValues, setShowValues] = useState<Record<string, boolean>>({});
   const [activeCategory, setActiveCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -182,6 +185,7 @@ export default function IntegrationsPage() {
   const getIntegrationStatus = (integrationKey: string) => {
     const config = INTEGRATION_CONFIGS[integrationKey];
     if (!config) return 'not_configured';
+    if (config.fields.some((f: IntegrationField) => settings[f.key]?.unreadable)) return 'unreadable';
     const requiredFields = config.fields.filter((f: IntegrationField) => f.required);
     const hasAllRequired = requiredFields.every((f: IntegrationField) => settings[f.key]?.hasValue);
 
@@ -201,6 +205,7 @@ export default function IntegrationsPage() {
     setFormData(initialData);
     setEditingIntegration(integrationKey);
     setTestResult(null);
+    setRemoveError(null);
   };
 
   const closeEditor = () => {
@@ -215,7 +220,12 @@ export default function IntegrationsPage() {
       const config = INTEGRATION_CONFIGS[editingIntegration as string];
       if (!config) return;
 
+      const hadUnreadable = config.fields.some((f) => settings[f.key]?.unreadable);
+
       for (const field of config.fields) {
+        // An unreadable value opens as an empty field. Left empty, it stays as
+        // it is: saving a toggle must not wipe it. "Remove saved value" does.
+        if (settings[field.key]?.unreadable && !formData[field.key]) continue;
         if (formData[field.key] !== undefined) {
           const payload = {
             key: field.key,
@@ -234,11 +244,25 @@ export default function IntegrationsPage() {
       await fetchSettings();
       setChannelsRefresh((n) => n + 1);
       closeEditor();
+      // The last check still says "error" for the old value. Check the new one.
+      if (hadUnreadable) void handleRefreshHealth();
     } catch (error) {
       console.error('Save failed:', error);
       alert('Failed to save settings');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const removeSavedValue = async (key: string) => {
+    setRemoveError(null);
+    try {
+      const res = await fetch(`/api/settings?key=${encodeURIComponent(key)}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      await fetchSettings();
+      void handleRefreshHealth();
+    } catch (error) {
+      setRemoveError(`Could not remove ${key}: ${(error as Error).message}`);
     }
   };
 
@@ -273,6 +297,7 @@ export default function IntegrationsPage() {
       status === 'connected' ? 'bg-status-success'
       : status === 'agent_connected' ? 'bg-status-info'
       : status === 'configured' ? 'bg-status-warning'
+      : status === 'unreadable' ? 'bg-status-error'
       : 'bg-zinc-500';
     return <span aria-hidden="true" className={`inline-block h-1.5 w-1.5 rounded-full ${color}`} />;
   };
@@ -282,6 +307,7 @@ export default function IntegrationsPage() {
       case 'connected': return 'Connected';
       case 'agent_connected': return 'Agent connected';
       case 'configured': return 'Partial';
+      case 'unreadable': return 'Save again';
       default: return 'Not set';
     }
   };
@@ -299,6 +325,7 @@ export default function IntegrationsPage() {
 
   const connectedCount = allIntegrations.filter(([k]) => getIntegrationStatus(k) === 'connected').length;
   const notConfiguredCount = allIntegrations.length - connectedCount;
+  const unreadableIntegrations = allIntegrations.filter(([k]) => getIntegrationStatus(k) === 'unreadable');
 
   // Count integrations that have at least one agent-specific override
   const overrideProviders = new Set<string>();
@@ -358,7 +385,36 @@ export default function IntegrationsPage() {
       breadcrumbs={['Dashboard', 'Integrations']}
       maturity="stable"
     >
-      {isAdmin && !isDemoMode() && <ApprovalRoutingPanel initialValue={settings[REMOTE_APPROVAL_ROUTING_KEY]?.value} />}
+      {isAdmin && !isDemoMode() && <ApprovalRoutingPanel initialValue={settings[REMOTE_APPROVAL_ROUTING_KEY]?.value ?? undefined} />}
+
+      {unreadableIntegrations.length > 0 && (
+        <div role="alert" className="mb-3 flex items-start gap-3 rounded-lg border border-error/30 bg-error-subtle px-4 py-3">
+          <AlertTriangle size={16} className="mt-0.5 shrink-0 text-error" aria-hidden="true" />
+          <div className="min-w-0 text-sm">
+            <p className="font-medium text-white">Some saved settings can&apos;t be read</p>
+            <p className="mt-1 text-secondary">
+              They were saved with a different encryption key, so DashClaw does not use them.{' '}
+              {isAdmin ? 'Enter the value again to restore the connection.' : 'Ask an admin to enter them again.'}
+            </p>
+            {isAdmin ? (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {unreadableIntegrations.map(([key, config]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => openEditor(key)}
+                    className="rounded-md border border-border bg-surface-secondary px-2.5 py-1 text-xs font-medium text-secondary transition-colors hover:border-border-hover hover:text-white"
+                  >
+                    Fix {config.name}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-1 text-secondary">{unreadableIntegrations.map(([, config]) => config.name).join(', ')}</p>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Instrument rail */}
       <div className="mb-3 grid grid-cols-2 divide-x divide-border overflow-hidden rounded-xl border border-border bg-surface-secondary sm:grid-cols-4">
@@ -497,7 +553,7 @@ export default function IntegrationsPage() {
                         {agentCount} agent{agentCount !== 1 ? 's' : ''}
                       </span>
                     )}
-                    {healthData[key]?.status === 'healthy' && (
+                    {status !== 'unreadable' && healthData[key]?.status === 'healthy' && (
                       <span
                         className="inline-flex items-center gap-1 text-[11px] text-success"
                         title={`Last check: ${healthData[key]?.message}`}
@@ -506,7 +562,7 @@ export default function IntegrationsPage() {
                         Healthy at last check
                       </span>
                     )}
-                    {healthData[key]?.status === 'error' && (
+                    {status !== 'unreadable' && healthData[key]?.status === 'error' && (
                       <span
                         className="inline-flex items-center gap-1 text-[11px] text-error"
                         title={healthData[key]?.message}
@@ -515,7 +571,7 @@ export default function IntegrationsPage() {
                         Error
                       </span>
                     )}
-                    {healthData[key]?.status === 'degraded' && (
+                    {status !== 'unreadable' && healthData[key]?.status === 'degraded' && (
                       <span
                         className="inline-flex items-center gap-1 text-[11px] text-warning"
                         title={healthData[key]?.message}
@@ -626,11 +682,25 @@ export default function IntegrationsPage() {
                         <p className="mt-1 font-mono text-[11px] text-tertiary">
                           {field.key}
                         </p>
+                        {settings[field.key]?.unreadable && (
+                          <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="text-error">The saved value can&apos;t be read. Enter it again.</span>
+                            <button
+                              type="button"
+                              onClick={() => removeSavedValue(field.key)}
+                              className="text-secondary underline underline-offset-2 transition-colors hover:text-white"
+                            >
+                              Remove saved value
+                            </button>
+                          </div>
+                        )}
                       </>
                     )}
                   </div>
                 ))}
               </div>
+
+              {removeError && <p role="alert" className="mt-4 text-sm text-error">{removeError}</p>}
 
               {/* Test Result */}
               {testResult && (

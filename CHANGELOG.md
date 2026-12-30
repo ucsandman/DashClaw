@@ -13,6 +13,10 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ## [Unreleased]
 
+## [5.43.0] - 2026-12-30
+
+Both SDKs changed. Companion versions: CLI 0.13.5, governance plugin 3.5.2 and OpenClaw plugin 1.6.7. The MCP server stays at 3.1.12. Self-hosters need migrations `0081` and `0082`, which repair stored rows.
+
 ### Added
 
 - **Three public incidents on `/stops`.** Each page covers one public report of a coding agent running a destructive command (`git push --force`, `prisma db push --force-reset`, `drizzle-kit push --force`), with the real guard verdict under every pack. A fresh install allows all three, and the pages say so and name the rule that holds them. Every quote was compared exactly with the original report.
@@ -69,6 +73,11 @@ Re-run your installer to get the hook fixes: `dashclaw install claude`, `dashcla
 
 ### Fixed
 
+- **A saved setting that can no longer be decrypted is reported, and its ciphertext is never used as the credential.** This happens when `ENCRYPTION_KEY` is not the key the value was saved with. Health checks, native notifications and AI provider calls used the encrypted text as if it were the key, token or URL, and could send it to the outside service. Discord alerts were dropped without a trace.
+  - `/integrations` showed such a setting as connected. It now says **Save again**, lists what needs fixing, and lets an admin enter the value again or remove it. The external provider form on `/policies` says so too, and saving that form no longer replaces an unreadable URL with a blank.
+  - The log names the setting: `[ENCRYPTION] Decryption failed for setting DISCORD_WEBHOOK_URL`.
+  - `GET /api/settings` returns `unreadable` for each row. The value of an unreadable row is `null`; before, it was `null` or masked ciphertext.
+  - An empty field saved on `/integrations` counts as empty. Its encrypted form used to count as a saved credential.
 - **Asks a person denied no longer count toward the interruption limit.** The limit turns a rule or a command that asks too often into a warning. It counted every ask. It now leaves out the ones a person answered with Deny, for the hooks, the SDKs, MCP and OpenClaw. On `/policies`, the Misfire card, which offers to stop asking about a command, leaves them out too, and both cards say so.
 - **A webhook policy saved from the form with its default settings is accepted.** Two checks refused it, one after the other. The validator behind `POST /api/policies` did not accept the form's default `on_timeout`, `require_approval`, although the guard has always supported it. It now accepts `allow`, `block` and `require_approval`, and the error message names all three. The next check answered 409 `NO_WATCH_TIER`, because a webhook rule can only interrupt and the form left the Short List box off. The form now puts a webhook rule on the Short List itself and says so, as it already does for `execution_profile` and `hard_deny`. The rule still takes one of the ten slots, and a full list still refuses it. **Ungrantable** stays a choice. API callers still have to send `short_list: true`.
 - **A webhook rule is no longer shown as one that always blocks.** The Short List marked every webhook rule BLOCK, "Refuses outright. Never waits on you", because nothing read the rule's own setting. It is now HOLD, or BLOCK when `on_timeout` is `block`, and the line says that your endpoint decides. The rule table and the receipt on `/connect` follow. A webhook rule sent to the API with `action: "warn"` was treated as one that only records, a key the guard ignores for this type. It now needs `short_list: true` like any other webhook rule, and one already stored that way appears on the Short List and counts toward the ten.

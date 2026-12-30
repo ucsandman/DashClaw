@@ -14,6 +14,23 @@ Entries are newest-first.
 
 <!-- digest-posted: 2026-08-08 -->
 
+## 2026-12-30: 5.43.0, the fixes of one day in a release
+
+This release carries what was merged after 5.42.0: the rules and permissions
+in the five entries below, redaction for current key formats, the SDK mask that
+hid a command behind a secret, hooks that a project's `.env` can no longer
+loosen, and JSON that was stored twice on Postgres servers other than Neon. The
+changelog lists each one with what it does not cover.
+
+Platform and both SDKs are 5.43.0, the CLI is 0.13.5, the governance plugin
+3.5.2 and the OpenClaw plugin 1.6.7. The MCP server did not change. Migrations
+`0081` and `0082` repair stored rows. The hook fixes reach a machine only when
+its installer runs again.
+
+It also opens the three public incident pages on `/stops`. A fresh install
+allows all three commands, and the pages say so. I compared every quote with
+the original report. No person did, and the pages do not claim one.
+
 ## 2026-12-30: a rule that looks active has to be able to fire
 
 People write a host the way they know it: as a full address, with a star in
