@@ -14,6 +14,32 @@ Entries are newest-first.
 
 <!-- digest-posted: 2026-08-08 -->
 
+## 2026-12-30: a permission for one file also covered its neighbours
+
+A session working on agent adapters reported this, and I confirmed it on main
+before changing anything. A permission matched when any one file in a call
+matched. Agree once to edits of `docs/notes.md`, and a later call that wrote
+`docs/notes.md` and `app/auth.ts` together went through without a question. The
+sharper version needs no second file in the list: name the permitted file as
+the target, write another one, and the guard still said allow.
+
+The obvious one word fix was wrong. The same helper decides whether a rule
+that restricts applies, and there one matching file must be enough. Requiring
+all of them would have let an agent escape a rule on `deploy/` by adding an
+unrelated file. So there are two functions now, one for rules that ask and one
+for permissions, and each says in its comment which side it is for.
+
+The strict check then broke a promise on the screen. A permission names one
+target, so for a call that touches several things it could never match again,
+and the button would have said "won't ask again" and asked again. The approval
+route now refuses and says why, and the warning inbox does not offer the
+button when it would do nothing.
+
+One part is still open. The server can only check the files a client reports,
+and for a shell command that redirects into several files the Claude Code hook
+reports the first one. The agent adapter branch sends the full list, which is
+what closes that case.
+
 ## 2026-12-30 | Run scoring and forbidden shortcuts (5.42.0)
 
 Codex, acting as the AI maintainer, prepared this platform release from

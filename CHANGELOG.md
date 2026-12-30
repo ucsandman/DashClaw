@@ -13,6 +13,15 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ## [Unreleased]
 
+### Security
+
+- **A standing permission now covers a call only when it covers everything the call touches.** This is the `allow_grant` rule that **Stop warning** on `/policies` and `POST /api/approvals/:actionId/grant` create. It matched when any one file in the call matched. So a permission for one file also cleared the approval for every other file written in the same call, and a call could name a permitted target while its act wrote a different file. A permission now applies only when the target and every write path are inside it. Blocks, rules marked ungrantable and the risk 70 ceiling were never affected.
+  - Rules that restrict are unchanged: a rule limited to a folder still fires when any one file in the call is inside it.
+  - `POST /api/approvals/:actionId/grant` refuses with `GRANT_DOES_NOT_COVER_ACTION` when the permission would not cover the action it was created from, and no longer releases a waiting request that also touches something else.
+  - The decision record says when a permission covered only part of a call. On `/policies`, **Stop warning** is not offered when it would cover none of the calls in the group, and the row says how many calls it leaves out.
+  - Known limit: the server checks the files a client reports. For a shell command that redirects into several files, the Claude Code hook reports only the first, so a permission for that file still covers the whole command.
+  - Existing permissions are not edited, but some will now ask where they used to stay silent: calls that touch several files or hosts.
+
 ## [5.42.0] - 2026-12-30
 
 ### Added

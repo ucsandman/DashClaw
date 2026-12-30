@@ -4,6 +4,7 @@ import {
   normalizeTarget,
   shapeKey,
   grantMatches,
+  targetPrefixMatches,
   extractDecisionShape,
   prefixMatches,
   precedentKey,
@@ -160,6 +161,51 @@ describe('grantMatches', () => {
       { action_type: 'write', target_prefix: 'sdk/lib/' },
       { action_type: 'write', write_paths: ['sdk/lib/deep/file.ts'] },
     )).toBe(true);
+  });
+});
+
+// A grant used to match when ANY file in the call matched, so a permission for
+// one file also cleared the approval for every other file in the same call.
+describe('grantMatches covers the whole call, not one file of it', () => {
+  const onFile = { action_type: 'apply', target_prefix: 'docs/notes.md' };
+  const onFolder = { action_type: 'apply', target_prefix: 'src/' };
+  const call = (over: Record<string, unknown>) => ({ action_type: 'apply', ...over });
+
+  it.each([
+    ['a second file in write_paths', onFile, { target: 'docs/notes.md', write_paths: ['docs/notes.md', 'app/auth.ts'] }],
+    ['the other file listed first', onFile, { target: 'docs/notes.md', write_paths: ['app/auth.ts', 'docs/notes.md'] }],
+    ['no target, one file outside', onFolder, { write_paths: ['src/a.ts', 'deploy/prod.yml'] }],
+    ['a target outside, files inside', onFolder, { target: 'deploy/prod.yml', write_paths: ['src/a.ts'] }],
+    ['a granted host that also writes a file', { action_type: 'apply', target_prefix: 'api.stripe.com' },
+      { target: 'https://api.stripe.com/v1', write_paths: ['.env'] }],
+  ])('does not match: %s', (_name, rules, context) => {
+    expect(grantMatches(rules, call(context))).toBe(false);
+  });
+
+  it.each([
+    ['the same file as target and write path', onFile, { target: 'docs/notes.md', write_paths: ['docs/notes.md'] }],
+    ['several files, all inside the folder', onFolder, { target: 'src/a.ts', write_paths: ['src/a.ts', 'src/deep/b.ts'] }],
+    ['a target and an empty write path list', onFile, { target: 'docs/notes.md', write_paths: [] }],
+    ['a target and no write path list', onFile, { target: 'docs/notes.md', write_paths: null }],
+  ])('still matches: %s', (_name, rules, context) => {
+    expect(grantMatches(rules, call(context))).toBe(true);
+  });
+
+  // Nothing says what these entries touch, so the grant cannot claim to cover them.
+  it.each([
+    ['an entry that is not text', ['docs/notes.md', { path: 'app/auth.ts' }]],
+    ['a blank entry', ['docs/notes.md', '  ']],
+    ['a value that is not a list', 'app/auth.ts'],
+  ])('does not match: %s', (_name, writePaths) => {
+    expect(grantMatches(onFile, call({ target: 'docs/notes.md', write_paths: writePaths }))).toBe(false);
+  });
+});
+
+// The same prefix on a rule that RESTRICTS must keep firing on any one file:
+// one protected file in a call of ten is reason enough to ask.
+describe('targetPrefixMatches stays any-match for restricting rules', () => {
+  it('matches when only one of several files is inside the prefix', () => {
+    expect(targetPrefixMatches('deploy/', { target: 'src/a.ts', write_paths: ['src/a.ts', 'deploy/prod.yml'] })).toBe(true);
   });
 });
 

@@ -207,18 +207,44 @@ export function prefixMatches(prefix: string, candidate: string): boolean {
   return candidate.endsWith(`.${prefix}`);
 }
 
-/** Does this guard context's target (or any write path) match a target prefix? */
+/**
+ * Everything a guard context says it touches: its target plus every write path,
+ * normalized. An entry that names nothing readable comes back as null, so each
+ * caller decides what an unknown file means for it.
+ */
+function touchedTargets(context: GrantContext): Array<string | null> {
+  const touched: Array<string | null> = [];
+  const target = normalizeTarget(typeof context.target === 'string' ? context.target : null);
+  if (target) touched.push(target);
+  const paths = context.write_paths;
+  if (paths === undefined || paths === null) return touched;
+  if (!Array.isArray(paths)) return [...touched, null];
+  for (const p of paths) touched.push(normalizeTarget(typeof p === 'string' ? p : null));
+  return touched;
+}
+
+/**
+ * Does this guard context's target (or any write path) match a target prefix?
+ *
+ * For rules that RESTRICT. One matching file is reason enough for a rule to
+ * fire. Never use it to permit something: see targetPrefixCovers.
+ */
 export function targetPrefixMatches(prefix: string, context: GrantContext): boolean {
-  const candidates: string[] = [];
-  const t = normalizeTarget(typeof context.target === 'string' ? context.target : null);
-  if (t) candidates.push(t);
-  if (Array.isArray(context.write_paths)) {
-    for (const p of context.write_paths) {
-      const n = normalizeTarget(typeof p === 'string' ? p : null);
-      if (n) candidates.push(n);
-    }
-  }
-  return candidates.some((c) => prefixMatches(prefix, c));
+  return touchedTargets(context).some((t) => t !== null && prefixMatches(prefix, t));
+}
+
+/**
+ * Is EVERYTHING this guard context touches inside a target prefix?
+ *
+ * For grants, which PERMIT. A grant names what a person agreed to, so one file
+ * inside it says nothing about the other files in the same call. Until
+ * 2026-12-30 grants used targetPrefixMatches, and "don't ask again" for one
+ * file cleared the approval for every file written alongside it. An entry
+ * nobody can read is not covered, and neither is a call that names nothing.
+ */
+export function targetPrefixCovers(prefix: string, context: GrantContext): boolean {
+  const touched = touchedTargets(context);
+  return touched.length > 0 && touched.every((t) => t !== null && prefixMatches(prefix, t));
 }
 
 /** Does an allow_grant's shape match this guard context? */
@@ -248,7 +274,19 @@ export function grantMatches(rules: GrantRules, context: GrantContext): boolean 
     return precedentGrantMatches(rules.precedent_flags, context);
   }
   if (rules.target_prefix === undefined || rules.target_prefix === null) return true;
-  return targetPrefixMatches(String(rules.target_prefix), context);
+  return targetPrefixCovers(String(rules.target_prefix), context);
+}
+
+/**
+ * Does this grant name something in the call, but not all of it? Only used to
+ * say so in the decision record. Without it the operator sees a live grant, a
+ * matching file, and an approval request that nothing explains.
+ */
+export function grantCoversOnlyPart(rules: GrantRules, context: GrantContext): boolean {
+  return typeof rules.target_prefix === 'string'
+    && targetPrefixMatches(rules.target_prefix, context)
+    && !grantMatches(rules, context)
+    && grantMatches({ ...rules, target_prefix: undefined }, context);
 }
 
 // ── Precedent grants ────────────────────────────────────────────────────────

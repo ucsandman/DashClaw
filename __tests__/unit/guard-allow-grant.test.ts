@@ -242,3 +242,49 @@ describe('allow_grant F1 guards', () => {
     expect((res.warnings || []).join(' ')).toContain('ungrantable');
   });
 });
+
+describe('allow_grant on a call that touches more than the grant names', () => {
+  beforeEach(() => __resetGuardCaches());
+  const decide = async (context: Record<string, unknown>, gate: Record<string, unknown> = {}) => {
+    const sql = createSqlMock({ taggedResponses: [rows([
+      { policy_type: 'require_approval', rules: { action_types: ['apply'], ...gate } },
+      { policy_type: 'allow_grant', name: 'Notes grant', rules: { action_type: 'apply', target_prefix: 'docs/notes.md' } },
+    ])] });
+    return evaluateGuard(freshOrg(), {
+      agent_id: 'agent_1', action_type: 'apply', declared_goal: 'edit files', ...context,
+    }, sql);
+  };
+
+  it('allows the granted file on its own', async () => {
+    const res = await decide({ target: 'docs/notes.md', write_paths: ['docs/notes.md'] });
+    expect(res.decision).toBe('allow');
+  });
+
+  it('asks when the call also writes a file nobody granted', async () => {
+    const res = await decide({ target: 'docs/notes.md', write_paths: ['docs/notes.md', 'app/auth.ts'] });
+    expect(res.decision).toBe('require_approval');
+    expect((res.warnings || []).join(' ')).toContain('Notes grant: grant does not cover everything this action touches');
+  });
+
+  it('says nothing about a grant for an unrelated file', async () => {
+    const res = await decide({ target: 'src/a.ts', write_paths: ['src/a.ts'] });
+    expect(res.decision).toBe('require_approval');
+    expect((res.warnings || []).join(' ')).not.toContain('Notes grant');
+  });
+
+  // The guard adds act.file.path to write_paths itself, so a client cannot hide
+  // the real file behind a granted target.
+  it('asks when the act writes a different file than the target says', async () => {
+    const res = await decide({
+      target: 'docs/notes.md', act: { kind: 'file', file: { path: 'app/auth.ts', content_excerpt: 'x', bytes: 1 } },
+    });
+    expect(res.decision).toBe('require_approval');
+  });
+
+  it('a rule limited to a folder still fires when one of several files is in it', async () => {
+    const res = await decide(
+      { target: 'src/a.ts', write_paths: ['src/a.ts', 'deploy/prod.yml'] }, { target_prefix: 'deploy/' },
+    );
+    expect(res.decision).toBe('require_approval');
+  });
+});
