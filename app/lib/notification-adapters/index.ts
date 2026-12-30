@@ -3,7 +3,7 @@ import { discordAdapter } from './discord';
 import { linearAdapter } from './linear';
 import { githubAdapter } from './github';
 import { emailAdapter } from './email';
-import { decrypt } from '../encryption';
+import { readSettingValue, unreadableSettingMessage } from '../setting-value';
 
 /**
  * A governance signal as surfaced to native notification adapters. Field
@@ -68,26 +68,27 @@ export async function deliverNativeNotifications(
   sql?: unknown,
 ): Promise<NotificationResult[]> {
   // Settings rows are stored raw (encrypted values are ciphertext); decrypt
-  // sensitive values before handing them to adapters, mirroring the read-site
-  // decryption in integration-health.js / GET /api/settings. Non-encrypted
-  // rows pass through unchanged.
+  // sensitive values before handing them to adapters. A value that cannot be
+  // decrypted is left out, so its ciphertext is never sent as a credential.
   const creds: AdapterCreds = {};
+  const unreadable = new Set<string>();
   for (const s of settings) {
-    let val = s.value;
-    if (s.encrypted && val) {
-      const decrypted = decrypt(val, `${orgId}:${s.key}`);
-      if (decrypted) val = decrypted;
-    }
-    creds[s.key] = val ?? undefined;
+    const read = readSettingValue(orgId, s);
+    creds[s.key] = read.value ?? undefined;
+    if (read.unreadable) unreadable.add(s.key);
   }
 
   const results: NotificationResult[] = [];
   for (const adapter of ADAPTERS) {
-    const hasKey = adapter.requiredKeys.some((k) => creds[k]);
-    if (!hasKey) continue;
-
     const enabledKey = `DASHCLAW_ALERTS_${adapter.name.toUpperCase()}`;
     if (creds[enabledKey] === 'false') continue;
+
+    const hasKey = adapter.requiredKeys.some((k) => creds[k]);
+    if (!hasKey) {
+      const lost = adapter.requiredKeys.find((k) => unreadable.has(k));
+      if (lost) results.push({ provider: adapter.name, success: false, message: unreadableSettingMessage(lost) });
+      continue;
+    }
 
     try {
       const result = await adapter.send(signals, creds, orgId);

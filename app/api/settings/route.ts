@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import { getSql } from '../../lib/db';
 import { getOrgId, getOrgRole, getUserId } from '../../lib/org';
 import { logActivity } from '../../lib/audit';
-import { encrypt, decrypt } from '../../lib/encryption';
+import { encrypt } from '../../lib/encryption';
+import { readSettingValue } from '../../lib/setting-value';
 import {
   ensureSettingsTable,
   getSettings,
@@ -54,18 +55,19 @@ export async function GET(request: Request) {
     const canDecrypt = isApiKeyRequest && role === 'admin';
 
     const processed = settings.map((s: any) => {
+      // Read every encrypted row, also when the value will be masked: a saved
+      // value that no longer decrypts must not look like a working one.
+      const { value: plain, unreadable } = readSettingValue(orgId, s);
+      const hasValue = unreadable || !!plain;
       let val = s.value;
       const sensitive = s.encrypted || shouldAutoEncrypt(s.key, false);
       const shouldMask = !canDecrypt && (sensitive || role !== 'admin');
 
-      if (val !== undefined && val !== null) {
-        if (s.encrypted && canDecrypt) {
-          try {
-            val = decrypt(val, `${orgId}:${s.key}`);
-          } catch (err) {
-            console.error('[SETTINGS] Decryption failed for key:', s.key);
-            val = '[DECRYPTION_FAILED]';
-          }
+      if (unreadable) {
+        val = null;
+      } else if (val !== undefined && val !== null) {
+        if (s.encrypted && (canDecrypt || !hasValue)) {
+          val = plain;
         } else if (shouldMask) {
           val = maskValue(val);
         }
@@ -74,7 +76,8 @@ export async function GET(request: Request) {
       return {
         ...s,
         value: val,
-        hasValue: !!s.value
+        hasValue,
+        unreadable
       };
     });
 
