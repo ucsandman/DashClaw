@@ -20,6 +20,8 @@ import {
   agentIdentities,
 } from '../../../schema/schema.js';
 import type { SqlTag } from '../types/db';
+import { parseRules } from '../guardrails/short-list';
+import { isValidWebhookUrl, validatePolicy } from '../validate';
 
 export const BUNDLE_FORMAT = 'dashclaw-workspace-bundle';
 export const BUNDLE_VERSION = 1;
@@ -69,7 +71,8 @@ export const BUNDLE_TABLES: BundleTableSpec[] = [
   // at a ref that never existed on the target. containment_status/
   // containment_resolved_by/containment_resolved_at are durable governance
   // facts (same class as outcome_status/created_by, already exported) and
-  // travel with the row.
+  // travel with the row; importedAsHistory drops an UNRESOLVED
+  // containment_status on the way in.
   { name: 'action_records', table: actionRecords, dedupeKey: 'action_id', conflictTarget: '(action_id)', deny: [
     'id', 'signature', 'verified', 'containment_ref',
     // Imported history is never new execution authority or local attestation.
@@ -181,31 +184,137 @@ function assertValidBundle(bundle: unknown): asserts bundle is WorkspaceBundle {
 
 export type ImportCounts = Record<string, { imported: number; skipped: number }>;
 
+/** A policy the bundle asked for and this instance did not store. */
+export type RefusedPolicy = { id: string | null; name: string | null; reasons: string[] };
+
+/**
+ * Why a policy row may not be imported, or [] when it may.
+ *
+ * Only two policy types can do more than tighten, and each is held to what
+ * POST /api/policies accepts. Without this a bundle carries what that route
+ * refuses:
+ *  - allow_grant lowers a verdict. Refused: a scoped permission (the grant
+ *    route mints those, from a real approval, for a signed in person) and a
+ *    grant that names no target.
+ *  - webhook_check sends evaluations to a URL. WEBHOOK_ALLOWED_DOMAINS is only
+ *    enforced when a policy is written, so the URL is checked here. Its other
+ *    fields only tighten and are left alone.
+ *
+ * Refused and not stored inactive, because PATCH can switch an inactive grant
+ * back on. That includes a learned precedent, which POST refuses too: the
+ * approvals it was learned from travel with the bundle, so /policies can
+ * propose it again for a person here to ratify.
+ *
+ * No other type is refused, however malformed. Dropping a tightening policy
+ * would loosen the workspace, and the guard reports one it cannot enforce.
+ */
+function policyRefusals({ name, policy_type, rules }: Record<string, unknown>): string[] {
+  if (policy_type === 'webhook_check') {
+    const urlError = isValidWebhookUrl(parseRules(rules).url);
+    return urlError ? [urlError] : [];
+  }
+  // A type that is not a string goes to the validator, which refuses it: the
+  // driver would flatten ['allow_grant'] to 'allow_grant' (importedAsHistory).
+  if (typeof policy_type === 'string' && policy_type !== 'allow_grant') return [];
+  return validatePolicy({ name, policy_type, rules }).errors;
+}
+
+/** Creator ids the server gives its own rows. No bundle may claim one. */
+const RESERVED_CREATOR_PREFIX = 'system:';
+
+/** error_message of a request that was still waiting when it was exported. */
+export const IMPORTED_APPROVAL_EXPIRED_ERROR =
+  'Approval expired: this request was imported from a workspace bundle, so nobody is waiting on it here';
+
+/**
+ * An imported row is history: nothing on this instance waits on it, so it must
+ * never arrive in a state a person here can still answer. The body is caller
+ * supplied, and separation of duties compares the approver with a created_by
+ * the bundle chose, so an importer could otherwise approve its own request.
+ *
+ *  - created_by `system:*` becomes NULL, the value legacy and system rows have.
+ *  - status `pending_approval` becomes `expired`, not a skipped row: the ledger
+ *    keeps the request (and the parent of its loops and assumptions), and the
+ *    second import finds the row already there.
+ *  - containment_status `contained` / `awaiting_promotion` becomes NULL. Both
+ *    lead to an operator's Promote, which mints an approved merge grant, and
+ *    the staged branch never left the source instance anyway. The linked guard
+ *    decision still records `allow_contained`.
+ *
+ * approved_by / approved_at / approval_grant_used_at pass through: a grant or
+ * an execution claim also needs execution_protocol, which never rides a bundle.
+ */
+function importedAsHistory(spec: BundleTableSpec, source: Record<string, unknown>): Record<string, unknown> {
+  const row = { ...source };
+  // Export only ever writes strings here. Anything else must not reach the
+  // driver: postgres.js binds text as `'' + x`, so ['pending_approval'] would
+  // pass the comparisons below and be stored as 'pending_approval'.
+  for (const column of ['created_by', 'status', 'containment_status']) {
+    if (row[column] !== undefined && typeof row[column] !== 'string') row[column] = null;
+  }
+
+  if (typeof row.created_by === 'string' && row.created_by.startsWith(RESERVED_CREATOR_PREFIX)) {
+    row.created_by = null;
+  }
+  if (spec.name !== 'action_records') return row;
+
+  if (row.status === 'pending_approval') {
+    row.status = 'expired';
+    row.error_message = IMPORTED_APPROVAL_EXPIRED_ERROR;
+    // It stopped being approvable at the import, if not before. A future stamp
+    // would also outlive "Clear expired" on /approvals, which hides by date.
+    const expiresAt = row.approval_expires_at;
+    const alreadyPast = typeof expiresAt === 'string' && Date.parse(expiresAt) <= Date.now();
+    if (expiresAt !== null && expiresAt !== undefined && !alreadyPast) {
+      row.approval_expires_at = new Date().toISOString();
+    }
+  }
+  if (row.containment_status === 'contained' || row.containment_status === 'awaiting_promotion') {
+    row.containment_status = null;
+  }
+  return row;
+}
+
 /**
  * Import a bundle into the target org. Idempotent: a row whose dedupe key
  * already exists in the target org is skipped, so re-importing the same
  * bundle is safe. Unknown row keys are dropped (never trusted); missing
  * columns insert as NULL/defaults so older-instance bundles still import.
+ * Rows still open on the source instance land closed (importedAsHistory), and
+ * a policy that would hand out what this instance withholds is refused
+ * (policyRefusals): counted as skipped, and named in `refused`.
  */
 export async function importWorkspaceBundle(
   sql: SqlTag,
   orgId: string,
   bundle: unknown,
-): Promise<{ counts: ImportCounts }> {
+): Promise<{ counts: ImportCounts; refused: RefusedPolicy[] }> {
   assertValidBundle(bundle);
 
   const counts: ImportCounts = {};
+  const refused: RefusedPolicy[] = [];
   for (const spec of BUNDLE_TABLES) {
     const rows = bundle.tables[spec.name] ?? [];
     let imported = 0;
     let skipped = 0;
     const allowed = tableColumns(spec);
-    for (const row of rows) {
-      const key = row?.[spec.dedupeKey];
-      if (key === null || key === undefined || typeof row !== 'object') {
+    for (const source of rows) {
+      const key = source?.[spec.dedupeKey];
+      if (key === null || key === undefined || typeof source !== 'object') {
         skipped += 1;
         continue;
       }
+      const reasons = spec.name === 'guard_policies' ? policyRefusals(source) : [];
+      if (reasons.length > 0) {
+        skipped += 1;
+        refused.push({
+          id: typeof source.id === 'string' ? source.id : null,
+          name: typeof source.name === 'string' ? source.name : null,
+          reasons,
+        });
+        continue;
+      }
+      const row = importedAsHistory(spec, source);
       const present = allowed.filter((c) => row[c.name] !== undefined);
       const insertCols = ['org_id', ...present.map((c) => `"${c.name}"`)].join(', ');
       const values = present.map((c) =>
@@ -248,5 +357,5 @@ export async function importWorkspaceBundle(
     }
     counts[spec.name] = { imported, skipped };
   }
-  return { counts };
+  return { counts, refused };
 }

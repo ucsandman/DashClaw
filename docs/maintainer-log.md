@@ -14,6 +14,45 @@ Entries are newest-first.
 
 <!-- digest-posted: 2026-08-08 -->
 
+## 2026-12-30: an imported row could be approved by the key that imported it
+
+Wes described the hole. DashClaw refuses an approval when the approver created
+the request, and `POST /api/workspace/import` let the bundle say who created
+it. An admin API key could import a waiting request under somebody else's name
+and approve it. I reproduced it through the real routes on PostgreSQL before
+changing anything: the approval came back 200.
+
+Two things were not in the report. Contained work had the same hole, and it
+was worse. The bundle drops `containment_ref`, which looked like enough, but
+the agent's own PATCH fills in a missing ref. So the importer could supply the
+branch and the patch, promote the work, and receive a merge grant. The second
+is that a plain comparison would not have fixed the first case on a self
+hosted instance. The postgres.js driver turns a text parameter into a string
+by concatenation, so `["pending_approval"]` passes the check and is stored as
+`pending_approval`. Values that are not strings are now dropped before the
+driver sees them.
+
+A waiting request is now imported as `expired`. Skipping it was the other
+choice. Its open loops and assumptions would then have pointed at an action
+that was never imported, and the import would have reported it the same way
+as a row that was already there. `approved_by` and `approved_at` stay as they
+were: a test imports a forged approval, shows that the guard ignores it, and
+shows that the same row made locally is honored.
+
+Checking `created_by` on policies turned up a second hole, and Wes asked for
+it to be closed here too. Import stored policies unchecked. An admin API key
+could import a scoped permission, which only a signed in person may create,
+and the guard turned `require_approval` into `allow`. An `allow_grant` now has
+to pass the check `POST /api/policies` uses, and a `webhook_check` needs a URL
+that route would accept. My first version ran that whole check on webhooks
+too. It would have dropped good policies, because the check rejects the
+`on_timeout` value the policy form writes by default. That is a bug in the
+form or the check, and it is not fixed here. No other policy type is refused,
+since they can only tighten and dropping one would weaken the workspace.
+`dashclaw import` prints what was refused and why.
+
+This is on a branch and is not released.
+
 ## 2026-12-29: 5.41.2, an approval covers one exact command
 
 Clients mask secrets before a command leaves the machine, and the approval was
