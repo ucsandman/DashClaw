@@ -371,7 +371,7 @@ describe('scanSensitiveData: private key blocks', () => {
   it.each(['PRIVATE KEY', 'RSA PRIVATE KEY', 'OPENSSH PRIVATE KEY', 'ENCRYPTED PRIVATE KEY', 'PGP PRIVATE KEY BLOCK'])(
     'redacts the body and the END line of a %s', (label) => {
       const result = scanSensitiveData(`before\n${pem(label)}\nafter`);
-      expect(result.redacted).toBe('before\n[REDACTED:private_key]\nafter');
+      expect(result.redacted).toBe('before\n[REDACTED:private_key_may_hide_a_command]\nafter');
       expect(names(pem(label))).toEqual(['private_key']);
     });
 
@@ -400,16 +400,16 @@ describe('scanSensitiveData: private key blocks', () => {
       ];
       for (const text of variants) {
         const { redacted } = scanSensitiveData(text);
-        expect(redacted).toContain('[REDACTED:private_key]');
+        expect(redacted).toContain('[REDACTED:private_key_may_hide_a_command]');
         // A short last line may stay: it is of no use without the rest.
         for (const line of lines.slice(1, -1).filter((l) => l.length >= 40)) expect(redacted).not.toContain(line);
       }
-      expect(JSON.parse(scanSensitiveData(once).redacted).key).toMatch(/^\[REDACTED:private_key\]/);
+      expect(JSON.parse(scanSensitiveData(once).redacted).key).toMatch(/^\[REDACTED:private_key_may_hide_a_command\]/);
     }
   });
 
   it('redacts the complete body lines when a length cap cut off the END line', () => {
-    expect(scanSensitiveData(pem('PRIVATE KEY').slice(0, 120)).redacted).toBe(`[REDACTED:private_key]\n${PEM_LINE.slice(0, 27)}`);
+    expect(scanSensitiveData(pem('PRIVATE KEY').slice(0, 120)).redacted).toBe(`[REDACTED:private_key_may_hide_a_command]\n${PEM_LINE.slice(0, 27)}`);
   });
 
   it('never hides a command or prose placed after a marker', () => {
@@ -443,7 +443,7 @@ describe('scanSensitiveData: passwords without quotes and in JSON', () => {
     [`password: ${FAKE_PASSWORD}`, '[REDACTED:password_field]'],
     [`host=db user=app password=${FAKE_PASSWORD}`, 'host=db user=app [REDACTED:password_field]'],
     [`docker login --password ${FAKE_PASSWORD} reg`, 'docker login [REDACTED:password_field] reg'],
-    [`DB_PASSWORD=${FAKE_PASSWORD},password: ${FAKE_PASSWORD}`, 'DB_[REDACTED:password_field],[REDACTED:password_field]'],
+    [`DB_PASSWORD=${FAKE_PASSWORD},password: ${FAKE_PASSWORD}`, 'DB_[REDACTED:password_field],[REDACTED:password_field_may_hide_a_command]'],
     ['DB_PASSWORD=Fake9921.Pass7788', 'DB_[REDACTED:password_field]'],
     ['DB_PASSWORD=Fake9921[x]Pass', 'DB_[REDACTED:password_field]'],
   ])('redacts %s', (text, expected) => {
@@ -518,13 +518,6 @@ describe('scanSensitiveData: a mark that may cover a command', () => {
     expect(scanSensitiveData('psql postgres://app:pw;reboot;x@db.example.com/main').redacted)
       .toMatch(/^psql \[REDACTED:\w+_may_hide_a_command\]/);
     expect(scanSensitiveData(`password="${FAKE_PASSWORD}; reboot"`).redacted).toBe('[REDACTED:password_field_may_hide_a_command]');
-  });
-
-  it('adds no warning to an ordinary password, token or key block', () => {
-    const text = [`DB_PASSWORD=${FAKE_PASSWORD} deploy`, `github_pat_${FILLER}${FILLER}`, pem('PRIVATE KEY'), JSON.stringify(pem('RSA PRIVATE KEY'))].join(' ; ');
-    const { redacted } = scanSensitiveData(text);
-    expect(redacted.match(/\[REDACTED:/g)).toHaveLength(4);
-    expect(redacted).not.toContain('may_hide');
   });
 
   it.each([

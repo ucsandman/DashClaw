@@ -498,7 +498,7 @@ Current cron endpoints (see `vercel.json` for the registered schedule on the hos
 
 ### DLP Redaction (On Write + Before External Calls)
 
-DashClaw scans and redacts common secret patterns in two places. The patterns cover OpenAI (including project, service account and admin keys), Anthropic, AWS, GitHub (classic and fine-grained), Google, Stripe, Slack, npm and DashClaw keys, JWTs, bearer tokens, whole private key blocks, credentials in URLs and connection strings, and passwords with or without quotes, including JSON fields. The list lives in `app/lib/security.ts`.
+DashClaw scans and redacts common secret patterns in two places. The patterns cover OpenAI (including project, service account and admin keys), Anthropic, AWS, GitHub (classic and fine-grained), Google, Stripe, Slack, npm and DashClaw keys, JWTs, bearer tokens, private key blocks, credentials in URLs and connection strings, and common spellings of passwords, including JSON fields. The list lives in `app/lib/security.ts`.
 
 - Before storing user/agent free-text in high-risk ingestion endpoints (docs/snippets/content/sync/actions/loops/assumptions/approvals).
 - Before sending content to external LLM APIs (embeddings + semantic guardrails), to reduce third-party exfil risk.
@@ -508,7 +508,8 @@ Limitations:
 - DLP is pattern-based and can miss secrets (false negatives) or redact benign strings (false positives).
 - Treat it as defense-in-depth; you should still keep secrets out of free text whenever possible.
 - Redaction runs when a row is written. A pattern added in a later version does not change rows that are already stored: replace a key that was recorded in clear text, then clean up the old row.
-- A password without quotes ends at the first shell operator, so that a command placed behind it stays visible to the person approving. Where a hidden value may itself hold a command, the mark ends in `_may_hide_a_command`. The price: a password without quotes or in JSON that contains a shell operator, `$name`, a comma, a brace, a quote, a backslash or a percent escape keeps its tail, and a short last line of a private key can remain.
+- A password without quotes ends at the first shell operator, so that a command placed behind it stays visible to the person approving. Where a hidden value may itself hold a command, the mark ends in `_may_hide_a_command`. The check leans towards warning: private key blocks always carry it.
+- Examples of what stays readable: the tail of a password without quotes or in JSON that contains a shell operator, `$name`, a comma, a brace, a quote, a backslash or a percent escape, and all of it when that character is among the first few. Short passwords, and lower case or JSON spellings whose value is only letters, has spaces, looks like a path or looks like a placeholder (`changeme...`). The value of `--password "..."` in quotes, in the stored row. Other names, such as `APP_PASS` or `--admin-password`. The short last line of a private key, and key lines that carry a log prefix such as a timestamp.
 
 ### Webhook Security (SSRF + Optional Signing)
 

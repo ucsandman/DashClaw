@@ -15,10 +15,11 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ### Security
 
-- **Secret redaction covers current key formats.** These were stored in clear text and are now redacted: fine-grained GitHub tokens (`github_pat_`), OpenAI project, service account and admin keys, Google API keys, npm tokens, DashClaw API keys (`oc_live_`), passwords without quotes (`DB_PASSWORD=...`, `password: ...`, `--password ...`), and passwords and API keys in JSON fields. For a private key the whole block is removed. Before, only the BEGIN line was.
+- **Secret redaction covers current key formats.** These were stored in clear text and are now redacted: fine-grained GitHub tokens (`github_pat_`), OpenAI project, service account and admin keys, Google API keys, npm tokens, DashClaw API keys (`oc_live_`), passwords without quotes (`DB_PASSWORD=...`, `password: ...`, `--password ...`), and passwords and API keys in JSON fields. For a private key the lines of the block are removed too. Before, only the BEGIN line was. `docs/SECURITY.md` gives examples of what stays readable.
 - Redaction works by position. It could replace an earlier copy of the same text and leave the matched one in place, or leave the rest of a token that wraps a JWT.
 - Rows that are already stored do not change. If one of these formats may have been recorded, replace that key and clean up the old rows. With `DASHCLAW_AUTOSCAN_BLOCK` on, content that carries one of these formats is now blocked.
-- The new password rules end at the first shell operator, so a command behind the password stays visible to the reviewer. A mark that may cover a second command says so, as in 5.41.2. A bare word given to a PowerShell variable (`$password = Clear-Disk`) stays visible, because PowerShell runs it.
+- The new password rules end at the first shell operator, so a command behind the password stays visible to the reviewer. A bare word given to a PowerShell variable (`$password = Clear-Disk`) stays visible, because PowerShell runs it.
+- **More marks warn that they may hide a command.** The check now also looks at the text around the secret, because a shell can run the word after `password: `. A hidden private key block always warns. Some harmless commands warn too, such as one that sets `DB_PASSWORD` and then uses it, or a JSON password after a space (`-d '{"password": "..."}'`). `dashclaw promote` refuses commands with a mark, so it refuses commands that hold one of the new formats.
 
 ## [5.42.0] - 2026-12-30
 

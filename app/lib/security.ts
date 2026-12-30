@@ -8,6 +8,8 @@ interface SecurityPattern {
   pattern: RegExp;
   category: string;
   severity: 'critical' | 'high';
+  /** The match is the value of a `"key": "value"` pair, without the key. */
+  valueOnly?: boolean;
 }
 
 interface ScanFinding {
@@ -21,6 +23,7 @@ interface ClaimedRange {
   start: number;
   end: number;
   name: string;
+  valueOnly: boolean;
 }
 
 interface ScanResult {
@@ -44,8 +47,9 @@ const raw = String.raw;
  * is not secret. Accepts real, escaped and missing newlines, JSON line arrays,
  * indents, line numbers, diff, comment and quote prefixes, legacy headers, and
  * a block without its END line. Body lines have to look like base64 data and
- * not like an absolute path, so a command between the markers stays visible. A
- * short last line can stay visible too: it is of no use without the rest.
+ * not like an absolute path. A long relative path can still pass for data, so
+ * the mark for a block always warns, see mayHideCommand. A short last line can
+ * stay visible: it is of no use without the rest.
  */
 function privateKeyPattern(): RegExp {
   const label = '(?:[A-Z0-9]{1,16} ){0,3}PRIVATE KEY(?: BLOCK)?-----';
@@ -130,10 +134,10 @@ export const SECURITY_PATTERNS: SecurityPattern[] = [
   // First, so that no other pattern claims a piece of the key body.
   { name: 'private_key', pattern: privateKeyPattern(), category: 'private_key', severity: 'critical' },
   { name: 'api_key_generic', pattern: /(?:api[_-]?key|apikey)\s*[:=]\s*['"]?([A-Za-z0-9_\-]{16,})['"]?/gi, category: 'api_key', severity: 'critical' },
-  { name: 'api_key_generic', pattern: jsonValuePattern('api[_-]?key', '[A-Za-z0-9_-]{16,}'), category: 'api_key', severity: 'critical' },
+  { name: 'api_key_generic', pattern: jsonValuePattern('api[_-]?key', '[A-Za-z0-9_-]{16,}'), category: 'api_key', severity: 'critical', valueOnly: true },
   { name: 'aws_access_key', pattern: /AKIA[0-9A-Z]{16}/g, category: 'cloud_credential', severity: 'critical' },
   { name: 'aws_secret_key', pattern: /(?:aws)?[_-]?secret[_-]?(?:access)?[_-]?key\s*[:=]\s*['"]?([A-Za-z0-9/+=]{40})['"]?/gi, category: 'cloud_credential', severity: 'critical' },
-  { name: 'aws_secret_key', pattern: jsonValuePattern('secret[_-]?(?:access)?[_-]?key', '[A-Za-z0-9/+=]{40}(?![A-Za-z0-9/+=])'), category: 'cloud_credential', severity: 'critical' },
+  { name: 'aws_secret_key', pattern: jsonValuePattern('secret[_-]?(?:access)?[_-]?key', '[A-Za-z0-9/+=]{40}(?![A-Za-z0-9/+=])'), category: 'cloud_credential', severity: 'critical', valueOnly: true },
   { name: 'github_token', pattern: /gh[pousr]_[A-Za-z0-9_]{36,}/g, category: 'token', severity: 'critical' },
   { name: 'github_token', pattern: /github_pat_[A-Za-z0-9_]{36,}/g, category: 'token', severity: 'critical' },
   { name: 'npm_token', pattern: /npm_[A-Za-z0-9]{36,}/g, category: 'token', severity: 'critical' },
@@ -147,7 +151,7 @@ export const SECURITY_PATTERNS: SecurityPattern[] = [
   { name: 'slack_token', pattern: /xox[bpsar]-[A-Za-z0-9\-]{10,}/g, category: 'token', severity: 'critical' },
   { name: 'jwt_token', pattern: /eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, category: 'token', severity: 'high' },
   { name: 'password_field', pattern: /(?:password|passwd|pwd)\s*[:=]\s*['"]([^'"]{6,})['"]?/gi, category: 'password', severity: 'high' },
-  { name: 'password_field', pattern: jsonPasswordPattern(), category: 'password', severity: 'high' },
+  { name: 'password_field', pattern: jsonPasswordPattern(), category: 'password', severity: 'high', valueOnly: true },
   { name: 'password_field', pattern: envPasswordPattern(), category: 'password', severity: 'high' },
   { name: 'password_field', pattern: plainPasswordPattern(), category: 'password', severity: 'high' },
   { name: 'bearer_token', pattern: /Bearer\s+[A-Za-z0-9_\-\.]{20,}/g, category: 'token', severity: 'high' },
@@ -189,6 +193,84 @@ export function redactionMarker(name: string, hidden: string, mayRun = MAY_HOLD_
   return `[REDACTED:${name}${mayRun ? '_may_hide_a_command' : ''}]`;
 }
 
+// How far back mayHideCommand looks. A longer line counts as unknown.
+const CONTEXT = 256;
+// `password: x` at the start of a line runs a program called "password:", so x is
+// only its argument. Not so when the line before continues on this one, or when
+// the \0 that mayHideCommand puts before a cut text hides whether it does.
+const LINE_START = raw`(?:^|(?<![\\^\x60\0]\r?)\n)[ \t]*(?:- )?`;
+const KEY_STARTS_LINE = new RegExp(raw`${LINE_START}[\w.-]*$`);
+const JSON_KEY_STARTS_LINE = new RegExp(raw`${LINE_START}[{[]?[ \t]*(["']?)[\w.-]+\1[ \t]*:[ \t]*["']$`);
+// A plain name. After `$a['x'].`, `(Get-Cfg).`, `[Cfg]::` or `$\u00e9_` PowerShell runs the value.
+const PLAIN_NAME = /(?:^|[\s;|&("'{,=+\\])(?:[\w-][\w.-]*)?$/;
+const MEMBER_NAME = /(?:\.|::|#>|\0)\s+[\w.-]*$/;
+/** What mayHideCommand needs to know about the whole text, each found once. */
+interface TextFacts {
+  isJson: () => boolean;
+  /** How often a word occurs, in any case. */
+  uses: (word: string) => number;
+  /** Where the first PowerShell hash table starts. */
+  hashTable: () => number;
+}
+
+function once<T>(find: () => T): () => T {
+  let found: { value: T } | undefined;
+  return () => (found ??= { value: find() }).value;
+}
+
+function readFacts(text: string): TextFacts {
+  const words = once(() => {
+    const counts = new Map<string, number>();
+    for (const [word] of text.toLowerCase().matchAll(/\\?\w+/g)) {
+      // After a backslash the first letter can belong to an escape: "\nPASSWORD".
+      for (const read of word.startsWith('\\') ? [word.slice(1), word.slice(2)] : [word]) counts.set(read, (counts.get(read) ?? 0) + 1);
+    }
+    return counts;
+  });
+  return {
+    isJson: once(() => {
+      // Spread over lines, `{` and `}` can also be a group of shell commands.
+      if (!/^\s*[{[]/.test(text) || /[\r\n]/.test(text.trim())) return false;
+      try { JSON.parse(text); return true; } catch { return false; }
+    }),
+    uses: (word) => words().get(word.toLowerCase()) ?? 0,
+    hashTable: once(() => text.indexOf('@{')),
+  };
+}
+
+/**
+ * Whether a hidden range can hold a command, as far as the text around it
+ * tells. A shell ends a word at a space: `x=password: reboot` runs reboot, and
+ * so does `x="password": "reboot"`. When in doubt the answer is yes.
+ */
+function mayHideCommand(text: string, range: ClaimedRange, facts: TextFacts): boolean {
+  const { start, end, name, valueOnly } = range;
+  const hidden = text.slice(start, end);
+  // A line of key data cannot be told from the path of a program.
+  if (name === 'private_key') return !/^-----BEGIN [A-Z0-9 ]+-----$/.test(hidden);
+  if (MAY_HOLD_COMMAND.test(hidden)) return true;
+  const before = (start > CONTEXT ? '\0' : '') + text.slice(Math.max(0, start - CONTEXT), start);
+  if (valueOnly) {
+    const spaced = /(?:[ \t]:|:[ \t])[ \t]*(\\{0,7})["']$/.exec(before);
+    return spaced !== null && !JSON_KEY_STARTS_LINE.test(before) && !(spaced[1] === '' && facts.isJson());
+  }
+  if (name !== 'password_field') return false;
+  if (hidden.startsWith('--')) return !/^--\S+[ \t]+\S+$/.test(hidden) || !/(?:^|\s)$/.test(before);
+  const [, key = '', separator = ':', value = ' '] = /^([\w-]+)([ \t]*[:=][ \t]*)(.*)$/.exec(hidden) ?? [];
+  // cmd.exe expands %NAME% before it looks for a second command.
+  if (/[ \t%]/.test(value)) return true;
+  if (separator.includes(':')) return /[ \t]/.test(separator) && !KEY_STARTS_LINE.test(before);
+  const quoted = /^["']/.test(value);
+  if (quoted && /\$[\w:]*$/.test(before)) return false;
+  // `DB_PASSWORD=reboot;$DB_PASSWORD` and `alias DB_PASSWORD=reboot` run it by name.
+  const [, escaped, plain = ''] = /(?:\\[A-Za-z](\w*)|(\w*))$/.exec(before) ?? [];
+  if (/\balias\b/i.test(before) || facts.uses((escaped ?? plain) + key) > 1) return true;
+  if (quoted) return false;
+  // PowerShell also runs a bare value in a hash table: `@{password=Clear-Disk2}`.
+  const hashTable = facts.hashTable();
+  return !PLAIN_NAME.test(before) || MEMBER_NAME.test(before) || (hashTable !== -1 && hashTable < start);
+}
+
 /**
  * Recursively redacts sensitive data from any value (string, array, or object).
  * Strings are scanned with scanSensitiveData; nested structures are walked.
@@ -215,14 +297,22 @@ export function redactAny(value: unknown, findings: unknown[]): unknown {
 
 /**
  * Replaces each claimed range by position. Overlapping ranges merge into one
- * mark that keeps the name of the pattern that claimed first. Working by
- * position matters twice: replacing by text can hit an earlier copy that the
+ * mark that keeps the name of the pattern that claimed first, or bearer_token:
+ * the approval screen adds its own warning to that name. Working by position
+ * matters twice: replacing by text can hit an earlier copy that the
  * pattern did not match and leave the real one in place, and a range that
  * extends a claimed one would otherwise leave its remainder in clear text.
  */
 function redactRanges(text: string, ranges: ClaimedRange[]): string {
-  const merged: Array<ClaimedRange & { rank: number; joined: boolean }> = [];
-  const ordered = ranges.map((range, rank) => ({ ...range, rank, joined: false })).sort((a, b) => a.start - b.start);
+  const facts = readFacts(text);
+  const merged: Array<{ start: number; end: number; name: string; rank: number; warns: boolean }> = [];
+  const ordered = ranges.map((range, rank) => ({
+    start: range.start,
+    end: range.end,
+    name: range.name,
+    rank: range.name === 'bearer_token' ? -1 : rank,
+    warns: mayHideCommand(text, range, facts),
+  })).sort((a, b) => a.start - b.start);
   for (const range of ordered) {
     const last = merged[merged.length - 1];
     if (!last || range.start >= last.end) {
@@ -230,7 +320,7 @@ function redactRanges(text: string, ranges: ClaimedRange[]): string {
       continue;
     }
     last.end = Math.max(last.end, range.end);
-    last.joined = true;
+    last.warns ||= range.warns;
     if (range.rank < last.rank) {
       last.rank = range.rank;
       last.name = range.name;
@@ -238,11 +328,8 @@ function redactRanges(text: string, ranges: ClaimedRange[]): string {
   }
   let out = '';
   let cursor = 0;
-  for (const { start, end, name, joined } of merged) {
-    const hidden = text.slice(start, end);
-    // privateKeyPattern accepts nothing but key data between its line breaks,
-    // so they are no reason to warn, unless another match extended the range.
-    out += text.slice(cursor, start) + redactionMarker(name, hidden, name === 'private_key' && !joined ? false : undefined);
+  for (const { start, end, name, warns } of merged) {
+    out += text.slice(cursor, start) + redactionMarker(name, text.slice(start, end), warns || undefined);
     cursor = end;
   }
   return out + text.slice(cursor);
@@ -267,7 +354,7 @@ export function scanSensitiveData(text: unknown): ScanResult {
   // ranges are redacted as one.
   const claimed: ClaimedRange[] = [];
 
-  for (const { name, pattern, category, severity } of SECURITY_PATTERNS) {
+  for (const { name, pattern, category, severity, valueOnly = false } of SECURITY_PATTERNS) {
     pattern.lastIndex = 0;
     let match: RegExpExecArray | null;
     while ((match = pattern.exec(text)) !== null) {
@@ -276,8 +363,9 @@ export function scanSensitiveData(text: unknown): ScanResult {
       const start = match.index;
       const end = start + full.length;
       if (claimed.some((c) => start >= c.start && end <= c.end)) continue;
-      claimed.push({ start, end, name });
-      findings.push({ pattern: name, category, severity, preview: full.substring(0, 8) + '***' });
+      claimed.push({ start, end, name, valueOnly });
+      // Eight characters can be a whole password.
+      findings.push({ pattern: name, category, severity, preview: `${category === 'password' ? '' : full.substring(0, 8)}***` });
     }
   }
 
