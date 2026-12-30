@@ -320,7 +320,7 @@ $("meta").innerHTML = [
 ].map(([k, v]) => `<span>${k} <b>${esc(v)}</b></span>`).join("");
 $("notice").innerHTML = counts.public_pairs < 500
   ? `<b>Early build</b><span>${counts.public_pairs} public pairs are in so far, out of a planned 2,000 across public and private sets. The intervals next to each score are wide. Read the order as provisional.</span>`
-  : `<b>Public set</b><span>${counts.public_pairs} public pairs. Private set results are listed separately when a guard has them.</span>`;
+  : `<b>Two sets</b><span>The ranking uses ${counts.public_pairs} public pairs. The private column shows the same guard on ${counts.private_pairs} pairs that no guard author has seen.</span>`;
 
 function meter(value, ci, small) {
   const whisker = ci ? `<u style="left:${ci[0]}%;width:${Math.max(ci[1] - ci[0], 0.5)}%"></u>` : "";
