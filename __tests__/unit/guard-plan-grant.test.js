@@ -141,14 +141,18 @@ describe('applyPlanStepGrant (via evaluateGuard)', () => {
 
   it('asks a webhook about every part, and the strictest answer counts', async () => {
     const asked = [];
+    let answers = { spend: 'block' };
     mockDeliverGuardWebhook.mockImplementation(async ({ payload }) => {
       asked.push(payload.context.action_type);
-      return { success: true, response: { decision: payload.context.action_type === 'spend' ? 'block' : 'allow' } };
+      return { success: true, response: { decision: answers[payload.context.action_type] ?? 'allow' } };
     });
     const policies = [makePolicy('webhook_check', { url: 'https://example.com/hook' })];
     const decide = (command) => evaluateGuard('org_1', { agent_id: 'agent-a', action_type: 'other', declared_goal: 'tidy up', act: { kind: 'shell', command } }, makeSql({ policies }));
     expect((await decide('vercel domains buy x.com && psql -c "delete from users"')).decision).toBe('block');
     expect(asked).toEqual(['security', 'spend']);
+    answers = { security: 'block', spend: 'require_approval' };
+    expect((await decide('vercel domains buy x.com && psql -c "delete from users"')).decision).toBe('block');
+    answers = { spend: 'block' };
     asked.length = 0;
     expect((await decide('psql -c "delete from users"')).decision).toBe('allow');
     expect(asked).toEqual(['security']);
