@@ -390,8 +390,11 @@ act can't satisfy an Evidence Required policy.
 `run_governed()`, `claim_execution()` or `submit_plan()`, `Authorization`/`Cookie`/`x-api-key`
 header values are stripped and `oc_live_*`/`sk-*`/`ghp_*`/`Bearer …` tokens and
 `password=`/`token=`/`secret=` values are masked in commands, scripts, statements,
-URLs and excerpts. In a command the mask ends where the value ends, so whoever
-reviews `deploy --token=abc;reboot` sees `deploy --token=[REDACTED];reboot`.
+URLs and excerpts. The mask ends where the value ends, so whoever reviews
+`deploy --token=abc;reboot` sees `deploy --token=[REDACTED];reboot`. A quoted value
+is masked whole: `--token="a;b"` becomes `--token="[REDACTED]"`. It stays visible
+when it may hold something that runs, such as `"$(reboot)"` or a string given to
+`eval` or `sh -c`.
 
 **One approval, one command.** When a value was masked, the client adds
 `act.fingerprint`: a digest of the original act, keyed with your API key. It is
