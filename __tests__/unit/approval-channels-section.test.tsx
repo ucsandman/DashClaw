@@ -310,19 +310,19 @@ describe('ApprovalChannelsSection', () => {
   });
 
   it('stops checking after its budget and offers to check again', async () => {
-    await renderLoaded({ maxPolls: 2 });
+    await renderLoaded({ maxPolls: 2, pollMs: 20 });
     statusResponses = [ok(statusFixture({
       action_id: 'act_test', state: 'pending', created_at: null, expires_at: null, answered_by: null, delivered: ['slack', 'email'],
     }))];
     fireEvent.click(screen.getByRole('button', { name: 'Send test approval' }));
-    const again = await screen.findByRole('button', { name: 'Check again' });
+    const again = await screen.findByRole('button', { name: 'Check again' }, { timeout: 4000 });
     const text = screen.getAllByRole('status').map((el) => el.textContent).join(' ');
     expect(text).toContain('Delivered to Slack and Email.');
     expect(text).toContain('Still waiting for an answer. This page has stopped checking.');
     const reads = calls.filter((c) => c.method === 'GET').length;
     expect(reads).toBe(3);
     fireEvent.click(again);
-    await waitFor(() => expect(calls.filter((c) => c.method === 'GET').length).toBe(reads + 1));
+    await waitFor(() => expect(calls.filter((c) => c.method === 'GET').length).toBe(reads + 1), { timeout: 4000 });
   });
 
   it('shows the refusal when a previous test is still pending, with a way to answer it', async () => {

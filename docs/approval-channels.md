@@ -36,7 +36,7 @@ An admin can switch one channel to **Any request**. The other channels stay as t
 
 - **What it exposes.** The full request goes to that provider: the agent, the action, the risk and the goal, which is text the agent wrote and can contain commands, paths and names. Everyone who can read that Slack channel, PagerDuty incident or mailbox can read it.
 - **What it allows.** Everyone on that channel's approver list can approve any pending request, whatever its risk. For phone notifications that is every admin with notifications on. An approver who is not linked to an admin can answer what an agent created. A request that a signed in person created needs a linked approver, because DashClaw cannot otherwise tell whether they are the same person. An approver who is linked must still be a current admin, or they cannot answer.
-- **What it does not change.** Nobody can answer a request they created. Routing rules, provider signatures, approver lists, one time credentials and expiry all still apply.
+- **What it does not change.** Nobody can answer a request they created. A command in which an older DashClaw client hid a value without saying which one still has to be answered in DashClaw, because a second command may be hidden there. Update the client to stop seeing those. Routing rules, provider signatures, approver lists, one time credentials and expiry all still apply.
 
 To turn it on:
 
@@ -117,7 +117,7 @@ Behind a reverse proxy you control, set `TRUST_PROXY=true`. Rate limits then cou
 
 1. `NEXTAUTH_URL` is your public https origin. Links use it, Twilio signs it, and a safe request can only be answered in a channel when it is set.
 2. `NEXTAUTH_SECRET` is at least 16 characters. It signs links and button tokens.
-3. The database is migrated (`npm run db:migrate`), which adds `drizzle/0080_approval_channels.sql`.
+3. The database is migrated (`npm run db:migrate`), which adds `drizzle/0081_approval_channels.sql`.
 
 Settings for Slack, Teams, email, SMS and PagerDuty are saved per org on the **Integrations** page. The same names work as environment variables for the default org (`org_default`, or the value of `DASHCLAW_APPROVAL_CHANNEL_ORG_ID`). An org setting wins over the environment. The **Any request** switches, the approver links and the routing rules are org settings only. See [`.env.example`](../.env.example) for every name.
 

@@ -26,6 +26,11 @@ const READ_ONLY_COMMANDS = new Map([
   ['ls -l', 'List names and metadata in the current directory'],
 ]);
 
+/** The act the guard judged, or null when the stored decision names none. */
+export function guardedAct(guard: Record<string, unknown> | null | undefined): Record<string, unknown> | null {
+  return object(object(guard?.context)?.act);
+}
+
 function object(value: unknown): Record<string, unknown> | null {
   if (typeof value === 'string') {
     try { return object(JSON.parse(value)); } catch { return null; }

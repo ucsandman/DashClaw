@@ -14,16 +14,19 @@
  * An admin can let ONE channel answer any request with the switch
  * DASHCLAW_APPROVALS_ANY_<CHANNEL>. Such a channel shows the full request and
  * takes an answer to it from anyone on its approver list. Nobody may answer a
- * request they created, in either mode.
+ * request they created, in either mode. And no channel answers a command whose
+ * client hid part of it without saying what: that is read on the DashClaw page.
  *
  * The switch, the approver links and the routing rules are read from this
  * org's settings only, never from the environment, so there is one place to
  * look and every change has an audit entry.
  */
+import { isUnboundMaskedAct } from '../act-fingerprint';
 import { getActionRecord } from '../repositories/actions.repository';
 import {
   buildRemoteApprovalPreview,
   getRemoteApprovalDestination,
+  guardedAct,
   loadRemoteApprovalGuard,
   remoteApprovalAllowedOn,
   type RemoteApprovalAction,
@@ -127,6 +130,8 @@ export async function loadApprovalGate(
     return links[actorId.toLowerCase()] ?? null;
   };
 
+  const hiddenPart = isUnboundMaskedAct(guardedAct(guard));
+
   const approver: ApprovalGate['approver'] = (channel, actorId) => {
     if (!actorId.startsWith(`${channel}:`) || actorId.length <= channel.length + 1) return null;
     // Turning a channel off also stops the messages that are already out.
@@ -141,6 +146,9 @@ export async function loadApprovalGate(
     // A person created this one, and nothing says who is answering. It could be
     // the same person, so they answer in DashClaw, or an admin links them.
     if (createdBy && !adminId && !MACHINE_CREATOR_RE.test(createdBy)) return null;
+    // The agent's client hid part of the command without saying what, so a
+    // second command may be in there. Only the DashClaw page can show that.
+    if (hiddenPart) return null;
     // A link is a statement about who this is. If that person is no longer an
     // admin here, the channel identity stops working too, in either mode. The
     // phone's own route checks the signed in person's role itself.

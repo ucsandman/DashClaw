@@ -344,6 +344,22 @@ describe.each(LINKED_CHANNELS)('%s: who the approver is', (channel) => {
     expect(await answers(channel)).toBeNull();
   });
 
+  it('switched on: a command with a hidden part nobody accounts for is read in DashClaw first', async () => {
+    switchOn(channel);
+    link(channel);
+    const masked = (act: Record<string, unknown>) => { risky(); h.guard = { ...h.guard, context: { act } }; };
+    masked(shell('deploy --token=[REDACTED]'));
+    const g = await gate();
+    expect(g.approver(channel, ACTOR[channel])).toBeNull();
+    expect(g.showsFullRequest(channel)).toBe(true);
+    // The guard's context is stored as text on some rows.
+    h.guard = { ...h.guard, context: JSON.stringify({ act: shell('deploy --token=[REDACTED]') }) };
+    expect(await answers(channel)).toBeNull();
+    // With the client's fingerprint the approval is for one exact command.
+    masked(shell('deploy --token=[REDACTED]', { fingerprint: `hmac-sha256:${'a'.repeat(64)}` }));
+    expect(await answers(channel)).toEqual(AS_ANN);
+  });
+
   it('switched on: a linked approver still answers as the admin they are', async () => {
     switchOn(channel);
     link(channel);

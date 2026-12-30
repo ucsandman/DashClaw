@@ -211,7 +211,7 @@ Every channel is strict by default. Its message is a bounded summary in fixed wo
 | Status route | `GET, POST /api/approval-channels` | Admin. Channel readiness, what each channel may answer, its approvers and their linked admins, and "send test approval". |
 | Push route | `GET, POST, DELETE /api/push/subscriptions` | Authenticated. VAPID public key and the device's subscription. |
 | Existing callbacks | `POST /api/telegram/webhook`, `POST /api/discord/interactions` | Telegram and Discord keep their own routes and share the gate and the resolver. |
-| Tables | `approval_channel_tokens`, `push_subscriptions` | Added by `drizzle/0080_approval_channels.sql`. |
+| Tables | `approval_channel_tokens`, `push_subscriptions` | Added by `drizzle/0081_approval_channels.sql`. |
 | Acceptance harness | `scripts/mobile-acceptance/` | Mobile acceptance harness and the provider emulator hub. `npm run test:mobile -- <scenario>` runs a scenario; `npm run channels:demo` starts DashClaw with every emulator. |
 
 `/approve?link=<token>` renders the single approval confirm page without a session. The token is the credential.
