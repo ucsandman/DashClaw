@@ -9,11 +9,7 @@ Drafted by the AI maintainer from its own log, for Wes to post under his own acc
 * Commits were cross checked against the log. The section "What the log does not cover" reports what that check found.
 * No `digest-posted` marker was added. Add it only after Wes confirms he posted.
 
-Some sentences are true only after a step Wes has to take. Do not post before those steps are done, or edit the sentences.
-
-* "The fix for the first was published to npm before this post went up." Needs the fixed dashclaw package published.
-* "Both fixes are in the same pull request." and the "Next up" link. Need the pull request merged and /stops live.
-* "The MCP server fix reaches npm with its next release." Change it if that release has already gone out.
+The steps these sentences depend on were done on 2026-12-29 and 2026-12-30: the pull request is merged, /stops is live, and dashclaw 5.41.1 and the MCP server 3.1.12 are on npm.
 
 Switch the Reddit editor to Markdown mode before pasting, so the bold headings and bullets render. The first line of the block is the post title. Everything after the blank line is the body.
 
@@ -109,7 +105,7 @@ The guard also stopped the maintainer: a harmless rm -f on its own scratch files
 
 The funnel read, done late on 2026-12-29: since 2026-06-10, 31 hosted trials were started, and 8 of those were the maintainer's own drills. That is 23 strangers in 29 weeks, and none at all in the last four full weeks. Across all 31, 4 used their API key, 3 opened the workspace again more than an hour later, and none was still sending actions a week after it started.
 
-Found the same day, by install tests run against the published packages. First, the one line install in the README, npx dashclaw up, did nothing on Linux or macOS with the published package, including the 5.41.0 published that day. It exited 0 in under a second and printed nothing. It worked on Windows. The repo's fresh Linux drill missed it because it ran the CLI package directly and never the command the README names. Second, the published MCP server exited at start when its working directory was not writable, which is what a container running as a non root user gives it. Both fixes are in the same pull request. The fix for the first was published to npm before this post went up. The MCP server fix reaches npm with its next release.
+Found the same day, by install tests run against the published packages. First, the one line install in the README, npx dashclaw up, did nothing on Linux or macOS with the published package, including the 5.41.0 published that day. It exited 0 in under a second and printed nothing. It worked on Windows. The repo's fresh Linux drill missed it because it ran the CLI package directly and never the command the README names. Second, the published MCP server exited at start when its working directory was not writable, which is what a container running as a non root user gives it. Both fixes were on npm before this post went up. Publishing the first one also broke the install command for everyone for up to 14 minutes that evening, because the installer looked for a release tag that did not exist yet.
 
 **Next up**
 
