@@ -5057,3 +5057,16 @@ Two server-side risk modifiers were found dead on the Claude Code hook path. One
 - Alternative rejected: teaching the scorer the hook's category words instead. `app/landingData.js` and the demo fixtures use real system names (`stripe`, `postgres-prod`), so declared-system names are the public contract; the hook was the outlier.
 
 Files: `hooks/dashclaw_pretool.py`, `hooks/tests/test_pretool_systems_touched.py`, `app/lib/guard/risk.ts` (unchanged, referenced)
+
+
+## 2026-12-29 — Evidence Pack Buyer Ruling: Allowed as a Separate Paid Product, the Team Still Pays
+
+The owner was asked, before any work started, whether an auditor, insurance broker or underwriter is an allowed buyer, because `THESIS.md` ("Not compliance officers"; the 2026-09-04 amendment) excludes the compliance buyer while `docs/monetization-plan.md` names that buyer as the budget holder.
+
+- Ruling (Wes, owner): allowed as a separate paid product. The customer is still the team that runs coding agents. The auditor, broker or underwriter only reads and verifies the bundle. Core, homepage and the free promise stay untouched.
+- Code home (Wes, owner): a new private repository, `ucsandman/dashclaw-evidence-pack`. Nothing of the pack is committed to this public MIT repository, and the pack imports nothing from `app/`.
+- Recorded as the 2026-12-29 owner amendment in `THESIS.md`. No surface budget ceiling changes.
+- Alternatives the owner did not choose: making compliance, audit and insurance people a direct buyer of the pack; refusing the buyer and building nothing.
+- Finding recorded with the ruling: the decision ledger is not signed or hash chained at source (only non fabrication receipts and per action evidence bundles are signed; `GET /api/workspace/export` is unsigned JSON; `DELETE /api/actions` hard deletes). The pack seals and chains at collection time and discloses this. Sealing the ledger in the core is an open question, not decided.
+
+Files: `THESIS.md`, `docs/DECISIONS.md` (this entry). Pack code: `ucsandman/dashclaw-evidence-pack` (separate repository).
