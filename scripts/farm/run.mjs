@@ -66,7 +66,7 @@ import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { startForwardProxy } from './forward-proxy.mjs';
+import { closerFor, startForwardProxy } from './forward-proxy.mjs';
 import { LINUX_CELLS, selectCells, ENTRIES, AGENTS } from './matrix.mjs';
 import { packCandidate, REPO_ROOT } from './pack.mjs';
 import { startRegistry } from './registry.mjs';
@@ -215,10 +215,12 @@ async function startProxyRelay(proxyUrl, bindHost) {
     const upstream = net.connect(Number(target.port || 80), target.hostname);
     client.on('error', () => upstream.destroy());
     upstream.on('error', () => client.destroy());
+    client.on('close', () => upstream.destroy());
     client.pipe(upstream).pipe(client);
   });
+  const close = closerFor(server);
   const port = await listenOnFreePort(server, bindHost);
-  return { port, close: () => new Promise((done) => server.close(() => done())) };
+  return { port, close };
 }
 
 function docker(args, opts = {}) {

@@ -27,6 +27,23 @@ import { pathToFileURL } from 'node:url';
  * @param {(line: string) => void} [opts.log]
  * @returns {Promise<{ port: number, tunnels: string[], close: () => Promise<void> }>}
  */
+/**
+ * Call before listening. Returns a close() that also cuts open connections: a
+ * container that is gone can leave its tunnels open for ever, server.close()
+ * waits for each of them, and closeAllConnections() does not know tunnels.
+ */
+export function closerFor(server) {
+  const open = new Set();
+  server.on('connection', (socket) => {
+    open.add(socket);
+    socket.on('close', () => open.delete(socket));
+  });
+  return () => new Promise((done) => {
+    server.close(() => done());
+    for (const socket of open) socket.destroy();
+  });
+}
+
 export async function startForwardProxy({
   host,
   port = 0,
@@ -40,6 +57,8 @@ export async function startForwardProxy({
     res.writeHead(405, { 'content-type': 'text/plain' });
     res.end('this proxy only tunnels CONNECT\n');
   });
+
+  const close = closerFor(server);
 
   server.on('connect', (req, client, head) => {
     const target = req.url;
@@ -101,10 +120,7 @@ export async function startForwardProxy({
   return {
     port: server.address().port,
     tunnels,
-    close: () => new Promise((done) => {
-      server.closeAllConnections?.();
-      server.close(() => done());
-    }),
+    close,
   };
 }
 
