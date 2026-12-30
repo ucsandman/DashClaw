@@ -1321,9 +1321,18 @@ class Reader {
     return { t: 'pipe', items };
   }
 
-  private readTrailingRedirects(): Redirect[] {
+  /** The process substitution behind `< <(cmd)`: what it prints is what the reader before it is fed. */
+  private fedBy(redirects: Redirect[], subs: ShSub[]): ShSub | null {
+    for (const r of redirects) {
+      if (r.op !== '<' || (r.fd !== undefined && r.fd !== 0)) continue;
+      const s = subs.find((x) => x.kind === 'proc' && x.raw !== '' && r.target.raw === x.raw);
+      if (s) return s;
+    }
+    return null;
+  }
+
+  private readTrailingRedirects(subs: ShSub[] = []): Redirect[] {
     const out: Redirect[] = [];
-    const subs: ShSub[] = [];
     while (this.i < this.n && this.tick()) {
       this.skipBlanks();
       const r = this.readRedirect(subs);
@@ -1440,8 +1449,13 @@ class Reader {
         this.consumeAfterSep('do');
         const body = this.readList(new Set(['done']), '');
         if (!this.consumeAfterSep('done')) this.complete = false;
-        const redirects = this.readTrailingRedirects();
-        return { t: 'loop', kind: 'while', head, body, redirects, varName: '' };
+        const subs: ShSub[] = [];
+        const all = this.readTrailingRedirects(subs);
+        const fed = this.fedBy(all, subs);
+        const redirects = fed ? all.filter((r) => r.target.raw !== fed.raw) : all;
+        const loop: ShNode = { t: 'loop', kind: 'while', head, body, redirects, varName: '' };
+        // `while read f; do ...; done < <(find ...)` is the same as `find ... | while read f; ...`
+        return fed ? { t: 'pipe', items: [fed.node, loop] } : loop;
       }
       case 'for':
       case 'select':
@@ -1713,8 +1727,9 @@ class Reader {
       return node;
     }
 
-    const cmd = this.makeCommand(argv[0]?.text ?? '', argv, assigns, redirects, subs, rawText);
-    const node: ShNode = { t: 'cmd', cmd };
+    const fed = argv.length > 0 ? this.fedBy(redirects, subs) : null;
+    const cmd = this.makeCommand(argv[0]?.text ?? '', argv, assigns, fed ? redirects.filter((r) => r.target.raw !== fed.raw) : redirects, fed ? subs.filter((x) => x !== fed) : subs, rawText);
+    const node: ShNode = fed ? { t: 'pipe', items: [fed.node, { t: 'cmd', cmd }] } : { t: 'cmd', cmd };
     if (argv.length === 0) {
       for (const a of assignVals) this.env.vars.set(a.name, a.val);
       return node;

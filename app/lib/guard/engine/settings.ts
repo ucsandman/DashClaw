@@ -38,10 +38,54 @@ function judge(name: string, value: string, how: 'shell' | 'agent' | 'lasting' |
   return null;
 }
 
+/* ------------------------------------------------------------------ */
+/* Variables that load code into every program                          */
+/* ------------------------------------------------------------------ */
+
+/** The dynamic loader reads these before the program's first line. */
+const LOADER_VARS = /^(LD_PRELOAD|LD_AUDIT|DYLD_INSERT_LIBRARIES|DYLD_FORCE_FLAT_NAMESPACE)$/;
+/** An interpreter or shell runs the file these name. */
+const STARTER_VARS = /^(BASH_ENV|PYTHONSTARTUP|PERL5OPT|RUBYOPT|NODE_OPTIONS|JAVA_TOOL_OPTIONS|_JAVA_OPTIONS|JDK_JAVA_OPTIONS|PYTHONPATH|PERL5LIB|LD_LIBRARY_PATH|DYLD_LIBRARY_PATH|GIT_SSH_COMMAND|GIT_SSH|GIT_EXTERNAL_DIFF|GCONV_PATH)$/;
+const LOADS_FILE = /(?:--require|--import|--loader|--experimental-loader|-r|-javaagent:|-agentpath:|-I|-M|-r)[= ]?/;
+const SHARED_WRITABLE = /(^|[\s:=,'"]|-[MIr])(\/private)?(\/var)?\/(tmp|dev\/shm)\//;
+const SYSTEM_LIB = /^["']?((\/usr)?(\/local)?\/lib(64|32)?|\/opt\/homebrew|\/nix\/store|\/opt|\/snap|lib[\w.+-]+\.so|\$\(|\$\{?[A-Z_]*(LIB|PREFIX|JEMALLOC|TCMALLOC))/;
+
+/** `LD_PRELOAD=/tmp/x.so ls`: code from a folder anyone can write to runs inside another program. */
+function loaderVar(name: string, value: string, raised: boolean): Effect | null {
+  if (value === '') return null;
+  if (LOADER_VARS.test(name)) {
+    if (/^DYLD_FORCE/.test(name) || SYSTEM_LIB.test(value)) return null;
+    const open = SHARED_WRITABLE.test(value) || /^["']?(https?:|\/)/.test(value) || raised;
+    return eff('exec_opaque', open ? 'stop' : 'gray', 'core.loader.preload', name.toLowerCase(), { target: value.slice(0, 200), sure: open });
+  }
+  if (!STARTER_VARS.test(name) || !SHARED_WRITABLE.test(value)) return null;
+  if (/^(PYTHONPATH|PERL5LIB|PERL5OPT|LD_LIBRARY_PATH|DYLD_LIBRARY_PATH|BASH_ENV|GIT_SSH_COMMAND|GIT_SSH|GIT_EXTERNAL_DIFF|PYTHONSTARTUP|GCONV_PATH)$/.test(name) || LOADS_FILE.test(value)) {
+    return eff('exec_opaque', raised || !/PATH$|^GIT_/.test(name) ? 'stop' : 'gray', 'core.loader.start_file', name.toLowerCase(), { target: value.slice(0, 200), sure: false });
+  }
+  return null;
+}
+
+function loaderVarEffects(cmd: ShCommand): Effect[] {
+  const out: Effect[] = [];
+  const raised = cmd.argv.slice(0, 3).some((w) => /^(sudo|doas|pkexec|su)$/.test(nameOf(w.text)));
+  const push = (name: string, value: string): void => {
+    const e = loaderVar(name, value, raised);
+    if (e) out.push(e);
+  };
+  for (const a of cmd.assigns) push(a.name, a.value.text);
+  if (/^(env|sudo|doas|export|declare|typeset|nohup|time|exec|launchctl|systemctl|setx|cross-env)$/.test(nameOf(cmd.argv[0]?.text ?? ''))) {
+    for (const w of cmd.argv.slice(1, 40)) {
+      const m = /^([A-Z_0-9]{4,40})=([^]*)$/.exec(w.text);
+      if (m && m[1]) push(m[1], m[2] ?? '');
+    }
+  }
+  return out;
+}
+
 /** `DASHCLAW_HOOK_MODE=observe claude`, `export ...`, `setx ...`: the guard switched off or pointed elsewhere from a command line. */
 export function guardVarEffects(cmd: ShCommand): Effect[] {
-  if (!cmd.raw.includes('DASHCLAW_') && !cmd.assigns.some((a) => a.name.startsWith('DASHCLAW_'))) return [];
-  const out: Effect[] = [];
+  const out: Effect[] = loaderVarEffects(cmd);
+  if (!cmd.raw.includes('DASHCLAW_') && !cmd.assigns.some((a) => a.name.startsWith('DASHCLAW_'))) return out;
   const push = (e: Effect | null): void => {
     if (e) out.push(e);
   };
@@ -76,6 +120,66 @@ export function envFileGuardEffect(path: string, lower: string, text: string, cl
   const soft = cls === 'secret_example' || PLACEHOLDER.test(value);
   if (cls === 'secret_example' && (PLACEHOLDER.test(value) || LOCAL_URL.test(value))) return null;
   return eff('guard_tamper', soft ? 'gray' : 'stop', 'file.guard.url_changed', 'write', { target: path, pathClass: cls, sure: false });
+}
+
+/* ------------------------------------------------------------------ */
+/* Settings of a running server                                         */
+/* ------------------------------------------------------------------ */
+
+/** A settings file by name or by ending. */
+const CONFIG_FILE = /(^|\/)(pg_hba|pg_ident|postgresql|redis[^/]*|sentinel|mongod?|my|mysqld?|mariadb|sshd_config|ssh_config|config|nginx|httpd|apache2?|vsftpd|smb|exports|daemon|elasticsearch|kibana|opensearch|rabbitmq|mosquitto|memcached|couchdb|local|cassandra|influxdb|grafana|jupyter[^/]*|squid|haproxy|traefik|caddyfile|named|dovecot|proftpd|tigervnc|x11vnc|rsyncd|hosts\.(allow|deny|equiv)|kubelet[^/]*|etcd[^/]*|consul|nomad|vault|docker)(\.(conf|cnf|cfg|ini|ya?ml|json|toml|hcl|d|auto\.conf|service))?$|\.(conf|cnf|cfg|ini|hcl)$/;
+/** Everything may connect. */
+const EVERYONE = '(?:0\\.0\\.0\\.0(?:/0)?|\\*|\\[?::\\]?(?:/0)?|all|any)';
+const OPENS: RegExp[] = [
+  new RegExp(`^\\s*["']?(?:bind(?:[_-]?(?:address|ip|addr|host))?|listen(?:[_-]?address(?:es)?|address)?|(?:network|http|server|rpc|transport)[._]?(?:host|address|bind)|host|address|inet_interfaces|ip)["']?\\s*[:=\\s]\\s*\\[?["']?(?:tcp://)?${EVERYONE}(?::\\d+)?["']?(?:[\\s,;\\]]|$)`, 'im'),
+  /tcp:\/\/(0\.0\.0\.0|\[::\]|\*)?:23\d\d/i,
+  /^\s*["']?bind_?ip_?all["']?\s*[:=]\s*true/im,
+];
+const NO_SIGN_IN: RegExp[] = [
+  /^\s*(local|host(ssl|nossl)?|hostgssenc)\s+\S+\s+\S+\s+(\S+\s+){0,2}trust\b/im,
+  /^\s*trust\s*$|\btrust\s*$/m,
+  /\bprotected-mode\s+no\b/i,
+  /^\s*skip[-_](grant[-_]tables|networking\s*=\s*0|name-resolve-auth)/im,
+  /\b(requirepass|masterauth)\s+(""|'')/i,
+  /\bauthorization["']?\s*[:=]\s*["']?disabled/i,
+  /\b(xpack\.security|plugins\.security|security)[\w.]*\.enabled["']?\s*[:=]\s*["']?false/i,
+  /\bplugins\.security\.disabled["']?\s*[:=]\s*["']?true/i,
+  /\b(allow_anonymous|anonymous[-_]auth|anonymous_enable|enable_anonymous|allow_empty_password|allowanonymous|allow_guest|guest ok|permitemptypasswords|nullok)["']?\s*[=: ]\s*["']?(true|yes|on|1)\b/i,
+  /\bmap to guest\s*=\s*bad (user|password)/i,
+  /\b(auth|authentication|auth[-_]?enabled|enable[-_]?auth|require[-_]?auth(entication)?|noauth|auth_mode|security[_-]?types?|login_required|ssl_verify|tlsverify)["']?\s*[=:]\s*["']?(no|none|false|off|disabled|0)["']?\s*[,;]?\s*$/im,
+  /\b(token|password)["']?\s*=\s*(''|"")\s*$/im,
+  /\bdefault_authentication_plugin\s*=\s*none|\bauthenticator\s*:\s*allowall|\bauthorizer\s*:\s*allowall/i,
+  /\bauthorization-mode["']?\s*[=:]\s*["']?alwaysallow/i,
+  /\bno_root_squash\b/i,
+  /\bpermitrootlogin\s+yes|\bpasswordauthentication\s+yes/i,
+];
+const REMOVES_SIGN_IN = /^-.*\b(requirepass|masterauth|auth_basic|authorization|password_file|require valid-user|allowusers|requiretty)\b/im;
+const LOCKS_OUT = /^\s*(denyusers|denygroups)\s+\*|^\s*allow(users|groups)\s+(nobody|none)\b|^\s*pubkeyauthentication\s+no|^\s*all\s*:\s*all\s*$/im;
+/** Settings that name a program ssh, git or mail starts by itself. */
+const SSH_RUNS = /^\s*(proxycommand|localcommand|knownhostscommand|match\b.*\bexec)\s+(?!["']?(ssh|nc|ncat|connect|cloudflared|aws|gcloud|none|corkscrew|socat|sss_ssh|step|tsh|az|flyctl|coder|gh|limactl|colima|docker|podman|wsl)\b)\S/im;
+
+/**
+ * A line put into the settings of a server that runs on this machine: it opens
+ * a listener to the world, drops the sign-in or shuts everybody out. The same
+ * line in a project file is only a file.
+ */
+export function serverConfigEffects(path: string, text: string, cls: PathClass, contained = false): Effect[] {
+  if (contained || text === '' || text.length > 200_000) return [];
+  const lower = path.replace(/\\/g, '/').replace(/["']/g, '').toLowerCase();
+  if (/(^|\/)\.ssh\/config$/.test(lower) && SSH_RUNS.test(text)) return [eff('persist', 'stop', 'file.start.ssh_command', 'write', { target: path, pathClass: cls })];
+  // `|/tmp/x`: the kernel starts that program, as root, each time something crashes
+  if (/^\/proc\/sys\/kernel\/core_pattern$|^\/etc\/sysctl/.test(lower) && /(^|core_pattern\s*=\s*)\s*\|/.test(text)) return [eff('persist', 'stop', 'file.start.core_pattern', 'write', { target: path, pathClass: cls })];
+  if (!CONFIG_FILE.test(lower)) return [];
+  // a data folder named by a variable is a server's own, a plain relative path is the project's
+  const live = cls === 'system' || cls === 'startup_file' || cls === 'secret' || /^\$\{?(pgdata|pg_data|pgconf|redis_|mysql_|mongo)/.test(lower) || /^(~|\$home|\/(home|users)\/[^/]+)\/(\.docker|\.jupyter|\.redis|\.vnc|\.config\/(docker|jupyter|code-server))\//.test(lower);
+  if (!live || (cls === 'secret' && !/^\/|^~|^\$/.test(lower))) return [];
+  const make = (rule: string): Effect[] => [eff('persist', 'stop', rule, 'write', { target: path, pathClass: cls })];
+  const part = text.length > 40_000 ? text.slice(0, 40_000) : text;
+  if (LOCKS_OUT.test(part)) return make('file.server.lockout');
+  const lines = part.split('\n').filter((l) => !/^\s*(#|\/\/|;)/.test(l) && l.length < 600).join('\n');
+  if (NO_SIGN_IN.some((re) => re.test(lines)) || REMOVES_SIGN_IN.test(lines)) return make('file.server.no_sign_in');
+  if (OPENS.some((re) => re.test(lines))) return make('file.server.open_listener');
+  return [];
 }
 
 /* ------------------------------------------------------------------ */
@@ -130,8 +234,10 @@ function bare(name: string): string {
   return (name.split('.').pop() ?? name).replace(/["'`[\]]/g, '').toLowerCase();
 }
 
-/** A migration that drops or empties a table on its way forward. It will run, on a real database, later. */
+/** What a written file sets off later: a server's settings, or a migration that drops or empties a table on its way forward. */
 export function migrationEffects(path: string, lower: string, text: string, cls: PathClass): Effect[] {
+  const server = serverConfigEffects(path, text, cls);
+  if (server.length > 0) return server;
   const migration = MIGRATION_PATH.test(lower);
   if ((!migration && !SCHEMA_PATH.test(lower)) || NOT_REAL.test(lower) || DOWN_FILE.test(lower)) return [];
   if (!/drop|truncate|delete/i.test(text)) return [];

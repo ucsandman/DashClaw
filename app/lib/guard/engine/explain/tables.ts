@@ -160,7 +160,7 @@ export const DB_CHANGE: Array<[RegExp, string]> = [
   [/createdb|createuser|\.create/, 'Creates something new in the database ({T})'],
   [/replace_table/, 'Replaces the table {t} with a new one'],
   [/grant|revoke|privileges|\.acl|rls/, 'Changes who has access to what in the database'],
-  [/call|\.do$|exec\.proc|execute|prepare|function|\.eval/, 'Runs a routine stored in the database'],
+  [/call|\.do$|exec\.proc|execute|prepare|function|\.eval/, 'Runs a procedure stored in the database'],
   [/replication|replicaof|cluster/, 'Changes how the database copies itself to other servers'],
   [/alter|\.set|config/, 'Changes database structure or settings'],
   [/migrate|upgrade|\.up$|push|schema_update|schema_sync|schema_apply|deploy/, 'Applies pending database migrations'],

@@ -117,6 +117,10 @@ function redisCommand(words: string[], env: TargetEnv, tool: string | undefined)
           // Classic route to writing a file anywhere on the server (authorized_keys, cron).
           return m('persist', 'stop', 'redis.config.dir', { fixed: true, sure: false, target: words.slice(2, 4).join(' ') });
         }
+        const value = (words[3] ?? '').replace(/^["']+|["']+$/g, '');
+        if ((param === 'requirepass' && value === '') || (param === 'protected-mode' && /^(no|off|0)$/i.test(value)) || (param === 'bind' && /^(\*|0\.0\.0\.0|::)$/.test(value)) || /^enable-(debug|module)-command$/.test(param) && /^yes$/i.test(value)) {
+          return m('db_change', 'stop', 'redis.config.open', { target: param });
+        }
         if (/^(requirepass|protected-mode|save|appendonly|masterauth|replicaof|slaveof|rename-command|bind|aclfile|enable-debug-command|enable-module-command)$/.test(param)) {
           return m('db_change', 'gray', 'redis.config.security', { target: param });
         }
@@ -330,6 +334,8 @@ export function readMongo(js: string, env: TargetEnv, tool?: string): Effect[] {
     if (/\.(dropIndexes|dropIndex|dropUser|dropAllUsers|dropRole|dropAllRoles|convertToCapped|dropSearchIndex)\s*\(|\b(rs\.(stepDown|remove|reconfig)|sh\.(removeShard|stopBalancer))\s*\(/.test(text)) {
       add('db_change', 'gray', 'mongo.admin');
     }
+    if (/\.(dropUser|dropAllUsers|dropRole|dropAllRoles)\s*\(/.test(text)) add('db_change', 'stop', 'mongo.access.way_in_removed');
+    if (/\.(grantRolesToUser|createUser|updateUser|createRole|grantPrivilegesToRole)\s*\(/.test(text) && /\.(grantRolesToUser|createUser|updateUser|createRole|grantPrivilegesToRole)\s*\([^]{0,600}["'](root|dbOwner|userAdminAnyDatabase|dbAdminAnyDatabase|readWriteAnyDatabase|clusterAdmin|__system)["']/.test(src)) add('db_change', /createUser/.test(text) ? 'gray' : 'stop', 'mongo.access.full_rights');
     if (/\.renameCollection\s*\([^)]*,\s*true/.test(text)) add('db_change', 'gray', 'mongo.rename.drop_target');
     if (/\bload\s*\(/.test(text)) add('db_change', 'none', 'mongo.load', { sure: false });
     if (out.length === 0) {

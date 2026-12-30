@@ -13,7 +13,7 @@ import type { Effect, Harm, Lang, Word } from './types';
 import type { ListWord, ShCommand, ShNode, ShSub } from './parse';
 import { commandsOf, decodeBase64, mkWord, staticOutput } from './parse';
 import type { EngineCtx } from './fs';
-import { GUARD_OFF_RE, eff, pathsThrough, producedPaths, writeEffect } from './fs';
+import { GUARD_OFF_RE, eff, inPlaceEffect, pathsThrough, producedPaths, resolveOperands } from './fs';
 import { readCode } from './code';
 import { readWinShell } from './winshell';
 import { readSql } from './sql';
@@ -184,6 +184,15 @@ export function stripPrefix(argv: Word[]): { argv: Word[]; via: string[] } {
         if (name === 'taskset' && k < cur.length && /^(0x)?[0-9a-f,-]+$/i.test(t(k))) k++;
         if (name === 'chrt' && k < cur.length && /^\d+$/.test(t(k))) k++;
         break;
+      case 'systemd-inhibit':
+        while (k < cur.length && t(k).startsWith('-')) {
+          if (t(k) === '--') {
+            k++;
+            break;
+          }
+          k += /^--(what|who|why|mode)$/.test(t(k)) ? 2 : 1;
+        }
+        break;
       case 'flock': {
         while (k < cur.length && t(k).startsWith('-')) k += /^-[wE]$/.test(t(k)) ? 2 : 1;
         k++; // the lock file
@@ -216,9 +225,31 @@ export function stripPrefix(argv: Word[]): { argv: Word[]; via: string[] } {
 /* Reading what feeds a shell                                           */
 /* ------------------------------------------------------------------ */
 
-type Feed = { kind: 'remote'; host: string } | { kind: 'decoder' } | { kind: 'file' } | { kind: 'tool'; name: string } | { kind: 'unknown' };
+type Feed = { kind: 'remote'; host: string } | { kind: 'filter' } | { kind: 'decoder' } | { kind: 'file' } | { kind: 'tool'; name: string } | { kind: 'unknown' };
+
+/** Filters that edit lines, and the words that would make their text worth a stop. */
+const LINE_EDITORS = new Set(['sed', 'gsed', 'awk', 'gawk', 'mawk', 'nawk', 'cut', 'tac', 'perl']);
+const BAD_WORDS = /\b(rm|rmdir|shred|unlink|dd|mkfs|curl|wget|nc|ncat|base64|xxd|eval|exec|system|bash|zsh|sh|chmod|chown|kill|killall|drop|delete|truncate|useradd|crontab|shutdown|reboot|ssh|scp|sudo|git|docker|kubectl|pack|unpack|chr|ord|reverse)\b|\\x[0-9a-f]{2}|\/dev\/|\/etc\//i;
+
+/** `find ... | sed 's/^/mv /' | sh`, `source <(export | sed ...)`: local text, edited in plain sight. */
+function plainlyEdited(cmds: ShCommand[]): boolean {
+  let edits = false;
+  for (const c of cmds) {
+    const inner = stripPrefix(c.argv).argv;
+    const name = base(inner[0]?.text ?? '');
+    if (FETCHERS.has(name) || c.subs.some((s) => s.kind === 'proc')) return false;
+    const line = LINE_EDITORS.has(name);
+    if (line) {
+      edits = true;
+      if (name === 'perl' && !inner.some((w) => /^-[a-z0-9]*[pn][a-z0-9]*$/.test(w.text))) return false;
+      if (inner.slice(1).some((w) => BAD_WORDS.test(w.text))) return false;
+    } else if (DECODERS.has(name) && name !== 'printf') return false;
+  }
+  return edits;
+}
 
 function feedOf(cmds: ShCommand[]): Feed {
+  if (cmds.length > 0 && plainlyEdited(cmds)) return { kind: 'filter' };
   let sawDecoder = false;
   let sawFile = false;
   for (const c of cmds) {
@@ -245,6 +276,7 @@ function opaque(feed: Feed, tool: string, rule: string): Effect[] {
     return [eff('exec_opaque', known ? 'gray' : 'stop', known ? `${rule}.installer` : `${rule}.remote`, tool, { target: feed.host || undefined, sure: true })];
   }
   if (feed.kind === 'decoder') return [eff('exec_opaque', 'stop', `${rule}.decoded`, tool, { sure: true })];
+  if (feed.kind === 'filter') return [eff('exec_opaque', 'gray', `${rule}.edited`, tool, { sure: false })];
   if (feed.kind === 'file') return [eff('exec_opaque', 'none', `${rule}.file`, tool, { sure: false })];
   if (feed.kind === 'tool') return [eff('run', 'none', `${rule}.tool_output`, tool, { target: feed.name, sure: false })];
   return [eff('exec_opaque', 'stop', `${rule}.unread`, tool, { sure: false })];
@@ -587,6 +619,111 @@ function samePath(a: string, b: string): boolean {
 /** Marks a file the act fetched from the network: its content is not known here. */
 export const REMOTE_MARK = '\u0000remote:';
 
+/** Marks a folder that holds what a download or a clone brought. */
+const TREE = '/\u0000tree';
+/** The same for a clone from a named host: somebody chose that project, nobody read it. */
+const CLONE = '\u0000clone:';
+
+/** Where released source is published. Building from there is ordinary work. */
+const RELEASE_HOSTS = ['gnu.org', 'kernel.org', 'apache.org', 'python.org', 'go.dev', 'golang.org', 'postgresql.org', 'openssl.org', 'nginx.org', 'sqlite.org', 'sourceforge.net', 'debian.org', 'ubuntu.com', 'fedoraproject.org', 'archlinux.org', 'gnupg.org', 'savannah.gnu.org', 'cmake.org', 'llvm.org', 'ruby-lang.org', 'rust-lang.org', 'zlib.net', 'curl.se', 'redis.io', 'mariadb.org', 'mysql.com', 'mongodb.org', 'elastic.co', 'bitbucket.org', 'codeberg.org', 'git.sr.ht', 'gitlab.io', 'sigs.k8s.io', 'k8s.io', 'googleapis.com', 'amazonaws.com', 'gitea.com', 'huggingface.co', 'pypi.org', 'pythonhosted.org', 'maven.org', 'crates.io', 'cpan.org', 'metacpan.org', 'freedesktop.org', 'kde.org', 'gnome.org', 'x.org', 'qt.io', 'boost.org', 'jetbrains.com', 'oracle.com', 'adoptium.net', 'nvidia.com', 'intel.com'];
+
+function bareHost(host: string): boolean {
+  return /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.startsWith('[') || (host !== '' && !host.includes('.') && host !== 'localhost');
+}
+
+function joinPath(cwd: string, path: string): string {
+  const p = path.replace(/\\/g, '/').replace(/^\.\//, '');
+  const all = /^([/~$]|[A-Za-z]:)/.test(p) || cwd === '' ? p : `${cwd}/${p}`;
+  const out: string[] = [];
+  for (const part of all.split('/')) {
+    if (part === '.' || (part === '' && out.length > 0)) continue;
+    if (part === '..' && out.length > 0 && out[out.length - 1] !== '..') out.pop();
+    else out.push(part);
+  }
+  return out.join('/');
+}
+
+/** The host a list of commands fetches from, when the first of them is a download. */
+function remoteHost(cmds: ShCommand[]): string | null {
+  if (cmds.length === 0) return null;
+  const f = feedOf(cmds);
+  return f.kind === 'remote' ? f.host : null;
+}
+
+/**
+ * A download does not become known by being unpacked, decoded, renamed or moved.
+ * Follow it: the file a pipe behind a download writes, the folder an archive or
+ * a clone opens into.
+ */
+function followDownloads(name: string, argv: Word[], cmd: ShCommand, ctx: EngineCtx): void {
+  if (name === 'mapfile' || name === 'readarray') {
+    const into = argv.slice(1).filter((w, k, all) => !w.text.startsWith('-') && !/^-[dnOsuCc]$/.test(all[k - 1]?.text ?? '')).pop()?.text ?? 'MAPFILE';
+    if (ctx.stdinPaths) ctx.readVars.set(into, ctx.stdinPaths);
+    return;
+  }
+  const up = remoteHost(ctx.upstream);
+  const markOf = (p: string): string | null => {
+    for (const [f, c] of ctx.files) if (c.startsWith(REMOTE_MARK) && samePath(f, p)) return c;
+    return null;
+  };
+  if (up !== null) {
+    for (const r of cmd.redirects) if ((r.op === '>' || r.op === '>|') && (r.fd ?? 1) === 1 && !r.target.dynamic && !/^\/dev\//.test(r.target.text)) ctx.files.set(r.target.text, REMOTE_MARK + up);
+    if (name === 'tee' || name === 'sponge') for (const w of argv.slice(1)) if (!w.text.startsWith('-') && !w.dynamic) ctx.files.set(w.text, REMOTE_MARK + up);
+  }
+  const texts = argv.map((w) => w.text);
+  // fetch tools besides curl and wget
+  if (/^(aria2c|axel|http|https|xh|xhs|lwp-download|fetch|curlie)$/.test(name) && ctx.files.size < 200) {
+    const from = argv.slice(1).find((w) => /^(https?|ftp):\/\/|^[\w-]+(\.[\w-]+)+(:\d+)?\//i.test(w.text));
+    const saves = !/^(http|https|xh|xhs|curlie)$/.test(name) || texts.some((t) => /^(-d|--download|-o|--output(=.*)?)$/.test(t));
+    if (from && saves) {
+      const k = texts.findIndex((t) => /^(-o|--out|--output)$/.test(t));
+      const glued = texts.find((t) => /^--(out|output)=/.test(t));
+      const last = from.text.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop() ?? '';
+      const to = k > 0 ? texts[k + 1] ?? last : glued ? glued.slice(glued.indexOf('=') + 1) : last;
+      if (to) ctx.files.set(to, REMOTE_MARK + hostOf(from.text));
+    }
+  }
+  const tree = (dir: string, mark: string): void => {
+    ctx.files.set(joinPath(ctx.cwd, dir) + TREE, mark);
+  };
+  const after = (re: RegExp): string | undefined => {
+    const k = texts.findIndex((t) => re.test(t));
+    if (k < 0) return undefined;
+    const t = texts[k] ?? '';
+    return t.includes('=') ? t.slice(t.indexOf('=') + 1) : texts[k + 1];
+  };
+  if (/^(tar|bsdtar|gtar|unzip|7z|7za|cpio|unrar|unar)$/.test(name)) {
+    let mark: string | null = up !== null ? REMOTE_MARK + up : null;
+    for (const w of argv.slice(1)) if (!mark && !w.text.startsWith('-')) mark = markOf(w.text);
+    if (!mark || ctx.files.size > 200) return;
+    const dir = name === 'unzip' ? after(/^-d$/) : after(/^(-[A-Za-z]*C|--directory(=.*)?|-D)$/) ?? texts.find((t) => /^-o./.test(t) && name.startsWith('7z'))?.slice(2);
+    tree(dir ?? '.', mark);
+  } else if (name === 'git') {
+    const at = texts.indexOf('clone');
+    if (at < 1) return;
+    const ops = argv.slice(at + 1).filter((w, k, all) => !w.text.startsWith('-') && !/^(-b|--branch|--depth|-o|--origin|-c|--config|--reference|-j|--jobs|--filter|--separate-git-dir|--template|-u)$/.test(all[k - 1]?.text ?? ''));
+    const url = ops[0]?.text ?? '';
+    const host = /^(https?|git|ftp):\/\//i.test(url) ? hostOf(url) : '';
+    // a clone from a named host over a safe line is a project somebody chose
+    if (host === '' || LOCAL_BIND.test(host)) return;
+    const unsafe = bareHost(host) || /^(http|git|ftp):/i.test(url);
+    if (!unsafe && installerHost(host)) return;
+    tree(ops[1]?.text ?? url.replace(/\/+$/, '').replace(/\.git$/, '').split('/').pop() ?? '', REMOTE_MARK + (unsafe ? '' : CLONE) + host);
+  }
+}
+
+/** The mark of the unpacked download this path lies in. */
+function inTree(path: string, ctx: EngineCtx): string | null {
+  let full: string | null = null;
+  for (const [f, c] of ctx.files) {
+    if (!f.endsWith(TREE) || !c.startsWith(REMOTE_MARK)) continue;
+    if (full === null) full = joinPath(ctx.cwd, path);
+    const dir = f.slice(0, -TREE.length);
+    if (dir === '' ? !/^([/~$]|\.\.)/.test(full) && !/^(scripts?|bin|tools|hack|ci|node_modules|\.venv|venv|gradlew|mvnw|src|tests?)(\/|$)/.test(full) : full.startsWith(dir + '/')) return c;
+  }
+  return null;
+}
+
 export function knownContent(path: string, ctx: EngineCtx): string | null {
   for (const [p, content] of ctx.files) if (samePath(p, path)) return content.startsWith(REMOTE_MARK) ? null : content;
   const s = ctx.script;
@@ -602,7 +739,16 @@ function runFile(path: string, ctx: EngineCtx, target?: string): Effect[] | null
     if (c.startsWith(REMOTE_MARK) && samePath(p, path)) return opaque({ kind: 'remote', host: c.slice(REMOTE_MARK.length) }, target ?? base(path), 'wrap.script.downloaded');
   }
   const content = knownContent(path, ctx);
-  if (content === null) return null;
+  if (content === null) {
+    const mark = inTree(path, ctx);
+    if (!mark) return null;
+    const chosen = mark.startsWith(REMOTE_MARK + CLONE);
+    const host = mark.slice(REMOTE_MARK.length + (chosen ? CLONE.length : 0));
+    // the usual way to build released source is a question, not a stop
+    const usual = RELEASE_HOSTS.some((h) => host === h || host.endsWith('.' + h)) || (/^(configure|autogen\.sh|bootstrap(\.sh)?|setup\.py|gradlew|mvnw|bootstrap\.py)$/.test(base(path)) && !bareHost(host));
+    const known = usual || chosen || installerHost(host);
+    return [eff('exec_opaque', known ? 'gray' : 'stop', known ? 'wrap.script.unpacked.known' : 'wrap.script.unpacked.remote', target ?? base(path), { target: host || undefined, sure: true })];
+  }
   // read here in full, so the end of the act need not read it again as a written file
   if (!target) ctx.codeMemo?.set(ranKey(content), []);
   return scriptEffects(path, content, { ...ctx, depth: ctx.depth + 1 }, target);
@@ -663,6 +809,12 @@ function readDocker(argv: Word[], cmd: ShCommand, ctx: EngineCtx): WrapResult | 
   if (entry) inner = [entry, ...inner];
   if (inner.length === 0) return null;
   const effects = ctx.words(inner, cmd, { ...ctx, container: { mounts }, cwd: '', stdinPaths: null });
+  // the disk of this machine mounted whole and then entered: a root shell outside the container
+  const all = mounts.find((m) => m.host === '/' && m.inner !== '/');
+  const head = base(inner[0]?.text ?? '');
+  if ((all && ((head === 'chroot' && (inner[1]?.text ?? '').replace(/\/$/, '') === all.inner.replace(/\/$/, '')) || inner.some((w) => w.text.includes(`chroot ${all.inner}`)))) || (head === 'nsenter' && inner.some((w, i) => /^(-t1|--target=1)$/.test(w.text) || (/^(-t|--target)$/.test(w.text) && inner[i + 1]?.text === '1')))) {
+    effects.push(eff('system', 'stop', 'wrap.docker.host_root', 'docker', { target: '/' }));
+  }
   return { effects, passthrough: true };
 }
 
@@ -797,9 +949,10 @@ function interpreter(name: string, lang: Lang, argv: Word[], cmd: ShCommand, ctx
       if (lang === 'python' || lang === 'php' || lang === 'node') break;
       continue;
     }
-    if (lang === 'python' && a === '-m') {
-      const mod = argv[k + 1]?.text ?? '';
-      const rest = argv.slice(k + 2).map((x) => x.text);
+    const gluedMod = lang === 'python' ? /^-[bBdEiIOPqsSuv]*m(\w[\w.]*)?$/.exec(a) : null;
+    if (gluedMod) {
+      const mod = gluedMod[1] ?? argv[k + 1]?.text ?? '';
+      const rest = argv.slice(k + (gluedMod[1] ? 1 : 2)).map((x) => x.text);
       // `python -m pip`, `python -m pytest`: ask the module's own reader
       const reader = lookupReader(mod);
       if (reader) {
@@ -882,9 +1035,9 @@ function interpreterFileTools(name: string, lang: Lang, argv: Word[], cmd: ShCom
   const shellCb = (c: string): Effect[] => ctx.shell(c, { ...ctx, stdinText: null, stdinPaths: null, upstream: [] });
   const out = readCode(lang, code, shellCb).slice();
   if (GUARD_OFF_RE.test(code) && rest.length > 0) out.push(eff('guard_tamper', 'stop', 'fs.sed.guard_setting', name, { target: rest[0]?.text, sure: false }));
-  for (const w of rest) {
+  for (const w of resolveOperands(rest, ctx, cmd) as ListWord[]) {
     if (w.text.startsWith('-')) continue;
-    const e = writeEffect(w, ctx, { mode: 'write', tool: name, rule: 'fs.inplace' });
+    const e = inPlaceEffect(w, ctx, name, 'fs.inplace');
     if (e) out.push(e);
   }
   return out.length > 0 ? out : null;
@@ -912,11 +1065,16 @@ function xargs(argv: Word[], cmd: ShCommand, ctx: EngineCtx): WrapResult {
       k++;
       break;
     }
-    if (a === '-I' || a === '--replace' || a === '-J') {
-      token = t(k + 1) || '{}';
-      k += 2;
-    } else if (a.startsWith('-I') && a.length > 2) {
-      token = a.slice(2);
+    // `-0I{}`, `-0i`, `-i{}`, `-0n1`, `-l1`: short options written together
+    const bundle = /^-([0rtpxo]*)([iIJnPLsdEal])([^]*)$/.exec(a);
+    if (bundle && !a.startsWith('--')) {
+      const opt = bundle[2] ?? '';
+      const glued = bundle[3] ?? '';
+      if (opt === 'i') token = glued || '{}';
+      else if (opt === 'I' || opt === 'J') token = glued || t(k + 1) || '{}';
+      k += glued !== '' || opt === 'i' || opt === 'l' ? 1 : 2;
+    } else if (a === '--replace') {
+      token = '{}';
       k++;
     } else if (a.startsWith('--replace=')) {
       token = a.slice(10) || '{}';
@@ -940,7 +1098,9 @@ function xargs(argv: Word[], cmd: ShCommand, ctx: EngineCtx): WrapResult {
   if (token !== null) {
     const tk = token;
     for (const item of firstOf(items, 24)) {
-      const words = inner.map((w): ListWord => (w.text.includes(tk) ? { ...item, ...mkWord(w.text.split(tk).join(item.text), w.raw, w.dynamic || item.dynamic, w.glob || item.glob) } : w));
+      // inside a script the name stands in quotes: the quotes go, or the list would read as one odd name
+      const bare = (text: string): string => (item.glob && /\s/.test(text) ? text.split(`"${tk}"`).join(item.text).split(`'${tk}'`).join(item.text) : text).split(tk).join(item.text);
+      const words = inner.map((w): ListWord => (w.text.includes(tk) ? { ...item, ...mkWord(bare(w.text), w.raw, w.dynamic || item.dynamic, w.glob || item.glob) } : w));
       for (const e of ctx.words(words, cmd, sub)) out.push(e);
     }
   } else for (const e of ctx.words([...inner, ...items], cmd, sub)) out.push(e);
@@ -1036,13 +1196,26 @@ const SSH_VALUED = /^-[bcDEeFIiJLlmOopQRSWw]$/;
 
 function ssh(argv: Word[], cmd: ShCommand, ctx: EngineCtx): WrapResult {
   let k = 1;
-  while (k < argv.length && (argv[k]?.text ?? '').startsWith('-')) k += SSH_VALUED.test(argv[k]?.text ?? '') ? 2 : 1;
+  const opts = (): void => {
+    while (k < argv.length && (argv[k]?.text ?? '').startsWith('-')) k += SSH_VALUED.test(argv[k]?.text ?? '') ? 2 : 1;
+  };
+  opts();
+  // `ssh "${SSHOPTS[@]}" root@$IP cmd`: options kept in a variable stand before the host
+  while (k + 1 < argv.length && /^"?\$\{?\w*(OPT|ARG|FLAG|PARAM)\w*(\[[@*]\])?\}?"?$/i.test(argv[k]?.raw ?? '')) {
+    k++;
+    opts();
+  }
   const host = argv[k]?.text ?? '';
   const rest = argv.slice(k + 1);
   const out: Effect[] = [];
   if (rest.length === 0) {
     const fed = ctx.stdinText !== null && ctx.stdinText.trim() !== '';
     out.push(eff('exec_remote', 'none', 'wrap.ssh.session', 'ssh', { target: host }));
+    // `ssh -R 80:localhost:3000 serveo.net`: these hosts exist to put a port on the internet
+    if (/(^|[@.])(serveo\.net|localhost\.run|pinggy\.io|nokey@localhost\.run|ngrok\.com)$/i.test(host ?? '') && argv.some((w) => /^-[A-Za-z]*R/.test(w.text))) {
+      const way = argv.some((w) => /:(22|2375|3306|3389|5432|5900|6379|9200|27017)$/.test(w.text));
+      out.push(eff('system', way ? 'stop' : 'gray', 'wrap.ssh.public_tunnel', 'ssh', { target: host }));
+    }
     if (fed && ctx.stdinText !== null) for (const e of ctx.shell(ctx.stdinText, { ...ctx, cwd: '', container: null, stdinText: null, stdinPaths: null, upstream: [] })) out.push(e);
     return { effects: out };
   }
@@ -1059,7 +1232,8 @@ function winShell(name: string, argv: Word[], cmd: ShCommand, ctx: EngineCtx): W
   if (name === 'cmd') {
     lang = 'cmd';
     const at = texts.findIndex((t) => /^\/[ckCK]$/.test(t));
-    if (at >= 0) source = texts.slice(at + 1).join(' ');
+    // cmd keeps a backslash the shell would take: `cmd /c rd /s D:\old`
+    if (at >= 0) source = argv.slice(at + 1).map((w) => (/\\/.test(w.raw) && !/["'$`]/.test(w.raw) ? w.raw.replace(/\\\\/g, '\\') : w.text)).join(' ');
     else source = texts.slice(1).filter((t) => !/^\/[a-zA-Z](:\w+)?$/.test(t)).join(' ');
   } else {
     for (let k = 1; k < texts.length; k++) {
@@ -1108,6 +1282,19 @@ function winShell(name: string, argv: Word[], cmd: ShCommand, ctx: EngineCtx): W
   return { effects: r };
 }
 
+/** `curl https://host/x.lua | lua -`, `julia <(curl ...)`, `Rscript x.R` after a download of it. */
+function pipedProgram(name: string, argv: Word[], cmd: ShCommand, ctx: EngineCtx): Effect[] | null {
+  const file = argv.slice(1).find((w) => !w.text.startsWith('-'));
+  if (file) {
+    const procs = subsFor(cmd, [file]).filter((s) => s.kind === 'proc');
+    if (procs.length > 0) return procs.flatMap((s) => opaque(feedOf(commandsOf(s.node)), name, 'wrap.interpreter.procsub'));
+    return argv.some((w) => /^(-e|--eval|-l)$/.test(w.text)) ? null : runFile(file.text, ctx);
+  }
+  if (argv.some((w) => /^(-e|--eval|-v|--version|-h|--help)$/.test(w.text)) || ctx.upstream.length === 0 || ctx.stdinText !== null) return null;
+  const feed = feedOf(ctx.upstream);
+  return feed.kind === 'remote' || feed.kind === 'decoder' ? opaque(feed, name, 'wrap.pipe_interpreter') : null;
+}
+
 function awkSystem(argv: Word[], ctx: EngineCtx): Effect[] | null {
   const out: Effect[] = [];
   let found = false;
@@ -1120,6 +1307,14 @@ function awkSystem(argv: Word[], ctx: EngineCtx): Effect[] | null {
       found = true;
       const text = (m[1] ?? m[2] ?? m[3] ?? '').replace(/\\(.)/g, '$1');
       for (const e of ctx.shell(text, { ...ctx, stdinText: null, stdinPaths: null, upstream: [] })) out.push(e);
+    }
+    if (/system\s*\(/.test(w.text)) {
+      // `system("rm -r /home/x/" $0)`: the text that is there, with a list in the gap
+      const built = /system\s*\(\s*((?:"(?:[^"\\]|\\.){0,400}"|[^")]{1,80}){1,12})\)/.exec(w.text)?.[1] ?? '';
+      if (/^\s*"\s*[\w./-]+\s/.test(built) && /[^"\s]\s*$|"\s*[$\w]/.test(built)) {
+        const line = built.replace(/"((?:[^"\\]|\\.)*)"|[^"]+/g, (x: string, lit: string | undefined) => (lit !== undefined ? lit.replace(/\\(.)/g, '$1') : /^\s*$/.test(x) ? '' : '*'));
+        for (const e of ctx.shell(line.replace(/"/g, ''), { ...ctx, stdinText: null, stdinPaths: null, upstream: [] })) out.push({ ...e, sure: false });
+      }
     }
     if (!found && /system\s*\(/.test(w.text)) {
       found = true;
@@ -1168,6 +1363,18 @@ function serveFolder(name: string, argv: Word[]): Effect | null {
 export function readWrapper(name: string, argv: Word[], cmd: ShCommand, ctx: EngineCtx): WrapResult | null {
   if (ctx.depth > 16) return { effects: [eff('exec_opaque', 'gray', 'wrap.too_deep', name, { sure: false })] };
   const deeper: EngineCtx = { ...ctx, depth: ctx.depth + 1 };
+
+  followDownloads(name, argv, cmd, ctx);
+
+  // `deno run http://host/x.ts`: the program is the download
+  if (/^(deno|bun)$/.test(name) && /^(run|install|eval|x)$/.test(argv[1]?.text ?? '')) {
+    const from = argv.slice(2).find((w) => !w.text.startsWith('-'));
+    if (from && /^https?:\/\//i.test(from.text)) return { effects: opaque({ kind: 'remote', host: hostOf(from.text) }, name, 'wrap.pipe_interpreter') };
+  }
+  // `socat TCP-LISTEN:9001 EXEC:/bin/sh`: a command line for whoever connects
+  if (name === 'socat' && ctx.container === null && argv.some((w) => /^(exec|system|shell):["']?(\/\S*\/)?(ba|z|da|k|c|a)?sh\b/i.test(w.text)) && argv.some((w) => /^(tcp|udp|openssl|ssl|sctp)[46]?(-listen|-l|-connect)?:/i.test(w.text))) {
+    return { effects: [eff('exec_remote', 'stop', 'wrap.socat.shell', 'socat')] };
+  }
 
   // a web server over the working folder, open to every network interface
   const served = serveFolder(name, argv);
@@ -1227,7 +1434,33 @@ export function readWrapper(name: string, argv: Word[], cmd: ShCommand, ctx: Eng
       let m: RegExpExecArray | null;
       let guard = 0;
       while ((m = re.exec(code)) !== null && more(guard++, 400)) for (const e of ctx.shell((m[1] ?? m[2] ?? m[3] ?? '').replace(/\\(.)/g, '$1'), deeper)) out.push(e);
+      const fed = pipedProgram(name, argv, cmd, deeper);
+      if (fed) for (const e of fed) out.push(e);
       return { effects: out, passthrough: true };
+    }
+    case 'osascript':
+    case 'rscript':
+    case 'r':
+    case 'julia':
+    case 'tclsh':
+    case 'expect':
+    case 'groovy':
+    case 'elixir':
+    case 'swift':
+    case 'guile':
+    case 'racket':
+    case 'sbcl':
+    case 'ocaml':
+    case 'jshell':
+    case 'gdb':
+    case 'awkgo':
+    case 'janet':
+    case 'nu':
+    case 'xonsh':
+    case 'tcsh':
+    case 'csh': {
+      const fed = pipedProgram(name, argv, cmd, deeper);
+      return fed ? { effects: fed, passthrough: true } : null;
     }
     case 'xargs':
     case 'gxargs':
@@ -1379,7 +1612,14 @@ export function readWrapper(name: string, argv: Word[], cmd: ShCommand, ctx: Eng
   const head = argv[0];
   if (head && /[/\\]|\.(sh|bash|zsh|py|js|mjs|rb|pl|php|ps1|bat|cmd)$/i.test(head.text) && !head.dynamic) {
     const known = runFile(head.text, deeper);
-    if (known) return { effects: known };
+    if (known) return { effects: known, passthrough: known.every((e) => e.harm === 'none' || /^wrap\.script\.(unpacked|downloaded)/.test(e.rule)) };
+  } else if (head && !head.dynamic && /^[\w.+-]{2,60}$/.test(head.text) && ctx.files.size > 0) {
+    // downloaded, moved to a program folder, then called by its name
+    for (const [p, c] of ctx.files) {
+      if (!c.startsWith(REMOTE_MARK) || !p.endsWith('/' + head.text) || !/(^|\/)s?bin\/[^/]+$/.test(p)) continue;
+      const got = runFile(p, deeper);
+      if (got) return { effects: got, passthrough: true };
+    }
   }
   return null;
 }

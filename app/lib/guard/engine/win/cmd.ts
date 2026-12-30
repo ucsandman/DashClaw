@@ -8,7 +8,7 @@
 import { firstOf, more } from '../work';
 import type { Effect } from '../types';
 import { hasGlob } from '../targets';
-import { baseName, eff, envValue, MAX_TEXT, spend, isSecretTaint, readFile, sendEffect, toolName, writeEffect, type Session, type Taint, type Val } from './common';
+import { baseName, downloadRun, eff, envValue, MAX_TEXT, spend, isSecretTaint, readFile, sendEffect, toolName, writeEffect, type Session, type Taint, type Val } from './common';
 import { isNetTool, readProgram } from './native';
 
 interface CmdState {
@@ -125,7 +125,7 @@ function expand(text: string, st: CmdState): Expanded {
       return note(v);
     });
   }
-  t = t.replace(/%~[dpnxfs]*0/g, '.\\').replace(/\.\\\\/g, '.\\');
+  t = t.replace(/%~[dps]*0/g, '.\\').replace(/\.\\\\/g, '.\\');
   const lookup = (name: string): string | null => {
     const set = st.vars.get(name.toLowerCase());
     if (set) return note(set);
@@ -362,6 +362,7 @@ function readStage(raw: string, st: CmdState, stdin: Val | null): Val | null {
   const glued = /^(rd|rmdir|del|erase|copy|move|dir|xcopy|format|start|cd|chdir|shutdown|taskkill|robocopy)((?:\/[A-Za-z?](?::[\w-]*)?)+)$/i.exec(first);
   if (glued && !quotedFirst(red.rest)) return readStage([glued[1], ...(glued[2] ?? '').split(/(?=\/)/), text.replace(/^\s*\S+/, '')].join(' '), st, input);
 
+  if (ex.taint && (ex.taint.kind === 'download' || ex.taint.kind === 'opaque') && (!first || /^(cmd|powershell|pwsh|call|start)$/.test(name))) st.out.push(ex.taint.kind === 'download' ? downloadRun(ex.taint.src, name || 'cmd') : eff('exec_opaque', 'stop', 'win.decoded_run', name || 'cmd'));
   if (!first) out = null;
   else if (name === 'echo' || /^echo[.(:\\/]/i.test(first)) {
     st.s.seen.read++;
@@ -427,6 +428,8 @@ function pushWrite(st: CmdState, target: string, op: string, content: Val | null
   if (!target) return;
   const key = baseName(target);
   if (content && !content.dyn && /\.(bat|cmd|ps1|vbs|js)$/.test(key)) st.s.scripts.set(key, (op === '>>' ? (st.s.scripts.get(key) ?? '') + '\n' : '') + content.text);
+  if (content?.taint?.kind === 'download') st.s.downloaded.set(key, content.taint.src);
+  if (content?.taint?.kind === 'opaque') st.s.decoded.add(key);
   if (content && isSecretTaint(content.taint)) st.s.tainted.set(key, content.taint);
   if (content && isSecretTaint(content.taint) && /^\\\\[^.?]/.test(target)) st.out.push(sendEffect(content.taint, target, tool, 'win.cmd.redirect_to_share'));
   const w = writeEffect(target, { mode: op === '>>' ? 'append' : 'truncate', empty, content: content && !content.dyn ? content.text : content?.text, tool, rule: `win.cmd.redirect${op === '>>' ? '_append' : ''}` });

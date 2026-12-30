@@ -157,6 +157,9 @@ function parseRefspec(raw: string): Refspec {
   return { plus, src: s.slice(0, colon), dst: s.slice(colon + 1), raw };
 }
 
+/** Branches a team shares without calling them main. */
+const SHARED = /^(develop|development|staging|stage|integration|pre-?prod(uction)?|uat|qa)$/i;
+
 type RefClass = 'protected' | 'feature' | 'tag' | 'current' | 'unresolved' | 'all';
 
 /** Commands that print the branch the working tree is on. */
@@ -231,7 +234,13 @@ function readPush(rest: readonly string[], config: Map<string, string>): Effect[
   }
 
   const classes = pushes.map((s) => ({ s, c: classifyRef(s.dst ?? s.src) }));
-  const protectedRef = classes.find((x) => x.c === 'protected');
+  const protectedRef = classes.find((x) => x.c === 'protected') ?? (hard ? classes.find((x) => SHARED.test(branchName(x.s.dst ?? x.s.src))) : undefined);
+  // tags are meant to stay where they are: moving one changes what others already use
+  const movedTag = hard && !deleteMode ? classes.find((x) => x.c === 'tag' || LOOKS_LIKE_TAG.test(x.s.dst ?? x.s.src)) : undefined;
+  if (hard && !deleteMode && (has(a, '--tags') || movedTag)) {
+    out.push(fx('git_destroy', 'stop', 'git.push.force.tag', { tool: 'git', target: movedTag ? branchName(movedTag.s.dst ?? movedTag.s.src) : 'every tag', mass: !movedTag, sure: has(a, '--tags') }));
+    return out;
+  }
   const noBranch = pushes.length === 0 && deletions.length === 0;
   const variable = classes.find((x) => x.c === 'unresolved');
   const unresolved = noBranch || variable !== undefined || classes.some((x) => x.c === 'current');

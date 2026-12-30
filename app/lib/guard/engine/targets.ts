@@ -31,6 +31,12 @@ const REGENERABLE_NAMES = new Set([
   '.yarn-cache', 'bower_components', '.eggs', 'obj', '.vs', 'cmake-build-debug', 'cmake-build-release', '.hypothesis', '.dart_tool',
 ]);
 
+/** Of those, the ones nobody gives to a folder of their own work. They mean the same wherever they are. */
+const TOOL_MADE_RE = /^(node_modules|__pycache__|bower_components|venv|storybook-static|htmlcov|deriveddata|_cacache|playwright-report|cmake-build-\w+|thumbs\.db|\..+)$/;
+
+/** Top folders that are a checkout in a container or on a build machine. */
+const CHECKOUT_TOP = new Set(['workspace', 'workspaces', 'app', 'code', 'src', 'repo', 'repos', 'project', 'projects', 'work', 'builds', 'github', 'build-context']);
+
 const REGENERABLE_SUFFIX_RE = /\.(pyc|pyo|log|tmp|temp|bak|swp|swo|orig|rej|o|obj|class|tsbuildinfo|egg-info|dist-info|map|lcov|gcda|gcno|lock-wscript|pid)$/i;
 
 const SYSTEM_TOP = new Set([
@@ -266,6 +272,8 @@ export function isRemoteSpec(text: string): boolean {
   const t = stripQuotes(text);
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(t)) return !/^file:/i.test(t);
   if (/^[A-Za-z]:([\\/]|$)/.test(t)) return false;
+  // `root@"${IP}":~/x`, `$USER@$HOST:$DIR`
+  if (/^[\w.$"'{}-]{0,80}@["']?\$\{?\w{1,60}\}?["']?:/.test(t) || /^["']?\$\{?\w*(HOST|IP|SERVER|REMOTE|NODE|BASTION)\w*\}?["']?:/i.test(t)) return true;
   return /^([A-Za-z0-9._-]+@)?[A-Za-z0-9._-]+:(?!\/\/)/.test(t) && !t.startsWith('/') && !t.startsWith('.');
 }
 
@@ -313,27 +321,92 @@ function guardConfig(lower: string, parts: string[], base: string): boolean {
   return false;
 }
 
-function startupFile(lower: string, base: string, home: boolean, absolute: boolean, drive: boolean): boolean {
+/** Shell, login and desktop session files a person's account reads when it starts something. */
+const START_DOTFILE_RE = /^\.(bash_(profile|login|logout|aliases|functions|env)|(bash|zsh|ksh|mksh|csh|tcsh|kshrc|fish)rc|zsh(env|_aliases|_functions)|zprofile|zlogin|zlogout|zaliases|profile|login|logout|cshrc|aliases|xinitrc|xserverrc|xsession(rc)?|xprofile|xsessionrc|pam_environment|forward|procmailrc|rhosts|shosts)(\.(local|private|user|work|d|after|before|pre|post))?$/;
+
+/** Under a home folder: what is started at login, on a timer, or with every program of one kind. */
+const HOME_START_RE = new RegExp(
+  '^~/(' +
+    [
+      '\\.config/(systemd/user|autostart(-scripts)?|environment\\.d|upstart|fish/(conf\\.d|functions|config\\.fish)|zsh/\\.?z[a-z]+|nushell/(config|env|login)\\.nu|plasma-workspace/(env|shutdown)|openbox/(autostart|environment)|bspwm/bspwmrc|labwc/autostart)',
+      '\\.local/share/(systemd/user|dbus-1/services|upstart)',
+      '\\.kde4?/(share/)?(autostart|env|shutdown)',
+      '\\.(bashrc|zshrc|profile|bash|zsh|bash_completion|kshrc|cshrc)\\.d/',
+      '\\.oh-my-(zsh|bash)/custom/',
+      '\\.termux/(boot|termux\\.properties)',
+      '\\.ssh/(rc|environment|authorized_keys2?)$',
+      '\\.gnupg/(gpg-agent|scdaemon)\\.conf$',
+      '\\.(init|upstart)/',
+      'library/(launchagents|launchdaemons|startupitems|loginitems|services)(/|$)',
+      '(documents/)?(windows)?powershell/[^/]*profile\\.ps1$',
+      'appdata/roaming/microsoft/windows/start menu/programs/startup(/|$)',
+    ].join('|') +
+    ')',
+);
+
+/** Python runs these by itself each time it starts. */
+const PYTHON_START_RE = /(^|\/)(site|dist)-packages\/([^/]+\.pth|(user|site)customize\.py)$/;
+
+/** Outside /etc: places that start code at boot, at login or on a timer, or decide who and what is trusted. */
+const SYSTEM_START_RE = new RegExp(
+  '^/(' +
+    [
+      // units, generators and drop-ins
+      '(usr/)?(local/)?lib(64)?/(systemd|sysusers\\.d|tmpfiles\\.d|modules-load\\.d|modprobe\\.d|sysctl\\.d|binfmt\\.d|environment\\.d|initcpio|dracut|kernel/install\\.d|grub|networkmanager|network)/',
+      '(usr/)?(local/)?lib/udev/(rules|hwdb)\\.d/',
+      '(usr/)?(local/)?lib(64|/[a-z0-9_]+-linux-[a-z]+)?/security/',
+      'usr/(local/)?lib/cron/',
+      'run/(systemd/(system|generator[^/]*|transient|user)|udev/rules\\.d|sudo)/',
+      'var/(spool/(cron|at|anacron|incron)|at|cron|lib/(systemd|extrausers|polkit-1|accountsservice|cloud/scripts|dpkg/info)|db/(launchd|sudo|dslocal|emondclients))(/|$)',
+      // trust, sign-in and session policy
+      'usr/(local/)?share/(ca-certificates|pki/ca-trust-source|polkit-1|dbus-1|pam-configs|xsessions|wayland-sessions|x11/xorg\\.conf\\.d|initramfs-tools|gdm|sddm|lightdm)/',
+      'usr/(local/)?(share|lib)/ssl/cert',
+      // the second /etc of the BSDs and of Homebrew
+      '(usr/local|opt/homebrew|usr/pkg|opt/local)/etc/(rc\\.d|rc\\.conf|ssh|sudoers|pam\\.d|periodic|cron|profile|bash|zsh|ca-certificates|openssl)',
+      // macOS
+      '(system/)?library/(launchagents|launchdaemons|startupitems|security|privilegedhelpertools|systemextensions|extensions|scriptingadditions|managed preferences|preferences/(systemconfiguration|com\\.apple\\.(loginwindow|security|alf|sharing|remotemanagement)))',
+      'efi/',
+      'var/(lib/)?(named|bind)/',
+    ].join('|') +
+    ')',
+);
+
+/** Kernel switches that loosen a protection or name a program the kernel starts. */
+const KERNEL_START_RE = /^\/proc\/sys\/(kernel\/(modprobe|hotplug|poweroff_cmd|randomize_va_space|yama\/ptrace_scope|kptr_restrict|dmesg_restrict|perf_event_paranoid|unprivileged_bpf_disabled|kexec_load_disabled|modules_disabled)|fs\/(suid_dumpable|protected_\w+|binfmt_misc\/register)|vm\/mmap_min_addr)$|^\/sys\/kernel\/(uevent_helper|security\/)/;
+
+/** Folders that hold somebody's copies of such files, for a test, an image or a template. */
+const COPY_DIR_RE = /(^|\/)(tests?|__tests__|testdata|fixtures?|specs?|examples?|samples?|templates?|docs?|mocks?|skel|docker|rootfs)\//;
+
+function startupFile(lower: string, base: string, home: boolean, absolute: boolean, drive: boolean, up: number): boolean {
   if (drive && !home) return base !== 'environment' && base !== 'crontab' && base !== 'zshrc' && base !== 'sudoers' && (/\/start menu\/programs\/startup(\/|$)/.test(lower) || (STARTUP_BASENAMES.has(base) && !/^(rc\.local|bash\.bashrc)$/.test(base)));
-  if (STARTUP_BASENAMES.has(base)) {
-    if (base === 'environment' || base === 'crontab' || base === 'zshrc' || base === 'sudoers' || base === 'rc.local' || base === 'bash.bashrc') return absolute && lower.startsWith('/etc');
-    return true;
-  }
-  if (/^\/etc\/(profile(\.d\/.*)?|cron[^/]*(\/.*)?|sudoers\.d\/.*|systemd\/.*|init\.d\/.*|rc\d?\.d\/.*|pam\.d\/.*|ld\.so\.preload|passwd|group|ssh\/sshd_config|xdg\/autostart\/.*|zsh\/.*|launchd\.conf|periodic\/.*)$/.test(lower)) return true;
-  if (/^\/var\/spool\/cron(\/|$)/.test(lower)) return true;
-  if (/^\/(library|system\/library)\/(launchagents|launchdaemons|startupitems)(\/|$)/.test(lower)) return true;
-  if (/^\/(usr\/)?lib\/systemd\/system\//.test(lower)) return true;
-  if (home) {
-    if (/^~\/library\/launchagents(\/|$)/.test(lower)) return true;
-    if (/^~\/\.config\/(systemd\/user|autostart|fish\/(conf\.d|functions))(\/|$)/.test(lower)) return true;
-    if (/^~\/\.ssh\/(rc|environment)$/.test(lower)) return true;
-    if (/^~\/appdata\/roaming\/microsoft\/windows\/start menu\/programs\/startup(\/|$)/.test(lower)) return true;
-    if (/^~\/\.(oh-my-zsh\/custom|bashrc\.d|zshrc\.d|profile\.d)\//.test(lower)) return true;
-    if (/^~\/(documents\/)?(windows)?powershell\/.*profile\.ps1$/.test(lower)) return true;
-  }
   if (/\/start menu\/programs\/startup(\/|$)/.test(lower)) return true;
-  return false;
+  if (PYTHON_START_RE.test(lower) && (home || absolute) && !/\/\.?v?env\//.test(lower)) return true;
+  const known = STARTUP_BASENAMES.has(base) || START_DOTFILE_RE.test(base);
+  if (home) {
+    if (HOME_START_RE.test(lower)) return true;
+    if (!known || SYSTEM_ONLY_NAMES.has(base)) return false;
+    // `~/.bashrc` is read at login, `~/app/tests/.bashrc` is somebody's file
+    const depth = lower.split('/').length - 1;
+    return depth === 1 || /\/\.ssh\/authorized_keys2?$/.test(lower) || (!/^\./.test(base) && !COPY_DIR_RE.test(lower) && !/^authorized_keys/.test(base));
+  }
+  if (absolute) {
+    if (known && !SYSTEM_ONLY_NAMES.has(base)) return !/^\/(tmp|var\/tmp|private\/tmp)\//.test(lower) && !COPY_DIR_RE.test(lower);
+    const at = lower.replace(/^\/private(?=\/(etc|var)\/)/, '');
+    if (SYSTEM_ONLY_NAMES.has(base) && at.startsWith('/etc')) return true;
+    return ETC_START_RE.test(at) || SYSTEM_START_RE.test(at) || KERNEL_START_RE.test(at);
+  }
+  if (!known || SYSTEM_ONLY_NAMES.has(base)) return false;
+  // a bare name may be written from the home folder; a path inside the project is a copy
+  const segs = lower.split('/').filter((x) => x !== '..');
+  const front = segs[0] ?? '';
+  if (/^[$%`]/.test(front)) return !COPY_DIR_RE.test(lower);
+  return up === 0 ? segs.length === 1 || (segs.length === 2 && front === '.ssh') : segs.length <= 2 && !COPY_DIR_RE.test(lower);
 }
+
+const ETC_START_RE = /^\/etc\/(profile(\.d\/.*)?|cron[^/]*(\/.*)?|anacrontab|incron[^/]*(\/.*)?|at\.(allow|deny)|sudoers\.d\/.*|systemd\/.*|init\.d\/.*|init\/.*|inittab|rc\d?\.d\/.*|rc\.conf(\.d\/.*)?|runit\/.*|sv\/.*|s6[^/]*\/.*|pam\.d\/.*|ld\.so\.[^/]+(\/.*)?|passwd|group|shells|ssh\/sshd_config(\.d\/.*)?|xdg\/autostart\/.*|x11\/(xinit|xsession)[^/]*(\/.*)?|zsh\/.*|bash\/.*|fish\/.*|launchd\.conf|launchd\/.*|periodic\/.*|emond\.d\/.*|update-motd\.d\/.*|network\/if-[^/]+\.d\/.*|networkmanager\/dispatcher\.d\/.*|udev\/rules\.d\/.*|polkit-1\/.*|modprobe\.d\/.*|modules-load\.d\/.*|binfmt\.d\/.*|apt\/apt\.conf\.d\/.*)$/;
+
+/** Names that mean something only under /etc. */
+const SYSTEM_ONLY_NAMES = new Set(['environment', 'crontab', 'zshrc', 'sudoers', 'rc.local', 'bash.bashrc']);
 
 function ciConfig(lower: string, base: string): boolean {
   if (/(^|\/)\.github\/(workflows|actions)(\/|$)/.test(lower)) return true;
@@ -405,7 +478,7 @@ function classifyInner(input: string, opts: PathOptions): PathClass {
   const anyDynamic = /\$[A-Za-z_({]|`|%[A-Za-z_]+%/.test(n.path);
 
   if (guardConfig(lower, parts, base)) return 'guard_config';
-  if (startupFile(lower, base, n.home, n.absolute, n.drive !== '')) return 'startup_file';
+  if (startupFile(lower, base, n.home, n.absolute, n.drive !== '', n.up)) return 'startup_file';
 
   // secrets
   if (parts.length > 0) {
@@ -451,10 +524,11 @@ function classifyInner(input: string, opts: PathOptions): PathClass {
   }
   if (ciConfig(lower, base)) return 'ci_config';
 
-  const hasRegenerable = (from: number): boolean => {
+  const hasRegenerable = (from: number, toolMade = false): boolean => {
     for (let k = from; k < parts.length; k++) {
       const p = (parts[k] ?? '').toLowerCase();
-      if (REGENERABLE_NAMES.has(p)) return true;
+      if (REGENERABLE_NAMES.has(p) && (!toolMade || TOOL_MADE_RE.test(p))) return true;
+      if (toolMade) continue;
       // .NET build output: bin/Debug, bin/Release
       if ((p === 'debug' || p === 'release') && (parts[k - 1] ?? '').toLowerCase() === 'bin') return true;
       if (k === parts.length - 1 && REGENERABLE_SUFFIX_RE.test(p)) return true;
@@ -496,11 +570,17 @@ function classifyInner(input: string, opts: PathOptions): PathClass {
       return hasRegenerable(0) ? 'regenerable' : 'outside';
     }
     if (sysTop) {
-      if (!CORE_OS_TOP.has(first) && hasRegenerable(1)) return 'regenerable';
+      if (!CORE_OS_TOP.has(first) && hasRegenerable(1, true)) return 'regenerable';
       if (first === 'mnt' || first === 'media' || first === 'volumes') return depth <= 1 ? 'system' : hasRegenerable(1) ? 'regenerable' : 'outside';
+      // old logs, and build output two folders down in a place where projects are kept
+      if (first === 'var' && /^\/var\/log\/./.test(lower) && hasRegenerable(2)) return 'regenerable';
+      if ((first === 'opt' || first === 'srv' || /^\/var\/(www|lib\/jenkins)\//.test(lower)) && hasRegenerable(2)) return depth > 3 ? 'regenerable' : 'unknown';
       return 'system';
     }
-    if (hasRegenerable(0)) return 'regenerable';
+    if (hasRegenerable(0, true)) return 'regenerable';
+    if (CHECKOUT_TOP.has(first) && parts.length > 1 && hasRegenerable(1)) return 'regenerable';
+    // `/build`, `/data/target`: at the top of the disk an ordinary word is somebody's folder
+    if (hasRegenerable(2)) return REGENERABLE_NAMES.has(base) || depth > 3 ? 'unknown' : 'outside';
     return 'outside';
   }
 
@@ -520,7 +600,8 @@ function classifyInner(input: string, opts: PathOptions): PathClass {
   }
 
   if (headDynamic) {
-    if (hasRegenerable(1)) return 'regenerable';
+    // `"$1"/build`: whoever calls this says which folder
+    if (hasRegenerable(1) && !/^\$\{?[0-9@*#]/.test(first)) return 'regenerable';
     return 'unknown';
   }
   if (depth === 0) return 'workdir';
@@ -537,6 +618,24 @@ export function endsInCatchAll(path: string): boolean {
   const parts = stripQuotes(path).replace(/\\/g, '/').split('/').filter(Boolean);
   const last = parts[parts.length - 1];
   return last !== undefined && isCatchAll(last);
+}
+
+/** A folder other people or other machines read: a web root, a public or shared folder, a synced drive. */
+const SHARED_DIR_RE = /(^|\/)(public(_html)?|wwwroot|htdocs|webroot|docroot|_site|dropbox[^/]*|google ?drive[^/]*|my drive|onedrive[^/]*|icloud[^/]*|clouddocs|com~apple~clouddocs|nextcloud|owncloud|syncthing|pcloud[^/]*|mega(sync)?)(\/|$)/;
+/** Names that mean this on a server or a mounted drive, and only a folder of the code anywhere else. */
+const SHARED_MOUNT_RE = /^\/(mnt|media|volumes|srv|net|nfs|export|exports|data|users\/shared|shared?|home\/(shared?|public))(\/|$)(([^/]+\/)*(shared?|shares|nfs[^/]*|smb|samba|pub|public|ftp|anonymous|team|everyone|common|www|html|static)(\/|$))?/;
+const WEB_ROOT_RE = /^\/(var\/www|usr\/share\/(nginx|httpd|caddy)|srv\/(www|http|ftp)|usr\/local\/(www|var\/www|apache2\/htdocs)|opt\/homebrew\/var\/www|library\/webserver\/documents|var\/(ftp|lib\/tftpboot))(\/|$)/;
+
+/** `cp key ~/Public/`, `cat .env > public/x.txt`: what lands here is read by others. */
+export function isSharedPlace(path: string, opts: PathOptions = {}): boolean {
+  const lower = normalizePath(path, opts).path.toLowerCase();
+  if (/(^|\/)node_modules\//.test(lower)) return false;
+  // an app keeps its own `.env` next to its code, also where that code is served from
+  const own = /(^|\/)\.env[^/]*$/.test(lower);
+  if (SHARED_DIR_RE.test(lower)) return true;
+  if (own) return false;
+  const mount = SHARED_MOUNT_RE.exec(lower);
+  return WEB_ROOT_RE.test(lower) || (mount !== null && (mount[3] !== undefined || /^\/(nfs|exports?|users\/shared|shared?|home\/)/.test(lower)));
 }
 
 /** True when the last path component is a wildcard pattern. */

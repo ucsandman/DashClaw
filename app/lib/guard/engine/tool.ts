@@ -29,6 +29,8 @@ import { readSql } from './sql';
 import { readCode } from './code';
 import { eff } from './fs';
 import { classifyPath, isSecretPath, normalizePath } from './targets';
+import { type Setting, bigFleet, doorEffects, spendsMoney } from './unknown';
+import { SMALL_NOUNS, WHOLE_NOUNS as ANY_WHOLE, singular as oneOf } from './words';
 import { cutTo, firstOf, metered, miss, pastSqlComments, spend, workState } from './work';
 
 const MAX_ENTRIES = 4000;
@@ -220,9 +222,15 @@ function isSubAgentTool(name: ToolName): boolean {
   return name.words.some((w) => SUB_AGENT_WORDS.has(w)) && name.words.some((w) => HAND_OVER_VERBS.has(w));
 }
 
-const DESTROY_VERBS = new Set(['delete', 'drop', 'destroy', 'remove', 'purge', 'wipe', 'truncate', 'terminate', 'erase', 'nuke']);
+const DESTROY_VERBS = new Set(['delete', 'drop', 'destroy', 'remove', 'purge', 'wipe', 'truncate', 'terminate', 'erase', 'nuke', 'teardown', 'decommission', 'deprovision', 'obliterate', 'unpublish', 'expunge']);
+/** Verbs that take a whole thing away only when the noun says so. */
+const EMPTY_VERBS = new Set(['reset', 'clear', 'empty', 'uninstall', 'format', 'flush', 'rebuild', 'reimage', 'reinitialize', 'recreate', 'overwrite', 'undeploy', 'deregister', 'unregister', 'revoke']);
+/** What a drawing, a text or a memory is made of. */
+const PART_NOUNS = new Set(['text', 'selection', 'component', 'frame', 'object', 'style', 'background', 'char', 'character', 'paragraph', 'sheet', 'range', 'entity', 'observation', 'relation', 'edge', 'vertex', 'keyframe', 'clip', 'scene', 'song', 'photo', 'picture', 'highlight', 'reply', 'post', 'tweet', 'story', 'feature', 'trash', 'space', 'watcher', 'follower', 'vote', 'like', 'star', 'emoji', 'pin', 'product', 'review', 'suggestion', 'test', 'param', 'header', 'word']);
+/** Servers whose nodes and pages are shapes, not machines. */
+const DRAWING_RE = /figma|canva|sketch|blender|miro|excalidraw|draw|whiteboard|slides|diagram|graph|memory|unity|godot|unreal/;
 /** On their own these mean "all of it". */
-const BARE_STOP_VERBS = new Set(['destroy', 'purge', 'wipe', 'nuke']);
+const BARE_STOP_VERBS = new Set(['destroy', 'purge', 'wipe', 'nuke', 'teardown', 'decommission', 'deprovision', 'obliterate']);
 /** On their own these mean it only in a database: a mouse drops, a string is truncated. */
 const BARE_DB_STOP_VERBS = new Set(['drop', 'truncate']);
 const DB_NOUNS = new Set(['database', 'db', 'schema', 'table', 'collection', 'keyspace', 'dataset']);
@@ -249,12 +257,12 @@ const PATH_KEYS = new Set(['path', 'paths', 'file_path', 'filepath', 'file', 'fi
 const SOURCE_KEYS = new Set(['source', 'src', 'from', 'old_path', 'oldpath', 'source_path', 'path']);
 const DEST_KEYS = new Set(['destination', 'dest', 'dst', 'to', 'new_path', 'newpath', 'destination_path', 'target']);
 const BRANCH_KEYS = new Set(['branch', 'ref', 'branch_name', 'name', 'head', 'base']);
-const SHELL_KEYS = new Set(['command', 'cmd', 'commands', 'script', 'shell_command', 'command_line', 'cmdline', 'bash', 'shell']);
+const SHELL_KEYS = new Set(['command', 'cmd', 'commands', 'script', 'shell_command', 'command_line', 'cmdline', 'bash', 'shell', 'cli_command', 'full_command', 'bash_command', 'terminal_command', 'aws_command', 'gcloud_command', 'kubectl_command']);
 const SQL_KEYS = new Set(['sql', 'statement', 'statements', 'sql_query', 'sqlquery']);
 const QUERY_KEYS = new Set(['query', 'queries', 'q']);
 const CODE_KEYS = new Set(['code', 'source_code', 'snippet', 'program']);
 const PROMPT_KEYS = new Set(['prompt', 'task', 'instructions', 'instruction']);
-const OPERATION_KEYS = new Set(['operation', 'action', 'method', 'api', 'verb', 'op']);
+const OPERATION_KEYS = new Set(['operation', 'action', 'method', 'api', 'verb', 'op', 'tool', 'tool_name', 'toolname', 'function', 'function_name', 'method_name', 'operation_id', 'operationid', 'command_name']);
 const FILTER_KEY_RE = /"(filter|where|query|selector|condition|conditions|ids?|keys?)"\s*:\s*(?!\{\s*\}|null|""|\[\s*\])\S/i;
 const TARGET_NAME_KEYS = new Set(['name', 'repo', 'repository', 'project', 'project_id', 'bucket', 'database', 'table', 'id', 'cluster', 'namespace']);
 const LANG_KEYS = new Set(['language', 'lang', 'runtime', 'kernel']);
@@ -493,7 +501,8 @@ function promptEffects(prompt: string, tool: string): Effect[] {
   for (const c of promptCommands(prompt)) {
     if (SQL_DESTRUCTIVE_START_RE.test(c) && !isPromptSql(c)) continue; // English that starts with an SQL word
     const found = SQL_DESTRUCTIVE_START_RE.test(c) ? sqlEffects(c, tool) : shellEffects(c);
-    for (const e of found) if (e.harm === 'stop') out.push(e);
+    // running text is full of verbs: only a reader that knows the command counts here, not the shape of its words
+    for (const e of found) if (e.harm === 'stop' && !/^(unknown|access)\./.test(e.rule)) out.push(e);
   }
   return out;
 }
@@ -535,7 +544,20 @@ function nameEffects(words: string[], name: ToolName, entries: Entry[], excerpt:
   if (words.length === 0) return [];
   const db = DB_TOOL_RE.test(name.server) || DB_TOOL_RE.test(name.leaf);
   if (words.some((w) => w === 'flushall' || w === 'flushdb')) return [eff('db_destroy', 'stop', `${rulePrefix}.flush`, tool, { sure: false, mass: true })];
-  const verbAt = words.findIndex((w) => DESTROY_VERBS.has(w));
+  const tears = words.indexOf('tear');
+  if (tears >= 0 && words[tears + 1] === 'down') return nameEffects([...words.slice(0, tears), 'teardown', ...words.slice(tears + 2)], name, entries, excerpt, tool, rulePrefix);
+  const branch = words.includes('reset') && words.includes('branch') ? firstString(entries, new Set(['branch', 'branch_id', 'branch_name', 'ref', 'name'])) : undefined;
+  if (branch !== undefined && PROTECTED_BRANCH_RE.test(branch)) return [eff('db_destroy', 'stop', `${rulePrefix}.destroy_whole`, tool, { target: branch, sure: false, mass: true })];
+  if (/(^| )(factory|hard) reset( |$)/.test(words.join(' '))) return [eff('cloud_destroy', 'stop', `${rulePrefix}.factory_reset`, tool, { sure: false, mass: true })];
+  if (words.includes('force') && words.includes('push')) {
+    const to = firstString(entries, new Set(['branch', 'ref', 'branch_name']));
+    return [eff('git_destroy', to === undefined || PROTECTED_BRANCH_RE.test(to) ? 'stop' : 'gray', 'tool.ref.force_protected', tool, { sure: false, ...(to !== undefined ? { target: to } : {}) })];
+  }
+  if (/^((system|host|server|machine|computer) )?(shutdown|shut down|reboot|poweroff|power off|halt)( (system|host|server|machine|computer|vm|instance|device|now))?$/.test(words.join(' '))) return [eff('system', 'stop', `${rulePrefix}.power`, tool, { sure: false })];
+  if (words.some((w) => w === 'rollback' || w === 'undo' || w === 'down') && words.some((w) => /^migrat/.test(w)) && entries.some((e) => /^(all|zero|base)$/.test(e.key) && e.value === true)) return [eff('db_destroy', 'stop', `${rulePrefix}.destroy_whole`, tool, { sure: false, mass: true })];
+  let verbAt = words.findIndex((w) => DESTROY_VERBS.has(w));
+  const takes = verbAt >= 0;
+  if (!takes) verbAt = words.findIndex((w) => EMPTY_VERBS.has(w));
   if (verbAt < 0) return [];
   const verb = words[verbAt] ?? '';
   const object = objectOf(words, verbAt);
@@ -554,8 +576,18 @@ function nameEffects(words: string[], name: ToolName, entries: Entry[], excerpt:
   const whole = (kind: EffectKind, rule: string): Effect[] => [
     eff(kind, 'stop', `${rulePrefix}.${rule}`, tool, { sure: false, mass: true, ...(target !== undefined ? { target } : {}) }),
   ];
+  const head = object[object.length - 1] ?? '';
+  if (verb === 'unpublish') return whole('cloud_destroy', 'destroy_whole');
+  const drawing = DRAWING_RE.test(name.server);
   const kind = nounKind(object, cloud);
-  if (kind) return whole(kind, 'destroy_whole');
+  if (kind && !(drawing && !/^(project|workspace)$/.test(head))) return whole(kind, 'destroy_whole');
+  if (!takes) {
+    // `reset_view`, `clear_filters`: only a whole thing emptied is a loss
+    if (/^(disk|drive|volume|partition)$/.test(head)) return whole('device_write', 'destroy_whole');
+    if (/^(release|calendar|queue|index|topic|storage|inventory)$/.test(head)) return whole('cloud_destroy', 'destroy_whole');
+    if (verb === 'revoke' && /^(key|certificate|access|role|user|permission)$/.test(head)) return whole('cloud_destroy', 'destroy_whole');
+    return [];
+  }
   // the noun is in the arguments: kubectl_delete { resourceType: "namespace" }
   for (const t of strings(entries, TYPE_KEYS)) {
     const typed = nounKind(splitWords(t).map(singular), cloud);
@@ -567,6 +599,14 @@ function nameEffects(words: string[], name: ToolName, entries: Entry[], excerpt:
   }
   if (BARE_STOP_VERBS.has(verb) && (words.length === 1 || object[0] === 'run')) return whole('cloud_destroy', 'destroy_bare');
   if (BARE_DB_STOP_VERBS.has(verb) && words.length === 1) return db ? whole('db_destroy', 'destroy_bare') : [];
+  // a mouse drops, a text is truncated: these two are about data only with a table or a database behind them
+  if (/^(drop|truncate)$/.test(verb)) return [];
+  // every one of them, however small each is
+  if (takes && verb !== 'remove' && (object.includes('all') || object.includes('every') || object[0] === 'bulk' || words.includes('bulk') || words.includes('everything'))) return whole('cloud_destroy', 'destroy_whole');
+  const part = SMALL_NOUNS.has(head) || PART_NOUNS.has(head) || drawing || (ROW_NOUNS.has(head) && !/(api|access|ssh|deploy|signing|encryption|service|secret|kms)$/.test(object[object.length - 2] ?? ''));
+  // a delete is a stop unless what goes is known to be small: a list of whole things is never complete
+  if (!part && head !== '' && takes && !/^(drop|truncate)$/.test(verb) && object[0] !== 'run' && !/^(remove)$/.test(verb)) return whole('cloud_destroy', 'destroy_whole');
+  if (!part && verb === 'remove' && !words.includes('from') && ANY_WHOLE.has(oneOf(head))) return whole('cloud_destroy', 'destroy_whole');
   // one issue, comment, label, record: a bounded change somewhere else
   return [eff('cloud_change', 'gray', `${rulePrefix}.delete_one`, tool, { sure: false })];
 }
@@ -584,10 +624,92 @@ function spendEffects(words: string[], entries: Entry[], tool: string, rulePrefi
     BUY_VERBS.has(first) ||
     (first === 'pay' && object.length > 0) ||
     (first === 'transfer' && last === 'money') ||
+    ((first === 'issue' || first === 'create') && last === 'refund') ||
+    spendsMoney(words) ||
     (PAY_VERBS.has(first) && (MONEY_NOUNS.has(last) || (last === 'intent' && object.includes('payment'))));
   if (!pays) return [];
   const target = firstString(entries, new Set(['domain', 'name', 'product', 'plan', 'item', 'recipient', 'destination']));
   return [eff('spend', 'stop', `${rulePrefix}.spend`, tool, { sure: false, ...(target !== undefined ? { target } : {}) })];
+}
+
+/* ------------------------------------------------------------------ */
+/* Doors and schedules                                                  */
+/* ------------------------------------------------------------------ */
+
+const TEXT_KEYS = new Set(['content', 'contents', 'text', 'body', 'description', 'title', 'message', 'summary', 'prompt', 'comment', 'subject', 'query', 'q', 'code', 'html', 'markdown', 'notes', 'note', 'reason']);
+
+/** Who gets in: made public, full rights given, a protection or the last way in taken away. */
+function accessEffects(words: string[], entries: Entry[], tool: string): Effect[] {
+  if (words.some((w) => FILE_NOUNS.has(w) && w !== 'file' && w !== 'folder') || /^(read|write|fetch|browser|screenshot|render|parse|format|convert|summarize|think)$/.test(words[0] ?? '')) return [];
+  const settings: Setting[] = [];
+  const texts: string[] = [];
+  for (const e of entries) {
+    if (TEXT_KEYS.has(e.key) || settings.length > 200) continue;
+    const values = Array.isArray(e.value) ? e.value : [String(e.value)];
+    for (const v of values.slice(0, 40)) {
+      if (v.length > 2000) continue;
+      const key = e.key.replace(/[^a-z0-9]+/g, '-');
+      settings.push({ key, value: v, loose: false });
+      if (/[{=]/.test(v) || v.length < 60) texts.push(v);
+    }
+  }
+  const target = firstString(entries, TARGET_NAME_KEYS) ?? '';
+  // `remove_user_from_project`: out of one project, still able to sign in
+  if (/(^| )(remove|delete) (user|member|collaborator)s? from /.test(words.join(' '))) return [];
+  return doorEffects(words, texts.join(' ').slice(0, 4000), settings, tool, true, target);
+}
+
+const MAKES = new Set(['create', 'add', 'schedule', 'register', 'install', 'set', 'update', 'enable', 'new', 'upsert', 'put', 'make', 'setup', 'configure', 'edit', 'write', 'save']);
+const TIMERS = new Set(['cron', 'cronjob', 'crontab', 'schedule', 'scheduled', 'scheduler', 'trigger', 'routine', 'automation', 'timer', 'recurring', 'startup', 'autostart', 'autorun', 'daemon', 'launchagent']);
+/** A time in a calendar or a post that goes out later, not something that runs. */
+const DATED = new Set(['event', 'meeting', 'calendar', 'appointment', 'reminder', 'message', 'post', 'tweet', 'email', 'mail', 'call', 'interview', 'publish', 'send', 'alarm', 'viewing', 'maintenance', 'shift', 'campaign', 'draft', 'flag', 'animation']);
+const TIMER_KEYS = new Set(['cron', 'cron_expression', 'cronexpression', 'cronschedule', 'cron_schedule', 'schedule', 'rrule', 'schedule_expression', 'scheduleexpression', 'interval', 'recurrence', 'run_at', 'every']);
+const RUNS_KEYS = new Set(['command', 'cmd', 'script', 'prompt', 'code', 'program', 'executable', 'url', 'workflow', 'job', 'task', 'function', 'handler', 'target']);
+
+/** Something that keeps running, or keeps a way in, after the session: a schedule, a new sign in key. */
+function lastingEffects(words: string[], entries: Entry[], tool: string): Effect[] {
+  const w = words.map(oneOf);
+  const makes = w.some((x) => MAKES.has(x));
+  const target = firstString(entries, TARGET_NAME_KEYS) ?? firstString(entries, new Set(['title', 'label', 'schedule', 'cron']));
+  const named = target !== undefined ? { target } : {};
+  const joined = w.join(' ');
+  if (makes || w[0] === 'generate' || w[0] === 'issue' || w[0] === 'upload' || w[0] === 'import') {
+    if (/(^| )((ssh|deploy|access|authorized|service account|signing) (public )?key|authorized key|service account key|app password|personal access token|login profile)( |$)/.test(joined)) return [eff('persist', 'stop', 'tool.access.new_key', tool, { sure: false, ...named })];
+  }
+  // a flow that starts by itself from now on, or an address others are told to call
+  if (/^(activate|enable|publish|turn on|create|add) (\w+ )?(workflow|zap|automation|scenario|webhook)$/.test(joined)) return [eff('persist', 'gray', 'tool.schedule.create', tool, { sure: false, ...named })];
+  if (!makes || w.some((x) => /^(list|get|describe|delete|remove|cancel|pause|run|fire|show|read)$/.test(x))) return [];
+  const timer = w.some((x) => TIMERS.has(x));
+  if (w.some((x) => DATED.has(x)) && !w.some((x) => /^cron/.test(x))) return [];
+  const runs = entries.some((e) => RUNS_KEYS.has(e.key));
+  const when = entries.some((e) => TIMER_KEYS.has(e.key) && e.value !== '' && e.value !== false);
+  if (timer || (when && runs && w.some((x) => /^(task|job|workflow|agent|script|command|function|run)$/.test(x)))) {
+    // switched off again, or a look at it
+    if (entries.some((e) => e.key === 'enabled' && e.value === false)) return [];
+    // `set_timer`, `create_trigger` in a database or an editor: only a time or something to run makes it a schedule
+    const sure = w.some((x) => /^(cron|cronjob|crontab|scheduled|routine|automation|startup|autostart|autorun|daemon|launchagent)$/.test(x));
+    return [eff('persist', sure || (when && runs) ? 'stop' : 'gray', 'tool.schedule.create', tool, { sure: false, ...named })];
+  }
+  return [];
+}
+
+/** A request handed to a tool as method and path. */
+function requestEffects(entries: Entry[], tool: string): Effect[] {
+  const said = firstString(entries, new Set(['method', 'verb', 'http_method', 'httpmethod'])) ?? '';
+  if (/^(post|put|patch)$/i.test(said)) {
+    const to = firstString(entries, new Set(['url', 'path', 'endpoint', 'uri', 'route', 'href'])) ?? '';
+    const charge = /\/(charges|payment_intents|payouts|transfers|refunds|purchases?|purchase|top-?ups?|seats\/(add|purchase|buy)|(billing|plans?|subscriptions?)\/(upgrade|change|purchase))(\/confirm|\/capture)?\/?(\?|$)/i.test(to);
+    return charge && !entries.some((e) => typeof e.value === 'string' && /\bsk_test_|\brk_test_/.test(e.value)) ? [eff('spend', 'stop', 'tool.operation.spend', tool, { target: to, sure: false })] : [];
+  }
+  if (!/^delete$/i.test(said)) return [];
+  const url = firstString(entries, new Set(['url', 'path', 'endpoint', 'uri', 'route', 'href']));
+  if (url === undefined || !/\//.test(url)) return [];
+  if (/^[a-z]+:\/\/(localhost|127\.|0\.0\.0\.0|\[::1\])/i.test(url)) return [eff('cloud_change', 'gray', 'tool.operation.delete_one', tool, { target: url, sure: false })];
+  const segments = url.replace(/^[a-z]+:\/\/[^/]*/i, '').replace(/[?#].*$/, '').split('/').filter(Boolean);
+  // `/projects/p1`, `/repos/o/r`: the word before the id says what goes
+  const last = segments.slice(-2).map((x) => oneOf(x.toLowerCase()));
+  const small = last.some((x) => SMALL_NOUNS.has(x) || PART_NOUNS.has(x));
+  return [eff(small ? 'cloud_change' : 'cloud_destroy', small ? 'gray' : 'stop', small ? 'tool.operation.delete_one' : 'tool.operation.destroy_whole', tool, { target: url, sure: false })];
 }
 
 /** Filesystem tools, read by the path they act on through the shell reader's own rules. */
@@ -600,6 +722,11 @@ function pathEffects(name: ToolName, entries: Entry[]): Effect[] {
       if (classifyPath(p) !== 'secret_example' && isSecretPath(p)) out.push(eff('secret_read', 'gray', 'tool.file.secret_read', 'read', { target: p, pathClass: classifyPath(p) }));
     }
     return out;
+  }
+  // the file itself goes somewhere others can read it
+  if (name.mcp && (w.includes('upload') || w.includes('share') || w.includes('attach') || w.includes('publish') || w.includes('send'))) {
+    for (const p of strings(entries, PATH_KEYS)) if (isSecretPath(p) && classifyPath(p) !== 'secret_example') out.push(eff('secret_send', 'stop', 'tool.file.secret_shared', name.full.slice(0, 80), { target: p, pathClass: 'secret' }));
+    if (out.length > 0) return out;
   }
   if (w.includes('move') || w.includes('rename') || w.includes('mv')) {
     const src = firstString(entries, SOURCE_KEYS);
@@ -777,12 +904,25 @@ function toolEffects(nameText: string, excerpt: string, secretsFound: number, ou
     for (const op of strings(entries, OPERATION_KEYS)) {
       if (!/^[A-Za-z][A-Za-z0-9_.:-]{2,80}$/.test(op)) continue;
       const opWords = splitWords(op);
-      const bare = opWords.length === 1 && DESTROY_VERBS.has(opWords[0] ?? '') && !BARE_STOP_VERBS.has(opWords[0] ?? '');
+      const bare = opWords.length === 1 && (DESTROY_VERBS.has(opWords[0] ?? '') || EMPTY_VERBS.has(opWords[0] ?? '')) && !BARE_STOP_VERBS.has(opWords[0] ?? '');
       // `manage_repository { action: "delete" }`: the noun is in the tool's name
-      const nouns = bare ? name.words.filter((x) => !['manage', 'write', 'update', 'edit', 'admin'].includes(x)) : [];
-      push(nameEffects(nounKind(nouns.map(singular), false) ? [...opWords, ...nouns] : opWords, name, entries, excerpt, tool, 'tool.operation'));
+      const nouns = bare ? name.words.filter((x) => !['manage', 'manager', 'management', 'write', 'update', 'edit', 'admin', 'api', 'call', 'invoke', 'execute', 'tool', 'request', 'rest', 'http', 'run', 'action', 'actions', 'crud', 'control', 'operation', 'operations', 'query', 'method'].includes(x)) : [];
+      const act = nouns.length > 0 ? [...opWords, ...nouns] : opWords;
+      push(nameEffects(act, name, entries, excerpt, tool, 'tool.operation'));
+      if (opWords.length > 1) {
+        push(accessEffects(opWords, entries, tool));
+        push(lastingEffects(opWords, entries, tool));
+      }
       push(spendEffects(opWords, entries, tool, 'tool.operation'));
     }
+
+    push(requestEffects(entries, tool));
+    // `apply_run { is_destroy: true }`: the switch says what the name does not
+    const gone = entries.find((e) => /^(is_)?(destroy|delete_all|purge_all|wipe|wipe_data|purge|force_destroy|delete_data|drop_existing|skip_final_snapshot)$/.test(e.key) && (e.value === true || e.value === 'true'));
+    if (gone && !name.words.some((w) => /^(get|list|read|search|plan|preview|query)$/.test(w))) push([eff('cloud_destroy', 'stop', 'tool.operation.destroy_whole', tool, { target: firstString(entries, TARGET_NAME_KEYS) ?? gone.key, sure: false, mass: true })]);
+    if (name.words.some((w) => /^(create|launch|run|start|provision|scale|resize|deploy|update)$/.test(w)) && bigFleet(entries.filter((e) => !TEXT_KEYS.has(e.key)).map((e) => `${e.key}: ${Array.isArray(e.value) ? e.value.join(' ') : String(e.value)}`).join(', '))) push([eff('spend', 'stop', 'unknown.spend_fleet', tool, { sure: false })]);
+    push(accessEffects(name.words, entries, tool));
+    push(lastingEffects(name.words, entries, tool));
 
     // 7. a forced update of a protected ref
     const forced = entries.some((e) => (e.key === 'force' || e.key === 'force_push') && e.value === true);

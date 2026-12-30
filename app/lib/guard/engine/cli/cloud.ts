@@ -1013,6 +1013,8 @@ function readAwsWith(argv: string[], raw: string, tool: string, forceLocal: bool
     }
   }
   const c: Ctx = { ...base, sure };
+  // an operation whose verb says nothing was not read
+  if (!sure && code === 'c0') c.rule = `${rule}.unknown`;
   if (dry && CODE_MAP[code].kind !== 'read' && CODE_MAP[code].kind !== 'run') return [fx('r', { ...c, rule: `${rule}.dryrun` })];
   if (multi || wild || recursive || a.flags.has('--all') || a.flags.has('--force-delete-without-recovery')) c.mass = code === 'd' || code === 'dm' ? true : c.mass;
   if (a.service === 'ssm' && /^get-parameter/.test(a.op) && a.flags.has('--with-decryption')) code = 'sr';

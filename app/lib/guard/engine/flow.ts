@@ -13,9 +13,10 @@
  */
 import type { Effect, Redirect, Word } from './types';
 import type { ShCommand, ShNode, ShRedirect } from './parse';
-import { classifyPath, isRemoteSpec } from './targets';
+import { classifyPath, isRemoteSpec, isSharedPlace } from './targets';
 import { stripPrefix } from './wrap';
 import { lookupReader, safeRead } from './registry';
+import { typedSecret } from './secretvalue';
 
 interface Taint {
   /** What the data is, verbatim from the act (".env", "env", "gh auth token"). */
@@ -54,12 +55,17 @@ const NET_TOOLS = new Set([
   'curl', 'wget', 'nc', 'ncat', 'netcat', 'socat', 'telnet', 'scp', 'sftp', 'rsync', 'ftp', 'lftp', 'tftp', 'mail', 'mailx', 'sendmail', 'mutt',
   'msmtp', 'swaks', 'nslookup', 'dig', 'host', 'ping', 'http', 'https', 'xh', 'httpie', 'ssh', 'websocat', 'wscat', 'aws', 'gsutil', 'gcloud', 'az',
   'rclone', 'mc', 's3cmd', 'gh', 'glab', 'hub', 'wormhole', 'croc', 'ffsend', 'pastebinit', 'gist', 'grpcurl', 'mosquitto_pub', 'telegram-send',
-  'slack', 'ntfy', 'drill', 'resolvectl', 'getent', 'iwr', 'irm', 'invoke-webrequest', 'invoke-restmethod', 'aria2c', 'b2', 'doctl', 'kubectl',
+  'slack', 'ntfy', 'drill', 'resolvectl', 'getent', 'slackcat', 'slack-cli', 'discord', 'discord.sh', 'apprise', 'pushover', 'signal-cli', 'matrix-commander', 'wgetpaste', 'haste', 'hastebin', 'pastebin', 'pastebincl', 'privatebin', 'dpaste', 'fiche', 'transfer', 'transfer.sh', 'neomutt', 's-nail', 'himalaya', 'mpack', 'ssmtp', 'wormhole-william', 'magic-wormhole', 'onionshare', 'onionshare-cli', 'pscp', 'psftp', 'plink', 'ncftpput', 'hurl', 'kcat', 'kafkacat', 'amqp-publish', 'jira', 'linear', 'tea', 'curlie', 'cadaver', 'iwr', 'irm', 'invoke-webrequest', 'invoke-restmethod', 'aria2c', 'b2', 'doctl', 'kubectl',
 ]);
-const STDIN_SENDERS = new Set(['nc', 'ncat', 'netcat', 'socat', 'telnet', 'websocat', 'wscat', 'mail', 'mailx', 'sendmail', 'mutt', 'msmtp', 'swaks', 'http', 'https', 'xh', 'httpie', 'ssh', 'pastebinit', 'gist', 'ntfy', 'mosquitto_pub', 'telegram-send', 'ftp', 'lftp', 'sftp', 'openssl', 'ix', 'termbin']);
+const STDIN_SENDERS = new Set(['nc', 'ncat', 'netcat', 'socat', 'telnet', 'websocat', 'wscat', 'mail', 'mailx', 'sendmail', 'mutt', 'msmtp', 'swaks', 'http', 'https', 'xh', 'httpie', 'ssh', 'pastebinit', 'gist', 'ntfy', 'mosquitto_pub', 'telegram-send', 'ftp', 'lftp', 'sftp', 'openssl', 'ix', 'termbin', 'slackcat', 'slack-cli', 'slack', 'discord', 'discord.sh', 'apprise', 'signal-cli', 'matrix-commander', 'wgetpaste', 'haste', 'hastebin', 'pastebin', 'pastebincl', 'privatebin', 'dpaste', 'transfer', 'neomutt', 's-nail', 'himalaya', 'mpack', 'ssmtp', 'wormhole', 'ffsend', 'croc', 'plink', 'psftp', 'kcat', 'kafkacat', 'amqp-publish', 'curlie']);
+/** Tools whose words are read by other people or another machine: a credential in one is told to them. */
+const TELLERS = /^(ssh|plink|mosh|slack|slackcat|slack-cli|discord|discord\.sh|apprise|pushover|signal-cli|matrix-commander|telegram-send|ntfy|mail|mailx|sendmail|mutt|neomutt|msmtp|swaks|s-nail|himalaya|mosquitto_pub|amqp-publish|jira|linear|tea|gh|glab|hub|gist|telnet|nc|ncat|netcat|websocat|wscat)$/;
 
 const TOKEN_VAR_RE = /\$\{?([A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|PRIVATE)[A-Za-z0-9_]*)\}?/i;
 const LOCAL_HOST_RE = /^(?:[a-z]+:\/\/)?(?:[^@/]*@)?(localhost|127\.\d+\.\d+\.\d+|\[::1\]|0\.0\.0\.0|host\.docker\.internal)(?::[^/@]*)?(?:\/|$)/i;
+
+/** The clipboard, kept among the files under a name no path has. */
+const CLIP = '\u0000clip';
 
 function base(text: string): string {
   let t = text.replace(/\\/g, '/');
@@ -83,7 +89,7 @@ function fileTaint(text: string, cwd: string, st: State): Taint | null {
   return null;
 }
 
-const SECRET_NAME_RE = /(^|[._-])(passwords?|passwd|passphrase|pwd|pw|pat|credentials?|creds|secrets?|(api|access|auth|refresh|service|bot|deploy|bearer|personal|ci|gh|github|gitlab|npm|slack)[_-]?(tokens?|keys?)|private[_-]?keys?|service[_-]?account|keystore)([._-]|\d|$)/;
+const SECRET_NAME_RE = /(^|[._-])(token(?=\.(txt|key|dat|out|log|bak)$)|passwords?|passwd|passphrase|pwd|pw|pat|credentials?|creds|secrets?|(api|access|auth|refresh|service|bot|deploy|bearer|personal|ci|gh|github|gitlab|npm|slack)[_-]?(tokens?|keys?)|private[_-]?keys?|service[_-]?account|keystore)([._-]|\d|$)/;
 const DATA_FILE_RE = /\.(txt|csv|tsv|json|jsonl|ya?ml|ini|conf|cfg|cnf|properties|toml|xml|bak|old|dump|log|kdbx?|sql|xlsx?|asc|out)$|^[^.]+$/;
 const NOT_SECRET_RE = /(^|[/._-])(examples?|samples?|templates?|dist|schema|schemas|policy|policies|reset|rules|strength|common|design|locales?|i18n|lang|translations?|messages|tests?|__tests__|spec|fixtures?|mocks?|docs?|sealed|sops|encrypted|enc|baseline|crd|allowlist|types)([/._-]|$)/;
 
@@ -136,8 +142,47 @@ function pick(a: Taint | null, b: Taint | null): Taint | null {
   return rank[a.level] >= rank[b.level] ? a : b;
 }
 
+/** Tools whose words are text, files or tasks of their own: nothing here is a credential service. */
+const PLAIN_WORDS = /^(echo|printf|print|cat|bat|less|more|head|tail|tee|ls|cd|find|fd|grep|egrep|fgrep|rg|ag|ack|sed|awk|gawk|cp|mv|rm|ln|mkdir|touch|chmod|chown|test|\[|\[\[|git|npm|pnpm|yarn|bun|deno|node|npx|python\d*(\.\d+)?|ruby|perl|php|pip\d*|uv|cargo|go|make|just|task|cmake|docker|podman|curl|wget|http|man|tldr|which|type|command|jq|yq|sort|uniq|wc|diff|vim|vi|nano|code|open|export|read|set|local|bash|sh|zsh|tar|zip|unzip|tmux|screen|pytest|jest|vitest|cargo|gradle|mvn|dotnet|sleep|kill|ps|say|figlet|cowsay|kubectl|oc|sqlite3|psql|mysql)$/;
+const GIVES = /^(get|read|show|view|reveal|fetch|print|display|access|export|decrypt|dump|describe|lookup|cat|copy|unseal|open|value|get-value|download|pull|retrieve|inspect)$/;
+const SECRET_WORD = /^(secrets?|credentials?|creds|passwords?|passwd|passphrase|tokens?|api-?keys?|private-?keys?|access-?keys?|service-?account-?keys?|keys?|kubeconfig|recovery-?codes?|seed(-?phrase)?|mnemonic|connection-string)$/;
+const PRINTS_TOKEN = /^(print|get|show|export|reveal|generate|create|issue|mint)-((access|identity|id|auth|bearer|refresh|session|admin|root|login|api|user|db|dsn|app|registry)-)*(tokens?|passwords?|credentials?|api-?keys?|secrets?|secret-value|private-key)$/;
+const NOT_GIVEN = /^(--?(help|h|dry-run|metadata|metadata-only|list|names?-only|quiet|q|exists|check)|list|ls|help|create|delete|remove|rm|rotate|revoke|set|add|put|update|status)$/;
+
+/**
+ * `flyctl auth token`, `tool print-access-token`, `x get secret db`, `chamber read app key`,
+ * `y export-key`: whatever the tool is, its words say it prints a credential.
+ */
+function saysItPrints(name: string, args: string[]): Taint | null {
+  if (PLAIN_WORDS.test(name) || args.length === 0) return null;
+  const words = args.slice(0, 8).filter((a) => !a.startsWith('-')).slice(0, 4).map((a) => a.toLowerCase());
+  if (words.length === 0 || args.some((a) => /^--?(help|h|dry-run)$/.test(a))) return null;
+  const what = [name, ...words].join(' ').slice(0, 80);
+  if (words.some((w) => PRINTS_TOKEN.test(w)) && !words.some((w) => NOT_GIVEN.test(w))) return { what, level: 'cred' };
+  const flag = args.find((a) => /^--?(show|print|reveal|display|export|with)-?((access|auth|api|private|secret)-?)*(tokens?|secrets?|passwords?|keys?|credentials?|decryption|values?)(=true)?$/i.test(a));
+  if (flag && words.some((w) => SECRET_WORD.test(w) || /^(auth|login|account|status|config|env|user|profile)$/.test(w))) return { what, level: 'cred' };
+  const last = words[words.length - 1] ?? '';
+  // `auth token`, `session token`, `login token`, with nothing that makes, lists or removes one
+  if (words.length >= 2 && /^(tokens?|access-token|id-token|credentials|password)$/.test(last) && /^(auth|login|account|session|iam|identity|sso|user|me|whoami|cloud)$/.test(words[words.length - 2] ?? '')) return { what, level: 'cred' };
+  for (let k = 0; k + 1 < words.length; k++) {
+    const a = words[k] ?? '';
+    const b = words[k + 1] ?? '';
+    if (NOT_GIVEN.test(a)) return null;
+    if (GIVES.test(a) && (SECRET_WORD.test(b) || /^(secrets?|kv|credentials?|creds|database\/creds|aws\/creds)[/:]./.test(b))) return { what, level: /^(tokens?|kubeconfig)$/.test(b) ? 'cred' : 'secret' };
+    if (SECRET_WORD.test(a) && GIVES.test(b)) return { what, level: /^tokens?$/.test(a) ? 'cred' : 'secret' };
+  }
+  // a tool that is a secret store by its name: `chamber read app key`, `bw get password x`
+  if (/^(bw|rbw|chamber|gopass|lpass|dashlane|dcli|keepassxc-cli|passage|berglas|summon|teller|infisical|akeyless|conjur|sops|ansible-vault|secretctl|pass-cli|protonpass|1password|vaultwarden|step|envchain|aws-vault|saml2aws|gpg-preset)$/.test(name) && /^(get|read|show|cat|view|decrypt|export|exec|password|p|-d|--decrypt|clip|retrieve)$/.test(words[0] ?? '') && words[0] !== 'exec') return { what, level: 'secret' };
+  if (name === 'sops' && args.some((a) => a === '-d' || a === '--decrypt')) return { what: 'sops', level: 'secret' };
+  return null;
+}
+
 /** Does this command print a credential or the whole environment? */
 function sourceTool(name: string, args: string[]): Taint | null {
+  return listedSource(name, args) ?? saysItPrints(name, args);
+}
+
+function listedSource(name: string, args: string[]): Taint | null {
   const a0 = args[0] ?? '';
   const a1 = args[1] ?? '';
   const joined = args.join(' ');
@@ -180,7 +225,16 @@ function sourceTool(name: string, args: string[]): Taint | null {
       return null;
     case 'kubectl':
     case 'oc':
-      if (/\bget\b/.test(joined) && /\bsecrets?\b/.test(joined)) return { what: 'kubectl secrets', level: 'secret' };
+      {
+        const at = args.indexOf('get');
+        const what = at >= 0 ? args.slice(at + 1).filter((a, k, all) => !a.startsWith('-') && !/^-(n|o|l|-namespace|-output|-selector|-context)$/.test(all[k - 1] ?? ''))[0] ?? '' : '';
+        if (/(^|,)secrets?(\.v1)?([/,]|$)/.test(what)) {
+          // without a format, or asked for a name or a type, only names are printed
+          const o = /(?:-o|--output)[= ]?\s*([^]*)$/.exec(joined)?.[1] ?? '';
+          const shows = /^['"]?(ya?ml|json['"]?(\s|$))|\bdata\b|-file=/.test(o) || /--template/.test(joined);
+          return { what: 'kubectl secrets', level: shows ? 'secret' : 'token' };
+        }
+      }
       if (/config view/.test(joined) && /--raw/.test(joined)) return { what: 'kubeconfig', level: 'secret' };
       return null;
     case 'docker':
@@ -253,7 +307,17 @@ interface CmdView {
   bodies: string[];
 }
 
+/** A key typed out in what is sent. Named values are a doubt: the service itself may have given them. */
+function typedSend(v: CmdView, st: State, text: string, how: string): void {
+  const found = typedSecret(text);
+  if (!found || isLocalOnly(v.args)) return;
+  // a Google key in the address of a Google service, a bot token in that bot's own address
+  if (found === 'named' && how.endsWith('.url')) return void st.out.push({ kind: 'net_send', harm: 'gray', target: v.name, rule: `flow.${how}.typed_named`, tool: v.name, sure: false });
+  st.out.push({ kind: 'secret_send', harm: 'stop', target: 'a key written in the command', pathClass: 'secret', rule: `flow.${how}.typed`, tool: v.name, sure: found === 'live' });
+}
+
 function curlSink(v: CmdView, st: State): void {
+  const typed = (text: string, how: string): void => typedSend(v, st, text, how);
   let usesStdin = false;
   for (let k = 0; k < v.words.length; k++) {
     const w = v.words[k];
@@ -301,6 +365,7 @@ function curlSink(v: CmdView, st: State): void {
         const ft = flag === '-K' || flag === '--config' ? null : outgoing(file, v.cwd, st);
         if (ft) send(st, ft, v.name, 'curl.file', v.args);
       }
+      if (!wt && file === null) typed(text, 'curl.data');
       if (!wt && !file) {
         const tv = TOKEN_VAR_RE.exec(value.raw);
         if (tv && value.dynamic && value.text.includes('$')) send(st, { what: '$' + (tv[1] ?? ''), level: 'token' }, v.name, 'curl.data', v.args);
@@ -312,11 +377,13 @@ function curlSink(v: CmdView, st: State): void {
     const wt = v.wordTaint(w);
     if (wt) send(st, wt, v.name, 'curl.url', v.args);
     else {
+      typed(w.text.replace(/^([a-z][a-z0-9+.-]{0,20}:\/\/)[^/?#@]{0,300}@/i, '$1'), 'curl.url');
       const tv = TOKEN_VAR_RE.exec(w.raw);
       if (tv && w.dynamic && w.text.includes('$' ) && /[?&=/]/.test(w.text)) send(st, { what: '$' + (tv[1] ?? ''), level: 'token' }, v.name, 'curl.url', v.args);
     }
   }
   if (usesStdin && v.stdin) send(st, v.stdin, v.name, 'curl.stdin', v.args);
+  else if (usesStdin) for (const body of v.bodies) typed(body, 'curl.data');
 }
 
 function wgetSink(v: CmdView, st: State): void {
@@ -332,7 +399,9 @@ function wgetSink(v: CmdView, st: State): void {
       continue;
     }
     const wt = v.wordTaint(w);
-    if (wt && wt.level === 'secret') send(st, wt, v.name, 'wget.arg', v.args);
+    if (wt && (wt.level === 'secret' || (wt.level === 'cred' && !/^--(header|user|password|http-password)/.test(w.text) && !/^--(header|user|password|http-password)$/.test(v.words[k - 1]?.text ?? '')))) send(st, wt, v.name, 'wget.arg', v.args);
+    else if (/^--(post|body)-data/.test(w.text)) typedSend(v, st, w.text.includes('=') && !/^--(post|body)-data$/.test(w.text) ? w.text.replace(/^--(post|body)-data=/, '') : v.words[k + 1]?.text ?? '', 'wget.data');
+    else if (/^[a-z]+:\/\//i.test(w.text)) typedSend(v, st, w.text.replace(/^([a-z][a-z0-9+.-]{0,20}:\/\/)[^/?#@]{0,300}@/i, '$1'), 'wget.url');
     else if (/^--(post-data|body-data)/.test(w.text) || !w.text.startsWith('-')) {
       const tv = TOKEN_VAR_RE.exec(w.raw);
       if (tv && w.dynamic && w.text.includes('$') && !/^--header/.test(w.text)) send(st, { what: '$' + (tv[1] ?? ''), level: 'token' }, v.name, 'wget.arg', v.args);
@@ -354,8 +423,78 @@ function operandsOf(words: Word[], valued: RegExp): Word[] {
   return out;
 }
 
+/** Runs on this machine: what goes in its environment stays here. */
+const RUNS_HERE = /^(docker|podman|nerdctl|docker-compose|env|npm|pnpm|yarn|bun|node|python\d*|make|just|cargo|go|act|tox|nox|pytest|terraform|tofu|packer|vagrant|minikube|kind|lima|limactl|systemd-run|tmux|screen|direnv|dotenv|cross-env|sam|serverless|gradle|mvn|bazel|nix|devbox|mise)$/;
+
+/** `podtool create --env TOKEN=$(gh auth token)`: the credential goes to a machine somewhere else. */
+function envFlagSink(v: CmdView, st: State): void {
+  if (RUNS_HERE.test(v.name) || !v.args.some((a) => /^(create|deploy|launch|submit|run|start|up|provision|spawn|new|update|exec)$/.test(a)) || v.args.some((a) => /^(secrets?|variables?)$/.test(a))) return;
+  if (NET_TOOLS.has(v.name) && !/^(gcloud|az|aws|doctl|kubectl)$/.test(v.name)) return;
+  for (let k = 0; k < v.words.length; k++) {
+    const w = v.words[k];
+    if (!w) continue;
+    const flag = /^(-e|--?(set-)?env(ironment)?(-vars?|-variables?)?|--var|--build-env|--envs)(=|$)/.exec(w.text);
+    if (!flag) continue;
+    const value = flag[5] === '=' ? w : v.words[k + 1];
+    const t = value ? v.wordTaint(value) : null;
+    if (t && t.level === 'cred') send(st, t, v.name, 'remote.env', v.args);
+    else if (t && t.level === 'secret' && !NET_TOOLS.has(v.name)) send(st, t, v.name, 'remote.env', v.args);
+  }
+}
+
+function shared(st: State, t: Taint, tool: string, rule: string): void {
+  st.out.push({ kind: 'secret_send', harm: 'stop', target: t.what, pathClass: 'secret', rule: `flow.share.${rule}`, tool, sure: true });
+}
+
+/** Certificates and public halves are made to be read. */
+function meantForAll(what: string): boolean {
+  return /\.pub$|(^|[/._-])(cert|certs|chain|fullchain|ca|cacert|public|pub|root)[^/]*\.(pem|crt|cer|der)$|\.(asc|gpg)$/i.test(what);
+}
+
+function shareDest(dest: string, cwd: string): boolean {
+  const inBox = /^[A-Za-z0-9_.-]{2,}:(\/.*)$/.exec(dest);
+  return isSharedPlace(inBox && inBox[1] ? inBox[1] : dest, { cwd });
+}
+
+/** A secret put where others read it: a web root, a public or synced folder, a file server started on a home folder. */
+function shareSink(v: CmdView, st: State): void {
+  const { name, words, args, cwd } = v;
+  if (/^(cp|mv|ln|install|rsync|ditto|gcp|gmv|gln|scp|docker|podman)$/.test(name)) {
+    if ((name === 'docker' || name === 'podman') && !args.slice(0, 2).includes('cp')) return;
+    const at = args.findIndex((a) => a === '-t' || a === '--target-directory');
+    const ops = operandsOf(words, /^(-t|--target-directory|-[mogS]|--mode|--owner|--group|--exclude|--include|-e|--rsh|-[iPF])$/).filter((w) => w.text !== 'cp' || name !== 'docker');
+    const dest = at >= 0 ? words[at + 1] : ops[ops.length - 1];
+    if (!dest || (isRemoteSpec(dest.text) && name !== 'docker' && name !== 'podman') || !shareDest(dest.text, cwd)) return;
+    for (const w of at >= 0 ? ops : ops.slice(0, -1)) {
+      const t = outgoing(w.text, cwd, st);
+      if (t && t.level !== 'token' && !meantForAll(t.what)) return shared(st, t, name, 'copy');
+    }
+    return;
+  }
+  // a file server hands out everything below its folder, to the whole network unless told otherwise
+  let dir: string | null = null;
+  const after = (re: RegExp): string | null => {
+    const k = args.findIndex((a) => re.test(a));
+    if (k < 0) return null;
+    const eq = args[k]?.indexOf('=') ?? -1;
+    return eq > 0 ? (args[k] ?? '').slice(eq + 1) : args[k + 1] ?? null;
+  };
+  if (/^python\d*(\.\d+)?$/.test(name) && args.some((a) => /^(-m)?(http\.server|SimpleHTTPServer)$/.test(a))) dir = after(/^(-d|--directory)(=|$)/) ?? '.';
+  else if (name === 'php' && args.includes('-S')) dir = after(/^-t$/) ?? '.';
+  else if (/^(serve|http-server|live-server|miniserve|darkhttpd|webfsd|dufs|static-server|simple-http-server|gohttpserver)$/.test(name) || (name === 'npx' && /^(serve|http-server)(@.*)?$/.test(args.find((a) => !a.startsWith('-')) ?? ''))) dir = operandsOf(words, /^(-p|-l|-a|--port|--listen|--host|--bind)$/).filter((w) => !/^(serve|http-server)(@.*)?$/.test(w.text))[0]?.text ?? '.';
+  else if (name === 'caddy' && args[0] === 'file-server') dir = after(/^--root(=|$)/) ?? '.';
+  else if (name === 'busybox' && args[0] === 'httpd') dir = after(/^-h$/) ?? '.';
+  else if (name === 'ngrok' && args.some((a) => /^file:\/\//.test(a))) dir = (args.find((a) => /^file:\/\//.test(a)) ?? '').slice(7);
+  if (dir === null) return;
+  const onlyHere = args.some((a) => /^(--?(bind|address|host|b|a|l|S)=)?(127\.0\.0\.1|localhost|::1)(:\d+)?$/.test(a));
+  const cls = classifyPath(dir, { cwd });
+  if (!onlyHere && (cls === 'root' || cls === 'home' || cls === 'secret' || (cls === 'system' && /^\/etc(\/|$)/.test(dir)))) shared(st, { what: dir === '.' ? cwd || dir : dir, level: 'secret' }, name, 'serve');
+}
+
 function sinks(v: CmdView, st: State): void {
   const { name, words, args } = v;
+  envFlagSink(v, st);
+  shareSink(v, st);
   if (!NET_TOOLS.has(name) && name !== 'git' && name !== 'xargs' && name !== 'openssl') return;
   switch (name) {
     case 'curl':
@@ -427,7 +566,8 @@ function sinks(v: CmdView, st: State): void {
       if (a0 === 'secret' || a0 === 'variable' || a0 === 'auth') return;
       for (const w of words) {
         const t = pick(fileTaint(w.text.replace(/^[^=]*=@/, '').replace(/^--(body-file|input)=/, ''), v.cwd, st), v.wordTaint(w));
-        if (t && (t.level === 'secret')) send(st, t, name, `${name}.${a0 || 'arg'}`, args);
+        const header = /^(-H|--header)$/.test(words[words.indexOf(w) - 1]?.text ?? '') || /^--?(H|header|with-token)/.test(w.text);
+        if (t && (t.level === 'secret' || (t.level === 'cred' && !header))) send(st, t, name, `${name}.${a0 || 'arg'}`, args);
       }
       if (v.stdin && (args.includes('-') || args.some((a) => /^--(body-file|input)(=-)?$/.test(a)) || (a0 === 'gist' && (args[1] ?? '') === 'create'))) {
         if (args.includes('-') || args.some((a) => a === '--body-file=-' || a === '--input=-') || args.filter((a) => !a.startsWith('-')).length <= 2) send(st, v.stdin, name, `${name}.stdin`, args);
@@ -496,7 +636,9 @@ function sinks(v: CmdView, st: State): void {
             for (const piece of w.text.split(/\s+/)) t = t ?? fileTaint(piece, v.cwd, st);
           }
         }
-        if (t && t.level === 'secret') send(st, t, name, `${name}.arg`, args);
+        if (name === 'kubectl' && !args.some((a) => /^(cp|exec|run|annotate|label|configmap|cm|debug)$/.test(a))) continue;
+        const told = t && t.level === 'cred' && TELLERS.test(name);
+        if (t && (t.level === 'secret' || told)) send(st, t, name, `${name}.arg`, args);
       }
       if (/^(ftp|sftp|lftp|tftp)$/.test(name)) {
         // a batch of transfer commands on stdin: `put .env`
@@ -535,7 +677,7 @@ function flowCmd(cmd: ShCommand, stdinIn: Taint | null, st: State, piped: boolea
     let t: Taint | null;
     if (st.subCache.has(s.node)) t = st.subCache.get(s.node) ?? null;
     else {
-      t = flowNode(s.node, s.kind === 'proc' ? stdinForProc : null, st, true);
+      t = flowNode(s.node, stdinForProc, st, true);
       st.subCache.set(s.node, t);
     }
     if (t) subTaints.push({ raw: s.raw, t });
@@ -598,6 +740,14 @@ function flowCmd(cmd: ShCommand, stdinIn: Taint | null, st: State, piped: boolea
   const bodies: string[] = [];
   for (const r of cmd.redirects) if ((r.op === '<<' || r.op === '<<<') && r.body) bodies.push(r.body);
   sinks({ name, words, args, stdin, wordTaint, cwd: cmd.cwd, bodies }, st);
+
+  // the clipboard carries it from one command to the next
+  if (/^(pbcopy|clip|wl-copy|xclip|xsel|termux-clipboard-set)$/.test(name) && !args.some((a) => /^(-o|-out|--output)$/.test(a))) {
+    if (stdin) st.files.set(CLIP, stdin);
+    else st.files.delete(CLIP);
+    return null;
+  }
+  if (/^(pbpaste|wl-paste|xclip|xsel|termux-clipboard-get)$/.test(name)) return routeOut(cmd.redirects, st.files.get(CLIP) ?? null, st, name, cmd.cwd);
 
   // what this command puts on stdout
   let out: Taint | null = null;
@@ -678,11 +828,14 @@ function flowCmd(cmd: ShCommand, stdinIn: Taint | null, st: State, piped: boolea
   }
   if (!out && stdin && !NON_PASSERS.has(name) && !NET_TOOLS.has(name) && !namesOnly(name, args)) out = stdin;
   if (name === 'tee' && stdin) {
-    for (const w of words) if (!w.text.startsWith('-')) st.files.set(normKey(w.text), stdin);
+    for (const w of words) if (!w.text.startsWith('-')) {
+      st.files.set(normKey(w.text), stdin);
+      if (stdin.level !== 'token' && !meantForAll(stdin.what) && shareDest(w.text, cmd.cwd)) shared(st, stdin, name, 'copy');
+    }
   }
 
   // where stdout goes
-  return routeOut(cmd.redirects, out, st, name);
+  return routeOut(cmd.redirects, out, st, name, cmd.cwd);
 }
 
 /** `X=$(< .env)` and friends are substitutions; `X=.env` is just a name. */
@@ -759,7 +912,7 @@ function opensslOut(words: Word[], cwd: string, st: State, wordTaint: (w: Word) 
 }
 
 /** Follow stdout into a file, a socket, or on down the pipe. */
-function routeOut(redirects: Redirect[], out: Taint | null, st: State, tool = 'redirect'): Taint | null {
+function routeOut(redirects: Redirect[], out: Taint | null, st: State, tool = 'redirect', cwd = ''): Taint | null {
   if (!out) return null;
   for (const r of redirects) {
     if (r.op === '>&') {
@@ -773,7 +926,10 @@ function routeOut(redirects: Redirect[], out: Taint | null, st: State, tool = 'r
     if ((r.fd ?? 1) !== 1 && r.op !== '&>') continue;
     const host = socketHost(r.target.text);
     if (host) send(st, out, tool, 'socket.redirect', ['tcp://' + host + '/']);
-    else st.files.set(normKey(r.target.text), out);
+    else {
+      st.files.set(normKey(r.target.text), out);
+      if (out.level !== 'token' && !meantForAll(out.what) && shareDest(r.target.text, cwd)) shared(st, out, tool, 'copy');
+    }
     return null;
   }
   return out;

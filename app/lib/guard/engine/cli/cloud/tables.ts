@@ -66,6 +66,7 @@ bigtable instances delete=dm; bigtable instances tables delete=dbd
 redis instances delete=d; memcache instances delete=d
 logging read=r; logging tail=r; logging logs delete=d; logging logs list=r; logging write=c0
 logging sinks delete=d; logging buckets delete=d
+compute commitments create=sp; compute commitments update=sp; compute reservations create=sp; compute future-reservations create=sp
 domains registrations register=sp; domains registrations delete=d; domains registrations search-domains=r
 domains registrations get-register-parameters=r; domains registrations configure=c
 billing accounts list=r; billing projects link=sp; billing projects unlink=c; billing projects describe=r
@@ -824,7 +825,7 @@ alias remove=l; alias rm=l; alias set=l; alias list=r; alias ls=r
 _=r; version=r; ls=r; cat=r; head=r; tree=r; find=r; diff=r; du=r; stat=r; ping=r; ready=r
 watch=r; od=r; sql=r; alias=l; update=l; cp=c0; put=c0; get=r; pipe=c0; mv=c; mirror=c; mb=c
 rb=dm; rm=dg; undo=c; share=sr0; tag=c; anonymous=c; anonymous list=r; anonymous get=r
-ilm=c; ilm ls=r; ilm rule ls=r; version=c; version info=r; retention=c; legalhold=c; replicate=c
+ilm=c; ilm ls=r; ilm rule ls=r; version=c; version info=r; version enable=c; version suspend=dm; retention=c; legalhold=c; replicate=c
 replicate ls=r; encrypt=c; encrypt info=r; event=c; event ls=r; quota=c; quota info=r
 support=r; license=r; batch=c; idp=c; admin info=r; admin user list=r; admin user ls=r
 admin user add=c; admin user remove=d; admin user rm=d; admin user info=r; admin policy list=r
@@ -916,7 +917,7 @@ plugin uninstall=d; letsencrypt enable=c; ssh-keys list=r; ssh-keys add=c; ssh-k
   upctl: `_=r; version=r; account show=r; account login=l; completion=l`,
   exo: `config delete=l; _=r; version=r; config=l; status=r; limits=r; zone=r; completion=l`,
   ibmcloud: `plugin uninstall=l; plugin install=l; plugin list=r; _=r; version=r; help=r; login=l; logout=l; target=l; config=l; update=l; plugin=l; regions=r; api=l; iam oauth-tokens=sr0; iam api-key-create=sr; account show=r; cr login=l; ks cluster config=l; billing=r; catalog=r`,
-  oci: `_=r; setup=l; session=l; os object get=r; os object put=c0; os object delete=dg; os object bulk-delete=dm; os bucket delete=dm; iam region list=r`,
+  oci: `_=r; resource-manager job create-destroy-job=dm; setup=l; session=l; os object get=r; os object put=c0; os object delete=dg; os object bulk-delete=dm; os bucket delete=dm; iam region list=r`,
   aliyun: `_=r; configure=l; version=r; help=r; oss ls=r; oss cp=c0; oss rm=dg; oss rb=dm; oss sync=c; oss mb=c; oss cat=r; oss stat=r; oss du=r; oss sign=r`,
   koyeb: `_=r; version=r; login=l; completion=l; whoami=r; deploy=pub; metrics=r`,
 };

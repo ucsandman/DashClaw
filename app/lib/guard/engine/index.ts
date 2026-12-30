@@ -24,6 +24,8 @@ import { envFileGuardEffect, guardVarEffects, migrationEffects } from './setting
 import { isDataTool, readDataCommand, readDataStdin, stripRunner as stripDataRunner } from './cli/data';
 import { gitInnerCommands, settleGitBranch } from './cli/dev';
 import { explain } from './explain';
+import { readAccess, readUnknown } from './unknown';
+import { onlyText, toolInVariable } from './tail';
 import { cutTo, firstOf, metered, miss, more, OutOfWork, spend, workState } from './work';
 
 export type { EngineCtx } from './fs';
@@ -148,6 +150,26 @@ function dispatch(argv: Word[], cmd: ShCommand, ctx: EngineCtx): Effect[] {
   return behind.length > 0 ? own.concat(behind) : own;
 }
 
+/** Rules that say a reader met a subcommand it does not know. */
+const READER_LOST = /(^|\.)unknown(\.\w+)?$|\.runner\.unread$|\.unread_sub$/;
+/** Tools whose words are their own business: files, builds, packages, editors, git. Their readers know their doors. */
+const MANAGES_NOTHING = /^(git|npm|pnpm|yarn|bun|deno|node|pip3?|uv|cargo|go|make|cmake|ninja|docker|podman|nerdctl|docker-compose|brew|apt|apt-get|dnf|yum|pacman|curl|wget|http|https|xh|ssh|scp|rsync|openssl|gpg|java|mvn|gradle|ffmpeg|tmux|screen)$/;
+
+/**
+ * What the shape of the words says, for a tool nobody reads and for a word its
+ * reader does not know. Doors (made public, protection off, full rights, last
+ * way in) are read for listed tools too.
+ */
+function shapeEffects(name: string, strings: string[], own: Effect[], answered: boolean, behindRunner: boolean, ctx: EngineCtx, cmd: ShCommand): Effect[] {
+  if (own.some((e) => e.harm === 'stop') || BUILTINS.has(name) || onlyText(name) || (cmd.called && !answered)) return [];
+  const family = readerFamily(name);
+  const out: Effect[] = [];
+  const known = answered && !own.some((e) => READER_LOST.test(e.rule));
+  if (!known && !behindRunner && (family !== 'data' || own.some((e) => /unknown/.test(e.rule)))) for (const e of readUnknown(strings, ctx.stdinText)) out.push(e);
+  if (!behindRunner && !MANAGES_NOTHING.test(name) && !out.some((e) => e.harm === 'stop')) for (const e of readAccess(strings, family === 'cloud')) out.push(e);
+  return out;
+}
+
 function dispatchOne(argv: Word[], cmd: ShCommand, ctx: EngineCtx): Effect[] {
   const head = argv[0];
   if (!head) return [];
@@ -157,7 +179,15 @@ function dispatchOne(argv: Word[], cmd: ShCommand, ctx: EngineCtx): Effect[] {
   const effects: Effect[] = [];
 
   if (head.dynamic && !head.glob && /^[$`]/.test(head.text)) {
-    // the tool itself is only known at run time
+    // the tool itself is only known at run time, though `$KUBECTL delete namespace x` says which one it is
+    const meant = toolInVariable(head.text);
+    if (meant !== null) {
+      const guess = dispatch([{ ...head, text: meant, raw: meant, dynamic: false }, ...argv.slice(1)], cmd, { ...ctx, depth: ctx.depth + 1 }).filter((e) => e.harm === 'stop');
+      if (guess.length > 0) {
+        miss();
+        return guess.map((e) => ({ ...e, sure: false }));
+      }
+    }
     return [eff('exec_opaque', 'gray', 'core.dynamic_tool', head.text, { sure: false })];
   }
 
@@ -255,6 +285,12 @@ function dispatchOne(argv: Word[], cmd: ShCommand, ctx: EngineCtx): Effect[] {
       if (typeof text !== 'string' || text.trim() === '') continue;
       for (const e of ctx.shell(text, { ...deeper, stdinText: null, stdinPaths: null, upstream: [] })) effects.push(e);
     }
+  }
+  if (!w && !ctx.inTail && (argv.length > 1 || ctx.stdinText !== null)) for (const e of shapeEffects(name, strings, effects, answered, inner !== null, ctx, cmd)) effects.push(e);
+  if (!answered && !w && !BUILTINS.has(name) && !cmd.called && effects.some((e) => e.harm !== 'none' && (/^(unknown|access)\./.test(e.rule) || (e.sure === false && e.tool === name)))) {
+    // its words were weighed, the tool itself was not read: what stands behind it is still looked at
+    miss();
+    effects.push(eff('run', 'none', 'core.unknown_tool', name, { sure: false }));
   }
   if (answered || effects.length > 0) return effects;
   // the body of a function defined in this act is read where it is called
@@ -444,8 +480,12 @@ function makeCtx(opts: ShellOptions): EngineCtx {
 /* Results                                                              */
 /* ------------------------------------------------------------------ */
 
+/** A cloud reader that went by the verb alone has not read the subcommand. */
+const BY_VERB_ALONE = /\.verb\.(change|local|publish|soft)$/;
+
 /** A tool, script or text that nobody read. */
 function notRead(e: Effect): boolean {
+  if (e.sure === false && (BY_VERB_ALONE.test(e.rule) || /^(unknown|access)\./.test(e.rule))) return true;
   return e.kind === 'exec_opaque' || isUnreadProgram(e) || (e.sure === false && /(^|\.)(unknown|unread|tool_output|file|call|prompt)$/.test(e.rule));
 }
 
@@ -549,6 +589,11 @@ function posixStops(effects: Effect[], commands: SimpleCommand[]): Effect[] {
   });
 }
 
+/** `<drive>`, `<node_id>`: a blank in a manual, never glued to a second word the way a redirect is. */
+const BLANK = /<[A-Za-z][\w |.-]{0,40}>/;
+const BLANK_ALL = /<[A-Za-z][\w |.-]{0,40}>/g;
+const BARE_SQL = /^\s*(drop\s+(table|database|schema)\s+[\w."`]|truncate\s+table\s+[\w."`]|truncate\s+[a-z]\w{0,60}\s*;|delete\s+from\s+[\w."`])/i;
+
 /** Read a shell command line. */
 export function analyzeShell(command: string, opts: ShellOptions = {}): EngineResult {
   return metered(() => readShellAct(command, opts));
@@ -590,6 +635,13 @@ function readShellAct(command: string, opts: ShellOptions): EngineResult {
     }
     const r = analyzeSource(command, ctx);
     flushPending(ctx, r.effects);
+    // `redis-cli -h <host> flushall`: a name left to fill in, which the shell grammar takes for two redirects
+    if (r.effects.every((e) => e.harm !== 'stop') && BLANK.test(command)) {
+      const filled = analyzeSource(command.replace(BLANK_ALL, 'NAME'), makeCtx(opts ?? {}));
+      for (const e of filled.effects) if (e.harm === 'stop') r.effects.push({ ...e, sure: false });
+    }
+    // a statement typed where a command belongs: the reader of a database client gets it as it stands
+    if (BARE_SQL.test(command)) for (const e of readSql(command, 'unknown')) if (e.harm !== 'none') r.effects.push({ ...e, sure: false });
     return build(r.effects, r.commands.concat(ctx.seen ?? []), r.complete);
   } catch {
     return { ...UNREAD, effects: [eff('exec_opaque', 'gray', 'core.failed', 'sh', { sure: false })], harm: 'gray', flags: ['effect_gray'] };

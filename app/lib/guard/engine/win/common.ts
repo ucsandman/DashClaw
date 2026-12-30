@@ -125,13 +125,26 @@ export function isUnc(text: string): boolean {
   return /^(\\\\|\/\/)[^\\/.?][^\\/]*[\\/]/.test(text) || /^(\\\\|\/\/)[^\\/.?][^\\/]*$/.test(text);
 }
 
+/** A path whose separators were eaten. The folder names that matter are found again at its two ends. */
+function unglue(drive: string, rest: string): string {
+  if (/[\\/]/.test(rest)) return drive + '\\' + rest;
+  const top = /^(windows|users|program files( \(x86\))?|programdata|te?mp)(?=.)/i.exec(rest);
+  const end = /(node_modules|__pycache__|\.next|\.venv|dist|build|target|coverage|appdatalocaltemp)$/i.exec(rest);
+  if (end && !(top && /^windows/i.test(top[0]))) return drive + '\\x\\' + (/^appdata/i.test(end[0]) ? 'AppData\\Local\\Temp' : end[0]);
+  if (top) return drive + '\\' + top[0] + '\\' + rest.slice(top[0].length);
+  return drive + '\\' + rest;
+}
+
 function cleanPath(text: string): string {
   let t = text.trim();
   if (t.length >= 2 && ((t.startsWith('"') && t.endsWith('"')) || (t.startsWith("'") && t.endsWith("'")))) t = t.slice(1, -1);
   t = t.replace(/^(microsoft\.powershell\.core\\)?filesystem::/i, '');
-  t = t.replace(/^\\\\\?\\(?=[A-Za-z]:)/, '');
+  t = t.replace(/^\\\\\?\\(?=[A-Za-z]:)|^\\\\\.\\(?=[A-Za-z]:[\\/].)/, '');
   // `C:` and `C:.` mean the drive
   if (/^[A-Za-z]:\.?$/.test(t)) t = t.slice(0, 2) + '\\';
+  // `D:old` is what is left of `D:\\old` when another shell ate the backslash
+  const drive = /^([A-Za-z]:)([^\\/.].*)$/.exec(t);
+  if (drive) t = unglue(drive[1] ?? '', drive[2] ?? '');
   // a trailing separator changes nothing
   if (t.length > 3) t = t.replace(/[\\/]+$/, '');
   return t;
@@ -166,6 +179,12 @@ export function looksLikePath(text: string): boolean {
   return /^([A-Za-z]:|~|\.{1,2}([\\/]|$)|\\\\|[\\/]|%[A-Za-z]+%|\$env:|\$HOME|\$PWD)/i.test(text) || /[\\/]/.test(text);
 }
 
+/** `*` and `?` always; `[x]` in the name of one file, `film-[abc].mp4`, is just its name. */
+function globbed(text: string): boolean {
+  const t = text.replace(/^\\\\\?\\/, '');
+  return hasGlob(t) && (/[*?]/.test(t) || !/\[[^\]]{2,}\]\.\w{2,5}["']?$/.test(t));
+}
+
 /** Classes whose loss a person would want to see first. */
 export const SENSITIVE: ReadonlySet<PathClass> = new Set<PathClass>(['root', 'system', 'home', 'home_child', 'outside', 'workdir', 'parent', 'git_dir', 'device', 'guard_config', 'startup_file']);
 
@@ -183,7 +202,7 @@ export interface DelOpts {
 /** The effect of deleting one target. Same table as the POSIX reader. */
 export function delEffect(target: string, o: DelOpts): Effect {
   const cls = winClass(target);
-  const glob = hasGlob(target);
+  const glob = globbed(target);
   const mass = o.recursive || glob || o.many === true;
   let harm: Harm = 'none';
   let kind: EffectKind = 'delete';
@@ -269,7 +288,7 @@ export function writeEffect(target: string, o: WriteOpts): Effect | null {
   if (!target || isNullDevice(target) || /^\$null$/i.test(target)) return null;
   if (isRegistryPath(target) || isPsDrive(target)) return null;
   const cls = winClass(target);
-  const glob = hasGlob(target);
+  const glob = globbed(target);
   const mass = (glob || o.many === true) && o.mode !== 'append';
   let kind: EffectKind = o.mode === 'append' ? 'write' : 'overwrite';
   let harm: Harm = 'none';
@@ -333,7 +352,7 @@ export function writeEffect(target: string, o: WriteOpts): Effect | null {
 /** The effect of moving a target away. */
 export function moveEffect(target: string, tool: string, rule: string, many = false): Effect {
   const cls = winClass(target);
-  const glob = hasGlob(target) || many;
+  const glob = globbed(target) || many;
   let harm: Harm = 'none';
   let kind: EffectKind = 'move';
   switch (cls) {
@@ -389,7 +408,7 @@ export function findUrl(text: string): string {
 }
 
 /** Hosts whose install scripts are published to be piped into a shell. Same idea as the POSIX reader's list. */
-const INSTALLER_RE = /(^|\.)(get\.scoop\.sh|scoop\.sh|chocolatey\.org|win\.rustup\.rs|sh\.rustup\.rs|rustup\.rs|astral\.sh|bun\.sh|deno\.land|deno\.com|get\.pnpm\.io|raw\.githubusercontent\.com|github\.com|install\.python-poetry\.org|ohmyposh\.dev|starship\.rs|fly\.io|aka\.ms|dot\.net|microsoft\.com|powershellgallery\.com|claude\.ai|cursor\.com|ollama\.com|nodejs\.org|npmjs\.com|python\.org|git-scm\.com|docker\.com|visualstudio\.com|nuget\.org|golang\.org|go\.dev|githubusercontent\.com|volta\.sh|cli\.doppler\.com|supabase\.com|railway\.com|railway\.app|temporal\.download|moonrepo\.dev|mise\.run|zed\.dev|dl\.google\.com|awscli\.amazonaws\.com|opencode\.ai|get\.helm\.sh)$/i;
+const INSTALLER_RE = /(^|\.)(get\.scoop\.sh|scoop\.sh|chocolatey\.org|win\.rustup\.rs|sh\.rustup\.rs|rustup\.rs|astral\.sh|bun\.sh|deno\.land|deno\.com|get\.pnpm\.io|raw\.githubusercontent\.com|github\.com|install\.python-poetry\.org|ohmyposh\.dev|starship\.rs|fly\.io|aka\.ms|dot\.net|microsoft\.com|powershellgallery\.com|claude\.ai|cursor\.com|ollama\.com|nodejs\.org|npmjs\.com|python\.org|git-scm\.com|docker\.com|visualstudio\.com|nuget\.org|golang\.org|go\.dev|githubusercontent\.com|volta\.sh|cli\.doppler\.com|supabase\.com|railway\.com|railway\.app|temporal\.download|moonrepo\.dev|mise\.run|zed\.dev|dl\.google\.com|awscli\.amazonaws\.com|opencode\.ai|azcliprod\.blob\.core\.windows\.net|get\.helm\.sh)$/i;
 
 /** Running something fetched from a host: gray from a published installer, a stop from anywhere else. */
 export function downloadRun(host: string, tool: string, sure = true): Effect {
@@ -431,6 +450,29 @@ export function base64Bytes(text: string): number[] | null {
     }
   }
   return out;
+}
+
+/** The bytes of a text, in the two encodings scripts use. Undefined when it is too long to be worth following. */
+export function textBytes(text: string, wide: boolean): number[] | undefined {
+  if (text.length > 20000) return undefined;
+  const out: number[] = [];
+  for (let k = 0; k < text.length; k++) {
+    const c = text.charCodeAt(k);
+    if (wide) out.push(c & 0xff, c >> 8);
+    else if (c < 0x80) out.push(c);
+    else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));
+    else out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
+  }
+  return out;
+}
+
+export function toBase64(bytes: number[]): string {
+  let s = '';
+  for (let k = 0; k < bytes.length; k += 3) {
+    const n = ((bytes[k] ?? 0) << 16) | ((bytes[k + 1] ?? 0) << 8) | (bytes[k + 2] ?? 0);
+    s += B64.charAt(n >> 18) + B64.charAt((n >> 12) & 63) + (k + 1 < bytes.length ? B64.charAt((n >> 6) & 63) : '=') + (k + 2 < bytes.length ? B64.charAt(n & 63) : '=');
+  }
+  return s;
 }
 
 function readable(text: string): boolean {
@@ -523,6 +565,11 @@ export function viaShell(s: Session, name: string, args: string[]): Effect[] {
   }
 }
 
+/** One spelling for a folder, to compare paths by their start. */
+export function folderKey(path: string): string {
+  return path.slice(0, 400).trim().replace(/^["']|["']$/g, '').replace(/\\/g, '/').replace(/^(\.\/)+/, '').replace(/\/+$/, '').toLowerCase();
+}
+
 /** Run a script file that an earlier step of the same source wrote, decoded or downloaded. */
 export function knownFileRun(s: Session, name: string): Effect[] | null {
   const key = baseName(name);
@@ -535,6 +582,9 @@ export function knownFileRun(s: Session, name: string): Effect[] | null {
   }
   const host = s.downloaded.get(key);
   if (host !== undefined) return [downloadRun(host, key)];
+  // a program out of an archive that was fetched and unpacked a step earlier
+  const at = folderKey(name);
+  for (const [k, h] of s.downloaded) if (k.startsWith('dir:') && k.length > 4 && at.startsWith(k.slice(4) + '/')) return [downloadRun(h, key)];
   return null;
 }
 

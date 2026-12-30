@@ -138,7 +138,7 @@ function readService(argv: readonly string[]): Effect[] {
     const served = rest.map((r) => r.replace(/^[^:]+:(?=.)/, ''));
     if (tool === 'supervisorctl' && /^(stop|remove)$/.test(act) && served.some((r) => isCoreService(r) && r !== 'all' && r !== '*')) return coreServiceEffect(tool, 'stop', served);
     if (/^(delete|del|kill|stop|remove|shutdown|stopall)$/.test(act)) return [fx('system', 'gray', 'sys.service.stop', { tool, target: rest[0] ?? act, ...(rest[0] === 'all' || act === 'kill' ? { mass: true } : {}) })];
-    if (act === 'startup' || act === 'unstartup' || act === 'install') return [fx('persist', 'gray', 'sys.service.enable', { tool })];
+    if (act === 'startup' || act === 'unstartup' || act === 'install') return [fx('persist', act === 'startup' ? 'stop' : 'gray', 'sys.service.enable', { tool })];
     if (/^(restart|reload|gracefulreload|restartall|scale)$/.test(act)) return [fx('run', 'none', 'sys.service.start', { tool, target: rest[0] })];
     if (/^(list|ls|l|status|show|describe|logs|log|monit|jlist|prettylist|info|env|pid|id|ping|tail|avail|version|help|report|maintail|fg)$/.test(act)) return [fx('read', 'none', 'sys.service.read', { tool })];
     return coreServiceEffect(tool, act, rest);
@@ -604,6 +604,8 @@ function readKernel(argv: readonly string[]): Effect[] {
       return [fx('system', words.includes('-c') ? 'stop' : 'gray', words.includes('-c') ? 'sys.boot.change' : 'sys.kernel.set', { tool })];
     case 'bcdedit':
       if (lower.length === 0 || lower.some((w) => /^\/(enum|v|\?|export)$/.test(w))) return [fx('read', 'none', 'sys.read', { tool })];
+      // a menu, a time to wait or one start from another entry: none of these stops Windows from starting
+      if (!lower.some((w) => /^[-/](set|delete|deletevalue|import|createstore|store|bootems|ems)$/.test(w)) || lower.some((w) => /^[-/](displayorder|bootsequence|toolsdisplayorder|timeout)$/.test(w))) return [fx('system', 'gray', 'sys.kernel.set', { tool })];
       return [fx('system', 'stop', 'sys.boot.change', { tool })];
     case 'efibootmgr':
       if (words.length === 0 || words.every((w) => /^-(v|u)$/.test(w))) return [fx('read', 'none', 'sys.read', { tool })];

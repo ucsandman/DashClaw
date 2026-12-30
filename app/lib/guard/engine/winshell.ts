@@ -7,6 +7,7 @@
  *
  * Pure and synchronous. Never throws.
  */
+import { miss } from './work';
 import type { Effect } from './types';
 import { readCmd } from './win/cmd';
 import { eff, type Session } from './win/common';
@@ -58,6 +59,7 @@ export function readWinShell(lang: 'powershell' | 'cmd', source: string, shell?:
     if (cut) out.push(eff('exec_opaque', 'stop', 'win.too_long', lang, { sure: false }));
     // Nothing found is only good news when the text was read on purpose or holds no command at all.
     const id = lang === 'cmd' ? 'cmd' : 'ps';
+    if (session.seen.missed) miss();
     if (session.seen.missed || (out.length === 0 && session.seen.read === 0 && !onlyComments(text))) out.push(eff('run', 'none', `win.${id}.not_followed`, lang, { sure: false }));
     else if (out.length === 0) out.push(eff('run', 'none', `win.${id}.expression`, lang));
     return out;
