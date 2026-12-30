@@ -53,6 +53,7 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 - **The Codex installer could not find Codex on Windows** after `npm install -g @openai/codex`, so the hooks were written but not trusted, and Codex skips such hooks without a word. It now finds the program behind the scripts npm puts on the PATH.
 - **Two session requests arriving together on a new server could answer 500.** Both tried to create the same index. They now share one check.
 - **Docker set to Windows containers was treated as ready.** Postgres has no image for it. `up` now says so and uses the built in Postgres.
+- **The server printed raw Postgres notices.** Lines such as "relation already exists, skipping" came out as objects in the terminal right after `dashclaw up` said Done. Warnings still print.
 - **Installing the OpenClaw plugin downloaded a second copy of OpenClaw.** The plugin listed `openclaw` as a required peer, so npm fetched all of it, 304 MB, before OpenClaw put a link to itself in its place. The peer is now optional: the plugin takes 384 KB and OpenClaw installs it in about 3 seconds instead of 22. `dashclaw install openclaw` also reads an ordinary profile from disk where it used to start OpenClaw to ask. Plugin 1.6.7.
 
 ### Added

@@ -87,7 +87,16 @@ export function getSql(): SqlTag {
     return Number.isFinite(v) && v > 0 ? v : 10;
   })();
 
-  const client = postgres(url, { max, idle_timeout: 20 });
+  const client = postgres(url, {
+    max,
+    idle_timeout: 20,
+    // By default every NOTICE is printed as an object, for example "relation
+    // already exists, skipping". That is the first thing `dashclaw up` showed
+    // after "Done". Warnings still print.
+    onnotice: (notice) => {
+      if (notice.severity !== 'NOTICE') console.warn(`[db] ${notice.severity}: ${notice.message}`);
+    },
+  });
 
   // Provide a neon-like surface: tag + `.query(text, params)`.
   const sql = ((...args: unknown[]) => (client as unknown as (...a: unknown[]) => unknown)(...args)) as SqlClient;
