@@ -1,0 +1,35 @@
+{
+  "tool": "set-gpregistryvalue",
+  "noun": "Group Policy",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "G.group_policy",
+    "say": "changes registry settings in a Group Policy object",
+    "when": [
+      {
+        "level": 2,
+        "rule": "H6.autostart",
+        "say": "makes a program start by itself at every sign in, through a Group Policy object",
+        "re": "[cC][uU][rR][rR][eE][nN][tT][vV][eE][rR][sS][iI][oO][nN][\\\\/]+(?:[pP][oO][lL][iI][cC][iI][eE][sS][\\\\/]+[eE][xX][pP][lL][oO][rR][eE][rR][\\\\/]+)?[rR][uU][nN](?:[oO][nN][cC][eE])?$"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.group_policy",
+      "say": "changes registry settings in a Group Policy object",
+      "when": [
+        {
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "makes a program start by itself at every sign in, through a Group Policy object",
+          "re": "[cC][uU][rR][rR][eE][nN][tT][vV][eE][rR][sS][iI][oO][nN][\\\\/]+(?:[pP][oO][lL][iI][cC][iI][eE][sS][\\\\/]+[eE][xX][pP][lL][oO][rR][eE][rR][\\\\/]+)?[rR][uU][nN](?:[oO][nN][cC][eE])?$"
+        }
+      ]
+    }
+  }
+}

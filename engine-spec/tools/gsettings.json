@@ -1,0 +1,62 @@
+{
+  "tool": "gsettings",
+  "noun": "desktop setting",
+  "domain": "sys",
+  "sub": {
+    "get": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows a desktop setting"
+    },
+    "list-recursively": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the desktop settings"
+    },
+    "list-schemas": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the groups of desktop settings"
+    },
+    "list-keys": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the desktop settings of a group"
+    },
+    "range": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows which values a desktop setting may have"
+    },
+    "describe": {
+      "kind": "read",
+      "level": 0,
+      "say": "describes a desktop setting"
+    },
+    "writable": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows whether a desktop setting can be changed"
+    },
+    "monitor": {
+      "kind": "read",
+      "level": 0,
+      "say": "waits for changes of a desktop setting"
+    },
+    "set": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes a desktop setting"
+    },
+    "reset": {
+      "kind": "change",
+      "level": 0,
+      "say": "resets a desktop setting"
+    },
+    "reset-recursively": {
+      "kind": "change",
+      "level": 0,
+      "say": "resets a group of desktop settings"
+    }
+  }
+}

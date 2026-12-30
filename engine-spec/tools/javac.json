@@ -3,13 +3,13 @@
   "noun": "Java",
   "domain": "build",
   "fallback": {
-    "kind": "change",
+    "kind": "exec",
     "level": 0,
     "say": "compiles Java code"
   },
   "sub": {
     "": {
-      "kind": "change",
+      "kind": "exec",
       "level": 0,
       "say": "compiles Java code"
     }

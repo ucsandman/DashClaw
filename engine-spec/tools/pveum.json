@@ -1,0 +1,72 @@
+{
+  "tool": "pveum",
+  "noun": "Proxmox access",
+  "domain": "sys",
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?version$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "user list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the Proxmox users"
+    },
+    "u list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the Proxmox users"
+    },
+    "group list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the Proxmox groups"
+    },
+    "role list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the Proxmox roles"
+    },
+    "acl list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the Proxmox access rights"
+    },
+    "user add": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.access",
+      "say": "creates a Proxmox user"
+    },
+    "acl modify": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.access",
+      "say": "changes Proxmox access rights"
+    },
+    "user delete": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.access",
+      "say": "deletes a Proxmox user"
+    },
+    "passwd": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.access",
+      "say": "changes the password of a Proxmox user"
+    }
+  }
+}

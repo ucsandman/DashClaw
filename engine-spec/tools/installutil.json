@@ -1,0 +1,11 @@
+{
+  "tool": "installutil",
+  "noun": "installutil",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "say": "runs code through the Windows tool installutil",
+    "rule": "G.lolbin"
+  }
+}

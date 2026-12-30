@@ -134,11 +134,13 @@ def collect_turn_usage(entries, last_uuid):
 # Governed tool_use collection (coverage truth)
 # ---------------------------------------------------------------------------
 
-# The governed matcher mirrors the PreToolUse harness matcher in
-# hooks/settings.json ("Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|Skill|
-# mcp__.*") exactly, including how MCP tool names appear in the transcript
-# (mcp__<server>__<method>).
-GOVERNED_TOOL_RE = re.compile(r"^(?:Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|Skill|mcp__.*)$")
+# The tools whose every call must have a guard row. The PreToolUse matcher is
+# every tool, so this list is what the hook always sends to the server: the
+# PostToolUse matcher plus Skill. Reads are decided on this machine and leave no
+# row, so counting them here would report a gap that does not exist. MCP names
+# are as the transcript shows them (mcp__<server>__<method>).
+GOVERNED_TOOL_RE = re.compile(
+    r"^(?:Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|Skill|mcp__.*)$")
 
 
 def is_governed_tool_name(name):

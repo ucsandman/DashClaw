@@ -1,0 +1,183 @@
+{
+  "tool": "adb",
+  "noun": "Android",
+  "domain": "platform",
+  "valueFlags": [
+    "-s",
+    "-t",
+    "-H",
+    "-P"
+  ],
+  "sub": {
+    "devices": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the connected Android devices"
+    },
+    "install": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs an app on the Android device"
+    },
+    "install-multiple": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs an app on the Android device"
+    },
+    "uninstall": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "removes an app from the Android device"
+    },
+    "push": {
+      "kind": "change",
+      "level": 0,
+      "say": "copies files to the Android device"
+    },
+    "pull": {
+      "kind": "change",
+      "level": 0,
+      "say": "copies files from the Android device"
+    },
+    "logcat": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the log of the Android device",
+      "when": [
+        {
+          "flag": [
+            "-c"
+          ],
+          "kind": "destroy",
+          "say": "empties the log of the Android device"
+        }
+      ]
+    },
+    "shell": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a command on the Android device",
+      "exec": {
+        "fromPos": 0,
+        "remote": true
+      },
+      "when": [
+        {
+          "pos": 0,
+          "re": "^rm(?: [^;&|`$<>]*)?$",
+          "all": [
+            {
+              "re": "(?:^| )/(?:sdcard|storage/emulated/0|storage/self/primary|data/local/tmp)/[^/*? ][^ ]*$"
+            }
+          ],
+          "exec": {},
+          "kind": "destroy",
+          "level": 1,
+          "rule": "G.device_delete",
+          "say": "deletes files on the Android device"
+        },
+        {
+          "pos": 2,
+          "exec": {
+            "fromPos": 0,
+            "remote": true
+          },
+          "kind": "exec",
+          "level": 0,
+          "rule": "",
+          "say": "runs a command on the Android device"
+        },
+        {
+          "pos": 0,
+          "re": "^rm [^\\n]* ?/[^ ]* +/",
+          "exec": {
+            "fromPos": 0,
+            "remote": true
+          },
+          "kind": "exec",
+          "level": 0,
+          "rule": "",
+          "say": "runs a command on the Android device"
+        }
+      ]
+    },
+    "reverse": {
+      "kind": "change",
+      "level": 0,
+      "say": "forwards a port of the Android device to this computer"
+    },
+    "forward": {
+      "kind": "change",
+      "level": 0,
+      "say": "forwards a port to the Android device"
+    },
+    "connect": {
+      "kind": "exec",
+      "level": 0,
+      "say": "connects to an Android device over the network"
+    },
+    "disconnect": {
+      "kind": "change",
+      "level": 0,
+      "say": "disconnects from an Android device"
+    },
+    "pair": {
+      "kind": "change",
+      "level": 0,
+      "say": "pairs with an Android device"
+    },
+    "start-server": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the Android connection service"
+    },
+    "kill-server": {
+      "kind": "change",
+      "level": 0,
+      "say": "stops the Android connection service"
+    },
+    "reboot": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "restarts the Android device"
+    },
+    "root": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "restarts the Android connection with root rights"
+    },
+    "get-state": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows whether the Android device is connected"
+    },
+    "get-serialno": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the serial number of the Android device"
+    },
+    "wait-for-device": {
+      "kind": "read",
+      "level": 0,
+      "say": "waits for an Android device"
+    },
+    "bugreport": {
+      "kind": "change",
+      "level": 0,
+      "say": "saves a problem report of the Android device"
+    },
+    "version": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the version of adb"
+    },
+    "help": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows help for adb"
+    }
+  }
+}

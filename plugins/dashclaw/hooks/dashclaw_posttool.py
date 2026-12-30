@@ -26,6 +26,7 @@ from datetime import datetime, timezone
 
 # Import the shared HTTP retry helper from the sibling intel package.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from dashclaw_agent_intel import settings_files
 from dashclaw_agent_intel.http_client import request_with_retry, encode_json_body
 from dashclaw_agent_intel.stop_state import contained_turn_path as _contained_turn_path
 from dashclaw_agent_intel.command_parser import parse_command as _parse_command
@@ -41,56 +42,8 @@ except Exception:  # pragma: no cover - only reachable on a partial install
     dashclaw_db_containment = None
 
 # ---------------------------------------------------------------------------
-# Load .env file (C:/Projects/DashClaw/.env) before reading config.
-# Values already in the environment take precedence.
+# Settings files. The pretool hook names the lines that are not followed.
 # ---------------------------------------------------------------------------
-
-def _apply_env_line(line):
-    line = line.strip()
-    if not line or line.startswith("#") or "=" not in line:
-        return
-    key, _, val = line.partition("=")
-    key = key.strip()
-    val = val.strip().strip('"').strip("'")
-    if " #" in val:
-        val = val[:val.index(" #")].strip()
-    if key and key not in os.environ:
-        os.environ[key] = val
-
-
-def _apply_env_file(env_path):
-    try:
-        with open(env_path, encoding="utf-8") as f:
-            for line in f:
-                _apply_env_line(line)
-    except FileNotFoundError:
-        return
-
-
-def _load_dotenv():
-    # Test isolation escape hatch: when DASHCLAW_DISABLE_DOTENV is set, skip
-    # the .env walk entirely so the subprocess only sees env vars the test
-    # explicitly passed in. Never set this in production.
-    if os.environ.get("DASHCLAW_DISABLE_DOTENV"):
-        return
-    # Walk up from the hook file's directory looking for env files. Works
-    # whether this runs from hooks/X.py (project root is one parent up) or
-    # from .claude/hooks/X.py after install-hooks runs (project root is two
-    # parents up). Earlier files win because of `key not in os.environ`.
-    tried = set()
-    current = os.path.abspath(os.path.dirname(__file__))
-    for _ in range(5):
-        for fname in (".env.local", ".env"):
-            env_path = os.path.join(current, fname)
-            if env_path in tried:
-                continue
-            tried.add(env_path)
-            _apply_env_file(env_path)
-        parent = os.path.dirname(current)
-        if parent == current:
-            break
-        current = parent
-
 
 def _resolve_base_url(base_explicit, url_explicit):
     """Resolve DASHCLAW_BASE_URL/DASHCLAW_URL with explicit-env-beats-dotenv
@@ -112,13 +65,12 @@ def _resolve_base_url(base_explicit, url_explicit):
     return base_val or url_val
 
 
-# Captured BEFORE _load_dotenv() fills gaps, so _resolve_base_url can tell an
-# explicitly-exported value apart from one that only exists because dotenv
-# populated it.
+# Captured BEFORE the files are loaded, so _resolve_base_url can tell an
+# explicitly-exported value apart from one that came from a file.
 _BASE_URL_EXPLICIT = "DASHCLAW_BASE_URL" in os.environ
 _URL_EXPLICIT = "DASHCLAW_URL" in os.environ
 
-_load_dotenv()
+settings_files.load(__file__)
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -147,7 +99,7 @@ AGENT_ID = _argv_agent_id() or os.environ.get("DASHCLAW_AGENT_ID") or "claude-co
 # ever finds the state its OWN installation's pretool wrote. See
 # dashclaw_pretool.py for the full rationale (2026-07-27 incident).
 _INSTANCE_STATE_SUFFIX = hashlib.sha256((BASE_URL + "|" + AGENT_ID).encode("utf-8")).hexdigest()[:12]
-# Set DASHCLAW_HOOK_DEBUG=1 in .env to capture PostToolUse invocation breadcrumbs
+# Set DASHCLAW_HOOK_DEBUG=1 to capture PostToolUse invocation breadcrumbs
 # in <tempdir>/dashclaw_hook_errors.log. Useful for diagnosing why PostToolUse
 # isn't firing or is exiting early (missing tool_use_id, missing action_id, etc.)
 # — the miss rate for PostToolUse has historically been ~96% in the wild and the
@@ -543,9 +495,10 @@ def _git_diff_payload(worktree, cap_bytes, base_sha=None):
 # act payload, this text was never gated by the guard's own redaction and
 # could contain whatever secret-shaped string the agent's mutation touched
 # (an API key committed to a file, an env var echoed into a diff hunk).
-# Mirrors dashclaw_pretool.py's _ACT_SCRUB_PATTERNS/_ACT_SCRUB_KV bit for bit
-# (duplicated, not imported -- same parity convention as the SDKs' scrub_act;
-# pretool.py is a sibling hook script, not a shared package). Scrubbing only
+# Masks more than dashclaw_pretool.py's version on purpose: the server judges
+# that copy, so it must never swallow a command, while this one is only read by
+# people. (Duplicated, not imported: pretool.py is a sibling hook script, not a
+# shared package.) Scrubbing only
 # the UPLOADED copy is correct and sufficient: the merge itself (`git merge
 # --no-ff <containment_ref>`) replays the local worktree's real commits, so
 # redacting this artifact never changes what actually lands in the repo --

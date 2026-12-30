@@ -1,0 +1,38 @@
+{
+  "tool": "rdiff-backup",
+  "noun": "rdiff-backup",
+  "domain": "fs",
+  "valueFlags": [
+    "--remove-older-than",
+    "-r",
+    "--restore-as-of",
+    "--include",
+    "--exclude"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "makes or restores a backup",
+    "when": [
+      {
+        "flag": [
+          "--remove-older-than"
+        ],
+        "kind": "change",
+        "level": 1,
+        "rule": "G.backup_prune",
+        "say": "deletes old backup versions"
+      },
+      {
+        "flag": [
+          "--list-increments",
+          "-l",
+          "--verify",
+          "--compare"
+        ],
+        "kind": "read",
+        "say": "shows details of a backup"
+      }
+    ]
+  }
+}

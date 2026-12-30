@@ -371,7 +371,7 @@
    "sayNoTarget": "sets the Pulumi config value"
   },
   "config rm": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "removes the Pulumi config value {target}",
    "target": {
@@ -443,6 +443,11 @@
    "kind": "change",
    "level": 0,
    "say": "installs a Pulumi plugin"
+  },
+  "gen-completion": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints shell completion code for Pulumi"
   }
  }
 }

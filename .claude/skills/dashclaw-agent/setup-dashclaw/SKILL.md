@@ -160,7 +160,7 @@ Full audit trail in DashClaw dashboard
 node /path/to/DashClaw/scripts/install-hooks.mjs --target=.
 ```
 
-This copies all three governance hooks (`dashclaw_pretool.py`, `dashclaw_posttool.py`, `dashclaw_stop.py`) and the `dashclaw_agent_intel/` Python module into `.claude/hooks/`, then merges the `PreToolUse` / `PostToolUse` / `Stop` blocks into `.claude/settings.json`. Idempotent — safe to re-run after each `git pull`.
+This copies all three governance hooks (`dashclaw_pretool.py`, `dashclaw_posttool.py`, `dashclaw_stop.py`) and the `dashclaw_agent_intel/` and `dashclaw_engine/` folders into `.claude/hooks/`, then merges the `PreToolUse` / `PostToolUse` / `Stop` blocks into `.claude/settings.json`. Idempotent — safe to re-run after each `git pull`.
 
 **Manual install** (if you need to control file placement):
 
@@ -172,6 +172,7 @@ cp /path/to/DashClaw/hooks/dashclaw_pretool.py .claude/hooks/
 cp /path/to/DashClaw/hooks/dashclaw_posttool.py .claude/hooks/
 cp /path/to/DashClaw/hooks/dashclaw_stop.py    .claude/hooks/
 cp -r /path/to/DashClaw/hooks/dashclaw_agent_intel .claude/hooks/
+cp -r /path/to/DashClaw/hooks/dashclaw_engine .claude/hooks/
 ```
 
 The `dashclaw_agent_intel/` module is required — `dashclaw_pretool.py` imports it for semantic tool classification, so omitting it raises `ImportError` on the first governed tool call.
@@ -183,7 +184,7 @@ The `dashclaw_agent_intel/` module is required — `dashclaw_pretool.py` imports
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|Edit|Write|MultiEdit",
+        "matcher": "*",
         "hooks": [
           {
             "type": "command",
@@ -195,7 +196,7 @@ The `dashclaw_agent_intel/` module is required — `dashclaw_pretool.py` imports
     ],
     "PostToolUse": [
       {
-        "matcher": "Bash|Edit|Write|MultiEdit",
+        "matcher": "Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|mcp__.*",
         "hooks": [
           {
             "type": "command",
@@ -229,6 +230,10 @@ export DASHCLAW_RISK_THRESHOLD=60    # Default risk threshold
 export DASHCLAW_GOVERNED_CATEGORIES=all  # Comma-separated tool categories or "all" (see below before narrowing)
 export DASHCLAW_PERMISSION_MODE=standard # standard | elevated | admin
 ```
+
+In PowerShell the same line is `$env:DASHCLAW_HOOK_MODE = "observe"`.
+
+A value that loosens the guard (`observe`, a narrower category list, `warn` or `allow` when the guard is unreachable) counts only in the environment or in the `.env` next to the installed hook scripts (`~/.dashclaw/claude-hooks/.env` after `dashclaw install claude`). The hook ignores it in a project's `.env` and says so.
 
 ### Hook Modes
 

@@ -1,0 +1,11 @@
+{
+  "tool": "stop-cluster",
+  "noun": "Stop-Cluster",
+  "domain": "platform",
+  "fallback": {
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H9.service_stop",
+    "say": "stops a Windows failover cluster and what runs on it"
+  }
+}

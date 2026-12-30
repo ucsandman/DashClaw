@@ -6,6 +6,7 @@ import {
   RefreshCw, Info, Ban, Hourglass, AppWindow, BellOff,
 } from 'lucide-react';
 import { IRREVERSIBLE_TEXT } from '../lib/plain-language/types';
+import { asEngineCard, engineReasonClasses } from '../lib/plain-language/engine';
 import PageLayout from '../components/PageLayout';
 import { Card, CardContent } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
@@ -61,6 +62,19 @@ const resolvedColumns: ListColumn<any>[] = [
 function actionContext(action: any): Record<string, any> {
   if (action?.context && typeof action.context === 'object') return action.context;
   try { return JSON.parse(action?.context || '{}'); } catch { return {}; }
+}
+
+/**
+ * What the approver is deciding about, as recorded: the act the approval binds
+ * to, and the tool call when the agent sent one that says more than the act.
+ */
+function recordedEvidence(action: any): Array<{ title: string; value: unknown }> {
+  const { act, tool_call: call } = actionContext(action);
+  const sameCommand = Boolean(act?.command) && act.command === call?.input?.command;
+  return [
+    ...(act ? [{ title: 'Bound act (redacted)', value: act }] : []),
+    ...(call && !sameCommand ? [{ title: 'Tool call (redacted)', value: call }] : []),
+  ];
 }
 
 function Banner({ icon: Icon, tone, title, children, onDismiss }: BannerProps) {
@@ -648,6 +662,14 @@ export default function ApprovalsPage() {
                                 >
                                   {action.plain.headline}
                                 </h3>
+                                {/* The engine's reason class: what kind of harm the
+                                    sentence above describes. Only on a held call. */}
+                                {engineReasonClasses(asEngineCard(action.engine)).length > 0 && (
+                                  <p className="mt-1.5 text-sm text-secondary">
+                                    Reason:{' '}
+                                    {engineReasonClasses(asEngineCard(action.engine)).map((r) => `${r.label} (${r.code})`).join(', ')}
+                                  </p>
+                                )}
                                 {action.plain?.detail && action.plain.confidence === 'unknown' && (
                                   <p className="mt-1.5 text-sm text-tertiary">{action.plain.detail}</p>
                                 )}
@@ -677,18 +699,20 @@ export default function ApprovalsPage() {
                                 Held because: {action.gating_reason}
                               </p>
                             )}
-                            <div className="mt-3">
-                              <div className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-tertiary">
-                                Bound act {actionContext(action).act ? '(redacted)' : '(unavailable)'}
-                              </div>
-                              {actionContext(action).act ? (
+                            {recordedEvidence(action).map(({ title, value }) => (
+                              <div key={title} className="mt-3">
+                                <div className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-tertiary">{title}</div>
                                 <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap break-all rounded-lg border border-border bg-surface-tertiary px-3 py-2 font-mono text-xs leading-relaxed text-secondary">
-                                  {JSON.stringify(actionContext(action).act, null, 2)}
+                                  {JSON.stringify(value, null, 2)}
                                 </pre>
-                              ) : (
+                              </div>
+                            ))}
+                            {recordedEvidence(action).length === 0 && (
+                              <div className="mt-3">
+                                <div className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-tertiary">Bound act (unavailable)</div>
                                 <p className="text-xs text-warning">The canonical act was not recorded for this historical action.</p>
-                              )}
-                            </div>
+                              </div>
+                            )}
                             <div className="mt-3">
                               <div className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-tertiary">Recorded request</div>
                               <p className="break-words text-sm text-secondary">{action.declared_goal || 'No request supplied'}</p>

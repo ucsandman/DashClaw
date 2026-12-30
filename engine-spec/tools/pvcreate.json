@@ -1,0 +1,39 @@
+{
+  "tool": "pvcreate",
+  "noun": "disk volumes",
+  "domain": "sys",
+  "fallback": {
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H1.device",
+    "say": "prepares {target} as a disk volume, overwriting the start of it",
+    "target": {
+      "rest": true
+    },
+    "sayNoTarget": "prepares a disk as a volume, overwriting the start of it",
+    "when": [
+      {
+        "flag": [
+          "--test",
+          "-t",
+          "--help",
+          "--version"
+        ],
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "shows what it would do without changing a disk"
+      },
+      {
+        "flag": [
+          "-t",
+          "--test"
+        ],
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "tests what would change without changing the disk"
+      }
+    ]
+  }
+}

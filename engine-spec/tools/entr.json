@@ -1,0 +1,10 @@
+{
+  "tool": "entr",
+  "noun": "entr",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a command every time a file changes"
+  }
+}

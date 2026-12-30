@@ -150,24 +150,26 @@
   "get": {
    "kind": "change",
    "level": 0,
-   "say": "adds the Go dependency {target}",
+   "say": "adds the Go package{s} {target} to the project",
    "target": {
-    "pos": 0
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "adds Go packages to the project"
   },
   "install": {
    "kind": "change",
    "level": 0,
-   "say": "installs the Go program {target}",
+   "say": "installs the Go program{s} {target}",
    "target": {
-    "pos": 0
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "installs the Go program of this folder"
   },
   "fmt": {
    "kind": "change",
@@ -209,6 +211,8 @@
   "-mod",
   "-modfile",
   "-coverprofile",
-  "-exec"
+  "-exec",
+  "-asmflags",
+  "-buildmode"
  ]
 }

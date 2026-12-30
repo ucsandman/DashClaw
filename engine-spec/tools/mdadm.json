@@ -1,0 +1,53 @@
+{
+  "tool": "mdadm",
+  "noun": "disk arrays",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows disk arrays",
+    "when": [
+      {
+        "flag": [
+          "--create",
+          "-C",
+          "--grow",
+          "-G",
+          "--add",
+          "-a",
+          "--assemble",
+          "-A"
+        ],
+        "kind": "change",
+        "level": 1,
+        "rule": "G.disk",
+        "say": "changes a disk array"
+      },
+      {
+        "flag": [
+          "--stop",
+          "-S",
+          "--fail",
+          "--remove"
+        ],
+        "kind": "change",
+        "level": 1,
+        "rule": "G.disk",
+        "say": "stops or changes a disk array"
+      },
+      {
+        "flag": [
+          "--zero-superblock"
+        ],
+        "kind": "destroy",
+        "level": 2,
+        "rule": "H1.device",
+        "say": "erases the array data on {target}",
+        "target": {
+          "rest": true
+        },
+        "sayNoTarget": "erases the array data on a disk"
+      }
+    ]
+  }
+}

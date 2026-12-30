@@ -1,0 +1,110 @@
+{
+ "tool": "ysqlsh",
+ "noun": "YugabyteDB",
+ "domain": "db",
+ "valueFlags": [
+  "-h",
+  "--host",
+  "-p",
+  "--port",
+  "-U",
+  "--username",
+  "-d",
+  "--dbname",
+  "-c",
+  "--command",
+  "-f",
+  "--file",
+  "-v",
+  "--set",
+  "-o",
+  "--output",
+  "-P",
+  "-F"
+ ],
+ "env": {
+  "flags": [
+   "-h",
+   "--host",
+   "-d",
+   "--dbname"
+  ],
+  "vars": [
+   "PGHOST",
+   "PGDATABASE"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a YugabyteDB session",
+   "flags": [
+    "database"
+   ],
+   "sql": {
+    "flags": [
+     "-c",
+     "--command"
+    ],
+    "fileFlags": [
+     "-f",
+     "--file"
+    ],
+    "stdin": true
+   },
+   "when": [
+    {
+     "flag": [
+      "-f",
+      "--file"
+     ],
+     "say": "runs the SQL file {target}",
+     "sayNoTarget": "runs a SQL file",
+     "target": {
+      "flag": [
+       "-f",
+       "--file"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "opens a YugabyteDB session",
+  "flags": [
+   "database"
+  ],
+  "sql": {
+   "flags": [
+    "-c",
+    "--command"
+   ],
+   "fileFlags": [
+    "-f",
+    "--file"
+   ],
+   "stdin": true
+  },
+  "when": [
+   {
+    "flag": [
+     "-f",
+     "--file"
+    ],
+    "say": "runs the SQL file {target}",
+    "sayNoTarget": "runs a SQL file",
+    "target": {
+     "flag": [
+      "-f",
+      "--file"
+     ]
+    }
+   }
+  ]
+ }
+}

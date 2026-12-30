@@ -1,0 +1,416 @@
+{
+  "tool": "sbx",
+  "noun": "Docker Sandboxes",
+  "domain": "container",
+  "valueFlags": [
+    "--name",
+    "--kit",
+    "--type",
+    "--ttl",
+    "--on-timeout",
+    "--allow-network",
+    "--deny-network",
+    "--page-size",
+    "--template",
+    "-t",
+    "--sandbox",
+    "--static-mcp",
+    "--model",
+    "--provider",
+    "--cpus",
+    "--memory-mib",
+    "--memory",
+    "-m",
+    "--host",
+    "--env",
+    "-e",
+    "--url",
+    "--client-id",
+    "--scope",
+    "--id",
+    "--resource",
+    "--method",
+    "--path",
+    "--protocol",
+    "--limit",
+    "--source",
+    "--format",
+    "--ref",
+    "--refresh",
+    "--registry",
+    "--username",
+    "--kit-arg",
+    "--branch",
+    "--certificate-identity",
+    "--overflow-provider",
+    "--overflow-model",
+    "-u",
+    "-w",
+    "--workdir"
+  ],
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?(?:version|v)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "create": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a sandbox for an AI agent"
+    },
+    "run": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs an AI agent in a sandbox"
+    },
+    "exec": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a command inside a sandbox"
+    },
+    "ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the sandboxes"
+    },
+    "df": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the disk use of the sandboxes"
+    },
+    "stop": {
+      "kind": "change",
+      "level": 0,
+      "say": "stops a sandbox"
+    },
+    "start": {
+      "kind": "change",
+      "level": 0,
+      "say": "starts a sandbox"
+    },
+    "save": {
+      "kind": "change",
+      "level": 0,
+      "say": "saves a sandbox as a template"
+    },
+    "cp": {
+      "kind": "change",
+      "level": 0,
+      "say": "copies files between this computer and a sandbox"
+    },
+    "ports": {
+      "kind": "change",
+      "level": 0,
+      "say": "shows or changes the ports of a sandbox"
+    },
+    "inspect": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of a sandbox"
+    },
+    "version": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the version of Docker Sandboxes"
+    },
+    "help": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows help for Docker Sandboxes"
+    },
+    "rm": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.sandbox_delete",
+      "say": "removes a sandbox and the files in it",
+      "when": [
+        {
+          "flag": [
+            "--all"
+          ],
+          "say": "removes all sandboxes and the files in them"
+        }
+      ]
+    },
+    "prune": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.sandbox_delete",
+      "say": "removes unused sandbox data"
+    },
+    "reset": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.sandbox_delete",
+      "say": "removes all sandboxes and their settings"
+    },
+    "env run": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the sandboxes of an environment file"
+    },
+    "env rm": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.sandbox_delete",
+      "say": "removes the sandboxes of an environment file"
+    },
+    "env ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the sandbox environments"
+    },
+    "kit sign": {
+      "kind": "change",
+      "level": 0,
+      "say": "signs a sandbox kit"
+    },
+    "kit verify": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks the signature of a sandbox kit"
+    },
+    "kit inspect": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of a sandbox kit"
+    },
+    "kit validate": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks a sandbox kit"
+    },
+    "kit pack": {
+      "kind": "change",
+      "level": 0,
+      "say": "packs a sandbox kit"
+    },
+    "kit push": {
+      "kind": "send",
+      "level": 0,
+      "say": "uploads a sandbox kit"
+    },
+    "kit pull": {
+      "kind": "change",
+      "level": 0,
+      "say": "downloads a sandbox kit"
+    },
+    "kit add": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds a kit to a sandbox"
+    },
+    "kit ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the sandbox kits"
+    },
+    "mcp ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the MCP servers of the sandboxes"
+    },
+    "mcp add": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds an MCP server for the sandboxes"
+    },
+    "mcp rm": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes an MCP server of the sandboxes"
+    },
+    "mcp auth": {
+      "kind": "exec",
+      "level": 0,
+      "say": "signs in to an MCP server"
+    },
+    "mcp load": {
+      "kind": "change",
+      "level": 0,
+      "say": "loads an MCP server into a sandbox"
+    },
+    "mcp unload": {
+      "kind": "change",
+      "level": 0,
+      "say": "unloads an MCP server from a sandbox"
+    },
+    "policy ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the access rules of the sandboxes"
+    },
+    "policy log": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows which network requests the sandboxes made"
+    },
+    "policy check": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks whether a sandbox may reach an address"
+    },
+    "policy approval ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the open access requests of the sandboxes"
+    },
+    "policy refresh": {
+      "kind": "change",
+      "level": 0,
+      "say": "reloads the access rules of the sandboxes"
+    },
+    "policy allow": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.access",
+      "say": "lets sandboxes reach more"
+    },
+    "policy deny": {
+      "kind": "change",
+      "level": 0,
+      "say": "blocks sandboxes from reaching something"
+    },
+    "policy rm": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.access",
+      "say": "removes an access rule of the sandboxes"
+    },
+    "policy reset": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.access",
+      "say": "resets the access rules of the sandboxes"
+    },
+    "policy init": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.access",
+      "say": "sets the basic access rules of the sandboxes"
+    },
+    "policy set-default": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.access",
+      "say": "sets the basic access rules of the sandboxes"
+    },
+    "secret ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the names of the stored sandbox secrets"
+    },
+    "secret set": {
+      "kind": "change",
+      "level": 0,
+      "say": "stores a secret for the sandboxes"
+    },
+    "secret set-custom": {
+      "kind": "change",
+      "level": 0,
+      "say": "stores a secret for the sandboxes"
+    },
+    "secret import": {
+      "kind": "change",
+      "level": 0,
+      "say": "stores a secret of this computer for the sandboxes"
+    },
+    "secret rm": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H3.secret",
+      "say": "deletes the stored sandbox secret {target}",
+      "target": {
+        "pos": 0
+      }
+    },
+    "settings get": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows a sandbox setting"
+    },
+    "settings ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the sandbox settings"
+    },
+    "settings set": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes a sandbox setting"
+    },
+    "settings unset": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes a sandbox setting"
+    },
+    "skills ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the agent skills"
+    },
+    "template ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the sandbox templates"
+    },
+    "template save": {
+      "kind": "change",
+      "level": 0,
+      "say": "saves a sandbox as a template"
+    },
+    "template load": {
+      "kind": "change",
+      "level": 0,
+      "say": "loads a sandbox template from a file"
+    },
+    "template rm": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "removes a sandbox template"
+    },
+    "login": {
+      "kind": "exec",
+      "level": 0,
+      "say": "signs in to Docker Sandboxes"
+    },
+    "logout": {
+      "kind": "exec",
+      "level": 0,
+      "say": "signs out of Docker Sandboxes"
+    },
+    "diagnose": {
+      "kind": "read",
+      "level": 0,
+      "say": "prints diagnosis information about Docker Sandboxes"
+    },
+    "daemon start": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the sandbox service"
+    },
+    "daemon stop": {
+      "kind": "exec",
+      "level": 0,
+      "say": "stops the sandbox service"
+    },
+    "daemon status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of the sandbox service"
+    }
+  }
+}

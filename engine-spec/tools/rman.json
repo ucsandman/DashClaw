@@ -1,0 +1,36 @@
+{
+ "tool": "rman",
+ "noun": "Oracle RMAN",
+ "domain": "db",
+ "valueFlags": [
+  "cmdfile",
+  "log"
+ ],
+ "env": {
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs Oracle backup commands",
+   "flags": [
+    "database"
+   ],
+   "sql": {
+    "stdin": true
+   }
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "runs Oracle backup commands",
+  "flags": [
+   "database"
+  ],
+  "sql": {
+   "stdin": true
+  }
+ }
+}

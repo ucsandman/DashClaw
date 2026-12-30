@@ -1,0 +1,38 @@
+{
+  "tool": "spark-submit",
+  "noun": "Spark",
+  "domain": "lang",
+  "aliases": [
+    "pyspark"
+  ],
+  "valueFlags": [
+    "--master",
+    "--deploy-mode",
+    "--class",
+    "--name",
+    "--jars",
+    "--packages",
+    "--py-files",
+    "--files",
+    "--conf",
+    "-c",
+    "--properties-file",
+    "--driver-memory",
+    "--driver-cores",
+    "--executor-memory",
+    "--executor-cores",
+    "--num-executors",
+    "--queue",
+    "--archives",
+    "--repositories"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the Spark job {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "runs a Spark job"
+  }
+}

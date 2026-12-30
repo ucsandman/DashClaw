@@ -1,0 +1,11 @@
+{
+  "tool": "nginx",
+  "noun": "nginx",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "controls services with nginx",
+    "handler": "service"
+  }
+}

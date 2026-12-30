@@ -1,0 +1,10 @@
+{
+  "tool": "websockify",
+  "noun": "websockify",
+  "domain": "net",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "starts a proxy between web sockets and a network port"
+  }
+}

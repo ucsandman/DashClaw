@@ -1,0 +1,63 @@
+{
+  "tool": "dconf",
+  "noun": "dconf",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "works with desktop settings"
+  },
+  "sub": {
+    "read": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads a desktop setting"
+    },
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists desktop settings"
+    },
+    "dump": {
+      "kind": "read",
+      "level": 0,
+      "say": "prints desktop settings"
+    },
+    "watch": {
+      "kind": "read",
+      "level": 0,
+      "say": "watches desktop settings"
+    },
+    "write": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes a desktop setting"
+    },
+    "load": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.desktop_settings",
+      "say": "replaces desktop settings from a file"
+    },
+    "reset": {
+      "kind": "change",
+      "level": 0,
+      "say": "resets a desktop setting",
+      "when": [
+        {
+          "flag": [
+            "-f"
+          ],
+          "kind": "destroy",
+          "level": 1,
+          "rule": "G.desktop_settings",
+          "say": "resets every desktop setting under {target}",
+          "target": {
+            "pos": 0
+          },
+          "sayNoTarget": "resets desktop settings"
+        }
+      ]
+    }
+  }
+}

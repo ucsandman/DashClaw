@@ -1,0 +1,56 @@
+{
+  "tool": "yadm",
+  "noun": "yadm",
+  "domain": "git",
+  "valueFlags": [
+    "-Y",
+    "--yadm-dir",
+    "--yadm-repo",
+    "--yadm-config",
+    "-C",
+    "-c"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "runs git on the dotfiles",
+    "handler": "git"
+  },
+  "sub": {
+    "bootstrap": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the setup script of the dotfiles"
+    },
+    "encrypt": {
+      "kind": "change",
+      "level": 0,
+      "say": "encrypts the listed dotfiles"
+    },
+    "decrypt": {
+      "kind": "change",
+      "level": 0,
+      "say": "decrypts the encrypted dotfiles"
+    },
+    "perms": {
+      "kind": "change",
+      "level": 0,
+      "say": "tightens the permissions of private dotfiles"
+    },
+    "alt": {
+      "kind": "change",
+      "level": 0,
+      "say": "links the dotfile variants for this machine"
+    },
+    "introspect": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows information about yadm"
+    },
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the tracked dotfiles"
+    }
+  }
+}

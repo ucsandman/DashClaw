@@ -22,8 +22,8 @@ v2 hooks classify every Claude Code tool into a semantic category and govern bas
 
 | Category | Example tools |
 |---|---|
-| `execution` | Bash, BashBackground |
-| `orchestration` | Agent, Skill, TodoWrite |
+| `execution` | Bash, PowerShell, REPL |
+| `orchestration` | Agent, Workflow, Skill, CronCreate |
 | `file_io` | Edit, Write, MultiEdit, NotebookEdit |
 | `interactive` | AskUserQuestion, SendUserMessage, SendMessage |
 | `mcp` | Any `mcp__*` tool call |
@@ -35,11 +35,11 @@ v2 hooks classify every Claude Code tool into a semantic category and govern bas
 | `search` | Read, Glob, Grep, WebFetch, WebSearch |
 | `system` | EnterPlanMode, ExitPlanMode, Config, Sleep |
 
-Configure which categories are governed via the `DASHCLAW_GOVERNED_CATEGORIES` environment variable (comma-separated list). Unknown tools that do not match any category fail-safe to governed.
+Configure which categories are governed via the `DASHCLAW_GOVERNED_CATEGORIES` environment variable (comma-separated list). A project's `.env` can add categories but not remove any. Unknown tools that do not match any category fail-safe to governed.
 
 > **Narrowing this is visible on the dashboard.** A category you exclude never reaches the server at all — the hook exits before the guard call — so its tool calls are simply absent from `/decisions`, which looks identical to "that agent did nothing". Since v5.20 the hook declares the gap on the calls it *does* still make, and any category dropped below the default raises a red **Governance scope narrowed** signal naming what is unwatched. That is a visibility guarantee, not an enforcement one: the variable lives on the agent's own machine, so a compromised client can still lie about its scope. It catches the case that actually happens — an honest agent misconfigured, or a typo that silently dropped a real category.
 
-> **Claude Code routing note.** Which tool calls reach the hook is decided by the `PreToolUse` / `PostToolUse` **matcher** in `.claude/settings.json`, which ships as `Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|Skill|mcp__.*`. So **sub-agent spawns are governed** (the `Agent` tool — named `Task` before Claude Code 2.1.63) and so are **Workflow fan-outs** (v4.3 — the spawn is guard-evaluated and recorded as `orchestration` before the run starts), alongside Bash and file edits. The `mcp__.*` segment puts **MCP tool calls inside the matcher too**, so connected-MCP actions (Gmail/Stripe/Calendar sends, etc.) are intercepted by the hook path before execution. `Skill` invocations fire the advisory skill auto-scan in PreToolUse (no PostToolUse entry — intentional). `PreToolUse` also fires *inside* sub-agents, so a sub-agent's own Bash/Edit/Write calls are governed too and recorded with sub-agent provenance (see "Sub-agent governance & tracking" below). Still outside the default matcher: `interactive` tools — govern those via the SDK/MCP server or by adding the names to the matcher. (Codex and Hermes installers wire their own routing.)
+> **Claude Code routing note.** Which tool calls reach the hook is decided by the **matcher** in `.claude/settings.json`. The `PreToolUse` matcher ships as `*`, which Claude Code reads as every tool, so a tool added next month (or PowerShell on Windows, which older installs never governed) is not missed. The hook then decides on your machine, with the effect engine and no network call, for reads (`search`, `system`) and for session bookkeeping: TodoWrite, TaskCreate, TaskUpdate, TaskStop, AskUserQuestion and SendUserMessage. A read the engine holds, such as opening `.env`, goes to the guard, and your policies decide: the hook never enforces a hold by itself. Everything else goes to the guard, including **sub-agent spawns** (the `Agent` tool, named `Task` before Claude Code 2.1.63), **Workflow fan-outs**, **schedulers** (CronCreate, ScheduleWakeup, RemoteTrigger), **MCP tool calls** and any tool the hook does not know. List your categories in `DASHCLAW_GOVERNED_CATEGORIES` and session bookkeeping is governed too. `Monitor` runs a shell command, so it is judged as one. The `PostToolUse` matcher stays a list, `Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|mcp__.*`, because only those need an outcome recorded; the Stop hook closes the rest. `PreToolUse` also fires *inside* sub-agents, so a sub-agent's own calls are governed too and recorded with sub-agent provenance (see "Sub-agent governance & tracking" below). An install made before this change keeps its old, narrow matcher until you re-run the installer. Codex and Hermes installers use the same rule, written `.*`.
 
 ### Sub-agent governance & tracking
 
@@ -58,6 +58,8 @@ The pretool hook builds an intel dict for every governed tool call and includes 
 
 The intel dict contains:
 
+- **engine**: What the effect engine on this machine said about the unmasked call: verdict, rules, flags and one plain sentence.
+- **tool_call_clipped**: Present when `tool_call` was shortened to fit.
 - **bash**: Intent classification, parsed command structure, and validation results (for Bash tools only).
 - **file**: Security scan results for file paths and content patterns (for file_io tools).
 - **tool**: Semantic category, governance permission, and tool metadata.
@@ -108,7 +110,7 @@ node scripts/install-hooks.mjs
 node /path/to/DashClaw/scripts/install-hooks.mjs --target=.
 ```
 
-This copies the hook scripts (`dashclaw_pretool.py`, `dashclaw_posttool.py`, `dashclaw_stop.py`, `dashclaw_db_containment.py`, `enforcement_liveness_probe.py`, `dashclaw_scope_sync.py`) and the vendored `dashclaw_agent_intel/` Python module into `.claude/hooks/`, then merges the matching `PreToolUse` / `PostToolUse` / `Stop` / `SessionStart` entries into `.claude/settings.json`. Re-run after `git pull` to refresh.
+This copies the hook scripts (`dashclaw_pretool.py`, `dashclaw_posttool.py`, `dashclaw_stop.py`, `dashclaw_db_containment.py`, `enforcement_liveness_probe.py`, `dashclaw_scope_sync.py`) and the two folders they import (`dashclaw_agent_intel/` and `dashclaw_engine/`) into `.claude/hooks/`, then merges the matching `PreToolUse` / `PostToolUse` / `Stop` / `SessionStart` entries into `.claude/settings.json`. Re-run after `git pull` to refresh.
 
 ### Global capture across every project (capture-only)
 
@@ -140,10 +142,12 @@ cp hooks/dashclaw_stop.py    .claude/hooks/
 cp hooks/dashclaw_db_containment.py .claude/hooks/
 cp hooks/enforcement_liveness_probe.py .claude/hooks/
 cp hooks/dashclaw_scope_sync.py .claude/hooks/
+cp hooks/run_hook.cjs .claude/hooks/
 cp -r hooks/dashclaw_agent_intel .claude/hooks/
+cp -r hooks/dashclaw_engine .claude/hooks/
 ```
 
-The intel module is required — `dashclaw_pretool.py` imports `dashclaw_agent_intel` for semantic tool classification, so omitting it causes an `ImportError` on the first governed tool call. `dashclaw_db_containment.py` is optional: both hooks import it defensively, and without it database containment simply never engages.
+The intel module is required — `dashclaw_pretool.py` imports `dashclaw_agent_intel` for semantic tool classification, so omitting it causes an `ImportError` on the first governed tool call. So is `run_hook.cjs`: the `settings.json` template starts every hook through it. `dashclaw_db_containment.py` is optional: both hooks import it defensively, and without it database containment simply never engages.
 
 Then merge the hooks block from `hooks/settings.json` into your `.claude/settings.json`. If you do not have a settings file yet, copy it directly:
 
@@ -168,7 +172,7 @@ echo '{"tool_name":"Bash","tool_input":{"command":"echo hello"},"tool_use_id":"t
   | python .claude/hooks/dashclaw_pretool.py
 ```
 
-If DashClaw is reachable, the hook evaluates the command against your guard policies. If the configured instance is unreachable, the default `DASHCLAW_GUARD_UNAVAILABLE_POLICY=block` stops the command; set `warn` or `allow` explicitly for a development fail-open posture.
+If DashClaw is reachable, the hook evaluates the command against your guard policies. If the configured instance is unreachable, the default `DASHCLAW_GUARD_UNAVAILABLE_POLICY=block` stops the command; set `warn` or `allow` in the environment or the installer's own file for a development fail-open posture (see [Configuration](#configuration)).
 
 > Use `python3` here if your system has no `python` on PATH. (Installed hooks don't have this concern — they run through the `run_hook.cjs` shim, which resolves the interpreter automatically.)
 
@@ -222,13 +226,41 @@ If the server is unreachable, the credentials are missing, or `settings.local.js
 
 ## Configuration
 
+The hooks read their settings from three places, in this order of trust:
+
+1. The environment that starts your agent. It always wins.
+2. The installer's own file: the `.env` in the same folder as the hook script.
+3. Project files: every other `.env.local` and `.env`, from the hook's folder upward.
+
+**A project file can tighten the guard, never loosen it.** An agent can write to those files, so a line in one of them that would weaken the hook is ignored. That covers `observe` or `off` modes, `allow` or `warn` when the guard is unreachable, fewer governed categories, waits and timeouts beyond the safe range, a switched off liveness probe, and proxy or certificate settings for the guard's address. A stricter value in a project file still counts. The address, the API key and the agent id come from a project file only when neither trusted place has them. The hook prints one line for every setting it ignores, with the file and the place to move it to, and never its value. The decision record lists the names in `intel.ignored_file_settings`.
+
+Where the installer's own file is:
+
+| Installed with | File |
+|---|---|
+| `dashclaw install claude` | `~/.dashclaw/claude-hooks/.env` |
+| `dashclaw install codex` | `~/.codex/hooks/dashclaw/.env` |
+| `npm run hooks:install` | `.claude/hooks/.env` in the target project |
+| `npm run hooks:install -- --global --governance`, or Hermes | `hooks/.env` in the DashClaw checkout |
+| the Claude Code plugin | none, because an update replaces its folder. Use the environment. |
+
+Create the file if it is not there. To log without blocking for one session, set the environment instead:
+
+```bash
+DASHCLAW_HOOK_MODE=observe claude
+```
+
+```powershell
+$env:DASHCLAW_HOOK_MODE = "observe"; claude
+```
+
 | Variable | Required | Default | Description |
 |---|---|---|---|
 | `DASHCLAW_BASE_URL` | Yes | -- | URL of your DashClaw instance |
 | `DASHCLAW_API_KEY` | Yes | -- | Operator API key from `/settings` |
 | `DASHCLAW_AGENT_ID` | No | `claude-code` | Identity for this agent in DashClaw. A `--agent-id <id>` flag on the hook command line (written by the harness installers since v2.2) takes precedence, so each harness on a machine reports its own identity even when this var is exported machine-wide. |
 | `DASHCLAW_SUBAGENT_IDENTITY` | No | `distinct` | `distinct` (default since v2.2) gives each sub-agent type its own composed agent_id (`<parent>:<type>`) — a distinct fleet agent; the server falls back to the parent's pairing/targeted policies and rolls agent-scoped x402 budgets up to the family base. `provenance` restores the legacy behavior (agent_id stays the parent; sub-agent identity rides the provenance fields only). |
-| `DASHCLAW_HOOK_MODE` | No | `enforce` | `enforce` blocks on policy violations. `observe` logs everything but never blocks. The hook reports this mode on every guard call and action record (`enforcement_mode`), so observe-mode agents surface as a **red** signal, a red banner on `/approvals` and `/decisions`, and a doctor warning with a fix. When an observe-mode block or approval gate executes anyway, PostToolUse stamps `executed_despite` on the row — the ledger renders it "Executed despite block," never identically to an enforced block. CAUTION: the hook loads `.env` files by walking up from the **hook file's** directory, so one `observe` override applies to every session using that hook install. |
+| `DASHCLAW_HOOK_MODE` | No | `enforce` | `enforce` blocks on policy violations. `observe` logs everything but never blocks. The hook reports this mode on every guard call and action record (`enforcement_mode`), so observe-mode agents surface as a **red** signal, a red banner on `/approvals` and `/decisions`, and a doctor warning with a fix. When an observe-mode block or approval gate executes anyway, PostToolUse stamps `executed_despite` on the row — the ledger renders it "Executed despite block," never identically to an enforced block. CAUTION: `observe` counts only from the environment or from the installer's own file, and there it applies to every session that uses that hook install. |
 | `DASHCLAW_REQUIRE_EXECUTION_CLAIMS` | No | `0` | Staged rollout pin. Set `1` after upgrading the server to execution claim protocol 1. Without the pin, a server that omits claim negotiation uses the existing guard and approval flow, which does not guarantee a single execution attempt. Advertised claims always require an exact acknowledgement; unsupported or malformed advertised protocols block. Install live hooks from a stable release, because editing a checkout used by a harness changes its next tool call immediately. |
 | `DASHCLAW_PERMISSION_MODE` | No | `danger` | Permission mode passed to the guard for policy evaluation |
 | `DASHCLAW_GOVERNED_CATEGORIES` | No | `execution,orchestration,file_io,interactive,mcp` | Comma-separated list of tool categories that are governed |
@@ -276,6 +308,8 @@ advertisement blocks even when that strict pin is unset.
 ### Script bodies are evidence
 
 The PreToolUse hook attaches the tool's real input to the guard call as `act` evidence, so the server grades what the act does rather than the model's description of it. For a `Bash` call this is the command text. When that command runs a local script (`node buy.mjs`, `python deploy.py`, `bash release.sh`, `./task.mjs`), the hook also attaches the script itself as `act.script`: the resolved path and an excerpt of its contents, capped at 6144 characters. The server grades that excerpt with the same classifier it runs on the inline command and folds the two by the same max rule, so `node buy.mjs` is a plain `other` by its command line and a `spend` by what the file actually does. Without the excerpt the command text is all the server sees, and a purchase hidden one file away grades as an ordinary shell call. A script that lives on a sensitive path (`.env`, keys, `secrets/**`) attaches its path only, never its contents. The OpenClaw plugin 1.6.3 attaches the same shape.
+
+The guard call also carries `tool_call`: the tool's name and full input, the working and home directories, the git branch and the shell. Secrets are masked first, with the same rules as `act`. Input over the server's 64 KB limit is shortened, file text before commands, and never left out.
 
 The PostToolUse hook runs after execution completes. It updates the action record with the outcome (completed or failed) and a summary of the output (up to 500 characters). The hook sends structured `outcome_metadata` including `exit_code` and `error_type` when applicable. Errors are classified into four types: `timeout`, `permission`, `not_found`, and `runtime`. The posttool hook never blocks.
 
@@ -365,17 +399,18 @@ The recovery field is informational. It does not block tool execution on its own
 
 All tools in governed categories are evaluated against DashClaw policies. With the default `DASHCLAW_GOVERNED_CATEGORIES`, this includes:
 
-- **execution**: Bash, BashBackground. Shell commands are enriched with bash intent classification. Git operations, deployments, infrastructure commands, destructive operations, and HTTP calls get elevated risk scores.
+- **execution**: Bash, PowerShell, REPL. Shell commands are enriched with bash intent classification. Git operations, deployments, infrastructure commands, destructive operations, and HTTP calls get elevated risk scores.
 - **file_io**: Edit, Write, MultiEdit, NotebookEdit. File operations are enriched with security scan results. Sensitive files (`.env`, secrets, credentials), migrations, infrastructure configs, and auth-related files get elevated risk scores.
-- **orchestration**: Agent (plus the legacy `Task` alias), Skill, TodoWrite. The `Agent`/`Task` spawn tools **are** in the shipped matcher, so sub-agent spawns are governed and recorded as `orchestration` actions (see "Sub-agent governance & tracking"). `Skill`/`TodoWrite` are classified but not in the default matcher — add them if you want them intercepted.
-- **interactive**: AskUserQuestion, SendUserMessage, SendMessage. Prompt/interaction tools are governed by default.
-- **mcp**: Any `mcp__*` tool call. Enriched with server health signals. `mcp__*` is in the shipped matcher, so MCP tool calls **are** intercepted by the `PreToolUse` hook before execution (connected-MCP actions like Gmail/Stripe/Calendar sends). The DashClaw MCP server remains the governance path for hosts that don't run Claude Code hooks.
+- **orchestration**: Agent (plus the legacy `Task` alias), Workflow, Skill, and schedulers such as CronCreate. Sub-agent spawns are recorded as `orchestration` actions (see "Sub-agent governance & tracking").
+- **interactive**: SendMessage, which reaches another agent.
+- **mcp**: Any `mcp__*` tool call. Enriched with server health signals. MCP tool calls **are** intercepted by the `PreToolUse` hook before execution (connected-MCP actions like Gmail/Stripe/Calendar sends). The DashClaw MCP server remains the governance path for hosts that don't run Claude Code hooks.
 
 Unknown tools that do not match any configured category fail-safe to governed.
 
 ## What does not get governed
 
-- Tools in ungoverned categories: **search** (Read, Glob, Grep, WebFetch, WebSearch) and **system** (EnterPlanMode, ExitPlanMode, Config, Sleep) pass through without evaluation by default.
+- Tools in ungoverned categories: **search** (Read, Glob, Grep, WebFetch, WebSearch) and **system** (EnterPlanMode, ExitPlanMode, Config, Sleep) are checked on your machine by the effect engine. They cost no network call and leave no record unless the engine holds one, which then goes to the guard. If the engine is not installed next to the hook they run, with one line on stderr.
+- Session bookkeeping: TodoWrite, TaskCreate, TaskUpdate, TaskStop, AskUserQuestion and SendUserMessage. They change nothing outside the session, and asking you a question has to work while the guard is down. Setting `DASHCLAW_GOVERNED_CATEGORIES` yourself governs them again.
 - Any tool call when `DASHCLAW_BASE_URL` or `DASHCLAW_API_KEY` is not set.
 
 Configured but unreachable behavior is controlled by `DASHCLAW_GUARD_UNAVAILABLE_POLICY` (see Failure safety above). With the default `block` policy, unreachable means the tool call is denied, not waived.

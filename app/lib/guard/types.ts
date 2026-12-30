@@ -33,6 +33,13 @@ export interface GuardEvalContext {
   // server classifies (app/lib/guard/evidence.ts), and the grading source it
   // resolved to. Both flow through the persisted decision context.
   act?: unknown;
+  // The tool call as the harness received it ({ tool, input, cwd, home, shell,
+  // branch }, validated in validate.js). Read by the effect engine
+  // (app/lib/guard/engineReport.ts) ahead of `act`. Stored only redacted, inside
+  // this context, never as a column of its own.
+  tool_call?: unknown;
+  /** Server-set seal of the caller's call_fingerprint (call-fingerprint.ts). */
+  _call_seal?: string;
   intent_source?: 'evidence' | 'declared';
   /**
    * SERVER-SET-ONLY. The act classifier's tags for this call, written by
@@ -43,6 +50,14 @@ export interface GuardEvalContext {
    * it from request input.
    */
   evidence_flags?: string[];
+  /** SERVER-SET-ONLY, same rule as evidence_flags: the narrower action types the
+   *  evidence proves (`spend`, `migrate`), read by restrictive policies only. */
+  evidence_action_types?: string[];
+  /** SERVER-SET-ONLY. Protected branches the call force pushes or deletes in any
+   *  spelling (`bash -c`, Python), null for all branches. Read by git_push rules. */
+  evidence_force_pushes?: Array<string | null>;
+  /** SERVER-SET-ONLY, same rule: the engine read a write onto a secret file, from any tool. */
+  evidence_secret_write?: boolean;
   target?: string;
   write_paths?: unknown;
   provider?: string;
@@ -56,6 +71,19 @@ export interface GuardEvalContext {
     mcp?: { healthy?: boolean; server?: string };
     green?: { observed_level?: string };
     tool?: { required_permission?: string };
+    /**
+     * The effect engine's reading on the agent's computer, made before the
+     * hook masked and shortened the call. Caller supplied, so it is raise only:
+     * clientReport.ts validates it and takes nothing from it that would lower
+     * the server's own verdict.
+     */
+    engine?: {
+      verdict?: string; rules?: string[]; flags?: string[]; explain?: string;
+      confident?: boolean; reversible?: boolean | null;
+      catastrophe?: string | null; force_pushes?: string[];
+    };
+    /** True when the hook shortened tool_call to fit the wire cap. */
+    tool_call_clipped?: boolean;
     /**
      * Emitted by _enrich_bash in hooks/dashclaw_pretool.py, which delegates
      * the classification to hooks/dashclaw_agent_intel/bash_classifier.py.
@@ -129,6 +157,9 @@ export interface PolicyRules {
   /** risk_threshold: fire only when the server-set context.evidence_flags
    *  intersects this list (e.g. ['protected_target']). Absent = score alone. */
   only_evidence_flags?: string[];
+  /** protected_path: also fire when the engine reads a write onto a secret file,
+   *  whatever tool, shell or language does it. Absent = the globs alone. */
+  any_secret_write?: boolean;
   /** A3: the misfire escape hatch. `commandShapeKey(declared_goal)` values
    *  (app/lib/policy-shapes.ts) this policy must never fire on — a human
    *  click, never auto-applied. Works on any policy type, including

@@ -1,0 +1,11 @@
+{
+  "tool": "scriptrunner",
+  "noun": "App-V script runner",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "rule": "N.runs_program",
+    "say": "runs a program through the App-V script runner"
+  }
+}

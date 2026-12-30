@@ -769,6 +769,17 @@
      "rule": ""
     },
     {
+     "re": "^VERSION=0$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every Rails migration, which drops all tables",
+     "flags": [
+      "destructive"
+     ],
+     "sayNoTarget": "rolls back every Rails migration, which drops all tables"
+    },
+    {
      "flag": [
       "--help"
      ],
@@ -882,6 +893,17 @@
      "re": "^RAILS_ENV=test$",
      "level": 0,
      "rule": ""
+    },
+    {
+     "re": "^VERSION=0$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every Rails migration, which drops all tables",
+     "flags": [
+      "destructive"
+     ],
+     "sayNoTarget": "rolls back every Rails migration, which drops all tables"
     },
     {
      "flag": [
@@ -1358,7 +1380,7 @@
    ]
   },
   "db:test:purge": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "empties the Rails test database",
    "when": [
@@ -2101,7 +2123,7 @@
    ]
   },
   "db:sessions:clear": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "clears the Rails session table",
    "when": [
@@ -2614,7 +2636,7 @@
    ]
   },
   "log:clear": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "clears Rails logs and temporary files",
    "when": [
@@ -2787,7 +2809,7 @@
   "tmp:create": {
    "kind": "change",
    "level": 0,
-   "say": "clears Rails logs and temporary files",
+   "say": "creates the temporary folders of Rails",
    "when": [
     {
      "re": "^db:schema:load(?::[a-z_]+)?$|^db:structure:load(?::[a-z_]+)?$",
@@ -3679,6 +3701,17 @@
     "rule": ""
    },
    {
+    "re": "^db:(?:drop|reset|purge)\\[",
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H2.drop_database",
+    "say": "drops the Rails database",
+    "flags": [
+     "destructive"
+    ],
+    "sayNoTarget": "drops the Rails database"
+   },
+   {
     "flag": [
      "--help"
     ],
@@ -3692,5 +3725,18 @@
   "flags": [
    "database"
   ]
- }
+ },
+ "always": [
+  {
+   "flag": [
+    "--dry-run",
+    "-n"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "lists the rake steps without running them",
+   "sayNoTarget": "lists the rake steps without running them"
+  }
+ ]
 }

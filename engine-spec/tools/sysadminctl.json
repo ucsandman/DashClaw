@@ -1,0 +1,33 @@
+{
+  "tool": "sysadminctl",
+  "noun": "macOS user accounts",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "rule": "N.system_change",
+    "say": "changes a macOS user account or a system setting",
+    "when": [
+      {
+        "flag": [
+          "-addUser"
+        ],
+        "say": "creates a macOS user account"
+      },
+      {
+        "flag": [
+          "-deleteUser"
+        ],
+        "kind": "destroy",
+        "say": "deletes a macOS user account"
+      },
+      {
+        "flag": [
+          "-resetPasswordFor",
+          "-newPassword"
+        ],
+        "say": "changes the password of a macOS user"
+      }
+    ]
+  }
+}

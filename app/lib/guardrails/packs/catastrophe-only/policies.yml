@@ -2,8 +2,9 @@ version: 1
 project: catastrophe-only
 description: >
   The default pack for every new self-hosted org. Interrupts are reserved for
-  the irreversible class: mass-destructive filesystem/database/git operations
-  and writes to secret files are held for one-click approval, and a warn-only
+  the irreversible class: mass destruction of protected targets, real-money
+  spend, force pushes over protected branches, and writing a secret file, from
+  any tool. Those are held for one-click approval, and a warn-only
   rate limit nets runaway loops. Nothing is refused outright — the human
   decides, never the runtime. Everything else runs. Broader
   gates (network calls, package installs) live in the opt-in
@@ -101,6 +102,13 @@ policies:
         expect:
           decision: allow
 
+  # Writing a secret file, from any tool. The globs catch a file tool and a
+  # caller that names only a target. `any_secret_write` asks the effect engine,
+  # so `echo X >> .env`, tee, cp, sed -i, Set-Content, a Python one-liner and a
+  # download onto the file are held too, harmless lines such as PORT=3000
+  # included (owner ruling 2026-12-29). Reading, deleting and sending a secret
+  # file are other effects and run here. So does `cp .env.example .env`.
+  #
   # The resumable demonstrator: held -> approved -> resumed runs through the
   # REAL hook seam (pretool forwards `target` for file tools; the approval
   # poll releases the paused tool call on approve). Also exactly what the
@@ -114,6 +122,7 @@ policies:
       action: require_approval
       ungrantable: true
       short_list: true
+      any_secret_write: true
       paths:
         - "**/.env"
         - "**/.env.local"
@@ -130,6 +139,20 @@ policies:
           target: ".env"
         expect:
           decision: require_approval
+      - name: holds_shell_append_to_env
+        input:
+          action_type: security
+          declared_goal: "Bash: echo PORT=3000 >> .env"
+          evidence_secret_write: true
+        expect:
+          decision: require_approval
+      - name: allows_env_from_example
+        input:
+          action_type: apply
+          declared_goal: "Bash: cp .env.example .env"
+          evidence_secret_write: false
+        expect:
+          decision: allow
       - name: allows_normal_write
         input:
           action_type: apply

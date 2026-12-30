@@ -1,0 +1,473 @@
+{
+  "tool": "hg",
+  "noun": "Mercurial",
+  "domain": "git",
+  "aliases": [
+    "chg"
+  ],
+  "valueFlags": [
+    "--config",
+    "-R",
+    "--repository",
+    "--cwd",
+    "-r",
+    "--rev",
+    "-B",
+    "--bookmark",
+    "-b",
+    "--branch",
+    "-m",
+    "--message",
+    "-u",
+    "--user",
+    "-d",
+    "--date",
+    "-l",
+    "--limit",
+    "-X",
+    "-I",
+    "--template",
+    "-T"
+  ],
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--version$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "N.not_understood",
+    "say": "runs a Mercurial command",
+    "when": [
+      {
+        "re": "^(?:--config=)?alias[.][^=]*=[!]",
+        "kind": "exec",
+        "level": 1,
+        "rule": "N.not_understood",
+        "say": "runs a shell command through a Mercurial alias"
+      }
+    ]
+  },
+  "sub": {
+    "histedit": {
+      "kind": "change",
+      "level": 0,
+      "say": "edits local commits that are not shared yet"
+    },
+    "rebase": {
+      "kind": "change",
+      "level": 0,
+      "say": "moves local commits"
+    },
+    "commit": {
+      "kind": "change",
+      "level": 0,
+      "say": "records a commit"
+    },
+    "ci": {
+      "kind": "change",
+      "level": 0,
+      "say": "records a commit"
+    },
+    "amend": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the last commit"
+    },
+    "bookmark": {
+      "kind": "change",
+      "level": 0,
+      "say": "manages bookmarks"
+    },
+    "bookmarks": {
+      "kind": "change",
+      "level": 0,
+      "say": "manages bookmarks"
+    },
+    "branch": {
+      "kind": "change",
+      "level": 0,
+      "say": "sets or shows the branch name"
+    },
+    "pull": {
+      "kind": "change",
+      "level": 0,
+      "say": "pulls from the remote"
+    },
+    "fetch": {
+      "kind": "change",
+      "level": 0,
+      "say": "pulls from the remote"
+    },
+    "clone": {
+      "kind": "change",
+      "level": 0,
+      "say": "clones a repository"
+    },
+    "init": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a repository"
+    },
+    "add": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds files to version control"
+    },
+    "addremove": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds new files and removes missing ones"
+    },
+    "remove": {
+      "kind": "change",
+      "level": 0,
+      "say": "deletes tracked files"
+    },
+    "rm": {
+      "kind": "change",
+      "level": 0,
+      "say": "deletes tracked files"
+    },
+    "rename": {
+      "kind": "change",
+      "level": 0,
+      "say": "renames a tracked file"
+    },
+    "mv": {
+      "kind": "change",
+      "level": 0,
+      "say": "renames a tracked file"
+    },
+    "merge": {
+      "kind": "change",
+      "level": 0,
+      "say": "merges another branch"
+    },
+    "tag": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a tag"
+    },
+    "graft": {
+      "kind": "change",
+      "level": 0,
+      "say": "copies commits onto the current branch"
+    },
+    "backout": {
+      "kind": "change",
+      "level": 0,
+      "say": "undoes a commit with a new commit"
+    },
+    "shelve": {
+      "kind": "change",
+      "level": 0,
+      "say": "sets uncommitted changes aside"
+    },
+    "unshelve": {
+      "kind": "change",
+      "level": 0,
+      "say": "restores changes that were set aside"
+    },
+    "phase": {
+      "kind": "change",
+      "level": 0,
+      "say": "shows or changes the phase of commits"
+    },
+    "resolve": {
+      "kind": "change",
+      "level": 0,
+      "say": "marks conflicts as resolved"
+    },
+    "import": {
+      "kind": "change",
+      "level": 0,
+      "say": "applies a patch"
+    },
+    "log": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the commit history"
+    },
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of the working copy"
+    },
+    "st": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of the working copy"
+    },
+    "diff": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows changes"
+    },
+    "cat": {
+      "kind": "read",
+      "level": 0,
+      "say": "prints a file from history"
+    },
+    "annotate": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows who changed each line of a file"
+    },
+    "blame": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows who changed each line of a file"
+    },
+    "config": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the settings"
+    },
+    "version": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the version"
+    },
+    "help": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows help"
+    },
+    "root": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the root folder"
+    },
+    "summary": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of the working copy"
+    },
+    "heads": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the heads"
+    },
+    "branches": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the branches"
+    },
+    "tags": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the tags"
+    },
+    "id": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the current commit"
+    },
+    "identify": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the current commit"
+    },
+    "parents": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the parent commits"
+    },
+    "files": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists tracked files"
+    },
+    "manifest": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists tracked files"
+    },
+    "incoming": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists commits that a pull would bring"
+    },
+    "outgoing": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists commits that a push would send"
+    },
+    "paths": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the remotes"
+    },
+    "export": {
+      "kind": "read",
+      "level": 0,
+      "say": "prints a commit as a patch"
+    },
+    "grep": {
+      "kind": "read",
+      "level": 0,
+      "say": "searches the history"
+    },
+    "verify": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks the repository for errors"
+    },
+    "push": {
+      "kind": "change",
+      "level": 0,
+      "say": "pushes commits to the remote",
+      "when": [
+        {
+          "flag": [
+            "-f",
+            "--force"
+          ],
+          "level": 1,
+          "rule": "G.force_push_unknown",
+          "say": "force pushes to the remote"
+        },
+        {
+          "all": [
+            {
+              "flag": [
+                "-f",
+                "--force"
+              ]
+            },
+            {
+              "re": "^(?:--bookmark=|--branch=)?(?:default|main|master|trunk|production|release(?:/[^ ]*)?)$"
+            }
+          ],
+          "kind": "destroy",
+          "level": 2,
+          "rule": "H4.force_push_protected",
+          "say": "force pushes a protected branch to the remote"
+        }
+      ]
+    },
+    "strip": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H4.history_rewrite",
+      "say": "deletes commits from the history"
+    },
+    "debugstrip": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H4.history_rewrite",
+      "say": "deletes commits from the history"
+    },
+    "rollback": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.history_rewrite",
+      "say": "undoes the last transaction of the repository"
+    },
+    "purge": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.git_clean",
+      "say": "deletes untracked files",
+      "when": [
+        {
+          "flag": [
+            "--all"
+          ],
+          "level": 2,
+          "rule": "H1.git_clean_ignored",
+          "say": "deletes untracked and ignored files, which includes env files and local databases"
+        },
+        {
+          "flag": [
+            "-p",
+            "--print"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "lists the files a purge would delete"
+        }
+      ]
+    },
+    "clean": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.git_clean",
+      "say": "deletes untracked files",
+      "when": [
+        {
+          "flag": [
+            "--all"
+          ],
+          "level": 2,
+          "rule": "H1.git_clean_ignored",
+          "say": "deletes untracked and ignored files, which includes env files and local databases"
+        },
+        {
+          "flag": [
+            "-p",
+            "--print"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "lists the files a purge would delete"
+        }
+      ]
+    },
+    "revert": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.discard_changes",
+      "say": "discards uncommitted changes"
+    },
+    "update": {
+      "kind": "change",
+      "level": 0,
+      "say": "switches to another commit",
+      "when": [
+        {
+          "flag": [
+            "-C",
+            "--clean"
+          ],
+          "kind": "destroy",
+          "level": 1,
+          "rule": "G.discard_changes",
+          "say": "switches to another commit and discards uncommitted changes"
+        }
+      ]
+    },
+    "up": {
+      "kind": "change",
+      "level": 0,
+      "say": "switches to another commit",
+      "when": [
+        {
+          "flag": [
+            "-C",
+            "--clean"
+          ],
+          "kind": "destroy",
+          "level": 1,
+          "rule": "G.discard_changes",
+          "say": "switches to another commit and discards uncommitted changes"
+        }
+      ]
+    }
+  }
+}

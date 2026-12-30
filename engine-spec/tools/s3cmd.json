@@ -248,7 +248,7 @@
    }
   },
   "dellifecycle": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 1,
    "say": "removes the lifecycle rules of {target}",
    "rule": "G.prod_change",

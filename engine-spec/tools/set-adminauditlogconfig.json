@@ -1,0 +1,11 @@
+{
+  "tool": "set-adminauditlogconfig",
+  "noun": "Set-AdminAuditLogConfig",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "G.prod_change",
+    "say": "changes the audit log settings of the organization"
+  }
+}

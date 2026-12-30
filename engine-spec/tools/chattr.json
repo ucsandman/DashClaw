@@ -8,9 +8,28 @@
     "say": "changes special file attributes of {target}",
     "rule": "G.permissions",
     "target": {
-      "rest": true
+      "pos": 1
     },
-    "sayNoTarget": "changes special file attributes"
+    "sayNoTarget": "changes special file attributes",
+    "when": [
+      {
+        "all": [
+          {
+            "flag": [
+              "-R",
+              "--recursive"
+            ]
+          },
+          {
+            "re": "^(?:/|/(?:etc|usr|var|bin|sbin|lib|lib64|boot|opt|System|Library|Applications)(?:/[^/ ]*)?/?|~/?|[$]HOME/?|/home(?:/[^/ ]*)?/?|/Users(?:/[^/ ]*)?/?|/root/?)$"
+          }
+        ],
+        "kind": "change",
+        "level": 2,
+        "rule": "H1.permissions",
+        "say": "changes special file attributes of everything in a system or home folder"
+      }
+    ]
   },
   "sub": {
     "": {
@@ -19,9 +38,28 @@
       "say": "changes special file attributes of {target}",
       "rule": "G.permissions",
       "target": {
-        "rest": true
+        "pos": 1
       },
-      "sayNoTarget": "changes special file attributes"
+      "sayNoTarget": "changes special file attributes",
+      "when": [
+        {
+          "all": [
+            {
+              "flag": [
+                "-R",
+                "--recursive"
+              ]
+            },
+            {
+              "re": "^(?:/|/(?:etc|usr|var|bin|sbin|lib|lib64|boot|opt|System|Library|Applications)(?:/[^/ ]*)?/?|~/?|[$]HOME/?|/home(?:/[^/ ]*)?/?|/Users(?:/[^/ ]*)?/?|/root/?)$"
+            }
+          ],
+          "kind": "change",
+          "level": 2,
+          "rule": "H1.permissions",
+          "say": "changes special file attributes of everything in a system or home folder"
+        }
+      ]
     }
   }
 }

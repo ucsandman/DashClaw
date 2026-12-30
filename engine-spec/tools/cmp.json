@@ -1,0 +1,19 @@
+{
+  "tool": "cmp",
+  "noun": "cmp",
+  "domain": "text",
+  "valueFlags": [
+    "-i",
+    "--ignore-initial",
+    "-n",
+    "--bytes"
+  ],
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "compares files byte by byte",
+    "target": {
+      "rest": true
+    }
+  }
+}

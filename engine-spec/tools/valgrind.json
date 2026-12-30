@@ -1,0 +1,12 @@
+{
+  "tool": "valgrind",
+  "noun": "valgrind",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs valgrind with no program",
+    "handler": "wrap"
+  },
+  "valueFlags": []
+}

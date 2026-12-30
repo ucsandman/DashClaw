@@ -1,7 +1,7 @@
 {
   "tool": "ssh-add",
   "noun": "ssh-add",
-  "domain": "net",
+  "domain": "sys",
   "fallback": {
     "kind": "change",
     "level": 0,

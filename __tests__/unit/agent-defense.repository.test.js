@@ -48,7 +48,7 @@ describe('getActionWithRelations agent_defense wiring', () => {
         decision: 'allow',
         reason: null,
         matched_policies: JSON.stringify(['pol_1']),
-        context: JSON.stringify({ _shields: { prompt_injection: 'clean' }, _risk_breakdown: { final: 12 } }),
+        context: JSON.stringify({ _shields: { prompt_injection: 'clean' }, _risk_breakdown: { final: 12 }, _engine: { verdict: 'hold', explain: 'Drops the table users.' } }),
         evidence: null,
         risk_score: 12,
         action_type: 'deploy',
@@ -57,6 +57,8 @@ describe('getActionWithRelations agent_defense wiring', () => {
 
     const result = await getActionWithRelations(sql, 'org_1', 'act_1');
     expect(sql.queryCalls).toHaveLength(1);
+    // The decision page reads the engine's sentence from here.
+    expect(result.guard_decision.engine).toEqual({ verdict: 'hold', explain: 'Drops the table users.' });
     expect(sql.queryCalls[0].params).toEqual(['org_1', 'act_gd_9']);
 
     // JSON text columns come back parsed on the response row.

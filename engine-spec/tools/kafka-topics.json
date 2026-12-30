@@ -96,6 +96,27 @@
      "sayNoTarget": "deletes the Kafka topic an unnamed target"
     },
     {
+     "all": [
+      {
+       "flag": [
+        "--alter"
+       ]
+      },
+      {
+       "re": "(?:retention|segment)[.](?:ms|bytes)=[0-9]{1,5}(?:,|$)"
+      }
+     ],
+     "envSensitive": true,
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.data",
+     "say": "cuts the retention of a Kafka topic so its messages are deleted",
+     "flags": [
+      "destructive"
+     ],
+     "sayNoTarget": "cuts the retention of a Kafka topic so its messages are deleted"
+    },
+    {
      "flag": [
       "--help"
      ],
@@ -160,6 +181,27 @@
      ]
     },
     "sayNoTarget": "deletes the Kafka topic an unnamed target"
+   },
+   {
+    "all": [
+     {
+      "flag": [
+       "--alter"
+      ]
+     },
+     {
+      "re": "(?:retention|segment)[.](?:ms|bytes)=[0-9]{1,5}(?:,|$)"
+     }
+    ],
+    "envSensitive": true,
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H3.data",
+    "say": "cuts the retention of a Kafka topic so its messages are deleted",
+    "flags": [
+     "destructive"
+    ],
+    "sayNoTarget": "cuts the retention of a Kafka topic so its messages are deleted"
    },
    {
     "flag": [

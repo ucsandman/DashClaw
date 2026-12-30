@@ -2,12 +2,14 @@
  * Wrappers such as sudo, and package runners such as npx.
  * port: hooks/dashclaw_engine/handlers/wrap.py
  */
-import { addOnce, emit, fx, has, joinShow, joinText, mkArg, mkFlow, optHas, showTarget, subArg, toolName } from '../util';
+import { COMMON_NAMES, addOnce, emit, fx, has, joinShow, joinText, mkArg, mkFlow, optHas, showTarget, subArg, toolName } from '../util';
 import type { Arg, Flow, Handler } from '../util';
-import { ENV_SOURCE } from './common';
+import { ENV_SOURCE, fromHost, remoteCode } from './common';
 
 const ASSIGN_RE = /^[A-Za-z_][A-Za-z0-9_]*=/;
 const VERSION_AT_RE = /^(@?[^@]+)@[^/]*$/;
+const URL_RE = /^(?:git[+])?[Hh][Tt][Tt][Pp][Ss]?:\/\//;
+const CODE_HOST_RE = /^(?:git[+])?https:\/\/(?:www[.])?(?:github[.]com|gitlab[.]com|bitbucket[.]org|codeload[.]github[.]com|registry[.]npmjs[.]org)\//;
 const ELEVATORS = ['sudo', 'doas'];
 const ARGV_ONLY = ['sudo', 'doas', 'command', 'exec', 'busybox', 'env', 'nohup', 'nice', 'ionice', 'time', 'timeout', 'stdbuf', 'caffeinate', 'rtk'];
 
@@ -105,13 +107,24 @@ export const hWrap: Handler = (w, inv) => {
   return flow;
 };
 
+const FETCH_WORDS = ['dlx', 'exec', 'x', 'bunx'];
+// first words that name a script of the project, not a program
+const SCRIPT_WORDS = ['run', 'run-script', 'test', 't', 'start', 'stop', 'restart', 'install', 'i', 'ci', 'publish', 'pack', 'build', 'lint', 'sh', 'bash', 'zsh', 'node', 'env'];
+
 export const hRunner: Handler = (w, inv) => {
   const tool = inv.tool;
+  const managed = has(['npm', 'pnpm', 'yarn', 'bun'], tool);
   const valueFlags = inv.spec.valueFlags === undefined ? [] : inv.spec.valueFlags;
   const args = inv.args;
   let i = 0;
+  let fetched = !managed;
   while (i < args.length) {
     const t = (args[i] as Arg).text;
+    if (!fetched && has(FETCH_WORDS, t)) {
+      fetched = true;
+      i += 1;
+      continue;
+    }
     if (t === '--') {
       i += 1;
       break;
@@ -129,6 +142,11 @@ export const hRunner: Handler = (w, inv) => {
     return null;
   }
   const first = rest[0] as Arg;
+  if (URL_RE.test(first.text) && !CODE_HOST_RE.test(first.text)) {
+    // npx https://host/x.tgz: not a package from the registry
+    remoteCode(w, fromHost(first.text), tool);
+    return null;
+  }
   let name = first.text;
   const m = VERSION_AT_RE.exec(name);
   if (m !== null) name = m[1] as string;
@@ -137,10 +155,16 @@ export const hRunner: Handler = (w, inv) => {
   const bracket = name.indexOf('[');
   if (bracket > 0) name = name.slice(0, bracket);
   const bare = toolName(name);
-  if (!(first.dyn && first.text.charAt(0) === '$') && w.api.hasTool(bare)) {
+  // yarn test runs the script of that name, yarn drizzle-kit the program
+  const script = !fetched && (has(SCRIPT_WORDS, bare) || has(COMMON_NAMES, bare));
+  if (!script && !(first.dyn && first.text.charAt(0) === '$') && w.api.hasTool(bare)) {
     const nested: Arg[] = [mkArg(bare)];
     for (const r of rest.slice(1)) nested.push(r);
     return w.api.runArgs(w, nested, inv.stdin, inv.out);
+  }
+  if (!fetched) {
+    emit(w, fx('exec', tool, tool, first.show, '', 0, '', 'runs the ' + inv.spec.noun + ' script ' + showTarget(first.show)));
+    return null;
   }
   addOnce(w.flags, 'package');
   emit(w, fx('exec', tool + '.run', tool, first.show, '', 0, '', 'runs the package ' + showTarget(first.show) + ' with ' + tool + (rest.length > 1 ? ' and arguments' : '')));

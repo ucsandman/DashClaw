@@ -21,6 +21,9 @@ import { redactAny } from '../../lib/security';
 import { actionProvenance } from '../../lib/repositories/actions.repository.shared';
 import { incrementTrialActionCount } from '../../lib/repositories/hosted-workspace.repository';
 import { describeAction } from '../../lib/plain-language';
+import { engineInputFor } from '../../lib/guard/engineReport';
+import { clientReading } from '../../lib/guard/clientReport';
+import { takeCallSeal, withoutCallSeal } from '../../lib/guard/call-fingerprint';
 import {
   createActionRecord,
   createBlockedActionRecord,
@@ -77,9 +80,14 @@ export async function enrichWithPlainLanguage(
     const xv = context?._external_verdict as
       | { regime?: string; raw_verdict?: string; provider_id?: string }
       | undefined;
+    // The effect engine's card: stored with the decision, or read now for a row
+    // that predates it. First source for the sentence below, and the reason
+    // class the card shows.
+    const read = engineInputFor({ ...context, declared_goal: row.declared_goal });
     return {
       ...row,
-      context: context ? redactAny(context, []) : null,
+      ...(read.engine ? { engine: redactAny(read.engine, []) } : {}),
+      context: context ? redactAny(withoutCallSeal(context), []) : null,
       provenance: actionProvenance(row),
       // Why the guard held this action, as opposed to `row.reasoning`, which is
       // the agent's own account of what it was doing. Carried on the context
@@ -104,6 +112,7 @@ export async function enrichWithPlainLanguage(
         // like it had a fallback it never had.
         target: (context?.target as string | null) ?? null,
         intel: (context?.intel as never) ?? null,
+        ...read,
       }),
     };
   });
@@ -273,6 +282,9 @@ export async function POST(request: Request) {
     if (!valid) {
       return NextResponse.json({ error: 'Validation failed', details: errors }, { status: 400 });
     }
+
+    // Binds an approval to this one call. It rides on `data` into the evaluation.
+    const callSeal = takeCallSeal(data, orgId);
 
     // SECURITY (grant-laundering fix, 2026-07-27): 'containment_promote' is a
     // governance sentinel minted ONLY by POST /api/actions/[actionId]/containment
@@ -477,7 +489,8 @@ export async function POST(request: Request) {
     // BEHAVIOR GUARD EVALUATION
     const guardContext: Record<string, unknown> = {
       ...data,
-      agent_id: data.agent_id
+      agent_id: data.agent_id,
+      ...clientReading(body.intel),
     };
     const guardDecision = await evaluateGuard(orgId, guardContext, sql);
     // Execution authority always references THIS server evaluation. A caller
@@ -549,6 +562,7 @@ export async function POST(request: Request) {
         declaredGoal: data.declared_goal,
         actContentHash: computeActContentHash(data.act),
         createdBy: getUserId(request) || null,
+        callSeal,
       });
       if (openRequest) {
         return NextResponse.json({

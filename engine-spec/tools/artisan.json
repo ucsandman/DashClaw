@@ -468,7 +468,7 @@
    ]
   },
   "queue:forget": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "deletes a failed Laravel job",
    "flags": [
@@ -476,7 +476,7 @@
    ]
   },
   "queue:prune-failed": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "deletes old failed Laravel jobs",
    "flags": [
@@ -484,7 +484,7 @@
    ]
   },
   "queue:prune-batches": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "deletes old Laravel job batches",
    "flags": [
@@ -646,7 +646,7 @@
    ]
   },
   "telescope:clear": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "clears the Laravel Telescope entries",
    "flags": [
@@ -654,7 +654,7 @@
    ]
   },
   "telescope:prune": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "deletes old Laravel Telescope entries",
    "flags": [
@@ -671,15 +671,24 @@
   },
   "env:decrypt": {
    "kind": "change",
-   "level": 1,
-   "rule": "G.secret_write",
-   "say": "decrypts the Laravel environment file",
-   "flags": [
-    "database"
+   "level": 2,
+   "rule": "H6.secret_write",
+   "say": "decrypts the Laravel environment file and writes it as plain text",
+   "envSensitive": false,
+   "when": [
+    {
+     "flag": [
+      "--env"
+     ],
+     "re": "^(?:--env=)?(?:test|example)$",
+     "level": 0,
+     "rule": "",
+     "say": "decrypts the Laravel test environment file"
+    }
    ]
   },
   "auth:clear-resets": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "deletes expired password reset tokens",
    "flags": [
@@ -814,5 +823,17 @@
   "flags": [
    "database"
   ]
- }
+ },
+ "always": [
+  {
+   "flag": [
+    "--pretend"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows the SQL of {sub} without running it",
+   "sayNoTarget": "shows the SQL of {sub} without running it"
+  }
+ ]
 }

@@ -26,5 +26,8 @@
     "-c",
     "--format",
     "--printf"
+  ],
+  "aliases": [
+    "gstat"
   ]
 }

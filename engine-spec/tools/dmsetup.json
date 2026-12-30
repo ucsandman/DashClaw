@@ -1,0 +1,20 @@
+{
+  "tool": "dmsetup",
+  "noun": "disk mappings",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "G.disk",
+    "say": "changes how disks are mapped",
+    "when": [
+      {
+        "re": "^(?:ls|info|status|table|deps|targets|version)$",
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "shows how disks are mapped"
+      }
+    ]
+  }
+}

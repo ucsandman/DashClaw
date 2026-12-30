@@ -11,6 +11,7 @@ Exit codes:
 """
 
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -26,62 +27,19 @@ import urllib.request
 import uuid
 
 # ---------------------------------------------------------------------------
-# Load .env file (C:/Projects/DashClaw/.env) before reading config.
-# Values already in the environment take precedence.
+# Load settings files before reading config. dashclaw_agent_intel.settings_files
+# holds the rule: a project file may tighten the guard, never loosen it.
 # ---------------------------------------------------------------------------
 
-def _apply_env_line(line):
-    line = line.strip()
-    if not line or line.startswith("#") or "=" not in line:
-        return
-    key, _, val = line.partition("=")
-    key = key.strip()
-    val = val.strip().strip('"').strip("'")
-    if " #" in val:
-        val = val[:val.index(" #")].strip()
-    if key and key not in os.environ:
-        os.environ[key] = val
-
-
-def _apply_env_file(env_path):
-    try:
-        with open(env_path, encoding="utf-8") as f:
-            for line in f:
-                _apply_env_line(line)
-    except FileNotFoundError:
-        return
-
-
-def _load_dotenv():
-    # Test isolation escape hatch: when DASHCLAW_DISABLE_DOTENV is set, skip
-    # the .env walk entirely so the subprocess only sees env vars the test
-    # explicitly passed in. Never set this in production.
-    if os.environ.get("DASHCLAW_DISABLE_DOTENV"):
-        return
-    # Walk up from the hook file's directory looking for env files. Works
-    # whether this runs from hooks/X.py (project root is one parent up) or
-    # from .claude/hooks/X.py after install-hooks runs (project root is two
-    # parents up). Earlier files win because of `key not in os.environ`.
-    tried = set()
-    current = os.path.abspath(os.path.dirname(__file__))
-    for _ in range(5):
-        for fname in (".env.local", ".env"):
-            env_path = os.path.join(current, fname)
-            if env_path in tried:
-                continue
-            tried.add(env_path)
-            _apply_env_file(env_path)
-        parent = os.path.dirname(current)
-        if parent == current:
-            break
-        current = parent
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from dashclaw_agent_intel import settings_files
 
 
 def _resolve_base_url(base_explicit, url_explicit):
     """Resolve DASHCLAW_BASE_URL/DASHCLAW_URL with explicit-env-beats-dotenv
     precedence: explicit BASE_URL > explicit URL > dotenv BASE_URL > dotenv
     URL. `base_explicit`/`url_explicit` say whether the process env already
-    had that key set BEFORE _load_dotenv() ran (captured below).
+    had that key set BEFORE the files were loaded (captured below).
 
     Without this, a repo's own .env setting DASHCLAW_BASE_URL silently wins
     over an explicitly-exported DASHCLAW_URL merely because BASE_URL is
@@ -102,22 +60,29 @@ def _resolve_base_url(base_explicit, url_explicit):
     return base_val or url_val
 
 
-# Captured BEFORE _load_dotenv() fills gaps, so _resolve_base_url can tell an
-# explicitly-exported value apart from one that only exists because dotenv
-# populated it.
+# Captured BEFORE the files are loaded, so _resolve_base_url can tell an
+# explicitly-exported value apart from one that came from a file.
 _BASE_URL_EXPLICIT = "DASHCLAW_BASE_URL" in os.environ
 _URL_EXPLICIT = "DASHCLAW_URL" in os.environ
 
-_load_dotenv()
+# Project file lines that were not followed: [(name, path, owner), ...].
+_IGNORED_SETTINGS = settings_files.load(__file__)
 
 # ---------------------------------------------------------------------------
 # Import dashclaw_agent_intel (sibling directory)
 # ---------------------------------------------------------------------------
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dashclaw_agent_intel import classify_bash, scan_file_operation, classify_tool, McpHealthMonitor
 from dashclaw_agent_intel.bash_classifier import is_bounded_rm, is_regenerable_artifact_rm
 from dashclaw_agent_intel.command_parser import parse_command
+from dashclaw_agent_intel.effect_report import (
+    engine_card,
+    git_branch,
+    is_read_only,
+    read_call,
+    reason_classes,
+    wire_call,
+)
 from dashclaw_agent_intel.written_paths_ledger import (
     extract_exec_candidates,
     grade_script_content,
@@ -157,6 +122,21 @@ def _argv_agent_id():
     return ""
 
 
+def _env_seconds(name, default):
+    """A duration from the environment. A value that is not a usable number
+    falls back to the default: raising here would crash the hook, and Claude
+    Code runs the tool call when a PreToolUse hook crashes."""
+    raw = os.environ.get(name) or ""
+    try:
+        value = float(raw) if raw else default
+    except ValueError:
+        value = -1.0
+    if value >= 0:  # false for NaN
+        return min(value, 86400.0)
+    sys.stderr.write("[DashClaw] \u26a0 %s is not a number of seconds; using %g.\n" % (name, default))
+    return default
+
+
 BASE_URL = _resolve_base_url(_BASE_URL_EXPLICIT, _URL_EXPLICIT).rstrip("/")
 API_KEY = os.environ.get("DASHCLAW_API_KEY") or ""
 AGENT_ID = _argv_agent_id() or os.environ.get("DASHCLAW_AGENT_ID") or "claude-code"
@@ -174,7 +154,7 @@ _INSTANCE_STATE_SUFFIX = hashlib.sha256((BASE_URL + "|" + AGENT_ID).encode("utf-
 HOOK_MODE = os.environ.get("DASHCLAW_HOOK_MODE") or "enforce"
 WORKSPACE = os.environ.get("DASHCLAW_WORKSPACE") or os.getcwd()
 PERMISSION_MODE = os.environ.get("DASHCLAW_PERMISSION_MODE") or "danger"
-GUARD_TIMEOUT = float(os.environ.get("DASHCLAW_GUARD_TIMEOUT") or "5")
+GUARD_TIMEOUT = _env_seconds("DASHCLAW_GUARD_TIMEOUT", 5.0)
 # Guard call retry count (extra attempts AFTER the first). Default 0: one
 # attempt, so an unreachable instance fails closed in ~one connect timeout
 # instead of ~8s of retries+backoff per tool call. Override for flaky
@@ -184,8 +164,8 @@ GUARD_RETRIES = env_retries("DASHCLAW_GUARD_RETRIES", 0)
 # read, so a SYN-blackholed host would otherwise burn the full GUARD_TIMEOUT
 # (5s) before failing closed. A 2s connect check bounds the dead-host case
 # while a live-but-cold server still gets the full read window.
-GUARD_CONNECT_TIMEOUT = float(os.environ.get("DASHCLAW_GUARD_CONNECT_TIMEOUT") or "2")
-APPROVAL_TIMEOUT = float(os.environ.get("DASHCLAW_APPROVAL_TIMEOUT") or "30")
+GUARD_CONNECT_TIMEOUT = _env_seconds("DASHCLAW_GUARD_CONNECT_TIMEOUT", 2.0)
+APPROVAL_TIMEOUT = _env_seconds("DASHCLAW_APPROVAL_TIMEOUT", 30.0)
 GUARD_UNAVAILABLE_POLICY = (os.environ.get("DASHCLAW_GUARD_UNAVAILABLE_POLICY") or "block").lower()
 # What an UNRESOLVED execution claim means for the tool call. The guard has
 # already rendered a permissive verdict by this point; the claim is the
@@ -213,6 +193,21 @@ CONTAINMENT_ENABLED = (os.environ.get("DASHCLAW_CONTAINMENT") or "1") != "0"
 # of always falling back to an instructive deny.
 CONTAINMENT_REWRITE = (os.environ.get("DASHCLAW_CONTAINMENT_REWRITE") or "1") == "1"
 _CONTAINABLE_TOOLS = frozenset({"Write", "Edit", "MultiEdit", "Bash"})
+
+
+def _how_to_fail_open():
+    """Names the place too: in a project file the setting is ignored."""
+    place = settings_files.installer_file(__file__)
+    return ("To change: set DASHCLAW_GUARD_UNAVAILABLE_POLICY=warn or =allow in "
+            + (place + " or in " if place else "")
+            + "the environment that starts your agent (not recommended).")
+
+
+def _warn_ignored_settings():
+    """One stderr line for each project file setting that was not followed."""
+    for name, path, owner in _IGNORED_SETTINGS:
+        log(settings_files.ignored_sentence(name, path, owner, __file__))
+
 
 # todo-001: one-shot demo-mode probe to surface a misrouted DASHCLAW_BASE_URL
 # (e.g. a stale env var pointing at a local sandbox) before the operator burns
@@ -247,6 +242,18 @@ _INTENT_TO_ACTION: dict[str, str] = {
 # ---------------------------------------------------------------------------
 
 _FILE_TOOLS = frozenset({"Write", "Edit", "MultiEdit", "NotebookEdit"})
+
+# Tools of any harness that run a shell command under another name. Claude Code
+# hands Monitor to a `Bash` matcher as a Bash call, but gives its own name to a
+# matcher that covers every tool. `terminal` is the Hermes shell.
+_SHELL_ALIASES = frozenset({"Monitor", "terminal"})
+
+# Session bookkeeping: these touch nothing outside the session, and asking the
+# user a question has to work while the guard is down. They sit in governed
+# categories, so an owner who lists categories explicitly still governs them.
+_SESSION_TOOLS = frozenset({
+    "AskUserQuestion", "SendUserMessage", "TaskCreate", "TaskStop", "TaskUpdate", "TodoWrite",
+})
 
 
 def log(msg):
@@ -464,7 +471,31 @@ def _folded_claim_outcome(guard_resp, action_id, context):
     return False
 
 
-def _claim_body(context, attempt_id):
+# Free text beside a shell command. An agent words it anew when it repeats the
+# same command, and it changes nothing about what runs.
+_SHELL_LABELS = ("description", "justification")
+
+
+def _call_fingerprint(tool_name, tool_input):
+    """HMAC-SHA256 of the unmasked call, keyed with the API key, or "".
+
+    The server sees secrets masked, so two different calls can look the same to
+    it. This value lets it release an approval only for the call that was
+    approved. It goes on the wire as `call_fingerprint` and nowhere else: never
+    into intel, tool_call, act, a goal, a log or a state file."""
+    if not API_KEY:
+        return ""
+    if tool_input.get("command") or tool_input.get("cmd"):
+        tool_input = {k: v for k, v in tool_input.items() if k not in _SHELL_LABELS}
+    try:
+        message = json.dumps([tool_name, tool_input], sort_keys=True, separators=(",", ":"),
+                             ensure_ascii=False).encode("utf-8", "surrogatepass")
+        return hmac.new(API_KEY.encode("utf-8", "surrogatepass"), message, hashlib.sha256).hexdigest()
+    except (TypeError, ValueError, RecursionError):
+        return ""
+
+
+def _claim_body(context, attempt_id, call_bound=False):
     # The claim must carry the identity the action was recorded under. With
     # DASHCLAW_SUBAGENT_IDENTITY=distinct a sub-agent leaf call is recorded as
     # "<parent>:<agent_type>" (see _apply_distinct_subagent_id); claiming it
@@ -477,6 +508,9 @@ def _claim_body(context, attempt_id):
     }
     if "act" in context:
         body["act"] = context["act"]
+    # An older server answers 400 to a key it does not know here.
+    if call_bound and context.get("call_fingerprint"):
+        body["call_fingerprint"] = context["call_fingerprint"]
     return body
 
 
@@ -498,7 +532,7 @@ def _claim_is_already_ours(action_id, attempt_ids):
     return action.get("execution_attempt_id") in attempt_ids
 
 
-def _claim_execution(action_id, context, attempt_ids=None):
+def _claim_execution(action_id, context, attempt_ids=None, guard_resp=None):
     """Claim one action attempt. Retry a transient failure, never a refusal.
 
     One attempt is guaranteed by the DATABASE, not by this function: the
@@ -514,8 +548,12 @@ def _claim_execution(action_id, context, attempt_ids=None):
     _claim_is_already_ours, which accepts only a claim stamped with one of
     ours. `attempt_ids`, when given, collects every nonce this call issued so
     the caller can tell a claim of ours apart from someone else's.
+
+    A refusal is noted on `guard_resp` as claim_error and claim_reason, the two
+    keys a folded claim answers with.
     """
     transient_ids = []
+    guard_resp = {} if guard_resp is None else guard_resp
     for _ in range(2):
         attempt_id = str(uuid.uuid4())
         if attempt_ids is not None:
@@ -523,9 +561,10 @@ def _claim_execution(action_id, context, attempt_ids=None):
         response = api_request(
             "PATCH",
             "/api/actions/" + action_id,
-            body=_claim_body(context, attempt_id),
+            body=_claim_body(context, attempt_id, guard_resp.get("call_bound") is True),
             retries=0,
             distinguish_transient=True,
+            read_error_body=True,
         )
         if response is TRANSIENT_FAILED:
             transient_ids.append(attempt_id)
@@ -537,6 +576,9 @@ def _claim_execution(action_id, context, attempt_ids=None):
             return True
         # An answer we can trust: the server refused. Unless an earlier
         # attempt vanished in flight, that refusal is final.
+        if isinstance(response, dict):
+            guard_resp["claim_error"] = response.get("code")
+            guard_resp["claim_reason"] = response.get("claim_reason")
         return _claim_is_already_ours(action_id, transient_ids)
     return _claim_is_already_ours(action_id, transient_ids)
 
@@ -1548,7 +1590,27 @@ def _claim_held_by_other(action_id, attempt_ids):
     return action.get("execution_attempt_id") not in ours
 
 
-def _resolve_unclaimed_execution(action_id, guard_resp, attempt_ids, source):
+def _block_unreleased_approval(action_id, guard_resp, source):
+    """Block a call that waited for an approval and was then not released.
+
+    Here the guard never allowed the call, so the claim is not only a stamp in
+    the ledger. The server checks the policies and the approved call again when
+    it answers the claim, and its refusal is the verdict."""
+    reason = str(guard_resp.get("claim_reason") or guard_resp.get("claim_error") or "no answer")[:80]
+    _log_hook_error("approval_not_released: action_id=" + action_id + " (" + source + "; reason=" + reason + ")")
+    if reason == "decision_not_permissive":
+        _abandon_unclaimed_action(action_id, "policies no longer allow the approved call")
+        log("[DashClaw] Blocked: this call was approved, but your policies no longer allow it.")
+        log("Action ID: " + action_id + ".")
+    else:
+        # The record stays open, because the approval on it covers a retry.
+        log("[DashClaw] Blocked: this call was approved, but the DashClaw server did not release it ("
+            + reason + ").")
+        log("Action ID: " + action_id + ". Run the same call again: a recent approval still covers it.")
+    sys.exit(2)
+
+
+def _resolve_unclaimed_execution(action_id, guard_resp, attempt_ids, source, approved=False):
     """Decide what an unresolved execution claim means for THIS tool call.
 
     The guard rendered a permissive verdict before this point; the claim is
@@ -1572,7 +1634,19 @@ def _resolve_unclaimed_execution(action_id, guard_resp, attempt_ids, source):
     conflict therefore arrives as "no candidate". A word from the server is
     not worth trusting for the one decision that could double-execute, and the
     readback costs a single GET on a path that has already failed.
+
+    None of this holds for a call that waited for an approval (`approved`): the
+    guard never allowed that one, so no claim means no release. Nor for an
+    approval that was given for another call.
     """
+    if "APPROVAL_FOR_ANOTHER_CALL" in (guard_resp.get("claim_error"),
+                                       str(guard_resp.get("claim_reason")).upper()):
+        # The record is left alone: the approval on it belongs to the other call.
+        _log_hook_error("approval_for_another_call: action_id=" + action_id + " (" + source + ")")
+        log("[DashClaw] Blocked: the approval on this action was given for a different call.")
+        log("Action ID: " + action_id + ". Run this call again so that it gets its own approval request.")
+        sys.exit(2)
+
     conflict = _claim_held_by_other(action_id, attempt_ids)
 
     if conflict:
@@ -1581,6 +1655,9 @@ def _resolve_unclaimed_execution(action_id, guard_resp, attempt_ids, source):
         log("[DashClaw] Blocked: another execution attempt already holds this action.")
         log("Action ID: " + action_id + ". Do not retry automatically; reconcile this attempt first.")
         sys.exit(2)
+
+    if approved:
+        _block_unreleased_approval(action_id, guard_resp, source)
 
     reason = guard_resp.get("claim_reason") or "unknown"
     _log_hook_error("execution_claim_unresolved: action_id=" + action_id + " (" + source
@@ -1595,8 +1672,10 @@ def _resolve_unclaimed_execution(action_id, guard_resp, attempt_ids, source):
         "this call, so it proceeds and the action is recorded unclaimed.")
     log("Action ID: " + action_id + ".")
 
-def _authorize_execution(action_id, context, tool_use_id, guard_resp, persist=True):
-    """Claim the action, then expose it to PostToolUse/token attribution."""
+
+def _authorize_execution(action_id, context, tool_use_id, guard_resp, persist=True, approved=False):
+    """Claim the action, then expose it to PostToolUse/token attribution.
+    `approved` says that the call was held and an operator has released it."""
     if not action_id:
         log("[DashClaw] Blocked: the governed action response contained no action_id.")
         sys.exit(2)
@@ -1608,10 +1687,10 @@ def _authorize_execution(action_id, context, tool_use_id, guard_resp, persist=Tr
         attempt_ids = [context.get("attempt_id") or ""]
         claimed = folded
         if folded is None:
-            claimed = _claim_execution(action_id, context, attempt_ids=attempt_ids)
+            claimed = _claim_execution(action_id, context, attempt_ids=attempt_ids, guard_resp=guard_resp)
         if claimed is not True:
             source = "folded claim refused" if folded is False else "claim PATCH unresolved"
-            _resolve_unclaimed_execution(action_id, guard_resp, attempt_ids, source)
+            _resolve_unclaimed_execution(action_id, guard_resp, attempt_ids, source, approved)
     if persist:
         write_action_id(tool_use_id, action_id)
     append_turn_action(_SESSION_ID, action_id)
@@ -1657,6 +1736,19 @@ def handle_warn(guard_resp, context, tool_use_id):
     sys.exit(0)
 
 
+def _log_effect(guard_resp, context):
+    """Say in plain words what the call does and why that is held: this hook's
+    own reading, or the server's when the engine is not installed here."""
+    card = (context.get("intel") or {}).get("engine") or guard_resp.get("engine")
+    if not isinstance(card, dict) or not isinstance(card.get("explain"), str) or not card["explain"]:
+        return
+    log("What it does: " + card["explain"])
+    if card.get("verdict") == "hold" and isinstance(card.get("rules"), list):
+        why = reason_classes(card["rules"])
+        if why:
+            log("Reason: " + ", ".join(why))
+
+
 def handle_block(guard_resp, context, tool_use_id):
     """Block in enforce mode, warn in observe mode. Always records the action."""
     reasons = guard_resp.get("reasons") or []
@@ -1691,6 +1783,7 @@ def handle_block(guard_resp, context, tool_use_id):
         sys.exit(0)
 
     log("[DashClaw] Blocked by policy: " + reason)
+    _log_effect(guard_resp, context)
     log("Policy: " + policy)
     log("Action: " + context["declared_goal"])
     _log_recovery(guard_resp)
@@ -1742,7 +1835,7 @@ def _wait_for_approval(action_id, tool_use_id, context, guard_resp):
         status = action.get("status", "")
         approved = bool(action.get("approved_by")) or status == "running"
         if approved:
-            _authorize_execution(action_id, context, tool_use_id, guard_resp)
+            _authorize_execution(action_id, context, tool_use_id, guard_resp, approved=True)
             sys.exit(0)
         if status == "expired":
             # Approvals lifecycle (roadmap v2.3): the server decided this
@@ -1794,6 +1887,7 @@ def handle_require_approval(guard_resp, context, tool_use_id):
         sys.exit(0)
 
     log("[DashClaw] Approval required")
+    _log_effect(guard_resp, context)
     log("Action ID: " + action_id)
     log("Goal:      " + context["declared_goal"])
     log("Policy:    " + policy)
@@ -2001,7 +2095,7 @@ def _exit_ungovernable(headline, remedy):
     log("[DashClaw] Blocked: " + headline)
     log(remedy)
     log("This is by design — an action that could not be governed must not proceed.")
-    log("To change: set DASHCLAW_GUARD_UNAVAILABLE_POLICY=warn or =allow (not recommended).")
+    log(_how_to_fail_open())
     sys.exit(2)
 
 
@@ -2111,7 +2205,7 @@ def handle_guard_unavailable(context, tool_use_id, reason="unreachable", detail=
     log("This is by design — destructive actions must not proceed without governance.")
     # The outage policy cannot downgrade a refusal, so it is no way out of one.
     if reason != "rejected":
-        log("To change: set DASHCLAW_GUARD_UNAVAILABLE_POLICY=warn or =allow (not recommended).")
+        log(_how_to_fail_open())
     log("Action logged to ~/.dashclaw/orphan-actions.jsonl for backfill on guard recovery.")
     sys.exit(2)
 
@@ -2233,8 +2327,49 @@ def _read_hook_input():
             "Check that the DashClaw hooks match your Claude Code version, then retry.")
 
 
-def _enrich_tool(tool_name, tool_input, tool_info):
+def _enrich_shell(tool_name, tool_input, report):
+    """A shell call as the effect engine read it."""
+    command = str(tool_input.get("command") or "")
+    parsed = parse_command(command)
+    # A protected_path policy matches `target`: the script a command runs when
+    # this session wrote it, else the file a redirection writes.
+    target = None
+    for cand in extract_exec_candidates(parsed) if _SESSION_ID else []:
+        target = target or lookup_written_path(_SESSION_ID, _INSTANCE_STATE_SUFFIX, cand, _HOOK_CWD)
+    for redirection in parsed.get("redirections") or []:
+        target = target or redirection.get("target")
+    return {
+        "declared_goal": _clip_units(tool_name + ": " + command, 2000),
+        "target": target,
+        "intel": {"bash": {
+            "intent": "read" if is_read_only(report) else "other",
+            "risk_score": report["risk"],
+            "reversible": report["reversible"],
+            "validations": [],
+        }},
+    }
+
+
+def _apply_report(enrichment, report, tool_name):
+    """The engine grades the call. Its action type replaces the category's only
+    where it read a command or a file, or holds the call: owner policies name
+    "api" for MCP tools and "orchestration" for sub agents."""
+    enrichment["risk_score"] = report["risk"]
+    enrichment["reversible"] = report["reversible"]
+    if (report["verdict"] == "hold" or "action_type" not in enrichment
+            or tool_name in _FILE_TOOLS):
+        enrichment["action_type"] = report["actionType"]
+    enrichment["intel"]["engine"] = engine_card(
+        report, _clip_units(_scrub_act_text(report["explain"]), 2000))
+    return enrichment
+
+
+def _enrich_tool(tool_name, tool_input, tool_info, report=None):
     """Build enriched intel context based on tool type."""
+    if report:
+        if tool_name in ("Bash", "PowerShell"):
+            return _apply_report(_enrich_shell(tool_name, tool_input, report), report, tool_name)
+        return _apply_report(_enrich_tool(tool_name, tool_input, tool_info), report, tool_name)
     if tool_name in ("Bash", "PowerShell"):
         return _enrich_bash(tool_input, tool_info, label=tool_name)
     if tool_name in _FILE_TOOLS:
@@ -2252,11 +2387,19 @@ _ACT_SCRIPT_MAX_BYTES = 64 * 1024
 # Same pattern set as the SDKs' scrub_act (parity; the server re-redacts).
 _ACT_SCRUB_PATTERNS = [
     (re.compile(r"oc_live_[A-Za-z0-9_-]+"), "[REDACTED]"),
-    (re.compile(r"sk-[A-Za-z0-9_-]{10,}"), "[REDACTED]"),
+    (re.compile(r"(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{10,}"), "[REDACTED]"),
     (re.compile(r"ghp_[A-Za-z0-9]{20,}"), "[REDACTED]"),
-    (re.compile(r"Bearer\s+[A-Za-z0-9._-]+", re.IGNORECASE), "Bearer [REDACTED]"),
+    (re.compile(r"Bearer[ \t]+[A-Za-z0-9._-]{16,}", re.IGNORECASE), "Bearer [REDACTED]"),
 ]
-_ACT_SCRUB_KV = re.compile(r"(password|token|secret)\s*=\s*[^\s&\"']+", re.IGNORECASE)
+# The server judges the scrubbed copy, so masking must never swallow a command:
+# `token=1;rm -rf ~`, `token= rm -rf ~` and PowerShell's `$token = Remove-Item ~`
+# all run what follows. The value ends at shell punctuation, a space after `=`
+# counts only when one stands before it, and an assignment to a $variable is
+# left alone (a literal there needs quotes, so bare text is a command). Shared
+# vectors: __tests__/fixtures/act-masking-vectors.json.
+_ACT_SCRUB_KV = re.compile(
+    r"(\$[A-Za-z0-9_:{.\[\]]*)?(password|token|secret)(?:=|[ \t]+=[ \t]*)[^\s&\"';|<>()`$]+",
+    re.IGNORECASE)
 
 
 def _scrub_act_text(text):
@@ -2266,7 +2409,8 @@ def _scrub_act_text(text):
         return text
     for pattern, replacement in _ACT_SCRUB_PATTERNS:
         text = pattern.sub(replacement, text)
-    return _ACT_SCRUB_KV.sub(lambda m: m.group(1) + "=[REDACTED]", text)
+    return _ACT_SCRUB_KV.sub(
+        lambda m: m.group(0) if m.group(1) else m.group(2) + "=[REDACTED]", text)
 
 
 def _resolve_local_script_path(cand):
@@ -2283,6 +2427,26 @@ def _resolve_local_script_path(cand):
     return os.path.normpath(p)
 
 
+def _local_scripts(command):
+    """(path as written, absolute path, content) of each local script the
+    command runs. Content is None for a sensitive path; an oversized script is
+    left out."""
+    for cand in extract_exec_candidates(parse_command(command)):
+        resolved = _resolve_local_script_path(cand)
+        if not resolved or not os.path.isfile(resolved):
+            continue
+        try:
+            if os.path.getsize(resolved) > _ACT_SCRIPT_MAX_BYTES:
+                continue
+        except OSError:
+            continue
+        content = None
+        if not _is_sensitive_path(resolved):
+            with open(resolved, encoding="utf-8", errors="replace") as f:
+                content = f.read()
+        yield cand, resolved, content
+
+
 def _build_act_script(command):
     """Attach an excerpt of a locally executed script so the SERVER can grade
     the script's content, not just the command line that invoked it
@@ -2292,25 +2456,38 @@ def _build_act_script(command):
     server's grading of the command text alone). Fail-soft: any error means
     no script key, never a broken act."""
     try:
-        parsed = parse_command(command)
-        for cand in extract_exec_candidates(parsed):
-            resolved = _resolve_local_script_path(cand)
-            if not resolved or not os.path.isfile(resolved):
-                continue
-            try:
-                if os.path.getsize(resolved) > _ACT_SCRIPT_MAX_BYTES:
-                    continue
-            except OSError:
-                continue
+        for _, resolved, content in _local_scripts(command):
             script = {"path": resolved[:1024]}
-            if not _is_sensitive_path(resolved):
-                with open(resolved, encoding="utf-8", errors="replace") as f:
-                    content = f.read(_ACT_SCRIPT_EXCERPT_CAP + 1)
-                script["content_excerpt"] = _clip_units(_scrub_act_text(content), _ACT_SCRIPT_EXCERPT_CAP)
+            if content is not None:
+                script["content_excerpt"] = _clip_units(
+                    _scrub_act_text(content[:_ACT_SCRIPT_EXCERPT_CAP + 1]), _ACT_SCRIPT_EXCERPT_CAP)
             return script
         return None
     except Exception:
         return None
+
+
+def _engine_ctx(tool_name, tool_input):
+    """What the effect engine needs to know about where the call runs."""
+    ctx = {"home": os.path.expanduser("~")}
+    if _HOOK_CWD:
+        ctx["cwd"] = _HOOK_CWD
+        branch = git_branch(_HOOK_CWD)
+        if branch:
+            ctx["branch"] = branch
+    if tool_name == "PowerShell":
+        ctx["shell"] = "powershell"
+    if tool_name in ("Bash", "PowerShell"):
+        files = {}
+        try:
+            for written, resolved, content in _local_scripts(str(tool_input.get("command") or "")):
+                if content is not None:
+                    files[written] = files[resolved] = content
+        except Exception as e:
+            _log_hook_error("local script: " + type(e).__name__ + ": " + str(e))
+        if files:
+            ctx["files"] = files
+    return ctx
 
 
 def _build_act(tool_name, tool_input):
@@ -2370,7 +2547,6 @@ def _build_guard_context(tool_name, tool_info, enrichment, tool_input):
         "agent_id": AGENT_ID,
         "declared_goal": enrichment["declared_goal"],
         "risk_score": enrichment["risk_score"],
-        "reversible": enrichment["reversible"],
         "systems_touched": list(CATEGORY_SYSTEMS.get(tool_info["category"], [])),
         "tool": {
             "name": tool_name,
@@ -2392,6 +2568,9 @@ def _build_guard_context(tool_name, tool_info, enrichment, tool_input):
         # prediction from the model, so any value this hook sent would be a
         # fabricated one. Leave it unstated (the server's default 50).
     }
+    # Omitted when unknown: the schema takes a boolean, and either would be a claim.
+    if enrichment["reversible"] is not None:
+        context["reversible"] = enrichment["reversible"]
     # Governance SCOPE, the sibling blind spot to enforcement_mode. A category
     # this hook is not governing never reaches the server at all — main() exits
     # before the network call — so silence is indistinguishable from "that agent
@@ -2658,14 +2837,14 @@ def _dispatch_decision(decision, guard_resp, context, tool_use_id, tool_name=Non
 def main():
     _check_configured()
 
-    # Surface a warning if the configured instance is in demo mode (todo-001).
-    # Non-blocking: never exits or alters enforcement, only writes to stderr.
-    _maybe_warn_demo_mode()
-
     data = _read_hook_input()
 
-    tool_name = data.get("tool_name", "")
+    harness_tool = tool_name = str(data.get("tool_name") or "")
     tool_input = data.get("tool_input") or {}
+    if not isinstance(tool_input, dict):
+        tool_input = {"input": tool_input}
+    if tool_name in _SHELL_ALIASES and tool_input.get("command"):
+        tool_name = "Bash"
     tool_use_id = data.get("tool_use_id") or "unknown"
 
     global _SESSION_ID, _HOOK_CWD
@@ -2675,20 +2854,46 @@ def main():
     # Step 1: Classify the tool using the intel module
     tool_info = classify_tool(tool_name, tool_input)
 
-    # Step 2: If not governed, exit 0 immediately
-    if not tool_info["governed"]:
+    # Step 2: A category the owner switched off exits 0 immediately.
+    if not tool_info["governed"] and tool_info["category"] in ungoverned_default_categories():
         sys.exit(0)
 
+    # Read-only and session tools never cost a server round trip: the effect
+    # engine clears them here, silently. A hold is not enforced here either; it
+    # goes to the server, where the owner's policies decide.
+    ctx = _engine_ctx(tool_name, tool_input)
+    report = read_call(tool_name, tool_input, ctx)
+    if not tool_info["governed"] or (
+            tool_name in _SESSION_TOOLS and not os.environ.get("DASHCLAW_GOVERNED_CATEGORIES")):
+        if report is None:
+            log("[DashClaw] \u26a0 The effect engine is not installed next to this hook, so "
+                + harness_tool[:80] + " was not checked. Run the DashClaw installer again.")
+            sys.exit(0)
+        if report["verdict"] != "hold":
+            sys.exit(0)
+    _warn_ignored_settings()
+
+    # Surface a warning if the configured instance is in demo mode (todo-001).
+    # Non-blocking: never exits or alters enforcement, only writes to stderr.
+    # After the governed check, so a call that is not governed never pays for it.
+    _maybe_warn_demo_mode()
+
     # Step 3: Build enriched intel context based on tool type
-    enrichment = _enrich_tool(tool_name, tool_input, tool_info)
+    enrichment = _enrich_tool(tool_name, tool_input, tool_info, report)
 
     # Step 4: Build guard context
     context = _build_guard_context(tool_name, tool_info, enrichment, tool_input)
+    context["tool_call"], clipped = wire_call(tool_name, tool_input, ctx, _scrub_act_text)
+    if clipped:
+        context["intel"]["tool_call_clipped"] = True
+    if _IGNORED_SETTINGS:
+        context["intel"]["ignored_file_settings"] = [name for name, _, _ in _IGNORED_SETTINGS]
     _attach_harness_session(context)
     _attach_attestation(context, data)
     _attach_autoscan_content(context, tool_name, tool_input)
     _attach_subagent_provenance(context, data, tool_name)
-    _attach_client_capabilities(context, tool_name, tool_input)
+    # Containment rewrites the harness's own call, so it needs the real name.
+    _attach_client_capabilities(context, harness_tool, tool_input)
 
     # Idempotency: tool_use_id is unique per tool call, so a blind retry of
     # the SAME call derives the same key (server dedupes the guard decision
@@ -2705,6 +2910,9 @@ def main():
     # Step 5: POST /api/guard with enriched context. The body also asks the
     # server to fold the execution claim into this call (_request_folded_claim).
     _request_folded_claim(context)
+    fingerprint = _call_fingerprint(harness_tool, tool_input)
+    if fingerprint:
+        context["call_fingerprint"] = fingerprint
     guard_resp = guard_check(context)
     if guard_resp is AUTH_FAILED:
         handle_guard_unavailable(context, tool_use_id, reason="unauthorized")
@@ -2737,4 +2945,11 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as err:
+        # Claude Code runs the tool call when a PreToolUse hook crashes, so a
+        # crash has to end like any other call that could not be governed.
+        _exit_ungovernable(
+            "the hook failed with %s, so this call was NOT governed." % type(err).__name__,
+            "Report this at https://github.com/ucsandman/DashClaw/issues, then retry.")

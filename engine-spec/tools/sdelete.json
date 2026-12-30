@@ -1,0 +1,17 @@
+{
+  "tool": "sdelete",
+  "noun": "SDelete",
+  "domain": "sys",
+  "aliases": [
+    "sdelete64"
+  ],
+  "valueFlags": [
+    "-p"
+  ],
+  "fallback": {
+    "kind": "destroy",
+    "level": 0,
+    "say": "wipes files so that they cannot be restored",
+    "handler": "sdelete"
+  }
+}

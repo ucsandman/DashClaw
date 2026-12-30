@@ -41,7 +41,10 @@
   "valueFlags": [
     "-F",
     "-v",
-    "-f"
+    "-f",
+    "-i",
+    "--include",
+    "-l"
   ],
   "aliases": [
     "gawk",

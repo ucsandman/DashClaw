@@ -30,12 +30,24 @@
   "--lang",
   "--type",
   "--interval",
-  "--plan"
+  "--plan",
+  "--stack",
+  "--since",
+  "--limit",
+  "--resource",
+  "--service",
+  "--output-format",
+  "--to",
+  "--role",
+  "--sub",
+  "--remote-ref"
  ],
  "env": {
   "flags": [
    "--db-url",
-   "--project-ref"
+   "--project-ref",
+   "--stack",
+   "--branch"
   ],
   "vars": [
    "SUPABASE_DB_URL",
@@ -54,7 +66,8 @@
      "flag": [
       "--linked",
       "--db-url",
-      "--project-ref"
+      "--project-ref",
+      "--remote"
      ],
      "kind": "destroy",
      "level": 2,
@@ -208,10 +221,7 @@
    "say": "creates the Supabase migration {target}",
    "target": {
     "pos": 0
-   },
-   "flags": [
-    "database"
-   ]
+   }
   },
   "migration list": {
    "kind": "read",
@@ -293,10 +303,7 @@
   "init": {
    "kind": "change",
    "level": 0,
-   "say": "creates a Supabase project folder",
-   "flags": [
-    "database"
-   ]
+   "say": "creates a Supabase project folder"
   },
   "login": {
    "kind": "change",
@@ -496,12 +503,26 @@
    "say": "sets Supabase function secrets",
    "flags": [
     "database"
+   ],
+   "when": [
+    {
+     "re": "(?:^|[=/])(?:[.]env|[.]dev[.]vars)(?:[.](?:production|prod|local|staging|live))?(?:[.]json)?$",
+     "kind": "send",
+     "level": 2,
+     "rule": "H5.exfil_network",
+     "say": "uploads a whole environment file to Supabase",
+     "sayNoTarget": "uploads a whole environment file to Supabase",
+     "envSensitive": false,
+     "flags": [
+      "secret_exposure"
+     ]
+    }
    ]
   },
   "secrets unset": {
    "kind": "destroy",
-   "level": 2,
-   "rule": "H3.secret_delete",
+   "level": 1,
+   "rule": "G.secret_item",
    "say": "deletes the Supabase secrets {target}",
    "target": {
     "rest": true
@@ -1042,6 +1063,76 @@
    "flags": [
     "database"
    ]
+  },
+  "logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Supabase logs"
+  },
+  "logs sources": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Supabase log sources"
+  },
+  "config pull": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the remote project settings into the local config file"
+  },
+  "config diff": {
+   "kind": "read",
+   "level": 0,
+   "say": "compares the local settings with the remote project"
+  },
+  "config validate": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the local Supabase settings"
+  },
+  "config convert": {
+   "kind": "change",
+   "level": 0,
+   "say": "converts the local Supabase config file to another format",
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "say": "shows the local Supabase config file in another format"
+    }
+   ]
+  },
+  "db schema declarative sync": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes a migration from the declared database schema"
+  },
+  "gen bearer-jwt": {
+   "kind": "exec",
+   "level": 1,
+   "rule": "N.creates_access_token",
+   "say": "creates an access token for the Supabase API"
+  },
+  "stack stop": {
+   "kind": "exec",
+   "level": 0,
+   "say": "stops local Supabase stacks"
+  },
+  "stack start": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts a local Supabase stack"
+  },
+  "stack list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the local Supabase stacks"
+  },
+  "feedback add": {
+   "kind": "send",
+   "level": 0,
+   "say": "sends feedback to Supabase"
   }
  },
  "verbs": [
@@ -1075,6 +1166,18 @@
    "flags": [
     "database"
    ]
+  }
+ ],
+ "always": [
+  {
+   "flag": [
+    "--help",
+    "-h"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
   }
  ]
 }

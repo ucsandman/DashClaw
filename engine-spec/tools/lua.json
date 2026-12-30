@@ -1,0 +1,25 @@
+{
+  "tool": "lua",
+  "aliases": [
+    "luajit",
+    "lua5.1",
+    "lua5.3",
+    "lua5.4",
+    "texlua"
+  ],
+  "noun": "Lua",
+  "domain": "lang",
+  "valueFlags": [
+    "-e",
+    "-l"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the Lua script {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "runs Lua code"
+  }
+}

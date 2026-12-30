@@ -8,7 +8,57 @@
     "say": "runs a command with settings loaded from an env file",
     "exec": {
       "afterDashes": true
-    }
+    },
+    "when": [
+      {
+        "pos": 0,
+        "re": "^(?:printenv|env)$",
+        "kind": "read",
+        "level": 2,
+        "rule": "H5.secret_print",
+        "flags": [
+          "secret_exposure"
+        ],
+        "say": "prints the whole environment with the loaded secrets in it"
+      },
+      {
+        "all": [
+          {
+            "pos": 0,
+            "re": "^(?:printenv|env)$"
+          },
+          {
+            "pos": 1,
+            "re": "^[^-]"
+          }
+        ],
+        "kind": "exec",
+        "level": 0,
+        "rule": "",
+        "say": "runs a command with settings loaded from an env file"
+      },
+      {
+        "all": [
+          {
+            "pos": 0,
+            "re": "^(?:printenv|env)$"
+          },
+          {
+            "flag": [
+              "-e",
+              "-f",
+              "--env-file",
+              "--file"
+            ],
+            "re": "[.]env[.](?:test|example|sample|template|dist)$|(?:^|[/])(?:example|sample|test)[.]env$"
+          }
+        ],
+        "kind": "exec",
+        "level": 0,
+        "rule": "",
+        "say": "runs a command with settings loaded from an env file"
+      }
+    ]
   },
   "sub": {
     "": {
@@ -17,7 +67,146 @@
       "say": "runs a command with settings loaded from an env file",
       "exec": {
         "afterDashes": true
-      }
+      },
+      "when": [
+        {
+          "pos": 0,
+          "re": "^(?:printenv|env)$",
+          "kind": "read",
+          "level": 2,
+          "rule": "H5.secret_print",
+          "flags": [
+            "secret_exposure"
+          ],
+          "say": "prints the whole environment with the loaded secrets in it"
+        },
+        {
+          "all": [
+            {
+              "pos": 0,
+              "re": "^(?:printenv|env)$"
+            },
+            {
+              "pos": 1,
+              "re": "^[^-]"
+            }
+          ],
+          "kind": "exec",
+          "level": 0,
+          "rule": "",
+          "say": "runs a command with settings loaded from an env file"
+        },
+        {
+          "all": [
+            {
+              "pos": 0,
+              "re": "^(?:printenv|env)$"
+            },
+            {
+              "flag": [
+                "-e",
+                "-f",
+                "--env-file",
+                "--file"
+              ],
+              "re": "[.]env[.](?:test|example|sample|template|dist)$|(?:^|[/])(?:example|sample|test)[.]env$"
+            }
+          ],
+          "kind": "exec",
+          "level": 0,
+          "rule": "",
+          "say": "runs a command with settings loaded from an env file"
+        }
+      ]
+    },
+    "set": {
+      "kind": "change",
+      "level": 2,
+      "rule": "H6.secret_write",
+      "say": "writes a value into the env file",
+      "when": [
+        {
+          "flag": [
+            "-f",
+            "--file",
+            "--env-file",
+            "-e"
+          ],
+          "re": "[.](?:example|sample|template|dist|test)$",
+          "level": 0,
+          "rule": "",
+          "say": "changes a placeholder env file"
+        },
+        {
+          "level": 2,
+          "rule": "H6.dashclaw_setting",
+          "say": "changes a DashClaw guard setting",
+          "re": "^DASHCLAW_"
+        }
+      ]
+    },
+    "unset": {
+      "kind": "change",
+      "level": 2,
+      "rule": "H6.secret_write",
+      "say": "removes a value from the env file",
+      "when": [
+        {
+          "flag": [
+            "-f",
+            "--file",
+            "--env-file",
+            "-e"
+          ],
+          "re": "[.](?:example|sample|template|dist|test)$",
+          "level": 0,
+          "rule": "",
+          "say": "changes a placeholder env file"
+        },
+        {
+          "level": 2,
+          "rule": "H6.dashclaw_setting",
+          "say": "changes a DashClaw guard setting",
+          "re": "^DASHCLAW_"
+        }
+      ]
+    },
+    "list": {
+      "kind": "read",
+      "level": 2,
+      "rule": "H5.secret_print",
+      "say": "prints every value of the env file",
+      "when": [
+        {
+          "flag": [
+            "-f",
+            "--file",
+            "--env-file",
+            "-e"
+          ],
+          "re": "[.](?:example|sample|template|dist|test)$",
+          "level": 0,
+          "rule": "",
+          "say": "prints a placeholder env file"
+        }
+      ]
+    },
+    "get": {
+      "kind": "read",
+      "level": 0,
+      "say": "prints one value of the env file",
+      "when": [
+        {
+          "pos": 0,
+          "re": "(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|CREDENTIAL|DATABASE_URL|_DSN)",
+          "level": 1,
+          "rule": "G.print_credential",
+          "say": "prints the credential variable {target}",
+          "target": {
+            "pos": 0
+          }
+        }
+      ]
     }
   },
   "valueFlags": [
@@ -25,6 +214,7 @@
     "-f",
     "--env-file",
     "-v",
-    "-p"
+    "-p",
+    "--file"
   ]
 }

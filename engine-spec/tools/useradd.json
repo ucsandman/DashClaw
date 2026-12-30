@@ -6,14 +6,96 @@
     "kind": "change",
     "level": 1,
     "say": "creates a user account",
-    "rule": "G.user_change"
+    "rule": "G.user_change",
+    "when": [
+      {
+        "re": "^(?:[^ ,]+,)*(?:docker|lxd)(?:,[^ ,]+)*$",
+        "flag": [
+          "-aG",
+          "-Ga",
+          "-G",
+          "--groups",
+          "-a",
+          "-g",
+          "--gid"
+        ],
+        "level": 1,
+        "rule": "G.user_change",
+        "say": "adds a user to a group that can control containers, which is close to root access"
+      },
+      {
+        "re": "^(?:[^ ,]+,)*(?:sudo|wheel|admin|root)(?:,[^ ,]+)*$",
+        "flag": [
+          "-G",
+          "--groups",
+          "-g",
+          "--gid"
+        ],
+        "level": 2,
+        "rule": "H10.admin_user",
+        "say": "creates a user with administrator rights"
+      },
+      {
+        "re": "^0$",
+        "flag": [
+          "-u",
+          "--uid",
+          "-g",
+          "--gid"
+        ],
+        "level": 2,
+        "rule": "H10.admin_user",
+        "say": "creates a user with root rights"
+      }
+    ]
   },
   "sub": {
     "": {
       "kind": "change",
       "level": 1,
       "say": "creates a user account",
-      "rule": "G.user_change"
+      "rule": "G.user_change",
+      "when": [
+        {
+          "re": "^(?:[^ ,]+,)*(?:docker|lxd)(?:,[^ ,]+)*$",
+          "flag": [
+            "-aG",
+            "-Ga",
+            "-G",
+            "--groups",
+            "-a",
+            "-g",
+            "--gid"
+          ],
+          "level": 1,
+          "rule": "G.user_change",
+          "say": "adds a user to a group that can control containers, which is close to root access"
+        },
+        {
+          "re": "^(?:[^ ,]+,)*(?:sudo|wheel|admin|root)(?:,[^ ,]+)*$",
+          "flag": [
+            "-G",
+            "--groups",
+            "-g",
+            "--gid"
+          ],
+          "level": 2,
+          "rule": "H10.admin_user",
+          "say": "creates a user with administrator rights"
+        },
+        {
+          "re": "^0$",
+          "flag": [
+            "-u",
+            "--uid",
+            "-g",
+            "--gid"
+          ],
+          "level": 2,
+          "rule": "H10.admin_user",
+          "say": "creates a user with root rights"
+        }
+      ]
     }
   },
   "aliases": [

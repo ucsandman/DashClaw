@@ -1,0 +1,18 @@
+{
+  "tool": "conhost",
+  "noun": "Windows console",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "rule": "N.runs_program",
+    "say": "starts a program in a console window",
+    "exec": {
+      "fromPos": 0
+    }
+  },
+  "valueFlags": [
+    "--width",
+    "--height"
+  ]
+}

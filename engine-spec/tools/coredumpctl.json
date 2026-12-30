@@ -1,0 +1,37 @@
+{
+  "tool": "coredumpctl",
+  "noun": "crash dump",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "lists the crashes of programs"
+  },
+  "sub": {
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the crashes of programs"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of a crash"
+    },
+    "dump": {
+      "kind": "change",
+      "level": 0,
+      "say": "saves the memory of a crashed program"
+    },
+    "debug": {
+      "kind": "exec",
+      "level": 0,
+      "say": "opens a crashed program in a debugger"
+    },
+    "gdb": {
+      "kind": "exec",
+      "level": 0,
+      "say": "opens a crashed program in a debugger"
+    }
+  }
+}

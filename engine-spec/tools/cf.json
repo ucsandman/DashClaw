@@ -1,0 +1,202 @@
+{
+ "tool": "cf",
+ "noun": "Cloud Foundry",
+ "domain": "platform",
+ "valueFlags": [
+  "-o",
+  "-s",
+  "-f",
+  "-p",
+  "-i",
+  "-m",
+  "-k"
+ ],
+ "env": {
+  "flags": [
+   "-o",
+   "-s"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.app_delete",
+   "say": "deletes the Cloud Foundry app {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "d": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.app_delete",
+   "say": "deletes the Cloud Foundry app {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "delete-org": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.project",
+   "say": "deletes the Cloud Foundry organisation {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "delete-space": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.project",
+   "say": "deletes the Cloud Foundry space {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "delete-service": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.database",
+   "say": "deletes the service instance {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "ds": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.database",
+   "say": "deletes the service instance {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "delete-user": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.identity",
+   "say": "deletes the user {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "delete-route": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.dns",
+   "say": "deletes the route {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "stop": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "stops the app {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "push": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deploys the app {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "apps": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the apps"
+  },
+  "services": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the services"
+  },
+  "app": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "target": {
+   "kind": "change",
+   "level": 0,
+   "say": "switches the organisation or space"
+  },
+  "login": {
+   "kind": "change",
+   "level": 0,
+   "say": "logs in to Cloud Foundry"
+  }
+ },
+ "verbs": [
+  {
+   "re": "^(?:list|ls|show|get|describe|info|status|logs|log|version|help|inspect|export|diff|plan|validate|config|search|top|history|events)(?:-[a-z-]+)?$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^(?:delete|destroy|remove|rm|purge|terminate|uninstall|drop)(?:-[a-z-]+)?$",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.platform",
+   "say": "deletes {noun} resources with {sub}",
+   "flags": [
+    "destructive"
+   ]
+  },
+  {
+   "re": "^(?:create|update|set|add|deploy|apply|run|start|restart|scale|edit|import|enable|attach|resize|up)(?:-[a-z-]+)?$",
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes {noun} resources with {sub}"
+  }
+ ],
+ "always": [
+  {
+   "flag": [
+    "--help",
+    "-help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

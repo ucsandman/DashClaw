@@ -1,0 +1,18 @@
+{
+  "tool": "tclsh",
+  "aliases": [
+    "wish",
+    "tclsh8.6"
+  ],
+  "noun": "Tcl",
+  "domain": "lang",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the Tcl script {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "runs Tcl code"
+  }
+}

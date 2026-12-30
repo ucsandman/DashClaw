@@ -1,0 +1,20 @@
+{
+  "tool": "ldifde",
+  "noun": "Active Directory",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "rule": "N.directory_export",
+    "say": "exports Active Directory entries to a file",
+    "when": [
+      {
+        "flag": [
+          "-i"
+        ],
+        "kind": "change",
+        "say": "imports entries into Active Directory"
+      }
+    ]
+  }
+}

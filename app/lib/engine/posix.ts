@@ -511,6 +511,8 @@ function tildeAllowed(parts: WordPart[]): boolean {
 }
 
 /** Read one word at the cursor. Returns null when the cursor is on a meta character. */
+const EXTGLOB_RE = /^\([A-Za-z0-9_.,|*?\/-]+\)/;
+
 function parseWord(st: PState): Word | null {
   const start = st.i;
   const parts: WordPart[] = [];
@@ -522,6 +524,16 @@ function parseWord(st: PState): Word | null {
         const script = parseSubstitution(st);
         parts.push({ t: 'proc', script: script, dir: c });
         continue;
+      }
+      if (c === '(') {
+        // rm !(keep.txt): a pattern of extglob, never the start of a subshell
+        const group = EXTGLOB_RE.exec(st.s.slice(st.i, st.i + 200));
+        const last = parts[parts.length - 1];
+        if (group !== null && last !== undefined && last.t === 'lit' && last.q === 0 && '!?*+@'.indexOf(last.v.charAt(last.v.length - 1)) >= 0) {
+          pushLit(parts, group[0], 0);
+          st.i += group[0].length;
+          continue;
+        }
       }
       break;
     }
@@ -657,7 +669,8 @@ function asAssign(w: Word): Assign | null {
     if (close < 0) return null;
     k = close + 1;
   }
-  if (v.charAt(k) === '+') k += 1;
+  const append = v.charAt(k) === '+';
+  if (append) k += 1;
   if (v.charAt(k) !== '=') return null;
   let nameEnd = 1;
   while (nameEnd < v.length && isNameChar(v.charAt(nameEnd))) nameEnd += 1;
@@ -670,7 +683,9 @@ function asAssign(w: Word): Assign | null {
     if (part !== undefined) parts.push(part);
   }
   const eq = w.raw.indexOf('=');
-  return { name: name, value: { raw: w.raw.slice(eq + 1), parts: parts } };
+  const a: Assign & { append?: boolean } = { name: name, value: { raw: w.raw.slice(eq + 1), parts: parts } };
+  if (append) a.append = true; // NAME+=value
+  return a;
 }
 
 function parseArrayValue(st: PState, a: Assign): void {
@@ -789,6 +804,8 @@ function parseFor(st: PState, wordLen: number): Compound {
       st.ok = false;
     } else {
       st.i += 1;
+      // no loop variable: the header itself, so a walker can tell "for ((;;))" from a counted loop
+      name = '((' + text + '))';
     }
   } else {
     const w = parseWord(st);
@@ -838,6 +855,8 @@ function parseCase(st: PState): Compound {
     }
     if (peekToken(st) === 'esac') break;
     const before = st.i;
+    // the patterns of an arm follow the subject as one word for each body
+    let patterns = '';
     if (at(st, 0) === '(') st.i += 1;
     // patterns up to the closing parenthesis
     while (st.i < st.n) {
@@ -852,10 +871,11 @@ function parseCase(st: PState): Compound {
       if (pat === null) {
         st.i += 1;
         st.ok = false;
-      }
+      } else patterns += (patterns === '' ? '' : '|') + pat.raw;
     }
     if (at(st, 0) === ')') st.i += 1;
     else st.ok = false;
+    items.push({ raw: patterns, parts: [{ t: 'lit', v: patterns, q: 1 }] });
     bodies.push(parseList(st, STOP_ESAC | STOP_CASE));
     skipBlanks(st);
     if (startsAt(st, ';;&')) st.i += 3;
@@ -953,7 +973,26 @@ function parseCommand(st: PState): Command {
     sub.redirects = parseRedirects(st);
     return sub;
   }
-  const tok = peekToken(st);
+  let tok = peekToken(st);
+  if (tok === 'coproc') {
+    // coproc [NAME] command: the command runs in the background
+    st.i += 6;
+    skipBlanks(st);
+    const save = st.i;
+    const name = peekToken(st);
+    if (name !== '' && name !== '{' && name !== '(') {
+      st.i += name.length;
+      skipBlanks(st);
+      if (peekToken(st) !== '{' && at(st, 0) !== '(') st.i = save;
+    }
+    if (at(st, 0) === '(') {
+      st.depth += 1;
+      const run = parseCommand(st);
+      st.depth -= 1;
+      return run;
+    }
+    tok = peekToken(st);
+  }
   let out: Compound | null = null;
   st.depth += 1;
   if (tok === '{') {

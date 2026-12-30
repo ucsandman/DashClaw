@@ -79,11 +79,39 @@
   },
   "env pull": {
    "kind": "change",
-   "level": 0,
-   "say": "writes the Vercel environment variables to a local file",
+   "level": 2,
+   "rule": "H6.secret_write",
+   "say": "writes the Vercel environment variables to {target}",
+   "sayNoTarget": "writes the Vercel environment variables to .env.local",
    "target": {
     "pos": 0
-   }
+   },
+   "envSensitive": false,
+   "valueFlags": [
+    "--environment",
+    "--git-branch"
+   ],
+   "when": [
+    {
+     "pos": 0,
+     "re": "[^ ]",
+     "level": 1,
+     "rule": "G.secret_to_file",
+     "sayNoTarget": "writes the Vercel environment variables to a file"
+    },
+    {
+     "pos": 0,
+     "re": "(?:^|[/\\\\=])(?:[A-Za-z0-9_-]*[.]env(?:[.][A-Za-z0-9._-]+)?|[.]dev[.]vars(?:[.][A-Za-z0-9._-]+)?)$",
+     "level": 2,
+     "rule": "H6.secret_write"
+    },
+    {
+     "pos": 0,
+     "re": "(?:[.]env[.](?:example|sample|template|dist|test)|(?:^|[/\\\\=])(?:example|sample|template|test)[.]env)$",
+     "level": 0,
+     "rule": ""
+    }
+   ]
   },
   "env ls": {
    "kind": "read",
@@ -99,7 +127,7 @@
    "kind": "destroy",
    "level": 1,
    "say": "removes the Vercel environment variable {target}",
-   "rule": "G.prod_change",
+   "rule": "G.secret_item",
    "target": {
     "pos": 0
    }
@@ -108,7 +136,7 @@
    "kind": "destroy",
    "level": 1,
    "say": "removes the Vercel environment variable {target}",
-   "rule": "G.prod_change",
+   "rule": "G.secret_item",
    "target": {
     "pos": 0
    }
@@ -446,8 +474,10 @@
   },
   "pull": {
    "kind": "change",
-   "level": 0,
-   "say": "downloads Vercel project settings to local files"
+   "level": 1,
+   "rule": "G.secret_file",
+   "say": "downloads the Vercel project settings and environment variables into the .vercel folder",
+   "envSensitive": false
   },
   "init": {
    "kind": "change",

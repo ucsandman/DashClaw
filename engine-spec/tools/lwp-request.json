@@ -1,0 +1,40 @@
+{
+  "tool": "lwp-request",
+  "noun": "lwp-request",
+  "domain": "net",
+  "aliases": [
+    "get",
+    "lwp-mirror"
+  ],
+  "valueFlags": [
+    "-m",
+    "-b",
+    "-t",
+    "-i",
+    "-c",
+    "-C",
+    "-p",
+    "-H",
+    "-o"
+  ],
+  "verbs": [
+    {
+      "re": "^[a-z0-9_-]+$",
+      "kind": "read",
+      "level": 0,
+      "say": "asks lwp-request for {sub}",
+      "target": {
+        "pos": 0
+      }
+    }
+  ],
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "fetches {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "fetches a web page"
+  }
+}

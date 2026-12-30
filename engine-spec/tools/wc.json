@@ -21,5 +21,8 @@
       },
       "sayNoTarget": "counts lines and words in the input"
     }
-  }
+  },
+  "aliases": [
+    "gwc"
+  ]
 }

@@ -163,90 +163,57 @@
   "init": {
    "kind": "change",
    "level": 0,
-   "say": "sets up Sequelize in the project",
-   "flags": [
-    "database"
-   ]
+   "say": "sets up Sequelize in the project"
   },
   "init:config": {
    "kind": "change",
    "level": 0,
-   "say": "creates the Sequelize config file",
-   "flags": [
-    "database"
-   ]
+   "say": "creates the Sequelize config file"
   },
   "init:migrations": {
    "kind": "change",
    "level": 0,
-   "say": "creates the Sequelize migrations folder",
-   "flags": [
-    "database"
-   ]
+   "say": "creates the Sequelize migrations folder"
   },
   "init:models": {
    "kind": "change",
    "level": 0,
-   "say": "creates the Sequelize models folder",
-   "flags": [
-    "database"
-   ]
+   "say": "creates the Sequelize models folder"
   },
   "init:seeders": {
    "kind": "change",
    "level": 0,
-   "say": "creates the Sequelize seeders folder",
-   "flags": [
-    "database"
-   ]
+   "say": "creates the Sequelize seeders folder"
   },
   "migration:generate": {
    "kind": "change",
    "level": 0,
-   "say": "creates a Sequelize migration",
-   "flags": [
-    "database"
-   ]
+   "say": "creates a Sequelize migration"
   },
   "migration:create": {
    "kind": "change",
    "level": 0,
-   "say": "creates a Sequelize migration",
-   "flags": [
-    "database"
-   ]
+   "say": "creates a Sequelize migration"
   },
   "model:generate": {
    "kind": "change",
    "level": 0,
-   "say": "creates a Sequelize model",
-   "flags": [
-    "database"
-   ]
+   "say": "creates a Sequelize model"
   },
   "model:create": {
    "kind": "change",
    "level": 0,
-   "say": "creates a Sequelize model",
-   "flags": [
-    "database"
-   ]
+   "say": "creates a Sequelize model"
   },
   "seed:generate": {
    "kind": "change",
    "level": 0,
-   "say": "creates a Sequelize seed file",
-   "flags": [
-    "database"
-   ]
+   "say": "creates a Sequelize seed file"
   },
   "seed:create": {
    "kind": "change",
    "level": 0,
-   "say": "creates a Sequelize seed file",
-   "flags": [
-    "database"
-   ]
+   "say": "creates a Sequelize seed file"
   }
  }
 }

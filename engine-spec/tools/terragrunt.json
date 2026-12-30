@@ -27,11 +27,11 @@
   "--queue-exclude-dir",
   "--filter",
   "--log-level",
-  "--terragrunt-log-level"
+  "--terragrunt-log-level",
+  "-chdir"
  ],
  "env": {
   "flags": [
-   "-var-file",
    "-var",
    "-chdir",
    "-target",
@@ -46,7 +46,10 @@
    "TF_VAR_env",
    "AWS_PROFILE"
   ],
-  "positional": true
+  "positional": true,
+  "fileFlags": [
+   "-var-file"
+  ]
  },
  "sub": {
   "apply": {
@@ -288,8 +291,8 @@
   },
   "state rm": {
    "kind": "destroy",
-   "level": 2,
-   "rule": "H3.tf_state",
+   "level": 1,
+   "rule": "G.tf_state",
    "say": "removes {target} from the Terraform state",
    "flags": [
     "destructive"
@@ -314,8 +317,8 @@
   },
   "state mv": {
    "kind": "change",
-   "level": 2,
-   "rule": "H3.tf_state",
+   "level": 1,
+   "rule": "G.tf_state",
    "say": "moves {target} within the Terraform state",
    "target": {
     "rest": true
@@ -1085,5 +1088,24 @@
    "level": 0,
    "say": "reads outputs of every Terragrunt module"
   }
- }
+ },
+ "always": [
+  {
+   "flag": [
+    "-help",
+    "--help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  },
+  {
+   "re": "^-h$",
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
 }

@@ -121,6 +121,13 @@ export function detectPythonCommand() {
   return process.platform === 'win32' ? 'python' : 'python3';
 }
 
+// Claude Code reads '*' as every tool. A list of names went stale with each new
+// tool (PowerShell, NotebookEdit and the schedulers ran without a check), and
+// the hook itself lets reads through on this machine without a network call.
+const PRE_MATCHER = '*';
+// Outcomes are only recorded for the tools that change something.
+const POST_MATCHER = 'Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|mcp__.*';
+
 // Hook commands use $CLAUDE_PROJECT_DIR so they resolve correctly regardless
 // of what subdirectory an agent has cd'd into. Relative paths like
 // `.claude/hooks/dashclaw_pretool.py` break the moment any tool changes cwd
@@ -134,7 +141,7 @@ export function hookBlocks(python = 'python') {
   return {
     PreToolUse: [
       {
-        matcher: 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|mcp__.*',
+        matcher: PRE_MATCHER,
         hooks: [
           {
             type: 'command',
@@ -150,7 +157,7 @@ export function hookBlocks(python = 'python') {
     ],
     PostToolUse: [
       {
-        matcher: 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|mcp__.*',
+        matcher: POST_MATCHER,
         hooks: [
           {
             type: 'command',
@@ -206,12 +213,15 @@ export function hookBlocks(python = 'python') {
 // silently removed on re-install. `dashclaw_session_digest.py` is retired (the
 // SessionStart hook is now enforcement_liveness_probe.py) but stays listed so a
 // re-install over a digest-era settings.json cleanly strips the stale entry.
+// The hooks/settings.json template passes the filename to run_hook.cjs as an
+// argument, so that form counts too: otherwise a re-install over it would leave
+// the old entry, with its old matcher, next to the new one.
 export const MANAGED_HOOK_FILES = ['dashclaw_pretool.py', 'dashclaw_posttool.py', 'dashclaw_stop.py', 'dashclaw_db_containment.py', 'dashclaw_session_digest.py', 'enforcement_liveness_probe.py', 'dashclaw_scope_sync.py'];
 // Full regex-escape (every metacharacter incl. backslash), not just '.', so the
 // alternation is always well-formed regardless of the filename contents.
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const MANAGED_HOOK_RE = new RegExp(
-  '(^|[\\\\/])(' + MANAGED_HOOK_FILES.map(escapeRe).join('|') + ')(["\'\\s]|$)'
+  '(^|[\\\\/]|run_hook\\.cjs["\']?\\s+)(' + MANAGED_HOOK_FILES.map(escapeRe).join('|') + ')(["\'\\s]|$)'
 );
 
 export function isManagedHookCommand(cmd) {
@@ -298,10 +308,9 @@ export function mergeGlobalStopHook(settings, repoRoot, { remove = false, python
 export function globalGovernanceBlocks(repoRoot, python = 'python') {
   // --agent-id: see globalStopCommand — per-harness identity via argv.
   const cmd = (name) => `${python} "${toPosixPath(join(repoRoot, 'hooks', name))}" --agent-id claude-code`;
-  const matcher = 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|mcp__.*';
   return {
-    PreToolUse: [{ matcher, hooks: [{ type: 'command', command: cmd('dashclaw_pretool.py'), timeout: 3660 }] }],
-    PostToolUse: [{ matcher, hooks: [{ type: 'command', command: cmd('dashclaw_posttool.py') }] }],
+    PreToolUse: [{ matcher: PRE_MATCHER, hooks: [{ type: 'command', command: cmd('dashclaw_pretool.py'), timeout: 3660 }] }],
+    PostToolUse: [{ matcher: POST_MATCHER, hooks: [{ type: 'command', command: cmd('dashclaw_posttool.py') }] }],
     Stop: [{ hooks: [{ type: 'command', command: cmd('dashclaw_stop.py') }] }],
     SessionStart: [
       { hooks: [{ type: 'command', command: `${cmd('enforcement_liveness_probe.py')} --source session-start`, timeout: 10 }] },
@@ -385,6 +394,8 @@ function runGlobalGovernance({ settingsPath, settings, python, dryRun, uninstall
   console.log('');
   console.log('No secret is written here — the hooks read creds from the environment or this');
   console.log("repo's .env.local: DASHCLAW_BASE_URL (or DASHCLAW_URL) + DASHCLAW_API_KEY.");
+  console.log('Settings that loosen the guard, such as DASHCLAW_HOOK_MODE=observe, are ignored');
+  console.log(`there. Put them in the environment or in ${join(HOOKS_SRC, '.env')}.`);
   console.log('');
   if (dryRun) {
     console.log('[dry-run] Would set these hook events:');
@@ -486,14 +497,15 @@ function main() {
     console.log(`✓ ${name}`);
   }
 
-  // Copy the vendored intel module (required by the v2 pretool).
-  const intelSrc = join(HOOKS_SRC, 'dashclaw_agent_intel');
-  if (existsSync(intelSrc)) {
-    copyTree(intelSrc, join(hooksDest, 'dashclaw_agent_intel'));
-    console.log('✓ dashclaw_agent_intel/ (intel module)');
-  } else {
-    console.error(`✗ Missing intel module: ${intelSrc}`);
-    process.exit(1);
+  // Copy the two folders the hooks import: the intel module and the effect engine.
+  for (const [name, label] of [['dashclaw_agent_intel', 'intel module'], ['dashclaw_engine', 'effect engine']]) {
+    const src = join(HOOKS_SRC, name);
+    if (!existsSync(src)) {
+      console.error(`✗ Missing ${label}: ${src}`);
+      process.exit(1);
+    }
+    copyTree(src, join(hooksDest, name));
+    console.log(`✓ ${name}/ (${label})`);
   }
 
   // Merge hook entries into .claude/settings.json.
@@ -502,12 +514,15 @@ function main() {
 
   console.log('');
   console.log('Done. Restart Claude Code (or open a new session) and ensure');
-  console.log('these env vars are set in your shell or .env file:');
+  console.log('these env vars are set in your shell or a .env file of the project:');
   console.log('  DASHCLAW_BASE_URL  (e.g. https://my-dashclaw.vercel.app)');
   console.log('  DASHCLAW_API_KEY   (oc_live_...)');
   console.log('  DASHCLAW_AGENT_ID  (optional, default: claude-code)');
-  console.log('  DASHCLAW_HOOK_MODE (optional: enforce | observe, default: enforce)');
-  console.log('  DASHCLAW_LIVENESS_PROBE_DISABLED (optional: 1 disables the SessionStart liveness probe)');
+  console.log('');
+  console.log('Settings that loosen the guard are ignored in a project .env, because an agent');
+  console.log(`can write to it. Put them in your shell or in ${join(hooksDest, '.env')}:`);
+  console.log('  DASHCLAW_HOOK_MODE=observe (log without blocking, default: enforce)');
+  console.log('  DASHCLAW_LIVENESS_PROBE_DISABLED=1 (switch off the SessionStart liveness probe)');
 }
 
 // Only run main() when executed directly via `node install-hooks.mjs`.

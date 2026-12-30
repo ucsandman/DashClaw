@@ -55,7 +55,7 @@ export interface PlainDescription {
  * failure that turns the approvals queue back into a rubber stamp.
  */
 export const CALM_RULE_IDS: ReadonlySet<string> = new Set([
-  'bash.read',
+  'engine.read',
   'file.read',
   'tool.read',
   'conversation',

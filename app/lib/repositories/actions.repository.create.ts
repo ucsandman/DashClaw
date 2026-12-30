@@ -1,4 +1,5 @@
 import { computeActContentHash } from '../act-content-hash';
+import { withoutCallSeal } from '../guard/call-fingerprint';
 import { buildAgentDefense, type AgentDefense } from '../agent-defense';
 import { getGuardDecisionById } from './guardrails.repository';
 import { incrementUsageRollup } from './usage.repository';
@@ -419,11 +420,11 @@ export async function getActionWithRelations(
   }
 
   return {
-    action: { ...action, context: redactAny(parseJsonColumn(guardDecision?.context), []), provenance: actionProvenance(action) },
+    action: { ...action, context: redactAny(withoutCallSeal(parseJsonColumn(guardDecision?.context)), []), provenance: actionProvenance(action) },
     assumptions,
     guard_decision: guardDecision
       ? (() => {
-          const context = parseJsonColumn(guardDecision.context) as Record<string, unknown> | null;
+          const context = withoutCallSeal(parseJsonColumn(guardDecision.context)) as Record<string, unknown> | null;
           return {
             ...guardDecision,
             matched_policies: parseJsonColumn(guardDecision.matched_policies),
@@ -433,6 +434,8 @@ export async function getActionWithRelations(
             // so `context->'_risk_breakdown'` fails (text -> unknown), and a
             // ::jsonb cast 500s on contexts with literal backslash-u0000 escapes.
             risk_breakdown: context?._risk_breakdown ?? null,
+            // What the effect engine read, for the decision page's plain sentence.
+            engine: context?._engine ?? null,
             // Attestation (2026-09-06): which model and harness made the call,
             // lifted the same way on every path that hands a guard decision to
             // a reader (listGuardDecisions, /api/guard/decisions, and here) so

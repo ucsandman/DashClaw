@@ -123,6 +123,50 @@ if (existsSync(SRC)) {
   }
 }
 
+/**
+ * engine-spec/programs.json: rows are [kind, say] or [kind, say, level, rule]. See
+ * app/lib/engine/handlers/programs.ts. A name that has a file in tools/ never reaches
+ * this table, so a row for it would only mislead the reader.
+ */
+function checkPrograms(table) {
+  const file = 'engine-spec/programs.json';
+  for (const key of Object.keys(table)) {
+    if (!['cmdlets', 'code', 'nouns', 'patterns', 'programs'].includes(key)) fail(file, `unknown part "${key}"`);
+  }
+  const row = (where, value) => {
+    if (!Array.isArray(value) || (value.length !== 2 && value.length !== 4) || typeof value[1] !== 'string') {
+      return fail(file, `${where}: must be [kind, say] or [kind, say, level, rule]`);
+    }
+    const [kind, say, level, rule] = value;
+    checkEntry(file, where, value.length === 2 ? { kind, say } : { kind, say, level, rule });
+    if (value.length === 4 && level === 0) fail(file, `${where}: level 0 needs no rule, write [kind, say]`);
+    if (say.includes('{')) fail(file, `${where}: this table has no slots`);
+  };
+  for (const [name, value] of Object.entries(table.cmdlets || {})) {
+    if (!/^[a-z]+-[a-z0-9]+$/.test(name)) fail(file, `cmdlets["${name}"]: must be a lower case verb-noun name`);
+    row(`cmdlets["${name}"]`, value);
+  }
+  for (const [name, value] of Object.entries(table.programs || {})) {
+    if (name !== name.toLowerCase() || /[ /\\]/.test(name)) fail(file, `programs["${name}"]: must be a lower case program name`);
+    if (spec.tools[name] || spec.aliases[name]) console.warn(`engine spec: ${file}: programs["${name}"] is not used, engine-spec/tools has a file for it`);
+    row(`programs["${name}"]`, value);
+  }
+  for (const [noun, value] of Object.entries(table.nouns || {})) {
+    if (!/^[a-z][a-z0-9]*$/.test(noun)) fail(file, `nouns["${noun}"]: must be a lower case noun`);
+    if (typeof value !== 'string') fail(file, `nouns["${noun}"]: must be text`);
+    else checkEntry(file, `nouns["${noun}"]`, { say: `reads ${value}` });
+  }
+  (table.patterns || []).forEach((p, i) => {
+    checkRegex(file, `patterns[${i}]`, p[0]);
+    row(`patterns[${i}]`, p.slice(1));
+  });
+  for (const name of table.code || []) {
+    if (!(table.programs || {})[name]) fail(file, `code: "${name}" is not a program of this table`);
+  }
+}
+
+if (spec.tables.programs) checkPrograms(spec.tables.programs);
+
 if (errors.length) {
   console.error(`engine spec: ${errors.length} problem(s)`);
   for (const e of errors) console.error(`  ${e}`);

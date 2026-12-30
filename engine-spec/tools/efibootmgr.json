@@ -1,0 +1,54 @@
+{
+  "tool": "efibootmgr",
+  "noun": "the startup entries",
+  "domain": "sys",
+  "valueFlags": [
+    "-b",
+    "-o",
+    "-n",
+    "-d",
+    "-p",
+    "-L",
+    "-l",
+    "-u",
+    "-t",
+    "--bootnum",
+    "--bootorder",
+    "--bootnext",
+    "--disk",
+    "--part",
+    "--label",
+    "--loader",
+    "--timeout"
+  ],
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows the startup entries of this machine",
+    "when": [
+      {
+        "flag": [
+          "-c",
+          "-o",
+          "-n",
+          "-a",
+          "-A",
+          "-B",
+          "-O",
+          "-N",
+          "-t",
+          "--create",
+          "--bootorder",
+          "--bootnext",
+          "--active",
+          "--inactive",
+          "--timeout"
+        ],
+        "kind": "change",
+        "level": 1,
+        "rule": "G.boot_setting",
+        "say": "changes the startup entries of this machine"
+      }
+    ]
+  }
+}

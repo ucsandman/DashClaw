@@ -1,0 +1,19 @@
+{
+  "tool": "auditpol",
+  "noun": "the Windows audit policy",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows the Windows audit policy",
+    "when": [
+      {
+        "re": "^/(?:[sS][eE][tT]|[rR][eE][sS][tT][oO][rR][eE])$",
+        "kind": "change",
+        "level": 1,
+        "rule": "G.audit",
+        "say": "changes the Windows audit policy"
+      }
+    ]
+  }
+}

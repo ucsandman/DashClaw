@@ -1,0 +1,11 @@
+{
+  "tool": "atbroker",
+  "noun": "Windows accessibility tools",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "rule": "N.runs_program",
+    "say": "starts an accessibility tool that is registered in Windows"
+  }
+}

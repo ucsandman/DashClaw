@@ -1,0 +1,149 @@
+{
+  "tool": "qemu-img",
+  "noun": "qemu-img",
+  "domain": "fs",
+  "valueFlags": [
+    "-f",
+    "-O",
+    "-o",
+    "-b",
+    "-F",
+    "-c",
+    "-a",
+    "-d",
+    "-l",
+    "-s",
+    "-B",
+    "-S",
+    "-m",
+    "-T",
+    "-t",
+    "--object"
+  ],
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads a disk image"
+  },
+  "sub": {
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of a disk image"
+    },
+    "check": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks a disk image"
+    },
+    "compare": {
+      "kind": "read",
+      "level": 0,
+      "say": "compares two disk images"
+    },
+    "map": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the layout of a disk image"
+    },
+    "measure": {
+      "kind": "read",
+      "level": 0,
+      "say": "measures a disk image"
+    },
+    "create": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates the disk image {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "creates a disk image",
+      "when": [
+        {
+          "re": "^/dev/",
+          "kind": "destroy",
+          "level": 2,
+          "rule": "H1.device",
+          "envSensitive": false,
+          "pos": 0,
+          "say": "writes a new disk image over the device {target}"
+        }
+      ]
+    },
+    "convert": {
+      "kind": "exec",
+      "level": 0,
+      "say": "converts a disk image",
+      "when": [
+        {
+          "re": "^/dev/",
+          "kind": "destroy",
+          "level": 2,
+          "rule": "H1.device",
+          "envSensitive": false,
+          "pos": 1,
+          "say": "writes a disk image over a device, erasing what it holds"
+        }
+      ]
+    },
+    "dd": {
+      "kind": "change",
+      "level": 0,
+      "say": "copies a disk image"
+    },
+    "resize": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the size of the disk image {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "changes the size of a disk image",
+      "when": [
+        {
+          "flag": [
+            "--shrink"
+          ],
+          "kind": "destroy",
+          "level": 1,
+          "rule": "G.disk",
+          "say": "shrinks the disk image {target}, which cuts off what lies beyond the new end"
+        }
+      ]
+    },
+    "commit": {
+      "kind": "change",
+      "level": 0,
+      "say": "writes the changes of a disk image into its base image"
+    },
+    "rebase": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the base image of a disk image"
+    },
+    "snapshot": {
+      "kind": "change",
+      "level": 0,
+      "say": "manages snapshots of a disk image",
+      "when": [
+        {
+          "flag": [
+            "-l"
+          ],
+          "kind": "read",
+          "say": "lists the snapshots of a disk image"
+        },
+        {
+          "flag": [
+            "-d"
+          ],
+          "kind": "destroy",
+          "level": 1,
+          "rule": "G.backup_prune",
+          "say": "deletes a snapshot of a disk image"
+        }
+      ]
+    }
+  }
+}

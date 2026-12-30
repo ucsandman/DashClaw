@@ -1,0 +1,56 @@
+{
+ "tool": "pg_archivecleanup",
+ "noun": "Postgres",
+ "domain": "db",
+ "valueFlags": [
+  "-x",
+  "--strip-extension"
+ ],
+ "env": {
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.backup",
+   "say": "deletes old write ahead log files that a restore may need",
+   "flags": [
+    "destructive"
+   ],
+   "when": [
+    {
+     "flag": [
+      "-n",
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "say": "lists old write ahead log files without deleting them",
+     "rule": ""
+    }
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "destroy",
+  "level": 2,
+  "rule": "H3.backup",
+  "say": "deletes old write ahead log files that a restore may need",
+  "flags": [
+   "destructive"
+  ],
+  "when": [
+   {
+    "flag": [
+     "-n",
+     "--dry-run"
+    ],
+    "kind": "read",
+    "level": 0,
+    "say": "lists old write ahead log files without deleting them",
+    "rule": ""
+   }
+  ]
+ }
+}

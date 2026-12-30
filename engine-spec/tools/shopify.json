@@ -95,8 +95,97 @@
   },
   "app env pull": {
    "kind": "change",
-   "level": 0,
-   "say": "writes Shopify app variables to a local file"
+   "level": 2,
+   "rule": "H6.secret_write",
+   "say": "writes the Shopify app variables to {target}",
+   "sayNoTarget": "writes the Shopify app variables to .env",
+   "target": {
+    "flag": [
+     "--env-file"
+    ]
+   },
+   "envSensitive": false,
+   "valueFlags": [
+    "--env-file",
+    "--env",
+    "--env-branch",
+    "--config",
+    "-c",
+    "--client-id"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--env-file"
+     ],
+     "level": 1,
+     "rule": "G.secret_to_file",
+     "sayNoTarget": "writes the Shopify app variables to a file"
+    },
+    {
+     "flag": [
+      "--env-file"
+     ],
+     "re": "(?:^|[/\\\\=])(?:[A-Za-z0-9_-]*[.]env(?:[.][A-Za-z0-9._-]+)?|[.]dev[.]vars(?:[.][A-Za-z0-9._-]+)?)$",
+     "level": 2,
+     "rule": "H6.secret_write"
+    },
+    {
+     "flag": [
+      "--env-file"
+     ],
+     "re": "(?:[.]env[.](?:example|sample|template|dist|test)|(?:^|[/\\\\=])(?:example|sample|template|test)[.]env)$",
+     "level": 0,
+     "rule": ""
+    }
+   ]
+  },
+  "hydrogen env pull": {
+   "kind": "change",
+   "level": 2,
+   "rule": "H6.secret_write",
+   "say": "writes the Hydrogen environment variables to {target}",
+   "sayNoTarget": "writes the Hydrogen environment variables to .env",
+   "target": {
+    "flag": [
+     "--env-file"
+    ]
+   },
+   "envSensitive": false,
+   "valueFlags": [
+    "--env-file",
+    "--env",
+    "--env-branch",
+    "--config",
+    "-c",
+    "--client-id"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--env-file"
+     ],
+     "level": 1,
+     "rule": "G.secret_to_file",
+     "sayNoTarget": "writes the Hydrogen environment variables to a file"
+    },
+    {
+     "flag": [
+      "--env-file"
+     ],
+     "re": "(?:^|[/\\\\=])(?:[A-Za-z0-9_-]*[.]env(?:[.][A-Za-z0-9._-]+)?|[.]dev[.]vars(?:[.][A-Za-z0-9._-]+)?)$",
+     "level": 2,
+     "rule": "H6.secret_write"
+    },
+    {
+     "flag": [
+      "--env-file"
+     ],
+     "re": "(?:[.]env[.](?:example|sample|template|dist|test)|(?:^|[/\\\\=])(?:example|sample|template|test)[.]env)$",
+     "level": 0,
+     "rule": ""
+    }
+   ]
   },
   "app info": {
    "kind": "read",

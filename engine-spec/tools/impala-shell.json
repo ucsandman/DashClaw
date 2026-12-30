@@ -1,0 +1,99 @@
+{
+ "tool": "impala-shell",
+ "noun": "Impala",
+ "domain": "db",
+ "valueFlags": [
+  "-q",
+  "--query",
+  "-f",
+  "--query_file",
+  "-i",
+  "--impalad",
+  "-d",
+  "--database",
+  "-u",
+  "--user",
+  "-o",
+  "--output_file"
+ ],
+ "env": {
+  "flags": [
+   "-i",
+   "--impalad",
+   "-d",
+   "--database"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a Impala session",
+   "flags": [
+    "database"
+   ],
+   "sql": {
+    "flags": [
+     "-q",
+     "--query"
+    ],
+    "fileFlags": [
+     "-f",
+     "--query_file"
+    ],
+    "stdin": true
+   },
+   "when": [
+    {
+     "flag": [
+      "-f",
+      "--query_file"
+     ],
+     "say": "runs the SQL file {target}",
+     "sayNoTarget": "runs a SQL file",
+     "target": {
+      "flag": [
+       "-f",
+       "--query_file"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "opens a Impala session",
+  "flags": [
+   "database"
+  ],
+  "sql": {
+   "flags": [
+    "-q",
+    "--query"
+   ],
+   "fileFlags": [
+    "-f",
+    "--query_file"
+   ],
+   "stdin": true
+  },
+  "when": [
+   {
+    "flag": [
+     "-f",
+     "--query_file"
+    ],
+    "say": "runs the SQL file {target}",
+    "sayNoTarget": "runs a SQL file",
+    "target": {
+     "flag": [
+      "-f",
+      "--query_file"
+     ]
+    }
+   }
+  ]
+ }
+}

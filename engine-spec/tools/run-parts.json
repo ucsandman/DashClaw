@@ -1,0 +1,23 @@
+{
+  "tool": "run-parts",
+  "noun": "run-parts",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "rule": "N.runs_program",
+    "say": "runs every program in a folder",
+    "when": [
+      {
+        "flag": [
+          "--test",
+          "--list"
+        ],
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "lists the programs of a folder that would run"
+      }
+    ]
+  }
+}

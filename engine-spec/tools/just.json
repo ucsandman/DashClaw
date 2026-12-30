@@ -1,0 +1,23 @@
+{
+  "tool": "just",
+  "noun": "just",
+  "domain": "build",
+  "valueFlags": [
+    "-f",
+    "--justfile",
+    "-d",
+    "--working-directory",
+    "--set",
+    "--shell",
+    "--shell-arg"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the just recipe {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "runs the default just recipe"
+  }
+}

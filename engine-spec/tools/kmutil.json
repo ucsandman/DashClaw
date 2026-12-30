@@ -1,0 +1,60 @@
+{
+  "tool": "kmutil",
+  "noun": "macOS kernel extensions",
+  "domain": "sys",
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?(?:version|v)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "load": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "loads a kernel extension"
+    },
+    "unload": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "unloads a kernel extension"
+    },
+    "showloaded": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the loaded kernel extensions"
+    },
+    "find": {
+      "kind": "read",
+      "level": 0,
+      "say": "searches for kernel extensions"
+    },
+    "log": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the log of kernel extensions"
+    },
+    "inspect": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of kernel extensions"
+    },
+    "libraries": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the libraries a kernel extension uses"
+    }
+  }
+}

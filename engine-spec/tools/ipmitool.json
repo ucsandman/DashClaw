@@ -1,0 +1,19 @@
+{
+  "tool": "ipmitool",
+  "noun": "ipmitool",
+  "domain": "sys",
+  "valueFlags": [
+    "-I",
+    "-H",
+    "-U",
+    "-P",
+    "-L",
+    "-p",
+    "-C"
+  ],
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads the state of a machine over its management controller"
+  }
+}

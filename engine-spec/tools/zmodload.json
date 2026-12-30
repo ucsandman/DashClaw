@@ -1,0 +1,10 @@
+{
+  "tool": "zmodload",
+  "noun": "zsh",
+  "domain": "lang",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "loads a zsh module"
+  }
+}

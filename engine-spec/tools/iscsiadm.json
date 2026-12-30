@@ -1,0 +1,53 @@
+{
+  "tool": "iscsiadm",
+  "noun": "network disk",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "rule": "N.system_change",
+    "say": "works with network disks",
+    "when": [
+      {
+        "flag": [
+          "-l",
+          "--login"
+        ],
+        "say": "connects a network disk"
+      },
+      {
+        "flag": [
+          "-u",
+          "--logout"
+        ],
+        "say": "disconnects a network disk"
+      },
+      {
+        "flag": [
+          "-o",
+          "--op"
+        ],
+        "say": "changes the settings of network disks"
+      }
+    ]
+  },
+  "valueFlags": [
+    "-m",
+    "--mode",
+    "-T",
+    "--targetname",
+    "-p",
+    "--portal",
+    "-t",
+    "--type",
+    "-o",
+    "--op"
+  ],
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the connected network disks"
+    }
+  }
+}

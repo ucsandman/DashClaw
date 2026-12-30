@@ -41,12 +41,13 @@ def upperAscii(s):
 def compile(list_):
     out = []
     for text in list_:
-        if text.startswith("~/"):
-            out.append({"from": "home", "segs": text[2:].split("/")})
-        elif text.startswith("/"):
-            out.append({"from": "abs", "segs": text[1:].split("/")})
-        else:
-            out.append({"from": "abs", "segs": text.split("/")})
+        home = text.startswith("~/")
+        segs = (text[2:] if home else text[1:] if text.startswith("/") else text).split("/")
+        key = ""
+        for seg in segs:
+            if "*" not in seg and "?" not in seg:
+                key = seg
+        out.append({"from": "home" if home else "abs", "segs": segs, "key": key})
     return out
 
 
@@ -152,11 +153,13 @@ def segsMatch(pat, pi, segs, si, aimed):
 
 
 def anyMatch(patterns, abs_, home, aimed):
+    """aimed: the path holds a glob that may stand for a name of the table."""
     for pat in patterns:
-        if pat["from"] == "home":
-            if home is not None and segsMatch(pat["segs"], 0, home, 0, aimed):
-                return True
-        elif segsMatch(pat["segs"], 0, abs_, 0, aimed):
+        segs = home if pat["from"] == "home" else abs_
+        # most patterns name a folder or file the path does not have: no need to walk those
+        if segs is None or (not aimed and pat["key"] != "" and pat["key"] not in segs):
+            continue
+        if segsMatch(pat["segs"], 0, segs, 0, aimed):
             return True
     return False
 
@@ -486,7 +489,9 @@ def classifyNorm(n, cwd, home):
         names = inHome
     found = []
 
-    if not unknownBase and anyMatch(DEVICE, abs_, None, True):
+    # only a path with a glob in it can be aimed at a table name
+    aimed = any(hasGlob(s) for s in abs_)
+    if not unknownBase and anyMatch(DEVICE, abs_, None, aimed):
         found.append("device")
     if inHome is not None and len(inHome) == 0:
         found.append("home")
@@ -497,27 +502,27 @@ def classifyNorm(n, cwd, home):
     if not unknownBase and rel is None and below(n, cwd) is not None:
         found.append("cwd_parent")
 
-    githook = anyMatch(GITHOOK, abs_, inHome, True)
+    githook = anyMatch(GITHOOK, abs_, inHome, aimed)
     if githook:
         found.append("githook")
-    elif anyMatch(VCS, abs_, inHome, True):
+    elif anyMatch(VCS, abs_, inHome, aimed):
         found.append("vcs")
-    if anyMatch(GUARD, abs_, inHome, True):
+    if anyMatch(GUARD, abs_, inHome, aimed):
         found.append("guard")
-    startup = anyMatch(STARTUP, abs_, inHome, True)
+    startup = anyMatch(STARTUP, abs_, inHome, aimed)
     if startup:
         found.append("startup")
     # authorized_keys and config sit in the credential tree but are startup files.
-    elif anyMatch(CREDENTIAL, abs_, inHome, True) and not anyMatch(NOT_CREDENTIAL, abs_, inHome, False):
+    elif anyMatch(CREDENTIAL, abs_, inHome, aimed) and not anyMatch(NOT_CREDENTIAL, abs_, inHome, False):
         found.append("credential")
-    if anyMatch(ABSOLUTE_SECRET, abs_, None, True):
+    if anyMatch(ABSOLUTE_SECRET, abs_, None, aimed):
         found.append("secret")
     elif anyMatch(PLACEHOLDER, names, None, False):
         found.append("placeholder")
-    elif (anyMatch(SECRET, names, None, True) and not anyMatch(NOT_SECRET, names, None, False)
+    elif (anyMatch(SECRET, names, None, aimed) and not anyMatch(NOT_SECRET, names, None, False)
           and not anyMatch(PUBLIC_CERTS, abs_, None, False)):
         found.append("secret")
-    if anyMatch(CI, abs_, inHome, True):
+    if anyMatch(CI, abs_, inHome, aimed):
         found.append("ci")
 
     tempTree = not unknownBase and anyMatch(TEMP, abs_, inHome, False)
@@ -534,7 +539,7 @@ def classifyNorm(n, cwd, home):
     # A named file inside a system tree keeps its own, more exact class.
     exact = tempTree or any(c in found for c in ["guard", "startup", "credential", "secret"])
     hosted = rel is not None and anyMatch(SYSTEM_PROJECTS, absSegs(cwd), None, False)
-    if not unknownBase and not exact and not hosted and anyMatch(SYSTEM, abs_, None, True):
+    if not unknownBase and not exact and not hosted and anyMatch(SYSTEM, abs_, None, aimed):
         found.append("system")
 
     dynamic = unknownBase or any("$" in s for s in n["segs"])

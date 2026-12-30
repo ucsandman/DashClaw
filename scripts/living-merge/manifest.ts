@@ -54,6 +54,7 @@ export const GENERATED_PATTERNS: readonly string[] = [
   'plugins/dashclaw/hooks/enforcement_liveness_probe.py',
   'plugins/dashclaw/hooks/dashclaw_scope_sync.py',
   'plugins/dashclaw/hooks/dashclaw_agent_intel/**',
+  'plugins/dashclaw/hooks/dashclaw_engine/**',
   // ── docs projections (generate-api-inventory.mjs + generate-openapi.mjs) ────
   'docs/api-inventory.json',
   'docs/api-inventory.md',

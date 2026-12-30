@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import { getOrgHaltState } from '../guard';
 import { redactAny } from '../security';
+import { evidenceTargets } from './engineReport';
 import { getGuardDecisionByIdempotencyKey } from '../repositories/guard.repository';
 import { digestJson } from '../integrity/canonicalize';
-import { computeReplayBlockReason, computeActBindingBlockReason } from './evaluate.accumulator';
+import { computeReplayBlockReason, computeActBindingBlockReason, redactToolCall } from './evaluate.accumulator';
 import { recordRunningAction, attachAssumptionAlerts } from './route-record';
 import type { GuardSql, GuardData, PreparedRecordReads } from './route-record';
 
@@ -29,25 +30,24 @@ import type { GuardSql, GuardData, PreparedRecordReads } from './route-record';
  * tightening a mode can make an unchanged status require a block.
  */
 function buildReplayBinding(source: Record<string, unknown>): Record<string, unknown> {
-  const act = source.act as { kind?: string; request?: { url?: unknown }; file?: { path?: unknown } } | undefined;
-
-  // Mirror of foldEvidenceIntoContext (app/lib/guard/evaluate.ts): it enriches
-  // target/write_paths FROM the act before the context is persisted, so the
-  // live request has to be enriched the same way or an honest http/file retry
-  // would never match. Drift here costs a re-evaluation, never a bad replay.
-  let target = source.target;
-  if (act && act.kind === 'http' && !target && typeof act.request?.url === 'string') {
-    target = act.request.url;
-  }
+  // Mirror of foldEvidenceIntoContext (app/lib/guard/evaluate.finalize.ts): it
+  // enriches target/write_paths FROM the evidence before the context is
+  // persisted, so the live request has to be enriched the same way or an honest
+  // http/file retry would never match. Drift here costs a re-evaluation, never
+  // a bad replay.
+  const named = evidenceTargets(source);
+  const target = source.target || named.target || source.target;
   let writePaths = source.write_paths;
-  if (act && act.kind === 'file' && typeof act.file?.path === 'string') {
+  if (named.writePaths.length > 0) {
     const paths = Array.isArray(writePaths) ? [...writePaths] : [];
-    if (!paths.includes(act.file.path)) paths.push(act.file.path);
+    for (const p of named.writePaths) if (!paths.includes(p)) paths.push(p);
     writePaths = paths;
   }
 
   return {
     act: source.act,
+    call_seal: source._call_seal,
+    tool_call: source.tool_call,
     act_status: source.act_status,
     // The DECLARED type: on a declared/derived mismatch evaluate swaps
     // action_type for the evidence-derived one and parks the declared value
@@ -77,7 +77,11 @@ function requestBindingDigest(data: GuardData): string {
   // payload carrying a secret pattern could never replay. A non_fabrication
   // policy's extra strip paths are deliberately not mirrored: an unmatched
   // digest only re-evaluates, which is the safe direction.
-  return digestJson(redactAny(buildReplayBinding(data as Record<string, unknown>), []));
+  const { tool_call: toolCall, ...rest } = buildReplayBinding(data as Record<string, unknown>);
+  return digestJson({
+    ...(redactAny(rest, []) as Record<string, unknown>),
+    tool_call: toolCall === undefined ? undefined : redactToolCall(toolCall, []),
+  });
 }
 
 /**
@@ -164,6 +168,7 @@ export async function tryIdempotentReplay(
     claim_protocol: 1,
   };
   if (opts.secretScan) replay.secret_scan = opts.secretScan;
+  if (data._call_seal) replay.call_bound = true;
   await attachAssumptionAlerts(sql, orgId, data, replay);
   // A replayed approval ask hands back the request the first call opened (the
   // route opens one for every require_approval verdict unless told not to).

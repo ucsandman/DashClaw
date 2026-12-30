@@ -22,8 +22,15 @@
     { "host": "discordapp.com", "path": "/api/webhooks" }
   ],
   "installer": [
+    "registry.npmjs.org", "registry.yarnpkg.com", "files.pythonhosted.org", "static.crates.io", "ftp.gnu.org", "ftpmirror.gnu.org", "www.sqlite.org", "sqlite.org", "www.python.org", "www.openssl.org", "zlib.net", "ftp.postgresql.org", "nginx.org", "download.redis.io", "archive.apache.org", "downloads.apache.org", "dlcdn.apache.org", "www.kernel.org", "cdn.kernel.org", "mirrors.kernel.org", "ffmpeg.org", "curl.se", "cmake.org", "www.zlib.net", "www.cpan.org", "cpan.metacpan.org", "cache.ruby-lang.org", "www.php.net", "archive.archlinux.org", "packages.confluent.io", "repo.maven.apache.org", "repo1.maven.org", "invisible-island.net", "tukaani.org", "download.savannah.gnu.org",
     "sh.rustup.rs", "get.docker.com", "raw.githubusercontent.com", "github.com", "deb.nodesource.com", "rpm.nodesource.com", "bun.sh", "bun.com", "deno.land", "astral.sh", "get.pnpm.io",
     "install.python-poetry.org", "brew.sh", "get.helm.sh", "sdk.cloud.google.com", "awscli.amazonaws.com", "nixos.org", "ohmyz.sh", "starship.rs", "fnm.vercel.app",
-    "volta.sh", "get.volta.sh", "pyenv.run", "cli.github.com", "apt.releases.hashicorp.com", "tailscale.com"
+    "volta.sh", "get.volta.sh", "pyenv.run", "cli.github.com", "apt.releases.hashicorp.com", "tailscale.com",
+    "bootstrap.pypa.io", "repo.anaconda.com", "repo.continuum.io", "micro.mamba.pm", "get.k3s.io", "get.k0s.sh", "get.rke2.io", "k3d.io", "kind.sigs.k8s.io", "dl.k8s.io", "pkgs.k8s.io", "get.k8s.io",
+    "fly.io", "claude.ai", "cursor.com", "community.chocolatey.org", "chocolatey.org", "get.scoop.sh", "get.sdkman.io", "get.rvm.io", "get.jetify.com", "get.jetpack.io", "mise.run", "mise.jdx.dev", "dot.net",
+    "get.pulumi.com", "get.cloudsmith.io", "cli.netlify.com", "cli.run.nu", "just.systems", "taskfile.dev", "getcomposer.org", "install.julialang.org", "get.haskellstack.org", "get-ghcup.haskell.org", "golang.org", "go.dev", "dl.google.com",
+    "nodejs.org", "python.org", "packages.microsoft.com", "aka.ms", "download.docker.com", "download.opensuse.org", "packages.cloud.google.com", "dl.yarnpkg.com", "classic.yarnpkg.com", "yarnpkg.com",
+    "install.duckdb.org", "get.nextflow.io", "get.tur.so", "get.convex.dev", "encore.dev", "wasmtime.dev", "get.wasmer.io", "get.trunk.io", "install.determinate.systems", "releases.nixos.org", "ollama.com", "ollama.ai",
+    "downloads.claude.ai", "opencode.ai", "app.factory.ai", "supabase.com", "releases.hashicorp.com", "cloud.google.com", "sh.dagger.io", "dl.dagger.io", "get.gitpod.io", "get.sst.dev", "sst.dev", "vite.plus", "moonrepo.dev", "proto.dev", "atuin.sh", "setup.atuin.sh", "zed.dev"
   ]
 }

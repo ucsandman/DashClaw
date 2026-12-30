@@ -1,0 +1,11 @@
+{
+  "tool": "odbcconf",
+  "noun": "odbcconf",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "say": "runs code through the Windows tool odbcconf",
+    "rule": "G.lolbin"
+  }
+}

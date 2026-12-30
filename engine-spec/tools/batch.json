@@ -6,14 +6,16 @@
     "kind": "exec",
     "level": 1,
     "say": "schedules a command to run later",
-    "rule": "G.persistence"
+    "rule": "G.persistence",
+    "handler": "schedule"
   },
   "sub": {
     "": {
       "kind": "exec",
       "level": 1,
       "say": "schedules a command to run later",
-      "rule": "G.persistence"
+      "rule": "G.persistence",
+      "handler": "schedule"
     }
   }
 }

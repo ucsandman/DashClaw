@@ -1,0 +1,52 @@
+{
+  "tool": "plistbuddy",
+  "noun": "PlistBuddy",
+  "domain": "fs",
+  "valueFlags": [
+    "-c"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "changes the property list {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "changes a property list",
+    "when": [
+      {
+        "flag": [
+          "-c"
+        ],
+        "re": "^(?:[Pp]rint|[Hh]elp|[Ee]xit)",
+        "kind": "read",
+        "level": 0,
+        "say": "reads the property list {target}",
+        "sayNoTarget": "reads a property list"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the property list {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "changes a property list",
+      "when": [
+        {
+          "flag": [
+            "-c"
+          ],
+          "re": "^(?:[Pp]rint|[Hh]elp|[Ee]xit)",
+          "kind": "read",
+          "level": 0,
+          "say": "reads the property list {target}",
+          "sayNoTarget": "reads a property list"
+        }
+      ]
+    }
+  }
+}

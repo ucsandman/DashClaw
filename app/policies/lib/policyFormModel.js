@@ -37,6 +37,7 @@ const DEFAULT_FORM_STATE = {
   maxCommitsBehind: 0,
   // protected_path (Behavior Learning)
   protectedPaths: [],
+  anySecretWrite: false,
   // agent_allowlist (Behavior Learning)
   allowedActionTypes: [],
   // require_evidence
@@ -306,10 +307,11 @@ const POLICY_TYPE_HANDLERS = {
     compile: (form) => ({
       paths: cleanStringList(form.protectedPaths),
       action: form.action === 'block' || form.action === 'warn' ? form.action : 'require_approval',
+      ...(form.anySecretWrite === true ? { any_secret_write: true } : {}),
     }),
     summary: (form, scoped) => {
       const count = cleanList(form.protectedPaths).length;
-      return `${actionVerb(form.action)} actions that touch ${count > 0 ? `${count} protected path pattern${count === 1 ? '' : 's'}` : 'protected paths'}${scoped}.`;
+      return `${actionVerb(form.action)} actions that touch ${count > 0 ? `${count} protected path pattern${count === 1 ? '' : 's'}` : 'protected paths'}${form.anySecretWrite === true ? ', or write a secret file from any tool' : ''}${scoped}.`;
     },
   },
   agent_allowlist: {
@@ -556,6 +558,7 @@ export function decompilePolicyForm(policy) {
     actionType: orVal(rules.action_type, ''),
     targetPrefix: orVal(rules.target_prefix, ''),
     protectedPaths: arrOr(rules.paths, DEFAULT_FORM_STATE.protectedPaths),
+    anySecretWrite: rules.any_secret_write === true,
     allowedActionTypes: arrOr(rules.allowed_action_types, DEFAULT_FORM_STATE.allowedActionTypes),
     parent: orVal(rules.parent, DEFAULT_FORM_STATE.parent),
     childTypes: arrOr(rules.child_types, DEFAULT_FORM_STATE.childTypes),

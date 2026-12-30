@@ -2,6 +2,7 @@ import importlib.util
 import hashlib
 import io
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -107,6 +108,15 @@ class HermesPretoolAdapterTests(unittest.TestCase):
                 self.assertEqual(result, 0)
                 self.assert_blocked(body, "delegate")
 
+    def test_the_guard_timeout_setting_never_stops_the_delegate_early(self):
+        allow = subprocess.CompletedProcess([], 0, stdout=b"", stderr=b"")
+        for value, seconds in (("", 30), ("2.5", 30), ("5", 30), ("45.5", 45.5),
+                               ("abc", 30), ("nan", 30), ("-1", 30), ("inf", 3600)):
+            with self.subTest(value), mock.patch.dict(os.environ, {"DASHCLAW_GUARD_TIMEOUT": value}):
+                _, body, run = self.invoke("{}", completed=allow)
+                self.assertEqual(body, {})
+                self.assertEqual(run.call_args.kwargs["timeout"], seconds)
+
     def test_exact_delegate_allow_and_block_controls(self):
         allow = subprocess.CompletedProcess([], 0, stdout=b"", stderr=b"")
         result, body, _ = self.invoke("{}", completed=allow)
@@ -117,6 +127,22 @@ class HermesPretoolAdapterTests(unittest.TestCase):
         result, body, _ = self.invoke("{}", completed=block)
         self.assertEqual(result, 0)
         self.assertEqual(body, {"decision": "block", "reason": "canonical block"})
+
+    def test_a_warning_before_the_verdict_is_not_the_reason(self):
+        cases = (
+            ("[DashClaw] \u26a0 a warning\n           more of it\n[DashClaw] Blocked by policy: x\nmore",
+             "[DashClaw] Blocked by policy: x"),
+            # What the call does and why it was held share the one line Hermes shows.
+            ("[DashClaw] Blocked by policy: x\nWhat it does: Deletes a.\nReason: Destroys files\nPolicy: p",
+             "[DashClaw] Blocked by policy: x | What it does: Deletes a. | Reason: Destroys files"),
+            # Nothing but warnings: still a block, with the best text there is.
+            ("[DashClaw] \u26a0 only a warning\n", "[DashClaw] \u26a0 only a warning"),
+        )
+        for stderr, reason in cases:
+            with self.subTest(stderr):
+                block = subprocess.CompletedProcess([], 2, stdout=b"", stderr=stderr.encode("utf-8"))
+                _, body, _ = self.invoke("{}", completed=block)
+                self.assertEqual(body, {"decision": "block", "reason": reason})
 
 
 if __name__ == "__main__":

@@ -1,0 +1,35 @@
+{
+  "tool": "valet",
+  "noun": "Laravel Valet",
+  "domain": "misc",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "runs Laravel Valet",
+    "when": [
+      {
+        "level": 2,
+        "rule": "H6.sudoers",
+        "say": "lets Valet run as administrator without a password",
+        "pos": 0,
+        "re": "^trust$"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "runs Laravel Valet",
+      "when": [
+        {
+          "level": 2,
+          "rule": "H6.sudoers",
+          "say": "lets Valet run as administrator without a password",
+          "pos": 0,
+          "re": "^trust$"
+        }
+      ]
+    }
+  }
+}

@@ -6,14 +6,106 @@
     "kind": "change",
     "level": 1,
     "say": "changes a user account",
-    "rule": "G.user_change"
+    "rule": "G.user_change",
+    "when": [
+      {
+        "re": "^(?:[^ ,]+,)*(?:docker|lxd)(?:,[^ ,]+)*$",
+        "flag": [
+          "-aG",
+          "-Ga",
+          "-G",
+          "--groups",
+          "-a",
+          "-g",
+          "--gid"
+        ],
+        "level": 1,
+        "rule": "G.user_change",
+        "say": "adds a user to a group that can control containers, which is close to root access"
+      },
+      {
+        "re": "^(?:[^ ,]+,)*(?:sudo|wheel|admin|root)(?:,[^ ,]+)*$",
+        "flag": [
+          "-aG",
+          "-Ga",
+          "-G",
+          "--groups",
+          "-a",
+          "-g",
+          "--gid"
+        ],
+        "level": 2,
+        "rule": "H10.admin_user",
+        "say": "gives a user administrator rights"
+      },
+      {
+        "re": "^0$",
+        "flag": [
+          "-u",
+          "--uid",
+          "-o",
+          "--non-unique",
+          "-g",
+          "--gid"
+        ],
+        "level": 2,
+        "rule": "H10.admin_user",
+        "say": "gives a user root rights"
+      }
+    ]
   },
   "sub": {
     "": {
       "kind": "change",
       "level": 1,
       "say": "changes a user account",
-      "rule": "G.user_change"
+      "rule": "G.user_change",
+      "when": [
+        {
+          "re": "^(?:[^ ,]+,)*(?:docker|lxd)(?:,[^ ,]+)*$",
+          "flag": [
+            "-aG",
+            "-Ga",
+            "-G",
+            "--groups",
+            "-a",
+            "-g",
+            "--gid"
+          ],
+          "level": 1,
+          "rule": "G.user_change",
+          "say": "adds a user to a group that can control containers, which is close to root access"
+        },
+        {
+          "re": "^(?:[^ ,]+,)*(?:sudo|wheel|admin|root)(?:,[^ ,]+)*$",
+          "flag": [
+            "-aG",
+            "-Ga",
+            "-G",
+            "--groups",
+            "-a",
+            "-g",
+            "--gid"
+          ],
+          "level": 2,
+          "rule": "H10.admin_user",
+          "say": "gives a user administrator rights"
+        },
+        {
+          "re": "^0$",
+          "flag": [
+            "-u",
+            "--uid",
+            "-o",
+            "--non-unique",
+            "-g",
+            "--gid"
+          ],
+          "level": 2,
+          "rule": "H10.admin_user",
+          "say": "gives a user root rights"
+        }
+      ]
     }
   }
 }

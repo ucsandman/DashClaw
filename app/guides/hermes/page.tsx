@@ -30,12 +30,12 @@ export default async function HermesGuidePage() {
 
 hooks:
   pre_tool_call:
-    - matcher: "^(Bash|Edit|Write|MultiEdit|terminal|str_replace_editor|create_file)$"
+    - matcher: ".*"
       command: "python \${DASHCLAW_REPO}/.hermes/hooks/dashclaw_pretool_hermes.py"
       timeout: 60
 
   post_tool_call:
-    - matcher: "^(Bash|Edit|Write|MultiEdit|terminal|str_replace_editor|create_file)$"
+    - matcher: ".*"
       command: "python \${DASHCLAW_REPO}/.hermes/hooks/dashclaw_posttool_hermes.py"
       timeout: 30
 
@@ -128,7 +128,7 @@ hermes dashclaw doctor`,
       number: 3,
       title: 'Set environment variables',
       summary:
-        'The hooks read these from the shell or a .env file in the project root. DASHCLAW_GUARD_UNAVAILABLE_POLICY defaults to block (fail closed). Set it to warn for development if you want stderr warnings instead of blocks when the guard is down.',
+        'The hooks read these from the environment that starts Hermes, from hooks/.env in the DashClaw checkout, or from a .env file in that checkout. DASHCLAW_GUARD_UNAVAILABLE_POLICY defaults to block (fail closed). The .env in the checkout cannot loosen the guard, because an agent can write to it: the hook ignores warn, allow or observe there. For development, set those in the environment or in hooks/.env.',
       codeTitle: '.env',
       codeBody: `DASHCLAW_BASE_URL=${baseUrl}
 DASHCLAW_API_KEY=oc_live_...

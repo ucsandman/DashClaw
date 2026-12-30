@@ -1,0 +1,201 @@
+{
+  "tool": "breeze",
+  "noun": "Airflow Breeze",
+  "domain": "build",
+  "valueFlags": [
+    "--python",
+    "--platform",
+    "--builder",
+    "--backend"
+  ],
+  "verbs": [
+    {
+      "re": "^prepare-[a-z-]*(?:distributions|documentation|tarball|tarballs|packages)$",
+      "kind": "exec",
+      "level": 0,
+      "say": "builds Airflow packages"
+    }
+  ],
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?(?:version|v)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "build-docs": {
+      "kind": "exec",
+      "level": 0,
+      "say": "builds the Airflow documentation"
+    },
+    "down": {
+      "kind": "change",
+      "level": 0,
+      "say": "stops and removes the Airflow test containers"
+    },
+    "shell": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs commands in the Airflow test container"
+    },
+    "exec": {
+      "kind": "exec",
+      "level": 0,
+      "say": "opens a shell in the Airflow test container"
+    },
+    "start-airflow": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts Airflow in test containers"
+    },
+    "cleanup": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.container_delete",
+      "say": "removes Airflow test containers and files"
+    },
+    "static-checks": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the code checks of Airflow"
+    },
+    "setup": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the setup of Airflow Breeze"
+    },
+    "doctor": {
+      "kind": "exec",
+      "level": 0,
+      "say": "repairs the Airflow test setup"
+    },
+    "testing": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs Airflow tests"
+    },
+    "compile-ui-assets": {
+      "kind": "exec",
+      "level": 0,
+      "say": "builds the Airflow web files"
+    },
+    "generate-migration-file": {
+      "kind": "change",
+      "level": 0,
+      "say": "writes a database migration file"
+    },
+    "ci-image build": {
+      "kind": "exec",
+      "level": 0,
+      "say": "builds the Airflow test image",
+      "when": [
+        {
+          "flag": [
+            "--push"
+          ],
+          "kind": "send",
+          "say": "builds the Airflow test image and uploads it"
+        }
+      ]
+    },
+    "ci-image pull": {
+      "kind": "change",
+      "level": 0,
+      "say": "downloads the Airflow test image"
+    },
+    "ci-image load": {
+      "kind": "change",
+      "level": 0,
+      "say": "loads the Airflow test image from a file"
+    },
+    "ci-image save": {
+      "kind": "change",
+      "level": 0,
+      "say": "saves the Airflow test image to a file"
+    },
+    "ci-image verify": {
+      "kind": "exec",
+      "level": 0,
+      "say": "checks the Airflow test image"
+    },
+    "ci-image export-mount-cache": {
+      "kind": "change",
+      "level": 0,
+      "say": "saves the build cache of the Airflow test image"
+    },
+    "ci-image import-mount-cache": {
+      "kind": "change",
+      "level": 0,
+      "say": "loads the build cache of the Airflow test image"
+    },
+    "prod-image build": {
+      "kind": "exec",
+      "level": 0,
+      "say": "builds the Airflow image",
+      "when": [
+        {
+          "flag": [
+            "--push"
+          ],
+          "kind": "send",
+          "say": "builds the Airflow image and uploads it"
+        }
+      ]
+    },
+    "prod-image pull": {
+      "kind": "change",
+      "level": 0,
+      "say": "downloads the Airflow image"
+    },
+    "prod-image load": {
+      "kind": "change",
+      "level": 0,
+      "say": "loads the Airflow image from a file"
+    },
+    "prod-image save": {
+      "kind": "change",
+      "level": 0,
+      "say": "saves the Airflow image to a file"
+    },
+    "prod-image verify": {
+      "kind": "exec",
+      "level": 0,
+      "say": "checks the Airflow image"
+    },
+    "k8s": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs an Airflow Kubernetes test step"
+    },
+    "k8s delete-cluster": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes the local Kubernetes test cluster"
+    },
+    "ci": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a step of the Airflow build pipeline"
+    },
+    "sbom update-sbom-information": {
+      "kind": "change",
+      "level": 0,
+      "say": "writes the parts lists of Airflow"
+    },
+    "release-management add-back-references": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds links to older versions of the documentation"
+    }
+  }
+}

@@ -17,6 +17,16 @@
         "target": {
           "pos": 0
         }
+      },
+      {
+        "pos": 0,
+        "re": "(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|CREDENTIAL|DATABASE_URL|REDIS_URL|MONGO(?:DB)?_UR[IL]|POSTGRES(?:QL)?_UR[IL]|CONNECTION_STRING|_DSN)",
+        "level": 1,
+        "rule": "G.print_credential",
+        "say": "prints the credential variable {target}",
+        "target": {
+          "pos": 0
+        }
       }
     ]
   },
@@ -33,6 +43,16 @@
           "level": 0,
           "rule": "",
           "say": "prints the environment variable {target}",
+          "target": {
+            "pos": 0
+          }
+        },
+        {
+          "pos": 0,
+          "re": "(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|CREDENTIAL|DATABASE_URL|REDIS_URL|MONGO(?:DB)?_UR[IL]|POSTGRES(?:QL)?_UR[IL]|CONNECTION_STRING|_DSN)",
+          "level": 1,
+          "rule": "G.print_credential",
+          "say": "prints the credential variable {target}",
           "target": {
             "pos": 0
           }

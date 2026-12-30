@@ -1,0 +1,161 @@
+{
+  "tool": "rvl",
+  "noun": "Redis vector index",
+  "domain": "db",
+  "env": {
+    "flags": [
+      "--url",
+      "--host"
+    ]
+  },
+  "valueFlags": [
+    "--url",
+    "-u",
+    "--host",
+    "-p",
+    "--port",
+    "--user",
+    "-a",
+    "--password",
+    "-i",
+    "--index",
+    "-s",
+    "--schema",
+    "--plan",
+    "--backup-dir",
+    "--schema-patch",
+    "--target-schema",
+    "--pattern",
+    "--indexes",
+    "--state",
+    "--config",
+    "--transport"
+  ],
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?(?:version|v)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "version": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the version of the Redis vector tool"
+    },
+    "stats": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the numbers of a Redis search index"
+    },
+    "index create": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a Redis search index"
+    },
+    "index info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows a Redis search index"
+    },
+    "index listall": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the Redis search indexes"
+    },
+    "index delete": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.index_delete",
+      "say": "deletes a Redis search index but keeps its data"
+    },
+    "index destroy": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H3.data",
+      "say": "deletes a Redis search index and its data",
+      "flags": [
+        "destructive"
+      ]
+    },
+    "mcp": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the MCP server of the Redis vector tool"
+    },
+    "migrate plan": {
+      "kind": "change",
+      "level": 0,
+      "say": "writes a migration plan for a Redis search index"
+    },
+    "migrate batch-plan": {
+      "kind": "change",
+      "level": 0,
+      "say": "writes a migration plan for several Redis search indexes"
+    },
+    "migrate wizard": {
+      "kind": "change",
+      "level": 0,
+      "say": "writes a migration plan for a Redis search index"
+    },
+    "migrate estimate": {
+      "kind": "read",
+      "level": 0,
+      "say": "estimates the size of an index migration"
+    },
+    "migrate list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the Redis search indexes"
+    },
+    "migrate validate": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks an index migration"
+    },
+    "migrate status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of an index migration"
+    },
+    "migrate batch-status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of an index migration"
+    },
+    "migrate apply": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.db_change",
+      "say": "changes a Redis search index and its data"
+    },
+    "migrate batch-apply": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.db_change",
+      "say": "changes several Redis search indexes and their data"
+    },
+    "migrate batch-resume": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.db_change",
+      "say": "continues changing several Redis search indexes"
+    },
+    "migrate rollback": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.db_change",
+      "say": "restores a Redis search index from a backup"
+    }
+  }
+}

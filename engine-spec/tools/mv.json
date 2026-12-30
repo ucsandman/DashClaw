@@ -16,5 +16,9 @@
     "level": 0,
     "say": "moves files",
     "handler": "mv"
-  }
+  },
+  "sub": {},
+  "aliases": [
+    "gmv"
+  ]
 }

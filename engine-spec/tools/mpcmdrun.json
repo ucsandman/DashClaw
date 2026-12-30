@@ -1,0 +1,40 @@
+{
+  "tool": "mpcmdrun",
+  "noun": "Microsoft Defender",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "rule": "N.system_change",
+    "say": "runs a Microsoft Defender command",
+    "when": [
+      {
+        "re": "^-(?:[sS]can|[sS]can[tT]ype)$",
+        "level": 0,
+        "rule": "",
+        "say": "scans this computer for malware"
+      },
+      {
+        "re": "^-[sS]ignature[uU]pdate$",
+        "level": 0,
+        "rule": "",
+        "say": "updates the malware signatures"
+      },
+      {
+        "re": "^-[dD]ownload[fF]ile$",
+        "say": "downloads a file through Microsoft Defender"
+      },
+      {
+        "re": "^-[rR]emove[dD]efinitions$",
+        "level": 2,
+        "rule": "H9.protection_off",
+        "kind": "change",
+        "say": "removes the malware signatures of Microsoft Defender"
+      },
+      {
+        "re": "^-[rR]estore$",
+        "say": "restores a file that Microsoft Defender locked away"
+      }
+    ]
+  }
+}

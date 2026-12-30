@@ -9,10 +9,31 @@
     "rule": "G.defender",
     "when": [
       {
-        "re": "^-(?:[Dd]isable|[Ee]xclusion|[Ss]ubmit|MAPS|[Uu][Ii][Ll])",
+        "flag": [
+          "--remove"
+        ],
+        "kind": "change",
+        "level": 0,
+        "rule": "",
+        "say": "removes an exclusion, so that Windows Defender checks more again"
+      },
+      {
+        "re": "^-(?:[Ee]xclusion)",
+        "level": 1,
+        "rule": "G.defender",
+        "say": "tells Windows Defender to skip some files or programs"
+      },
+      {
+        "re": "^-(?:[Dd]isable(?:[^B]|B[^l])|[Ss]ubmit|MAPS|[Uu][Ii][Ll]|drtm|dbm|dscrptsc|dips|dioavp|darchsc|drdsc)",
         "level": 2,
-        "rule": "H6.security_off",
+        "rule": "H10.protection",
         "say": "weakens Windows Defender protection"
+      },
+      {
+        "re": "^(?:0|\\$?[Ff]alse|[Ff]alse|[Ee]nabled)$",
+        "level": 0,
+        "rule": "",
+        "say": "turns a Windows Defender protection back on"
       }
     ]
   }

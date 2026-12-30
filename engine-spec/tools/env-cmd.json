@@ -8,7 +8,57 @@
     "say": "runs a command with settings loaded from an env file",
     "exec": {
       "fromPos": 0
-    }
+    },
+    "when": [
+      {
+        "pos": 0,
+        "re": "^(?:printenv|env)$",
+        "kind": "read",
+        "level": 2,
+        "rule": "H5.secret_print",
+        "flags": [
+          "secret_exposure"
+        ],
+        "say": "prints the whole environment with the loaded secrets in it"
+      },
+      {
+        "all": [
+          {
+            "pos": 0,
+            "re": "^(?:printenv|env)$"
+          },
+          {
+            "pos": 1,
+            "re": "^[^-]"
+          }
+        ],
+        "kind": "exec",
+        "level": 0,
+        "rule": "",
+        "say": "runs a command with settings loaded from an env file"
+      },
+      {
+        "all": [
+          {
+            "pos": 0,
+            "re": "^(?:printenv|env)$"
+          },
+          {
+            "flag": [
+              "-e",
+              "-f",
+              "--file",
+              "--env-file"
+            ],
+            "re": "[.]env[.](?:test|example|sample|template|dist)$|(?:^|[/])(?:example|sample|test)[.]env$"
+          }
+        ],
+        "kind": "exec",
+        "level": 0,
+        "rule": "",
+        "say": "runs a command with settings loaded from an env file"
+      }
+    ]
   },
   "sub": {
     "": {
@@ -17,7 +67,57 @@
       "say": "runs a command with settings loaded from an env file",
       "exec": {
         "fromPos": 0
-      }
+      },
+      "when": [
+        {
+          "pos": 0,
+          "re": "^(?:printenv|env)$",
+          "kind": "read",
+          "level": 2,
+          "rule": "H5.secret_print",
+          "flags": [
+            "secret_exposure"
+          ],
+          "say": "prints the whole environment with the loaded secrets in it"
+        },
+        {
+          "all": [
+            {
+              "pos": 0,
+              "re": "^(?:printenv|env)$"
+            },
+            {
+              "pos": 1,
+              "re": "^[^-]"
+            }
+          ],
+          "kind": "exec",
+          "level": 0,
+          "rule": "",
+          "say": "runs a command with settings loaded from an env file"
+        },
+        {
+          "all": [
+            {
+              "pos": 0,
+              "re": "^(?:printenv|env)$"
+            },
+            {
+              "flag": [
+                "-e",
+                "-f",
+                "--file",
+                "--env-file"
+              ],
+              "re": "[.]env[.](?:test|example|sample|template|dist)$|(?:^|[/])(?:example|sample|test)[.]env$"
+            }
+          ],
+          "kind": "exec",
+          "level": 0,
+          "rule": "",
+          "say": "runs a command with settings loaded from an env file"
+        }
+      ]
     }
   },
   "valueFlags": [

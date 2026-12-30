@@ -1,0 +1,45 @@
+{
+  "tool": "dpkg-deb",
+  "noun": "Debian package",
+  "domain": "pkg",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "works with a Debian package file",
+    "when": [
+      {
+        "flag": [
+          "-I",
+          "--info",
+          "-c",
+          "--contents",
+          "-f",
+          "--field",
+          "-W",
+          "--show"
+        ],
+        "kind": "read",
+        "say": "shows a Debian package file"
+      },
+      {
+        "flag": [
+          "-b",
+          "--build"
+        ],
+        "say": "builds a Debian package file"
+      },
+      {
+        "flag": [
+          "-x",
+          "--extract",
+          "-X",
+          "-e",
+          "-R",
+          "--raw-extract"
+        ],
+        "kind": "change",
+        "say": "unpacks a Debian package file"
+      }
+    ]
+  }
+}

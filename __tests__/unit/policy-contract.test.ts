@@ -59,6 +59,14 @@ describe('buildContract', () => {
     expect(c.silent.some((s) => s.text.includes('protected paths'))).toBe(false);
   });
 
+  it('names what the secret file line of the default pack holds, and leaves an older line as it reads today', () => {
+    const line = (rules: object) => buildContract(
+      [{ id: 'gp_s', name: 'Secret files', policy_type: 'protected_path', rules: JSON.stringify(rules), active: 1 as const }], {},
+    ).interrupts.map((s) => s.text);
+    expect(line({ paths: ['**/.env'], any_secret_write: true })).toEqual(['writing a secret file, from any tool']);
+    expect(line({ paths: ['**/.env'] })).toEqual(['protected paths change (governance, auth, secrets)']);
+  });
+
   it('require_approval with missing action_types lands in custom', () => {
     const rows = [
       { id: 'gp_ra', name: 'Approve all', policy_type: 'require_approval', rules: JSON.stringify({}), active: 1 as const },

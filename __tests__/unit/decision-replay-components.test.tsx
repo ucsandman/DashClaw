@@ -136,6 +136,41 @@ describe('PoliciesTab', () => {
     );
     expect(container.textContent).not.toContain('Classifier Signals');
   });
+
+  describe('what the effect engine read', () => {
+    const tab = (engine: Record<string, unknown>, decision = 'allow') => render(
+      <PoliciesTab
+        actionId="act_test_1"
+        action={{ ...baseAction, declared_goal: 'Bash: rm -rf .' }}
+        guardDecision={{ decision, created_at: '2026-07-01T09:59:00Z', matched_policies: '[]', engine, context: {} }}
+        trace={null}
+        assumptions={[]}
+      />
+    ).container;
+    const held = {
+      verdict: 'hold', rules: ['H1.cwd'], explain: 'Deletes everything in the working directory.', confident: true, reversible: false,
+    };
+
+    it('says what a harmful call did, its class, and which pack would have held it', () => {
+      const container = tab(held);
+      expect(container.textContent).toContain('Deletes everything in the working directory.');
+      expect(container.textContent).toContain('(H1)');
+      expect(container.textContent).toContain('Your policies let this through. It would be held by the pack Hold every harmful effect.');
+      expect(container.querySelector('a[href="/policies/packs"]')).not.toBeNull();
+      expect(container.textContent).not.toContain("the agent's computer");
+    });
+
+    it('does not offer the pack for a call that was held, or that is not harmful', () => {
+      expect(tab(held, 'require_approval').textContent).not.toContain('It would be held by');
+      expect(tab({ verdict: 'warn', rules: ['G.reset'], explain: 'Resets the branch.', confident: true, reversible: null }).textContent)
+        .not.toContain('It would be held by');
+    });
+
+    it("says so when only the agent's computer saw the harm", () => {
+      const container = tab({ ...held, confident: false, read_by: 'client' }, 'require_approval');
+      expect(container.textContent).toContain("This was read on the agent's computer. The server only got a masked or shortened copy and cannot confirm it.");
+    });
+  });
 });
 
 describe('AssumptionsTab', () => {

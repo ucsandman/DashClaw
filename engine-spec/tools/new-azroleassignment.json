@@ -1,0 +1,11 @@
+{
+  "tool": "new-azroleassignment",
+  "noun": "Azure",
+  "domain": "cloud",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "gives an account a role in Azure",
+    "rule": "G.prod_change"
+  }
+}

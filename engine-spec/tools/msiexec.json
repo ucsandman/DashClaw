@@ -1,0 +1,26 @@
+{
+  "tool": "msiexec",
+  "noun": "Windows Installer",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "say": "runs a Windows installer",
+    "rule": "G.installer",
+    "when": [
+      {
+        "re": "^[/-](?:[xX]|[uU][nN][iI][nN][sS][tT][aA][lL][lL])$",
+        "kind": "destroy",
+        "rule": "G.pkg_remove",
+        "say": "removes a Windows program"
+      },
+      {
+        "re": "^[/-][?]$",
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "shows help for msiexec"
+      }
+    ]
+  }
+}

@@ -14,7 +14,7 @@ import { getAssumptionAlerts } from '../assumption-notify';
 
 export type GuardSql = ReturnType<typeof getSql>;
 export type GuardData = Record<string, unknown> & { agent_id?: string; agent_name?: string; declared_goal?: string; verification_status?: string; confidence?: number };
-export type GuardResult = { decision: string; risk_score?: number; decision_id?: string; reason?: string | null; reasons?: string[]; matched_policies?: string[]; containment?: { status: string; basis: string; ref: string } | null };
+export type GuardResult = { decision: string; risk_score?: number; decision_id?: string; reason?: string | null; reasons?: string[]; matched_policies?: string[]; containment?: { status: string; basis: string; ref: string } | null; engine?: unknown };
 
 /**
  * Stated confidence (5.30.0): the agent's own 0-100 odds that this action
@@ -136,6 +136,7 @@ export async function recordRunningAction(
       declaredGoal: record.declared_goal,
       actContentHash: computeActContentHash(data.act),
       createdBy,
+      callSeal: typeof data._call_seal === 'string' ? data._call_seal : null,
     });
     if (open?.action_id) return { recorded: true, action_id: String(open.action_id), security };
   }
@@ -198,7 +199,9 @@ export async function recordRunningAction(
       ?? buildContainmentRef(
         data.harness_session_id,
         data.containment_instance,
-        result.containment?.basis ?? isContainableAct({ act: data.act } as Parameters<typeof isContainableAct>[0]).basis,
+        result.containment?.basis ?? isContainableAct({
+          act: data.act, tool_call: data.tool_call, tool: data.tool, declared_goal: data.declared_goal, intel: data.intel,
+        } as Parameters<typeof isContainableAct>[0]).basis,
       );
   }
 
@@ -245,6 +248,7 @@ export async function recordRunningAction(
     fireApprovalSurfaces(createdAction as Record<string, unknown>, sql, orgId, {
       matched_policies: result.matched_policies ?? [],
       reason: result.reason ?? null,
+      engine: result.engine,
     });
     after(() => fireActionAlert('pending_approval', createdAction as Record<string, unknown>, sql, orgId));
   }

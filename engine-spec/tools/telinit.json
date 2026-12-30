@@ -15,6 +15,14 @@
         "rule": "H9.power",
         "kind": "destroy",
         "level": 2
+      },
+      {
+        "pos": 0,
+        "re": "^[1sS]$",
+        "say": "takes this machine down to rescue mode, which stops its services and its network",
+        "rule": "H9.service_stop",
+        "kind": "destroy",
+        "level": 2
       }
     ]
   },
@@ -30,6 +38,14 @@
           "re": "^[06]$",
           "say": "shuts down or restarts the machine",
           "rule": "H9.power",
+          "kind": "destroy",
+          "level": 2
+        },
+        {
+          "pos": 0,
+          "re": "^[1sS]$",
+          "say": "takes this machine down to rescue mode, which stops its services and its network",
+          "rule": "H9.service_stop",
           "kind": "destroy",
           "level": 2
         }

@@ -35,6 +35,29 @@ def _block(reason: str) -> int:
     return 0
 
 
+def _block_reason(stderr: str) -> str:
+    """The delegate's verdict on one line, because `_block` keeps only one: its
+    first line that is not a warning, then what the call does and why it was
+    held. Warnings (a loosened setting, a demo instance) print before the
+    verdict, with any further lines indented."""
+    lines = stderr.strip().splitlines()
+    for i, line in enumerate(lines):
+        if line.strip() and not line.startswith(("[DashClaw] \u26a0", " ")):
+            said = [x for x in lines[i + 1:] if x.startswith(("What it does: ", "Reason: "))]
+            return " | ".join([line] + said[:2])
+    return stderr
+
+
+def _delegate_seconds() -> float:
+    """How long the delegate may run. DASHCLAW_GUARD_TIMEOUT bounds one request
+    inside it (and may be a decimal such as 2.5), so a short value must not cut
+    off the approval wait that follows. A longer one still extends this."""
+    try:
+        return min(max(30.0, float(os.environ.get("DASHCLAW_GUARD_TIMEOUT") or 30)), 3600.0)
+    except ValueError:
+        return 30.0
+
+
 def main() -> int:
     raw = sys.stdin.read()
     try:
@@ -63,7 +86,7 @@ def main() -> int:
             input=json.dumps(payload).encode("utf-8"),
             capture_output=True,
             env=env,
-            timeout=int(os.environ.get("DASHCLAW_GUARD_TIMEOUT") or "30"),
+            timeout=_delegate_seconds(),
         )
     except subprocess.TimeoutExpired:
         return _block("DashClaw delegate timed out; tool execution was interrupted")
@@ -75,7 +98,7 @@ def main() -> int:
     if proc.returncode == 2:
         reason = (proc.stderr.decode("utf-8", errors="replace") or "Blocked by DashClaw policy").strip()
         # Hermes truncates very long reasons; first line is the most useful.
-        return _block(reason)
+        return _block(_block_reason(reason))
 
     if proc.returncode != 0:
         reason = proc.stderr.decode("utf-8", errors="replace").strip()

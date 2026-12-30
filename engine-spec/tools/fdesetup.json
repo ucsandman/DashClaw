@@ -1,0 +1,19 @@
+{
+  "tool": "fdesetup",
+  "noun": "FileVault",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows the state of FileVault",
+    "when": [
+      {
+        "re": "^(?:enable|add|sync|changerecovery)$",
+        "kind": "change",
+        "level": 1,
+        "rule": "G.os_setting",
+        "say": "changes FileVault"
+      }
+    ]
+  }
+}

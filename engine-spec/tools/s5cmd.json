@@ -1,0 +1,176 @@
+{
+ "tool": "s5cmd",
+ "noun": "S3",
+ "domain": "cloud",
+ "valueFlags": [
+  "--endpoint-url",
+  "--profile",
+  "--numworkers",
+  "--log",
+  "--exclude",
+  "--include",
+  "-c",
+  "--concurrency"
+ ],
+ "env": {
+  "flags": [
+   "--profile",
+   "--endpoint-url"
+  ],
+  "vars": [
+   "AWS_PROFILE",
+   "S3_ENDPOINT_URL",
+   "AWS_ENDPOINT_URL"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "rm": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.object_delete",
+   "say": "deletes the S3 object {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "[*]|/$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.storage",
+     "say": "deletes every S3 object under {target}",
+     "flags": [
+      "destructive"
+     ]
+    }
+   ]
+  },
+  "rb": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.storage",
+   "say": "deletes the S3 bucket {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "sync": {
+   "kind": "send",
+   "level": 0,
+   "say": "syncs files from {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--delete",
+      "-delete"
+     ],
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.sync_delete",
+     "say": "syncs from {target} and deletes destination files that are not in the source"
+    }
+   ]
+  },
+  "cp": {
+   "kind": "send",
+   "level": 0,
+   "say": "copies {target} to or from S3",
+   "target": {
+    "pos": 0
+   }
+  },
+  "mv": {
+   "kind": "send",
+   "level": 1,
+   "say": "moves {target} to or from S3",
+   "target": {
+    "pos": 0
+   },
+   "rule": "G.storage_move"
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists S3 objects"
+  },
+  "cat": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the S3 object {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "du": {
+   "kind": "read",
+   "level": 0,
+   "say": "measures S3 storage"
+  },
+  "mb": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the S3 bucket {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs S3 commands from a file"
+  }
+ },
+ "verbs": [
+  {
+   "re": "^(?:list|ls|show|get|describe|info|status|logs|log|version|help|inspect|export|diff|plan|validate|config|search|top|history|events)(?:-[a-z-]+)?$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^(?:delete|destroy|remove|rm|purge|terminate|uninstall|drop)(?:-[a-z-]+)?$",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.storage",
+   "say": "deletes {noun} resources with {sub}",
+   "flags": [
+    "destructive"
+   ]
+  },
+  {
+   "re": "^(?:create|update|set|add|deploy|apply|run|start|restart|scale|edit|import|enable|attach|resize|up)(?:-[a-z-]+)?$",
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes {noun} resources with {sub}"
+  }
+ ],
+ "always": [
+  {
+   "flag": [
+    "--dry-run"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "previews {sub} without changing anything"
+  },
+  {
+   "flag": [
+    "--help",
+    "-help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

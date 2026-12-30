@@ -1,0 +1,22 @@
+{
+  "tool": "ldapmodify",
+  "noun": "LDAP",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "N.system_change",
+    "say": "changes entries of an LDAP directory"
+  },
+  "valueFlags": [
+    "-H",
+    "-D",
+    "-w",
+    "-y",
+    "-f",
+    "-p",
+    "-h",
+    "-Y",
+    "-U"
+  ]
+}

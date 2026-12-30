@@ -6,18 +6,26 @@
   "install": {
    "kind": "change",
    "level": 0,
-   "say": "installs or updates dnf packages",
+   "say": "installs the dnf package{s} {target}",
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "installs dnf packages",
+   "target": {
+    "names": true
+   }
   },
   "reinstall": {
    "kind": "change",
    "level": 0,
-   "say": "installs or updates dnf packages",
+   "say": "installs the dnf package{s} {target}",
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "installs dnf packages",
+   "target": {
+    "names": true
+   }
   },
   "update": {
    "kind": "change",
@@ -70,38 +78,41 @@
   "remove": {
    "kind": "destroy",
    "level": 1,
-   "say": "removes dnf packages",
+   "say": "removes the dnf package{s} {target}",
    "rule": "G.pkg_remove",
    "target": {
-    "rest": true
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "removes dnf packages"
   },
   "erase": {
    "kind": "destroy",
    "level": 1,
-   "say": "removes dnf packages",
+   "say": "removes the dnf package{s} {target}",
    "rule": "G.pkg_remove",
    "target": {
-    "rest": true
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "removes dnf packages"
   },
   "autoremove": {
    "kind": "destroy",
    "level": 1,
-   "say": "removes dnf packages",
+   "say": "removes the dnf package{s} {target}",
    "rule": "G.pkg_remove",
    "target": {
-    "rest": true
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "removes dnf packages"
   },
   "groupremove": {
    "kind": "destroy",
@@ -169,10 +180,66 @@
    "kind": "change",
    "level": 0,
    "say": "updates the dnf cache"
+  },
+  "config-manager": {
+   "kind": "change",
+   "level": 1,
+   "rule": "N.system_change",
+   "say": "changes the package sources"
+  },
+  "module remove": {
+   "kind": "change",
+   "level": 1,
+   "rule": "N.system_change",
+   "say": "removes a package module"
+  },
+  "module install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs a package module"
+  },
+  "module enable": {
+   "kind": "change",
+   "level": 0,
+   "say": "turns on a package module"
+  },
+  "module disable": {
+   "kind": "change",
+   "level": 0,
+   "say": "turns off a package module"
+  },
+  "module list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the package modules"
+  },
+  "module reset": {
+   "kind": "change",
+   "level": 0,
+   "say": "resets a package module"
   }
  },
  "aliases": [
   "dnf5",
   "microdnf"
+ ],
+ "valueFlags": [
+  "--enablerepo",
+  "--disablerepo",
+  "--repo",
+  "--repoid",
+  "--setopt",
+  "-x",
+  "--exclude",
+  "--excludepkgs",
+  "--releasever",
+  "--installroot",
+  "-c",
+  "--config",
+  "--disableplugin",
+  "--enableplugin",
+  "--forcearch",
+  "-d",
+  "-e"
  ]
 }

@@ -125,8 +125,8 @@ deployment ran with **all policies off for 18 days** because the default pack
 fired an approval roughly every ten seconds. Therefore:
 
 - **The default policy pack is narrowly scoped.** Its explicit rules hold
-  protected-target destruction, force pushes, secret-file writes, and
-  classified real-money purchases. A risk score or project cleanup command
+  protected-target destruction, force pushes, classified real-money
+  purchases, and writing a secret file, from any tool. A risk score or project cleanup command
   alone is not a universal hold. The [pack source](app/lib/guardrails/packs/catastrophe-only/policies.yml)
   and the instance's active Short List determine the actual interruption set.
 - **Calibration ships on, in its constitutional mode.** The controller runs

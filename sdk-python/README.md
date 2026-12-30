@@ -340,6 +340,8 @@ act can't satisfy an Evidence Required policy.
 **Client-side scrub.** Before an `act` is sent, `Authorization`/`Cookie`/`x-api-key`
 header values are stripped and `oc_live_*`/`sk-*`/`ghp_*`/`Bearer …` tokens and
 `password=`/`token=`/`secret=` substrings are masked in command/body excerpts.
+A mask covers the value only, never the command after it: `token=x;rm -rf ~` is
+sent as `token=[REDACTED];rm -rf ~`, so the server still sees what runs.
 The pure helper is exported for testing: `from dashclaw import scrub_act`. The
 server still re-redacts — this is defense in depth, not the only layer.
 

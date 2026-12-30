@@ -1,0 +1,47 @@
+{
+  "tool": "lvconvert",
+  "noun": "disk volumes",
+  "domain": "sys",
+  "valueFlags": [
+    "-c",
+    "--chunksize",
+    "-Z",
+    "--zero",
+    "--type",
+    "--poolmetadata",
+    "--thinpool",
+    "--cachepool",
+    "-m",
+    "--mirrors"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "G.disk",
+    "say": "changes the type of a disk volume",
+    "when": [
+      {
+        "flag": [
+          "--thinpool",
+          "--cachepool",
+          "--merge",
+          "--mergesnapshot"
+        ],
+        "kind": "destroy",
+        "level": 2,
+        "rule": "H1.device",
+        "say": "converts a disk volume, which erases what it holds"
+      },
+      {
+        "flag": [
+          "-t",
+          "--test"
+        ],
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "tests what would change without changing the disk"
+      }
+    ]
+  }
+}

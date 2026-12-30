@@ -166,18 +166,18 @@ Boots Next.js, hits the critical routes, and reports which (if any) fail to resp
 
 ### Pretool not firing
 - Verify `.claude/settings.json` has PreToolUse hook configured
-- Check matcher pattern: `Bash|Edit|Write|MultiEdit`
+- Check the PreToolUse matcher: it should be `*` (every tool). A list of names is an older install; re-run the installer to widen it
 - Verify Python is available: `python --version`
 - Check hook script path is correct relative to project root
 
 ### Pretool allows everything
-- Check `DASHCLAW_HOOK_MODE` — if set to `observe`, it logs but never blocks
+- Check `DASHCLAW_HOOK_MODE` in the environment and in the `.env` next to the installed hook scripts: if set to `observe`, it logs but never blocks. A project's `.env` cannot set `observe`
 - Check `DASHCLAW_RISK_THRESHOLD` — default is 60, lower it to catch more
 - Verify policies exist: `curl -H "x-api-key: $KEY" $URL/api/policies`
 
 ### Pretool blocks everything
 - Check guard policies — a too-broad policy may be catching all actions
-- Try `DASHCLAW_HOOK_MODE=observe` first to understand what's being caught
+- Try `DASHCLAW_HOOK_MODE=observe` first to understand what's being caught. Set it in the environment or in the `.env` next to the installed hook scripts, the hook ignores it in a project's `.env`
 - Check risk scoring — are file operations being scored too high?
 
 ### Posttool not recording outcomes

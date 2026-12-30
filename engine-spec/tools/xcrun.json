@@ -1,0 +1,33 @@
+{
+  "tool": "xcrun",
+  "noun": "xcrun",
+  "domain": "build",
+  "valueFlags": [
+    "--sdk",
+    "-sdk",
+    "--toolchain",
+    "-toolchain"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs an Xcode tool",
+    "exec": {
+      "fromPos": 0
+    },
+    "when": [
+      {
+        "flag": [
+          "--find",
+          "--show-sdk-path",
+          "--show-sdk-version",
+          "--show-sdk-platform-path",
+          "--version"
+        ],
+        "kind": "read",
+        "say": "shows where an Xcode tool is",
+        "exec": {}
+      }
+    ]
+  }
+}

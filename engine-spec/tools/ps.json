@@ -5,13 +5,31 @@
   "fallback": {
     "kind": "read",
     "level": 0,
-    "say": "lists running processes"
+    "say": "lists running processes",
+    "when": [
+      {
+        "level": 2,
+        "rule": "H5.secret_print",
+        "say": "prints the environment of running processes",
+        "pos": 0,
+        "re": "^[auxwfl]*e[auxwfl]*$"
+      }
+    ]
   },
   "sub": {
     "": {
       "kind": "read",
       "level": 0,
-      "say": "lists running processes"
+      "say": "lists running processes",
+      "when": [
+        {
+          "level": 2,
+          "rule": "H5.secret_print",
+          "say": "prints the environment of running processes",
+          "pos": 0,
+          "re": "^[auxwfl]*e[auxwfl]*$"
+        }
+      ]
     }
   },
   "valueFlags": [

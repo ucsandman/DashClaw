@@ -1,0 +1,25 @@
+{
+ "tool": "rke2-uninstall.sh",
+ "noun": "Kubernetes",
+ "domain": "k8s",
+ "sub": {
+  "": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.k8s_delete",
+   "say": "removes the RKE2 cluster and all its data",
+   "flags": [
+    "destructive"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "destroy",
+  "level": 2,
+  "rule": "H3.k8s_delete",
+  "say": "removes the RKE2 cluster and all its data",
+  "flags": [
+   "destructive"
+  ]
+ }
+}

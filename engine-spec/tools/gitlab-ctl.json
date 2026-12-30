@@ -1,0 +1,60 @@
+{
+  "tool": "gitlab-ctl",
+  "noun": "GitLab",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows the state of the GitLab server"
+  },
+  "sub": {
+    "stop": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H9.service_stop",
+      "say": "stops the GitLab server"
+    },
+    "kill": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H9.service_stop",
+      "say": "stops the GitLab server"
+    },
+    "graceful-kill": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H9.service_stop",
+      "say": "stops the GitLab server"
+    },
+    "restart": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.service_restart",
+      "say": "restarts the GitLab server"
+    },
+    "hup": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.service_restart",
+      "say": "reloads the GitLab server"
+    },
+    "reconfigure": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "applies the settings of the GitLab server"
+    },
+    "start": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.service",
+      "say": "starts the GitLab server"
+    },
+    "cleanse": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H3.volume",
+      "say": "deletes all data of the GitLab server"
+    }
+  }
+}

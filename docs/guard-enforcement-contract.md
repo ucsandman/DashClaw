@@ -79,6 +79,11 @@ with the same name and default:
 | Python hooks (`dashclaw_pretool.py`) | `block` — unreachable instance blocks the tool call | proceed ungoverned, stderr notice |
 | MCP server (`dashclaw_guard` / `dashclaw_record`) | `block` — fail-closed result above | `decision: "allow"` with `degraded: true` |
 
+The hooks take `allow` and `warn` only from the environment or from the `.env`
+next to the installed hook scripts. A project's own `.env` cannot loosen the
+guard ([hook configuration](../hooks/README.md#configuration)). The MCP server
+reads its environment only.
+
 `dashclaw_record` fails **loud**: a transport failure returns
 `recorded: false` plus an explicit "the action was NOT written to the audit
 ledger" error and retry guidance — never a silent continue.

@@ -1,0 +1,15 @@
+{
+  "tool": "osascript",
+  "noun": "AppleScript",
+  "domain": "sys",
+  "valueFlags": [
+    "-e",
+    "-l"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs an AppleScript",
+    "handler": "power"
+  }
+}

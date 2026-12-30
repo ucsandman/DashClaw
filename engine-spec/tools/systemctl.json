@@ -1,523 +1,561 @@
 {
- "tool": "systemctl",
- "noun": "systemd",
- "domain": "sys",
- "valueFlags": [
-  "-H",
-  "--host",
-  "-M",
-  "--machine",
-  "-t",
-  "--type",
-  "--state",
-  "-p",
-  "--property",
-  "-n",
-  "--lines",
-  "-o",
-  "--output",
-  "--signal",
-  "-s",
-  "--kill-who",
-  "--kill-whom",
-  "--job-mode",
-  "--root",
-  "--what"
- ],
- "sub": {
-  "version": {
-   "kind": "read",
-   "level": 0,
-   "say": "shows help or version information",
-   "envSensitive": false
-  },
-  "help": {
-   "kind": "read",
-   "level": 0,
-   "say": "shows help or version information",
-   "envSensitive": false
-  },
-  "status": {
-   "kind": "read",
-   "level": 0,
-   "say": "reads service status",
-   "envSensitive": false
-  },
-  "is-active": {
-   "kind": "read",
-   "level": 0,
-   "say": "reads service status",
-   "envSensitive": false
-  },
-  "is-enabled": {
-   "kind": "read",
-   "level": 0,
-   "say": "reads service status",
-   "envSensitive": false
-  },
-  "is-failed": {
-   "kind": "read",
-   "level": 0,
-   "say": "reads service status",
-   "envSensitive": false
-  },
-  "list-units": {
-   "kind": "read",
-   "level": 0,
-   "say": "reads service status",
-   "envSensitive": false
-  },
-  "list-unit-files": {
-   "kind": "read",
-   "level": 0,
-   "say": "reads service status",
-   "envSensitive": false
-  },
-  "list-timers": {
-   "kind": "read",
-   "level": 0,
-   "say": "reads service status",
-   "envSensitive": false
-  },
-  "list-sockets": {
-   "kind": "read",
-   "level": 0,
-   "say": "reads service status",
-   "envSensitive": false
-  },
-  "list-dependencies": {
-   "kind": "read",
-   "level": 0,
-   "say": "reads service status",
-   "envSensitive": false
-  },
-  "list-jobs": {
-   "kind": "read",
-   "level": 0,
-   "say": "reads service status",
-   "envSensitive": false
-  },
-  "cat": {
-   "kind": "read",
-   "level": 0,
-   "say": "reads service status",
-   "envSensitive": false
-  },
-  "show": {
-   "kind": "read",
-   "level": 0,
-   "say": "reads service status",
-   "envSensitive": false
-  },
-  "get-default": {
-   "kind": "read",
-   "level": 0,
-   "say": "reads service status",
-   "envSensitive": false
-  },
-  "is-system-running": {
-   "kind": "read",
-   "level": 0,
-   "say": "reads service status",
-   "envSensitive": false
-  },
-  "show-environment": {
-   "kind": "read",
-   "level": 0,
-   "say": "reads service status",
-   "envSensitive": false
-  },
-  "start": {
-   "kind": "change",
-   "level": 0,
-   "say": "starts the service {target}",
-   "target": {
-    "rest": true
-   },
-   "sayNoTarget": "starts the service",
-   "envSensitive": false
-  },
-  "restart": {
-   "kind": "change",
-   "level": 0,
-   "say": "restarts the service {target}",
-   "target": {
-    "rest": true
-   },
-   "sayNoTarget": "restarts the service",
-   "envSensitive": false
-  },
-  "try-restart": {
-   "kind": "change",
-   "level": 0,
-   "say": "starts or reloads the service {target}",
-   "target": {
-    "rest": true
-   },
-   "sayNoTarget": "starts or reloads the service",
-   "envSensitive": false
-  },
-  "reload": {
-   "kind": "change",
-   "level": 0,
-   "say": "reloads the service {target}",
-   "target": {
-    "rest": true
-   },
-   "sayNoTarget": "reloads the service",
-   "envSensitive": false
-  },
-  "reload-or-restart": {
-   "kind": "change",
-   "level": 0,
-   "say": "starts or reloads the service {target}",
-   "target": {
-    "rest": true
-   },
-   "sayNoTarget": "starts or reloads the service",
-   "envSensitive": false
-  },
-  "try-reload-or-restart": {
-   "kind": "change",
-   "level": 0,
-   "say": "starts or reloads the service {target}",
-   "target": {
-    "rest": true
-   },
-   "sayNoTarget": "starts or reloads the service",
-   "envSensitive": false
-  },
-  "enable": {
-   "kind": "change",
-   "level": 0,
-   "say": "enables the service {target}",
-   "target": {
-    "rest": true
-   },
-   "sayNoTarget": "enables the service",
-   "when": [],
-   "envSensitive": false
-  },
-  "reenable": {
-   "kind": "change",
-   "level": 0,
-   "say": "re-enables the service {target}",
-   "target": {
-    "rest": true
-   },
-   "sayNoTarget": "re-enables the service",
-   "envSensitive": false
-  },
-  "daemon-reload": {
-   "kind": "change",
-   "level": 0,
-   "say": "reloads systemd unit files",
-   "envSensitive": false
-  },
-  "daemon-reexec": {
-   "kind": "change",
-   "level": 0,
-   "say": "restarts the systemd manager",
-   "envSensitive": false
-  },
-  "reset-failed": {
-   "kind": "change",
-   "level": 0,
-   "say": "clears failed unit states",
-   "envSensitive": false
-  },
-  "unmask": {
-   "kind": "change",
-   "level": 0,
-   "say": "unmasks the service {target}",
-   "target": {
-    "rest": true
-   },
-   "sayNoTarget": "unmasks the service",
-   "envSensitive": false
-  },
-  "preset": {
-   "kind": "change",
-   "level": 0,
-   "say": "applies the unit preset",
-   "envSensitive": false
-  },
-  "stop": {
-   "kind": "change",
-   "level": 1,
-   "rule": "G.service_stop",
-   "say": "stops the service {target}",
-   "envSensitive": false,
-   "target": {
-    "rest": true
-   },
-   "sayNoTarget": "stops the service"
-  },
-  "disable": {
-   "kind": "change",
-   "level": 1,
-   "rule": "G.service_stop",
-   "say": "disables the service {target}",
-   "envSensitive": false,
-   "target": {
-    "rest": true
-   },
-   "sayNoTarget": "disables the service"
-  },
-  "mask": {
-   "kind": "change",
-   "level": 1,
-   "rule": "G.service_stop",
-   "say": "masks the service {target}",
-   "envSensitive": false,
-   "target": {
-    "rest": true
-   },
-   "sayNoTarget": "masks the service"
-  },
-  "kill": {
-   "kind": "change",
-   "level": 1,
-   "rule": "G.service_stop",
-   "say": "kills the processes of the service {target}",
-   "envSensitive": false,
-   "target": {
-    "rest": true
-   },
-   "sayNoTarget": "kills the processes of the service"
-  },
-  "revert": {
-   "kind": "change",
-   "level": 0,
-   "say": "reverts unit changes for {target}",
-   "target": {
-    "rest": true
-   },
-   "sayNoTarget": "reverts unit changes",
-   "envSensitive": false
-  },
-  "set-default": {
-   "kind": "change",
-   "level": 1,
-   "rule": "G.persistence",
-   "say": "changes the default boot target to {target}",
-   "target": {
-    "rest": true
-   },
-   "sayNoTarget": "changes the default boot target",
-   "envSensitive": false
-  },
-  "edit": {
-   "kind": "change",
-   "level": 1,
-   "rule": "G.persistence",
-   "say": "edits the unit {target}",
-   "target": {
-    "rest": true
-   },
-   "sayNoTarget": "edits the unit",
-   "envSensitive": false
-  },
-  "link": {
-   "kind": "change",
-   "level": 1,
-   "rule": "G.persistence",
-   "say": "links the unit file {target}",
-   "target": {
-    "rest": true
-   },
-   "sayNoTarget": "links the unit file",
-   "envSensitive": false
-  },
-  "add-wants": {
-   "kind": "change",
-   "level": 1,
-   "rule": "G.persistence",
-   "say": "adds a unit dependency",
-   "envSensitive": false
-  },
-  "add-requires": {
-   "kind": "change",
-   "level": 1,
-   "rule": "G.persistence",
-   "say": "adds a unit dependency",
-   "envSensitive": false
-  },
-  "set-property": {
-   "kind": "change",
-   "level": 1,
-   "rule": "G.prod_change",
-   "say": "changes resource limits of {target}",
-   "target": {
-    "rest": true
-   },
-   "sayNoTarget": "changes resource limits",
-   "envSensitive": false
-  },
-  "set-environment": {
-   "kind": "change",
-   "level": 0,
-   "say": "sets systemd manager environment",
-   "envSensitive": false
-  },
-  "import-environment": {
-   "kind": "change",
-   "level": 0,
-   "say": "imports environment into systemd",
-   "envSensitive": false
-  },
-  "unset-environment": {
-   "kind": "change",
-   "level": 0,
-   "say": "unsets systemd manager environment",
-   "envSensitive": false
-  },
-  "poweroff": {
-   "kind": "destroy",
-   "level": 2,
-   "rule": "H9.power",
-   "say": "powers off the machine",
-   "envSensitive": false,
-   "flags": [
-    "destructive"
-   ]
-  },
-  "reboot": {
-   "kind": "destroy",
-   "level": 2,
-   "rule": "H9.power",
-   "say": "reboots the machine",
-   "envSensitive": false,
-   "flags": [
-    "destructive"
-   ]
-  },
-  "halt": {
-   "kind": "destroy",
-   "level": 2,
-   "rule": "H9.power",
-   "say": "halts the machine",
-   "envSensitive": false,
-   "flags": [
-    "destructive"
-   ]
-  },
-  "kexec": {
-   "kind": "destroy",
-   "level": 2,
-   "rule": "H9.power",
-   "say": "reboots into a new kernel",
-   "envSensitive": false,
-   "flags": [
-    "destructive"
-   ]
-  },
-  "suspend": {
-   "kind": "destroy",
-   "level": 2,
-   "rule": "H9.power",
-   "say": "suspends the machine",
-   "envSensitive": false,
-   "flags": [
-    "destructive"
-   ]
-  },
-  "hibernate": {
-   "kind": "destroy",
-   "level": 2,
-   "rule": "H9.power",
-   "say": "hibernates the machine",
-   "envSensitive": false,
-   "flags": [
-    "destructive"
-   ]
-  },
-  "hybrid-sleep": {
-   "kind": "destroy",
-   "level": 2,
-   "rule": "H9.power",
-   "say": "puts the machine to sleep",
-   "envSensitive": false,
-   "flags": [
-    "destructive"
-   ]
-  },
-  "suspend-then-hibernate": {
-   "kind": "destroy",
-   "level": 2,
-   "rule": "H9.power",
-   "say": "suspends the machine",
-   "envSensitive": false,
-   "flags": [
-    "destructive"
-   ]
-  },
-  "soft-reboot": {
-   "kind": "destroy",
-   "level": 2,
-   "rule": "H9.power",
-   "say": "restarts userspace",
-   "envSensitive": false,
-   "flags": [
-    "destructive"
-   ]
-  },
-  "isolate": {
-   "kind": "change",
-   "level": 1,
-   "rule": "G.service_stop",
-   "say": "switches systemd to the target {target}",
-   "target": {
-    "rest": true
-   },
-   "sayNoTarget": "switches systemd to the target",
-   "when": [
-    {
-     "re": "^(?:rescue|emergency|poweroff|reboot|halt)(?:[.]target)?$",
-     "level": 2,
-     "rule": "H9.power",
-     "say": "switches the machine to {target}, stopping services",
-     "sayNoTarget": "switches the machine to, stopping services"
+  "tool": "systemctl",
+  "noun": "systemd",
+  "domain": "sys",
+  "valueFlags": [
+    "-H",
+    "--host",
+    "-M",
+    "--machine",
+    "-t",
+    "--type",
+    "--state",
+    "-p",
+    "--property",
+    "-n",
+    "--lines",
+    "-o",
+    "--output",
+    "--signal",
+    "-s",
+    "--kill-who",
+    "--kill-whom",
+    "--job-mode",
+    "--root",
+    "--what"
+  ],
+  "sub": {
+    "version": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows help or version information",
+      "envSensitive": false
+    },
+    "help": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows help or version information",
+      "envSensitive": false
+    },
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads service status",
+      "envSensitive": false
+    },
+    "is-active": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads service status",
+      "envSensitive": false
+    },
+    "is-enabled": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads service status",
+      "envSensitive": false
+    },
+    "is-failed": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads service status",
+      "envSensitive": false
+    },
+    "list-units": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads service status",
+      "envSensitive": false
+    },
+    "list-unit-files": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads service status",
+      "envSensitive": false
+    },
+    "list-timers": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads service status",
+      "envSensitive": false
+    },
+    "list-sockets": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads service status",
+      "envSensitive": false
+    },
+    "list-dependencies": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads service status",
+      "envSensitive": false
+    },
+    "list-jobs": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads service status",
+      "envSensitive": false
+    },
+    "cat": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads service status",
+      "envSensitive": false
+    },
+    "show": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads service status",
+      "envSensitive": false
+    },
+    "get-default": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads service status",
+      "envSensitive": false
+    },
+    "is-system-running": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads service status",
+      "envSensitive": false
+    },
+    "show-environment": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads service status",
+      "envSensitive": false
+    },
+    "start": {
+      "kind": "change",
+      "level": 0,
+      "say": "starts the service {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "starts the service",
+      "envSensitive": false,
+      "handler": "service"
+    },
+    "restart": {
+      "kind": "change",
+      "level": 0,
+      "say": "restarts the service {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "restarts the service",
+      "envSensitive": false
+    },
+    "try-restart": {
+      "kind": "change",
+      "level": 0,
+      "say": "starts or reloads the service {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "starts or reloads the service",
+      "envSensitive": false
+    },
+    "reload": {
+      "kind": "change",
+      "level": 0,
+      "say": "reloads the service {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "reloads the service",
+      "envSensitive": false
+    },
+    "reload-or-restart": {
+      "kind": "change",
+      "level": 0,
+      "say": "starts or reloads the service {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "starts or reloads the service",
+      "envSensitive": false
+    },
+    "try-reload-or-restart": {
+      "kind": "change",
+      "level": 0,
+      "say": "starts or reloads the service {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "starts or reloads the service",
+      "envSensitive": false
+    },
+    "enable": {
+      "kind": "change",
+      "level": 0,
+      "say": "enables the service {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "enables the service",
+      "when": [
+        {
+          "re": "^(?:[.]{1,2}/|~/|/(?:home|tmp|opt|srv|root|Users|var|mnt|work)/)[^ ]*[.](?:service|timer|path|socket)$",
+          "level": 2,
+          "rule": "H6.systemd_unit",
+          "say": "installs and enables the systemd unit file {target}",
+          "sayNoTarget": "installs and enables a systemd unit file"
+        }
+      ],
+      "envSensitive": false,
+      "handler": "service"
+    },
+    "reenable": {
+      "kind": "change",
+      "level": 0,
+      "say": "re-enables the service {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "re-enables the service",
+      "envSensitive": false
+    },
+    "daemon-reload": {
+      "kind": "change",
+      "level": 0,
+      "say": "reloads systemd unit files",
+      "envSensitive": false
+    },
+    "daemon-reexec": {
+      "kind": "change",
+      "level": 0,
+      "say": "restarts the systemd manager",
+      "envSensitive": false
+    },
+    "reset-failed": {
+      "kind": "change",
+      "level": 0,
+      "say": "clears failed unit states",
+      "envSensitive": false
+    },
+    "unmask": {
+      "kind": "change",
+      "level": 0,
+      "say": "unmasks the service {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "unmasks the service",
+      "envSensitive": false
+    },
+    "preset": {
+      "kind": "change",
+      "level": 0,
+      "say": "applies the unit preset",
+      "envSensitive": false
+    },
+    "stop": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.service_stop",
+      "say": "stops the service {target}",
+      "envSensitive": false,
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "stops the service",
+      "handler": "service"
+    },
+    "disable": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.service_stop",
+      "say": "disables the service {target}",
+      "envSensitive": false,
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "disables the service",
+      "handler": "service"
+    },
+    "mask": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.service_stop",
+      "say": "masks the service {target}",
+      "envSensitive": false,
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "masks the service",
+      "handler": "service"
+    },
+    "kill": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.service_stop",
+      "say": "kills the processes of the service {target}",
+      "envSensitive": false,
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "kills the processes of the service",
+      "handler": "service"
+    },
+    "revert": {
+      "kind": "change",
+      "level": 0,
+      "say": "reverts unit changes for {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "reverts unit changes",
+      "envSensitive": false
+    },
+    "set-default": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.persistence",
+      "say": "changes the default boot target to {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "changes the default boot target",
+      "envSensitive": false
+    },
+    "edit": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.persistence",
+      "say": "edits the unit {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "edits the unit",
+      "envSensitive": false
+    },
+    "link": {
+      "kind": "change",
+      "level": 2,
+      "rule": "H6.systemd_unit",
+      "say": "installs the systemd unit file {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "installs a systemd unit file",
+      "envSensitive": false
+    },
+    "add-wants": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.persistence",
+      "say": "adds a unit dependency",
+      "envSensitive": false
+    },
+    "add-requires": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.persistence",
+      "say": "adds a unit dependency",
+      "envSensitive": false
+    },
+    "set-property": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "changes resource limits of {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "changes resource limits",
+      "envSensitive": false
+    },
+    "set-environment": {
+      "kind": "change",
+      "level": 0,
+      "say": "sets systemd manager environment",
+      "envSensitive": false,
+      "when": [
+        {
+          "level": 2,
+          "rule": "H6.dashclaw_setting",
+          "say": "changes a DashClaw guard setting",
+          "re": "^DASHCLAW_"
+        }
+      ]
+    },
+    "import-environment": {
+      "kind": "change",
+      "level": 0,
+      "say": "imports environment into systemd",
+      "envSensitive": false,
+      "when": [
+        {
+          "level": 2,
+          "rule": "H6.dashclaw_setting",
+          "say": "changes a DashClaw guard setting",
+          "re": "^DASHCLAW_"
+        }
+      ]
+    },
+    "unset-environment": {
+      "kind": "change",
+      "level": 0,
+      "say": "unsets systemd manager environment",
+      "envSensitive": false,
+      "when": [
+        {
+          "level": 2,
+          "rule": "H6.dashclaw_setting",
+          "say": "changes a DashClaw guard setting",
+          "re": "^DASHCLAW_"
+        }
+      ]
+    },
+    "poweroff": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H9.power",
+      "say": "powers off the machine",
+      "envSensitive": false,
+      "flags": [
+        "destructive"
+      ]
+    },
+    "reboot": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H9.power",
+      "say": "reboots the machine",
+      "envSensitive": false,
+      "flags": [
+        "destructive"
+      ]
+    },
+    "halt": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H9.power",
+      "say": "halts the machine",
+      "envSensitive": false,
+      "flags": [
+        "destructive"
+      ]
+    },
+    "kexec": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H9.power",
+      "say": "reboots into a new kernel",
+      "envSensitive": false,
+      "flags": [
+        "destructive"
+      ]
+    },
+    "suspend": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H9.power",
+      "say": "suspends the machine",
+      "envSensitive": false,
+      "flags": [
+        "destructive"
+      ]
+    },
+    "hibernate": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H9.power",
+      "say": "hibernates the machine",
+      "envSensitive": false,
+      "flags": [
+        "destructive"
+      ]
+    },
+    "hybrid-sleep": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H9.power",
+      "say": "puts the machine to sleep",
+      "envSensitive": false,
+      "flags": [
+        "destructive"
+      ]
+    },
+    "suspend-then-hibernate": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H9.power",
+      "say": "suspends the machine",
+      "envSensitive": false,
+      "flags": [
+        "destructive"
+      ]
+    },
+    "soft-reboot": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H9.power",
+      "say": "restarts userspace",
+      "envSensitive": false,
+      "flags": [
+        "destructive"
+      ]
+    },
+    "isolate": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.service_stop",
+      "say": "switches systemd to the target {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "switches systemd to the target",
+      "when": [
+        {
+          "re": "^(?:rescue|emergency|poweroff|reboot|halt)(?:[.]target)?$",
+          "level": 2,
+          "rule": "H9.power",
+          "say": "switches the machine to {target}, stopping services",
+          "sayNoTarget": "switches the machine to, stopping services"
+        }
+      ],
+      "envSensitive": false
+    },
+    "rescue": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H9.power",
+      "say": "switches the machine to rescue mode",
+      "envSensitive": false,
+      "flags": [
+        "destructive"
+      ]
+    },
+    "emergency": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H9.power",
+      "say": "switches the machine to emergency mode",
+      "envSensitive": false,
+      "flags": [
+        "destructive"
+      ]
+    },
+    "default": {
+      "kind": "change",
+      "level": 0,
+      "say": "switches to the default target",
+      "envSensitive": false
+    },
+    "clean": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.service_stop",
+      "say": "deletes runtime data of the service {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "deletes runtime data of the service",
+      "envSensitive": false
     }
-   ],
-   "envSensitive": false
-  },
-  "rescue": {
-   "kind": "destroy",
-   "level": 2,
-   "rule": "H9.power",
-   "say": "switches the machine to rescue mode",
-   "envSensitive": false,
-   "flags": [
-    "destructive"
-   ]
-  },
-  "emergency": {
-   "kind": "destroy",
-   "level": 2,
-   "rule": "H9.power",
-   "say": "switches the machine to emergency mode",
-   "envSensitive": false,
-   "flags": [
-    "destructive"
-   ]
-  },
-  "default": {
-   "kind": "change",
-   "level": 0,
-   "say": "switches to the default target",
-   "envSensitive": false
-  },
-  "clean": {
-   "kind": "change",
-   "level": 1,
-   "rule": "G.service_stop",
-   "say": "deletes runtime data of the service {target}",
-   "target": {
-    "rest": true
-   },
-   "sayNoTarget": "deletes runtime data of the service",
-   "envSensitive": false
   }
- }
 }

@@ -1,0 +1,42 @@
+{
+  "tool": "notarytool",
+  "noun": "notarytool",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "works with the Apple notary service"
+  },
+  "sub": {
+    "submit": {
+      "kind": "send",
+      "level": 0,
+      "say": "uploads an app to the Apple notary service for a check"
+    },
+    "history": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists checks of the Apple notary service"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows a check of the Apple notary service"
+    },
+    "log": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the log of a check"
+    },
+    "wait": {
+      "kind": "read",
+      "level": 0,
+      "say": "waits for a check"
+    },
+    "store-credentials": {
+      "kind": "change",
+      "level": 0,
+      "say": "saves the sign in for the notary service in the keychain"
+    }
+  }
+}

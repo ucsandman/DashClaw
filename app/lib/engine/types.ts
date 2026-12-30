@@ -68,7 +68,7 @@ export interface Report {
   v: 1;
   verdict: Verdict;
   level: Level;
-  /** Sorted unique rule codes of the effects with level above 0. */
+  /** Unique rule codes of the effects with level above 0: the rules that hold the call first, then the notes, each in ASCII order. */
   rules: string[];
   /** Sorted unique evidence flags for the policy layer. See FLAGS. */
   flags: string[];
@@ -175,7 +175,7 @@ export interface Compound {
   bodies: Script[];
   /** Loop variable for 'for', function name for 'func', '' otherwise. */
   name: string;
-  /** Words after "in" for 'for', the subject word for 'case', else empty. */
+  /** Words after "in" for 'for', the subject word for 'case' (in sh followed by the patterns of each body, joined by |), else empty. */
   items: Word[];
   redirects: Redirect[];
 }
@@ -269,8 +269,11 @@ export interface SpecEntry {
   level?: Level;
   /** Rubric code when level is above 0: "H3.storage". */
   rule?: string;
-  /** Where the target is: positional index, flag value, or every positional joined by a space. */
-  target?: { pos?: number; flag?: string[]; rest?: boolean };
+  /**
+   * Where the target is: positional index, flag value, or every positional joined by a space.
+   * names: every positional by name, at most three, then "and N more"; {s} in the phrase is the plural s.
+   */
+  target?: { pos?: number; flag?: string[]; rest?: boolean; names?: boolean };
   /** Verb phrase. Slots: {target} {noun} {sub} {tool}. */
   say?: string;
   /** Phrase used when the target is missing or dynamic. Defaults to say with {target} rendered as "an unnamed target". */
@@ -286,8 +289,8 @@ export interface SpecEntry {
   when?: Array<SpecCondition & SpecEntry>;
   /** Name of a built in handler that takes over ("rm", "git", "curl"). The other fields are then defaults. */
   handler?: string;
-  /** How to pull SQL (or Mongo / Redis text) out of the arguments for sql.ts. */
-  sql?: { flags?: string[]; fileFlags?: string[]; stdin?: boolean; pos?: number; dialect?: 'sql' | 'mongo' | 'redis' };
+  /** How to pull SQL (or Mongo / Redis text) out of the arguments for sql.ts. filePos: positionals from this index on are script files. */
+  sql?: { flags?: string[]; fileFlags?: string[]; filePos?: number; stdin?: boolean; pos?: number; dialect?: 'sql' | 'mongo' | 'redis' };
   /**
    * A nested command to analyse: words after "--", words from a positional on, or a flag whose value is shell text.
    * eachArg: every positional is its own shell command string (concurrently "npm:a" "rm -rf x").
@@ -314,8 +317,9 @@ export interface ToolSpec {
   /**
    * Where the call names its environment: flag values, env assignments, and whether positionals count.
    * fixed: the environment class is always this one (awslocal is always 'local').
+   * fileFlags: flags that name a settings file, where only the file name counts, not its folder (-var-file).
    */
-  env?: { flags?: string[]; vars?: string[]; positional?: boolean; fixed?: string };
+  env?: { flags?: string[]; fileFlags?: string[]; vars?: string[]; positional?: boolean; fixed?: string };
   /**
    * Name of another tool whose sub, verbs, fallback, valueFlags, skipWords and always this tool uses
    * wherever it does not define its own (awslocal inherits aws). One level only.

@@ -163,10 +163,7 @@
   "version": {
    "kind": "read",
    "level": 0,
-   "say": "shows the CockroachDB version",
-   "flags": [
-    "database"
-   ]
+   "say": "shows the CockroachDB version"
   },
   "workload init": {
    "kind": "change",
@@ -236,10 +233,7 @@
   "sqlfmt": {
    "kind": "read",
    "level": 0,
-   "say": "formats SQL text",
-   "flags": [
-    "database"
-   ]
+   "say": "formats SQL text"
   },
   "quit": {
    "kind": "destroy",

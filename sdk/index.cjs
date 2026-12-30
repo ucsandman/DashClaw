@@ -40,14 +40,22 @@ function makeLazyErrorClass(name) {
   return Placeholder;
 }
 
+// The server judges the scrubbed act, so a mask must never swallow a command:
+// `token=1;rm -rf ~`, `token= rm -rf ~` and PowerShell's `$token = Remove-Item ~`
+// all run what follows. The value ends at shell punctuation, a space after `=`
+// counts only when one stands before it, and an assignment to a $variable is left
+// alone (a literal there needs quotes, so bare text is a command). Shared
+// vectors: __tests__/fixtures/act-masking-vectors.json.
+const SCRUB_KV_RE = /(\$[A-Za-z0-9_:{.[\]]*)?(password|token|secret)(?:=|[ \t]+=[ \t]*)[^\s&"';|<>()`$]+/gi;
+
 function scrubActText(text) {
   if (typeof text !== 'string' || !text) return text;
   return text
     .replace(/oc_live_[A-Za-z0-9_-]+/g, '[REDACTED]')
-    .replace(/sk-[A-Za-z0-9_-]{10,}/g, '[REDACTED]')
+    .replace(/(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{10,}/g, '[REDACTED]')
     .replace(/ghp_[A-Za-z0-9]{20,}/g, '[REDACTED]')
-    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
-    .replace(/(password|token|secret)\s*=\s*[^\s&"']+/gi, (_match, key) => `${key}=[REDACTED]`);
+    .replace(/Bearer[ \t]+[A-Za-z0-9._-]{16,}/gi, 'Bearer [REDACTED]')
+    .replace(SCRUB_KV_RE, (m, variable, key) => (variable ? m : `${key}=[REDACTED]`));
 }
 
 function scrubAct(act) {

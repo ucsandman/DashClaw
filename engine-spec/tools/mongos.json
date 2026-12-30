@@ -1,0 +1,38 @@
+{
+  "tool": "mongos",
+  "noun": "MongoDB router",
+  "domain": "db",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "starts a MongoDB router"
+  },
+  "valueFlags": [
+    "--config",
+    "-f",
+    "--configdb",
+    "--bind_ip",
+    "--port",
+    "--logpath",
+    "--keyFile",
+    "--setParameter",
+    "--configExpand",
+    "--timeZoneInfo"
+  ],
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?(?:version|v)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ]
+}

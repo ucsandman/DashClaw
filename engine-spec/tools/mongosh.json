@@ -52,7 +52,8 @@
      "--file"
     ],
     "stdin": true,
-    "dialect": "mongo"
+    "dialect": "mongo",
+    "filePos": 0
    },
    "flags": [
     "database"
@@ -76,10 +77,26 @@
     "--file"
    ],
    "stdin": true,
-   "dialect": "mongo"
+   "dialect": "mongo",
+   "filePos": 0
   },
   "flags": [
    "database"
+  ],
+  "when": [
+   {
+    "flag": [
+     "-f",
+     "--file"
+    ],
+    "say": "runs a MongoDB script file",
+    "sayNoTarget": "runs a MongoDB script file"
+   },
+   {
+    "re": "^[^\\x00]*[.]m?js$",
+    "say": "runs a MongoDB script file",
+    "sayNoTarget": "runs a MongoDB script file"
+   }
   ]
  }
 }

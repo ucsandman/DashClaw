@@ -80,7 +80,21 @@ const HOOK_FILES = [
   // hooks/README.md). Wired the same way as the liveness probe above.
   'dashclaw_scope_sync.py',
 ];
+// Imported by the pre and post hooks: without it a database call can never be
+// contained, only held. Skipped when a checkout predates it.
+const OPTIONAL_HOOK_FILES = ['dashclaw_db_containment.py'];
 const HOOK_INTEL_DIR = 'dashclaw_agent_intel';
+// The effect engine. Skipped when --repo points at a checkout that predates it:
+// the hook then sends every governed call to the server, as before.
+const HOOK_ENGINE_DIR = 'dashclaw_engine';
+
+// Every tool. Codex names its file edits `apply_patch` and its MCP tools
+// `mcp__<server>__<tool>`, and a list of names misses the next one. Written as a
+// regex because Codex matchers are regexes in every version.
+const PRE_MATCHER = '.*';
+// Outcomes are only recorded for the tools that change something. Codex also
+// matches `Edit` and `Write` against `apply_patch`.
+const POST_MATCHER = 'Bash|Edit|Write|MultiEdit';
 
 // -----------------------------------------------------------------------------
 // Path resolution
@@ -130,6 +144,10 @@ export function copyHooks({ hooksSrc, hooksDst }) {
     }
     copyFileSync(sp, join(hooksDst, name));
   }
+  for (const name of OPTIONAL_HOOK_FILES) {
+    const sp = join(hooksSrc, name);
+    if (existsSync(sp)) copyFileSync(sp, join(hooksDst, name));
+  }
 
   const intelSrc = join(hooksSrc, HOOK_INTEL_DIR);
   if (existsSync(intelSrc) && statSync(intelSrc).isDirectory()) {
@@ -137,6 +155,9 @@ export function copyHooks({ hooksSrc, hooksDst }) {
   } else {
     throw new Error(`Required intel module missing: ${intelSrc}`);
   }
+
+  const engineSrc = join(hooksSrc, HOOK_ENGINE_DIR);
+  if (existsSync(engineSrc)) copyDirRecursive(engineSrc, join(hooksDst, HOOK_ENGINE_DIR));
 
   return { hooksDst, files: HOOK_FILES, intelDir: HOOK_INTEL_DIR };
 }
@@ -362,7 +383,7 @@ export function buildConfigTomlBlock({
     `args = [${tomlString(mcpServerPath)}, "--agent-id", ${tomlString(agentId)}]`,
     '',
     '[[hooks.PreToolUse]]',
-    'matcher = "Bash|Edit|Write|MultiEdit"',
+    `matcher = ${tomlString(PRE_MATCHER)}`,
     '[[hooks.PreToolUse.hooks]]',
     'type = "command"',
     // --agent-id on the hook command line mirrors the MCP server args above:
@@ -375,7 +396,7 @@ export function buildConfigTomlBlock({
     'timeout = 3600',
     '',
     '[[hooks.PostToolUse]]',
-    'matcher = "Bash|Edit|Write|MultiEdit"',
+    `matcher = ${tomlString(POST_MATCHER)}`,
     '[[hooks.PostToolUse.hooks]]',
     'type = "command"',
     `command = ${tomlString(`${py} ${post} --agent-id ${agentId}`)}`,
@@ -473,10 +494,9 @@ export function buildAgentsMdBlock({ baseUrl } = {}) {
     'and any external API call you have not used in this session before.',
     '',
     "The PreToolUse hook installed by `dashclaw install codex` will guard",
-    'Bash, Edit, Write, and MultiEdit automatically. The guidance above is',
-    'still required for tool calls that fall outside that matcher (MCP tool',
-    "invocations, agent-internal capabilities) so DashClaw's audit trail",
-    'covers them too.',
+    'shell commands, file edits and MCP tool calls automatically. The guidance',
+    'above is still required for risky actions Codex does not run a hook for',
+    "(agent-internal capabilities) so DashClaw's audit trail covers them too.",
     '',
     '### After each action',
     '',

@@ -1,0 +1,10 @@
+{
+  "tool": "shx",
+  "noun": "shx",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a shell command written in JavaScript"
+  }
+}

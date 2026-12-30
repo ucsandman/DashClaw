@@ -1,0 +1,100 @@
+{
+  "tool": "snapper",
+  "noun": "Snapper",
+  "domain": "fs",
+  "valueFlags": [
+    "-c",
+    "--config",
+    "-t",
+    "--type",
+    "-d",
+    "--description",
+    "--cleanup-algorithm"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "works with system snapshots"
+  },
+  "sub": {
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists system snapshots"
+    },
+    "ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists system snapshots"
+    },
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "compares two system snapshots"
+    },
+    "diff": {
+      "kind": "read",
+      "level": 0,
+      "say": "compares two system snapshots"
+    },
+    "create": {
+      "kind": "change",
+      "level": 0,
+      "say": "takes a system snapshot"
+    },
+    "cleanup": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.backup_prune",
+      "say": "deletes old system snapshots by policy"
+    },
+    "delete": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.backup_prune",
+      "say": "deletes the system snapshots {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "deletes system snapshots",
+      "when": [
+        {
+          "pos": 0,
+          "re": "^[0-9]+-[0-9]+$",
+          "level": 2,
+          "rule": "H1.backup_delete"
+        }
+      ]
+    },
+    "rm": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.backup_prune",
+      "say": "deletes the system snapshots {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "deletes system snapshots",
+      "when": [
+        {
+          "pos": 0,
+          "re": "^[0-9]+-[0-9]+$",
+          "level": 2,
+          "rule": "H1.backup_delete"
+        }
+      ]
+    },
+    "rollback": {
+      "kind": "change",
+      "level": 1,
+      "say": "puts the system back to an earlier snapshot",
+      "rule": "G.backup_restore"
+    },
+    "undochange": {
+      "kind": "change",
+      "level": 1,
+      "say": "puts changed files back from a snapshot",
+      "rule": "G.backup_restore"
+    }
+  }
+}

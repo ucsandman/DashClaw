@@ -1,0 +1,14 @@
+{
+  "tool": "update-mgidentityconditionalaccesspolicy",
+  "noun": "Update-MgIdentityConditionalAccessPolicy",
+  "domain": "sys",
+  "aliases": [
+    "set-azureadmsconditionalaccesspolicy"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "G.prod_change",
+    "say": "changes a sign-in rule of the organization"
+  }
+}

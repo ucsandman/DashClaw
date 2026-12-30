@@ -32,7 +32,37 @@
       "kind": "change",
       "level": 1,
       "say": "publishes the documentation site to GitHub Pages",
-      "rule": "G.deploy"
+      "rule": "G.deploy",
+      "when": [
+        {
+          "all": [
+            {
+              "flag": [
+                "--force"
+              ]
+            },
+            {
+              "re": "^(?:--remote-branch=)?(?:main|master|trunk|production|release(?:/[^ ]*)?)$"
+            }
+          ],
+          "kind": "destroy",
+          "level": 2,
+          "rule": "H4.force_push_protected",
+          "say": "force pushes the documentation site over a protected branch"
+        }
+      ]
     }
-  }
+  },
+  "valueFlags": [
+    "--config-file",
+    "--message",
+    "--remote-branch",
+    "--remote-name",
+    "--site-dir",
+    "-b",
+    "-d",
+    "-f",
+    "-m",
+    "-r"
+  ]
 }

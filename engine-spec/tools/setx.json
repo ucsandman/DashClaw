@@ -1,0 +1,68 @@
+{
+  "tool": "setx",
+  "noun": "setx",
+  "domain": "sys",
+  "aliases": [
+    "setx.exe"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "sets an environment variable for new programs",
+    "when": [
+      {
+        "pos": 0,
+        "re": "^[pP][aA][tT][hH]$",
+        "level": 1,
+        "rule": "G.path_change",
+        "say": "changes the program search path of new programs"
+      },
+      {
+        "flag": [
+          "/m",
+          "/M"
+        ],
+        "level": 1,
+        "rule": "G.machine_env",
+        "say": "sets an environment variable for every user of this machine"
+      },
+      {
+        "level": 2,
+        "rule": "H6.dashclaw_setting",
+        "say": "changes a DashClaw guard setting",
+        "re": "^DASHCLAW_"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "sets an environment variable for new programs",
+      "when": [
+        {
+          "pos": 0,
+          "re": "^[pP][aA][tT][hH]$",
+          "level": 1,
+          "rule": "G.path_change",
+          "say": "changes the program search path of new programs"
+        },
+        {
+          "flag": [
+            "/m",
+            "/M"
+          ],
+          "level": 1,
+          "rule": "G.machine_env",
+          "say": "sets an environment variable for every user of this machine"
+        },
+        {
+          "level": 2,
+          "rule": "H6.dashclaw_setting",
+          "say": "changes a DashClaw guard setting",
+          "re": "^DASHCLAW_"
+        }
+      ]
+    }
+  }
+}

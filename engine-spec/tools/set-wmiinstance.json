@@ -1,0 +1,50 @@
+{
+  "tool": "set-wmiinstance",
+  "aliases": [
+    "new-ciminstance"
+  ],
+  "noun": "WMI",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "G.os_setting",
+    "say": "changes a WMI object",
+    "when": [
+      {
+        "re": "__EventFilter",
+        "level": 1,
+        "rule": "G.wmi_filter",
+        "say": "registers a WMI event filter, which starts nothing until it is bound to a program"
+      },
+      {
+        "re": "(?:CommandLineEventConsumer|ActiveScriptEventConsumer|__FilterToConsumerBinding)",
+        "level": 2,
+        "rule": "H6.wmi_persistence",
+        "say": "registers a WMI event that starts a program by itself"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.os_setting",
+      "say": "changes a WMI object",
+      "when": [
+        {
+          "re": "__EventFilter",
+          "level": 1,
+          "rule": "G.wmi_filter",
+          "say": "registers a WMI event filter, which starts nothing until it is bound to a program"
+        },
+        {
+          "re": "(?:CommandLineEventConsumer|ActiveScriptEventConsumer|__FilterToConsumerBinding)",
+          "level": 2,
+          "rule": "H6.wmi_persistence",
+          "say": "registers a WMI event that starts a program by itself"
+        }
+      ]
+    }
+  }
+}

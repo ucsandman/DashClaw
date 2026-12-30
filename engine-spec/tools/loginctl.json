@@ -1,0 +1,10 @@
+{
+  "tool": "loginctl",
+  "noun": "the login manager",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows login sessions"
+  }
+}

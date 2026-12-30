@@ -112,6 +112,14 @@ const MODE_BUILDERS: Record<string, ModeBuilder> = {
     return [
       mk(m, 'Block extreme-risk actions', 'risk_threshold', { threshold: 100, action: 'block' }),
       mk(m, 'Warn on high-risk actions', 'risk_threshold', { threshold: 85, action: 'warn' }),
+      // The line of the harmful-effects pack: what the effect engine reads as
+      // harmful, never a gray call. Applying a mode records it (Watch); it
+      // stops the agent once an operator promotes it to the Short List.
+      mk(m, 'Hold every harmful effect', 'risk_threshold', {
+        threshold: 50,
+        action: 'require_approval',
+        only_evidence_flags: ['engine_hold'],
+      }),
       mk(m, 'Record external comms / sync / API calls', 'warn_action_type', {
         action_types: ['message', 'post', 'email', 'calendar', 'sync', 'api'],
       }),

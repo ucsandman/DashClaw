@@ -1,0 +1,62 @@
+{
+  "tool": "vcsh",
+  "noun": "vcsh",
+  "domain": "git",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs git on a set of dotfiles",
+    "exec": {
+      "fromPos": 1,
+      "prefix": [
+        "git"
+      ]
+    }
+  },
+  "sub": {
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the dotfile repositories"
+    },
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of the dotfile repositories"
+    },
+    "clone": {
+      "kind": "change",
+      "level": 0,
+      "say": "clones a dotfile repository"
+    },
+    "init": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a dotfile repository"
+    },
+    "pull": {
+      "kind": "change",
+      "level": 0,
+      "say": "pulls every dotfile repository"
+    },
+    "push": {
+      "kind": "change",
+      "level": 0,
+      "say": "pushes every dotfile repository"
+    },
+    "run": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a command on a dotfile repository",
+      "exec": {
+        "fromPos": 1
+      }
+    },
+    "delete": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.home_file",
+      "say": "deletes a dotfile repository"
+    }
+  }
+}

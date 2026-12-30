@@ -1,0 +1,41 @@
+{
+ "tool": "salt",
+ "noun": "Salt",
+ "domain": "cloud",
+ "aliases": [
+  "salt-ssh"
+ ],
+ "valueFlags": [
+  "-t",
+  "--timeout",
+  "-b",
+  "--batch-size",
+  "--out",
+  "--output",
+  "-c"
+ ],
+ "env": {
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "shows help for Salt"
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 1,
+  "say": "runs a Salt function on the minions {target}",
+  "target": {
+   "pos": 0
+  },
+  "rule": "G.remote_exec",
+  "envSensitive": false,
+  "exec": {
+   "fromPos": 2,
+   "remote": true
+  }
+ }
+}

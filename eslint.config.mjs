@@ -44,6 +44,9 @@ const eslintConfig = defineConfig([
     '.fuzz-report/**',
     '.hypothesis/**',
 
+    // Frozen engine bundle, built by scripts/build-engine-swap.mjs
+    'engine-swap/**',
+
     // Graphify generated output — read-only
     'graphify-out/**',
 

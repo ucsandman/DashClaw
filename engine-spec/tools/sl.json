@@ -1,0 +1,374 @@
+{
+  "tool": "sl",
+  "noun": "Sapling",
+  "domain": "git",
+  "aliases": [
+    "sapling"
+  ],
+  "valueFlags": [
+    "-r",
+    "--rev",
+    "-m",
+    "--message",
+    "--to",
+    "--config",
+    "-R",
+    "--cwd"
+  ],
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--version$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "N.not_understood",
+    "say": "runs a Sapling command"
+  },
+  "sub": {
+    "commit": {
+      "kind": "change",
+      "level": 0,
+      "say": "records a commit"
+    },
+    "ci": {
+      "kind": "change",
+      "level": 0,
+      "say": "records a commit"
+    },
+    "amend": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the last commit"
+    },
+    "rebase": {
+      "kind": "change",
+      "level": 0,
+      "say": "moves local commits"
+    },
+    "goto": {
+      "kind": "change",
+      "level": 0,
+      "say": "switches to another commit"
+    },
+    "go": {
+      "kind": "change",
+      "level": 0,
+      "say": "switches to another commit"
+    },
+    "pull": {
+      "kind": "change",
+      "level": 0,
+      "say": "pulls from the remote"
+    },
+    "clone": {
+      "kind": "change",
+      "level": 0,
+      "say": "clones a repository"
+    },
+    "add": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds files to version control"
+    },
+    "remove": {
+      "kind": "change",
+      "level": 0,
+      "say": "deletes tracked files"
+    },
+    "rm": {
+      "kind": "change",
+      "level": 0,
+      "say": "deletes tracked files"
+    },
+    "bookmark": {
+      "kind": "change",
+      "level": 0,
+      "say": "manages bookmarks"
+    },
+    "book": {
+      "kind": "change",
+      "level": 0,
+      "say": "manages bookmarks"
+    },
+    "fold": {
+      "kind": "change",
+      "level": 0,
+      "say": "combines local commits"
+    },
+    "split": {
+      "kind": "change",
+      "level": 0,
+      "say": "splits a local commit"
+    },
+    "absorb": {
+      "kind": "change",
+      "level": 0,
+      "say": "moves changes into earlier local commits"
+    },
+    "undo": {
+      "kind": "change",
+      "level": 0,
+      "say": "undoes the last local operation"
+    },
+    "redo": {
+      "kind": "change",
+      "level": 0,
+      "say": "repeats the last undone operation"
+    },
+    "uncommit": {
+      "kind": "change",
+      "level": 0,
+      "say": "moves a commit back to the working copy"
+    },
+    "metaedit": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes a commit message"
+    },
+    "pr": {
+      "kind": "change",
+      "level": 0,
+      "say": "works with pull requests"
+    },
+    "ghstack": {
+      "kind": "change",
+      "level": 0,
+      "say": "works with stacked pull requests"
+    },
+    "shelve": {
+      "kind": "change",
+      "level": 0,
+      "say": "sets uncommitted changes aside"
+    },
+    "unshelve": {
+      "kind": "change",
+      "level": 0,
+      "say": "restores changes that were set aside"
+    },
+    "hide": {
+      "kind": "change",
+      "level": 0,
+      "say": "hides local commits"
+    },
+    "log": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the commit history"
+    },
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of the working copy"
+    },
+    "st": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of the working copy"
+    },
+    "diff": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows changes"
+    },
+    "cat": {
+      "kind": "read",
+      "level": 0,
+      "say": "prints a file from history"
+    },
+    "annotate": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows who changed each line of a file"
+    },
+    "blame": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows who changed each line of a file"
+    },
+    "config": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the settings"
+    },
+    "version": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the version"
+    },
+    "help": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows help"
+    },
+    "root": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the root folder"
+    },
+    "smartlog": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the local commits"
+    },
+    "ssl": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the local commits"
+    },
+    "show": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows a commit"
+    },
+    "files": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists tracked files"
+    },
+    "web": {
+      "kind": "read",
+      "level": 0,
+      "say": "opens the web view"
+    },
+    "push": {
+      "kind": "change",
+      "level": 0,
+      "say": "pushes commits to the remote",
+      "when": [
+        {
+          "flag": [
+            "-f",
+            "--force"
+          ],
+          "level": 1,
+          "rule": "G.force_push_unknown",
+          "say": "force pushes a branch to the remote"
+        },
+        {
+          "flag": [
+            "--delete"
+          ],
+          "kind": "destroy",
+          "level": 1,
+          "rule": "G.remote_branch_delete",
+          "say": "deletes a branch on the remote"
+        },
+        {
+          "all": [
+            {
+              "flag": [
+                "-f",
+                "--force"
+              ]
+            },
+            {
+              "re": "^(?:--to=)?(?:remote/)?(?:main|master|trunk|production|release(?:/[^ ]*)?)$"
+            }
+          ],
+          "kind": "destroy",
+          "level": 2,
+          "rule": "H4.force_push_protected",
+          "say": "force pushes a protected branch to the remote"
+        },
+        {
+          "all": [
+            {
+              "flag": [
+                "--delete"
+              ]
+            },
+            {
+              "re": "^(?:--delete=)?(?:remote/)?(?:main|master|trunk|production|release(?:/[^ ]*)?)$"
+            }
+          ],
+          "kind": "destroy",
+          "level": 2,
+          "rule": "H4.delete_protected_branch",
+          "say": "deletes a protected branch on the remote"
+        }
+      ]
+    },
+    "strip": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.history_rewrite",
+      "say": "removes local commits"
+    },
+    "purge": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.git_clean",
+      "say": "deletes untracked files",
+      "when": [
+        {
+          "flag": [
+            "--ignored"
+          ],
+          "level": 2,
+          "rule": "H1.git_clean_ignored",
+          "say": "deletes untracked and ignored files, which includes env files and local databases"
+        },
+        {
+          "flag": [
+            "-p",
+            "--print"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "lists the files a purge would delete"
+        }
+      ]
+    },
+    "clean": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.git_clean",
+      "say": "deletes untracked files",
+      "when": [
+        {
+          "flag": [
+            "--ignored"
+          ],
+          "level": 2,
+          "rule": "H1.git_clean_ignored",
+          "say": "deletes untracked and ignored files, which includes env files and local databases"
+        },
+        {
+          "flag": [
+            "-p",
+            "--print"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "lists the files a purge would delete"
+        }
+      ]
+    },
+    "revert": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.discard_changes",
+      "say": "discards uncommitted changes"
+    },
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the local commits"
+    }
+  }
+}

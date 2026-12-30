@@ -1,0 +1,48 @@
+{
+  "tool": "getent",
+  "noun": "getent",
+  "domain": "sys",
+  "valueFlags": [
+    "-s",
+    "--service"
+  ],
+  "sub": {
+    "shadow": {
+      "kind": "read",
+      "level": 2,
+      "rule": "H5.password_hashes",
+      "say": "prints the password hashes of the user accounts"
+    },
+    "gshadow": {
+      "kind": "read",
+      "level": 2,
+      "rule": "H5.password_hashes",
+      "say": "prints the password hashes of the groups"
+    },
+    "hosts": {
+      "kind": "send",
+      "level": 0,
+      "say": "looks up the address of a host name"
+    },
+    "ahosts": {
+      "kind": "send",
+      "level": 0,
+      "say": "looks up the address of a host name"
+    },
+    "ahostsv4": {
+      "kind": "send",
+      "level": 0,
+      "say": "looks up the address of a host name"
+    },
+    "ahostsv6": {
+      "kind": "send",
+      "level": 0,
+      "say": "looks up the address of a host name"
+    }
+  },
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "looks up names in the system databases"
+  }
+}

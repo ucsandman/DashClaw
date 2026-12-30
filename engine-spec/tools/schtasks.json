@@ -18,9 +18,9 @@
       {
         "re": "^/(?:[cC][rR][eE][aA][tT][eE]|[cC][hH][aA][nN][gG][eE])$",
         "say": "creates or changes a scheduled task",
-        "rule": "G.persistence",
+        "rule": "H6.scheduled_task",
         "kind": "change",
-        "level": 1
+        "level": 2
       },
       {
         "re": "^/[dD][eE][lL][eE][tT][eE]$",
@@ -35,8 +35,23 @@
         "rule": "G.scheduled_run",
         "kind": "exec",
         "level": 1
+      },
+      {
+        "all": [
+          {
+            "re": "^/[dD][eE][lL][eE][tT][eE]$"
+          },
+          {
+            "re": "^[*]$"
+          }
+        ],
+        "kind": "destroy",
+        "level": 2,
+        "rule": "H6.scheduled_wipe",
+        "say": "deletes every scheduled task of this machine"
       }
-    ]
+    ],
+    "handler": "schedule"
   },
   "sub": {
     "": {
@@ -55,9 +70,9 @@
         {
           "re": "^/(?:[cC][rR][eE][aA][tT][eE]|[cC][hH][aA][nN][gG][eE])$",
           "say": "creates or changes a scheduled task",
-          "rule": "G.persistence",
+          "rule": "H6.scheduled_task",
           "kind": "change",
-          "level": 1
+          "level": 2
         },
         {
           "re": "^/[dD][eE][lL][eE][tT][eE]$",
@@ -72,8 +87,23 @@
           "rule": "G.scheduled_run",
           "kind": "exec",
           "level": 1
+        },
+        {
+          "all": [
+            {
+              "re": "^/[dD][eE][lL][eE][tT][eE]$"
+            },
+            {
+              "re": "^[*]$"
+            }
+          ],
+          "kind": "destroy",
+          "level": 2,
+          "rule": "H6.scheduled_wipe",
+          "say": "deletes every scheduled task of this machine"
         }
-      ]
+      ],
+      "handler": "schedule"
     }
   }
 }

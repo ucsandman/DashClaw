@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { IRREVERSIBLE_TEXT } from '../../app/lib/plain-language/types';
 import { buildEmbedPayload } from '../../app/lib/discordApprovals.js';
 
 const baseAction = {
@@ -95,17 +96,18 @@ describe('buildEmbedPayload', () => {
   });
 
   it('sets the plain-language headline as the embed description, ahead of the Goal field', () => {
-    const payload = buildEmbedPayload({ ...baseAction, declared_goal: 'Bash: rm -rf /tmp/build' });
+    const payload = buildEmbedPayload({ ...baseAction, declared_goal: 'Bash: rm -rf /srv/app' });
     const embed = payload.embeds[0];
     // Sentence AND warnings: a card that showed the consequence but dropped
     // the warning withheld the line the operator needed (F2, 2026-08-11).
     expect(embed.description).toBe([
-      'Deletes /tmp/build and everything inside it.',
+      'Deletes /srv/app, which is outside the project.',
+      IRREVERSIBLE_TEXT,
       'Deleted files do not go to the Recycle Bin.',
     ].join('\n'));
     // Exact command is never hidden or replaced.
     expect(embed.fields[3].name.toLowerCase()).toContain('goal');
-    expect(embed.fields[3].value).toBe('Bash: rm -rf /tmp/build');
+    expect(embed.fields[3].value).toBe('Bash: rm -rf /srv/app');
   });
 
   it('omits description when the translator has no confident read', () => {
@@ -114,14 +116,15 @@ describe('buildEmbedPayload', () => {
   });
 
   it('keeps the description intact even when the Goal field is cut for length (field report 2026-08-07)', () => {
-    const longPath = '/tmp/' + 'a'.repeat(4000);
+    const longPath = '/srv/' + 'a'.repeat(4000);
     const payload = buildEmbedPayload({ ...baseAction, declared_goal: `Bash: rm -rf ${longPath}` });
     const embed = payload.embeds[0];
-    // The third line is the point of F2: this goal is past the hook's 2000-char
+    // The last line is the point of F2: this goal is past the hook's 2000-char
     // record cap, and the channel now says so instead of the operator finding
     // out only if they open the card.
     expect(embed.description).toBe([
-      `Deletes /tmp/${'a'.repeat(75)}… and everything inside it.`,
+      'Deletes a long value, which is outside the project.',
+      IRREVERSIBLE_TEXT,
       'Deleted files do not go to the Recycle Bin.',
       'This command was too long to record in full, so I can only read the start of it.',
     ].join('\n'));

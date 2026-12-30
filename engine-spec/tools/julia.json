@@ -1,0 +1,23 @@
+{
+  "tool": "julia",
+  "noun": "Julia",
+  "domain": "lang",
+  "valueFlags": [
+    "-e",
+    "-E",
+    "-p",
+    "-t",
+    "--project",
+    "--threads",
+    "--eval"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the Julia script {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "runs Julia code"
+  }
+}

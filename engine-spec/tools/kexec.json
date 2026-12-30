@@ -1,0 +1,11 @@
+{
+  "tool": "kexec",
+  "noun": "kexec",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "prepares another kernel to start into",
+    "rule": "G.boot_setting"
+  }
+}

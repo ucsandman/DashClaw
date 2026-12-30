@@ -58,7 +58,36 @@
      "--command",
      "-c"
     ]
-   }
+   },
+   "when": [
+    {
+     "pos": 0,
+     "re": "^(?:printenv|env)$",
+     "kind": "read",
+     "level": 2,
+     "rule": "H5.secret_print",
+     "flags": [
+      "secret_exposure"
+     ],
+     "say": "prints the whole environment with the loaded secrets in it"
+    },
+    {
+     "all": [
+      {
+       "pos": 0,
+       "re": "^(?:printenv|env)$"
+      },
+      {
+       "pos": 1,
+       "re": "^[^-]"
+      }
+     ],
+     "kind": "exec",
+     "level": 0,
+     "rule": "",
+     "say": "runs a command with Infisical secrets"
+    }
+   ]
   },
   "login": {
    "kind": "change",

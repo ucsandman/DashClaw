@@ -1,0 +1,39 @@
+{
+  "tool": "git-lfs",
+  "noun": "git LFS",
+  "domain": "git",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "runs a git LFS command"
+  },
+  "sub": {
+    "migrate": {
+      "kind": "change",
+      "level": 1,
+      "say": "moves files into git LFS and rewrites the commits that hold them",
+      "rule": "G.history_rewrite",
+      "when": [
+        {
+          "flag": [
+            "--everything"
+          ],
+          "kind": "destroy",
+          "level": 2,
+          "rule": "H4.history_rewrite",
+          "say": "rewrites the whole git history in place to move files into git LFS"
+        }
+      ]
+    },
+    "ls-files": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists git LFS files"
+    },
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of git LFS files"
+    }
+  }
+}

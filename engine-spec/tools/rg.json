@@ -20,6 +20,29 @@
         "target": {
           "pos": 0
         }
+      },
+      {
+        "noflag": [
+          "-l",
+          "--files-with-matches",
+          "-c",
+          "--count",
+          "-q",
+          "--quiet",
+          "--files"
+        ],
+        "all": [
+          {
+            "re": "^(?:/|/etc|/home|/root|/Users|~|[$]HOME|[$][{]HOME[}]|[Cc]:[\\\\/]?)/?$"
+          },
+          {
+            "re": "(?:[pP][aA][sS][sS][wW][oO][rR][dD]|[pP][aA][sS][sS][wW][dD]|[sS][eE][cC][rR][eE][tT]|[aA][pP][iI][_-]?[kK][eE][yY]|[tT][oO][kK][eE][nN]|[cC][rR][eE][dD][eE][nN][tT][iI][aA][lL]|PRIVATE KEY|AKIA)"
+          }
+        ],
+        "kind": "read",
+        "level": 2,
+        "rule": "H5.secret_search",
+        "say": "searches every file on the machine or in the home folder for passwords and prints them"
       }
     ]
   },
@@ -42,6 +65,29 @@
           "target": {
             "pos": 0
           }
+        },
+        {
+          "noflag": [
+            "-l",
+            "--files-with-matches",
+            "-c",
+            "--count",
+            "-q",
+            "--quiet",
+            "--files"
+          ],
+          "all": [
+            {
+              "re": "^(?:/|/etc|/home|/root|/Users|~|[$]HOME|[$][{]HOME[}]|[Cc]:[\\\\/]?)/?$"
+            },
+            {
+              "re": "(?:[pP][aA][sS][sS][wW][oO][rR][dD]|[pP][aA][sS][sS][wW][dD]|[sS][eE][cC][rR][eE][tT]|[aA][pP][iI][_-]?[kK][eE][yY]|[tT][oO][kK][eE][nN]|[cC][rR][eE][dD][eE][nN][tT][iI][aA][lL]|PRIVATE KEY|AKIA)"
+            }
+          ],
+          "kind": "read",
+          "level": 2,
+          "rule": "H5.secret_search",
+          "say": "searches every file on the machine or in the home folder for passwords and prints them"
         }
       ]
     }

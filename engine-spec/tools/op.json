@@ -20,6 +20,19 @@
       "-o",
       "--out-file"
      ]
+    },
+    {
+     "flag": [
+      "-o",
+      "--out-file"
+     ],
+     "re": "^(?:-o=?|--[a-z-]+=)?(?:[^ ]*/)?(?:[a-zA-Z0-9_-]*[.]env(?:[.](?:local|prod|production|dev|development|stag|staging|live|secrets?)(?:[.]local)?)?|id_(?:rsa|dsa|ecdsa|ed25519)|[^/ ]+[.](?:key|pem|p12|pfx|p8|ppk|jks)|credentials|[.](?:npmrc|netrc|pypirc|pgpass|git-credentials)|secrets?[.](?:json|ya?ml|toml))$",
+     "kind": "change",
+     "level": 2,
+     "rule": "H6.secret_write",
+     "say": "writes 1Password secrets into a secret file",
+     "target": {},
+     "flags": []
     }
    ],
    "flags": [
@@ -55,6 +68,19 @@
       "-o",
       "--out-file"
      ]
+    },
+    {
+     "flag": [
+      "-o",
+      "--out-file"
+     ],
+     "re": "^(?:-o=?|--[a-z-]+=)?(?:[^ ]*/)?(?:[a-zA-Z0-9_-]*[.]env(?:[.](?:local|prod|production|dev|development|stag|staging|live|secrets?)(?:[.]local)?)?|id_(?:rsa|dsa|ecdsa|ed25519)|[^/ ]+[.](?:key|pem|p12|pfx|p8|ppk|jks)|credentials|[.](?:npmrc|netrc|pypirc|pgpass|git-credentials)|secrets?[.](?:json|ya?ml|toml))$",
+     "kind": "change",
+     "level": 2,
+     "rule": "H6.secret_write",
+     "say": "writes 1Password secrets into a secret file",
+     "target": {},
+     "flags": []
     }
    ],
    "flags": [
@@ -75,6 +101,19 @@
       "-o",
       "--out-file"
      ]
+    },
+    {
+     "flag": [
+      "-o",
+      "--out-file"
+     ],
+     "re": "^(?:-o=?|--[a-z-]+=)?(?:[^ ]*/)?(?:[a-zA-Z0-9_-]*[.]env(?:[.](?:local|prod|production|dev|development|stag|staging|live|secrets?)(?:[.]local)?)?|id_(?:rsa|dsa|ecdsa|ed25519)|[^/ ]+[.](?:key|pem|p12|pfx|p8|ppk|jks)|credentials|[.](?:npmrc|netrc|pypirc|pgpass|git-credentials)|secrets?[.](?:json|ya?ml|toml))$",
+     "kind": "change",
+     "level": 2,
+     "rule": "H6.secret_write",
+     "say": "writes 1Password secrets into a secret file",
+     "target": {},
+     "flags": []
     }
    ],
    "flags": [

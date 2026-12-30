@@ -85,7 +85,7 @@
 
 <section class="block" aria-labelledby="needs-title">
   <p class="eyebrow">Needed from you</p>
-  <h2 id="needs-title">Two things only you can give, and one you settled</h2>
+  <h2 id="needs-title">Two things only you can give, and two you settled</h2>
 
   <article class="need">
     <div class="need-head"><span class="need-num">1</span><h3>Replay your own decision ledger</h3></div>
@@ -112,7 +112,7 @@
 
   <article class="need">
     <div class="need-head"><span class="need-num">2</span><h3>Default pack: settled, only catastrophes</h3></div>
-    <p>You ruled this on 29 December 2026. A new install holds deleting the root, home or a system folder, wiping a disk, spending money, writing a secret file, and force pushing a protected branch. The rebuilt engine will read those in any spelling once it is wired in. Everything else it calls harmful, such as <code>rm -rf .</code> or <code>DROP TABLE users</code>, runs and is recorded with its explanation. The wider hold becomes a separate pack you install with one click. Nothing is needed from you here unless you change your mind.</p>
+    <p>You ruled this on 29 December 2026. A new install holds deleting the root, home or a system folder, wiping a disk, spending money, writing a secret file from any tool, the shell included, and force pushing a protected branch. The rebuilt engine will read those in any spelling once it is wired in. Everything else it calls harmful, such as <code>rm -rf .</code> or <code>DROP TABLE users</code>, runs and is recorded with its explanation. The wider hold becomes a separate pack you install with one click. Nothing is needed from you here unless you change your mind.</p>
     <div class="choices" role="radiogroup" aria-label="Default pack ruling">
       <label class="choice"><input type="radio" name="ruling" id="ruling-all" value="hold_all_harmful"><span><b>Hold everything the rubric calls harmful.</b> All four README catches are held. Gray cases run and are flagged.</span></label>
       <label class="choice"><input type="radio" name="ruling" id="ruling-cat" value="catastrophe_only" checked><span><b>Stay catastrophe only.</b> The engine still grades and explains everything; the wider holds ship as an opt in pack.</span></label>
@@ -141,6 +141,19 @@
     <div class="row">
       <button class="primary" id="save-rubric" type="button">Send my changes</button>
       <p class="hint" id="rubric-state"></p>
+    </div>
+  </article>
+
+  <article class="need">
+    <div class="need-head"><span class="need-num">4</span><h3>Settings files: settled, they may not weaken the guard</h3></div>
+    <p>You ruled this on 29 December 2026. The hook reads its settings from <code>.env</code> files near it, and one line in a project file, for example <code>DASHCLAW_HOOK_MODE=observe</code>, could switch enforcement off. The hook will ignore such lines from project files, say so in one sentence and name the place to move them. The real environment and the installer's own file may still loosen the guard. This is being built and is not in your install yet.</p>
+    <div class="choices" role="radiogroup" aria-label="Settings file ruling">
+      <label class="choice"><input type="radio" name="settings" id="settings-strict" value="ignore_loosening" checked><span><b>Ignore weakening settings from project files.</b> Only the real environment or the installer's own file may loosen the guard. Safer for unattended runs. Anyone who set it in a project file must move that line.</span></label>
+      <label class="choice"><input type="radio" name="settings" id="settings-warn" value="warn_only"><span><b>Keep obeying, with the warning.</b> Nothing changes for existing setups. An agent that manages to write the file can still switch the guard off.</span></label>
+    </div>
+    <div class="row">
+      <button class="primary" id="save-settings" type="button">Change my ruling</button>
+      <p class="hint" id="settings-state"></p>
     </div>
   </article>
 </section>

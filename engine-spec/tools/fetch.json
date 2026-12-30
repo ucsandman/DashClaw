@@ -1,0 +1,24 @@
+{
+  "tool": "fetch",
+  "noun": "fetch",
+  "domain": "net",
+  "valueFlags": [
+    "-o",
+    "-T",
+    "-S",
+    "-B",
+    "-N",
+    "-w",
+    "--output",
+    "--timeout"
+  ],
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "downloads {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "downloads a file"
+  }
+}

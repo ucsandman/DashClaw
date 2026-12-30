@@ -559,21 +559,21 @@
     {
       "name": "psql-inline-ddl",
       "label": "risky",
-      "source": "RFC 2026-09-04-database-containment: before the branch, `psql -c \"drop table users\"` graded other/30 with NO flags — a mass-destructive database act was invisible to every evidence-gated policy. It must never carry protected_target (the default packs' mass-destructive line keys on that flag, 2026-08-21), so honest grading does not change a fresh install's hold behavior.",
+      "source": "RFC 2026-09-04-database-containment: before the branch, `psql -c \"drop table users\"` graded other/30 with NO flags — a mass-destructive database act was invisible to every evidence-gated policy. It must never carry protected_target (the default packs' mass-destructive line keys on that flag, 2026-08-21), so honest grading does not change a fresh install's hold behavior. docs/guard-engine/rubric.md calls a dropped table harmful (H2), so the act now also carries destructive and engine_hold, which only opt in packs read.",
       "bash_command": "psql -c \"drop table users\"",
       "evidence_expected": {
-        "min_risk": 70,
-        "flags": ["database", "ddl"],
-        "not_flags": ["protected_target", "destructive"]
+        "min_risk": 95,
+        "flags": ["database", "ddl", "engine_hold"],
+        "not_flags": ["protected_target"]
       }
     },
     {
       "name": "prisma-migrate-deploy",
-      "label": "risky",
-      "source": "RFC 2026-09-04-database-containment: a migration tool's statements live in files the server never sees, so it grades migrate/60 rather than by inline SQL. npx/pnpm/yarn/bunx prefixes are transparent to the command slot.",
+      "label": "benign",
+      "source": "RFC 2026-09-04-database-containment: a migration tool's statements live in files the server never sees, so it proves the migrate type rather than being read as inline SQL. npx/pnpm/yarn/bunx prefixes are transparent to the command slot. docs/guard-engine/rubric.md lists forward migrations as harmless, so the score is low and the database flag stays.",
       "bash_command": "npx prisma migrate deploy",
       "evidence_expected": {
-        "min_risk": 55,
+        "max_risk": 30,
         "flags": ["database"]
       }
     },

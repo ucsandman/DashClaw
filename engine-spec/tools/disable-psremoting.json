@@ -1,0 +1,11 @@
+{
+  "tool": "disable-psremoting",
+  "noun": "Disable-PSRemoting",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "G.remote_access",
+    "say": "turns off PowerShell remote access to this machine"
+  }
+}

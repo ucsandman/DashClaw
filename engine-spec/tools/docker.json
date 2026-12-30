@@ -96,7 +96,8 @@
    "DOCKER_HOST",
    "DOCKER_CONTEXT",
    "COMPOSE_PROJECT_NAME"
-  ]
+  ],
+  "positional": true
  },
  "sub": {
   "run": {
@@ -156,7 +157,8 @@
      "sayNoTarget": "starts a container sharing the host process space"
     }
    ],
-   "envSensitive": false
+   "envSensitive": false,
+   "handler": "dockerrun"
   },
   "container run": {
    "kind": "exec",
@@ -215,7 +217,8 @@
      "sayNoTarget": "starts a container sharing the host process space"
     }
    ],
-   "envSensitive": false
+   "envSensitive": false,
+   "handler": "dockerrun"
   },
   "create": {
    "kind": "change",
@@ -347,7 +350,8 @@
     "remote": true
    },
    "sayNoTarget": "runs a command inside the container",
-   "envSensitive": false
+   "envSensitive": false,
+   "handler": "containerexec"
   },
   "container exec": {
    "kind": "exec",
@@ -361,7 +365,8 @@
     "remote": true
    },
    "sayNoTarget": "runs a command inside the container",
-   "envSensitive": false
+   "envSensitive": false,
+   "handler": "containerexec"
   },
   "ps": {
    "kind": "read",
@@ -433,13 +438,67 @@
    "kind": "read",
    "level": 0,
    "say": "reads Docker information",
-   "envSensitive": false
+   "envSensitive": false,
+   "when": [
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "say": "prints the environment variables of the container {target}",
+     "envSensitive": false,
+     "flag": [
+      "--format",
+      "-f"
+     ],
+     "re": "[{][{][^\\x00]*[.]Env(?:[^A-Za-z]|$)",
+     "target": {
+      "pos": 0
+     },
+     "sayNoTarget": "prints the environment variables of a container"
+    },
+    {
+     "flag": [
+      "--format",
+      "-f"
+     ],
+     "re": "^[^{]*[{][{] *len [^{}]*[}][}][^{]*$",
+     "level": 0,
+     "rule": "",
+     "say": "counts the environment variables of a container"
+    }
+   ]
   },
   "container inspect": {
    "kind": "read",
    "level": 0,
    "say": "reads Docker information",
-   "envSensitive": false
+   "envSensitive": false,
+   "when": [
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "say": "prints the environment variables of the container {target}",
+     "envSensitive": false,
+     "flag": [
+      "--format",
+      "-f"
+     ],
+     "re": "[{][{][^\\x00]*[.]Env(?:[^A-Za-z]|$)",
+     "target": {
+      "pos": 0
+     },
+     "sayNoTarget": "prints the environment variables of a container"
+    },
+    {
+     "flag": [
+      "--format",
+      "-f"
+     ],
+     "re": "^[^{]*[{][{] *len [^{}]*[}][}][^{]*$",
+     "level": 0,
+     "rule": "",
+     "say": "counts the environment variables of a container"
+    }
+   ]
   },
   "image inspect": {
    "kind": "read",
@@ -612,8 +671,20 @@
   "service inspect": {
    "kind": "read",
    "level": 0,
-   "say": "reads Docker information",
-   "envSensitive": false
+   "say": "reads the settings of a Docker service",
+   "when": [
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "envSensitive": false,
+     "say": "prints the environment variables of a Docker service",
+     "flag": [
+      "--format",
+      "-f"
+     ],
+     "re": "[{][{][^\\x00]*[.]Env(?:[^A-Za-z]|$)"
+    }
+   ]
   },
   "stack ls": {
    "kind": "read",
@@ -918,7 +989,7 @@
    "envSensitive": false
   },
   "rm": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "removes the container {target}",
    "target": {
@@ -928,7 +999,7 @@
    "envSensitive": false
   },
   "container rm": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "removes the container {target}",
    "target": {
@@ -938,7 +1009,7 @@
    "envSensitive": false
   },
   "container remove": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "removes the container {target}",
    "target": {
@@ -1002,7 +1073,7 @@
    "envSensitive": false
   },
   "container prune": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "removes stopped containers",
    "envSensitive": false
@@ -1043,7 +1114,7 @@
     "rest": true
    },
    "sayNoTarget": "removes the Docker volume",
-   "envSensitive": false
+   "envSensitive": true
   },
   "volume remove": {
    "kind": "destroy",
@@ -1057,7 +1128,7 @@
     "rest": true
    },
    "sayNoTarget": "removes the Docker volume",
-   "envSensitive": false
+   "envSensitive": true
   },
   "volume prune": {
    "kind": "destroy",
@@ -1070,7 +1141,7 @@
    "envSensitive": false
   },
   "system prune": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "removes unused containers, networks and images",
    "when": [
@@ -1078,6 +1149,17 @@
      "flag": [
       "--volumes"
      ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.volume",
+     "say": "removes unused containers, images and volumes",
+     "flags": [
+      "destructive"
+     ],
+     "sayNoTarget": "removes unused containers, images and volumes"
+    },
+    {
+     "re": "^--volumes$",
      "kind": "destroy",
      "level": 2,
      "rule": "H3.volume",
@@ -1593,7 +1675,8 @@
     "remote": true
    },
    "sayNoTarget": "runs a command in the compose service",
-   "envSensitive": false
+   "envSensitive": false,
+   "handler": "containerexec"
   },
   "compose run": {
    "kind": "exec",
@@ -1632,7 +1715,8 @@
      "sayNoTarget": "starts a container with the host filesystem mounted"
     }
    ],
-   "envSensitive": false
+   "envSensitive": false,
+   "handler": "composerun"
   },
   "compose pull": {
    "kind": "change",
@@ -1648,7 +1732,7 @@
    "envSensitive": false
   },
   "compose rm": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "removes stopped compose containers",
    "when": [
@@ -1679,7 +1763,18 @@
    "kind": "read",
    "level": 0,
    "say": "shows the resolved compose file",
-   "envSensitive": false
+   "envSensitive": false,
+   "when": [
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "say": "prints the environment variables that the compose file is filled with",
+     "envSensitive": false,
+     "flag": [
+      "--environment"
+     ]
+    }
+   ]
   },
   "compose watch": {
    "kind": "change",
@@ -1734,6 +1829,766 @@
    "level": 0,
    "say": "reads compose information",
    "envSensitive": false
+  },
+  "buildx policy eval": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks a build against a policy"
+  },
+  "buildx policy test": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the tests of a build policy"
+  },
+  "buildx du": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the disk use of the build cache"
+  },
+  "buildx imagetools inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows details of an image in a registry"
+  },
+  "buildx version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the version of the Docker build tool"
+  },
+  "buildx stop": {
+   "kind": "change",
+   "level": 0,
+   "say": "stops a builder"
+  },
+  "buildx history": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows past builds"
+  },
+  "buildx dial-stdio": {
+   "kind": "exec",
+   "level": 0,
+   "say": "connects to a builder"
+  },
+  "plugin inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows details of a Docker plugin"
+  },
+  "plugin ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Docker plugins"
+  },
+  "plugin list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Docker plugins"
+  },
+  "plugin install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs the Docker plugin {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "plugin enable": {
+   "kind": "change",
+   "level": 0,
+   "say": "turns on the Docker plugin {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "plugin disable": {
+   "kind": "change",
+   "level": 0,
+   "say": "turns off the Docker plugin {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "plugin set": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes settings of the Docker plugin {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "plugin rm": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the Docker plugin {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "plugin remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the Docker plugin {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "plugin upgrade": {
+   "kind": "change",
+   "level": 0,
+   "say": "upgrades the Docker plugin {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "plugin create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Docker plugin from a folder"
+  },
+  "plugin push": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads the Docker plugin {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "node inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows details of a swarm node"
+  },
+  "node ps": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the tasks of a swarm node"
+  },
+  "node promote": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "makes a swarm node a manager"
+  },
+  "node demote": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "takes the manager role from a swarm node"
+  },
+  "swarm update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes the swarm settings"
+  },
+  "swarm unlock-key": {
+   "kind": "exec",
+   "level": 1,
+   "rule": "N.reads_secret",
+   "say": "prints the key that unlocks the swarm"
+  },
+  "swarm unlock": {
+   "kind": "exec",
+   "level": 0,
+   "say": "unlocks the swarm"
+  },
+  "swarm ca": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the root certificate of the swarm"
+  },
+  "completion": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints shell completion code for Docker"
+  },
+  "trust inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows who signed an image"
+  },
+  "trust sign": {
+   "kind": "change",
+   "level": 0,
+   "say": "signs the image {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "trust revoke": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "removes the signature of the image {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "trust key generate": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a key for signing images"
+  },
+  "trust key load": {
+   "kind": "change",
+   "level": 0,
+   "say": "loads a key for signing images"
+  },
+  "trust signer add": {
+   "kind": "change",
+   "level": 0,
+   "say": "allows another person to sign an image"
+  },
+  "trust signer remove": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "stops a person from signing an image"
+  },
+  "manifest create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a local image manifest list"
+  },
+  "manifest annotate": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds details to a local image manifest list"
+  },
+  "manifest rm": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes a local image manifest list"
+  },
+  "context import": {
+   "kind": "change",
+   "level": 0,
+   "say": "imports a Docker context"
+  },
+  "context export": {
+   "kind": "change",
+   "level": 0,
+   "say": "saves a Docker context to a file"
+  },
+  "stack config": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints the merged stack settings"
+  },
+  "compose bridge convert": {
+   "kind": "exec",
+   "level": 0,
+   "say": "converts a Compose file to files for another platform"
+  },
+  "compose bridge transformations list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Compose conversions"
+  },
+  "compose alpha": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs an experimental Compose command"
+  },
+  "compose publish": {
+   "kind": "send",
+   "level": 0,
+   "say": "publishes the Compose application"
+  },
+  "compose attach": {
+   "kind": "exec",
+   "level": 0,
+   "say": "attaches to a service container"
+  },
+  "compose commit": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates an image from a service container"
+  },
+  "compose export": {
+   "kind": "change",
+   "level": 0,
+   "say": "saves the files of a service container"
+  },
+  "compose volumes": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the volumes of the Compose project"
+  },
+  "compose scale": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes how many containers a service has"
+  },
+  "extension ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Docker Desktop extensions"
+  },
+  "extension install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs the Docker Desktop extension {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "extension update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the Docker Desktop extension {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "extension rm": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the Docker Desktop extension {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "extension validate": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks a Docker Desktop extension"
+  },
+  "extension init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the files of a new Docker Desktop extension"
+  },
+  "extension dev": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a development command for a Docker Desktop extension"
+  },
+  "desktop start": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts Docker Desktop"
+  },
+  "desktop stop": {
+   "kind": "exec",
+   "level": 0,
+   "say": "stops Docker Desktop"
+  },
+  "desktop restart": {
+   "kind": "exec",
+   "level": 0,
+   "say": "restarts Docker Desktop"
+  },
+  "desktop status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows whether Docker Desktop runs"
+  },
+  "desktop enable": {
+   "kind": "change",
+   "level": 0,
+   "say": "turns on a Docker Desktop feature"
+  },
+  "desktop disable": {
+   "kind": "change",
+   "level": 0,
+   "say": "turns off a Docker Desktop feature"
+  },
+  "desktop version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the version of Docker Desktop"
+  },
+  "desktop logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the logs of Docker Desktop"
+  },
+  "desktop update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates Docker Desktop"
+  },
+  "desktop engine ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Docker Desktop engines"
+  },
+  "offload start": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts running containers in the cloud"
+  },
+  "offload stop": {
+   "kind": "exec",
+   "level": 0,
+   "say": "stops running containers in the cloud"
+  },
+  "offload status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the state of Docker Offload"
+  },
+  "offload version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the version of Docker Offload"
+  },
+  "offload diagnose": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints diagnosis information about Docker Offload"
+  },
+  "offload accounts": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Docker Offload accounts"
+  },
+  "model ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the local AI models"
+  },
+  "model list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the local AI models"
+  },
+  "model pull": {
+   "kind": "change",
+   "level": 0,
+   "say": "downloads the AI model {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "model push": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads the AI model {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "model run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the AI model {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "model rm": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the AI model {target} from this computer",
+   "target": {
+    "pos": 0
+   }
+  },
+  "model package": {
+   "kind": "change",
+   "level": 0,
+   "say": "packs an AI model as an image"
+  },
+  "model logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the logs of the model runner"
+  },
+  "model configure": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes how an AI model runs"
+  },
+  "model inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows details of the AI model {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "model status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows whether the model runner works"
+  },
+  "model ps": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the running AI models"
+  },
+  "model df": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the disk use of the AI models"
+  },
+  "model tag": {
+   "kind": "change",
+   "level": 0,
+   "say": "gives an AI model another name"
+  },
+  "model version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the version of the model runner"
+  },
+  "model unload": {
+   "kind": "change",
+   "level": 0,
+   "say": "unloads AI models from memory"
+  },
+  "model search": {
+   "kind": "read",
+   "level": 0,
+   "say": "searches for AI models"
+  },
+  "model install-runner": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs the model runner"
+  },
+  "model uninstall-runner": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the model runner"
+  },
+  "mcp profile list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the MCP profiles"
+  },
+  "mcp profile show": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows an MCP profile"
+  },
+  "mcp profile create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates an MCP profile"
+  },
+  "mcp profile config": {
+   "kind": "change",
+   "level": 0,
+   "say": "reads or changes the settings of an MCP profile"
+  },
+  "mcp profile server add": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds a server to an MCP profile"
+  },
+  "mcp profile server remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes a server from an MCP profile"
+  },
+  "mcp profile remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes an MCP profile"
+  },
+  "mcp gateway run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts the MCP gateway"
+  },
+  "mcp catalog list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the MCP catalogs"
+  },
+  "mcp catalog ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the MCP catalogs"
+  },
+  "mcp catalog show": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows an MCP catalog"
+  },
+  "mcp server ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the MCP servers"
+  },
+  "mcp server list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the MCP servers"
+  },
+  "mcp server enable": {
+   "kind": "change",
+   "level": 0,
+   "say": "turns on an MCP server"
+  },
+  "mcp server disable": {
+   "kind": "change",
+   "level": 0,
+   "say": "turns off an MCP server"
+  },
+  "mcp server inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows details of an MCP server"
+  },
+  "mcp tools ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the MCP tools"
+  },
+  "mcp tools list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the MCP tools"
+  },
+  "mcp client connect": {
+   "kind": "change",
+   "level": 0,
+   "say": "connects a program to the MCP gateway"
+  },
+  "mcp client ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the programs connected to the MCP gateway"
+  },
+  "dhi attestation list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the attestations of a hardened image"
+  },
+  "dhi attestation sbom": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the parts list of a hardened image"
+  },
+  "dhi attestation get": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows an attestation of a hardened image"
+  },
+  "dhi catalog list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the hardened images"
+  },
+  "dhi catalog get": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a hardened image"
+  },
+  "dhi customization list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists customized hardened images"
+  },
+  "dhi customization prepare": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes a file that customizes a hardened image"
+  },
+  "dhi customization create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a customized hardened image"
+  },
+  "dhi mirror list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists mirrored hardened images"
+  },
+  "dhi mirror start": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts mirroring hardened images"
+  },
+  "dhi mirror stop": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "stops mirroring hardened images"
+  },
+  "ai": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts the Docker AI agent"
+  },
+  "ai feedback": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens the feedback page of the Docker AI agent"
+  },
+  "agent run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs an AI agent"
+  },
+  "sandbox run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs an AI agent in a sandbox"
+  },
+  "sandbox ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the sandboxes"
+  },
+  "sandbox rm": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.sandbox_delete",
+   "say": "removes a sandbox"
+  },
+  "scout cves": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists known security problems of an image"
+  },
+  "scan": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks an image for known security problems",
+   "when": [
+    {
+     "flag": [
+      "--version"
+     ],
+     "say": "shows the version of Docker scan"
+    }
+   ]
+  },
+  "sbom": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the parts list of an image"
+  },
+  "debug": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a shell in a container to debug it"
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates Docker files for the project"
+  },
+  "checkpoint create": {
+   "kind": "change",
+   "level": 0,
+   "say": "saves the state of a running container"
+  },
+  "checkpoint ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists saved container states"
+  },
+  "checkpoint rm": {
+   "kind": "destroy",
+   "level": 0,
+   "say": "removes a saved container state"
   }
  }
 }

@@ -1,0 +1,20 @@
+{
+  "tool": "pwpolicy",
+  "noun": "macOS password rules",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "N.system_change",
+    "say": "changes the macOS password rules",
+    "when": [
+      {
+        "re": "^-?get[a-z-]*$",
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "shows the macOS password rules"
+      }
+    ]
+  }
+}

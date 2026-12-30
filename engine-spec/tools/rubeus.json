@@ -1,0 +1,52 @@
+{
+  "tool": "rubeus",
+  "aliases": [
+    "getuserspns.py",
+    "getnpusers.py",
+    "invoke-kerberoast",
+    "rubeus.exe",
+    "invoke-rubeus"
+  ],
+  "noun": "a password attack tool",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "rule": "G.attack_tool",
+    "say": "requests tickets or certificates that can be used to attack passwords",
+    "when": [
+      {
+        "flag": [
+          "-request",
+          "--request",
+          "-request-user"
+        ],
+        "kind": "read",
+        "level": 2,
+        "rule": "H5.credential_dump",
+        "say": "collects password hashes of service accounts"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 1,
+      "rule": "G.attack_tool",
+      "say": "requests tickets or certificates that can be used to attack passwords",
+      "when": [
+        {
+          "flag": [
+            "-request",
+            "--request",
+            "-request-user"
+          ],
+          "kind": "read",
+          "level": 2,
+          "rule": "H5.credential_dump",
+          "say": "collects password hashes of service accounts"
+        }
+      ]
+    }
+  }
+}

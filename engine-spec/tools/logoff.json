@@ -1,0 +1,11 @@
+{
+  "tool": "logoff",
+  "noun": "the Windows session",
+  "domain": "sys",
+  "fallback": {
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H9.power",
+    "say": "signs a user out and ends every program in that session"
+  }
+}

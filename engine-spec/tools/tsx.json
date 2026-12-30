@@ -9,7 +9,8 @@
     "target": {
       "pos": 0
     },
-    "sayNoTarget": "runs TypeScript code"
+    "sayNoTarget": "runs TypeScript code",
+    "handler": "interp"
   },
   "sub": {
     "": {
@@ -19,7 +20,8 @@
       "target": {
         "pos": 0
       },
-      "sayNoTarget": "runs TypeScript code"
+      "sayNoTarget": "runs TypeScript code",
+      "handler": "interp"
     }
   }
 }

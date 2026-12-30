@@ -1,0 +1,32 @@
+{
+  "about": "What the secret masks of the hook (hooks/dashclaw_pretool.py), the Node SDK (sdk/dashclaw.js, sdk/index.cjs), the Python SDK (sdk-python/dashclaw/client.py) and the OpenClaw plugin must produce. The server judges the masked copy, so a mask must never swallow a command. {V} stands for a value the tests make up at run time.",
+  "commands": [
+    { "tool": "Bash", "command": "token=1;rm -rf ~", "masked": "token=[REDACTED];rm -rf ~" },
+    { "tool": "Bash", "command": "token=1 rm -rf ~", "masked": "token=[REDACTED] rm -rf ~" },
+    { "tool": "Bash", "command": "token=1|rm -rf ~", "masked": "token=[REDACTED]|rm -rf ~" },
+    { "tool": "Bash", "command": "token=1&&rm -rf ~", "masked": "token=[REDACTED]&&rm -rf ~" },
+    { "tool": "Bash", "command": "token= rm -rf ~", "masked": "token= rm -rf ~" },
+    { "tool": "Bash", "command": "token=\nrm -rf ~", "masked": "token=\nrm -rf ~" },
+    { "tool": "Bash", "command": "token=$(rm -rf ~)", "masked": "token=$(rm -rf ~)" },
+    { "tool": "Bash", "command": "token=`rm -rf ~`", "masked": "token=`rm -rf ~`" },
+    { "tool": "Bash", "command": "(token=1)<(rm -rf ~)", "masked": "(token=[REDACTED])<(rm -rf ~)" },
+    { "tool": "Bash", "command": "x=Bearer rm -rf ~", "masked": "x=Bearer rm -rf ~" },
+    { "tool": "Bash", "command": "echo Bearer\nrm -rf ~", "masked": "echo Bearer\nrm -rf ~" },
+    { "tool": "Bash", "command": "secret=1;git push --force origin main", "masked": "secret=[REDACTED];git push --force origin main" },
+    { "tool": "Bash", "command": "psql -h risk-production-main-db -c 'DROP TABLE users'", "masked": "psql -h risk-production-main-db -c 'DROP TABLE users'" },
+    { "tool": "PowerShell", "command": "$token=Remove-Item -Recurse -Force ~", "masked": "$token=Remove-Item -Recurse -Force ~" },
+    { "tool": "PowerShell", "command": "$token = Remove-Item -Recurse -Force ~", "masked": "$token = Remove-Item -Recurse -Force ~" },
+    { "tool": "PowerShell", "command": "$env:MY_TOKEN = Remove-Item -Recurse -Force ~", "masked": "$env:MY_TOKEN = Remove-Item -Recurse -Force ~" },
+    { "tool": "PowerShell", "command": "$job.token = Remove-Item -Recurse -Force ~", "masked": "$job.token = Remove-Item -Recurse -Force ~" }
+  ],
+  "secrets": [
+    { "text": "token={V}", "masked": "token=[REDACTED]" },
+    { "text": "MY_SECRET={V} run", "masked": "MY_SECRET=[REDACTED] run" },
+    { "text": "password = {V}", "masked": "password=[REDACTED]" },
+    { "text": "https://x.example.com/?token={V}&page=2", "masked": "https://x.example.com/?token=[REDACTED]&page=2" },
+    { "text": "Authorization: Bearer {V}", "masked": "Authorization: Bearer [REDACTED]" },
+    { "text": "key: sk-{V}", "masked": "key: [REDACTED]" },
+    { "text": "key: ghp_{V}", "masked": "key: [REDACTED]" },
+    { "text": "key: oc_live_{V}", "masked": "key: [REDACTED]" }
+  ]
+}

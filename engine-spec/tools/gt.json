@@ -1,0 +1,139 @@
+{
+  "tool": "gt",
+  "noun": "Graphite",
+  "domain": "sys",
+  "valueFlags": [
+    "-m",
+    "--message",
+    "-b",
+    "--branch",
+    "--trunk"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "works with stacked branches"
+  },
+  "sub": {
+    "submit": {
+      "kind": "change",
+      "level": 0,
+      "say": "pushes the stacked branches and opens or updates their pull requests"
+    },
+    "ss": {
+      "kind": "change",
+      "level": 0,
+      "say": "pushes the stacked branches and opens or updates their pull requests"
+    },
+    "s": {
+      "kind": "change",
+      "level": 0,
+      "say": "pushes the stacked branches and opens or updates their pull requests"
+    },
+    "create": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a stacked branch"
+    },
+    "c": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a stacked branch"
+    },
+    "modify": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the commit of the current branch"
+    },
+    "m": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the commit of the current branch"
+    },
+    "sync": {
+      "kind": "change",
+      "level": 0,
+      "say": "updates the stack from the remote"
+    },
+    "restack": {
+      "kind": "change",
+      "level": 0,
+      "say": "rebases the stacked branches"
+    },
+    "checkout": {
+      "kind": "change",
+      "level": 0,
+      "say": "switches branch"
+    },
+    "co": {
+      "kind": "change",
+      "level": 0,
+      "say": "switches branch"
+    },
+    "up": {
+      "kind": "change",
+      "level": 0,
+      "say": "switches branch"
+    },
+    "down": {
+      "kind": "change",
+      "level": 0,
+      "say": "switches branch"
+    },
+    "top": {
+      "kind": "change",
+      "level": 0,
+      "say": "switches branch"
+    },
+    "bottom": {
+      "kind": "change",
+      "level": 0,
+      "say": "switches branch"
+    },
+    "log": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the stacked branches"
+    },
+    "ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the stacked branches"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of a branch"
+    },
+    "track": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds a branch to the stack"
+    },
+    "untrack": {
+      "kind": "change",
+      "level": 0,
+      "say": "takes a branch out of the stack"
+    },
+    "delete": {
+      "kind": "destroy",
+      "level": 0,
+      "say": "deletes the local branch {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "deletes a local branch"
+    },
+    "merge": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "merges the pull requests of the stack"
+    },
+    "init": {
+      "kind": "change",
+      "level": 0,
+      "say": "sets up Graphite for this repository"
+    }
+  }
+}

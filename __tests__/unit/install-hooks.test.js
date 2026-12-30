@@ -1,4 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, it, expect } from 'vitest';
 import {
   isManagedHookCommand,
   MANAGED_HOOK_FILES,
@@ -10,6 +14,16 @@ import {
   detectPythonCommand,
   hookBlocks,
 } from '../../scripts/install-hooks.mjs';
+
+// How Claude Code reads a matcher: '*', '' and a missing matcher are every tool,
+// letters and '|' are exact names, anything else is a regex.
+function covers(matcher, tool) {
+  if (!matcher || matcher === '*') return true;
+  if (/^[\w|]+$/.test(matcher)) return matcher.split('|').includes(tool);
+  return new RegExp(matcher).test(tool);
+}
+const TEMPLATES = ['hooks/settings.json', 'plugins/dashclaw/hooks/hooks.json'];
+const template = (file) => JSON.parse(readFileSync(path.join(process.cwd(), file), 'utf8'));
 
 /**
  * Tests for the install-hooks.mjs managed-hook whitelist.
@@ -44,6 +58,13 @@ describe('install-hooks isManagedHookCommand', () => {
     // before the filename is what the regex locks onto, so quoting is fine.
     expect(isManagedHookCommand('python ".claude/hooks/dashclaw_stop.py"')).toBe(true);
     expect(isManagedHookCommand('python ".claude\\hooks\\dashclaw_pretool.py"')).toBe(true);
+  });
+
+  it('recognises the run_hook.cjs form the hooks/settings.json template uses', () => {
+    expect(isManagedHookCommand('node "$CLAUDE_PROJECT_DIR/.claude/hooks/run_hook.cjs" dashclaw_pretool.py')).toBe(true);
+    expect(isManagedHookCommand('node .claude\\hooks\\run_hook.cjs dashclaw_stop.py --agent-id x')).toBe(true);
+    expect(isManagedHookCommand('node run_hook.cjs my_dashclaw_pretool.py')).toBe(false);
+    expect(isManagedHookCommand('node other.cjs dashclaw_pretool.py')).toBe(false);
   });
 
   it('does NOT match user-authored wrappers with similar names', () => {
@@ -173,7 +194,7 @@ describe('install-hooks python interpreter selection (Linux python3 fix)', () =>
   });
 
   it('matches the Workflow tool so dynamic-workflow fan-outs are governed (v4.3)', () => {
-    expect(hookBlocks().PreToolUse[0].matcher).toContain('Workflow');
+    expect(covers(hookBlocks().PreToolUse[0].matcher, 'Workflow')).toBe(true);
     expect(hookBlocks().PostToolUse[0].matcher).toContain('Workflow');
   });
 
@@ -230,7 +251,7 @@ describe('SessionStart liveness probe hook', () => {
 
   it('globalGovernanceBlocks matches the Workflow tool (v4.3)', () => {
     const blocks = globalGovernanceBlocks('/repo', 'python3');
-    expect(blocks.PreToolUse[0].matcher).toContain('Workflow');
+    expect(covers(blocks.PreToolUse[0].matcher, 'Workflow')).toBe(true);
     expect(blocks.PostToolUse[0].matcher).toContain('Workflow');
   });
 
@@ -247,4 +268,69 @@ describe('SessionStart liveness probe hook', () => {
     expect(cmd).toContain('/repo/hooks/dashclaw_scope_sync.py');
     expect(cmd).not.toContain('--source session-start');
   });
+});
+
+describe('hook matchers', () => {
+  const configs = [
+    ['hookBlocks', () => hookBlocks()],
+    ['globalGovernanceBlocks', () => globalGovernanceBlocks('/repo')],
+    ...TEMPLATES.map((file) => [file, () => template(file).hooks]),
+  ];
+
+  it.each(configs)('%s sends every tool to the PreToolUse hook', (_name, blocks) => {
+    const { matcher } = blocks().PreToolUse[0];
+    for (const tool of ['Bash', 'PowerShell', 'NotebookEdit', 'Read', 'WebFetch', 'REPL', 'CronCreate', 'Skill', 'mcp__x__y', 'ToolNobodyHasSeenYet']) {
+      expect(covers(matcher, tool), tool).toBe(true);
+    }
+  });
+
+  it.each(configs)('%s records outcomes for the tools that change something, not for reads', (_name, blocks) => {
+    const { matcher } = blocks().PostToolUse[0];
+    for (const tool of ['Agent', 'Task', 'Workflow', 'Bash', 'PowerShell', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'mcp__x__y']) {
+      expect(covers(matcher, tool), tool).toBe(true);
+    }
+    // The matcher is an unanchored regex, so TodoWrite would match Write. That
+    // is harmless: the post hook exits when the pre hook recorded nothing.
+    for (const tool of ['Read', 'Glob', 'Grep', 'WebFetch']) expect(covers(matcher, tool), tool).toBe(false);
+  });
+});
+
+describe('install-hooks over an existing project install', () => {
+  let target;
+  afterEach(() => rmSync(target, { recursive: true, force: true }));
+
+  const oldMatcher = 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|mcp__.*';
+  const installOver = (hooks) => {
+    target = mkdtempSync(path.join(tmpdir(), 'dashclaw-install-hooks-'));
+    mkdirSync(path.join(target, '.claude'), { recursive: true });
+    const settingsPath = path.join(target, '.claude', 'settings.json');
+    writeFileSync(settingsPath, JSON.stringify({ hooks }));
+    const run = () => {
+      execFileSync(process.execPath, [path.join(process.cwd(), 'scripts', 'install-hooks.mjs'), '--target', target], { stdio: 'pipe' });
+      return JSON.parse(readFileSync(settingsPath, 'utf8')).hooks;
+    };
+    return run;
+  };
+  const own = { matcher: 'Bash', hooks: [{ type: 'command', command: 'my-own-hook.sh' }] };
+
+  it.each([
+    ['this installer wrote', 'python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/dashclaw_pretool.py" --agent-id claude-code'],
+    ['the settings.json template wrote', 'node "$CLAUDE_PROJECT_DIR/.claude/hooks/run_hook.cjs" dashclaw_pretool.py'],
+  ])('widens the matcher %s, without a duplicate, and keeps the owner\'s hook', (_name, command) => {
+    const run = installOver({ PreToolUse: [own, { matcher: oldMatcher, hooks: [{ type: 'command', command }] }] });
+    for (const hooks of [run(), run()]) {
+      expect(hooks.PreToolUse).toHaveLength(2);
+      expect(hooks.PreToolUse[0]).toEqual(own);
+      expect(covers(hooks.PreToolUse[1].matcher, 'PowerShell')).toBe(true);
+    }
+  }, 30_000);
+
+  it('copies the effect engine without its cache folder', () => {
+    installOver({})();
+    const engine = path.join(target, '.claude', 'hooks', 'dashclaw_engine');
+    for (const file of ['__init__.py', 'specdata.py', 'spec.json', 'spec_index.json']) {
+      expect(existsSync(path.join(engine, file)), file).toBe(true);
+    }
+    expect(existsSync(path.join(engine, '__pycache__'))).toBe(false);
+  }, 30_000);
 });

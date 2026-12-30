@@ -70,30 +70,39 @@
   "profile install": {
    "kind": "change",
    "level": 0,
-   "say": "installs a Nix package",
+   "say": "installs the Nix package{s} {target}",
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "installs a Nix package",
+   "target": {
+    "names": true
+   }
   },
   "profile add": {
    "kind": "change",
    "level": 0,
-   "say": "installs a Nix package",
+   "say": "installs the Nix package{s} {target}",
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "installs a Nix package",
+   "target": {
+    "names": true
+   }
   },
   "profile remove": {
    "kind": "change",
    "level": 1,
-   "say": "removes a Nix package",
+   "say": "removes the Nix package{s} {target}",
    "rule": "G.pkg_remove",
    "target": {
-    "pos": 0
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "removes a Nix package"
   },
   "profile list": {
    "kind": "read",

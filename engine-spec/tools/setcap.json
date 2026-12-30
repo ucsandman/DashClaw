@@ -1,0 +1,22 @@
+{
+  "tool": "setcap",
+  "noun": "file capabilities",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "gives a program extra system rights",
+    "rule": "G.privilege",
+    "when": [
+      {
+        "flag": [
+          "-r",
+          "-v"
+        ],
+        "level": 0,
+        "rule": "",
+        "say": "removes or checks the extra system rights of a program"
+      }
+    ]
+  }
+}

@@ -85,9 +85,9 @@ Config changes require a gateway restart, the same as any other OpenClaw plugin.
 Every tool call delivered to the installed OpenClaw `before_tool_call` hook flows through DashClaw before it executes:
 
 1. Agent decides to call a tool (e.g. `bash`, `write`, a custom HTTP tool).
-2. The plugin **classifies the tool call** — parsing bash commands, inspecting file paths, and detecting deploy/destructive/network intents — to determine the DashClaw action type, risk score, reversibility, and systems touched.
-3. The plugin calls DashClaw `/api/guard` with the full classification (`action_type`, `risk_score`, `declared_goal`, `reversible`, `systems_touched`) and canonical act evidence: the full shell command for `bash`/`exec`, or the file target for `write`/`edit`/`apply_patch`. DashClaw can therefore derive risk from what will run and match protected paths. File content is never copied into evidence. If the verdict is `block`, the tool call is rejected immediately.
-4. On `allow`, `warn`, or `require_approval`, the plugin opens a governance record via `/api/actions` with the same act evidence. The server re-runs current policy and is authoritative for HITL gating. It may return `action.status === 'pending_approval'` even when the earlier guard said `allow`.
+2. The plugin **masks secrets** in the parameters, such as API keys, bearer tokens and `password=` values, and names the kind of tool: a shell command, a file write, a read, a message or something else.
+3. The plugin calls DashClaw `/api/guard` with the **whole masked call** (`tool_call`: the tool, its input, the folder, the home folder and the branch). The effect engine on the server reads it and decides what the call would do, how risky it is and whether it can be undone. If the verdict is `block`, the tool call is rejected immediately.
+4. On `allow`, `warn`, or `require_approval`, the plugin opens a governance record via `/api/actions` with the same evidence. The server re-runs current policy and is authoritative for HITL gating. It may return `action.status === 'pending_approval'` even when the earlier guard said `allow`.
 5. If the action is `pending_approval`, the plugin pauses on `waitForApproval(action.action_id)`. You approve from the DashClaw dashboard, the CLI (`dashclaw approve <id>`), or the mobile PWA. The wait uses SSE plus concurrent authoritative action polling, so a connected stream cannot hide a missed event.
 6. When the server advertises execution-claim protocol 1, the plugin atomically claims the exact action, agent, act, and fresh attempt immediately before returning control to OpenClaw. Approval is consumed at this claim, not at guard time. A rejected, malformed, or lost claim acknowledgement blocks and is never retried automatically.
 7. OpenClaw executes the tool once the plugin releases it. The `after_tool_call` hook records `completed` or `failed` with the error message.
@@ -108,20 +108,21 @@ The plugin is read-mostly: it never modifies the tool's parameters or the tool's
 
 ### Unified policy surface
 
-The plugin uses the **same action type vocabulary** as the DashClaw Claude Code hooks. Policies you write for Claude Code apply to OpenClaw calls delivered through the plugin hook without duplicating the policy.
+OpenClaw calls are read by the same effect engine as Claude Code, Codex and Hermes calls. A policy you write for one of them applies to OpenClaw calls delivered through the plugin hook without duplicating it.
 
-| Tool call | Action type | Risk | Reversible |
-|---|---|---|---|
-| `bash: git push origin main` | `deploy` | 80 | no |
-| `bash: rm -rf /tmp/data` | `security` | 90 | no |
-| `bash: git diff` | `review` | 10 | yes |
-| `bash: curl https://api.example.com` | `api` | 40 | yes |
-| `bash: npm install express` | `build` | 30 | yes |
-| `write: .env.production` | `security` | 85 | yes |
-| `edit: src/app.ts` | `apply` | 50 | yes |
-| `read: config.json` | `review` | 15 | yes |
+| Tool call | What the engine reads | Action type | Held by the engine | Can be undone |
+|---|---|---|---|---|
+| `bash: git diff` | Shows changes | `review` | no | yes |
+| `bash: npm install express` | Installs npm packages | `build` | no | yes |
+| `bash: git push origin main` | Pushes the branch main to origin | `apply` | no | yes |
+| `bash: vercel --prod` | Deploys to Vercel production | `deploy` | no, a warning | yes |
+| `bash: git push --force origin main` | Force pushes the protected branch main | `security` | yes | no |
+| `bash: rm -rf /tmp/data` | Deletes a temporary path | `cleanup` | no | yes |
+| `bash: rm -rf ~` | Deletes the home directory | `security` | yes | no |
+| `edit: src/app.ts` | Edits the file | `apply` | no | yes |
+| `write: .env.production` | Changes a secret file | `security` | yes | no |
 
-For bash/exec tools, the plugin parses the command to classify intent. For file tools, it scans the path for sensitive patterns (`.env`, `credential`, `private_key`, etc.). Unrecognized tools fall through to `other` with the default risk score.
+What happens to a call the engine would hold is up to your policies. The default pack stops only catastrophes.
 
 ### `action_id` distinction
 
@@ -143,8 +144,8 @@ empty because the wait target didn't exist. Fixed in `1.0.1`.
 | `defaultModel` | string | `""` | Fallback model id (e.g. `claude-sonnet-5`, `openai-codex/gpt-5.4`) used when `llm_output` events don't include a `model` field. Without this, unpriced turns land `tokens_in`/`tokens_out` but `cost_estimate` stays `$0`. Env var: `DASHCLAW_DEFAULT_MODEL`. |
 | `failClosed` | boolean | `true` | If DashClaw is unreachable, block the tool call. Set `false` to fail open. |
 | `autoPairing` | boolean | `true` | Automatically answer operator pairing requests from the DashClaw `/identities` page. The private key is stored at `~/.dashclaw/identity/<agentId>.pem` and never leaves this machine. Set `false` to require manual pairing (MCP `dashclaw_pair` or SDK `createPairing`). |
-| `riskScoreDefault` | number | `50` | Fallback risk score for tool calls the classifier doesn't recognize. Recognized commands (git, curl, rm, npm, etc.) compute their own risk score automatically. |
-| `highRiskTools` | string[] | `[]` | Tool names that start at risk score 85 instead of the default, before classification. A pattern match then takes precedence over that starting score in both directions: a destructive command still scores 90, a deploy scores 80, and read-only tools are capped at 15 no matter what they started at. |
+| `riskScoreDefault` | number | `50` | Risk score for tools the engine does not know. For shell commands and file writes the engine's own score applies, unless you set this above `50`: then it is the lowest score of a file write and of a shell command that is not an everyday one (`ls`, `git`, `npm`, `curl` and the like). |
+| `highRiskTools` | string[] | `[]` | Tool names that start at risk score 85 instead of the default. For `bash` and `exec` this covers every command that is not an everyday one. Read tools stay capped at 15. The engine can raise any of these scores and never lowers them. |
 | `approvalWaitMs` | number | `60000` | How long a `require_approval` decision waits for the operator before blocking with a retry hint. Keep it below your runtime's per-tool-call watchdog — Codex's embedded dynamic-tool RPC kills calls at ~90s, which would silently drop the tool result instead of blocking cleanly. The approval stays open ~300s server-side, so the operator can approve after the wait and the agent's retry of the same call passes (guard approval grant + idempotent `createAction`). |
 
 `DASHCLAW_REQUIRE_EXECUTION_CLAIMS=1` is an environment-only rollout pin. Enable
@@ -179,19 +180,25 @@ The fail-closed branch only fires for **infrastructure failures** talking to Das
 
 ## How tool calls are classified
 
-The plugin goes beyond tool names — it inspects the **content** of each call:
+The plugin itself has no opinion on risk. It names the kind of tool and hands the whole call to the effect engine on your DashClaw server:
 
-- **bash/exec**: Parses the command string against known command sets (readonly, destructive, network, package management, git subcommands) and regex patterns for deploy and destructive operations. A `git push` is classified as `deploy` (risk 80, irreversible), while `git diff` is `review` (risk 10).
-- **write/edit/apply_patch**: Scans the file path for sensitive patterns (`.env`, `credential`, `private_key`, `.pem`). Sensitive paths get `security` (risk 85); normal paths get `apply`.
-- **read/web_search/web_fetch**: Always `review` with low risk (capped at 15).
+- **bash/exec**: `review` for one plain read such as `ls` or `git diff`, otherwise `other`, which tells the server to use the type the engine finds.
+- **write/edit/apply_patch**: `apply`.
+- **read, web_search, web_fetch, memory_search, memory_get, image**: `review`.
 - **sessions_send**: `message`, irreversible.
 - **Everything else**: `other` with the configured default risk.
 
-This classification mirrors what the DashClaw Claude Code hooks do via `dashclaw_agent_intel`, so the same guard policies fire consistently across both platforms.
+The engine can only raise what the plugin declares. A `read` of `.env` is declared as `review` and still held as an exposed secret.
 
-### Evidence attachment
+A plain `git push`, `docker push`, `npm run deploy` or `./deploy.sh` is no longer reported as `deploy`, because the plugin used to decide that from the wording alone. The engine reports `deploy` for tools that deploy, such as Vercel, kubectl, Terraform and Helm. If a policy of yours relied on the old type for pushes, use a policy with `rules.git_push`, which reads the command itself.
 
-Every `guard()` and `createAction()` call now carries an `act` payload alongside the self-declared `action_type`/`risk_score`, so the server's evidence classifier grades what actually ran instead of only the plugin's own summary. Shell calls (`bash`, `exec`) attach `act.kind: 'shell'` with the full command; write calls (`write`, `edit`, `apply_patch`) attach `act.kind: 'file'` with the file path. When a shell command invokes a local script (for example `node tmp/domain-buy.mjs <name>`), the plugin also resolves that script against the tool call's workspace and attaches its first 6144 characters as `act.script.content_excerpt`, so a wrapper script can't hide its risk behind an innocuous-looking command line. For sensitive paths (`.env`, `credential`, `.pem`, `id_rsa`, `.key`) only `act.script.path` is attached, never content. If the script can't be resolved or read, or exceeds 64KB, `script` is omitted entirely — evidence attachment fails soft and never blocks the call.
+### What is sent
+
+Every `guard()` and `createAction()` call carries two pieces of evidence.
+
+`tool_call` is the call as OpenClaw received it, file content included, with secrets masked. It is at most 60,000 characters long. A longer one is shortened, starting with file content, and marked with `intel.tool_call_clipped`, so the server knows it did not see everything. Secrets are masked where the text shows what they are: known key formats, bearer tokens, `password=`, `token=` and `secret=` values, and environment variables with such a name.
+
+`act` is the short form that an approval is bound to, and the only evidence that older servers read: the full command, or the path of the written file. When a shell command invokes a local script (for example `node tmp/domain-buy.mjs <name>`), the plugin also finds that script in the call's folder and attaches its first 6144 characters, masked, as `act.script.content_excerpt`, so a wrapper script can't hide its risk behind an innocuous-looking command line. For sensitive paths (`.env`, `credential`, `.pem`, `id_rsa`, `.key`) only `act.script.path` is attached, never content. If the script can't be found or read, or exceeds 64KB, `script` is omitted, and that never blocks the call.
 
 ## Outcome recording
 

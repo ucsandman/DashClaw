@@ -71,7 +71,11 @@
   "add package": {
    "kind": "change",
    "level": 0,
-   "say": "adds a NuGet package"
+   "say": "adds the NuGet package{s} {target}",
+   "sayNoTarget": "adds a NuGet package",
+   "target": {
+    "names": true
+   }
   },
   "add reference": {
    "kind": "change",
@@ -81,7 +85,11 @@
   "remove package": {
    "kind": "change",
    "level": 0,
-   "say": "removes a NuGet package"
+   "say": "removes the NuGet package{s} {target}",
+   "sayNoTarget": "removes a NuGet package",
+   "target": {
+    "names": true
+   }
   },
   "remove reference": {
    "kind": "change",
@@ -91,7 +99,11 @@
   "tool install": {
    "kind": "change",
    "level": 0,
-   "say": "installs a .NET tool"
+   "say": "installs the .NET tool{s} {target}",
+   "sayNoTarget": "installs a .NET tool",
+   "target": {
+    "names": true
+   }
   },
   "tool update": {
    "kind": "change",
@@ -101,7 +113,11 @@
   "tool uninstall": {
    "kind": "change",
    "level": 0,
-   "say": "uninstalls a .NET tool"
+   "say": "uninstalls the .NET tool{s} {target}",
+   "sayNoTarget": "uninstalls a .NET tool",
+   "target": {
+    "names": true
+   }
   },
   "tool restore": {
    "kind": "change",
@@ -111,7 +127,11 @@
   "workload install": {
    "kind": "change",
    "level": 0,
-   "say": "installs a .NET workload"
+   "say": "installs the .NET workload{s} {target}",
+   "sayNoTarget": "installs a .NET workload",
+   "target": {
+    "names": true
+   }
   },
   "workload update": {
    "kind": "change",
@@ -269,7 +289,11 @@
   "--connection",
   "--filter",
   "-v",
-  "--verbosity"
+  "--verbosity",
+  "--package-directory",
+  "--add-source",
+  "--tool-path",
+  "--configfile"
  ],
  "env": {
   "flags": [

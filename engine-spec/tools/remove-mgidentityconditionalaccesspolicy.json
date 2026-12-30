@@ -1,0 +1,14 @@
+{
+  "tool": "remove-mgidentityconditionalaccesspolicy",
+  "noun": "Remove-MgIdentityConditionalAccessPolicy",
+  "domain": "sys",
+  "aliases": [
+    "remove-azureadmsconditionalaccesspolicy"
+  ],
+  "fallback": {
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H10.protection",
+    "say": "deletes a sign-in rule of the organization"
+  }
+}

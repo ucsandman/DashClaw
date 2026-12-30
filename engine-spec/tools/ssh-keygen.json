@@ -1,12 +1,57 @@
 {
   "tool": "ssh-keygen",
   "noun": "ssh-keygen",
-  "domain": "net",
+  "domain": "sys",
   "fallback": {
     "kind": "change",
     "level": 0,
     "say": "generates or inspects SSH keys",
     "when": [
+      {
+        "noflag": [
+          "-p",
+          "-c",
+          "-R",
+          "-F",
+          "-l",
+          "-y",
+          "-e",
+          "-i",
+          "-A",
+          "-H",
+          "-K",
+          "-L",
+          "-Q",
+          "-s",
+          "-Y",
+          "-M",
+          "-B",
+          "-D",
+          "-r",
+          "-k",
+          "-h"
+        ],
+        "level": 1,
+        "rule": "G.secret_create",
+        "say": "creates a private key file"
+      },
+      {
+        "flag": [
+          "-f"
+        ],
+        "re": "^(?:-f)?(?:/tmp/|/var/tmp/|(?:[^ ]*/)?(?:tests?|__tests__|fixtures?|testdata|e2e)/)",
+        "level": 0,
+        "rule": "",
+        "say": "creates a key in a test or temporary folder"
+      },
+      {
+        "flag": [
+          "-p"
+        ],
+        "say": "rewrites a private key file with a new passphrase or format",
+        "level": 2,
+        "rule": "H6.secret_write"
+      },
       {
         "flag": [
           "-R"
@@ -32,6 +77,51 @@
       "level": 0,
       "say": "generates or inspects SSH keys",
       "when": [
+        {
+          "noflag": [
+            "-p",
+            "-c",
+            "-R",
+            "-F",
+            "-l",
+            "-y",
+            "-e",
+            "-i",
+            "-A",
+            "-H",
+            "-K",
+            "-L",
+            "-Q",
+            "-s",
+            "-Y",
+            "-M",
+            "-B",
+            "-D",
+            "-r",
+            "-k",
+            "-h"
+          ],
+          "level": 1,
+          "rule": "G.secret_create",
+          "say": "creates a private key file"
+        },
+        {
+          "flag": [
+            "-f"
+          ],
+          "re": "^(?:-f)?(?:/tmp/|/var/tmp/|(?:[^ ]*/)?(?:tests?|__tests__|fixtures?|testdata|e2e)/)",
+          "level": 0,
+          "rule": "",
+          "say": "creates a key in a test or temporary folder"
+        },
+        {
+          "flag": [
+            "-p"
+          ],
+          "say": "rewrites a private key file with a new passphrase or format",
+          "level": 2,
+          "rule": "H6.secret_write"
+        },
         {
           "flag": [
             "-R"

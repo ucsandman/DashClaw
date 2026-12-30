@@ -1,0 +1,103 @@
+{
+  "tool": "claude",
+  "noun": "Claude Code",
+  "domain": "lang",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "starts the Claude Code agent",
+    "when": [
+      {
+        "flag": [
+          "--dangerously-skip-permissions"
+        ],
+        "level": 1,
+        "rule": "N.no_permission_checks",
+        "say": "starts the Claude Code agent without permission checks"
+      }
+    ]
+  },
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?(?:version|v)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "mcp add": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds an MCP server to Claude Code"
+    },
+    "mcp add-json": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds an MCP server to Claude Code"
+    },
+    "mcp list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the MCP servers of Claude Code"
+    },
+    "mcp get": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows an MCP server of Claude Code"
+    },
+    "mcp remove": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes an MCP server from Claude Code"
+    },
+    "mcp serve": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts Claude Code as an MCP server"
+    },
+    "config get": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows a Claude Code setting"
+    },
+    "config list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the Claude Code settings"
+    },
+    "config set": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes a Claude Code setting"
+    },
+    "update": {
+      "kind": "change",
+      "level": 0,
+      "say": "updates Claude Code"
+    },
+    "doctor": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks the Claude Code installation"
+    },
+    "plugin install": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs a Claude Code plugin"
+    },
+    "plugin list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the Claude Code plugins"
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "tool": "lftp",
+  "noun": "lftp",
+  "domain": "net",
+  "valueFlags": [
+    "-e",
+    "-c",
+    "-f",
+    "-u",
+    "-p"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "opens a file transfer session",
+    "when": [
+      {
+        "re": "mirror[^;]*(?:--delete|-e )",
+        "kind": "send",
+        "level": 1,
+        "rule": "G.sync_delete",
+        "say": "mirrors a folder over file transfer and deletes other files at the destination"
+      },
+      {
+        "re": "mirror[^;]*--delete[^;]*[ /](?:void|empty|nothing|blank)(?:[ /;]|$)",
+        "kind": "destroy",
+        "level": 2,
+        "rule": "H1.sweep",
+        "say": "mirrors an empty folder over another one, which deletes everything there"
+      },
+      {
+        "re": "(?:^|;)[ ]*(?:rm|mrm|glob rm)[ ]+-[a-z]*r",
+        "kind": "destroy",
+        "level": 1,
+        "rule": "G.remote_delete",
+        "say": "deletes a folder over file transfer"
+      }
+    ]
+  }
+}

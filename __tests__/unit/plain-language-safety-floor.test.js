@@ -7,7 +7,7 @@ function calm() {
     warnings: ['Reads only, changes nothing.'],
     confidence: 'high',
     reversible: true,
-    ruleId: 'bash.read',
+    ruleId: 'engine.read',
   };
 }
 
@@ -26,7 +26,7 @@ describe('applySafetyFloor', () => {
   });
 
   it('leaves a non-calm sentence alone even at high risk', () => {
-    const scary = { ...calm(), headline: 'Deletes the build folder.', ruleId: 'bash.delete' };
+    const scary = { ...calm(), headline: 'Deletes the build folder.', ruleId: 'engine.hold' };
     const out = applySafetyFloor(scary, 85);
     expect(out.headline).toBe('Deletes the build folder.');
   });

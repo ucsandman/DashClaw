@@ -65,7 +65,11 @@ const HOOKS_BUNDLE_MANIFEST = `${HOOKS_BUNDLE_ZIP}.manifest`;
 // Exclude patterns for the hooks bundle — Python's __pycache__ and pytest's
 // .pytest_cache rewrite themselves on every test run, which would otherwise
 // thrash the bundle hash and re-zip on every refresh.
-const BUNDLE_EXCLUDE_RE = /(^|[\\/])(__pycache__|\.pytest_cache)([\\/]|$)/;
+// tests/vectors holds the engine's cross-language test data, about 1.5 MB that no
+// installed hook reads.
+// .env files hold the settings and the API key of whoever runs the hooks from
+// this checkout, and the zips are public.
+const BUNDLE_EXCLUDE_RE = /(^|[\\/])(__pycache__|\.pytest_cache|tests[\\/]vectors|\.env[^\\/]*)([\\/]|$)/;
 // Governance skill plugin mirror — hand-authored source lives under
 // public/downloads/dashclaw-governance/ (canonical). The plugin copy is kept
 // in lockstep so the committed plugin distribution always carries the latest
@@ -74,8 +78,8 @@ const PLUGIN_GOVERNANCE_SKILL_DIR = resolve(REPO_ROOT, 'plugins', 'dashclaw', 's
 // Plugin hooks mirror — the canonical Claude Code hook scripts live in
 // hooks/ (HOOKS_BUNDLE_DIR). The plugin ships firing governance hooks
 // (PreToolUse / PostToolUse / Stop) via plugins/dashclaw/hooks/, so the six
-// .py scripts plus the dashclaw_agent_intel/ module are mirrored from the
-// canonical source here on every refresh. The authored hooks.json (which
+// .py scripts plus the dashclaw_agent_intel/ and dashclaw_engine/ folders are
+// mirrored from the canonical source here on every refresh. The authored hooks.json (which
 // references ${CLAUDE_PLUGIN_ROOT}) is NOT generated — it's left untouched.
 const PLUGIN_HOOKS_DIR = resolve(REPO_ROOT, 'plugins', 'dashclaw', 'hooks');
 const PLUGIN_HOOK_SCRIPTS = [
@@ -86,6 +90,8 @@ const PLUGIN_HOOK_SCRIPTS = [
   'enforcement_liveness_probe.py',
   'dashclaw_scope_sync.py',
 ];
+// Folders those scripts import.
+const PLUGIN_HOOK_DIRS = ['dashclaw_agent_intel', 'dashclaw_engine'];
 
 // Source file patterns that imply a bundle may have changed. If pre-commit
 // (--if-staged) sees none of these staged, it skips the refresh.
@@ -445,7 +451,7 @@ function bundleArtifactPaths() {
     HOOKS_BUNDLE_MANIFEST,
     PLUGIN_GOVERNANCE_SKILL_DIR,
     ...PLUGIN_HOOK_SCRIPTS.map((script) => join(PLUGIN_HOOKS_DIR, script)),
-    join(PLUGIN_HOOKS_DIR, 'dashclaw_agent_intel'),
+    ...PLUGIN_HOOK_DIRS.map((dir) => join(PLUGIN_HOOKS_DIR, dir)),
   ].map((path) => relative(REPO_ROOT, path).replace(/\\/g, '/'));
 }
 
@@ -511,9 +517,8 @@ async function main() {
 
   // Mirror the canonical Claude Code hook scripts into the plugin so the
   // committed plugin distribution ships firing governance hooks. The four
-  // top-level .py scripts and the dashclaw_agent_intel/ module are copied
-  // from hooks/ (the source of truth); the authored hooks.json is left
-  // untouched.
+  // top-level .py scripts and the PLUGIN_HOOK_DIRS folders are copied from
+  // hooks/ (the source of truth); the authored hooks.json is left untouched.
   if (existsSync(HOOKS_BUNDLE_DIR)) {
     ensureDir(PLUGIN_HOOKS_DIR);
     for (const script of PLUGIN_HOOK_SCRIPTS) {
@@ -522,7 +527,9 @@ async function main() {
         writeIfChanged(join(PLUGIN_HOOKS_DIR, script), readFileSync(src, 'utf8'), `hook (plugin)/${script}`);
       }
     }
-    mirrorSubdir(HOOKS_BUNDLE_DIR, PLUGIN_HOOKS_DIR, 'dashclaw_agent_intel', 'hook-agent-intel (plugin)', BUNDLE_EXCLUDE_RE);
+    for (const dir of PLUGIN_HOOK_DIRS) {
+      mirrorSubdir(HOOKS_BUNDLE_DIR, PLUGIN_HOOKS_DIR, dir, `hook (plugin)/${dir}`, BUNDLE_EXCLUDE_RE);
+    }
   }
 
   // Zip the hand-authored governance skill so the /docs and /downloads

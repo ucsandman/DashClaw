@@ -37,7 +37,7 @@
    }
   },
   "env unset": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 1,
    "say": "removes the Travis variable {target}",
    "rule": "G.ci",
@@ -46,7 +46,7 @@
    }
   },
   "env clear": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 1,
    "say": "removes every Travis variable",
    "rule": "G.ci"

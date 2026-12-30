@@ -64,5 +64,8 @@
     "-S",
     "--buffer-size",
     "-T"
+  ],
+  "aliases": [
+    "gsort"
   ]
 }

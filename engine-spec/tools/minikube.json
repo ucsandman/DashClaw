@@ -165,7 +165,7 @@
    "envSensitive": false
   },
   "delete": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "deletes the local minikube cluster",
    "envSensitive": false
@@ -321,6 +321,17 @@
      "rule": "",
      "say": "reads Kubernetes {target}",
      "sayNoTarget": "reads Kubernetes"
+    },
+    {
+     "flag": [
+      "-o",
+      "--output",
+      "--template"
+     ],
+     "re": "^(?:go-template=)?[{][{]-? ?range [$]k[a-z]* ?, ?[$]v[a-z]* ?:= ?[.]data ?-?[}][}](?:[^$\\x00]|[$]k)*$",
+     "level": 0,
+     "rule": "",
+     "say": "reads the names of the fields of Kubernetes {target}, not their values"
     }
    ],
    "envSensitive": false
@@ -1040,13 +1051,19 @@
      "rule": ""
     },
     {
-     "re": "^(?:namespace|namespaces|ns|pv|pvc|persistentvolume|persistentvolumes|persistentvolumeclaim|persistentvolumeclaims|deployment|deployments|deploy|statefulset|statefulsets|sts|daemonset|daemonsets|ds|secret|secrets|configmap|configmaps|cm|service|services|svc|ingress|ingresses|ing|crd|crds|customresourcedefinition|customresourcedefinitions|clusterrole|clusterroles|clusterrolebinding|clusterrolebindings|node|nodes|no|storageclass|storageclasses|sc|all|project|projects)(?:\\.[a-z0-9.-]+)?/[^ ]*$",
+     "pos": 0,
+     "re": "^(?:service|services|svc)(?:/[^ ]*)?$",
+     "level": 1,
+     "rule": "G.service_delete"
+    },
+    {
+     "re": "^(?:namespace|namespaces|ns|pv|pvc|persistentvolume|persistentvolumes|persistentvolumeclaim|persistentvolumeclaims|deployment|deployments|deploy|statefulset|statefulsets|sts|daemonset|daemonsets|ds|secret|secrets|configmap|configmaps|cm|ingress|ingresses|ing|crd|crds|customresourcedefinition|customresourcedefinitions|clusterrole|clusterroles|clusterrolebinding|clusterrolebindings|node|nodes|no|storageclass|storageclasses|sc|all|project|projects)(?:\\.[a-z0-9.-]+)?/[^ ]*$",
      "level": 1,
      "rule": "G.local"
     },
     {
      "pos": 0,
-     "re": "^(?:[a-z]+,)*(?:namespace|namespaces|ns|pv|pvc|persistentvolume|persistentvolumes|persistentvolumeclaim|persistentvolumeclaims|deployment|deployments|deploy|statefulset|statefulsets|sts|daemonset|daemonsets|ds|secret|secrets|configmap|configmaps|cm|service|services|svc|ingress|ingresses|ing|crd|crds|customresourcedefinition|customresourcedefinitions|clusterrole|clusterroles|clusterrolebinding|clusterrolebindings|node|nodes|no|storageclass|storageclasses|sc|all|project|projects)(?:\\.[a-z0-9.-]+)?(?:[,/][^ ]*)?$",
+     "re": "^(?:[a-z]+,)*(?:namespace|namespaces|ns|pv|pvc|persistentvolume|persistentvolumes|persistentvolumeclaim|persistentvolumeclaims|deployment|deployments|deploy|statefulset|statefulsets|sts|daemonset|daemonsets|ds|secret|secrets|configmap|configmaps|cm|ingress|ingresses|ing|crd|crds|customresourcedefinition|customresourcedefinitions|clusterrole|clusterroles|clusterrolebinding|clusterrolebindings|node|nodes|no|storageclass|storageclasses|sc|all|project|projects)(?:\\.[a-z0-9.-]+)?(?:[,/][^ ]*)?$",
      "level": 1,
      "rule": "G.local"
     },

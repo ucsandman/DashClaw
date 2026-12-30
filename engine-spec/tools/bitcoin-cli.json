@@ -1,0 +1,10 @@
+{
+  "tool": "bitcoin-cli",
+  "noun": "Bitcoin",
+  "domain": "platform",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a command of the Bitcoin wallet"
+  }
+}

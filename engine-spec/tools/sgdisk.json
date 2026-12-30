@@ -14,6 +14,49 @@
     "when": [
       {
         "flag": [
+          "-Z",
+          "--zap-all",
+          "-z",
+          "--zap",
+          "-o",
+          "--clear",
+          "-d",
+          "--delete",
+          "-n",
+          "--new"
+        ],
+        "say": "changes the partitions on {target}",
+        "rule": "H1.partition",
+        "kind": "destroy",
+        "level": 2,
+        "target": {
+          "pos": 0
+        },
+        "sayNoTarget": "changes disk partitions"
+      },
+      {
+        "all": [
+          {
+            "noflag": [
+              "-l",
+              "--list",
+              "-p",
+              "--print",
+              "-d",
+              "--dump"
+            ]
+          },
+          {
+            "re": "^[^-][^ ]*[.](?:img|iso|raw|qcow2?|vmdk|vhdx?|dmg|bin)$"
+          }
+        ],
+        "kind": "change",
+        "level": 0,
+        "rule": "",
+        "say": "changes the partitions of a disk image file"
+      },
+      {
+        "flag": [
           "-p",
           "--print",
           "-v",
@@ -43,28 +86,6 @@
         "kind": "read",
         "level": 0,
         "rule": ""
-      },
-      {
-        "flag": [
-          "-Z",
-          "--zap-all",
-          "-z",
-          "--zap",
-          "-o",
-          "--clear",
-          "-d",
-          "--delete",
-          "-n",
-          "--new"
-        ],
-        "say": "changes the partitions on {target}",
-        "rule": "H1.partition",
-        "kind": "destroy",
-        "level": 2,
-        "target": {
-          "pos": 0
-        },
-        "sayNoTarget": "changes disk partitions"
       }
     ]
   },
@@ -79,6 +100,49 @@
       },
       "sayNoTarget": "changes disk partitions",
       "when": [
+        {
+          "flag": [
+            "-Z",
+            "--zap-all",
+            "-z",
+            "--zap",
+            "-o",
+            "--clear",
+            "-d",
+            "--delete",
+            "-n",
+            "--new"
+          ],
+          "say": "changes the partitions on {target}",
+          "rule": "H1.partition",
+          "kind": "destroy",
+          "level": 2,
+          "target": {
+            "pos": 0
+          },
+          "sayNoTarget": "changes disk partitions"
+        },
+        {
+          "all": [
+            {
+              "noflag": [
+                "-l",
+                "--list",
+                "-p",
+                "--print",
+                "-d",
+                "--dump"
+              ]
+            },
+            {
+              "re": "^[^-][^ ]*[.](?:img|iso|raw|qcow2?|vmdk|vhdx?|dmg|bin)$"
+            }
+          ],
+          "kind": "change",
+          "level": 0,
+          "rule": "",
+          "say": "changes the partitions of a disk image file"
+        },
         {
           "flag": [
             "-p",
@@ -110,28 +174,6 @@
           "kind": "read",
           "level": 0,
           "rule": ""
-        },
-        {
-          "flag": [
-            "-Z",
-            "--zap-all",
-            "-z",
-            "--zap",
-            "-o",
-            "--clear",
-            "-d",
-            "--delete",
-            "-n",
-            "--new"
-          ],
-          "say": "changes the partitions on {target}",
-          "rule": "H1.partition",
-          "kind": "destroy",
-          "level": 2,
-          "target": {
-            "pos": 0
-          },
-          "sayNoTarget": "changes disk partitions"
         }
       ]
     }

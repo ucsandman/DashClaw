@@ -38,7 +38,7 @@
    "envSensitive": false
   },
   "cluster delete": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "deletes a local k3d cluster",
    "envSensitive": false

@@ -3,15 +3,15 @@
   "noun": "the shell",
   "domain": "misc",
   "fallback": {
-    "kind": "change",
+    "kind": "exec",
     "level": 0,
-    "say": "removes shell variables"
+    "say": "removes shell variables or functions"
   },
   "sub": {
     "": {
-      "kind": "change",
+      "kind": "exec",
       "level": 0,
-      "say": "removes shell variables"
+      "say": "removes shell variables or functions"
     }
   }
 }

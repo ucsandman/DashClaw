@@ -6,26 +6,38 @@
     "install": {
       "kind": "change",
       "level": 0,
-      "say": "installs packages with Bun",
+      "say": "installs the package{s} {target} with Bun",
       "flags": [
         "package"
-      ]
+      ],
+      "sayNoTarget": "installs packages with Bun",
+      "target": {
+        "names": true
+      }
     },
     "i": {
       "kind": "change",
       "level": 0,
-      "say": "installs packages with Bun",
+      "say": "installs the package{s} {target} with Bun",
       "flags": [
         "package"
-      ]
+      ],
+      "sayNoTarget": "installs packages with Bun",
+      "target": {
+        "names": true
+      }
     },
     "add": {
       "kind": "change",
       "level": 0,
-      "say": "installs packages with Bun",
+      "say": "installs the package{s} {target} with Bun",
       "flags": [
         "package"
-      ]
+      ],
+      "sayNoTarget": "installs packages with Bun",
+      "target": {
+        "names": true
+      }
     },
     "ci": {
       "kind": "change",
@@ -38,24 +50,26 @@
     "remove": {
       "kind": "change",
       "level": 0,
-      "say": "removes packages with Bun",
+      "say": "removes the package{s} {target} with Bun",
       "target": {
-        "pos": 0
+        "names": true
       },
       "flags": [
         "package"
-      ]
+      ],
+      "sayNoTarget": "removes packages with Bun"
     },
     "rm": {
       "kind": "change",
       "level": 0,
-      "say": "removes packages with Bun",
+      "say": "removes the package{s} {target} with Bun",
       "target": {
-        "pos": 0
+        "names": true
       },
       "flags": [
         "package"
-      ]
+      ],
+      "sayNoTarget": "removes packages with Bun"
     },
     "update": {
       "kind": "change",

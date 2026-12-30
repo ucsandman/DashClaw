@@ -77,10 +77,7 @@
   "migrate create": {
    "kind": "change",
    "level": 0,
-   "say": "creates a Hasura migration",
-   "flags": [
-    "database"
-   ]
+   "say": "creates a Hasura migration"
   },
   "migrate status": {
    "kind": "read",
@@ -99,7 +96,7 @@
    ]
   },
   "migrate delete": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 1,
    "rule": "G.migration_history",
    "say": "deletes Hasura migrations",
@@ -197,10 +194,7 @@
   "seed create": {
    "kind": "change",
    "level": 0,
-   "say": "creates a Hasura seed file",
-   "flags": [
-    "database"
-   ]
+   "say": "creates a Hasura seed file"
   },
   "deploy": {
    "kind": "change",
@@ -222,18 +216,12 @@
   "init": {
    "kind": "change",
    "level": 0,
-   "say": "creates a Hasura project",
-   "flags": [
-    "database"
-   ]
+   "say": "creates a Hasura project"
   },
   "version": {
    "kind": "read",
    "level": 0,
-   "say": "shows the Hasura version",
-   "flags": [
-    "database"
-   ]
+   "say": "shows the Hasura version"
   },
   "actions create": {
    "kind": "change",
@@ -246,10 +234,7 @@
   "actions codegen": {
    "kind": "change",
    "level": 0,
-   "say": "generates code for Hasura actions",
-   "flags": [
-    "database"
-   ]
+   "say": "generates code for Hasura actions"
   },
   "scripts update-project-v3": {
    "kind": "change",

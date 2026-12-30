@@ -1,0 +1,27 @@
+{
+  "tool": "query",
+  "noun": "Windows session",
+  "domain": "sys",
+  "sub": {
+    "user": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists who is signed in"
+    },
+    "session": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the sessions"
+    },
+    "process": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the running processes"
+    },
+    "termserver": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the remote desktop servers"
+    }
+  }
+}

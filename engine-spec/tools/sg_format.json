@@ -1,0 +1,14 @@
+{
+  "tool": "sg_format",
+  "noun": "sg_format",
+  "domain": "sys",
+  "aliases": [
+    "sg_sanitize",
+    "sg_unmap"
+  ],
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads the format of a disk"
+  }
+}

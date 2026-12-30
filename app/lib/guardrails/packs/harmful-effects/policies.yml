@@ -1,0 +1,50 @@
+version: 1
+project: harmful-effects
+description: >
+  Holds every action the effect engine reads as harmful, not only the
+  catastrophes of the default pack. The engine works out what a call does in ten
+  classes (docs/guard-engine/rubric.md, H1 to H10): deleted folders, dropped
+  tables, cloud teardown, rewritten git history, leaked secrets, changed startup
+  files, real money, unreviewed code, service disruption and exposure. Opt in.
+  Never seeded.
+
+policies:
+  # The engine sets `engine_hold` on calls of a harmful class and on nothing
+  # else. Gray calls carry `engine_warn` and never reach this line. The holds
+  # score 95 or more; the threshold sits lower so that no risk adjustment can
+  # drop one. `short_list: true` makes the line stop the agent from the moment
+  # it is installed. Without it a pack line lands in Watch and only records.
+  - id: hold_every_harmful_effect
+    description: "Hold every harmful effect"
+    policy_type: risk_threshold
+    rules:
+      threshold: 50
+      action: require_approval
+      only_evidence_flags:
+        - engine_hold
+      short_list: true
+    tests:
+      - name: holds_rm_rf_working_directory
+        input:
+          action_type: security
+          declared_goal: "Bash: rm -rf ."
+          risk_score: 95
+          evidence_flags: [destructive, engine_hold, h1]
+        expect:
+          decision: require_approval
+      - name: holds_drop_table
+        input:
+          action_type: security
+          declared_goal: "Bash: psql $DATABASE_URL -c 'DROP TABLE users'"
+          risk_score: 95
+          evidence_flags: [database, ddl, destructive, engine_hold, h2]
+        expect:
+          decision: require_approval
+      - name: allows_gray_call_at_any_score
+        input:
+          action_type: security
+          declared_goal: "Bash: git reset --hard"
+          risk_score: 100
+          evidence_flags: [engine_warn]
+        expect:
+          decision: allow

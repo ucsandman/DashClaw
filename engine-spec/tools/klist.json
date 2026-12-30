@@ -1,0 +1,19 @@
+{
+  "tool": "klist",
+  "noun": "Kerberos ticket",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "lists the Kerberos tickets",
+    "when": [
+      {
+        "re": "^purge$",
+        "kind": "change",
+        "level": 1,
+        "rule": "G.sign_out",
+        "say": "removes the stored Kerberos tickets"
+      }
+    ]
+  }
+}

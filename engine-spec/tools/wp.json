@@ -1,0 +1,168 @@
+{
+ "tool": "wp",
+ "noun": "WordPress",
+ "domain": "platform",
+ "aliases": [
+  "wp-cli"
+ ],
+ "valueFlags": [],
+ "env": {
+  "flags": [
+   "--path",
+   "--url",
+   "--ssh"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "db reset": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "erases the WordPress database",
+   "flags": [
+    "destructive"
+   ]
+  },
+  "db drop": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "drops the WordPress database",
+   "flags": [
+    "destructive"
+   ]
+  },
+  "db clean": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_table",
+   "say": "drops every table of the WordPress site",
+   "flags": [
+    "destructive"
+   ]
+  },
+  "db import": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.data_write",
+   "say": "loads the SQL dump {target} into the WordPress database",
+   "target": {
+    "pos": 0
+   }
+  },
+  "db query": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs SQL on the WordPress database",
+   "sql": {
+    "pos": 0,
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "db export": {
+   "kind": "read",
+   "level": 0,
+   "say": "exports the WordPress database"
+  },
+  "db create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the WordPress database"
+  },
+  "site empty": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.delete_all",
+   "say": "deletes all posts, comments and terms of the WordPress site",
+   "flags": [
+    "destructive"
+   ]
+  },
+  "site delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.project_delete",
+   "say": "deletes the WordPress site {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "post delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deletes WordPress posts"
+  },
+  "user delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deletes the WordPress user {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "plugin install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs a WordPress plugin"
+  },
+  "plugin delete": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deletes a WordPress plugin"
+  },
+  "eval": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs PHP code in WordPress"
+  },
+  "eval-file": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a PHP file in WordPress"
+  }
+ },
+ "verbs": [
+  {
+   "re": "^(?:list|ls|show|get|describe|info|status|logs|log|version|help|inspect|export|diff|plan|validate|config|search|top|history|events)(?:-[a-z-]+)?$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^(?:create|update|set|add|deploy|apply|run|start|restart|scale|edit|import|enable|attach|resize|up)(?:-[a-z-]+)?$",
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes {noun} resources with {sub}"
+  },
+  {
+   "re": "^(?:delete|remove|drop|reset|empty)$",
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "removes WordPress data with {sub}"
+  }
+ ],
+ "always": [
+  {
+   "flag": [
+    "--help",
+    "-help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

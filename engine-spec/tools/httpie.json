@@ -1,0 +1,63 @@
+{
+  "tool": "httpie",
+  "noun": "HTTPie",
+  "domain": "net",
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?version$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "cli": {
+      "kind": "exec",
+      "level": 0,
+      "say": "manages the HTTPie program itself"
+    },
+    "cli plugins list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the HTTPie plugins"
+    },
+    "cli plugins install": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs an HTTPie plugin"
+    },
+    "cli plugins uninstall": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes an HTTPie plugin"
+    },
+    "cli plugins upgrade": {
+      "kind": "change",
+      "level": 0,
+      "say": "updates an HTTPie plugin"
+    },
+    "cli check-updates": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks for a new version of HTTPie"
+    },
+    "cli export-args": {
+      "kind": "read",
+      "level": 0,
+      "say": "prints the options of HTTPie"
+    },
+    "cli sessions upgrade": {
+      "kind": "change",
+      "level": 0,
+      "say": "converts HTTPie session files"
+    }
+  }
+}

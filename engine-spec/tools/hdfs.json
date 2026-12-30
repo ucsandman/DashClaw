@@ -1,0 +1,101 @@
+{
+ "tool": "hdfs",
+ "noun": "HDFS",
+ "domain": "cloud",
+ "valueFlags": [
+  "-D",
+  "--config",
+  "-conf"
+ ],
+ "env": {
+  "positional": true
+ },
+ "sub": {
+  "dfs": {
+   "kind": "exec",
+   "level": 0,
+   "say": "works with files in HDFS",
+   "envSensitive": true,
+   "when": [
+    {
+     "re": "^-(?:ls|cat|du|df|count|stat|text|tail|test|get|copyToLocal|find|checksum)$",
+     "kind": "read",
+     "level": 0,
+     "say": "reads files in HDFS"
+    },
+    {
+     "re": "^-rm$",
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.object_delete",
+     "say": "deletes files in HDFS"
+    },
+    {
+     "all": [
+      {
+       "re": "^-rmr?$"
+      },
+      {
+       "re": "^-(?:r|R|rmr|skipTrash)$"
+      }
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.storage",
+     "say": "deletes a whole folder in HDFS",
+     "flags": [
+      "destructive"
+     ]
+    },
+    {
+     "re": "^-expunge$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.storage",
+     "say": "empties the HDFS trash",
+     "flags": [
+      "destructive"
+     ]
+    }
+   ]
+  },
+  "namenode": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "works with the HDFS name node",
+   "when": [
+    {
+     "re": "^-format$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.storage",
+     "say": "formats the HDFS name node, which erases the file system",
+     "flags": [
+      "destructive"
+     ]
+    }
+   ]
+  },
+  "dfsadmin": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "administers HDFS",
+   "when": [
+    {
+     "re": "^-(?:report|printTopology)$",
+     "kind": "read",
+     "level": 0,
+     "say": "reads the state of HDFS",
+     "rule": ""
+    }
+   ]
+  },
+  "fsck": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks HDFS"
+  }
+ }
+}

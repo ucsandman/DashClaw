@@ -1,0 +1,61 @@
+{
+ "tool": "arangosh",
+ "noun": "ArangoDB",
+ "domain": "db",
+ "valueFlags": [
+  "--server.endpoint",
+  "--server.username",
+  "--server.password",
+  "--server.database"
+ ],
+ "env": {
+  "flags": [
+   "--server.endpoint",
+   "--server.database"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens an ArangoDB shell",
+   "flags": [
+    "database"
+   ],
+   "envSensitive": true,
+   "when": [
+    {
+     "re": "_dropDatabase|[.]_drop\\(|[.]truncate\\(|_truncate\\(",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_database",
+     "say": "drops or empties ArangoDB data",
+     "flags": [
+      "destructive"
+     ]
+    }
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "opens an ArangoDB shell",
+  "flags": [
+   "database"
+  ],
+  "envSensitive": true,
+  "when": [
+   {
+    "re": "_dropDatabase|[.]_drop\\(|[.]truncate\\(|_truncate\\(",
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H2.drop_database",
+    "say": "drops or empties ArangoDB data",
+    "flags": [
+     "destructive"
+    ]
+   }
+  ]
+ }
+}

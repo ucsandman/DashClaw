@@ -1,0 +1,12 @@
+{
+  "tool": "add-adgroupmember",
+  "noun": "the user directory",
+  "domain": "cloud",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "G.prod_change",
+    "say": "adds an account to the group {target}",
+    "sayNoTarget": "adds an account to a group in the directory"
+  }
+}

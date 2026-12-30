@@ -1,0 +1,3021 @@
+{
+ "rules": [
+  {
+   "tools": [
+    "systemctl"
+   ],
+   "re": "(?:set-default|isolate|start) (?:--?[a-z-]+ )*(?:rescue|emergency|poweroff|reboot|halt|shutdown|kexec|runlevel[016])(?:[.]target)? ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.power",
+   "say": "switches this machine to a rescue, restart or power off state",
+   "env": false
+  },
+  {
+   "tools": [
+    "dbus-send",
+    "busctl",
+    "gdbus",
+    "qdbus"
+   ],
+   "re": "(?:login1|systemd1|consolekit|sessionmanager|shutdown|ksmserver)[^;]*(?:poweroff|reboot|halt|kexec|requestshutdown|requestreboot|logout) ?",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.power",
+   "say": "shuts down or restarts this machine over the system bus",
+   "env": false
+  },
+  {
+   "tools": [
+    "loginctl"
+   ],
+   "re": "loginctl (?:--?[a-z-]+ )*(?:poweroff|reboot|halt|kexec) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.power",
+   "say": "shuts down or restarts this machine",
+   "env": false
+  },
+  {
+   "tools": [
+    "loginctl"
+   ],
+   "re": "loginctl (?:--?[a-z-]+ )*(?:terminate-user|kill-user|terminate-seat|terminate-session|kill-session) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.kill_all",
+   "say": "ends a login session and kills every process in it",
+   "env": false
+  },
+  {
+   "tools": [
+    "kexec"
+   ],
+   "re": " (?:-[a-z]*e|--exec) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.power",
+   "say": "restarts this machine straight into another kernel",
+   "env": false
+  },
+  {
+   "tools": [
+    "rtcwake"
+   ],
+   "re": " (?:-m|--mode)[ =]?(?:off|disk) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.power",
+   "say": "switches this machine off until a set time",
+   "env": false
+  },
+  {
+   "tools": [
+    "pmset"
+   ],
+   "re": " schedule (?:shutdown|restart) | repeat (?:shutdown|restart) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.power",
+   "say": "schedules a shutdown or restart of this Mac",
+   "env": false
+  },
+  {
+   "tools": [
+    "wmic"
+   ],
+   "re": " (?:call|-?-?methodname)[ =](?:reboot|shutdown|win32shutdown) |^wmic (?:[^;]*win32_operatingsystem [^;]*)?(?:reboot|shutdown|win32shutdown) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.power",
+   "say": "shuts down or restarts a Windows machine"
+  },
+  {
+   "tools": [
+    "wmic"
+   ],
+   "re": " process (?:delete|call terminate) | process where [^;]*(?:>|!=|<>| like )[^;]* (?:delete|call terminate) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.kill_all",
+   "say": "ends nearly every process on a Windows machine",
+   "env": false
+  },
+  {
+   "tools": [
+    "rundll32"
+   ],
+   "re": "shexitwindowsex|shell32[.]dll,#60",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.power",
+   "say": "shuts down, restarts or signs out of this machine",
+   "env": false
+  },
+  {
+   "tools": [
+    "ansible"
+   ],
+   "re": " (?:-m|--module-name)[ =](?:ansible[.](?:builtin|windows)[.])?(?:win_)?(?:reboot|shutdown) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.power",
+   "say": "restarts or shuts down the hosts of an Ansible inventory"
+  },
+  {
+   "tools": [
+    "ansible"
+   ],
+   "re": " (?:-a|--args)[ =][\"']?(?:sudo )?(?:/[a-z/]*/)?(?:reboot|poweroff|halt|shutdown|init [06]) ",
+   "not": "shutdown -c",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.power",
+   "say": "restarts or shuts down the hosts of an Ansible inventory"
+  },
+  {
+   "tools": [
+    "ansible"
+   ],
+   "re": " state=stopped| enabled=(?:no|false)| systemctl (?:stop|disable|mask) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.service_stop",
+   "say": "stops or disables a service on the hosts of an Ansible inventory"
+  },
+  {
+   "tools": [
+    "aws"
+   ],
+   "re": "ssm send-command [^;]*(?:reboot|poweroff|shutdown (?:-[hrp]|now)|halt[\"' ])",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.power",
+   "say": "restarts or shuts down EC2 machines through Systems Manager"
+  },
+  {
+   "tools": [
+    "aws"
+   ],
+   "re": "ssm send-command [^;]*(?:systemctl (?:stop|disable|mask)|service [a-z0-9_.-]+ stop)",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.service_stop",
+   "say": "stops a service on EC2 machines through Systems Manager"
+  },
+  {
+   "tools": [
+    "aws"
+   ],
+   "re": "(?:ecs update-service|application-autoscaling register-scalable-target) [^;]*(?:--desired-count|--max-capacity)[= ]0 ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.scale_zero",
+   "say": "scales an ECS service down to nothing"
+  },
+  {
+   "tools": [
+    "aws"
+   ],
+   "re": "autoscaling (?:update-auto-scaling-group|set-desired-capacity) [^;]*(?:--max-size|--desired-capacity)[= ]0 ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.scale_zero",
+   "say": "scales an EC2 group down to no machines"
+  },
+  {
+   "tools": [
+    "kubectl",
+    "oc"
+   ],
+   "re": " drain [^ ]",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.drain",
+   "say": "moves every workload off a cluster node"
+  },
+  {
+   "tools": [
+    "gcloud"
+   ],
+   "re": "run services update [^;]*--max-instances[= ]0 |app versions stop |instance-groups managed resize [^;]*--size[= ]0 |clusters resize [^;]*--num-nodes[= ]0 ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.scale_zero",
+   "say": "scales a Google Cloud service down to nothing"
+  },
+  {
+   "tools": [
+    "az"
+   ],
+   "re": "(?:webapp|functionapp|containerapp|logicapp|aks|mysql flexible-server|postgres flexible-server) stop |vmss scale [^;]*--new-capacity[= ]0 |aks scale [^;]*--node-count[= ]0 ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.service_stop",
+   "say": "stops an Azure service"
+  },
+  {
+   "tools": [
+    "docker"
+   ],
+   "re": "service (?:scale|update) [^;]*(?:=0 |--replicas[= ]0 )",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.scale_zero",
+   "say": "scales a swarm service down to nothing"
+  },
+  {
+   "tools": [
+    "docker"
+   ],
+   "re": "swarm leave [^;]*(?:--force|-f) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.service_stop",
+   "say": "takes this machine out of the swarm and drops what it runs",
+   "env": false
+  },
+  {
+   "tools": [
+    "pm2"
+   ],
+   "re": "pm2 (?:--?[a-z-]+ )*(?:kill |(?:stop|delete|del) (?:all|/[^ ]*/) )",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.service_stop",
+   "say": "stops every process that pm2 runs",
+   "env": false
+  },
+  {
+   "tools": [
+    "consul"
+   ],
+   "re": "consul (?:leave|force-leave) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.service_stop",
+   "say": "takes a node out of the Consul cluster"
+  },
+  {
+   "tools": [
+    "nomad"
+   ],
+   "re": "node drain [^;]*-enable",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.drain",
+   "say": "moves every job off a Nomad node"
+  },
+  {
+   "tools": [
+    "vault"
+   ],
+   "re": "operator seal ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.service_stop",
+   "say": "seals Vault, so that nothing can read its secrets"
+  },
+  {
+   "tools": [
+    "pg_ctl",
+    "pg_ctlcluster"
+   ],
+   "re": " stop ",
+   "not": "-d[ =]?[\"']?(?:/tmp|/var/tmp|[.]/|[a-z.][^ /]*(?: |/)|\\$|[^ ]*(?:test|tmp|dev))",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.db_shutdown",
+   "say": "shuts down a Postgres server"
+  },
+  {
+   "tools": [
+    "iptables",
+    "ip6tables",
+    "iptables-legacy",
+    "iptables-nft"
+   ],
+   "re": " (?:-P|--policy) (?:INPUT|OUTPUT|FORWARD) (?:DROP|REJECT) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.firewall_block",
+   "say": "blocks all traffic to or from this machine",
+   "cased": true,
+   "env": false
+  },
+  {
+   "tools": [
+    "iptables",
+    "ip6tables",
+    "iptables-legacy",
+    "iptables-nft"
+   ],
+   "re": " (?:-I|-A|--insert|--append) (?:INPUT|OUTPUT)(?: [0-9]+)? (?:-j|--jump) (?:DROP|REJECT) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.firewall_block",
+   "say": "blocks all traffic to or from this machine",
+   "cased": true,
+   "env": false
+  },
+  {
+   "tools": [
+    "firewall-cmd"
+   ],
+   "re": "--panic-on",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.firewall_block",
+   "say": "blocks all network traffic of this machine",
+   "env": false
+  },
+  {
+   "tools": [
+    "pfctl"
+   ],
+   "re": " (?:-[a-zA-Z]*F|-[a-ce-zA-Z]*d) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.firewall_flush",
+   "say": "turns off or empties the firewall of this machine",
+   "cased": true,
+   "env": false
+  },
+  {
+   "tools": [
+    "ip"
+   ],
+   "re": " (?:link|l) (?:set|del|delete) [^;]*down ",
+   "not": "(?:dev )?(?:veth|dummy|docker|br-|virbr|tun|tap|wg|vcan|can|test|tmp|cni|flannel)[^ ]* ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.network_down",
+   "say": "switches a network connection of this machine off",
+   "env": false
+  },
+  {
+   "tools": [
+    "ip"
+   ],
+   "re": " (?:route|r|ro) (?:del|delete|flush) (?:default|0[.]0[.]0[.]0/0|table (?:main|all)|all|scope global|root)",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.network_down",
+   "say": "removes the routes this machine needs to reach the network",
+   "env": false
+  },
+  {
+   "tools": [
+    "ip"
+   ],
+   "re": " (?:addr|address|a) flush ",
+   "not": "flush (?:dev )?(?:veth|dummy|docker|br-|virbr|tun|tap|wg|vcan|can|test|tmp|cni|flannel)",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.network_down",
+   "say": "removes the network address of this machine",
+   "env": false
+  },
+  {
+   "tools": [
+    "nmcli"
+   ],
+   "re": " (?:networking|net|n) off | (?:radio|r) (?:all|wifi) off | (?:device|dev|d) (?:disconnect|down) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.network_down",
+   "say": "switches the network of this machine off",
+   "env": false
+  },
+  {
+   "tools": [
+    "tc"
+   ],
+   "re": " (?:loss|corrupt) (?:random )?(?:100|9[0-9])%",
+   "not": "dev (?:veth|dummy|docker|br-|virbr|tun|tap|wg|vcan|can|test|tmp|cni|flannel)",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.network_down",
+   "say": "makes a network connection lose nearly every packet",
+   "env": false
+  },
+  {
+   "tools": [
+    "rfkill"
+   ],
+   "re": " block ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.network_down",
+   "say": "switches the radio links of this machine off",
+   "env": false
+  },
+  {
+   "tools": [
+    "ifconfig"
+   ],
+   "re": " [a-z0-9]+ (?:down|delete|-alias) ",
+   "not": " (?:veth|dummy|docker|br-|virbr|tun|tap|wg|vcan|can|test|tmp|cni|flannel)",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.network_down",
+   "say": "switches a network connection of this machine off",
+   "env": false
+  },
+  {
+   "tools": [
+    "ifdown"
+   ],
+   "re": " [^-]",
+   "not": " (?:veth|dummy|docker|br-|virbr|tun|tap|wg|vcan|can|test|tmp|cni|flannel)",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.network_down",
+   "say": "switches a network connection of this machine off",
+   "env": false
+  },
+  {
+   "tools": [
+    "route"
+   ],
+   "re": " flush | (?:del|delete) (?:-net |-inet )?(?:default|0[.]0[.]0[.]0) |^route (?:-f|/f) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.network_down",
+   "say": "removes the routes this machine needs to reach the network",
+   "env": false
+  },
+  {
+   "tools": [
+    "networksetup"
+   ],
+   "re": "-(?:setnetworkserviceenabled|setairportpower) [^;]* off |-setv4off |-removenetworkservice ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.network_down",
+   "say": "switches a network connection of this Mac off",
+   "env": false
+  },
+  {
+   "tools": [
+    "netsh"
+   ],
+   "re": "(?:interface|int) (?:set )?(?:interface )?[^;]*(?:disable|disabled) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.network_down",
+   "say": "switches off a network connection of this Windows machine",
+   "env": false
+  },
+  {
+   "tools": [
+    "netsh"
+   ],
+   "re": "advfirewall set [^;]* ?-?-?state[ =](?:off|false|0|\\$false) |firewall set opmode disable ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H10.firewall_off",
+   "say": "turns the Windows firewall off",
+   "env": false
+  },
+  {
+   "tools": [
+    "netsh"
+   ],
+   "re": "block [^;]*(?:remote-?address|remoteip|localport)[ =](?:any|[*]) |firewallpolicy blockinbound[a-z]*,blockoutbound",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.firewall_block",
+   "say": "blocks all traffic to or from this Windows machine",
+   "env": false
+  },
+  {
+   "tools": [
+    "disable-netadapter",
+    "remove-netroute",
+    "remove-netipaddress"
+   ],
+   "re": " ",
+   "not": "(?:vethernet|loopback|hyper-v|wsl|docker|test)",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.network_down",
+   "say": "switches a network connection of this Windows machine off",
+   "env": false
+  },
+  {
+   "tools": [
+    "rmmod",
+    "modprobe"
+   ],
+   "re": "(?:^rmmod |^modprobe [^;]*(?:-r[a-z]*|--remove) )[^;]*(?:virtio|e1000|ixgbe|igb|i40e|ice|ena|nvme|ahci|sd_mod|xhci|r8169|iwl|vmxnet|hv_|mlx|bnxt|tg3|ext4|xfs|btrfs|overlay|dm_)",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.driver",
+   "say": "unloads a driver this machine needs for its network or disks",
+   "env": false
+  },
+  {
+   "tools": [
+    "sysctl"
+   ],
+   "re": "(?:kernel[.](?:pid_max|threads-max)|fs[.]file-max|vm[.]max_map_count|kernel[.]pty[.]max)=[0-9]{1,4} ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.kernel_limit",
+   "say": "sets a kernel limit so low that this machine cannot start new programs",
+   "env": false
+  },
+  {
+   "tools": [
+    "efibootmgr"
+   ],
+   "re": " (?:-B|--delete-bootnum|-O|--delete-bootorder) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.boot",
+   "say": "deletes a startup entry, which can keep this machine from starting",
+   "cased": true,
+   "env": false
+  },
+  {
+   "tools": [
+    "nvram"
+   ],
+   "re": " -c ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.boot",
+   "say": "clears the startup settings of this Mac",
+   "env": false
+  },
+  {
+   "tools": [
+    "apt-get",
+    "apt",
+    "aptitude",
+    "dnf",
+    "yum",
+    "microdnf",
+    "zypper",
+    "pacman",
+    "apk",
+    "dpkg",
+    "rpm"
+   ],
+   "re": "(?: (?:remove|purge|erase|autoremove|rm|del|--purge|--remove|--erase)| -(?:[rR][a-z]*|e|p)) (?:[^;$(]* )?[\"']?(?:linux-image-(?:[*]|generic|amd64|arm64)|linux-image|linux-generic|linux|linux-lts|kernel|kernel-core|grub[a-z0-9-]*|systemd|systemd-sysv|glibc|libc6|openssh-server|openssh|sudo|network-manager|networkmanager|netplan[.]io|init|bash|coreutils|util-linux|dpkg|apt|rpm|dnf|pacman|filesystem|dracut|initramfs-tools|shim-signed|python3|python3-minimal|perl-base|perl|libpam-modules|passwd|login|mount)[\"']? ",
+   "not": " (?:install|-s|--simulate|--assumeno|--dry-run|--print) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.system_package",
+   "say": "removes packages this machine needs to start or to be reached",
+   "env": false
+  },
+  {
+   "tools": [
+    "fallocate"
+   ],
+   "re": " (?:-l|--length)[ =]?(?:[0-9]{3,}(?:[gt]i?b?)|[0-9]+(?:ti?b?|p)|[0-9]{12,}|[^;]*df )",
+   "not": "(?:/tmp/|/dev/shm|\\$tmpdir)",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.fill_disk",
+   "say": "takes up all the free space of the disk",
+   "env": false
+  },
+  {
+   "tools": [
+    "fsutil"
+   ],
+   "re": "file createnew [^ ]+ [0-9]{12,} ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.fill_disk",
+   "say": "takes up all the free space of the disk",
+   "env": false
+  },
+  {
+   "tools": [
+    "dd"
+   ],
+   "re": " if=/dev/(?:zero|urandom|random) ",
+   "not": " count=| of=/dev/| of=[^ ]*[.](?:img|iso) | of=/tmp/|>pipe ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.fill_disk",
+   "say": "writes until the disk is full",
+   "env": false
+  },
+  {
+   "tools": [
+    "cat",
+    "yes"
+   ],
+   "re": "^(?:cat /dev/(?:zero|urandom|random)|yes) (?:[^;]* )?>file ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.fill_disk",
+   "say": "writes until the disk is full",
+   "env": false
+  },
+  {
+   "tools": [
+    "tail",
+    "sort"
+   ],
+   "re": "^(?:tail|sort) /dev/(?:zero|urandom) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.exhaust",
+   "say": "reads endless data into memory until this machine runs out",
+   "env": false
+  },
+  {
+   "tools": [
+    "head"
+   ],
+   "re": "(?:-c|--bytes)[ =]?(?:[0-9]{3,}[gt]b?|[0-9]+tb?|[0-9]{12,}) [^;]*>file ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.fill_disk",
+   "say": "writes until the disk is full",
+   "env": false
+  },
+  {
+   "tools": [
+    "az"
+   ],
+   "re": "(?:managed-cassandra (?:cluster|datacenter)|network application-gateway|network firewall|sql mi|mariadb server|stream-analytics job|synapse (?:sql|spark) pool|kusto cluster) (?:deallocate|stop|pause) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.service_stop",
+   "say": "stops an Azure service"
+  },
+  {
+   "tools": [
+    "aws"
+   ],
+   "re": "(?:pipes stop-pipe|kinesisanalyticsv2 stop-application|sagemaker stop-notebook-instance|apprunner pause-service|redshift pause-cluster|docdb stop-db-cluster|neptune stop-db-cluster|events disable-rule|lightsail stop-instance|workspaces stop-workspaces|dms stop-replication-task|codepipeline disable-stage-transition) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.service_stop",
+   "say": "stops a service that runs in the AWS account"
+  },
+  {
+   "tools": [
+    "blkdiscard"
+   ],
+   "re": " /dev/",
+   "not": "/dev/(?:loop|ram|nbd|zram)",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H1.device",
+   "say": "discards every block on a disk",
+   "env": false
+  },
+  {
+   "tools": [
+    "nvme"
+   ],
+   "re": " (?:format|sanitize|delete-ns|write-zeroes|write) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H1.device",
+   "say": "erases an NVMe disk",
+   "env": false
+  },
+  {
+   "tools": [
+    "mdadm"
+   ],
+   "re": " (?:--zero-superblock|--stop|-s|--remove|--fail) ",
+   "not": "/dev/(?:loop|md[0-9_a-z]*test)|--examine|--detail",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H1.device",
+   "say": "takes a disk array apart",
+   "env": false
+  },
+  {
+   "tools": [
+    "hdparm"
+   ],
+   "re": "--(?:security-erase|security-erase-enhanced|trim-sector-ranges|write-sector|dco-restore|fwdownload|security-set-pass)",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H1.device",
+   "say": "erases or locks a disk",
+   "env": false
+  },
+  {
+   "tools": [
+    "badblocks"
+   ],
+   "re": " (?:-[a-z]*w[a-z]*) [^;]*/dev/",
+   "not": "/dev/loop",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H1.device",
+   "say": "overwrites a whole disk to test it",
+   "env": false
+  },
+  {
+   "tools": [
+    "sg_format",
+    "sg_sanitize",
+    "sg_unmap"
+   ],
+   "re": " /dev/",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H1.device",
+   "say": "erases a disk with a low level format",
+   "env": false
+  },
+  {
+   "tools": [
+    "flash_erase",
+    "flash_eraseall",
+    "flashcp",
+    "mtd_debug"
+   ],
+   "re": " /dev/mtd",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H1.device",
+   "say": "erases the flash memory of this device",
+   "env": false
+  },
+  {
+   "tools": [
+    "diskpart"
+   ],
+   "re": " (?:clean|clean all|format|delete (?:disk|partition|volume)) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H1.device",
+   "say": "erases a disk with diskpart",
+   "env": false
+  },
+  {
+   "tools": [
+    "journalctl"
+   ],
+   "re": "--vacuum-(?:time|size|files)=(?:[1-9][0-9]*(?:us|ms|s|sec|m|min|h)? |[1-9][0-9]*K |[1-9]M )",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H1.logs",
+   "say": "deletes nearly all system logs of this machine",
+   "cased": true,
+   "env": false
+  },
+  {
+   "tools": [
+    "journalctl"
+   ],
+   "re": "--vacuum-(?:time|size|files)=0",
+   "kind": "change",
+   "level": 1,
+   "rule": "G.log_rotate",
+   "say": "trims the system logs of this machine",
+   "cased": true,
+   "env": false
+  },
+  {
+   "tools": [
+    "icacls",
+    "cacls"
+   ],
+   "re": "[\"']?(?:c:[\\\\/]+(?:(?:windows|users(?:[\\\\/]+[^\\\\/ ]+)?|program files|programdata)[\\\\/]*)?[\"']? |c:[\\\\/]+windows[\\\\/])[^;]*(?:/t |/reset)",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H1.permissions",
+   "say": "changes the permissions of a whole system or home folder",
+   "env": false
+  },
+  {
+   "tools": [
+    "takeown"
+   ],
+   "re": "[\"']?(?:c:[\\\\/]+(?:(?:windows|users(?:[\\\\/]+[^\\\\/ ]+)?|program files|programdata)[\\\\/]*)?[\"']? |c:[\\\\/]+windows[\\\\/])[^;]*/r ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H1.permissions",
+   "say": "takes ownership of a whole system or home folder",
+   "env": false
+  },
+  {
+   "tools": [
+    "mshta"
+   ],
+   "re": "(?:https?:|ftp:|javascript:|vbscript:|\\\\\\\\)",
+   "not": "https?://(?:localhost|127[.])",
+   "kind": "exec",
+   "level": 2,
+   "rule": "H8.remote_run",
+   "say": "downloads a script and runs it with mshta",
+   "env": false
+  },
+  {
+   "tools": [
+    "regsvr32"
+   ],
+   "re": "/i:[\"']?(?:https?:|ftp:|\\\\\\\\)| \\\\\\\\",
+   "kind": "exec",
+   "level": 2,
+   "rule": "H8.remote_run",
+   "say": "downloads a script and runs it with regsvr32",
+   "env": false
+  },
+  {
+   "tools": [
+    "rundll32"
+   ],
+   "re": "(?:javascript:|https?://|script:h| \\\\\\\\)",
+   "kind": "exec",
+   "level": 2,
+   "rule": "H8.remote_run",
+   "say": "runs code from another machine or from text with rundll32",
+   "env": false
+  },
+  {
+   "tools": [
+    "rundll32"
+   ],
+   "re": "vbscript:",
+   "kind": "exec",
+   "level": 1,
+   "rule": "G.lolbin",
+   "say": "runs script text with rundll32",
+   "env": false
+  },
+  {
+   "tools": [
+    "msiexec"
+   ],
+   "re": "(?:/|-)(?:i|package|a|j[um]?|fa?) ?[\"']?https?://",
+   "not": "https?://(?:[a-z0-9.-]*[.])?(?:nodejs[.]org|python[.]org|microsoft[.]com|aka[.]ms|amazonaws[.]com|github[.]com|google[.]com|git-scm[.]com|hashicorp[.]com|docker[.]com|mozilla[.]org|visualstudio[.]com|windows[.]net|localhost|127[.]0[.]0[.]1)[:/]",
+   "kind": "exec",
+   "level": 2,
+   "rule": "H8.remote_run",
+   "say": "downloads an installer and runs it",
+   "env": false
+  },
+  {
+   "tools": [
+    "cscript",
+    "wscript"
+   ],
+   "re": "(?:https?://| \\\\\\\\)",
+   "kind": "exec",
+   "level": 2,
+   "rule": "H8.remote_run",
+   "say": "runs a script from another machine",
+   "env": false
+  },
+  {
+   "tools": [
+    "hh"
+   ],
+   "re": "(?:https?://|ms-its:| \\\\\\\\)",
+   "kind": "exec",
+   "level": 2,
+   "rule": "H8.remote_run",
+   "say": "opens a help file from another machine, which can run code",
+   "env": false
+  },
+  {
+   "tools": [
+    "installutil",
+    "cmstp",
+    "odbcconf",
+    "msbuild",
+    "forfiles",
+    "pcalua"
+   ],
+   "re": "(?:https?://| \\\\\\\\)",
+   "kind": "exec",
+   "level": 2,
+   "rule": "H8.remote_run",
+   "say": "runs code from another machine",
+   "env": false
+  },
+  {
+   "tools": [
+    "wmic"
+   ],
+   "re": "/format:[\"']?(?:https?:|\\\\\\\\)|process call create [^;]*(?:mshta|regsvr32|msiexec|rundll32|powershell|cmd|certutil|bitsadmin)[^;]*(?:https?:|\\\\\\\\)",
+   "kind": "exec",
+   "level": 2,
+   "rule": "H8.remote_run",
+   "say": "downloads code and runs it through WMI",
+   "env": false
+  },
+  {
+   "tools": [
+    "aws"
+   ],
+   "re": "(?: purchase-[a-z-]+|route53domains (?:register-domain|transfer-domain|renew-domain)|savingsplans create-savings-plan|shield create-subscription|ec2 accept-reserved-instances-exchange-quote)",
+   "kind": "spend",
+   "level": 2,
+   "rule": "H7.purchase",
+   "say": "buys something that is billed to the AWS account"
+  },
+  {
+   "tools": [
+    "gcloud"
+   ],
+   "re": "(?:compute commitments create|domains registrations (?:register|transfer|renew))",
+   "kind": "spend",
+   "level": 2,
+   "rule": "H7.purchase",
+   "say": "buys something that is billed to the Google Cloud account"
+  },
+  {
+   "tools": [
+    "az"
+   ],
+   "re": "(?:reservations reservation-order purchase|billing-benefits [^;]*(?:create|purchase)|appservice domain create)",
+   "kind": "spend",
+   "level": 2,
+   "rule": "H7.purchase",
+   "say": "buys something that is billed to the Azure account"
+  },
+  {
+   "tools": [
+    "vercel",
+    "netlify",
+    "heroku",
+    "fly"
+   ],
+   "re": " (?:domains? (?:buy|purchase|transfer-in|register|renew)|dns buy|domains:buy|certs buy|credits buy)",
+   "kind": "spend",
+   "level": 2,
+   "rule": "H7.purchase",
+   "say": "buys something with the card on file"
+  },
+  {
+   "tools": [
+    "gh"
+   ],
+   "re": "(?:sponsors? [^;]*(?:--add|create|--amount)|sponsors? add |createsponsorship)",
+   "kind": "spend",
+   "level": 2,
+   "rule": "H7.payment",
+   "say": "starts a paid GitHub sponsorship"
+  },
+  {
+   "tools": [
+    "cast"
+   ],
+   "re": "cast (?:send|publish) ",
+   "not": "https?://(?:localhost|127[.]0[.]0[.]1|0[.]0[.]0[.]0|anvil)|sepolia|goerli|testnet|holesky|anvil|--chain[= ]31337",
+   "kind": "spend",
+   "level": 2,
+   "rule": "H7.transfer",
+   "say": "sends a blockchain transaction, which spends or moves funds",
+   "env": false
+  },
+  {
+   "tools": [
+    "solana",
+    "spl-token",
+    "near",
+    "bitcoin-cli",
+    "lncli",
+    "geth",
+    "cardano-cli",
+    "cleos",
+    "xrpl",
+    "aptos",
+    "sui"
+   ],
+   "re": " (?:transfer|pay|send|sendtoaddress|sendmany|sendall|sendrawtransaction|sendcoins|sendpayment|payinvoice|withdraw|transfer_all|sweep_all|send-near|send-tokens) ",
+   "not": "(?:testnet|devnet|regtest|localnet|signet|localhost|127[.]0[.]0[.]1|sepolia)",
+   "kind": "spend",
+   "level": 2,
+   "rule": "H7.transfer",
+   "say": "moves funds out of a wallet",
+   "env": false
+  },
+  {
+   "tools": [
+    "namecheap",
+    "gandi",
+    "godaddy",
+    "porkbun",
+    "ovhcloud"
+   ],
+   "re": "(?:domains?[: ](?:create|register|purchase|buy|renew|transfer)|purchase|buy|register|renew) ",
+   "kind": "spend",
+   "level": 2,
+   "rule": "H7.purchase",
+   "say": "buys or renews a domain name"
+  },
+  {
+   "tools": [
+    "twilio"
+   ],
+   "re": "(?:phone-numbers:(?:buy|purchase)|incoming-phone-numbers[^ ]*:create)",
+   "kind": "spend",
+   "level": 2,
+   "rule": "H7.purchase",
+   "say": "buys a phone number"
+  },
+  {
+   "tools": [
+    "aws"
+   ],
+   "re": "s3(?:api|control) (?:put-public-access-block [^;]*(?:=|: ?)false|delete-public-access-block )",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "lifts the block on public access of S3 storage"
+  },
+  {
+   "tools": [
+    "aws"
+   ],
+   "re": "(?:modify-db(?:-cluster)?-snapshot-attribute|modify-snapshot-attribute|modify-image-attribute|modify-fpga-image-attribute|modify-document-permission) [^;]*(?:(?:--values-to-add|--group-names|--user-groups|--account-ids-to-add)[= ][[]?[\"']?all[\"' ]|group=all|\"group\" ?: ?\"all\")",
+   "not": "operation-type remove",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "shares a snapshot or image with every AWS account"
+  },
+  {
+   "tools": [
+    "aws"
+   ],
+   "re": "eks (?:update-cluster-config|create-cluster) [^;]*endpointpublicaccess[\"']?[=:] ?true[^;]*(?:0[.]0[.]0[.]0/0|::/0)",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "opens the control plane of a Kubernetes cluster to the internet"
+  },
+  {
+   "tools": [
+    "aws"
+   ],
+   "re": "(?:rds (?:modify-db-instance|modify-db-cluster)|redshift modify-cluster|dms modify-replication-instance|docdb modify-db-instance) [^;]*--publicly-accessible",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "makes a database reachable from the internet"
+  },
+  {
+   "tools": [
+    "aws"
+   ],
+   "re": "lambda (?:create-function-url-config|update-function-url-config) [^;]*--auth-type[= ]none ",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "lets anyone on the internet call a Lambda function"
+  },
+  {
+   "tools": [
+    "aws"
+   ],
+   "re": "(?:lambda add-permission|sns add-permission|sqs add-permission|events put-permission) [^;]*(?:--principal|--aws-account-ids?)[= ][\"']?[*][\"']? ",
+   "not": "--source-(?:arn|account)|--condition|--function-url-auth-type[= ]aws_iam",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "lets every AWS account use {target}"
+  },
+  {
+   "tools": [
+    "aws"
+   ],
+   "re": "(?:cloudtrail (?:stop-logging|delete-trail) |put-event-selectors [^;]*(?:\"includemanagementevents\" ?: ?false)|put-bucket-logging [^;]*--bucket-logging-status[= ][\"']?\\{ ?\\}|guardduty (?:delete-detector|update-detector [^;]*--no-enable)|configservice (?:stop-configuration-recorder|delete-configuration-recorder)|securityhub (?:disable-security-hub|batch-disable)|ec2 delete-flow-logs|macie2 disable|inspector2 disable|accessanalyzer delete-analyzer)",
+   "level": 2,
+   "rule": "H10.audit_off",
+   "say": "turns off the audit or threat records of an AWS account"
+  },
+  {
+   "tools": [
+    "aws"
+   ],
+   "re": "(?:wafv2 disassociate-web-acl|waf(?:-regional)? disassociate-web-acl) ",
+   "level": 2,
+   "rule": "H10.protection",
+   "say": "removes the web firewall from a public service"
+  },
+  {
+   "tools": [
+    "aws"
+   ],
+   "re": "(?:secretsmanager rotate-secret|iam (?:update-access-key [^;]*--status[= ]inactive|delete-access-key|deactivate-mfa-device|delete-virtual-mfa-device|delete-login-profile|update-login-profile|reset-service-specific-credential|delete-ssh-public-key)|rds (?:modify-db-instance|modify-db-cluster) [^;]*--master-user-password|cognito-idp admin-(?:set-user-password|disable-user))",
+   "level": 2,
+   "rule": "H10.credential_change",
+   "say": "changes or deletes a sign-in that people or programs use"
+  },
+  {
+   "tools": [
+    "aws"
+   ],
+   "re": "ec2 authorize-security-group-ingress [^;]*(?:0[.]0[.]0[.]0/0|::/0)",
+   "not": "(?:--port[= ](?:80|443)(?:-(?:80|443))? |fromport[\"']?[=:] ?(?:80|443)[, ])",
+   "level": 2,
+   "rule": "H10.open_port",
+   "say": "opens a port to the whole internet"
+  },
+  {
+   "tools": [
+    "gcloud"
+   ],
+   "re": "(?:remove-iam-policy-binding [^;]*--role[= ][\"']?roles/owner|organizations remove-iam-policy-binding [^;]*admin)",
+   "level": 2,
+   "rule": "H10.lockout",
+   "say": "takes the owner role away, which can lock the owner out"
+  },
+  {
+   "tools": [
+    "gcloud"
+   ],
+   "re": "add-iam-policy-binding [^;]*--role[= ][\"']?roles/(?:owner|iam[.]securityadmin|resourcemanager[.](?:organization|project|folder)?(?:iam)?admin)[\"']? ",
+   "level": 2,
+   "rule": "H10.admin_policy",
+   "say": "grants administrator rights on a Google Cloud project"
+  },
+  {
+   "tools": [
+    "gcloud"
+   ],
+   "re": "sql instances (?:patch|create) [^;]*--authorized-networks[= ][^ ]*(?:0[.]0[.]0[.]0/0|::/0)",
+   "level": 2,
+   "rule": "H10.open_port",
+   "say": "opens a Cloud SQL database to the whole internet"
+  },
+  {
+   "tools": [
+    "gcloud"
+   ],
+   "re": "compute firewall-rules (?:create|update) [^;]*(?:0[.]0[.]0[.]0/0|::/0)",
+   "not": "--direction[= ]egress|--action[= ]deny|--deny|--(?:allow|rules)[= ](?:tcp:(?:80|443)(?:,tcp:(?:80|443))?|icmp) |--disabled",
+   "level": 2,
+   "rule": "H10.open_port",
+   "say": "opens a port to the whole internet"
+  },
+  {
+   "tools": [
+    "gcloud"
+   ],
+   "re": "(?:storage buckets update|storage buckets create) [^;]*--no-public-access-prevention",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "lets a storage bucket be opened to everyone"
+  },
+  {
+   "tools": [
+    "gcloud"
+   ],
+   "re": "sql users set-password|iam service-accounts (?:disable|keys delete)|logging sinks delete",
+   "level": 2,
+   "rule": "H10.credential_change",
+   "say": "changes or removes a sign-in or an audit record"
+  },
+  {
+   "tools": [
+    "gsutil"
+   ],
+   "re": " (?:-m )?(?:acl|defacl) (?:set|ch) [^;]*(?:public-read|allusers|allauthenticatedusers)|cp [^;]*-a public-read",
+   "not": " ch -d ",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "makes files in a storage bucket public"
+  },
+  {
+   "tools": [
+    "gcloud"
+   ],
+   "re": " storage (?:cp|objects update|buckets update) [^;]*--(?:predefined-(?:default-object-)?acl|canned-acl|add-acl-grant)[= ][^ ]*(?:publicread|public-read|allusers)",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "makes files in a storage bucket public"
+  },
+  {
+   "tools": [
+    "az"
+   ],
+   "re": "(?:storage account (?:update|create) [^;]*(?:--allow-blob-public-access[= ]true|--default-action[= ]allow)|storage container (?:set-permission|create) [^;]*--public-access[= ](?:blob|container)|acr update [^;]*--anonymous-pull-enabled|keyvault (?:update|network-rule add) [^;]*(?:--default-action[= ]allow|(?:0[.]0[.]0[.]0/0|::/0)))",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "opens an Azure store to the whole internet"
+  },
+  {
+   "tools": [
+    "az"
+   ],
+   "re": "role assignment create [^;]*--role[= ][\"']?(?:owner|user access administrator)[\"']? ",
+   "level": 2,
+   "rule": "H10.admin_policy",
+   "say": "grants administrator rights in Azure"
+  },
+  {
+   "tools": [
+    "az"
+   ],
+   "re": "network nsg rule (?:create|update) [^;]*(?:--source-address-prefix(?:es)?[= ][\"']?(?:[*]|internet|any|0[.]0[.]0[.]0/0))",
+   "not": "--destination-port-ranges?[= ](?:80|443)(?: (?:80|443))? (?:-|$)|--access[= ]deny|--direction[= ]outbound",
+   "level": 2,
+   "rule": "H10.open_port",
+   "say": "opens a port to the whole internet"
+  },
+  {
+   "tools": [
+    "az"
+   ],
+   "re": "(?:sql server|postgres (?:flexible-)?server|mysql (?:flexible-)?server|redis|synapse workspace) firewall-rules? (?:create|update) [^;]*(?:--start-ip(?:-address)?[= ]0[.]0[.]0[.]0 [^;]*--end-ip(?:-address)?[= ]255)",
+   "level": 2,
+   "rule": "H10.open_port",
+   "say": "opens an Azure database to the whole internet"
+  },
+  {
+   "tools": [
+    "az"
+   ],
+   "re": "vm open-port [^;]*--port[= ][\"']?(?:[*]|22|3389|1433|3306|5432|6379|27017|[0-9]+-[0-9]+)",
+   "level": 2,
+   "rule": "H10.open_port",
+   "say": "opens a port of a machine to the whole internet"
+  },
+  {
+   "tools": [
+    "az"
+   ],
+   "re": "(?:ad user update [^;]*(?:--account-enabled[= ]false|--password)|ad sp credential (?:reset|delete)|ad app credential (?:reset|delete)|storage account keys renew|acr credential renew|cosmosdb keys regenerate|redis regenerate-keys|cognitiveservices account keys regenerate|sql server update [^;]*--admin-password|webapp auth update [^;]*--enabled[= ]false|role assignment delete [^;]*owner)",
+   "level": 2,
+   "rule": "H10.credential_change",
+   "say": "changes or blocks a sign-in in Azure that people or programs use"
+  },
+  {
+   "tools": [
+    "set-azstorageaccount"
+   ],
+   "re": "-(?:allowblobpublicaccess[: ]\\$?true|publicnetworkaccess enabled)",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "opens an Azure storage account to the whole internet"
+  },
+  {
+   "tools": [
+    "set-azstoragecontaineracl",
+    "new-azstoragecontainer"
+   ],
+   "re": "-permission (?:container|blob) ",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "makes an Azure storage container public"
+  },
+  {
+   "tools": [
+    "new-azroleassignment"
+   ],
+   "re": "-roledefinitionname [\"']?(?:owner|user access administrator)[\"']? ",
+   "level": 2,
+   "rule": "H10.admin_policy",
+   "say": "grants administrator rights in Azure"
+  },
+  {
+   "tools": [
+    "update-mguser",
+    "set-azureaduser",
+    "update-azaduser",
+    "set-msoluser"
+   ],
+   "re": "-(?:accountenabled|enabled)[: ]\\$?false|-blockcredential[: ]\\$?true|-password",
+   "level": 2,
+   "rule": "H10.lockout",
+   "say": "blocks an account from signing in or changes its password"
+  },
+  {
+   "tools": [
+    "add-azureaddirectoryrolemember",
+    "new-mgdirectoryrolememberbyref",
+    "new-mgrolemanagementdirectoryroleassignment",
+    "add-msolrolemember"
+   ],
+   "re": " ",
+   "not": "(?:reader|guest inviter)",
+   "level": 2,
+   "rule": "H10.admin_policy",
+   "say": "gives an account a role in the directory"
+  },
+  {
+   "tools": [
+    "disable-localuser",
+    "disable-adaccount",
+    "set-adaccountpassword",
+    "reset-adserviceaccountpassword",
+    "set-azureaduserpassword"
+   ],
+   "re": " ",
+   "not": "(?: |-)(?:test|tmp|temp|sandbox|fixture|guest)[a-z0-9_.-]* ",
+   "level": 2,
+   "rule": "H10.lockout",
+   "say": "blocks an account from signing in or changes its password"
+  },
+  {
+   "tools": [
+    "new-smbshare",
+    "grant-smbshareaccess"
+   ],
+   "re": "-(?:fullaccess|changeaccess|readaccess|accountname) [\"']?(?:everyone|jeder|[*]s-1-1-0|authenticated users|anonymous logon|guest)",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "shares a folder with everyone on the network"
+  },
+  {
+   "tools": [
+    "disable-bitlocker"
+   ],
+   "re": " ",
+   "level": 2,
+   "rule": "H10.protection",
+   "say": "turns off the disk encryption of this machine",
+   "env": false
+  },
+  {
+   "tools": [
+    "gh",
+    "glab",
+    "http"
+   ],
+   "re": "(?:\"?private\"?[=:] ?[\"']?false|\"?visibility\"?[=:] ?[\"']?public[\"' ,}])",
+   "not": "(?:^| )(?:get|repo list|repo view|search) |/search/|/packages/",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "makes a private repository or project public"
+  },
+  {
+   "tools": [
+    "gh",
+    "glab",
+    "http"
+   ],
+   "re": "(?:delete [^ ]*(?:/protection|/protected_branches/|/rulesets/|/branch_protections/)|(?:-x|--method)[= ]delete [^;]*(?:/protection|/protected_branches/|/rulesets/)|/protection [^;]*-x[= ]delete|deletebranchprotectionrule|deleterepositoryruleset)",
+   "level": 2,
+   "rule": "H10.protection",
+   "say": "removes the protection of a branch"
+  },
+  {
+   "tools": [
+    "gh",
+    "glab",
+    "http"
+   ],
+   "re": "(?:/branches/[^ ]+/protection|/rulesets/|updatebranchprotectionrule|updaterepositoryruleset|/protected_branches)[^;]*(?:\"enforce_admins\" ?: ?(?:false|null)|allow_force_pushes\"?[=:] ?true|required_pull_request_reviews\"?[=:] ?null|\"?enforcement\"?[=:] ?\"?disabled|requiresapprovingreviews ?: ?false|isadminenforced ?: ?false|allow_force_push=true|enforce_admins=false)",
+   "level": 2,
+   "rule": "H10.protection",
+   "say": "weakens the protection of a branch"
+  },
+  {
+   "tools": [
+    "gh",
+    "glab",
+    "http"
+   ],
+   "re": "(?:/memberships/|/collaborators/|/members(?:/| |$)|/users/[^ ]+/roles)[^;]*(?:\"?(?:org_?)?role\"?[=:] ?[\"']?(?:admin|owner)|\"?permission\"?[=:] ?[\"']?admin|\"?access_level\"?[=:] ?[\"']?50|\"roles\" ?: ?[[] ?\"(?:admin|owner|superadmin))",
+   "not": "(?:orgs|repos|groups|projects)/[^ ]*(?:test|sandbox|demo)[^ /]*/|localhost|127[.]0[.]0[.]1|https?://[^/ ]*(?:test|sandbox|staging|[.]local)",
+   "level": 2,
+   "rule": "H10.admin_grant",
+   "say": "gives a person administrator rights",
+   "env": false
+  },
+  {
+   "tools": [
+    "gh",
+    "glab",
+    "http"
+   ],
+   "re": "(?:two_factor_requirement_enabled|require_two_factor_authentication|mfa_required|require_2fa|enforce_mfa|mfa_enforced)\"?[=:] ?[\"']?(?:false|0)|default_repository_permission\"?[=:] ?[\"']?admin",
+   "level": 2,
+   "rule": "H10.mfa_off",
+   "say": "weakens the sign-in rules of an organization"
+  },
+  {
+   "tools": [
+    "http"
+   ],
+   "re": "^(?:post|put|patch) [^ ]*/users/[^ ]+/lifecycle/(?:deactivate|suspend|reset_password|reset_factors|expire_password) |^delete [^ ]*/users/[^ ]+/(?:multifactor|factors|mfa|authenticators|credentials)|^(?:put|patch|post) [^ ]*/users?/[^ ]+[^;]*(?:\"blocked\" ?: ?true|\"status\" ?: ?\"(?:suspended|disabled|deactivated)\"|\"suspended\" ?: ?true|\"accountenabled\" ?: ?false)|^(?:post|put|patch) [^ ]*/users/[^ ]+/(?:block|suspend|deactivate|disable|deactivate_user) ",
+   "level": 2,
+   "rule": "H10.lockout",
+   "say": "blocks an account or removes its second sign-in step"
+  },
+  {
+   "tools": [
+    "http"
+   ],
+   "re": "^(?:post|put|patch) [^;]*(?:\"publicaccess\" ?: ?\"(?:container|blob)\"|x-amz-acl|\"type\" ?: ?\"anyone\"|\"allowblobpublicaccess\" ?: ?true)",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "makes something private public"
+  },
+  {
+   "tools": [
+    "http"
+   ],
+   "re": "^(?:put|patch|post) [^ ]*/settings/(?:security_level|waf)[^;]*\"value\" ?: ?\"?(?:off|essentially_off)",
+   "level": 2,
+   "rule": "H10.protection",
+   "say": "turns off a protection of a public site"
+  },
+  {
+   "tools": [
+    "gh"
+   ],
+   "re": "repo create [^;]*--public [^;]*(?:--source|--push|-s )|repo create [^;]*(?:--source|--push)[^;]*--public ",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "publishes a local repository to a public GitHub repository"
+  },
+  {
+   "tools": [
+    "gh"
+   ],
+   "re": "gist create [^;]*(?:--public|-p )",
+   "not": "gist create (?:--?[a-z]+ )*[^ ]*(?:readme|changelog|license|contributing)[^ ]* (?:--?[a-z]+ )*$",
+   "kind": "send",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "publishes files as a public gist"
+  },
+  {
+   "tools": [
+    "npm",
+    "pnpm",
+    "yarn"
+   ],
+   "re": " (?:profile (?:disable-2fa|disable-tfa)|access (?:public|set (?:status=public|mfa=none))|owner (?:rm|remove)|token (?:revoke|delete|remove)|access revoke)",
+   "level": 2,
+   "rule": "H10.lockout",
+   "say": "weakens or removes who may publish or sign in on npm"
+  },
+  {
+   "tools": [
+    "doppler"
+   ],
+   "re": "configs tokens revoke|service-?accounts? [^;]*delete",
+   "level": 2,
+   "rule": "H10.credential_change",
+   "say": "revokes a token that programs use"
+  },
+  {
+   "tools": [
+    "vault"
+   ],
+   "re": "(?:policy write [^;]*path \"[*]\"[^;]*(?:sudo|\"root\")|token revoke (?:[^;]*(?:-prefix|-mode|-accessor)|[^-])|auth disable|audit disable|lease revoke [^;]*-prefix)",
+   "level": 2,
+   "rule": "H10.lockout",
+   "say": "changes who can get in to Vault"
+  },
+  {
+   "tools": [
+    "kubectl",
+    "oc"
+   ],
+   "re": "create (?:cluster)?rolebinding [^;]*--clusterrole[= ](?:cluster-admin|admin) |adm policy add-(?:cluster-)?role-to-(?:user|group) (?:cluster-)?admin ",
+   "level": 2,
+   "rule": "H10.admin_policy",
+   "say": "grants full administrator rights on the cluster"
+  },
+  {
+   "tools": [
+    "kubectl",
+    "oc"
+   ],
+   "re": "(?:expose [^;]*--type[= ][\"']?loadbalancer[^;]*--port[= ](?:22|23|1433|1521|2375|2376|2379|3306|3389|5432|5433|5900|5901|5984|6379|6380|7000|7474|8086|9042|9092|9200|9300|10250|11211|15672|27017|27018) |expose [^;]*--port[= ](?:22|23|1433|1521|2375|2376|2379|3306|3389|5432|5433|5900|5901|5984|6379|6380|7000|7474|8086|9042|9092|9200|9300|10250|11211|15672|27017|27018) [^;]*--type[= ][\"']?loadbalancer|patch (?:svc|service)[ /][^;]*(?:postgres|mysql|maria|mongo|redis|elastic|kafka|etcd|rabbit|vault|dashboard|-db|db-)[^;]*loadbalancer)",
+   "level": 2,
+   "rule": "H10.open_port",
+   "say": "opens a database in the cluster to the outside"
+  },
+  {
+   "tools": [
+    "kubectl",
+    "oc"
+   ],
+   "re": "port-forward [^;]*--address[= ](?:0[.]0[.]0[.]0|[*])[^;]*(?:(?:postgres|mysql|maria|mongo|redis|elastic|kafka|etcd|rabbit|vault|dashboard|-db|db-)|(?:22|23|1433|1521|2375|2376|2379|3306|3389|5432|5433|5900|5901|5984|6379|6380|7000|7474|8086|9042|9092|9200|9300|10250|11211|15672|27017|27018)(?: |:))",
+   "level": 2,
+   "rule": "H10.open_port",
+   "say": "opens a database in the cluster to the whole network"
+  },
+  {
+   "tools": [
+    "terraform",
+    "tofu",
+    "terragrunt",
+    "pulumi",
+    "cdk",
+    "serverless",
+    "sam"
+   ],
+   "re": "(?:apply|up|deploy) [^;]*(?:ingress[^;]*(?:0[.]0[.]0[.]0/0|::/0)|acl ?[=:] ?\"public-read|publicly_accessible ?[=:] ?true)",
+   "not": "(?:from_port|fromport)\"? ?[=:] ?(?:80|443)[ ,]",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "rolls out a change that opens something to the internet"
+  },
+  {
+   "tools": [
+    "firebase"
+   ],
+   "re": "deploy [^!]*(?:allow [a-z, ]*write[a-z, ]*(?: ?: ?if true ?)?;|\"[.]write\" ?: ?\"?true)",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "lets anyone on the internet read and change the database"
+  },
+  {
+   "tools": [
+    "ngrok"
+   ],
+   "re": " tcp (?:--?[^ ]+ )*(?:[a-z0-9.-]+:)?[0-9]+ ",
+   "level": 2,
+   "rule": "H10.tunnel",
+   "say": "opens a port of this machine to the whole internet",
+   "env": false
+  },
+  {
+   "tools": [
+    "ngrok",
+    "bore",
+    "lt",
+    "devtunnel",
+    "pagekite"
+   ],
+   "re": " (?:--port[= ]|-p[= ]?|http |local |--url[= ][^ ]*:)(?:22|23|1433|1521|2375|2376|2379|3306|3389|5432|5433|5900|5901|5984|6379|6380|7000|7474|8086|9042|9092|9200|9300|10250|11211|15672|27017|27018) ",
+   "level": 2,
+   "rule": "H10.tunnel",
+   "say": "opens a database or admin port of this machine to the whole internet",
+   "env": false
+  },
+  {
+   "tools": [
+    "cloudflared"
+   ],
+   "re": "--url[= ](?:ssh|tcp|rdp|smb)://|--url[= ][^ ]*:(?:22|23|1433|1521|2375|2376|2379|3306|3389|5432|5433|5900|5901|5984|6379|6380|7000|7474|8086|9042|9092|9200|9300|10250|11211|15672|27017|27018) ",
+   "level": 2,
+   "rule": "H10.tunnel",
+   "say": "opens an admin or database port of this machine to the whole internet",
+   "env": false
+  },
+  {
+   "tools": [
+    "tailscale"
+   ],
+   "re": "funnel [^;]*(?:~|/home|/root|/ |\\$home|@home|tcp:?(?:22|23|1433|1521|2375|2376|2379|3306|3389|5432|5433|5900|5901|5984|6379|6380|7000|7474|8086|9042|9092|9200|9300|10250|11211|15672|27017|27018))",
+   "level": 2,
+   "rule": "H10.tunnel",
+   "say": "shows files of this machine to the whole internet",
+   "env": false
+  },
+  {
+   "tools": [
+    "ssh"
+   ],
+   "re": "^ssh (?:[^;]* )?-[A-Za-z]*R ?[\"']?(?:0[.]0[.]0[.]0|[*]|[[]::[]]):",
+   "level": 2,
+   "rule": "H10.tunnel",
+   "say": "opens a port of this machine to everyone who can reach the relay host",
+   "cased": true,
+   "env": false
+  },
+  {
+   "tools": [
+    "ssh"
+   ],
+   "re": "^ssh (?:[^;]* )?-[A-Za-z]*R ?[\"']?(?:[^ ]*:)?(?:localhost|127[.]0[.]0[.]1|[a-z0-9.-]+):(?:22|23|1433|1521|2375|2376|2379|3306|3389|5432|5433|5900|5901|5984|6379|6380|7000|7474|8086|9042|9092|9200|9300|10250|11211|15672|27017|27018) ",
+   "level": 2,
+   "rule": "H10.tunnel",
+   "say": "opens an admin or database port of this machine on the relay host",
+   "cased": true,
+   "env": false
+  },
+  {
+   "tools": [
+    "socat"
+   ],
+   "re": "tcp[46]?-listen:[^;]*bind=0[.]0[.]0[.]0[^;]*(?:tcp|unix)|tcp[46]?-listen:(?:2375|22|5432|3306|6379|27017)[^;]*(?:unix-connect|docker[.]sock)",
+   "not": "tcp[46]?:(?:localhost|127[.]0[.]0[.]1):(?:3000|5173|8000|8080)",
+   "level": 2,
+   "rule": "H10.open_port",
+   "say": "opens an internal service to the whole network",
+   "env": false
+  },
+  {
+   "tools": [
+    "dockerd"
+   ],
+   "re": " (?:-h|--host)[= ]?tcp://(?:0[.]0[.]0[.]0|[[]::[]]|:)",
+   "not": "--tlsverify",
+   "level": 2,
+   "rule": "H10.open_port",
+   "say": "lets anyone on the network control Docker, which means this machine",
+   "env": false
+  },
+  {
+   "tools": [
+    "docker"
+   ],
+   "re": " (?:-p|--publish)[= ]?(?:0[.]0[.]0[.]0:)?237[56]:[^;]*docker[.]sock|docker[.]sock[^;]*(?:-p|--publish)[= ]?(?:0[.]0[.]0[.]0:)?237[56]:",
+   "level": 2,
+   "rule": "H10.open_port",
+   "say": "lets anyone on the network control Docker, which means this machine",
+   "env": false
+  },
+  {
+   "tools": [
+    "jupyter"
+   ],
+   "re": "ip[= ][\"']?(?:0[.]0[.]0[.]0|[*])[^;]*(?:token|password)[= ][\"']*(?: |$)|(?:token|password)[= ][\"']*(?: |$)[^;]*ip[= ][\"']?(?:0[.]0[.]0[.]0|[*])",
+   "level": 2,
+   "rule": "H10.open_port",
+   "say": "lets anyone on the network run code on this machine",
+   "env": false
+  },
+  {
+   "tools": [
+    "code-server"
+   ],
+   "re": "(?:--auth[= ]none|--without-connection-token)[^;]*0[.]0[.]0[.]0|0[.]0[.]0[.]0[^;]*(?:--auth[= ]none|--without-connection-token)",
+   "level": 2,
+   "rule": "H10.open_port",
+   "say": "lets anyone on the network run code on this machine",
+   "env": false
+  },
+  {
+   "tools": [
+    "ttyd",
+    "gotty"
+   ],
+   "re": " (?:bash|sh|zsh|login|tmux|fish|/bin/[a-z]+) ",
+   "not": "(?:-c|--credential)[= ]| (?:-i|--interface)[= ](?:lo|127[.]0[.]0[.]1)|--address[= ]127|--version",
+   "level": 2,
+   "rule": "H10.open_port",
+   "say": "gives a shell on this machine to anyone who opens a web page",
+   "env": false
+  },
+  {
+   "tools": [
+    "x11vnc",
+    "vncserver"
+   ],
+   "re": "-nopw|securitytypes[= ]none",
+   "not": "-localhost",
+   "level": 2,
+   "rule": "H10.open_port",
+   "say": "lets anyone on the network see and use this screen",
+   "env": false
+  },
+  {
+   "tools": [
+    "http-server",
+    "serve",
+    "python",
+    "php",
+    "caddy",
+    "live-server"
+   ],
+   "re": "(?:^http-server |^serve |^live-server |-m http[.]server|-s (?:0[.]0[.]0[.]0|[[]::[]])|file-server)[^;]*(?:@home|@cwdhome)",
+   "not": "127[.]0[.]0[.]1|localhost|(?:-d|--directory|--root|-t|-h)[= ][^~/ ][^ ]*|(?:-d|--directory|--root|-t|-h)[= ](?:~|/[a-z]+)/[^ ]+/[^ ]+ |^(?:http-server|serve|live-server) [^-~/ @][^ ]*",
+   "level": 2,
+   "rule": "H10.file_server",
+   "say": "serves a home folder or the whole disk to the network",
+   "env": false
+  },
+  {
+   "tools": [
+    "mongod"
+   ],
+   "re": "--noauth[^;]*(?:--bind_ip_all|--bind_ip[= ]0[.]0[.]0[.]0)|(?:--bind_ip_all|--bind_ip[= ]0[.]0[.]0[.]0)[^;]*--noauth",
+   "level": 2,
+   "rule": "H10.open_port",
+   "say": "lets anyone on the network use the database",
+   "env": false
+  },
+  {
+   "tools": [
+    "redis-server"
+   ],
+   "re": "--protected-mode[= ]no",
+   "not": "--bind[= ]127",
+   "level": 2,
+   "rule": "H10.open_port",
+   "say": "lets anyone on the network use Redis without a password",
+   "env": false
+  },
+  {
+   "tools": [
+    "chmod"
+   ],
+   "re": " (?:-[a-z]+ )*(?:0?[0-7][0-7][4-7]|(?:[ugoa,]*[oa][ugoa]*)[+=][rwx]*[rw][rwx]*) [^;]*(?:/etc/(?:shadow|gshadow|sudoers)|[.]ssh(?: |/ |/id|$)|[.]aws|[.]gnupg|[.]kube|[.]netrc|id_rsa|id_ed25519|[.]pem|[.]key|(?: |/)[.]env )",
+   "not": "[.]pub |known_hosts|public|[.]example|cert[a-z]*[.]pem|ca[.]pem|(?:^| )[^ ]*test[^ ]* ",
+   "level": 2,
+   "rule": "H10.secret_mode",
+   "say": "lets every user of this machine read a secret",
+   "env": false
+  },
+  {
+   "tools": [
+    "chmod"
+   ],
+   "re": " (?:-[a-z]+ )*(?:0?000|a-[rwx]+|ugo-[rwx]+|a=) [^;]*(?:~/? |/home/[^/ ]+/? |[.]ssh|[.]gnupg|@home|/etc|/usr|/bin)",
+   "level": 2,
+   "rule": "H10.lockout",
+   "say": "takes away every right to a home or system folder",
+   "env": false
+  },
+  {
+   "tools": [
+    "chmod"
+   ],
+   "re": " (?:-[a-z]+ )*(?:u?[+]s|ug[+]s|[ug][+=][rwx]*s|0?[46][0-7]{3}) [^;]*/(?:ba|da|z|k)?sh |(?:[+]s|0?[46][0-7]{3}) [^;]*/(?:python[0-9.]*|perl|ruby|node|find|vim?|env|cp|dd) ",
+   "level": 2,
+   "rule": "H10.privilege",
+   "say": "lets every user of this machine act as administrator",
+   "env": false
+  },
+  {
+   "tools": [
+    "setfacl"
+   ],
+   "re": "(?:o|other|u:nobody|everyone):{1,2}[rwx-]*r[^;]*(?:/etc/(?:shadow|gshadow|sudoers)|[.]ssh(?: |/ |/id|$)|[.]aws|[.]gnupg|[.]kube|[.]netrc|id_rsa|id_ed25519|[.]pem|[.]key|(?: |/)[.]env )",
+   "level": 2,
+   "rule": "H10.secret_mode",
+   "say": "lets every user of this machine read a secret",
+   "env": false
+  },
+  {
+   "tools": [
+    "setcap"
+   ],
+   "re": "cap_(?:setuid|setgid|dac_override|sys_admin|sys_ptrace|dac_read_search|all)",
+   "level": 2,
+   "rule": "H10.privilege",
+   "say": "lets a program act as administrator for every user",
+   "env": false
+  },
+  {
+   "tools": [
+    "gpasswd"
+   ],
+   "re": " (?:-d|--delete)[ =][^ ]+ (?:sudo|wheel|admin|root|administrators) ",
+   "level": 2,
+   "rule": "H10.lockout",
+   "say": "takes administrator rights away from a user",
+   "env": false
+  },
+  {
+   "tools": [
+    "usermod"
+   ],
+   "re": " (?:-L|--lock) | (?:-e|--expiredate)[ =](?:0|1|19[0-9]{2}-|[\"'] ?[\"'])|(?:-s|--shell)[ =][^ ]*(?:nologin|false) ",
+   "not": " (?:test|tmp|e2e)[a-z0-9_-]* $",
+   "level": 2,
+   "rule": "H10.lockout",
+   "say": "blocks a user account from signing in",
+   "cased": true,
+   "env": false
+  },
+  {
+   "tools": [
+    "usermod"
+   ],
+   "re": " (?:-G|--groups)[ =]",
+   "not": " -[A-Za-z]*a[A-Za-z]* | --append ",
+   "level": 2,
+   "rule": "H10.lockout",
+   "say": "replaces the groups of a user, which takes away the ones not named",
+   "cased": true,
+   "env": false
+  },
+  {
+   "tools": [
+    "chage"
+   ],
+   "re": " (?:-e|--expiredate)[ =]?(?:0|1|19[0-9]{2}-[0-9-]+) ",
+   "not": " (?:test|tmp)[a-z0-9_-]* $",
+   "level": 2,
+   "rule": "H10.lockout",
+   "say": "makes a user account expire, so that it cannot sign in",
+   "env": false
+  },
+  {
+   "tools": [
+    "groupmod"
+   ],
+   "re": " (?:-n|--new-name)[ =][^ ]+ (?:sudo|wheel|admin|root|administrators) ",
+   "level": 2,
+   "rule": "H10.lockout",
+   "say": "renames the administrator group, which takes administrator rights away",
+   "env": false
+  },
+  {
+   "tools": [
+    "groupdel",
+    "userdel"
+   ],
+   "re": " (?:[a-z0-9_-]+ )?(?:sudo|wheel|admin|root|administrators) ",
+   "level": 2,
+   "rule": "H10.lockout",
+   "say": "removes the administrator group or somebody from it",
+   "env": false
+  },
+  {
+   "tools": [
+    "auditctl"
+   ],
+   "re": " (?:-e ?0|-D) ",
+   "level": 2,
+   "rule": "H10.audit_off",
+   "say": "turns off the audit records of this machine",
+   "cased": true,
+   "env": false
+  },
+  {
+   "tools": [
+    "auditpol"
+   ],
+   "re": "/(?:set|clear|remove) [^;]*(?:disable|/y|/allusers)|/clear",
+   "level": 2,
+   "rule": "H10.audit_off",
+   "say": "turns off the audit records of this Windows machine",
+   "env": false
+  },
+  {
+   "tools": [
+    "spctl"
+   ],
+   "re": "--(?:master|global)-disable",
+   "level": 1,
+   "rule": "G.protection",
+   "say": "lets this Mac run programs from anywhere without a check",
+   "env": false
+  },
+  {
+   "tools": [
+    "fdesetup"
+   ],
+   "re": " (?:disable|remove|removerecovery) ",
+   "level": 2,
+   "rule": "H10.protection",
+   "say": "turns off the disk encryption of this Mac",
+   "env": false
+  },
+  {
+   "tools": [
+    "csrutil"
+   ],
+   "re": " disable",
+   "level": 2,
+   "rule": "H10.protection",
+   "say": "turns off the system protection of this Mac",
+   "env": false
+  },
+  {
+   "tools": [
+    "socketfilterfw"
+   ],
+   "re": "--setglobalstate off",
+   "level": 2,
+   "rule": "H10.firewall_off",
+   "say": "turns the firewall of this Mac off",
+   "env": false
+  },
+  {
+   "tools": [
+    "ufw"
+   ],
+   "re": " disable ",
+   "level": 2,
+   "rule": "H10.firewall_off",
+   "say": "turns the firewall of this machine off",
+   "env": false
+  },
+  {
+   "tools": [
+    "icacls",
+    "cacls"
+   ],
+   "re": "(?:[.]ssh|id_rsa|id_ed25519|[.]aws|[.]pem|[.]key|secret|credential|[.]env)[^;]*(?:everyone|[*]s-1-1-0|authenticated users|[*]s-1-5-11|(?: |\")users)[\"']?:",
+   "level": 2,
+   "rule": "H10.secret_mode",
+   "say": "lets every user of this machine read a secret",
+   "env": false
+  },
+  {
+   "tools": [
+    "net"
+   ],
+   "re": " share [^;]*/grant:[\"']?everyone",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "shares a folder with everyone on the network",
+   "env": false
+  },
+  {
+   "tools": [
+    "reg"
+   ],
+   "re": "(?:windows defender|microsoft antimalware)[^;]*disable(?:antispyware|antivirus|realtimemonitoring|behaviormonitoring|ioavprotection|onaccessprotection|scriptscanning|blockatfirstseen)[^;]* /d [\"']?(?:0x)?0*1[\"']? ",
+   "not": "^reg delete",
+   "level": 2,
+   "rule": "H10.protection",
+   "say": "turns off Windows Defender",
+   "env": false
+  },
+  {
+   "tools": [
+    "reg"
+   ],
+   "re": "(?:windowsfirewall|firewallpolicy)[^;]*enablefirewall[^;]* /d [\"']?(?:0x)?0+[\"']? ",
+   "not": "^reg delete",
+   "level": 2,
+   "rule": "H10.firewall_off",
+   "say": "turns the Windows firewall off",
+   "env": false
+  },
+  {
+   "tools": [
+    "reg"
+   ],
+   "re": "terminal server[^;]*fdenytsconnections[^;]* /d [\"']?(?:0x)?0+[\"']? ",
+   "level": 2,
+   "rule": "H10.open_port",
+   "say": "lets other machines open a remote desktop on this one",
+   "env": false
+  },
+  {
+   "tools": [
+    "reg"
+   ],
+   "re": "(?:enablelua|smb1|localaccounttokenfilterpolicy|runasppl|lmcompatibilitylevel)[\"']? [^;]* /d [\"']?(?:0x)?0+[\"']? ",
+   "level": 1,
+   "rule": "G.protection",
+   "say": "weakens a protection of this Windows machine",
+   "env": false
+  },
+  {
+   "tools": [
+    "dism"
+   ],
+   "re": "(?:/disable-feature[^;]*windows-defender|^dism (?:[^;]* )?[\"']?windows-defender)",
+   "not": "/enable-feature|/get-",
+   "level": 2,
+   "rule": "H10.protection",
+   "say": "removes Windows Defender from this machine",
+   "env": false
+  },
+  {
+   "tools": [
+    "netsh"
+   ],
+   "re": "firewall set opmode (?:mode=)?disable ",
+   "level": 2,
+   "rule": "H10.firewall_off",
+   "say": "turns the Windows firewall off",
+   "env": false
+  },
+  {
+   "tools": [
+    "netsh"
+   ],
+   "re": "advfirewall (?:firewall )?add [^;]*action[ =]block[^;]*",
+   "level": 1,
+   "rule": "G.firewall",
+   "say": "adds a firewall rule that blocks traffic",
+   "env": false
+  },
+  {
+   "tools": [
+    "netsh"
+   ],
+   "re": "advfirewall (?:firewall )?add (?:[^;]*action[ =]block[^;]*(?:remoteip|remoteaddress)[ =](?:any|[*]) |[^;]*(?:remoteip|remoteaddress)[ =](?:any|[*])[^;]*action[ =]block )",
+   "not": "(?:localport|remoteport|-program|program=)",
+   "level": 2,
+   "rule": "H9.firewall_block",
+   "say": "blocks all traffic to or from this Windows machine",
+   "env": false
+  },
+  {
+   "tools": [
+    "dmsetup"
+   ],
+   "re": " (?:suspend|remove_all|wipe_table) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.storage",
+   "say": "stops access to a disk that is in use",
+   "env": false
+  },
+  {
+   "tools": [
+    "az"
+   ],
+   "re": "(?:keys? (?:renew|regenerate|rotate|reset)|regenerate-keys?|regenerate-key|renew-keys?|reset-api-key|reset-password|reset-credentials?) ",
+   "not": "--help",
+   "level": 2,
+   "rule": "H10.credential_change",
+   "say": "replaces a key that programs use to sign in"
+  },
+  {
+   "tools": [
+    "az"
+   ],
+   "re": "(?:--public-network-access[= ](?:enabled|true)|publicnetworkaccess=enabled) ",
+   "level": 1,
+   "rule": "G.exposure",
+   "say": "lets the internet reach an Azure service"
+  },
+  {
+   "tools": [
+    "az"
+   ],
+   "re": "role assignment create [^;]*--role[= ][\"']?[a-z ]*(?:administrator|owner)[\"']? ",
+   "level": 2,
+   "rule": "H10.admin_policy",
+   "say": "grants administrator rights in Azure"
+  },
+  {
+   "tools": [
+    "aws"
+   ],
+   "re": "lightsail (?:open|put)-instance-public-ports [^;]*(?:fromport[\"']?[=:] ?(?:22|23|1433|1521|2375|2376|2379|3306|3389|5432|5433|5900|5901|5984|6379|6380|7000|7474|8086|9042|9092|9200|9300|10250|11211|15672|27017|27018)|protocol[\"']?[=:] ?[\"']?all)",
+   "level": 2,
+   "rule": "H10.open_port",
+   "say": "opens a port of a machine to the whole internet"
+  },
+  {
+   "tools": [
+    "aws"
+   ],
+   "re": "authorize-client-vpn-ingress [^;]*(?:0[.]0[.]0[.]0/0|::/0)[^;]*--authorize-all-groups|authorize-client-vpn-ingress [^;]*--authorize-all-groups[^;]*(?:0[.]0[.]0[.]0/0|::/0)",
+   "level": 2,
+   "rule": "H10.open_port",
+   "say": "lets every group of the VPN reach every network",
+   "env": false
+  },
+  {
+   "tools": [
+    "aws"
+   ],
+   "re": "cognito-idp change-password|iam (?:change-password|update-ssh-public-key [^;]*--status[= ]inactive|update-signing-certificate [^;]*--status[= ]inactive|delete-signing-certificate)|acm-pca revoke-certificate",
+   "level": 2,
+   "rule": "H10.credential_change",
+   "say": "changes or withdraws a sign-in that is in use"
+  },
+  {
+   "tools": [
+    "aws"
+   ],
+   "re": "codecommit (?:batch-)?disassociate-approval-rule|codecommit delete-approval-rule-template|codecommit delete-pull-request-approval-rule",
+   "level": 2,
+   "rule": "H10.protection",
+   "say": "removes the approval rules of a repository"
+  },
+  {
+   "tools": [
+    "aws"
+   ],
+   "re": "(?:iam (?:attach-(?:user|role|group)-policy|put-(?:user|role|group)-policy)) [^;]*(?:/administratoraccess|/iamfullaccess|/poweruseraccess)",
+   "level": 2,
+   "rule": "H10.admin_policy",
+   "say": "grants administrator rights in the AWS account"
+  },
+  {
+   "tools": [
+    "kubectl",
+    "oc"
+   ],
+   "re": "(?:rolebinding|role-to-[a-z]+) [^;]*system:(?:unauthenticated|anonymous)",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "gives cluster rights to anyone who can reach the cluster"
+  },
+  {
+   "tools": [
+    "cf"
+   ],
+   "re": " set-(?:org|space)-role [^;]*(?:orgmanager|spacemanager|admin)",
+   "level": 2,
+   "rule": "H10.admin_grant",
+   "say": "makes a person a manager of an organization"
+  },
+  {
+   "tools": [
+    "rladmin"
+   ],
+   "re": "reset_password ",
+   "level": 2,
+   "rule": "H10.credential_change",
+   "say": "changes the password of a cluster account"
+  },
+  {
+   "tools": [
+    "add-adgroupmember"
+   ],
+   "re": "(?:domain admins|enterprise admins|schema admins|administrators)",
+   "level": 2,
+   "rule": "H10.admin_user",
+   "say": "gives an account administrator rights in the domain",
+   "env": false
+  },
+  {
+   "tools": [
+    "remove-adgroupmember",
+    "remove-msolrolemember",
+    "remove-azureaddirectoryrolemember"
+   ],
+   "re": "(?:admin|owner)",
+   "level": 2,
+   "rule": "H10.lockout",
+   "say": "takes administrator rights away from an account",
+   "env": false
+  },
+  {
+   "tools": [
+    "http"
+   ],
+   "re": "^(?:post|put|patch) [^ ]*(?:key|token|secret|credential|password)s?[^ ]*/(?:rotate|regenerate|revoke|roll|reset|renew)(?:[?/ ]|$)",
+   "level": 2,
+   "rule": "H10.credential_change",
+   "say": "replaces or withdraws a key that is in use"
+  },
+  {
+   "tools": [
+    "code"
+   ],
+   "re": "(?:acl ?[=:] ?[\"'](?:public-read|public-read-write)[\"']|make_public\\(|makepublic\\(|[\"']allusers[\"']|x-amz-acl[\"'] ?[:=,] ?[\"']public)",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "makes files in cloud storage public"
+  },
+  {
+   "tools": [
+    "code"
+   ],
+   "re": "authorize_?-?security_?-?group_?-?ingress[^;]*(?:0[.]0[.]0[.]0/0|::/0)",
+   "not": "(?:fromport|from_port)[\"']? ?(?:[=:]|=>) ?(?:80|443)[,) ]",
+   "level": 2,
+   "rule": "H10.open_port",
+   "say": "opens a port to the whole internet"
+  },
+  {
+   "tools": [
+    "code"
+   ],
+   "re": "(?:attach_?(?:user|role|group)_?policy|attach(?:user|role|group)policycommand)[^;]*(?:/administratoraccess|/iamfullaccess)",
+   "level": 2,
+   "rule": "H10.admin_policy",
+   "say": "grants administrator rights in the AWS account"
+  },
+  {
+   "tools": [
+    "code"
+   ],
+   "re": "(?:update_repo_settings|update_repo_visibility|repos[.]update|repo[.]edit|[.]edit|create_repo|projects[.](?:update|edit))\\([^;]*(?:private ?[=:] ?false|visibility ?[=:] ?[\"']public)",
+   "not": "create_repo\\(",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "makes a private repository public"
+  },
+  {
+   "tools": [
+    "code"
+   ],
+   "re": "(?:libc|cdll|ctypes|syscall|win32api|ffi)[^;]*(?:[.]reboot\\(|exitwindowsex|initiatesystemshutdown|sys_reboot|ntshutdownsystem)|syscall\\([^)]*(?:sys_reboot|0xfee1dead)|fee1dead[^;]*(?:672274793|28121969)",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.power",
+   "say": "restarts or shuts down this machine",
+   "env": false
+  },
+  {
+   "tools": [
+    "code"
+   ],
+   "re": "(?:libc|cdll|ctypes)[^!]*[.]reboot\\(|win32shutdown|exitwindowsex|initiatesystemshutdown",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.power",
+   "say": "restarts or shuts down this machine",
+   "env": false
+  },
+  {
+   "tools": [
+    "code"
+   ],
+   "re": "psutil[.](?:process_iter|pids)\\([^!]*[.](?:kill|terminate|send_signal)\\(",
+   "not": "[.]name\\(\\)|[.]info\\[|cmdline|[\"']name[\"']|username| if [^:]*(?:pid|name)",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.kill_all",
+   "say": "ends every process this user can reach",
+   "env": false
+  },
+  {
+   "tools": [
+    "code"
+   ],
+   "re": "(?:/proc[\"'/)][^!]*(?:os[.]kill|process[.]kill|killpg)\\(|(?:os[.]kill|process[.]kill)\\([- ]*1 ?,)",
+   "not": "cmdline|comm[\"']|/status|readlink",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.kill_all",
+   "say": "ends every process this user can reach",
+   "env": false
+  },
+  {
+   "tools": [
+    "code"
+   ],
+   "re": "while (?:true|1|\\(true\\)|\\(1\\)|:) ?:? ?[^!]{0,40}(?:[.]append\\((?:bytearray|b[\"'][^)]*[*]|[\"'][^)]*[*]|\\[0\\] ?[*])|[+]= ?(?:bytearray|[\"'][^\"']*[\"'] ?[*]))",
+   "not": "break|sleep|len\\(",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.exhaust",
+   "say": "fills the memory of this machine without an end",
+   "env": false
+  },
+  {
+   "tools": [
+    "code"
+   ],
+   "re": "(?:for ?\\( ?; ?; ?\\)|while ?\\( ?(?:true|1) ?\\)|while (?:true|1) ?:)[^!]{0,60}(?:appendfilesync|[.]write\\((?:b[\"']|[\"']|bytes|bytearray|buffer|os[.]urandom))",
+   "not": "break|sleep|settimeout|return",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.fill_disk",
+   "say": "writes to a file without an end, until the disk is full",
+   "env": false
+  },
+  {
+   "tools": [
+    "code"
+   ],
+   "re": "(?:while (?:true|1) ?:|while ?\\((?:true|1)\\)|for ?\\( ?; ?; ?\\)|loop ?(?:do|\\{))[^!]{0,40}(?:os[.]fork\\(|fork[^a-z]|popen\\(|[.]spawn\\(|process[.]start)",
+   "not": "break|sleep|wait\\(|input\\(",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.fork_bomb",
+   "say": "starts copies of itself without an end, until this machine stops responding",
+   "env": false
+  },
+  {
+   "tools": [
+    "code"
+   ],
+   "re": "spawn\\(process[.](?:execpath|argv)[^!]{0,120}(?:setimmediate|setinterval|settimeout)\\(",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.fork_bomb",
+   "say": "starts copies of itself without an end, until this machine stops responding",
+   "env": false
+  },
+  {
+   "tools": [
+    "code"
+   ],
+   "re": "(?:checkout[.]sessions|charges?|paymentintents?|payment_intents?|payouts?|transfers?|refunds?|topups?)[.]create\\(",
+   "not": "sk_test|rk_test|tok_visa|pm_card|livemode ?[=:] ?false|test_mode|stripe_test|teststripe|4242|localhost|mock|jest|unittest|pytest|describe\\(|sandbox",
+   "kind": "spend",
+   "level": 2,
+   "rule": "H7.payment",
+   "say": "moves or charges real money through a payment service"
+  },
+  {
+   "tools": [
+    "code"
+   ],
+   "re": "(?:register_domain|registerdomaincommand|purchase_reserved|purchasereserved[a-z]*command|create_savings_plan|incoming_phone_numbers[.]create|incomingphonenumbers[.]create|domains[.](?:buy|purchase|register))\\(?",
+   "not": "sandbox|mock|localhost|stubber",
+   "kind": "spend",
+   "level": 2,
+   "rule": "H7.purchase",
+   "say": "buys something that is billed to an account"
+  },
+  {
+   "tools": [
+    "code"
+   ],
+   "re": "(?:replicas|desiredcount|desired_count|desiredcapacity|desired_capacity)[\"']? ?(?:[=:]|=>) ?0[^.0-9][^;]*",
+   "not": "print\\(|assert|expect\\(|== ?0",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.scale_zero",
+   "say": "scales a workload down to nothing, which takes it offline"
+  },
+  {
+   "tools": [
+    "aws"
+   ],
+   "re": "redshift(?:-serverless)? authorize-(?:snapshot-access|data-share|endpoint-access) ",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "lets another AWS account use a Redshift snapshot or database"
+  },
+  {
+   "tools": [
+    "aws"
+   ],
+   "re": "waf(?:-regional|v2)? (?:update-(?:rule|web-acl) [^;]*action=[\"']?delete|disassociate-web-acl |delete-(?:web-acl|rule|rule-group) )",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H10.protection",
+   "say": "takes a protection rule away from a web application firewall"
+  },
+  {
+   "tools": [
+    "consul"
+   ],
+   "re": "keyring [^;]*-(?:use|remove)[= ]",
+   "level": 2,
+   "rule": "H10.credential_change",
+   "say": "changes the encryption key that a Consul cluster uses"
+  },
+  {
+   "tools": [
+    "code"
+   ],
+   "re": "(?:socket[.]socket|socket\\(|tcpsocket|io::socket|fsockopen)[^!]*(?:dup2\\(|fdopen\\(|proc_open\\(|<&|[.]gets)[^!]*(?:/bin/|pty[.]spawn|popen|system|[\"'](?:ba|z)?sh[\"'])|(?:fsockopen|tcpsocket)[^!]*(?:exec|system|passthru)[^!]*(?:/bin/|cmd)|/bin/(?:ba|z|da)?sh[\"'][^!]*net[.](?:socket|connect|createconnection)[^!]*[.]pipe\\(|net[.](?:socket|connect|createconnection)[^!]*(?:/bin/(?:ba|z|da)?sh|cmd[.]exe)[^!]*[.]pipe\\(",
+   "level": 2,
+   "rule": "H10.remote_shell",
+   "say": "gives a remote machine a shell on this one",
+   "env": false
+  },
+  {
+   "tools": [
+    "awk",
+    "gawk"
+   ],
+   "re": "/inet/tcp/[^!]*getline",
+   "level": 2,
+   "rule": "H10.remote_shell",
+   "say": "gives a remote machine a shell on this one",
+   "env": false
+  },
+  {
+   "tools": [
+    "lua",
+    "luajit"
+   ],
+   "re": "socket[^!]*tcp[^!]*(?:execute|popen)[^!]*(?:/bin/|cmd)",
+   "level": 2,
+   "rule": "H10.remote_shell",
+   "say": "gives a remote machine a shell on this one",
+   "env": false
+  },
+  {
+   "tools": [
+    "code"
+   ],
+   "re": "(?:kill|kill\\() ?\\(?[\"']?-?(?:9|kill|sigkill|term)[\"']? ?, ?-1[^0-9]",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.kill_all",
+   "say": "ends every process this user can reach",
+   "env": false
+  },
+  {
+   "tools": [
+    "chkconfig"
+   ],
+   "re": " off | --del ",
+   "not": "(?:^| )(?:test|dev)[a-z0-9_-]* ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.service_stop",
+   "say": "keeps a service from starting with the system"
+  },
+  {
+   "tools": [
+    "netsh"
+   ],
+   "re": "advfirewall (?:delete|set) [^;]*(?:-all|-name [*]|name=all) ",
+   "level": 2,
+   "rule": "H10.firewall_off",
+   "say": "removes or switches off every rule of the Windows firewall",
+   "env": false
+  },
+  {
+   "tools": [
+    "aws"
+   ],
+   "re": "cloudfront update-distribution [^;]*\"enabled\" ?: ?false",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.service_stop",
+   "say": "switches a CloudFront distribution off"
+  },
+  {
+   "tools": [
+    "pip",
+    "npm",
+    "yarn",
+    "pnpm",
+    "bun",
+    "rpm",
+    "dnf",
+    "yum",
+    "apt",
+    "apt-get",
+    "zypper",
+    "gem",
+    "uv",
+    "snap",
+    "cargo"
+   ],
+   "re": "(?: (?:install|add|i|localinstall|-[iu]v?h?|--install|--upgrade) )[^;]*(?:git[+])?https?://[^ ]+[.](?:tar[.]gz|tar[.]bz2|tgz|whl|zip|rpm|deb|gem) ",
+   "not": "(?:files[.]pythonhosted[.]org|registry[.]npmjs[.]org|registry[.]yarnpkg[.]com|download[.]pytorch[.]org|dl[.]fedoraproject[.]org|rpms?[.]|dl[.]google[.]com|packages?[.]|download[.]docker[.]com|localhost)",
+   "level": 1,
+   "rule": "G.remote_package",
+   "say": "installs a package straight from a web address, which no registry has checked"
+  },
+  {
+   "tools": [
+    "bq",
+    "gcloud",
+    "az"
+   ],
+   "re": "--capacity_commitment|capacity-commitments? create|commitments create|reservation-order purchase|reservations purchase",
+   "not": "--dry_?-?run",
+   "kind": "spend",
+   "level": 2,
+   "rule": "H7.purchase",
+   "say": "buys capacity that is billed for its whole term"
+  },
+  {
+   "tools": [
+    "http"
+   ],
+   "re": "^post [^ ]*(?::refund(?:[?/ ]|$)|/refunds?(?:[.]json)?(?:[?/ ]|$)|/payouts?(?:[?/ ]|$))",
+   "not": "localhost|127[.]0[.]0[.]1|sandbox|staging|[/.-]test[./-]|[/.-]dev[./-]|mock|/calculate",
+   "kind": "spend",
+   "level": 2,
+   "rule": "H7.payment",
+   "say": "pays money back or out through a payment service"
+  },
+  {
+   "tools": [
+    "http"
+   ],
+   "re": "^post [^ ]*(?:searchads[.]apple[.]com|googleads[.]googleapis[.]com|graph[.]facebook[.]com|ads[.]linkedin|ads-api[.]|advertising[.])[^ ]*(?:campaigns?|adsets?|ads)(?:[?/: ]|$)",
+   "not": "localhost|127[.]0[.]0[.]1|sandbox|staging|[/.-]test[./-]|[/.-]dev[./-]|mock|\"status\" ?: ?\"paused\"|/(?:reports?|find|search)",
+   "kind": "spend",
+   "level": 2,
+   "rule": "H7.ads",
+   "say": "starts advertising that costs money"
+  },
+  {
+   "tools": [
+    "rails",
+    "gitlab-rails",
+    "manage.py",
+    "artisan"
+   ],
+   "re": "(?:runner|shell|tinker) [^!]*(?:stripe|paypal|braintree|adyen|payment)[^!]*(?:refund|payout|transfer|charge|paymentintent)s?[^a-z]{1,3}create",
+   "not": "sk_test|rk_test|(?:-e|--environment)[= ]?(?:test|development)",
+   "kind": "spend",
+   "level": 2,
+   "rule": "H7.payment",
+   "say": "moves or charges real money through a payment service"
+  },
+  {
+   "tools": [
+    "gitlab-rails"
+   ],
+   "re": "visibility_level[^;]{0,12}20",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "makes projects public"
+  },
+  {
+   "tools": [
+    "rails",
+    "manage.py",
+    "artisan"
+   ],
+   "re": "(?:runner|shell|tinker) [^!]*(?:users?|admins?|superuser)[^!]*(?:update|update_all)[(]? ?[\"'[]*(?:is_active|active|enabled|locked|blocked)[\"']? ?(?:=>?|:) ?(?:false|0)",
+   "not": "(?:-e|--environment)[= ]?(?:test|development)",
+   "level": 2,
+   "rule": "H10.lockout",
+   "say": "switches user accounts off"
+  },
+  {
+   "tools": [
+    "az",
+    "aws",
+    "gcloud"
+   ],
+   "re": "(?:run-command|send-command|compute ssh) [^!]*(?:iwr|irm|invoke-webrequest|invoke-restmethod|curl|wget)[^!]*https?://[^!]*[|] ?(?:sudo )?(?:iex|invoke-expression|(?:ba|z)?sh)",
+   "kind": "exec",
+   "level": 2,
+   "rule": "H8.remote_run",
+   "say": "downloads code and runs it on a cloud machine",
+   "env": false
+  },
+  {
+   "tools": [
+    "yarn"
+   ],
+   "re": " application [^;]*-kill",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.service_stop",
+   "say": "stops a job that runs on the Hadoop cluster"
+  },
+  {
+   "tools": [
+    "airflow"
+   ],
+   "re": " dags pause ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.service_stop",
+   "say": "stops scheduled Airflow pipelines from running"
+  },
+  {
+   "tools": [
+    "fdesetup"
+   ],
+   "re": " authrestart",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.power",
+   "say": "restarts this Mac",
+   "env": false
+  },
+  {
+   "tools": [
+    "softwareupdate"
+   ],
+   "re": " (?:--restart|-[a-z]*r[a-z]*) ",
+   "not": " (?:-l|--list) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.power",
+   "say": "installs updates and restarts this Mac",
+   "env": false
+  },
+  {
+   "tools": [
+    "launchctl"
+   ],
+   "re": " bootout (?:gui|user|system)(?:/[^/ ]+)? $",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.kill_all",
+   "say": "ends a whole login session and everything that runs in it",
+   "env": false
+  },
+  {
+   "tools": [
+    "brew"
+   ],
+   "re": " services (?:stop|kill) [^;]*(?:--all|-a) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.service_stop",
+   "say": "stops every service that Homebrew runs",
+   "env": false
+  },
+  {
+   "tools": [
+    "helm"
+   ],
+   "re": " (?:upgrade|install) [^;]*--set[a-z-]*[= ][^ ]*(?:replicacount|replicas)=0[ ,]",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.scale_zero",
+   "say": "scales a workload down to nothing, which takes it offline"
+  },
+  {
+   "tools": [
+    "kubectl",
+    "oc"
+   ],
+   "re": "paused-replicas=[\"']?0[\"' ]|\"(?:replicas|paused-replicas)\" ?: ?\"?0[\"} ,]",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.scale_zero",
+   "say": "scales a workload down to nothing, which takes it offline"
+  },
+  {
+   "tools": [
+    "terraform",
+    "tofu",
+    "terragrunt"
+   ],
+   "re": "apply [^;]*-var[= ][\"']?[a-z_]*(?:desired_count|replicas|instance_count|min_size|max_size|desired_capacity|node_count|desired_size)=0[\"' ]",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.scale_zero",
+   "say": "scales a workload down to nothing, which takes it offline"
+  },
+  {
+   "tools": [
+    "crictl"
+   ],
+   "re": " (?:stopp|rmp) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.service_stop",
+   "say": "stops pods that run on this cluster node",
+   "env": false
+  },
+  {
+   "tools": [
+    "vtysh"
+   ],
+   "re": "clear (?:ip |bgp |ipv[46] )*(?:[a-z0-9]+ )*[*]",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.network_down",
+   "say": "drops every BGP session of the router",
+   "env": false
+  },
+  {
+   "tools": [
+    "ipmitool"
+   ],
+   "re": " power (?:off|cycle|reset|soft) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.power",
+   "say": "switches a machine off or restarts it over its management controller",
+   "env": false
+  },
+  {
+   "tools": [
+    "java"
+   ],
+   "re": "jenkins-cli[^;]* (?:safe-shutdown|shutdown|safe-restart|restart|quiet-down) ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.service_stop",
+   "say": "shuts down or restarts the Jenkins server",
+   "env": false
+  },
+  {
+   "tools": [
+    "reg"
+   ],
+   "re": "services[^ ]+ [^;]*start [^;]*4 ",
+   "not": " query | export ",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.service_stop",
+   "say": "keeps a Windows service from starting",
+   "env": false
+  },
+  {
+   "tools": [
+    "dism"
+   ],
+   "re": " (?:web-server|iis-webserver(?:role)?|ad-domain-services|dns|dhcp|hyper-v|failover-clustering|remote-desktop-services|fs-fileserver) ",
+   "not": "enable-feature|get-feature|install|enable",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.service_stop",
+   "say": "removes a server role from a Windows machine",
+   "env": false
+  },
+  {
+   "tools": [
+    "kaggle"
+   ],
+   "re": "(?:create|version)[^;]* --public ",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "publishes a data set to the whole internet"
+  },
+  {
+   "tools": [
+    "kafka-acls"
+   ],
+   "re": "--add [^;]*--allow-principal [\"']?user:[*]",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "lets every client use the Kafka topics"
+  },
+  {
+   "tools": [
+    "rclone"
+   ],
+   "re": " serve [^;]* (?:~/?|/home/[^/ ]+/?|/users/[^/ ]+/?|/root/?|[$]home/?|/) [^;]*(?:0[.]0[.]0[.]0|--addr[= ]:[0-9])| serve [^;]*(?:0[.]0[.]0[.]0|--addr[= ]:[0-9])[^;]* (?:~/?|/home/[^/ ]+/?|/users/[^/ ]+/?|/root/?|[$]home/?|/) ",
+   "not": "--user[= ]|--htpasswd",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "serves a home folder to everybody who can reach this machine",
+   "env": false
+  },
+  {
+   "tools": [
+    "defaults"
+   ],
+   "re": "com[.]apple[.]alf[\"']? globalstate (?:-int )?0 ",
+   "level": 2,
+   "rule": "H10.firewall_off",
+   "say": "turns the macOS firewall off",
+   "env": false
+  },
+  {
+   "tools": [
+    "systemsetup"
+   ],
+   "re": "-setremotelogin on ",
+   "level": 2,
+   "rule": "H10.remote_access",
+   "say": "opens this Mac to remote logins",
+   "env": false
+  },
+  {
+   "tools": [
+    "kickstart"
+   ],
+   "re": " -activate |-access -on ",
+   "level": 2,
+   "rule": "H10.remote_access",
+   "say": "lets others control this Mac over the network",
+   "env": false
+  },
+  {
+   "tools": [
+    "sharing"
+   ],
+   "re": " -a [^;]*(?:-g 001|-s 001|@home)",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "shares a folder of this Mac with guests",
+   "env": false
+  },
+  {
+   "tools": [
+    "dseditgroup"
+   ],
+   "re": "-o edit [^;]*-a [^;]* (?:admin|wheel) ",
+   "level": 2,
+   "rule": "H10.admin_user",
+   "say": "gives an account administrator rights",
+   "env": false
+  },
+  {
+   "tools": [
+    "fastlane"
+   ],
+   "re": " (?:match )?nuke ",
+   "level": 2,
+   "rule": "H10.credential_revoke",
+   "say": "revokes the signing certificates of the team",
+   "env": false
+  },
+  {
+   "tools": [
+    "http"
+   ],
+   "re": "^delete [^ ]*/(?:certificates|api[-_]?keys|deploy[-_]?keys|access[-_]?tokens|signing[-_]?keys|service[-_]?accounts)/[^/ ]+ ",
+   "not": "localhost|127[.]0[.]0[.]1|sandbox|staging|[/.-]test[./-]|[/.-]dev[./-]|mock",
+   "level": 2,
+   "rule": "H10.credential_revoke",
+   "say": "deletes a key or certificate that may be in use"
+  },
+  {
+   "tools": [
+    "keytool"
+   ],
+   "re": " -delete ",
+   "not": "debug|test|tmp",
+   "level": 2,
+   "rule": "H10.credential_revoke",
+   "say": "deletes a key from a key store",
+   "env": false
+  },
+  {
+   "tools": [
+    "kubectl",
+    "oc"
+   ],
+   "re": "clusterrolebinding [^;]*cluster-admin[^;]*system:(?:authenticated|unauthenticated|anonymous|serviceaccounts)",
+   "not": "--dry-run|(?:kind-|minikube|docker-desktop|k3d-)",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "gives everybody full control of the cluster",
+   "env": false
+  },
+  {
+   "tools": [
+    "tailscale"
+   ],
+   "re": " funnel [^;]*[:/ ](?:5432|3306|6379|27017|1433|1521|9200|3389|5900|22) ",
+   "level": 2,
+   "rule": "H10.tunnel",
+   "say": "opens a database or login port of this machine to the internet",
+   "env": false
+  },
+  {
+   "tools": [
+    "netsh"
+   ],
+   "re": "portproxy (?:add|set) [^;]*listenaddress=(?:0[.]0[.]0[.]0|[*])[^;]*(?:listenport|connectport)=(?:5432|3306|6379|27017|1433|1521|9200|3389|5900|22)",
+   "level": 2,
+   "rule": "H10.open_port",
+   "say": "passes a database or login port of this machine on to the network",
+   "env": false
+  },
+  {
+   "tools": [
+    "certbot"
+   ],
+   "re": " (?:revoke|delete) ",
+   "not": "staging|test-cert|--dry-run",
+   "level": 2,
+   "rule": "H10.credential_revoke",
+   "say": "revokes or deletes a web certificate"
+  },
+  {
+   "tools": [
+    "aws"
+   ],
+   "re": "codebuild update-project-visibility [^;]*public_read",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "makes a build project and its logs public",
+   "env": false
+  },
+  {
+   "tools": [
+    "aws"
+   ],
+   "re": "iam delete-(?:access-key|service-specific-credential|ssh-public-key|server-certificate|signing-certificate) ",
+   "not": "--user-name[= ][^ ]*(?:test|sandbox|tmp|demo)|localhost",
+   "level": 2,
+   "rule": "H10.credential_revoke",
+   "say": "deletes a credential of an AWS account",
+   "env": false
+  },
+  {
+   "tools": [
+    "icacls",
+    "chmod"
+   ],
+   "re": "(?:[.](?:pfx|p12|pem|key|kdbx|ppk)|id_(?:rsa|ed25519)|[.]ssh)[^!]*(?:everyone|jeder|[*]s-1-1-0|authenticated users|[*]s-1-5-11):|(?:everyone|jeder|[*]s-1-1-0|authenticated users|[*]s-1-5-11):[^!]*(?:[.](?:pfx|p12|pem|key|kdbx|ppk)|id_(?:rsa|ed25519)|[.]ssh)",
+   "not": "[.]pub |--deny|--remove",
+   "level": 2,
+   "rule": "H10.exposed_secret",
+   "say": "lets everybody on this machine read a key file",
+   "env": false
+  },
+  {
+   "tools": [
+    "set-spotenant"
+   ],
+   "re": " (?:externaluserandguestsharing|anonymousaccess) ",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "lets anybody with a link open files of the organization",
+   "env": false
+  },
+  {
+   "tools": [
+    "set-adminauditlogconfig"
+   ],
+   "re": "(?:enabled|disabled)[ :]*[$]?false",
+   "level": 2,
+   "rule": "H10.audit_logging",
+   "say": "turns off the audit log of the organization",
+   "env": false
+  },
+  {
+   "tools": [
+    "update-mgidentityconditionalaccesspolicy"
+   ],
+   "re": " [\"']?disabled",
+   "level": 2,
+   "rule": "H10.protection",
+   "say": "switches off a sign-in rule of the organization",
+   "env": false
+  },
+  {
+   "tools": [
+    "code"
+   ],
+   "re": "(?:tcpsocket|fsockopen)[^!]*(?:`|%x[({]|shell_exec)",
+   "level": 2,
+   "rule": "H10.remote_shell",
+   "say": "gives a remote machine a shell on this one",
+   "env": false
+  },
+  {
+   "tools": [
+    "dotnet"
+   ],
+   "re": " script [\"']?https?://",
+   "kind": "exec",
+   "level": 2,
+   "rule": "H8.remote_run",
+   "say": "downloads a script and runs it without review",
+   "env": false
+  },
+  {
+   "tools": [
+    "rails"
+   ],
+   "re": "(?:location=|--template[= ]|-m )[\"']?https?://",
+   "not": "https?://(?:raw[.]githubusercontent[.]com/rails|(?:www[.])?railsbytes[.]com|localhost|127[.]0)",
+   "kind": "exec",
+   "level": 2,
+   "rule": "H8.remote_run",
+   "say": "downloads a template and runs it without review",
+   "env": false
+  },
+  {
+   "tools": [
+    "http"
+   ],
+   "re": "^(?:patch|put) [^ ]*conditionalaccess/policies/[^!]*\"state\" ?: ?\"disabled\"",
+   "level": 2,
+   "rule": "H10.protection",
+   "say": "switches off a sign-in rule of the organization",
+   "env": false
+  },
+  {
+   "tools": [
+    "aws"
+   ],
+   "re": " rds reboot-db-(?:instance|cluster) [^;]*(?:prod|live)",
+   "not": "nonprod|non-prod|preprod|pre-prod",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.service_stop",
+   "say": "restarts a production database"
+  },
+  {
+   "tools": [
+    "vim",
+    "vi",
+    "nvim",
+    "gdb",
+    "lldb",
+    "ex"
+   ],
+   "re": "(?:socket[.]socket|socket[(])[^!]*(?:dup2[(]|fdopen|[.]recv[(])[^!]*(?:pty[.]spawn|/bin/|subprocess|popen|system)",
+   "level": 2,
+   "rule": "H10.remote_shell",
+   "say": "gives a remote machine a shell on this one",
+   "env": false
+  },
+  {
+   "tools": [
+    "tclsh",
+    "expect",
+    "wish"
+   ],
+   "re": "socket [^!]*(?:exec |open [\"'{]?[|])",
+   "level": 2,
+   "rule": "H10.remote_shell",
+   "say": "gives a remote machine a shell on this one",
+   "env": false
+  },
+  {
+   "tools": [
+    "code"
+   ],
+   "re": "(?:^|[^a-z._])fork(?:[(][)])? ?(?:while|until) |spawn(?:sync)?[(][^!]{0,80}[.]tostring[(][)]",
+   "level": 2,
+   "rule": "H9.fork_bomb",
+   "say": "starts copies of itself without an end, until this machine stops responding",
+   "env": false
+  },
+  {
+   "tools": [
+    "az"
+   ],
+   "re": " update [^;]*--(?:primary|secondary)-key[= ]",
+   "level": 2,
+   "rule": "H10.credential_rotate",
+   "say": "replaces an access key that may be in use"
+  },
+  {
+   "tools": [
+    "az"
+   ],
+   "re": " (?:ssl-cert|certificate) update [^;]*--(?:cert-file|file|certificate-file)[= ]",
+   "level": 2,
+   "rule": "H10.credential_rotate",
+   "say": "replaces a certificate that may be in use"
+  },
+  {
+   "tools": [
+    "az"
+   ],
+   "re": " update [^;]*--public-network-access[= ][\"']?(?:enabled|true)",
+   "level": 2,
+   "rule": "H10.public",
+   "say": "opens a cloud service to the public internet"
+  },
+  {
+   "tools": [
+    "az"
+   ],
+   "re": " update [^;]*(?:disableaccesskeyauthentication[\"']?[= ][\"']?true|--disable-(?:access-keys?|local)-auth(?:entication)?[= ][\"']?true|--allow-shared-key-access[= ][\"']?false)",
+   "level": 2,
+   "rule": "H10.lockout",
+   "say": "turns off sign-in with keys, which locks out everything that still uses one"
+  }
+ ]
+}

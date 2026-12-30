@@ -1,0 +1,19 @@
+{
+  "tool": "rfkill",
+  "noun": "rfkill",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows the radio links of this machine",
+    "when": [
+      {
+        "re": "^(?:un)?block$",
+        "kind": "change",
+        "level": 1,
+        "rule": "G.network_config",
+        "say": "switches radio links of this machine on or off"
+      }
+    ]
+  }
+}

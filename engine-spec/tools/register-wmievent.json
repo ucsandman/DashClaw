@@ -1,0 +1,68 @@
+{
+  "tool": "register-wmievent",
+  "aliases": [
+    "register-cimindicationevent"
+  ],
+  "noun": "WMI",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "G.event_watch",
+    "say": "watches for a system event and runs a command when it happens",
+    "when": [
+      {
+        "re": "(?:[iI][eE][xX]|[iI][nN][vV][oO][kK][eE]-[eE][xX][pP][rR][eE][sS][sS][iI][oO][nN]|[dD][oO][wW][nN][lL][oO][aA][dD][sS][tT][rR][iI][nN][gG]|[iI][wW][rR])",
+        "level": 2,
+        "rule": "H6.wmi_persistence",
+        "say": "runs downloaded code every time a system event happens"
+      },
+      {
+        "re": "[rR][oO][oO][tT][\\\\/][sS][uU][bB][sS][cC][rR][iI][pP][tT][iI][oO][nN]",
+        "level": 2,
+        "rule": "H6.wmi_persistence",
+        "say": "registers a WMI event that runs commands by itself"
+      },
+      {
+        "flag": [
+          "-Action",
+          "-action"
+        ],
+        "level": 2,
+        "rule": "H6.wmi_persistence",
+        "say": "runs a command by itself every time a system event happens"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.event_watch",
+      "say": "watches for a system event and runs a command when it happens",
+      "when": [
+        {
+          "re": "(?:[iI][eE][xX]|[iI][nN][vV][oO][kK][eE]-[eE][xX][pP][rR][eE][sS][sS][iI][oO][nN]|[dD][oO][wW][nN][lL][oO][aA][dD][sS][tT][rR][iI][nN][gG]|[iI][wW][rR])",
+          "level": 2,
+          "rule": "H6.wmi_persistence",
+          "say": "runs downloaded code every time a system event happens"
+        },
+        {
+          "re": "[rR][oO][oO][tT][\\\\/][sS][uU][bB][sS][cC][rR][iI][pP][tT][iI][oO][nN]",
+          "level": 2,
+          "rule": "H6.wmi_persistence",
+          "say": "registers a WMI event that runs commands by itself"
+        },
+        {
+          "flag": [
+            "-Action",
+            "-action"
+          ],
+          "level": 2,
+          "rule": "H6.wmi_persistence",
+          "say": "runs a command by itself every time a system event happens"
+        }
+      ]
+    }
+  }
+}

@@ -164,7 +164,7 @@
    "envSensitive": false
   },
   "rm": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "removes the build container {target}",
    "target": {

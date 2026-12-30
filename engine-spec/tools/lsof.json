@@ -13,5 +13,17 @@
       "level": 0,
       "say": "lists open files and network connections"
     }
-  }
+  },
+  "valueFlags": [
+    "-u",
+    "-p",
+    "-c",
+    "-g",
+    "-d",
+    "+D",
+    "+d",
+    "-F",
+    "-s",
+    "-k"
+  ]
 }

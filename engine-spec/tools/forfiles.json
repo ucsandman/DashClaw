@@ -1,0 +1,38 @@
+{
+  "tool": "forfiles",
+  "noun": "forfiles",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "say": "runs code through the Windows tool forfiles",
+    "rule": "G.lolbin",
+    "when": [
+      {
+        "all": [
+          {
+            "re": "(?:^|[ &@\"])(?:del|erase|rd|rmdir)[ ]"
+          }
+        ],
+        "kind": "destroy",
+        "level": 1,
+        "rule": "G.filtered_sweep",
+        "say": "deletes every file that passes the name or age test of forfiles"
+      },
+      {
+        "all": [
+          {
+            "re": "(?:^|[ &@\"])(?:del|erase|rd|rmdir)[ ]"
+          },
+          {
+            "re": "^[A-Za-z]:[\\\\/](?:Users|Windows|Program Files|ProgramData|inetpub)|^[%](?:USERPROFILE|SystemRoot|windir)|^[A-Za-z]:[\\\\/]?$"
+          }
+        ],
+        "kind": "destroy",
+        "level": 2,
+        "rule": "H1.sweep",
+        "say": "deletes every file it finds in a folder outside the project"
+      }
+    ]
+  }
+}

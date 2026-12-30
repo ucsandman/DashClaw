@@ -1,0 +1,19 @@
+{
+  "tool": "fsutil",
+  "noun": "fsutil",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows information about a Windows disk",
+    "when": [
+      {
+        "re": "^(?:set|delete|deletejournal|setzerodata|setshortname|createnew|disable|dismount)$",
+        "kind": "change",
+        "level": 1,
+        "rule": "G.disk",
+        "say": "changes a Windows disk or file system setting"
+      }
+    ]
+  }
+}

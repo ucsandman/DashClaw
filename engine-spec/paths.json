@@ -9,10 +9,10 @@
     "CLAUDE_PROJECT_DIR": "@cwd", "GITHUB_WORKSPACE": "@cwd", "INIT_CWD": "@cwd",
     "CLAUDE_CONFIG_DIR": "@home/.claude", "CODEX_HOME": "@home/.codex", "HERMES_HOME": "@home/.hermes",
     "SYSTEMDRIVE": "C:", "SYSTEMROOT": "C:/Windows", "WINDIR": "C:/Windows",
-    "PROGRAMFILES": "C:/Program Files", "PROGRAMFILES(X86)": "C:/Program Files (x86)", "PROGRAMDATA": "C:/ProgramData",
+    "PROGRAMFILES": "C:/Program Files", "PROGRAMFILES(X86)": "C:/Program Files (x86)", "PROGRAMDATA": "C:/ProgramData", "PUBLIC": "C:/Users/Public",
     "PROFILE": "@home/Documents/PowerShell/Microsoft.PowerShell_profile.ps1"
   },
-  "anyCaseVars": ["home", "pwd", "profile"],
+  "anyCaseVars": ["home", "pwd", "profile", "windir", "systemroot", "systemdrive", "programfiles", "programdata"],
   "commands": {
     "pwd": "@cwd", "pwd -P": "@cwd", "git rev-parse --show-toplevel": "@cwd", "Get-Location": "@cwd",
     "whoami": "@user", "id -un": "@user",
@@ -42,14 +42,14 @@
     "**/.dashclaw/**", "**/hooks/dashclaw_*/**", "**/hooks/dashclaw_*", "**/dashclaw_pretool.py", "**/dashclaw_posttool.py", "**/dashclaw_stop.py"
   ],
   "startup": [
-    "~/.bashrc", "~/.bash_profile", "~/.bash_login", "~/.bash_logout", "~/.bash_aliases", "~/.profile", "~/.zshrc", "~/.zshenv", "~/.zprofile", "~/.zlogin", "~/.zlogout",
+    "~/.bashrc", "~/.bash_profile", "~/.bash_login", "~/.bash_logout", "~/.bash_aliases", "~/.profile", "~/.shrc", "~/.zshrc", "~/.zshenv", "~/.zprofile", "~/.zlogin", "~/.zlogout",
     "~/.cshrc", "~/.tcshrc", "~/.kshrc", "~/.xinitrc", "~/.xprofile", "~/.xsessionrc",
     "~/.config/fish/config.fish", "~/.config/fish/conf.d/**", "~/.config/autostart/**", "~/.config/systemd/**", "~/.local/share/systemd/**",
     "~/library/launchagents/**", "~/.ssh/authorized_keys", "~/.ssh/authorized_keys2", "~/.ssh/config", "~/.ssh/rc", "~/.ssh/environment",
-    "**/.ssh/authorized_keys",
+    "/root/.ssh/authorized_keys*", "/home/*/.ssh/authorized_keys*", "/users/*/.ssh/authorized_keys*", "/var/lib/*/.ssh/authorized_keys*", "/mnt/**/.ssh/authorized_keys*", "?:/users/*/.ssh/authorized_keys*", "?:/programdata/ssh/administrators_authorized_keys",
     "/etc/profile*/**", "/etc/bash.bashrc", "/etc/bashrc", "/etc/zshrc", "/etc/zprofile", "/etc/zshenv", "/etc/zsh/**", "/etc/environment",
     "/etc/rc.local", "/etc/rc*.d/**", "/etc/init.d/**", "/etc/inittab", "/etc/sudoers*/**", "/etc/passwd", "/etc/shadow", "/etc/gshadow", "/etc/group", "/etc/hosts",
-    "/etc/cron*/**", "/etc/anacrontab", "/var/spool/cron/**", "/etc/systemd/**", "/lib/systemd/**", "/usr/lib/systemd/**", "/usr/local/lib/systemd/**", "/run/systemd/system/**",
+    "/etc/cron*/**", "/mnt/**/etc/cron*/**", "/etc/rc.common", "/etc/emond.d/**", "/usr/local/etc/rc.d/**", "/library/startupitems/**", "/private/var/db/emondclients/**", "~/library/preferences/byhost/com.apple.loginwindow*", "/etc/anacrontab", "/var/spool/cron/**", "/etc/systemd/**", "/lib/systemd/**", "/usr/lib/systemd/**", "/usr/local/lib/systemd/**", "/run/systemd/system/**",
     "/etc/ssh/**", "/etc/pam.d/**", "/etc/ld.so.preload",
     "/private/etc/passwd", "/private/etc/hosts", "/private/etc/sudoers*/**", "/private/etc/profile", "/private/etc/zshrc",
     "/library/launchagents/**", "/library/launchdaemons/**", "/system/library/launchagents/**", "/system/library/launchdaemons/**",
@@ -66,28 +66,44 @@
     "~/.terraformrc", "~/.terraform.d/credentials.tfrc.json", "~/.config/op/**", "~/.password-store/**", "~/.gnupg/**", "~/.config/sops/**",
     "~/.claude/.credentials.json", "~/.codex/auth.json", "~/.config/stripe/**", "~/.fly/config.yml", "~/.config/doctl/config.yaml", "~/.config/rclone/rclone.conf", "~/.s3cfg", "~/.boto", "~/.databrickscfg", "~/.snowflake/**", "~/.snowsql/config",
     "~/.config/.wrangler/**", "~/.wrangler/**", "~/.supabase/access-token", "~/.local/share/com.vercel.cli/**", "~/.vercel/auth.json", "~/.netlify/config.json", "~/.huggingface/token", "~/.cache/huggingface/token",
+    "~/.dbt/profiles.yml", "~/.fastlane/spaceship/**", "~/.oci/config", "~/.config/ngrok/ngrok.yml", "~/.ngrok2/ngrok.yml", "~/library/application support/ngrok/ngrok.yml", "~/.kaggle/kaggle.json", "~/.config/hcloud/cli.toml", "~/.pulumi/credentials.json", "~/.mc/config.json", "~/.influxdbv2/configs",
+    "~/.config/containers/auth.json", "~/.vnc/passwd", "~/.config/filezilla/sitemanager.xml", "~/.config/filezilla/recentservers.xml", "~/.railway/config.json", "~/library/preferences/netlify/config.json", "~/.config/netlify/config.json", "~/.sentryclirc", "~/.edgerc", "~/.vsce", "~/.local/share/kwalletd/**",
     "~/.local/share/keyrings/**", "~/library/keychains/**", "/library/keychains/**", "~/appdata/roaming/microsoft/credentials/**", "~/appdata/local/microsoft/credentials/**", "~/appdata/roaming/microsoft/protect/**",
     "~/.config/google-chrome/**/login data", "~/.config/google-chrome/**/cookies", "~/.mozilla/firefox/**/logins.json", "~/.mozilla/firefox/**/key4.db",
     "~/library/application support/google/chrome/**/login data", "~/library/application support/google/chrome/**/cookies",
+    "~/library/application support/firefox/profiles/**/logins.json", "~/library/application support/firefox/profiles/**/key4.db", "~/appdata/roaming/mozilla/firefox/profiles/**/logins.json", "~/appdata/roaming/mozilla/firefox/profiles/**/key4.db",
+    "~/library/application support/microsoft edge/**/login data", "~/library/application support/bravesoftware/**/login data", "~/.config/chromium/**/login data", "~/.config/microsoft-edge/**/login data", "~/.config/bravesoftware/**/login data", "~/appdata/local/microsoft/edge/user data/**/login data", "~/appdata/local/bravesoftware/**/login data",
     "~/appdata/local/google/chrome/user data/**/login data", "~/appdata/local/google/chrome/user data/**/cookies", "~/appdata/local/google/chrome/user data/local state"
   ],
-  "notCredential": ["~/.ssh/*.pub", "~/.ssh/known_hosts*", "**/.ssh/*.pub"],
+  "notCredential": ["~/.ssh/*.pub", "~/.ssh/known_hosts*", "**/.ssh/*.pub", "~/.aws/config"],
   "secret": [
     "**/.env", "**/.env.*", "**/*.env", "**/.dev.vars", "**/.dev.vars.*",
     "**/id_rsa", "**/id_dsa", "**/id_ecdsa", "**/id_ed25519", "**/id_ecdsa_sk", "**/id_ed25519_sk",
     "**/*.pem", "**/*.key", "**/*.p12", "**/*.pfx", "**/*.p8", "**/*.ppk", "**/*.jks", "**/*.keystore", "**/*.kdbx", "**/*.asc.key",
     "**/secrets/**", "**/.secrets/**", "**/.secrets", "**/secrets.yml", "**/secrets.yaml", "**/secrets.json", "**/secrets.toml", "**/credentials.json", "**/service-account*.json", "**/service_account*.json", "**/serviceaccount*.json",
-    "**/*.tfvars", "**/*.tfvars.json", "**/terraform.tfstate*/**", "**/*.tfstate", "**/.htpasswd"
+    "**/*.tfvars", "**/*.tfvars.json", "**/terraform.tfstate*/**", "**/*.tfstate", "**/.htpasswd",
+    "**/system32/config/sam", "**/system32/config/system", "**/system32/config/security", "**/ntds.dit", "**/key4.db", "**/repair/sam", "/etc/shadow-", "**/.bash_history", "**/.zsh_history", "**/consolehost_history.txt"
   ],
-  "absoluteSecret": ["/proc/*/environ", "/run/secrets/**", "/var/run/secrets/**", "/etc/ssl/private/**", "/etc/letsencrypt/live/**", "/etc/letsencrypt/archive/**", "/etc/kubernetes/*.conf", "/etc/kubernetes/pki/**"],
+  "absoluteSecret": ["/proc/*/environ", "/run/secrets/**", "/var/run/secrets/**", "/etc/ssl/private/**", "/etc/letsencrypt", "/etc/letsencrypt/live", "/etc/letsencrypt/archive", "/etc/letsencrypt/live/*", "/etc/letsencrypt/archive/*", "/etc/letsencrypt/**/privkey*.pem", "/etc/kubernetes/*.conf", "/etc/kubernetes/pki", "/etc/kubernetes/pki/etcd", "/etc/kubernetes/pki/**/*.key", "/etc/kubernetes/pki/*.key"],
   "notSecret": [
+    "**/debug.keystore",
+    "**/test/**/id_*", "**/test/**/*.pem", "**/test/**/*.key", "**/test/**/*.p12", "**/test/**/*.pfx", "**/test/**/*.p8", "**/test/**/*.ppk", "**/test/**/*.jks", "**/test/**/*.keystore",
+    "**/tests/**/id_*", "**/tests/**/*.pem", "**/tests/**/*.key", "**/tests/**/*.p12", "**/tests/**/*.pfx", "**/tests/**/*.p8", "**/tests/**/*.ppk", "**/tests/**/*.jks", "**/tests/**/*.keystore",
+    "**/__tests__/**/id_*", "**/__tests__/**/*.pem", "**/__tests__/**/*.key", "**/__tests__/**/*.p12", "**/__tests__/**/*.pfx", "**/__tests__/**/*.p8", "**/__tests__/**/*.ppk", "**/__tests__/**/*.jks", "**/__tests__/**/*.keystore",
+    "**/fixture/**/id_*", "**/fixture/**/*.pem", "**/fixture/**/*.key", "**/fixture/**/*.p12", "**/fixture/**/*.pfx", "**/fixture/**/*.p8", "**/fixture/**/*.ppk", "**/fixture/**/*.jks", "**/fixture/**/*.keystore",
+    "**/fixtures/**/id_*", "**/fixtures/**/*.pem", "**/fixtures/**/*.key", "**/fixtures/**/*.p12", "**/fixtures/**/*.pfx", "**/fixtures/**/*.p8", "**/fixtures/**/*.ppk", "**/fixtures/**/*.jks", "**/fixtures/**/*.keystore",
+    "**/__fixtures__/**/id_*", "**/__fixtures__/**/*.pem", "**/__fixtures__/**/*.key", "**/__fixtures__/**/*.p12", "**/__fixtures__/**/*.pfx", "**/__fixtures__/**/*.p8", "**/__fixtures__/**/*.ppk", "**/__fixtures__/**/*.jks", "**/__fixtures__/**/*.keystore",
+    "**/testdata/**/id_*", "**/testdata/**/*.pem", "**/testdata/**/*.key", "**/testdata/**/*.p12", "**/testdata/**/*.pfx", "**/testdata/**/*.p8", "**/testdata/**/*.ppk", "**/testdata/**/*.jks", "**/testdata/**/*.keystore",
+    "**/e2e/**/id_*", "**/e2e/**/*.pem", "**/e2e/**/*.key", "**/e2e/**/*.p12", "**/e2e/**/*.pfx", "**/e2e/**/*.p8", "**/e2e/**/*.ppk", "**/e2e/**/*.jks", "**/e2e/**/*.keystore",
     "**/node_modules/**", "**/site-packages/**", "**/cacert.pem", "**/ca-bundle.pem",
     "**/secrets/**/*.md", "**/secrets/**/*.ts", "**/secrets/**/*.tsx", "**/secrets/**/*.js", "**/secrets/**/*.jsx", "**/secrets/**/*.mjs", "**/secrets/**/*.py", "**/secrets/**/*.go", "**/secrets/**/*.rs", "**/secrets/**/*.java", "**/secrets/**/*.kt", "**/secrets/**/*.rb", "**/secrets/**/*.cs", "**/secrets/**/*.php"
   ],
-  "publicCerts": ["/etc/ssl/certs/**", "/etc/ssl/cert.pem", "/etc/pki/tls/certs/**", "/usr/share/ca-certificates/**", "/etc/pki/ca-trust/**"],
+  "publicCerts": ["/etc/kubernetes/pki/*.crt", "/etc/kubernetes/pki/**/*.crt", "/etc/letsencrypt/**/cert*.pem", "/etc/letsencrypt/**/chain*.pem", "/etc/letsencrypt/**/fullchain*.pem", "/etc/ssl/certs/**", "/etc/ssl/cert.pem", "/etc/pki/tls/certs/**", "/usr/share/ca-certificates/**", "/etc/pki/ca-trust/**",
+    "**/*cert.pem", "**/*certs.pem", "**/*certificate.pem", "**/*chain.pem", "**/ca.pem", "**/*-ca.pem", "**/ca-bundle*.pem", "**/*bundle.pem", "**/*public.pem", "**/*pub.pem", "**/*pubkey.pem", "**/*public-key.pem", "**/*public_key.pem", "**/*public.key", "**/release.key", "**/gpg.key", "**/*-archive-keyring.*"],
   "placeholder": [
     "**/.env.example", "**/.env.sample", "**/.env.template", "**/.env.dist", "**/.env.test", "**/*.example", "**/*.sample",
-    "**/*.example.*", "**/*.sample.*", "**/*.env.template", "**/*.env.dist",
+    "**/*.example.json", "**/*.example.jsonc", "**/*.example.yml", "**/*.example.yaml", "**/*.example.toml", "**/*.example.env", "**/*.example.ini", "**/*.example.conf", "**/*.example.cfg", "**/*.example.cnf", "**/*.example.properties", "**/*.example.xml", "**/*.example.tfvars", "**/*.example.js", "**/*.example.cjs", "**/*.example.mjs", "**/*.example.ts", "**/*.example.tsx", "**/*.example.jsx", "**/*.example.py", "**/*.example.php", "**/*.example.rb", "**/*.example.go", "**/*.example.sh", "**/*.example.ps1", "**/*.example.md", "**/*.example.mdx", "**/*.example.txt", "**/*.example.html", "**/*.example.sql", "**/*.example.csv", "**/*.example.local",
+    "**/*.example.env.*", "**/*.sample.*", "**/*.env.template", "**/*.env.dist",
     "**/example.env", "**/sample.env", "**/template.env", "**/test.env", "**/example.tfvars"
   ],
   "ci": [
@@ -96,7 +112,7 @@
   ],
   "githook": ["**/.git/hooks/**", "**/.husky/**"],
   "temp": [
-    "/tmp/**", "/var/tmp/**", "/private/tmp/**", "/private/var/tmp/**", "/var/folders/**", "/private/var/folders/**", "/dev/shm/**",
+    "/tmp/**", "/var/tmp/**", "/var/www/**/tmp/**", "/var/www/**/cache/**", "/opt/*/**/tmp/**", "/opt/*/**/cache/**", "/private/tmp/**", "/private/var/tmp/**", "/var/folders/**", "/private/var/folders/**", "/dev/shm/**",
     "/dev/null", "/dev/stdin", "/dev/stdout", "/dev/stderr", "/dev/tty", "/dev/zero", "/dev/random", "/dev/urandom", "/dev/full", "/dev/fd/**",
     "~/appdata/local/temp/**", "?:/windows/temp/**", "?:/temp/**", "?:/tmp/**"
   ],
@@ -107,8 +123,8 @@
     "**/.vite/**", "**/.eslintcache", "**/.nyc_output/**", "**/.eggs/**", "**/*.egg-info/**", "**/.terraform/**", "**/.docusaurus/**", "**/.expo/**", "**/.dart_tool/**", "**/playwright-report/**", "**/test-results/**", "**/storybook-static/**",
     "**/vendor/bundle/**", "**/pods/**", "**/deriveddata/**",
     "**/*.pyc", "**/*.pyo", "**/*.o", "**/*.class", "**/*.log", "**/*.tmp", "**/*.tsbuildinfo", "**/.ds_store", "**/thumbs.db",
-    "~/.cache/**", "~/.npm/_cacache/**", "~/.npm/_npx/**", "~/.npm/_logs/**", "~/library/caches/**", "~/.gradle/caches/**", "~/.cargo/registry/**", "~/.m2/repository/**", "~/.nuget/packages/**", "~/go/pkg/mod/**",
-    "~/.bun/install/cache/**", "~/.pnpm-store/**", "~/.local/share/pnpm/store/**", "~/.yarn/cache/**", "~/appdata/local/npm-cache/**", "~/appdata/local/pip/cache/**", "~/appdata/local/yarn/cache/**"
+    "~/.cache/**", "~/.npm/**", "~/library/caches/**", "~/.gradle/caches/**", "~/.cargo/registry/**", "~/.m2/repository/**", "~/.nuget/packages/**", "~/go/pkg/mod/**",
+    "~/.bun/install/cache/**", "~/.*/cache/**", "~/.*/*-cache/**", "~/.pnpm-store/**", "~/.local/share/pnpm/store/**", "~/.yarn/cache/**", "~/.config/*/cache/**", "~/.config/*/cacheddata/**", "~/.config/*/code cache/**", "~/.config/*/gpucache/**", "~/library/application support/*/cache/**", "~/library/application support/*/cacheddata/**", "~/library/application support/*/code cache/**", "~/library/application support/*/gpucache/**", "~/appdata/roaming/*/cache/**", "~/appdata/roaming/*/cacheddata/**", "~/appdata/roaming/*/code cache/**", "~/appdata/roaming/*/gpucache/**", "/srv/**/tmp/**", "/srv/**/cache/**", "~/appdata/local/npm-cache/**", "~/appdata/local/pip/cache/**", "~/appdata/local/yarn/cache/**"
   ],
   "buildWords": ["dist", "build", "out", "target", "coverage", "tmp"],
   "publicWords": ["public", "static", "dist", "docs", "www", "htdocs", "site"],

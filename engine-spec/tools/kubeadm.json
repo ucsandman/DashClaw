@@ -131,8 +131,8 @@
   },
   "token create": {
    "kind": "read",
-   "level": 2,
-   "rule": "H5.secret_print",
+   "level": 1,
+   "rule": "G.secret_print",
    "say": "prints a new cluster join token",
    "envSensitive": false,
    "flags": [
@@ -165,6 +165,17 @@
    "flags": [
     "secret_exposure"
    ]
+  },
+  "token generate": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints a new random token"
+  },
+  "upgrade": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "upgrades a Kubernetes cluster"
   }
  }
 }

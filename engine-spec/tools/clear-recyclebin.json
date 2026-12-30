@@ -4,8 +4,8 @@
   "domain": "fs",
   "fallback": {
     "kind": "destroy",
-    "level": 1,
-    "say": "empties the recycle bin",
-    "rule": "G.recycle_bin"
+    "level": 2,
+    "say": "deletes everything in the recycle bin for good",
+    "rule": "H1.trash"
   }
 }

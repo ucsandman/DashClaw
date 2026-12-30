@@ -413,6 +413,21 @@
      ]
     },
     {
+     "all": [
+      {
+       "pos": 0,
+       "re": "^/?graphql$"
+      },
+      {
+       "re": "^query=[ \\n\\t]*(?:query[^A-Za-z]|[{])"
+      }
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "runs a GitLab GraphQL query"
+    },
+    {
      "say": "reads the GitLab API path {target}",
      "level": 0,
      "kind": "read",
@@ -438,6 +453,21 @@
      "rule": "H4.api_delete",
      "kind": "destroy",
      "re": "^(?:-X=?|--method=)?(?:DELETE|delete)$"
+    },
+    {
+     "all": [
+      {
+       "re": "^(?:-X=?|--method=)?(?:DELETE|delete)$"
+      },
+      {
+       "pos": 0,
+       "re": "/(?:git/refs/(?:heads|tags)|repository/(?:branches|tags))/[^ *{}$?]+$"
+      }
+     ],
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.remote_branch_delete",
+     "say": "deletes one branch or tag at the API path {target}"
     }
    ]
   },
@@ -514,6 +544,27 @@
    "level": 1,
    "say": "uploads a GitLab snippet",
    "rule": "G.gist"
+  },
+  "co": {
+   "kind": "change",
+   "level": 0,
+   "say": "checks out a merge request"
+  },
+  "schedule update": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes a scheduled pipeline"
+  },
+  "schedule list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the scheduled pipelines"
+  },
+  "schedule run": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "runs a scheduled pipeline now"
   }
  },
  "valueFlags": [

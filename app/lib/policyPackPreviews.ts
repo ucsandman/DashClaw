@@ -68,17 +68,25 @@ export const PACK_PREVIEWS: Record<string, PackPreview> = {
   },
   'claude-code-starter': {
     name: 'Claude Code Starter',
-    description: 'Day-one baseline for coding agents — holds mass-destructive ops for approval, gates network calls and package installs, rate-limits runaways. Install first; stack layered-intelligence on top.',
+    description: 'Day-one baseline for coding agents — holds mass-destructive ops and every other harmful effect for approval, gates network calls and package installs, rate-limits runaways. Install first; stack layered-intelligence on top.',
     recommended_for: 'Any coding agent (Claude Code, Cursor, Aider) on a fresh DashClaw instance',
     audience: 'coding',
     strictness: 'balanced',
   },
   'catastrophe-only': {
     name: 'Catastrophe Only',
-    description: 'The self-hosted default — holds mass-destructive operations, secret-file writes, force-pushes over protected branches, and real-money spend for approval, rate-limits runaways. Nothing is refused outright. Everything else runs.',
+    description: 'The self-hosted default — holds for approval: mass-destructive operations, real-money spend, force-pushes over protected branches, and writing a secret file, from any tool. Warns on runaway loops. Nothing is refused outright. Everything else runs.',
     recommended_for: 'Every org. Seeded automatically for new self-hosted instances; import here to retrofit an existing one.',
     audience: 'baseline',
     strictness: 'permissive',
+  },
+  'harmful-effects': {
+    name: 'Hold every harmful effect',
+    description: 'Holds every action the effect engine reads as harmful: deleted folders, dropped tables, cloud teardown, rewritten git history, leaked secrets, changed startup files, unreviewed code and more. Gray cases run and are recorded.',
+    recommended_for: 'Unattended agents on a real repository, database or cloud account. Add it when stopping only catastrophes is too little.',
+    audience: 'baseline',
+    strictness: 'balanced',
+    stack_after: 'catastrophe-only',
   },
   'spend-lockdown': {
     name: 'Spend Lockdown',

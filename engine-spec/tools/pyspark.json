@@ -1,0 +1,28 @@
+{
+ "tool": "pyspark",
+ "noun": "Spark",
+ "domain": "lang",
+ "valueFlags": [
+  "--master",
+  "--packages",
+  "--jars",
+  "--conf",
+  "--name",
+  "--driver-memory",
+  "--executor-memory"
+ ],
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a Spark Python shell",
+   "handler": "console"
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "opens a Spark Python shell",
+  "handler": "console"
+ }
+}

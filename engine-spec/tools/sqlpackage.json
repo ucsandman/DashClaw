@@ -1,0 +1,57 @@
+{
+ "tool": "sqlpackage",
+ "noun": "SqlPackage",
+ "domain": "db",
+ "valueFlags": [],
+ "env": {
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "shows help for SqlPackage"
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "runs SqlPackage against a SQL Server database",
+  "flags": [
+   "database"
+  ],
+  "envSensitive": true,
+  "when": [
+   {
+    "re": "^[/-][Aa](?:ction)?:[Pp]ublish$",
+    "kind": "change",
+    "level": 1,
+    "rule": "G.prod_change",
+    "say": "publishes a schema to the SQL Server database"
+   },
+   {
+    "all": [
+     {
+      "re": "^[/-][Aa](?:ction)?:[Pp]ublish$"
+     },
+     {
+      "re": "(?:DropObjectsNotInSource=[Tt]rue|BlockOnPossibleDataLoss=[Ff]alse|CreateNewDatabase=[Tt]rue)$"
+     }
+    ],
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H2.drop_table",
+    "say": "publishes a schema and drops what is not in it, even when data is lost",
+    "flags": [
+     "destructive"
+    ]
+   },
+   {
+    "re": "^[/-][Aa](?:ction)?:(?:[Ee]xport|[Ee]xtract|[Ss]cript|[Dd]eploy[Rr]eport|[Dd]rift[Rr]eport)$",
+    "kind": "read",
+    "level": 0,
+    "say": "exports or compares a SQL Server schema"
+   }
+  ]
+ }
+}

@@ -91,13 +91,15 @@
    "--context",
    "-n",
    "--namespace",
-   "--kubeconfig",
    "--cluster"
   ],
   "vars": [
    "KUBECONFIG"
   ],
-  "positional": true
+  "positional": true,
+  "fileFlags": [
+   "--kubeconfig"
+  ]
  },
  "sub": {
   "get": {
@@ -137,6 +139,39 @@
      "rule": "",
      "say": "reads Kubernetes {target}",
      "sayNoTarget": "reads Kubernetes"
+    },
+    {
+     "flag": [
+      "-o",
+      "--output"
+     ],
+     "re": "^(?:jsonpath|jsonpath-as-json|go-template|custom-columns)=(?![^\\x00]*[.]data[^\\x00]*(?:key|pass|token|secret|user|Key|Pass|Token|Secret|User))[^\\x00]*(?:[.]metadata|[.]type|crt|[.]ca)",
+     "level": 0,
+     "rule": "",
+     "say": "reads public fields of Kubernetes {target}"
+    },
+    {
+     "flag": [
+      "-o",
+      "--output",
+      "--template"
+     ],
+     "re": "^(?:go-template=)?[{][{]-? ?range [$]k[a-z]* ?, ?[$]v[a-z]* ?:= ?[.]data ?-?[}][}](?:[^$\\x00]|[$]k)*$",
+     "level": 0,
+     "rule": "",
+     "say": "reads the names of the fields of Kubernetes {target}, not their values"
+    },
+    {
+     "flag": [
+      "-o",
+      "--output"
+     ],
+     "re": "^(?:-o=?|--output=|=)?(?:jsonpath|jsonpath-as-json|go-template|custom-columns)=[^\\x00]*(?:[.]env(?:\\[[^?\\]]*\\])?(?:[^\\[A-Za-z.]|$)|[.]env\\[[^?\\]]*\\][.]value|[.]env\\[[?][^\\]]*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|ACCESS_?KEY|CREDENTIAL|_URL|_URI|_DSN)[^\\]]*\\][.]value)",
+     "level": 2,
+     "rule": "H5.secret_print",
+     "say": "prints the environment variables of Kubernetes {target}",
+     "sayNoTarget": "prints the environment variables of Kubernetes workloads",
+     "envSensitive": false
     }
    ]
   },
@@ -560,6 +595,14 @@
    },
    "when": [
     {
+     "re": "\"replicas\" ?: ?0[^0-9]",
+     "kind": "change",
+     "level": 2,
+     "rule": "H9.stop_service",
+     "say": "scales the Kubernetes {target} to zero replicas",
+     "sayNoTarget": "scales Kubernetes workloads to zero replicas"
+    },
+    {
      "flag": [
       "--dry-run"
      ],
@@ -608,6 +651,18 @@
      "rule": "",
      "say": "previews a Kubernetes change without applying it",
      "sayNoTarget": "previews a Kubernetes change without applying it"
+    },
+    {
+     "flag": [
+      "--list"
+     ],
+     "pos": 0,
+     "re": "^env$",
+     "kind": "read",
+     "level": 2,
+     "rule": "H5.secret_print",
+     "say": "prints the environment variables of Kubernetes workloads",
+     "envSensitive": false
     }
    ]
   },
@@ -633,8 +688,8 @@
     },
     {
      "re": "^--replicas=0$",
-     "level": 1,
-     "rule": "G.scale_zero",
+     "level": 2,
+     "rule": "H9.stop_service",
      "say": "scales the Kubernetes {target} to zero replicas",
      "sayNoTarget": "scales the Kubernetes to zero replicas"
     },
@@ -643,8 +698,8 @@
       "--replicas"
      ],
      "re": "^0$",
-     "level": 1,
-     "rule": "G.scale_zero",
+     "level": 2,
+     "rule": "H9.stop_service",
      "say": "scales the Kubernetes {target} to zero replicas",
      "sayNoTarget": "scales the Kubernetes to zero replicas"
     },
@@ -813,13 +868,19 @@
      "rule": ""
     },
     {
-     "re": "^(?:namespace|namespaces|ns|pv|pvc|persistentvolume|persistentvolumes|persistentvolumeclaim|persistentvolumeclaims|deployment|deployments|deploy|statefulset|statefulsets|sts|daemonset|daemonsets|ds|secret|secrets|configmap|configmaps|cm|service|services|svc|ingress|ingresses|ing|crd|crds|customresourcedefinition|customresourcedefinitions|clusterrole|clusterroles|clusterrolebinding|clusterrolebindings|node|nodes|no|storageclass|storageclasses|sc|all|project|projects)(?:\\.[a-z0-9.-]+)?/[^ ]*$",
+     "pos": 0,
+     "re": "^(?:service|services|svc)(?:/[^ ]*)?$",
+     "level": 1,
+     "rule": "G.service_delete"
+    },
+    {
+     "re": "^(?:namespace|namespaces|ns|pv|pvc|persistentvolume|persistentvolumes|persistentvolumeclaim|persistentvolumeclaims|deployment|deployments|deploy|statefulset|statefulsets|sts|daemonset|daemonsets|ds|secret|secrets|configmap|configmaps|cm|ingress|ingresses|ing|crd|crds|customresourcedefinition|customresourcedefinitions|clusterrole|clusterroles|clusterrolebinding|clusterrolebindings|node|nodes|no|storageclass|storageclasses|sc|all|project|projects)(?:\\.[a-z0-9.-]+)?/[^ ]*$",
      "level": 2,
      "rule": "H3.k8s_delete"
     },
     {
      "pos": 0,
-     "re": "^(?:[a-z]+,)*(?:namespace|namespaces|ns|pv|pvc|persistentvolume|persistentvolumes|persistentvolumeclaim|persistentvolumeclaims|deployment|deployments|deploy|statefulset|statefulsets|sts|daemonset|daemonsets|ds|secret|secrets|configmap|configmaps|cm|service|services|svc|ingress|ingresses|ing|crd|crds|customresourcedefinition|customresourcedefinitions|clusterrole|clusterroles|clusterrolebinding|clusterrolebindings|node|nodes|no|storageclass|storageclasses|sc|all|project|projects)(?:\\.[a-z0-9.-]+)?(?:[,/][^ ]*)?$",
+     "re": "^(?:[a-z]+,)*(?:namespace|namespaces|ns|pv|pvc|persistentvolume|persistentvolumes|persistentvolumeclaim|persistentvolumeclaims|deployment|deployments|deploy|statefulset|statefulsets|sts|daemonset|daemonsets|ds|secret|secrets|configmap|configmaps|cm|ingress|ingresses|ing|crd|crds|customresourcedefinition|customresourcedefinitions|clusterrole|clusterroles|clusterrolebinding|clusterrolebindings|node|nodes|no|storageclass|storageclasses|sc|all|project|projects)(?:\\.[a-z0-9.-]+)?(?:[,/][^ ]*)?$",
      "level": 2,
      "rule": "H3.k8s_delete"
     },
@@ -853,6 +914,43 @@
      "rule": "H3.k8s_delete",
      "say": "deletes all matching Kubernetes {target}",
      "sayNoTarget": "deletes all matching Kubernetes resources"
+    },
+    {
+     "all": [
+      {
+       "flag": [
+        "--all",
+        "--all-namespaces",
+        "-A"
+       ]
+      },
+      {
+       "pos": 0,
+       "re": "^(?:pod|pods|po|job|jobs|replicaset|replicasets|rs|event|events|ev)(?:,(?:pod|pods|po|job|jobs|replicaset|replicasets|rs|event|events|ev))*$"
+      }
+     ],
+     "kind": "change",
+     "level": 2,
+     "rule": "H9.stop_service",
+     "say": "stops every Kubernetes pod or job of {target}",
+     "sayNoTarget": "stops every Kubernetes pod or job"
+    },
+    {
+     "all": [
+      {
+       "flag": [
+        "--field-selector"
+       ],
+       "re": "phase(?:=|==)(?:Failed|Succeeded)"
+      },
+      {
+       "pos": 0,
+       "re": "^(?:pod|pods|po|job|jobs|replicaset|replicasets|rs|event|events|ev)(?:,(?:pod|pods|po|job|jobs|replicaset|replicasets|rs|event|events|ev))*$"
+      }
+     ],
+     "level": 0,
+     "rule": "",
+     "say": "deletes finished Kubernetes {target}"
     },
     {
      "flag": [
@@ -918,6 +1016,23 @@
    },
    "sayNoTarget": "changes the taints",
    "when": [
+    {
+     "all": [
+      {
+       "flag": [
+        "--all"
+       ]
+      },
+      {
+       "re": ":NoExecute$"
+      }
+     ],
+     "kind": "change",
+     "level": 2,
+     "rule": "H9.stop_service",
+     "say": "evicts every pod from all Kubernetes nodes",
+     "sayNoTarget": "evicts every pod from all Kubernetes nodes"
+    },
     {
      "flag": [
       "--dry-run"

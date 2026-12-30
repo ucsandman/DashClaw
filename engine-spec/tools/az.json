@@ -3,6 +3,185 @@
  "noun": "Azure",
  "domain": "cloud",
  "sub": {
+  "containerapp secret list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the names of the secrets of a container app",
+   "when": [
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "envSensitive": false,
+     "say": "prints the secrets of a container app",
+     "flag": [
+      "--show-values"
+     ]
+    }
+   ]
+  },
+  "container show": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the settings of a container group",
+   "when": [
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "envSensitive": false,
+     "say": "prints the environment variables of a container group",
+     "flag": [
+      "--query"
+     ],
+     "re": "environmentVariables(?:\\[[^\\]]*\\])?(?:[^\\[A-Za-z.]|$)|environmentVariables\\[[^\\]]*\\][.]value"
+    }
+   ]
+  },
+  "containerapp show": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the settings of a container app",
+   "when": [
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "envSensitive": false,
+     "say": "prints the environment variables of a container app",
+     "flag": [
+      "--query"
+     ],
+     "re": "[.]env(?:\\[[^\\]]*\\])?(?:[^\\[A-Za-z.]|$)|[.]env\\[[^\\]]*\\][.]value"
+    }
+   ]
+  },
+  "webapp config connection-string list": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "envSensitive": false,
+   "say": "prints the connection strings of the web app",
+   "when": [
+    {
+     "flag": [
+      "--query"
+     ],
+     "re": "^(?:\\[[^\\]]*\\][.]name|keys\\([^)]*\\)|length\\([^)]*\\))$",
+     "level": 0,
+     "rule": "",
+     "say": "lists the names of the connection strings"
+    }
+   ]
+  },
+  "staticwebapp appsettings list": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "envSensitive": false,
+   "say": "prints the app settings of the static web app with their values",
+   "when": [
+    {
+     "flag": [
+      "--query"
+     ],
+     "re": "^(?:\\[[^\\]]*\\][.]name|keys\\([^)]*\\)|length\\([^)]*\\))$",
+     "level": 0,
+     "rule": "",
+     "say": "lists the names of the app settings of the static web app"
+    },
+    {
+     "flag": [
+      "--query"
+     ],
+     "re": "^\\[[?]name==[\"'`][A-Za-z0-9_:.-]+[\"'`]\\][.]value",
+     "level": 0,
+     "rule": "",
+     "say": "reads one app setting"
+    },
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "envSensitive": false,
+     "say": "prints a secret app setting of the static web app",
+     "flag": [
+      "--query"
+     ],
+     "re": "^\\[[?]name==[\"'`][A-Za-z0-9_:.-]*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|ACCESS_?KEY|CREDENTIAL|_URL|_URI|_DSN)"
+    }
+   ]
+  },
+  "webapp config appsettings list": {
+   "kind": "read",
+   "level": 1,
+   "rule": "G.env_dump",
+   "envSensitive": false,
+   "say": "prints the app settings of the web app with their values",
+   "when": [
+    {
+     "flag": [
+      "--query"
+     ],
+     "re": "^(?:\\[[^\\]]*\\][.]name|keys\\([^)]*\\)|length\\([^)]*\\))$",
+     "level": 0,
+     "rule": "",
+     "say": "lists the names of the app settings of the web app"
+    },
+    {
+     "flag": [
+      "--query"
+     ],
+     "re": "^\\[[?]name==[\"'`][A-Za-z0-9_:.-]+[\"'`]\\][.]value",
+     "level": 0,
+     "rule": "",
+     "say": "reads one app setting"
+    },
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "envSensitive": false,
+     "say": "prints a secret app setting of the web app",
+     "flag": [
+      "--query"
+     ],
+     "re": "^\\[[?]name==[\"'`][A-Za-z0-9_:.-]*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|ACCESS_?KEY|CREDENTIAL|_URL|_URI|_DSN)"
+    }
+   ]
+  },
+  "functionapp config appsettings list": {
+   "kind": "read",
+   "level": 1,
+   "rule": "G.env_dump",
+   "envSensitive": false,
+   "say": "prints the app settings of the function app with their values",
+   "when": [
+    {
+     "flag": [
+      "--query"
+     ],
+     "re": "^(?:\\[[^\\]]*\\][.]name|keys\\([^)]*\\)|length\\([^)]*\\))$",
+     "level": 0,
+     "rule": "",
+     "say": "lists the names of the app settings of the function app"
+    },
+    {
+     "flag": [
+      "--query"
+     ],
+     "re": "^\\[[?]name==[\"'`][A-Za-z0-9_:.-]+[\"'`]\\][.]value",
+     "level": 0,
+     "rule": "",
+     "say": "reads one app setting"
+    },
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "envSensitive": false,
+     "say": "prints a secret app setting of the function app",
+     "flag": [
+      "--query"
+     ],
+     "re": "^\\[[?]name==[\"'`][A-Za-z0-9_:.-]*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|ACCESS_?KEY|CREDENTIAL|_URL|_URI|_DSN)"
+    }
+   ]
+  },
   "group delete": {
    "kind": "destroy",
    "level": 2,
@@ -521,7 +700,19 @@
      "-n"
     ]
    },
-   "envSensitive": false
+   "envSensitive": false,
+   "when": [
+    {
+     "flag": [
+      "--query"
+     ],
+     "re": "^\\[(?:[*]|[0-9]*)\\][.](?:keyName|permissions|creationTime)$",
+     "level": 0,
+     "rule": "",
+     "say": "lists the names of the access keys of storage account {target}, not the keys",
+     "sayNoTarget": "lists the names of the access keys of a storage account, not the keys"
+    }
+   ]
   },
   "storage account keys renew": {
    "kind": "change",
@@ -1446,7 +1637,7 @@
    }
   },
   "webapp config appsettings delete": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 1,
    "say": "removes settings of the web app {target}",
    "rule": "G.prod_change",
@@ -1518,7 +1709,7 @@
    }
   },
   "functionapp config appsettings delete": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 1,
    "say": "removes settings of the function app {target}",
    "rule": "G.prod_change",
@@ -2193,7 +2384,7 @@
    "say": "validates a deployment"
   },
   "deployment group delete": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "removes the deployment record {target}",
    "target": {
@@ -2264,6 +2455,499 @@
      "rule": "H3.destroy"
     }
    ]
+  },
+  "acr run": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs a task in the container registry",
+   "when": [
+    {
+     "flag": [
+      "--cmd"
+     ],
+     "re": "acr purge",
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.registry_prune",
+     "say": "deletes old container images from the registry"
+    },
+    {
+     "all": [
+      {
+       "flag": [
+        "--cmd"
+       ],
+       "re": "acr purge"
+      },
+      {
+       "flag": [
+        "--cmd"
+       ],
+       "re": "--ago[ =]0"
+      }
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.registry",
+     "say": "deletes every matching container image from the registry",
+     "flags": [
+      "destructive"
+     ],
+     "sayNoTarget": "deletes every matching container image from the registry"
+    },
+    {
+     "flag": [
+      "--cmd"
+     ],
+     "re": "--dry-run",
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews deleting container images"
+    }
+   ]
+  },
+  "acr task create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "creates a scheduled task in the container registry",
+   "when": [
+    {
+     "flag": [
+      "--cmd"
+     ],
+     "re": "acr purge",
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.registry_prune",
+     "say": "deletes old container images from the registry"
+    },
+    {
+     "all": [
+      {
+       "flag": [
+        "--cmd"
+       ],
+       "re": "acr purge"
+      },
+      {
+       "flag": [
+        "--cmd"
+       ],
+       "re": "--ago[ =]0"
+      }
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.registry",
+     "say": "deletes every matching container image from the registry",
+     "flags": [
+      "destructive"
+     ],
+     "sayNoTarget": "deletes every matching container image from the registry"
+    }
+   ]
+  },
+  "config param-persist delete": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears saved parameter values of the Azure CLI"
+  },
+  "redis access-policy-assignment delete": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "removes one access right from an Azure cache"
+  },
+  "batchai job delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.job_delete",
+   "say": "deletes a finished or running batch job"
+  },
+  "functionapp keys list": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints access keys or secrets with {sub}",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "functionapp function keys list": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints access keys or secrets with {sub}",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "cognitiveservices account keys list": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints access keys or secrets with {sub}",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "batch account keys list": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints access keys or secrets with {sub}",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "maps account keys list": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints access keys or secrets with {sub}",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "signalr key list": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints access keys or secrets with {sub}",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "webpubsub key show": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints access keys or secrets with {sub}",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "search admin-key show": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints access keys or secrets with {sub}",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "search query-key list": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints access keys or secrets with {sub}",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "appconfig credential list": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints access keys or secrets with {sub}",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "servicebus namespace authorization-rule keys list": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints access keys or secrets with {sub}",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "servicebus queue authorization-rule keys list": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints access keys or secrets with {sub}",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "servicebus topic authorization-rule keys list": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints access keys or secrets with {sub}",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "eventhubs namespace authorization-rule keys list": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints access keys or secrets with {sub}",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "eventhubs eventhub authorization-rule keys list": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints access keys or secrets with {sub}",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "relay namespace authorization-rule keys list": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints access keys or secrets with {sub}",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "iot hub connection-string show": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints access keys or secrets with {sub}",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "iot hub device-identity connection-string show": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints access keys or secrets with {sub}",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "containerapp secret show": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints access keys or secrets with {sub}",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "containerapp job secret show": {
+   "kind": "read",
+   "level": 2,
+   "say": "prints access keys or secrets with {sub}",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
+  "deployment sub delete": {
+   "kind": "destroy",
+   "level": 0,
+   "say": "removes the deployment record {target}",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "deployment mg delete": {
+   "kind": "destroy",
+   "level": 0,
+   "say": "removes the deployment record {target}",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "deployment tenant delete": {
+   "kind": "destroy",
+   "level": 0,
+   "say": "removes the deployment record {target}",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "webapp exec": {
+   "kind": "exec",
+   "level": 1,
+   "rule": "N.remote_command",
+   "say": "runs a command inside an Azure web app",
+   "exec": {
+    "flag": [
+     "--shell-command"
+    ],
+    "remote": true
+   }
+  },
+  "bicep format": {
+   "kind": "change",
+   "level": 0,
+   "say": "formats a Bicep file"
+  },
+  "bicep build": {
+   "kind": "exec",
+   "level": 0,
+   "say": "compiles a Bicep file to a resource template"
+  },
+  "bicep build-params": {
+   "kind": "exec",
+   "level": 0,
+   "say": "compiles a Bicep parameters file"
+  },
+  "bicep generate-params": {
+   "kind": "exec",
+   "level": 0,
+   "say": "writes a parameters file for a Bicep file"
+  },
+  "bicep lint": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks a Bicep file for problems"
+  },
+  "storage file generate-sas": {
+   "kind": "exec",
+   "level": 1,
+   "rule": "N.creates_access_token",
+   "say": "creates an access link for stored data"
+  },
+  "storage file url": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints the address of a stored file"
+  },
+  "storage blob url": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints the address of a stored file"
+  },
+  "aks check-acr": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks whether a cluster can reach a container registry"
+  },
+  "staticwebapp secrets reset-api-key": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "replaces the deployment key of a static web app"
+  },
+  "keyvault set-policy": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes who may use the key vault {target}",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   }
+  },
+  "webapp log config": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes the log settings of a web app"
+  },
+  "network application-gateway url-path-map rule delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deletes the network rule {target}",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "sayNoTarget": "deletes a network rule"
+  },
+  "network application-gateway rule delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deletes the network rule {target}",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "sayNoTarget": "deletes a network rule"
+  },
+  "network application-gateway probe delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deletes the network rule {target}",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "sayNoTarget": "deletes a network rule"
+  },
+  "network lb rule delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deletes the network rule {target}",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "sayNoTarget": "deletes a network rule"
+  },
+  "network lb probe delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deletes the network rule {target}",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "sayNoTarget": "deletes a network rule"
+  },
+  "network lb inbound-nat-rule delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deletes the network rule {target}",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "sayNoTarget": "deletes a network rule"
+  },
+  "network firewall network-rule delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deletes the network rule {target}",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "sayNoTarget": "deletes a network rule"
+  },
+  "network firewall application-rule delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deletes the network rule {target}",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "sayNoTarget": "deletes a network rule"
+  },
+  "network traffic-manager endpoint delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deletes the network rule {target}",
+   "target": {
+    "flag": [
+     "--name",
+     "-n"
+    ]
+   },
+   "sayNoTarget": "deletes a network rule"
+  },
+  "containerapp env dapr-component remove": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.destroy",
+   "say": "removes the Dapr component {target} from the Container Apps environment",
+   "target": {
+    "flag": [
+     "--dapr-component-name"
+    ]
+   },
+   "sayNoTarget": "removes a Dapr component from the Container Apps environment"
   }
  },
  "aliases": [
@@ -2361,7 +3045,9 @@
   "-p",
   "-r",
   "-s",
-  "-u"
+  "-u",
+  "--cmd",
+  "--dapr-component-name"
  ],
  "env": {
   "flags": [
@@ -2380,6 +3066,14 @@
   ]
  },
  "verbs": [
+  {
+   "re": "^(?:list-keys|list-connection-strings|show-connection-string|list-admin-key|list-query-key|list-secrets)$",
+   "kind": "read",
+   "level": 2,
+   "say": "prints keys or connection strings with {sub}",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
   {
    "re": "^(?:list|show|exists|check-name|check-name-availability|get|list-[a-z-]+|show-[a-z-]+|query|wait|version)$",
    "kind": "read",
@@ -2412,9 +3106,51 @@
    "kind": "change",
    "level": 0,
    "say": "changes {noun} resources with {sub}"
+  },
+  {
+   "re": "^(?:get|show|list|print)-[a-z-]*(?:key|keys|token|tokens|secret|secrets|password|passwords|credential|credentials|connection-string|connection-strings|kubeconfig)$",
+   "kind": "exec",
+   "level": 1,
+   "rule": "N.reads_secret",
+   "say": "reads a key, token or sign in details from {noun} with {sub}"
+  },
+  {
+   "re": "^(?:summarize|validate|validate-move|lint|ping|url|test|check-[a-z-]+|test-[a-z-]+|get-[a-z0-9-]+|query-by-[a-z-]+|find|search|describe|status|info|logs|tail)$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^(?:download|download-batch|export|collect)$",
+   "kind": "exec",
+   "level": 0,
+   "say": "downloads {noun} data with {sub}"
+  },
+  {
+   "re": "^(?:reject|unsubscribe-from-event|reset-[a-z-]+|disable-[a-z-]+|remove-[a-z-]+|delete-[a-z-]+|clear|clear-[a-z-]+|reimage|failover|regenerate|renew|unassign|disassociate|stop-[a-z-]+|remove-record)$",
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "removes, resets or turns off {noun} settings with {sub}"
+  },
+  {
+   "re": "^(?:approve|upgrade|restore|reschedule|reconnect|lock|unlock|lock-[a-z-]+|rename|tag|add-[a-z-]+|activate|authorize|enable-[a-z-]+|use-[a-z-]+|set-[a-z-]+|install-[a-z-]+|create-[a-z-]+|update-[a-z-]+|auto-scale|convert|move|put|backup|config|copy|upload-batch|redeploy|refresh|sync|publish|trigger|resume|accept|associate|connect|generate|grant|join|link|migrate|perform-maintenance|promote|push|register|replace|request|resize|retry|start-[a-z-]+|switch|unregister|wait-[a-z-]+)$",
+   "kind": "change",
+   "level": 0,
+   "say": "changes {noun} resources with {sub}"
   }
  ],
  "always": [
+  {
+   "flag": [
+    "--include-attrib-secret"
+   ],
+   "kind": "read",
+   "level": 2,
+   "say": "prints secret attributes with {sub}",
+   "rule": "H5.disclose",
+   "envSensitive": false
+  },
   {
    "flag": [
     "--what-if",

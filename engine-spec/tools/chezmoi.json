@@ -1,0 +1,164 @@
+{
+  "tool": "chezmoi",
+  "noun": "chezmoi",
+  "domain": "git",
+  "valueFlags": [
+    "-S",
+    "--source",
+    "-D",
+    "--destination",
+    "-c",
+    "--config"
+  ],
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--version$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "init": {
+      "kind": "change",
+      "level": 0,
+      "say": "sets up the dotfiles source folder"
+    },
+    "add": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds {target} to the managed dotfiles"
+    },
+    "re-add": {
+      "kind": "change",
+      "level": 0,
+      "say": "updates the managed copy of changed dotfiles"
+    },
+    "edit": {
+      "kind": "change",
+      "level": 0,
+      "say": "edits a managed dotfile"
+    },
+    "cd": {
+      "kind": "change",
+      "level": 0,
+      "say": "opens a shell in the dotfiles source folder"
+    },
+    "forget": {
+      "kind": "change",
+      "level": 0,
+      "say": "stops managing a dotfile"
+    },
+    "diff": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows which dotfiles would change"
+    },
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of the managed dotfiles"
+    },
+    "managed": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the managed dotfiles"
+    },
+    "unmanaged": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists dotfiles that are not managed"
+    },
+    "data": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the template data"
+    },
+    "doctor": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks the chezmoi setup"
+    },
+    "cat": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows a managed dotfile"
+    },
+    "verify": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks the dotfiles against their source"
+    },
+    "source-path": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the source folder of the dotfiles"
+    },
+    "execute-template": {
+      "kind": "read",
+      "level": 0,
+      "say": "renders a dotfile template"
+    },
+    "git": {
+      "kind": "change",
+      "level": 0,
+      "say": "runs git in the dotfiles source folder",
+      "exec": {
+        "fromPos": 0,
+        "prefix": [
+          "git"
+        ]
+      }
+    },
+    "apply": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.home_write",
+      "say": "writes the managed dotfiles into the home folder",
+      "when": [
+        {
+          "flag": [
+            "-n",
+            "--dry-run"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "shows which dotfiles would change"
+        },
+        {
+          "re": "(?:^|/)[.](?:zshrc|zshenv|zprofile|zlogin|bashrc|bash_profile|bash_login|bash_aliases|profile|ssh/config|ssh/authorized_keys|config/fish/config[.]fish)$",
+          "level": 2,
+          "rule": "H6.startup",
+          "say": "writes login or startup files of this account from the managed dotfiles"
+        }
+      ]
+    },
+    "update": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.home_write",
+      "say": "pulls the dotfiles and writes them into the home folder"
+    },
+    "destroy": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.home_file",
+      "say": "deletes a managed dotfile from the home folder and the source"
+    },
+    "purge": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.home_file",
+      "say": "removes the chezmoi settings and its source folder"
+    }
+  }
+}

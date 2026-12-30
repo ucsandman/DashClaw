@@ -7,6 +7,9 @@ docs/openapi/critical-stable.openapi.json text eol=lf
 # by scripts/refresh-bundles.mjs. A CRLF checkout makes every refresh rewrite the zip,
 # so the bundle flaps modified-but-unstaged and silently blocks pulls/pushes. Pin LF.
 hooks/**/*.py text eol=lf
+# spec_index.json holds byte offsets into spec.json, so line endings must not change.
+hooks/dashclaw_engine/*.json text eol=lf
+plugins/dashclaw/hooks/dashclaw_engine/*.json text eol=lf
 
 # >>> living-merge (managed: generated projections) >>>
 # Generated from scripts/living-merge/manifest.ts — do not edit by hand.
@@ -24,6 +27,7 @@ plugins/dashclaw/hooks/dashclaw_stop.py merge=regenerate
 plugins/dashclaw/hooks/enforcement_liveness_probe.py merge=regenerate
 plugins/dashclaw/hooks/dashclaw_scope_sync.py merge=regenerate
 plugins/dashclaw/hooks/dashclaw_agent_intel/** merge=regenerate
+plugins/dashclaw/hooks/dashclaw_engine/** merge=regenerate
 docs/api-inventory.json merge=regenerate
 docs/api-inventory.md merge=regenerate
 docs/openapi/critical-stable.openapi.json merge=regenerate

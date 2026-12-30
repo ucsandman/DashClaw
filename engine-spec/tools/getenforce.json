@@ -1,0 +1,13 @@
+{
+  "tool": "getenforce",
+  "noun": "SELinux",
+  "domain": "sys",
+  "aliases": [
+    "sestatus"
+  ],
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows whether SELinux is on"
+  }
+}

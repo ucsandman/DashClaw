@@ -10,7 +10,8 @@
     "target": {
       "pos": 0
     },
-    "sayNoTarget": "formats a disk as swap space"
+    "sayNoTarget": "formats a disk as swap space",
+    "handler": "mkfs"
   },
   "sub": {
     "": {

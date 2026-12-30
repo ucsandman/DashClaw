@@ -1,0 +1,10 @@
+{
+  "tool": "stapler",
+  "noun": "stapler",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "attaches a notary ticket to an app"
+  }
+}

@@ -35,11 +35,11 @@ command = "python"
 args = ["/path/to/DashClaw/mcp-server/bin/dashclaw-mcp.js", "--agent-id", "codex"]
 
 [[hooks.PreToolUse]]
-matcher = "Bash|Edit|Write|MultiEdit"
+matcher = ".*"
 [[hooks.PreToolUse.hooks]]
 type = "command"
 command = "python /Users/<you>/.codex/hooks/dashclaw/dashclaw_pretool.py"
-timeoutSec = 3600
+timeout = 3600
 
 [[hooks.PostToolUse]]
 matcher = "Bash|Edit|Write|MultiEdit"
@@ -121,7 +121,7 @@ cat /path/to/your/project/AGENTS.md`,
       number: 3,
       title: 'Set environment variables',
       summary:
-        'The hooks read these from the shell or a .env file in the project root. DASHCLAW_GUARD_UNAVAILABLE_POLICY defaults to block, which fails closed if the guard is unreachable after three retry attempts. Set it to warn for development if you would rather proceed with a stderr warning when the guard is down.',
+        'The hooks read these from the environment that starts Codex or from ~/.codex/hooks/dashclaw/.env, next to the installed hook scripts. DASHCLAW_GUARD_UNAVAILABLE_POLICY defaults to block, which fails closed if the guard is unreachable. For development you can set it to warn in one of those two places. A project file cannot loosen the guard, because an agent can write to it.',
       codeTitle: '.env',
       codeBody: `DASHCLAW_BASE_URL=${baseUrl}
 DASHCLAW_API_KEY=oc_live_...
@@ -210,10 +210,11 @@ codex hooks trust ~/.codex/config.toml:stop:0:0
   const codexNotesBlock = `## Codex-specific notes
 
 ### Tool surface
-Codex's main shell tool is local_shell (not Bash). DashClaw governs both names
-identically: the matcher in the managed config.toml block is
-"Bash|Edit|Write|MultiEdit" and applies to local_shell automatically because
-Codex's hook schema treats local_shell as a Bash-class tool.
+The PreToolUse matcher in the managed config.toml block is ".*", so every Codex
+tool call reaches the hook. Reads are checked on your machine with no network
+call. Shell commands, file edits (apply_patch) and MCP tools go to the guard.
+PostToolUse records outcomes for shell commands and file edits. The Stop hook
+closes the rest at the end of the turn.
 
 ### Approval policy
 After install, approval_policy = "on-request" is set in the managed block.

@@ -1,0 +1,98 @@
+{
+  "tool": "kopia",
+  "noun": "Kopia backup",
+  "domain": "fs",
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?version$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "repository create": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "creates a backup storage"
+    },
+    "repository connect": {
+      "kind": "exec",
+      "level": 0,
+      "say": "connects to a backup storage"
+    },
+    "repository disconnect": {
+      "kind": "change",
+      "level": 0,
+      "say": "disconnects from the backup storage"
+    },
+    "repository status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of the backup storage"
+    },
+    "snapshot create": {
+      "kind": "change",
+      "level": 0,
+      "say": "saves files to a backup"
+    },
+    "snapshot list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the backups"
+    },
+    "snapshot restore": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "restores files from a backup"
+    },
+    "restore": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "restores files from a backup"
+    },
+    "snapshot delete": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H3.backup",
+      "say": "deletes a backup"
+    },
+    "policy list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the backup rules"
+    },
+    "policy show": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows a backup rule"
+    },
+    "policy set": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "changes a backup rule"
+    },
+    "maintenance run": {
+      "kind": "change",
+      "level": 0,
+      "say": "cleans up the backup storage"
+    },
+    "mount": {
+      "kind": "change",
+      "level": 0,
+      "say": "shows a backup as a folder"
+    }
+  }
+}

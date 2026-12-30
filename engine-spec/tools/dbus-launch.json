@@ -1,0 +1,12 @@
+{
+  "tool": "dbus-launch",
+  "noun": "dbus-launch",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "starts a message bus",
+    "handler": "wrap"
+  },
+  "valueFlags": []
+}

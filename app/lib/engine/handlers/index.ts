@@ -13,31 +13,46 @@
  * port: hooks/dashclaw_engine/handlers/__init__.py
  */
 import type { Handler } from '../util';
-import { hChmod, hCp, hDd, hLn, hMkfs, hMv, hRm } from './files';
+import { hChmod, hCp, hDd, hLn, hMkfs, hMv, hRm, hMount, hSdelete, hTrash } from './files';
 import { hBase64, hCat, hEcho, hSed, hTee } from './text';
 import { hArchive, hOpenssl } from './archive';
 import { hCurl, hNc } from './net';
 import { hRemoteCopy, hSsh } from './remote';
-import { hGit } from './git';
-import { hFind, hParallel, hXargs } from './find';
-import { hCrontab, hKill, hPower } from './process';
+import { hGit, hJj } from './git';
+import { hFd, hFind, hParallel, hXargs } from './find';
+import { hCrontab, hKill, hPower, hSchedule, hService } from './process';
 import { hEval, hInterp, hShell, hSource } from './interp';
 import { hWinShell } from './windows';
 import { hRunner, hWrap } from './wrap';
+import { hAccount } from './accounts';
+import { DATA_HANDLERS } from './data';
 
 export type { PathVerdict } from './common';
+export { knownFlow } from './common';
 export {
-  baseCwd, databaseVerdict, deleteVerdict, dynamicCommand, fileFlow, flowIntoSink, hiddenCode, obfuscationFloor, pathClass, printSecret,
-  remoteCode, resolveDir, sayV, scriptBody, secretSource, writeFile, writeVerdict,
+  addLink, baseCwd, databaseVerdict, deleteVerdict, dynamicCommand, fileFlow, flowIntoSink, fromDecoder, fromHost, hiddenCode, obfuscationFloor, pathClass, printSecret,
+  remoteCode, resolveDir, sayV, scriptBody, secretSource, shortUrl, taintOf, taintTree, writeFile, writeVerdict,
 } from './common';
-export { decodeBase64, decodeBase64raw, decodeHex, textTool } from './decode';
+export { awkText, decodeBase64, decodeBase64raw, decodeHex, printfText, textTool, utf16le } from './decode';
+export { listedFiles } from './find';
 export { runFile } from './interp';
+export { carriedCommands, commandVar, gitAlias, jqLiteral, printedLiterals } from './scripts';
 export { codeEffects } from './findings';
+export { exposureOf, sqlAccess } from './access';
+export { carrySecret } from './archive';
+export { hasRules, ruleHit } from './lines';
+export { downloads, httpieRequest } from './net';
+export { helpSentence } from './programs';
+export { BACKUP_COPIES, listedThings, reachesHost, soften } from './process';
+export { afterSql, cmdletEffect, dataEffect, generatedSql, restEffect, wireText } from './data';
 
 export const HANDLERS: Record<string, Handler> = {
   rm: hRm,
   dd: hDd,
   mkfs: hMkfs,
+  mount: hMount,
+  trash: hTrash,
+  sdelete: hSdelete,
   mv: hMv,
   cp: hCp,
   ln: hLn,
@@ -54,17 +69,25 @@ export const HANDLERS: Record<string, Handler> = {
   nc: hNc,
   ssh: hSsh,
   git: hGit,
+  jj: hJj,
   find: hFind,
+  fd: hFd,
   xargs: hXargs,
   parallel: hParallel,
   source: hSource,
   eval: hEval,
   kill: hKill,
   power: hPower,
+  service: hService,
+  schedule: hSchedule,
+  account: hAccount,
   crontab: hCrontab,
   shell: hShell,
   interp: hInterp,
   winshell: hWinShell,
   wrap: hWrap,
   runner: hRunner,
+  ...DATA_HANDLERS,
 };
+export { describeUnknown } from './programs';
+export { OWN_ENVIRON_RE, OWN_INPUT, ownEnviron, placeEnv } from './common';

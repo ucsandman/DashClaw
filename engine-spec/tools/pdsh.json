@@ -1,0 +1,38 @@
+{
+  "tool": "pdsh",
+  "noun": "pdsh",
+  "domain": "net",
+  "aliases": [
+    "clush",
+    "parallel-ssh",
+    "pssh",
+    "dsh",
+    "psh"
+  ],
+  "valueFlags": [
+    "-w",
+    "-R",
+    "-l",
+    "-x",
+    "-g",
+    "-f",
+    "-t",
+    "-u",
+    "-H",
+    "-h",
+    "-P",
+    "-o",
+    "-e",
+    "-p",
+    "-O"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a command on other machines",
+    "exec": {
+      "fromPos": 0,
+      "remote": true
+    }
+  }
+}

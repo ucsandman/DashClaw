@@ -1,0 +1,82 @@
+{
+  "tool": "perf",
+  "noun": "perf",
+  "domain": "proc",
+  "sub": {
+    "stat": {
+      "kind": "exec",
+      "level": 0,
+      "say": "measures how a program uses the processor",
+      "exec": {
+        "fromPos": 0
+      },
+      "valueFlags": [
+        "-e",
+        "--event",
+        "-o",
+        "--output",
+        "-p",
+        "--pid",
+        "-r",
+        "--repeat",
+        "-I"
+      ]
+    },
+    "record": {
+      "kind": "exec",
+      "level": 0,
+      "say": "records how a program uses the processor",
+      "exec": {
+        "fromPos": 0
+      },
+      "valueFlags": [
+        "-e",
+        "--event",
+        "-o",
+        "--output",
+        "-p",
+        "--pid",
+        "-F",
+        "--freq",
+        "-c",
+        "--call-graph",
+        "-C"
+      ]
+    },
+    "report": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows a processor use recording"
+    },
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the events perf can count"
+    },
+    "script": {
+      "kind": "read",
+      "level": 0,
+      "say": "prints a processor use recording"
+    },
+    "annotate": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows a processor use recording line by line"
+    },
+    "diff": {
+      "kind": "read",
+      "level": 0,
+      "say": "compares processor use recordings"
+    },
+    "top": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows which code uses the processor"
+    },
+    "version": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the version of perf"
+    }
+  }
+}

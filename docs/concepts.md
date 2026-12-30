@@ -78,7 +78,7 @@ Approved is not the same as done. An action starts with a `pending` outcome and 
 
 Policies are declarative rules evaluated on every guard call: risk thresholds, deploy gates, rate limiters, evidence requirements, capability access rules, semantic checks, and a `non_fabrication` verifier that blocks outbound content stating facts not traceable to a source of truth. You can build them in the dashboard's policy builder (ten pre-built safety switches), generate them with AI, import YAML, or adopt a [policy mode](./policy-modes.md) — a named pack like the Claude Code starter that compiles to guard policies.
 
-A fresh self-hosted instance seeds the **catastrophe-only** pack at its first migrate. Its explicit baseline covers mass-destructive protected targets, force-push, secret writes, and real-money spend; it is not a general high-risk approval policy. Layer broader controls when you are ready — see [Operating DashClaw](./operations.md).
+A fresh self-hosted instance seeds the **catastrophe-only** pack at its first migrate. Its explicit baseline covers mass-destructive protected targets, force-push, real-money spend, and writing a secret file, from any tool; it is not a general high-risk approval policy. Layer broader controls when you are ready — see [Operating DashClaw](./operations.md).
 
 ## Identity: who is this agent, really?
 

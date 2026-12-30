@@ -1,0 +1,38 @@
+{
+  "tool": "auditctl",
+  "noun": "the audit system",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows the audit rules",
+    "when": [
+      {
+        "flag": [
+          "-e"
+        ],
+        "kind": "change",
+        "level": 1,
+        "rule": "G.audit",
+        "say": "turns the audit records of this machine on or off, or locks their settings"
+      },
+      {
+        "flag": [
+          "-w",
+          "-a",
+          "-A",
+          "-d",
+          "-W",
+          "-R",
+          "-D",
+          "-b",
+          "-r"
+        ],
+        "kind": "change",
+        "level": 1,
+        "rule": "G.audit",
+        "say": "changes the audit rules of this machine"
+      }
+    ]
+  }
+}

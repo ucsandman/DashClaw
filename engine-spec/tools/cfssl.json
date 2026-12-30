@@ -1,0 +1,78 @@
+{
+  "tool": "cfssl",
+  "noun": "cfssl",
+  "domain": "misc",
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?(?:version|v)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "genkey": {
+      "kind": "exec",
+      "level": 0,
+      "say": "creates a private key and a certificate request"
+    },
+    "gencert": {
+      "kind": "exec",
+      "level": 0,
+      "say": "creates a certificate"
+    },
+    "selfsign": {
+      "kind": "exec",
+      "level": 0,
+      "say": "creates a certificate signed with its own key"
+    },
+    "sign": {
+      "kind": "exec",
+      "level": 0,
+      "say": "signs a certificate request"
+    },
+    "certinfo": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of a certificate"
+    },
+    "print-defaults": {
+      "kind": "read",
+      "level": 0,
+      "say": "prints example settings for certificates"
+    },
+    "bundle": {
+      "kind": "read",
+      "level": 0,
+      "say": "builds a certificate chain"
+    },
+    "serve": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts a certificate service"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of a certificate service"
+    },
+    "scan": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks the certificate setup of a host"
+    },
+    "version": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the version of cfssl"
+    }
+  }
+}

@@ -25,7 +25,9 @@
   "-policy",
   "-period",
   "-version",
-  "-versions"
+  "-versions",
+  "-type",
+  "-plugin"
  ],
  "env": {
   "flags": [
@@ -159,7 +161,17 @@
    "flags": [
     "secret_exposure"
    ],
-   "sayNoTarget": "prints the Vault secret"
+   "sayNoTarget": "prints the Vault secret",
+   "when": [
+    {
+     "pos": 0,
+     "re": "^/?(?:sys|auth|identity|transit/keys|keymgmt|[^ ]*/config|[^ ]*/roles?)(?:/|$)|/(?:config|roles?|ca|ca_chain|cert)(?:/|$)",
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "reads the Vault settings at {target}"
+    }
+   ]
   },
   "kv get": {
    "kind": "read",
@@ -230,7 +242,18 @@
    "target": {
     "pos": 0
    },
-   "sayNoTarget": "writes to the Vault path"
+   "sayNoTarget": "writes to the Vault path",
+   "when": [
+    {
+     "pos": 0,
+     "re": "^/?sys/replication/(?:dr|performance)/secondary/enable$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.data",
+     "say": "replaces all data of this Vault cluster with a copy of another cluster",
+     "sayNoTarget": "replaces all data of this Vault cluster with a copy of another cluster"
+    }
+   ]
   },
   "kv undelete": {
    "kind": "change",
@@ -250,12 +273,9 @@
   },
   "kv delete": {
    "kind": "destroy",
-   "level": 2,
-   "rule": "H3.vault",
+   "level": 1,
+   "rule": "G.secret_item",
    "say": "deletes the Vault secret {target}",
-   "flags": [
-    "destructive"
-   ],
    "target": {
     "rest": true
    },
@@ -488,7 +508,19 @@
    "kind": "change",
    "level": 2,
    "rule": "H10.credential_rotate",
-   "say": "replaces the Vault unseal keys"
+   "say": "replaces the Vault unseal keys",
+   "when": [
+    {
+     "flag": [
+      "-init",
+      "-status",
+      "-cancel"
+     ],
+     "level": 1,
+     "rule": "G.prod_change",
+     "say": "prepares new Vault unseal keys, which replace nothing until enough key holders agree"
+    }
+   ]
   },
   "operator generate-root": {
    "kind": "change",
@@ -504,11 +536,13 @@
   "operator raft snapshot restore": {
    "kind": "destroy",
    "level": 2,
-   "rule": "H3.vault",
-   "say": "overwrites Vault data from a snapshot",
+   "rule": "H3.secret",
+   "say": "replaces all data of the Vault server with a snapshot",
    "flags": [
     "destructive"
-   ]
+   ],
+   "sayNoTarget": "replaces all data of the Vault server with a snapshot",
+   "envSensitive": false
   },
   "operator raft remove-peer": {
    "kind": "change",
@@ -558,6 +592,181 @@
    "kind": "change",
    "level": 0,
    "say": "writes a Vault debug bundle"
+  },
+  "operator raft snapshot load": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.secret",
+   "say": "replaces all data of the Vault server with a snapshot",
+   "flags": [
+    "destructive"
+   ],
+   "sayNoTarget": "replaces all data of the Vault server with a snapshot",
+   "envSensitive": false
+  },
+  "events subscribe": {
+   "kind": "exec",
+   "level": 0,
+   "say": "waits for Vault events and shows them"
+  },
+  "namespace lookup": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the namespace {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "namespace lock": {
+   "kind": "change",
+   "level": 2,
+   "rule": "H10.lockout",
+   "say": "stops all requests to the namespace {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "namespace unlock": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "allows requests to the namespace {target} again",
+   "target": {
+    "pos": 0
+   }
+  },
+  "namespace patch": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes the namespace {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "plugin reload": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "reloads a Vault plugin"
+  },
+  "plugin runtime register": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "registers a runtime for Vault plugins"
+  },
+  "plugin runtime list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the runtimes for Vault plugins"
+  },
+  "plugin runtime info": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a runtime for Vault plugins"
+  },
+  "plugin runtime deregister": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "removes a runtime for Vault plugins"
+  },
+  "license inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a Vault license"
+  },
+  "license get": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Vault license"
+  },
+  "operator usage": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows how many clients use Vault"
+  },
+  "operator diagnose": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the server settings"
+  },
+  "operator key-status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the state of the encryption key"
+  },
+  "operator migrate": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "copies the Vault data to another storage"
+  },
+  "operator raft join": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "joins this server to a cluster"
+  },
+  "operator raft autopilot state": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the autopilot state"
+  },
+  "operator raft autopilot get-config": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the autopilot settings"
+  },
+  "operator raft snapshot inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a Vault snapshot"
+  },
+  "transform import": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "imports a key into Vault"
+  },
+  "transit import": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "imports a key into Vault"
+  },
+  "patch": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes the data at {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "pki health-check": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the certificate settings"
+  },
+  "pki list-intermediates": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the certificates issued by an authority"
+  },
+  "version-history": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the earlier versions of this Vault server"
   }
- }
+ },
+ "always": [
+  {
+   "re": "^--?(?:help|h)$",
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
 }

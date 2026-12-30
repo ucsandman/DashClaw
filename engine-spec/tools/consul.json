@@ -15,7 +15,34 @@
   "-format",
   "-node",
   "-service",
-  "-tag"
+  "-tag",
+  "-name",
+  "-id",
+  "-description",
+  "-gateway",
+  "-address",
+  "-admin-bind",
+  "-sidecar-for",
+  "-proxy-id",
+  "-type",
+  "-method",
+  "-bind-type",
+  "-bind-name",
+  "-rules",
+  "-policy-name",
+  "-meta",
+  "-host",
+  "-ports",
+  "-source",
+  "-destination",
+  "-token-accessor",
+  "-from-token",
+  "-peer-datacenter",
+  "-dc",
+  "-domain",
+  "-duration",
+  "-interval",
+  "-output"
  ],
  "env": {
   "flags": [
@@ -219,10 +246,10 @@
    "say": "registers a service in Consul"
   },
   "services deregister": {
-   "kind": "change",
-   "level": 1,
-   "rule": "G.service_stop",
-   "say": "removes a service from Consul"
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.service_stop",
+   "say": "takes a service out of Consul, so other programs no longer find it"
   },
   "intention create": {
    "kind": "change",
@@ -231,7 +258,7 @@
    "say": "changes Consul access rules"
   },
   "intention delete": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 1,
    "rule": "G.prod_change",
    "say": "deletes a Consul access rule"
@@ -285,7 +312,7 @@
    "say": "writes Consul configuration"
   },
   "config delete": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 1,
    "rule": "G.prod_change",
    "say": "deletes a Consul configuration entry"
@@ -315,6 +342,451 @@
    "level": 1,
    "rule": "G.service_stop",
    "say": "changes Consul maintenance mode"
+  },
+  "keyring": {
+   "kind": "exec",
+   "level": 1,
+   "rule": "N.reads_secret",
+   "say": "shows or changes the encryption keys of the cluster",
+   "when": [
+    {
+     "flag": [
+      "-list"
+     ],
+     "kind": "read",
+     "say": "lists the encryption keys of the cluster"
+    },
+    {
+     "flag": [
+      "-install"
+     ],
+     "say": "installs an encryption key in the cluster"
+    },
+    {
+     "flag": [
+      "-use"
+     ],
+     "say": "changes the encryption key the cluster uses"
+    },
+    {
+     "flag": [
+      "-remove"
+     ],
+     "say": "removes an encryption key from the cluster"
+    }
+   ]
+  },
+  "connect envoy": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts or configures the Envoy proxy for a service"
+  },
+  "connect proxy": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts a proxy for a service"
+  },
+  "connect ca get-config": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the certificate authority settings"
+  },
+  "connect ca set-config": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes the certificate authority settings"
+  },
+  "connect expose": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "makes a service reachable through a gateway"
+  },
+  "connect redirect-traffic": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "sends network traffic through the proxy"
+  },
+  "acl role list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the access roles"
+  },
+  "acl role read": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows an access role"
+  },
+  "acl role create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "creates an access role"
+  },
+  "acl role update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "changes an access role"
+  },
+  "acl auth-method list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the sign in methods"
+  },
+  "acl auth-method read": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a sign in method"
+  },
+  "acl auth-method create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "creates a sign in method"
+  },
+  "acl auth-method update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "changes a sign in method"
+  },
+  "acl binding-rule list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the sign in rules"
+  },
+  "acl binding-rule read": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a sign in rule"
+  },
+  "acl binding-rule create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "creates a sign in rule"
+  },
+  "acl binding-rule update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "changes a sign in rule"
+  },
+  "acl policy read": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows an access policy"
+  },
+  "acl policy create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "creates an access policy"
+  },
+  "acl policy update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "changes an access policy"
+  },
+  "acl token update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "changes an access token"
+  },
+  "acl token clone": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "copies an access token"
+  },
+  "acl translate-rules": {
+   "kind": "read",
+   "level": 0,
+   "say": "converts old access rules to the new format"
+  },
+  "acl set-agent-token": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "sets an access token of the local agent"
+  },
+  "acl templated-policy list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the policy templates"
+  },
+  "acl templated-policy read": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a policy template"
+  },
+  "acl templated-policy preview": {
+   "kind": "read",
+   "level": 0,
+   "say": "previews a policy template"
+  },
+  "namespace list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the namespaces"
+  },
+  "namespace read": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a namespace"
+  },
+  "namespace write": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates or changes a namespace"
+  },
+  "namespace create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a namespace"
+  },
+  "namespace update": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes a namespace"
+  },
+  "partition list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the partitions"
+  },
+  "partition read": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a partition"
+  },
+  "partition write": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates or changes a partition"
+  },
+  "partition create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a partition"
+  },
+  "partition update": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes a partition"
+  },
+  "tls cert create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates certificate files"
+  },
+  "tls ca create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates certificate authority files"
+  },
+  "debug": {
+   "kind": "exec",
+   "level": 0,
+   "say": "collects debugging data of the agent"
+  },
+  "intention match": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the matching service rules"
+  },
+  "join": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "joins this agent to a cluster"
+  },
+  "troubleshoot ports": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks whether the ports of a host are open"
+  },
+  "troubleshoot proxy": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the proxy of a service"
+  },
+  "troubleshoot upstreams": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the upstream services of a proxy"
+  },
+  "watch": {
+   "kind": "exec",
+   "level": 0,
+   "say": "watches for changes and runs a program when they happen"
+  },
+  "operator area join": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "connects the cluster to another data center"
+  },
+  "operator area members": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the members of a network area"
+  },
+  "operator area list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the network areas"
+  },
+  "operator area create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "creates a network area"
+  },
+  "operator autopilot get-config": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the autopilot settings"
+  },
+  "operator autopilot state": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the autopilot state"
+  },
+  "operator autopilot set-config": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes the autopilot settings"
+  },
+  "operator raft transfer-leader": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "moves the leader role to another server"
+  },
+  "operator usage instances": {
+   "kind": "read",
+   "level": 0,
+   "say": "counts the service instances"
+  },
+  "license get": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Consul license"
+  },
+  "license inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a Consul license"
+  },
+  "login": {
+   "kind": "exec",
+   "level": 0,
+   "say": "signs in to Consul"
+  },
+  "logout": {
+   "kind": "exec",
+   "level": 0,
+   "say": "signs out of Consul"
+  },
+  "lock": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a program while holding a lock"
+  },
+  "event": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "sends an event to the cluster"
+  },
+  "keygen": {
+   "kind": "exec",
+   "level": 0,
+   "say": "creates an encryption key and prints it"
+  },
+  "peering list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the cluster peerings"
+  },
+  "peering read": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a cluster peering"
+  },
+  "peering establish": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "connects two clusters"
+  },
+  "peering generate-token": {
+   "kind": "exec",
+   "level": 1,
+   "rule": "N.creates_access_token",
+   "say": "creates a token that connects another cluster"
+  },
+  "services export": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "makes a service available to another cluster"
+  },
+  "services exported-services": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the services shared with other clusters"
+  },
+  "resource list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Consul resources"
+  },
+  "resource read": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a Consul resource"
+  },
+  "resource apply": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes a Consul resource"
   }
- }
+ },
+ "verbs": [
+  {
+   "re": "^(?:delete|destroy|purge)$",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.data",
+   "say": "deletes Consul settings with {sub}",
+   "flags": [
+    "destructive"
+   ]
+  }
+ ],
+ "always": [
+  {
+   "re": "^--?(?:help|h)$",
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  },
+  {
+   "re": "^--?(?:v|version)$",
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows the version of {noun}"
+  }
+ ]
 }

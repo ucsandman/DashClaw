@@ -1,0 +1,76 @@
+{
+  "tool": "devbox",
+  "noun": "Devbox",
+  "domain": "pkg",
+  "valueFlags": [
+    "-c",
+    "--config",
+    "-e",
+    "--env"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs Devbox"
+  },
+  "sub": {
+    "shell": {
+      "kind": "change",
+      "level": 0,
+      "say": "opens a shell with the packages of the project"
+    },
+    "add": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds a package to the project"
+    },
+    "rm": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes a package from the project"
+    },
+    "install": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs the packages of the project"
+    },
+    "update": {
+      "kind": "change",
+      "level": 0,
+      "say": "updates the packages of the project"
+    },
+    "init": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a Devbox project"
+    },
+    "search": {
+      "kind": "read",
+      "level": 0,
+      "say": "searches for packages"
+    },
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the packages of the project"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of a package"
+    },
+    "version": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the version of Devbox"
+    },
+    "run": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a Devbox script",
+      "exec": {
+        "fromPos": 0
+      }
+    }
+  }
+}

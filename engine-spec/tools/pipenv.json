@@ -6,21 +6,26 @@
   "install": {
    "kind": "change",
    "level": 0,
-   "say": "installs Python packages with Pipenv",
+   "say": "installs the Python package{s} {target} with Pipenv",
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "installs Python packages with Pipenv",
+   "target": {
+    "names": true
+   }
   },
   "uninstall": {
    "kind": "change",
    "level": 0,
-   "say": "uninstalls Python packages with Pipenv",
+   "say": "uninstalls the Python package{s} {target} with Pipenv",
    "target": {
-    "pos": 0
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "uninstalls Python packages with Pipenv"
   },
   "update": {
    "kind": "change",
@@ -91,6 +96,12 @@
   }
  },
  "valueFlags": [
-  "--python"
+  "--python",
+  "-r",
+  "--requirements",
+  "-i",
+  "--index",
+  "--categories",
+  "--extra-pip-args"
  ]
 }

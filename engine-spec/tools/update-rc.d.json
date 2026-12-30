@@ -1,0 +1,11 @@
+{
+  "tool": "update-rc.d",
+  "noun": "the init system",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "controls services with update-rc.d",
+    "handler": "service"
+  }
+}

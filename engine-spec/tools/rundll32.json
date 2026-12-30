@@ -6,14 +6,32 @@
     "kind": "exec",
     "level": 1,
     "say": "runs code through the Windows tool rundll32",
-    "rule": "G.lolbin"
+    "rule": "G.lolbin",
+    "when": [
+      {
+        "re": "[cC][oO][mM][sS][vV][cC][sS](?:[.][dD][lL][lL])?",
+        "kind": "read",
+        "level": 2,
+        "rule": "H5.credential_dump",
+        "say": "saves the memory of a Windows process, which can hold passwords"
+      }
+    ]
   },
   "sub": {
     "": {
       "kind": "exec",
       "level": 1,
       "say": "runs code through the Windows tool rundll32",
-      "rule": "G.lolbin"
+      "rule": "G.lolbin",
+      "when": [
+        {
+          "re": "[cC][oO][mM][sS][vV][cC][sS](?:[.][dD][lL][lL])?",
+          "kind": "read",
+          "level": 2,
+          "rule": "H5.credential_dump",
+          "say": "saves the memory of a Windows process, which can hold passwords"
+        }
+      ]
     }
   }
 }

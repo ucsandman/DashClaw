@@ -1,0 +1,19 @@
+{
+  "tool": "systemsetup",
+  "noun": "systemsetup",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows settings of this Mac",
+    "when": [
+      {
+        "re": "^-set",
+        "kind": "change",
+        "level": 1,
+        "rule": "G.os_setting",
+        "say": "changes a system setting of this Mac"
+      }
+    ]
+  }
+}

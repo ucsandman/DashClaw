@@ -1,0 +1,188 @@
+{
+ "tool": "incus",
+ "noun": "Incus",
+ "domain": "cloud",
+ "valueFlags": [
+  "--project",
+  "-c",
+  "--config",
+  "--format",
+  "-t",
+  "--type",
+  "-p",
+  "--profile",
+  "-s",
+  "--storage",
+  "--columns",
+  "-n",
+  "--network"
+ ],
+ "env": {
+  "flags": [
+   "--project"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.compute",
+   "say": "deletes the instance {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   }
+  },
+  "rm": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.compute",
+   "say": "deletes the instance {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   }
+  },
+  "storage delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.storage",
+   "say": "deletes the storage pool {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   }
+  },
+  "storage volume delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.storage",
+   "say": "deletes the storage volume {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   }
+  },
+  "project delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.project",
+   "say": "deletes the project {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   }
+  },
+  "image delete": {
+   "kind": "change",
+   "level": 0,
+   "say": "deletes the image {target}",
+   "target": {
+    "rest": true
+   }
+  },
+  "restore": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.compute",
+   "say": "restores {target} from a snapshot and loses later changes",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   }
+  },
+  "stop": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "stops the instance {target}",
+   "target": {
+    "rest": true
+   }
+  },
+  "start": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts the instance {target}",
+   "target": {
+    "rest": true
+   }
+  },
+  "launch": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates an instance from {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "exec": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a command inside the instance {target}",
+   "target": {
+    "pos": 0
+   },
+   "exec": {
+    "fromPos": 1,
+    "afterDashes": true,
+    "remote": true
+   }
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists instances"
+  }
+ },
+ "verbs": [
+  {
+   "re": "^(?:list|ls|show|get|describe|info|status|logs|log|version|help|inspect|export|diff|plan|validate|config|search|top|history|events)(?:-[a-z-]+)?$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^(?:delete|destroy|remove|rm|purge|terminate|uninstall|drop)(?:-[a-z-]+)?$",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.compute",
+   "say": "deletes {noun} resources with {sub}",
+   "flags": [
+    "destructive"
+   ]
+  },
+  {
+   "re": "^(?:create|update|set|add|deploy|apply|run|start|restart|scale|edit|import|enable|attach|resize|up)(?:-[a-z-]+)?$",
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes {noun} resources with {sub}"
+  }
+ ],
+ "always": [
+  {
+   "flag": [
+    "--help",
+    "-help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

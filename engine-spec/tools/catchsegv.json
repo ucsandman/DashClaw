@@ -1,0 +1,12 @@
+{
+  "tool": "catchsegv",
+  "noun": "catchsegv",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs catchsegv with no command",
+    "handler": "wrap"
+  },
+  "valueFlags": []
+}

@@ -11,5 +11,9 @@
     "level": 0,
     "say": "changes file ownership",
     "handler": "chmod"
-  }
+  },
+  "sub": {},
+  "aliases": [
+    "gchown"
+  ]
 }

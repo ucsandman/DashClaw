@@ -1,0 +1,10 @@
+{
+  "tool": "ovhcloud",
+  "noun": "OVHcloud",
+  "domain": "platform",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a command against the registrar OVHcloud"
+  }
+}

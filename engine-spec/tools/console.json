@@ -1,0 +1,278 @@
+{
+ "tool": "console",
+ "noun": "Symfony",
+ "domain": "db",
+ "aliases": [
+  "doctrine",
+  "doctrine-migrations"
+ ],
+ "valueFlags": [
+  "-e",
+  "--env",
+  "--connection",
+  "-c",
+  "--em",
+  "--filter-expression",
+  "--configuration"
+ ],
+ "env": {
+  "flags": [
+   "-e",
+   "--env",
+   "--connection",
+   "-c"
+  ],
+  "vars": [
+   "APP_ENV",
+   "DATABASE_URL"
+  ]
+ },
+ "sub": {
+  "doctrine:database:drop": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "drops the Doctrine database",
+   "flags": [
+    "database",
+    "destructive"
+   ],
+   "sayNoTarget": "drops the Doctrine database"
+  },
+  "dbal:database:drop": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "drops the Doctrine database",
+   "flags": [
+    "database",
+    "destructive"
+   ],
+   "sayNoTarget": "drops the Doctrine database"
+  },
+  "doctrine:schema:drop": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_table",
+   "say": "drops every table of the Doctrine schema",
+   "flags": [
+    "database",
+    "destructive"
+   ],
+   "sayNoTarget": "drops every table of the Doctrine schema"
+  },
+  "orm:schema-tool:drop": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_table",
+   "say": "drops every table of the Doctrine schema",
+   "flags": [
+    "database",
+    "destructive"
+   ],
+   "sayNoTarget": "drops every table of the Doctrine schema"
+  },
+  "doctrine:fixtures:load": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "empties the database and loads test data",
+   "flags": [
+    "database",
+    "destructive"
+   ],
+   "sayNoTarget": "empties the database and loads test data",
+   "when": [
+    {
+     "flag": [
+      "--append"
+     ],
+     "kind": "change",
+     "level": 0,
+     "rule": "",
+     "say": "adds test data to the database"
+    }
+   ]
+  },
+  "doctrine:mongodb:schema:drop": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_table",
+   "say": "drops the MongoDB collections of the project",
+   "flags": [
+    "database",
+    "destructive"
+   ],
+   "sayNoTarget": "drops the MongoDB collections of the project"
+  },
+  "doctrine:query:sql": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs SQL on the Doctrine database",
+   "sql": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "dbal:run-sql": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs SQL on the Doctrine database",
+   "sql": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "doctrine:database:create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Doctrine database"
+  },
+  "doctrine:schema:create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the tables of the Doctrine schema"
+  },
+  "doctrine:schema:validate": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the Doctrine schema"
+  },
+  "doctrine:schema:update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.migration",
+   "say": "updates the tables to match the Doctrine schema",
+   "when": [
+    {
+     "flag": [
+      "--dump-sql"
+     ],
+     "kind": "read",
+     "level": 0,
+     "say": "shows the SQL that would update the schema",
+     "rule": ""
+    }
+   ]
+  },
+  "doctrine:migrations:migrate": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs the pending Doctrine migrations",
+   "when": [
+    {
+     "pos": 0,
+     "re": "^(?:first|0)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.reset",
+     "say": "rolls back every Doctrine migration, which drops all tables",
+     "flags": [
+      "database",
+      "destructive"
+     ],
+     "sayNoTarget": "rolls back every Doctrine migration, which drops all tables"
+    }
+   ]
+  },
+  "doctrine:migrations:status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of the Doctrine migrations"
+  },
+  "doctrine:migrations:diff": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes a Doctrine migration"
+  },
+  "secrets:decrypt-to-local": {
+   "kind": "change",
+   "level": 2,
+   "rule": "H6.secret_write",
+   "say": "decrypts every Symfony secret into a local env file",
+   "envSensitive": false
+  },
+  "secrets:reveal": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "say": "prints a Symfony secret",
+   "envSensitive": false,
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "secrets:list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the names of the Symfony secrets",
+   "when": [
+    {
+     "flag": [
+      "--reveal"
+     ],
+     "level": 2,
+     "rule": "H5.secret_print",
+     "say": "prints every Symfony secret",
+     "envSensitive": false,
+     "flags": [
+      "secret_exposure"
+     ]
+    }
+   ]
+  },
+  "cache:clear": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears the application cache"
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "runs the console command {target}",
+  "target": {
+   "pos": 0
+  },
+  "sayNoTarget": "runs the project console",
+  "flags": [
+   "database"
+  ]
+ },
+ "always": [
+  {
+   "flag": [
+    "--dump-sql"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows the SQL of {sub} without running it",
+   "sayNoTarget": "shows the SQL of {sub} without running it"
+  },
+  {
+   "flag": [
+    "--dry-run"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "previews {sub} without changing anything",
+   "sayNoTarget": "previews {sub} without changing anything"
+  },
+  {
+   "flag": [
+    "--help",
+    "-help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

@@ -1,0 +1,30 @@
+{
+  "tool": "procdump",
+  "aliases": [
+    "procdump.exe",
+    "procdump64",
+    "procdump64.exe"
+  ],
+  "noun": "ProcDump",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "saves the memory of a process",
+    "when": [
+      {
+        "re": "^[lL][sS][aA][sS][sS](?:[.][eE][xX][eE])?$",
+        "level": 2,
+        "rule": "H5.credential_dump",
+        "say": "saves the memory of the Windows sign in process, which holds passwords"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "saves the memory of a process"
+    }
+  }
+}

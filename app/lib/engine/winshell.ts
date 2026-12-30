@@ -387,6 +387,7 @@ function psCommand(p: State, first: boolean): Command[] {
   if (c === '{') return [psGroup(p)];
   if (called) return [psSimple(p)];
   if (first) {
+    if (c === '[') psAttributes(p);
     const kw = psKeyword(p);
     if (kw !== '') {
       const save = p.i;
@@ -397,6 +398,21 @@ function psCommand(p: State, first: boolean): Command[] {
   }
   if (psExprStart(p)) return psExprCommand(p);
   return [psSimple(p)];
+}
+
+/** [CmdletBinding()] param(...): move past the attributes when a parameter list follows them. */
+function psAttributes(p: State): void {
+  const save = p.i;
+  const ok = p.ok;
+  while (at(p, p.i) === '[') {
+    const end = psTypeEnd(p);
+    if (end < 0) break;
+    p.i = end;
+    psLines(p);
+  }
+  if (psKeyword(p) === 'param') return;
+  p.i = save;
+  p.ok = ok;
 }
 
 /** A block run as a command, with its arguments. */
@@ -673,7 +689,7 @@ function psParams(p: State): Simple | null {
         const start = p.i;
         const toks = psExpr(p, true);
         if (v.t === 'var') out.assigns.push({ name: v.name, value: psToksWord(toks, p.s.slice(start, p.i)) });
-      }
+      } else if (v.t === 'var') out.assigns.push({ name: v.name, value: { raw: '', parts: [] } });
       continue;
     }
     p.ok = false;
@@ -682,7 +698,10 @@ function psParams(p: State): Simple | null {
   p.depth--;
   if (at(p, p.i) === ')') p.i++;
   else p.ok = false;
-  return out.assigns.length > 0 ? out : null;
+  if (out.assigns.length === 0) return null;
+  // the word tells a parameter list from plain assignments
+  out.words.push(litWord('param', 'param'));
+  return out;
 }
 
 /* ------------------------------------------------------------------ */
@@ -2346,7 +2365,8 @@ function cmdForItems(p: State, mode: string, root: Word | null): Word[] {
       items.push({ raw: w.raw, parts: [{ t: 'cmd', script: scriptOf([simple([litWord('', 'type'), w], [])], true), q: 0 }] });
     } else if (mode === 'r') {
       const parts: WordPart[] = root === null ? [{ t: 'lit', v: '.', q: 0 }] : root.parts.slice();
-      pushLit(parts, '\\', 0);
+      // every folder below it: a pattern matches at any depth
+      pushLit(parts, w.raw.indexOf('*') >= 0 ? '\\**\\' : '\\', 0);
       pushAll(parts, w.parts);
       items.push({ raw: w.raw, parts });
     } else {

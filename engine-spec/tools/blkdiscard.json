@@ -1,0 +1,23 @@
+{
+  "tool": "blkdiscard",
+  "noun": "blkdiscard",
+  "domain": "sys",
+  "fallback": {
+    "kind": "destroy",
+    "level": 2,
+    "say": "erases every block of {target}",
+    "rule": "H1.device",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "erases every block of a disk"
+  },
+  "valueFlags": [
+    "--length",
+    "--offset",
+    "--step",
+    "-l",
+    "-o",
+    "-p"
+  ]
+}

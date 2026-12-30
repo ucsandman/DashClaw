@@ -6,57 +6,62 @@
   "install": {
    "kind": "change",
    "level": 0,
-   "say": "installs the Homebrew package {target}",
+   "say": "installs the Homebrew package{s} {target}",
    "target": {
-    "pos": 0
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "installs Homebrew packages"
   },
   "reinstall": {
    "kind": "change",
    "level": 0,
-   "say": "installs the Homebrew package {target}",
+   "say": "installs the Homebrew package{s} {target}",
    "target": {
-    "pos": 0
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "installs Homebrew packages"
   },
   "uninstall": {
    "kind": "change",
    "level": 0,
-   "say": "uninstalls the Homebrew package {target}",
+   "say": "removes the Homebrew package{s} {target}",
    "target": {
-    "pos": 0
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "removes Homebrew packages"
   },
   "remove": {
    "kind": "change",
    "level": 0,
-   "say": "uninstalls the Homebrew package {target}",
+   "say": "removes the Homebrew package{s} {target}",
    "target": {
-    "pos": 0
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "removes Homebrew packages"
   },
   "rm": {
    "kind": "change",
    "level": 0,
-   "say": "uninstalls the Homebrew package {target}",
+   "say": "removes the Homebrew package{s} {target}",
    "target": {
-    "pos": 0
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "removes Homebrew packages"
   },
   "upgrade": {
    "kind": "change",
@@ -221,12 +226,25 @@
    "say": "stops the Homebrew service {target}",
    "target": {
     "pos": 0
-   }
+   },
+   "when": [
+    {
+     "level": 2,
+     "rule": "H6.guard",
+     "say": "stops DashClaw, which checks what agents do",
+     "re": "^(?:[^ ]*[./])?[dD][aA][sS][hH][cC][lL][aA][wW](?:[-_](?:app|web|server|api|guard|hook|agent|[0-9]+))*(?:[.]service)?$"
+    }
+   ]
   },
   "services cleanup": {
    "kind": "change",
    "level": 0,
    "say": "removes unused service files"
   }
- }
+ },
+ "valueFlags": [
+  "--appdir",
+  "--env",
+  "--cc"
+ ]
 }

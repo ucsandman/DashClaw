@@ -6399,7 +6399,7 @@
             "DASHCLAW_API_KEY",
             "DASHCLAW_HOSTED_URL (fallback base for --trial)"
           ],
-          "gotchas": "Installs in observe mode by default — must manually set DASHCLAW_HOOK_MODE=enforce in the written .env to actually block anything. Nothing is written to disk until the preflight (health + authenticated read) passes. Settings.json gets a one-time .dashclaw-bak backup; re-installing replaces only DashClaw-managed hook entries, preserving everything else."
+          "gotchas": "A fresh install starts in enforce mode, and a re-install keeps the mode you chose. To log without blocking, pass --observe or set DASHCLAW_HOOK_MODE=observe in the written .env; a project .env cannot loosen the guard. Nothing is written to disk until the preflight (health + authenticated read) passes. Settings.json gets a one-time .dashclaw-bak backup; re-installing replaces only DashClaw-managed hook entries, preserving everything else."
         },
         {
           "id": "cli-dashclaw-install-codex",
@@ -7031,7 +7031,7 @@
           "status": "stable",
           "statusEvidence": "raw status: verified",
           "interface": "DASHCLAW_HOOK_MODE",
-          "purpose": "enforce (default) | observe. observe: warnings/blocks/approvals all log-and-proceed (exit 0) instead of enforcing; guard-unavailable ALWAYS proceeds in observe regardless of DASHCLAW_GUARD_UNAVAILABLE_POLICY."
+          "purpose": "enforce (default) | observe. observe: warnings/blocks/approvals all log-and-proceed (exit 0) instead of enforcing; guard-unavailable ALWAYS proceeds in observe regardless of DASHCLAW_GUARD_UNAVAILABLE_POLICY. observe counts only from the environment or the .env next to the installed hook scripts; a project .env cannot loosen the guard."
         },
         {
           "id": "hook-dashclaw-workspace",
@@ -7233,7 +7233,7 @@
           "kind": "plugin",
           "status": "stable",
           "statusEvidence": "Docstring labeled 'PreToolUse Hook v2 for Claude Code'; evaluates 40+ tool calls via the dashclaw_agent_intel classifier; wired in hooks.json with a 3660s timeout (the field is seconds; a ms-scale value overflows the harness timer and cancels the hook, failing open - fixed v4.72.1) so the hook's own 3600s approval wait always resolves first.",
-          "interface": "hooks.json PreToolUse, matcher `Agent|Task|Bash|Edit|Write|MultiEdit|Skill|mcp__.*`, invoked via `node run_hook.cjs dashclaw_pretool.py`",
+          "interface": "hooks.json PreToolUse, matcher `*` (every tool), invoked via `node run_hook.cjs dashclaw_pretool.py`",
           "purpose": "Guards every governed tool call against DashClaw policy: calls guard(), blocks (exit 2) on `block`, waits on `require_approval`, and records the opened action_id for the Stop hook to close out.",
           "envVars": [
             "DASHCLAW_DISABLE_DOTENV",
@@ -7259,7 +7259,7 @@
           "kind": "plugin",
           "status": "stable",
           "statusEvidence": "Docstring labeled 'PostToolUse Hook v2 for Claude Code'; v2 explicitly adds richer outcome reporting (500-char summaries, structured outcome_metadata, error classification) over a documented v1.",
-          "interface": "hooks.json PostToolUse, matcher `Agent|Task|Bash|Edit|Write|MultiEdit|mcp__.*`, invoked via `node run_hook.cjs dashclaw_posttool.py`",
+          "interface": "hooks.json PostToolUse, matcher `Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|mcp__.*`, invoked via `node run_hook.cjs dashclaw_posttool.py`",
           "purpose": "Records the outcome of the action opened by dashclaw_pretool.py — exit_code, error_type classification (timeout/permission/not_found/runtime), and output summary.",
           "envVars": [
             "DASHCLAW_DISABLE_DOTENV",

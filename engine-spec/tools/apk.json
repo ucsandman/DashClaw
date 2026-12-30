@@ -6,10 +6,14 @@
   "add": {
    "kind": "change",
    "level": 0,
-   "say": "installs or updates apk packages",
+   "say": "installs the apk package{s} {target}",
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "installs apk packages",
+   "target": {
+    "names": true
+   }
   },
   "update": {
    "kind": "change",
@@ -46,14 +50,15 @@
   "del": {
    "kind": "destroy",
    "level": 1,
-   "say": "removes apk packages",
+   "say": "removes the apk package{s} {target}",
    "rule": "G.pkg_remove",
    "target": {
-    "rest": true
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "removes apk packages"
   },
   "info": {
    "kind": "read",
@@ -97,6 +102,10 @@
   "-p",
   "--root",
   "-t",
-  "--virtual"
+  "--virtual",
+  "--arch",
+  "--keys-dir",
+  "--cache-dir",
+  "--wait"
  ]
 }

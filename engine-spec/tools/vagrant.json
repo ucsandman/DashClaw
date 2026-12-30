@@ -75,7 +75,7 @@
    "envSensitive": false
   },
   "destroy": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "destroys the local Vagrant machine",
    "envSensitive": false
@@ -191,7 +191,7 @@
    "envSensitive": false
   },
   "snapshot delete": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "deletes a local machine snapshot",
    "envSensitive": false

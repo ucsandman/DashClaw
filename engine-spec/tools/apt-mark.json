@@ -1,0 +1,42 @@
+{
+  "tool": "apt-mark",
+  "noun": "apt",
+  "domain": "pkg",
+  "sub": {
+    "hold": {
+      "kind": "change",
+      "level": 0,
+      "say": "stops packages from being updated"
+    },
+    "unhold": {
+      "kind": "change",
+      "level": 0,
+      "say": "lets packages be updated again"
+    },
+    "auto": {
+      "kind": "change",
+      "level": 0,
+      "say": "marks packages as automatically installed"
+    },
+    "manual": {
+      "kind": "change",
+      "level": 0,
+      "say": "marks packages as manually installed"
+    },
+    "showhold": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the packages that are not updated"
+    },
+    "showauto": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the automatically installed packages"
+    },
+    "showmanual": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the manually installed packages"
+    }
+  }
+}

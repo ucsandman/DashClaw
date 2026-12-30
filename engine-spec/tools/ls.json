@@ -26,10 +26,16 @@
     "-I",
     "--ignore",
     "--color",
-    "-w"
+    "-w",
+    "--include",
+    "--filter",
+    "--exclude",
+    "--depth",
+    "--hide"
   ],
   "aliases": [
     "ll",
-    "la"
+    "la",
+    "gls"
   ]
 }

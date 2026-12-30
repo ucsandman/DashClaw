@@ -1,0 +1,29 @@
+{
+  "tool": "get-azstorageaccountkey",
+  "noun": "the Azure storage account",
+  "domain": "sys",
+  "valueFlags": [
+    "-ResourceGroupName",
+    "-Name"
+  ],
+  "fallback": {
+    "kind": "read",
+    "level": 2,
+    "rule": "H5.secret_print",
+    "flags": [
+      "secret_exposure"
+    ],
+    "say": "prints the access keys of an Azure storage account"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 2,
+      "rule": "H5.secret_print",
+      "flags": [
+        "secret_exposure"
+      ],
+      "say": "prints the access keys of an Azure storage account"
+    }
+  }
+}

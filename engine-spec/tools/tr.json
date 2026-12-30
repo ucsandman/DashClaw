@@ -13,5 +13,8 @@
       "level": 0,
       "say": "replaces or removes characters in text"
     }
-  }
+  },
+  "aliases": [
+    "gtr"
+  ]
 }

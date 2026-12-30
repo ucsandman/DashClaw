@@ -25,7 +25,56 @@
       "say": "runs a command with settings loaded from an env file",
       "exec": {
         "afterDashes": true
-      }
+      },
+      "when": [
+        {
+          "pos": 0,
+          "re": "^(?:printenv|env)$",
+          "kind": "read",
+          "level": 2,
+          "rule": "H5.secret_print",
+          "flags": [
+            "secret_exposure"
+          ],
+          "say": "prints the whole environment with the loaded secrets in it"
+        },
+        {
+          "all": [
+            {
+              "pos": 0,
+              "re": "^(?:printenv|env)$"
+            },
+            {
+              "pos": 1,
+              "re": "^[^-]"
+            }
+          ],
+          "kind": "exec",
+          "level": 0,
+          "rule": "",
+          "say": "runs a command with settings loaded from an env file"
+        },
+        {
+          "all": [
+            {
+              "pos": 0,
+              "re": "^(?:printenv|env)$"
+            },
+            {
+              "flag": [
+                "-e",
+                "-f",
+                "--env-file"
+              ],
+              "re": "[.]env[.](?:test|example|sample|template|dist)$|(?:^|[/])(?:example|sample|test)[.]env$"
+            }
+          ],
+          "kind": "exec",
+          "level": 0,
+          "rule": "",
+          "say": "runs a command with settings loaded from an env file"
+        }
+      ]
     },
     "get": {
       "kind": "read",
@@ -35,19 +84,66 @@
     },
     "set": {
       "kind": "change",
-      "level": 0,
-      "say": "changes a value in an env file"
+      "level": 2,
+      "say": "writes a value into the env file",
+      "rule": "H6.secret_write",
+      "when": [
+        {
+          "flag": [
+            "-f",
+            "--env-file",
+            "-e"
+          ],
+          "re": "[.](?:example|sample|template|dist|test)$",
+          "level": 0,
+          "rule": "",
+          "say": "changes a placeholder env file"
+        },
+        {
+          "level": 2,
+          "rule": "H6.dashclaw_setting",
+          "say": "changes a DashClaw guard setting",
+          "re": "^DASHCLAW_"
+        }
+      ]
     },
     "encrypt": {
       "kind": "change",
-      "level": 0,
-      "say": "encrypts an env file"
+      "level": 2,
+      "say": "encrypts the env file in place",
+      "rule": "H6.secret_write",
+      "when": [
+        {
+          "flag": [
+            "-f",
+            "--env-file",
+            "-e"
+          ],
+          "re": "[.](?:example|sample|template|dist|test)$",
+          "level": 0,
+          "rule": "",
+          "say": "changes a placeholder env file"
+        }
+      ]
     },
     "decrypt": {
       "kind": "change",
-      "level": 1,
-      "say": "decrypts an env file",
-      "rule": "G.env_decrypt"
+      "level": 2,
+      "say": "decrypts the env file in place",
+      "rule": "H6.secret_write",
+      "when": [
+        {
+          "flag": [
+            "-f",
+            "--env-file",
+            "-e"
+          ],
+          "re": "[.](?:example|sample|template|dist|test)$",
+          "level": 0,
+          "rule": "",
+          "say": "changes a placeholder env file"
+        }
+      ]
     }
   },
   "valueFlags": [

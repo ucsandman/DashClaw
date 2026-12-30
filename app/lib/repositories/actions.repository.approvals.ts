@@ -1,4 +1,5 @@
 import { buildPromotionGoal } from '../guard/containment';
+import { storedCallSeal } from '../guard/call-fingerprint';
 import { invalidateGuardPolicyCache } from '../guard';
 import { assertTransition } from '../action-lifecycle';
 import type { Row, SqlClient } from './actions.repository.shared';
@@ -48,7 +49,8 @@ export function isApprovalOverdue(
  * "Same ask" is the tuple the operator-approval grant matches on (agent,
  * action type, declared goal, act content hash: evaluate.grants.ts) plus the
  * principal that created the row. The act hash keeps a request for one command
- * from being handed to a different command that shares its goal text. The
+ * from being handed to a different command that shares its goal text, and the
+ * call seal does the same for two commands that masking made look alike. The
  * principal keeps separation of duties intact: a second caller can never pick
  * up a request it would then be allowed to approve. Only a pending, unexpired
  * row matches, so a request stops being reusable at the moment it stops being
@@ -57,26 +59,32 @@ export function isApprovalOverdue(
 export async function findOpenApprovalRequest(
   sql: SqlClient,
   orgId: string,
-  ask: { agentId?: unknown; actionType?: unknown; declaredGoal?: unknown; actContentHash?: string | null; createdBy?: string | null },
+  ask: { agentId?: unknown; actionType?: unknown; declaredGoal?: unknown; actContentHash?: string | null; createdBy?: string | null; callSeal?: string | null },
 ): Promise<Row | null> {
   const { agentId, actionType, declaredGoal } = ask;
   if (typeof agentId !== 'string' || !agentId) return null;
   if (typeof actionType !== 'string' || !actionType) return null;
   if (typeof declaredGoal !== 'string' || !declaredGoal) return null;
   const rows = await sql`
-    SELECT * FROM action_records
-    WHERE org_id = ${orgId}
-      AND agent_id = ${agentId}
-      AND action_type = ${actionType}
-      AND declared_goal = ${declaredGoal}
-      AND act_content_hash IS NOT DISTINCT FROM ${ask.actContentHash ?? null}::text
-      AND created_by IS NOT DISTINCT FROM ${ask.createdBy ?? null}::text
-      AND status = 'pending_approval'
-      AND approval_expires_at > NOW()
-    ORDER BY created_at DESC
-    LIMIT 1
+    SELECT open_ask.*, held.context AS held_context FROM action_records AS open_ask
+    LEFT JOIN guard_decisions held ON held.id = open_ask.guard_decision_id AND held.org_id = open_ask.org_id
+    WHERE open_ask.org_id = ${orgId}
+      AND open_ask.agent_id = ${agentId}
+      AND open_ask.action_type = ${actionType}
+      AND open_ask.declared_goal = ${declaredGoal}
+      AND open_ask.act_content_hash IS NOT DISTINCT FROM ${ask.actContentHash ?? null}::text
+      AND open_ask.created_by IS NOT DISTINCT FROM ${ask.createdBy ?? null}::text
+      AND open_ask.status = 'pending_approval'
+      AND open_ask.approval_expires_at > NOW()
+    ORDER BY open_ask.created_at DESC
+    LIMIT 20
   `;
-  return rows[0] || null;
+  // Exact, unlike the release check: a request opened with a fingerprint and one
+  // opened without are never the same ask.
+  for (const { held_context: heldContext, ...row } of rows) {
+    if ((row.guard_decision_id ? storedCallSeal(heldContext) : null) === (ask.callSeal ?? null)) return row;
+  }
+  return null;
 }
 
 /**

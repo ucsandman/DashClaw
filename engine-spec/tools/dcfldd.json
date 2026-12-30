@@ -1,0 +1,14 @@
+{
+  "tool": "dcfldd",
+  "noun": "dcfldd",
+  "domain": "fs",
+  "aliases": [
+    "dc3dd"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "copies raw data",
+    "handler": "dd"
+  }
+}

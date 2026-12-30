@@ -404,6 +404,8 @@ def psCommand(p, first):
     if called:
         return [psSimple(p)]
     if first:
+        if c == "[":
+            psAttributes(p)
         kw = psKeyword(p)
         if kw != "":
             save = p.i
@@ -414,6 +416,22 @@ def psCommand(p, first):
     if psExprStart(p):
         return psExprCommand(p)
     return [psSimple(p)]
+
+
+def psAttributes(p):
+    """[CmdletBinding()] param(...): move past the attributes when a parameter list follows them."""
+    save = p.i
+    ok = p.ok
+    while at(p, p.i) == "[":
+        end = psTypeEnd(p)
+        if end < 0:
+            break
+        p.i = end
+        psLines(p)
+    if psKeyword(p) == "param":
+        return
+    p.i = save
+    p.ok = ok
 
 
 def psGroup(p):
@@ -700,6 +718,8 @@ def psParams(p):
                 toks = psExpr(p, True)
                 if v["t"] == "var":
                     out["assigns"].append({"name": v["name"], "value": psToksWord(toks, p.s[start:p.i])})
+            elif v["t"] == "var":
+                out["assigns"].append({"name": v["name"], "value": {"raw": "", "parts": []}})
             continue
         p.ok = False
         p.i += 1
@@ -708,7 +728,11 @@ def psParams(p):
         p.i += 1
     else:
         p.ok = False
-    return out if len(out["assigns"]) > 0 else None
+    if len(out["assigns"]) == 0:
+        return None
+    # the word tells a parameter list from plain assignments
+    out["words"].append(litWord("param", "param"))
+    return out
 
 
 # ------------------------------------------------------------------ #
@@ -2453,7 +2477,8 @@ def cmdForItems(p, mode, root):
             items.append({"raw": w["raw"], "parts": [{"t": "cmd", "script": script, "q": 0}]})
         elif mode == "r":
             parts = [{"t": "lit", "v": ".", "q": 0}] if root is None else root["parts"][:]
-            pushLit(parts, "\\", 0)
+            # every folder below it: a pattern matches at any depth
+            pushLit(parts, "\\**\\" if "*" in w["raw"] else "\\", 0)
             pushAll(parts, w["parts"])
             items.append({"raw": w["raw"], "parts": parts})
         else:

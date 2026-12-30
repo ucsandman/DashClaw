@@ -1,0 +1,44 @@
+{
+  "tool": "etckeeper",
+  "noun": "etckeeper",
+  "domain": "git",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "records changes to the system settings in version control"
+  },
+  "sub": {
+    "vcs": {
+      "kind": "change",
+      "level": 0,
+      "say": "runs git on the system settings",
+      "exec": {
+        "fromPos": 0,
+        "prefix": [
+          "git"
+        ]
+      }
+    },
+    "commit": {
+      "kind": "change",
+      "level": 0,
+      "say": "records changes to the system settings in version control"
+    },
+    "init": {
+      "kind": "change",
+      "level": 0,
+      "say": "puts the system settings under version control"
+    },
+    "uninit": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.history_rewrite",
+      "say": "deletes the recorded history of the system settings"
+    },
+    "unclean": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks for unrecorded changes in the system settings"
+    }
+  }
+}

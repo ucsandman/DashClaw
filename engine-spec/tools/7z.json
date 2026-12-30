@@ -1,0 +1,18 @@
+{
+  "tool": "7z",
+  "noun": "7-Zip",
+  "domain": "fs",
+  "aliases": [
+    "7za",
+    "7zz",
+    "7zr",
+    "p7zip",
+    "rar"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "works with an archive",
+    "handler": "archive"
+  }
+}

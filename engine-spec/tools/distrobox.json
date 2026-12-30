@@ -1,0 +1,45 @@
+{
+  "tool": "distrobox",
+  "noun": "Distrobox",
+  "domain": "container",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "manages development containers with Distrobox"
+  },
+  "valueFlags": [
+    "-n",
+    "--name",
+    "-i",
+    "--image",
+    "-H",
+    "--home"
+  ],
+  "sub": {
+    "enter": {
+      "kind": "exec",
+      "level": 0,
+      "say": "opens the container {target}, which shares the home folder",
+      "target": {
+        "pos": 0
+      },
+      "exec": {
+        "afterDashes": true
+      }
+    },
+    "rm": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.container_delete",
+      "say": "deletes the container {target}",
+      "target": {
+        "pos": 0
+      }
+    },
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the containers"
+    }
+  }
+}

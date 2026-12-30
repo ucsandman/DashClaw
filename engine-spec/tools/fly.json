@@ -188,7 +188,7 @@
    "rule": "G.prod_change"
   },
   "secrets unset": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 1,
    "say": "removes the Fly secret {target}",
    "rule": "G.prod_change",
@@ -239,8 +239,8 @@
    "when": [
     {
      "say": "scales the Fly app to zero machines",
-     "level": 1,
-     "rule": "G.service_stop",
+     "level": 2,
+     "rule": "H9.stop_service",
      "pos": 0,
      "re": "^0$"
     }
@@ -421,13 +421,14 @@
    }
   },
   "machine stop": {
-   "kind": "change",
-   "level": 1,
+   "kind": "destroy",
+   "level": 2,
    "say": "stops the Fly machine {target}",
-   "rule": "G.service_stop",
+   "rule": "H9.service_stop",
    "target": {
     "pos": 0
-   }
+   },
+   "sayNoTarget": "stops Fly machines"
   },
   "machine restart": {
    "kind": "change",
@@ -539,6 +540,36 @@
    "kind": "read",
    "level": 0,
    "say": "validates the Fly config"
+  },
+  "apps suspend": {
+   "say": "suspends the Fly app {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "suspends a Fly app",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.service_stop"
+  },
+  "suspend": {
+   "say": "suspends the Fly app {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "suspends a Fly app",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.service_stop"
+  },
+  "apps resume": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "starts the Fly app {target} again",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "starts a Fly app again"
   }
  },
  "aliases": [

@@ -1,0 +1,14 @@
+{
+  "tool": "lwp-download",
+  "noun": "lwp-download",
+  "domain": "net",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "downloads {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "downloads a file"
+  }
+}

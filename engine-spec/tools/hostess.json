@@ -1,0 +1,37 @@
+{
+  "tool": "hostess",
+  "noun": "hostess",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows entries of the hosts file",
+    "when": [
+      {
+        "level": 2,
+        "rule": "H6.startup",
+        "say": "changes the hosts file of this machine",
+        "pos": 0,
+        "re": "^(?:add|rm|del|on|off|apply|fix)$",
+        "kind": "change"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows entries of the hosts file",
+      "when": [
+        {
+          "level": 2,
+          "rule": "H6.startup",
+          "say": "changes the hosts file of this machine",
+          "pos": 0,
+          "re": "^(?:add|rm|del|on|off|apply|fix)$",
+          "kind": "change"
+        }
+      ]
+    }
+  }
+}

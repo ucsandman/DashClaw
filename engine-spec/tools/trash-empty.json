@@ -1,0 +1,24 @@
+{
+  "tool": "trash-empty",
+  "noun": "the trash",
+  "domain": "fs",
+  "fallback": {
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H1.trash",
+    "say": "deletes the files in the trash for good",
+    "when": [
+      {
+        "flag": [
+          "--dry-run",
+          "--help",
+          "--version"
+        ],
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "shows what is in the trash without deleting it"
+      }
+    ]
+  }
+}

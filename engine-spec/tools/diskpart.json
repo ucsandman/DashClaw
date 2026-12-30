@@ -1,0 +1,11 @@
+{
+  "tool": "diskpart",
+  "noun": "diskpart",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes disks with a diskpart script",
+    "rule": "G.disk"
+  }
+}

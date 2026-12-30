@@ -1,0 +1,106 @@
+{
+  "tool": "git-annex",
+  "noun": "git-annex",
+  "domain": "sys",
+  "valueFlags": [
+    "--from",
+    "--to",
+    "-f",
+    "-t",
+    "--in"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "manages large files with git-annex"
+  },
+  "sub": {
+    "whereis": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows where copies of large files are"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of the git-annex storage"
+    },
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists copies of large files"
+    },
+    "add": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds large files to git-annex"
+    },
+    "get": {
+      "kind": "change",
+      "level": 0,
+      "say": "downloads large files"
+    },
+    "sync": {
+      "kind": "send",
+      "level": 0,
+      "say": "syncs git-annex with its remotes"
+    },
+    "copy": {
+      "kind": "send",
+      "level": 0,
+      "say": "copies large files to or from a remote"
+    },
+    "drop": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes local copies of large files that exist elsewhere",
+      "when": [
+        {
+          "flag": [
+            "--force"
+          ],
+          "kind": "destroy",
+          "level": 1,
+          "rule": "G.annex_drop",
+          "say": "removes local copies of large files without checking that another copy exists"
+        },
+        {
+          "all": [
+            {
+              "flag": [
+                "--force"
+              ]
+            },
+            {
+              "flag": [
+                "--all",
+                "-A",
+                "--unused"
+              ]
+            }
+          ],
+          "kind": "destroy",
+          "level": 2,
+          "rule": "H1.vcs",
+          "say": "removes every local large file without checking that another copy exists"
+        }
+      ]
+    },
+    "dropunused": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes unused large files",
+      "when": [
+        {
+          "flag": [
+            "--force"
+          ],
+          "kind": "destroy",
+          "level": 1,
+          "rule": "G.annex_drop",
+          "say": "removes unused large files without checking that another copy exists"
+        }
+      ]
+    }
+  }
+}

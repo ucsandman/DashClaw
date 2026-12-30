@@ -1,0 +1,178 @@
+{
+ "tool": "govc",
+ "noun": "vSphere",
+ "domain": "cloud",
+ "valueFlags": [
+  "-vm",
+  "-u",
+  "-dc",
+  "-ds",
+  "-pool",
+  "-folder",
+  "-host"
+ ],
+ "env": {
+  "vars": [
+   "GOVC_URL",
+   "GOVC_DATACENTER"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "vm.destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.compute",
+   "say": "deletes the virtual machine {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "object.destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.compute",
+   "say": "deletes the vSphere object {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "datastore.rm": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.storage",
+   "say": "deletes {target} from the datastore",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "snapshot.remove": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.backup",
+   "say": "deletes the snapshot {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "datacenter.remove": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.compute",
+   "say": "deletes the vSphere datacenter {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "pool.destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.compute",
+   "say": "deletes the resource pool {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "vm.unregister": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "unregisters the virtual machine {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "vm.power": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "changes the power state of {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the vSphere inventory"
+  },
+  "about": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads vSphere information"
+  },
+  "vm.info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads details of the virtual machine {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "find": {
+   "kind": "read",
+   "level": 0,
+   "say": "searches the vSphere inventory"
+  }
+ },
+ "verbs": [
+  {
+   "re": "^(?:list|ls|show|get|describe|info|status|logs|log|version|help|inspect|export|diff|plan|validate|config|search|top|history|events)(?:-[a-z-]+)?$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^(?:delete|destroy|remove|rm|purge|terminate|uninstall|drop)(?:-[a-z-]+)?$",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.compute",
+   "say": "deletes {noun} resources with {sub}",
+   "flags": [
+    "destructive"
+   ]
+  },
+  {
+   "re": "^(?:create|update|set|add|deploy|apply|run|start|restart|scale|edit|import|enable|attach|resize|up)(?:-[a-z-]+)?$",
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes {noun} resources with {sub}"
+  }
+ ],
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "runs a vSphere command"
+ },
+ "always": [
+  {
+   "flag": [
+    "--help",
+    "-help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

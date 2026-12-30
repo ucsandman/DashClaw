@@ -179,6 +179,18 @@
    ],
    "when": [
     {
+     "pos": 0,
+     "re": "(?:^|[^A-Za-z])(?:preview|previews|pr|pull)(?:[^A-Za-z]|$)",
+     "level": 1,
+     "rule": "G.preview_branch"
+    },
+    {
+     "pos": 0,
+     "re": "(?:^|[^A-Za-z])(?:prod|production|live|main|master|primary)(?:[^A-Za-z]|$)",
+     "level": 2,
+     "rule": "H2.drop_branch"
+    },
+    {
      "flag": [
       "--help"
      ],
@@ -338,6 +350,18 @@
     "database"
    ],
    "when": [
+    {
+     "pos": 0,
+     "re": "(?:^|[^A-Za-z])(?:preview|previews|pr|pull)(?:[^A-Za-z]|$)",
+     "level": 1,
+     "rule": "G.preview_branch"
+    },
+    {
+     "pos": 0,
+     "re": "(?:^|[^A-Za-z])(?:prod|production|live|main|master|primary)(?:[^A-Za-z]|$)",
+     "level": 2,
+     "rule": "H2.drop_branch"
+    },
     {
      "flag": [
       "--help"

@@ -1,0 +1,56 @@
+{
+  "tool": "timedatectl",
+  "noun": "clock",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows the clock settings"
+  },
+  "sub": {
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the clock settings"
+    },
+    "show": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the clock settings"
+    },
+    "list-timezones": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the time zones"
+    },
+    "timesync-status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of the clock synchronisation"
+    },
+    "set-timezone": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "changes the time zone of this computer"
+    },
+    "set-time": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "changes the clock of this computer"
+    },
+    "set-ntp": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "turns the clock synchronisation on or off"
+    },
+    "set-local-rtc": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "changes how the hardware clock is read"
+    }
+  }
+}

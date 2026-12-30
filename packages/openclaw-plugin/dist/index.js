@@ -23,9 +23,16 @@ import { definePluginEntry, } from 'openclaw/plugin-sdk/plugin-entry';
 import { DashClaw, } from 'dashclaw';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { resolve as resolvePath } from 'node:path';
+import { homedir } from 'node:os';
+import { isAbsolute, resolve as resolvePath } from 'node:path';
 import { maybeAutoPair } from './auto-pairing.js';
 import { runLivenessProbe, shouldProbeNow, PROBE_AGENT_ID } from './liveness-probe.js';
+import { buildToolCall, callFingerprint, maskParams, maskSecrets } from './tool-call.js';
+// ---------------------------------------------------------------------------
+// Config
+// ---------------------------------------------------------------------------
+const STOCK_RISK_SCORE = 50;
+const LISTED_RISK_SCORE = 85;
 /**
  * Resolve the DashClaw URL from (in order of precedence):
  *   1. `config.dashclawUrl`                    (canonical plugin-config key)
@@ -65,7 +72,7 @@ function resolveConfig(raw) {
     const failClosed = cfg.failClosed !== false; // default true
     const requireExecutionClaims = enabledEnvFlag(env.DASHCLAW_REQUIRE_EXECUTION_CLAIMS);
     const autoPairing = cfg.autoPairing !== false; // default true
-    const riskScoreDefault = numberFromConfig(cfg.riskScoreDefault, 50);
+    const riskScoreDefault = numberFromConfig(cfg.riskScoreDefault, STOCK_RISK_SCORE);
     const highRiskTools = stringSetFromConfig(cfg.highRiskTools);
     const approvalWaitMs = numberFromConfig(cfg.approvalWaitMs, 60_000, false) || 60_000;
     const dashclawUrl = firstString(cfg.dashclawUrl, cfg.baseUrl, env.DASHCLAW_BASE_URL, env.DASHCLAW_URL);
@@ -169,15 +176,7 @@ function getClient(config) {
 // Helpers
 // ---------------------------------------------------------------------------
 function summarizeParams(params) {
-    if (!params)
-        return '';
-    let serialized;
-    try {
-        serialized = JSON.stringify(params);
-    }
-    catch {
-        return '[unserializable params]';
-    }
+    const serialized = JSON.stringify(params);
     if (serialized.length <= 500)
         return serialized;
     return serialized.slice(0, 500) + '…[truncated]';
@@ -213,21 +212,16 @@ const READONLY_COMMANDS = new Set([
     'ps', 'top', 'htop', 'free', 'uptime', 'env', 'printenv',
 ]);
 const GIT_READONLY = new Set([
-    'status', 'log', 'diff', 'show', 'branch', 'tag', 'remote',
-    'stash', 'describe', 'rev-parse', 'blame', 'ls-files',
+    'status', 'log', 'diff', 'show', 'describe', 'rev-parse', 'blame', 'ls-files',
 ]);
-const DESTRUCTIVE_COMMANDS = new Set([
-    'rm', 'rmdir', 'shred', 'mkfs', 'dd', 'truncate',
-]);
-const NETWORK_COMMANDS = new Set([
-    'curl', 'wget', 'ssh', 'scp', 'rsync', 'ping',
-]);
-const PACKAGE_COMMANDS = new Set([
+// Everyday commands. A higher score that the owner set for the shell tool is
+// for the commands outside these lists.
+const EVERYDAY_COMMANDS = new Set([
+    'git', 'curl', 'wget', 'ssh', 'scp', 'rsync', 'ping',
     'npm', 'yarn', 'pnpm', 'pip', 'pip3', 'cargo', 'go', 'gem',
     'brew', 'apt', 'apt-get', 'dnf',
 ]);
-const DEPLOY_PATTERN = /(?:git\s+push|deploy|vercel|kubectl|terraform|docker\s+push|helm)/i;
-const DESTRUCTIVE_PATTERN = /(?:rm\s+-rf|DROP\s+TABLE|DELETE\s+FROM|TRUNCATE)/i;
+// A script with such a name is sent by path only, never with its content.
 const SENSITIVE_PATH_PATTERN = /(?:\.env|secret|credential|private_key|\.pem|id_rsa|\.key)/i;
 // Interpreters/runners that indicate the next non-flag token is a local
 // script file worth attaching as evidence (see incident: `node
@@ -275,94 +269,97 @@ function findScriptPathToken(command) {
  * grading only the self-declared risk_score. Fail-soft everywhere: any
  * resolution, stat, or read error yields no `script` at all. Sensitive
  * paths (.env, credentials, keys) still attach `path` for policy matching
- * but never their content.
+ * but never their content. Takes the command as written, to find the file,
+ * and returns masked text.
  */
-function detectLocalScript(command, workspace) {
+function detectLocalScript(command, cwd) {
     try {
         const rawPath = findScriptPathToken(command);
         if (!rawPath)
             return undefined;
-        const resolved = resolvePath(workspace || process.cwd(), rawPath);
+        const path = maskSecrets(rawPath);
+        const resolved = resolvePath(cwd || process.cwd(), rawPath);
         if (SENSITIVE_PATH_PATTERN.test(rawPath)) {
-            return existsSync(resolved) ? { path: rawPath } : undefined;
+            return existsSync(resolved) ? { path } : undefined;
         }
         if (!existsSync(resolved))
             return undefined;
         const stat = statSync(resolved);
         if (!stat.isFile() || stat.size > SCRIPT_CONTENT_MAX_BYTES)
             return undefined;
-        const content = readFileSync(resolved, 'utf8');
-        return { path: rawPath, content_excerpt: content.slice(0, SCRIPT_EXCERPT_MAX_CHARS) };
+        const content = maskSecrets(readFileSync(resolved, 'utf8'));
+        return { path, content_excerpt: content.slice(0, SCRIPT_EXCERPT_MAX_CHARS) };
     }
     catch {
         return undefined;
     }
 }
-function classifyBash(command, defaultRisk) {
+/**
+ * Name a shell command. What it does and how risky it is comes from the
+ * engine. "review" is only claimed for one plain read, and "other" tells the
+ * server that the plugin leaves the type to the engine.
+ */
+function classifyBash(command, ownerRisk) {
     if (!command) {
-        return { actionType: 'other', riskScore: defaultRisk, reversible: true, systemsTouched: [], declaredGoal: 'Bash: (empty)' };
+        return { actionType: 'other', riskScore: ownerRisk, systemsTouched: [], declaredGoal: 'Bash: (empty)' };
     }
-    const goal = `Bash: ${command.slice(0, 120)}`;
-    const patternClassification = classifyBashPattern(command, goal);
-    if (patternClassification)
-        return patternClassification;
-    const firstToken = command.trim().split(/[\s|;&]/)[0].replace(/^.*[/\\]/, '');
-    return classifyCommandToken(firstToken, command, goal, defaultRisk);
+    const declaredGoal = `Bash: ${command.slice(0, 120)}`;
+    const [first = '', second = ''] = command.trim().split(/\s+/);
+    const word = first.replace(/^.*[/\\]/, '');
+    const onePlainCommand = !/[;&|<>`$()\n]/.test(command);
+    if (onePlainCommand && (READONLY_COMMANDS.has(word) || (word === 'git' && GIT_READONLY.has(second)))) {
+        return { actionType: 'review', reversible: true, systemsTouched: [], declaredGoal };
+    }
+    const everyday = READONLY_COMMANDS.has(word) || EVERYDAY_COMMANDS.has(word);
+    return {
+        actionType: 'other',
+        riskScore: everyday ? undefined : ownerRisk,
+        systemsTouched: everyday ? [] : ['shell'],
+        declaredGoal,
+    };
 }
-function classifyBashPattern(command, goal) {
-    if (DESTRUCTIVE_PATTERN.test(command)) {
-        return { actionType: 'security', riskScore: 90, reversible: false, systemsTouched: ['filesystem'], declaredGoal: goal };
-    }
-    if (DEPLOY_PATTERN.test(command)) {
-        return { actionType: 'deploy', riskScore: 80, reversible: false, systemsTouched: ['production'], declaredGoal: goal };
-    }
-    return null;
+function classifyFile(toolName, params, ownerRisk) {
+    return {
+        actionType: 'apply',
+        riskScore: ownerRisk,
+        systemsTouched: ['filesystem'],
+        declaredGoal: `${toolName}: ${String(params.file_path ?? params.path ?? '') || '(unknown)'}`,
+    };
 }
-function classifyGitCommand(command, goal) {
-    const sub = command.match(/git\s+(\S+)/)?.[1] ?? '';
-    if (GIT_READONLY.has(sub)) {
-        return { actionType: 'review', riskScore: 10, reversible: true, systemsTouched: [], declaredGoal: goal };
-    }
-    if (sub === 'push') {
-        return { actionType: 'deploy', riskScore: 75, reversible: false, systemsTouched: [], declaredGoal: goal };
-    }
-    return { actionType: 'apply', riskScore: 30, reversible: true, systemsTouched: [], declaredGoal: goal };
+/** The folder the call runs in, when it is known: `exec` takes its own `workdir`. */
+function callFolder(params, workspace) {
+    const workdir = params?.workdir;
+    if (typeof workdir !== 'string' || !workdir)
+        return workspace;
+    if (isAbsolute(workdir))
+        return workdir;
+    return workspace ? resolvePath(workspace, workdir) : undefined;
 }
-function classifyCommandToken(firstToken, command, goal, defaultRisk) {
-    if (firstToken === 'git') {
-        return classifyGitCommand(command, goal);
-    }
-    if (READONLY_COMMANDS.has(firstToken)) {
-        return { actionType: 'review', riskScore: 10, reversible: true, systemsTouched: [], declaredGoal: goal };
-    }
-    if (DESTRUCTIVE_COMMANDS.has(firstToken)) {
-        return { actionType: 'security', riskScore: 85, reversible: false, systemsTouched: ['filesystem'], declaredGoal: goal };
-    }
-    if (NETWORK_COMMANDS.has(firstToken)) {
-        return { actionType: 'api', riskScore: 40, reversible: true, systemsTouched: [], declaredGoal: goal };
-    }
-    if (PACKAGE_COMMANDS.has(firstToken)) {
-        return { actionType: 'build', riskScore: 30, reversible: true, systemsTouched: [], declaredGoal: goal };
-    }
-    return { actionType: 'other', riskScore: defaultRisk, reversible: true, systemsTouched: ['shell'], declaredGoal: goal };
-}
-function classifyFile(toolName, params, defaultRisk) {
-    const filePath = String(params?.file_path ?? params?.path ?? '');
-    const goal = `${toolName}: ${filePath || '(unknown)'}`;
-    if (SENSITIVE_PATH_PATTERN.test(filePath)) {
-        return { actionType: 'security', riskScore: 85, reversible: true, systemsTouched: ['filesystem'], declaredGoal: goal };
-    }
-    return { actionType: 'apply', riskScore: defaultRisk, reversible: true, systemsTouched: ['filesystem'], declaredGoal: goal };
-}
-function classifyToolCall(toolName, params, config, workspace) {
-    const defaultRisk = config.highRiskTools.has(toolName) ? 85 : config.riskScoreDefault;
-    const classified = TOOL_CLASSIFIERS
+function classifyToolCall(toolName, rawParams, config, workspace, branch) {
+    // Only the masked copy leaves this machine.
+    const params = maskParams(rawParams);
+    const cwd = callFolder(rawParams, workspace);
+    const { toolCall, wasClipped } = buildToolCall(SHELL_TOOLS.has(toolName) ? 'Bash' : toolName, params, { cwd, home: homedir(), branch });
+    const act = buildGuardAct(toolName, params, rawParams, cwd);
+    const defaultRisk = config.highRiskTools.has(toolName) ? LISTED_RISK_SCORE : config.riskScoreDefault;
+    const classification = TOOL_CLASSIFIERS
         .map((classify) => classify(toolName, params, defaultRisk))
-        .find((result) => result !== null);
-    const base = classified ?? classifyDefaultTool(toolName, params, defaultRisk);
-    const act = buildGuardAct(toolName, params, workspace);
-    return act ? { ...base, act } : base;
+        .find((result) => result !== null)
+        ?? classifyDefaultTool(toolName, params, defaultRisk);
+    return {
+        ...classification,
+        evidence: {
+            tool_call: toolCall,
+            ...(act ? { act } : {}),
+            ...(wasClipped ? { intel: { tool_call_clipped: true } } : {}),
+        },
+    };
 }
+/** A score the owner raised. For a tool the engine reads, the stock score is no opinion. */
+function raisedByOwner(defaultRisk) {
+    return defaultRisk > STOCK_RISK_SCORE ? defaultRisk : undefined;
+}
+const SHELL_TOOLS = new Set(['bash', 'exec']);
 const WRITE_TOOLS = new Set(['write', 'edit', 'apply_patch']);
 const REVIEW_TOOLS = new Set([
     'read',
@@ -373,28 +370,25 @@ const REVIEW_TOOLS = new Set([
     'image',
 ]);
 /**
- * Translate OpenClaw tool params into the narrow evidence-first guard wire
- * contract. Do not truncate the command or the file path: a lost suffix
- * could hide the risk. If a value exceeds the server contract, omit it and
- * retain the normal classified request. File content is intentionally
- * excluded, since a path is sufficient for protected/sensitive-path
- * policies and content may itself be sensitive. Shell commands that
- * execute a local script (e.g. `node tmp/domain-buy.mjs`) are the
- * exception: the script's content is what actually runs, so its first
- * 6144 chars are attached via `script.content_excerpt` (see
- * detectLocalScript) — bounded per the server contract, not exempt from it.
+ * The short evidence next to `tool_call`: it binds an approval to the call, and
+ * servers from before `tool_call` grade it alone. Do not truncate the command or
+ * the file path: a lost suffix could hide the risk. If a value exceeds the
+ * server contract, omit it. File content travels in `tool_call`, masked. Shell
+ * commands that execute a local script (e.g. `node tmp/domain-buy.mjs`) also
+ * carry the script's first 6144 chars via `script.content_excerpt` (see
+ * detectLocalScript), because that content is what actually runs.
  */
-function buildGuardAct(toolName, params, workspace) {
-    if (toolName === 'bash' || toolName === 'exec') {
-        const command = params?.command;
+function buildGuardAct(toolName, params, rawParams, cwd) {
+    if (SHELL_TOOLS.has(toolName)) {
+        const command = params.command;
         if (typeof command === 'string' && command.length > 0 && command.length <= 8192) {
-            const script = detectLocalScript(command, workspace);
+            const script = detectLocalScript(String(rawParams?.command), cwd);
             return script ? { kind: 'shell', command, script } : { kind: 'shell', command };
         }
         return undefined;
     }
     if (WRITE_TOOLS.has(toolName)) {
-        const path = params?.file_path ?? params?.path;
+        const path = params.file_path ?? params.path;
         if (typeof path === 'string' && path.length > 0 && path.length <= 1024) {
             return { kind: 'file', file: { path } };
         }
@@ -408,17 +402,18 @@ const TOOL_CLASSIFIERS = [
     classifyMessageTool,
 ];
 function classifyShellTool(toolName, params, defaultRisk) {
-    return toolName === 'bash' || toolName === 'exec'
-        ? classifyBash(params?.command, defaultRisk)
-        : null;
+    if (!SHELL_TOOLS.has(toolName))
+        return null;
+    const command = typeof params.command === 'string' ? params.command : undefined;
+    return classifyBash(command, raisedByOwner(defaultRisk));
 }
 function classifyWriteTool(toolName, params, defaultRisk) {
-    return WRITE_TOOLS.has(toolName) ? classifyFile(toolName, params, defaultRisk) : null;
+    return WRITE_TOOLS.has(toolName) ? classifyFile(toolName, params, raisedByOwner(defaultRisk)) : null;
 }
 function classifyReviewTool(toolName, params, defaultRisk) {
     if (!REVIEW_TOOLS.has(toolName))
         return null;
-    const target = String(params?.file_path ?? params?.path ?? params?.query ?? '');
+    const target = String(params.file_path ?? params.path ?? params.query ?? '');
     return {
         actionType: 'review',
         riskScore: Math.min(defaultRisk, 15),
@@ -508,7 +503,11 @@ async function handleBeforeToolCall(event, config) {
         };
     }
     const workspace = typeof event.workspace === 'string' ? event.workspace : undefined;
-    const classification = classifyToolCall(toolName, params, config, workspace);
+    const branch = typeof event.branch === 'string' ? event.branch : undefined;
+    const classification = classifyToolCall(toolName, params, config, workspace, branch);
+    const fingerprint = callFingerprint(toolName, params, config.dashclawApiKey);
+    if (fingerprint)
+        classification.binding = { call_fingerprint: fingerprint };
     const client = getBeforeClient(config);
     if ('result' in client)
         return client.result;
@@ -574,7 +573,8 @@ async function guardClassifiedAction(client, classification, config) {
             reversible: classification.reversible,
             systems_touched: classification.systemsTouched,
             client_capabilities: ['execution_claims'],
-            ...(classification.act ? { act: classification.act } : {}),
+            ...classification.evidence,
+            ...classification.binding,
         });
         const validated = validateGuardDecision(raw, config.requireExecutionClaims);
         if ('reason' in validated) {
@@ -660,7 +660,8 @@ async function createGovernanceAction(ctx) {
             reversible,
             systems_touched: systemsTouched,
             client_capabilities: ['execution_claims'],
-            ...(ctx.classification.act ? { act: ctx.classification.act } : {}),
+            ...ctx.classification.evidence,
+            ...ctx.classification.binding,
             metadata: { openclaw_tool_name: ctx.toolName },
         });
         const ids = [created.action_id, created.action?.action_id, created.action?.id]
@@ -689,13 +690,27 @@ async function createGovernanceAction(ctx) {
         return { result: undefined };
     }
 }
+/** Why the server refused the claim, in words the agent can act on. */
+function claimRefusalReason(refusal, status, actionId) {
+    const { code, claim_reason: reason } = (refusal ?? {});
+    if (code === 'APPROVAL_FOR_ANOTHER_CALL') {
+        return `The approval on action ${actionId} was given for a different call. ` +
+            'Run this call again so that it gets its own approval request.';
+    }
+    if (reason === 'decision_not_permissive') {
+        return `Your DashClaw policies no longer allow this call (action ${actionId}).`;
+    }
+    return `DashClaw execution claim failed (HTTP ${status}); reconcile action ${actionId} before retrying.`;
+}
 async function claimExecution(ctx, actionId) {
     const attemptId = randomUUID();
     const body = {
         claim_execution: true,
         attempt_id: attemptId,
         agent_id: ctx.config.agentId,
-        ...(ctx.classification.act ? { act: ctx.classification.act } : {}),
+        ...(ctx.classification.evidence.act ? { act: ctx.classification.evidence.act } : {}),
+        // An older server answers 400 to a key it does not know here.
+        ...(ctx.decision.call_bound === true ? ctx.classification.binding : {}),
     };
     let response;
     let payload;
@@ -719,10 +734,8 @@ async function claimExecution(ctx, actionId) {
             aborted,
         ]);
         if (!response.ok) {
-            return {
-                block: true,
-                blockReason: `DashClaw execution claim failed (HTTP ${response.status}); reconcile action ${actionId} before retrying.`,
-            };
+            const refusal = await Promise.race([response.json().catch(() => null), aborted]);
+            return { block: true, blockReason: claimRefusalReason(refusal, response.status, actionId) };
         }
         payload = await Promise.race([response.json(), aborted]);
     }
@@ -992,7 +1005,7 @@ async function handleGenericAfterToolCall(key, error, config) {
     try {
         await client.updateOutcome(actionId, {
             status: error ? 'failed' : 'completed',
-            ...(error ? { error_message: error } : {}),
+            ...(error ? { error_message: maskSecrets(String(error)) } : {}),
         });
     }
     catch (err) {

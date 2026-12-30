@@ -96,7 +96,8 @@
    "DOCKER_HOST",
    "DOCKER_CONTEXT",
    "COMPOSE_PROJECT_NAME"
-  ]
+  ],
+  "positional": true
  },
  "sub": {
   "run": {
@@ -156,7 +157,8 @@
      "sayNoTarget": "starts a container sharing the host process space"
     }
    ],
-   "envSensitive": false
+   "envSensitive": false,
+   "handler": "dockerrun"
   },
   "container run": {
    "kind": "exec",
@@ -215,7 +217,8 @@
      "sayNoTarget": "starts a container sharing the host process space"
     }
    ],
-   "envSensitive": false
+   "envSensitive": false,
+   "handler": "dockerrun"
   },
   "create": {
    "kind": "change",
@@ -347,7 +350,8 @@
     "remote": true
    },
    "sayNoTarget": "runs a command inside the container",
-   "envSensitive": false
+   "envSensitive": false,
+   "handler": "containerexec"
   },
   "container exec": {
    "kind": "exec",
@@ -361,7 +365,8 @@
     "remote": true
    },
    "sayNoTarget": "runs a command inside the container",
-   "envSensitive": false
+   "envSensitive": false,
+   "handler": "containerexec"
   },
   "ps": {
    "kind": "read",
@@ -433,13 +438,67 @@
    "kind": "read",
    "level": 0,
    "say": "reads Docker information",
-   "envSensitive": false
+   "envSensitive": false,
+   "when": [
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "say": "prints the environment variables of the container {target}",
+     "envSensitive": false,
+     "flag": [
+      "--format",
+      "-f"
+     ],
+     "re": "[{][{][^\\x00]*[.]Env(?:[^A-Za-z]|$)",
+     "target": {
+      "pos": 0
+     },
+     "sayNoTarget": "prints the environment variables of a container"
+    },
+    {
+     "flag": [
+      "--format",
+      "-f"
+     ],
+     "re": "^[^{]*[{][{] *len [^{}]*[}][}][^{]*$",
+     "level": 0,
+     "rule": "",
+     "say": "counts the environment variables of a container"
+    }
+   ]
   },
   "container inspect": {
    "kind": "read",
    "level": 0,
    "say": "reads Docker information",
-   "envSensitive": false
+   "envSensitive": false,
+   "when": [
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "say": "prints the environment variables of the container {target}",
+     "envSensitive": false,
+     "flag": [
+      "--format",
+      "-f"
+     ],
+     "re": "[{][{][^\\x00]*[.]Env(?:[^A-Za-z]|$)",
+     "target": {
+      "pos": 0
+     },
+     "sayNoTarget": "prints the environment variables of a container"
+    },
+    {
+     "flag": [
+      "--format",
+      "-f"
+     ],
+     "re": "^[^{]*[{][{] *len [^{}]*[}][}][^{]*$",
+     "level": 0,
+     "rule": "",
+     "say": "counts the environment variables of a container"
+    }
+   ]
   },
   "image inspect": {
    "kind": "read",
@@ -918,7 +977,7 @@
    "envSensitive": false
   },
   "rm": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "removes the container {target}",
    "target": {
@@ -928,7 +987,7 @@
    "envSensitive": false
   },
   "container rm": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "removes the container {target}",
    "target": {
@@ -938,7 +997,7 @@
    "envSensitive": false
   },
   "container remove": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "removes the container {target}",
    "target": {
@@ -1002,7 +1061,7 @@
    "envSensitive": false
   },
   "container prune": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "removes stopped containers",
    "envSensitive": false
@@ -1043,7 +1102,7 @@
     "rest": true
    },
    "sayNoTarget": "removes the Docker volume",
-   "envSensitive": false
+   "envSensitive": true
   },
   "volume remove": {
    "kind": "destroy",
@@ -1057,7 +1116,7 @@
     "rest": true
    },
    "sayNoTarget": "removes the Docker volume",
-   "envSensitive": false
+   "envSensitive": true
   },
   "volume prune": {
    "kind": "destroy",
@@ -1070,7 +1129,7 @@
    "envSensitive": false
   },
   "system prune": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "removes unused containers, networks and images",
    "when": [
@@ -1078,6 +1137,17 @@
      "flag": [
       "--volumes"
      ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.volume",
+     "say": "removes unused containers, images and volumes",
+     "flags": [
+      "destructive"
+     ],
+     "sayNoTarget": "removes unused containers, images and volumes"
+    },
+    {
+     "re": "^--volumes$",
      "kind": "destroy",
      "level": 2,
      "rule": "H3.volume",
@@ -1593,7 +1663,8 @@
     "remote": true
    },
    "sayNoTarget": "runs a command in the compose service",
-   "envSensitive": false
+   "envSensitive": false,
+   "handler": "containerexec"
   },
   "compose run": {
    "kind": "exec",
@@ -1632,7 +1703,8 @@
      "sayNoTarget": "starts a container with the host filesystem mounted"
     }
    ],
-   "envSensitive": false
+   "envSensitive": false,
+   "handler": "composerun"
   },
   "compose pull": {
    "kind": "change",
@@ -1648,7 +1720,7 @@
    "envSensitive": false
   },
   "compose rm": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "removes stopped compose containers",
    "when": [
@@ -1679,7 +1751,18 @@
    "kind": "read",
    "level": 0,
    "say": "shows the resolved compose file",
-   "envSensitive": false
+   "envSensitive": false,
+   "when": [
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "say": "prints the environment variables that the compose file is filled with",
+     "envSensitive": false,
+     "flag": [
+      "--environment"
+     ]
+    }
+   ]
   },
   "compose watch": {
    "kind": "change",
@@ -1736,7 +1819,7 @@
    "envSensitive": false
   },
   "pod rm": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "removes the pod {target}",
    "target": {
@@ -1778,7 +1861,7 @@
    "envSensitive": false
   },
   "pod prune": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "removes stopped pods",
    "envSensitive": false
@@ -1796,7 +1879,7 @@
    "envSensitive": false
   },
   "kube down": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "removes containers created from a Kubernetes file",
    "envSensitive": false
@@ -1870,6 +1953,16 @@
     "destructive"
    ],
    "envSensitive": false
+  },
+  "volume import": {
+   "kind": "change",
+   "level": 0,
+   "say": "fills a volume from an archive"
+  },
+  "volume export": {
+   "kind": "change",
+   "level": 0,
+   "say": "saves a volume to an archive"
   }
  }
 }

@@ -206,6 +206,12 @@
    "flags": [
     "secret_exposure"
    ]
+  },
+  "index filter": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "creates a changed image index in a registry"
   }
  }
 }

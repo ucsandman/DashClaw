@@ -1,0 +1,18 @@
+{
+  "tool": "taskset",
+  "noun": "taskset",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "shows which processors a process may use",
+    "handler": "wrap",
+    "exec": {
+      "fromPos": 1
+    }
+  },
+  "valueFlags": [
+    "-p",
+    "--pid"
+  ]
+}

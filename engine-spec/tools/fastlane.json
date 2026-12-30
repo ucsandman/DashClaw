@@ -1,0 +1,93 @@
+{
+  "tool": "fastlane",
+  "noun": "fastlane",
+  "domain": "build",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the fastlane task {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "runs fastlane"
+  },
+  "sub": {
+    "run": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the fastlane action {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "runs a fastlane action",
+      "when": [
+        {
+          "all": [
+            {
+              "pos": 0,
+              "re": "^push_to_git_remote$"
+            },
+            {
+              "re": "^force:true$"
+            }
+          ],
+          "kind": "change",
+          "level": 1,
+          "rule": "G.force_push_unknown",
+          "say": "force pushes a branch with fastlane"
+        },
+        {
+          "all": [
+            {
+              "pos": 0,
+              "re": "^push_to_git_remote$"
+            },
+            {
+              "re": "^force:true$"
+            },
+            {
+              "re": "^remote_branch:(?:main|master|trunk|production|release(?:/[^ ]+)?)$"
+            }
+          ],
+          "kind": "destroy",
+          "level": 2,
+          "rule": "H4.force_push_protected",
+          "say": "force pushes a protected branch with fastlane"
+        },
+        {
+          "all": [
+            {
+              "pos": 0,
+              "re": "^reset_git_repo$"
+            },
+            {
+              "re": "^force:true$"
+            }
+          ],
+          "kind": "destroy",
+          "level": 1,
+          "rule": "G.reset_hard",
+          "say": "discards uncommitted changes and untracked files with fastlane"
+        },
+        {
+          "all": [
+            {
+              "pos": 0,
+              "re": "^reset_git_repo$"
+            },
+            {
+              "re": "^force:true$"
+            },
+            {
+              "re": "^disregard_gitignore:true$"
+            }
+          ],
+          "kind": "destroy",
+          "level": 2,
+          "rule": "H1.git_clean_ignored",
+          "say": "deletes untracked and ignored files, which includes env files and local databases"
+        }
+      ]
+    }
+  }
+}

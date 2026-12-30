@@ -3,7 +3,7 @@
  "noun": "age",
  "domain": "misc",
  "fallback": {
-  "kind": "change",
+  "kind": "exec",
   "level": 0,
   "say": "encrypts {target} with age",
   "envSensitive": false,
@@ -31,11 +31,34 @@
      "-o",
      "--output"
     ],
-    "kind": "change",
+    "kind": "exec",
     "level": 0,
     "rule": "",
     "say": "encrypts or decrypts {target} into a file",
     "sayNoTarget": "encrypts or decrypts into a file"
+   },
+   {
+    "all": [
+     {
+      "flag": [
+       "-d",
+       "--decrypt"
+      ]
+     },
+     {
+      "flag": [
+       "-o",
+       "--output"
+      ],
+      "re": "^(?:--[a-z-]+=)?(?:[^ ]*/)?(?:[a-zA-Z0-9_-]*[.]env(?:[.](?:local|prod|production|dev|development|stag|staging|live|secrets?)(?:[.]local)?)?|id_(?:rsa|dsa|ecdsa|ed25519)|[^/ ]+[.](?:key|pem|p12|pfx|p8|ppk|jks)|credentials|[.](?:npmrc|netrc|pypirc|pgpass|git-credentials)|secrets?[.](?:json|ya?ml|toml))$"
+     }
+    ],
+    "kind": "exec",
+    "level": 2,
+    "rule": "H6.secret_write",
+    "say": "writes decrypted data into a secret file",
+    "sayNoTarget": "writes decrypted data into a secret file",
+    "target": {}
    },
    {
     "flag": [
@@ -64,7 +87,7 @@
  ],
  "sub": {
   "": {
-   "kind": "change",
+   "kind": "exec",
    "level": 0,
    "say": "encrypts {target} with age",
    "envSensitive": false,
@@ -92,11 +115,34 @@
       "-o",
       "--output"
      ],
-     "kind": "change",
+     "kind": "exec",
      "level": 0,
      "rule": "",
      "say": "encrypts or decrypts {target} into a file",
      "sayNoTarget": "encrypts or decrypts into a file"
+    },
+    {
+     "all": [
+      {
+       "flag": [
+        "-d",
+        "--decrypt"
+       ]
+      },
+      {
+       "flag": [
+        "-o",
+        "--output"
+       ],
+       "re": "^(?:--[a-z-]+=)?(?:[^ ]*/)?(?:[a-zA-Z0-9_-]*[.]env(?:[.](?:local|prod|production|dev|development|stag|staging|live|secrets?)(?:[.]local)?)?|id_(?:rsa|dsa|ecdsa|ed25519)|[^/ ]+[.](?:key|pem|p12|pfx|p8|ppk|jks)|credentials|[.](?:npmrc|netrc|pypirc|pgpass|git-credentials)|secrets?[.](?:json|ya?ml|toml))$"
+      }
+     ],
+     "kind": "exec",
+     "level": 2,
+     "rule": "H6.secret_write",
+     "say": "writes decrypted data into a secret file",
+     "sayNoTarget": "writes decrypted data into a secret file",
+     "target": {}
     },
     {
      "flag": [

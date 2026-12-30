@@ -1,0 +1,48 @@
+{
+  "tool": "salt-key",
+  "noun": "Salt",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "lists the Salt keys",
+    "when": [
+      {
+        "flag": [
+          "-a",
+          "--accept",
+          "-A",
+          "--accept-all"
+        ],
+        "kind": "change",
+        "level": 1,
+        "rule": "G.access",
+        "say": "lets machines join the Salt server"
+      },
+      {
+        "flag": [
+          "-d",
+          "--delete",
+          "-D",
+          "--delete-all"
+        ],
+        "kind": "destroy",
+        "level": 1,
+        "rule": "G.access",
+        "say": "removes machines from the Salt server"
+      },
+      {
+        "flag": [
+          "-r",
+          "--reject",
+          "-R",
+          "--reject-all"
+        ],
+        "kind": "change",
+        "level": 1,
+        "rule": "G.access",
+        "say": "refuses machines on the Salt server"
+      }
+    ]
+  }
+}

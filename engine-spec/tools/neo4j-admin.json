@@ -1,0 +1,71 @@
+{
+ "tool": "neo4j-admin",
+ "noun": "Neo4j",
+ "domain": "db",
+ "valueFlags": [
+  "--from-path",
+  "--to-path"
+ ],
+ "env": {
+  "positional": true
+ },
+ "sub": {
+  "database load": {
+   "kind": "change",
+   "level": 0,
+   "say": "loads a dump into the Neo4j database {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--overwrite-destination"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.restore_over",
+     "say": "overwrites the Neo4j database {target} with a dump",
+     "flags": [
+      "destructive"
+     ]
+    }
+   ]
+  },
+  "database dump": {
+   "kind": "read",
+   "level": 0,
+   "say": "dumps the Neo4j database {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "database import full": {
+   "kind": "change",
+   "level": 0,
+   "say": "imports data into a Neo4j database",
+   "when": [
+    {
+     "flag": [
+      "--overwrite-destination"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.restore_over",
+     "say": "overwrites a Neo4j database with imported data",
+     "flags": [
+      "destructive"
+     ]
+    }
+   ]
+  }
+ },
+ "verbs": [
+  {
+   "re": "^(?:list|ls|show|get|describe|info|status|logs|log|version|help|inspect|export|diff|plan|validate|config|search|top|history|events)(?:-[a-z-]+)?$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  }
+ ]
+}

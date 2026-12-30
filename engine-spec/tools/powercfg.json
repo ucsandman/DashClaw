@@ -1,0 +1,20 @@
+{
+  "tool": "powercfg",
+  "noun": "Windows power settings",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "N.system_change",
+    "say": "changes the Windows power settings",
+    "when": [
+      {
+        "re": "^[-/](?:query|q|qh|list|l|getactivescheme|availablesleepstates|a|aliases|lastwake|waketimers|devicequery|energy|batteryreport|sleepstudy|systempowerreport|srumutil|requests|requestsoverride|\\?|help)$",
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "shows the Windows power settings"
+      }
+    ]
+  }
+}

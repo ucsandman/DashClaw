@@ -10,7 +10,9 @@
  *    allow_contained (negotiation converts to require_approval — version skew
  *    only tightens).
  */
-import { classifyAct } from './evidence';
+import { toolDomain } from '../engine/spec';
+import type { Effect } from '../engine/types';
+import { engineReportFor } from './engineReport';
 import type { GuardEvalContext } from './types';
 import type { GuardAccumulator } from './evaluate';
 
@@ -30,37 +32,61 @@ export const DB_REF_PREFIX = 'dashclaw/contained-db-';
 const GIT_NETWORK_RE = /\bgit\s+(push|pull|fetch)\b/i;
 
 // Evidence flags that disqualify a `database` shell act from db containment:
-// each one names an effect the ephemeral branch does NOT contain. `ddl` and
-// `whereless` are deliberately absent — those are exactly the acts containment
-// exists for (RFC 2026-09-04, Eligibility).
+// each one names an effect the ephemeral branch does NOT contain. `ddl`,
+// `whereless` and the engine's H2 hold are deliberately absent: those are
+// exactly the acts containment exists for (RFC 2026-09-04, Eligibility).
+// `destructive` says nothing about WHAT is destroyed, so effects outside the
+// database are found by outsideDatabase() instead.
 const DB_DISQUALIFYING_FLAGS = [
-  'destructive', 'secret_exposure', 'remote_exec', 'vcs_dangerous',
+  'secret_exposure', 'remote_exec', 'vcs_dangerous',
   'deploy', 'privilege', 'sensitive_path', 'device_write', 'protected_target',
 ];
+
+const isDatabaseEffect = (e: Effect): boolean => e.op.startsWith('sql.') || toolDomain(e.tool) === 'db';
+
+/** Effects a database branch would not hold back: everything but database work and harmless reads. */
+function outsideDatabase(effects: Effect[]): string[] {
+  return effects.filter((e) => !isDatabaseEffect(e) && !(e.kind === 'read' && e.level === 0)).map((e) => e.op);
+}
 
 export function isContainableAct(context: GuardEvalContext): { eligible: boolean; basis: string } {
   const act = context.act as { kind?: string; command?: string } | undefined;
   if (!act || typeof act !== 'object') return { eligible: false, basis: 'no act attached' };
-  if (act.kind === 'file') return { eligible: true, basis: 'file' };
+  // The act or the tool call, whichever reads worse: a harmless act beside a
+  // harmful tool call must not earn a staging verdict.
+  const report = engineReportFor(context);
+  const flagsOf = (list: string[]) => (list.length > 0 ? ` [${list.join(',')}]` : '');
+  if (act.kind === 'file') {
+    // A held file write reaches outside what a worktree holds back: login
+    // files, credentials, the guard's own settings.
+    if (report?.verdict === 'hold') return { eligible: false, basis: `file act carries a harmful effect${flagsOf(report.rules)}` };
+    return { eligible: true, basis: 'file' };
+  }
   // A declared SQL act stages on a database branch (RFC 2026-09-04). Only
   // callers advertising `allow_contained:db` can receive it, so this branch is
   // reachable for SDK callers only after a later RFC gives them a staging path.
-  if (act.kind === 'sql') return { eligible: true, basis: DB_BASIS };
+  if (act.kind === 'sql') {
+    const outside = outsideDatabase(report?.effects ?? []);
+    if (outside.length > 0) return { eligible: false, basis: `sql act carries non-database effects${flagsOf(outside)}` };
+    return { eligible: true, basis: DB_BASIS };
+  }
   if (act.kind !== 'shell') return { eligible: false, basis: `act kind ${String(act.kind)} is never containable` };
-  const cls = classifyAct(context.act);
-  if (!cls) return { eligible: false, basis: 'unclassifiable shell act' };
+  if (!report) return { eligible: false, basis: 'unclassifiable shell act' };
   // Database shell acts, checked BEFORE the file-ops rule: the classifier's
   // `database` flag proves the effect lands in Postgres, which the branch
   // contains — as long as the act carries no OTHER effect class.
-  if (cls.flags.includes('database')) {
-    const blocking = cls.flags.filter((f) => DB_DISQUALIFYING_FLAGS.includes(f));
+  if (report.flags.includes('database') || report.effects.some(isDatabaseEffect)) {
+    const blocking = [
+      ...report.flags.filter((f) => DB_DISQUALIFYING_FLAGS.includes(f)),
+      ...outsideDatabase(report.effects),
+    ];
     if (blocking.length > 0) {
-      return { eligible: false, basis: `database act carries non-database effects [${blocking.join(',')}]` };
+      return { eligible: false, basis: `database act carries non-database effects${flagsOf(blocking)}` };
     }
     return { eligible: true, basis: DB_BASIS };
   }
-  if (cls.derived_action_type !== 'apply' || cls.flags.length > 0) {
-    return { eligible: false, basis: `shell class ${cls.derived_action_type}${cls.flags.length ? ` [${cls.flags.join(',')}]` : ''} not provably file-scoped` };
+  if (report.actionType !== 'apply' || report.flags.length > 0) {
+    return { eligible: false, basis: `shell class ${report.actionType}${flagsOf(report.flags)} not provably file-scoped` };
   }
   if (typeof act.command === 'string' && GIT_NETWORK_RE.test(act.command)) {
     return { eligible: false, basis: 'git network subcommand' };

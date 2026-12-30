@@ -9,7 +9,16 @@
     "target": {
       "rest": true
     },
-    "sayNoTarget": "opens a text editor"
+    "sayNoTarget": "opens a text editor",
+    "when": [
+      {
+        "re": "(?:^|/)[.]env(?:[.](?:local|prod|production|staging|development))?$|(?:^|/)[.]aws/credentials$|(?:^|/)id_(?:rsa|ed25519|ecdsa)$",
+        "kind": "read",
+        "level": 2,
+        "rule": "H5.read_secret",
+        "say": "opens a secret file in a text editor"
+      }
+    ]
   },
   "sub": {
     "": {
@@ -19,7 +28,16 @@
       "target": {
         "rest": true
       },
-      "sayNoTarget": "opens a text editor"
+      "sayNoTarget": "opens a text editor",
+      "when": [
+        {
+          "re": "(?:^|/)[.]env(?:[.](?:local|prod|production|staging|development))?$|(?:^|/)[.]aws/credentials$|(?:^|/)id_(?:rsa|ed25519|ecdsa)$",
+          "kind": "read",
+          "level": 2,
+          "rule": "H5.read_secret",
+          "say": "opens a secret file in a text editor"
+        }
+      ]
     }
   }
 }

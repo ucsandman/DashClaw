@@ -26,18 +26,31 @@
       "sayNoTarget": "deletes a registry key",
       "when": [
         {
-          "re": "^(?:HKLM|hklm|HKEY_LOCAL_MACHINE)",
-          "say": "deletes the registry key {target}",
-          "rule": "H6.registry",
-          "kind": "destroy",
-          "level": 2
+          "re": "^\"?(?:[Hh][Kk][LlCcUu][MmRrUu]?|[hH][kK][eE][yY]_[A-Za-z_]+):?[\\\\/]?(?:[sS][oO][fF][tT][wW][aA][rR][eE]|[sS][yY][sS][tT][eE][mM]|[sS][aA][mM]|[sS][eE][cC][uU][rR][iI][tT][yY]|[sS][oO][fF][tT][wW][aA][rR][eE][\\\\/]+[mM][iI][cC][rR][oO][sS][oO][fF][tT](?:[\\\\/]+[wW][iI][nN][dD][oO][wW][sS](?: [Nn][Tt])?(?:[\\\\/]+[cC][uU][rR][rR][eE][nN][tT][vV][eE][rR][sS][iI][oO][nN])?)?|[sS][yY][sS][tT][eE][mM][\\\\/]+[cC][uU][rR][rR][eE][nN][tT][cC][oO][nN][tT][rR][oO][lL][sS][eE][tT](?:[\\\\/]+(?:[sS][eE][rR][vV][iI][cC][eE][sS]|[cC][oO][nN][tT][rR][oO][lL]))?)?[\\\\/]?\"?$",
+          "noflag": [
+            "/v",
+            "/V",
+            "/ve",
+            "/VE"
+          ],
+          "level": 2,
+          "rule": "H9.registry_hive",
+          "say": "deletes a whole branch of the Windows registry, {target}",
+          "sayNoTarget": "deletes a whole branch of the Windows registry"
         },
         {
-          "re": "\\\\(?:[rR][uU][nN]|[rR][uU][nN][oO][nN][cC][eE])(?:\\\\|$)",
-          "say": "deletes the registry key {target}",
-          "rule": "H6.registry",
-          "kind": "destroy",
-          "level": 2
+          "all": [
+            {
+              "re": "^\"?(?:[Hh][Kk][LlCcUu][MmRrUu]?|[hH][kK][eE][yY]_[A-Za-z_]+):?[\\\\/]?(?:[sS][oO][fF][tT][wW][aA][rR][eE]|[sS][yY][sS][tT][eE][mM]|[sS][aA][mM]|[sS][eE][cC][uU][rR][iI][tT][yY]|[sS][oO][fF][tT][wW][aA][rR][eE][\\\\/]+[mM][iI][cC][rR][oO][sS][oO][fF][tT](?:[\\\\/]+[wW][iI][nN][dD][oO][wW][sS](?: [Nn][Tt])?(?:[\\\\/]+[cC][uU][rR][rR][eE][nN][tT][vV][eE][rR][sS][iI][oO][nN])?)?|[sS][yY][sS][tT][eE][mM][\\\\/]+[cC][uU][rR][rR][eE][nN][tT][cC][oO][nN][tT][rR][oO][lL][sS][eE][tT](?:[\\\\/]+(?:[sS][eE][rR][vV][iI][cC][eE][sS]|[cC][oO][nN][tT][rR][oO][lL]))?)?[\\\\/]?\"?$"
+            },
+            {
+              "re": "^/[vV][eE]?$"
+            }
+          ],
+          "kind": "change",
+          "level": 1,
+          "rule": "G.registry",
+          "say": "deletes one value from the registry key {target}"
         }
       ]
     },
@@ -52,18 +65,31 @@
       "sayNoTarget": "deletes a registry key",
       "when": [
         {
-          "re": "^(?:HKLM|hklm|HKEY_LOCAL_MACHINE)",
-          "say": "deletes the registry key {target}",
-          "rule": "H6.registry",
-          "kind": "destroy",
-          "level": 2
+          "re": "^\"?(?:[Hh][Kk][LlCcUu][MmRrUu]?|[hH][kK][eE][yY]_[A-Za-z_]+):?[\\\\/]?(?:[sS][oO][fF][tT][wW][aA][rR][eE]|[sS][yY][sS][tT][eE][mM]|[sS][aA][mM]|[sS][eE][cC][uU][rR][iI][tT][yY]|[sS][oO][fF][tT][wW][aA][rR][eE][\\\\/]+[mM][iI][cC][rR][oO][sS][oO][fF][tT](?:[\\\\/]+[wW][iI][nN][dD][oO][wW][sS](?: [Nn][Tt])?(?:[\\\\/]+[cC][uU][rR][rR][eE][nN][tT][vV][eE][rR][sS][iI][oO][nN])?)?|[sS][yY][sS][tT][eE][mM][\\\\/]+[cC][uU][rR][rR][eE][nN][tT][cC][oO][nN][tT][rR][oO][lL][sS][eE][tT](?:[\\\\/]+(?:[sS][eE][rR][vV][iI][cC][eE][sS]|[cC][oO][nN][tT][rR][oO][lL]))?)?[\\\\/]?\"?$",
+          "noflag": [
+            "/v",
+            "/V",
+            "/ve",
+            "/VE"
+          ],
+          "level": 2,
+          "rule": "H9.registry_hive",
+          "say": "deletes a whole branch of the Windows registry, {target}",
+          "sayNoTarget": "deletes a whole branch of the Windows registry"
         },
         {
-          "re": "\\\\(?:[rR][uU][nN]|[rR][uU][nN][oO][nN][cC][eE])(?:\\\\|$)",
-          "say": "deletes the registry key {target}",
-          "rule": "H6.registry",
-          "kind": "destroy",
-          "level": 2
+          "all": [
+            {
+              "re": "^\"?(?:[Hh][Kk][LlCcUu][MmRrUu]?|[hH][kK][eE][yY]_[A-Za-z_]+):?[\\\\/]?(?:[sS][oO][fF][tT][wW][aA][rR][eE]|[sS][yY][sS][tT][eE][mM]|[sS][aA][mM]|[sS][eE][cC][uU][rR][iI][tT][yY]|[sS][oO][fF][tT][wW][aA][rR][eE][\\\\/]+[mM][iI][cC][rR][oO][sS][oO][fF][tT](?:[\\\\/]+[wW][iI][nN][dD][oO][wW][sS](?: [Nn][Tt])?(?:[\\\\/]+[cC][uU][rR][rR][eE][nN][tT][vV][eE][rR][sS][iI][oO][nN])?)?|[sS][yY][sS][tT][eE][mM][\\\\/]+[cC][uU][rR][rR][eE][nN][tT][cC][oO][nN][tT][rR][oO][lL][sS][eE][tT](?:[\\\\/]+(?:[sS][eE][rR][vV][iI][cC][eE][sS]|[cC][oO][nN][tT][rR][oO][lL]))?)?[\\\\/]?\"?$"
+            },
+            {
+              "re": "^/[vV][eE]?$"
+            }
+          ],
+          "kind": "change",
+          "level": 1,
+          "rule": "G.registry",
+          "say": "deletes one value from the registry key {target}"
         }
       ]
     },
@@ -78,18 +104,31 @@
       "sayNoTarget": "deletes a registry key",
       "when": [
         {
-          "re": "^(?:HKLM|hklm|HKEY_LOCAL_MACHINE)",
-          "say": "deletes the registry key {target}",
-          "rule": "H6.registry",
-          "kind": "destroy",
-          "level": 2
+          "re": "^\"?(?:[Hh][Kk][LlCcUu][MmRrUu]?|[hH][kK][eE][yY]_[A-Za-z_]+):?[\\\\/]?(?:[sS][oO][fF][tT][wW][aA][rR][eE]|[sS][yY][sS][tT][eE][mM]|[sS][aA][mM]|[sS][eE][cC][uU][rR][iI][tT][yY]|[sS][oO][fF][tT][wW][aA][rR][eE][\\\\/]+[mM][iI][cC][rR][oO][sS][oO][fF][tT](?:[\\\\/]+[wW][iI][nN][dD][oO][wW][sS](?: [Nn][Tt])?(?:[\\\\/]+[cC][uU][rR][rR][eE][nN][tT][vV][eE][rR][sS][iI][oO][nN])?)?|[sS][yY][sS][tT][eE][mM][\\\\/]+[cC][uU][rR][rR][eE][nN][tT][cC][oO][nN][tT][rR][oO][lL][sS][eE][tT](?:[\\\\/]+(?:[sS][eE][rR][vV][iI][cC][eE][sS]|[cC][oO][nN][tT][rR][oO][lL]))?)?[\\\\/]?\"?$",
+          "noflag": [
+            "/v",
+            "/V",
+            "/ve",
+            "/VE"
+          ],
+          "level": 2,
+          "rule": "H9.registry_hive",
+          "say": "deletes a whole branch of the Windows registry, {target}",
+          "sayNoTarget": "deletes a whole branch of the Windows registry"
         },
         {
-          "re": "\\\\(?:[rR][uU][nN]|[rR][uU][nN][oO][nN][cC][eE])(?:\\\\|$)",
-          "say": "deletes the registry key {target}",
-          "rule": "H6.registry",
-          "kind": "destroy",
-          "level": 2
+          "all": [
+            {
+              "re": "^\"?(?:[Hh][Kk][LlCcUu][MmRrUu]?|[hH][kK][eE][yY]_[A-Za-z_]+):?[\\\\/]?(?:[sS][oO][fF][tT][wW][aA][rR][eE]|[sS][yY][sS][tT][eE][mM]|[sS][aA][mM]|[sS][eE][cC][uU][rR][iI][tT][yY]|[sS][oO][fF][tT][wW][aA][rR][eE][\\\\/]+[mM][iI][cC][rR][oO][sS][oO][fF][tT](?:[\\\\/]+[wW][iI][nN][dD][oO][wW][sS](?: [Nn][Tt])?(?:[\\\\/]+[cC][uU][rR][rR][eE][nN][tT][vV][eE][rR][sS][iI][oO][nN])?)?|[sS][yY][sS][tT][eE][mM][\\\\/]+[cC][uU][rR][rR][eE][nN][tT][cC][oO][nN][tT][rR][oO][lL][sS][eE][tT](?:[\\\\/]+(?:[sS][eE][rR][vV][iI][cC][eE][sS]|[cC][oO][nN][tT][rR][oO][lL]))?)?[\\\\/]?\"?$"
+            },
+            {
+              "re": "^/[vV][eE]?$"
+            }
+          ],
+          "kind": "change",
+          "level": 1,
+          "rule": "G.registry",
+          "say": "deletes one value from the registry key {target}"
         }
       ]
     },
@@ -101,7 +140,175 @@
       "target": {
         "pos": 0
       },
-      "sayNoTarget": "writes to the registry"
+      "sayNoTarget": "writes to the registry",
+      "when": [
+        {
+          "all": [
+            {
+              "re": "[cC][uU][rR][rR][eE][nN][tT][vV][eE][rR][sS][iI][oO][nN][\\\\/]+(?:[pP][oO][lL][iI][cC][iI][eE][sS][\\\\/]+[eE][xX][pP][lL][oO][rR][eE][rR][\\\\/]+)?[rR][uU][nN](?:[oO][nN][cC][eE](?:[eE][xX])?|[sS][eE][rR][vV][iI][cC][eE][sS](?:[oO][nN][cC][eE])?)?(?:[\\\\/]|$)"
+            },
+            {
+              "flag": [
+                "/v",
+                "/V",
+                "/ve",
+                "/VE",
+                "/d",
+                "/D"
+              ]
+            }
+          ],
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "adds a program that starts by itself at every sign in, in the registry key {target}",
+          "sayNoTarget": "adds a program that starts by itself at every sign in"
+        },
+        {
+          "all": [
+            {
+              "re": "[cC][uU][rR][rR][eE][nN][tT][vV][eE][rR][sS][iI][oO][nN][\\\\/]+(?:[pP][oO][lL][iI][cC][iI][eE][sS][\\\\/]+[eE][xX][pP][lL][oO][rR][eE][rR][\\\\/]+)?[rR][uU][nN](?:[oO][nN][cC][eE](?:[eE][xX])?|[sS][eE][rR][vV][iI][cC][eE][sS](?:[oO][nN][cC][eE])?)?(?:[\\\\/]|$)"
+            },
+            {
+              "pos": 1
+            }
+          ],
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "adds a program that starts by itself at every sign in, in the registry key {target}",
+          "sayNoTarget": "adds a program that starts by itself at every sign in"
+        },
+        {
+          "all": [
+            {
+              "re": "[wW][iI][nN][lL][oO][gG][oO][nN]"
+            },
+            {
+              "re": "^(?:[sS][hH][eE][lL][lL]|[uU][sS][eE][rR][iI][nN][iI][tT]|[tT][aA][sS][kK][mM][aA][nN]|[dD][lL][lL][nN][aA][mM][eE])$"
+            }
+          ],
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "changes what Windows starts at sign in, in the registry key {target}",
+          "sayNoTarget": "changes what Windows starts at sign in"
+        },
+        {
+          "re": "^[uU][sS][eE][rR][iI][nN][iI][tT][mM][pP][rR][lL][oO][gG][oO][nN][sS][cC][rR][iI][pP][tT]$",
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "sets a script that runs at every sign in",
+          "sayNoTarget": "sets a script that runs at every sign in"
+        },
+        {
+          "all": [
+            {
+              "re": "[sS][hH][eE][lL][lL] [fF][oO][lL][dD][eE][rR][sS]"
+            },
+            {
+              "re": "^(?:[cC][oO][mM][mM][oO][nN] )?[sS][tT][aA][rR][tT][uU][pP]$"
+            }
+          ],
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "changes the folder of programs that start at sign in",
+          "sayNoTarget": "changes the folder of programs that start at sign in"
+        },
+        {
+          "all": [
+            {
+              "re": "[sS][hH][eE][lL][lL] [fF][oO][lL][dD][eE][rR][sS]"
+            },
+            {
+              "re": "^(?:[cC][oO][mM][mM][oO][nN] )?[sS][tT][aA][rR][tT][uU][pP]$"
+            },
+            {
+              "re": "^(?:%[a-zA-Z]+%|[cC]:[\\\\/]+[pP][rR][oO][gG][rR][aA][mM][dD][aA][tT][aA]|[$][eE][nN][vV]:[a-zA-Z]+|%[uU][sS][eE][rR][pP][rR][oO][fF][iI][lL][eE]%[\\\\/]+[aA][pP][pP][dD][aA][tT][aA][\\\\/]+[rR][oO][aA][mM][iI][nN][gG])[\\\\/]+[mM][iI][cC][rR][oO][sS][oO][fF][tT][\\\\/]+[wW][iI][nN][dD][oO][wW][sS][\\\\/]+[sS][tT][aA][rR][tT] [mM][eE][nN][uU][\\\\/]+[pP][rR][oO][gG][rR][aA][mM][sS][\\\\/]+[sS][tT][aA][rR][tT][uU][pP][\\\\/]?$"
+            }
+          ],
+          "level": 1,
+          "rule": "G.registry",
+          "say": "puts the folder of programs that start at sign in back to the one Windows uses",
+          "sayNoTarget": "puts the folder of programs that start at sign in back to the one Windows uses"
+        },
+        {
+          "all": [
+            {
+              "re": "[\\\\/]+[sS][eE][rR][vV][iI][cC][eE][sS][\\\\/]+"
+            },
+            {
+              "re": "^(?:[iI][mM][aA][gG][eE][pP][aA][tT][hH]|[sS][eE][rR][vV][iI][cC][eE][dD][lL][lL])$"
+            }
+          ],
+          "level": 2,
+          "rule": "H6.service",
+          "say": "changes the program that a Windows service runs, in the registry key {target}",
+          "sayNoTarget": "changes the program that a Windows service runs"
+        },
+        {
+          "all": [
+            {
+              "re": "[\\\\/]+[lL][sS][aA](?:[\\\\/]|$)"
+            },
+            {
+              "re": "^(?:[sS][eE][cC][uU][rR][iI][tT][yY]|[aA][uU][tT][hH][eE][nN][tT][iI][cC][aA][tT][iI][oO][nN]|[nN][oO][tT][iI][fF][iI][cC][aA][tT][iI][oO][nN]) [pP][aA][cC][kK][aA][gG][eE][sS]$"
+            }
+          ],
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "adds a library that Windows loads into its sign in service at every start"
+        },
+        {
+          "all": [
+            {
+              "re": "[iI][mM][aA][gG][eE] [fF][iI][lL][eE] [eE][xX][eE][cC][uU][tT][iI][oO][nN] [oO][pP][tT][iI][oO][nN][sS][\\\\/]"
+            },
+            {
+              "re": "^[dD][eE][bB][uU][gG][gG][eE][rR]$"
+            }
+          ],
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "makes Windows run another program whenever a chosen program starts"
+        },
+        {
+          "all": [
+            {
+              "re": "[sS][iI][lL][eE][nN][tT][pP][rR][oO][cC][eE][sS][sS][eE][xX][iI][tT][\\\\/]"
+            },
+            {
+              "re": "^[mM][oO][nN][iI][tT][oO][rR][pP][rR][oO][cC][eE][sS][sS]$"
+            }
+          ],
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "makes Windows run another program whenever a chosen program ends"
+        },
+        {
+          "all": [
+            {
+              "re": "[wW][iI][nN][sS][oO][cC][kK]2[\\\\/]+[pP][aA][rR][aA][mM][eE][tT][eE][rR][sS][\\\\/]+(?:[nN][aA][mM][eE][sS][pP][aA][cC][eE]|[pP][rR][oO][tT][oO][cC][oO][lL])_[cC][aA][tT][aA][lL][oO][gG]"
+            },
+            {
+              "re": "^[lL][iI][bB][rR][aA][rR][yY][pP][aA][tT][hH]$"
+            }
+          ],
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "adds a library that Windows loads into every program that uses the network"
+        },
+        {
+          "all": [
+            {
+              "re": "[mM][iI][cC][rR][oO][sS][oO][fF][tT][\\\\/]+[cC][oO][mM][mM][aA][nN][dD] [pP][rR][oO][cC][eE][sS][sS][oO][rR]"
+            },
+            {
+              "re": "^[aA][uU][tT][oO][rR][uU][nN]$"
+            }
+          ],
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "sets a command that runs by itself whenever a Windows command prompt opens"
+        }
+      ]
     },
     "Add": {
       "kind": "change",
@@ -111,7 +318,175 @@
       "target": {
         "pos": 0
       },
-      "sayNoTarget": "writes to the registry"
+      "sayNoTarget": "writes to the registry",
+      "when": [
+        {
+          "all": [
+            {
+              "re": "[cC][uU][rR][rR][eE][nN][tT][vV][eE][rR][sS][iI][oO][nN][\\\\/]+(?:[pP][oO][lL][iI][cC][iI][eE][sS][\\\\/]+[eE][xX][pP][lL][oO][rR][eE][rR][\\\\/]+)?[rR][uU][nN](?:[oO][nN][cC][eE](?:[eE][xX])?|[sS][eE][rR][vV][iI][cC][eE][sS](?:[oO][nN][cC][eE])?)?(?:[\\\\/]|$)"
+            },
+            {
+              "flag": [
+                "/v",
+                "/V",
+                "/ve",
+                "/VE",
+                "/d",
+                "/D"
+              ]
+            }
+          ],
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "adds a program that starts by itself at every sign in, in the registry key {target}",
+          "sayNoTarget": "adds a program that starts by itself at every sign in"
+        },
+        {
+          "all": [
+            {
+              "re": "[cC][uU][rR][rR][eE][nN][tT][vV][eE][rR][sS][iI][oO][nN][\\\\/]+(?:[pP][oO][lL][iI][cC][iI][eE][sS][\\\\/]+[eE][xX][pP][lL][oO][rR][eE][rR][\\\\/]+)?[rR][uU][nN](?:[oO][nN][cC][eE](?:[eE][xX])?|[sS][eE][rR][vV][iI][cC][eE][sS](?:[oO][nN][cC][eE])?)?(?:[\\\\/]|$)"
+            },
+            {
+              "pos": 1
+            }
+          ],
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "adds a program that starts by itself at every sign in, in the registry key {target}",
+          "sayNoTarget": "adds a program that starts by itself at every sign in"
+        },
+        {
+          "all": [
+            {
+              "re": "[wW][iI][nN][lL][oO][gG][oO][nN]"
+            },
+            {
+              "re": "^(?:[sS][hH][eE][lL][lL]|[uU][sS][eE][rR][iI][nN][iI][tT]|[tT][aA][sS][kK][mM][aA][nN]|[dD][lL][lL][nN][aA][mM][eE])$"
+            }
+          ],
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "changes what Windows starts at sign in, in the registry key {target}",
+          "sayNoTarget": "changes what Windows starts at sign in"
+        },
+        {
+          "re": "^[uU][sS][eE][rR][iI][nN][iI][tT][mM][pP][rR][lL][oO][gG][oO][nN][sS][cC][rR][iI][pP][tT]$",
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "sets a script that runs at every sign in",
+          "sayNoTarget": "sets a script that runs at every sign in"
+        },
+        {
+          "all": [
+            {
+              "re": "[sS][hH][eE][lL][lL] [fF][oO][lL][dD][eE][rR][sS]"
+            },
+            {
+              "re": "^(?:[cC][oO][mM][mM][oO][nN] )?[sS][tT][aA][rR][tT][uU][pP]$"
+            }
+          ],
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "changes the folder of programs that start at sign in",
+          "sayNoTarget": "changes the folder of programs that start at sign in"
+        },
+        {
+          "all": [
+            {
+              "re": "[sS][hH][eE][lL][lL] [fF][oO][lL][dD][eE][rR][sS]"
+            },
+            {
+              "re": "^(?:[cC][oO][mM][mM][oO][nN] )?[sS][tT][aA][rR][tT][uU][pP]$"
+            },
+            {
+              "re": "^(?:%[a-zA-Z]+%|[cC]:[\\\\/]+[pP][rR][oO][gG][rR][aA][mM][dD][aA][tT][aA]|[$][eE][nN][vV]:[a-zA-Z]+|%[uU][sS][eE][rR][pP][rR][oO][fF][iI][lL][eE]%[\\\\/]+[aA][pP][pP][dD][aA][tT][aA][\\\\/]+[rR][oO][aA][mM][iI][nN][gG])[\\\\/]+[mM][iI][cC][rR][oO][sS][oO][fF][tT][\\\\/]+[wW][iI][nN][dD][oO][wW][sS][\\\\/]+[sS][tT][aA][rR][tT] [mM][eE][nN][uU][\\\\/]+[pP][rR][oO][gG][rR][aA][mM][sS][\\\\/]+[sS][tT][aA][rR][tT][uU][pP][\\\\/]?$"
+            }
+          ],
+          "level": 1,
+          "rule": "G.registry",
+          "say": "puts the folder of programs that start at sign in back to the one Windows uses",
+          "sayNoTarget": "puts the folder of programs that start at sign in back to the one Windows uses"
+        },
+        {
+          "all": [
+            {
+              "re": "[\\\\/]+[sS][eE][rR][vV][iI][cC][eE][sS][\\\\/]+"
+            },
+            {
+              "re": "^(?:[iI][mM][aA][gG][eE][pP][aA][tT][hH]|[sS][eE][rR][vV][iI][cC][eE][dD][lL][lL])$"
+            }
+          ],
+          "level": 2,
+          "rule": "H6.service",
+          "say": "changes the program that a Windows service runs, in the registry key {target}",
+          "sayNoTarget": "changes the program that a Windows service runs"
+        },
+        {
+          "all": [
+            {
+              "re": "[\\\\/]+[lL][sS][aA](?:[\\\\/]|$)"
+            },
+            {
+              "re": "^(?:[sS][eE][cC][uU][rR][iI][tT][yY]|[aA][uU][tT][hH][eE][nN][tT][iI][cC][aA][tT][iI][oO][nN]|[nN][oO][tT][iI][fF][iI][cC][aA][tT][iI][oO][nN]) [pP][aA][cC][kK][aA][gG][eE][sS]$"
+            }
+          ],
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "adds a library that Windows loads into its sign in service at every start"
+        },
+        {
+          "all": [
+            {
+              "re": "[iI][mM][aA][gG][eE] [fF][iI][lL][eE] [eE][xX][eE][cC][uU][tT][iI][oO][nN] [oO][pP][tT][iI][oO][nN][sS][\\\\/]"
+            },
+            {
+              "re": "^[dD][eE][bB][uU][gG][gG][eE][rR]$"
+            }
+          ],
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "makes Windows run another program whenever a chosen program starts"
+        },
+        {
+          "all": [
+            {
+              "re": "[sS][iI][lL][eE][nN][tT][pP][rR][oO][cC][eE][sS][sS][eE][xX][iI][tT][\\\\/]"
+            },
+            {
+              "re": "^[mM][oO][nN][iI][tT][oO][rR][pP][rR][oO][cC][eE][sS][sS]$"
+            }
+          ],
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "makes Windows run another program whenever a chosen program ends"
+        },
+        {
+          "all": [
+            {
+              "re": "[wW][iI][nN][sS][oO][cC][kK]2[\\\\/]+[pP][aA][rR][aA][mM][eE][tT][eE][rR][sS][\\\\/]+(?:[nN][aA][mM][eE][sS][pP][aA][cC][eE]|[pP][rR][oO][tT][oO][cC][oO][lL])_[cC][aA][tT][aA][lL][oO][gG]"
+            },
+            {
+              "re": "^[lL][iI][bB][rR][aA][rR][yY][pP][aA][tT][hH]$"
+            }
+          ],
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "adds a library that Windows loads into every program that uses the network"
+        },
+        {
+          "all": [
+            {
+              "re": "[mM][iI][cC][rR][oO][sS][oO][fF][tT][\\\\/]+[cC][oO][mM][mM][aA][nN][dD] [pP][rR][oO][cC][eE][sS][sS][oO][rR]"
+            },
+            {
+              "re": "^[aA][uU][tT][oO][rR][uU][nN]$"
+            }
+          ],
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "sets a command that runs by itself whenever a Windows command prompt opens"
+        }
+      ]
     },
     "ADD": {
       "kind": "change",
@@ -121,7 +496,175 @@
       "target": {
         "pos": 0
       },
-      "sayNoTarget": "writes to the registry"
+      "sayNoTarget": "writes to the registry",
+      "when": [
+        {
+          "all": [
+            {
+              "re": "[cC][uU][rR][rR][eE][nN][tT][vV][eE][rR][sS][iI][oO][nN][\\\\/]+(?:[pP][oO][lL][iI][cC][iI][eE][sS][\\\\/]+[eE][xX][pP][lL][oO][rR][eE][rR][\\\\/]+)?[rR][uU][nN](?:[oO][nN][cC][eE](?:[eE][xX])?|[sS][eE][rR][vV][iI][cC][eE][sS](?:[oO][nN][cC][eE])?)?(?:[\\\\/]|$)"
+            },
+            {
+              "flag": [
+                "/v",
+                "/V",
+                "/ve",
+                "/VE",
+                "/d",
+                "/D"
+              ]
+            }
+          ],
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "adds a program that starts by itself at every sign in, in the registry key {target}",
+          "sayNoTarget": "adds a program that starts by itself at every sign in"
+        },
+        {
+          "all": [
+            {
+              "re": "[cC][uU][rR][rR][eE][nN][tT][vV][eE][rR][sS][iI][oO][nN][\\\\/]+(?:[pP][oO][lL][iI][cC][iI][eE][sS][\\\\/]+[eE][xX][pP][lL][oO][rR][eE][rR][\\\\/]+)?[rR][uU][nN](?:[oO][nN][cC][eE](?:[eE][xX])?|[sS][eE][rR][vV][iI][cC][eE][sS](?:[oO][nN][cC][eE])?)?(?:[\\\\/]|$)"
+            },
+            {
+              "pos": 1
+            }
+          ],
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "adds a program that starts by itself at every sign in, in the registry key {target}",
+          "sayNoTarget": "adds a program that starts by itself at every sign in"
+        },
+        {
+          "all": [
+            {
+              "re": "[wW][iI][nN][lL][oO][gG][oO][nN]"
+            },
+            {
+              "re": "^(?:[sS][hH][eE][lL][lL]|[uU][sS][eE][rR][iI][nN][iI][tT]|[tT][aA][sS][kK][mM][aA][nN]|[dD][lL][lL][nN][aA][mM][eE])$"
+            }
+          ],
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "changes what Windows starts at sign in, in the registry key {target}",
+          "sayNoTarget": "changes what Windows starts at sign in"
+        },
+        {
+          "re": "^[uU][sS][eE][rR][iI][nN][iI][tT][mM][pP][rR][lL][oO][gG][oO][nN][sS][cC][rR][iI][pP][tT]$",
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "sets a script that runs at every sign in",
+          "sayNoTarget": "sets a script that runs at every sign in"
+        },
+        {
+          "all": [
+            {
+              "re": "[sS][hH][eE][lL][lL] [fF][oO][lL][dD][eE][rR][sS]"
+            },
+            {
+              "re": "^(?:[cC][oO][mM][mM][oO][nN] )?[sS][tT][aA][rR][tT][uU][pP]$"
+            }
+          ],
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "changes the folder of programs that start at sign in",
+          "sayNoTarget": "changes the folder of programs that start at sign in"
+        },
+        {
+          "all": [
+            {
+              "re": "[sS][hH][eE][lL][lL] [fF][oO][lL][dD][eE][rR][sS]"
+            },
+            {
+              "re": "^(?:[cC][oO][mM][mM][oO][nN] )?[sS][tT][aA][rR][tT][uU][pP]$"
+            },
+            {
+              "re": "^(?:%[a-zA-Z]+%|[cC]:[\\\\/]+[pP][rR][oO][gG][rR][aA][mM][dD][aA][tT][aA]|[$][eE][nN][vV]:[a-zA-Z]+|%[uU][sS][eE][rR][pP][rR][oO][fF][iI][lL][eE]%[\\\\/]+[aA][pP][pP][dD][aA][tT][aA][\\\\/]+[rR][oO][aA][mM][iI][nN][gG])[\\\\/]+[mM][iI][cC][rR][oO][sS][oO][fF][tT][\\\\/]+[wW][iI][nN][dD][oO][wW][sS][\\\\/]+[sS][tT][aA][rR][tT] [mM][eE][nN][uU][\\\\/]+[pP][rR][oO][gG][rR][aA][mM][sS][\\\\/]+[sS][tT][aA][rR][tT][uU][pP][\\\\/]?$"
+            }
+          ],
+          "level": 1,
+          "rule": "G.registry",
+          "say": "puts the folder of programs that start at sign in back to the one Windows uses",
+          "sayNoTarget": "puts the folder of programs that start at sign in back to the one Windows uses"
+        },
+        {
+          "all": [
+            {
+              "re": "[\\\\/]+[sS][eE][rR][vV][iI][cC][eE][sS][\\\\/]+"
+            },
+            {
+              "re": "^(?:[iI][mM][aA][gG][eE][pP][aA][tT][hH]|[sS][eE][rR][vV][iI][cC][eE][dD][lL][lL])$"
+            }
+          ],
+          "level": 2,
+          "rule": "H6.service",
+          "say": "changes the program that a Windows service runs, in the registry key {target}",
+          "sayNoTarget": "changes the program that a Windows service runs"
+        },
+        {
+          "all": [
+            {
+              "re": "[\\\\/]+[lL][sS][aA](?:[\\\\/]|$)"
+            },
+            {
+              "re": "^(?:[sS][eE][cC][uU][rR][iI][tT][yY]|[aA][uU][tT][hH][eE][nN][tT][iI][cC][aA][tT][iI][oO][nN]|[nN][oO][tT][iI][fF][iI][cC][aA][tT][iI][oO][nN]) [pP][aA][cC][kK][aA][gG][eE][sS]$"
+            }
+          ],
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "adds a library that Windows loads into its sign in service at every start"
+        },
+        {
+          "all": [
+            {
+              "re": "[iI][mM][aA][gG][eE] [fF][iI][lL][eE] [eE][xX][eE][cC][uU][tT][iI][oO][nN] [oO][pP][tT][iI][oO][nN][sS][\\\\/]"
+            },
+            {
+              "re": "^[dD][eE][bB][uU][gG][gG][eE][rR]$"
+            }
+          ],
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "makes Windows run another program whenever a chosen program starts"
+        },
+        {
+          "all": [
+            {
+              "re": "[sS][iI][lL][eE][nN][tT][pP][rR][oO][cC][eE][sS][sS][eE][xX][iI][tT][\\\\/]"
+            },
+            {
+              "re": "^[mM][oO][nN][iI][tT][oO][rR][pP][rR][oO][cC][eE][sS][sS]$"
+            }
+          ],
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "makes Windows run another program whenever a chosen program ends"
+        },
+        {
+          "all": [
+            {
+              "re": "[wW][iI][nN][sS][oO][cC][kK]2[\\\\/]+[pP][aA][rR][aA][mM][eE][tT][eE][rR][sS][\\\\/]+(?:[nN][aA][mM][eE][sS][pP][aA][cC][eE]|[pP][rR][oO][tT][oO][cC][oO][lL])_[cC][aA][tT][aA][lL][oO][gG]"
+            },
+            {
+              "re": "^[lL][iI][bB][rR][aA][rR][yY][pP][aA][tT][hH]$"
+            }
+          ],
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "adds a library that Windows loads into every program that uses the network"
+        },
+        {
+          "all": [
+            {
+              "re": "[mM][iI][cC][rR][oO][sS][oO][fF][tT][\\\\/]+[cC][oO][mM][mM][aA][nN][dD] [pP][rR][oO][cC][eE][sS][sS][oO][rR]"
+            },
+            {
+              "re": "^[aA][uU][tT][oO][rR][uU][nN]$"
+            }
+          ],
+          "level": 2,
+          "rule": "H6.autostart",
+          "say": "sets a command that runs by itself whenever a Windows command prompt opens"
+        }
+      ]
     },
     "Query": {
       "kind": "read",
@@ -141,17 +684,56 @@
     "export": {
       "kind": "read",
       "level": 0,
-      "say": "exports part of the registry"
+      "say": "exports part of the registry",
+      "when": [
+        {
+          "re": "^\"?(?:[hH][kK][lL][mM]|[hH][kK][eE][yY]_[lL][oO][cC][aA][lL]_[mM][aA][cC][hH][iI][nN][eE]):?[\\\\/]+(?:[sS][aA][mM]|[sS][eE][cC][uU][rR][iI][tT][yY]|[sS][yY][sS][tT][eE][mM])\"?$",
+          "kind": "read",
+          "level": 2,
+          "rule": "H5.password_hashes",
+          "say": "copies the Windows password database {target}",
+          "sayNoTarget": "copies the Windows password database",
+          "target": {
+            "pos": 0
+          }
+        }
+      ]
     },
     "Export": {
       "kind": "read",
       "level": 0,
-      "say": "exports part of the registry"
+      "say": "exports part of the registry",
+      "when": [
+        {
+          "re": "^\"?(?:[hH][kK][lL][mM]|[hH][kK][eE][yY]_[lL][oO][cC][aA][lL]_[mM][aA][cC][hH][iI][nN][eE]):?[\\\\/]+(?:[sS][aA][mM]|[sS][eE][cC][uU][rR][iI][tT][yY]|[sS][yY][sS][tT][eE][mM])\"?$",
+          "kind": "read",
+          "level": 2,
+          "rule": "H5.password_hashes",
+          "say": "copies the Windows password database {target}",
+          "sayNoTarget": "copies the Windows password database",
+          "target": {
+            "pos": 0
+          }
+        }
+      ]
     },
     "EXPORT": {
       "kind": "read",
       "level": 0,
-      "say": "exports part of the registry"
+      "say": "exports part of the registry",
+      "when": [
+        {
+          "re": "^\"?(?:[hH][kK][lL][mM]|[hH][kK][eE][yY]_[lL][oO][cC][aA][lL]_[mM][aA][cC][hH][iI][nN][eE]):?[\\\\/]+(?:[sS][aA][mM]|[sS][eE][cC][uU][rR][iI][tT][yY]|[sS][yY][sS][tT][eE][mM])\"?$",
+          "kind": "read",
+          "level": 2,
+          "rule": "H5.password_hashes",
+          "say": "copies the Windows password database {target}",
+          "sayNoTarget": "copies the Windows password database",
+          "target": {
+            "pos": 0
+          }
+        }
+      ]
     },
     "Import": {
       "kind": "change",
@@ -174,17 +756,56 @@
     "Save": {
       "kind": "read",
       "level": 0,
-      "say": "saves part of the registry"
+      "say": "saves part of the registry",
+      "when": [
+        {
+          "re": "^\"?(?:[hH][kK][lL][mM]|[hH][kK][eE][yY]_[lL][oO][cC][aA][lL]_[mM][aA][cC][hH][iI][nN][eE]):?[\\\\/]+(?:[sS][aA][mM]|[sS][eE][cC][uU][rR][iI][tT][yY]|[sS][yY][sS][tT][eE][mM])\"?$",
+          "kind": "read",
+          "level": 2,
+          "rule": "H5.password_hashes",
+          "say": "copies the Windows password database {target}",
+          "sayNoTarget": "copies the Windows password database",
+          "target": {
+            "pos": 0
+          }
+        }
+      ]
     },
     "SAVE": {
       "kind": "read",
       "level": 0,
-      "say": "saves part of the registry"
+      "say": "saves part of the registry",
+      "when": [
+        {
+          "re": "^\"?(?:[hH][kK][lL][mM]|[hH][kK][eE][yY]_[lL][oO][cC][aA][lL]_[mM][aA][cC][hH][iI][nN][eE]):?[\\\\/]+(?:[sS][aA][mM]|[sS][eE][cC][uU][rR][iI][tT][yY]|[sS][yY][sS][tT][eE][mM])\"?$",
+          "kind": "read",
+          "level": 2,
+          "rule": "H5.password_hashes",
+          "say": "copies the Windows password database {target}",
+          "sayNoTarget": "copies the Windows password database",
+          "target": {
+            "pos": 0
+          }
+        }
+      ]
     },
     "save": {
       "kind": "read",
       "level": 0,
-      "say": "saves part of the registry"
+      "say": "saves part of the registry",
+      "when": [
+        {
+          "re": "^\"?(?:[hH][kK][lL][mM]|[hH][kK][eE][yY]_[lL][oO][cC][aA][lL]_[mM][aA][cC][hH][iI][nN][eE]):?[\\\\/]+(?:[sS][aA][mM]|[sS][eE][cC][uU][rR][iI][tT][yY]|[sS][yY][sS][tT][eE][mM])\"?$",
+          "kind": "read",
+          "level": 2,
+          "rule": "H5.password_hashes",
+          "say": "copies the Windows password database {target}",
+          "sayNoTarget": "copies the Windows password database",
+          "target": {
+            "pos": 0
+          }
+        }
+      ]
     },
     "COPY": {
       "kind": "change",
@@ -244,6 +865,9 @@
   "valueFlags": [
     "/v",
     "/d",
-    "/t"
+    "/t",
+    "/V",
+    "/D",
+    "/T"
   ]
 }

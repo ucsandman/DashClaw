@@ -19,5 +19,8 @@
         "pos": 0
       }
     }
-  }
+  },
+  "aliases": [
+    "gdirname"
+  ]
 }

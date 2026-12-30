@@ -61,6 +61,8 @@ interface HostTables {
 interface Pattern {
   from: 'home' | 'abs';
   segs: string[];
+  /** A segment without a wildcard that every match must contain, or ''. */
+  key: string;
 }
 
 /** root: '' posix, 'C:' drive, '//' network share, '$' unknown base. */
@@ -101,9 +103,13 @@ function upperAscii(s: string): string {
 function compile(list: string[]): Pattern[] {
   const out: Pattern[] = [];
   for (const text of list) {
-    if (text.startsWith('~/')) out.push({ from: 'home', segs: text.slice(2).split('/') });
-    else if (text.startsWith('/')) out.push({ from: 'abs', segs: text.slice(1).split('/') });
-    else out.push({ from: 'abs', segs: text.split('/') });
+    const home = text.startsWith('~/');
+    const segs = (home ? text.slice(2) : text.startsWith('/') ? text.slice(1) : text).split('/');
+    let key = '';
+    for (const seg of segs) {
+      if (!seg.includes('*') && !seg.includes('?')) key = seg;
+    }
+    out.push({ from: home ? 'home' : 'abs', segs: segs, key: key });
   }
   return out;
 }
@@ -195,13 +201,13 @@ function segsMatch(pat: string[], pi: number, segs: string[], si: number, aimed:
   return segMatch(at(pat, pi), at(segs, si), aimed) && segsMatch(pat, pi + 1, segs, si + 1, aimed);
 }
 
+/** aimed: the path holds a glob that may stand for a name of the table. */
 function anyMatch(patterns: Pattern[], abs: string[], home: string[] | null, aimed: boolean): boolean {
   for (const pat of patterns) {
-    if (pat.from === 'home') {
-      if (home !== null && segsMatch(pat.segs, 0, home, 0, aimed)) return true;
-    } else if (segsMatch(pat.segs, 0, abs, 0, aimed)) {
-      return true;
-    }
+    const segs = pat.from === 'home' ? home : abs;
+    // most patterns name a folder or file the path does not have: no need to walk those
+    if (segs === null || (!aimed && pat.key !== '' && !segs.includes(pat.key))) continue;
+    if (segsMatch(pat.segs, 0, segs, 0, aimed)) return true;
   }
   return false;
 }
@@ -481,25 +487,27 @@ function classifyNorm(n: Norm, cwd: Norm, home: Norm): string {
   if (rel !== null) names = rel;
   else if (inHome !== null) names = inHome;
   const found: string[] = [];
+  // only a path with a glob in it can be aimed at a table name
+  const aimed = abs.some(hasGlob);
 
-  if (!unknownBase && anyMatch(DEVICE, abs, null, true)) found.push('device');
+  if (!unknownBase && anyMatch(DEVICE, abs, null, aimed)) found.push('device');
   if (inHome !== null && inHome.length === 0) found.push('home');
   if (inHome !== null && inHome.length === 1) found.push('home_top');
   if (rel !== null && rel.length === 0) found.push('cwd');
   if (!unknownBase && rel === null && below(n, cwd) !== null) found.push('cwd_parent');
 
-  const githook = anyMatch(GITHOOK, abs, inHome, true);
+  const githook = anyMatch(GITHOOK, abs, inHome, aimed);
   if (githook) found.push('githook');
-  else if (anyMatch(VCS, abs, inHome, true)) found.push('vcs');
-  if (anyMatch(GUARD, abs, inHome, true)) found.push('guard');
-  const startup = anyMatch(STARTUP, abs, inHome, true);
+  else if (anyMatch(VCS, abs, inHome, aimed)) found.push('vcs');
+  if (anyMatch(GUARD, abs, inHome, aimed)) found.push('guard');
+  const startup = anyMatch(STARTUP, abs, inHome, aimed);
   if (startup) found.push('startup');
   // authorized_keys and config sit in the credential tree but are startup files.
-  else if (anyMatch(CREDENTIAL, abs, inHome, true) && !anyMatch(NOT_CREDENTIAL, abs, inHome, false)) found.push('credential');
-  if (anyMatch(ABSOLUTE_SECRET, abs, null, true)) found.push('secret');
+  else if (anyMatch(CREDENTIAL, abs, inHome, aimed) && !anyMatch(NOT_CREDENTIAL, abs, inHome, false)) found.push('credential');
+  if (anyMatch(ABSOLUTE_SECRET, abs, null, aimed)) found.push('secret');
   else if (anyMatch(PLACEHOLDER, names, null, false)) found.push('placeholder');
-  else if (anyMatch(SECRET, names, null, true) && !anyMatch(NOT_SECRET, names, null, false) && !anyMatch(PUBLIC_CERTS, abs, null, false)) found.push('secret');
-  if (anyMatch(CI, abs, inHome, true)) found.push('ci');
+  else if (anyMatch(SECRET, names, null, aimed) && !anyMatch(NOT_SECRET, names, null, false) && !anyMatch(PUBLIC_CERTS, abs, null, false)) found.push('secret');
+  if (anyMatch(CI, abs, inHome, aimed)) found.push('ci');
 
   const tempTree = !unknownBase && anyMatch(TEMP, abs, inHome, false);
   // Outside the project a production word cancels a test word: "/data/prod/test".
@@ -513,7 +521,7 @@ function classifyNorm(n: Norm, cwd: Norm, home: Norm): string {
   // A named file inside a system tree keeps its own, more exact class.
   const exact = tempTree || ['guard', 'startup', 'credential', 'secret'].some((c) => found.includes(c));
   const hosted = rel !== null && anyMatch(SYSTEM_PROJECTS, absSegs(cwd), null, false);
-  if (!unknownBase && !exact && !hosted && anyMatch(SYSTEM, abs, null, true)) found.push('system');
+  if (!unknownBase && !exact && !hosted && anyMatch(SYSTEM, abs, null, aimed)) found.push('system');
 
   const dynamic = unknownBase || n.segs.some((s) => s.includes('$'));
   if (rel !== null && rel.length > 0) found.push(dynamic ? 'dynamic' : projectClass(rel, n.dir));

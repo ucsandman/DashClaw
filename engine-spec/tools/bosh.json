@@ -1,0 +1,127 @@
+{
+  "tool": "bosh",
+  "noun": "BOSH",
+  "domain": "platform",
+  "valueFlags": [
+    "-e",
+    "--environment",
+    "-d",
+    "--deployment",
+    "--client",
+    "--client-secret",
+    "--ca-cert",
+    "--config"
+  ],
+  "env": {
+    "flags": [
+      "-e",
+      "--environment",
+      "-d",
+      "--deployment"
+    ]
+  },
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?version$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "deployments": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the deployments"
+    },
+    "deps": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the deployments"
+    },
+    "vms": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the virtual machines of the deployments"
+    },
+    "instances": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the servers of the deployments"
+    },
+    "releases": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the uploaded releases"
+    },
+    "stemcells": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the uploaded system images"
+    },
+    "tasks": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the tasks"
+    },
+    "task": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows a task"
+    },
+    "logs": {
+      "kind": "change",
+      "level": 0,
+      "say": "downloads the logs of a deployment"
+    },
+    "manifest": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the settings of a deployment"
+    },
+    "environments": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the environments"
+    },
+    "deploy": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "changes a deployment"
+    },
+    "ssh": {
+      "kind": "exec",
+      "level": 1,
+      "rule": "N.remote_command",
+      "say": "opens a shell on a server of a deployment"
+    },
+    "delete-deployment": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H3.platform_delete",
+      "say": "deletes a whole deployment",
+      "flags": [
+        "destructive"
+      ]
+    },
+    "upload-release": {
+      "kind": "send",
+      "level": 0,
+      "say": "uploads a release"
+    },
+    "upload-stemcell": {
+      "kind": "send",
+      "level": 0,
+      "say": "uploads a system image"
+    }
+  }
+}

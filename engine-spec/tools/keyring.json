@@ -17,9 +17,9 @@
   },
   "set": {
    "kind": "change",
-   "level": 1,
+   "level": 2,
    "say": "stores a password in the system keyring",
-   "rule": "G.credential_change"
+   "rule": "H6.credential_store"
   },
   "del": {
    "kind": "destroy",

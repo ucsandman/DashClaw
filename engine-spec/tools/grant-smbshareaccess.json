@@ -1,0 +1,11 @@
+{
+  "tool": "grant-smbshareaccess",
+  "noun": "network shares",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes who can use a network share",
+    "rule": "G.listener"
+  }
+}

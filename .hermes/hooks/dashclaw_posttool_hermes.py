@@ -42,7 +42,7 @@ def main() -> int:
         input=json.dumps(payload).encode("utf-8"),
         capture_output=True,
         env=env,
-        timeout=int(os.environ.get("DASHCLAW_POSTTOOL_TIMEOUT") or "15"),
+        timeout=float(os.environ.get("DASHCLAW_POSTTOOL_TIMEOUT") or "15"),
     )
 
     # Hermes post-hooks never block; always emit no-op.

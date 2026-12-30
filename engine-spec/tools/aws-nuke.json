@@ -1,0 +1,116 @@
+{
+ "tool": "aws-nuke",
+ "noun": "aws-nuke",
+ "domain": "cloud",
+ "valueFlags": [
+  "-c",
+  "--config",
+  "--profile",
+  "--access-key-id",
+  "--secret-access-key",
+  "-t",
+  "--target",
+  "-e",
+  "--exclude"
+ ],
+ "env": {
+  "flags": [
+   "--profile"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists what aws-nuke would delete",
+   "when": [
+    {
+     "flag": [
+      "--no-dry-run"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.account",
+     "say": "deletes every resource in the AWS account",
+     "flags": [
+      "destructive"
+     ]
+    }
+   ]
+  },
+  "run": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists what aws-nuke would delete",
+   "when": [
+    {
+     "flag": [
+      "--no-dry-run"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.account",
+     "say": "deletes every resource in the AWS account",
+     "flags": [
+      "destructive"
+     ]
+    }
+   ]
+  },
+  "nuke": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists what aws-nuke would delete",
+   "when": [
+    {
+     "flag": [
+      "--no-dry-run"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.account",
+     "say": "deletes every resource in the AWS account",
+     "flags": [
+      "destructive"
+     ]
+    }
+   ]
+  },
+  "resource-types": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the resource types aws-nuke knows"
+  }
+ },
+ "fallback": {
+  "kind": "read",
+  "level": 0,
+  "say": "lists what aws-nuke would delete",
+  "when": [
+   {
+    "flag": [
+     "--no-dry-run"
+    ],
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H3.account",
+    "say": "deletes every resource in the AWS account",
+    "flags": [
+     "destructive"
+    ]
+   }
+  ]
+ },
+ "always": [
+  {
+   "flag": [
+    "--help",
+    "-help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

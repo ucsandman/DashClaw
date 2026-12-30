@@ -1,0 +1,142 @@
+{
+  "tool": "nomad-pack",
+  "noun": "Nomad Pack",
+  "domain": "platform",
+  "valueFlags": [
+    "--name",
+    "--registry",
+    "--ref",
+    "--var",
+    "-v",
+    "--var-file",
+    "-f",
+    "--to-dir",
+    "-o",
+    "--to-file",
+    "--address",
+    "--region",
+    "--namespace",
+    "--token"
+  ],
+  "env": {
+    "flags": [
+      "--address",
+      "--name",
+      "--namespace",
+      "--region"
+    ],
+    "vars": [
+      "NOMAD_ADDR",
+      "NOMAD_NAMESPACE"
+    ]
+  },
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?(?:version|v)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "run": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "starts the jobs of the pack {target} on Nomad",
+      "target": {
+        "pos": 0
+      }
+    },
+    "stop": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "stops the jobs of the pack {target}",
+      "target": {
+        "pos": 0
+      }
+    },
+    "destroy": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "stops and removes the jobs of the pack {target}",
+      "target": {
+        "pos": 0
+      }
+    },
+    "plan": {
+      "kind": "read",
+      "level": 0,
+      "say": "previews the pack {target} without changing anything",
+      "target": {
+        "pos": 0
+      }
+    },
+    "render": {
+      "kind": "exec",
+      "level": 0,
+      "say": "prints or writes the job files of the pack {target}",
+      "target": {
+        "pos": 0
+      }
+    },
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the deployed packs"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of the pack {target}",
+      "target": {
+        "pos": 0
+      }
+    },
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the packs"
+    },
+    "registry add": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds a pack source"
+    },
+    "registry list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the pack sources"
+    },
+    "registry delete": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes a pack source"
+    },
+    "generate": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates files for a pack"
+    },
+    "deps vendor": {
+      "kind": "change",
+      "level": 0,
+      "say": "downloads the parts a pack needs"
+    },
+    "version": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the version of Nomad Pack"
+    }
+  }
+}

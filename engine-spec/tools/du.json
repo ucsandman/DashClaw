@@ -26,5 +26,8 @@
     "-d",
     "--max-depth",
     "--exclude"
+  ],
+  "aliases": [
+    "gdu"
   ]
 }

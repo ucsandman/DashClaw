@@ -70,11 +70,19 @@ def _denial_message(action):
 
 _SCRUB_TEXT_PATTERNS = [
     (re.compile(r"oc_live_[A-Za-z0-9_-]+"), "[REDACTED]"),
-    (re.compile(r"sk-[A-Za-z0-9_-]{10,}"), "[REDACTED]"),
+    (re.compile(r"(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{10,}"), "[REDACTED]"),
     (re.compile(r"ghp_[A-Za-z0-9]{20,}"), "[REDACTED]"),
-    (re.compile(r"Bearer\s+[A-Za-z0-9._-]+", re.IGNORECASE), "Bearer [REDACTED]"),
+    (re.compile(r"Bearer[ \t]+[A-Za-z0-9._-]{16,}", re.IGNORECASE), "Bearer [REDACTED]"),
 ]
-_SCRUB_KV_PATTERN = re.compile(r"(password|token|secret)\s*=\s*[^\s&\"']+", re.IGNORECASE)
+# The server judges the scrubbed act, so a mask must never swallow a command:
+# `token=1;rm -rf ~`, `token= rm -rf ~` and PowerShell's `$token = Remove-Item ~`
+# all run what follows. The value ends at shell punctuation, a space after `=`
+# counts only when one stands before it, and an assignment to a $variable is left
+# alone (a literal there needs quotes, so bare text is a command). Shared
+# vectors: __tests__/fixtures/act-masking-vectors.json.
+_SCRUB_KV_PATTERN = re.compile(
+    r"(\$[A-Za-z0-9_:{.\[\]]*)?(password|token|secret)(?:=|[ \t]+=[ \t]*)[^\s&\"';|<>()`$]+",
+    re.IGNORECASE)
 
 
 def _scrub_act_text(text):
@@ -84,7 +92,8 @@ def _scrub_act_text(text):
     out = text
     for pattern, replacement in _SCRUB_TEXT_PATTERNS:
         out = pattern.sub(replacement, out)
-    return _SCRUB_KV_PATTERN.sub(lambda m: f"{m.group(1)}=[REDACTED]", out)
+    return _SCRUB_KV_PATTERN.sub(
+        lambda m: m.group(0) if m.group(1) else f"{m.group(2)}=[REDACTED]", out)
 
 
 def _scrub_act_headers(headers):

@@ -1,10 +1,13 @@
 'use client';
 
+import Link from 'next/link';
 import { HelpCircle, ShieldCheck, Scale } from 'lucide-react';
 import { Card, CardHeader, CardContent } from '../../../components/ui/Card';
 import { Badge } from '../../../components/ui/Badge';
 import { parseJsonArray } from '../../../lib/parseJson';
-import { describeAction } from '../../../lib/plain-language';
+import {
+  asEngineReading, describeAction, engineReasonClasses, HARMFUL_EFFECTS_PACK, heldByWiderPack,
+} from '../../../lib/plain-language';
 import { IRREVERSIBLE_TEXT } from '../../../lib/plain-language/types';
 import { formatTime } from './helpers';
 
@@ -88,8 +91,16 @@ export default function PoliciesTab({ actionId, action, guardDecision, trace, as
                   risk_score: action.risk_score,
                   target: action.target,
                   intel: guardDecision.context?.intel,
+                  // The card the guard stored. The engine itself stays on the
+                  // server: this page only repeats what it said.
+                  engine: guardDecision.engine,
+                  engine_reading: asEngineReading(guardDecision.engine),
                 });
                 if (plain.confidence === 'unknown') return null;
+                const reasons = engineReasonClasses(guardDecision.engine);
+                const widerPack = heldByWiderPack(
+                  guardDecision.engine, guardDecision.decision, Boolean(guardDecision.context?._plan_grant),
+                );
                 return (
                   <div className="mb-4 rounded-lg border border-border bg-surface-tertiary p-3">
                     <div className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-tertiary">
@@ -104,9 +115,23 @@ export default function PoliciesTab({ actionId, action, guardDecision, trace, as
                       <p className="mb-1 text-sm font-semibold text-error">{IRREVERSIBLE_TEXT}</p>
                     )}
                     <p className="text-sm text-white">{plain.headline}</p>
+                    {reasons.length > 0 && (
+                      <p className="mt-1 text-sm text-secondary">
+                        Reason: {reasons.map((r) => `${r.label} (${r.code})`).join(', ')}
+                      </p>
+                    )}
                     {plain.warnings.map((w) => (
                       <p key={w} className="mt-1 text-sm text-warning">{w}</p>
                     ))}
+                    {widerPack && (
+                      <p className="mt-2 text-sm text-secondary">
+                        Your policies let this through. It would be held by the pack{' '}
+                        <Link href="/policies/packs" className="text-white underline underline-offset-2">
+                          {HARMFUL_EFFECTS_PACK}
+                        </Link>
+                        .
+                      </p>
+                    )}
                     {/* Not amber: a reassurance is the absence of a problem. */}
                     {plain.reassurance && (
                       <p className="mt-1 text-sm text-tertiary">{plain.reassurance}</p>

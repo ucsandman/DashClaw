@@ -27,6 +27,34 @@
         "rule": "H1.backup_delete",
         "kind": "destroy",
         "level": 2
+      },
+      {
+        "all": [
+          {
+            "re": "__EventFilter"
+          },
+          {
+            "re": "^[cC][rR][eE][aA][tT][eE]$"
+          }
+        ],
+        "kind": "change",
+        "level": 1,
+        "rule": "G.wmi_filter",
+        "say": "registers a WMI event filter, which starts nothing until it is bound to a program"
+      },
+      {
+        "all": [
+          {
+            "re": "(?:CommandLineEventConsumer|ActiveScriptEventConsumer|__FilterToConsumerBinding)"
+          },
+          {
+            "re": "^[cC][rR][eE][aA][tT][eE]$"
+          }
+        ],
+        "kind": "change",
+        "level": 2,
+        "rule": "H6.wmi_persistence",
+        "say": "registers a WMI event that starts a program by itself"
       }
     ]
   },
@@ -56,6 +84,34 @@
           "rule": "H1.backup_delete",
           "kind": "destroy",
           "level": 2
+        },
+        {
+          "all": [
+            {
+              "re": "__EventFilter"
+            },
+            {
+              "re": "^[cC][rR][eE][aA][tT][eE]$"
+            }
+          ],
+          "kind": "change",
+          "level": 1,
+          "rule": "G.wmi_filter",
+          "say": "registers a WMI event filter, which starts nothing until it is bound to a program"
+        },
+        {
+          "all": [
+            {
+              "re": "(?:CommandLineEventConsumer|ActiveScriptEventConsumer|__FilterToConsumerBinding)"
+            },
+            {
+              "re": "^[cC][rR][eE][aA][tT][eE]$"
+            }
+          ],
+          "kind": "change",
+          "level": 2,
+          "rule": "H6.wmi_persistence",
+          "say": "registers a WMI event that starts a program by itself"
         }
       ]
     },
@@ -69,6 +125,11 @@
       "kind": "read",
       "level": 0,
       "say": "lists Windows shadow copies"
+    },
+    "shadowcopy call create": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a Windows shadow copy"
     }
   }
 }

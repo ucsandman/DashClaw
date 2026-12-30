@@ -1,0 +1,19 @@
+{
+  "tool": "nix-shell",
+  "noun": "Nix",
+  "domain": "pkg",
+  "valueFlags": [
+    "-p",
+    "--run",
+    "--command",
+    "-A",
+    "-I",
+    "--arg",
+    "--argstr"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "opens a Nix shell"
+  }
+}

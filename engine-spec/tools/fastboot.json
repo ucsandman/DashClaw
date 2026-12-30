@@ -1,0 +1,106 @@
+{
+  "tool": "fastboot",
+  "noun": "fastboot",
+  "domain": "sys",
+  "valueFlags": [
+    "-s",
+    "--slot"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "G.disk",
+    "say": "controls an Android device in its boot loader",
+    "when": [
+      {
+        "flag": [
+          "-w"
+        ],
+        "kind": "destroy",
+        "level": 2,
+        "rule": "H1.device",
+        "say": "erases all user data on an Android device"
+      }
+    ]
+  },
+  "sub": {
+    "devices": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists connected Android devices"
+    },
+    "getvar": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads a value from an Android device"
+    },
+    "help": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows help for fastboot"
+    },
+    "reboot": {
+      "kind": "change",
+      "level": 0,
+      "say": "restarts an Android device"
+    },
+    "continue": {
+      "kind": "change",
+      "level": 0,
+      "say": "starts an Android device"
+    },
+    "boot": {
+      "kind": "change",
+      "level": 0,
+      "say": "starts an Android device from an image"
+    },
+    "erase": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H1.device",
+      "say": "erases the partition {target} of an Android device",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "erases a partition of an Android device"
+    },
+    "format": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H1.device",
+      "say": "formats the partition {target} of an Android device",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "formats a partition of an Android device"
+    },
+    "flash": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H1.device",
+      "say": "overwrites the partition {target} of an Android device",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "overwrites a partition of an Android device"
+    },
+    "flashall": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H1.device",
+      "say": "overwrites the partitions of an Android device"
+    },
+    "flashing": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H1.device",
+      "say": "locks or unlocks an Android device, which erases it"
+    },
+    "oem": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.disk",
+      "say": "runs a maker command on an Android device"
+    }
+  }
+}

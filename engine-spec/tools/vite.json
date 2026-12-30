@@ -16,7 +16,28 @@
     "build": {
       "kind": "change",
       "level": 0,
-      "say": "builds the app with Vite"
+      "say": "builds the app with Vite",
+      "when": [
+        {
+          "all": [
+            {
+              "flag": [
+                "--emptyOutDir"
+              ]
+            },
+            {
+              "flag": [
+                "--outDir"
+              ],
+              "re": "^(?:[.]/?|[.][.](?:/[.][.])*/?|/|~/?|[$]HOME/?|[$]PWD/?|src/?)$"
+            }
+          ],
+          "kind": "destroy",
+          "level": 2,
+          "rule": "H1.cwd",
+          "say": "empties the output folder first, and that folder holds the project"
+        }
+      ]
     },
     "dev": {
       "kind": "exec",
@@ -38,5 +59,8 @@
       "level": 0,
       "say": "prepares dependencies with Vite"
     }
-  }
+  },
+  "valueFlags": [
+    "--outDir"
+  ]
 }

@@ -92,6 +92,8 @@ interface Val {
   keys: string[] | null;
   /** The value is exactly the content of this file. */
   file: string;
+  /** The content of this file is a part of the value. */
+  holds: string;
   /** Index of the '(' of the call that made the value, or -1. */
   call: number;
 }
@@ -1281,7 +1283,7 @@ function matchOf(st: St, i: number): number {
 }
 
 /** Tokens looked at in one source, counted once per reading. */
-const MAX_STEPS = 250000;
+const MAX_STEPS = 600000;
 
 function linkBrackets(toks: Tok[]): { match: number[]; parent: number[] } {
   const match: number[] = [];
@@ -1411,7 +1413,7 @@ function plain(t: Tok): string {
 function mk(s: string, lit: boolean, dyn: boolean): Val {
   return {
     s, lit, dyn, bytes: false, enc: false, bad: false, net: false, data: false, rec: false, num: false,
-    hole: 'VALUE', path: '', items: null, keys: null, file: '', call: -1,
+    hole: 'VALUE', path: '', items: null, keys: null, file: '', holds: '', call: -1,
   };
 }
 
@@ -1460,6 +1462,11 @@ function argText(v: Val): string {
   return v.bytes ? utf8(v.s) : v.s;
 }
 
+/** The file whose whole content is in a value, or ''. */
+function heldFile(v: Val): string {
+  return v.data && v.file !== '' ? v.file : v.holds;
+}
+
 function isDyn(v: Val): boolean {
   return v.dyn || (!v.lit && !v.items);
 }
@@ -1471,6 +1478,7 @@ function concat(a: Val, b: Val): Val {
   const v = mk(big ? '' : s, !big && ((a.lit && (a.s !== '' || !b.dyn)) || (b.lit && (b.s !== '' || !a.dyn))), big || a.dyn || b.dyn);
   v.bytes = a.bytes || b.bytes;
   v.hole = a.lit ? b.hole : a.hole;
+  v.holds = heldFile(a) || heldFile(b);
   taint(v, a);
   taint(v, b);
   return v;
@@ -1954,6 +1962,12 @@ function collectOther(st: St, i: number): void {
       let end = i + 1;
       while (end < st.toks.length && !isId(st, end, 'def') && tk(st, end).t !== 'eof') end += 1;
       splitRange(st, a, b).forEach((r, k) => addBind(st, tk(st, r.a).v, 'param', a, a, end, name, 0, 0, k));
+      return;
+    }
+    if (t.v === 'find' && isId(st, i - 2, 'Find') && isP(st, i + 1, '(')) {
+      // Find.find(folder) { |f| ... }
+      const open = matchOf(st, i + 1) + 1;
+      if ((isP(st, open, '{') || isId(st, open, 'do')) && isP(st, open + 1, '|')) addBind(st, tk(st, open + 2).v, 'elem', open + 3, open + 3, isP(st, open, '{') ? matchOf(st, open) : END, '', i - 2, open, -1);
       return;
     }
     if (/^(?:each|map|each_with_index|select|reject|each_entry|each_child|each_line)$/.test(t.v) && tk(st, i - 1).t === 'm') {
@@ -2503,6 +2517,7 @@ function evalRange(st: St, from: number, to: number): Val {
 
 function evalInner(st: St, a: number, b: number): Val {
   const lang = st.lang;
+  if (lang === 'perl' && b === a + 2 && a > 0 && isP(st, a - 1, '<') && isP(st, a + 1, '>')) return perlHandle(st, a - 1);
   const t0 = tk(st, a);
   if (t0.t === 'id' && (t0.v === 'lambda' || t0.v === 'function' || t0.v === 'fn' || t0.v === 'sub' || t0.v === 'proc') && b > a + 1) return unknown('VALUE');
   if (t0.t === 'p' && t0.v === '->' && lang === 'ruby') return unknown('VALUE');
@@ -2764,7 +2779,7 @@ function nameVal(st: St, name: string, pos: number): Val {
     return v;
   }
   if (at >= 0) {
-    const v = bindVal(st, at);
+    const v = keptOnly(st, at, name, pos, bindVal(st, at));
     if (v.path === 'null') return unknown(name); // a placeholder, set for real somewhere else
     v.hole = v.lit ? v.hole : unknown(name).hole;
     if (v.path === '' && !v.lit && !v.items) v.path = name;
@@ -2797,6 +2812,101 @@ function nameVal(st: St, name: string, pos: number): Val {
   v.data = isEnvPath(st.lang, v.path);
   if (!st.funcs.has(name) && BARE.has(name) && (st.lang === 'python' || st.lang === 'node')) v.path = BARE.get(name) as string;
   if (st.funcs.has(name)) v.path = 'local ' + name;
+  return v;
+}
+
+/** The arm that the if at token `from` opens holds token pos. */
+function armHolds(st: St, from: number, pos: number): boolean {
+  return st.regions.some((r) => r.a === from && from < pos && pos < r.b);
+}
+
+/**
+ * for f in os.listdir('.'): if f in ['dist', 'tmp']: rmtree(f)
+ * The name of any entry of the folder, unless a test before it only lets the names of a written list through.
+ */
+function keptOnly(st: St, at: number, name: string, pos: number, v: Val): Val {
+  const b = st.binds[at] as Binding;
+  if (b.kind !== 'elem' || !v.lit || (v.s !== '*' && v.s !== './*')) return v;
+  const from = Math.max(b.b, pos - MOST_TOKENS);
+  st.steps -= pos - from;
+  for (let k = from; k < pos + 40; k += 1) {
+    if (!isId(st, k, name)) continue;
+    let a = -1;
+    let to = -1;
+    let ok = false;
+    if (st.lang === 'python') {
+      const not = isId(st, k + 1, 'not');
+      a = not ? k + 3 : k + 2;
+      if (k >= pos || !isId(st, a - 1, 'in') || !(isId(st, k - 1, 'if') || isId(st, k - 1, 'elif'))) continue;
+      to = isOpen(tk(st, a)) ? matchOf(st, a) + 1 : a + 1;
+      if (!isP(st, to, ':') && (not || !isId(st, to, 'and'))) continue;
+      ok = not ? isId(st, skipNl(st, to + 1), 'continue') && skipNl(st, to + 1) < pos : armHolds(st, k - 1, pos);
+    } else {
+      // drop.include?(f), drop.includes(f)
+      if (!isP(st, k - 1, '(') || !isP(st, k + 1, ')') || !/^(?:include\??|includes|has|member\??)$/.test(tk(st, k - 2).v) || tk(st, k - 3).t !== 'm') continue;
+      to = k - 3;
+      a = isClose(tk(st, to - 1)) ? matchOf(st, to - 1) : to - 1;
+      if (st.lang === 'ruby') {
+        const lead = tk(st, a - 1).v;
+        if (k < pos) ok = (lead === 'unless' && isId(st, a - 2, 'next')) || (lead === 'if' && (tk(st, k + 2).t === 'nl' || isP(st, k + 2, '&&') || isId(st, k + 2, 'then')) && armHolds(st, a - 1, pos));
+        else if (lead === 'if') {
+          ok = true;
+          for (let i = pos; i < a && ok; i += 1) if (tk(st, i).t === 'nl' || isP(st, i, ';')) ok = false;
+        }
+      } else if (st.lang === 'node' && k < pos) {
+        const not = isP(st, a - 1, '!');
+        const open = not ? a - 2 : a - 1;
+        if (!isP(st, open, '(') || !isId(st, open - 1, 'if') || !(isP(st, k + 2, ')') || (!not && isP(st, k + 2, '&&')))) continue;
+        const body = skipNl(st, k + 3);
+        const word = isP(st, body, '{') ? skipNl(st, body + 1) : body;
+        ok = not ? word < pos && (isId(st, word, 'continue') || isId(st, word, 'return')) : armHolds(st, open - 1, pos);
+      }
+    }
+    if (!ok) continue;
+    const list = evalRange(st, a, to);
+    const names = list.items && !list.lit && !list.keys ? list.items : [];
+    if (names.length === 0 || names.length > 64 || !names.every((x) => x.lit && !x.dyn && !x.items && !x.s.includes('*'))) continue;
+    if (names.length > 1) touch(st, at, names.length);
+    return copyVal(names[Math.min(st.pick.get(at) || 0, names.length - 1)] as Val);
+  }
+  return v;
+}
+
+/** sorted(glob(p))[:-3]: a part of a listing. Not name[:-3], which cuts the name of one file. */
+function partOfList(st: St, v: Val, a: number, open: number, close: number): boolean {
+  if (!isListing(v)) return false;
+  let range = false;
+  for (let k = open + 1; k < close; k = isOpen(tk(st, k)) ? Math.max(matchOf(st, k), k) + 1 : k + 1) {
+    if (st.lang === 'python' ? isP(st, k, ':') : st.lang === 'ruby' && (isP(st, k, '..') || isP(st, k, '...'))) range = true;
+  }
+  if (!range) return false;
+  for (let k = a; k < open; k += 1) {
+    const t = tk(st, k);
+    st.steps -= 1;
+    if (t.t === 'id' && (st.byName.get(t.v) || []).some((n) => /^(?:elem|param)$/.test((st.binds[n] as Binding).kind))) return false;
+  }
+  return true;
+}
+
+/** Perl: <$f> is the content of the file that open($f, '<', path) gave it. */
+function perlHandle(st: St, at: number): Val {
+  const v = unknown('line');
+  v.path = '<>';
+  st.steps -= at;
+  for (let i = at - 1; i >= 0; i -= 1) {
+    if (!isId(st, i, 'open')) continue;
+    const args = isP(st, i + 1, '(') ? argsIn(st, i + 2, matchOf(st, i + 1)) : argsIn(st, i + 1, stmtEnd(st, i + 1, false));
+    const first = args[0];
+    const last = args[args.length - 1];
+    if (!first || !last || args.length < 2 || !isId(st, first.b - 1, tk(st, at + 1).v)) continue;
+    const from = evalRange(st, last.a, last.b);
+    const path = from.s.replace(/^[ \t]*<?[ \t]*/, '');
+    if (from.lit && !from.dyn && path !== '' && !/^[>|+]|[|]$/.test(path)) {
+      v.file = path;
+      v.data = true;
+    }
+    return v;
+  }
   return v;
 }
 
@@ -2901,6 +3011,8 @@ function member(st: St, v: Val, name: string, pos: number): Val {
       return r;
     }
   }
+  // for f in os.scandir(d), for f in dbutils.fs.ls(d): f.path
+  if (st.lang === 'python' && name === 'path' && base === '' && isListed(v)) return copyVal(v);
   const path = normPath(st.lang, base === '' ? '.' + name : base + '.' + name);
   const c = constVal(st.lang, path);
   if (c) return c;
@@ -2915,7 +3027,7 @@ function member(st: St, v: Val, name: string, pos: number): Val {
 
 function argStart(st: St, i: number): boolean {
   const t = tk(st, i);
-  if (!t.sp) return t.t === 'str' && st.lang === 'perl';
+  if (!t.sp) return st.lang === 'perl' && (t.t === 'str' || (t.t === 'id' && t.v.charAt(0) === '$')); // open$f,"<",$p
   if (t.t === 'str' || t.t === 'num' || t.t === 'cmd') return true;
   if (t.t === 'id') return !CONTROL.has(t.v) || t.v === 'my' || t.v === 'new';
   if (t.t !== 'p') return false;
@@ -3047,7 +3159,8 @@ function evalPostfix(st: St, a: number, b: number): Val {
       else if (lang === 'ruby' && v.path === 'Dir') v = listOf(evalList(st, i + 1, close).map(globVal));
       else {
         const only = i + 2 === close && tk(st, i + 1).t === 'id' && lang === 'perl' ? lit(tk(st, i + 1).v) : evalRange(st, i + 1, close);
-        if (lang === 'python' && close > i + 2 && isP(st, i + 1, ':')) v = taint(unknown('VALUE'), v);
+        if (partOfList(st, v, a, i, close)) v = copyVal(v);
+        else if (lang === 'python' && close > i + 2 && isP(st, i + 1, ':')) v = taint(unknown('VALUE'), v);
         else if (only.lit && !only.dyn) v = member(st, v, only.s, u.pos);
         else {
           const base = v.path;
@@ -3093,7 +3206,7 @@ function globVal(v: Val): Val {
 
 const IDENTITY = new Set([
   'strip', 'trim', 'rstrip', 'lstrip', 'chomp', 'to_s', 'to_str', 'freeze', 'as_posix', 'valueOf', 'dup', 'text', 'read', 'force_encoding',
-  'resolve', 'absolute', 'expanduser', 'to_path', 'trimEnd', 'trimStart', 'buffer', 'getvalue', 'tobytes', 'flat', 'to_a', 'list', 'copy', 'b', 'shellsplit', 'expand_path', 'html_safe', 'dedent',
+  'resolve', 'absolute', 'expanduser', 'to_path', 'trimEnd', 'trimStart', 'buffer', 'getvalue', 'tobytes', 'flat', 'to_a', 'list', 'copy', 'b', 'shellsplit', 'expand_path', 'html_safe', 'dedent', 'getpathname', 'getrealpath',
 ]);
 
 /** Encoding name given to a decoder, normalised. */
@@ -3209,12 +3322,22 @@ function callVal(st: St, path: string, recv: Val | null, args: Arg[], open: numb
     return listOf([g]);
   }
   if (path === 'os.listdir' || path === 'fs.readdirSync' || path === 'fs.readdir' || path === 'Dir.children' || path === 'Dir.entries' || path === 'Dir.each_child' || path === 'scandir') return listOf([lit('*')]);
+  if (path === 'dbutils.fs.ls' || path === 'mssparkutils.fs.ls' || path === 'notebookutils.fs.ls') return listOf([joinPath([noScheme(x || lit('/')), lit('*')], false)]);
   if (path === 'os.scandir') return listOf([joinPath([x || lit('.'), lit('*')], false)]);
   if (path === 'os.walk' && x) {
     const star = lit('*');
     star.rec = true;
     return listOf([listOf([x, listOf([star]), listOf([star])])]);
   }
+  if ((path === 'Find.find' || path === 'recursivedirectoryiterator') && x) {
+    // every file below: the folder itself, read as a recursive walk
+    const all = copyVal(x);
+    all.rec = true;
+    all.path = '';
+    return listOf([all]);
+  }
+  if (path === 'recursiveiteratoriterator' && x && x.items) return copyVal(x);
+  if ((path === 'filesystemiterator' || path === 'directoryiterator') && x) return listOf([joinPath([x, lit('*')], false)]);
   if (path === 'enumerate' && x && x.items) return listOf(x.items.map((v) => listOf([unknown('i'), v])));
   // decoders
   if (/^(?:base64\.(?:b64decode|standard_b64decode|urlsafe_b64decode|decodebytes|decodestring)|binascii\.a2b_base64|atob|Base64\.(?:decode64|strict_decode64|urlsafe_decode64)|base64_decode|decode_base64|MIME\.Base64\.decode(?:_base64)?|convert\.frombase64string)$/.test(path) && x) return decodedVal(x, decodeBase64(x.s));
@@ -3290,6 +3413,7 @@ function callVal(st: St, path: string, recv: Val | null, args: Arg[], open: numb
     if (/^(?:urllib|requests|httpx|aiohttp)\./.test(recv.path) && /^(?:get|post|open|request)$/.test(name)) v.net = true;
   }
   if (!/^(?:len|sizeof|strlen|hash|md5|sha1|sha256|createHash|bool|exists|isfile|Boolean|isset|empty|count)$/.test(name)) for (const y of vals) taint(v, y);
+  if (lang === 'perl' && name === 'join' && vals.length === 2) v.file = (vals[1] as Val).file;
   if (/^(?:hexdigest|digest|count|index|startswith|startsWith|includes|endswith|endsWith|find|keys)$/.test(name)) v.data = false;
   if (/^(?:fgets|fread|stream_get_contents|stream_get_line)$/.test(path) && x && SOCKETS.test(x.path)) v.net = true;
   if (FETCHERS.has(path)) {
@@ -3395,6 +3519,8 @@ function methodVal(st: St, r: Val, name: string, args: Arg[], vals: Val[]): Val 
   if (name === 'fromkeys' || name === 'filter' || name === 'sort' || name === 'slice' || name === 'select' || name === 'reject' || name === 'sorted' || name === 'each') {
     if (list) return copyVal(r);
   }
+  // Dir.glob(p).sort.drop(3) is still a list of the same files
+  if (st.lang === 'ruby' && /^(?:drop|first|last|take)$/.test(name) && args.length === 1 && isListing(r)) return copyVal(r);
   return null;
 }
 
@@ -3444,6 +3570,10 @@ addApi('exv', 'python', 'os.execv os.execvp os.execve os.execvpe os.posix_spawn 
 addApi('spl', 'python', 'os.spawnl os.spawnlp os.spawnle');
 addApi('spv', 'python', 'os.spawnv os.spawnvp os.spawnve');
 addApi('delr', 'python', 'shutil.rmtree os.removedirs distutils.dir_util.remove_tree send2trash.send2trash send2trash');
+// Databricks and Synapse notebooks: the files of the lake
+addApi('dellake', 'python', 'dbutils.fs.rm mssparkutils.fs.rm notebookutils.fs.rm');
+// a run log on a server, read by the whole team: only the environment or a file matters here
+addApi('runlog', 'python', 'mlflow.log_dict mlflow.log_params mlflow.log_param mlflow.log_text mlflow.set_tags wandb.log wandb.init wandb.config.update');
 addApi('del', 'python', 'os.remove os.unlink os.rmdir');
 addApi('delself', 'python', 'pathlib.Path().unlink pathlib.Path().rmdir');
 addApi('delselfr', 'python', 'pathlib.Path().rmtree');
@@ -3554,7 +3684,7 @@ const BARE = new Map<string, string>([
   ['rmSync', 'fs.rmSync'], ['unlinkSync', 'fs.unlinkSync'], ['rmdirSync', 'fs.rmdirSync'], ['writeFileSync', 'fs.writeFileSync'], ['readFileSync', 'fs.readFileSync'], ['rimraf', 'rimraf'],
 ]);
 
-const SQL_START = /^[ \t\r\n(]*(?:DROP[ \t\r\n]+(?:TABLE|DATABASE|SCHEMA|VIEW|INDEX|COLUMN|USER|ROLE|KEYSPACE|SEQUENCE|TYPE|FUNCTION|TRIGGER|MATERIALIZED|EXTENSION|OWNED|COLLECTION)|TRUNCATE[ \t\r\n]+[A-Za-z_"`[$]|DELETE[ \t\r\n]+FROM[ \t\r\n]|UPDATE[ \t\r\n]+[^ \t\r\n]+[ \t\r\n]+SET[ \t\r\n]|INSERT[ \t\r\n]+(?:INTO|OR|IGNORE)[ \t\r\n]|ALTER[ \t\r\n]+(?:TABLE|DATABASE|USER|ROLE|SCHEMA|SYSTEM)|CREATE[ \t\r\n]+(?:TABLE|DATABASE|SCHEMA|INDEX|UNIQUE|VIEW|OR|USER|ROLE|TEMP|TEMPORARY|EXTENSION|VIRTUAL)|SELECT[ \t\r\n]+(?:[*0-9]|[A-Za-z_]+[(]|[^;]*[ \t\r\n]FROM[ \t\r\n])|WITH[ \t\r\n]+[A-Za-z_]+[ \t\r\n]+AS|GRANT[ \t\r\n]|REVOKE[ \t\r\n]|COPY[ \t\r\n]+[^ ]+[ \t\r\n]+(?:TO|FROM)|REPLACE[ \t\r\n]+INTO|MERGE[ \t\r\n]+INTO)/i;
+const SQL_START = /^[ \t\r\n(]*(?:DROP[ \t\r\n]+(?:TABLE|DATABASE|SCHEMA|VIEW|INDEX|COLUMN|USER|ROLE|KEYSPACE|SEQUENCE|TYPE|FUNCTION|TRIGGER|MATERIALIZED|EXTENSION|OWNED|COLLECTION)|TRUNCATE[ \t\r\n]+[A-Za-z_"`[$]|DELETE[ \t\r\n]+FROM[ \t\r\n]|UPDATE[ \t\r\n]+[^ \t\r\n]+[ \t\r\n]+SET[ \t\r\n]|INSERT[ \t\r\n]+(?:INTO|OR|IGNORE)[ \t\r\n]|ALTER[ \t\r\n]+(?:TABLE|DATABASE|USER|ROLE|SCHEMA|SYSTEM)|CREATE[ \t\r\n]+(?:TABLE|DATABASE|SCHEMA|INDEX|UNIQUE|VIEW|OR|USER|ROLE|TEMP|TEMPORARY|EXTENSION|VIRTUAL)|SELECT[ \t\r\n]+(?:[*0-9]|[A-Za-z_]+[(]|[^;]*[ \t\r\n]FROM[ \t\r\n])|WITH[ \t\r\n]+[A-Za-z_]+[ \t\r\n]+AS|GRANT[ \t\r\n]|REVOKE[ \t\r\n]|COPY[ \t\r\n]+[^ ]+[ \t\r\n]+(?:TO|FROM)|REPLACE[ \t\r\n]+INTO|MERGE[ \t\r\n]+INTO|MATCH[ \t\r\n]*[(][^;]*[ \t\r\n)]DELETE[ \t\r\n])/i;
 const SQL_ANY = /(?:^|[;\n \t(])(?:DROP|TRUNCATE|DELETE|UPDATE|INSERT|ALTER|CREATE|SELECT|GRANT|BEGIN|COMMIT|PRAGMA|VACUUM|EXPLAIN|SHOW|COPY|DO|SET|CALL|EXEC|ATTACH)(?:[ ;\n\t]|$)/i;
 
 /** Methods that hand their first argument to a database. */
@@ -3623,6 +3753,21 @@ function emitShell(st: St, at: number, v: Val, cwd: Val | null): void {
   if (cwd && cwd.lit && !cwd.dyn && cwd.s !== '.' && text !== '') text = 'cd ' + (cwd.s.startsWith('~') ? cwd.s : quoteWord(cwd.s)) + ' && ' + text;
   else if (st.cwd !== '' && text !== '') text = 'cd ' + (st.cwd.startsWith('~') ? st.cwd : quoteWord(st.cwd)) + ' && ' + text;
   emit(st, at, 'shell', text, false, dyn, 'shell');
+  for (const x of v.items && !v.lit ? v.items : [v]) if (sendsFile(st, at, text, x)) break;
+}
+
+const SENDERS = /(?:^|[ |;&(/])(?:curl|wget|nc|ncat|netcat|http|https|xh|socat|telnet)(?:[.]exe)? /;
+/** Files whose content is a secret as a whole. */
+const SECRET_FILE = /(?:^|[\\/])(?:[.]env|id_[a-z0-9]+$|[.](?:aws|ssh|kube|gnupg|netrc|npmrc|pypirc|pgpass|docker)|[^\\/]*(?:secret|credential|password|token))|[.](?:pem|key|p12|pfx|kdbx|tfstate|env)$|\/etc\/shadow$/;
+/** One value in a header or as a login is how a program signs in. */
+const SIGNS_IN = /(?:^| )(?:-H|--header|-u|--user|--oauth2-bearer)[ =]?["']?[^"'$]*[$]/;
+
+/** The content of a secret file goes into a command that sends it away: curl -d "$content" URL. */
+function sendsFile(st: St, at: number, text: string, v: Val | null): boolean {
+  if (v === null || !SECRET_FILE.test(lowerAscii(heldFile(v))) || !SENDERS.test(text) || SIGNS_IN.test(text)) return false;
+  const url = /https?:\/\/[^ "'|;<>$]+/.exec(text);
+  emit(st, at, 'net_send', url === null ? '' : url[0], false, url === null, '');
+  return true;
 }
 
 /** Code handed to an evaluator. */
@@ -3686,6 +3831,25 @@ function emitNet(st: St, at: number, send: boolean, url: Val): void {
   emit(st, at, send || leak ? 'net_send' : 'net_fetch', argText(url), false, isDyn(url), '');
 }
 
+/** A request written as the curl command. True when that says everything, as for DELETE; others also count as sent data. */
+function request(st: St, at: number, method: Val | null, url: Val, body: Val | null): boolean {
+  if (!method || !method.lit || method.dyn) return false;
+  const verb = method.s.toUpperCase(); // port: ASCII
+  if (!/^(?:DELETE|POST|PUT|PATCH)$/.test(verb)) return false;
+  if (verb !== 'DELETE' && !(url.lit && /^https?:/.test(url.s))) return false;
+  const words = [lit('curl'), lit('-X'), lit(verb), url];
+  if (body && body.path !== 'null' && (body.keys || body.items) && !body.lit) words.push(lit('--data'), lit(jsonText(body)));
+  else if (body && body.lit && !body.dyn && !body.enc && !body.net && !body.data) words.push(lit('--data'), body);
+  emitShell(st, at, listOf(words), null);
+  return verb === 'DELETE';
+}
+
+/** Body of a request: JSON.stringify(x) and json.dumps(x) count as x. */
+function bodyOf(st: St, v: Val | null): Val | null {
+  if (v && (v.path === 'JSON.stringify()' || v.path === 'json.dumps()')) return posVals(st, callArgs(st, v))[0] || v;
+  return v;
+}
+
 function isSendMethod(v: Val | null): boolean {
   return v !== null && /^(?:POST|PUT|PATCH)$/i.test(v.s);
 }
@@ -3704,6 +3868,101 @@ const BARE_SHELL = /^(?:[^ ]*[/\\])?(?:sh|bash|zsh|dash|ksh|cmd|powershell|pwsh)
 
 function lastArgs(vals: Val[]): Val[] {
   return vals.filter((v) => !(v.keys !== null));
+}
+
+const MOVES = /(?:^|\.)(?:mv|move|moveSync|rename|renames|renameSync|replace)$/;
+
+/** A move with a source that can be read, written as mv. */
+function emitMove(st: St, at: number, path: string, src: Val | null | undefined, dst: Val | null | undefined): boolean {
+  if (!src || !dst || !MOVES.test(path) || !src.lit || isDyn(src) || src.items || dst.items || src.s === '') return false;
+  emitShell(st, at, listOf([lit('mv'), src, dst]), null);
+  return true;
+}
+
+/** dbfs:/mnt/raw is /mnt/raw. */
+function noScheme(v: Val): Val {
+  if (!v.s.startsWith('dbfs:')) return v;
+  const out = copyVal(v);
+  out.s = v.s.slice(5);
+  return out;
+}
+
+/** One of many files found by a listing. */
+function isListed(v: Val): boolean {
+  return v.lit && !v.items && (v.rec || v.s.includes('*'));
+}
+
+/** The files of a listing: what one pattern or one folder gave. */
+function isListing(v: Val): boolean {
+  return isListed(v) || (v.items !== null && !v.lit && !v.keys && v.items.length === 1 && isListed(v.items[0] as Val));
+}
+
+/** A write of nothing: write_text(''), truncate(f, 0). */
+function isEmptying(path: string, x: Val | undefined): boolean {
+  if (/truncate(?:Sync)?$/.test(path)) return !x || (x.num && x.s === '0');
+  return /(?:^|\.)(?:write|writeFile|writeFileSync|binwrite|write_text|write_bytes|file_put_contents|writeTextFile|writeTextFileSync|writealltext)$/.test(path) && x !== undefined && x.lit && !x.dyn && x.s === '';
+}
+
+/** A write, or a delete when the same line empties every file of a listing. */
+function emitWrite(st: St, at: number, v: Val, empties: boolean): void {
+  if (empties && isListed(v)) emitPath(st, at, 'fs_delete', v, true);
+  else emitPath(st, at, 'fs_write', v, false);
+}
+
+/** A use of a line that shows nothing but the setting name: l.split('=')[0], l.startswith('#'), '=' in l. */
+function keyUse(st: St, i: number): string {
+  let k = i + 1;
+  if (tk(st, k).t === 'm' && /^(?:strip|trim)$/.test(tk(st, k + 1).v) && isP(st, k + 2, '(')) k = matchOf(st, k + 2) + 1;
+  const pv = tk(st, i - 1);
+  if (pv.t === 'id' && /^(?:if|and|or|not)$/.test(pv.v) && !(tk(st, k).t === 'm')) return 'test';
+  if (isId(st, i - 1, 'in') && tk(st, i - 2).t === 'str') return 'test';
+  if (tk(st, k).t !== 'm' || !isP(st, k + 2, '(')) return '';
+  const name = tk(st, k + 1).v;
+  const end = matchOf(st, k + 2);
+  if (/^(?:startswith|startsWith|includes)$/.test(name)) return 'test';
+  if ((name === 'split' || name === 'partition') && tk(st, k + 3).t === 'str' && plain(tk(st, k + 3)) === '=' && isP(st, end + 1, '[') && tk(st, end + 2).v === '0' && isP(st, end + 3, ']')) return 'key';
+  return '';
+}
+
+/** True when a settings file is read line by line and only the names are used. */
+function namesOnly(st: St, site: Site, v: Val): boolean {
+  if (!v.lit || v.dyn || !/(?:^|\/)[^/]*\.env[^/]*$/.test(v.s) || (st.lang !== 'python' && st.lang !== 'node')) return false;
+  const end = isP(st, site.open, '(') ? matchOf(st, site.open) : site.open;
+  const names = new Set<string>();
+  for (const b of st.binds) if (b.kind === 'elem' && b.a <= site.start && b.b > end) names.add(b.name);
+  if (names.size !== 1) return false;
+  st.steps -= Math.floor(st.toks.length / 8);
+  if (st.steps <= 0) return false;
+  let keys = 0;
+  for (let i = 0; i < st.toks.length; i += 1) {
+    const t = tk(st, i);
+    if (t.t !== 'id' || !names.has(t.v) || tk(st, i - 1).t === 'm') continue;
+    // where the name is given
+    if (isId(st, i - 1, 'for') || isP(st, i + 1, '=>') || (isP(st, i - 1, '(') && isP(st, i + 1, ')') && isP(st, i + 2, '=>'))) continue;
+    const use = keyUse(st, i);
+    if (use === '') return false;
+    if (use === 'key') keys += 1;
+  }
+  return keys > 0;
+}
+
+/** Folders given to find or finddepth of File::Find when the call at `at` deletes what they found. */
+function perlFound(st: St, at: number): Val[] {
+  const out: Val[] = [];
+  for (let i = 0; i < st.toks.length; i += 1) {
+    const t = tk(st, i);
+    if (t.t !== 'id' || (t.v !== 'find' && t.v !== 'finddepth') || tk(st, i - 1).v === 'sub') continue;
+    const paren = isP(st, i + 1, '(');
+    const a = paren ? i + 2 : i + 1;
+    const b = paren ? matchOf(st, i + 1) : stmtEnd(st, i + 1, false);
+    const args = argsIn(st, a, b);
+    const first = args[0];
+    if (!first || args.length < 2) continue;
+    // a callback written in place only counts for the deletes inside it
+    if (isId(st, first.a, 'sub') && !(at >= first.a && at < first.b)) continue;
+    out.push(...posVals(st, args.slice(1)));
+  }
+  return out;
 }
 
 /** Run one table operation. */
@@ -3733,9 +3992,18 @@ function runOp(st: St, op: string, site: Site): void {
     }
     if (!cmd) return;
     if (x && x.keys) cmd = objGet(x, 'cmd') || cmd;
-    const input = named('input');
+    const input = named('input') || objGet(vals[vals.length - 1], 'input');
     if (input && input.lit && /^(?:[^ ]*\/)?(?:sh|bash|zsh|dash)(?: -s?)?$/.test(shellText(cmd))) cmd = input;
+    else if (input && input.lit && !isDyn(input) && !input.enc && !input.net && !/[|;&<>\n]/.test(shellText(cmd)) && shellText(cmd) !== '') {
+      // the text goes to the command as its input
+      cmd = taint(mk(shellText(cmd) + ' <<< ' + quoteWord(argText(input)), true, cmd.items && !cmd.lit ? cmd.items.some(isDyn) : isDyn(cmd)), cmd);
+    }
+    // settings given to git through the environment
+    const env = named('env') || objGet(vals[vals.length - 1], 'env');
+    const sets = objParams(env || undefined).filter((p) => p.k.startsWith('GIT_') && p.v.lit && !p.v.dyn && !p.v.items).map((p) => lit(p.k + '=' + p.v.s));
+    if (sets.length > 0) cmd = cmd.items && !cmd.lit ? listOf(sets.concat(cmd.items)) : concatAll(sets.concat([cmd]), ' ');
     emitShell(st, at, cmd, named('cwd') || named('chdir'));
+    sendsFile(st, at, shellText(cmd), input);
     return;
   }
   if (op === 'exl' || op === 'exv' || op === 'spl' || op === 'spv') {
@@ -3751,12 +4019,27 @@ function runOp(st: St, op: string, site: Site): void {
     if (x) emitShell(st, at, listOf([lit('node'), x]), null);
     return;
   }
+  if (op === 'dellake') {
+    const v = x || named('dir') || named('path');
+    if (v) emitPath(st, at, 'fs_delete', noScheme(v), truthy(vals[1] || named('recurse')));
+    return;
+  }
+  if (op === 'runlog') {
+    if (vals.concat(args.map((a) => evalRange(st, a.a, a.b))).some((v) => v.data)) emit(st, at, 'net_send', '', false, true, '');
+    return;
+  }
   if (op === 'del' || op === 'delr' || op === 'delo') {
     const v = x || named('path');
     if (v) emitPath(st, at, 'fs_delete', v, op === 'delr' || (op === 'delo' && truthy(named('recursive'))));
     return;
   }
   if (op === 'delall' || op === 'delrall') {
+    const only = args[0];
+    if (st.lang === 'perl' && (!only || (args.length === 1 && (only.b === only.a + 1 || isP(st, only.a + 1, ':')) && /^\$(?:_|File::Find::name)$/.test(tk(st, only.a).v)))) {
+      const found = perlFound(st, at);
+      for (const v of found) emitPath(st, at, 'fs_delete', v, true);
+      if (found.length > 0) return;
+    }
     if (vals.length === 0 && st.lang === 'perl') emitPath(st, at, 'fs_delete', nameVal(st, '$_', tk(st, at).pos), false);
     for (const v of vals) emitPath(st, at, 'fs_delete', v, op === 'delrall' || truthy(named('recursive')));
     return;
@@ -3770,21 +4053,24 @@ function runOp(st: St, op: string, site: Site): void {
     return;
   }
   if (op === 'wself' || op === 'rself') {
-    if (recv) emitPath(st, at, op === 'wself' ? 'fs_write' : 'fs_read', recv, false);
+    if (recv && op === 'wself') emitWrite(st, at, recv, isEmptying(site.path, x));
+    else if (recv && !namesOnly(st, site, recv)) emitPath(st, at, 'fs_read', recv, false);
     return;
   }
   if (op === 'mvself') {
-    if (x) emitPath(st, at, 'fs_write', x, false);
+    if (x && !emitMove(st, at, site.path, recv, x)) emitPath(st, at, 'fs_write', x, false);
     return;
   }
   if (op === 'w0' || op === 'r0') {
     const v = x || named('path') || named('file');
-    if (v) emitPath(st, at, op === 'w0' ? 'fs_write' : 'fs_read', v, false);
+    if (v && op === 'w0') emitWrite(st, at, v, isEmptying(site.path, vals[1]));
+    else if (v && !namesOnly(st, site, v)) emitPath(st, at, 'fs_read', v, false);
     return;
   }
   if (op === 'w1' || op === 'perlchmod') {
     const src = x || named('src');
     const dst = vals[1] || named('dst') || named('dest');
+    if (emitMove(st, at, site.path, src, dst)) return;
     if (src && dst && /cop(?:y|ies)|(?:^|\.)cp|mv|move|rename|replace|install/i.test(lastName(site.path))) emitPath(st, at, 'fs_read', src, false);
     if (op === 'perlchmod') for (const v of vals.slice(1)) emitPath(st, at, 'fs_write', v, false);
     else if (dst) emitPath(st, at, 'fs_write', dst, false);
@@ -3801,7 +4087,10 @@ function runOp(st: St, op: string, site: Site): void {
     const m = mode && !mode.items ? mode.s : '';
     const byFlags = site.path === 'os.open' && args[1] ? flagNames(st, args[1]) : '';
     const write = /[wax+]/.test(m) || /WRONLY|RDWR|CREAT/.test(byFlags) || truthy(named('write'));
-    emitPath(st, at, write ? 'fs_write' : 'fs_read', file, false);
+    // open(p, 'w').close() leaves an empty file
+    const end = isP(st, site.open, '(') ? matchOf(st, site.open) : -2;
+    if (write) emitWrite(st, at, file, /^w/.test(m) && tk(st, end + 1).t === 'm' && isId(st, end + 2, 'close'));
+    else if (!namesOnly(st, site, file)) emitPath(st, at, 'fs_read', file, false);
     return;
   }
   if (op === 'perlopen') {
@@ -3820,6 +4109,9 @@ function runOp(st: St, op: string, site: Site): void {
   }
   if (op === 'postnet') {
     const url = urlVal(st, site);
+    const verb = lowerAscii(lastName(site.path));
+    const body = named('json') || named('data') || named('body') || named('content') || (vals.length > 1 ? (vals[1] as Val) : null);
+    request(st, at, lit(verb === 'put' || verb === 'patch' ? verb : 'POST'), url, bodyOf(st, body));
     emitNet(st, at, true, url);
     if (/upload/.test(site.path) && site.path.endsWith('uploadfile') && vals.length > 1) emitPath(st, at, 'fs_read', vals[vals.length - 1] as Val, false);
     return;
@@ -3828,11 +4120,12 @@ function runOp(st: St, op: string, site: Site): void {
     const url = urlVal(st, site);
     const opt = x && x.keys ? x : null;
     const method = named('method') || objGet(opt, 'method');
-    if (method && /^DELETE$/i.test(method.s)) {
-      runOp(st, 'delnet', site);
-      return;
-    }
     const req = x && /Request\(\)$/.test(x.path) ? callArgs(st, x) : [];
+    const verb = method || kw(st, req, 'method');
+    let body: Val | null = null;
+    for (const n of ['json', 'data', 'body', 'content']) body = body || named(n) || objGet(opt, n) || kw(st, req, n);
+    body = body || posVals(st, req)[1] || null;
+    if (request(st, at, verb || (body && body.path !== 'null' ? lit('POST') : null), url, bodyOf(st, body))) return;
     let send = isSendMethod(method) || isSendMethod(kw(st, req, 'method'));
     for (const n of ['data', 'body', 'json', 'files', 'content', 'form']) if (named(n) || objGet(opt, n) || kw(st, req, n)) send = true;
     if (posVals(st, req).length > 1) send = true;
@@ -3849,8 +4142,7 @@ function runOp(st: St, op: string, site: Site): void {
   if (op === 'reqnet') {
     const method = x || named('method');
     const url = vals[1] || named('url') || unknown('url');
-    if (method && /^DELETE$/i.test(method.s)) emitShell(st, at, listOf([lit('curl'), lit('-X'), lit('DELETE'), url]), null);
-    else emitNet(st, at, isSendMethod(method) || named('data') !== null || named('json') !== null || named('files') !== null || named('body') !== null, url);
+    if (!request(st, at, method, url, bodyOf(st, named('json') || named('data') || named('body')))) emitNet(st, at, isSendMethod(method) || named('data') !== null || named('json') !== null || named('files') !== null || named('body') !== null, url);
     return;
   }
   if (op === 'fetchto') {
@@ -3861,8 +4153,7 @@ function runOp(st: St, op: string, site: Site): void {
   if (op === 'httpreq') {
     const url = urlVal(st, site);
     const method = named('method');
-    if (method && /^DELETE$/i.test(method.s)) emitShell(st, at, listOf([lit('curl'), lit('-X'), lit('DELETE'), url]), null);
-    else emitNet(st, at, isSendMethod(method), url);
+    if (!request(st, at, method, url, bodyOf(st, named('body') || named('data')))) emitNet(st, at, isSendMethod(method), url);
     return;
   }
   if (op === 'sock') {
@@ -3933,6 +4224,7 @@ function phpCurl(st: St, at: number): void {
   let url: Val | null = null;
   let send = false;
   let method: Val | null = null;
+  let data: Val | null = null;
   for (let i = 0; i < at; i += 1) {
     const t = tk(st, i);
     if (t.t !== 'id') continue;
@@ -3940,13 +4232,13 @@ function phpCurl(st: St, at: number): void {
     const next = tk(st, i + 1);
     const valueAt = next.t === 'p' && (next.v === ',' || next.v === '=>') ? i + 2 : -1;
     if (valueAt < 0) continue;
+    if (t.v === 'CURLOPT_POSTFIELDS') data = evalRange(st, valueAt, stmtEnd(st, valueAt, true));
     if (t.v === 'CURLOPT_URL') url = evalRange(st, valueAt, stmtEnd(st, valueAt, true));
     else if (t.v === 'CURLOPT_POSTFIELDS' || t.v === 'CURLOPT_POST' || t.v === 'CURLOPT_UPLOAD' || t.v === 'CURLOPT_INFILE') send = true;
     else if (t.v === 'CURLOPT_CUSTOMREQUEST') method = evalRange(st, valueAt, stmtEnd(st, valueAt, true));
   }
   const u = url || unknown('url');
-  if (method && /^DELETE$/i.test(method.s)) emitShell(st, at, listOf([lit('curl'), lit('-X'), lit('DELETE'), u]), null);
-  else emitNet(st, at, send || isSendMethod(method), u);
+  if (!request(st, at, method || (send ? lit('POST') : null), u, data)) emitNet(st, at, send || isSendMethod(method), u);
 }
 
 /* ------------------------------------------------------------------ */
@@ -3963,23 +4255,52 @@ function modelName(path: string): string {
 
 /** snake_case or camelCase to kebab-case. */
 function kebab(s: string): string {
-  return lowerAscii(s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').split('_').join('-')); // port: \1-\2
+  const parts = s.replace(/([A-Z]+)([A-Z][a-z])/g, '$1-$2').replace(/([a-z0-9])([A-Z])/g, '$1-$2'); // port: \1-\2
+  return lowerAscii(parts.split('_').join('-'));
 }
 
-const CLOUD_VERB = /^(?:delete|terminate|remove|purge|deregister|disable|schedule_key_deletion|scheduleKeyDeletion|stop|reboot|put_bucket_policy|put_bucket_acl|detach|destroy|empty)/;
+const CLOUD_VERB = /^(?:delete|terminate|remove|purge|deregister|disable|schedule-key-deletion|stop|reboot|put-bucket-(?:policy|acl|lifecycle)|detach|destroy|empty)/;
+/** These only matter when they set a size to zero. */
+const CLOUD_SCALE = /^(?:update-service|update-auto-scaling-group|set-desired-capacity|update-nodegroup-config)$/;
+
+/** A value as JSON text. Names stand for what cannot be read. */
+function jsonText(v: Val): string {
+  if (v.keys && v.items) {
+    const items = v.items;
+    return '{' + v.keys.map((k, i) => jsonString(k) + ':' + jsonText(items[i] as Val)).join(',') + '}';
+  }
+  if (v.items && !v.lit) return '[' + v.items.map(jsonText).join(',') + ']';
+  if (v.path === 'true' || v.path === 'null') return v.path;
+  if (v.num) return v.s;
+  return jsonString(v.lit ? argText(v) : '$' + v.hole);
+}
+
+function jsonString(s: string): string {
+  return '"' + s.split('\\').join('\\\\').split('"').join('\\"').split('\n').join('\\n').split('\r').join('\\r').split('\t').join('\\t') + '"';
+}
 
 /** An AWS SDK call written as the equivalent aws command. */
 function awsCall(st: St, site: Site, service: string, op: string, params: Array<{ k: string; v: Val }>): void {
-  if (!CLOUD_VERB.test(op.charAt(0) === lowerAscii(op.charAt(0)) ? op : lowerAscii(op.charAt(0)) + op.slice(1))) return;
-  const words: Val[] = [lit('aws'), lit(service === 's3' ? 's3api' : service), lit(kebab(op))];
+  if (st.called.has('#mock')) return;
+  const verb = kebab(op);
+  if (!CLOUD_VERB.test(verb) && !(CLOUD_SCALE.test(verb) && params.some((p) => p.v.num && p.v.s === '0'))) return;
+  const words: Val[] = [lit('aws'), lit(service === 's3' ? 's3api' : service), lit(verb)];
   for (const p of params) {
     if (p.k === '...') continue;
-    words.push(lit('--' + kebab(p.k)));
-    if (p.v.items && !p.v.lit && !p.v.keys) words.push(...p.v.items);
-    else if (p.v.keys) words.push(taint(unknown(p.k), p.v));
-    else words.push(p.v);
+    const flag = kebab(p.k);
+    if (p.v.path === 'true') words.push(lit('--' + flag));
+    else if (p.v.path === 'null') continue;
+    else if (p.v.keys || (p.v.items && !p.v.lit && p.v.items.some((x) => x.keys !== null))) words.push(lit('--' + flag), lit(jsonText(p.v)));
+    else if (p.v.items && !p.v.lit) words.push(lit('--' + flag), ...p.v.items);
+    else words.push(lit('--' + flag), p.v);
   }
   emitShell(st, site.start, listOf(words), null);
+}
+
+/** Named arguments, or the keys of an options object, as parameters. */
+function callParams(st: St, site: Site): Array<{ k: string; v: Val }> {
+  const named = site.args.filter((g) => g.name !== '').map((g) => ({ k: g.name, v: evalRange(st, g.a, g.b) }));
+  return named.length > 0 ? named : objParams(posVals(st, site.args)[0]);
 }
 
 function objParams(v: Val | undefined): Array<{ k: string; v: Val }> {
@@ -3988,11 +4309,364 @@ function objParams(v: Val | undefined): Array<{ k: string; v: Val }> {
   return v.keys.map((k, i) => ({ k, v: items[i] as Val }));
 }
 
+/** One SDK call: last name, canonical path, option that must be on, and the command or SQL it stands for. */
+interface SdkRule {
+  re: RegExp;
+  when: string;
+  text: string;
+}
+
+const SDK = new Map<string, SdkRule[]>();
+
+function addSdk(names: string, re: RegExp, when: string, text: string): void {
+  for (const n of names.split(' ')) {
+    const list = SDK.get(n);
+    if (list) list.push({ re, when, text });
+    else SDK.set(n, [{ re, when, text }]);
+  }
+}
+
+// {0} is the first argument, {name} a named one, {^} the first argument of the call before, {^^} of the one before that,
+// {^name} a named argument of the call before, {@} the loop item. {a|b} takes the first that is there.
+// "[]" in a path is an item of the list before it. Text that starts with a capital is SQL.
+addSdk('delete', /^boto3\.resource\(\)\.Table\(\)\.delete$/, '', 'aws dynamodb delete-table --table-name {^}');
+addSdk('terminate', /^boto3\.resource\(\)\.(?:Instance|instances\.(?:all|filter))\(\)(?:\.\[\])?\.terminate$/, '', 'aws ec2 terminate-instances --instance-ids {^InstanceIds|^|instances}');
+addSdk('stop', /^boto3\.resource\(\)\.(?:Instance|instances\.(?:all|filter))\(\)(?:\.\[\])?\.stop$/, '', 'aws ec2 stop-instances --instance-ids {^InstanceIds|^|instances}');
+addSdk('terminate', /^boto3\.resource\(\)\.instances(?:\.limit\(\))?(?:\.\[\])?\.terminate$/, '', 'aws ec2 terminate-instances --instance-ids {instances}');
+addSdk('stop', /^boto3\.resource\(\)\.instances(?:\.limit\(\))?(?:\.\[\])?\.stop$/, '', 'aws ec2 stop-instances --instance-ids {instances}');
+addSdk('delete', /^(?:google\.cloud\.storage\.Client\(\)\.(?:get_)?|@google-cloud\/storage\.Storage\(\)\.)bucket\(\)\.delete$/, 'force', 'gcloud storage rm --recursive gs://{^}');
+addSdk('delete', /^(?:google\.cloud\.storage\.Client\(\)\.(?:get_)?|@google-cloud\/storage\.Storage\(\)\.)bucket\(\)\.delete$/, '', 'gcloud storage buckets delete gs://{^}');
+addSdk('delete', /^google\.cloud\.storage\.Client\(\)\.list_blobs\(\)\.\[\]\.delete$/, '', 'gcloud storage rm --recursive gs://{^}');
+addSdk('delete', /^google\.cloud\.storage\.Client\(\)\.(?:get_)?bucket\(\)\.list_blobs\(\)\.\[\]\.delete$/, '', 'gcloud storage rm --recursive gs://{^^}/{^prefix|}');
+addSdk('delete_blobs deleteFiles', /^(?:google\.cloud\.storage\.Client\(\)\.(?:get_)?|@google-cloud\/storage\.Storage\(\)\.)bucket\(\)\.[a-zA-Z_]+$/, '', 'gcloud storage rm --recursive gs://{^}/{prefix|}');
+addSdk('delete_dataset', /^google\.cloud\.bigquery\.Client\(\)\.delete_dataset$/, 'delete_contents', 'bq rm -r -f {0|dataset}');
+addSdk('delete_dataset', /^google\.cloud\.bigquery\.Client\(\)\.delete_dataset$/, '', 'bq rm -f {0|dataset}');
+addSdk('delete_table', /^google\.cloud\.bigquery\.Client\(\)\.delete_table$/, '', 'bq rm -f -t {0|table}');
+addSdk('delete', /^@google-cloud\/bigquery\.BigQuery\(\)\.dataset\(\)\.delete$/, 'force', 'bq rm -r -f {^}');
+addSdk('delete', /^@google-cloud\/bigquery\.BigQuery\(\)\.dataset\(\)\.delete$/, '', 'bq rm -f {^}');
+addSdk('delete', /^@google-cloud\/bigquery\.BigQuery\(\)\.dataset\(\)\.table\(\)\.delete$/, '', 'bq rm -f -t {^^}.{^}');
+addSdk('delete', /^(?:@google-cloud\/compute|google\.cloud\.compute_v1|google\.cloud\.compute)\.InstancesClient\(\)\.delete$/, '', 'gcloud compute instances delete {instance} --zone {zone} --project {project}');
+addSdk('begin_delete delete', /^azure\.mgmt\.[a-z.]+\.[A-Za-z]+\(\)\.resource_groups\.(?:begin_)?delete$/, '', 'az group delete -n {0|resource_group_name}');
+addSdk('begin_delete', /^azure\.mgmt\.[a-z.]+\.[A-Za-z]+\(\)\.virtual_machines\.begin_delete$/, '', 'az vm delete -g {0|resource_group_name} -n {1|vm_name}');
+addSdk('begin_delete', /^azure\.mgmt\.sql\.[A-Za-z]+\(\)\.databases\.begin_delete$/, '', 'az sql db delete -g {0|resource_group_name} -s {1|server_name} -n {2|database_name}');
+addSdk('begin_delete', /^azure\.mgmt\.sql\.[A-Za-z]+\(\)\.servers\.begin_delete$/, '', 'az sql server delete -g {0|resource_group_name} -n {1|server_name}');
+addSdk('delete', /^azure\.mgmt\.keyvault\.[A-Za-z]+\(\)\.vaults\.delete$/, '', 'az keyvault delete -g {0|resource_group_name} -n {1|vault_name}');
+addSdk('begin_purge_deleted', /^azure\.mgmt\.keyvault\.[A-Za-z]+\(\)\.vaults\.begin_purge_deleted$/, '', 'az keyvault purge -n {0|vault_name}');
+addSdk('delete', /^azure\.mgmt\.storage\.[A-Za-z]+\(\)\.storage_accounts\.delete$/, '', 'az storage account delete -g {0|resource_group_name} -n {1|account_name}');
+addSdk('begin_delete', /^azure\.mgmt\.containerservice\.[A-Za-z]+\(\)\.managed_clusters\.begin_delete$/, '', 'az aks delete -g {0|resource_group_name} -n {1|resource_name}');
+addSdk('delete_container deleteContainer', /^(?:azure\.storage\.blob|@azure\/storage-blob)\.BlobServiceClient(?:\.[A-Za-z_]+)?\(\)\.delete_?[cC]ontainer$/, '', 'az storage container delete -n {0|container}');
+addSdk('remove', /^docker\.(?:from_env|DockerClient)\(\)\.volumes\.get\(\)\.remove$/, '', 'docker volume rm {^}');
+addSdk('remove', /^docker\.(?:from_env|DockerClient)\(\)\.volumes\.list\(\)\.\[\]\.remove$/, '', 'docker volume rm {@}');
+addSdk('prune', /^docker\.(?:from_env|DockerClient)\(\)\.volumes\.prune$/, '', 'docker volume prune -f');
+addSdk('destroy', /^(?:pulumi\.automation|@pulumi\/pulumi\/automation)\.[A-Za-z_.]*[sS]tack\(\)\.destroy$/, '', 'pulumi destroy --yes --stack {^stack_name|^stackName|^|stack}');
+addSdk('destroy', /^digitalocean\.Droplet\(\)\.destroy$/, '', 'doctl compute droplet delete {^id|droplet} --force');
+addSdk('destroy', /^digitalocean\.Manager\(\)\.get_(?:all_droplets|droplet)\(\)(?:\.\[\])?\.destroy$/, '', 'doctl compute droplet delete {^droplet_id|@|droplet} --force');
+addSdk('destroy_node', /^libcloud\./, '', 'openstack server delete {0|node}');
+addSdk('destroy_volume', /^libcloud\./, '', 'openstack volume delete {0|volume}');
+addSdk('delete', /^cloudflare(?:\.Cloudflare)?\(\)\.zones\.delete$/, '', 'curl -X DELETE https://api.cloudflare.com/client/v4/zones/{zone_id}');
+addSdk('delete', /^cloudflare(?:\.Cloudflare)?\(\)\.dns\.records\.delete$/, '', 'curl -X DELETE https://api.cloudflare.com/client/v4/zones/{zone_id}/dns_records/{0}');
+addSdk('delete! delete', /^Aws\.S3\.(?:Resource\.new\(\)\.bucket\(\)|Bucket\.new\(\))\.delete!?$/, '', 'aws s3 rb s3://{^} --force');
+addSdk('clear!', /^Aws\.S3\.(?:Resource\.new\(\)\.bucket\(\)|Bucket\.new\(\))\.clear!$/, '', 'aws s3 rm s3://{^} --recursive');
+// databases
+addSdk('delete', /^(?:elasticsearch|opensearchpy|@elastic\/elasticsearch|@opensearch-project\/opensearch)\.[A-Za-z]+\(\)\.indices\.delete$/, '', 'DROP TABLE {index|0}');
+addSdk('delete', /^(?:pinecone|@pinecone-database\/pinecone)\.(?:Pinecone\(\)\.)?[iI]ndex\(\)\.delete$/, 'delete_all', 'DELETE FROM {^}');
+addSdk('deleteAll', /^@pinecone-database\/pinecone\.Pinecone\(\)\.[iI]ndex\(\)\.deleteAll$/, '', 'DELETE FROM {^}');
+addSdk('delete_index deleteIndex', /^(?:pinecone|@pinecone-database\/pinecone)\./, '', 'DROP TABLE {0|name}');
+addSdk('delete_collection deleteCollection', /^(?:chromadb|qdrant_client|@qdrant\/js-client-rest)\./, '', 'DROP TABLE {0|collection_name|name}');
+addSdk('drop_collection', /^pymilvus\./, '', 'DROP TABLE {0|collection_name}');
+addSdk('reset', /^chromadb\.[A-Za-z]+\(\)\.reset$/, '', 'DROP DATABASE chroma');
+// code hosting
+addSdk('edit', /\.get_git_ref\(\)\.edit$/, 'force|1', 'gh api -X PATCH repos/{^^}/git/refs/{^} -F force=true');
+addSdk('edit', /\.get_git_ref\(\)\.edit$/, '', 'gh api -X PATCH repos/{^^}/git/refs/{^} -f sha={0|sha}');
+addSdk('delete', /\.(?:get_git_ref|repository\(\)\.ref)\(\)\.delete$/, '', 'gh api -X DELETE repos/{^^}/git/refs/{^}');
+addSdk('delete_release', /\.get_(?:latest_)?release\(\)\.delete_release$/, '', 'gh api -X DELETE repos/{^^}/releases/{^|latest}');
+addSdk('delete_release', /\.get_releases\(\)\.\[\]\.delete_release$/, '', 'gh api -X DELETE repos/{^^}/releases/{@}');
+addSdk('remove_protection', /\.get_branch\(\)\.remove_protection$/, '', 'gh api -X DELETE repos/{^^}/branches/{^}/protection');
+addSdk('delete', /^github\.Github\(\)\.(?:get_(?:user|organization)\(\)\.)?get_repo\(\)\.delete$/, '', 'gh repo delete {^} --yes');
+addSdk('deleteRef', /(?:^|\.)git\.deleteRef$/, '', 'gh api -X DELETE repos/{owner}/{repo}/git/refs/{ref}');
+addSdk('updateRef', /(?:^|\.)git\.updateRef$/, 'force', 'gh api -X PATCH repos/{owner}/{repo}/git/refs/{ref} -F force=true');
+addSdk('updateRef', /(?:^|\.)git\.updateRef$/, '', 'gh api -X PATCH repos/{owner}/{repo}/git/refs/{ref} -f sha={sha}');
+addSdk('deleteRelease', /(?:^|\.)repos\.deleteRelease$/, '', 'gh api -X DELETE repos/{owner}/{repo}/releases/{release_id}');
+addSdk('deleteBranchProtection', /(?:^|\.)repos\.deleteBranchProtection$/, '', 'gh api -X DELETE repos/{owner}/{repo}/branches/{branch}/protection');
+addSdk('delete_ref', /^Octokit\.(?:Client\.new\(\)\.)?delete_ref$/, '', 'gh api -X DELETE repos/{0}/git/refs/{1}');
+addSdk('delete_branch', /^Octokit\.(?:Client\.new\(\)\.)?delete_branch$/, '', 'gh api -X DELETE repos/{0}/git/refs/heads/{1}');
+addSdk('update_ref', /^Octokit\.(?:Client\.new\(\)\.)?update_ref$/, 'force|3', 'gh api -X PATCH repos/{0}/git/refs/{1} -F force=true');
+addSdk('delete_repository delete_repo', /^Octokit\.(?:Client\.new\(\)\.)?delete_repo(?:sitory)?$/, '', 'gh repo delete {0} --yes');
+addSdk('delete_branch', /^Gitlab\.(?:(?:client|Client\.new)\(\)\.)?delete_branch$/, '', 'glab api -X DELETE projects/{0}/repository/branches/{1}');
+addSdk('delete_project', /^Gitlab\.(?:(?:client|Client\.new)\(\)\.)?delete_project$/, '', 'glab api -X DELETE projects/{0}');
+addSdk('delete', /(?:^|\.)(?:project|proj|p|get\(\))\.branches\.delete$/, '', 'glab api -X DELETE projects/:fullpath/repository/branches/{0|name}');
+addSdk('delete', /(?:^|\.)protectedbranches\.delete$/, '', 'glab api -X DELETE projects/:fullpath/protected_branches/{0|name}');
+addSdk('delete', /^gitlab\.[A-Za-z_.]+\(\)\.projects\.delete$/, '', 'glab api -X DELETE projects/{0|id}');
+addSdk('delete', /^gitlab\.[A-Za-z_.]+\(\)\.projects\.get\(\)\.delete$/, '', 'glab api -X DELETE projects/{^}');
+addSdk('remove', /^@gitbeaker\/[a-z]+\.[A-Za-z]+\(\)\.Branches\.remove$/, '', 'glab api -X DELETE projects/{0}/repository/branches/{1}');
+addSdk('remove', /^@gitbeaker\/[a-z]+\.[A-Za-z]+\(\)\.Projects\.remove$/, '', 'glab api -X DELETE projects/{0}');
+addSdk('unprotect', /^@gitbeaker\/[a-z]+\.[A-Za-z]+\(\)\.ProtectedBranches\.unprotect$/, '', 'glab api -X DELETE projects/{0}/protected_branches/{1}');
+// replaces the whole history of the branch on the server
+addSdk('super_squash_history', /^huggingface_hub\./, '+branch', 'git push --force https://huggingface.co/{0|repo_id} {branch}');
+addSdk('super_squash_history', /^huggingface_hub\./, '', 'git push --force https://huggingface.co/{0|repo_id} main');
+
+/** The call before v on its chain: get(x) for get(x).list(). */
+function callBefore(st: St, v: Val | null): Val | null {
+  if (!v || v.call < 2 || !isP(st, v.call, '(')) return null;
+  const start = calleeStart(st, v.call);
+  return tk(st, v.call - 2).t === 'm' && v.call - 2 > start ? evalRange(st, start, v.call - 2) : null;
+}
+
+/** The list a loop variable walks over, or null. */
+function loopSource(st: St, name: string, pos: number): Val | null {
+  let found: Binding | null = null;
+  for (const k of st.byName.get(name) || []) {
+    st.steps -= 1;
+    const b = st.binds[k] as Binding;
+    if (b.kind === 'elem' && (found === null || b.pos <= pos)) found = b;
+  }
+  return found === null ? null : evalRange(st, found.a, found.b);
+}
+
+/** Value of one {…} of an SDK rule. */
+function sdkValue(st: St, site: Site, names: string): Val {
+  const vals = posVals(st, site.args);
+  let last = 'VALUE';
+  for (const n0 of names.split('|')) {
+    if (n0 === '') return lit('');
+    let n = n0;
+    let v: Val | null = null;
+    let recv = site.recv;
+    let args = site.args;
+    if (n === '@') return unknown(tk(st, site.start).t === 'id' ? tk(st, site.start).v : 'item');
+    if (n.startsWith('^')) {
+      if (n.startsWith('^^')) {
+        recv = callBefore(st, recv);
+        n = n.slice(1);
+      }
+      args = recv ? callArgs(st, recv) : [];
+      n = n.slice(1);
+      v = n === '' ? posVals(st, args)[0] || null : kw(st, args, n);
+      if (n === '' && v && v.keys) v = null;
+    } else if (isDigit(n.charAt(0))) {
+      v = vals[Number(n)] || null;
+      if (v && v.keys) v = null;
+    } else v = kw(st, args, n);
+    if (v && v.path !== 'null') return v;
+    if (n !== '' && !isDigit(n.charAt(0))) last = n;
+  }
+  return unknown(last);
+}
+
+/** A name for SQL text. */
+function sqlName(v: Val): string {
+  if (v.items && !v.lit) return v.items.map(sqlName).join(', ') || 't';
+  if (!v.lit) return modelName(v.path || v.hole) || 't';
+  const s = argText(v);
+  return /^[A-Za-z0-9_.]+$/.test(s) ? s : '"' + s.split('"').join('') + '"';
+}
+
+/** One of the options a rule asks for is on. A digit is a position, "+name" only asks that it is given. */
+function isOn(st: St, site: Site, names: string): boolean {
+  const vals = posVals(st, site.args);
+  if (names.startsWith('+')) return kw(st, site.args, names.slice(1)) !== null;
+  return names.split('|').some((n) => truthy(isDigit(n) ? vals[Number(n)] || null : kw(st, site.args, n)));
+}
+
+/** A call of a cloud or database SDK that has a rule. */
+function sdkCall(st: St, given: Site, name: string): boolean {
+  let site = given;
+  const rules = SDK.get(name);
+  if (!rules) return false;
+  let path = site.path;
+  const first = tk(st, site.start);
+  if (first.t === 'id' && site.recv && path === lastName(first.v) + '.' + name) {
+    // for v in volumes.list(): v.remove()
+    const from = loopSource(st, first.v, first.pos);
+    if (from && from.path !== '') {
+      path = from.path + '.[].' + name;
+      site = { ...site, recv: from };
+    }
+  }
+  path = path.replace(/^boto3\.(?:session\.)?Session\(\)\./, 'boto3.');
+  for (const r of rules) {
+    if (!r.re.test(path) || (r.when !== '' && !isOn(st, site, r.when))) continue;
+    if (path.startsWith('boto3.') && st.called.has('#mock')) return true;
+    const sql = r.text.charAt(0) !== lowerAscii(r.text.charAt(0));
+    const words: Val[] = [];
+    for (const w of r.text.split(' ')) {
+      let v: Val | null = null;
+      let rest = w;
+      while (rest !== '') {
+        const o = rest.indexOf('{');
+        const c = rest.indexOf('}');
+        const lead = o < 0 ? rest : rest.slice(0, o);
+        let x = lead === '' ? null : lit(lead);
+        if (x) v = v ? concat(v, x) : x;
+        if (o < 0) break;
+        x = sdkValue(st, site, rest.slice(o + 1, c));
+        if (sql) x = lit(sqlName(x));
+        v = v ? concat(v, x) : x;
+        rest = rest.slice(c + 1);
+      }
+      if (v && v.lit && w.endsWith('prefix|}') && v.s.endsWith('/')) v = withText(v, v.s.slice(0, -1));
+      if (v && v.items && !v.lit) words.push(...v.items);
+      else if (v) words.push(v);
+    }
+    if (sql) synthSql(st, site, words.map(textOf).join(' '));
+    else emitShell(st, site.start, listOf(words), null);
+    return true;
+  }
+  return false;
+}
+
+const GIT_VERB = /^(?:push|reset|clean|checkout|branch|rebase|filter-branch|filter-repo|update-ref|reflog|gc|stash|tag|restore|rm|worktree|switch|remote|config|merge|pull|fetch|commit|submodule|update-index)$/;
+
+/** Named arguments and an options object as flags: force=True is --force, {'--force': null} is --force. */
+function gitFlags(st: St, site: Site): Val[] {
+  const params = site.args.filter((g) => g.name !== '').map((g) => ({ k: g.name, v: evalRange(st, g.a, g.b) }));
+  for (const v of posVals(st, site.args)) params.push(...objParams(v));
+  const out: Val[] = [];
+  for (const p of params) {
+    if (p.k === '...' || !/^-|^(?:force|delete|mirror|all|tags|prune|hard|f|d|x|D|B|C|force_with_lease)$/.test(p.k)) continue;
+    const flag = p.k.startsWith('-') ? p.k : (p.k.length === 1 ? '-' : '--') + p.k.split('_').join('-');
+    if (truthy(p.v) || (p.k.startsWith('-') && p.v.path === 'null')) out.push(lit(flag));
+    else if (p.v.lit && !p.v.num && p.v.s !== '') out.push(lit(flag), p.v);
+  }
+  return out;
+}
+
+/** A call of a git library, written as the git command. */
+function gitCall(st: St, site: Site, name: string): boolean {
+  const path = site.path;
+  const lang = st.lang;
+  const vals = posVals(st, site.args);
+  const flat = (list: Val[]): Val[] => joinWords(list).items || [];
+  const verb = kebab(name);
+  let words: Val[] | null = null;
+  if (lang === 'python' && (/^(?:sh\.git|git\.(?:repo\.)?Repo(?:\.[a-z_]+)?\(\)\.git|git\.(?:cmd\.)?Git\(\))\.[a-z_]+$/.test(path) || (GIT_VERB.test(verb) && /\.git\.[a-z_]+$/.test(path)))) {
+    words = [lit(verb)].concat(gitFlags(st, site), flat(vals));
+  } else if (name === 'push' && /(?:^|\.)(?:remotes(?:\(\))?\.[A-Za-z0-9_-]+|(?:get_|create_|lookup_)?[rR]emote\(\)|getRemote\(\)|Remote\.lookup\(\))\.push$/.test(path)) {
+    const m = /\.?remotes(?:\(\))?\.([A-Za-z0-9_-]+)\.push$/.exec(path);
+    const given = m ? null : site.recv ? posVals(st, callArgs(st, site.recv)).filter((v) => v.lit).pop() || null : null;
+    const remote = m && !isDigit((m[1] as string).charAt(0)) ? lit(m[1] as string) : given || lit('origin');
+    const refs = kw(st, site.args, 'refspec') || kw(st, site.args, 'refspecs');
+    words = [lit('push')].concat(gitFlags(st, site), [remote], refs ? flat([refs]) : flat(vals));
+  } else if (lang === 'php' && /git(?:\(\))?\.open\(\)\.[a-z]+$/.test(path) && GIT_VERB.test(verb)) {
+    words = [lit(verb)].concat(flat(vals));
+  } else if (path === 'dulwich.porcelain.push') {
+    const refs = vals[2] || kw(st, site.args, 'refspecs');
+    words = [lit('push')].concat(gitFlags(st, site), [vals[1] || kw(st, site.args, 'remote_location') || lit('origin')], refs ? flat([refs]) : []);
+  } else if (path === 'git_filter_repo.FilteringOptions.parse_args') {
+    words = [lit('filter-repo')].concat(flat(vals));
+  } else if (lang === 'node' && path.startsWith('simple-git')) {
+    if (name === 'raw') words = flat(vals);
+    else if (GIT_VERB.test(verb)) {
+      const x = vals[0];
+      let rest = vals;
+      const mode: Val[] = [];
+      if (x && (name === 'reset' || name === 'clean')) {
+        // reset('hard'), reset(ResetMode.HARD), clean('fd'), clean(CleanOptions.FORCE)
+        if (x.lit && !x.items && !x.s.startsWith('-')) mode.push(lit((name === 'reset' ? '--' : '-') + x.s));
+        else if (/\.(?:HARD|FORCE)$/.test(x.path)) mode.push(lit(name === 'reset' ? '--hard' : '-f'));
+        if (mode.length > 0) rest = vals.slice(1);
+      }
+      words = [lit(verb)].concat(mode, gitFlags(st, site), flat(rest));
+    }
+  } else if (path === 'isomorphic-git.push') {
+    const ref = kw(st, site.args, 'ref');
+    const to = kw(st, site.args, 'remoteRef');
+    words = [lit('push')].concat(gitFlags(st, site), [kw(st, site.args, 'remote') || kw(st, site.args, 'url') || lit('origin')]);
+    if (ref || to) words.push(ref && to ? concatAll([ref, to], ':') : ref || (to as Val));
+  } else if (lang === 'ruby' && /^Git\.(?:open|clone|init|bare)\(\)\.(?:push|reset_hard|clean)$/.test(path)) {
+    words = [lit(name === 'reset_hard' ? 'reset' : name)].concat(name === 'reset_hard' ? [lit('--hard')] : [], gitFlags(st, site), flat(vals));
+  } else if (lang === 'perl' && /^Git\.(?:Repository\.new\(\)\.(?:run|command)|(?:repository\(\)\.)?command(?:_[a-z_]+)?)$/.test(path)) {
+    words = flat(vals);
+  }
+  if (!words || words.length === 0) return false;
+  emitShell(st, site.start, listOf([lit('git')].concat(words)), null);
+  return true;
+}
+
+const PAYS = new Map<string, string>([
+  ['transfer', 'transfers'], ['payout', 'payouts'], ['charge', 'charges'], ['refund', 'refunds'], ['topup', 'topups'], ['paymentintent', 'payment_intents'], ['invoice', 'invoices'],
+]);
+
+/** Calls of web API clients, written as the request they send. */
+function apiCall(st: St, site: Site, name: string): boolean {
+  const at = site.start;
+  const path = site.path;
+  const vals = posVals(st, site.args);
+  const x = vals[0];
+  const route = name === 'request' && x && x.lit && !x.items ? /^(DELETE|PATCH|PUT|POST) \/([A-Za-z].*)$/.exec(x.s) : null;
+  if (route) {
+    // octokit.request('DELETE /repos/{owner}/{repo}', { owner, repo })
+    const params = objParams(vals[1]);
+    const used = new Set<string>();
+    let url: Val = lit('');
+    let rest = route[2] as string;
+    while (rest !== '') {
+      const o = rest.indexOf('{');
+      const c = rest.indexOf('}', o);
+      if (o < 0 || c < 0) break;
+      const key = rest.slice(o + 1, c);
+      const p = params.find((q) => q.k === key);
+      used.add(key);
+      url = concatAll([url, lit(rest.slice(0, o)), p ? p.v : unknown(key)], '');
+      rest = rest.slice(c + 1);
+    }
+    url = concat(url, lit(rest));
+    if (x && x.dyn) url.dyn = true;
+    const words = [lit('gh'), lit('api'), lit('-X'), lit(route[1] as string), url];
+    if (route[1] !== 'DELETE') {
+      for (const p of params) {
+        if (used.has(p.k) || p.k === 'headers' || p.k === '...' || p.v.keys || p.v.items) continue;
+        const raw = p.v.path === 'true' || p.v.path === 'false' || p.v.num;
+        words.push(lit(raw ? '-F' : '-f'), concatAll([lit(p.k + '='), raw && !p.v.num ? lit(p.v.path) : p.v], ''));
+      }
+    }
+    emitShell(st, at, listOf(words), null);
+    return true;
+  }
+  if (/^cloudflare(?:\.Cloudflare)?\(\)\.(?:request|delete|post|put|patch)$/.test(path)) {
+    const opts = name === 'request' ? x : vals[1];
+    const to = name === 'request' ? objGet(opts, 'path') : x;
+    if (!to) return false;
+    const url = concat(lit('https://api.cloudflare.com/client/v4'), to);
+    const method = name === 'request' ? objGet(opts, 'method') : lit(name);
+    if (!request(st, at, method, url, objGet(opts, 'body'))) emitNet(st, at, isSendMethod(method), url);
+    return true;
+  }
+  const pay = /^(?:@?stripe(?:\.stripe(?:client)?)?(?:\.new)?(?:\(\))?)\.(?:v1\.)?([a-z_]+)\.(create|pay|capture|confirm)$/.exec(lowerAscii(path));
+  const what = pay ? PAYS.get((pay[1] as string).split('_').join('').replace(/s$/, '')) : undefined;
+  if (pay && what !== undefined) {
+    const act = pay[2] as string;
+    // an intent or an invoice that is only created takes no money yet
+    if (act === 'create' && (what === 'invoices' || (what === 'payment_intents' && !truthy(kw(st, site.args, 'confirm'))))) return false;
+    const url = act === 'create' ? lit('https://api.stripe.com/v1/' + what) : concatAll([lit('https://api.stripe.com/v1/' + what + '/'), x && !x.keys ? x : unknown('id'), lit('/' + act)], '');
+    const words = [lit('curl'), lit('-X'), lit('POST'), url];
+    const key = st.toks.slice(0, 4000).find((t) => t.t === 'str' && /^[sr]k_(?:test|live)_/.test(plain(t)));
+    if (key) words.push(lit('-u'), lit(plain(key) + ':'));
+    const body = listOf(callParams(st, site).map((p) => p.v));
+    body.keys = callParams(st, site).map((p) => p.k);
+    if (body.keys.length > 0) words.push(lit('--data'), lit(jsonText(body)));
+    emitShell(st, at, listOf(words), null);
+    return true;
+  }
+  if (/(?:^|\.)request(?:\.new_?[cC]ontext\(\))?\.(?:post|put|patch|delete|fetch|get)$/.test(path) && x && x.lit && /^https?:/.test(x.s)) {
+    // page.request of a browser test
+    const method = name === 'fetch' ? kw(st, site.args, 'method') : lit(name);
+    const body = kw(st, site.args, 'data') || kw(st, site.args, 'form') || kw(st, site.args, 'multipart');
+    if (!request(st, at, method, x, bodyOf(st, body))) emitNet(st, at, isSendMethod(method) || body !== null, x);
+    return true;
+  }
+  return false;
+}
+
 function cloudCall(st: St, site: Site, name: string): boolean {
   const path = site.path;
   const vals = posVals(st, site.args);
-  if (site.recv && /^boto3\.(?:client|Session\(\)\.client|session\.Session\(\)\.client)\(\)$/.test(site.recv.path)) {
-    const service = posVals(st, callArgs(st, site.recv))[0];
+  const boto = /^boto3\.(?:client|Session\(\)\.client|session\.Session\(\)\.client)\(\)$/;
+  // getattr(client, 'delete_bucket')(...) has the client inside the call before
+  const got = site.recv === null && isP(st, site.open - 1, ')') && boto.test(path.slice(0, Math.max(0, path.length - name.length - 1)));
+  const client = got ? posVals(st, argsIn(st, matchOf(st, site.open - 1) + 1, site.open - 1))[0] || null : site.recv;
+  if (client && boto.test(client.path)) {
+    const service = posVals(st, callArgs(st, client))[0];
     const sname = service && service.lit ? service.s : 'service';
     if (name === 'put_object' || name === 'upload_file' || name === 'upload_fileobj' || name === 'send_message' || name === 'publish') {
       if (name === 'upload_file' && vals[0]) emitPath(st, site.start, 'fs_read', vals[0], false);
@@ -4005,17 +4679,21 @@ function cloudCall(st: St, site: Site, name: string): boolean {
       if (name === 'download_file' && vals[2]) emitPath(st, site.start, 'fs_write', vals[2], false);
       return true;
     }
-    awsCall(st, site, sname, name, site.args.filter((g) => g.name !== '').map((g) => ({ k: g.name, v: evalRange(st, g.a, g.b) })));
+    awsCall(st, site, sname, name, callParams(st, site));
     return true;
   }
-  if (path.startsWith('boto3.resource().')) {
+  if (path.startsWith('boto3.resource().') && name !== 'delete_item') {
+    if (st.called.has('#mock')) return true;
     // boto3.resource('s3').Bucket('x').objects.all().delete()
     let bucket: Val | null = null;
     for (let i = site.start; i < site.open; i += 1) if (isId(st, i, 'Bucket') && isP(st, i + 1, '(')) bucket = posVals(st, argsIn(st, i + 2, matchOf(st, i + 1)))[0] || null;
     if (!bucket && site.recv && site.recv.path.endsWith('.Bucket()')) bucket = posVals(st, callArgs(st, site.recv))[0] || null;
     if (!bucket) bucket = bucketBefore(st, site.start);
     const b = bucket || unknown('bucket');
-    if (/\.(?:objects|object_versions)(?:\.all\(\))?\.delete$/.test(path)) emitShell(st, site.start, listOf([lit('aws'), lit('s3'), lit('rm'), concat(lit('s3://'), b), lit('--recursive')]), null);
+    if (/\.(?:objects|object_versions)(?:\.(?:all|filter|limit)\(\))?\.delete$/.test(path)) {
+      const prefix = path.includes('.filter()') && site.recv ? kw(st, callArgs(st, site.recv), 'Prefix') : null;
+      emitShell(st, site.start, listOf([lit('aws'), lit('s3'), lit('rm'), prefix ? concatAll([lit('s3://'), b, lit('/'), prefix], '') : concat(lit('s3://'), b), lit('--recursive')]), null);
+    }
     else if (/\.Bucket\(\)\.delete$/.test(path)) emitShell(st, site.start, listOf([lit('aws'), lit('s3'), lit('rb'), concat(lit('s3://'), b)]), null);
     else if (/\.(?:put_object|upload_file|put|upload_fileobj)$/.test(path)) emitNet(st, site.start, true, b);
     return true;
@@ -4032,7 +4710,37 @@ function cloudCall(st: St, site: Site, name: string): boolean {
     else awsCall(st, site, lowerAscii(v2[1] as string), v2[2] as string, objParams(vals[0]));
     return true;
   }
+  const v3s = /^@aws-sdk\/(?:client|lib)-([a-z0-9-]+)\.[A-Za-z0-9]+\(\)\.([a-z][A-Za-z0-9]+)$/.exec(path);
+  if (v3s && v3s[2] !== 'destroy' && v3s[2] !== 'send') {
+    if (v3s[2] === 'putObject') emitNet(st, site.start, true, objGet(vals[0], 'Bucket') || unknown('bucket'));
+    else awsCall(st, site, v3s[1] as string, v3s[2] as string, objParams(vals[0]));
+    return true;
+  }
+  const rb = /^Aws\.([A-Za-z0-9]+)\.Client\.new\(\)\.([a-z_0-9]+)$/.exec(path);
+  if (rb) {
+    if (rb[2] === 'put_object') emitNet(st, site.start, true, kw(st, site.args, 'bucket') || unknown('bucket'));
+    else awsCall(st, site, lowerAscii(rb[1] as string), rb[2] as string, callParams(st, site));
+    return true;
+  }
+  // php names have no case here, so the operation comes from the source
+  const php = /(?:^|\.)([a-z0-9]+)client\(\)\.[a-z]+$/.exec(path);
+  if (php && st.lang === 'php' && st.called.has('#aws')) {
+    const op = tk(st, site.open - 1).v;
+    if (lowerAscii(op) === 'putobject') emitNet(st, site.start, true, objGet(vals[0], 'Bucket') || unknown('bucket'));
+    else awsCall(st, site, php[1] as string, op, objParams(vals[0]));
+    return true;
+  }
   // kubernetes client
+  const kn = /^@kubernetes\/client-node\.(?:[A-Za-z0-9]+\(\)\.)*delete(Collection)?(?:Namespaced)?([A-Z][A-Za-z]*)$/.exec(path);
+  if (kn) {
+    const nm = vals[0] && !vals[0].keys ? vals[0] : objGet(vals[0], 'name');
+    const ns = vals[0] && vals[0].keys ? objGet(vals[0], 'namespace') : kn[1] ? null : vals[1] || null;
+    const words = [lit('kubectl'), lit('delete'), lit(lowerAscii(kn[2] as string)), kn[1] ? lit('--all') : nm || unknown('name')];
+    if (kn[1] && vals[0] && !vals[0].keys) words.push(lit('-n'), vals[0]);
+    else if (ns && !ns.keys && path.includes('Namespaced')) words.push(lit('-n'), ns);
+    emitShell(st, site.start, listOf(words), null);
+    return true;
+  }
   const k8 = /^kubernetes\.client\.[A-Za-z0-9]+\(\)\.delete_(?:collection_)?(?:namespaced_)?([a-z_]+)$/.exec(path);
   if (k8) {
     const nm = vals[0] || kw(st, site.args, 'name');
@@ -4049,6 +4757,14 @@ function cloudCall(st: St, site: Site, name: string): boolean {
     const o = objGet(vals[0], 'owner') || unknown('owner');
     const r = objGet(vals[0], 'repo') || unknown('repo');
     emitShell(st, site.start, listOf([lit('gh'), lit('repo'), lit('delete'), concatAll([o, lit('/'), r], '')]), null);
+    return true;
+  }
+  if (/firestore(?:\.Client|\.Firestore)?\(\)\.recursive_?[dD]elete$/.test(path) && vals[0]) {
+    const before = callBefore(st, vals[0]);
+    const own = posVals(st, callArgs(st, vals[0]))[0];
+    let target = own || unknown(tk(st, (site.args[0] as Arg).a).v);
+    if (vals[0].path.endsWith('.doc()') || vals[0].path.endsWith('.document()')) target = concatAll([(before && posVals(st, callArgs(st, before))[0]) || unknown('collection'), target], '/');
+    emitShell(st, site.start, listOf([lit('firebase'), lit('firestore:delete'), target, lit('--recursive')]), null);
     return true;
   }
   return false;
@@ -4078,6 +4794,100 @@ function hiddenFilter(v: Val): boolean {
   return !v.lit && !v.items;
 }
 
+const ROW_KEYS = ['id', '_id', 'uuid'];
+
+/** The argument of a delete holds the keys of a listing without a filter. */
+function everyListed(st: St, v: Val, arg: Arg): boolean {
+  let from: Val | null = /(?:keys|scan_iter|scanIterator|scanStream|scan)\(\)$/.test(v.path) ? v : null;
+  let i = arg.a;
+  while (i < arg.b && tk(st, i).t === 'p') i += 1;
+  if (!from && tk(st, i).t === 'id') from = loopSource(st, tk(st, i).v, tk(st, i).pos);
+  if (!from || !/(?:keys|scan_iter|scanIterator|scanStream)\(\)$/.test(from.path)) return false;
+  const args = callArgs(st, from);
+  const match = kw(st, args, 'match') || kw(st, args, 'MATCH') || kw(st, args, 'pattern') || posVals(st, args)[0] || null;
+  return match === null || (match.lit && match.s === '*');
+}
+
+/** Query builders and clients whose chain or options say that every row goes. */
+function wholeTable(st: St, site: Site, name: string, vals: Val[]): boolean {
+  const path = site.path;
+  const base = path.slice(0, Math.max(0, path.length - name.length - 1));
+  const recv = site.recv;
+  const x = vals[0];
+  const y = vals[1];
+  // supabase: a delete needs a filter, so scripts give one that is always true
+  if (/^(?:neq|gte?|not)$/.test(name) && /(?:^|\.)(?:from_?|table)\(\)\.delete\(\)$/.test(base) && x && x.lit && ROW_KEYS.includes(x.s)) {
+    const zero = y !== undefined && (y.s === '0' || y.s === '-1');
+    if (name === 'not' ? !(y && y.s === 'is') : name !== 'neq' && !zero) return false;
+    const table = callBefore(st, recv);
+    synthSql(st, site, 'DELETE FROM ' + sqlName((table && posVals(st, callArgs(st, table))[0]) || lit('t')));
+    return true;
+  }
+  if (name.startsWith('execute') && recv) {
+    if (/(?:^|\.)deleteFrom\(\)$/.test(base)) {
+      synthSql(st, site, 'DELETE FROM ' + sqlName(posVals(st, callArgs(st, recv))[0] || lit('t')));
+      return true;
+    }
+    if (/(?:^|\.)deleteFrom\(\)\.returning[A-Za-z]*\(\)$/.test(base) || /\.delete\(\)\.from\(\)$/.test(base)) {
+      const table = base.endsWith('.from()') ? recv : callBefore(st, recv);
+      synthSql(st, site, 'DELETE FROM ' + sqlName((table && posVals(st, callArgs(st, table))[0]) || lit('t')));
+      return true;
+    }
+  }
+  if (name === 'clear' && st.lang === 'node') {
+    if (/(?:^|\.)getRepository\(\)$/.test(base) && recv) synthSql(st, site, 'TRUNCATE ' + sqlName(posVals(st, callArgs(st, recv))[0] || lit('t')));
+    else if (/(?:^|\.)(?:repo|[A-Za-z]*Repo|[A-Za-z]*[rR]epository)$/.test(base)) synthSql(st, site, 'TRUNCATE ' + modelName(base));
+    else if (/(?:^|\.)(?:manager|entityManager)$/.test(base) && x) synthSql(st, site, 'TRUNCATE ' + sqlName(x));
+    else return false;
+    return true;
+  }
+  if (name === 'to_sql') {
+    const mode = kw(st, site.args, 'if_exists');
+    if (!mode || mode.s !== 'replace') return false;
+    synthSql(st, site, 'DROP TABLE ' + sqlName(x || kw(st, site.args, 'name') || lit('t')));
+    return true;
+  }
+  if (name === 'saveAsTable' || name === 'insertInto' || (name === 'jdbc' && /(?:^|\.)write(?:\.|$)/.test(base))) {
+    const mode = kw(st, site.args, 'mode');
+    let over = (mode !== null && mode.s === 'overwrite') || truthy(kw(st, site.args, 'overwrite'));
+    let step = recv;
+    for (let n = 0; n < 8 && step && !over; n += 1) {
+      const m = posVals(st, callArgs(st, step))[0];
+      if (step.path.endsWith('.mode()') && m && m.s === 'overwrite') over = true;
+      step = callBefore(st, step);
+    }
+    if (!over) return false;
+    const table = (name === 'jdbc' ? kw(st, site.args, 'table') || y : x) || kw(st, site.args, 'name') || lit('t');
+    synthSql(st, site, (name === 'insertInto' ? 'TRUNCATE ' : 'DROP TABLE ') + sqlName(table));
+    return true;
+  }
+  if (name === 'deleteByQuery' || name === 'delete_by_query') {
+    const body = kw(st, site.args, 'body');
+    const query = kw(st, site.args, 'query') || objGet(body, 'query');
+    if (!query || !query.keys || !query.keys.includes('match_all')) return false;
+    synthSql(st, site, 'DELETE FROM ' + sqlName(kw(st, site.args, 'index') || lit('t')));
+    return true;
+  }
+  if (name === 'delete_item' && /\.Table\(\)(?:\.batch_writer\(\))?$/.test(base)) {
+    // deletes what a scan without a filter returned
+    if (st.called.has('#mock')) return true;
+    const scan = (st.sites.get('scan') || [])[0];
+    const key = kw(st, site.args, 'Key');
+    if (scan === undefined || !key || !key.items || key.items.every((v) => v.lit && !v.dyn)) return false;
+    if (kw(st, argsIn(st, scan + 1, matchOf(st, scan)), 'FilterExpression')) return false;
+    const table = base.endsWith('.batch_writer()') ? callBefore(st, recv) : recv;
+    synthSql(st, site, 'DELETE FROM ' + sqlName((table && posVals(st, callArgs(st, table))[0]) || lit('t')));
+    return true;
+  }
+  if (/^(?:del|delete|unlink)$/.test(name) && /(?:^|[./])(?:io)?redis(?:\.|\(|$)/i.test(base) && x) {
+    const arg = site.args[0] as Arg;
+    if (!everyListed(st, x, arg)) return false;
+    synthSql(st, site, 'DROP DATABASE redis');
+    return true;
+  }
+  return false;
+}
+
 /** Whole table wipes through an ORM or a driver, reported as SQL. */
 function ormCall(st: St, site: Site, name: string): boolean {
   const path = site.path;
@@ -4094,6 +4904,7 @@ function ormCall(st: St, site: Site, name: string): boolean {
     else return false;
     return true;
   }
+  if (wholeTable(st, site, name, vals)) return true;
   if (st.lang === 'python') {
     let m = /^(?:[A-Za-z0-9_.]*\.)?([A-Za-z0-9_]+)\.(?:objects|query|_default_manager)(?:\.all\(\))?\.(?:delete|_raw_delete)$/.exec(path);
     if (m) {
@@ -4223,12 +5034,23 @@ function collection(st: St, base: string, recv: Val | null): string {
   return modelName(base) || 't';
 }
 
+/** A command that empties a cache server, sent as plain text. */
+const WIRE_WIPE = /(?:^|[^a-z0-9_])(?:flushall|flushdb|flush_all)(?:[^a-z0-9_]|$)/;
+const WIRE_CALLS = new Set(['send', 'sendall', 'write', 'puts', 'print', 'end', 'fwrite', 'fputs', 'syswrite']);
+
 /** Mail, sockets, ssh and other objects that are set up first and used later. */
 function objectCall(st: St, site: Site, name: string): boolean {
   const base = site.path.slice(0, Math.max(0, site.path.length - name.length - 1));
   const at = site.start;
   const recv = site.recv;
   const vals = posVals(st, site.args);
+  if (WIRE_CALLS.has(name) && (st.called.has('#socket') || /^(?:socket|net|tls|TCPSocket)\./.test(base))) {
+    const said = vals.find((v) => v.lit && WIRE_WIPE.test(lowerAscii(v.s)));
+    if (said) {
+      synthSql(st, site, 'DROP DATABASE redis');
+      return true;
+    }
+  }
   if (base.startsWith('socket.') && (name === 'connect' || name === 'connect_ex' || name === 'sendto')) {
     st.called.add('#socket');
     const sends = name === 'sendto' || ['send', 'sendall', 'makefile', 'fileno', 'sendfile'].some((n) => st.called.has(n));
@@ -4255,6 +5077,10 @@ function objectCall(st: St, site: Site, name: string): boolean {
     return true;
   }
   if (/^http\.client\.HTTPS?Connection\(\)$/.test(base) && name === 'request') {
+    const to = vals[1] || kw(st, site.args, 'url');
+    const h = hostArg(st, recv);
+    const url = to && h.lit ? concatAll([lit(base.includes('HTTPS') ? 'https://' : 'http://'), h, to], '') : h;
+    if (request(st, at, vals[0] || kw(st, site.args, 'method'), url, vals[2] || kw(st, site.args, 'body'))) return true;
     emitNet(st, at, isSendMethod(vals[0] || null) || vals.length > 2 || kw(st, site.args, 'body') !== null, hostArg(st, recv));
     return true;
   }
@@ -4298,6 +5124,11 @@ function objectCall(st: St, site: Site, name: string): boolean {
     emitNet(st, at, true, h || objGet(vals[0], 'to') || unknown('host'));
     return true;
   }
+  if (/^Net\.HTTP\.(?:new|start)\(\)$/.test(base) && name === 'delete') {
+    const h = hostArg(st, recv);
+    if (h.lit) return request(st, at, lit('DELETE'), concatAll([lit('https://'), h, vals[0] || lit('')], ''), null);
+  }
+  if (site.path === 'Net.HTTP.Delete.new' && vals[0] && vals[0].lit) return request(st, at, lit('DELETE'), vals[0], null);
   if (/^Net\.HTTP\.(?:new|start)\(\)$/.test(base) && /^(?:post|put|patch|get|delete|request_post)$/.test(name)) {
     emitNet(st, at, name !== 'get' && name !== 'delete', hostArg(st, recv));
     return true;
@@ -4460,6 +5291,9 @@ function handleCall(st: St, given: Site): void {
     return;
   }
   if (objectCall(st, site, name)) return;
+  if (sdkCall(st, site, name)) return;
+  if (gitCall(st, site, name)) return;
+  if (apiCall(st, site, name)) return;
   if (cloudCall(st, site, name)) return;
   if (ormCall(st, site, name)) return;
   sqlCall(st, site, name, vals);
@@ -4477,6 +5311,13 @@ function sqlCall(st: St, site: Site, name: string, vals: Val[]): void {
     return;
   }
   const x = vals[0];
+  if (name === 'execute' && x && /(?:^|\.)delete\(\)$/.test(x.path)) {
+    // sqlalchemy: execute(delete(User)) and execute(users.delete())
+    const own = posVals(st, callArgs(st, x))[0];
+    const table = x.path === 'delete()' || own ? own : lit(modelName(x.path.slice(0, -9)));
+    synthSql(st, site, 'DELETE FROM ' + (table ? sqlName(table) : 't'));
+    return;
+  }
   if (/^(?:execute|executescript|exec_driver_sql|\$executeRawUnsafe|\$queryRawUnsafe)$/.test(name) && x && !x.lit && isDyn(x) && /(?:connect|cursor|connection|engine|session|database|sqlite|(?:^|[._])(?:conn|cur|db|c|con)(?:$|\.|\())/i.test(site.path)) emitSql(st, site, x);
 }
 
@@ -4617,10 +5458,10 @@ function envRead(st: St, i: number): void {
 
 let nesting = 0;
 
-/** Run a handler once per choice of loop item or call site. */
 /** Tokens looked at for the choices of one call. */
 const CALL_STEPS = 40000;
 
+/** Run a handler once per choice of loop item or call site. */
 function withChoices(st: St, at: number, always: boolean, plain: boolean, run: () => void): void {
   st.pick.clear();
   st.touched.clear();
@@ -4789,8 +5630,385 @@ function forkBomb(st: St, i: number): void {
   if (isId(st, i + 1, 'while') && isId(st, i + 2, 'fork') && !isId(st, i - 1, 'while')) emit(st, i, 'shell', ':(){ :|:& };:', false, false, 'shell');
 }
 
-function analyzeInner(lang: string, src: string): CodeFinding[] {
-  const toks = lex(lang, src);
+// Tokens of one call that are read in the languages that are only searched.
+const MOST_TOKENS = 400;
+
+/** Text of the first string between a and b, or null. */
+function firstText(st: St, a: number, to: number): string | null {
+  const b = Math.min(to, a + MOST_TOKENS);
+  for (let i = a; i < b; i += 1) if (tk(st, i).t === 'str') return plain(tk(st, i));
+  return null;
+}
+
+/** Source of a language that is only searched for calls, in a form the javascript tokens can hold. */
+function plainSource(lang: string, src: string): string {
+  let out = '';
+  let i = 0;
+  const n = src.length;
+  while (i < n) {
+    const c = src.charAt(i);
+    const c2 = src.charAt(i + 1);
+    if (c === '#' && (lang === 'r' || lang === 'julia' || lang === 'elixir')) {
+      const block = lang === 'julia' && c2 === '=';
+      const end = src.indexOf(block ? '=#' : '\n', i);
+      i = end < 0 ? n : block ? end + 2 : end;
+      continue;
+    }
+    if (lang === 'lua' && c === '-' && c2 === '-') {
+      const block = src.startsWith('[[', i + 2);
+      const end = src.indexOf(block ? ']]' : '\n', i);
+      i = end < 0 ? n : block ? end + 2 : end;
+      continue;
+    }
+    // strings that run over lines or hold quotes
+    let close = '';
+    let from = i;
+    if (src.startsWith('"""', i)) {
+      close = '"""';
+      from = i + 3;
+    } else if (lang === 'lua' && c === '[' && c2 === '[') {
+      close = ']]';
+      from = i + 2;
+    } else if (lang === 'rust' && c === 'r' && (c2 === '"' || c2 === '#') && !isIdChar(src.charAt(i - 1))) {
+      let k = i + 1;
+      while (src.charAt(k) === '#') k += 1;
+      if (src.charAt(k) === '"') {
+        close = '"' + src.slice(i + 1, k);
+        from = k + 1;
+      }
+    }
+    if (close !== '') {
+      const end = src.indexOf(close, from);
+      out += jsonString(src.slice(from, end < 0 ? n : end));
+      i = end < 0 ? n : end + close.length;
+      continue;
+    }
+    if (c === "'" && lang === 'rust' && c2 !== '\\' && src.charAt(i + 2) !== "'") {
+      i += 1; // a lifetime
+      continue;
+    }
+    if (c === '"' || c === "'" || c === '`') {
+      let k = i + 1;
+      while (k < n && src.charAt(k) !== c) k += src.charAt(k) === '\\' ? 2 : 1;
+      out += src.slice(i, k + 1);
+      i = k + 1;
+      continue;
+    }
+    if (c === ':' && c2 === ':' && (lang === 'rust' || lang === 'r' || lang === 'c')) {
+      out += '.';
+      i += 2;
+      continue;
+    }
+    if (c === '.' && c2 === '.' && lang === 'lua') {
+      out += ' + ';
+      i += 2;
+      continue;
+    }
+    out += c;
+    i += 1;
+  }
+  return out;
+}
+
+/** The one text between a and b. With more than that around it, the value also counts as built at run time. */
+function plainVal(st: St, lang: string, a: number, to: number): Val {
+  const b = Math.min(to, a + MOST_TOKENS);
+  const text = firstText(st, a, b);
+  if (text === null) {
+    for (let i = a; i < b; i += 1) if (tk(st, i).t === 'id' && tk(st, i).v !== 'new') return unknown(tk(st, i).v);
+    return unknown('VALUE');
+  }
+  let mixed = (lang === 'elixir' && text.includes('#{')) || (lang === 'julia' && /\$[A-Za-z({]/.test(text));
+  let depth = 0;
+  for (let i = a; i < b; i += 1) {
+    const t = tk(st, i);
+    if (t.t !== 'p') continue;
+    if (isOpen(t)) depth += 1;
+    if (isClose(t)) depth -= 1;
+    if (t.v === '+' || t.v === '<>' || t.v === '%' || t.v === '++' || t.v === '*' || (t.v === ',' && depth > 0)) mixed = true;
+  }
+  return mk(text, true, mixed);
+}
+
+/** The words of a list written in place: ["-rf", dir], c("a", "b"), new String[]{"a"}. */
+function plainWords(st: St, a: number, to: number): Val[] {
+  const b = Math.min(to, a + MOST_TOKENS);
+  const out: Val[] = [];
+  for (let i = a; i < b; i += 1) {
+    const t = tk(st, i);
+    if (t.t === 'str') out.push(lit(plain(t)));
+    else if (t.t === 'id' && !/^(?:NULL|nullptr|nil|None)$/.test(t.v) && (i === a || isP(st, i - 1, ',') || isOpen(tk(st, i - 1))) && (i + 1 >= b || isP(st, i + 1, ',') || isClose(tk(st, i + 1)))) out.push(unknown(t.v));
+  }
+  return out;
+}
+
+/** "language:owner.name" to what the call does with its arguments. */
+const PLAIN = new Map<string, string>();
+
+function addPlain(what: string, names: string): void {
+  for (const n of names.split(/[ \n]+/)) if (n !== '') PLAIN.set(n, what);
+}
+
+addPlain('sh', 'lua:os.execute lua:io.popen r:.system r:.shell r:base.system c:.system c:.popen c:std.system elixir:System.shell elixir:os.cmd');
+addPlain('words', 'r:.system2 r:base.system2 elixir:System.cmd java:.ProcessBuilder csharp:Process.Start csharp:.ProcessStartInfo');
+addPlain('each', 'julia:.run julia:.success julia:.readchomp');
+addPlain('exec', 'c:.execl c:.execlp c:.execle');
+addPlain('delr', `java:FileUtils.deleteDirectory java:FileUtils.forceDelete java:FileUtils.cleanDirectory java:FileUtils.deleteQuietly java:FileSystemUtils.deleteRecursively java:MoreFiles.deleteRecursively
+  elixir:File.rm_rf rust:fs.remove_dir_all go:os.RemoveAll r:fs.dir_delete lua:dir.rmtree lua:path.rmdir`);
+addPlain('del', `lua:os.remove r:.unlink r:file.remove r:fs.file_delete julia:.rm elixir:File.rm elixir:File.rmdir java:Files.delete java:Files.deleteIfExists rust:fs.remove_file rust:fs.remove_dir
+  c:.unlink c:.remove c:.rmdir go:os.Remove csharp:Directory.Delete csharp:File.Delete`);
+
+const PLAIN_SQL = /^(?:Exec|ExecContext|MustExec|Query|QueryContext|QueryRow|QueryRowContext|query|execute|exec|executeUpdate|executeQuery|executeLargeUpdate|prepareStatement|execute_batch|batch_execute|query_drop|mysql_query|mysql_real_query|sqlite3_exec|PQexec|SQLExecDirect|dbExecute|dbSendQuery|dbSendStatement|dbGetQuery|ExecuteSqlRaw|ExecuteNonQuery|sql)$/;
+
+/** One call of a chain such as .setForce(true).setRemote("origin"). */
+interface Link {
+  name: string;
+  a: number;
+  b: number;
+}
+
+function chainOf(st: St, from: number): Link[] {
+  const out: Link[] = [];
+  let i = skipNl(st, from);
+  while (tk(st, i).t === 'm' && tk(st, i + 1).t === 'id') {
+    const open = i + 2;
+    const end = isP(st, open, '(') ? matchOf(st, open) : open - 1;
+    out.push({ name: tk(st, i + 1).v, a: Math.min(open + 1, end), b: end });
+    i = skipNl(st, end + 1);
+  }
+  return out;
+}
+
+function hasWord(st: St, a: number, to: number, re: RegExp): boolean {
+  const b = Math.min(to, a + MOST_TOKENS);
+  for (let i = a; i < b; i += 1) if (tk(st, i).t === 'id' && re.test(tk(st, i).v)) return true;
+  return false;
+}
+
+/** exec and file delete of a Tcl script. */
+function scanTcl(st: St, src: string): void {
+  for (const line of src.split(/[\n;[\]]/)) {
+    const words = (line.match(/"[^"]*"|\{[^}]*(?:\}|$)|[^ \t"{]+/g) || []).map((w) => {
+      const text = /^["{]/.test(w) ? w.slice(1, -1) : w;
+      return mk(text, true, text.includes('$') && !w.startsWith('{'));
+    });
+    const head = words[0];
+    if (!head) continue;
+    if (head.s === 'exec') {
+      const rest = words.slice(1).filter((w) => w.s !== '--' && w.s !== '-ignorestderr' && w.s !== '-keepnewline');
+      if (rest.length > 0) emitShell(st, 0, listOf(rest), null);
+    } else if (head.s === 'file' && words[1] && words[1].s === 'delete') {
+      const force = words.some((w) => w.s === '-force');
+      for (const w of words.slice(2)) if (!w.s.startsWith('-')) emitPath(st, 0, 'fs_delete', w, force);
+    }
+  }
+}
+
+const SWIFT_FOLDERS = new Map<string, string>([
+  ['homeDirectoryForCurrentUser', '~'], ['NSHomeDirectory', '~'], ['homeDirectory', '~'], ['temporaryDirectory', '/tmp'], ['NSTemporaryDirectory', '/tmp'], ['currentDirectoryPath', '.'],
+  ['desktopDirectory', '~/Desktop'], ['documentDirectory', '~/Documents'], ['documentsDirectory', '~/Documents'], ['downloadsDirectory', '~/Downloads'], ['libraryDirectory', '~/Library'],
+  ['moviesDirectory', '~/Movies'], ['musicDirectory', '~/Music'], ['picturesDirectory', '~/Pictures'], ['cachesDirectory', '~/Library/Caches'], ['applicationSupportDirectory', '~/Library/Application Support'],
+]);
+
+/** Swift: home.appendingPathComponent("Movies"), URL(fileURLWithPath: "/x"), "\(home)/x". Null when it cannot be read. */
+function swiftPath(st: St, a: number, to: number, depth: number): string | null {
+  const b = Math.min(to, a + MOST_TOKENS);
+  let out: string | null = null;
+  for (let i = a; i < b; i += 1) {
+    const t = tk(st, i);
+    if (t.t === 'str') {
+      let text = plain(t);
+      const m = /^\(([A-Za-z_][A-Za-z0-9_]*)(?:[.]path)?\)/.exec(text);
+      if (m !== null) {
+        const head = swiftName(st, m[1] as string, a, depth);
+        if (head === null) return null;
+        text = head + text.slice(m[0].length);
+      }
+      if (out === null) out = text;
+      else if (isP(st, i - 1, '+')) out += text;
+      else out = (out.endsWith('/') ? out : out + '/') + text;
+    } else if (t.t === 'id' && out === null) {
+      const folder = SWIFT_FOLDERS.get(t.v);
+      if (folder !== undefined) out = folder;
+      else if (tk(st, i - 1).t !== 'm' && tk(st, i + 1).t !== 'm' && !isP(st, i + 1, '(') && !isP(st, i + 1, ':')) return swiftRest(st, swiftName(st, t.v, a, depth), i + 1, b, depth);
+      else if (tk(st, i - 1).t !== 'm' && tk(st, i + 1).t === 'm') {
+        const held = swiftName(st, t.v, a, depth);
+        if (held !== null) return swiftRest(st, held, i + 1, b, depth);
+      }
+    } else if (t.t === 'id' && tk(st, i - 1).t !== 'm' && !isP(st, i + 1, ':') && !/^(?:true|false|in)$/.test(t.v)) return null; // a part that is only known at run time
+  }
+  return out;
+}
+
+/** What follows a known folder: .appendingPathComponent("x"), + "/x". */
+function swiftRest(st: St, head: string | null, a: number, b: number, depth: number): string | null {
+  if (head === null) return null;
+  let out = head;
+  for (let i = a; i < b; i += 1) {
+    const t = tk(st, i);
+    if (t.t === 'str') out = isP(st, i - 1, '+') ? out + plain(t) : (out.endsWith('/') ? out : out + '/') + plain(t);
+    else if (t.t === 'id' && tk(st, i - 1).t !== 'm' && !isP(st, i + 1, ':') && !/^(?:true|false|in)$/.test(t.v)) return null;
+  }
+  return depth > 8 ? null : out;
+}
+
+/** let home = ...: the last value given to a name before token `before`. */
+function swiftName(st: St, name: string, before: number, depth: number): string | null {
+  if (depth > 8) return null;
+  st.steps -= before;
+  if (st.steps < 0) return null;
+  for (let i = before - 1; i > 0; i -= 1) {
+    if (!isId(st, i, name) || !(isId(st, i - 1, 'let') || isId(st, i - 1, 'var'))) continue;
+    let k = i + 1;
+    while (k < before && !isP(st, k, '=') && tk(st, k).t !== 'nl') k += 1;
+    return isP(st, k, '=') ? swiftPath(st, k + 1, stmtEnd(st, k + 1, false), depth + 1) : null;
+  }
+  return null;
+}
+
+/** Go, Rust, Java and the like are not evaluated: this only looks for calls that say everything in place. */
+function scanPlain(st: St, lang: string): void {
+  for (let i = 0; i < st.toks.length; i += 1) {
+    const t = tk(st, i);
+    if (t.t !== 'id') continue;
+    const before = tk(st, i - 1);
+    const owner = before.t === 'm' ? tk(st, i - 2).v : '';
+    // "int system(...)" and "fn rm(...)" define a name
+    if (before.t === 'id' && !/^(?:return|new|await|do|then|else|and|or|not|in|if|unless|spawn|let|local)$/.test(before.v)) continue;
+    const at = before.t === 'm' ? i - 2 : i;
+    const site: Site = { start: at, open: i + 1, path: '', recv: null, args: [] };
+    if (lang === 'go' && before.t === 'm' && /^[A-Z][A-Za-z0-9]*Input$/.test(t.v) && isP(st, i + 1, '{')) {
+      // &eks.DeleteClusterInput{Name: aws.String("prod")}
+      const params: Array<{ k: string; v: Val }> = [];
+      for (const r of splitRange(st, i + 2, matchOf(st, i + 1))) {
+        const a = skipNl(st, r.a);
+        if (tk(st, a).t !== 'id' || !isP(st, a + 1, ':')) continue;
+        const text = firstText(st, a + 2, r.b);
+        let v = text === null ? unknown(tk(st, a).v) : lit(text);
+        for (let k = a + 2; k < r.b; k += 1) if (isId(st, k, 'true')) v = nameVal(st, 'true', 0);
+        params.push({ k: tk(st, a).v, v });
+      }
+      awsCall(st, site, lowerAscii(owner), t.v.slice(0, -5), params);
+      continue;
+    }
+    if (lang === 'go' && t.v === 'PushOptions' && isP(st, i + 1, '{')) {
+      // git.PushOptions{RemoteName: "origin", RefSpecs: []config.RefSpec{"+a:b"}, Force: true}
+      let remote = lit('origin');
+      const refs: Val[] = [];
+      const words = [lit('git'), lit('push')];
+      for (const r of splitRange(st, i + 2, matchOf(st, i + 1))) {
+        const a = skipNl(st, r.a);
+        if (isId(st, a, 'RemoteName')) remote = plainVal(st, lang, a + 2, r.b);
+        if (isId(st, a, 'RefSpecs')) refs.push(...plainWords(st, a + 2, r.b).filter((v) => v.lit));
+        if (isId(st, a, 'Force') && hasWord(st, a + 2, r.b, /^true$/)) words.push(lit('--force'));
+      }
+      emitShell(st, at, listOf(words.concat([remote], refs)), null);
+      continue;
+    }
+    // lua: os.execute "rm x"
+    const bare = lang === 'lua' && tk(st, i + 1).t === 'str';
+    const open = isP(st, i + 1, '!') ? i + 2 : i + 1;
+    if (!bare && !isP(st, open, '(')) continue;
+    const a = bare ? open : open + 1;
+    const end = bare ? open + 1 : matchOf(st, open);
+    const ranges = splitRange(st, a, end);
+    const first = ranges[0];
+    const what = PLAIN.get(lang + ':' + owner + '.' + t.v);
+    if (what !== undefined && first) {
+      if (what === 'sh') emitShell(st, at, plainVal(st, lang, first.a, first.b), null);
+      else if (what === 'each') {
+        for (let k = a; k < end; k += 1) if (tk(st, k).t === 'str') emitShell(st, at, plainVal(st, lang, k, k + 1), null);
+      } else if (what === 'words' || what === 'exec') {
+        // execlp("rm", "rm", "-rf", dir, NULL) gives the name twice; an option such as stdout = TRUE is no word
+        const rest = ranges.slice(what === 'exec' ? 2 : 1, lang === 'elixir' ? 2 : ranges.length).filter((r) => !isP(st, r.a + 1, '=') || isId(st, r.a, 'args'));
+        const all = what === 'words' ? plainWords(st, first.a, first.b) : [plainVal(st, lang, first.a, first.b)];
+        for (const r of rest) all.push(...plainWords(st, isP(st, r.a + 1, '=') ? r.a + 2 : r.a, r.b));
+        if (lang === 'csharp' && all.some((v) => v.lit)) emitShell(st, at, concatAll(all, ' '), null);
+        else if (all.length > 0) emitShell(st, at, listOf(all), null);
+      } else {
+        const v = plainVal(st, lang, first.a, first.b);
+        let deep = what === 'delr' || (lang === 'julia' && hasWord(st, a, end, /^recursive$/));
+        for (const r of ranges.slice(1)) {
+          if (isId(st, r.a, 'recursive') && hasWord(st, r.a + 1, r.b, /^(?:TRUE|T|true)$/)) deep = true;
+          if (lang === 'csharp' && isId(st, r.a, 'true')) deep = true;
+        }
+        if (v.lit && !v.dyn) emitPath(st, at, 'fs_delete', v, deep);
+      }
+      continue;
+    }
+    if (PLAIN_SQL.test(t.v)) {
+      const text = firstText(st, a, end);
+      if (text !== null && SQL_START.test(text)) {
+        synthSql(st, site, text);
+        continue;
+      }
+    }
+    if (lang === 'go' && owner === 'exec' && (t.v === 'Command' || t.v === 'CommandContext')) {
+      const words = ranges.slice(t.v === 'Command' ? 0 : 1).map((r) => plainVal(st, lang, r.a, r.b));
+      if (words.length > 0) emitShell(st, at, listOf(words), null);
+    } else if (lang === 'java' && t.v === 'exec' && before.t === 'm' && first) {
+      // Runtime.getRuntime().exec("rm -rf x") or exec(new String[]{"rm", "-rf", "x"})
+      if (hasWord(st, first.a, first.b, /^(?:String|List|Array|arrayOf|listOf)$/)) emitShell(st, at, listOf(plainWords(st, first.a, first.b)), null);
+      else emitShell(st, at, plainVal(st, lang, first.a, first.b), null);
+    } else if (lang === 'java' && t.v === 'deleteRecursively' && end === open + 1 && tk(st, i - 3).t === 'str') {
+      emitPath(st, at, 'fs_delete', lit(plain(tk(st, i - 3))), true);
+    } else if (lang === 'rust' && t.v === 'new' && owner === 'Command' && first) {
+      const words = [plainVal(st, lang, first.a, first.b)];
+      for (const c of chainOf(st, end + 1)) {
+        if (c.name === 'arg') words.push(plainVal(st, lang, c.a, c.b));
+        if (c.name === 'args') words.push(...plainWords(st, c.a, c.b));
+      }
+      emitShell(st, at, listOf(words), null);
+    } else if (lang === 'java' && t.v === 'push' && before.t === 'm' && !first) {
+      // JGit: git.push().setForce(true).setRemote("origin").add("main").call()
+      const chain = chainOf(st, end + 1);
+      if (!chain.some((c) => c.name === 'call')) continue;
+      const words = [lit('git'), lit('push')];
+      for (const c of chain) if (c.name === 'setForce' && hasWord(st, c.a, c.b, /^true$/)) words.push(lit('--force'));
+      const to = chain.find((c) => c.name === 'setRemote');
+      words.push(to ? plainVal(st, lang, to.a, to.b) : lit('origin'));
+      for (const c of chain) if (c.name === 'add' || c.name === 'setRefSpecs') words.push(...plainWords(st, c.a, c.b).filter((v) => v.lit));
+      emitShell(st, at, listOf(words), null);
+    } else if (lang === 'swift' && t.v === 'removeItem' && first) {
+      // try FileManager.default.removeItem(at: url): a folder goes with all it holds
+      const path = swiftPath(st, isP(st, first.a + 1, ':') ? first.a + 2 : first.a, first.b, 0);
+      if (path !== null && path !== '') emitPath(st, at, 'fs_delete', lit(path), true);
+    } else if (lang === 'csharp' && t.v === 'Push' && owner === 'Network') {
+      const refs = plainWords(st, a, end).filter((v) => v.lit);
+      if (refs.length > 0) emitShell(st, at, listOf([lit('git'), lit('push'), lit('origin')].concat(refs)), null);
+    } else if (lang === 'r' && t.v === 'dbRemoveTable' && ranges[1]) {
+      synthSql(st, site, 'DROP TABLE ' + sqlName(plainVal(st, lang, ranges[1].a, ranges[1].b)));
+    } else if (lang === 'elixir' && t.v === 'delete_all' && /(?:^|\.)[A-Za-z]*Repo$/.test(owner) && !isP(st, i - 3, '|>')) {
+      // Repo.delete_all(Shop.Orders.Order): a schema, not a query
+      let whole = end > open + 1;
+      for (let k = open + 1; k < end; k += 1) if (tk(st, k).t !== 'm' && !/^[A-Z]/.test(tk(st, k).v)) whole = false;
+      if (whole) synthSql(st, site, 'DELETE FROM ' + tk(st, end - 1).v);
+    }
+  }
+}
+
+/** Notes about the whole program: '#aws' for the PHP SDK, '#mock' for a test that replaces the AWS account. */
+function marks(st: St): void {
+  const mocks = st.toks.some((x) => (st.lang === 'python' ? x.t === 'id' && x.v === 'moto' : st.lang === 'node' && x.t === 'str' && plain(x) === 'aws-sdk-client-mock'));
+  for (let i = 0; i < st.toks.length; i += 1) {
+    const t = tk(st, i);
+    if (t.t !== 'id') continue;
+    if (st.lang === 'php' && /^\\?Aws(?:[.\\]|$)/.test(t.v)) st.called.add('#aws');
+    else if (mocks && st.lang === 'python' && /^mock_[a-z0-9_]+$/.test(t.v)) {
+      // from moto import mock_aws, then with mock_aws(): or @mock_aws
+      const lead = tk(st, i - 1).t === 'm' ? i - 3 : i - 1;
+      if (isId(st, lead, 'with') || isP(st, lead, '@')) st.called.add('#mock');
+    } else if (mocks && st.lang === 'node' && t.v === 'mockClient' && isP(st, i + 1, '(')) st.called.add('#mock');
+  }
+}
+
+/** Languages that are searched, not evaluated. */
+const OTHERS = new Set(['go', 'elixir', 'lua', 'r', 'julia', 'tcl', 'java', 'rust', 'c', 'csharp', 'swift']);
+
+function analyzeInner(name: string, src: string): CodeFinding[] {
+  const other = OTHERS.has(name);
+  const lang = other ? 'node' : name;
+  const toks = lex(lang, name === 'tcl' ? '' : other ? plainSource(name, src) : src);
   const links = linkBrackets(toks);
   const st: St = {
     lang, toks, match: links.match, parent: links.parent, binds: [], byName: new Map(), funcs: new Set(), sites: new Map(), called: new Set(), envNames: new Set(),
@@ -4805,6 +6023,12 @@ function analyzeInner(lang: string, src: string): CodeFinding[] {
     if (list) list.push(i);
     else st.sites.set(name, [i]);
   }
+  if (other) {
+    if (name === 'tcl') scanTcl(st, src);
+    else scanPlain(st, name);
+    return st.out.map((o) => o.f);
+  }
+  marks(st);
   collectBindings(st);
   for (const list of st.byName.values()) list.sort((x, y) => (st.binds[x] as Binding).pos - (st.binds[y] as Binding).pos || x - y);
   collectBranches(st);
@@ -4831,7 +6055,9 @@ function analyzeInner(lang: string, src: string): CodeFinding[] {
 
 const LANGS = new Map<string, string>([
   ['python', 'python'], ['python3', 'python'], ['py', 'python'], ['node', 'node'], ['javascript', 'node'], ['js', 'node'], ['typescript', 'node'], ['ts', 'node'], ['deno', 'node'], ['bun', 'node'],
-  ['ruby', 'ruby'], ['perl', 'perl'], ['php', 'php'], ['powershell', 'powershell'], ['pwsh', 'powershell'],
+  ['ruby', 'ruby'], ['perl', 'perl'], ['php', 'php'], ['powershell', 'powershell'], ['pwsh', 'powershell'], ['go', 'go'], ['elixir', 'elixir'],
+  ['lua', 'lua'], ['r', 'r'], ['rscript', 'r'], ['julia', 'julia'], ['tcl', 'tcl'], ['tclsh', 'tcl'], ['java', 'java'], ['kotlin', 'java'], ['scala', 'java'], ['groovy', 'java'], ['rust', 'rust'],
+  ['c', 'c'], ['cpp', 'c'], ['c++', 'c'], ['csharp', 'csharp'], ['swift', 'swift'],
 ]);
 
 /** Longest source that is read, in UTF-16 units. */

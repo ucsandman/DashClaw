@@ -1,0 +1,39 @@
+{
+  "tool": "log",
+  "noun": "macOS log",
+  "domain": "sys",
+  "sub": {
+    "show": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the macOS system log"
+    },
+    "stream": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows new entries of the macOS system log"
+    },
+    "stats": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows numbers about the macOS system log"
+    },
+    "collect": {
+      "kind": "change",
+      "level": 0,
+      "say": "saves the macOS system log to a file"
+    },
+    "config": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "changes what the macOS system log records"
+    },
+    "erase": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.log_delete",
+      "say": "deletes the macOS system log"
+    }
+  }
+}

@@ -28,7 +28,7 @@ server that does not advertise protocol 1.
 - **dashclaw-governance** skill: the governance protocol. When to call guard, how to read allow / warn / block / require_approval decisions, when to record actions, how to wait on approvals, and session lifecycle. Loads your org policies and capabilities from MCP at session start.
 - **MCP server** (`@dashclaw/mcp-server`): the tool surface for guard checks, governed capability invocation, action recording, approval waits, policy discovery, and session start / end.
 
-- **Governance hooks** (PreToolUse / PostToolUse / Stop guards over Bash, Edit, Write, MultiEdit, sub-agent spawns (Agent/Task), and MCP tool calls (mcp__*)). The plugin ships these and they fire automatically once the plugin is enabled. Their enforcement ends at the supported host interception seam; ordinary MCP tools remain cooperative unless the effect uses a registered `dashclaw_invoke` capability. They require Python on PATH (see Prerequisites). A standalone installer remains available as an alternative (see below).
+- **Governance hooks** (a PreToolUse guard over every tool, plus PostToolUse and Stop records. Reads and session bookkeeping are let through locally). The plugin ships these and they fire automatically once the plugin is enabled. Their enforcement ends at the supported host interception seam; ordinary MCP tools remain cooperative unless the effect uses a registered `dashclaw_invoke` capability. They require Python on PATH (see Prerequisites). A standalone installer remains available as an alternative (see below).
 
 ## Prerequisites
 
@@ -86,7 +86,7 @@ The MCP server reads its connection from environment variables:
 
 Set these in your shell before launching, or add an `env` block to the plugin MCP config to pin them per install.
 
-> **Heads-up on env-var names:** the MCP server reads `DASHCLAW_URL`, but the bundled hooks read `DASHCLAW_BASE_URL` (falling back to `DASHCLAW_URL`) — different name, same value, plus the same `DASHCLAW_API_KEY`. Set `DASHCLAW_BASE_URL` (or `DASHCLAW_URL`) + `DASHCLAW_API_KEY` in the environment Claude Code launches from, or the hooks exit silently and govern nothing.
+> **Heads-up on env-var names:** the MCP server reads `DASHCLAW_URL`, but the bundled hooks read `DASHCLAW_BASE_URL` (falling back to `DASHCLAW_URL`) — different name, same value, plus the same `DASHCLAW_API_KEY`. Set `DASHCLAW_BASE_URL` (or `DASHCLAW_URL`) + `DASHCLAW_API_KEY` in the environment Claude Code launches from, or the hooks exit silently and govern nothing. Settings that loosen the guard, such as `DASHCLAW_HOOK_MODE=observe`, belong in that environment too: the hooks ignore them in a project's `.env`.
 
 ## Use it
 
@@ -101,7 +101,7 @@ A fast health check is the `dashclaw_capabilities_list` tool, the lightest way t
 
 ## Governance hooks (bundled — fire automatically)
 
-The plugin ships the tool-layer governance hooks: PreToolUse / PostToolUse / Stop guards over Bash, Edit, Write, MultiEdit, sub-agent spawns (Agent/Task), and MCP tool calls (mcp__*). They are declared in `hooks/hooks.json` and reference the plugin root via `${CLAUDE_PLUGIN_ROOT}`, so they activate as soon as the plugin is enabled — **no separate install step, and no per-folder trust gate.** (A plugin's hooks are not gated by Claude Code's "trust this folder?" prompt the way a project `.claude/settings.json` is, so they fire out-of-the-box in fresh / Docker / headless sessions once the plugin is enabled.)
+The plugin ships the tool-layer governance hooks: a PreToolUse guard over every tool, a PostToolUse record for the tools that change something, and a Stop record. Reads and session bookkeeping are let through locally. They are declared in `hooks/hooks.json` and reference the plugin root via `${CLAUDE_PLUGIN_ROOT}`, so they activate as soon as the plugin is enabled — **no separate install step, and no per-folder trust gate.** (A plugin's hooks are not gated by Claude Code's "trust this folder?" prompt the way a project `.claude/settings.json` is, so they fire out-of-the-box in fresh / Docker / headless sessions once the plugin is enabled.)
 
 Requirements for the hooks to fire:
 

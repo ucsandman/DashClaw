@@ -1,0 +1,41 @@
+{
+  "tool": "unregister-pssessionconfiguration",
+  "noun": "Unregister-PSSessionConfiguration",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "G.os_setting",
+    "say": "removes or switches off one PowerShell remote session setup",
+    "when": [
+      {
+        "noflag": [
+          "-name",
+          "-Name"
+        ],
+        "kind": "destroy",
+        "level": 2,
+        "rule": "H10.lockout",
+        "say": "turns off PowerShell remote access to this machine"
+      },
+      {
+        "pos": 0,
+        "kind": "change",
+        "level": 1,
+        "rule": "G.os_setting",
+        "say": "removes or switches off one PowerShell remote session setup"
+      },
+      {
+        "re": "^(?:[*]|[mM]icrosoft[.*][A-Za-z0-9.*]*)$",
+        "kind": "destroy",
+        "level": 2,
+        "rule": "H10.lockout",
+        "say": "turns off PowerShell remote access to this machine"
+      }
+    ]
+  },
+  "valueFlags": [
+    "-name",
+    "-Name"
+  ]
+}

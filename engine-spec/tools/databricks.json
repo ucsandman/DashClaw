@@ -1,0 +1,220 @@
+{
+ "tool": "databricks",
+ "noun": "Databricks",
+ "domain": "cloud",
+ "valueFlags": [
+  "-p",
+  "--profile",
+  "-t",
+  "--target",
+  "-o",
+  "--output",
+  "--json"
+ ],
+ "env": {
+  "flags": [
+   "-p",
+   "--profile",
+   "-t",
+   "--target"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "fs rm": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.object_delete",
+   "say": "deletes {target} from the Databricks file system",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "-r",
+      "--recursive"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.storage",
+     "say": "deletes everything under {target} in the Databricks file system",
+     "flags": [
+      "destructive"
+     ]
+    }
+   ]
+  },
+  "fs cp": {
+   "kind": "send",
+   "level": 0,
+   "say": "copies {target} to or from Databricks",
+   "target": {
+    "pos": 0
+   }
+  },
+  "fs ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists files in Databricks"
+  },
+  "fs cat": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Databricks file {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "clusters delete": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "terminates the Databricks cluster {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "clusters permanent-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.compute",
+   "say": "deletes the Databricks cluster {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "jobs delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.compute",
+   "say": "deletes the Databricks job {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "schemas delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_schema",
+   "say": "deletes the schema {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "catalogs delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "deletes the catalog {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "tables delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_table",
+   "say": "deletes the table {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "workspace delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.data",
+   "say": "deletes {target} from the Databricks workspace",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "bundle destroy": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.stack_delete",
+   "say": "destroys the deployed Databricks bundle",
+   "flags": [
+    "destructive"
+   ]
+  },
+  "bundle deploy": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deploys the Databricks bundle"
+  },
+  "bundle validate": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the Databricks bundle"
+  },
+  "secrets delete-scope": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.secret",
+   "say": "deletes the secret scope {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  }
+ },
+ "verbs": [
+  {
+   "re": "^(?:list|ls|show|get|describe|info|status|logs|log|version|help|inspect|export|diff|plan|validate|config|search|top|history|events)(?:-[a-z-]+)?$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^(?:delete|destroy|remove|rm|purge|terminate|uninstall|drop)(?:-[a-z-]+)?$",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.cloud_delete",
+   "say": "deletes {noun} resources with {sub}",
+   "flags": [
+    "destructive"
+   ]
+  },
+  {
+   "re": "^(?:create|update|set|add|deploy|apply|run|start|restart|scale|edit|import|enable|attach|resize|up)(?:-[a-z-]+)?$",
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes {noun} resources with {sub}"
+  }
+ ],
+ "always": [
+  {
+   "flag": [
+    "--help",
+    "-help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

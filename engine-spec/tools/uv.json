@@ -6,21 +6,26 @@
     "add": {
       "kind": "change",
       "level": 0,
-      "say": "adds Python packages with uv",
+      "say": "adds the Python package{s} {target} with uv",
       "flags": [
         "package"
-      ]
+      ],
+      "sayNoTarget": "adds Python packages with uv",
+      "target": {
+        "names": true
+      }
     },
     "remove": {
       "kind": "change",
       "level": 0,
-      "say": "removes the Python package {target}",
+      "say": "removes the Python package{s} {target}",
       "target": {
-        "pos": 0
+        "names": true
       },
       "flags": [
         "package"
-      ]
+      ],
+      "sayNoTarget": "removes Python packages with uv"
     },
     "sync": {
       "kind": "change",
@@ -96,18 +101,26 @@
     "pip install": {
       "kind": "change",
       "level": 0,
-      "say": "installs Python packages",
+      "say": "installs the Python package{s} {target}",
       "flags": [
         "package"
-      ]
+      ],
+      "sayNoTarget": "installs Python packages",
+      "target": {
+        "names": true
+      }
     },
     "pip uninstall": {
       "kind": "change",
       "level": 0,
-      "say": "uninstalls Python packages",
+      "say": "removes the Python package{s} {target}",
       "flags": [
         "package"
-      ]
+      ],
+      "sayNoTarget": "removes Python packages",
+      "target": {
+        "names": true
+      }
     },
     "pip sync": {
       "kind": "change",
@@ -165,24 +178,26 @@
     "tool install": {
       "kind": "change",
       "level": 0,
-      "say": "installs the Python tool {target}",
+      "say": "installs the Python tool{s} {target}",
       "target": {
-        "pos": 0
+        "names": true
       },
       "flags": [
         "package"
-      ]
+      ],
+      "sayNoTarget": "installs a Python tool"
     },
     "tool uninstall": {
       "kind": "change",
       "level": 0,
-      "say": "uninstalls the Python tool {target}",
+      "say": "uninstalls the Python tool{s} {target}",
       "target": {
-        "pos": 0
+        "names": true
       },
       "flags": [
         "package"
-      ]
+      ],
+      "sayNoTarget": "uninstalls Python tools"
     },
     "tool run": {
       "kind": "exec",
@@ -207,18 +222,26 @@
     "python install": {
       "kind": "change",
       "level": 0,
-      "say": "installs a Python version",
+      "say": "installs the Python version{s} {target}",
       "flags": [
         "package"
-      ]
+      ],
+      "sayNoTarget": "installs a Python version",
+      "target": {
+        "names": true
+      }
     },
     "python uninstall": {
       "kind": "change",
       "level": 0,
-      "say": "uninstalls a Python version",
+      "say": "uninstalls the Python version{s} {target}",
       "flags": [
         "package"
-      ]
+      ],
+      "sayNoTarget": "uninstalls a Python version",
+      "target": {
+        "names": true
+      }
     },
     "python pin": {
       "kind": "change",
@@ -251,6 +274,11 @@
       "flags": [
         "secret_exposure"
       ]
+    },
+    "self uninstall": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes uv from this computer"
     }
   },
   "valueFlags": [
@@ -283,6 +311,38 @@
     "--index",
     "--from",
     "--group",
-    "--extra"
+    "--extra",
+    "--only-binary",
+    "--no-binary",
+    "--python-version",
+    "--progress-bar",
+    "--timeout",
+    "--retries",
+    "--cache-dir",
+    "--src",
+    "--upgrade-strategy",
+    "--config-settings",
+    "--use-feature",
+    "--log",
+    "--report",
+    "--cert",
+    "--abi",
+    "--implementation",
+    "--python-platform",
+    "--index-strategy",
+    "--resolution",
+    "--torch-backend",
+    "--exclude-newer",
+    "--prerelease",
+    "--override",
+    "--link-mode",
+    "--refresh-package",
+    "--upgrade-package",
+    "--keyring-provider",
+    "--optional",
+    "--tag",
+    "--branch",
+    "--rev",
+    "--bounds"
   ]
 }

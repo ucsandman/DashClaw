@@ -181,10 +181,7 @@
    "say": "creates the SQLx migration {target}",
    "target": {
     "pos": 0
-   },
-   "flags": [
-    "database"
-   ]
+   }
   },
   "migrate info": {
    "kind": "read",
@@ -197,10 +194,7 @@
   "migrate build-script": {
    "kind": "change",
    "level": 0,
-   "say": "creates a build script for the SQLx migrations",
-   "flags": [
-    "database"
-   ]
+   "say": "creates a build script for the SQLx migrations"
   },
   "mig run": {
    "kind": "change",
@@ -248,10 +242,7 @@
    "say": "creates the SQLx migration {target}",
    "target": {
     "pos": 0
-   },
-   "flags": [
-    "database"
-   ]
+   }
   },
   "mig info": {
    "kind": "read",
@@ -264,10 +255,7 @@
   "mig build-script": {
    "kind": "change",
    "level": 0,
-   "say": "creates a build script for the SQLx migrations",
-   "flags": [
-    "database"
-   ]
+   "say": "creates a build script for the SQLx migrations"
   },
   "prepare": {
    "kind": "change",

@@ -1,0 +1,62 @@
+{
+ "tool": "dotenv-vault",
+ "noun": "dotenv-vault",
+ "domain": "platform",
+ "valueFlags": [
+  "-m",
+  "--dotenvMe"
+ ],
+ "sub": {
+  "pull": {
+   "kind": "change",
+   "level": 2,
+   "rule": "H6.secret_write",
+   "say": "writes the {target} variables of dotenv-vault to a local env file",
+   "envSensitive": false,
+   "sayNoTarget": "writes the variables of dotenv-vault to .env",
+   "target": {
+    "pos": 0
+   }
+  },
+  "decrypt": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "say": "prints the decrypted env vault",
+   "envSensitive": false,
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "keys": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "say": "prints the keys that decrypt the env vault",
+   "envSensitive": false,
+   "flags": [
+    "secret_exposure"
+   ]
+  },
+  "build": {
+   "kind": "change",
+   "level": 0,
+   "say": "builds the encrypted env vault"
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the state of the env vault"
+  },
+  "versions": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the versions of the env vault"
+  },
+  "whoami": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the signed in dotenv-vault account"
+  }
+ }
+}

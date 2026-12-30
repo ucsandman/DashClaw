@@ -1,0 +1,23 @@
+{
+  "tool": "lchage",
+  "noun": "user account",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "rule": "N.system_change",
+    "say": "changes when a password expires",
+    "when": [
+      {
+        "flag": [
+          "-l",
+          "--list"
+        ],
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "shows when a password expires"
+      }
+    ]
+  }
+}

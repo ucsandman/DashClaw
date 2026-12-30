@@ -1,0 +1,11 @@
+{
+  "tool": "flatpak-spawn",
+  "noun": "flatpak-spawn",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a command on the host of a Flatpak app",
+    "handler": "wrap"
+  }
+}

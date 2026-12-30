@@ -1,0 +1,11 @@
+{
+  "tool": "killall5",
+  "noun": "killall5",
+  "domain": "sys",
+  "fallback": {
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H9.kill_all",
+    "say": "kills nearly every process on this machine"
+  }
+}

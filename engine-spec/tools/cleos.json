@@ -1,0 +1,10 @@
+{
+  "tool": "cleos",
+  "noun": "EOS",
+  "domain": "platform",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a command of the EOS wallet"
+  }
+}

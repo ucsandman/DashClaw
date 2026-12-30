@@ -262,6 +262,16 @@
    "kind": "change",
    "level": 0,
    "say": "writes a storage addon template"
+  },
+  "plugin install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs a plugin of the GitHub Copilot agent"
+  },
+  "plugin list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the plugins of the GitHub Copilot agent"
   }
  },
  "aliases": [

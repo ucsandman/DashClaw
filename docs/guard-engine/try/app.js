@@ -242,6 +242,10 @@
   }
 
   var rulingTouched = false;
+  var settingsTouched = false;
+  document.querySelectorAll('input[name="settings"]').forEach(function (r) {
+    r.addEventListener('change', function () { settingsTouched = true; });
+  });
   document.querySelectorAll('input[name="ruling"]').forEach(function (r) {
     r.addEventListener('change', function () { rulingTouched = true; });
   });
@@ -256,6 +260,12 @@
         if (radio && !rulingTouched) radio.checked = true;
         if (d.note && !$('ruling-note').value) $('ruling-note').value = String(d.note);
         $('ruling-state').textContent = 'Your saved ruling is shown. Change it any time.';
+      }).catch(function () {});
+      db.doc('owner/settings').get().then(function (snap) {
+        if (!snap.exists) return;
+        var radio = document.querySelector('input[name="settings"][value="' + String((snap.data() || {}).choice || '').replace(/[^a-z_]/g, '') + '"]');
+        if (radio && !settingsTouched) radio.checked = true;
+        $('settings-state').textContent = 'Your saved choice is shown. Change it any time.';
       }).catch(function () {});
       db.doc('owner/rubric').get().then(function (snap) {
         if (!snap.exists) return;
@@ -466,6 +476,11 @@
     ['dragleave', 'drop'].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
     drop.addEventListener('drop', function (e) { handleLedger(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]); });
 
+    $('save-settings').addEventListener('click', function () {
+      var picked = document.querySelector('input[name="settings"]:checked');
+      if (!picked) { $('settings-state').textContent = 'Pick one of the two first.'; return; }
+      saveDoc('owner/settings', { choice: picked.value, at: new Date().toISOString() }, $('settings-state'), 'Saved. Claude reads this on its next pass and follows it.');
+    });
     $('save-ruling').addEventListener('click', function () {
       var picked = document.querySelector('input[name="ruling"]:checked');
       if (!picked) { $('ruling-state').textContent = 'Pick one of the three first.'; return; }

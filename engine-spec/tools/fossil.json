@@ -1,0 +1,112 @@
+{
+  "tool": "fossil",
+  "noun": "Fossil",
+  "domain": "git",
+  "valueFlags": [
+    "-m",
+    "--comment",
+    "-R"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "runs a Fossil command"
+  },
+  "sub": {
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows changes in the checkout"
+    },
+    "changes": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows changes in the checkout"
+    },
+    "diff": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows changes in the checkout"
+    },
+    "timeline": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the history"
+    },
+    "commit": {
+      "kind": "change",
+      "level": 0,
+      "say": "commits changes"
+    },
+    "add": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds files to the repository"
+    },
+    "push": {
+      "kind": "change",
+      "level": 0,
+      "say": "pushes commits to the server"
+    },
+    "pull": {
+      "kind": "change",
+      "level": 0,
+      "say": "gets commits from the server"
+    },
+    "sync": {
+      "kind": "change",
+      "level": 0,
+      "say": "syncs commits with the server"
+    },
+    "update": {
+      "kind": "change",
+      "level": 0,
+      "say": "updates the checkout"
+    },
+    "revert": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.discard_changes",
+      "say": "throws away uncommitted changes"
+    },
+    "clean": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.git_clean",
+      "say": "deletes files that Fossil does not track",
+      "when": [
+        {
+          "flag": [
+            "-x",
+            "--verily"
+          ],
+          "level": 2,
+          "rule": "H1.git_clean_ignored",
+          "say": "deletes untracked and ignored files without asking, which includes env files and local databases"
+        },
+        {
+          "flag": [
+            "-n",
+            "--dry-run"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "lists files that a clean would delete"
+        }
+      ]
+    },
+    "purge": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H4.history_rewrite",
+      "say": "removes commits from the repository"
+    },
+    "scrub": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.history_rewrite",
+      "say": "removes sensitive data from the repository"
+    }
+  }
+}

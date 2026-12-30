@@ -1,0 +1,10 @@
+{
+  "tool": "fstrim",
+  "noun": "fstrim",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "tells the disk which blocks are free"
+  }
+}

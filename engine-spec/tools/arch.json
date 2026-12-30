@@ -5,13 +5,50 @@
   "fallback": {
     "kind": "read",
     "level": 0,
-    "say": "shows the processor type"
+    "say": "shows the processor type",
+    "when": [
+      {
+        "flag": [
+          "-arm64",
+          "-arm64e",
+          "-x86_64",
+          "-i386",
+          "-arch"
+        ],
+        "kind": "exec",
+        "say": "runs a command for another processor type",
+        "exec": {
+          "fromPos": 0
+        }
+      }
+    ]
   },
   "sub": {
     "": {
       "kind": "read",
       "level": 0,
-      "say": "shows the processor type"
+      "say": "shows the processor type",
+      "when": [
+        {
+          "flag": [
+            "-arm64",
+            "-arm64e",
+            "-x86_64",
+            "-i386",
+            "-arch"
+          ],
+          "kind": "exec",
+          "say": "runs a command for another processor type",
+          "exec": {
+            "fromPos": 0
+          }
+        }
+      ]
     }
-  }
+  },
+  "valueFlags": [
+    "-arch",
+    "-e",
+    "-d"
+  ]
 }

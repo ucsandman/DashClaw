@@ -1,0 +1,19 @@
+{
+  "tool": "socketfilterfw",
+  "noun": "the macOS firewall",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows the macOS firewall settings",
+    "when": [
+      {
+        "re": "^--(?:set|add|remove|block|unblock)",
+        "kind": "change",
+        "level": 1,
+        "rule": "G.firewall",
+        "say": "changes the macOS firewall"
+      }
+    ]
+  }
+}

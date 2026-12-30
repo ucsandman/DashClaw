@@ -7,5 +7,9 @@
     "level": 0,
     "say": "copies data with dd",
     "handler": "dd"
-  }
+  },
+  "sub": {},
+  "aliases": [
+    "gdd"
+  ]
 }

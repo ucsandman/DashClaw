@@ -1,0 +1,11 @@
+{
+  "tool": "gitlab-rails",
+  "noun": "GitLab",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "G.prod_change",
+    "say": "runs code inside the GitLab server"
+  }
+}

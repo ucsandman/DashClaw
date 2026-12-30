@@ -1,0 +1,14 @@
+{
+  "tool": "host-spawn",
+  "noun": "host-spawn",
+  "domain": "proc",
+  "aliases": [
+    "distrobox-host-exec"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a command on the host of a container",
+    "handler": "wrap"
+  }
+}

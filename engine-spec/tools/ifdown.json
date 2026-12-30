@@ -1,0 +1,15 @@
+{
+  "tool": "ifdown",
+  "noun": "ifdown",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "switches the network connection {target} off",
+    "rule": "G.network_config",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "switches a network connection off"
+  }
+}

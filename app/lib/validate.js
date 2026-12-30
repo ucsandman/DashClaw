@@ -86,6 +86,11 @@ const ACTION_RECORD_SCHEMA = {
   // evaluation AND the act_content_hash grant-binding stamp (drizzle/0056);
   // the act object itself is never persisted as an action_records column.
   act:                  { type: 'object' },
+  // HMAC of the unmasked call (app/lib/guard/call-fingerprint.ts).
+  call_fingerprint:     { type: 'string', maxLength: 64 },
+  // The tool call itself, for callers that can send it (same contract as the
+  // guard input). Read by the effect engine, never an action_records column.
+  tool_call:            { type: 'object' },
 };
 
 const OUTCOME_FIELDS = [
@@ -248,6 +253,8 @@ export function validateActionRecord(body) {
     validateActField(result.data.act, (msg) => result.errors.push(msg));
     if (result.errors.length > before) result.valid = false;
   }
+  applyToolCallValidation(result);
+  applyCallFingerprintValidation(result);
   return result;
 }
 
@@ -334,6 +341,12 @@ const GUARD_INPUT_SCHEMA = {
   // The generic object check runs here; validateGuardInput deep-validates the
   // per-kind payload family and size caps below.
   act:             { type: 'object' },
+  // The tool call exactly as the harness received it. The effect engine reads
+  // it in full where `act` carries a capped excerpt. Optional: callers that send
+  // only `act` keep working. Deep validation and the 64 KB cap run in
+  // validateToolCallField.
+  tool_call:       { type: 'object' },
+  call_fingerprint: { type: 'string', maxLength: 64 },
   // Containment negotiation: caller-advertised capabilities (e.g.
   // 'allow_contained'). Generic array type check runs here; validateGuardInput
   // deep-validates the count/length caps below (validateClientCapabilities).
@@ -431,6 +444,89 @@ function validateActField(act, addError) {
   }
 }
 
+// `tool_call` payload: { tool, input, cwd?, home?, shell?, branch? }.
+const TOOL_CALL_MAX_CHARS = 64 * 1024;
+const TOOL_CALL_MAX_DEPTH = 64;
+const TOOL_CALL_SHELLS = ['posix', 'powershell', 'cmd'];
+const TOOL_CALL_TEXT_FIELDS = { cwd: 4096, home: 4096, branch: 255 };
+
+// Iterative on purpose: the depth check has to survive the payload it rejects.
+function nestsDeeperThan(value, limit) {
+  let level = [value];
+  for (let depth = 0; level.length > 0; depth++) {
+    if (depth > limit) return true;
+    const next = [];
+    for (const item of level) {
+      for (const child of Object.values(item)) {
+        if (child !== null && typeof child === 'object') next.push(child);
+      }
+    }
+    level = next;
+  }
+  return false;
+}
+
+/**
+ * Validates `tool_call` and returns the value to keep: the known fields only,
+ * with NUL and lone surrogates dropped at every level, not just the shallow
+ * ones validate() covers. Returns null after reporting an error.
+ */
+function validateToolCallField(call, addError) {
+  let failed = false;
+  const fail = (msg) => { failed = true; addError(msg); };
+  if (nestsDeeperThan(call, TOOL_CALL_MAX_DEPTH)) {
+    fail(`tool_call nests deeper than ${TOOL_CALL_MAX_DEPTH} levels (TOOL_CALL_TOO_DEEP)`);
+    return null;
+  }
+  let serialized;
+  try {
+    serialized = JSON.stringify(call);
+  } catch {
+    fail('tool_call must be JSON-serializable');
+    return null;
+  }
+  if (serialized.length > TOOL_CALL_MAX_CHARS) {
+    fail('tool_call exceeds max serialized size of 64KB (TOOL_CALL_TOO_LARGE)');
+    return null;
+  }
+  if (typeof call.tool !== 'string' || call.tool.trim().length === 0) fail('tool_call.tool must be a non-empty string');
+  else if (call.tool.length > 256) fail('tool_call.tool exceeds max length of 256');
+  if (!isPlainObject(call.input)) fail('tool_call.input must be an object');
+  for (const [key, max] of Object.entries(TOOL_CALL_TEXT_FIELDS)) {
+    if (call[key] == null) continue;
+    if (typeof call[key] !== 'string') fail(`tool_call.${key} must be a string`);
+    else if (call[key].length > max) fail(`tool_call.${key} exceeds max length of ${max}`);
+  }
+  if (call.shell != null && !TOOL_CALL_SHELLS.includes(call.shell)) {
+    fail(`tool_call.shell must be one of: ${TOOL_CALL_SHELLS.join(', ')}`);
+  }
+  if (failed) return null;
+  const kept = { tool: call.tool, input: call.input };
+  for (const key of ['cwd', 'home', 'shell', 'branch']) if (call[key] != null) kept[key] = call[key];
+  return stripUnstorableChars(kept, 0, TOOL_CALL_MAX_DEPTH + 1);
+}
+
+/** A fingerprint that cannot be compared is refused, not dropped: dropping it
+ * would leave the approval open to any call that looks the same. */
+function applyCallFingerprintValidation(result) {
+  const value = result.data.call_fingerprint;
+  if (value === undefined || /^[0-9a-f]{64}$/.test(value)) return;
+  result.errors.push('call_fingerprint must be 64 lowercase hex characters');
+  delete result.data.call_fingerprint;
+  result.valid = false;
+}
+
+/** Runs the tool_call checks on a validate() result, in place. */
+function applyToolCallValidation(result) {
+  if (!isPlainObject(result.data.tool_call)) return;
+  const kept = validateToolCallField(result.data.tool_call, (msg) => result.errors.push(msg));
+  if (kept) result.data.tool_call = kept;
+  else {
+    delete result.data.tool_call;
+    result.valid = false;
+  }
+}
+
 // Containment negotiation (RFC 2026-07-06-containment-verdicts): the caller
 // advertises support for allow_contained via context.client_capabilities. A
 // version-skew safety valve, not a free-form bag — bounded to a handful of
@@ -475,6 +571,9 @@ export function validateGuardInput(body) {
     validateActField(result.data.act, (msg) => result.errors.push(msg));
     if (result.errors.length > before) result.valid = false;
   }
+
+  applyToolCallValidation(result);
+  applyCallFingerprintValidation(result);
 
   const beforeCaps = result.errors.length;
   validateClientCapabilities(result.data, (msg) => result.errors.push(msg));
@@ -641,6 +740,9 @@ const POLICY_TYPE_VALIDATORS = {
       addError('protected_path policy requires a non-empty rules.paths array');
     } else if (!rules.paths.every((p) => typeof p === 'string' && p.length > 0 && p.length <= 256)) {
       addError('protected_path rules.paths must be non-empty strings (<=256 chars)');
+    }
+    if (rules.any_secret_write !== undefined && typeof rules.any_secret_write !== 'boolean') {
+      addError('protected_path rules.any_secret_write must be a boolean');
     }
   },
   agent_allowlist: (rules, addError) => {

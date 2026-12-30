@@ -149,14 +149,14 @@ describe('evaluateGuard', () => {
 
   it('still requires approval when act evidence swaps the declared type to a lower-information derived type', async () => {
     // Regression: declared social_post + a shell act the classifier grades as
-    // "other" (base 30 > declared-unknown base 20) triggers the mismatch swap.
+    // "api" (base 30 > declared-unknown base 20) triggers the mismatch swap.
     // Before the declared_action_type fix, the swap erased social_post and the
     // policy silently stopped matching.
     const sql = makeSql([makePolicy('require_approval', { action_types: ['social_post'] })]);
     const result = await evaluateGuard('org_1', {
       action_type: 'social_post',
       agent_id: 'a1',
-      act: { kind: 'shell', command: 'node tools/post-to-x/post-to-x.mjs post --text "hi" --live' },
+      act: { kind: 'shell', command: 'curl -X POST https://social.example.com/2/posts --data-raw text=hi' },
     }, sql);
     expect(result.evidence_mismatch).toBe(true); // the swap really happened
     expect(result.decision).toBe('require_approval');

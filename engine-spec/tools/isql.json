@@ -1,0 +1,84 @@
+{
+ "tool": "isql",
+ "noun": "SQL",
+ "domain": "db",
+ "aliases": [
+  "osql",
+  "tsql"
+ ],
+ "valueFlags": [
+  "-S",
+  "-U",
+  "-P",
+  "-D",
+  "-i",
+  "-o",
+  "-H",
+  "-d"
+ ],
+ "env": {
+  "flags": [
+   "-S",
+   "-D",
+   "-d"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a SQL session",
+   "flags": [
+    "database"
+   ],
+   "sql": {
+    "fileFlags": [
+     "-i"
+    ],
+    "stdin": true
+   },
+   "when": [
+    {
+     "flag": [
+      "-i"
+     ],
+     "say": "runs the SQL file {target}",
+     "sayNoTarget": "runs a SQL file",
+     "target": {
+      "flag": [
+       "-i"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "opens a SQL session",
+  "flags": [
+   "database"
+  ],
+  "sql": {
+   "fileFlags": [
+    "-i"
+   ],
+   "stdin": true
+  },
+  "when": [
+   {
+    "flag": [
+     "-i"
+    ],
+    "say": "runs the SQL file {target}",
+    "sayNoTarget": "runs a SQL file",
+    "target": {
+     "flag": [
+      "-i"
+     ]
+    }
+   }
+  ]
+ }
+}

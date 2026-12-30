@@ -39,7 +39,7 @@ export function requestedAttemptId(body: unknown): string | null {
 export async function attachExecutionClaim(
   sql: GuardSql,
   orgId: string,
-  input: { attemptId: string; principalId: string; act: unknown },
+  input: { attemptId: string; principalId: string; act: unknown; callSeal?: string | null },
   data: GuardData,
   result: Record<string, unknown>,
 ): Promise<void> {
@@ -55,6 +55,7 @@ export async function attachExecutionClaim(
       principalId: input.principalId,
       attemptId: input.attemptId,
       act: input.act,
+      callSeal: input.callSeal,
       identity: { agent_id: agentId, verified: verificationStatus === 'verified', verification_status: verificationStatus },
       // This request evaluated the act moments ago; the claim reuses that
       // verdict instead of a second evaluation (measured 2026-09-06: the

@@ -1,0 +1,49 @@
+{
+  "tool": "cpupower",
+  "noun": "processor",
+  "domain": "sys",
+  "valueFlags": [
+    "-c",
+    "--cpu"
+  ],
+  "sub": {
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the power settings of the processor"
+    },
+    "frequency-info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the speed settings of the processor"
+    },
+    "idle-info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the idle settings of the processor"
+    },
+    "monitor": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows how fast the processor runs"
+    },
+    "set": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "changes the power settings of the processor"
+    },
+    "frequency-set": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "changes the speed settings of the processor"
+    },
+    "idle-set": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "changes the idle settings of the processor"
+    }
+  }
+}

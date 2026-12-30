@@ -1,0 +1,17 @@
+{
+  "tool": "choom",
+  "noun": "choom",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "shows how likely Linux is to stop a process when memory runs out",
+    "handler": "wrap"
+  },
+  "valueFlags": [
+    "-n",
+    "--adjust",
+    "-p",
+    "--pid"
+  ]
+}

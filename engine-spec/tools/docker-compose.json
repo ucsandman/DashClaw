@@ -197,7 +197,8 @@
     "remote": true
    },
    "sayNoTarget": "runs a command in the compose service",
-   "envSensitive": false
+   "envSensitive": false,
+   "handler": "containerexec"
   },
   "run": {
    "kind": "exec",
@@ -236,7 +237,8 @@
      "sayNoTarget": "starts a container with the host filesystem mounted"
     }
    ],
-   "envSensitive": false
+   "envSensitive": false,
+   "handler": "composerun"
   },
   "pull": {
    "kind": "change",
@@ -252,7 +254,7 @@
    "envSensitive": false
   },
   "rm": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "removes stopped compose containers",
    "when": [
@@ -283,7 +285,18 @@
    "kind": "read",
    "level": 0,
    "say": "shows the resolved compose file",
-   "envSensitive": false
+   "envSensitive": false,
+   "when": [
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "say": "prints the environment variables that the compose file is filled with",
+     "envSensitive": false,
+     "flag": [
+      "--environment"
+     ]
+    }
+   ]
   },
   "watch": {
    "kind": "change",

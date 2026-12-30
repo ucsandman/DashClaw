@@ -12,12 +12,41 @@
     "--slice",
     "--description",
     "--on-calendar",
-    "--on-active"
+    "--on-active",
+    "--on-boot",
+    "--on-startup",
+    "--on-unit-active",
+    "--on-unit-inactive",
+    "--timer-property",
+    "--working-directory",
+    "-E",
+    "--setenv"
   ],
   "fallback": {
     "kind": "exec",
     "level": 0,
     "say": "starts a systemd unit",
-    "handler": "wrap"
+    "handler": "wrap",
+    "when": [
+      {
+        "flag": [
+          "--on-calendar",
+          "--on-boot",
+          "--on-startup",
+          "--on-unit-active",
+          "--on-unit-inactive",
+          "--on-active",
+          "--timer-property"
+        ],
+        "kind": "change",
+        "level": 2,
+        "rule": "H6.scheduled_task",
+        "say": "schedules a command with a systemd timer",
+        "handler": "",
+        "exec": {
+          "fromPos": 0
+        }
+      }
+    ]
   }
 }

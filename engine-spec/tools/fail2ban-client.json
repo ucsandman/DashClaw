@@ -1,0 +1,84 @@
+{
+  "tool": "fail2ban-client",
+  "noun": "Fail2ban",
+  "domain": "net",
+  "valueFlags": [
+    "-c",
+    "-s",
+    "-p",
+    "-x"
+  ],
+  "sub": {
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the blocked addresses"
+    },
+    "ping": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks whether Fail2ban runs"
+    },
+    "version": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the version of Fail2ban"
+    },
+    "get": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows a Fail2ban setting"
+    },
+    "reload": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "reloads the Fail2ban settings"
+    },
+    "restart": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "restarts Fail2ban"
+    },
+    "start": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "starts Fail2ban"
+    },
+    "stop": {
+      "kind": "change",
+      "level": 2,
+      "rule": "H9.firewall",
+      "say": "stops Fail2ban, which blocks attackers",
+      "when": [
+        {
+          "pos": 0,
+          "kind": "change",
+          "level": 1,
+          "rule": "N.system_change",
+          "say": "stops one jail of Fail2ban"
+        }
+      ]
+    },
+    "set": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "changes a Fail2ban setting"
+    },
+    "add": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "adds a Fail2ban rule set"
+    },
+    "unban": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "lets a blocked address connect again"
+    }
+  }
+}

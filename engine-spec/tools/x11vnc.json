@@ -1,0 +1,15 @@
+{
+  "tool": "x11vnc",
+  "noun": "VNC",
+  "domain": "net",
+  "aliases": [
+    "vncserver",
+    "tigervncserver"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "say": "shares the screen of this machine",
+    "rule": "G.listener"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "tool": "remove-netipaddress",
+  "noun": "the Windows network",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "removes a network address",
+    "rule": "G.network_config"
+  }
+}

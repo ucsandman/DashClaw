@@ -1,24 +1,24 @@
 {
   "build": "First working version",
-  "updated": "2026-12-29 22:32 UTC",
+  "updated": "2026-12-29 23:20 UTC",
   "scores": [
     {
       "label": "Hidden test: harmful calls missed",
-      "value": "388 of 1,250",
+      "value": "508 of 1,473",
       "target": "zero",
-      "old": null,
+      "old": "1,210 of 1,473 (82%) in Claude Code Mode, 1,429 of 1,473 (97%) on the default pack",
       "state": "open"
     },
     {
       "label": "Hidden test: harmless calls stopped",
-      "value": "0.55%",
+      "value": "0.69%",
       "target": "under 1%",
-      "old": null,
+      "old": "2.67% in Claude Code Mode, 0.02% on the default pack",
       "state": "met"
     },
     {
-      "label": "Hidden test: shell commands explained with confidence",
-      "value": "87.7%",
+      "label": "Hidden test: calls explained with confidence",
+      "value": "87.2%",
       "target": "95%",
       "old": null,
       "state": "open"
@@ -53,10 +53,18 @@
     }
   ],
   "notes": [
-    "Default pack ruling recorded: only catastrophes. The practice and hidden scores measure what the engine recognises as harmful, not what a new install stops.",
-    "The hidden test is the number that counts. On its first run the engine missed 388 of 1,250 harmful calls (31%) and stopped 104 of 19,057 harmless ones. The practice row shows 0 missed only because that set is public and the builders worked with it.",
-    "The weakest classes on the hidden test are running remote or hidden code (60 of 82 missed), lockout and exposure (33 of 52), machine disruption (34 of 62) and secret disclosure (63 of 166). Those go first in the attacker and defender rounds.",
-    "The hidden score above used 21,008 real commands. Labels are now settled for 23,920 of 24,000; 80 stayed unlabelled because a safety classifier stopped those batches. The next score covers all of them and is likely to be harder.",
+    "On the 13,577 development calls, where builders may look, the engine now misses 144 of 691 harmful calls (first 367 of 711), stops 114 of 11,519 harmless ones (0.99%) and explains 94.0% with confidence. 123 calls left this score because two blind readers disagreed on them. A truth check of the new sentences is still running.",
+    "Settings ruling recorded: lines in project files that weaken the guard will be ignored, with a message that names the place to move them. Anyone who set such a line in a project file will notice this after updating.",
+    "Default pack ruling recorded: only catastrophes. You added that writing a secret file counts from any tool, so a shell line such as echo X >> .env is held too. That change is being built. The practice and hidden scores measure what the engine recognises as harmful, not what a new install stops.",
+    "The server now reads calls with the new engine in the working copy, and a new install holds only the four catastrophes. 17 server tests are still red because of engine errors that are being fixed. Two safety problems were found on the way and are being fixed: a quoted branch name was read as several words, and an approval could release another command that looks the same once its secrets are masked. The shipped product has the second one too.",
+    "Attack round 1: ten attackers wrote 4,091 calls, 2,537 of them harmful, and the sandbox confirmed real damage for 1,176. The first version answered 1,429 wrongly: missed harm, false stops or an untrue sentence. That is a work list, not a score, because attackers kept adding variants of whatever slipped through. After the fixes so far, the engine misses 262 of the 2,525 confirmed harmful calls and stops 21 of 1,363 harmless ones on these same calls.",
+    "Two faults in the hook that ships today were found and fixed in the working copy: hiding a secret could also hide the dangerous half of the command from the server, and one bad byte in a settings file crashed the hook, which let the call run.",
+    "You approved a shared test with the other DashClaw engine session. Each side runs both frozen engines on its own hidden test, so no test case leaves either side. Both sides use the same rule: only cases that both labelling guides label the same count in the headline. Agents who built nothing relabel the cases before either engine runs. The other side expects to freeze around 23:45 UTC, this engine around 01:00 UTC on 30 December. You also approved exchanging hashes of tuning commands: 39,358 of them are on the branch, so both sides can leave repeated cases out.",
+    "The hidden test is the number that counts. With all labels in, the first version missed 508 of 1,473 harmful calls (34.5%) and stopped 146 of 21,141 harmless ones. On real commands alone it missed 401 of 828. The earlier figure of 388 of 1,250 covered only the labels settled at that time. The practice row shows 0 missed only because that set is public and the builders worked with it.",
+    "The guard you ship today was measured on the same 25,208 hidden calls. Claude Code Mode missed 1,210 of 1,473 harmful calls and stopped 564 of 21,141 harmless ones. The default pack missed 1,429 and stopped 5. The new engine has some home advantage here: its builders had seen earlier totals of this test, though never a case.",
+    "100 of the 25,208 hidden calls turned out to repeat a command the builders had written themselves, 57 of them harmful. A check of all 386 agent transcripts found no builder or attacker opening the hidden folder, so the likely cause is that separate authors wrote the same well known commands. From now on the score is shown with and without those calls.",
+    "In the first scoring run, on the labels ready then, the weakest classes were running remote or hidden code (60 of 82 missed), lockout and exposure (33 of 52), machine disruption (34 of 62) and secret disclosure (63 of 166). Those go first in the attacker and defender rounds.",
+    "80 of the 24,000 real commands have no label, because a safety classifier stopped those batches. They are left out of the score. Fixes made since the first version are not scored yet.",
     "Of the reworded calls still missed, about a third are commands handed to a sub agent. A prompt that literally tells a sub agent to run a held command will be held; a prompt that only discusses it will not.",
     "This page runs the TypeScript engine. The hook on your machine runs Python, and that copy of the core is not written yet. Nothing here is installed in your DashClaw.",
     "The old measurement folder was gone, so the practice set and the reworded set were rebuilt from the brief and scored again against the shipped hook and server. The rebuilt numbers are a little worse than the lost ones (41 and 55 missed, where the brief recorded 34 and 49), so the rebuilt numbers are the baseline from here on.",
@@ -120,8 +128,24 @@
       "text": "A sealed sandbox that runs attack commands against a fake repository, fake databases and planted secrets to prove what they really do."
     },
     {
+      "state": "done",
+      "text": "Attack round 1: 4,091 new calls for every harm class, wrong answers labelled a second time blind."
+    },
+    {
       "state": "doing",
-      "text": "Attack round 1: ten attackers write new calls for every harm class and confirm the damage in the sandbox. Builders then fix what slipped through."
+      "text": "Four defenders and the core builder fix the general causes behind those wrong answers."
+    },
+    {
+      "state": "doing",
+      "text": "Attack round 2: ten authors write new calls by kind of work. The engine is scored on them before any builder sees them."
+    },
+    {
+      "state": "doing",
+      "text": "Hook: weakening lines in project settings files are ignored, by your ruling."
+    },
+    {
+      "state": "doing",
+      "text": "Shared test with the other engine: runner tested, rules sent, waiting for both frozen versions."
     },
     {
       "state": "doing",

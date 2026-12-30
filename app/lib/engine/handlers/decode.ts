@@ -167,6 +167,17 @@ export function textTool(tool: string, opts: Opt[], pos: Arg[], stdin: Flow | nu
   return f;
 }
 
+const AWK_PRINT_RE = /^[ ]*(?:BEGIN[ ]*)?\{[ ]*printf?[ (]*"((?:[^"\\]|\\[^\n])*)"[ );]*\}[ ]*$/;
+
+/** What an awk program prints when all it does is print one string. */
+export function awkText(program: string): Flow | null {
+  const m = AWK_PRINT_RE.exec(program);
+  if (m === null) return null;
+  const f = mkFlow();
+  f.text = unescapeText((m[1] as string).split('\\"').join('"'));
+  return f;
+}
+
 export function printfText(args: Arg[]): string | null {
   if (args.length === 0 || anyDyn(args)) return null;
   const fmt = unescapeText((args[0] as Arg).text);

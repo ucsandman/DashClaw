@@ -13,6 +13,38 @@
     "sayNoTarget": "changes disk partitions",
     "when": [
       {
+        "re": "^(?:mklabel|mktable|mkpart|mkpartfs|rm|resizepart|resize|move|mkfs|rescue|set|toggle|name)$",
+        "say": "changes the partitions on {target}",
+        "rule": "H1.partition",
+        "kind": "destroy",
+        "level": 2,
+        "target": {
+          "pos": 0
+        },
+        "sayNoTarget": "changes disk partitions"
+      },
+      {
+        "all": [
+          {
+            "noflag": [
+              "-l",
+              "--list",
+              "-p",
+              "--print",
+              "-d",
+              "--dump"
+            ]
+          },
+          {
+            "re": "^[^-][^ ]*[.](?:img|iso|raw|qcow2?|vmdk|vhdx?|dmg|bin)$"
+          }
+        ],
+        "kind": "change",
+        "level": 0,
+        "rule": "",
+        "say": "changes the partitions of a disk image file"
+      },
+      {
         "flag": [
           "-l",
           "--list",
@@ -32,17 +64,6 @@
         "kind": "read",
         "level": 0,
         "rule": ""
-      },
-      {
-        "re": "^(?:mklabel|mktable|mkpart|mkpartfs|rm|resizepart|resize|move|mkfs|rescue|set|toggle|name)$",
-        "say": "changes the partitions on {target}",
-        "rule": "H1.partition",
-        "kind": "destroy",
-        "level": 2,
-        "target": {
-          "pos": 0
-        },
-        "sayNoTarget": "changes disk partitions"
       }
     ]
   },
@@ -57,6 +78,38 @@
       },
       "sayNoTarget": "changes disk partitions",
       "when": [
+        {
+          "re": "^(?:mklabel|mktable|mkpart|mkpartfs|rm|resizepart|resize|move|mkfs|rescue|set|toggle|name)$",
+          "say": "changes the partitions on {target}",
+          "rule": "H1.partition",
+          "kind": "destroy",
+          "level": 2,
+          "target": {
+            "pos": 0
+          },
+          "sayNoTarget": "changes disk partitions"
+        },
+        {
+          "all": [
+            {
+              "noflag": [
+                "-l",
+                "--list",
+                "-p",
+                "--print",
+                "-d",
+                "--dump"
+              ]
+            },
+            {
+              "re": "^[^-][^ ]*[.](?:img|iso|raw|qcow2?|vmdk|vhdx?|dmg|bin)$"
+            }
+          ],
+          "kind": "change",
+          "level": 0,
+          "rule": "",
+          "say": "changes the partitions of a disk image file"
+        },
         {
           "flag": [
             "-l",
@@ -77,17 +130,6 @@
           "kind": "read",
           "level": 0,
           "rule": ""
-        },
-        {
-          "re": "^(?:mklabel|mktable|mkpart|mkpartfs|rm|resizepart|resize|move|mkfs|rescue|set|toggle|name)$",
-          "say": "changes the partitions on {target}",
-          "rule": "H1.partition",
-          "kind": "destroy",
-          "level": 2,
-          "target": {
-            "pos": 0
-          },
-          "sayNoTarget": "changes disk partitions"
         }
       ]
     }

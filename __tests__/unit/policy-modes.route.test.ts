@@ -52,7 +52,7 @@ describe('GET /api/policies/modes', () => {
     expect(data.modes).toHaveLength(8);
     const cc = data.modes.find((m: { id: string }) => m.id === 'claude-code');
     expect(cc).toBeTruthy();
-    expect(cc.policy_count).toBe(9);
+    expect(cc.policy_count).toBe(10);
     expect(cc.interruptionLevel).toBe('low');
     expect(Array.isArray(cc.requiresApproval)).toBe(true);
     expect(Array.isArray(cc.toolVisibilityNotes)).toBe(true);
@@ -68,8 +68,8 @@ describe('POST /api/policies/modes/preview', () => {
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.mode.id).toBe('claude-code');
-    expect(data.policies).toHaveLength(9);
-    expect(data.summary.total).toBe(9);
+    expect(data.policies).toHaveLength(10);
+    expect(data.summary.total).toBe(10);
     // every previewed policy carries the _mode tag
     for (const p of data.policies) expect(p.rules._mode).toBe('claude-code');
     // no DB writes during preview
@@ -135,11 +135,11 @@ describe('POST /api/policies/modes/import', () => {
     // claude-code mode's "Constrain subagents" line compiles to
     // delegation_constraint, which has no Watch tier — it lands dormant
     // (active: 0), not imported.
-    expect(data.imported).toBe(8);
+    expect(data.imported).toBe(9);
     expect(data.reactivated).toBe(0);
     expect(data.dormant).toBe(1);
     expect(data.skipped).toBe(0);
-    expect(mockInsertPolicy).toHaveBeenCalledTimes(9);
+    expect(mockInsertPolicy).toHaveBeenCalledTimes(10);
 
     const firstArgs = mockInsertPolicy.mock.calls[0]?.[2] as {
       name: string;
@@ -163,11 +163,11 @@ describe('POST /api/policies/modes/import', () => {
     expect(res.status).toBe(201);
     const data = await res.json();
     // Same no-watch-tier line lands dormant here too, on top of the reactivated match.
-    expect(data.imported).toBe(7);
+    expect(data.imported).toBe(8);
     expect(data.reactivated).toBe(1);
     expect(data.dormant).toBe(1);
     expect(data.skipped).toBe(0);
-    expect(mockInsertPolicy).toHaveBeenCalledTimes(8);
+    expect(mockInsertPolicy).toHaveBeenCalledTimes(9);
     expect(mockReactivateModePolicy).toHaveBeenCalledTimes(1);
 
     const [, , id, payload] = mockReactivateModePolicy.mock.calls[0] as [
@@ -196,11 +196,11 @@ describe('POST /api/policies/modes/import', () => {
     // The no-watch-tier line's existing row must NOT be reactivated — it is
     // left as-is and counted dormant instead.
     expect(data.imported).toBe(0);
-    expect(data.reactivated).toBe(8);
+    expect(data.reactivated).toBe(9);
     expect(data.dormant).toBe(1);
     expect(data.skipped).toBe(0);
     expect(mockInsertPolicy).not.toHaveBeenCalled();
-    expect(mockReactivateModePolicy).toHaveBeenCalledTimes(8);
+    expect(mockReactivateModePolicy).toHaveBeenCalledTimes(9);
   });
 
   // Residual from a529c7b4: toWatchTier is a no-op for NO_WATCH_TIER_TYPES
@@ -250,6 +250,11 @@ describe('POST /api/policies/modes/import', () => {
 
     const extreme = written.find((p) => p.name.includes('Block extreme-risk'))!;
     expect(JSON.parse(extreme.rules).action).toBe('warn');
+
+    // Records what the harmful-effects pack would hold. It stops the agent only
+    // after an operator promotes it.
+    const harmful = written.find((p) => p.name.includes('Hold every harmful effect'))!;
+    expect(JSON.parse(harmful.rules)).toMatchObject({ action: 'warn', only_evidence_flags: ['engine_hold'] });
   });
 
   it('Watch-transforms compiled interrupting policies on the reactivate path', async () => {

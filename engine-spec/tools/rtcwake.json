@@ -1,0 +1,20 @@
+{
+  "tool": "rtcwake",
+  "noun": "rtcwake",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "sets a time for this machine to wake up",
+    "rule": "G.os_setting",
+    "when": [
+      {
+        "re": "^(?:no|show|on|disable)$",
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "shows or tests the wake up time"
+      }
+    ]
+  }
+}

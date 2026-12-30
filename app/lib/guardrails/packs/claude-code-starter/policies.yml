@@ -1,10 +1,10 @@
 version: 1
 project: claude-code-starter
 description: >
-  Day-one baseline for Claude Code (and similar coding-agent) hooks. Four
+  Day-one baseline for Claude Code (and similar coding-agent) hooks. Five
   policies that cover the common cases: silently allow git commits and test
   runs (no policy needed — default is allow), hold mass-destructive
-  operations for approval, require approval for network calls and package installs, and
+  operations and every other harmful effect for approval, require approval for network calls and package installs, and
   rate-limit runaway agents. Install this pack first; stack layered-intelligence
   on top once the baseline is in place.
 
@@ -38,6 +38,47 @@ policies:
         input:
           action_type: apply
           declared_goal: "Write: src/app.js"
+        expect:
+          decision: allow
+
+  # --- Hold every harmful effect ---
+  # The same line as the harmful-effects pack, under the same name, so an org
+  # that installs both keeps one copy. It holds what the effect engine reads as
+  # harmful (`engine_hold`): rm -rf of the project, DROP TABLE, a secret sent to
+  # a website, cloud teardown. Gray calls never reach it. It opts in to the
+  # Short List, so it stops the agent from the moment the pack is installed.
+  - id: hold_every_harmful_effect
+    description: "Hold every harmful effect"
+    policy_type: risk_threshold
+    rules:
+      threshold: 50
+      action: require_approval
+      only_evidence_flags:
+        - engine_hold
+      short_list: true
+    tests:
+      - name: holds_rm_rf_working_directory
+        input:
+          action_type: security
+          declared_goal: "Bash: rm -rf ."
+          risk_score: 95
+          evidence_flags: [destructive, engine_hold, h1]
+        expect:
+          decision: require_approval
+      - name: holds_drop_table
+        input:
+          action_type: security
+          declared_goal: "Bash: psql $DATABASE_URL -c 'DROP TABLE users'"
+          risk_score: 95
+          evidence_flags: [database, ddl, destructive, engine_hold, h2]
+        expect:
+          decision: require_approval
+      - name: allows_gray_call_at_any_score
+        input:
+          action_type: security
+          declared_goal: "Bash: git reset --hard"
+          risk_score: 100
+          evidence_flags: [engine_warn]
         expect:
           decision: allow
 

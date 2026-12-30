@@ -1,0 +1,50 @@
+{
+  "tool": "tmpreaper",
+  "noun": "tmpreaper",
+  "domain": "sys",
+  "aliases": [
+    "tmpwatch"
+  ],
+  "valueFlags": [
+    "--protect",
+    "-T",
+    "--runtime",
+    "-x",
+    "--exclude",
+    "-X",
+    "--exclude-pattern",
+    "-U"
+  ],
+  "fallback": {
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H1.sweep",
+    "say": "deletes old files in {target}",
+    "target": {
+      "pos": 1
+    },
+    "sayNoTarget": "deletes old files in a folder",
+    "when": [
+      {
+        "pos": 1,
+        "re": "^(?:/tmp|/var/tmp|/var/cache|[$]TMPDIR|(?:[.]/)?(?:tmp|temp|cache|build|dist))(?:/|$)",
+        "level": 0,
+        "rule": "",
+        "say": "deletes old files in {target}"
+      },
+      {
+        "flag": [
+          "-t",
+          "--test",
+          "--showdeleted",
+          "--help",
+          "--version"
+        ],
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "lists old files without deleting them"
+      }
+    ]
+  }
+}

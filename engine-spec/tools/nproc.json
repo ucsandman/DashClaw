@@ -13,5 +13,8 @@
       "level": 0,
       "say": "shows the number of processors"
     }
-  }
+  },
+  "aliases": [
+    "gnproc"
+  ]
 }

@@ -3,13 +3,13 @@
   "noun": "Kotlin",
   "domain": "build",
   "fallback": {
-    "kind": "change",
+    "kind": "exec",
     "level": 0,
     "say": "compiles Kotlin code"
   },
   "sub": {
     "": {
-      "kind": "change",
+      "kind": "exec",
       "level": 0,
       "say": "compiles Kotlin code"
     }

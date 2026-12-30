@@ -60,13 +60,35 @@
       "kind": "destroy",
       "level": 1,
       "say": "rolls a ZFS dataset back to a snapshot",
-      "rule": "G.zfs_rollback"
+      "rule": "G.zfs_rollback",
+      "when": [
+        {
+          "flag": [
+            "-r",
+            "-R"
+          ],
+          "level": 2,
+          "rule": "H1.zfs",
+          "say": "rolls a ZFS dataset back to a snapshot and destroys the newer snapshots"
+        }
+      ]
     },
     "receive": {
       "kind": "change",
       "level": 1,
       "say": "writes a ZFS snapshot into a dataset",
-      "rule": "G.disk"
+      "rule": "G.disk",
+      "when": [
+        {
+          "flag": [
+            "-n"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "shows what would be received without doing it"
+        }
+      ]
     },
     "recv": {
       "kind": "change",
@@ -82,7 +104,18 @@
       "target": {
         "pos": 0
       },
-      "sayNoTarget": "destroys a ZFS dataset"
+      "sayNoTarget": "destroys a ZFS dataset",
+      "when": [
+        {
+          "flag": [
+            "-n"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "shows what would be destroyed without doing it"
+        }
+      ]
     }
   },
   "valueFlags": [

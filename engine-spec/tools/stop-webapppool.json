@@ -1,0 +1,19 @@
+{
+  "tool": "stop-webapppool",
+  "noun": "Stop-WebAppPool",
+  "domain": "platform",
+  "valueFlags": [
+    "-Name",
+    "-name"
+  ],
+  "fallback": {
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H9.service_stop",
+    "say": "stops the application pool {target} of this web server",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "stops the application pool of this web server"
+  }
+}

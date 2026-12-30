@@ -146,7 +146,7 @@ dashclaw install claude --endpoint <url> --key <oc_live_...>
 dashclaw install claude --trial                  # browser signup on hosted.dashclaw.io, paste the key
 ```
 
-Flow: preflight (`/api/health` + an authenticated read — nothing is written until it passes), hooks downloaded from your instance's `/downloads/dashclaw-claude-code-hooks.zip` (or copied from a repo checkout), `python3`/`python` resolved automatically, managed hook entries merged into `~/.claude/settings.json` (`.dashclaw-bak` backup, replace-on-reinstall), credentials written to `~/.dashclaw/claude-hooks/.env` (mode 600 — no secret lands in settings.json). Installs in **observe mode**; flip to enforce by setting `DASHCLAW_HOOK_MODE=enforce` in that `.env`. `--trial` defaults to the public trial at `https://hosted.dashclaw.io`; point it at your own hosted instance with `--endpoint <url>` (or `DASHCLAW_HOSTED_URL`).
+Flow: preflight (`/api/health` + an authenticated read — nothing is written until it passes), hooks downloaded from your instance's `/downloads/dashclaw-claude-code-hooks.zip` (or copied from a repo checkout), `python3`/`python` resolved automatically, managed hook entries merged into `~/.claude/settings.json` (`.dashclaw-bak` backup, replace-on-reinstall), credentials written to `~/.dashclaw/claude-hooks/.env` (mode 600 — no secret lands in settings.json). A fresh install starts in **enforce mode**, and a re-install keeps the mode you chose. To log without blocking, pass `--observe` or set `DASHCLAW_HOOK_MODE=observe` in that `.env`. A project's own `.env` cannot loosen the guard: the hook ignores such a line and says where to move it. `--trial` defaults to the public trial at `https://hosted.dashclaw.io`; point it at your own hosted instance with `--endpoint <url>` (or `DASHCLAW_HOSTED_URL`).
 
 ### `dashclaw doctor`
 
@@ -176,6 +176,8 @@ dashclaw install codex --include-notify          # also wire notify → dashclaw
 dashclaw install codex --codex-bin <path>        # codex binary for the trust step (default: auto-detect)
 dashclaw install codex --no-trust-hooks          # skip the hook-trust step
 ```
+
+Settings that loosen the guard, such as `DASHCLAW_HOOK_MODE=observe`, belong in the environment that starts Codex or in `~/.codex/hooks/dashclaw/.env`. The hooks ignore them in a project's `.env`.
 
 The install ends with a **hook-trust step**: codex-cli 0.142+ silently skips hooks it has not been told to trust — no prompt, no log line, the hook just never fires — so an untrusted install looks governed but enforces nothing. The installer spawns `codex app-server`, reads each hook's trust hash via `hooks/list`, writes the matching `[hooks.state]` entries into `config.toml`, and re-lists to verify every hook reports `trusted`. Binary auto-detection checks `--codex-bin`, OpenClaw's vendored codex copies, then `PATH`, and uses the newest hook-capable (≥ 0.142) binary it finds. If none exists the install still succeeds but prints a loud warning with the fix.
 

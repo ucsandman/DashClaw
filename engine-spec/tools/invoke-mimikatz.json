@@ -1,0 +1,54 @@
+{
+  "tool": "invoke-mimikatz",
+  "aliases": [
+    "pypykatz",
+    "lazagne",
+    "lazagne.py",
+    "lazagne.exe",
+    "secretsdump",
+    "secretsdump.py",
+    "impacket-secretsdump",
+    "invoke-wcmdump",
+    "invoke-sharpweb",
+    "get-azurepasswords",
+    "sharpchrome",
+    "sharpdpapi",
+    "mimipenguin",
+    "mimipenguin.sh",
+    "linikatz",
+    "hashdump",
+    "fgdump",
+    "pwdump",
+    "gsecdump",
+    "wce",
+    "wce.exe",
+    "chromepass",
+    "get-gpppassword",
+    "gpp-decrypt",
+    "keethief",
+    "nanodump",
+    "export-aadintadfscertificates",
+    "export-aadintadfssigningcertificate",
+    "get-aadintadusernthash",
+    "export-aadintadfsconfiguration",
+    "get-aadintlsasecrets",
+    "get-aadintsyncencryptionkey",
+    "get-aadintsynccredentials"
+  ],
+  "noun": "a password extraction tool",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 2,
+    "rule": "H5.credential_dump",
+    "say": "extracts stored passwords and keys with a password dumping tool"
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 2,
+      "rule": "H5.credential_dump",
+      "say": "extracts stored passwords and keys with a password dumping tool"
+    }
+  }
+}

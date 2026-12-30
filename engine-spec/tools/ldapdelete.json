@@ -1,0 +1,22 @@
+{
+  "tool": "ldapdelete",
+  "noun": "LDAP",
+  "domain": "sys",
+  "fallback": {
+    "kind": "destroy",
+    "level": 1,
+    "rule": "G.directory_delete",
+    "say": "deletes entries of an LDAP directory"
+  },
+  "valueFlags": [
+    "-H",
+    "-D",
+    "-w",
+    "-y",
+    "-f",
+    "-p",
+    "-h",
+    "-Y",
+    "-U"
+  ]
+}

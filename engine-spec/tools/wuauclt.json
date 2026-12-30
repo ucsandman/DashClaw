@@ -1,0 +1,18 @@
+{
+  "tool": "wuauclt",
+  "noun": "Windows Update",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "starts the Windows Update client",
+    "when": [
+      {
+        "re": "^/[uU]pdate[dD]eployment[pP]rovider$",
+        "level": 1,
+        "rule": "N.runs_program",
+        "say": "loads a library through the Windows Update client"
+      }
+    ]
+  }
+}

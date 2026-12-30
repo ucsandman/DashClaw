@@ -3,12 +3,20 @@
   "noun": "chmod",
   "domain": "fs",
   "valueFlags": [
-    "--reference"
+    "--deny",
+    "--grant",
+    "--reference",
+    "--remove",
+    "--setowner"
   ],
   "fallback": {
     "kind": "change",
     "level": 0,
     "say": "changes file permissions",
     "handler": "chmod"
-  }
+  },
+  "sub": {},
+  "aliases": [
+    "gchmod"
+  ]
 }

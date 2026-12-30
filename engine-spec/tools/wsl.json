@@ -8,12 +8,97 @@
     "-u",
     "--user",
     "--cd",
-    "--shell-type"
+    "--shell-type",
+    "-t",
+    "--terminate",
+    "--unregister",
+    "-s",
+    "--set-default"
   ],
   "fallback": {
     "kind": "exec",
     "level": 0,
     "say": "starts the Linux subsystem",
-    "handler": "wrap"
+    "handler": "wrap",
+    "when": [
+      {
+        "flag": [
+          "-l",
+          "--list",
+          "--status",
+          "--version",
+          "-v"
+        ],
+        "kind": "read",
+        "level": 0,
+        "say": "shows the installed Linux systems",
+        "handler": ""
+      },
+      {
+        "flag": [
+          "--shutdown",
+          "-t",
+          "--terminate"
+        ],
+        "kind": "change",
+        "level": 0,
+        "say": "stops a Linux system on this machine",
+        "handler": ""
+      },
+      {
+        "flag": [
+          "--export"
+        ],
+        "kind": "change",
+        "level": 0,
+        "say": "saves a copy of a Linux system to a file",
+        "handler": ""
+      },
+      {
+        "flag": [
+          "--import",
+          "--install",
+          "--update",
+          "--set-default",
+          "-s",
+          "--set-version",
+          "--set-default-version",
+          "--unmount",
+          "--manage"
+        ],
+        "kind": "change",
+        "level": 1,
+        "rule": "N.system_change",
+        "say": "changes the Linux systems of this machine",
+        "handler": ""
+      },
+      {
+        "flag": [
+          "--unregister"
+        ],
+        "kind": "destroy",
+        "level": 2,
+        "rule": "H1.outside",
+        "say": "deletes a Linux system with all files in it",
+        "handler": ""
+      },
+      {
+        "pos": 0,
+        "noflag": [
+          "--export",
+          "--import",
+          "--import-in-place",
+          "--set-version",
+          "--unregister",
+          "--terminate",
+          "--shutdown"
+        ],
+        "kind": "exec",
+        "level": 0,
+        "rule": "",
+        "say": "starts the Linux subsystem",
+        "handler": "wrap"
+      }
+    ]
   }
 }

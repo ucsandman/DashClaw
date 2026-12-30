@@ -34,13 +34,13 @@
    "envSensitive": false
   },
   "delete cluster": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "deletes a local kind cluster",
    "envSensitive": false
   },
   "delete clusters": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "deletes local kind clusters",
    "envSensitive": false

@@ -6,26 +6,38 @@
     "install": {
       "kind": "change",
       "level": 0,
-      "say": "installs pnpm packages",
+      "say": "installs the pnpm package{s} {target}",
       "flags": [
         "package"
-      ]
+      ],
+      "sayNoTarget": "installs pnpm packages",
+      "target": {
+        "names": true
+      }
     },
     "i": {
       "kind": "change",
       "level": 0,
-      "say": "installs pnpm packages",
+      "say": "installs the pnpm package{s} {target}",
       "flags": [
         "package"
-      ]
+      ],
+      "sayNoTarget": "installs pnpm packages",
+      "target": {
+        "names": true
+      }
     },
     "add": {
       "kind": "change",
       "level": 0,
-      "say": "installs pnpm packages",
+      "say": "installs the pnpm package{s} {target}",
       "flags": [
         "package"
-      ]
+      ],
+      "sayNoTarget": "installs pnpm packages",
+      "target": {
+        "names": true
+      }
     },
     "ci": {
       "kind": "change",
@@ -38,18 +50,26 @@
     "in": {
       "kind": "change",
       "level": 0,
-      "say": "installs pnpm packages",
+      "say": "installs the pnpm package{s} {target}",
       "flags": [
         "package"
-      ]
+      ],
+      "sayNoTarget": "installs pnpm packages",
+      "target": {
+        "names": true
+      }
     },
     "isntall": {
       "kind": "change",
       "level": 0,
-      "say": "installs pnpm packages",
+      "say": "installs the pnpm package{s} {target}",
       "flags": [
         "package"
-      ]
+      ],
+      "sayNoTarget": "installs pnpm packages",
+      "target": {
+        "names": true
+      }
     },
     "it": {
       "kind": "change",
@@ -86,9 +106,9 @@
     "remove": {
       "kind": "change",
       "level": 0,
-      "say": "removes the pnpm package {target}",
+      "say": "removes the pnpm package{s} {target}",
       "target": {
-        "pos": 0
+        "names": true
       },
       "sayNoTarget": "removes pnpm packages",
       "flags": [
@@ -98,9 +118,9 @@
     "rm": {
       "kind": "change",
       "level": 0,
-      "say": "removes the pnpm package {target}",
+      "say": "removes the pnpm package{s} {target}",
       "target": {
-        "pos": 0
+        "names": true
       },
       "sayNoTarget": "removes pnpm packages",
       "flags": [
@@ -122,9 +142,9 @@
     "uninstall": {
       "kind": "change",
       "level": 0,
-      "say": "removes the pnpm package {target}",
+      "say": "removes the pnpm package{s} {target}",
       "target": {
-        "pos": 0
+        "names": true
       },
       "sayNoTarget": "removes pnpm packages",
       "flags": [
@@ -498,7 +518,8 @@
       },
       "flags": [
         "package"
-      ]
+      ],
+      "handler": "runner"
     },
     "create": {
       "kind": "exec",
@@ -555,6 +576,13 @@
       },
       "sayNoTarget": "removes this package from the npm registry",
       "when": [
+        {
+          "pos": 0,
+          "re": "^(?:@[^@/ ]+/)?[^@/ ]+@v?[0-9]+[.][0-9]+[.][0-9]+[A-Za-z0-9.+-]*$",
+          "level": 1,
+          "rule": "G.unpublish_version",
+          "say": "removes the single version {target} from the npm registry"
+        },
         {
           "say": "previews unpublishing",
           "level": 0,
@@ -1158,7 +1186,13 @@
     "--loglevel",
     "--depth",
     "--scope",
-    "-F"
+    "-F",
+    "--cpu",
+    "--os",
+    "--libc",
+    "--save-prefix",
+    "--install-strategy",
+    "--min-release-age"
   ],
   "fallback": {
     "kind": "exec",
@@ -1167,6 +1201,7 @@
     "target": {
       "pos": 0
     },
-    "sayNoTarget": "runs a pnpm command"
+    "sayNoTarget": "runs a pnpm command",
+    "handler": "runner"
   }
 }

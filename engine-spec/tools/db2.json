@@ -1,0 +1,145 @@
+{
+ "tool": "db2",
+ "noun": "Db2",
+ "domain": "db",
+ "valueFlags": [
+  "-f",
+  "-tvf",
+  "-tf",
+  "-l",
+  "-r",
+  "-z"
+ ],
+ "env": {
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a Db2 command",
+   "flags": [
+    "database"
+   ],
+   "sql": {
+    "pos": 0,
+    "stdin": true,
+    "fileFlags": [
+     "-f",
+     "-tvf",
+     "-tf"
+    ]
+   }
+  },
+  "connect": {
+   "kind": "exec",
+   "level": 0,
+   "say": "connects to the Db2 database {target}",
+   "target": {
+    "pos": 1
+   }
+  },
+  "drop database": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "drops the Db2 database {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "drop db": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "drops the Db2 database {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "drop table": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_table",
+   "say": "drops the Db2 table {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "drop schema": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_schema",
+   "say": "drops the Db2 schema {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Db2 information"
+  },
+  "get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads Db2 settings"
+  },
+  "describe": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the structure of a Db2 table"
+  },
+  "backup": {
+   "kind": "change",
+   "level": 0,
+   "say": "backs up the Db2 database"
+  },
+  "restore": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.restore_over",
+   "say": "restores a backup over the Db2 database {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 1
+   }
+  },
+  "terminate": {
+   "kind": "exec",
+   "level": 0,
+   "say": "ends the Db2 session"
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "runs a Db2 command",
+  "flags": [
+   "database"
+  ],
+  "sql": {
+   "pos": 0,
+   "stdin": true,
+   "fileFlags": [
+    "-f",
+    "-tvf",
+    "-tf"
+   ]
+  }
+ }
+}

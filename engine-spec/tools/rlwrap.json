@@ -1,0 +1,24 @@
+{
+  "tool": "rlwrap",
+  "noun": "rlwrap",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs rlwrap with no command",
+    "handler": "wrap"
+  },
+  "valueFlags": [
+    "-f",
+    "--file",
+    "-H",
+    "--history-filename",
+    "-s",
+    "--histsize",
+    "-b",
+    "--break-chars",
+    "-p",
+    "-C",
+    "--command-name"
+  ]
+}

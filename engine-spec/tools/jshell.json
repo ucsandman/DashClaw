@@ -1,0 +1,24 @@
+{
+  "tool": "jshell",
+  "noun": "JShell",
+  "domain": "lang",
+  "valueFlags": [
+    "--class-path",
+    "--module-path",
+    "--add-modules",
+    "--feedback",
+    "--startup",
+    "-R",
+    "-J",
+    "-C"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the Java script {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "runs Java code"
+  }
+}

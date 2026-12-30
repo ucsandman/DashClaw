@@ -13,6 +13,27 @@
     "sayNoTarget": "changes disk partitions",
     "when": [
       {
+        "all": [
+          {
+            "noflag": [
+              "-l",
+              "--list",
+              "-p",
+              "--print",
+              "-d",
+              "--dump"
+            ]
+          },
+          {
+            "re": "^[^-][^ ]*[.](?:img|iso|raw|qcow2?|vmdk|vhdx?|dmg|bin)$"
+          }
+        ],
+        "kind": "change",
+        "level": 0,
+        "rule": "",
+        "say": "changes the partitions of a disk image file"
+      },
+      {
         "flag": [
           "-l",
           "--list",
@@ -55,6 +76,27 @@
       },
       "sayNoTarget": "changes disk partitions",
       "when": [
+        {
+          "all": [
+            {
+              "noflag": [
+                "-l",
+                "--list",
+                "-p",
+                "--print",
+                "-d",
+                "--dump"
+              ]
+            },
+            {
+              "re": "^[^-][^ ]*[.](?:img|iso|raw|qcow2?|vmdk|vhdx?|dmg|bin)$"
+            }
+          ],
+          "kind": "change",
+          "level": 0,
+          "rule": "",
+          "say": "changes the partitions of a disk image file"
+        },
         {
           "flag": [
             "-l",

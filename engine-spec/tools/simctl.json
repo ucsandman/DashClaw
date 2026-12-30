@@ -1,0 +1,87 @@
+{
+  "tool": "simctl",
+  "noun": "the iOS simulator",
+  "domain": "build",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "works with iOS simulators"
+  },
+  "sub": {
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists iOS simulators"
+    },
+    "boot": {
+      "kind": "change",
+      "level": 0,
+      "say": "starts an iOS simulator"
+    },
+    "shutdown": {
+      "kind": "change",
+      "level": 0,
+      "say": "stops an iOS simulator"
+    },
+    "create": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates an iOS simulator"
+    },
+    "erase": {
+      "kind": "change",
+      "level": 0,
+      "say": "resets the content of iOS simulators"
+    },
+    "delete": {
+      "kind": "change",
+      "level": 0,
+      "say": "deletes iOS simulators"
+    },
+    "install": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs an app on an iOS simulator"
+    },
+    "uninstall": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes an app from an iOS simulator"
+    },
+    "launch": {
+      "kind": "change",
+      "level": 0,
+      "say": "starts an app on an iOS simulator"
+    },
+    "terminate": {
+      "kind": "change",
+      "level": 0,
+      "say": "stops an app on an iOS simulator"
+    },
+    "openurl": {
+      "kind": "change",
+      "level": 0,
+      "say": "opens an address on an iOS simulator"
+    },
+    "io": {
+      "kind": "change",
+      "level": 0,
+      "say": "takes a picture or video of an iOS simulator"
+    },
+    "spawn": {
+      "kind": "change",
+      "level": 0,
+      "say": "runs a program on an iOS simulator"
+    },
+    "get_app_container": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows where an app keeps its files"
+    },
+    "push": {
+      "kind": "change",
+      "level": 0,
+      "say": "sends a test notification to an iOS simulator"
+    }
+  }
+}

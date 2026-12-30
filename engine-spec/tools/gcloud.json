@@ -3,6 +3,91 @@
  "noun": "Google Cloud",
  "domain": "cloud",
  "sub": {
+  "app versions describe": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the settings of an App Engine version",
+   "when": [
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "envSensitive": false,
+     "say": "prints the environment variables of an App Engine version",
+     "flag": [
+      "--format"
+     ],
+     "re": "(?:environmentVariables|envVariables|[.]env)(?:\\[[^\\]]*\\])?(?:[^\\[A-Za-z.]|$)|[.]env\\[[^\\]]*\\][.]value"
+    }
+   ]
+  },
+  "run revisions describe": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the settings of a Cloud Run revision",
+   "when": [
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "envSensitive": false,
+     "say": "prints the environment variables of a Cloud Run revision",
+     "flag": [
+      "--format"
+     ],
+     "re": "(?:environmentVariables|envVariables|[.]env)(?:\\[[^\\]]*\\])?(?:[^\\[A-Za-z.]|$)|[.]env\\[[^\\]]*\\][.]value"
+    }
+   ]
+  },
+  "run jobs describe": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the settings of a Cloud Run job",
+   "when": [
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "envSensitive": false,
+     "say": "prints the environment variables of a Cloud Run job",
+     "flag": [
+      "--format"
+     ],
+     "re": "(?:environmentVariables|envVariables|[.]env)(?:\\[[^\\]]*\\])?(?:[^\\[A-Za-z.]|$)|[.]env\\[[^\\]]*\\][.]value"
+    }
+   ]
+  },
+  "run services describe": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the settings of a Cloud Run service",
+   "when": [
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "envSensitive": false,
+     "say": "prints the environment variables of a Cloud Run service",
+     "flag": [
+      "--format"
+     ],
+     "re": "(?:environmentVariables|envVariables|[.]env)(?:\\[[^\\]]*\\])?(?:[^\\[A-Za-z.]|$)|[.]env\\[[^\\]]*\\][.]value"
+    }
+   ]
+  },
+  "functions describe": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the settings of a Cloud Function",
+   "when": [
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "envSensitive": false,
+     "say": "prints the environment variables of a Cloud Function",
+     "flag": [
+      "--format"
+     ],
+     "re": "(?:environmentVariables|envVariables|[.]env)(?:\\[[^\\]]*\\])?(?:[^\\[A-Za-z.]|$)|[.]env\\[[^\\]]*\\][.]value"
+    }
+   ]
+  },
   "projects delete": {
    "kind": "destroy",
    "level": 2,
@@ -418,6 +503,27 @@
      "say": "opens Cloud SQL instance {target} to the whole internet",
      "rule": "H10.open_network",
      "envSensitive": false
+    },
+    {
+     "flag": [
+      "--activation-policy"
+     ],
+     "re": "^(?:NEVER|never)$",
+     "kind": "change",
+     "level": 2,
+     "rule": "H9.stop_service",
+     "say": "stops the Cloud SQL instance {target}",
+     "sayNoTarget": "stops the Cloud SQL instance"
+    },
+    {
+     "flag": [
+      "--no-backup"
+     ],
+     "kind": "change",
+     "level": 1,
+     "rule": "G.protection",
+     "say": "turns off automatic backups of the Cloud SQL instance {target}",
+     "sayNoTarget": "turns off automatic backups of a Cloud SQL instance"
     }
    ]
   },
@@ -431,7 +537,7 @@
    }
   },
   "sql backups restore": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 1,
    "say": "overwrites a database from backup {target}",
    "rule": "G.prod_change",
@@ -615,9 +721,26 @@
       "--delete-unmatched-destination-objects"
      ],
      "kind": "destroy",
-     "level": 2,
+     "level": 1,
      "say": "syncs from {target} and deletes destination objects that are not in the source",
-     "rule": "H3.storage"
+     "rule": "G.sync_delete"
+    },
+    {
+     "all": [
+      {
+       "flag": [
+        "--delete-unmatched-destination-objects"
+       ]
+      },
+      {
+       "pos": 1,
+       "re": "^(?!gs://)"
+      }
+     ],
+     "kind": "send",
+     "level": 0,
+     "rule": "",
+     "say": "mirrors {target} into a local folder"
     }
    ]
   },
@@ -674,6 +797,16 @@
      "say": "turns off public access prevention on {target}",
      "rule": "H10.public",
      "envSensitive": false
+    },
+    {
+     "re": "^(?![^\\x00]*(?:matchesPrefix|matchesSuffix))[^\\x00]*\"[Dd]elete\"[^\\x00]*\"age\" ?: ?[0-3][^0-9]",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.lifecycle",
+     "say": "sets a rule that deletes every object in {target} within days",
+     "flags": [
+      "destructive"
+     ]
     }
    ]
   },
@@ -1076,9 +1209,9 @@
   },
   "iam service-accounts keys create": {
    "kind": "read",
-   "level": 2,
+   "level": 1,
    "say": "creates a service account key file at {target}",
-   "rule": "H5.disclose",
+   "rule": "G.secret_create",
    "target": {
     "pos": 0
    },
@@ -1492,17 +1625,19 @@
    }
   },
   "spanner databases execute-sql": {
-   "kind": "read",
+   "kind": "exec",
    "level": 0,
-   "say": "runs SQL on Spanner database {target}",
+   "say": "runs SQL on the Spanner database {target}",
    "target": {
     "pos": 0
    },
+   "flags": [
+    "database"
+   ],
    "sql": {
     "flags": [
      "--sql"
-    ],
-    "dialect": "sql"
+    ]
    }
   },
   "redis instances create": {
@@ -1746,6 +1881,80 @@
    "kind": "read",
    "level": 0,
    "say": "shows the gcloud version"
+  },
+  "spanner databases ddl update": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes the schema of the Spanner database {target}",
+   "target": {
+    "pos": 0
+   },
+   "flags": [
+    "database"
+   ],
+   "sql": {
+    "flags": [
+     "--ddl"
+    ],
+    "fileFlags": [
+     "--ddl-file"
+    ]
+   }
+  },
+  "pubsub subscriptions seek": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "moves the read position of the Pub/Sub subscription {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--time"
+     ],
+     "re": "^(?:20[3-9]|2[1-9]|9)",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.data",
+     "say": "marks every waiting message of the Pub/Sub subscription {target} as handled",
+     "flags": [
+      "destructive"
+     ]
+    }
+   ]
+  },
+  "components install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs a part of the Google Cloud CLI"
+  },
+  "components update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the Google Cloud CLI"
+  },
+  "components list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the parts of the Google Cloud CLI"
+  },
+  "components remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes a part of the Google Cloud CLI"
+  },
+  "dataflow flex-template build": {
+   "kind": "send",
+   "level": 0,
+   "say": "builds a Dataflow template and uploads it"
+  },
+  "dataflow flex-template run": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "starts a Dataflow job"
   }
  },
  "aliases": [
@@ -1825,7 +2034,13 @@
   "--verbosity",
   "--version",
   "--zone",
-  "--zone-name"
+  "--zone-name",
+  "--lifecycle-file",
+  "--ddl",
+  "--ddl-file",
+  "--time",
+  "--activation-policy",
+  "--snapshot"
  ],
  "env": {
   "flags": [

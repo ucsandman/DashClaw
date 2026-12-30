@@ -1,0 +1,55 @@
+{
+  "tool": "pw",
+  "noun": "the user database",
+  "domain": "sys",
+  "valueFlags": [
+    "-n",
+    "-u",
+    "-c",
+    "-d",
+    "-e",
+    "-p",
+    "-g",
+    "-G",
+    "-s",
+    "-h",
+    "-L",
+    "-M"
+  ],
+  "sub": {},
+  "verbs": [
+    {
+      "re": "^(?:show|usershow|groupshow|next|usernext|groupnext)$",
+      "kind": "read",
+      "level": 0,
+      "say": "shows user accounts"
+    },
+    {
+      "re": "^(?:del|userdel|groupdel|remove|rmuser)$",
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.user_change",
+      "say": "deletes a user or group account"
+    },
+    {
+      "re": "^(?:add|mod|useradd|adduser|usermod|moduser|groupadd|groupmod|lock|unlock|user|group)$",
+      "kind": "exec",
+      "level": 1,
+      "rule": "G.user_change",
+      "say": "changes a user or group account",
+      "when": [
+        {
+          "re": "^(?:wheel|0|operator)$",
+          "flag": [
+            "-g",
+            "-G",
+            "-u"
+          ],
+          "level": 2,
+          "rule": "H10.admin_user",
+          "say": "gives a user administrator rights"
+        }
+      ]
+    }
+  ]
+}

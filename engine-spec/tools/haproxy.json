@@ -1,0 +1,11 @@
+{
+  "tool": "haproxy",
+  "noun": "HAProxy",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "controls services with haproxy",
+    "handler": "service"
+  }
+}

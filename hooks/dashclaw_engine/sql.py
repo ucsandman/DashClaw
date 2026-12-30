@@ -12,6 +12,17 @@ import sys
 
 from .jsutil import lowerAscii
 
+
+def unread():
+    """dynamic: marks text that could not be read. The caller reports the command as not understood."""
+    return {"op": "other", "object": "", "destructive": False, "dynamic": True}
+
+
+def _isDynamic(f):
+    """port: f.dynamic === true"""
+    return f.get("dynamic") is True
+
+
 # ------------------------------------------------------------------ #
 # Character helpers                                                    #
 # ------------------------------------------------------------------ #
@@ -472,7 +483,7 @@ def updateSet(toks, i):
     return -1
 
 
-EXEC_WORDS = ["execute", "exec", "prepare", "dblink_exec"]
+EXEC_WORDS = ["execute", "exec", "prepare"]
 
 
 def startsStatement(toks, i):
@@ -671,7 +682,61 @@ def compareLiterals(left, op, right):
     return "T" if holds(op, order(a, b)) or holds(op, order(lowerAscii(a), lowerAscii(b))) else "F"
 
 
-def condition(toks, depth):
+# Columns that hold a value in every row.
+KEY_COLUMNS = ["id", "_id", "uuid", "rowid", "ctid"]
+_KEY_OPS = frozenset(("=", "<", ">", "!"))
+
+
+def keyColumn(toks):
+    """The name of a key column, written id or t.id. Else ''."""
+    if len(toks) != 1 and (len(toks) != 3 or not isPunct(toks[1], ".")):
+        return ""
+    last = toks[-1]
+    name = lowerAscii(last["v"])
+    return name if (last["t"] == "w" or last["t"] == "q") and name in KEY_COLUMNS else ""
+
+
+def everyKey(toks, table):
+    """"id is not null", "id > 0", "id <> ''" and "id in (select id from the same table)" hold for every row."""
+    i = 1
+    while i < len(toks) and (isPunct(toks[i], ".") or isPunct(toks[i - 1], ".")):
+        i += 1
+    key = keyColumn(toks[:i])
+    if key == "":
+        return False
+    rest = toks[i:]
+    if len(rest) == 3 and rest[0]["lv"] == "is" and rest[1]["lv"] == "not" and rest[2]["lv"] == "null":
+        return True
+    if at(rest, 0)["lv"] == "in" and isPunct(at(rest, 1), "(") and at(rest, 2)["lv"] == "select":
+        j = 3
+        while j < len(rest) and rest[j]["lv"] != "from":
+            j += 1
+        if keyColumn(rest[3:j]) != key:
+            return False
+        from_ = readName(rest, j + 1)
+        k = from_["next"]
+        if at(rest, k)["lv"] == "as":
+            k += 1
+        if at(rest, k)["t"] == "w" and isPunct(at(rest, k + 1), ")"):
+            k += 1
+        return table != "" and lowerAscii(from_["name"]) == lowerAscii(table) and k == len(rest) - 1 and isPunct(rest[k], ")")
+    op = ""
+    j = 0
+    while j < len(rest) and rest[j]["t"] == "p" and rest[j]["v"] in _KEY_OPS:
+        op += rest[j]["v"]
+        j += 1
+    value = rest[j:]
+    if (op == "<>" or op == "!=") and len(value) == 1 and value[0]["t"] == "s" and value[0]["v"] == "":
+        return True
+    x = numberOf(value)
+    if x is None:
+        return False
+    if op == ">" or op == "<>" or op == "!=":
+        return compareNumbers(x, "0") <= 0
+    return op == ">=" and compareNumbers(x, "1") <= 0
+
+
+def condition(toks, depth, table):
     if len(toks) == 0:
         return "?"
     if depth > MAX_NESTING:
@@ -681,7 +746,7 @@ def condition(toks, depth):
         allFalse = True
         unread = False
         for part in ors:
-            r = condition(part, depth + 1)
+            r = condition(part, depth + 1, table)
             if r == "T":
                 return "T"
             if r == "X":
@@ -694,7 +759,7 @@ def condition(toks, depth):
         allTrue = True
         unread = False
         for part in ands:
-            r = condition(part, depth + 1)
+            r = condition(part, depth + 1, table)
             if r == "F":
                 return "F"
             if r == "X":
@@ -703,7 +768,7 @@ def condition(toks, depth):
                 allTrue = False
         return "X" if unread else "T" if allTrue else "?"
     if toks[0]["lv"] == "not":
-        r = condition(toks[1:], depth + 1)
+        r = condition(toks[1:], depth + 1, table)
         return "F" if r == "T" else "T" if r == "F" else r
     if isPunct(toks[0], "(") and isPunct(toks[-1], ")"):
         wraps = True
@@ -711,12 +776,14 @@ def condition(toks, depth):
             if toks[i]["d"] <= toks[0]["d"]:
                 wraps = False
         if wraps:
-            return condition(toks[1:-1], depth + 1)
+            return condition(toks[1:-1], depth + 1, table)
     lit = literalOf(toks)
     if lit is not None:
         if lit == "0" or lit == "" or lit == "f" or lit == "false":
             return "F"
         return "T" if isDigit(_charAt(lit, 0)) or lit == "t" or lit == "true" else "?"
+    if everyKey(toks, table):
+        return "T"
     for i in range(1, len(toks)):
         if toks[i]["lv"] == "like" or toks[i]["lv"] == "ilike":
             return "T" if i == len(toks) - 2 and toks[i - 1]["lv"] != "not" and toks[i + 1]["t"] == "s" and (toks[i + 1]["v"] == "%" or toks[i + 1]["v"] == "%%") else "?"
@@ -744,7 +811,7 @@ def condition(toks, depth):
 WHERE_END = ["returning", "order", "limit", "option", "settings", "allow"]
 
 
-def hasWhere(toks, from_, to, d):
+def hasWhere(toks, from_, to, d, table):
     """True when toks[from..to) at depth d has a WHERE that can be false for some row."""
     for i in range(from_, to):
         if toks[i]["d"] != d or toks[i]["lv"] != "where":
@@ -752,7 +819,7 @@ def hasWhere(toks, from_, to, d):
         j = i + 1
         while j < to and not (toks[j]["d"] == d and toks[j]["lv"] in WHERE_END):
             j += 1
-        r = condition(toks[i + 1:j], 0)
+        r = condition(toks[i + 1:j], 0, table)
         return r != "T" and r != "X"
     return False
 
@@ -780,10 +847,16 @@ def literalSql(toks, from_, to):
     return out
 
 
+# SQL text run by SQL text is read this many levels deep.
+MAX_LEVEL = 4
+
+
 def runLiteral(sql, level):
-    if trimWs(sql) == "" or level > 4:
+    if trimWs(sql) == "":
         return []
-    return [f for f in sqlFindings(sql, level + 1, 0) if f["op"] != "other"]
+    if level > MAX_LEVEL:
+        return [unread()]
+    return [f for f in sqlFindings(sql, level + 1, 0) if f["op"] != "other" or _isDynamic(f)]
 
 
 def readDrop(toks, i, end):
@@ -827,6 +900,11 @@ def readAlter(toks, i, end):
     if at(toks, j)["lv"] == "only":
         j += 1
     r = readName(toks, j)
+    if kind == "database":
+        # SQL Server: SET OFFLINE takes the database away from everybody
+        for k in range(r["next"], end - 1):
+            if toks[k]["lv"] == "set" and toks[k + 1]["lv"] == "offline":
+                return finding("other", "offline " + r["name"])
     if kind != "table":
         return finding("ddl_alter", r["name"])
     d = toks[i]["d"]
@@ -845,9 +923,9 @@ def readAlter(toks, i, end):
         if toks[k]["lv"] == "truncate" and actionStart and nxt["lv"] == "partition":
             return finding("truncate", r["name"])
         if toks[k]["lv"] == "delete" and actionStart and nxt["lv"] == "where":
-            return finding("delete_where" if hasWhere(toks, k, end, d) else "delete_all", r["name"])
+            return finding("delete_where" if hasWhere(toks, k, end, d, r["name"]) else "delete_all", r["name"])
         if toks[k]["lv"] == "update" and actionStart:
-            return finding("update_where" if hasWhere(toks, k, end, d) else "update_all", r["name"])
+            return finding("update_where" if hasWhere(toks, k, end, d, r["name"]) else "update_all", r["name"])
     if drops:
         return {"op": "alter_drop", "object": r["name"], "destructive": data}
     return finding("ddl_alter", r["name"])
@@ -857,11 +935,188 @@ CREATE_WORDS = ["or", "replace", "alter", "unique", "temp", "temporary", "global
 READ_HEADS = ["describe", "desc", "show", "values", "table", "list", "help", "exists", "summarize"]
 
 
+def mergeDeletes(toks, i, end, d):
+    """MERGE that pairs every row, or none, and deletes all of them."""
+    on = -1
+    result = "?"
+    for j in range(i + 1, end):
+        if toks[j]["d"] != d:
+            continue
+        if toks[j]["lv"] == "on" and on < 0:
+            on = j + 1
+        if toks[j]["lv"] != "when" or on < 0:
+            continue
+        if result == "?":
+            result = condition(toks[on:j], 0, "")
+        text = " ".join(tok["lv"] for tok in toks[j + 1:min(end, j + 9)])
+        if result == "T" and text.startswith("matched then delete"):
+            return True
+        if result == "F" and text.startswith("not matched by source then delete"):
+            return True
+    return False
+
+
+def callArgs(toks, open_):
+    """The arguments of a call whose parenthesis is at open."""
+    out = []
+    cur = []
+    d = toks[open_]["d"]
+    j = open_ + 1
+    while j < len(toks) and toks[j]["d"] > d:
+        if toks[j]["d"] == d + 1 and isPunct(toks[j], ","):
+            out.append(cur)
+            cur = []
+        else:
+            cur.append(toks[j])
+        j += 1
+    if len(cur) > 0:
+        out.append(cur)
+    return out
+
+
+def _withObject(f, object):
+    """port: { ...f, object }"""
+    out = dict(f)
+    out["object"] = object
+    return out
+
+
+def inDatabase(f, db):
+    """Puts the database in front of the object names of a finding."""
+    if db == "" or f["op"] == "other" or f["op"] == "drop_database":
+        return f
+    if db.endswith("."):
+        # after \\c in psql: a.b is a table of schema a, so the schema goes in between
+        base = db[:-1]
+        names = [base + "." + name if "." in name else base + ".public." + name for name in f["object"].split(", ")]
+        return _withObject(f, base if f["object"] == "" else ", ".join(names))
+    object = db if f["object"] == "" else ", ".join(db + "." + name for name in f["object"].split(", "))
+    return _withObject(f, object)
+
+
+def connDatabase(conn):
+    """Database named by a libpq connection string."""
+    for word in splitWs(conn):
+        if word.startswith("dbname="):
+            return word[7:]
+    return ""
+
+
+_CALLS = frozenset(("drop_chunks", "lo_unlink", "dblink", "dblink_exec", "schedule", "schedule_in_database"))
+
+
+def callFindings(toks, from_, level):
+    """Functions that destroy data or run SQL text when a statement calls them."""
+    out = []
+    for i in range(from_, len(toks) - 1):
+        fn = toks[i]["lv"]
+        if fn not in _CALLS or not isPunct(toks[i + 1], "("):
+            continue
+        args = callArgs(toks, i + 1)
+        text = [literalSql(a, 0, len(a)) for a in args]
+        if fn == "drop_chunks":
+            # a limit in the past is a retention job, anything else reaches the newest rows
+            limit = args[1:]
+            past = len(limit) > 0 and not any(isPunct(t, "+") for a in limit for t in a) and any(t["lv"] == "interval" for a in limit for t in a)
+            out.append(finding("delete_where" if past else "delete_all", trimWs(text[0] if len(text) > 0 else "")))
+        elif fn == "lo_unlink":
+            table = ""
+            some = len(args) == 1 and literalOf(args[0]) is not None
+            for j in range(i + 2, len(toks)):
+                if toks[j]["d"] != toks[i]["d"]:
+                    continue
+                if toks[j]["lv"] == "from" and table == "":
+                    table = readName(toks, j + 1)["name"]
+                if toks[j]["lv"] == "limit":
+                    some = True
+            if hasWhere(toks, i, len(toks), toks[i]["d"], table):
+                some = True
+            out.append(finding("delete_where" if some or table == "" else "delete_all", table))
+        elif fn == "dblink" or fn == "dblink_exec":
+            strings = [literalSql(a, 0, len(a)) for a in args if any(t["t"] == "s" or t["t"] == "b" for t in a)]
+            if len(strings) == 0:
+                continue
+            db = connDatabase(strings[0]) if len(strings) > 1 else ""
+            for f in runLiteral(strings[1 if len(strings) > 1 else 0], level):
+                out.append(inDatabase(f, db))
+        elif i > 1 and isPunct(toks[i - 1], ".") and toks[i - 2]["lv"] == "cron":
+            other = fn == "schedule_in_database"
+            if other:
+                sql = text[2] if len(text) > 2 else ""
+            else:
+                sql = text[-1] if len(text) > 0 else ""
+            for f in runLiteral(sql, level):
+                out.append(inDatabase(f, trimWs(text[3]) if other and len(text) > 3 else ""))
+    return out
+
+
+def readMatch(toks, i, end):
+    """Cypher: MATCH (n) DETACH DELETE n, or None when nothing is deleted."""
+    gone = -1
+    some = False
+    label = ""
+    for j in range(i + 1, end):
+        v = toks[j]["lv"]
+        if v == "delete" and gone < 0:
+            gone = j
+        if v == "where" or v == "limit" or isPunct(toks[j], "{"):
+            some = True
+        # a path only reaches nodes that are linked
+        if gone < 0 and isPunct(toks[j], "-"):
+            some = True
+        if gone < 0 and label == "" and isPunct(toks[j], ":"):
+            label = at(toks, j + 1)["v"]
+    return None if gone < 0 else finding("delete_where" if some else "delete_all", label)
+
+
+_ALL_FILES_RE = re.compile(r"^[.*]+\Z", re.ASCII)
+_VAULT_RE = re.compile(r"(?:^|[.])decrypted_secrets\Z", re.ASCII)
+
+
+def readRemove(toks, i, end):
+    """Snowflake: REMOVE @stage/folder PATTERN = '.*' deletes stored files. One named file, or a narrower pattern, is ordinary work."""
+    path = ""
+    j = i + 1
+    while j < end and toks[j]["lv"] != "pattern":
+        path += toks[j]["v"]
+        j += 1
+    if not path.startswith("@") or path.startswith("@~"):
+        return finding("other", "")
+    pattern = toks[end - 1]["v"] if j < end else ""
+    last = path[path.rfind("/") + 1:]
+    all_ = ("/" not in path or "." not in last) if pattern == "" else _ALL_FILES_RE.search(pattern) is not None
+    return finding("other", "files " + path if all_ else "")
+
+
+def readsVault(toks, head):
+    """True when a query shows secrets of the Supabase vault, not when it hands one to a function call."""
+    d = at(toks, head)["d"]
+    from_ = -1
+    for i in range(head + 1, len(toks)):
+        if toks[i]["d"] == d and toks[i]["lv"] == "from":
+            from_ = i
+            break
+    if from_ < 0 or not _VAULT_RE.search(lowerAscii(readName(toks, from_ + 1)["name"])):
+        return False
+    for i in range(head + 1, from_):
+        if toks[i]["d"] == d and (toks[i]["lv"] == "decrypted_secret" or isPunct(toks[i], "*")):
+            return True
+    return False
+
+
 def readStatement(toks, i, end, level):
     kw = toks[i]["lv"]
     d = toks[i]["d"]
+    if kw == "match" and isPunct(at(toks, i + 1), "("):
+        gone = readMatch(toks, i, end)
+        if gone is not None:
+            return [gone]
     if kw == "drop":
-        return [readDrop(toks, i, end)]
+        f = readDrop(toks, i, end)
+        # Oracle: the tables of a user go with the user
+        if f["op"] == "drop_other" and at(toks, i + 1)["lv"] == "user" and at(toks, end - 1)["lv"] == "cascade":
+            return [finding("drop_schema", f["object"])]
+        return [f]
     if kw == "truncate":
         j = i + 1
         if at(toks, j)["lv"] == "table" or at(toks, j)["lv"] == "database":
@@ -878,7 +1133,8 @@ def readStatement(toks, i, end, level):
             j += 1
         if at(toks, j)["lv"] == "only":
             j += 1
-        return [finding("delete_where" if hasWhere(toks, i, end, d) else "delete_all", readName(toks, j)["name"])]
+        table = readName(toks, j)["name"]
+        return [finding("delete_where" if hasWhere(toks, i, end, d, table) else "delete_all", table)]
     if kw == "update":
         if updateSet(toks, i) < 0:
             return [finding("other", "")]
@@ -888,15 +1144,23 @@ def readStatement(toks, i, end, level):
             j += 1
             if top:
                 j = skipTop(toks, j)
-        return [finding("update_where" if hasWhere(toks, i, end, d) else "update_all", readName(toks, j)["name"])]
+        table = readName(toks, j)["name"]
+        return [finding("update_where" if hasWhere(toks, i, end, d, table) else "update_all", table)]
     if kw == "alter":
         return [readAlter(toks, i, end)]
+    if kw == "remove" or kw == "rm":
+        return [readRemove(toks, i, end)]
     if kw == "create":
         j = i + 1
+        temp = False
         while at(toks, j)["lv"] in CREATE_WORDS:
+            if at(toks, j)["lv"] == "temp" or at(toks, j)["lv"] == "temporary":
+                temp = True
             j += 1
+        # the table that was there is gone
+        over = not temp and at(toks, i + 1)["lv"] == "or" and at(toks, i + 2)["lv"] == "replace" and at(toks, j)["lv"] == "table"
         j = skipIfExists(toks, j + 1)
-        return [finding("ddl_create", readName(toks, j)["name"])]
+        return [finding("drop_table" if over else "ddl_create", readName(toks, j)["name"])]
     if kw == "grant" or kw == "revoke" or kw == "deny":
         for j in range(i + 1, end):
             if toks[j]["lv"] != "on" or toks[j]["d"] != d:
@@ -924,6 +1188,14 @@ def readStatement(toks, i, end, level):
             if toks[k]["lv"] == "from":
                 return [finding("insert", r["name"])]
         return [finding("other", r["name"])]
+    if kw == "insert" and at(toks, i + 1)["lv"] == "overwrite":
+        j = i + 2
+        while at(toks, j)["lv"] in ["into", "table", "local"]:
+            j += 1
+        if at(toks, j)["lv"] == "directory":
+            return [finding("copy_out", at(toks, j + 1)["v"])]
+        r = readName(toks, j)
+        return [finding("insert" if at(toks, r["next"])["lv"] == "partition" else "truncate", r["name"])]
     if kw == "insert" or kw == "replace" or kw == "upsert" or kw == "load":
         j = i + 1
         while j < end and j < i + 12:
@@ -935,7 +1207,8 @@ def readStatement(toks, i, end, level):
         return [finding("insert", "")]
     if kw == "merge":
         j = i + 2 if at(toks, i + 1)["lv"] == "into" else i + 1
-        return [finding("update_where", readName(toks, j)["name"])]
+        some = any(toks[k]["lv"] == "then" and toks[k + 1]["lv"] == "delete" for k in range(i + 1, end - 1))
+        return [finding("delete_all" if mergeDeletes(toks, i, end, d) else "delete_where" if some else "update_where", readName(toks, j)["name"])]
     if kw == "select" or kw == "with" or kw == "from":
         table = ""
         for j in range(i + 1, end):
@@ -963,6 +1236,12 @@ def readStatement(toks, i, end, level):
         inner = runLiteral(body, level)
         return inner if len(inner) > 0 else [finding("other", "")]
     if kw in EXEC_WORDS:
+        # xp_cmdshell runs its text as a command on the server, written here the way psql does
+        for j in range(i + 1, min(end, i + 7)):
+            if toks[j]["lv"] != "xp_cmdshell":
+                continue
+            cmd = trimWs(literalSql(toks, j + 1, end))
+            return [unread()] if cmd == "" else [finding("other", "\\! " + cmd)]
         inner = runLiteral(literalSql(toks, i + 1, end), level)
         if len(inner) > 0:
             return inner
@@ -980,6 +1259,10 @@ def readStatement(toks, i, end, level):
 LEAD_WORDS = ["begin", "then", "else", "loop", "try", "atomic", "end"]
 BODY_HEADS = ["select", "with", "insert", "replace", "update", "delete", "merge", "create", "alter", "drop", "truncate", "copy", "if", "for", "while", "exec", "execute", "do", "call", "perform", "begin"]
 NO_SCAN_HEADS = ["grant", "revoke", "deny", "comment", "do"]
+
+
+# Statements that say nothing themselves when a function they call does the work.
+CALL_HEADS = ["select", "call", "perform"]
 
 
 def classifyTokens(toks, level):
@@ -1028,10 +1311,22 @@ def classifyTokens(toks, level):
     for i in starts:
         for f in readStatement(toks, i, statementEnd(toks, i), level):
             inner.append(f)
+    if kw == "copy":
+        # COPY t FROM PROGRAM 'curl ... | sh': the server runs the command
+        for j in range(head + 1, len(toks) - 1):
+            if toks[j]["lv"] == "program" and toks[j + 1]["t"] == "s" and at(toks, j - 1)["lv"] in ("from", "to"):
+                inner.append(finding("other", "\\! " + toks[j + 1]["v"]))
+        if len(inner) > 0:
+            return readStatement(toks, head, len(toks), level) + inner
+    calls = callFindings(toks, head, level) if scan else []
+    for f in calls:
+        inner.append(f)
     # INSERT ... SELECT and GRANT keep their whole token run; the others stop at the next statement
     end = statementEnd(toks, head) if kw == "delete" or kw == "update" or kw == "drop" or kw == "truncate" or kw in EXEC_WORDS else len(toks)
     main = readStatement(toks, head, end, level)
-    if len(inner) > 0 and len(main) == 1 and (main[0]["op"] == "other" or kw == "with"):
+    if kw in ("select", "with", "copy") and readsVault(toks, head):
+        return main + inner + [finding("other", "vault secrets")]
+    if len(inner) > 0 and len(main) == 1 and ((main[0]["op"] == "other" and not _isDynamic(main[0])) or kw == "with" or (len(calls) > 0 and kw in CALL_HEADS)):
         return inner
     return main + inner
 
@@ -1052,6 +1347,9 @@ def classifyMeta(meta, level, copies):
         for f in inner:
             if f["destructive"]:
                 return f
+        for f in inner:
+            if _isDynamic(f):
+                return f
         return inner[0] if len(inner) > 0 else finding("other", "")
     if first.startswith("\\!") or first == ".shell" or first == ".system" or first == "system":
         return finding("other", meta)
@@ -1062,7 +1360,7 @@ def classifyMeta(meta, level, copies):
     if first == ".import":
         return finding("insert", words[-1])
     if first == ".restore":
-        return {"op": "other", "object": arg, "destructive": True}
+        return {"op": "other", "object": "", "destructive": True}  # overwrites the open database, not the file it names
     return finding("other", arg)
 
 
@@ -1083,19 +1381,111 @@ def dynamicVariable(toks):
     return ""
 
 
+def switchTo(stmt):
+    """Database that \\c, USE or ATTACH ... AS name opens: '' when the statement is none of them. port: the tuple (alias, db)."""
+    none = ("", "")
+    if stmt["meta"] != "":
+        words = splitWs(stmt["meta"])
+        if (words[0] != "\\c" and words[0] != "\\connect") or len(words) < 2 or words[1] == "-":
+            return none
+        db = words[1]
+        scheme = db.find("://")
+        if scheme < 0 and "=" in db:
+            return ("", connDatabase(stmt["meta"][len(words[0]):]))
+        if scheme >= 0:
+            # the address without the password and the options
+            db = db[scheme + 3:]
+            db = db[db.rfind("@") + 1:].split("?")[0]
+        return ("", db)
+    toks = stmt["toks"]
+    head = at(toks, 0)["lv"]
+    if head == "use":
+        j = 1
+        if at(toks, j)["lv"] in ["role", "warehouse", "secondary"] and len(toks) > 2:
+            return none
+        if at(toks, j)["lv"] in ["database", "schema", "catalog"] and len(toks) > 2:
+            j += 1
+        return ("", readName(toks, j)["name"])
+    if head == "attach":
+        j = 1
+        if at(toks, j)["lv"] == "database":
+            j += 1
+        j = skipIfExists(toks, j)
+        if (at(toks, j)["t"] == "s" or at(toks, j)["t"] == "q") and at(toks, j + 1)["lv"] == "as":
+            return (readName(toks, j + 2)["name"], at(toks, j)["v"])
+    return none
+
+
+def placed(f, db, files):
+    """The finding with the database it touches in its object, after \\c, USE or ATTACH."""
+    if f["op"] == "other" or f["op"] == "drop_database":
+        return f
+    moved = False
+    names = []
+    for name in f["object"].split(", "):
+        for alias, file in files:
+            if alias == "" or not lowerAscii(name).startswith(lowerAscii(alias) + "."):
+                continue
+            moved = True
+            name = file + name[len(alias):]
+            break
+        names.append(name)
+    return _withObject(f, ", ".join(names)) if moved else inDatabase(f, db)
+
+
+def madeTable(toks):
+    """Table that a statement makes for sure: temporary, or with neither IF NOT EXISTS nor OR REPLACE. Else ''."""
+    if at(toks, 0)["lv"] != "create":
+        return ""
+    j = 1
+    temp = False
+    while at(toks, j)["lv"] in ("global", "local", "temp", "temporary", "unlogged"):
+        if at(toks, j)["lv"] == "temp" or at(toks, j)["lv"] == "temporary":
+            temp = True
+        j += 1
+    if at(toks, j)["lv"] != "table":
+        return ""
+    nxt = skipIfExists(toks, j + 1)
+    return readName(toks, nxt)["name"] if nxt == j + 1 or temp else ""
+
+
 def sqlFindings(text, level, copies):
     out = []
+    db = ""
+    made = []
+    files = []
     stmts = readSql(text)
     for s in range(len(stmts)):
         stmt = stmts[s]
         if stmt["meta"] != "":
-            out.append(classifyMeta(stmt["meta"], level, copies))
+            out.append(placed(classifyMeta(stmt["meta"], level, copies), db, files))
+            nxt = switchTo(stmt)
+            if nxt[1] != "":
+                db = nxt[1] + "."
             continue
-        for f in classifyTokens(stmt["toks"], level):
+        to = switchTo(stmt)
+        if to[0] != "":
+            files.insert(0, to)
+        elif to[1] != "":
+            db = to[1]
+        own = madeTable(stmt["toks"])
+        if any(tok["lv"] == "rename" for tok in stmt["toks"]):
+            made = []
+        for f0 in classifyTokens(stmt["toks"], level):
+            f = placed(f0, db, files)
+            if f["op"] == "ddl_create" and own != "" and f0["object"] == own:
+                made.append(lowerAscii(f["object"]))
+            elif f["destructive"] and f["object"] != "" and f["op"] in ("drop_table", "truncate", "delete_all", "update_all"):
+                # nothing is lost with a table that these statements made themselves
+                names = [lowerAscii(name) for name in f["object"].split(", ")]
+                if all(name in made for name in names):
+                    f = dict(f, destructive=False)
+                if f["op"] == "drop_table":
+                    made = [name for name in made if name not in names]
             out.append(f)
         if stmt["gexec"]:
             for f in runLiteral(literalSql(stmt["toks"], 0, len(stmt["toks"])), level):
-                out.append(f)
+                out.append(placed(f, db, files))
         variable = dynamicVariable(stmt["toks"])
         if variable == "":
             continue
@@ -1104,8 +1494,8 @@ def sqlFindings(text, level, copies):
             if not any(tok["lv"] == variable for tok in toks) or not any(tok["t"] == "s" for tok in toks):
                 continue
             for f in runLiteral(literalSql(toks, 0, len(toks)), level):
-                if f["destructive"]:
-                    out.append(f)
+                if f["destructive"] or _isDynamic(f):
+                    out.append(placed(f, db, files))
     return out
 
 
@@ -1128,7 +1518,15 @@ def _deep(fn, *args):
 
 def analyzeSql(text):
     """One finding per SQL statement, in order."""
-    return _deep(sqlFindings, text, 0, 0)
+    out = []
+    noted = False
+    for f in _deep(sqlFindings, text, 0, 0):
+        if _isDynamic(f):
+            if noted:
+                continue
+            noted = True
+        out.append(f)
+    return out
 
 
 # ------------------------------------------------------------------ #
@@ -1138,9 +1536,29 @@ def analyzeSql(text):
 # JsTok: t: 'w' word, 's' string, 'n' number, 'p' punctuation; v; nl.
 
 
+# Longest shell text that is read, in UTF-16 units.
+MAX_JS_TEXT = 262144
+# Brackets open at once. Documents nest far less, so deeper text is not read on.
+MAX_JS_DEPTH = 200
+# Tokens looked at for one text, counted once per call they are nested in.
+MAX_JS_WORK = 400000
+
+
+def _cutUnits(text, most):
+    """port: text.slice(0, most), counted in UTF-16 units. A split pair keeps its first half."""
+    if len(text) * 2 <= most or (text.isascii() and len(text) <= most):
+        return text
+    raw = text.encode("utf-16-le", "surrogatepass")
+    if len(raw) <= most * 2:
+        return text
+    return raw[:most * 2].decode("utf-16-le", "surrogatepass")
+
+
 def readJs(text):
+    """port: returns the tuple (toks, deep). deep: reading stopped at a bracket nested too deeply."""
     out = []
     n = len(text)
+    depth = 0
     nl = True
     i = 0
     while i < n:
@@ -1200,10 +1618,16 @@ def readJs(text):
         if c == "?" and c2 == ".":
             i += 1
             continue
+        if c == "(" or c == "[" or c == "{":
+            depth += 1
+        if c == ")" or c == "]" or c == "}":
+            depth -= 1
+        if depth > MAX_JS_DEPTH:
+            return out, True
         out.append({"t": "p", "v": c, "nl": nl})
         nl = False
         i += 1
-    return out
+    return out, False
 
 
 def jsAt(toks, i):
@@ -1377,6 +1801,19 @@ def mongoCall(method, args, object, db):
                 return finding("update_all", object)
         return finding("update_where", object)
     if method == "aggregate":
+        # $out into the collection it reads replaces every document
+        for arg in args:
+            for i in range(len(arg) - 2):
+                if arg[i]["t"] == "p" or arg[i]["v"] != "$out" or not jsIs(arg, i + 1, ":"):
+                    continue
+                other = jsKey(arg[i + 2:], "db")
+                if other is not None and jsLiteral(other) != db:
+                    continue
+                to = jsKey(arg[i + 2:], "coll")
+                if to is None:
+                    to = arg[i + 2:i + 3]
+                if object != "" and jsLiteral(to) == object:
+                    return finding("drop_table", object)
         for arg in args:
             for tok in arg:
                 if tok["t"] != "p" and (tok["v"] == "$out" or tok["v"] == "$merge"):
@@ -1399,12 +1836,16 @@ def mongoCall(method, args, object, db):
     return None
 
 
-def mongoScan(toks, startDb, out, depth):
+def mongoScan(toks, startDb, out, depth, work):
+    """Returns the tokens that may still be looked at, below 0 when the rest was not read."""
+    left = work - len(toks)
+    if left < 0:
+        return left
     if depth > MAX_NESTING:
         # Calls nested this deeply are not read: any of them could drop the database.
         if any(t["t"] == "p" and t["v"] == "(" for t in toks):
             out.append(finding("drop_database", startDb))
-        return
+        return left
     db = startDb
     i = 0
     while i < len(toks):
@@ -1455,19 +1896,29 @@ def mongoScan(toks, startDb, out, depth):
                 elif not rooted:
                     f = mongoCall(pending, args, object, chainDb)
                     if f is not None:
-                        out.append(f)
-                mongoScan(inner, chainDb, out, depth + 1)
+                        out.append(f if f["object"] == "" else inDatabase(f, chainDb))
+                left = mongoScan(inner, chainDb, out, depth + 1, left)
+                if left < 0:
+                    return left
                 pending = ""
                 j = close + 1
                 continue
             break
         i = j if j > i else i + 1
+    return left
 
 
 def analyzeMongo(text):
     """One finding per database call in MongoDB shell text, in order."""
     out = []
-    _deep(mongoScan, readJs(text), "", out, 0)
+    cut = _cutUnits(text, MAX_JS_TEXT)
+    toks, deep = readJs(cut)
+    left = _deep(mongoScan, toks, "", out, 0, MAX_JS_WORK)
+    # the part past a deep nest is not read: any call in it could drop the database
+    if deep and not any(f["op"] == "drop_database" for f in out):
+        out.append(finding("drop_database", ""))
+    if left < 0 or cut is not text:
+        out.append(unread())
     if len(out) == 0 and trimWs(text) != "":
         return [finding("other", "")]
     # a cursor chain such as find().count() is one read
@@ -1503,6 +1954,9 @@ def redisCommand(words):
     arg = words[1] if len(words) > 1 else ""
     sub = lowerAscii(arg)
     if cmd == "flushall" or cmd == "flushdb":
+        return finding("drop_database", "")
+    # a replica throws its own data away
+    if (cmd == "replicaof" or cmd == "slaveof") and len(words) > 2 and sub != "no":
         return finding("drop_database", "")
     if cmd == "del" or cmd == "unlink":
         keys = words[1:]

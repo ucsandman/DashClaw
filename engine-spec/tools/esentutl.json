@@ -1,0 +1,26 @@
+{
+  "tool": "esentutl",
+  "noun": "Windows database files",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "rule": "N.system_change",
+    "say": "works with a Windows database file",
+    "when": [
+      {
+        "re": "^/[dD]$",
+        "say": "shrinks a Windows database file"
+      },
+      {
+        "re": "^/[pP]$",
+        "say": "repairs a Windows database file"
+      },
+      {
+        "re": "^/[yY]$",
+        "rule": "N.copies_locked_file",
+        "say": "copies a file, even one that another program has locked"
+      }
+    ]
+  }
+}

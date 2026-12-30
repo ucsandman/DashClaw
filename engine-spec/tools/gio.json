@@ -1,0 +1,86 @@
+{
+  "tool": "gio",
+  "noun": "file",
+  "domain": "fs",
+  "sub": {
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists files"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of a file"
+    },
+    "cat": {
+      "kind": "read",
+      "level": 0,
+      "say": "prints a file"
+    },
+    "tree": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists files as a tree"
+    },
+    "open": {
+      "kind": "exec",
+      "level": 0,
+      "say": "opens a file with its default program"
+    },
+    "mime": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows or changes the default program of a file type"
+    },
+    "trash": {
+      "kind": "change",
+      "level": 0,
+      "say": "moves files to the trash",
+      "when": [
+        {
+          "flag": [
+            "--list"
+          ],
+          "kind": "read",
+          "say": "lists the files in the trash"
+        },
+        {
+          "flag": [
+            "--empty"
+          ],
+          "kind": "destroy",
+          "level": 2,
+          "rule": "H1.trash",
+          "say": "deletes the files in the trash for good"
+        },
+        {
+          "flag": [
+            "--restore"
+          ],
+          "say": "restores a file from the trash"
+        }
+      ]
+    },
+    "mount": {
+      "kind": "change",
+      "level": 0,
+      "say": "connects or disconnects a file location"
+    },
+    "monitor": {
+      "kind": "read",
+      "level": 0,
+      "say": "waits for file changes"
+    },
+    "set": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes an attribute of a file"
+    },
+    "mkdir": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a folder"
+    }
+  }
+}

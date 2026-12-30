@@ -28,7 +28,7 @@ export default async function ClaudeCodeGuidePage() {
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Agent|Task|Bash|Edit|Write|MultiEdit|mcp__.*",
+        "matcher": "*",
         "hooks": [
           {
             "type": "command",
@@ -40,7 +40,7 @@ export default async function ClaudeCodeGuidePage() {
     ],
     "PostToolUse": [
       {
-        "matcher": "Agent|Task|Bash|Edit|Write|MultiEdit|mcp__.*",
+        "matcher": "Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|mcp__.*",
         "hooks": [
           {
             "type": "command",
@@ -128,12 +128,13 @@ mkdir -p .claude/hooks
 cp hooks/dashclaw_pretool.py  .claude/hooks/
 cp hooks/dashclaw_posttool.py .claude/hooks/
 cp hooks/dashclaw_stop.py     .claude/hooks/
-cp -r hooks/dashclaw_agent_intel .claude/hooks/`,
+cp -r hooks/dashclaw_agent_intel .claude/hooks/
+cp -r hooks/dashclaw_engine      .claude/hooks/`,
     },
     {
       number: 3,
       title: 'Set environment variables',
-      summary: 'Claude Code reads these from the shell or a .env file in the project root. The hooks accept DASHCLAW_URL as a fallback for DASHCLAW_BASE_URL (the MCP server uses DASHCLAW_URL); set either. If only one of the URL/key is present, PreToolUse prints a one-line "half-configured" warning instead of failing silently. DASHCLAW_GUARD_UNAVAILABLE_POLICY defaults to block, which fails closed if the guard is unreachable after three retry attempts. Set it to warn for development if you would rather proceed with a stderr warning when the guard is down.',
+      summary: 'The hooks read these from the environment that starts Claude Code, from the .env next to the installed hook scripts, or from a .env file in the project. The hooks accept DASHCLAW_URL as a fallback for DASHCLAW_BASE_URL (the MCP server uses DASHCLAW_URL); set either. If only one of the URL/key is present, PreToolUse prints a one-line "half-configured" warning instead of failing silently. DASHCLAW_GUARD_UNAVAILABLE_POLICY defaults to block, which fails closed if the guard is unreachable. A project file cannot loosen the guard, because an agent can write to it: the hook ignores warn, allow or observe there. For development, set those in the environment or in the .env next to the hook scripts, here .claude/hooks/.env.',
       codeTitle: '.env',
       codeBody: `DASHCLAW_BASE_URL=${baseUrl}
 DASHCLAW_API_KEY=oc_live_...

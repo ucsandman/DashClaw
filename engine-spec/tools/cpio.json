@@ -1,0 +1,40 @@
+{
+  "tool": "cpio",
+  "noun": "cpio",
+  "domain": "fs",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "works with a cpio archive",
+    "when": [
+      {
+        "re": "^(?:-[a-zA-Z0-9]*o[a-zA-Z0-9]*|--create)$",
+        "say": "packs files into a cpio archive"
+      },
+      {
+        "re": "^(?:-[a-zA-Z0-9]*i[a-zA-Z0-9]*|--extract)$",
+        "kind": "change",
+        "say": "unpacks a cpio archive"
+      },
+      {
+        "re": "^(?:-[a-zA-Z0-9]*p[a-zA-Z0-9]*|--pass-through)$",
+        "kind": "change",
+        "say": "copies files into another folder"
+      },
+      {
+        "re": "^(?:-[a-zA-Z0-9]*t[a-zA-Z0-9]*|--list)$",
+        "kind": "read",
+        "say": "lists the files of a cpio archive"
+      },
+      {
+        "flag": [
+          "--rsh-command"
+        ],
+        "kind": "exec",
+        "level": 1,
+        "rule": "N.runs_program",
+        "say": "packs or unpacks files through a program that it runs"
+      }
+    ]
+  }
+}

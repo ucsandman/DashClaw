@@ -1,0 +1,17 @@
+{
+  "tool": "ssh-agent",
+  "noun": "the SSH agent",
+  "domain": "proc",
+  "valueFlags": [
+    "-a",
+    "-t",
+    "-E",
+    "-P"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "starts the SSH agent",
+    "handler": "wrap"
+  }
+}

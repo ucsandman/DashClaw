@@ -1,0 +1,54 @@
+{
+  "tool": "toolbox",
+  "noun": "Toolbox",
+  "domain": "container",
+  "valueFlags": [
+    "-c",
+    "--container",
+    "-i",
+    "--image",
+    "-r",
+    "--release",
+    "-d",
+    "--distro"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs Toolbox"
+  },
+  "sub": {
+    "run": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a command in a container that shares the home folder",
+      "exec": {
+        "fromPos": 0
+      }
+    },
+    "enter": {
+      "kind": "change",
+      "level": 0,
+      "say": "opens a container that shares the home folder"
+    },
+    "create": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a container that shares the home folder"
+    },
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the containers"
+    },
+    "rm": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.container_delete",
+      "say": "deletes the container {target}",
+      "target": {
+        "pos": 0
+      }
+    }
+  }
+}

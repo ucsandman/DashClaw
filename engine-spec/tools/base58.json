@@ -1,0 +1,17 @@
+{
+  "tool": "base58",
+  "noun": "base58",
+  "domain": "text",
+  "valueFlags": [
+    "-o"
+  ],
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "encodes or decodes base58 text",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "encodes or decodes base58 text"
+  }
+}

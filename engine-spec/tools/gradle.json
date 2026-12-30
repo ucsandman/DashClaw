@@ -338,7 +338,39 @@
     "rule": "G.publish",
     "kind": "change",
     "re": "^(?::?[A-Za-z0-9_-]+:)*(?:publish(?:[A-Z][A-Za-z0-9]*)?|uploadArchives|closeAndReleaseRepository|bintrayUpload)$"
+   },
+   {
+    "re": "^(?::?[A-Za-z0-9_-]+:)*flywayClean$",
+    "envSensitive": true,
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H2.drop_table",
+    "say": "drops every table of the database with the Flyway task",
+    "flags": [
+     "destructive"
+    ],
+    "sayNoTarget": "drops every table of the database with the Flyway task"
+   },
+   {
+    "re": "^(?::?[A-Za-z0-9_-]+:)*(?:liquibaseDropAll|dropAll)$",
+    "envSensitive": true,
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H2.drop_table",
+    "say": "drops every table of the database with the Liquibase task",
+    "flags": [
+     "destructive"
+    ],
+    "sayNoTarget": "drops every table of the database with the Liquibase task"
    }
+  ]
+ },
+ "env": {
+  "vars": [
+   "FLYWAY_URL",
+   "SPRING_PROFILES_ACTIVE",
+   "DATABASE_URL",
+   "JDBC_URL"
   ]
  }
 }

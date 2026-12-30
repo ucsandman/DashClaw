@@ -14,7 +14,23 @@
   "-var-file",
   "-task",
   "-group",
-  "-t"
+  "-t",
+  "-page-token",
+  "-per-page",
+  "-type",
+  "-name",
+  "-id",
+  "-description",
+  "-filter",
+  "-auth-method",
+  "-bind-type",
+  "-bind-name",
+  "-selector",
+  "-max-token-ttl",
+  "-token-locality",
+  "-config",
+  "-method",
+  "-output-dir"
  ],
  "env": {
   "flags": [
@@ -141,9 +157,9 @@
    "say": "reads Nomad information"
   },
   "job stop": {
-   "kind": "change",
-   "level": 1,
-   "rule": "G.service_stop",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.service_stop",
    "say": "stops the Nomad job {target}",
    "target": {
     "rest": true
@@ -167,9 +183,9 @@
    ]
   },
   "stop": {
-   "kind": "change",
-   "level": 1,
-   "rule": "G.service_stop",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.service_stop",
    "say": "stops the Nomad job {target}",
    "target": {
     "rest": true
@@ -293,9 +309,9 @@
    "sayNoTarget": "dispatches the Nomad job"
   },
   "node drain": {
-   "kind": "change",
-   "level": 1,
-   "rule": "G.service_stop",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H9.service_stop",
    "say": "drains a Nomad node"
   },
   "node eligibility": {
@@ -440,6 +456,504 @@
    "kind": "change",
    "level": 0,
    "say": "writes an example job file"
+  },
+  "eval delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deletes finished evaluations from Nomad"
+  },
+  "acl bootstrap": {
+   "kind": "exec",
+   "level": 1,
+   "rule": "N.creates_access_token",
+   "say": "creates the first administrator token of Nomad and prints it"
+  },
+  "node pool jobs": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the jobs of a node pool"
+  },
+  "node pool nodes": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the nodes of a node pool"
+  },
+  "node pool info": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a node pool"
+  },
+  "node pool list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the node pools"
+  },
+  "node pool apply": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates or updates a node pool"
+  },
+  "job allocs": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the allocations of the job {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "alloc checks": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the health checks of an allocation"
+  },
+  "operator api": {
+   "kind": "exec",
+   "level": 0,
+   "say": "sends a request to the Nomad API"
+  },
+  "ui": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens the Nomad web page"
+  },
+  "license inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a Nomad license"
+  },
+  "license get": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Nomad license"
+  },
+  "recommendation list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the recommendations"
+  },
+  "job tag apply": {
+   "kind": "change",
+   "level": 0,
+   "say": "names a version of a job"
+  },
+  "job tag unset": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the name of a job version"
+  },
+  "job start": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "starts the job {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "job promote": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "promotes the canary deployment of the job {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "job periodic force": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "runs the periodic job {target} now",
+   "target": {
+    "pos": 0
+   }
+  },
+  "job eval": {
+   "kind": "change",
+   "level": 0,
+   "say": "evaluates the job {target} again",
+   "target": {
+    "pos": 0
+   }
+  },
+  "job deployments": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the deployments of the job {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "operator snapshot inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a Nomad snapshot"
+  },
+  "operator snapshot state": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the state stored in a Nomad snapshot"
+  },
+  "operator scheduler get-config": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the scheduler settings"
+  },
+  "operator scheduler set-config": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes the scheduler settings"
+  },
+  "operator raft list-peers": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the servers of the Nomad cluster"
+  },
+  "operator raft info": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the cluster log of Nomad"
+  },
+  "operator raft logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the cluster log of Nomad"
+  },
+  "operator raft state": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the stored state of Nomad"
+  },
+  "operator raft remove-peer": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "removes a server from the Nomad cluster"
+  },
+  "operator root keyring list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the encryption keys of Nomad by number"
+  },
+  "operator root keyring rotate": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "replaces the encryption key of Nomad"
+  },
+  "operator debug": {
+   "kind": "exec",
+   "level": 0,
+   "say": "collects debugging data of the cluster"
+  },
+  "operator autopilot get-config": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the autopilot settings"
+  },
+  "operator autopilot set-config": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes the autopilot settings"
+  },
+  "tls ca info": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a certificate authority file"
+  },
+  "tls cert info": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a certificate file"
+  },
+  "tls ca create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates certificate authority files"
+  },
+  "tls cert create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates certificate files"
+  },
+  "deployment list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the deployments"
+  },
+  "deployment fail": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "marks a deployment as failed"
+  },
+  "deployment promote": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "promotes a deployment"
+  },
+  "deployment pause": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "pauses a deployment"
+  },
+  "deployment resume": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "resumes a deployment"
+  },
+  "acl policy apply": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "creates or changes an access policy"
+  },
+  "acl policy list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the access policies"
+  },
+  "acl policy info": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows an access policy"
+  },
+  "acl token update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "changes an access token"
+  },
+  "acl token list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the access tokens"
+  },
+  "acl token self": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the access token in use"
+  },
+  "acl binding-rule list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the sign in rules"
+  },
+  "acl binding-rule info": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a sign in rule"
+  },
+  "acl binding-rule create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "creates a sign in rule"
+  },
+  "acl binding-rule update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "changes a sign in rule"
+  },
+  "acl auth-method list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the sign in methods"
+  },
+  "acl auth-method info": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a sign in method"
+  },
+  "acl auth-method create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "creates a sign in method"
+  },
+  "acl auth-method update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "changes a sign in method"
+  },
+  "acl role list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the access roles"
+  },
+  "acl role info": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows an access role"
+  },
+  "acl role create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "creates an access role"
+  },
+  "acl role update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "changes an access role"
+  },
+  "login": {
+   "kind": "exec",
+   "level": 0,
+   "say": "signs in to Nomad"
+  },
+  "alloc fs": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows files of an allocation"
+  },
+  "plugin": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Nomad plugins"
+  },
+  "plugin status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Nomad plugins"
+  },
+  "namespace inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the namespace {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "namespace status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the namespace {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "volume claim list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the volume claims"
+  },
+  "volume init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates an example volume file"
+  },
+  "volume create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a volume"
+  },
+  "volume register": {
+   "kind": "change",
+   "level": 0,
+   "say": "registers a volume"
+  },
+  "volume snapshot list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the volume snapshots"
+  },
+  "eval list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the evaluations"
+  },
+  "fmt": {
+   "kind": "change",
+   "level": 0,
+   "say": "formats Nomad job files"
+  },
+  "server join": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "joins this server to a cluster"
+  },
+  "service list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the services"
+  },
+  "service info": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a service"
+  },
+  "quota list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the quotas"
+  },
+  "quota status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a quota"
+  },
+  "quota inspect": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a quota"
+  },
+  "scaling policy list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the scaling policies"
+  },
+  "var init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates an example variable file"
+  },
+  "node config": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows or changes the settings of a node"
+  },
+  "node meta read": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the metadata of a node"
+  },
+  "node meta apply": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes the metadata of a node"
   }
- }
+ },
+ "verbs": [
+  {
+   "re": "^(?:delete|destroy|purge)$",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.data",
+   "say": "deletes Nomad settings with {sub}",
+   "flags": [
+    "destructive"
+   ]
+  }
+ ],
+ "always": [
+  {
+   "re": "^--?(?:help|h)$",
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
 }

@@ -1,0 +1,159 @@
+{
+  "tool": "lakectl",
+  "noun": "lakeFS",
+  "domain": "git",
+  "valueFlags": [
+    "-c",
+    "--config",
+    "-m",
+    "--message",
+    "--base-uri"
+  ],
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--version$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "G.vcs_admin",
+    "say": "runs a lakeFS command"
+  },
+  "sub": {
+    "branch list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists lakeFS branches"
+    },
+    "branch show": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows a lakeFS branch"
+    },
+    "repo list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists lakeFS repositories"
+    },
+    "log": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the commit history"
+    },
+    "diff": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows changes"
+    },
+    "fs ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists files in lakeFS"
+    },
+    "fs cat": {
+      "kind": "read",
+      "level": 0,
+      "say": "prints a file from lakeFS"
+    },
+    "fs stat": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of a file in lakeFS"
+    },
+    "show": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows a commit"
+    },
+    "branch delete": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.remote_branch_delete",
+      "say": "deletes the lakeFS branch {target}",
+      "target": {
+        "pos": 0
+      },
+      "when": [
+        {
+          "re": "/(?:main|master|trunk|production|release(?:/[^ ]*)?)/?$",
+          "level": 2,
+          "rule": "H4.delete_protected_branch",
+          "say": "deletes the protected lakeFS branch {target}"
+        }
+      ]
+    },
+    "branch reset": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.discard_changes",
+      "say": "discards uncommitted data on the lakeFS branch {target}",
+      "target": {
+        "pos": 0
+      }
+    },
+    "branch revert": {
+      "kind": "change",
+      "level": 0,
+      "say": "undoes a commit on the lakeFS branch {target}",
+      "target": {
+        "pos": 0
+      }
+    },
+    "repo delete": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H4.repo_delete",
+      "say": "deletes the lakeFS repository {target}",
+      "target": {
+        "pos": 0
+      }
+    },
+    "branch create": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a lakeFS branch"
+    },
+    "commit": {
+      "kind": "change",
+      "level": 0,
+      "say": "records a lakeFS commit"
+    },
+    "merge": {
+      "kind": "change",
+      "level": 0,
+      "say": "merges two lakeFS branches"
+    },
+    "fs rm": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.object_delete",
+      "say": "deletes {target} from a lakeFS branch",
+      "target": {
+        "pos": 0
+      }
+    },
+    "fs upload": {
+      "kind": "change",
+      "level": 0,
+      "say": "uploads files to a lakeFS branch"
+    },
+    "gc": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.gc_prune",
+      "say": "removes old objects from storage"
+    }
+  }
+}

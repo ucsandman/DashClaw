@@ -6,24 +6,26 @@
     "install": {
       "kind": "change",
       "level": 0,
-      "say": "installs the Python tool {target}",
+      "say": "installs the Python tool{s} {target}",
       "target": {
-        "pos": 0
+        "names": true
       },
       "flags": [
         "package"
-      ]
+      ],
+      "sayNoTarget": "installs a Python tool"
     },
     "uninstall": {
       "kind": "change",
       "level": 0,
-      "say": "uninstalls the Python tool {target}",
+      "say": "uninstalls the Python tool{s} {target}",
       "target": {
-        "pos": 0
+        "names": true
       },
       "flags": [
         "package"
-      ]
+      ],
+      "sayNoTarget": "uninstalls a Python tool"
     },
     "uninstall-all": {
       "kind": "change",
@@ -107,6 +109,7 @@
     "--python",
     "--spec",
     "--pip-args",
-    "--index-url"
+    "--index-url",
+    "--suffix"
   ]
 }

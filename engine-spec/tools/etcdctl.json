@@ -42,6 +42,20 @@
    },
    "flags": [
     "database"
+   ],
+   "when": [
+    {
+     "pos": 0,
+     "re": "/secrets(?:/|$)",
+     "kind": "read",
+     "level": 2,
+     "rule": "H5.secret_print",
+     "say": "prints Kubernetes secrets stored under {target}",
+     "envSensitive": false,
+     "flags": [
+      "secret_exposure"
+     ]
+    }
    ]
   },
   "put": {

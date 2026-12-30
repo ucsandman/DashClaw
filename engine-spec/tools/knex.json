@@ -92,10 +92,7 @@
    "say": "creates the Knex migration {target}",
    "target": {
     "pos": 0
-   },
-   "flags": [
-    "database"
-   ]
+   }
   },
   "migrate:list": {
    "kind": "read",
@@ -143,18 +140,12 @@
    "say": "creates the Knex seed file {target}",
    "target": {
     "pos": 0
-   },
-   "flags": [
-    "database"
-   ]
+   }
   },
   "init": {
    "kind": "change",
    "level": 0,
-   "say": "creates a Knex config file",
-   "flags": [
-    "database"
-   ]
+   "say": "creates a Knex config file"
   }
  }
 }

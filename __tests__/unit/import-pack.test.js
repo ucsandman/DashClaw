@@ -38,11 +38,12 @@ describe('import-pack', () => {
     expect(result).toEqual({ imported: [], skipped: [], errors: [], watched: 0, short_listed: 0, dormant: 0 });
   });
 
-  it('loadPackPolicies reads the real claude-code-starter pack (4 policies)', async () => {
+  it('loadPackPolicies reads the real claude-code-starter pack (5 policies)', async () => {
     const policies = await loadPackPolicies('claude-code-starter');
-    expect(policies).toHaveLength(4);
+    expect(policies).toHaveLength(5);
     expect(policies.map((p) => p.id)).toEqual([
       'hold_mass_destructive',
+      'hold_every_harmful_effect',
       'require_approval_network_calls',
       'require_approval_package_installs',
       'rate_limit_runaway_safety',
@@ -74,16 +75,20 @@ describe('import-pack — Short List admission', () => {
     ]);
   });
 
-  it('the real claude-code-starter pack installs entirely in Watch', async () => {
+  // Owner ruling 2026-12-29: the wide hold ships in opt in packs. It has to stop
+  // the agent once installed, so that one line opts in to the Short List.
+  it('the real claude-code-starter pack installs in Watch, except the harmful effects line', async () => {
     const policies = await loadPackPolicies('claude-code-starter');
     const result = await importPolicies(vi.fn(), 'org_1', policies);
-    expect(result.imported).toHaveLength(4);
+    expect(result.imported).toHaveLength(5);
     // `watched` is the bucket the rules LANDED in, not how they got there:
     // block + two require_approval rules were demoted, the rate_limit was
     // already warn — all four are in Watch, none can interrupt.
     expect(result.watched).toBe(4);
-    expect(result.short_listed).toBe(0);
-    for (const row of stored()) {
+    expect(result.short_listed).toBe(1);
+    const [held] = stored().filter((row) => row.name === 'Hold every harmful effect');
+    expect(held.rules).toMatchObject({ action: 'require_approval', only_evidence_flags: ['engine_hold'], short_list: true });
+    for (const row of stored().filter((r) => r !== held && r.name !== held.name)) {
       expect(['warn', undefined]).toContain(row.rules.action);
       expect(row.policy_type).not.toBe('require_approval');
       expect(row.policy_type).not.toBe('block_action_type');

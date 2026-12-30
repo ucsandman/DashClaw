@@ -256,6 +256,8 @@ export function demoListActions(fixtures: DemoFixtures, url: URL) {
           risk_score: parseInt(a.risk_score, 10) || 0,
           target: a.target ?? null,
           intel: a.intel ?? null,
+          engine: a.engine ?? null,
+          engine_reading: a.engine_reading ?? null,
         }),
       }))
     : paged;

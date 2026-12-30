@@ -1,0 +1,64 @@
+{
+  "tool": "gtrash",
+  "noun": "the trash",
+  "domain": "fs",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "manages the trash"
+  },
+  "sub": {
+    "prune": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H1.trash",
+      "say": "deletes files in the trash for good"
+    },
+    "rm": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H1.trash",
+      "say": "deletes files in the trash for good"
+    },
+    "put": {
+      "kind": "change",
+      "level": 0,
+      "say": "moves {target} to the trash",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "moves files to the trash"
+    },
+    "find": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the files in the trash",
+      "when": [
+        {
+          "flag": [
+            "--rm"
+          ],
+          "kind": "destroy",
+          "level": 2,
+          "rule": "H1.trash",
+          "say": "deletes files in the trash for good"
+        }
+      ]
+    },
+    "summary": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows how full the trash is"
+    },
+    "restore": {
+      "kind": "change",
+      "level": 0,
+      "say": "restores files from the trash"
+    },
+    "restore-group": {
+      "kind": "change",
+      "level": 0,
+      "say": "restores files from the trash"
+    }
+  }
+}

@@ -16,6 +16,42 @@
   },
   "when": [
    {
+    "all": [
+     {
+      "re": "(?:(?:amazon[.]aws|community[.]aws|google[.]cloud|azure[.]azcollection|community[.]digitalocean|hetzner[.]hcloud|openstack[.]cloud|kubernetes[.]core|community[.]docker)[.][a-z0-9_]+|(?:^|[ -])(?:dynamodb_table|s3_bucket|s3_object|ec2|ec2_instance|ec2_vol|ec2_snapshot|ec2_vpc_net|rds|rds_instance|rds_cluster|eks_cluster|efs|elasticache|cloudformation|route53|route53_zone|iam_user|iam_role|kms_key|redshift|docker_volume|k8s|gcp_[a-z_]+|azure_rm_[a-z_]+|digital_ocean[a-z_]*|hcloud_[a-z_]+)) ?:"
+     },
+     {
+      "re": "state(?:=| ?: ?)[\"']?absent"
+     }
+    ],
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H3.cloud_delete",
+    "say": "runs the Ansible playbook {target}, which deletes cloud resources",
+    "flags": [
+     "destructive"
+    ],
+    "envSensitive": false
+   },
+   {
+    "all": [
+     {
+      "re": "(?:^|[ .])(?:postgresql_db|postgresql_schema|postgresql_table|mysql_db|mssql_db|mongodb_db|influxdb_database|clickhouse_db|cassandra_keyspace) ?:"
+     },
+     {
+      "re": "state(?:=| ?: ?)[\"']?absent"
+     }
+    ],
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H2.drop_database",
+    "say": "runs the Ansible playbook {target}, which drops databases",
+    "flags": [
+     "destructive"
+    ],
+    "envSensitive": false
+   },
+   {
     "flag": [
      "--check",
      "-C"

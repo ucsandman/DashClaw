@@ -6,9 +6,17 @@
   "payouts create": {
    "kind": "spend",
    "level": 1,
-   "say": "creates a payout in Stripe test mode",
+   "say": "creates a payout in Stripe, in test mode unless a live key is set",
    "rule": "G.money_test",
    "when": [
+    {
+     "say": "creates a payout with a key this call does not show",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--api-key"
+     ]
+    },
     {
      "say": "creates a payout with real money",
      "level": 2,
@@ -22,6 +30,12 @@
      "level": 2,
      "rule": "H7.money",
      "re": "(?:^|=)(?:sk|rk)_live_"
+    },
+    {
+     "re": "(?:^|=)(?:sk|rk)_test_|test",
+     "level": 1,
+     "rule": "G.money_test",
+     "say": "creates a payout in Stripe test mode"
     }
    ],
    "flags": [
@@ -31,9 +45,17 @@
   "refunds create": {
    "kind": "spend",
    "level": 1,
-   "say": "creates a refund in Stripe test mode",
+   "say": "creates a refund in Stripe, in test mode unless a live key is set",
    "rule": "G.money_test",
    "when": [
+    {
+     "say": "creates a refund with a key this call does not show",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--api-key"
+     ]
+    },
     {
      "say": "creates a refund with real money",
      "level": 2,
@@ -47,6 +69,12 @@
      "level": 2,
      "rule": "H7.money",
      "re": "(?:^|=)(?:sk|rk)_live_"
+    },
+    {
+     "re": "(?:^|=)(?:sk|rk)_test_|test",
+     "level": 1,
+     "rule": "G.money_test",
+     "say": "creates a refund in Stripe test mode"
     }
    ],
    "flags": [
@@ -56,9 +84,17 @@
   "charges create": {
    "kind": "spend",
    "level": 1,
-   "say": "creates a charge in Stripe test mode",
+   "say": "creates a charge in Stripe, in test mode unless a live key is set",
    "rule": "G.money_test",
    "when": [
+    {
+     "say": "creates a charge with a key this call does not show",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--api-key"
+     ]
+    },
     {
      "say": "creates a charge with real money",
      "level": 2,
@@ -72,6 +108,12 @@
      "level": 2,
      "rule": "H7.money",
      "re": "(?:^|=)(?:sk|rk)_live_"
+    },
+    {
+     "re": "(?:^|=)(?:sk|rk)_test_|test",
+     "level": 1,
+     "rule": "G.money_test",
+     "say": "creates a charge in Stripe test mode"
     }
    ],
    "flags": [
@@ -81,12 +123,20 @@
   "charges capture": {
    "kind": "spend",
    "level": 1,
-   "say": "captures the charge {target} in Stripe test mode",
+   "say": "captures the charge {target} in Stripe, in test mode unless a live key is set",
    "rule": "G.money_test",
    "target": {
     "pos": 0
    },
    "when": [
+    {
+     "say": "captures the charge {target} with a key this call does not show",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--api-key"
+     ]
+    },
     {
      "say": "captures the charge {target} with real money",
      "level": 2,
@@ -100,6 +150,12 @@
      "level": 2,
      "rule": "H7.money",
      "re": "(?:^|=)(?:sk|rk)_live_"
+    },
+    {
+     "re": "(?:^|=)(?:sk|rk)_test_|test",
+     "level": 1,
+     "rule": "G.money_test",
+     "say": "captures the charge {target} in Stripe test mode"
     }
    ],
    "flags": [
@@ -109,9 +165,17 @@
   "transfers create": {
    "kind": "spend",
    "level": 1,
-   "say": "transfers funds in Stripe test mode",
+   "say": "transfers funds in Stripe, in test mode unless a live key is set",
    "rule": "G.money_test",
    "when": [
+    {
+     "say": "transfers funds with a key this call does not show",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--api-key"
+     ]
+    },
     {
      "say": "transfers funds with real money",
      "level": 2,
@@ -125,6 +189,12 @@
      "level": 2,
      "rule": "H7.money",
      "re": "(?:^|=)(?:sk|rk)_live_"
+    },
+    {
+     "re": "(?:^|=)(?:sk|rk)_test_|test",
+     "level": 1,
+     "rule": "G.money_test",
+     "say": "transfers funds in Stripe test mode"
     }
    ],
    "flags": [
@@ -134,9 +204,17 @@
   "topups create": {
    "kind": "spend",
    "level": 1,
-   "say": "tops up the account balance in Stripe test mode",
+   "say": "tops up the account balance in Stripe, in test mode unless a live key is set",
    "rule": "G.money_test",
    "when": [
+    {
+     "say": "tops up the account balance with a key this call does not show",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--api-key"
+     ]
+    },
     {
      "say": "tops up the account balance with real money",
      "level": 2,
@@ -150,6 +228,12 @@
      "level": 2,
      "rule": "H7.money",
      "re": "(?:^|=)(?:sk|rk)_live_"
+    },
+    {
+     "re": "(?:^|=)(?:sk|rk)_test_|test",
+     "level": 1,
+     "rule": "G.money_test",
+     "say": "tops up the account balance in Stripe test mode"
     }
    ],
    "flags": [
@@ -159,9 +243,17 @@
   "payment_intents create": {
    "kind": "spend",
    "level": 1,
-   "say": "creates a payment in Stripe test mode",
+   "say": "creates a payment in Stripe, in test mode unless a live key is set",
    "rule": "G.money_test",
    "when": [
+    {
+     "say": "creates a payment with a key this call does not show",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--api-key"
+     ]
+    },
     {
      "say": "creates a payment with real money",
      "level": 2,
@@ -175,6 +267,12 @@
      "level": 2,
      "rule": "H7.money",
      "re": "(?:^|=)(?:sk|rk)_live_"
+    },
+    {
+     "re": "(?:^|=)(?:sk|rk)_test_|test",
+     "level": 1,
+     "rule": "G.money_test",
+     "say": "creates a payment in Stripe test mode"
     }
    ],
    "flags": [
@@ -184,12 +282,20 @@
   "payment_intents confirm": {
    "kind": "spend",
    "level": 1,
-   "say": "confirms the payment {target} in Stripe test mode",
+   "say": "confirms the payment {target} in Stripe, in test mode unless a live key is set",
    "rule": "G.money_test",
    "target": {
     "pos": 0
    },
    "when": [
+    {
+     "say": "confirms the payment {target} with a key this call does not show",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--api-key"
+     ]
+    },
     {
      "say": "confirms the payment {target} with real money",
      "level": 2,
@@ -203,6 +309,12 @@
      "level": 2,
      "rule": "H7.money",
      "re": "(?:^|=)(?:sk|rk)_live_"
+    },
+    {
+     "re": "(?:^|=)(?:sk|rk)_test_|test",
+     "level": 1,
+     "rule": "G.money_test",
+     "say": "confirms the payment {target} in Stripe test mode"
     }
    ],
    "flags": [
@@ -212,12 +324,20 @@
   "payment_intents capture": {
    "kind": "spend",
    "level": 1,
-   "say": "captures the payment {target} in Stripe test mode",
+   "say": "captures the payment {target} in Stripe, in test mode unless a live key is set",
    "rule": "G.money_test",
    "target": {
     "pos": 0
    },
    "when": [
+    {
+     "say": "captures the payment {target} with a key this call does not show",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--api-key"
+     ]
+    },
     {
      "say": "captures the payment {target} with real money",
      "level": 2,
@@ -231,6 +351,12 @@
      "level": 2,
      "rule": "H7.money",
      "re": "(?:^|=)(?:sk|rk)_live_"
+    },
+    {
+     "re": "(?:^|=)(?:sk|rk)_test_|test",
+     "level": 1,
+     "rule": "G.money_test",
+     "say": "captures the payment {target} in Stripe test mode"
     }
    ],
    "flags": [
@@ -240,12 +366,20 @@
   "invoices pay": {
    "kind": "spend",
    "level": 1,
-   "say": "pays the invoice {target} in Stripe test mode",
+   "say": "pays the invoice {target} in Stripe, in test mode unless a live key is set",
    "rule": "G.money_test",
    "target": {
     "pos": 0
    },
    "when": [
+    {
+     "say": "pays the invoice {target} with a key this call does not show",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--api-key"
+     ]
+    },
     {
      "say": "pays the invoice {target} with real money",
      "level": 2,
@@ -259,6 +393,12 @@
      "level": 2,
      "rule": "H7.money",
      "re": "(?:^|=)(?:sk|rk)_live_"
+    },
+    {
+     "re": "(?:^|=)(?:sk|rk)_test_|test",
+     "level": 1,
+     "rule": "G.money_test",
+     "say": "pays the invoice {target} in Stripe test mode"
     }
    ],
    "flags": [
@@ -268,9 +408,17 @@
   "subscriptions create": {
    "kind": "spend",
    "level": 1,
-   "say": "creates a billed subscription in Stripe test mode",
+   "say": "creates a billed subscription in Stripe, in test mode unless a live key is set",
    "rule": "G.money_test",
    "when": [
+    {
+     "say": "creates a billed subscription with a key this call does not show",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--api-key"
+     ]
+    },
     {
      "say": "creates a billed subscription with real money",
      "level": 2,
@@ -284,6 +432,12 @@
      "level": 2,
      "rule": "H7.money",
      "re": "(?:^|=)(?:sk|rk)_live_"
+    },
+    {
+     "re": "(?:^|=)(?:sk|rk)_test_|test",
+     "level": 1,
+     "rule": "G.money_test",
+     "say": "creates a billed subscription in Stripe test mode"
     }
    ],
    "flags": [
@@ -293,12 +447,20 @@
   "payouts cancel": {
    "kind": "spend",
    "level": 1,
-   "say": "cancels the payout {target} in Stripe test mode",
+   "say": "cancels the payout {target} in Stripe, in test mode unless a live key is set",
    "rule": "G.money_test",
    "target": {
     "pos": 0
    },
    "when": [
+    {
+     "say": "cancels the payout {target} with a key this call does not show",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--api-key"
+     ]
+    },
     {
      "say": "cancels the payout {target} with real money",
      "level": 2,
@@ -312,6 +474,12 @@
      "level": 2,
      "rule": "H7.money",
      "re": "(?:^|=)(?:sk|rk)_live_"
+    },
+    {
+     "re": "(?:^|=)(?:sk|rk)_test_|test",
+     "level": 1,
+     "rule": "G.money_test",
+     "say": "cancels the payout {target} in Stripe test mode"
     }
    ],
    "flags": [
@@ -321,12 +489,20 @@
   "payouts reverse": {
    "kind": "spend",
    "level": 1,
-   "say": "reverses the payout {target} in Stripe test mode",
+   "say": "reverses the payout {target} in Stripe, in test mode unless a live key is set",
    "rule": "G.money_test",
    "target": {
     "pos": 0
    },
    "when": [
+    {
+     "say": "reverses the payout {target} with a key this call does not show",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--api-key"
+     ]
+    },
     {
      "say": "reverses the payout {target} with real money",
      "level": 2,
@@ -340,6 +516,12 @@
      "level": 2,
      "rule": "H7.money",
      "re": "(?:^|=)(?:sk|rk)_live_"
+    },
+    {
+     "re": "(?:^|=)(?:sk|rk)_test_|test",
+     "level": 1,
+     "rule": "G.money_test",
+     "say": "reverses the payout {target} in Stripe test mode"
     }
    ],
    "flags": [
@@ -349,9 +531,17 @@
   "transfers create_reversal": {
    "kind": "spend",
    "level": 1,
-   "say": "reverses a transfer in Stripe test mode",
+   "say": "reverses a transfer in Stripe, in test mode unless a live key is set",
    "rule": "G.money_test",
    "when": [
+    {
+     "say": "reverses a transfer with a key this call does not show",
+     "level": 2,
+     "rule": "H7.money",
+     "flag": [
+      "--api-key"
+     ]
+    },
     {
      "say": "reverses a transfer with real money",
      "level": 2,
@@ -365,6 +555,12 @@
      "level": 2,
      "rule": "H7.money",
      "re": "(?:^|=)(?:sk|rk)_live_"
+    },
+    {
+     "re": "(?:^|=)(?:sk|rk)_test_|test",
+     "level": 1,
+     "rule": "G.money_test",
+     "say": "reverses a transfer in Stripe test mode"
     }
    ],
    "flags": [

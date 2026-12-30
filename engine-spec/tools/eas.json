@@ -1,6 +1,9 @@
 {
  "tool": "eas",
  "noun": "Expo",
+ "aliases": [
+  "eas-cli"
+ ],
  "domain": "platform",
  "sub": {
   "build": {
@@ -98,8 +101,42 @@
   },
   "env:pull": {
    "kind": "change",
-   "level": 0,
-   "say": "writes EAS environment variables to a local file"
+   "level": 2,
+   "rule": "H6.secret_write",
+   "say": "writes the EAS environment variables to {target}",
+   "sayNoTarget": "writes the EAS environment variables to .env.local",
+   "target": {
+    "flag": [
+     "--path"
+    ]
+   },
+   "envSensitive": false,
+   "when": [
+    {
+     "flag": [
+      "--path"
+     ],
+     "level": 1,
+     "rule": "G.secret_to_file",
+     "sayNoTarget": "writes the EAS environment variables to a file"
+    },
+    {
+     "flag": [
+      "--path"
+     ],
+     "re": "(?:^|[/\\\\=])(?:[A-Za-z0-9_-]*[.]env(?:[.][A-Za-z0-9._-]+)?|[.]dev[.]vars(?:[.][A-Za-z0-9._-]+)?)$",
+     "level": 2,
+     "rule": "H6.secret_write"
+    },
+    {
+     "flag": [
+      "--path"
+     ],
+     "re": "(?:[.]env[.](?:example|sample|template|dist|test)|(?:^|[/\\\\=])(?:example|sample|template|test)[.]env)$",
+     "level": 0,
+     "rule": ""
+    }
+   ]
   },
   "env:create": {
    "kind": "change",

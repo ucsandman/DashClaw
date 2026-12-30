@@ -1,0 +1,21 @@
+{
+  "tool": "mavinject",
+  "noun": "DLL injection",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "rule": "N.runs_program",
+    "say": "works with another running process through the App-V tools",
+    "when": [
+      {
+        "re": "^/injectrunning$",
+        "say": "loads a library into another running process"
+      },
+      {
+        "re": "^/INJECTRUNNING$",
+        "say": "loads a library into another running process"
+      }
+    ]
+  }
+}

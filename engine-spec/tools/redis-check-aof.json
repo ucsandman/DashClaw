@@ -12,7 +12,7 @@
      "flag": [
       "--fix"
      ],
-     "kind": "change",
+     "kind": "destroy",
      "level": 1,
      "rule": "G.db_file_repair",
      "say": "repairs a Redis data file and can drop its tail",
@@ -33,7 +33,7 @@
     "flag": [
      "--fix"
     ],
-    "kind": "change",
+    "kind": "destroy",
     "level": 1,
     "rule": "G.db_file_repair",
     "say": "repairs a Redis data file and can drop its tail",

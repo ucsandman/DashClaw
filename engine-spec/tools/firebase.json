@@ -161,7 +161,7 @@
    "sayNoTarget": "deletes Firebase functions"
   },
   "functions:config:unset": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 1,
    "say": "removes Firebase function config",
    "rule": "G.prod_change"
@@ -374,5 +374,8 @@
    "say": "reads Firebase information",
    "re": ":(?:list|get|log)$"
   }
+ ],
+ "aliases": [
+  "firebase-tools"
  ]
 }

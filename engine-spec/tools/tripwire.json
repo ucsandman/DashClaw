@@ -1,0 +1,33 @@
+{
+  "tool": "tripwire",
+  "noun": "Tripwire",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks which files of this machine changed",
+    "when": [
+      {
+        "flag": [
+          "--init",
+          "-i"
+        ],
+        "kind": "change",
+        "say": "records the current state of the files of this machine"
+      },
+      {
+        "flag": [
+          "--update",
+          "-u"
+        ],
+        "kind": "change",
+        "level": 1,
+        "rule": "N.system_change",
+        "say": "accepts changed files as correct"
+      }
+    ]
+  },
+  "valueFlags": [
+    "-m"
+  ]
+}

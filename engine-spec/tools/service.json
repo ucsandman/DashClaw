@@ -48,7 +48,8 @@
     "say": "stops the service {target}",
     "sayNoTarget": "stops the service"
    }
-  ]
+  ],
+  "handler": "service"
  },
  "sub": {
   "": {

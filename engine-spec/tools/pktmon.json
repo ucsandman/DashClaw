@@ -1,0 +1,78 @@
+{
+  "tool": "pktmon",
+  "noun": "Windows network recording",
+  "domain": "net",
+  "sub": {
+    "start": {
+      "kind": "exec",
+      "level": 1,
+      "rule": "N.captures_traffic",
+      "say": "starts recording network traffic"
+    },
+    "stop": {
+      "kind": "change",
+      "level": 0,
+      "say": "stops recording network traffic"
+    },
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows whether network traffic is recorded"
+    },
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the network parts Windows can record"
+    },
+    "counters": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the numbers of the network recording"
+    },
+    "filter add": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds a filter for the network recording"
+    },
+    "filter list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the filters of the network recording"
+    },
+    "filter remove": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes the filters of the network recording"
+    },
+    "format": {
+      "kind": "exec",
+      "level": 0,
+      "say": "converts a network recording to text"
+    },
+    "etl2txt": {
+      "kind": "exec",
+      "level": 0,
+      "say": "converts a network recording to text"
+    },
+    "etl2pcap": {
+      "kind": "exec",
+      "level": 0,
+      "say": "converts a network recording to another format"
+    },
+    "pcapng": {
+      "kind": "exec",
+      "level": 0,
+      "say": "converts a network recording to another format"
+    },
+    "reset": {
+      "kind": "change",
+      "level": 0,
+      "say": "resets the numbers of the network recording"
+    },
+    "help": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows help for the network recording"
+    }
+  }
+}

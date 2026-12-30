@@ -30,7 +30,6 @@
   "aliases": [
     "colordiff",
     "delta",
-    "cmp",
     "sdiff",
     "diff3"
   ]

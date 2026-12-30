@@ -1,0 +1,11 @@
+{
+  "tool": "xfce4-session-logout",
+  "noun": "the desktop session",
+  "domain": "sys",
+  "fallback": {
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H9.power",
+    "say": "signs out of this desktop, or switches the machine off"
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "tool": "psexec",
+  "noun": "PsExec",
+  "domain": "net",
+  "aliases": [
+    "psexec64"
+  ],
+  "valueFlags": [
+    "-u",
+    "-p",
+    "-w",
+    "-n",
+    "-i",
+    "-a",
+    "-r"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "rule": "G.remote_exec",
+    "say": "runs a program with PsExec",
+    "exec": {
+      "fromPos": 0
+    },
+    "when": [
+      {
+        "pos": 0,
+        "re": "^[\\\\]{2}",
+        "kind": "exec",
+        "level": 1,
+        "rule": "G.remote_exec",
+        "say": "runs a program on other Windows machines",
+        "exec": {
+          "fromPos": 1,
+          "remote": true
+        }
+      }
+    ]
+  }
+}

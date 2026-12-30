@@ -1,0 +1,35 @@
+{
+  "tool": "pm2-startup",
+  "noun": "pm2-startup",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "manages the start of pm2 with this machine",
+    "when": [
+      {
+        "level": 2,
+        "rule": "H6.service",
+        "say": "makes pm2 start with this machine",
+        "pos": 0,
+        "re": "^install$"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "manages the start of pm2 with this machine",
+      "when": [
+        {
+          "level": 2,
+          "rule": "H6.service",
+          "say": "makes pm2 start with this machine",
+          "pos": 0,
+          "re": "^install$"
+        }
+      ]
+    }
+  }
+}

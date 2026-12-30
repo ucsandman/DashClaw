@@ -131,8 +131,8 @@ export default function ShortListReceipt({ className = '' }: { className?: strin
           <h2 className="text-xl font-semibold tracking-tight text-text-primary">Install the Short List</h2>
         </div>
         <p className="max-w-2xl text-sm leading-relaxed text-text-secondary">
-          Four lines that stop an unattended run: mass destruction, secret-file writes, force-push over main,
-          runaway loops. Everything else stays watched.
+          Four lines that stop an unattended run: mass destruction, spending real money, force-push over main,
+          and writing a secret file, from any tool. Runaway loops only warn. Everything else stays watched.
         </p>
         <button
           type="button"

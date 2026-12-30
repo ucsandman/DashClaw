@@ -1,0 +1,10 @@
+{
+  "tool": "dockerd",
+  "noun": "the Docker daemon",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "starts the Docker daemon"
+  }
+}

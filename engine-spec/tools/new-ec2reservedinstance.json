@@ -1,0 +1,16 @@
+{
+  "tool": "new-ec2reservedinstance",
+  "noun": "New-EC2ReservedInstance",
+  "domain": "cloud",
+  "aliases": [
+    "new-rdsreserveddbinstancesoffering",
+    "new-spsavingsplan",
+    "register-r53ddomain"
+  ],
+  "fallback": {
+    "kind": "spend",
+    "level": 2,
+    "rule": "H7.purchase",
+    "say": "buys something that is billed to an AWS account"
+  }
+}

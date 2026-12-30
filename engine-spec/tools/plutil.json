@@ -1,0 +1,21 @@
+{
+  "tool": "plutil",
+  "noun": "macOS settings file",
+  "domain": "fs",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "changes a macOS settings file",
+    "when": [
+      {
+        "kind": "read",
+        "say": "reads a macOS settings file",
+        "re": "^-(?:p|lint|type|extract)$"
+      },
+      {
+        "say": "converts a macOS settings file to another format",
+        "re": "^-convert$"
+      }
+    ]
+  }
+}

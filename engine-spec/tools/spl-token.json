@@ -1,0 +1,10 @@
+{
+  "tool": "spl-token",
+  "noun": "Solana tokens",
+  "domain": "platform",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a command of the Solana tokens wallet"
+  }
+}

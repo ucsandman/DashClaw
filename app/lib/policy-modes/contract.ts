@@ -91,15 +91,18 @@ export function buildContract(
           view.interrupts.push(s(`action is one of: ${listTypes(rules.action_types)}`));
         }
         break;
-      case 'protected_path':
+      case 'protected_path': {
+        // The default pack's line. It sees more than its paths, so it says so.
+        const what = rules.any_secret_write === true ? 'writing a secret file, from any tool' : 'protected paths change';
         if ((rules.action ?? 'require_approval') === 'require_approval') {
-          view.interrupts.push(s('protected paths change (governance, auth, secrets)'));
+          view.interrupts.push(s(rules.any_secret_write === true ? what : `${what} (governance, auth, secrets)`));
         } else if (rules.action === 'block') {
-          view.blocks.push(s('protected paths change (blocked)'));
+          view.blocks.push(s(`${what} (blocked)`));
         } else {
-          view.silent.push(s('protected paths change (recorded)'));
+          view.silent.push(s(`${what} (recorded)`));
         }
         break;
+      }
       case 'rate_limit': {
         const txt = `more than ${rules.max_actions} actions in ${rules.window_minutes} minutes`;
         if (rules.action === 'require_approval') view.interrupts.push(s(`runaway loop: ${txt}`));

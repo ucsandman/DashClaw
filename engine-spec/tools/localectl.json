@@ -1,0 +1,45 @@
+{
+  "tool": "localectl",
+  "noun": "language setting",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows the language settings"
+  },
+  "sub": {
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the language settings"
+    },
+    "list-locales": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the languages"
+    },
+    "list-keymaps": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the keyboard layouts"
+    },
+    "set-locale": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "changes the language of this computer"
+    },
+    "set-keymap": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "changes the keyboard layout"
+    },
+    "set-x11-keymap": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "changes the keyboard layout"
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "tool": "chflags",
+  "noun": "file flags",
+  "domain": "fs",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "N.file_flags",
+    "say": "changes the file flags of {target}",
+    "target": {
+      "rest": true,
+      "pos": 1
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "tool": "set-spotenant",
+  "noun": "Set-SPOTenant",
+  "domain": "sys",
+  "aliases": [
+    "set-sposite"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "G.prod_change",
+    "say": "changes the settings of SharePoint for the whole organization"
+  }
+}

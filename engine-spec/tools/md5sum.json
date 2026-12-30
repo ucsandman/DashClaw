@@ -21,5 +21,8 @@
       },
       "sayNoTarget": "computes a checksum of the input"
     }
-  }
+  },
+  "aliases": [
+    "gmd5sum"
+  ]
 }

@@ -1,0 +1,89 @@
+{
+  "tool": "repo",
+  "noun": "repo",
+  "domain": "git",
+  "valueFlags": [
+    "-c",
+    "--command",
+    "-j",
+    "--jobs",
+    "-u",
+    "-b",
+    "-m",
+    "-g"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the repo tool"
+  },
+  "sub": {
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of every project"
+    },
+    "diff": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the changes of every project"
+    },
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the projects"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of the projects"
+    },
+    "sync": {
+      "kind": "change",
+      "level": 0,
+      "say": "updates every project of the checkout"
+    },
+    "init": {
+      "kind": "change",
+      "level": 0,
+      "say": "sets up a checkout of many projects"
+    },
+    "start": {
+      "kind": "change",
+      "level": 0,
+      "say": "starts a branch in the projects"
+    },
+    "checkout": {
+      "kind": "change",
+      "level": 0,
+      "say": "switches the branch of the projects"
+    },
+    "upload": {
+      "kind": "change",
+      "level": 0,
+      "say": "uploads changes for review"
+    },
+    "prune": {
+      "kind": "change",
+      "level": 0,
+      "say": "deletes merged local branches"
+    },
+    "forall": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a command in every project of the checkout",
+      "exec": {
+        "flag": [
+          "-c",
+          "--command"
+        ]
+      }
+    },
+    "abandon": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.discard_changes",
+      "say": "deletes a local branch in every project"
+    }
+  }
+}

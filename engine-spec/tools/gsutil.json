@@ -28,6 +28,19 @@
      "level": 2,
      "say": "deletes objects or the bucket at {target}",
      "rule": "H3.storage"
+    },
+    {
+     "flag": [
+      "-I"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.storage",
+     "say": "deletes every object in the list it is given",
+     "flags": [
+      "destructive"
+     ],
+     "sayNoTarget": "deletes every object in the list it is given"
     }
    ]
   },
@@ -90,9 +103,26 @@
       "-d"
      ],
      "kind": "destroy",
-     "level": 2,
+     "level": 1,
      "say": "syncs from {target} and deletes destination files that are not in the source",
-     "rule": "H3.storage"
+     "rule": "G.sync_delete"
+    },
+    {
+     "all": [
+      {
+       "flag": [
+        "-d"
+       ]
+      },
+      {
+       "pos": 1,
+       "re": "^(?!gs://)"
+      }
+     ],
+     "kind": "send",
+     "level": 0,
+     "rule": "",
+     "say": "mirrors {target} into a local folder"
     },
     {
      "flag": [
@@ -224,7 +254,22 @@
    "rule": "G.prod_change",
    "target": {
     "pos": 1
-   }
+   },
+   "when": [
+    {
+     "re": "^(?![^\\x00]*(?:matchesPrefix|matchesSuffix))[^\\x00]*\"[Dd]elete\"[^\\x00]*\"age\" ?: ?[0-3][^0-9]",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.lifecycle",
+     "say": "sets a rule that deletes every object in {target} within days",
+     "flags": [
+      "destructive"
+     ],
+     "target": {
+      "pos": 1
+     }
+    }
+   ]
   },
   "versioning set": {
    "kind": "change",
@@ -238,9 +283,9 @@
     {
      "re": "^off$",
      "kind": "change",
-     "level": 2,
+     "level": 1,
      "say": "turns off versioning of {target}",
-     "rule": "H10.protection",
+     "rule": "G.protection",
      "envSensitive": false
     }
    ]

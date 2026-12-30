@@ -1,0 +1,116 @@
+{
+ "tool": "ceph",
+ "noun": "Ceph",
+ "domain": "cloud",
+ "valueFlags": [],
+ "env": {
+  "positional": true
+ },
+ "sub": {
+  "osd pool delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.storage",
+   "say": "deletes the Ceph pool {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "osd pool rm": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.storage",
+   "say": "deletes the Ceph pool {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "fs rm": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.storage",
+   "say": "deletes the Ceph file system {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "osd purge": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.storage",
+   "say": "removes the Ceph disk {target} for good",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of Ceph"
+  },
+  "health": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the health of Ceph"
+  },
+  "df": {
+   "kind": "read",
+   "level": 0,
+   "say": "measures Ceph storage"
+  }
+ },
+ "verbs": [
+  {
+   "re": "^(?:list|ls|show|get|describe|info|status|logs|log|version|help|inspect|export|diff|plan|validate|config|search|top|history|events)(?:-[a-z-]+)?$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^(?:delete|destroy|remove|rm|purge|terminate|uninstall|drop)(?:-[a-z-]+)?$",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.storage",
+   "say": "deletes {noun} resources with {sub}",
+   "flags": [
+    "destructive"
+   ]
+  },
+  {
+   "re": "^(?:create|update|set|add|deploy|apply|run|start|restart|scale|edit|import|enable|attach|resize|up)(?:-[a-z-]+)?$",
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes {noun} resources with {sub}"
+  }
+ ],
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "runs a Ceph command"
+ },
+ "always": [
+  {
+   "flag": [
+    "--help",
+    "-help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

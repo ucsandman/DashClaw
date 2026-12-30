@@ -1,0 +1,17 @@
+{
+  "tool": "expand",
+  "aliases": [
+    "unexpand"
+  ],
+  "noun": "expand",
+  "domain": "text",
+  "valueFlags": [
+    "-t",
+    "--tabs"
+  ],
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "converts tabs and spaces in text"
+  }
+}

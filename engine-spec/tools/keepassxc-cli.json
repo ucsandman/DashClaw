@@ -1,0 +1,102 @@
+{
+  "tool": "keepassxc-cli",
+  "noun": "KeePassXC",
+  "domain": "misc",
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?(?:version|v)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "add": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds an entry to a password database"
+    },
+    "edit": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes an entry of a password database"
+    },
+    "ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the entries of a password database"
+    },
+    "search": {
+      "kind": "read",
+      "level": 0,
+      "say": "searches the entries of a password database"
+    },
+    "generate": {
+      "kind": "exec",
+      "level": 0,
+      "say": "creates a password and prints it"
+    },
+    "diceware": {
+      "kind": "exec",
+      "level": 0,
+      "say": "creates a password and prints it"
+    },
+    "estimate": {
+      "kind": "read",
+      "level": 0,
+      "say": "rates how strong a password is"
+    },
+    "db-create": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a password database"
+    },
+    "db-info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of a password database"
+    },
+    "mkdir": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds a group to a password database"
+    },
+    "rm": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.secret_delete",
+      "say": "removes an entry of a password database"
+    },
+    "show": {
+      "kind": "exec",
+      "level": 1,
+      "rule": "N.reads_secret",
+      "say": "prints an entry of a password database"
+    },
+    "clip": {
+      "kind": "exec",
+      "level": 1,
+      "rule": "N.reads_secret",
+      "say": "copies a password to the clipboard"
+    },
+    "export": {
+      "kind": "exec",
+      "level": 1,
+      "rule": "N.reads_secret",
+      "say": "prints a whole password database"
+    },
+    "help": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows help for KeePassXC"
+    }
+  }
+}

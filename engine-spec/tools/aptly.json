@@ -1,0 +1,96 @@
+{
+  "tool": "aptly",
+  "noun": "aptly",
+  "domain": "pkg",
+  "sub": {
+    "mirror create": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a copy of a package source"
+    },
+    "mirror update": {
+      "kind": "change",
+      "level": 0,
+      "say": "downloads the packages of a mirror"
+    },
+    "mirror list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the package mirrors"
+    },
+    "mirror show": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows a package mirror"
+    },
+    "repo create": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a package repository"
+    },
+    "repo add": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds packages to a repository"
+    },
+    "repo list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the package repositories"
+    },
+    "repo show": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows a package repository"
+    },
+    "snapshot create": {
+      "kind": "change",
+      "level": 0,
+      "say": "saves the state of a package repository"
+    },
+    "snapshot list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the saved repository states"
+    },
+    "publish repo": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.publish",
+      "say": "publishes a package repository"
+    },
+    "publish snapshot": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.publish",
+      "say": "publishes a saved repository state"
+    },
+    "publish update": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.publish",
+      "say": "publishes the new state of a package repository"
+    },
+    "publish list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the published repositories"
+    },
+    "publish drop": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.publish",
+      "say": "removes a published repository"
+    },
+    "db cleanup": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes package files that are not used"
+    },
+    "version": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the version of aptly"
+    }
+  }
+}

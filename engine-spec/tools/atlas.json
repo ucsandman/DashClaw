@@ -108,10 +108,7 @@
   "schema fmt": {
    "kind": "change",
    "level": 0,
-   "say": "formats the Atlas schema files",
-   "flags": [
-    "database"
-   ]
+   "say": "formats the Atlas schema files"
   },
   "schema push": {
    "kind": "change",
@@ -157,10 +154,7 @@
   "migrate new": {
    "kind": "change",
    "level": 0,
-   "say": "creates an Atlas migration",
-   "flags": [
-    "database"
-   ]
+   "say": "creates an Atlas migration"
   },
   "migrate lint": {
    "kind": "read",
@@ -246,10 +240,7 @@
   "version": {
    "kind": "read",
    "level": 0,
-   "say": "shows the Atlas version",
-   "flags": [
-    "database"
-   ]
+   "say": "shows the Atlas version"
   },
   "clusters delete": {
    "kind": "destroy",

@@ -63,6 +63,7 @@ export const POLICY_MODE_CATALOG: Record<string, PolicyMode> = {
     requiresApproval: [
       'Deploys, migrations, workflow execution',
       'Explicit destructive ops (delete / reset / destroy / drop)',
+      'Every harmful effect the engine finds in a command, such as `rm -rf .` or `DROP TABLE`',
       'Edits to governance, auth, secrets, and policy paths',
       'Runaway loops (650+ actions in 60 minutes)',
     ],

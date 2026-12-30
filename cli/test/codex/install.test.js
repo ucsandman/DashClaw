@@ -111,7 +111,9 @@ describe('buildConfigTomlBlock', () => {
     assert.match(built, /\[\[hooks\.PostToolUse\]\]/);
     assert.match(built, /\[\[hooks\.Stop\]\]/);
     assert.match(built, /\[\[hooks\.SessionStart\]\]/);
-    assert.match(built, /matcher = "Bash\|Edit\|Write\|MultiEdit"/);
+    // Every tool before it runs: a list of names missed MCP calls.
+    assert.match(built, /\[\[hooks\.PreToolUse\]\]\nmatcher = "\.\*"\n/);
+    assert.match(built, /\[\[hooks\.PostToolUse\]\]\nmatcher = "Bash\|Edit\|Write\|MultiEdit"\n/);
   });
 
   it('wires the SessionStart enforcement-liveness probe (v8.2)', () => {
@@ -381,6 +383,7 @@ describe('installCodex (end-to-end)', () => {
       'dashclaw_stop.py',
       'enforcement_liveness_probe.py',
       'dashclaw_scope_sync.py',
+      'dashclaw_db_containment.py',
     ]) {
       assert.equal(
         fs.existsSync(path.join(codexHomeDir, 'hooks', 'dashclaw', file)),
@@ -392,6 +395,9 @@ describe('installCodex (end-to-end)', () => {
       fs.statSync(path.join(codexHomeDir, 'hooks', 'dashclaw', 'dashclaw_agent_intel')).isDirectory(),
       true,
     );
+    const engineDir = path.join(codexHomeDir, 'hooks', 'dashclaw', 'dashclaw_engine');
+    assert.equal(fs.existsSync(path.join(engineDir, 'spec.json')), true);
+    assert.equal(fs.existsSync(path.join(engineDir, '__pycache__')), false);
 
     // Config merged
     const config = fs.readFileSync(path.join(codexHomeDir, 'config.toml'), 'utf8');
@@ -432,6 +438,22 @@ describe('installCodex (end-to-end)', () => {
       config.includes('dashclaw.js'),
       'notify line should reference dashclaw.js',
     );
+  });
+
+  it('re-install over an older narrow matcher widens it, once', async () => {
+    const codexHomeDir = makeTempDir('dc-codex-home-');
+    const projectDir = makeTempDir('dc-codex-proj-');
+    const opts = { repoRoot: REPO_ROOT, projectDir, env: { CODEX_HOME: codexHomeDir }, trustHooks: false, logger: silentLogger };
+    const configPath = path.join(codexHomeDir, 'config.toml');
+
+    await installCodex(opts);
+    const old = fs.readFileSync(configPath, 'utf8').replace('matcher = ".*"', 'matcher = "Bash|Edit|Write|MultiEdit"');
+    fs.writeFileSync(configPath, old);
+
+    await installCodex(opts);
+    const config = fs.readFileSync(configPath, 'utf8');
+    assert.equal(config.split('[[hooks.PreToolUse]]').length, 2);
+    assert.match(config, /\[\[hooks\.PreToolUse\]\]\nmatcher = "\.\*"\n/);
   });
 
   it('is fully idempotent across two runs', async () => {

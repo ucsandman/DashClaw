@@ -124,13 +124,13 @@ describe('fireTelegramApproval — payload', () => {
       status: 'pending_approval',
       agent_id: 'a', action_type: 'deploy',
       risk_score: 50, reversible: false,
-      declared_goal: 'Bash: rm -rf /tmp/build',
+      declared_goal: 'Bash: rm -rf /srv/app',
     }, null, 'org_1');
     await new Promise((r) => setImmediate(r));
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body);
-    const headlineIdx = body.text.indexOf('Deletes /tmp/build and everything inside it.');
-    const goalIdx = body.text.indexOf('Goal: Bash: rm -rf /tmp/build');
+    const headlineIdx = body.text.indexOf('Deletes /srv/app, which is outside the project.');
+    const goalIdx = body.text.indexOf('Goal: Bash: rm -rf /srv/app');
     expect(headlineIdx).toBeGreaterThan(-1);
     expect(goalIdx).toBeGreaterThan(-1);
     expect(headlineIdx).toBeLessThan(goalIdx);
@@ -161,7 +161,7 @@ describe('fireTelegramApproval — payload', () => {
   });
 
   it('keeps the headline intact even when the raw command is long enough to be truncated (field report 2026-08-07)', async () => {
-    const longPath = '/tmp/' + 'a'.repeat(4000);
+    const longPath = '/srv/' + 'a'.repeat(4000);
     fireTelegramApproval({
       action_id: 'act_plain0003',
       status: 'pending_approval',
@@ -172,7 +172,7 @@ describe('fireTelegramApproval — payload', () => {
     await new Promise((r) => setImmediate(r));
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body);
-    const expectedHeadline = `Deletes /tmp/${'a'.repeat(75)}… and everything inside it.`;
+    const expectedHeadline = 'Deletes a long value, which is outside the project.';
     expect(body.text).toContain(expectedHeadline);
     expect(body.text).toContain('more chars — open the action link for the rest');
 

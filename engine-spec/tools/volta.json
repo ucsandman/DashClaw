@@ -6,10 +6,14 @@
   "install": {
    "kind": "change",
    "level": 0,
-   "say": "installs or selects a tool version with Volta",
+   "say": "installs {target} with Volta",
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "installs tool versions with Volta",
+   "target": {
+    "names": true
+   }
   },
   "use": {
    "kind": "change",
@@ -38,10 +42,14 @@
   "uninstall": {
    "kind": "change",
    "level": 0,
-   "say": "uninstalls a tool version with Volta",
+   "say": "uninstalls {target} with Volta",
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "uninstalls a tool version with Volta",
+   "target": {
+    "names": true
+   }
   },
   "remove": {
    "kind": "change",

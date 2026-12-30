@@ -116,6 +116,20 @@
      "flag": [
       "--force"
      ]
+    },
+    {
+     "say": "force syncs a protected branch of {target}, discarding its own commits",
+     "level": 2,
+     "rule": "H4.force_sync",
+     "pos": 0,
+     "flag": [
+      "--force"
+     ],
+     "all": [
+      {
+       "re": "^(?:--branch=|-b=)?(?:main|master|trunk|production|release|releases?/[^ ]+)$"
+      }
+     ]
     }
    ]
   },
@@ -478,7 +492,7 @@
   "release download": {
    "kind": "change",
    "level": 0,
-   "say": "downloads files from a GitHub release"
+   "say": "downloads files from a GitHub release", "valueFlags": ["-O", "--output", "-p", "--pattern", "-D", "--dir", "-A", "--archive"]
   },
   "workflow run": {
    "kind": "exec",
@@ -577,13 +591,27 @@
    "rule": "G.ci",
    "target": {
     "pos": 0
-   }
+   },
+   "when": [
+    {
+     "re": "(?:^|[=/])(?:[.]env|[.]dev[.]vars)(?:[.](?:production|prod|local|staging|live))?(?:[.]json)?$",
+     "kind": "send",
+     "level": 2,
+     "rule": "H5.exfil_network",
+     "say": "uploads a whole environment file to GitHub",
+     "sayNoTarget": "uploads a whole environment file to GitHub",
+     "envSensitive": false,
+     "flags": [
+      "secret_exposure"
+     ]
+    }
+   ]
   },
   "secret delete": {
    "kind": "destroy",
    "level": 1,
    "say": "deletes the GitHub Actions secret {target}",
-   "rule": "G.ci",
+   "rule": "G.secret_item",
    "target": {
     "pos": 0
    }
@@ -592,7 +620,7 @@
    "kind": "destroy",
    "level": 1,
    "say": "deletes the GitHub Actions secret {target}",
-   "rule": "G.ci",
+   "rule": "G.secret_item",
    "target": {
     "pos": 0
    }
@@ -615,7 +643,7 @@
    "kind": "destroy",
    "level": 1,
    "say": "deletes the GitHub Actions variable {target}",
-   "rule": "G.ci",
+   "rule": "G.secret_item",
    "target": {
     "pos": 0
    }
@@ -709,6 +737,21 @@
      ]
     },
     {
+     "all": [
+      {
+       "pos": 0,
+       "re": "^/?graphql$"
+      },
+      {
+       "re": "^query=[ \\n\\t]*(?:query[^A-Za-z]|[{])"
+      }
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "runs a GitHub GraphQL query"
+    },
+    {
      "say": "reads the GitHub API path {target}",
      "level": 0,
      "kind": "read",
@@ -734,6 +777,51 @@
      "rule": "H4.api_delete",
      "kind": "destroy",
      "re": "^(?:-X=?|--method=)?(?:DELETE|delete)$"
+    },
+    {
+     "all": [
+      {
+       "re": "^(?:-X=?|--method=)?(?:DELETE|delete)$"
+      },
+      {
+       "pos": 0,
+       "re": "/actions/caches/[0-9]+$|/actions/caches[?]key="
+      }
+     ],
+     "kind": "change",
+     "level": 0,
+     "rule": "",
+     "say": "deletes one GitHub Actions cache"
+    },
+    {
+     "all": [
+      {
+       "re": "^(?:-X=?|--method=)?(?:DELETE|delete)$"
+      },
+      {
+       "pos": 0,
+       "re": "/(?:labels|reactions|comments|assignees|requested_reviewers|milestones|subscription|star|starred|pins|lock|artifacts|runs)(?:/[^/]+)?(?:/logs)?$"
+      }
+     ],
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.api_write",
+     "say": "removes one item at the GitHub API path {target}"
+    },
+    {
+     "all": [
+      {
+       "re": "^(?:-X=?|--method=)?(?:DELETE|delete)$"
+      },
+      {
+       "pos": 0,
+       "re": "/(?:git/refs/(?:heads|tags)|repository/(?:branches|tags))/[^ *{}$?]+$"
+      }
+     ],
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.remote_branch_delete",
+     "say": "deletes one branch or tag at the API path {target}"
     }
    ]
   },
@@ -1136,6 +1224,241 @@
    "flags": [
     "spend"
    ]
+  },
+  "discussion comment": {
+   "kind": "send",
+   "level": 0,
+   "say": "writes a comment on a GitHub discussion"
+  },
+  "discussion list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists GitHub discussions"
+  },
+  "discussion view": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a GitHub discussion"
+  },
+  "discussion create": {
+   "kind": "send",
+   "level": 0,
+   "say": "starts a GitHub discussion"
+  },
+  "copilot": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts the GitHub Copilot agent"
+  },
+  "stack init": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts a stack of pull requests"
+  },
+  "rs check": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the rules for a branch"
+  },
+  "rs list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the rule sets of a repository"
+  },
+  "rs view": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a rule set"
+  },
+  "release verify-asset": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the signature of a release file"
+  },
+  "release verify": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the signature of a release"
+  },
+  "skill publish": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.publish",
+   "say": "publishes an agent skill"
+  },
+  "skill update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates agent skills"
+  },
+  "skill install": {
+   "kind": "change",
+   "level": 0,
+   "say": "installs an agent skill"
+  },
+  "skill search": {
+   "kind": "read",
+   "level": 0,
+   "say": "searches for agent skills"
+  },
+  "skill list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the agent skills"
+  },
+  "skill preview": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows an agent skill"
+  },
+  "extension exec": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the GitHub CLI extension {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "extension create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the files of a GitHub CLI extension"
+  },
+  "extension search": {
+   "kind": "read",
+   "level": 0,
+   "say": "searches for GitHub CLI extensions"
+  },
+  "extension browse": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens the list of GitHub CLI extensions"
+  },
+  "alias import": {
+   "kind": "change",
+   "level": 0,
+   "say": "imports GitHub CLI aliases"
+  },
+  "issue artifact download": {
+   "kind": "exec",
+   "level": 0,
+   "say": "downloads files of a GitHub issue"
+  },
+  "agent-task create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "starts a GitHub coding agent task"
+  },
+  "agent-task list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the GitHub coding agent tasks"
+  },
+  "agent-task view": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a GitHub coding agent task"
+  },
+  "preview prompter": {
+   "kind": "exec",
+   "level": 0,
+   "say": "tests the GitHub CLI prompts"
+  },
+  "completion": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints shell completion code for the GitHub CLI"
+  },
+  "codespace code": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a codespace in an editor"
+  },
+  "codespace logs": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the logs of a codespace"
+  },
+  "codespace ports": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the ports of a codespace"
+  },
+  "codespace view": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a codespace"
+  },
+  "codespace edit": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes a codespace"
+  },
+  "codespace rebuild": {
+   "kind": "change",
+   "level": 0,
+   "say": "rebuilds a codespace"
+  },
+  "project mark-template": {
+   "kind": "change",
+   "level": 0,
+   "say": "marks a project as a template"
+  },
+  "project field-list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the fields of a project"
+  },
+  "project item-list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the items of a project"
+  },
+  "project unlink": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the link between a project and a repository"
+  },
+  "attestation download": {
+   "kind": "exec",
+   "level": 0,
+   "say": "downloads the attestations of a file"
+  },
+  "attestation trusted-root": {
+   "kind": "read",
+   "level": 0,
+   "say": "prints the trusted certificates for attestations"
+  },
+  "repo gitignore list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the gitignore templates"
+  },
+  "repo gitignore view": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a gitignore template"
+  },
+  "repo license list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the license templates"
+  },
+  "repo license view": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a license template"
+  },
+  "repo autolink list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the automatic links of a repository"
+  },
+  "repo autolink create": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds an automatic link to a repository"
   }
  },
  "valueFlags": [
@@ -1217,5 +1540,9 @@
    "say": "reads GitHub information",
    "re": "(?:^|:)(?:list|ls|view|show|status|get|info|search|diff|logs|log|describe|whoami|version|help|inspect)$"
   }
- ]
+ ],
+ "fallback": {
+  "kind": "exec",
+  "handler": "ghother"
+ }
 }

@@ -1,0 +1,10 @@
+{
+  "tool": "dbus-send",
+  "noun": "the system bus",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "sends a message over the system bus"
+  }
+}

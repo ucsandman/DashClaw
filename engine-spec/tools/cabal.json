@@ -56,10 +56,14 @@
   "install": {
    "kind": "change",
    "level": 0,
-   "say": "installs Haskell packages",
+   "say": "installs the Haskell package{s} {target}",
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "installs Haskell packages",
+   "target": {
+    "names": true
+   }
   },
   "update": {
    "kind": "change",

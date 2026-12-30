@@ -79,7 +79,7 @@
    }
   },
   "env remove": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 1,
    "say": "removes the Slack app variable {target}",
    "rule": "G.prod_change",

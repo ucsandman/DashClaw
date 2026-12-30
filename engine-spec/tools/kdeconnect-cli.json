@@ -1,0 +1,50 @@
+{
+  "tool": "kdeconnect-cli",
+  "noun": "KDE Connect",
+  "domain": "net",
+  "valueFlags": [
+    "--share",
+    "--share-text",
+    "-n",
+    "--name",
+    "-d",
+    "--device",
+    "--destination",
+    "--send-sms",
+    "--ping-msg"
+  ],
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "lists or pings paired devices",
+    "when": [
+      {
+        "flag": [
+          "--share",
+          "--share-text"
+        ],
+        "kind": "send",
+        "level": 0,
+        "say": "sends a file or text to a paired device"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists or pings paired devices",
+      "when": [
+        {
+          "flag": [
+            "--share",
+            "--share-text"
+          ],
+          "kind": "send",
+          "level": 0,
+          "say": "sends a file or text to a paired device"
+        }
+      ]
+    }
+  }
+}

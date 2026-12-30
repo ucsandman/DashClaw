@@ -216,10 +216,7 @@
   "cache:generate": {
    "kind": "change",
    "level": 0,
-   "say": "generates the MikroORM cache",
-   "flags": [
-    "database"
-   ]
+   "say": "generates the MikroORM cache"
   },
   "generate-entities": {
    "kind": "change",

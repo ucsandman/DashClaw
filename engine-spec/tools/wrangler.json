@@ -330,7 +330,31 @@
    "rule": "G.lifecycle",
    "target": {
     "pos": 0
-   }
+   },
+   "when": [
+    {
+     "flag": [
+      "--expire-days"
+     ],
+     "re": "^[0-3]$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.lifecycle",
+     "say": "sets a rule that deletes objects in the R2 bucket {target} within days",
+     "flags": [
+      "destructive"
+     ],
+     "target": {
+      "pos": 0
+     }
+    },
+    {
+     "pos": 2,
+     "re": "^[A-Za-z0-9]",
+     "level": 1,
+     "rule": "G.lifecycle"
+    }
+   ]
   },
   "r2 bucket lifecycle set": {
    "kind": "change",
@@ -456,9 +480,9 @@
   },
   "secret delete": {
    "kind": "destroy",
-   "level": 2,
+   "level": 1,
    "say": "deletes the Worker secret {target}",
-   "rule": "H3.secret_delete",
+   "rule": "G.secret_item",
    "target": {
     "pos": 0
    }
@@ -467,7 +491,21 @@
    "kind": "change",
    "level": 1,
    "say": "changes many Worker secrets",
-   "rule": "G.prod_change"
+   "rule": "G.prod_change",
+   "when": [
+    {
+     "re": "(?:^|[=/])(?:[.]env|[.]dev[.]vars)(?:[.](?:production|prod|local|staging|live))?(?:[.]json)?$",
+     "kind": "send",
+     "level": 2,
+     "rule": "H5.exfil_network",
+     "say": "uploads a whole environment file to Cloudflare",
+     "sayNoTarget": "uploads a whole environment file to Cloudflare",
+     "envSensitive": false,
+     "flags": [
+      "secret_exposure"
+     ]
+    }
+   ]
   },
   "secret list": {
    "kind": "read",
@@ -531,9 +569,9 @@
   },
   "pages secret delete": {
    "kind": "destroy",
-   "level": 2,
+   "level": 1,
    "say": "deletes the Pages secret {target}",
-   "rule": "H3.secret_delete",
+   "rule": "G.secret_item",
    "target": {
     "pos": 0
    }
@@ -637,13 +675,17 @@
   "--compatibility-date",
   "--expr",
   "--ttl",
-  "--metadata"
+  "--metadata",
+  "--expire-days",
+  "--expire-date",
+  "--abort-multipart-days"
  ],
  "env": {
   "flags": [
    "-e",
    "--env"
-  ]
+  ],
+  "positional": true
  },
  "verbs": [
   {

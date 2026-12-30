@@ -1,0 +1,19 @@
+{
+  "tool": "tc",
+  "noun": "traffic control",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows how network traffic is shaped",
+    "when": [
+      {
+        "re": "^(?:add|del|delete|change|replace)$",
+        "kind": "change",
+        "level": 1,
+        "rule": "G.network_config",
+        "say": "changes how network traffic is shaped"
+      }
+    ]
+  }
+}

@@ -3,7 +3,8 @@
  "noun": "AWS CDK",
  "domain": "iac",
  "aliases": [
-  "cdk.cmd"
+  "cdk.cmd",
+  "aws-cdk"
  ],
  "valueFlags": [
   "-c",

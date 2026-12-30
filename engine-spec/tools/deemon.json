@@ -1,0 +1,12 @@
+{
+  "tool": "deemon",
+  "noun": "deemon",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs deemon with no command",
+    "handler": "wrap"
+  },
+  "valueFlags": []
+}

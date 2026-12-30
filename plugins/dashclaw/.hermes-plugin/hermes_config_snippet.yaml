@@ -12,20 +12,28 @@
 #     mis-attributed to another harness),
 #   DASHCLAW_WORKSPACE, DASHCLAW_PERMISSION_MODE, DASHCLAW_GUARD_TIMEOUT,
 #   DASHCLAW_APPROVAL_TIMEOUT, DASHCLAW_GUARD_UNAVAILABLE_POLICY.
+# Values that loosen the guard count only in the environment (this file's
+# plugins.dashclaw.env included) or in ${DASHCLAW_REPO}/hooks/.env, never in a
+# project's .env.
 #
 # Consent: first invocation of each (event, command) pair prompts you
 # unless you set `hooks_auto_accept: true` or run `hermes --accept-hooks`.
 
 hooks:
   # 1. PreToolUse equivalent — block / require_approval / record.
+  #    Every tool reaches the hook, which lets reads and session bookkeeping
+  #    through on this machine. A list of names here would miss the next tool.
   pre_tool_call:
-    - matcher: "^(Bash|Edit|Write|MultiEdit|terminal|str_replace_editor|create_file)$"
+    - matcher: ".*"
       command: "python ${DASHCLAW_REPO}/.hermes/hooks/dashclaw_pretool_hermes.py"
       timeout: 60
 
   # 2. PostToolUse equivalent — outcome recording, MCP health update.
+  #    Also every tool: Hermes has no turn-end hook to close a recorded action,
+  #    so one that no post hook closes ends up reported as lost. A call with no
+  #    recorded action exits without touching the network.
   post_tool_call:
-    - matcher: "^(Bash|Edit|Write|MultiEdit|terminal|str_replace_editor|create_file)$"
+    - matcher: ".*"
       command: "python ${DASHCLAW_REPO}/.hermes/hooks/dashclaw_posttool_hermes.py"
       timeout: 30
 

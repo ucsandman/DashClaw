@@ -6,26 +6,38 @@
   "install": {
    "kind": "change",
    "level": 0,
-   "say": "installs conda packages",
+   "say": "installs the conda package{s} {target}",
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "installs conda packages",
+   "target": {
+    "names": true
+   }
   },
   "remove": {
    "kind": "change",
    "level": 0,
-   "say": "removes conda packages",
+   "say": "removes the conda package{s} {target}",
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "removes conda packages",
+   "target": {
+    "names": true
+   }
   },
   "uninstall": {
    "kind": "change",
    "level": 0,
-   "say": "removes conda packages",
+   "say": "removes the conda package{s} {target}",
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "removes conda packages",
+   "target": {
+    "names": true
+   }
   },
   "update": {
    "kind": "change",
@@ -150,7 +162,12 @@
   "-c",
   "--channel",
   "-f",
-  "--file"
+  "--file",
+  "--revision",
+  "--repodata-fn",
+  "--subdir",
+  "--platform",
+  "--experimental-solver"
  ],
  "env": {
   "flags": [

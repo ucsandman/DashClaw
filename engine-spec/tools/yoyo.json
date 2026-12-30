@@ -67,10 +67,7 @@
   "new": {
    "kind": "change",
    "level": 0,
-   "say": "creates a yoyo migration",
-   "flags": [
-    "database"
-   ]
+   "say": "creates a yoyo migration"
   },
   "mark": {
    "kind": "change",

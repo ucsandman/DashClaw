@@ -29,7 +29,8 @@
         "rule": "G.mount",
         "say": "mounts a disk or folder"
       }
-    ]
+    ],
+    "handler": "mount"
   },
   "sub": {
     "": {
@@ -59,7 +60,8 @@
           "rule": "G.mount",
           "say": "mounts a disk or folder"
         }
-      ]
+      ],
+      "handler": "mount"
     }
   },
   "valueFlags": [

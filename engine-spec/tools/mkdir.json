@@ -5,9 +5,10 @@
   "fallback": {
     "kind": "change",
     "level": 0,
-    "say": "creates the folder {target}",
+    "say": "creates the folder{s} {target}",
     "target": {
-      "rest": true
+      "rest": true,
+      "names": true
     },
     "sayNoTarget": "creates a folder"
   },
@@ -15,9 +16,10 @@
     "": {
       "kind": "change",
       "level": 0,
-      "say": "creates the folder {target}",
+      "say": "creates the folder{s} {target}",
       "target": {
-        "rest": true
+        "rest": true,
+        "names": true
       },
       "sayNoTarget": "creates a folder"
     }
@@ -27,6 +29,7 @@
     "--mode"
   ],
   "aliases": [
-    "md"
+    "md",
+    "gmkdir"
   ]
 }

@@ -1,0 +1,15 @@
+{
+  "tool": "logsave",
+  "noun": "logsave",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs logsave with no command",
+    "handler": "wrap",
+    "exec": {
+      "fromPos": 1
+    }
+  },
+  "valueFlags": []
+}

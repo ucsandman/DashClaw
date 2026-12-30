@@ -21,5 +21,8 @@
       },
       "sayNoTarget": "shows the full path of a file"
     }
-  }
+  },
+  "aliases": [
+    "grealpath"
+  ]
 }

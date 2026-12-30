@@ -3,9 +3,14 @@
 Every file hooks/tests/vectors/<module>.jsonl.gz holds (gzipped) lines {"fn", "args", "out"} written by
 `npx tsx scripts/engine-vectors.ts <module>` from the TypeScript reference. The Python mirror
 hooks/dashclaw_engine/<module>.py must return the same `out` for the same `args`.
+
+hooks/dashclaw_engine/PORTED.json names, for every mirrored TypeScript file, the git blob hash of
+the version that was ported. After porting a change (and only then) write the new hashes with
+`python3 hooks/tests/test_engine_vectors.py --ported <module> [<module> ...]`.
 """
 
 import gzip
+import hashlib
 import importlib
 import json
 import os
@@ -16,6 +21,33 @@ _HOOKS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _HOOKS_DIR)
 
 _VECTORS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vectors")
+
+_ENGINE_PY = os.path.join(_HOOKS_DIR, "dashclaw_engine")
+_ENGINE_TS = os.path.join(os.path.dirname(_HOOKS_DIR), "app", "lib", "engine")
+_PORTED = os.path.join(_ENGINE_PY, "PORTED.json")
+# Python files that do not follow their TypeScript file yet: cli.py waits for index.py.
+_NOT_PORTED_YET = ["cli"]
+
+
+def _blob_hash(path):
+    """What `git hash-object` prints. CRLF from a Windows checkout counts as LF."""
+    with open(path, "rb") as fh:
+        data = fh.read().replace(b"\r\n", b"\n")
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def _read_ported():
+    with open(_PORTED, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def _write_ported(names):
+    ported = _read_ported() if os.path.exists(_PORTED) else {}
+    for name in names:
+        ported[name + ".ts"] = _blob_hash(os.path.join(_ENGINE_TS, *(name + ".ts").split("/")))
+    with open(_PORTED, "w", encoding="utf-8", newline="\n") as fh:
+        json.dump(ported, fh, indent=2, sort_keys=True)
+        fh.write("\n")
 
 
 def _plain(value):
@@ -80,6 +112,38 @@ class EngineVectors(unittest.TestCase):
                         % (name, len(bad), total, fn, json.dumps(args)[:400], json.dumps(want)[:600], json.dumps(got)[:600])
                     )
 
+    @unittest.skipUnless(os.path.isdir(_ENGINE_TS), "the TypeScript sources are not in this copy")
+    def test_ported_versions(self):
+        ported = _read_ported()
+        for file, want in sorted(ported.items()):
+            with self.subTest(file=file):
+                ts_file = os.path.join(_ENGINE_TS, *file.split("/"))
+                self.assertTrue(os.path.exists(ts_file), file + " is in PORTED.json but no longer exists")
+                name = file[: -len(".ts")]
+                self.assertEqual(
+                    _blob_hash(ts_file), want,
+                    "app/lib/engine/%s changed after it was ported. Port the change to hooks/dashclaw_engine/%s.py, "
+                    "regenerate its vectors, then run: python3 hooks/tests/test_engine_vectors.py --ported %s"
+                    % (file, name, name),
+                )
+
+    @unittest.skipUnless(os.path.isdir(_ENGINE_TS), "the TypeScript sources are not in this copy")
+    def test_every_mirror_is_listed(self):
+        ported = _read_ported()
+        for root, _dirs, files in os.walk(_ENGINE_PY):
+            for f in sorted(files):
+                if not f.endswith(".py"):
+                    continue
+                name = os.path.relpath(os.path.join(root, f), _ENGINE_PY)[: -len(".py")].replace(os.sep, "/")
+                if name in _NOT_PORTED_YET:
+                    continue
+                if os.path.exists(os.path.join(_ENGINE_TS, *(name + ".ts").split("/"))):
+                    with self.subTest(module=name):
+                        self.assertIn(name + ".ts", ported, name + ".py mirrors a TypeScript file but is not in PORTED.json")
+
 
 if __name__ == "__main__":
-    unittest.main()
+    if len(sys.argv) > 2 and sys.argv[1] == "--ported":
+        _write_ported(sys.argv[2:])
+    else:
+        unittest.main()

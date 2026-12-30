@@ -54,7 +54,6 @@
    "--kube-context",
    "-n",
    "--namespace",
-   "--kubeconfig",
    "-f",
    "--values"
   ],
@@ -63,7 +62,10 @@
    "HELM_KUBECONTEXT",
    "HELM_NAMESPACE"
   ],
-  "positional": true
+  "positional": true,
+  "fileFlags": [
+   "--kubeconfig"
+  ]
  },
  "sub": {
   "install": {

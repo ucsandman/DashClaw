@@ -1,0 +1,188 @@
+{
+ "tool": "openstack",
+ "noun": "OpenStack",
+ "domain": "cloud",
+ "valueFlags": [
+  "--os-cloud",
+  "--os-project-name",
+  "--project",
+  "-f",
+  "--format",
+  "-c",
+  "--column"
+ ],
+ "env": {
+  "flags": [
+   "--os-cloud",
+   "--os-project-name",
+   "--project"
+  ],
+  "vars": [
+   "OS_CLOUD",
+   "OS_PROJECT_NAME"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "server delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.compute",
+   "say": "deletes the server {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   }
+  },
+  "volume delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.storage",
+   "say": "deletes the volume {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   }
+  },
+  "object delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.object_delete",
+   "say": "deletes an object from the container {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "container delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.storage",
+   "say": "deletes the storage container {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   }
+  },
+  "project delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.project",
+   "say": "deletes the project {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   }
+  },
+  "project purge": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.project",
+   "say": "deletes every resource of an OpenStack project",
+   "flags": [
+    "destructive"
+   ]
+  },
+  "stack delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.stack",
+   "say": "deletes the Heat stack {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   }
+  },
+  "user delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.identity",
+   "say": "deletes the user {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   }
+  },
+  "zone delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.dns",
+   "say": "deletes the DNS zone {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   }
+  },
+  "server stop": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "stops the server {target}",
+   "target": {
+    "rest": true
+   }
+  },
+  "server rebuild": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.compute",
+   "say": "wipes and rebuilds the server {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  }
+ },
+ "verbs": [
+  {
+   "re": "^(?:list|ls|show|get|describe|info|status|logs|log|version|help|inspect|export|diff|plan|validate|config|search|top|history|events)(?:-[a-z-]+)?$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^(?:delete|destroy|remove|rm|purge|terminate|uninstall|drop)(?:-[a-z-]+)?$",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.cloud_delete",
+   "say": "deletes {noun} resources with {sub}",
+   "flags": [
+    "destructive"
+   ]
+  },
+  {
+   "re": "^(?:create|update|set|add|deploy|apply|run|start|restart|scale|edit|import|enable|attach|resize|up)(?:-[a-z-]+)?$",
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes {noun} resources with {sub}"
+  }
+ ],
+ "always": [
+  {
+   "flag": [
+    "--help",
+    "-help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

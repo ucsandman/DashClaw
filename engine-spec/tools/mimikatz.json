@@ -1,0 +1,40 @@
+{
+  "tool": "mimikatz",
+  "aliases": [
+    "mimikatz.exe",
+    "safetykatz",
+    "sharpkatz"
+  ],
+  "noun": "a password extraction tool",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "rule": "G.attack_tool",
+    "say": "runs a password attack tool",
+    "when": [
+      {
+        "re": "(?:[sS][eE][kK][uU][rR][lL][sS][aA]|[lL][sS][aA][dD][uU][mM][pP]|[dD][pP][aA][pP][iI]|[vV][aA][uU][lL][tT]::|[cC][rR][yY][pP][tT][oO]::|[lL][oO][gG][oO][nN][pP][aA][sS][sS][wW][oO][rR][dD][sS]|[dD][cC][sS][yY][nN][cC]|[mM][iI][nN][iI][dD][uU][mM][pP]|[tT][oO][kK][eE][nN]::)",
+        "level": 2,
+        "rule": "H5.credential_dump",
+        "say": "extracts stored passwords and keys with a password attack tool"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 1,
+      "rule": "G.attack_tool",
+      "say": "runs a password attack tool",
+      "when": [
+        {
+          "re": "(?:[sS][eE][kK][uU][rR][lL][sS][aA]|[lL][sS][aA][dD][uU][mM][pP]|[dD][pP][aA][pP][iI]|[vV][aA][uU][lL][tT]::|[cC][rR][yY][pP][tT][oO]::|[lL][oO][gG][oO][nN][pP][aA][sS][sS][wW][oO][rR][dD][sS]|[dD][cC][sS][yY][nN][cC]|[mM][iI][nN][iI][dD][uU][mM][pP]|[tT][oO][kK][eE][nN]::)",
+          "level": 2,
+          "rule": "H5.credential_dump",
+          "say": "extracts stored passwords and keys with a password attack tool"
+        }
+      ]
+    }
+  }
+}

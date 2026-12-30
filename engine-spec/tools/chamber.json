@@ -106,7 +106,36 @@
    "say": "runs a command with chamber secrets",
    "exec": {
     "afterDashes": true
-   }
+   },
+   "when": [
+    {
+     "pos": 1,
+     "re": "^(?:printenv|env)$",
+     "kind": "read",
+     "level": 2,
+     "rule": "H5.secret_print",
+     "flags": [
+      "secret_exposure"
+     ],
+     "say": "prints the whole environment with the loaded secrets in it"
+    },
+    {
+     "all": [
+      {
+       "pos": 1,
+       "re": "^(?:printenv|env)$"
+      },
+      {
+       "pos": 2,
+       "re": "^[^-]"
+      }
+     ],
+     "kind": "exec",
+     "level": 0,
+     "rule": "",
+     "say": "runs a command with chamber secrets"
+    }
+   ]
   }
  },
  "valueFlags": [

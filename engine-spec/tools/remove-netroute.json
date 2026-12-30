@@ -1,0 +1,11 @@
+{
+  "tool": "remove-netroute",
+  "noun": "the Windows network",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "removes a network route",
+    "rule": "G.network_config"
+  }
+}

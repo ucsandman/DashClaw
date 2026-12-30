@@ -1,0 +1,45 @@
+{
+  "tool": "xattr",
+  "noun": "file attributes",
+  "domain": "fs",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows extra attributes of files",
+    "when": [
+      {
+        "flag": [
+          "-w"
+        ],
+        "kind": "change",
+        "say": "sets an extra attribute of files"
+      },
+      {
+        "flag": [
+          "-c"
+        ],
+        "kind": "change",
+        "level": 1,
+        "rule": "G.attributes",
+        "say": "removes all extra attributes of files"
+      },
+      {
+        "flag": [
+          "-d"
+        ],
+        "kind": "change",
+        "say": "removes an extra attribute of files"
+      },
+      {
+        "re": "^com[.]apple[.]quarantine$",
+        "flag": [
+          "-d"
+        ],
+        "kind": "change",
+        "level": 1,
+        "rule": "G.quarantine",
+        "say": "removes the mark that makes macOS check a downloaded file"
+      }
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "tool": "setenforce",
+  "noun": "SELinux",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "say": "changes how strictly SELinux protects this machine",
+    "rule": "G.protection"
+  }
+}

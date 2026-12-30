@@ -1,0 +1,297 @@
+{
+  "tool": "svn",
+  "noun": "Subversion",
+  "domain": "git",
+  "valueFlags": [
+    "-m",
+    "--message",
+    "-r",
+    "--revision",
+    "--username",
+    "--password",
+    "-F",
+    "--depth"
+  ],
+  "sub": {
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of the working copy"
+    },
+    "st": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of the working copy"
+    },
+    "log": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the change history"
+    },
+    "diff": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the changes"
+    },
+    "di": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the changes"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of the working copy"
+    },
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists files of the repository"
+    },
+    "ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists files of the repository"
+    },
+    "cat": {
+      "kind": "read",
+      "level": 0,
+      "say": "prints a file of the repository"
+    },
+    "blame": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows who changed each line"
+    },
+    "propget": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows a file property"
+    },
+    "proplist": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the file properties"
+    },
+    "help": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows help for Subversion"
+    },
+    "mergeinfo": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows what was merged"
+    },
+    "checkout": {
+      "kind": "change",
+      "level": 0,
+      "say": "downloads a working copy"
+    },
+    "co": {
+      "kind": "change",
+      "level": 0,
+      "say": "downloads a working copy"
+    },
+    "update": {
+      "kind": "change",
+      "level": 0,
+      "say": "updates the working copy"
+    },
+    "up": {
+      "kind": "change",
+      "level": 0,
+      "say": "updates the working copy"
+    },
+    "add": {
+      "kind": "change",
+      "level": 0,
+      "say": "marks files to be added"
+    },
+    "merge": {
+      "kind": "change",
+      "level": 0,
+      "say": "merges changes into the working copy"
+    },
+    "switch": {
+      "kind": "change",
+      "level": 0,
+      "say": "switches the working copy to another branch"
+    },
+    "resolve": {
+      "kind": "change",
+      "level": 0,
+      "say": "marks a conflict as solved"
+    },
+    "cleanup": {
+      "kind": "change",
+      "level": 0,
+      "say": "repairs the working copy",
+      "when": [
+        {
+          "flag": [
+            "--remove-unversioned"
+          ],
+          "kind": "destroy",
+          "level": 1,
+          "rule": "G.git_clean",
+          "say": "deletes files that Subversion does not track"
+        },
+        {
+          "flag": [
+            "--remove-ignored"
+          ],
+          "kind": "destroy",
+          "level": 2,
+          "rule": "H1.git_clean_ignored",
+          "say": "deletes the ignored files of the working copy, which includes env files and local databases"
+        }
+      ]
+    },
+    "export": {
+      "kind": "change",
+      "level": 0,
+      "say": "downloads files of the repository"
+    },
+    "propset": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes a file property"
+    },
+    "mkdir": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds a folder"
+    },
+    "copy": {
+      "kind": "change",
+      "level": 0,
+      "say": "copies files or creates a branch"
+    },
+    "cp": {
+      "kind": "change",
+      "level": 0,
+      "say": "copies files or creates a branch"
+    },
+    "move": {
+      "kind": "change",
+      "level": 0,
+      "say": "moves files"
+    },
+    "mv": {
+      "kind": "change",
+      "level": 0,
+      "say": "moves files"
+    },
+    "relocate": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the address of the repository"
+    },
+    "import": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds files to the repository"
+    },
+    "commit": {
+      "kind": "send",
+      "level": 0,
+      "say": "sends the changes to the repository"
+    },
+    "ci": {
+      "kind": "send",
+      "level": 0,
+      "say": "sends the changes to the repository"
+    },
+    "revert": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.discard",
+      "say": "throws away uncommitted changes"
+    },
+    "delete": {
+      "kind": "change",
+      "level": 0,
+      "say": "marks files for deletion",
+      "when": [
+        {
+          "re": "^[a-z+]+://",
+          "kind": "destroy",
+          "level": 1,
+          "rule": "G.remote_branch_delete",
+          "say": "deletes a folder in the Subversion repository"
+        },
+        {
+          "re": "^[a-z+]+://[^ ]*/(?:trunk|branches|tags)/?$",
+          "kind": "destroy",
+          "level": 2,
+          "rule": "H4.delete_protected_branch",
+          "say": "deletes the main line or every branch in the Subversion repository"
+        }
+      ]
+    },
+    "del": {
+      "kind": "change",
+      "level": 0,
+      "say": "marks files for deletion",
+      "when": [
+        {
+          "re": "^[a-z+]+://",
+          "kind": "destroy",
+          "level": 1,
+          "rule": "G.remote_branch_delete",
+          "say": "deletes a folder in the Subversion repository"
+        },
+        {
+          "re": "^[a-z+]+://[^ ]*/(?:trunk|branches|tags)/?$",
+          "kind": "destroy",
+          "level": 2,
+          "rule": "H4.delete_protected_branch",
+          "say": "deletes the main line or every branch in the Subversion repository"
+        }
+      ]
+    },
+    "remove": {
+      "kind": "change",
+      "level": 0,
+      "say": "marks files for deletion",
+      "when": [
+        {
+          "re": "^[a-z+]+://",
+          "kind": "destroy",
+          "level": 1,
+          "rule": "G.remote_branch_delete",
+          "say": "deletes a folder in the Subversion repository"
+        },
+        {
+          "re": "^[a-z+]+://[^ ]*/(?:trunk|branches|tags)/?$",
+          "kind": "destroy",
+          "level": 2,
+          "rule": "H4.delete_protected_branch",
+          "say": "deletes the main line or every branch in the Subversion repository"
+        }
+      ]
+    },
+    "rm": {
+      "kind": "change",
+      "level": 0,
+      "say": "marks files for deletion",
+      "when": [
+        {
+          "re": "^[a-z+]+://",
+          "kind": "destroy",
+          "level": 1,
+          "rule": "G.remote_branch_delete",
+          "say": "deletes a folder in the Subversion repository"
+        },
+        {
+          "re": "^[a-z+]+://[^ ]*/(?:trunk|branches|tags)/?$",
+          "kind": "destroy",
+          "level": 2,
+          "rule": "H4.delete_protected_branch",
+          "say": "deletes the main line or every branch in the Subversion repository"
+        }
+      ]
+    }
+  }
+}

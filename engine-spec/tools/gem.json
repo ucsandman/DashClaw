@@ -6,24 +6,26 @@
   "install": {
    "kind": "change",
    "level": 0,
-   "say": "installs the Ruby gem {target}",
+   "say": "installs the Ruby gem{s} {target}",
    "target": {
-    "pos": 0
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "installs Ruby gems"
   },
   "uninstall": {
    "kind": "change",
    "level": 0,
-   "say": "uninstalls the Ruby gem {target}",
+   "say": "removes the Ruby gem{s} {target}",
    "target": {
-    "pos": 0
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "removes Ruby gems"
   },
   "update": {
    "kind": "change",
@@ -202,6 +204,13 @@
   "--key",
   "--otp",
   "-i",
-  "--install-dir"
+  "--install-dir",
+  "--platform",
+  "-n",
+  "--bindir",
+  "-P",
+  "--trust-policy",
+  "-g",
+  "--file"
  ]
 }

@@ -1,0 +1,19 @@
+{
+  "tool": "stop-iissite",
+  "noun": "Stop-IISSite",
+  "domain": "platform",
+  "valueFlags": [
+    "-Name",
+    "-name"
+  ],
+  "fallback": {
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H9.service_stop",
+    "say": "stops the web site {target} of this server",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "stops the web site of this server"
+  }
+}

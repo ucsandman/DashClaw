@@ -1,0 +1,41 @@
+{
+  "tool": "hdparm",
+  "noun": "hdparm",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads the settings of a disk",
+    "when": [
+      {
+        "flag": [
+          "--security-set-pass",
+          "--security-disable",
+          "--security-unlock",
+          "-S",
+          "-W",
+          "-B",
+          "-M"
+        ],
+        "kind": "change",
+        "level": 1,
+        "rule": "G.disk",
+        "say": "changes the settings of a disk"
+      },
+      {
+        "flag": [
+          "--security-erase",
+          "--security-erase-enhanced",
+          "--trim-sector-ranges",
+          "--trim-sector-ranges-stdin",
+          "--write-sector",
+          "--make-bad-sector"
+        ],
+        "kind": "destroy",
+        "level": 2,
+        "rule": "H1.device",
+        "say": "erases data on a disk"
+      }
+    ]
+  }
+}

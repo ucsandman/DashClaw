@@ -1,0 +1,60 @@
+{
+  "tool": "svnadmin",
+  "noun": "the Subversion server",
+  "domain": "git",
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--version$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "G.vcs_admin",
+    "say": "manages a Subversion repository"
+  },
+  "sub": {
+    "create": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a Subversion repository"
+    },
+    "dump": {
+      "kind": "read",
+      "level": 0,
+      "say": "exports a Subversion repository"
+    },
+    "verify": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks a Subversion repository"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of a Subversion repository"
+    },
+    "hotcopy": {
+      "kind": "change",
+      "level": 0,
+      "say": "makes a copy of a Subversion repository"
+    },
+    "setrevprop": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.history_rewrite",
+      "say": "changes a property of an old revision, which has no history of its own"
+    }
+  }
+}

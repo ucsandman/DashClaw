@@ -68,17 +68,29 @@
   "install": {
    "kind": "change",
    "level": 0,
-   "say": "installs Ansible roles or collections"
+   "say": "installs the Ansible role{s} {target}",
+   "sayNoTarget": "installs Ansible roles or collections",
+   "target": {
+    "names": true
+   }
   },
   "collection install": {
    "kind": "change",
    "level": 0,
-   "say": "installs Ansible roles or collections"
+   "say": "installs the Ansible collection{s} {target}",
+   "sayNoTarget": "installs Ansible roles or collections",
+   "target": {
+    "names": true
+   }
   },
   "role install": {
    "kind": "change",
    "level": 0,
-   "say": "installs Ansible roles or collections"
+   "say": "installs the Ansible role{s} {target}",
+   "sayNoTarget": "installs Ansible roles or collections",
+   "target": {
+    "names": true
+   }
   },
   "init": {
    "kind": "change",

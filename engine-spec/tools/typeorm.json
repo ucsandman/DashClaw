@@ -100,10 +100,7 @@
   "migration:create": {
    "kind": "change",
    "level": 0,
-   "say": "creates a TypeORM migration",
-   "flags": [
-    "database"
-   ]
+   "say": "creates a TypeORM migration"
   },
   "migration:show": {
    "kind": "read",
@@ -135,34 +132,22 @@
   "entity:create": {
    "kind": "change",
    "level": 0,
-   "say": "creates a TypeORM entity",
-   "flags": [
-    "database"
-   ]
+   "say": "creates a TypeORM entity"
   },
   "subscriber:create": {
    "kind": "change",
    "level": 0,
-   "say": "creates a TypeORM subscriber",
-   "flags": [
-    "database"
-   ]
+   "say": "creates a TypeORM subscriber"
   },
   "init": {
    "kind": "change",
    "level": 0,
-   "say": "creates a TypeORM project",
-   "flags": [
-    "database"
-   ]
+   "say": "creates a TypeORM project"
   },
   "version": {
    "kind": "read",
    "level": 0,
-   "say": "shows the TypeORM version",
-   "flags": [
-    "database"
-   ]
+   "say": "shows the TypeORM version"
   }
  }
 }

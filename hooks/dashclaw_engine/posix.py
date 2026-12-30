@@ -550,6 +550,9 @@ def tildeAllowed(parts):
     return True
 
 
+EXTGLOB_RE = re.compile(r"^\([A-Za-z0-9_.,|*?/-]+\)")
+
+
 def parseWord(st):
     """Read one word at the cursor. Returns None when the cursor is on a meta character."""
     start = st.i
@@ -562,6 +565,14 @@ def parseWord(st):
                 script = parseSubstitution(st)
                 parts.append({"t": "proc", "script": script, "dir": c})
                 continue
+            if c == "(":
+                # rm !(keep.txt): a pattern of extglob, never the start of a subshell
+                group = EXTGLOB_RE.match(st.s[st.i:st.i + 200])
+                last = parts[-1] if parts else None
+                if group is not None and last is not None and last["t"] == "lit" and last["q"] == 0 and last["v"][-1:] != "" and last["v"][-1:] in "!?*+@":
+                    pushLit(parts, group.group(0), 0)
+                    st.i += len(group.group(0))
+                    continue
             break
         if c == "\\":
             d = at(st, 1)
@@ -704,7 +715,8 @@ def asAssign(w):
         if close < 0:
             return None
         k = close + 1
-    if _charAt(v, k) == "+":
+    append = _charAt(v, k) == "+"
+    if append:
         k += 1
     if _charAt(v, k) != "=":
         return None
@@ -718,7 +730,10 @@ def asAssign(w):
         parts.append({"t": "lit", "v": rest, "q": 0})
     parts.extend(w["parts"][1:])
     eq = w["raw"].find("=")
-    return {"name": name, "value": {"raw": w["raw"][eq + 1:], "parts": parts}}
+    a = {"name": name, "value": {"raw": w["raw"][eq + 1:], "parts": parts}}
+    if append:
+        a["append"] = True  # NAME+=value
+    return a
 
 
 def parseArrayValue(st, a):
@@ -834,6 +849,8 @@ def parseFor(st, wordLen):
             st.ok = False
         else:
             st.i += 1
+            # no loop variable: the header itself, so a walker can tell "for ((;;))" from a counted loop
+            name = "((" + text + "))"
     else:
         w = parseWord(st)
         if w is None:
@@ -884,6 +901,8 @@ def parseCase(st):
         if peekToken(st) == "esac":
             break
         before = st.i
+        # the patterns of an arm follow the subject as one word for each body
+        patterns = ""
         if at(st, 0) == "(":
             st.i += 1
         # patterns up to the closing parenthesis
@@ -899,10 +918,13 @@ def parseCase(st):
             if pat is None:
                 st.i += 1
                 st.ok = False
+            else:
+                patterns += ("" if patterns == "" else "|") + pat["raw"]
         if at(st, 0) == ")":
             st.i += 1
         else:
             st.ok = False
+        items.append({"raw": patterns, "parts": [{"t": "lit", "v": patterns, "q": 1}]})
         bodies.append(parseList(st, STOP_ESAC | STOP_CASE))
         skipBlanks(st)
         if startsAt(st, ";;&"):
@@ -1000,6 +1022,23 @@ def parseCommand(st):
         sub["redirects"] = parseRedirects(st)
         return sub
     tok = peekToken(st)
+    if tok == "coproc":
+        # coproc [NAME] command: the command runs in the background
+        st.i += 6
+        skipBlanks(st)
+        save = st.i
+        name = peekToken(st)
+        if name != "" and name != "{" and name != "(":
+            st.i += len(name)
+            skipBlanks(st)
+            if peekToken(st) != "{" and at(st, 0) != "(":
+                st.i = save
+        if at(st, 0) == "(":
+            st.depth += 1
+            run = parseCommand(st)
+            st.depth -= 1
+            return run
+        tok = peekToken(st)
     out = None
     st.depth += 1
     if tok == "{":

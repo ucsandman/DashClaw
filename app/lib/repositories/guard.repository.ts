@@ -142,6 +142,9 @@ export async function listGuardDecisions(
       return {
         ...rest,
         risk_breakdown: ctx?._risk_breakdown ?? null,
+        // The effect engine's verdict and sentence for this call, so the
+        // decision page repeats what the approval card said.
+        engine: ctx?._engine ?? null,
         attested_model: str(ctx?.attested_model),
         harness: str(ctx?.harness),
         harness_version: str(ctx?.harness_version),

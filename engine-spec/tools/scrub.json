@@ -1,0 +1,42 @@
+{
+  "tool": "scrub",
+  "noun": "scrub",
+  "domain": "sys",
+  "valueFlags": [
+    "-p",
+    "--pattern",
+    "-b",
+    "--blocksize",
+    "-s",
+    "--device-size",
+    "-X",
+    "--freespace",
+    "-D"
+  ],
+  "fallback": {
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H1.device",
+    "say": "overwrites {target} so that nothing can be recovered",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "overwrites a disk so that nothing can be recovered",
+    "when": [
+      {
+        "re": "^--?(?:help|h)$",
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "shows help for {noun}"
+      },
+      {
+        "re": "^--version$",
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "shows the version of {noun}"
+      }
+    ]
+  }
+}

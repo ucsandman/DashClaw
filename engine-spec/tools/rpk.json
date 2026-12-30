@@ -142,6 +142,21 @@
    },
    "flags": [
     "database"
+   ],
+   "when": [
+    {
+     "re": "retention[.](?:ms|bytes)=[0-9]{1,5}$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.data",
+     "say": "cuts the retention of the Kafka topic {target} so its messages are deleted",
+     "flags": [
+      "destructive"
+     ],
+     "target": {
+      "pos": 0
+     }
+    }
    ]
   },
   "group delete": {

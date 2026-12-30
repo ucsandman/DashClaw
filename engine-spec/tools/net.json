@@ -96,7 +96,8 @@
           "kind": "change",
           "level": 2
         }
-      ]
+      ],
+      "handler": "account"
     },
     "localgroup": {
       "kind": "read",
@@ -110,19 +111,22 @@
           "kind": "change",
           "level": 1
         }
-      ]
+      ],
+      "handler": "account"
     },
     "stop": {
       "kind": "change",
       "level": 1,
       "say": "stops a Windows service",
-      "rule": "G.service"
+      "rule": "G.service",
+      "handler": "service"
     },
     "start": {
       "kind": "change",
       "level": 1,
       "say": "starts a Windows service",
-      "rule": "G.service"
+      "rule": "G.service",
+      "handler": "service"
     },
     "share": {
       "kind": "read",
@@ -147,6 +151,15 @@
       "kind": "read",
       "level": 0,
       "say": "lists network computers"
+    },
+    "group": {
+      "kind": "change",
+      "level": 0,
+      "say": "shows or changes Windows domain groups",
+      "handler": "account"
     }
-  }
+  },
+  "valueFlags": [
+    "/password"
+  ]
 }

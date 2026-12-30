@@ -1,0 +1,11 @@
+{
+  "tool": "stop-clustergroup",
+  "noun": "Stop-ClusterGroup",
+  "domain": "platform",
+  "fallback": {
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H9.service_stop",
+    "say": "takes a cluster role offline"
+  }
+}

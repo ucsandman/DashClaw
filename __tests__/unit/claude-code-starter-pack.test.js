@@ -18,8 +18,8 @@ describe('claude-code-starter pack', () => {
     expect(PACK_PREVIEWS['claude-code-starter'].name).toBe('Claude Code Starter');
   });
 
-  it('declares exactly four policies', () => {
-    expect(pack.policies).toHaveLength(4);
+  it('declares exactly five policies', () => {
+    expect(pack.policies).toHaveLength(5);
   });
 
   it('every policy declares an explicit policy_type (no inference ambiguity)', () => {

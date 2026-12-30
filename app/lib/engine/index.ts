@@ -86,7 +86,7 @@ function shellReport(tool: string, call: ToolCall, ctx: Ctx): Report {
     const e = fx('read', 'shell.empty', tool, '', '', 0, '', 'manages a shell session without running a command');
     return buildReport([e], true, []);
   }
-  let dialect: Dialect = tool === 'powershell' ? 'powershell' : 'posix';
+  let dialect: Dialect = tool === 'powershell' || tool === 'pwsh' ? 'powershell' : tool === 'cmd' ? 'cmd' : 'posix';
   if (ctx.shell !== undefined) dialect = ctx.shell;
   let at = ctx;
   const dir = textField(input, ['cwd', 'workdir', 'working_directory', 'workingDirectory']);
@@ -129,4 +129,6 @@ export function analyze(call: ToolCall, ctx?: Ctx): Report {
   }
 }
 
+export { catastropheOf } from './catastrophe';
+export type { Catastrophe } from './catastrophe';
 export type { Ctx, Effect, Report, ToolCall } from './types';

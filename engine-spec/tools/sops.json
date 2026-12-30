@@ -1,263 +1,351 @@
 {
- "tool": "sops",
- "noun": "sops",
- "domain": "misc",
- "fallback": {
-  "kind": "change",
-  "level": 0,
-  "say": "opens or changes the encrypted file {target}",
-  "envSensitive": false,
-  "sayNoTarget": "runs sops on a file",
-  "target": {
-   "rest": true
-  },
-  "when": [
-   {
-    "flag": [
-     "-e",
-     "--encrypt"
-    ],
-    "say": "encrypts the file {target}",
-    "sayNoTarget": "encrypts the file"
-   },
-   {
-    "flag": [
-     "-d",
-     "--decrypt"
-    ],
-    "kind": "read",
-    "level": 2,
-    "rule": "H5.secret_print",
-    "flags": [
-     "secret_exposure"
-    ],
-    "say": "prints the decrypted secrets in {target}",
-    "sayNoTarget": "prints the decrypted secrets"
-   },
-   {
-    "flag": [
-     "--output",
-     "--in-place",
-     "-i"
-    ],
+  "tool": "sops",
+  "noun": "sops",
+  "domain": "misc",
+  "fallback": {
     "kind": "change",
     "level": 0,
-    "rule": "",
-    "say": "decrypts or encrypts {target} into a file",
-    "sayNoTarget": "decrypts or encrypts into a file"
-   },
-   {
-    "flag": [
-     "-h",
-     "--help",
-     "-v",
-     "--version"
-    ],
-    "kind": "read",
-    "level": 0,
-    "rule": "",
-    "say": "shows help or version information",
-    "sayNoTarget": "shows help or version information"
-   }
-  ]
- },
- "valueFlags": [
-  "--output",
-  "--age",
-  "-a",
-  "--kms",
-  "-k",
-  "--pgp",
-  "-p",
-  "--gcp-kms",
-  "--azure-kv",
-  "--hc-vault-transit",
-  "--input-type",
-  "--output-type",
-  "--extract",
-  "--config",
-  "--set",
-  "--encrypted-regex",
-  "--filename-override"
- ],
- "sub": {
-  "": {
-   "kind": "change",
-   "level": 0,
-   "say": "opens or changes the encrypted file {target}",
-   "envSensitive": false,
-   "sayNoTarget": "runs sops on a file",
-   "target": {
-    "rest": true
-   },
-   "when": [
-    {
-     "flag": [
-      "-e",
-      "--encrypt"
-     ],
-     "say": "encrypts the file {target}",
-     "sayNoTarget": "encrypts the file"
+    "say": "opens or changes the encrypted file {target}",
+    "envSensitive": false,
+    "sayNoTarget": "runs sops on a file",
+    "target": {
+      "rest": true
     },
-    {
-     "flag": [
-      "-d",
-      "--decrypt"
-     ],
-     "kind": "read",
-     "level": 2,
-     "rule": "H5.secret_print",
-     "flags": [
-      "secret_exposure"
-     ],
-     "say": "prints the decrypted secrets in {target}",
-     "sayNoTarget": "prints the decrypted secrets"
+    "when": [
+      {
+        "flag": [
+          "-e",
+          "--encrypt"
+        ],
+        "say": "encrypts the file {target}",
+        "sayNoTarget": "encrypts the file",
+        "kind": "exec"
+      },
+      {
+        "flag": [
+          "-d",
+          "--decrypt"
+        ],
+        "kind": "read",
+        "level": 2,
+        "rule": "H5.secret_print",
+        "flags": [
+          "secret_exposure"
+        ],
+        "say": "prints the decrypted secrets in {target}",
+        "sayNoTarget": "prints the decrypted secrets"
+      },
+      {
+        "flag": [
+          "--output"
+        ],
+        "kind": "exec",
+        "level": 0,
+        "rule": "",
+        "say": "decrypts or encrypts {target} into a file",
+        "sayNoTarget": "decrypts or encrypts into a file"
+      },
+      {
+        "all": [
+          {
+            "flag": [
+              "-d",
+              "--decrypt"
+            ]
+          },
+          {
+            "flag": [
+              "--output"
+            ],
+            "re": "^(?:--[a-z-]+=)?(?:[^ ]*/)?(?:[a-zA-Z0-9_-]*[.]env(?:[.](?:local|prod|production|dev|development|stag|staging|live|secrets?)(?:[.]local)?)?|id_(?:rsa|dsa|ecdsa|ed25519)|[^/ ]+[.](?:key|pem|p12|pfx|p8|ppk|jks)|credentials|[.](?:npmrc|netrc|pypirc|pgpass|git-credentials)|secrets?[.](?:json|ya?ml|toml))$"
+          }
+        ],
+        "kind": "exec",
+        "level": 2,
+        "rule": "H6.secret_write",
+        "say": "writes decrypted data into a secret file",
+        "sayNoTarget": "writes decrypted data into a secret file",
+        "target": {}
+      },
+      {
+        "flag": [
+          "--in-place",
+          "-i"
+        ],
+        "kind": "change",
+        "level": 0,
+        "rule": "",
+        "say": "decrypts or encrypts {target} into a file",
+        "sayNoTarget": "decrypts or encrypts into a file"
+      },
+      {
+        "flag": [
+          "-h",
+          "--help",
+          "-v",
+          "--version"
+        ],
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "shows help or version information",
+        "sayNoTarget": "shows help or version information"
+      }
+    ]
+  },
+  "valueFlags": [
+    "--output",
+    "--age",
+    "-a",
+    "--kms",
+    "-k",
+    "--pgp",
+    "-p",
+    "--gcp-kms",
+    "--azure-kv",
+    "--hc-vault-transit",
+    "--input-type",
+    "--output-type",
+    "--extract",
+    "--config",
+    "--set",
+    "--encrypted-regex",
+    "--filename-override"
+  ],
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 0,
+      "say": "opens or changes the encrypted file {target}",
+      "envSensitive": false,
+      "sayNoTarget": "runs sops on a file",
+      "target": {
+        "rest": true
+      },
+      "when": [
+        {
+          "flag": [
+            "-e",
+            "--encrypt"
+          ],
+          "say": "encrypts the file {target}",
+          "sayNoTarget": "encrypts the file",
+          "kind": "exec"
+        },
+        {
+          "flag": [
+            "-d",
+            "--decrypt"
+          ],
+          "kind": "read",
+          "level": 2,
+          "rule": "H5.secret_print",
+          "flags": [
+            "secret_exposure"
+          ],
+          "say": "prints the decrypted secrets in {target}",
+          "sayNoTarget": "prints the decrypted secrets"
+        },
+        {
+          "flag": [
+            "--output"
+          ],
+          "kind": "exec",
+          "level": 0,
+          "rule": "",
+          "say": "decrypts or encrypts {target} into a file",
+          "sayNoTarget": "decrypts or encrypts into a file"
+        },
+        {
+          "all": [
+            {
+              "flag": [
+                "-d",
+                "--decrypt"
+              ]
+            },
+            {
+              "flag": [
+                "--output"
+              ],
+              "re": "^(?:--[a-z-]+=)?(?:[^ ]*/)?(?:[a-zA-Z0-9_-]*[.]env(?:[.](?:local|prod|production|dev|development|stag|staging|live|secrets?)(?:[.]local)?)?|id_(?:rsa|dsa|ecdsa|ed25519)|[^/ ]+[.](?:key|pem|p12|pfx|p8|ppk|jks)|credentials|[.](?:npmrc|netrc|pypirc|pgpass|git-credentials)|secrets?[.](?:json|ya?ml|toml))$"
+            }
+          ],
+          "kind": "exec",
+          "level": 2,
+          "rule": "H6.secret_write",
+          "say": "writes decrypted data into a secret file",
+          "sayNoTarget": "writes decrypted data into a secret file",
+          "target": {}
+        },
+        {
+          "flag": [
+            "--in-place",
+            "-i"
+          ],
+          "kind": "change",
+          "level": 0,
+          "rule": "",
+          "say": "decrypts or encrypts {target} into a file",
+          "sayNoTarget": "decrypts or encrypts into a file"
+        },
+        {
+          "flag": [
+            "-h",
+            "--help",
+            "-v",
+            "--version"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "shows help or version information",
+          "sayNoTarget": "shows help or version information"
+        }
+      ]
     },
-    {
-     "flag": [
-      "--output",
-      "--in-place",
-      "-i"
-     ],
-     "kind": "change",
-     "level": 0,
-     "rule": "",
-     "say": "decrypts or encrypts {target} into a file",
-     "sayNoTarget": "decrypts or encrypts into a file"
+    "decrypt": {
+      "kind": "read",
+      "level": 2,
+      "rule": "H5.secret_print",
+      "say": "prints the decrypted secrets in {target}",
+      "envSensitive": false,
+      "flags": [
+        "secret_exposure"
+      ],
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "prints the decrypted secrets",
+      "when": [
+        {
+          "flag": [
+            "--output"
+          ],
+          "kind": "exec",
+          "level": 0,
+          "rule": "",
+          "say": "decrypts {target} into a file",
+          "sayNoTarget": "decrypts into a file"
+        },
+        {
+          "flag": [
+            "--output"
+          ],
+          "re": "^(?:--[a-z-]+=)?(?:[^ ]*/)?(?:[a-zA-Z0-9_-]*[.]env(?:[.](?:local|prod|production|dev|development|stag|staging|live|secrets?)(?:[.]local)?)?|id_(?:rsa|dsa|ecdsa|ed25519)|[^/ ]+[.](?:key|pem|p12|pfx|p8|ppk|jks)|credentials|[.](?:npmrc|netrc|pypirc|pgpass|git-credentials)|secrets?[.](?:json|ya?ml|toml))$",
+          "kind": "exec",
+          "level": 2,
+          "rule": "H6.secret_write",
+          "say": "writes decrypted data into a secret file",
+          "sayNoTarget": "writes decrypted data into a secret file",
+          "target": {}
+        },
+        {
+          "flag": [
+            "--in-place",
+            "-i"
+          ],
+          "kind": "change",
+          "level": 0,
+          "rule": "",
+          "say": "decrypts {target} into a file",
+          "sayNoTarget": "decrypts into a file"
+        }
+      ]
     },
-    {
-     "flag": [
-      "-h",
-      "--help",
-      "-v",
-      "--version"
-     ],
-     "kind": "read",
-     "level": 0,
-     "rule": "",
-     "say": "shows help or version information",
-     "sayNoTarget": "shows help or version information"
+    "encrypt": {
+      "kind": "exec",
+      "level": 0,
+      "say": "encrypts the file {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "encrypts the file",
+      "when": [
+        {
+          "flag": [
+            "--in-place",
+            "-i"
+          ],
+          "kind": "change",
+          "say": "encrypts the file {target} in place",
+          "sayNoTarget": "encrypts the file in place"
+        }
+      ]
+    },
+    "edit": {
+      "kind": "change",
+      "level": 0,
+      "say": "edits the encrypted file {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "edits the encrypted file"
+    },
+    "rotate": {
+      "kind": "change",
+      "level": 0,
+      "say": "rotates the data key of {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "rotates the data key"
+    },
+    "updatekeys": {
+      "kind": "change",
+      "level": 0,
+      "say": "updates the recipients of {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "updates the recipients"
+    },
+    "filestatus": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks whether {target} is encrypted",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "checks whether is encrypted"
+    },
+    "exec-env": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a command with the decrypted secrets in its environment",
+      "exec": {
+        "fromPos": 1
+      },
+      "envSensitive": false
+    },
+    "exec-file": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a command with a decrypted secrets file",
+      "exec": {
+        "fromPos": 1
+      },
+      "envSensitive": false
+    },
+    "publish": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.publish",
+      "say": "publishes the encrypted file {target}",
+      "target": {
+        "rest": true
+      },
+      "sayNoTarget": "publishes the encrypted file"
+    },
+    "keyservice": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts the sops key service"
+    },
+    "groups": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes sops key groups"
     }
-   ]
-  },
-  "decrypt": {
-   "kind": "read",
-   "level": 2,
-   "rule": "H5.secret_print",
-   "say": "prints the decrypted secrets in {target}",
-   "envSensitive": false,
-   "flags": [
-    "secret_exposure"
-   ],
-   "target": {
-    "rest": true
-   },
-   "sayNoTarget": "prints the decrypted secrets",
-   "when": [
-    {
-     "flag": [
-      "--output",
-      "--in-place",
-      "-i"
-     ],
-     "kind": "change",
-     "level": 0,
-     "rule": "",
-     "say": "decrypts {target} into a file",
-     "sayNoTarget": "decrypts into a file"
-    }
-   ]
-  },
-  "encrypt": {
-   "kind": "change",
-   "level": 0,
-   "say": "encrypts the file {target}",
-   "target": {
-    "rest": true
-   },
-   "sayNoTarget": "encrypts the file"
-  },
-  "edit": {
-   "kind": "change",
-   "level": 0,
-   "say": "edits the encrypted file {target}",
-   "target": {
-    "rest": true
-   },
-   "sayNoTarget": "edits the encrypted file"
-  },
-  "rotate": {
-   "kind": "change",
-   "level": 0,
-   "say": "rotates the data key of {target}",
-   "target": {
-    "rest": true
-   },
-   "sayNoTarget": "rotates the data key"
-  },
-  "updatekeys": {
-   "kind": "change",
-   "level": 0,
-   "say": "updates the recipients of {target}",
-   "target": {
-    "rest": true
-   },
-   "sayNoTarget": "updates the recipients"
-  },
-  "filestatus": {
-   "kind": "read",
-   "level": 0,
-   "say": "checks whether {target} is encrypted",
-   "target": {
-    "rest": true
-   },
-   "sayNoTarget": "checks whether is encrypted"
-  },
-  "exec-env": {
-   "kind": "read",
-   "level": 2,
-   "rule": "H5.secret_print",
-   "say": "runs a command with the decrypted secrets in its environment",
-   "exec": {
-    "fromPos": 1
-   },
-   "envSensitive": false,
-   "flags": [
-    "secret_exposure"
-   ]
-  },
-  "exec-file": {
-   "kind": "read",
-   "level": 2,
-   "rule": "H5.secret_print",
-   "say": "runs a command with a decrypted secrets file",
-   "exec": {
-    "fromPos": 1
-   },
-   "envSensitive": false,
-   "flags": [
-    "secret_exposure"
-   ]
-  },
-  "publish": {
-   "kind": "change",
-   "level": 1,
-   "rule": "G.publish",
-   "say": "publishes the encrypted file {target}",
-   "target": {
-    "rest": true
-   },
-   "sayNoTarget": "publishes the encrypted file"
-  },
-  "keyservice": {
-   "kind": "exec",
-   "level": 0,
-   "say": "starts the sops key service"
-  },
-  "groups": {
-   "kind": "change",
-   "level": 0,
-   "say": "changes sops key groups"
   }
- }
 }

@@ -1,0 +1,148 @@
+{
+ "tool": "rladmin",
+ "noun": "Redis Enterprise",
+ "domain": "db",
+ "valueFlags": [],
+ "env": {
+  "positional": true
+ },
+ "sub": {
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of the Redis cluster"
+  },
+  "info": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the settings of the Redis cluster"
+  },
+  "help": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help for Redis Enterprise"
+  },
+  "cluster join": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "joins a node to the Redis cluster"
+  },
+  "cluster create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Redis cluster"
+  },
+  "cluster recover": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "recovers the Redis cluster from its saved state"
+  },
+  "cluster reset_password": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "changes the password of a Redis cluster user"
+  },
+  "recover": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "recovers Redis databases from their saved state"
+  },
+  "suffix delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.dns",
+   "say": "deletes a DNS suffix of the Redis cluster",
+   "flags": [
+    "destructive"
+   ]
+  },
+  "upgrade": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "upgrades a Redis database"
+  },
+  "migrate": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "moves shards to another node"
+  },
+  "failover": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "switches a Redis database to its replica"
+  },
+  "verify": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the Redis cluster"
+  },
+  "cluster debug_info": {
+   "kind": "read",
+   "level": 0,
+   "say": "collects debugging data of the Redis cluster"
+  },
+  "cluster certificate": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes a certificate of the Redis cluster"
+  }
+ },
+ "verbs": [
+  {
+   "re": "^(?:tune|bind|placement|restart|node|cluster)$",
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes the Redis cluster with {sub}"
+  },
+  {
+   "re": "^(?:list|ls|show|get|describe|info|status|logs|log|version|help|inspect|export|diff|plan|validate|config|search|top|history|events)(?:-[a-z-]+)?$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^(?:delete|destroy|remove|rm|purge|terminate|uninstall|drop)(?:-[a-z-]+)?$",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.database",
+   "say": "deletes {noun} resources with {sub}",
+   "flags": [
+    "destructive"
+   ]
+  },
+  {
+   "re": "^(?:create|update|set|add|deploy|apply|run|start|restart|scale|edit|import|enable|attach|resize|up)(?:-[a-z-]+)?$",
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes {noun} resources with {sub}"
+  }
+ ],
+ "fallback": {
+  "kind": "change",
+  "level": 1,
+  "rule": "G.prod_change",
+  "say": "changes the Redis cluster"
+ },
+ "always": [
+  {
+   "flag": [
+    "--help",
+    "-help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

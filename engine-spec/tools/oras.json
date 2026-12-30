@@ -1,0 +1,107 @@
+{
+  "tool": "oras",
+  "noun": "container registry",
+  "domain": "container",
+  "valueFlags": [
+    "-u",
+    "--username",
+    "-p",
+    "--password",
+    "--artifact-type",
+    "-o",
+    "--output"
+  ],
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?(?:version|v)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "login": {
+      "kind": "exec",
+      "level": 0,
+      "say": "signs in to a container registry"
+    },
+    "logout": {
+      "kind": "exec",
+      "level": 0,
+      "say": "signs out of a container registry"
+    },
+    "push": {
+      "kind": "send",
+      "level": 0,
+      "say": "uploads files to a container registry"
+    },
+    "pull": {
+      "kind": "change",
+      "level": 0,
+      "say": "downloads files from a container registry"
+    },
+    "attach": {
+      "kind": "send",
+      "level": 0,
+      "say": "attaches files to an image in a registry"
+    },
+    "copy": {
+      "kind": "send",
+      "level": 0,
+      "say": "copies an artifact between registries"
+    },
+    "cp": {
+      "kind": "send",
+      "level": 0,
+      "say": "copies an artifact between registries"
+    },
+    "tag": {
+      "kind": "change",
+      "level": 0,
+      "say": "gives an artifact in a registry another tag"
+    },
+    "discover": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the files attached to an image"
+    },
+    "manifest fetch": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows a manifest of a registry"
+    },
+    "manifest push": {
+      "kind": "send",
+      "level": 0,
+      "say": "uploads a manifest to a registry"
+    },
+    "blob fetch": {
+      "kind": "change",
+      "level": 0,
+      "say": "downloads a file from a registry"
+    },
+    "repo ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the repositories of a registry"
+    },
+    "repo tags": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the tags of a repository"
+    },
+    "version": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the version of ORAS"
+    }
+  }
+}

@@ -13,5 +13,8 @@
       "level": 0,
       "say": "shows free disk space"
     }
-  }
+  },
+  "aliases": [
+    "gdf"
+  ]
 }

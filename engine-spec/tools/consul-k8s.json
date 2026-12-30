@@ -1,0 +1,114 @@
+{
+  "tool": "consul-k8s",
+  "noun": "Consul on Kubernetes",
+  "domain": "k8s",
+  "valueFlags": [
+    "-namespace",
+    "-context",
+    "-config-file",
+    "-preset",
+    "-pod",
+    "-set",
+    "-upstream-envoy-id"
+  ],
+  "always": [
+    {
+      "re": "^--?dry-run$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "previews a Consul change on Kubernetes without making it"
+    },
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?(?:version|v)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "install": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "installs Consul on a Kubernetes cluster"
+    },
+    "upgrade": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "upgrades Consul on a Kubernetes cluster"
+    },
+    "uninstall": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H3.k8s",
+      "say": "removes Consul from a Kubernetes cluster"
+    },
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of Consul on Kubernetes"
+    },
+    "version": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the version of the Consul Kubernetes tool"
+    },
+    "proxy list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the pods with a proxy"
+    },
+    "proxy read": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the proxy settings of a pod"
+    },
+    "proxy log": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the log levels of a proxy",
+      "when": [
+        {
+          "flag": [
+            "-update-level",
+            "-u",
+            "-r",
+            "-reset"
+          ],
+          "kind": "change",
+          "say": "changes the log level of a proxy"
+        }
+      ]
+    },
+    "proxy stats": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the numbers of a proxy"
+    },
+    "troubleshoot proxy": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks the proxy of a pod"
+    },
+    "troubleshoot upstreams": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the upstream services of a pod"
+    },
+    "config read": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the Consul settings on Kubernetes"
+    }
+  }
+}

@@ -156,10 +156,7 @@
   "clean": {
    "kind": "change",
    "level": 0,
-   "say": "removes the dbt build files",
-   "flags": [
-    "database"
-   ]
+   "say": "removes the dbt build files"
   },
   "ls": {
    "kind": "read",
@@ -180,10 +177,7 @@
   "init": {
    "kind": "change",
    "level": 0,
-   "say": "creates a dbt project",
-   "flags": [
-    "database"
-   ]
+   "say": "creates a dbt project"
   },
   "retry": {
    "kind": "change",
@@ -244,6 +238,17 @@
       "pos": 0
      },
      "sayNoTarget": "runs the dbt macro an unnamed target"
+    },
+    {
+     "pos": 0,
+     "re": "^drop_(?:schema|schemas|database|table|tables|relation|relations|all[a-z_]*)$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_schema",
+     "say": "drops schemas or tables with the dbt macro {target}",
+     "flags": [
+      "destructive"
+     ]
     }
    ],
    "flags": [

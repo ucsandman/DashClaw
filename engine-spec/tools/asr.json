@@ -1,0 +1,42 @@
+{
+  "tool": "asr",
+  "noun": "Apple Software Restore",
+  "domain": "sys",
+  "valueFlags": [
+    "--source",
+    "-s",
+    "--target",
+    "-t",
+    "--file"
+  ],
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks a disk image"
+  },
+  "sub": {
+    "restore": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H1.device",
+      "say": "copies a disk image over the disk {target}, erasing what it holds",
+      "target": {
+        "flag": [
+          "--target",
+          "-t"
+        ]
+      },
+      "sayNoTarget": "copies a disk image over a disk, erasing what it holds"
+    },
+    "imagescan": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks a disk image"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of a disk image"
+    }
+  }
+}

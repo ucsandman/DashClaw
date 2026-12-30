@@ -217,6 +217,19 @@ with the same classifier it runs on the command text and keeps the higher of the
 two, so `node buy.mjs` is graded by what the file does rather than by its
 command line. Attach the path alone for a script on a sensitive path.
 
+A harness that hooks tool calls can send the whole call as `tool_call`, next to
+`act` or instead of it: `{ tool, input, cwd?, home?, shell?, branch? }`. `tool`
+and `input` are what the harness was about to run (`{ tool: 'Bash', input: {
+command } }`), and `cwd` and `home` tell the server what a relative path or `~`
+means. It is limited to 64 KB of JSON and 64 levels, secrets in it are redacted
+before it is stored, and approvals stay bound to `act`. When both are sent, the
+stricter reading counts.
+
+The answer then carries `engine: { verdict, rules, explain, confident,
+reversible }`: `allow`, `warn` or `hold`, the reason classes, and one plain
+sentence about what the call does. This is what the engine read, not the
+decision. Your installed policies decide whether a `hold` stops the agent.
+
 `runGoverned()` runs the full loop in one call:
 
 ```javascript
@@ -266,6 +279,8 @@ const res = await claw.guardedFetch(
 **Client-side scrub.** Before an `act` is sent, `Authorization`/`Cookie`/`x-api-key`
 header values are stripped and `oc_live_*`/`sk-*`/`ghp_*`/`Bearer …` tokens and
 `password=`/`token=`/`secret=` substrings are masked in command/body excerpts.
+A mask covers the value only, never the command after it: `token=x;rm -rf ~` is
+sent as `token=[REDACTED];rm -rf ~`, so the server still sees what runs.
 The pure helper is exported for testing: `import { scrubAct } from 'dashclaw'`.
 The server still re-redacts — this is defense in depth, not the only layer.
 

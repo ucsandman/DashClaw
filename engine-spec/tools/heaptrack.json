@@ -1,0 +1,17 @@
+{
+  "tool": "heaptrack",
+  "noun": "heaptrack",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs heaptrack with no program",
+    "handler": "wrap"
+  },
+  "valueFlags": [
+    "-o",
+    "--output",
+    "-p",
+    "--pid"
+  ]
+}

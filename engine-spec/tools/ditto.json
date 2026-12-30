@@ -1,0 +1,29 @@
+{
+  "tool": "ditto",
+  "noun": "ditto",
+  "domain": "fs",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "copies files and folders",
+    "when": [
+      {
+        "flag": [
+          "-c"
+        ],
+        "say": "packs files into an archive"
+      },
+      {
+        "flag": [
+          "-x"
+        ],
+        "say": "unpacks an archive"
+      }
+    ]
+  },
+  "valueFlags": [
+    "--arch",
+    "--bom",
+    "--norsrc"
+  ]
+}

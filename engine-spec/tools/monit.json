@@ -1,0 +1,11 @@
+{
+  "tool": "monit",
+  "noun": "Monit",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "controls services with monit",
+    "handler": "service"
+  }
+}

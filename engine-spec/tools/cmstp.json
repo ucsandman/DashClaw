@@ -1,0 +1,11 @@
+{
+  "tool": "cmstp",
+  "noun": "cmstp",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "say": "runs code through the Windows tool cmstp",
+    "rule": "G.lolbin"
+  }
+}

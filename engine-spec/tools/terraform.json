@@ -28,11 +28,22 @@
   "--queue-exclude-dir",
   "--filter",
   "--log-level",
-  "--terragrunt-log-level"
+  "--terragrunt-log-level",
+  "-chdir",
+  "-organization-name",
+  "-project-name",
+  "-stack-name",
+  "-stack-id",
+  "-configuration-id",
+  "-deployment-group-id",
+  "-deployment-group-name",
+  "-deployment-run-id",
+  "-deployment-names",
+  "-id",
+  "-platform"
  ],
  "env": {
   "flags": [
-   "-var-file",
    "-var",
    "-chdir",
    "-target",
@@ -45,7 +56,10 @@
    "TF_VAR_env",
    "AWS_PROFILE"
   ],
-  "positional": true
+  "positional": true,
+  "fileFlags": [
+   "-var-file"
+  ]
  },
  "sub": {
   "apply": {
@@ -287,8 +301,8 @@
   },
   "state rm": {
    "kind": "destroy",
-   "level": 2,
-   "rule": "H3.tf_state",
+   "level": 1,
+   "rule": "G.tf_state",
    "say": "removes {target} from the Terraform state",
    "flags": [
     "destructive"
@@ -313,8 +327,8 @@
   },
   "state mv": {
    "kind": "change",
-   "level": 2,
-   "rule": "H3.tf_state",
+   "level": 1,
+   "rule": "G.tf_state",
    "say": "moves {target} within the Terraform state",
    "target": {
     "rest": true
@@ -402,6 +416,172 @@
    "kind": "read",
    "level": 0,
    "say": "shows help or version information"
+  },
+  "query": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists existing infrastructure that matches the query files"
+  },
+  "stacks": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a Terraform Stacks command"
+  },
+  "stacks version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the version of Terraform Stacks"
+  },
+  "stacks list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the stacks"
+  },
+  "stacks create": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "creates a stack"
+  },
+  "stacks init": {
+   "kind": "change",
+   "level": 0,
+   "say": "prepares a stack folder"
+  },
+  "stacks validate": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the stack files"
+  },
+  "stacks fmt": {
+   "kind": "change",
+   "level": 0,
+   "say": "formats the stack files"
+  },
+  "stacks diagnostics": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the problems of a stack configuration"
+  },
+  "stacks providers-lock": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the provider lock file of a stack"
+  },
+  "stacks configuration list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the configurations of a stack"
+  },
+  "stacks configuration upload": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "uploads a stack configuration"
+  },
+  "stacks configuration watch": {
+   "kind": "read",
+   "level": 0,
+   "say": "watches a stack configuration"
+  },
+  "stacks configuration fetch": {
+   "kind": "exec",
+   "level": 0,
+   "say": "downloads a stack configuration"
+  },
+  "stacks deployment-group list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the deployment groups of a stack"
+  },
+  "stacks deployment-group watch": {
+   "kind": "read",
+   "level": 0,
+   "say": "watches a deployment group"
+  },
+  "stacks deployment-group rerun": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "runs a deployment group again"
+  },
+  "stacks deployment-group approve-all-plans": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.apply",
+   "say": "approves the infrastructure changes of a deployment group"
+  },
+  "stacks deployment-run list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the deployment runs of a stack"
+  },
+  "stacks deployment-run watch": {
+   "kind": "read",
+   "level": 0,
+   "say": "watches a deployment run"
+  },
+  "stacks deployment-run cancel": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "cancels a deployment run"
+  },
+  "stacks deployment-run approve-all-plans": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.apply",
+   "say": "approves the infrastructure changes of a deployment run"
+  },
+  "stacks migrate translate-config": {
+   "kind": "change",
+   "level": 0,
+   "say": "converts Terraform files to a stack configuration"
+  },
+  "stacks migrate translate-state": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "converts Terraform state to stack state"
+  },
+  "rpcapi": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts the Terraform service for other programs"
+  },
+  "metadata functions": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Terraform functions"
+  },
+  "modules": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the modules of the configuration"
+  },
+  "stacks convert-config": {
+   "kind": "change",
+   "level": 0,
+   "say": "converts Terraform files to a stack configuration"
   }
- }
+ },
+ "always": [
+  {
+   "flag": [
+    "-help",
+    "--help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  },
+  {
+   "re": "^-h$",
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
 }

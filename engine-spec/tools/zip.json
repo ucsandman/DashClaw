@@ -1,10 +1,5 @@
 {
   "tool": "zip",
-  "aliases": [
-    "7z",
-    "7za",
-    "rar"
-  ],
   "noun": "zip",
   "domain": "fs",
   "valueFlags": [

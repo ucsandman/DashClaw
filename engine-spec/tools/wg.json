@@ -1,0 +1,86 @@
+{
+  "tool": "wg",
+  "noun": "WireGuard",
+  "domain": "net",
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the WireGuard interfaces"
+    },
+    "show": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the WireGuard interfaces",
+      "when": [
+        {
+          "re": "^(?:private-key|preshared-keys|dump)$",
+          "level": 2,
+          "rule": "H5.secret_print",
+          "say": "prints WireGuard private keys"
+        }
+      ]
+    },
+    "showconf": {
+      "kind": "read",
+      "level": 2,
+      "rule": "H5.secret_print",
+      "say": "prints the WireGuard configuration {target}, including its private key",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "prints a WireGuard configuration, including its private key"
+    },
+    "set": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.network_config",
+      "say": "changes the WireGuard interface {target}",
+      "target": {
+        "pos": 0
+      }
+    },
+    "setconf": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.network_config",
+      "say": "changes the WireGuard interface {target}",
+      "target": {
+        "pos": 0
+      }
+    },
+    "addconf": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.network_config",
+      "say": "changes the WireGuard interface {target}",
+      "target": {
+        "pos": 0
+      }
+    },
+    "syncconf": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.network_config",
+      "say": "changes the WireGuard interface {target}",
+      "target": {
+        "pos": 0
+      }
+    },
+    "genkey": {
+      "kind": "exec",
+      "level": 0,
+      "say": "generates a WireGuard key"
+    },
+    "genpsk": {
+      "kind": "exec",
+      "level": 0,
+      "say": "generates a WireGuard key"
+    },
+    "pubkey": {
+      "kind": "exec",
+      "level": 0,
+      "say": "derives a WireGuard public key"
+    }
+  }
+}

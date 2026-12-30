@@ -341,6 +341,10 @@ const OPERATOR_APPROVAL_WINDOW_MINUTES = 15;
  * ever tightens a grant, it never loosens one. Approving act X can no longer
  * authorize a different act Y that shares the tuple.
  *
+ * Call binding (call-fingerprint.ts): the hook masks secrets, so two different
+ * calls can carry the same act. An approval whose call had a fingerprint covers
+ * a retry with that fingerprint only.
+ *
  * Like allow_grant, this can NEVER override block — blocks are absolute.
  * Best-effort: a lookup failure (including a pre-0045 schema missing the
  * column) leaves the decision at require_approval (fails closed).
@@ -351,36 +355,19 @@ export async function applyOperatorApprovalGrant(deps: GuardPhaseDeps, acc: Guar
   if (!Array.isArray(context.client_capabilities) || !context.client_capabilities.includes('execution_claims')) return;
   if (!context.agent_id || !context.declared_goal) return;
   try {
-    const actionType = context.action_type ?? null;
-    // Recomputed server-side from the retry's act — a NULL here (no act on
-    // the retry) can only match rows that were never act-stamped.
-    const retryActHash = computeActContentHash(context.act);
-    const rows = await sql`
-        SELECT action_id, approved_by, act_content_hash
-        FROM action_records AS approval
-        WHERE org_id = ${orgId}
-          AND agent_id = ${context.agent_id}
-          AND declared_goal = ${context.declared_goal}
-          AND (${actionType}::text IS NULL OR action_type = ${actionType})
-          AND act_content_hash IS NOT DISTINCT FROM ${retryActHash}::text
-          AND execution_protocol = 1
-          AND (${context._execution_principal_id ?? null}::text IS NULL
-            OR created_by = ${context._execution_principal_id ?? null}
-            OR (action_type = 'containment_promote' AND EXISTS (
-              SELECT 1 FROM action_records origin WHERE origin.action_id = approval.parent_action_id
-                AND origin.org_id = approval.org_id AND origin.agent_id = approval.agent_id
-                AND origin.created_by = ${context._execution_principal_id ?? null}
-            )))
-          AND approved_by IS NOT NULL
-          AND approved_by <> ''
-          AND approved_at > NOW() - make_interval(mins => ${OPERATOR_APPROVAL_WINDOW_MINUTES})
-          AND approval_grant_used_at IS NULL
-          AND execution_claimed_at IS NULL
-          AND status = 'running' AND outcome_status = 'pending'
-        ORDER BY (action_id = ${context.action_id ?? null}) DESC NULLS LAST, approved_at DESC
-        LIMIT 1
-    `;
-    const grant = rows[0];
+    const { findOperatorApprovalGrant } = await import('../repositories/actions.repository.execution');
+    const grant = await findOperatorApprovalGrant(sql as never, orgId, {
+      agentId: context.agent_id,
+      actionType: context.action_type ?? null,
+      declaredGoal: context.declared_goal,
+      // Recomputed server-side from the retry's act: null here (no act on the
+      // retry) can only match rows that were never act-stamped.
+      actHash: computeActContentHash(context.act),
+      principalId: (context._execution_principal_id as string | undefined) ?? null,
+      actionId: (context.action_id as string | undefined) ?? null,
+      windowMinutes: OPERATOR_APPROVAL_WINDOW_MINUTES,
+      callSeal: context._call_seal ?? null,
+    });
     if (!grant) return;
     acc.executionAuthorization = { kind: 'operator', id: String(grant.action_id) };
     acc.warnings.push(

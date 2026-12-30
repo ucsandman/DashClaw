@@ -1,0 +1,11 @@
+{
+  "tool": "remove-adgroupmember",
+  "noun": "the user directory",
+  "domain": "cloud",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "G.user_change",
+    "say": "takes an account out of a directory group"
+  }
+}

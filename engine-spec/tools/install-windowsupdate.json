@@ -1,0 +1,24 @@
+{
+  "tool": "install-windowsupdate",
+  "noun": "Install-WindowsUpdate",
+  "domain": "pkg",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "N.system_change",
+    "say": "installs Windows updates",
+    "when": [
+      {
+        "flag": [
+          "-AutoReboot",
+          "-autoreboot",
+          "-ForceReboot"
+        ],
+        "kind": "destroy",
+        "level": 2,
+        "rule": "H9.power",
+        "say": "installs Windows updates and restarts this machine"
+      }
+    ]
+  }
+}

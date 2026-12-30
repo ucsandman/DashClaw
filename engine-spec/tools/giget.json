@@ -1,0 +1,41 @@
+{
+  "tool": "giget",
+  "noun": "giget",
+  "domain": "pkg",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "downloads a project template",
+    "when": [
+      {
+        "flag": [
+          "--force-clean"
+        ],
+        "kind": "destroy",
+        "level": 1,
+        "rule": "G.clean_folder",
+        "say": "empties a folder and downloads a project template into it"
+      },
+      {
+        "all": [
+          {
+            "flag": [
+              "--force-clean"
+            ]
+          },
+          {
+            "pos": 1,
+            "re": "^(?:[.]/?|[.][.]/?|~/?|/)$"
+          }
+        ],
+        "kind": "destroy",
+        "level": 2,
+        "rule": "H1.cwd",
+        "say": "empties {target} and downloads a project template into it",
+        "target": {
+          "pos": 1
+        }
+      }
+    ]
+  }
+}

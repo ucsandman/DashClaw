@@ -36,10 +36,7 @@
   "generate": {
    "kind": "change",
    "level": 0,
-   "say": "generates a Drizzle migration",
-   "flags": [
-    "database"
-   ]
+   "say": "generates a Drizzle migration"
   },
   "migrate": {
    "kind": "change",
@@ -151,10 +148,7 @@
   "generate:pg": {
    "kind": "change",
    "level": 0,
-   "say": "generates a Drizzle migration",
-   "flags": [
-    "database"
-   ]
+   "say": "generates a Drizzle migration"
   },
   "push:pg": {
    "kind": "change",
@@ -213,10 +207,7 @@
   "generate:mysql": {
    "kind": "change",
    "level": 0,
-   "say": "generates a Drizzle migration",
-   "flags": [
-    "database"
-   ]
+   "say": "generates a Drizzle migration"
   },
   "push:mysql": {
    "kind": "change",
@@ -275,10 +266,7 @@
   "generate:sqlite": {
    "kind": "change",
    "level": 0,
-   "say": "generates a Drizzle migration",
-   "flags": [
-    "database"
-   ]
+   "say": "generates a Drizzle migration"
   },
   "push:sqlite": {
    "kind": "change",

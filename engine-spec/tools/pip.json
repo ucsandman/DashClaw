@@ -6,19 +6,23 @@
   "install": {
    "kind": "change",
    "level": 0,
-   "say": "installs Python packages",
+   "say": "installs the Python package{s} {target}",
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "installs Python packages",
+   "target": {
+    "names": true
+   }
   },
   "uninstall": {
    "kind": "change",
    "level": 0,
-   "say": "uninstalls the Python package {target}",
+   "say": "removes the Python package{s} {target}",
    "target": {
-    "pos": 0
+    "names": true
    },
-   "sayNoTarget": "uninstalls Python packages",
+   "sayNoTarget": "removes Python packages",
    "flags": [
     "package"
    ]
@@ -138,6 +142,23 @@
   "--proxy",
   "-e",
   "--editable",
-  "--trusted-host"
+  "--trusted-host",
+  "--platform",
+  "--only-binary",
+  "--no-binary",
+  "--python-version",
+  "--progress-bar",
+  "--timeout",
+  "--retries",
+  "--cache-dir",
+  "--src",
+  "--upgrade-strategy",
+  "--config-settings",
+  "--use-feature",
+  "--log",
+  "--report",
+  "--cert",
+  "--abi",
+  "--implementation"
  ]
 }

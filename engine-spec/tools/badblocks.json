@@ -1,0 +1,35 @@
+{
+  "tool": "badblocks",
+  "noun": "badblocks",
+  "domain": "sys",
+  "valueFlags": [
+    "-b",
+    "-c",
+    "-e",
+    "-d",
+    "-i",
+    "-o",
+    "-p",
+    "-t"
+  ],
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "checks {target} for bad blocks",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "checks a disk for bad blocks",
+    "when": [
+      {
+        "flag": [
+          "-w"
+        ],
+        "kind": "destroy",
+        "level": 2,
+        "rule": "H1.device",
+        "say": "overwrites every block of {target} with test patterns"
+      }
+    ]
+  }
+}

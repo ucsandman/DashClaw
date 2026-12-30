@@ -6,13 +6,14 @@
   "install": {
    "kind": "change",
    "level": 0,
-   "say": "installs the NuGet package {target}",
+   "say": "installs the NuGet package{s} {target}",
    "target": {
-    "pos": 0
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "installs NuGet packages"
   },
   "restore": {
    "kind": "change",

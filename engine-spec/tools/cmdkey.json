@@ -1,0 +1,33 @@
+{
+  "tool": "cmdkey",
+  "noun": "the Windows credential store",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "lists the stored Windows credentials",
+    "when": [
+      {
+        "re": "^/(?:[aA][dD][dD]|[gG][eE][nN][eE][rR][iI][cC])",
+        "kind": "change",
+        "level": 2,
+        "rule": "H6.credential_store",
+        "say": "saves a password in the Windows credential store"
+      },
+      {
+        "re": "^/[dD][eE][lL][eE][tT][eE]",
+        "kind": "destroy",
+        "level": 1,
+        "rule": "G.credential_change",
+        "say": "deletes a stored Windows credential"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the stored Windows credentials"
+    }
+  }
+}

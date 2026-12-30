@@ -1,0 +1,11 @@
+{
+  "tool": "update-mguser",
+  "noun": "the user directory",
+  "domain": "cloud",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes a user in the directory",
+    "rule": "G.user_change"
+  }
+}

@@ -36,6 +36,7 @@ import urllib.error
 
 # Import the shared HTTP retry helper from the sibling intel package.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from dashclaw_agent_intel import settings_files
 from dashclaw_agent_intel.http_client import request_with_retry, encode_json_body
 from dashclaw_agent_intel.stop_state import (
     log_hook_error as _log_hook_error,
@@ -68,59 +69,11 @@ from dashclaw_agent_intel.stop_transcript import (
 )
 
 # ---------------------------------------------------------------------------
-# Env loading — pretool/posttool load from .env.local + .env before reading
-# DASHCLAW_* config; stop needs the same so tokens actually PATCH back
-# instead of hitting an empty URL with an empty API key. Without this,
-# the Stop hook silently fails for every session that doesn't inherit
-# the vars from the shell — which is most real Claude Code sessions.
+# Settings files. The same loader as pretool and posttool, so tokens PATCH back
+# to the server that has the action. Without it the Stop hook silently fails for
+# every session that doesn't inherit the vars from the shell, which is most
+# real Claude Code sessions. The pretool hook names the lines not followed.
 # ---------------------------------------------------------------------------
-
-def _apply_env_line(line):
-    line = line.strip()
-    if not line or line.startswith("#") or "=" not in line:
-        return
-    key, _, val = line.partition("=")
-    key = key.strip()
-    val = val.strip().strip('"').strip("'")
-    if " #" in val:
-        val = val[:val.index(" #")].strip()
-    if key and key not in os.environ:
-        os.environ[key] = val
-
-
-def _apply_env_file(env_path):
-    try:
-        with open(env_path, encoding="utf-8") as f:
-            for line in f:
-                _apply_env_line(line)
-    except FileNotFoundError:
-        return
-
-
-def _load_dotenv():
-    # Test isolation escape hatch: when DASHCLAW_DISABLE_DOTENV is set, skip
-    # the .env walk entirely so the subprocess only sees env vars the test
-    # explicitly passed in. Never set this in production.
-    if os.environ.get("DASHCLAW_DISABLE_DOTENV"):
-        return
-    # Walk up from the hook file's directory looking for env files. Works
-    # whether this runs from hooks/X.py (project root is one parent up) or
-    # from .claude/hooks/X.py after install-hooks runs (project root is two
-    # parents up). Earlier files win because of `key not in os.environ`.
-    tried = set()
-    current = os.path.abspath(os.path.dirname(__file__))
-    for _ in range(5):
-        for fname in (".env.local", ".env"):
-            env_path = os.path.join(current, fname)
-            if env_path in tried:
-                continue
-            tried.add(env_path)
-            _apply_env_file(env_path)
-        parent = os.path.dirname(current)
-        if parent == current:
-            break
-        current = parent
-
 
 def _resolve_base_url(base_explicit, url_explicit):
     """Resolve DASHCLAW_BASE_URL/DASHCLAW_URL with explicit-env-beats-dotenv
@@ -141,13 +94,12 @@ def _resolve_base_url(base_explicit, url_explicit):
     return base_val or url_val
 
 
-# Captured BEFORE _load_dotenv() fills gaps, so _resolve_base_url can tell an
-# explicitly-exported value apart from one that only exists because dotenv
-# populated it.
+# Captured BEFORE the files are loaded, so _resolve_base_url can tell an
+# explicitly-exported value apart from one that came from a file.
 _BASE_URL_EXPLICIT = "DASHCLAW_BASE_URL" in os.environ
 _URL_EXPLICIT = "DASHCLAW_URL" in os.environ
 
-_load_dotenv()
+settings_files.load(__file__)
 
 # ---------------------------------------------------------------------------
 # Configuration

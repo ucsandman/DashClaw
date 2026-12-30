@@ -1,0 +1,93 @@
+{
+  "tool": "bzr",
+  "aliases": [
+    "brz"
+  ],
+  "noun": "Bazaar",
+  "domain": "git",
+  "valueFlags": [
+    "-m",
+    "--message",
+    "-r",
+    "--revision"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "runs a Bazaar command"
+  },
+  "sub": {
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows changes in the working tree"
+    },
+    "diff": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows changes in the working tree"
+    },
+    "log": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the history"
+    },
+    "commit": {
+      "kind": "change",
+      "level": 0,
+      "say": "commits changes"
+    },
+    "push": {
+      "kind": "change",
+      "level": 0,
+      "say": "pushes commits",
+      "when": [
+        {
+          "flag": [
+            "--overwrite"
+          ],
+          "kind": "destroy",
+          "level": 2,
+          "rule": "H4.force_push_all",
+          "say": "replaces the history of the shared branch"
+        }
+      ]
+    },
+    "revert": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.discard_changes",
+      "say": "throws away uncommitted changes"
+    },
+    "uncommit": {
+      "kind": "change",
+      "level": 0,
+      "say": "takes back the last commit"
+    },
+    "clean-tree": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.git_clean",
+      "say": "deletes files that Bazaar does not track",
+      "when": [
+        {
+          "flag": [
+            "--ignored"
+          ],
+          "level": 2,
+          "rule": "H1.git_clean_ignored",
+          "say": "deletes untracked and ignored files, which includes env files and local databases"
+        },
+        {
+          "flag": [
+            "--dry-run"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "lists files that a clean would delete"
+        }
+      ]
+    }
+  }
+}

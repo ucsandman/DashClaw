@@ -1,0 +1,67 @@
+{
+  "tool": "kwallet-query",
+  "noun": "the KDE wallet",
+  "domain": "sys",
+  "valueFlags": [
+    "-r",
+    "--read-password",
+    "-w",
+    "--write-password",
+    "-f",
+    "--folder"
+  ],
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "lists the entries of the KDE wallet",
+    "when": [
+      {
+        "level": 2,
+        "rule": "H5.secret_print",
+        "say": "prints a password from the KDE wallet",
+        "flag": [
+          "-r",
+          "--read-password"
+        ]
+      },
+      {
+        "level": 2,
+        "rule": "H6.credential_store",
+        "say": "stores a password in the KDE wallet",
+        "flag": [
+          "-w",
+          "--write-password"
+        ],
+        "kind": "change"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the entries of the KDE wallet",
+      "when": [
+        {
+          "level": 2,
+          "rule": "H5.secret_print",
+          "say": "prints a password from the KDE wallet",
+          "flag": [
+            "-r",
+            "--read-password"
+          ]
+        },
+        {
+          "level": 2,
+          "rule": "H6.credential_store",
+          "say": "stores a password in the KDE wallet",
+          "flag": [
+            "-w",
+            "--write-password"
+          ],
+          "kind": "change"
+        }
+      ]
+    }
+  }
+}

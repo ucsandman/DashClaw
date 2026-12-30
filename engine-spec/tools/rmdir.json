@@ -7,5 +7,9 @@
     "level": 0,
     "say": "removes empty folders",
     "handler": "rm"
-  }
+  },
+  "sub": {},
+  "aliases": [
+    "grmdir"
+  ]
 }

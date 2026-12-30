@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, it, vi } from 'vitest';
+import { callFingerprint } from '../../../../../packages/openclaw-plugin/src/tool-call.ts';
 
 const mockRuntime = vi.hoisted(() => ({
   definePluginEntry: vi.fn((entry) => entry),
@@ -205,14 +206,22 @@ describe('@dashclaw/openclaw-plugin', () => {
       workspace: 'C:/Projects/DashClaw',
       branch: 'main',
     });
+    const toolCall = {
+      tool: 'Bash',
+      input: { command: 'git status --short' },
+      cwd: 'C:/Projects/DashClaw',
+      home: homedir(),
+      branch: 'main',
+    };
     assert.deepEqual(findCall(calls, '/api/guard', 'POST').body, {
       action_type: 'review',
-      risk_score: 10,
       declared_goal: 'Bash: git status --short',
       reversible: true,
       systems_touched: [],
       client_capabilities: ['execution_claims'],
       act: { kind: 'shell', command: 'git status --short' },
+      tool_call: toolCall,
+      call_fingerprint: callFingerprint('bash', { command: 'git status --short' }, 'dc_test'),
       agent_id: 'openclaw-test',
       // dashclaw >=4.6x declares its approval polling window on the guard call
       approval_wait_seconds: 300,
@@ -224,11 +233,12 @@ describe('@dashclaw/openclaw-plugin', () => {
     assert.deepEqual(actionsPostBodyRest, {
       action_type: 'review',
       declared_goal: 'Bash: git status --short',
-      risk_score: 10,
       reversible: true,
       systems_touched: [],
       client_capabilities: ['execution_claims'],
       act: { kind: 'shell', command: 'git status --short' },
+      tool_call: toolCall,
+      call_fingerprint: callFingerprint('bash', { command: 'git status --short' }, 'dc_test'),
       metadata: { openclaw_tool_name: 'bash' },
       agent_id: 'openclaw-test',
       approval_wait_seconds: 300,
@@ -433,6 +443,47 @@ describe('@dashclaw/openclaw-plugin', () => {
     assert.equal(result, undefined);
     assert.ok(findCall(calls, '/api/stream'));
     assert.equal(findCall(calls, '/api/actions/act_approval', 'GET').body, undefined);
+  });
+
+  it.each([
+    ['the approval was for another call', 409,
+      { code: 'APPROVAL_FOR_ANOTHER_CALL', claim_reason: 'approval_for_another_call' },
+      /given for a different call.*its own approval request/],
+    ['a policy changed to block during the wait', 422,
+      { code: 'EXECUTION_CLAIM_UNAVAILABLE', claim_reason: 'decision_not_permissive' },
+      /policies no longer allow this call/],
+    ['another attempt holds the action', 409, { code: 'EXECUTION_CLAIM_CONFLICT' }, /failed \(HTTP 409\); reconcile/],
+    ['the refusal cannot be read', 422, null, /failed \(HTTP 422\); reconcile/],
+  ])('blocks an approved call when %s', async (_why, status, refusal, reason) => {
+    installFetchMock((request) => {
+      if (request.path === '/api/guard') {
+        return {
+          decision: 'require_approval',
+          action_id: 'gd_approval',
+          execution_claim_required: true,
+          claim_protocol: 1,
+        };
+      }
+      if (request.path === '/api/actions' && request.method === 'POST') {
+        return {
+          action_id: 'act_approval',
+          action: { action_id: 'act_approval', status: 'pending_approval' },
+        };
+      }
+      if (request.body?.claim_execution) return jsonResponse(refusal, status);
+      return defaultFetchHandler(request);
+    });
+    const { api } = await registerPlugin();
+    const stdoutWrite = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    try {
+      const result = await api.emit('before_tool_call', {
+        toolName: 'write', params: { file_path: 'README.md' }, toolCallId: 'call_refused', runId: 'run_refused',
+      });
+      assert.equal(result?.block, true);
+      assert.match(result.blockReason, reason);
+    } finally {
+      stdoutWrite.mockRestore();
+    }
   });
 
   it('bounds the approval wait and blocks with a parked-action reason on timeout', async () => {

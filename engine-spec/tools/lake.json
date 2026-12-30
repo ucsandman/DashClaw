@@ -1,0 +1,91 @@
+{
+  "tool": "lake",
+  "noun": "Lean",
+  "domain": "build",
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?(?:version|v)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "build": {
+      "kind": "exec",
+      "level": 0,
+      "say": "builds the Lean project"
+    },
+    "update": {
+      "kind": "change",
+      "level": 0,
+      "say": "updates the packages of the Lean project"
+    },
+    "exe": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a program of the Lean project"
+    },
+    "exec": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a program of the Lean project"
+    },
+    "env": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a command with the settings of the Lean project",
+      "exec": {
+        "fromPos": 0
+      }
+    },
+    "new": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a Lean project"
+    },
+    "init": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a Lean project"
+    },
+    "clean": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes the build files of the Lean project"
+    },
+    "test": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the tests of the Lean project"
+    },
+    "lint": {
+      "kind": "exec",
+      "level": 0,
+      "say": "checks the code of the Lean project"
+    },
+    "script": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a script of the Lean project"
+    },
+    "cache": {
+      "kind": "exec",
+      "level": 0,
+      "say": "works with the Lean build cache"
+    },
+    "help": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows help for Lean"
+    }
+  }
+}

@@ -1,0 +1,90 @@
+{
+  "tool": "git-town",
+  "noun": "Git Town",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "works with feature branches"
+  },
+  "sub": {
+    "sync": {
+      "kind": "change",
+      "level": 0,
+      "say": "updates the branch from the remote and pushes it"
+    },
+    "hack": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a feature branch"
+    },
+    "append": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a stacked branch"
+    },
+    "prepend": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a stacked branch"
+    },
+    "propose": {
+      "kind": "change",
+      "level": 0,
+      "say": "opens a pull request"
+    },
+    "ship": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "merges the feature branch into the main branch and pushes it"
+    },
+    "delete": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.remote_branch_delete",
+      "say": "deletes a branch here and on the remote"
+    },
+    "kill": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.remote_branch_delete",
+      "say": "deletes a branch here and on the remote"
+    },
+    "switch": {
+      "kind": "change",
+      "level": 0,
+      "say": "switches branch"
+    },
+    "branch": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the branches"
+    },
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of the last command"
+    },
+    "config": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the Git Town settings"
+    },
+    "undo": {
+      "kind": "change",
+      "level": 0,
+      "say": "undoes the last command"
+    },
+    "continue": {
+      "kind": "change",
+      "level": 0,
+      "say": "goes on with the last command"
+    },
+    "skip": {
+      "kind": "change",
+      "level": 0,
+      "say": "skips a branch"
+    }
+  }
+}

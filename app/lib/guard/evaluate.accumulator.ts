@@ -47,7 +47,7 @@ function redactByPath(obj: unknown, path: unknown, marker: unknown): void {
   }
 }
 
-function redactAny(value: unknown, findings: unknown[]): unknown {
+export function redactAny(value: unknown, findings: unknown[]): unknown {
   if (typeof value === 'string') {
     const scan = scanSensitiveData(value);
     if (!scan.clean) findings.push(...scan.findings);
@@ -60,6 +60,33 @@ function redactAny(value: unknown, findings: unknown[]): unknown {
     return out;
   }
   return value;
+}
+
+const SECRET_KEY_RE =
+  /(?:^|[_.-])(?:pass(?:word|wd|phrase)?|secret|token|(?:api|access|private|secret|signing|encryption)[_.-]?key|credentials?|authorization|cookie)s?$/i;
+
+/** True when an argument's NAME says its value is a secret ("client_secret", "apiKey"). */
+function namesSecret(key: string): boolean {
+  return SECRET_KEY_RE.test(key.replace(/([a-z0-9])([A-Z])/g, '$1_$2'));
+}
+
+/**
+ * redactAny for a tool call. An act is one line of text, so its secrets sit next
+ * to the word that names them and the patterns find them. A tool call holds the
+ * name and the value apart ({"password": "hunter2"}), so the name decides here.
+ */
+export function redactToolCall(value: unknown, findings: unknown[], key = ''): unknown {
+  if (typeof value === 'string' && value && namesSecret(key)) {
+    findings.push({ pattern: 'named_secret', category: 'tool_call', severity: 'high', preview: '' });
+    return '[REDACTED]';
+  }
+  if (Array.isArray(value)) return value.map((v) => redactToolCall(v, findings, key));
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) out[String(redactAny(k, findings))] = redactToolCall(v, findings, k);
+    return out;
+  }
+  return redactAny(value, findings);
 }
 
 // Structural shield outcomes persisted with the decision (context._shields).
@@ -163,7 +190,11 @@ export function computeActBindingBlockReason(context: GuardEvalContext, orgId: s
 // SECURITY: do not store raw secrets in guard decision context.
 export function redactContextForLog(context: GuardEvalContext, nonFabStripPaths: Set<string>): unknown {
   const dlpFindings: unknown[] = [];
-  const safeContextForLog = redactAny(context, dlpFindings);
+  // The seal is stored by buildGuardDecisionRow alone: this copy also goes out
+  // on the live event stream.
+  const { tool_call: toolCall, _call_seal: _seal, ...rest } = context;
+  const safeContextForLog = redactAny(rest, dlpFindings) as Record<string, unknown>;
+  if (toolCall !== undefined) safeContextForLog.tool_call = redactToolCall(toolCall, dlpFindings);
   if (dlpFindings.length > 0) {
     console.warn(`[Guard] Redacted ${dlpFindings.length} sensitive pattern(s) from guard_decisions.context before storing.`);
   }

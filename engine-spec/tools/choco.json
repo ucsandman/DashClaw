@@ -6,10 +6,14 @@
   "install": {
    "kind": "change",
    "level": 0,
-   "say": "installs or updates Chocolatey packages",
+   "say": "installs the Chocolatey package{s} {target}",
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "installs Chocolatey packages",
+   "target": {
+    "names": true
+   }
   },
   "upgrade": {
    "kind": "change",
@@ -22,14 +26,15 @@
   "uninstall": {
    "kind": "destroy",
    "level": 1,
-   "say": "removes Chocolatey packages",
+   "say": "removes the Chocolatey package{s} {target}",
    "rule": "G.pkg_remove",
    "target": {
-    "rest": true
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "removes Chocolatey packages"
   },
   "list": {
    "kind": "read",
@@ -81,6 +86,21 @@
    "kind": "change",
    "level": 0,
    "say": "saves a Chocolatey API key"
+  },
+  "config list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Chocolatey settings"
+  },
+  "config get": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows a Chocolatey setting"
+  },
+  "config set": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes a Chocolatey setting"
   }
  },
  "aliases": [
@@ -91,6 +111,14 @@
   "-s",
   "--version",
   "--api-key",
-  "-k"
+  "-k",
+  "--params",
+  "--package-parameters",
+  "--install-arguments",
+  "--ia",
+  "--timeout",
+  "--execution-timeout",
+  "--installargs",
+  "--params-global"
  ]
 }

@@ -1,0 +1,78 @@
+{
+  "tool": "manage-bde",
+  "noun": "BitLocker",
+  "domain": "sys",
+  "aliases": [
+    "manage-bde.exe"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "G.disk_encryption",
+    "say": "changes BitLocker disk encryption",
+    "when": [
+      {
+        "re": "^-[sS][tT][aA][tT][uU][sS]$",
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "shows the state of BitLocker disk encryption"
+      },
+      {
+        "level": 2,
+        "rule": "H5.secret_print",
+        "say": "prints the BitLocker recovery key of a drive",
+        "re": "^-[gG][eE][tT]$",
+        "kind": "read"
+      },
+      {
+        "level": 2,
+        "rule": "H10.encryption_off",
+        "say": "turns off BitLocker disk encryption",
+        "re": "^-[oO][fF][fF]$"
+      },
+      {
+        "level": 2,
+        "rule": "H10.lockout",
+        "say": "locks a BitLocker drive until somebody types its recovery key",
+        "re": "^-[fF][oO][rR][cC][eE][rR][eE][cC][oO][vV][eE][rR][yY]$|^-[fF][rR]$"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.disk_encryption",
+      "say": "changes BitLocker disk encryption",
+      "when": [
+        {
+          "re": "^-[sS][tT][aA][tT][uU][sS]$",
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "shows the state of BitLocker disk encryption"
+        },
+        {
+          "level": 2,
+          "rule": "H5.secret_print",
+          "say": "prints the BitLocker recovery key of a drive",
+          "re": "^-[gG][eE][tT]$",
+          "kind": "read"
+        },
+        {
+          "level": 2,
+          "rule": "H10.encryption_off",
+          "say": "turns off BitLocker disk encryption",
+          "re": "^-[oO][fF][fF]$"
+        },
+        {
+          "level": 2,
+          "rule": "H10.lockout",
+          "say": "locks a BitLocker drive until somebody types its recovery key",
+          "re": "^-[fF][oO][rR][cC][eE][rR][eE][cC][oO][vV][eE][rR][yY]$|^-[fF][rR]$"
+        }
+      ]
+    }
+  }
+}

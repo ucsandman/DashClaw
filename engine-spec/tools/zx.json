@@ -1,0 +1,11 @@
+{
+  "tool": "zx",
+  "noun": "zx",
+  "domain": "lang",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a zx script",
+    "handler": "interp"
+  }
+}

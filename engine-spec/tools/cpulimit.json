@@ -1,0 +1,19 @@
+{
+  "tool": "cpulimit",
+  "noun": "cpulimit",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "limits how much processor time a program may use",
+    "handler": "wrap"
+  },
+  "valueFlags": [
+    "-l",
+    "--limit",
+    "-p",
+    "--pid",
+    "-e",
+    "--exe"
+  ]
+}

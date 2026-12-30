@@ -1,0 +1,11 @@
+{
+  "tool": "disable-localuser",
+  "noun": "user accounts",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "blocks a local account from signing in",
+    "rule": "G.user_change"
+  }
+}

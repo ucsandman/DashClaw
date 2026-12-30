@@ -1,0 +1,20 @@
+{
+  "tool": "devtunnel",
+  "noun": "dev tunnels",
+  "domain": "net",
+  "fallback": {
+    "kind": "send",
+    "level": 1,
+    "say": "opens a tunnel from the internet to this machine",
+    "rule": "G.tunnel",
+    "when": [
+      {
+        "re": "^(?:list|show|user|login|logout|token)$",
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "shows or signs in to dev tunnels"
+      }
+    ]
+  }
+}

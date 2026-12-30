@@ -1,226 +1,378 @@
 {
- "tool": "ansible",
- "noun": "Ansible",
- "domain": "iac",
- "fallback": {
-  "kind": "exec",
-  "level": 1,
-  "rule": "G.prod_change",
-  "say": "runs an Ansible command on the hosts {target}",
-  "target": {
-   "pos": 0
-  },
-  "exec": {
-   "flag": [
-    "-a",
-    "--args"
-   ],
-   "remote": true
-  },
-  "sayNoTarget": "runs an Ansible command on hosts",
-  "when": [
-   {
-    "flag": [
-     "-m",
-     "--module-name"
-    ],
-    "exec": {},
-    "say": "runs an Ansible module on the hosts {target}",
-    "sayNoTarget": "runs an Ansible module on hosts"
-   },
-   {
-    "flag": [
-     "-m",
-     "--module-name"
-    ],
-    "re": "^(?:ansible[.]builtin[.])?(?:shell|command|raw)$",
+  "tool": "ansible",
+  "noun": "Ansible",
+  "domain": "iac",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "rule": "G.prod_change",
+    "say": "runs an Ansible command on the hosts {target}",
+    "target": {
+      "pos": 0
+    },
     "exec": {
-     "flag": [
-      "-a",
-      "--args"
-     ],
-     "remote": true
-    },
-    "say": "runs a shell command on the hosts {target}",
-    "sayNoTarget": "runs a shell command on hosts"
-   },
-   {
-    "flag": [
-     "-m",
-     "--module-name"
-    ],
-    "re": "^(?:ansible[.]builtin[.])?(?:ping|setup|debug|stat)$",
-    "kind": "read",
-    "level": 0,
-    "rule": "",
-    "exec": {},
-    "say": "reads facts from the hosts {target}",
-    "sayNoTarget": "reads facts from hosts"
-   },
-   {
-    "flag": [
-     "--check",
-     "-C"
-    ],
-    "kind": "read",
-    "level": 0,
-    "rule": "",
-    "exec": {},
-    "say": "checks an Ansible command without changing hosts",
-    "sayNoTarget": "checks an Ansible command without changing hosts"
-   },
-   {
-    "flag": [
-     "--list-hosts",
-     "--version",
-     "-h",
-     "--help"
-    ],
-    "kind": "read",
-    "level": 0,
-    "rule": "",
-    "exec": {},
-    "say": "lists Ansible hosts or version information",
-    "sayNoTarget": "lists Ansible hosts or version information"
-   }
-  ]
- },
- "valueFlags": [
-  "-i",
-  "--inventory",
-  "-l",
-  "--limit",
-  "-e",
-  "--extra-vars",
-  "-m",
-  "--module-name",
-  "-a",
-  "--args",
-  "-u",
-  "--user",
-  "-t",
-  "--tags",
-  "--skip-tags",
-  "-f",
-  "--forks",
-  "--private-key",
-  "--key-file",
-  "--vault-password-file",
-  "--vault-id",
-  "-c",
-  "--connection",
-  "-T",
-  "--timeout",
-  "--become-user",
-  "--become-method",
-  "-M",
-  "--module-path",
-  "--start-at-task",
-  "-B",
-  "-P",
-  "--poll",
-  "--background",
-  "--ssh-common-args",
-  "--ssh-extra-args"
- ],
- "env": {
-  "flags": [
-   "-i",
-   "--inventory",
-   "-l",
-   "--limit",
-   "-e",
-   "--extra-vars"
-  ],
-  "vars": [
-   "ANSIBLE_INVENTORY",
-   "ANSIBLE_CONFIG"
-  ],
-  "positional": true
- },
- "sub": {
-  "": {
-   "kind": "exec",
-   "level": 1,
-   "rule": "G.prod_change",
-   "say": "runs an Ansible command on the hosts {target}",
-   "target": {
-    "pos": 0
-   },
-   "exec": {
-    "flag": [
-     "-a",
-     "--args"
-    ],
-    "remote": true
-   },
-   "sayNoTarget": "runs an Ansible command on hosts",
-   "when": [
-    {
-     "flag": [
-      "-m",
-      "--module-name"
-     ],
-     "exec": {},
-     "say": "runs an Ansible module on the hosts {target}",
-     "sayNoTarget": "runs an Ansible module on hosts"
-    },
-    {
-     "flag": [
-      "-m",
-      "--module-name"
-     ],
-     "re": "^(?:ansible[.]builtin[.])?(?:shell|command|raw)$",
-     "exec": {
       "flag": [
-       "-a",
-       "--args"
+        "-a",
+        "--args"
       ],
       "remote": true
-     },
-     "say": "runs a shell command on the hosts {target}",
-     "sayNoTarget": "runs a shell command on hosts"
     },
-    {
-     "flag": [
-      "-m",
-      "--module-name"
-     ],
-     "re": "^(?:ansible[.]builtin[.])?(?:ping|setup|debug|stat)$",
-     "kind": "read",
-     "level": 0,
-     "rule": "",
-     "exec": {},
-     "say": "reads facts from the hosts {target}",
-     "sayNoTarget": "reads facts from hosts"
-    },
-    {
-     "flag": [
-      "--check",
-      "-C"
-     ],
-     "kind": "read",
-     "level": 0,
-     "rule": "",
-     "exec": {},
-     "say": "checks an Ansible command without changing hosts",
-     "sayNoTarget": "checks an Ansible command without changing hosts"
-    },
-    {
-     "flag": [
-      "--list-hosts",
-      "--version",
-      "-h",
-      "--help"
-     ],
-     "kind": "read",
-     "level": 0,
-     "rule": "",
-     "exec": {},
-     "say": "lists Ansible hosts or version information",
-     "sayNoTarget": "lists Ansible hosts or version information"
+    "sayNoTarget": "runs an Ansible command on hosts",
+    "when": [
+      {
+        "flag": [
+          "-m",
+          "--module-name"
+        ],
+        "exec": {},
+        "say": "runs an Ansible module on the hosts {target}",
+        "sayNoTarget": "runs an Ansible module on hosts"
+      },
+      {
+        "flag": [
+          "-m",
+          "--module-name"
+        ],
+        "re": "^(?:ansible[.]builtin[.])?(?:shell|command|raw)$",
+        "exec": {
+          "flag": [
+            "-a",
+            "--args"
+          ],
+          "remote": true
+        },
+        "say": "runs a shell command on the hosts {target}",
+        "sayNoTarget": "runs a shell command on hosts"
+      },
+      {
+        "all": [
+          {
+            "flag": [
+              "-m",
+              "--module-name"
+            ],
+            "re": "(?:^|[.])(?:postgresql_db|postgresql_schema|postgresql_table|mysql_db|mssql_db|mongodb_db|influxdb_database|clickhouse_db|cassandra_keyspace)$"
+          },
+          {
+            "flag": [
+              "-a",
+              "--args"
+            ],
+            "re": "state(?:=| ?: ?)[\"']?absent"
+          }
+        ],
+        "kind": "destroy",
+        "level": 2,
+        "rule": "H2.drop_database",
+        "say": "drops a database on the hosts {target} with an Ansible module",
+        "flags": [
+          "destructive"
+        ]
+      },
+      {
+        "all": [
+          {
+            "flag": [
+              "-m",
+              "--module-name"
+            ],
+            "re": "^(?:amazon[.]aws|community[.]aws|google[.]cloud|azure[.]azcollection|community[.]digitalocean|hetzner[.]hcloud|openstack[.]cloud|kubernetes[.]core|community[.]docker)[.][a-z0-9_]+$|(?:^|[.])(?:dynamodb_table|s3_bucket|s3_object|ec2|ec2_instance|ec2_vol|ec2_snapshot|ec2_vpc_net|rds|rds_instance|rds_cluster|eks_cluster|efs|elasticache|cloudformation|route53|route53_zone|iam_user|iam_role|kms_key|redshift|docker_volume|k8s|gcp_[a-z_]+|azure_rm_[a-z_]+|digital_ocean[a-z_]*|hcloud_[a-z_]+)$"
+          },
+          {
+            "flag": [
+              "-a",
+              "--args"
+            ],
+            "re": "state(?:=| ?: ?)[\"']?absent"
+          }
+        ],
+        "kind": "destroy",
+        "level": 2,
+        "rule": "H3.cloud_delete",
+        "say": "deletes a cloud resource with an Ansible module",
+        "flags": [
+          "destructive"
+        ],
+        "sayNoTarget": "deletes a cloud resource with an Ansible module",
+        "envSensitive": false
+      },
+      {
+        "all": [
+          {
+            "flag": [
+              "-m",
+              "--module-name"
+            ],
+            "re": "(?:^|[.])file$"
+          },
+          {
+            "flag": [
+              "-a",
+              "--args"
+            ],
+            "re": "state(?:=| ?: ?)[\"']?absent"
+          },
+          {
+            "flag": [
+              "-a",
+              "--args"
+            ],
+            "re": "(?:path|dest|name)=/(?:etc|var|var/lib(?:/[a-z0-9_-]+)?|usr|boot|home|srv|opt|root|lib|bin)?/?(?: |$)"
+          }
+        ],
+        "kind": "destroy",
+        "level": 2,
+        "rule": "H1.system_path",
+        "say": "deletes a system or data folder on the hosts {target}",
+        "flags": [
+          "destructive"
+        ]
+      },
+      {
+        "flag": [
+          "-m",
+          "--module-name"
+        ],
+        "re": "^(?:ansible[.]builtin[.])?(?:ping|setup|debug|stat)$",
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "exec": {},
+        "say": "reads facts from the hosts {target}",
+        "sayNoTarget": "reads facts from hosts"
+      },
+      {
+        "flag": [
+          "--check",
+          "-C"
+        ],
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "exec": {},
+        "say": "checks an Ansible command without changing hosts",
+        "sayNoTarget": "checks an Ansible command without changing hosts"
+      },
+      {
+        "flag": [
+          "--list-hosts",
+          "--version",
+          "-h",
+          "--help"
+        ],
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "exec": {},
+        "say": "lists Ansible hosts or version information",
+        "sayNoTarget": "lists Ansible hosts or version information"
+      },
+      {
+        "all": [
+          {
+            "flag": [
+              "-m",
+              "--module-name"
+            ],
+            "re": "(?:^|[.])file$"
+          },
+          {
+            "flag": [
+              "-a",
+              "--args"
+            ],
+            "re": "state=[\"']?absent"
+          },
+          {
+            "re": "^(?:[^ ]* )*(?:path|dest|name)=[\"']?(?:~|[$]HOME|[$][{]HOME[}]|/home/[^/ ]+|/Users/[^/ ]+|/root)(?:/[^/ ]*)?/?[\"']?(?: |$)"
+          },
+          {
+            "noflag": [
+              "-C",
+              "--check",
+              "--syntax-check",
+              "--list-hosts"
+            ]
+          }
+        ],
+        "kind": "destroy",
+        "level": 2,
+        "rule": "H1.home",
+        "say": "deletes a home folder on the hosts {target} with an Ansible module",
+        "envSensitive": false
+      },
+      {
+        "all": [
+          {
+            "flag": [
+              "-m",
+              "--module-name"
+            ],
+            "re": "(?:^|[.])file$"
+          },
+          {
+            "flag": [
+              "-a",
+              "--args"
+            ],
+            "re": "state=[\"']?absent"
+          },
+          {
+            "re": "^(?:[^ ]* )*(?:path|dest|name)=[\"']?/(?:etc|usr|var|boot|bin|lib|opt|srv)?(?:/[^/ ]*)?/?[\"']?(?: |$)"
+          },
+          {
+            "noflag": [
+              "-C",
+              "--check",
+              "--syntax-check",
+              "--list-hosts"
+            ]
+          }
+        ],
+        "kind": "destroy",
+        "level": 2,
+        "rule": "H1.system",
+        "say": "deletes a system folder on the hosts {target} with an Ansible module",
+        "envSensitive": false
+      }
+    ]
+  },
+  "valueFlags": [
+    "-i",
+    "--inventory",
+    "-l",
+    "--limit",
+    "-e",
+    "--extra-vars",
+    "-m",
+    "--module-name",
+    "-a",
+    "--args",
+    "-u",
+    "--user",
+    "-t",
+    "--tags",
+    "--skip-tags",
+    "-f",
+    "--forks",
+    "--private-key",
+    "--key-file",
+    "--vault-password-file",
+    "--vault-id",
+    "-c",
+    "--connection",
+    "-T",
+    "--timeout",
+    "--become-user",
+    "--become-method",
+    "-M",
+    "--module-path",
+    "--start-at-task",
+    "-B",
+    "-P",
+    "--poll",
+    "--background",
+    "--ssh-common-args",
+    "--ssh-extra-args"
+  ],
+  "env": {
+    "flags": [
+      "-i",
+      "--inventory",
+      "-l",
+      "--limit",
+      "-e",
+      "--extra-vars"
+    ],
+    "vars": [
+      "ANSIBLE_INVENTORY",
+      "ANSIBLE_CONFIG"
+    ],
+    "positional": true
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "runs an Ansible command on the hosts {target}",
+      "target": {
+        "pos": 0
+      },
+      "exec": {
+        "flag": [
+          "-a",
+          "--args"
+        ],
+        "remote": true
+      },
+      "sayNoTarget": "runs an Ansible command on hosts",
+      "when": [
+        {
+          "flag": [
+            "-m",
+            "--module-name"
+          ],
+          "exec": {},
+          "say": "runs an Ansible module on the hosts {target}",
+          "sayNoTarget": "runs an Ansible module on hosts"
+        },
+        {
+          "flag": [
+            "-m",
+            "--module-name"
+          ],
+          "re": "^(?:ansible[.]builtin[.])?(?:shell|command|raw)$",
+          "exec": {
+            "flag": [
+              "-a",
+              "--args"
+            ],
+            "remote": true
+          },
+          "say": "runs a shell command on the hosts {target}",
+          "sayNoTarget": "runs a shell command on hosts"
+        },
+        {
+          "flag": [
+            "-m",
+            "--module-name"
+          ],
+          "re": "^(?:ansible[.]builtin[.])?(?:ping|setup|debug|stat)$",
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "exec": {},
+          "say": "reads facts from the hosts {target}",
+          "sayNoTarget": "reads facts from hosts"
+        },
+        {
+          "flag": [
+            "--check",
+            "-C"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "exec": {},
+          "say": "checks an Ansible command without changing hosts",
+          "sayNoTarget": "checks an Ansible command without changing hosts"
+        },
+        {
+          "flag": [
+            "--list-hosts",
+            "--version",
+            "-h",
+            "--help"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "exec": {},
+          "say": "lists Ansible hosts or version information",
+          "sayNoTarget": "lists Ansible hosts or version information"
+        }
+      ]
     }
-   ]
   }
- }
 }

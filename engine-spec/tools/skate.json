@@ -1,0 +1,67 @@
+{
+  "tool": "skate",
+  "noun": "Skate",
+  "domain": "misc",
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?version$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "set": {
+      "kind": "change",
+      "level": 0,
+      "say": "stores a value in the Skate key store"
+    },
+    "get": {
+      "kind": "read",
+      "level": 0,
+      "say": "prints a value of the Skate key store"
+    },
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the values of the Skate key store"
+    },
+    "list-dbs": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the Skate key stores"
+    },
+    "delete": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.value_delete",
+      "say": "deletes a value of the Skate key store"
+    },
+    "delete-db": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H2.database",
+      "say": "deletes a whole Skate key store",
+      "flags": [
+        "destructive"
+      ]
+    },
+    "reset": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H2.database",
+      "say": "deletes a whole Skate key store",
+      "flags": [
+        "destructive"
+      ]
+    }
+  }
+}

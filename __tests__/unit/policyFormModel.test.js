@@ -254,6 +254,15 @@ describe('policyFormModel — full-type characterization', () => {
       .toEqual({ paths: ['x'], action: 'require_approval' });
   });
 
+  it('keeps the any_secret_write choice of the default pack through an edit', () => {
+    const rules = { action: 'require_approval', ungrantable: true, short_list: true, any_secret_write: true, paths: ['**/.env'] };
+    const form = decompilePolicyForm({ name: 'x', policy_type: 'protected_path', rules: JSON.stringify(rules) });
+    expect(form.anySecretWrite).toBe(true);
+    expect(rulesOf(form)).toEqual(rules);
+    expect(rulesOf({ ...form, anySecretWrite: false })).not.toHaveProperty('any_secret_write');
+    expect(buildPolicySummary(form)).toBe('Require approval for actions that touch 1 protected path pattern, or write a secret file from any tool.');
+  });
+
   it('compiles delegation_constraint (omits empty optional fields)', () => {
     expect(rulesOf({ type: 'delegation_constraint', parent: '*', childTypes: ['*'], maxRiskScore: 60, escalateAction: 'require_approval', agentIds: [] }))
       .toEqual({ parent: '*', child_types: ['*'], escalate_action: 'require_approval', require_verified_parent: false, max_risk_score: 60 });

@@ -1,0 +1,11 @@
+{
+  "tool": "pagekite",
+  "noun": "PageKite",
+  "domain": "net",
+  "fallback": {
+    "kind": "send",
+    "level": 1,
+    "say": "opens a tunnel from the internet to this machine",
+    "rule": "G.tunnel"
+  }
+}

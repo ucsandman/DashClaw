@@ -179,11 +179,11 @@ describe('guard risk breakdown — evidence-derived sibling', () => {
       act: { kind: 'sql', statement: 'DELETE FROM users' },
     }, stubSql());
     const b = result.risk_breakdown;
-    // evidence: DELETE base 60 + whereless 20 + declared/derived mismatch 10 = 90
-    expect(b.evidence_derived).toMatchObject({ derived_action_type: 'security', total: 90, mismatch: true });
-    expect(b.effective).toBe(90); // test base 15 folded up to evidence 90
-    expect(b.final).toBe(90);
-    expect(result.risk_score).toBe(90);
+    // evidence: DELETE without WHERE at 95 + declared/derived mismatch 10, clamped to 100
+    expect(b.evidence_derived).toMatchObject({ derived_action_type: 'security', total: 100, mismatch: true });
+    expect(b.effective).toBe(100); // test base 15 folded up to evidence 100
+    expect(b.final).toBe(100);
+    expect(result.risk_score).toBe(100);
     // The sibling is NOT part of the server heuristic sum.
     expect(Math.max(0, Math.min(b.base.score + b.modifiers.reduce((s, m) => s + m.delta, 0), 100))).toBe(b.server_total);
   });
@@ -205,7 +205,7 @@ describe('guard risk breakdown — evidence-derived sibling', () => {
       act: { kind: 'http', request: { method: 'GET', url: 'http://localhost/health' } },
     }, stubSql());
     const b = result.risk_breakdown;
-    expect(b.evidence_derived.total).toBe(0); // GET 10 - localhost 10
+    expect(b.evidence_derived.total).toBe(5); // a plain read
     expect(b.effective).toBe(80); // security base 80 preserved
   });
 });

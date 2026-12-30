@@ -1,0 +1,11 @@
+{
+  "tool": "disable-bitlocker",
+  "noun": "BitLocker",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "turns off BitLocker",
+    "rule": "G.os_setting"
+  }
+}

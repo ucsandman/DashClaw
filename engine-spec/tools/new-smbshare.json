@@ -1,0 +1,11 @@
+{
+  "tool": "new-smbshare",
+  "noun": "network shares",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "shares a folder on the network",
+    "rule": "G.listener"
+  }
+}

@@ -69,7 +69,7 @@
      "flag": [
       "--execute"
      ],
-     "kind": "change",
+     "kind": "destroy",
      "level": 1,
      "rule": "G.offset_reset",
      "say": "resets the offsets of the Kafka group {target}",
@@ -140,7 +140,7 @@
     "flag": [
      "--execute"
     ],
-    "kind": "change",
+    "kind": "destroy",
     "level": 1,
     "rule": "G.offset_reset",
     "say": "resets the offsets of the Kafka group {target}",

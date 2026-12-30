@@ -1,0 +1,81 @@
+{
+ "tool": "cloud-nuke",
+ "noun": "cloud-nuke",
+ "domain": "cloud",
+ "valueFlags": [
+  "--region",
+  "--exclude-region",
+  "--resource-type",
+  "--exclude-resource-type",
+  "--older-than",
+  "--config",
+  "--log-level",
+  "--timeout"
+ ],
+ "env": {},
+ "sub": {
+  "": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows help for cloud-nuke"
+  },
+  "aws": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.account",
+   "say": "deletes every resource it finds in the cloud account",
+   "flags": [
+    "destructive"
+   ]
+  },
+  "gcp": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.account",
+   "say": "deletes every resource it finds in the cloud account",
+   "flags": [
+    "destructive"
+   ]
+  },
+  "defaults-aws": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.network",
+   "say": "deletes the default networks of the AWS account",
+   "flags": [
+    "destructive"
+   ]
+  },
+  "inspect-aws": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists AWS resources"
+  },
+  "inspect-gcp": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Google Cloud resources"
+  }
+ },
+ "always": [
+  {
+   "flag": [
+    "--dry-run"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "previews {sub} without changing anything"
+  },
+  {
+   "flag": [
+    "--help",
+    "-help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

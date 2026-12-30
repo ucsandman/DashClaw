@@ -1,0 +1,68 @@
+{
+  "tool": "timeshift",
+  "noun": "Timeshift",
+  "domain": "sys",
+  "valueFlags": [
+    "--snapshot",
+    "--snapshot-device",
+    "--target",
+    "--target-device",
+    "--comments",
+    "--tags"
+  ],
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows Timeshift help",
+    "when": [
+      {
+        "flag": [
+          "--list",
+          "--list-snapshots",
+          "--list-devices",
+          "--check"
+        ],
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "lists system snapshots"
+      },
+      {
+        "flag": [
+          "--create"
+        ],
+        "kind": "change",
+        "level": 0,
+        "rule": "",
+        "say": "takes a system snapshot"
+      },
+      {
+        "flag": [
+          "--delete"
+        ],
+        "kind": "destroy",
+        "level": 1,
+        "rule": "G.backup_prune",
+        "say": "deletes one system snapshot"
+      },
+      {
+        "flag": [
+          "--delete-all"
+        ],
+        "kind": "destroy",
+        "level": 2,
+        "rule": "H1.backup_delete",
+        "say": "deletes every system snapshot"
+      },
+      {
+        "flag": [
+          "--restore"
+        ],
+        "kind": "destroy",
+        "level": 2,
+        "rule": "H1.system",
+        "say": "replaces the system files with those of a snapshot"
+      }
+    ]
+  }
+}

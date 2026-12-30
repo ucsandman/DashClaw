@@ -1,0 +1,11 @@
+{
+  "tool": "set-azstorageaccount",
+  "noun": "Azure",
+  "domain": "cloud",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes an Azure storage account",
+    "rule": "G.prod_change"
+  }
+}

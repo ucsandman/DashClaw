@@ -1,0 +1,10 @@
+{
+  "tool": "hh",
+  "noun": "Windows Help",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "opens a Windows help file"
+  }
+}

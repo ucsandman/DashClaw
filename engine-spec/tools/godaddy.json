@@ -1,0 +1,10 @@
+{
+  "tool": "godaddy",
+  "noun": "GoDaddy",
+  "domain": "platform",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a command against the registrar GoDaddy"
+  }
+}

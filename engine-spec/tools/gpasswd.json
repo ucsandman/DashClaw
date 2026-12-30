@@ -1,0 +1,19 @@
+{
+  "tool": "gpasswd",
+  "noun": "user groups",
+  "domain": "sys",
+  "valueFlags": [
+    "-a",
+    "-d",
+    "-A",
+    "-M",
+    "--add",
+    "--delete"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes the members of a user group",
+    "rule": "G.user_change"
+  }
+}

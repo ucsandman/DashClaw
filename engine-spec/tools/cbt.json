@@ -1,0 +1,187 @@
+{
+ "tool": "cbt",
+ "noun": "Bigtable",
+ "domain": "db",
+ "valueFlags": [
+  "-project",
+  "-instance",
+  "-creds",
+  "-admin-endpoint",
+  "-data-endpoint"
+ ],
+ "env": {
+  "flags": [
+   "-project",
+   "-instance"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "deletetable": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_table",
+   "say": "deletes the Bigtable table {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "deleteallrows": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.delete_all",
+   "say": "deletes every row of the Bigtable table {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "deletefamily": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.alter_drop",
+   "say": "deletes a column family from the Bigtable table {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "deleteinstance": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.database",
+   "say": "deletes the Bigtable instance {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "deletecluster": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.database",
+   "say": "deletes the Bigtable cluster {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "deleterow": {
+   "kind": "destroy",
+   "level": 0,
+   "say": "deletes one row from the Bigtable table {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "deletecolumn": {
+   "kind": "destroy",
+   "level": 0,
+   "say": "deletes one column value from the Bigtable table {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "read": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads rows from the Bigtable table {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "lookup": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads one row from the Bigtable table {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "count": {
+   "kind": "read",
+   "level": 0,
+   "say": "counts the rows of the Bigtable table {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "ls": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Bigtable tables"
+  },
+  "createtable": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Bigtable table {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "createfamily": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a column family in {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "set": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes to the Bigtable table {target}",
+   "target": {
+    "pos": 0
+   }
+  }
+ },
+ "verbs": [
+  {
+   "re": "^(?:list|ls|show|get|describe|info|status|logs|log|version|help|inspect|export|diff|plan|validate|config|search|top|history|events)(?:-[a-z-]+)?$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^(?:delete|destroy|remove|rm|purge|terminate|uninstall|drop)(?:-[a-z-]+)?$",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_table",
+   "say": "deletes {noun} resources with {sub}",
+   "flags": [
+    "destructive"
+   ]
+  },
+  {
+   "re": "^(?:create|update|set|add|deploy|apply|run|start|restart|scale|edit|import|enable|attach|resize|up)(?:-[a-z-]+)?$",
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes {noun} resources with {sub}"
+  }
+ ],
+ "always": [
+  {
+   "flag": [
+    "--help",
+    "-help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

@@ -1,107 +1,129 @@
 {
- "tool": "snap",
- "noun": "snap",
- "domain": "pkg",
- "sub": {
-  "install": {
-   "kind": "change",
-   "level": 0,
-   "say": "installs or updates snap packages",
-   "flags": [
-    "package"
-   ]
+  "tool": "snap",
+  "noun": "snap",
+  "domain": "pkg",
+  "sub": {
+    "install": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs the snap package{s} {target}",
+      "flags": [
+        "package"
+      ],
+      "sayNoTarget": "installs snap packages",
+      "target": {
+        "names": true
+      }
+    },
+    "refresh": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs or updates snap packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "revert": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs or updates snap packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "enable": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs or updates snap packages",
+      "flags": [
+        "package"
+      ]
+    },
+    "remove": {
+      "kind": "destroy",
+      "level": 1,
+      "say": "removes the snap package{s} {target}",
+      "rule": "G.pkg_remove",
+      "target": {
+        "names": true
+      },
+      "flags": [
+        "package"
+      ],
+      "sayNoTarget": "removes snap packages"
+    },
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads snap package information"
+    },
+    "find": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads snap package information"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads snap package information"
+    },
+    "changes": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads snap package information"
+    },
+    "version": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads snap package information"
+    },
+    "start": {
+      "kind": "change",
+      "level": 0,
+      "say": "starts a snap service"
+    },
+    "stop": {
+      "kind": "change",
+      "level": 1,
+      "say": "stops a snap service",
+      "rule": "G.service_stop",
+      "target": {
+        "pos": 0
+      }
+    },
+    "disable": {
+      "kind": "change",
+      "level": 1,
+      "say": "disables a snap",
+      "rule": "G.service_stop",
+      "target": {
+        "pos": 0
+      }
+    },
+    "run": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the snap {target}",
+      "target": {
+        "pos": 0
+      }
+    },
+    "forget": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.backup_prune",
+      "say": "deletes a saved copy of snap data"
+    },
+    "saved": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists saved copies of snap data"
+    }
   },
-  "refresh": {
-   "kind": "change",
-   "level": 0,
-   "say": "installs or updates snap packages",
-   "flags": [
-    "package"
-   ]
-  },
-  "revert": {
-   "kind": "change",
-   "level": 0,
-   "say": "installs or updates snap packages",
-   "flags": [
-    "package"
-   ]
-  },
-  "enable": {
-   "kind": "change",
-   "level": 0,
-   "say": "installs or updates snap packages",
-   "flags": [
-    "package"
-   ]
-  },
-  "remove": {
-   "kind": "destroy",
-   "level": 1,
-   "say": "removes snap packages",
-   "rule": "G.pkg_remove",
-   "target": {
-    "rest": true
-   },
-   "flags": [
-    "package"
-   ]
-  },
-  "list": {
-   "kind": "read",
-   "level": 0,
-   "say": "reads snap package information"
-  },
-  "find": {
-   "kind": "read",
-   "level": 0,
-   "say": "reads snap package information"
-  },
-  "info": {
-   "kind": "read",
-   "level": 0,
-   "say": "reads snap package information"
-  },
-  "changes": {
-   "kind": "read",
-   "level": 0,
-   "say": "reads snap package information"
-  },
-  "version": {
-   "kind": "read",
-   "level": 0,
-   "say": "reads snap package information"
-  },
-  "start": {
-   "kind": "change",
-   "level": 0,
-   "say": "starts a snap service"
-  },
-  "stop": {
-   "kind": "change",
-   "level": 1,
-   "say": "stops a snap service",
-   "rule": "G.service_stop",
-   "target": {
-    "pos": 0
-   }
-  },
-  "disable": {
-   "kind": "change",
-   "level": 1,
-   "say": "disables a snap",
-   "rule": "G.service_stop",
-   "target": {
-    "pos": 0
-   }
-  },
-  "run": {
-   "kind": "exec",
-   "level": 0,
-   "say": "runs the snap {target}",
-   "target": {
-    "pos": 0
-   }
-  }
- }
+  "valueFlags": [
+    "--channel",
+    "--revision",
+    "--cohort",
+    "--name"
+  ]
 }

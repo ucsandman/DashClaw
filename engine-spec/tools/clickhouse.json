@@ -125,10 +125,7 @@
   "format": {
    "kind": "read",
    "level": 0,
-   "say": "formats a ClickHouse query",
-   "flags": [
-    "database"
-   ]
+   "say": "formats a ClickHouse query"
   },
   "install": {
    "kind": "change",

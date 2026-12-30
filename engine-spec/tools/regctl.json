@@ -1,0 +1,149 @@
+{
+  "tool": "regctl",
+  "noun": "container registry",
+  "domain": "container",
+  "valueFlags": [
+    "-u",
+    "--user",
+    "-p",
+    "--pass",
+    "--platform",
+    "--external",
+    "--format",
+    "--host"
+  ],
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?(?:version|v)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "image copy": {
+      "kind": "send",
+      "level": 0,
+      "say": "copies an image between registries"
+    },
+    "image manifest": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows an image manifest"
+    },
+    "image digest": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the digest of an image"
+    },
+    "image inspect": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of an image"
+    },
+    "image config": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the settings of an image"
+    },
+    "image ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists images"
+    },
+    "image export": {
+      "kind": "change",
+      "level": 0,
+      "say": "saves an image to a file"
+    },
+    "image import": {
+      "kind": "send",
+      "level": 0,
+      "say": "uploads an image from a file"
+    },
+    "tag ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the tags of an image"
+    },
+    "tag list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the tags of an image"
+    },
+    "tag delete": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.image_delete",
+      "say": "deletes an image tag"
+    },
+    "artifact get": {
+      "kind": "read",
+      "level": 0,
+      "say": "downloads a file from a registry"
+    },
+    "artifact list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the files attached to an image"
+    },
+    "artifact tree": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the files attached to an image"
+    },
+    "artifact put": {
+      "kind": "send",
+      "level": 0,
+      "say": "uploads a file to a registry"
+    },
+    "manifest get": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows an image manifest"
+    },
+    "manifest head": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the digest of an image"
+    },
+    "repo ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the images of a registry"
+    },
+    "registry login": {
+      "kind": "exec",
+      "level": 0,
+      "say": "signs in to a container registry"
+    },
+    "registry logout": {
+      "kind": "exec",
+      "level": 0,
+      "say": "signs out of a container registry"
+    },
+    "registry set": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the settings for a registry"
+    },
+    "registry config": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the settings for a registry"
+    },
+    "version": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the version of regctl"
+    }
+  }
+}

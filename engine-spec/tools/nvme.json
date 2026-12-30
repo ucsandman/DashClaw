@@ -1,0 +1,94 @@
+{
+  "tool": "nvme",
+  "noun": "NVMe disks",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads information about NVMe disks"
+  },
+  "sub": {
+    "format": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H1.device",
+      "say": "formats the disk {target}, erasing what it holds",
+      "target": {
+        "pos": 0
+      }
+    },
+    "sanitize": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H1.device",
+      "say": "erases the whole disk {target}",
+      "target": {
+        "pos": 0
+      }
+    },
+    "delete-ns": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H1.device",
+      "say": "deletes a namespace of the disk {target} with its data",
+      "target": {
+        "pos": 0
+      }
+    },
+    "write-zeroes": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H1.device",
+      "say": "writes zeroes to the disk {target}",
+      "target": {
+        "pos": 0
+      }
+    },
+    "write": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H1.device",
+      "say": "writes raw data to the disk {target}",
+      "target": {
+        "pos": 0
+      }
+    },
+    "dsm": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H1.device",
+      "say": "discards blocks of the disk {target}",
+      "target": {
+        "pos": 0
+      }
+    },
+    "reset": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.disk",
+      "say": "resets the disk {target}",
+      "target": {
+        "pos": 0
+      }
+    },
+    "fw-commit": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.disk",
+      "say": "changes the firmware of the disk {target}",
+      "target": {
+        "pos": 0
+      }
+    }
+  },
+  "valueFlags": [
+    "--lbaf",
+    "--namespace-id",
+    "--sanact",
+    "--ses",
+    "-a",
+    "-l",
+    "-n",
+    "-s"
+  ]
+}

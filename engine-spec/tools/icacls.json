@@ -1,0 +1,33 @@
+{
+  "tool": "icacls",
+  "noun": "file permissions",
+  "domain": "sys",
+  "aliases": [
+    "cacls"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "changes Windows file permissions of {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "changes Windows file permissions",
+    "when": [
+      {
+        "all": [
+          {
+            "pos": 0,
+            "re": "^(?:[A-Za-z]:[\\\\/]*|[A-Za-z]:[\\\\/](?:Windows|Users|Program Files|ProgramData)(?:[\\\\/][^\\\\/]*)?|[%](?:SystemRoot|windir|USERPROFILE|ProgramFiles)[%])$"
+          },
+          {
+            "re": "^/[Tt]$"
+          }
+        ],
+        "level": 2,
+        "rule": "H1.permissions",
+        "say": "changes the permissions of everything under {target}"
+      }
+    ]
+  }
+}

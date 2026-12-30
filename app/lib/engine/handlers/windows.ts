@@ -4,11 +4,17 @@
  */
 import { emit, fx, joinText, lowerAscii } from '../util';
 import type { Arg, Handler } from '../util';
-import { dynamicCommand, execStdin, hiddenCode, obfuscationFloor } from './common';
+import { dynamicCommand, execStdin, heldAfterUnknown, hiddenCode, obfuscationFloor } from './common';
 import { decodeBase64raw, utf16le } from './decode';
 import { runFile } from './interp';
 
 const PS_VALUE_PARAMS = ['executionpolicy', 'windowstyle', 'workingdirectory', 'configurationname', 'inputformat', 'outputformat', 'version', 'settingsfile', 'custompipename'];
+
+const SWITCHES = ['/c', '/k', '/r', '//c', '//k', '//r'];
+
+function oneSlash(a: Arg): Arg {
+  return /^\/\/[A-Za-z?]+$/.test(a.text) ? Object.assign({}, a, { text: a.text.slice(1), show: a.text.slice(1) }) : a;
+}
 
 function psParamIs(name: string, full: string): boolean {
   return name.length > 0 && full.startsWith(name);
@@ -20,8 +26,9 @@ export const hWinShell: Handler = (w, inv) => {
   if (tool === 'cmd') {
     for (let i = 0; i < args.length; i += 1) {
       const t = lowerAscii((args[i] as Arg).text);
-      if (t === '/c' || t === '/k' || t === '/r') {
-        const rest = args.slice(i + 1);
+      if (SWITCHES.indexOf(t) >= 0) {
+        // Git Bash writes //c for /c, and doubles the slash of every switch after it
+        const rest = t.startsWith('//') ? args.slice(i + 1).map(oneSlash) : args.slice(i + 1);
         if (rest.length === 0) break;
         return w.api.runText(w, joinText(rest), 'cmd', inv.stdin, inv.out);
       }
@@ -52,7 +59,7 @@ export const hWinShell: Handler = (w, inv) => {
       if (rest.length === 0) break;
       const one = rest[0] as Arg;
       if (rest.length === 1 && one.dyn && one.text.charAt(0) === '$' && (one.flow === null || one.flow.text === null)) {
-        dynamicCommand(w, tool, one);
+        if (!heldAfterUnknown(w, one, 'powershell', inv.stdin, inv.out)) dynamicCommand(w, tool, one);
         return null;
       }
       if (one.text === '-') {

@@ -1,0 +1,18 @@
+{
+  "tool": "control",
+  "noun": "Windows control panel",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "opens the Windows control panel",
+    "when": [
+      {
+        "re": "[.][cC][pP][lL]",
+        "level": 1,
+        "rule": "N.runs_program",
+        "say": "loads a control panel file, which runs the code in it"
+      }
+    ]
+  }
+}

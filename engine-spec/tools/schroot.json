@@ -1,0 +1,48 @@
+{
+  "tool": "schroot",
+  "noun": "schroot",
+  "domain": "container",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a command in another system folder",
+    "when": [
+      {
+        "flag": [
+          "-l",
+          "--list"
+        ],
+        "kind": "read",
+        "say": "lists the system folders for schroot"
+      },
+      {
+        "flag": [
+          "-b",
+          "--begin-session"
+        ],
+        "say": "starts a session in another system folder"
+      },
+      {
+        "flag": [
+          "-e",
+          "--end-session"
+        ],
+        "kind": "change",
+        "say": "ends a session in another system folder"
+      }
+    ],
+    "exec": {
+      "afterDashes": true
+    }
+  },
+  "valueFlags": [
+    "-c",
+    "--chroot",
+    "-u",
+    "--user",
+    "-d",
+    "--directory",
+    "-n",
+    "--session-name"
+  ]
+}

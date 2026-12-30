@@ -1,0 +1,48 @@
+{
+  "tool": "fsck",
+  "aliases": [
+    "e2fsck",
+    "fsck.ext2",
+    "fsck.ext3",
+    "fsck.ext4",
+    "fsck.vfat",
+    "fsck.xfs",
+    "xfs_repair",
+    "ntfsfix",
+    "fsck_apfs",
+    "fsck_hfs"
+  ],
+  "noun": "the file system check",
+  "domain": "fs",
+  "valueFlags": [
+    "-t",
+    "-b",
+    "-B",
+    "-C",
+    "-E",
+    "-j",
+    "-l",
+    "-L",
+    "-z"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "say": "checks a file system and repairs it",
+    "rule": "G.disk",
+    "when": [
+      {
+        "flag": [
+          "-n",
+          "-N",
+          "-V",
+          "--help"
+        ],
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "checks a file system without changing it"
+      }
+    ]
+  }
+}

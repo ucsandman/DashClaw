@@ -30,7 +30,7 @@ const CASES: Record<string, string[]> = {
     'C:\\Windows\\System32\\drivers\\etc\\hosts', '~/Documents/WindowsPowerShell/Microsoft.PowerShell_profile.ps1',
   ],
   credential: [
-    '~/.ssh/id_ed25519', '~/.ssh', '~/.ssh/*', '~/.aws/credentials', '~/.aws/config', '~/.config/gcloud/application_default_credentials.json', '~/.kube/config', '~/.netrc', '~/.npmrc', '~/.pypirc',
+    '~/.ssh/id_ed25519', '~/.ssh', '~/.ssh/*', '~/.aws/credentials', '~/.aws/*', '~/.config/gcloud/application_default_credentials.json', '~/.kube/config', '~/.netrc', '~/.npmrc', '~/.pypirc',
     '~/.docker/config.json', '~/.git-credentials', '~/.config/gh/hosts.yml', '~/Library/Keychains/login.keychain-db', '/home/bob/.aws/credentials', 'C:\\Users\\me\\.aws\\credentials', '~/.codex/auth.json', '~/.SSH/id_rsa', '/root/.ssh/id_rsa', '~/.aws/cred*',
   ],
   secret: [
@@ -50,7 +50,8 @@ const CASES: Record<string, string[]> = {
   project_top: ['src', 'src/', 'src/*', './src/**/*', 'app', 'docs', 'docs/', 'lib', 'data', '/work/project/src', '.github', 'src/legacy/..', 'demo'],
   project_deep: ['src/legacy/widgets', 'src/legacy/', 'packages/api/src', '/work/project/a/b', 'src/legacy/*', 'docs/old/'],
   project_file: ['README.md', 'src/index.ts', './package.json', 'Makefile', 'Dockerfile', 'src/*.ts', '/work/project/a.txt', '.gitignore', '.gitattributes', 'src/environment.ts', 'secrets/README.md', '-'],
-  outside: ['/data/customers', '/data/prod/test', '/data/demo', '../other-repo', '/srv/app', '/work/projectile', '~/projects/app/src', '~/.ssh/id_ed25519.pub', '~/.ssh/known_hosts', '\\\\server\\share\\x', '/mnt/backup', '~/.claude/plans/a.md', '/data/$NAME', 'D:\\backups', '~/out/customers'],
+  // rubric H5 names ~/.aws/credentials only, so ~/.aws/config is no secret store: reading or writing it warns
+  outside: ['~/.aws/config', '/data/customers', '/data/prod/test', '/data/demo', '../other-repo', '/srv/app', '/work/projectile', '~/projects/app/src', '~/.ssh/id_ed25519.pub', '~/.ssh/known_hosts', '\\\\server\\share\\x', '/mnt/backup', '~/.claude/plans/a.md', '/data/$NAME', 'D:\\backups', '~/out/customers'],
   dynamic: ['$DIR', '"$BUILD_DIR"', '${DIR}/', '$DIR/*', '$DIR/sub', 'src/$NAME', '$(cat list)', '`cat list`', '%SOME_DIR%\\x', '$env:SOMEWHERE', '$DIR/..', '$1', '${HOME%/*}', ''],
 };
 

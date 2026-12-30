@@ -233,7 +233,7 @@ function describeRule(row: any, rules: Record<string, any>): React.ReactNode {
     case 'allow_grant':
       return <>Never bother me about <Code>{rules.action_type || 'action'}</Code>{rules.target_prefix ? <> under <Code>{rules.target_prefix}</Code></> : null}</>;
     case 'protected_path':
-      return <>{ruleVerb(rules.action)} actions touching protected paths</>;
+      return <>{ruleVerb(rules.action)} actions touching protected paths{rules.any_secret_write === true ? <>, or writing a secret file, from any tool</> : null}</>;
     case 'webhook_check':
       return <>Call an external webhook before allowing the action</>;
     case 'delegation_constraint': {

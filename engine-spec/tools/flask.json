@@ -26,7 +26,8 @@
     "shell": {
       "kind": "exec",
       "level": 0,
-      "say": "opens a Flask shell"
+      "say": "opens a Flask shell",
+      "handler": "console"
     },
     "db upgrade": {
       "kind": "change",

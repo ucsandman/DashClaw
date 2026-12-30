@@ -1,0 +1,11 @@
+{
+  "tool": "infdefaultinstall",
+  "noun": "Windows driver setup",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "rule": "N.runs_program",
+    "say": "installs from a setup file, which can run programs"
+  }
+}

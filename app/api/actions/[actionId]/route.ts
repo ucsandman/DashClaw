@@ -9,6 +9,7 @@ import { stripUnstorableChars } from '../../../lib/pg-text.js';
 import { getOrgId, getUserId } from '../../../lib/org';
 import { resolveAgentIdentity } from '../../../lib/identity-resolution';
 import { authorizeActionExecutionDetailed } from '../../../lib/guard/execution';
+import { sealFingerprint } from '../../../lib/guard/call-fingerprint';
 import { EVENTS, publishOrgEvent } from '../../../lib/events';
 import { redactAny } from '../../../lib/security';
 import { estimateCost } from '../../../lib/billing';
@@ -111,7 +112,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ ac
     if (body.claim_execution !== undefined) {
       if (body.claim_execution !== true || typeof body.attempt_id !== 'string'
         || !/^[A-Za-z0-9_-]{16,128}$/.test(body.attempt_id)
-        || Object.keys(body).some((key) => !['claim_execution', 'attempt_id', 'agent_id', 'act'].includes(key))) {
+        || Object.keys(body).some((key) => !['claim_execution', 'attempt_id', 'agent_id', 'act', 'call_fingerprint'].includes(key))
+        || (body.call_fingerprint !== undefined && sealFingerprint(orgId, body.call_fingerprint) === null)) {
         return NextResponse.json({ error: 'Invalid execution claim', code: 'INVALID_EXECUTION_CLAIM' }, { status: 400 });
       }
       const identity = await resolveAgentIdentity(request, {
@@ -126,6 +128,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ ac
         // the act-content hash must digest the same bytes the record stored,
         // and validate() stripped those on the way in (app/lib/pg-text.js).
         act: stripUnstorableChars(body.act),
+        callSeal: sealFingerprint(orgId, body.call_fingerprint),
       });
       if (!claimed) {
         // 409 is reserved for the one genuine race: another attempt already
@@ -136,6 +139,11 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ ac
         if (reason === 'claim_conflict') {
           return NextResponse.json({ error: 'Action is not eligible for a new execution attempt. Reconcile its state before retrying.',
             code: 'EXECUTION_CLAIM_CONFLICT', action_id: actionId }, { status: 409 });
+        }
+        // Not a ledger fault: nobody approved this call, so it must not run.
+        if (reason === 'approval_for_another_call') {
+          return NextResponse.json({ error: 'The approval on this action was given for a different call. Ask the guard again for this one.',
+            code: 'APPROVAL_FOR_ANOTHER_CALL', claim_reason: reason, action_id: actionId }, { status: 409 });
         }
         return NextResponse.json({ error: 'Execution claim could not be resolved; no competing attempt holds this action.',
           code: 'EXECUTION_CLAIM_UNAVAILABLE', claim_reason: reason, action_id: actionId }, { status: 422 });

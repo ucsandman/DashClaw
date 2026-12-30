@@ -32,9 +32,9 @@
       "--delete-destination"
      ],
      "kind": "destroy",
-     "level": 2,
+     "level": 1,
      "say": "syncs from {target} and deletes destination files that are not in the source",
-     "rule": "H3.storage"
+     "rule": "G.sync_delete"
     },
     {
      "re": "^--delete-destination=false$",

@@ -1,0 +1,20 @@
+{
+  "tool": "rscript",
+  "aliases": [
+    "littler"
+  ],
+  "noun": "R",
+  "domain": "lang",
+  "valueFlags": [
+    "-e"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the R script {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "runs R code"
+  }
+}

@@ -1,0 +1,445 @@
+{
+ "tool": "airflow",
+ "noun": "Airflow",
+ "domain": "db",
+ "valueFlags": [
+  "-o",
+  "--output",
+  "-d",
+  "--dag-id",
+  "-e",
+  "--exec-date",
+  "-s",
+  "--start-date",
+  "-e",
+  "--end-date",
+  "--conf",
+  "-r",
+  "--run-id",
+  "--conn-uri",
+  "--conn-type",
+  "--conn-host",
+  "--conn-login",
+  "--conn-password",
+  "--conn-port",
+  "--conn-schema",
+  "--conn-json",
+  "--conn-extra",
+  "-u",
+  "--username",
+  "--email",
+  "--role",
+  "--password",
+  "--file-format",
+  "--clean-before-timestamp",
+  "--tables",
+  "-S",
+  "--subdir",
+  "-p",
+  "--port"
+ ],
+ "sub": {
+  "db reset": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "drops and rebuilds the Airflow metadata database",
+   "flags": [
+    "database",
+    "destructive"
+   ]
+  },
+  "db clean": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.data_delete",
+   "say": "deletes old records from the Airflow metadata database",
+   "flags": [
+    "database"
+   ],
+   "when": [
+    {
+     "flag": [
+      "--dry-run"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews which old Airflow records would be deleted"
+    }
+   ]
+  },
+  "db migrate": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the Airflow metadata database to the current version",
+   "flags": [
+    "database"
+   ]
+  },
+  "db upgrade": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the Airflow metadata database to the current version",
+   "flags": [
+    "database"
+   ]
+  },
+  "db init": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the Airflow metadata database",
+   "flags": [
+    "database"
+   ]
+  },
+  "db downgrade": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.migration_down",
+   "say": "takes the Airflow metadata database back to an older version",
+   "flags": [
+    "database"
+   ]
+  },
+  "db check": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks the connection to the Airflow metadata database",
+   "flags": [
+    "database"
+   ]
+  },
+  "db check-migrations": {
+   "kind": "read",
+   "level": 0,
+   "say": "checks whether the Airflow metadata database is up to date",
+   "flags": [
+    "database"
+   ]
+  },
+  "db shell": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens the Airflow metadata database in a client",
+   "flags": [
+    "database"
+   ],
+   "sql": {
+    "stdin": true
+   }
+  },
+  "connections list": {
+   "kind": "read",
+   "level": 1,
+   "rule": "G.token",
+   "say": "lists the Airflow connections with their passwords",
+   "envSensitive": false
+  },
+  "connections get": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "say": "prints the Airflow connection {target} with its password",
+   "sayNoTarget": "prints an Airflow connection with its password",
+   "envSensitive": false,
+   "target": {
+    "pos": 0
+   }
+  },
+  "connections export": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.secret_file",
+   "say": "writes every Airflow connection with its password to {target}",
+   "sayNoTarget": "writes every Airflow connection with its password to a file",
+   "envSensitive": false,
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "pos": 0,
+     "re": "^(?:-|/dev/stdout)$",
+     "kind": "read",
+     "level": 2,
+     "rule": "H5.secret_print",
+     "say": "prints every Airflow connection with its password"
+    }
+   ]
+  },
+  "connections add": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds the Airflow connection {target}",
+   "sayNoTarget": "adds an Airflow connection",
+   "target": {
+    "pos": 0
+   }
+  },
+  "connections import": {
+   "kind": "change",
+   "level": 0,
+   "say": "imports Airflow connections from {target}",
+   "sayNoTarget": "imports Airflow connections",
+   "target": {
+    "pos": 0
+   }
+  },
+  "connections delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deletes the Airflow connection {target}",
+   "sayNoTarget": "deletes an Airflow connection",
+   "target": {
+    "pos": 0
+   }
+  },
+  "connections test": {
+   "kind": "read",
+   "level": 0,
+   "say": "tests the Airflow connection {target}",
+   "sayNoTarget": "tests an Airflow connection",
+   "target": {
+    "pos": 0
+   }
+  },
+  "variables list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the names of the Airflow variables"
+  },
+  "variables get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Airflow variable {target}",
+   "sayNoTarget": "reads an Airflow variable",
+   "target": {
+    "pos": 0
+   }
+  },
+  "variables set": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets the Airflow variable {target}",
+   "sayNoTarget": "sets an Airflow variable",
+   "target": {
+    "pos": 0
+   }
+  },
+  "variables export": {
+   "kind": "change",
+   "level": 0,
+   "say": "writes the Airflow variables to {target}",
+   "sayNoTarget": "writes the Airflow variables to a file",
+   "target": {
+    "pos": 0
+   }
+  },
+  "variables import": {
+   "kind": "change",
+   "level": 0,
+   "say": "imports Airflow variables from {target}",
+   "sayNoTarget": "imports Airflow variables",
+   "target": {
+    "pos": 0
+   }
+  },
+  "variables delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deletes the Airflow variable {target}",
+   "sayNoTarget": "deletes an Airflow variable",
+   "target": {
+    "pos": 0
+   }
+  },
+  "dags delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.data_delete",
+   "say": "deletes the run history of the Airflow workflow {target}",
+   "sayNoTarget": "deletes the run history of an Airflow workflow",
+   "target": {
+    "pos": 0
+   }
+  },
+  "dags trigger": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts the Airflow workflow {target}",
+   "sayNoTarget": "starts an Airflow workflow",
+   "target": {
+    "pos": 0
+   }
+  },
+  "dags backfill": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Airflow workflow {target} for past dates",
+   "sayNoTarget": "runs an Airflow workflow for past dates",
+   "target": {
+    "pos": 0
+   }
+  },
+  "dags test": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Airflow workflow {target} once as a test",
+   "sayNoTarget": "runs an Airflow workflow once as a test",
+   "target": {
+    "pos": 0
+   }
+  },
+  "dags pause": {
+   "kind": "change",
+   "level": 0,
+   "say": "pauses the Airflow workflow {target}",
+   "sayNoTarget": "pauses an Airflow workflow",
+   "target": {
+    "pos": 0
+   }
+  },
+  "dags unpause": {
+   "kind": "change",
+   "level": 0,
+   "say": "resumes the Airflow workflow {target}",
+   "sayNoTarget": "resumes an Airflow workflow",
+   "target": {
+    "pos": 0
+   }
+  },
+  "dags list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Airflow workflows"
+  },
+  "dags list-runs": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the runs of an Airflow workflow"
+  },
+  "dags list-import-errors": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Airflow workflows that do not load"
+  },
+  "dags show": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Airflow workflow {target}",
+   "sayNoTarget": "shows an Airflow workflow",
+   "target": {
+    "pos": 0
+   }
+  },
+  "tasks list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the tasks of an Airflow workflow"
+  },
+  "tasks test": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs one Airflow task as a test"
+  },
+  "tasks run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs one Airflow task"
+  },
+  "tasks clear": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears the state of Airflow tasks so that they run again"
+  },
+  "tasks state": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the state of an Airflow task"
+  },
+  "users list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Airflow users"
+  },
+  "users create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates an Airflow user"
+  },
+  "users delete": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.access",
+   "say": "deletes an Airflow user"
+  },
+  "pools list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Airflow pools"
+  },
+  "config list": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Airflow settings"
+  },
+  "config get-value": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads one Airflow setting"
+  },
+  "providers list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Airflow providers"
+  },
+  "info": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows information about the Airflow installation"
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the version of Airflow"
+  },
+  "webserver": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts the Airflow web server"
+  },
+  "api-server": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts the Airflow web server"
+  },
+  "scheduler": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts the Airflow scheduler"
+  },
+  "triggerer": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts the Airflow triggerer"
+  },
+  "dag-processor": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts the Airflow workflow reader"
+  },
+  "celery worker": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts an Airflow worker"
+  },
+  "standalone": {
+   "kind": "exec",
+   "level": 0,
+   "say": "starts Airflow on this machine"
+  }
+ }
+}

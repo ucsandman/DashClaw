@@ -535,7 +535,7 @@
    ]
   },
   "clearsessions": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "deletes expired Django sessions",
    "flags": [
@@ -552,7 +552,7 @@
    ]
   },
   "drop_test_database": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "drops the Django test database",
    "flags": [

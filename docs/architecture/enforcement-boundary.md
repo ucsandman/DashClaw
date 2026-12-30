@@ -85,7 +85,10 @@ matters: the variable lives on the agent's machine, so a client that narrows its
 scope can also lie about the declaration. It closes the case that actually
 occurs — an honest agent misconfigured, or a typo silently dropping a real
 category — and it is strictly better than the previous state, where narrowing
-was undetectable by construction. The tamper case remains the privilege
+was undetectable by construction. Narrowing also needs a trusted place now: the
+hook ignores a line in a project's `.env` or `.env.local` that would loosen the
+guard, and follows it only from the environment or from the `.env` next to the
+installed hook scripts ([hook configuration](../../hooks/README.md#configuration)). The tamper case remains the privilege
 boundary's problem, below.
 
 ## The privilege boundary: mechanical is not tamper-proof (F3, 2026-08-06)

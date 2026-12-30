@@ -82,27 +82,27 @@
   },
   "insert": {
    "kind": "change",
-   "level": 1,
+   "level": 2,
    "say": "stores the password {target}",
-   "rule": "G.credential_change",
+   "rule": "H6.credential_store",
    "target": {
     "pos": 0
    }
   },
   "generate": {
    "kind": "change",
-   "level": 1,
+   "level": 2,
    "say": "generates and stores the password {target}",
-   "rule": "G.credential_change",
+   "rule": "H6.credential_store",
    "target": {
     "pos": 0
    }
   },
   "edit": {
    "kind": "change",
-   "level": 1,
+   "level": 2,
    "say": "edits the stored password {target}",
-   "rule": "G.credential_change",
+   "rule": "H6.credential_store",
    "target": {
     "pos": 0
    }

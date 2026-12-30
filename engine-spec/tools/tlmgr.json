@@ -1,0 +1,151 @@
+{
+  "tool": "tlmgr",
+  "noun": "TeX Live",
+  "domain": "pkg",
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?(?:version|v)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "search": {
+      "kind": "read",
+      "level": 0,
+      "say": "searches for TeX packages"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of TeX packages"
+    },
+    "show": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of TeX packages"
+    },
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists TeX packages"
+    },
+    "option": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows or changes a TeX Live setting"
+    },
+    "option show": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the TeX Live settings"
+    },
+    "option showall": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the TeX Live settings"
+    },
+    "install": {
+      "kind": "change",
+      "level": 0,
+      "say": "installs the TeX package{s} {target}",
+      "sayNoTarget": "installs TeX packages",
+      "target": {
+        "names": true
+      }
+    },
+    "update": {
+      "kind": "change",
+      "level": 0,
+      "say": "updates TeX packages"
+    },
+    "remove": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes the TeX package{s} {target}",
+      "sayNoTarget": "removes TeX packages",
+      "target": {
+        "names": true
+      }
+    },
+    "uninstall": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "removes the TeX package{s} {target}",
+      "sayNoTarget": "removes TeX packages",
+      "target": {
+        "names": true
+      }
+    },
+    "key add": {
+      "kind": "change",
+      "level": 0,
+      "say": "trusts another signing key for TeX packages"
+    },
+    "key list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the trusted signing keys"
+    },
+    "key remove": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes a trusted signing key"
+    },
+    "repository list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the TeX package sources"
+    },
+    "repository add": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds a TeX package source"
+    },
+    "check": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks the TeX Live installation"
+    },
+    "path add": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds links to the TeX programs"
+    },
+    "path remove": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes links to the TeX programs"
+    },
+    "conf": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows or changes the TeX settings"
+    },
+    "version": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the version of TeX Live"
+    },
+    "backup": {
+      "kind": "change",
+      "level": 0,
+      "say": "saves a copy of TeX packages"
+    },
+    "restore": {
+      "kind": "change",
+      "level": 0,
+      "say": "restores TeX packages"
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "tool": "ztcp",
+  "noun": "zsh",
+  "domain": "net",
+  "valueFlags": [
+    "-d"
+  ],
+  "fallback": {
+    "kind": "send",
+    "level": 1,
+    "rule": "G.raw_socket",
+    "say": "opens a raw network connection from the shell",
+    "when": [
+      {
+        "flag": [
+          "-c"
+        ],
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "closes a network connection"
+      }
+    ]
+  }
+}

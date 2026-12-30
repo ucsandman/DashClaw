@@ -245,7 +245,40 @@ TOOL_CATALOG: dict[str, dict] = {
         "interactive", "prompt",
         _risk(10),
     ),
+    # Re-runs the session later with a prompt of its own, like CronCreate.
+    "ScheduleWakeup": _tool(
+        "orchestration", "danger",
+        _risk(55, spawn=True, modify=True),
+    ),
 }
+
+# The installed PreToolUse matcher is every tool, so the harness's own lookups
+# and session controls reach this module too. They read, or act on the session
+# itself, so they are not governed by default. Anything not listed anywhere is
+# governed (see _is_governed), so a new tool can only be governed too much.
+for _name in (
+    # Claude Code
+    "LS", "BashOutput", "ListAgents", "ListConnectors", "ListMcpResourcesTool",
+    "ListPlugins", "ListSkills", "ReadMcpResourceTool", "ReadNotifications",
+    "SearchMcpRegistry", "SearchPlugins", "SearchSkills",
+    # Codex
+    "view_image", "list_mcp_resources", "read_mcp_resource",
+    # Hermes
+    "read_file", "search_files", "session_search", "skill_view", "skills_list",
+    "web_extract", "web_search",
+):
+    TOOL_CATALOG[_name] = _tool("search", "readonly", _risk(5))
+for _name in (
+    # Claude Code
+    "EndConversation", "KillShell", "PushNotification", "ReportFindings",
+    "SubagentHandback", "SuggestConnectors", "SuggestPluginInstall",
+    "SuggestSkills", "WaitForMcpServers",
+    # Codex
+    "request_user_input", "update_plan", "wait_agent",
+    # Hermes
+    "clarify", "todo",
+):
+    TOOL_CATALOG[_name] = _tool("system", "allow", _risk(0))
 
 
 # ---------------------------------------------------------------------------
@@ -279,6 +312,17 @@ _ALL_CATEGORIES = frozenset({
 
 
 _warned_unknown_categories = False
+
+
+def categories_from(value: str) -> frozenset[str]:
+    """The categories a DASHCLAW_GOVERNED_CATEGORIES value governs. Blank is the
+    default, which also governs tools nobody has classified."""
+    value = value.strip()
+    if not value:
+        return _DEFAULT_GOVERNED_CATEGORIES | {"unknown"}
+    if value.lower() == "all":
+        return _ALL_CATEGORIES
+    return frozenset(c.strip() for c in value.split(",")) & _ALL_CATEGORIES
 
 
 def _governed_categories() -> frozenset[str]:

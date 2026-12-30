@@ -6,18 +6,26 @@
   "install": {
    "kind": "change",
    "level": 0,
-   "say": "installs or updates apt packages",
+   "say": "installs the apt package{s} {target}",
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "installs apt packages",
+   "target": {
+    "names": true
+   }
   },
   "reinstall": {
    "kind": "change",
    "level": 0,
-   "say": "installs or updates apt packages",
+   "say": "installs the apt package{s} {target}",
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "installs apt packages",
+   "target": {
+    "names": true
+   }
   },
   "update": {
    "kind": "change",
@@ -86,50 +94,54 @@
   "remove": {
    "kind": "destroy",
    "level": 1,
-   "say": "removes apt packages",
+   "say": "removes the apt package{s} {target}",
    "rule": "G.pkg_remove",
    "target": {
-    "rest": true
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "removes apt packages"
   },
   "purge": {
    "kind": "destroy",
    "level": 1,
-   "say": "removes apt packages",
+   "say": "removes the apt package{s} {target}",
    "rule": "G.pkg_remove",
    "target": {
-    "rest": true
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "removes apt packages"
   },
   "autoremove": {
    "kind": "destroy",
    "level": 1,
-   "say": "removes apt packages",
+   "say": "removes the apt package{s} {target}",
    "rule": "G.pkg_remove",
    "target": {
-    "rest": true
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "removes apt packages"
   },
   "autopurge": {
    "kind": "destroy",
    "level": 1,
-   "say": "removes apt packages",
+   "say": "removes the apt package{s} {target}",
    "rule": "G.pkg_remove",
    "target": {
-    "rest": true
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "removes apt packages"
   },
   "list": {
    "kind": "read",
@@ -188,6 +200,8 @@
   "-t",
   "--target-release",
   "-c",
-  "--config-file"
+  "--config-file",
+  "-a",
+  "--host-architecture"
  ]
 }

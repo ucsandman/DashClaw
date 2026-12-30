@@ -1,0 +1,27 @@
+{
+  "tool": "nwipe",
+  "noun": "nwipe",
+  "domain": "sys",
+  "fallback": {
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H1.device",
+    "say": "erases whole disks so that nothing can be recovered",
+    "when": [
+      {
+        "re": "^--?(?:help|h)$",
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "shows help for {noun}"
+      },
+      {
+        "re": "^--version$",
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "shows the version of {noun}"
+      }
+    ]
+  }
+}

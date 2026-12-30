@@ -1,0 +1,154 @@
+{
+ "tool": "confluent",
+ "noun": "Confluent",
+ "domain": "cloud",
+ "valueFlags": [
+  "--cluster",
+  "--environment",
+  "--config",
+  "--context",
+  "--partitions"
+ ],
+ "env": {
+  "flags": [
+   "--cluster",
+   "--environment",
+   "--context"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "kafka topic delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.data",
+   "say": "deletes the Kafka topic {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   }
+  },
+  "kafka cluster delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.database",
+   "say": "deletes the Kafka cluster {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   }
+  },
+  "environment delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.project",
+   "say": "deletes the Confluent environment {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "rest": true
+   }
+  },
+  "schema-registry schema delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.data",
+   "say": "deletes a schema from the registry",
+   "flags": [
+    "destructive"
+   ]
+  },
+  "kafka topic list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists Kafka topics"
+  },
+  "kafka topic describe": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads details of the Kafka topic {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "kafka topic consume": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads messages from the Kafka topic {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "kafka topic produce": {
+   "kind": "send",
+   "level": 0,
+   "say": "sends messages to the Kafka topic {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "kafka topic update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes the Kafka topic {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "re": "retention[.](?:ms|bytes)=[0-9]{1,4}(?:,|$)",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.data",
+     "say": "cuts the retention of the Kafka topic {target} so its messages are deleted",
+     "flags": [
+      "destructive"
+     ]
+    }
+   ]
+  }
+ },
+ "verbs": [
+  {
+   "re": "^(?:list|ls|show|get|describe|info|status|logs|log|version|help|inspect|export|diff|plan|validate|config|search|top|history|events)(?:-[a-z-]+)?$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^(?:delete|destroy|remove|rm|purge|terminate|uninstall|drop)(?:-[a-z-]+)?$",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.data",
+   "say": "deletes {noun} resources with {sub}",
+   "flags": [
+    "destructive"
+   ]
+  },
+  {
+   "re": "^(?:create|update|set|add|deploy|apply|run|start|restart|scale|edit|import|enable|attach|resize|up)(?:-[a-z-]+)?$",
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes {noun} resources with {sub}"
+  }
+ ],
+ "always": [
+  {
+   "flag": [
+    "--help",
+    "-help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

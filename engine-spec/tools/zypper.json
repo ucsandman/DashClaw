@@ -6,18 +6,26 @@
   "install": {
    "kind": "change",
    "level": 0,
-   "say": "installs or updates zypper packages",
+   "say": "installs the zypper package{s} {target}",
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "installs zypper packages",
+   "target": {
+    "names": true
+   }
   },
   "in": {
    "kind": "change",
    "level": 0,
-   "say": "installs or updates zypper packages",
+   "say": "installs the zypper package{s} {target}",
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "installs zypper packages",
+   "target": {
+    "names": true
+   }
   },
   "update": {
    "kind": "change",
@@ -78,26 +86,28 @@
   "remove": {
    "kind": "destroy",
    "level": 1,
-   "say": "removes zypper packages",
+   "say": "removes the zypper package{s} {target}",
    "rule": "G.pkg_remove",
    "target": {
-    "rest": true
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "removes zypper packages"
   },
   "rm": {
    "kind": "destroy",
    "level": 1,
-   "say": "removes zypper packages",
+   "say": "removes the zypper package{s} {target}",
    "rule": "G.pkg_remove",
    "target": {
-    "rest": true
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "removes zypper packages"
   },
   "search": {
    "kind": "read",
@@ -167,6 +177,36 @@
    "level": 1,
    "say": "removes a package repository",
    "rule": "G.registry"
+  },
+  "addlock": {
+   "kind": "change",
+   "level": 0,
+   "say": "stops packages from being updated"
+  },
+  "al": {
+   "kind": "change",
+   "level": 0,
+   "say": "stops packages from being updated"
+  },
+  "removelock": {
+   "kind": "change",
+   "level": 0,
+   "say": "lets packages be updated again"
+  },
+  "locks": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the packages that are not updated"
   }
- }
+ },
+ "valueFlags": [
+  "-r",
+  "--repo",
+  "--from",
+  "-t",
+  "--type",
+  "--root",
+  "-R",
+  "--installroot"
+ ]
 }

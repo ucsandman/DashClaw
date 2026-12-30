@@ -3,7 +3,12 @@
   "aliases": [
     "mke2fs",
     "mkswap",
-    "newfs"
+    "newfs",
+    "newfs_msdos",
+    "newfs_hfs",
+    "newfs_apfs",
+    "newfs_exfat",
+    "newfs_udf"
   ],
   "noun": "mkfs",
   "domain": "fs",

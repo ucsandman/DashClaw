@@ -1,0 +1,179 @@
+{
+  "tool": "crictl",
+  "noun": "container runtime",
+  "domain": "container",
+  "valueFlags": [
+    "-r",
+    "--runtime-endpoint",
+    "-i",
+    "--image-endpoint",
+    "-c",
+    "--config",
+    "-o",
+    "--output",
+    "--name"
+  ],
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?(?:version|v)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "ps": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the containers"
+    },
+    "images": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the images"
+    },
+    "img": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the images"
+    },
+    "pods": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the pods"
+    },
+    "logs": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the logs of a container"
+    },
+    "inspect": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of a container"
+    },
+    "inspecti": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of an image"
+    },
+    "inspectp": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of a pod"
+    },
+    "stats": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the resource use of containers"
+    },
+    "statsp": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the resource use of pods"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of the container runtime"
+    },
+    "version": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the version of the container runtime"
+    },
+    "imagefsinfo": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the disk use of images"
+    },
+    "events": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows container events"
+    },
+    "config": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows or changes the settings of crictl"
+    },
+    "exec": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a command inside a container"
+    },
+    "pull": {
+      "kind": "change",
+      "level": 0,
+      "say": "downloads an image"
+    },
+    "create": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a container"
+    },
+    "start": {
+      "kind": "change",
+      "level": 0,
+      "say": "starts a container"
+    },
+    "run": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a container"
+    },
+    "runp": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a pod"
+    },
+    "attach": {
+      "kind": "exec",
+      "level": 0,
+      "say": "attaches to a container"
+    },
+    "port-forward": {
+      "kind": "exec",
+      "level": 0,
+      "say": "forwards ports to a pod"
+    },
+    "stop": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "stops containers"
+    },
+    "stopp": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "stops pods"
+    },
+    "rm": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.container_delete",
+      "say": "removes containers"
+    },
+    "rmp": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.container_delete",
+      "say": "removes pods"
+    },
+    "rmi": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.image_delete",
+      "say": "removes images"
+    }
+  }
+}

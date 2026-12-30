@@ -1,0 +1,24 @@
+{
+  "tool": "dsenableroot",
+  "noun": "macOS root account",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "N.system_change",
+    "say": "turns on the root account of macOS",
+    "when": [
+      {
+        "flag": [
+          "-d"
+        ],
+        "say": "turns off the root account of macOS"
+      }
+    ]
+  },
+  "valueFlags": [
+    "-u",
+    "-p",
+    "-r"
+  ]
+}

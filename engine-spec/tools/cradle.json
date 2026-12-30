@@ -1,0 +1,51 @@
+{
+ "tool": "cradle",
+ "noun": "Cradle",
+ "domain": "db",
+ "sub": {
+  "sql flush": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.delete_all",
+   "say": "empties the tables of the Cradle project database",
+   "flags": [
+    "database",
+    "destructive"
+   ]
+  },
+  "sql purge": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_table",
+   "say": "drops the tables of the Cradle project database",
+   "flags": [
+    "database",
+    "destructive"
+   ]
+  },
+  "sql build": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates the tables of the Cradle project database",
+   "flags": [
+    "database"
+   ]
+  },
+  "sql populate": {
+   "kind": "change",
+   "level": 0,
+   "say": "fills the Cradle project database with sample data",
+   "flags": [
+    "database"
+   ]
+  },
+  "sql update": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the tables of the Cradle project database",
+   "flags": [
+    "database"
+   ]
+  }
+ }
+}

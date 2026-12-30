@@ -41,7 +41,7 @@
    ]
   },
   "expire": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 1,
    "rule": "G.backup_expire",
    "say": "removes expired Postgres backups",

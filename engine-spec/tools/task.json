@@ -1,0 +1,42 @@
+{
+  "tool": "task",
+  "noun": "Task",
+  "domain": "build",
+  "valueFlags": [
+    "-t",
+    "--taskfile",
+    "-d",
+    "--dir",
+    "-o",
+    "--output"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the task {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "runs the default task",
+    "when": [
+      {
+        "flag": [
+          "-l",
+          "--list",
+          "-a",
+          "--list-all",
+          "-n",
+          "--dry",
+          "--summary",
+          "--status",
+          "--version",
+          "--help",
+          "-h"
+        ],
+        "kind": "read",
+        "level": 0,
+        "say": "shows tasks without running them"
+      }
+    ]
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "tool": "startosinstall",
+  "noun": "the macOS installer",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "G.disk",
+    "say": "installs macOS",
+    "when": [
+      {
+        "flag": [
+          "--eraseinstall"
+        ],
+        "kind": "destroy",
+        "level": 2,
+        "rule": "H1.device",
+        "say": "erases the disk and installs macOS again"
+      },
+      {
+        "flag": [
+          "--usage",
+          "--help"
+        ],
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "shows help for the macOS installer"
+      }
+    ]
+  }
+}

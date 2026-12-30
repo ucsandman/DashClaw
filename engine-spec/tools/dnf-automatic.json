@@ -1,0 +1,10 @@
+{
+  "tool": "dnf-automatic",
+  "noun": "dnf-automatic",
+  "domain": "pkg",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "installs or downloads package updates"
+  }
+}

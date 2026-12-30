@@ -1,0 +1,32 @@
+{
+  "tool": "rename",
+  "noun": "rename",
+  "domain": "fs",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "renames files by a pattern",
+    "when": [
+      {
+        "flag": [
+          "-n",
+          "--no-act",
+          "--nono",
+          "--dry-run",
+          "--just-print"
+        ],
+        "kind": "read",
+        "say": "shows how files would be renamed by a pattern"
+      },
+      {
+        "re": "^-[a-zA-Z]*n[a-zA-Z]*$",
+        "kind": "read",
+        "say": "shows how files would be renamed by a pattern"
+      }
+    ]
+  },
+  "aliases": [
+    "prename",
+    "file-rename"
+  ]
+}

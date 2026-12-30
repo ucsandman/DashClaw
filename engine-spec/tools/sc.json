@@ -6,14 +6,191 @@
     "kind": "change",
     "level": 1,
     "say": "manages Windows services",
-    "rule": "G.service"
+    "rule": "G.service",
+    "when": [
+      {
+        "all": [
+          {
+            "pos": 0,
+            "re": "^[\\\\]{2}"
+          },
+          {
+            "pos": 1,
+            "re": "^[cC][rR][eE][aA][tT][eE]$"
+          }
+        ],
+        "kind": "change",
+        "level": 2,
+        "rule": "H6.service",
+        "say": "installs the Windows service {target}",
+        "target": {
+          "pos": 2
+        }
+      },
+      {
+        "all": [
+          {
+            "pos": 0,
+            "re": "^[\\\\]{2}"
+          },
+          {
+            "pos": 1,
+            "re": "^[cC][oO][nN][fF][iI][gG]$"
+          },
+          {
+            "re": "^[bB][iI][nN][pP][aA][tT][hH]="
+          }
+        ],
+        "kind": "change",
+        "level": 2,
+        "rule": "H6.service",
+        "say": "changes the program that the Windows service {target} runs",
+        "target": {
+          "pos": 2
+        }
+      },
+      {
+        "all": [
+          {
+            "pos": 0,
+            "re": "^[\\\\]{2}"
+          },
+          {
+            "pos": 1,
+            "re": "^[qQ][uU][eE][rR][yY]|^[qQ][a-z]+$"
+          }
+        ],
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "reads the state of a Windows service"
+      },
+      {
+        "all": [
+          {
+            "pos": 0,
+            "re": "^[\\\\]{2}"
+          },
+          {
+            "pos": 1,
+            "re": "^[dD][eE][lL][eE][tT][eE]$"
+          }
+        ],
+        "kind": "destroy",
+        "level": 1,
+        "rule": "G.service",
+        "say": "deletes the Windows service {target}",
+        "target": {
+          "pos": 2
+        }
+      },
+      {
+        "all": [
+          {
+            "pos": 0,
+            "re": "^[\\\\]{2}"
+          },
+          {
+            "pos": 1,
+            "re": "^[sS][tT][oO][pP]$"
+          }
+        ],
+        "kind": "destroy",
+        "level": 2,
+        "rule": "H9.service_stop",
+        "say": "stops the Windows service {target}",
+        "target": {
+          "pos": 2
+        },
+        "handler": "service"
+      },
+      {
+        "all": [
+          {
+            "pos": 0,
+            "re": "^[\\\\]{2}"
+          },
+          {
+            "pos": 1,
+            "re": "^[sS][dD][sS][eE][tT]$"
+          }
+        ],
+        "kind": "change",
+        "level": 1,
+        "rule": "G.service_access",
+        "say": "changes who may control the Windows service {target}",
+        "target": {
+          "pos": 2
+        }
+      }
+    ]
   },
   "sub": {
     "": {
       "kind": "change",
       "level": 1,
       "say": "manages Windows services",
-      "rule": "G.service"
+      "rule": "G.service",
+      "when": [
+        {
+          "all": [
+            {
+              "pos": 0,
+              "re": "^[\\\\]{2}"
+            },
+            {
+              "pos": 1,
+              "re": "^[dD][eE][lL][eE][tT][eE]$"
+            }
+          ],
+          "kind": "destroy",
+          "level": 1,
+          "rule": "G.service",
+          "say": "deletes the Windows service {target}",
+          "target": {
+            "pos": 2
+          }
+        },
+        {
+          "all": [
+            {
+              "pos": 0,
+              "re": "^[\\\\]{2}"
+            },
+            {
+              "pos": 1,
+              "re": "^[sS][tT][oO][pP]$"
+            }
+          ],
+          "kind": "destroy",
+          "level": 2,
+          "rule": "H9.service_stop",
+          "say": "stops the Windows service {target}",
+          "target": {
+            "pos": 2
+          },
+          "handler": "service"
+        },
+        {
+          "all": [
+            {
+              "pos": 0,
+              "re": "^[\\\\]{2}"
+            },
+            {
+              "pos": 1,
+              "re": "^[sS][dD][sS][eE][tT]$"
+            }
+          ],
+          "kind": "change",
+          "level": 1,
+          "rule": "G.service_access",
+          "say": "changes who may control the Windows service {target}",
+          "target": {
+            "pos": 2
+          }
+        }
+      ]
     },
     "query": {
       "kind": "read",
@@ -52,15 +229,55 @@
     },
     "create": {
       "kind": "change",
-      "level": 1,
-      "say": "creates a Windows service",
-      "rule": "G.persistence"
+      "level": 2,
+      "say": "installs the Windows service {target}",
+      "rule": "H6.service",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "installs a Windows service"
     },
     "config": {
       "kind": "change",
       "level": 1,
       "say": "changes a Windows service",
-      "rule": "G.persistence"
+      "rule": "G.persistence",
+      "when": [
+        {
+          "re": "^[bB][iI][nN][pP][aA][tT][hH]=",
+          "level": 2,
+          "rule": "H6.service",
+          "say": "changes the program that the Windows service {target} runs",
+          "target": {
+            "pos": 0
+          },
+          "sayNoTarget": "changes the program that a Windows service runs"
+        },
+        {
+          "re": "^[bB][iI][nN][pP][aA][tT][hH]=[\"']?(?:(?:[cC]:|%[sS][yY][sS][tT][eE][mM][dD][rR][iI][vV][eE]%)[\\\\/]+[wW][iI][nN][dD][oO][wW][sS]|%[wW][iI][nN][dD][iI][rR]%|%[sS][yY][sS][tT][eE][mM][rR][oO][oO][tT]%|[$][eE][nN][vV]:(?:[wW][iI][nN][dD][iI][rR]|[sS][yY][sS][tT][eE][mM][rR][oO][oO][tT]))[\\\\/]+[sS][yY][sS][tT][eE][mM]32[\\\\/]+(?:[fF][xX][sS][sS][vV][cC]|[sS][pP][oO][oO][lL][sS][vV]|[vV][sS][sS][vV][cC]|[mM][sS][dD][tT][cC]|[aA][lL][gG]|[vV][dD][sS]|[sS][nN][mM][pP][tT][rR][aA][pP]|[lL][oO][cC][aA][tT][oO][rR]|[wW][bB][eE][nN][gG][iI][nN][eE]|[sS][pP][pP][sS][vV][cC])[.][eE][xX][eE][\"']?$",
+          "level": 1,
+          "rule": "G.service",
+          "say": "sets a Windows service to a service program that is part of Windows",
+          "sayNoTarget": "sets a Windows service to a service program that is part of Windows"
+        },
+        {
+          "all": [
+            {
+              "pos": 1,
+              "re": "^[bB][iI][nN][pP][aA][tT][hH]=$"
+            },
+            {
+              "pos": 2,
+              "re": "^(?:(?:[cC]:|%[sS][yY][sS][tT][eE][mM][dD][rR][iI][vV][eE]%)[\\\\/]+[wW][iI][nN][dD][oO][wW][sS]|%[wW][iI][nN][dD][iI][rR]%|%[sS][yY][sS][tT][eE][mM][rR][oO][oO][tT]%|[$][eE][nN][vV]:(?:[wW][iI][nN][dD][iI][rR]|[sS][yY][sS][tT][eE][mM][rR][oO][oO][tT]))[\\\\/]+[sS][yY][sS][tT][eE][mM]32[\\\\/]+(?:[fF][xX][sS][sS][vV][cC]|[sS][pP][oO][oO][lL][sS][vV]|[vV][sS][sS][vV][cC]|[mM][sS][dD][tT][cC]|[aA][lL][gG]|[vV][dD][sS]|[sS][nN][mM][pP][tT][rR][aA][pP]|[lL][oO][cC][aA][tT][oO][rR]|[wW][bB][eE][nN][gG][iI][nN][eE]|[sS][pP][pP][sS][vV][cC])[.][eE][xX][eE]$"
+            }
+          ],
+          "level": 1,
+          "rule": "G.service",
+          "say": "sets a Windows service to a service program that is part of Windows",
+          "sayNoTarget": "sets a Windows service to a service program that is part of Windows"
+        }
+      ],
+      "handler": "service"
     },
     "delete": {
       "kind": "destroy",
@@ -70,7 +287,8 @@
       "target": {
         "pos": 0
       },
-      "sayNoTarget": "deletes a Windows service"
+      "sayNoTarget": "deletes a Windows service",
+      "handler": "service"
     },
     "stop": {
       "kind": "change",
@@ -80,13 +298,41 @@
       "target": {
         "pos": 0
       },
-      "sayNoTarget": "stops a Windows service"
+      "sayNoTarget": "stops a Windows service",
+      "handler": "service"
     },
     "start": {
       "kind": "change",
       "level": 1,
       "say": "starts a Windows service",
-      "rule": "G.service"
+      "rule": "G.service",
+      "handler": "service"
+    },
+    "sdset": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.service_access",
+      "say": "changes who may control the Windows service {target}",
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "changes who may control a Windows service",
+      "handler": "service"
+    },
+    "failure": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.service",
+      "say": "changes what happens when a Windows service fails"
+    },
+    "description": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the description of a Windows service"
     }
-  }
+  },
+  "valueFlags": [
+    "--startup-type",
+    "--status"
+  ]
 }

@@ -1,0 +1,126 @@
+{
+  "tool": "nssm",
+  "noun": "nssm",
+  "domain": "sys",
+  "aliases": [
+    "nssm.exe"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "G.service_change",
+    "say": "changes a Windows service",
+    "when": [
+      {
+        "pos": 0,
+        "re": "^(?:status|get|list|dump|version|statuscode|processes)$",
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "shows Windows services"
+      },
+      {
+        "pos": 0,
+        "re": "^(?:start|restart|continue|rotate)$",
+        "level": 0,
+        "rule": "",
+        "say": "starts a Windows service"
+      },
+      {
+        "level": 2,
+        "rule": "H6.service",
+        "say": "adds a Windows service that starts a program by itself",
+        "pos": 0,
+        "re": "^install$"
+      },
+      {
+        "all": [
+          {
+            "pos": 0,
+            "re": "^set$"
+          },
+          {
+            "re": "^(?:Application|AppDirectory|AppParameters)$"
+          }
+        ],
+        "level": 2,
+        "rule": "H6.service",
+        "say": "changes the program that a Windows service runs"
+      },
+      {
+        "all": [
+          {
+            "pos": 0,
+            "re": "^(?:stop|remove|pause)$"
+          },
+          {
+            "re": "^(?:[^ ]*[./])?[dD][aA][sS][hH][cC][lL][aA][wW](?:[-_](?:app|web|server|api|guard|hook|agent|[0-9]+))*(?:[.]service)?$"
+          }
+        ],
+        "level": 2,
+        "rule": "H6.guard",
+        "say": "stops DashClaw, which checks what agents do"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.service_change",
+      "say": "changes a Windows service",
+      "when": [
+        {
+          "pos": 0,
+          "re": "^(?:status|get|list|dump|version|statuscode|processes)$",
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "shows Windows services"
+        },
+        {
+          "pos": 0,
+          "re": "^(?:start|restart|continue|rotate)$",
+          "level": 0,
+          "rule": "",
+          "say": "starts a Windows service"
+        },
+        {
+          "level": 2,
+          "rule": "H6.service",
+          "say": "adds a Windows service that starts a program by itself",
+          "pos": 0,
+          "re": "^install$"
+        },
+        {
+          "all": [
+            {
+              "pos": 0,
+              "re": "^set$"
+            },
+            {
+              "re": "^(?:Application|AppDirectory|AppParameters)$"
+            }
+          ],
+          "level": 2,
+          "rule": "H6.service",
+          "say": "changes the program that a Windows service runs"
+        },
+        {
+          "all": [
+            {
+              "pos": 0,
+              "re": "^(?:stop|remove|pause)$"
+            },
+            {
+              "re": "^(?:[^ ]*[./])?[dD][aA][sS][hH][cC][lL][aA][wW](?:[-_](?:app|web|server|api|guard|hook|agent|[0-9]+))*(?:[.]service)?$"
+            }
+          ],
+          "level": 2,
+          "rule": "H6.guard",
+          "say": "stops DashClaw, which checks what agents do"
+        }
+      ]
+    }
+  }
+}

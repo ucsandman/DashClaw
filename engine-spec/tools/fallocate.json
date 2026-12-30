@@ -1,0 +1,20 @@
+{
+  "tool": "fallocate",
+  "noun": "fallocate",
+  "domain": "fs",
+  "valueFlags": [
+    "-l",
+    "--length",
+    "-o",
+    "--offset"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "reserves disk space for {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "reserves disk space for a file"
+  }
+}

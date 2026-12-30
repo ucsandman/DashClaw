@@ -1,0 +1,11 @@
+{
+  "tool": "supervisorctl",
+  "noun": "Supervisor",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "controls services with supervisorctl",
+    "handler": "service"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "tool": "ttyd",
+  "noun": "a web terminal",
+  "domain": "net",
+  "aliases": [
+    "gotty"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "say": "starts a terminal in the browser",
+    "rule": "G.listener"
+  }
+}

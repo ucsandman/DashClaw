@@ -14,21 +14,26 @@
   "add": {
    "kind": "change",
    "level": 0,
-   "say": "adds Python packages with Poetry",
+   "say": "adds the Python package{s} {target} with Poetry",
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "adds Python packages with Poetry",
+   "target": {
+    "names": true
+   }
   },
   "remove": {
    "kind": "change",
    "level": 0,
-   "say": "removes the Python package {target}",
+   "say": "removes the Python package{s} {target}",
    "target": {
-    "pos": 0
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "removes Python packages with Poetry"
   },
   "update": {
    "kind": "change",
@@ -202,6 +207,10 @@
   "--group",
   "-G",
   "--extras",
-  "-E"
+  "-E",
+  "--source",
+  "--python",
+  "--platform",
+  "--markers"
  ]
 }

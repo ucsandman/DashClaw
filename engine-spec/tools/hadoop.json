@@ -1,0 +1,90 @@
+{
+ "tool": "hadoop",
+ "noun": "Hadoop",
+ "domain": "cloud",
+ "valueFlags": [
+  "-D",
+  "--config",
+  "-conf"
+ ],
+ "env": {
+  "positional": true
+ },
+ "sub": {
+  "fs": {
+   "kind": "exec",
+   "level": 0,
+   "say": "works with files in HDFS",
+   "envSensitive": true,
+   "when": [
+    {
+     "re": "^-(?:ls|cat|du|df|count|stat|text|tail|test|get|copyToLocal|find|checksum)$",
+     "kind": "read",
+     "level": 0,
+     "say": "reads files in HDFS"
+    },
+    {
+     "re": "^-rm$",
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.object_delete",
+     "say": "deletes files in HDFS"
+    },
+    {
+     "all": [
+      {
+       "re": "^-rmr?$"
+      },
+      {
+       "re": "^-(?:r|R|rmr|skipTrash)$"
+      }
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.storage",
+     "say": "deletes a whole folder in HDFS",
+     "flags": [
+      "destructive"
+     ]
+    },
+    {
+     "re": "^-expunge$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.storage",
+     "say": "empties the HDFS trash",
+     "flags": [
+      "destructive"
+     ]
+    }
+   ]
+  },
+  "jar": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs a Hadoop job"
+  },
+  "distcp": {
+   "kind": "send",
+   "level": 0,
+   "say": "copies files between Hadoop clusters",
+   "when": [
+    {
+     "flag": [
+      "--delete",
+      "-delete"
+     ],
+     "kind": "destroy",
+     "level": 1,
+     "rule": "G.sync_delete",
+     "say": "copies files between Hadoop clusters and deletes what is not in the source"
+    }
+   ]
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the Hadoop version"
+  }
+ }
+}

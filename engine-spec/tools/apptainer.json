@@ -1,0 +1,165 @@
+{
+  "tool": "apptainer",
+  "noun": "Apptainer",
+  "domain": "container",
+  "valueFlags": [
+    "-B",
+    "--bind",
+    "--env",
+    "--app",
+    "-H",
+    "--home",
+    "-W",
+    "--pwd"
+  ],
+  "aliases": [
+    "singularity"
+  ],
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?(?:version|v)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "inspect": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of a container image"
+    },
+    "run": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a container image"
+    },
+    "exec": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a command inside a container image"
+    },
+    "shell": {
+      "kind": "exec",
+      "level": 0,
+      "say": "opens a shell inside a container image"
+    },
+    "pull": {
+      "kind": "change",
+      "level": 0,
+      "say": "downloads a container image"
+    },
+    "push": {
+      "kind": "send",
+      "level": 0,
+      "say": "uploads a container image"
+    },
+    "build": {
+      "kind": "exec",
+      "level": 0,
+      "say": "builds a container image"
+    },
+    "test": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the tests of a container image"
+    },
+    "cache list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the image cache"
+    },
+    "cache clean": {
+      "kind": "change",
+      "level": 0,
+      "say": "empties the image cache"
+    },
+    "instance list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the running containers"
+    },
+    "instance start": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts a container in the background"
+    },
+    "instance stop": {
+      "kind": "change",
+      "level": 0,
+      "say": "stops a container"
+    },
+    "remote list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the image servers"
+    },
+    "registry login": {
+      "kind": "exec",
+      "level": 0,
+      "say": "signs in to a container registry"
+    },
+    "registry logout": {
+      "kind": "exec",
+      "level": 0,
+      "say": "signs out of a container registry"
+    },
+    "registry list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the container registries"
+    },
+    "verify": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks the signature of a container image"
+    },
+    "sign": {
+      "kind": "change",
+      "level": 0,
+      "say": "signs a container image"
+    },
+    "search": {
+      "kind": "read",
+      "level": 0,
+      "say": "searches for container images"
+    },
+    "version": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the version of Apptainer"
+    },
+    "delete": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H3.registry",
+      "say": "deletes an image from an image server",
+      "flags": [
+        "destructive"
+      ]
+    },
+    "sif list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the parts of an image file"
+    },
+    "capability list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the rights of a user"
+    },
+    "help": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows help for Apptainer"
+    }
+  }
+}

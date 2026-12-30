@@ -1,0 +1,50 @@
+{
+  "tool": "cfgutil",
+  "noun": "Apple Configurator",
+  "domain": "sys",
+  "valueFlags": [
+    "--ecid",
+    "-e",
+    "--format"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "G.device",
+    "say": "changes an attached Apple device"
+  },
+  "sub": {
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists attached Apple devices"
+    },
+    "get": {
+      "kind": "read",
+      "level": 0,
+      "say": "reads details of an attached Apple device"
+    },
+    "version": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the version of Apple Configurator"
+    },
+    "help": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows help for Apple Configurator"
+    },
+    "erase": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H1.device",
+      "say": "erases an attached Apple device"
+    },
+    "restore": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H1.device",
+      "say": "erases an attached Apple device and installs its system again"
+    }
+  }
+}

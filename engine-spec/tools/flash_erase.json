@@ -1,0 +1,16 @@
+{
+  "tool": "flash_erase",
+  "noun": "flash memory",
+  "domain": "sys",
+  "aliases": [
+    "flash_eraseall",
+    "flashcp",
+    "mtd_debug"
+  ],
+  "fallback": {
+    "kind": "destroy",
+    "level": 1,
+    "say": "erases flash memory",
+    "rule": "G.disk"
+  }
+}

@@ -6,10 +6,14 @@
   "install": {
    "kind": "change",
    "level": 0,
-   "say": "installs or selects a tool version with fnm",
+   "say": "installs version{s} {target} with fnm",
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "installs a tool version with fnm",
+   "target": {
+    "names": true
+   }
   },
   "use": {
    "kind": "change",
@@ -38,10 +42,14 @@
   "uninstall": {
    "kind": "change",
    "level": 0,
-   "say": "uninstalls a tool version with fnm",
+   "say": "uninstalls version{s} {target} with fnm",
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "uninstalls a tool version with fnm",
+   "target": {
+    "names": true
+   }
   },
   "remove": {
    "kind": "change",

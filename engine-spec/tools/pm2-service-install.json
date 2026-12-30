@@ -1,0 +1,19 @@
+{
+  "tool": "pm2-service-install",
+  "noun": "pm2-service-install",
+  "domain": "sys",
+  "fallback": {
+    "level": 2,
+    "rule": "H6.service",
+    "say": "makes pm2 start with this machine",
+    "kind": "change"
+  },
+  "sub": {
+    "": {
+      "level": 2,
+      "rule": "H6.service",
+      "say": "makes pm2 start with this machine",
+      "kind": "change"
+    }
+  }
+}

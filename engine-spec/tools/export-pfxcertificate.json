@@ -1,0 +1,53 @@
+{
+  "tool": "export-pfxcertificate",
+  "noun": "a certificate",
+  "domain": "sys",
+  "valueFlags": [
+    "-Cert",
+    "-FilePath",
+    "-Password",
+    "-ProtectTo",
+    "-ChainOption",
+    "-CryptoAlgorithmOption"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "rule": "N.key_export",
+    "say": "saves a certificate with its private key to a file",
+    "when": [
+      {
+        "flag": [
+          "-FilePath",
+          "-filepath"
+        ],
+        "re": "^[\\\\]{2}[^\\\\?.]",
+        "kind": "change",
+        "level": 2,
+        "rule": "H5.exposed_copy",
+        "say": "saves a certificate with its private key to a network share, where others can read it"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 1,
+      "rule": "N.key_export",
+      "say": "saves a certificate with its private key to a file",
+      "when": [
+        {
+          "flag": [
+            "-FilePath",
+            "-filepath"
+          ],
+          "re": "^[\\\\]{2}[^\\\\?.]",
+          "kind": "change",
+          "level": 2,
+          "rule": "H5.exposed_copy",
+          "say": "saves a certificate with its private key to a network share, where others can read it"
+        }
+      ]
+    }
+  }
+}

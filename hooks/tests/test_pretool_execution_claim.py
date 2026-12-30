@@ -1,6 +1,11 @@
+import hashlib
+import hmac
 import importlib.util
+import io
+import json
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -269,6 +274,193 @@ class PretoolExecutionClaimTests(unittest.TestCase):
         self.assertIsNotNone(raised)
         self.assertEqual(raised.code, 2)
         self.assertIn(("POST", "/api/actions/act_1/cancel", {"reason": mock.ANY}), calls)
+
+    # --- a held call needs a granted claim ---------------------------------------
+    #
+    # "The guard already allowed it" is not true for a call that waited for an
+    # approval: there the claim is where the server checks the policies and the
+    # approved call once more. So no claim means no release, whatever
+    # DASHCLAW_EXECUTION_CLAIM_POLICY says.
+
+    def _wait_then_claim(self, answer, policy="proceed", guard_extra=None, row=None):
+        """An operator approves act_1, then the claim PATCH answers `answer`.
+        Returns (exit code, stderr, calls, attempts written for PostToolUse)."""
+        calls, err = [], io.StringIO()
+
+        def response(method, path, body=None, **kwargs):
+            calls.append((method, path, body))
+            if path.endswith("/cancel"):
+                return {"ok": True, "action_id": "act_1", "status": "cancelled"}
+            if callable(answer):
+                return answer(body)
+            return answer
+
+        guard_resp = {"decision": "require_approval", "execution_claim_required": True, "claim_protocol": 1}
+        guard_resp.update(guard_extra or {})
+        approved = {"action": dict({"status": "running", "approved_by": "usr_1",
+                                    "execution_claimed_at": None, "execution_attempt_id": None}, **(row or {}))}
+        with (
+            mock.patch.object(self.hook, "write_action_id") as written,
+            mock.patch.object(self.hook, "append_turn_action"),
+            mock.patch.object(self.hook, "EXECUTION_CLAIM_POLICY", policy),
+            mock.patch.object(self.hook, "_log_hook_error"),
+            mock.patch.object(self.hook.time, "sleep"),
+            mock.patch.object(self.hook, "get_action", return_value=approved),
+            mock.patch.object(self.hook, "api_request", side_effect=response),
+            mock.patch.object(sys, "stderr", err),
+            self.assertRaises(SystemExit) as raised,
+        ):
+            self.hook._wait_for_approval("act_1", "tool_1", {"call_fingerprint": "f" * 64}, guard_resp)
+        return raised.exception.code, err.getvalue(), calls, written.call_args_list
+
+    CANCEL = ("POST", "/api/actions/act_1/cancel", {"reason": mock.ANY})
+
+    def test_an_approved_call_runs_once_its_claim_is_granted(self):
+        code, err, calls, written = self._wait_then_claim(
+            lambda body: {"claimed": True, "action_id": "act_1", "attempt_id": body["attempt_id"]})
+        self.assertEqual(code, 0, err)
+        self.assertEqual([c[0] for c in calls], ["PATCH"])
+        self.assertEqual(len(written), 1)
+
+    def test_a_policy_that_changed_to_block_during_the_wait_blocks(self):
+        for policy in ("proceed", "block"):
+            with self.subTest(policy=policy):
+                code, err, calls, written = self._wait_then_claim({
+                    "code": "EXECUTION_CLAIM_UNAVAILABLE", "claim_reason": "decision_not_permissive",
+                }, policy=policy)
+                self.assertEqual(code, 2)
+                self.assertIn("your policies no longer allow it", err)
+                self.assertIn(self.CANCEL, calls)
+                self.assertEqual(written, [])
+
+    def test_an_approved_call_without_a_granted_claim_blocks(self):
+        for answer in (None, {}, self.hook.TRANSIENT_FAILED,
+                       {"code": "EXECUTION_CLAIM_UNAVAILABLE", "claim_reason": "no_candidate"},
+                       {"claimed": True, "action_id": "act_1", "attempt_id": "someone-elses"}):
+            with self.subTest(answer=answer):
+                code, err, calls, written = self._wait_then_claim(answer)
+                self.assertEqual(code, 2)
+                self.assertIn("Run the same call again", err)
+                # The approval covers a retry only while its record is open.
+                self.assertNotIn(self.CANCEL, calls)
+                self.assertEqual(written, [])
+
+    def test_an_approval_for_another_call_blocks_after_a_wait(self):
+        for policy in ("proceed", "block"):
+            with self.subTest(policy=policy):
+                code, err, calls, written = self._wait_then_claim({
+                    "code": "APPROVAL_FOR_ANOTHER_CALL", "claim_reason": "approval_for_another_call",
+                }, policy=policy)
+                self.assertEqual(code, 2)
+                self.assertIn("given for a different call", err)
+                self.assertIn("gets its own approval request", err)
+                self.assertNotIn(self.CANCEL, calls, "the approval belongs to the other call")
+                self.assertEqual(written, [])
+
+    def test_an_approval_for_another_call_blocks_an_allowed_call_too(self):
+        # The folded claim names it in claim_reason only.
+        for extra in ({"claim_error": "EXECUTION_CLAIM_UNAVAILABLE", "claim_reason": "approval_for_another_call"},
+                      {"claim_error": "APPROVAL_FOR_ANOTHER_CALL"}):
+            with self.subTest(extra=extra):
+                calls, _, get_action, raised = self._authorize_unresolved({"action": {
+                    "execution_claimed_at": None, "execution_attempt_id": None}}, guard_extra=extra)
+                self.assertIsNotNone(raised)
+                self.assertEqual(raised.code, 2)
+                self.assertEqual(calls, [])
+
+    def test_an_allowed_call_whose_claim_patch_is_refused_still_proceeds(self):
+        with (
+            mock.patch.object(self.hook, "write_action_id") as written,
+            mock.patch.object(self.hook, "append_turn_action"),
+            mock.patch.object(self.hook, "_log_hook_error"),
+            mock.patch.object(self.hook, "get_action", return_value=None),
+            mock.patch.object(self.hook, "api_request", return_value={
+                "code": "EXECUTION_CLAIM_UNAVAILABLE", "claim_reason": "decision_not_permissive"}),
+        ):
+            self.hook._authorize_execution("act_1", {}, "tool_1", {
+                "decision": "allow", "execution_claim_required": True, "claim_protocol": 1})
+        self.assertEqual(written.call_count, 1)
+
+    # --- call_fingerprint --------------------------------------------------------
+
+    def test_the_fingerprint_is_the_agreed_hmac(self):
+        value = self.hook._call_fingerprint("Bash", {"command": "echo \u00e9", "timeout": 5})
+        message = '["Bash",{"command":"echo \u00e9","timeout":5}]'.encode("utf-8")
+        self.assertEqual(value, hmac.new(b"test-key", message, hashlib.sha256).hexdigest())
+        self.assertRegex(value, r"^[0-9a-f]{64}$")
+        self.assertEqual(value, self.hook._call_fingerprint("Bash", {"timeout": 5, "command": "echo \u00e9"}))
+
+    def test_the_fingerprint_tells_masked_look_alikes_apart(self):
+        first, second = ({"command": "token=%s; rm -rf $token" % where} for where in ("~", "."))
+        self.assertEqual(self.hook._scrub_act_text(first["command"]), self.hook._scrub_act_text(second["command"]))
+        self.assertNotEqual(self.hook._call_fingerprint("Bash", first), self.hook._call_fingerprint("Bash", second))
+        self.assertNotEqual(self.hook._call_fingerprint("Bash", first), self.hook._call_fingerprint("Shell", first))
+
+    def test_a_reworded_label_beside_a_command_does_not_change_it(self):
+        value = self.hook._call_fingerprint("Bash", {"command": "ls"})
+        self.assertEqual(value, self.hook._call_fingerprint("Bash", {"command": "ls", "description": "List"}))
+        self.assertEqual(value, self.hook._call_fingerprint("Bash", {"command": "ls", "justification": "Why"}))
+        # Where it is not a label beside a command it counts.
+        self.assertNotEqual(self.hook._call_fingerprint("mcp__x__create", {"description": "a"}),
+                            self.hook._call_fingerprint("mcp__x__create", {"description": "b"}))
+
+    def test_no_fingerprint_without_a_key_or_a_readable_input(self):
+        with mock.patch.object(self.hook, "API_KEY", ""):
+            self.assertEqual(self.hook._call_fingerprint("Bash", {"command": "ls"}), "")
+        self.assertEqual(self.hook._call_fingerprint("Bash", {"command": object()}), "")
+        self.assertRegex(self.hook._call_fingerprint("Bash", {"command": "echo \ud800"}), r"^[0-9a-f]{64}$")
+
+    def test_the_claim_patch_carries_it_only_for_a_server_that_bound_the_call(self):
+        for bound in (True, False, None):
+            with self.subTest(call_bound=bound):
+                _, _, calls, _ = self._wait_then_claim(
+                    lambda body: {"claimed": True, "action_id": "act_1", "attempt_id": body["attempt_id"]},
+                    guard_extra={} if bound is None else {"call_bound": bound})
+                self.assertEqual(calls[0][2].get("call_fingerprint"), "f" * 64 if bound else None)
+
+    def test_the_fingerprint_is_a_top_level_key_and_reaches_nothing_else(self):
+        """A whole run against a server that holds the call and does not record
+        it, so that the hook also creates the action itself."""
+        bodies, err, out = {}, io.StringIO(), io.StringIO()
+        call = {"tool_name": "Bash", "tool_input": {"command": "rm -rf build/out", "description": "Clean"},
+                "tool_use_id": "toolu_fp", "session_id": "fp-session"}
+
+        def response(method, path, body=None, **kwargs):
+            bodies.setdefault((method, path.split("?")[0]), body)
+            if path.startswith("/api/guard"):
+                return {"decision": "require_approval", "execution_claim_required": True, "claim_protocol": 1,
+                        "call_bound": True}
+            if method == "PATCH":
+                return {"claimed": True, "action_id": "act_1", "attempt_id": body["attempt_id"]}
+            if method == "GET":
+                return {"action": {"status": "running", "approved_by": "usr_1"}}
+            return {"action_id": "act_1"}
+
+        with tempfile.TemporaryDirectory() as state:
+            with (
+                mock.patch.dict(os.environ, {"TMPDIR": state, "TEMP": state, "TMP": state, "HOME": state,
+                                             "USERPROFILE": state}),
+                mock.patch.object(tempfile, "tempdir", None),
+                mock.patch.object(self.hook, "api_request", side_effect=response),
+                mock.patch.object(self.hook, "_can_connect", return_value=True),
+                mock.patch.object(self.hook, "_maybe_warn_demo_mode"),
+                mock.patch.object(self.hook.time, "sleep"),
+                mock.patch.object(sys, "stdin", io.TextIOWrapper(io.BytesIO(json.dumps(call).encode("utf-8")))),
+                mock.patch.object(sys, "stdout", out),
+                mock.patch.object(sys, "stderr", err),
+                self.assertRaises(SystemExit) as raised,
+            ):
+                self.hook.main()
+            written = "".join(p.read_text(encoding="utf-8", errors="replace")
+                              for p in Path(state).rglob("*") if p.is_file())
+        self.assertEqual(raised.exception.code, 0, err.getvalue())
+        expected = self.hook._call_fingerprint("Bash", call["tool_input"])
+        for request in (("POST", "/api/guard"), ("POST", "/api/actions"), ("PATCH", "/api/actions/act_1")):
+            body = dict(bodies[request])
+            self.assertEqual(body.pop("call_fingerprint"), expected, request)
+            self.assertNotIn(expected, json.dumps(body), request)
+        self.assertIn("act_1", written, "the run did write its state files")
+        self.assertNotIn(expected, written + err.getvalue() + out.getvalue())
 
     def test_a_failed_cancel_is_logged_and_never_raises(self):
         with mock.patch.object(self.hook, "api_request", return_value=None),                 mock.patch.object(self.hook, "_log_hook_error") as logged:

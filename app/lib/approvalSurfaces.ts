@@ -14,6 +14,8 @@ interface CreatedAction {
 interface GuardDecisionLike {
   matched_policies?: unknown;
   reason?: unknown;
+  /** The effect engine's card (EngineCard), when the call was read. */
+  engine?: unknown;
   [key: string]: unknown;
 }
 
@@ -44,6 +46,10 @@ export function fireApprovalSurfaces(
 ): void {
   if (!createdAction || createdAction.status !== 'pending_approval') return;
 
+  // The guard's own sentence travels with the row, so a phone shows what the
+  // approval card shows. The row itself has no column for it.
+  const prompt: CreatedAction = guardDecision?.engine ? { ...createdAction, engine: guardDecision.engine } : createdAction;
+
   // Human-facing prompts go through the interruption budget. Fail-open: any
   // flood-check error falls back to today's per-action behavior.
   after(async () => {
@@ -61,8 +67,8 @@ export function fireApprovalSurfaces(
     }
     if (!suppress) {
       await Promise.allSettled([
-        fireTelegramApproval(createdAction, sql, orgId),
-        fireDiscordApproval(createdAction, sql, orgId),
+        fireTelegramApproval(prompt, sql, orgId),
+        fireDiscordApproval(prompt, sql, orgId),
       ]);
     }
   });

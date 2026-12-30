@@ -1,0 +1,154 @@
+{
+ "tool": "crdb-cli",
+ "noun": "Redis Enterprise",
+ "domain": "db",
+ "valueFlags": [
+  "--crdb-guid",
+  "--instance",
+  "--instance-id",
+  "--name",
+  "--memory-size",
+  "--port",
+  "--task-id"
+ ],
+ "env": {
+  "flags": [
+   "--name"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "crdb flush": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "erases all data of the Redis database",
+   "flags": [
+    "destructive"
+   ]
+  },
+  "crdb delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "deletes the Redis database",
+   "flags": [
+    "destructive"
+   ]
+  },
+  "crdb purge-instance": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "erases one copy of the Redis database",
+   "flags": [
+    "destructive"
+   ]
+  },
+  "crdb remove-instance": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.database",
+   "say": "removes one copy of the Redis database",
+   "flags": [
+    "destructive"
+   ]
+  },
+  "crdb list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Redis databases"
+  },
+  "crdb get": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the settings of the Redis database"
+  },
+  "crdb status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of the Redis database"
+  },
+  "crdb health-report": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the health of the Redis database"
+  },
+  "crdb create": {
+   "kind": "change",
+   "level": 0,
+   "say": "creates a Redis database"
+  },
+  "crdb update": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes the Redis database"
+  },
+  "crdb add-instance": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "adds a copy of the Redis database"
+  },
+  "task list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the tasks"
+  },
+  "task status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the state of a task"
+  },
+  "task cancel": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "cancels a task"
+  },
+  "crdb upgrade": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "upgrades an active-active Redis database"
+  }
+ },
+ "verbs": [
+  {
+   "re": "^(?:list|ls|show|get|describe|info|status|logs|log|version|help|inspect|export|diff|plan|validate|config|search|top|history|events)(?:-[a-z-]+)?$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^(?:delete|destroy|remove|rm|purge|terminate|uninstall|drop)(?:-[a-z-]+)?$",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "deletes {noun} resources with {sub}",
+   "flags": [
+    "destructive"
+   ]
+  },
+  {
+   "re": "^(?:create|update|set|add|deploy|apply|run|start|restart|scale|edit|import|enable|attach|resize|up)(?:-[a-z-]+)?$",
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes {noun} resources with {sub}"
+  }
+ ],
+ "always": [
+  {
+   "flag": [
+    "--help",
+    "-help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

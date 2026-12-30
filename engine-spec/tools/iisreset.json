@@ -1,0 +1,11 @@
+{
+  "tool": "iisreset",
+  "noun": "IIS",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "controls services with iisreset",
+    "handler": "service"
+  }
+}

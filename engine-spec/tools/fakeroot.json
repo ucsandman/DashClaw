@@ -1,0 +1,18 @@
+{
+  "tool": "fakeroot",
+  "noun": "fakeroot",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "opens a shell that pretends to have root rights",
+    "handler": "wrap"
+  },
+  "valueFlags": [
+    "-l",
+    "--lib",
+    "-s",
+    "-i",
+    "-b"
+  ]
+}

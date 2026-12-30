@@ -5,13 +5,16 @@
  * can be taken back, and the two legacy fields the existing policy layer reads.
  */
 
+import { hitsProtectedTarget, movesMoney } from './catastrophe';
 import { toolDomain } from './spec';
 import type { Effect, Level, Report, Verdict } from './types';
 import { addOnce, has, lowerAscii, own } from './util';
 
-/** Folders whose loss is a mass deletion. Never set for databases: the policy packs key on it. */
-const PROTECTED_CLASSES = ['root', 'system', 'home', 'home_top', 'cwd', 'cwd_parent', 'vcs', 'device'];
-const SENSITIVE_CLASSES = ['guard', 'startup', 'credential', 'system', 'githook'];
+/** Folders whose loss is a mass deletion, whatever verb does it. */
+const MASS_CLASSES = ['root', 'system', 'home', 'home_top', 'cwd', 'cwd_parent', 'vcs', 'device'];
+/** Policies stop a call on these, so they follow from the effects below and catastrophe.ts, never from a table entry. */
+const DERIVED_FLAGS = ['protected_target', 'spend', 'destructive'];
+const SENSITIVE_CLASSES = ['guard', 'startup', 'credential', 'secret', 'system', 'githook'];
 const CHEAP_CLASSES = ['regenerable', 'temp', 'test'];
 const DEPLOY_DOMAINS = ['cloud', 'k8s', 'iac', 'platform'];
 const BUILD_DOMAINS = ['build', 'lang', 'pkg', 'proc'];
@@ -44,31 +47,27 @@ function ruleClass(rule: string): string {
 
 function flagsOf(effects: Effect[], extra: string[], level: Level, understood: boolean): string[] {
   const out: string[] = [];
-  for (const f of extra) addOnce(out, f);
+  for (const f of extra) {
+    if (!has(DERIVED_FLAGS, f)) addOnce(out, f);
+  }
   for (const e of effects) {
     const files = e.op.startsWith('fs.') || e.op.startsWith('archive.') || e.op.startsWith('git.');
     const harm = ruleClass(e.rule);
     if (harm !== '') addOnce(out, lowerAscii(harm));
-    if (e.kind === 'destroy' && e.level === 2) {
-      addOnce(out, 'destructive');
-      if (has(PROTECTED_CLASSES, e.targetClass)) addOnce(out, 'protected_target');
-    }
-    if (harm === 'H1' && has(PROTECTED_CLASSES, e.targetClass)) {
-      addOnce(out, 'destructive');
-      addOnce(out, 'protected_target');
-    }
-    if (e.targetClass === 'device' && e.level === 2) {
-      addOnce(out, 'device_write');
-      addOnce(out, 'protected_target');
-    }
+    if (e.kind === 'destroy' && e.level === 2) addOnce(out, 'destructive');
+    if (harm === 'H1' && has(MASS_CLASSES, e.targetClass)) addOnce(out, 'destructive');
+    if (e.targetClass === 'device' && e.level === 2) addOnce(out, 'device_write');
+    if (hitsProtectedTarget(e)) addOnce(out, 'protected_target');
+    if (movesMoney(e)) addOnce(out, 'spend');
     if (e.kind === 'destroy' && files && e.targetClass === 'regenerable') addOnce(out, 'regenerable_artifact');
-    if (e.kind === 'spend' || harm === 'H7') addOnce(out, 'spend');
     if (harm === 'H4') addOnce(out, 'vcs_dangerous');
     if (harm === 'H5' || e.rule === 'G.env_dump' || e.rule === 'G.print_credential') addOnce(out, 'secret_exposure');
     if (e.op.startsWith('sql.') || harm === 'H2') addOnce(out, 'database');
     if (SQL_DDL_RE.test(e.op)) addOnce(out, 'ddl');
     if (SQL_WHOLE_RE.test(e.op)) addOnce(out, 'whereless');
-    if (e.kind !== 'read' && has(SENSITIVE_CLASSES, e.targetClass)) addOnce(out, 'sensitive_path');
+    if ((e.kind !== 'read' && has(SENSITIVE_CLASSES, e.targetClass)) || e.rule === 'H6.secret_write') addOnce(out, 'sensitive_path');
+    // a script that reads a credential file: the command line itself does not show it
+    if (e.kind === 'read' && (e.targetClass === 'secret' || e.targetClass === 'credential') && has(extra, 'script_content')) addOnce(out, 'sensitive_path');
     if (e.kind !== 'read' && e.targetClass === 'ci') addOnce(out, 'ci_config');
     if (e.targetClass === 'paste_host') addOnce(out, 'sensitive_host');
     if (e.kind === 'change' && e.level > 0 && toolDomain(e.tool) === 'pkg') addOnce(out, 'package');
@@ -129,7 +128,8 @@ function undoable(e: Effect): boolean | null {
   if (e.kind === 'read') return true;
   if (e.kind === 'change') return true;
   if (e.kind === 'destroy') {
-    if (e.level === 0 && has(CHEAP_CLASSES, e.targetClass)) return true;
+    // nothing rebuilds the rows of a database, not even of a test one
+    if (e.level === 0 && has(CHEAP_CLASSES, e.targetClass) && !e.op.startsWith('sql.')) return true;
     return e.level === 1 ? false : null;
   }
   if (e.kind === 'spend') return false;

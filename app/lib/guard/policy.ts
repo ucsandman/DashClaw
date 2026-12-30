@@ -11,7 +11,7 @@ import { matchesProtectedPath } from './protected-path';
 import { globToRegex } from '../globToRegex';
 import { targetPrefixMatches } from '../policy-shapes';
 import { isContainableAct } from './containment';
-import { gitPushPredicateMatches, parseGitPush, commandTextOf } from './git-push';
+import { gitPushContextMatches, parseGitPush, commandTextsOf, foundForcePush } from './git-push';
 import { verify } from '../integrity/verify';
 import type { SourceOfTruth } from '../integrity/verify';
 import { issueReceipt } from '../integrity/receipt';
@@ -86,6 +86,13 @@ function contextActionTypes(context: GuardEvalContext): string[] {
   if (typeof capability === 'string' && capability && !types.includes(capability)) {
     types.push(capability);
   }
+  // The effect engine derives one coarse type from its verdict ("security" for
+  // anything harmful). Packs written against narrower types keep matching
+  // through the types the evidence proves (evidenceActionTypes), which are
+  // server-set. Same rule as above: this can only add a gate.
+  for (const type of Array.isArray(context.evidence_action_types) ? context.evidence_action_types : []) {
+    if (!types.includes(type)) types.push(type);
+  }
   return types;
 }
 
@@ -103,7 +110,7 @@ function matchActionType(
   // action_types matches on the command ALONE — action_type spellings are a
   // deny-list of remembered strings, and a force-push arrives under several.
   const gitPred = rules.git_push && typeof rules.git_push === 'object' ? rules.git_push : null;
-  if (gitPred && !gitPushPredicateMatches(gitPred, commandTextOf(context))) return null;
+  if (gitPred && !gitPushContextMatches(gitPred, context)) return null;
   let matchedType: string | undefined;
   if (actionTypes.length > 0 || !gitPred) {
     matchedType = contextActionTypes(context).find((t) => actionTypes.includes(t));
@@ -119,7 +126,8 @@ function matchActionType(
     return null;
   }
   if (matchedType !== undefined) return { action, reason: reason(matchedType) };
-  const parsed = parseGitPush(commandTextOf(context));
+  const pushes = commandTextsOf(context).map(parseGitPush).filter((p) => p !== null);
+  const parsed = pushes.find((p) => p.force) ?? (gitPred ? foundForcePush(gitPred, context) : null) ?? pushes[0];
   const verb = parsed?.force ? 'Force-push' : 'Push';
   const over = parsed?.branch ? ` over "${parsed.branch}"` : '';
   const consequence = action === 'block' ? 'is blocked by policy' : action === 'warn' ? 'recorded for review' : 'requires approval';
@@ -311,7 +319,7 @@ const POLICY_EVALUATORS: Record<string, PolicyEvaluator> = {
     // command must BE a push, not merely contain one
     // (`rm -rf / && git push --force origin main` stays blocked).
     if (rules.except_git_push && typeof rules.except_git_push === 'object' &&
-        gitPushPredicateMatches(rules.except_git_push, commandTextOf(context), { strict: true })) {
+        gitPushContextMatches(rules.except_git_push, context, { strict: true })) {
       return null;
     }
     // Evidence gate: fire only when the server-side classifier tagged the act
@@ -383,6 +391,10 @@ const POLICY_EVALUATORS: Record<string, PolicyEvaluator> = {
     if (Array.isArray(context.write_paths)) candidates.push(...(context.write_paths as string[]));
     const hit = candidates.find((p) => matchesProtectedPath(p, paths));
     if (hit) return { action: rules.action || 'require_approval', reason: `Protected path touched: ${hit}` };
+    // A shell command names no write path, so the globs never see `echo X >> .env`.
+    if (rules.any_secret_write === true && context.evidence_secret_write === true) {
+      return { action: rules.action || 'require_approval', reason: 'Writes a secret file' };
+    }
     return null;
   },
   agent_allowlist: ({ rules, context }) => {

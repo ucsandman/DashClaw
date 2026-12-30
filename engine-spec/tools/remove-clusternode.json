@@ -1,0 +1,11 @@
+{
+  "tool": "remove-clusternode",
+  "noun": "Remove-ClusterNode",
+  "domain": "platform",
+  "fallback": {
+    "kind": "destroy",
+    "level": 2,
+    "rule": "H9.service_stop",
+    "say": "removes a machine from a Windows cluster"
+  }
+}

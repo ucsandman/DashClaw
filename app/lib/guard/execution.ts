@@ -3,6 +3,7 @@ import { claimActionExecution, getActionCancelFacts, getExecutionCandidate } fro
 import type { SqlTag } from '../types/db';
 import { evaluateGuard } from './evaluate';
 import { invalidateGuardPolicyCache, invalidateGuardSettingsCache, invalidateGuardRiskTemplateCache } from './caches';
+import { sealAllows, storedCallSeal } from './call-fingerprint';
 import type { GuardEvalContext } from './types';
 
 /** Current-policy authority for a recorded attempt. The database claim is the
@@ -26,6 +27,7 @@ export type ClaimRefusalReason =
   | 'missing_principal'
   | 'no_candidate'
   | 'identity_unverified'
+  | 'approval_for_another_call'
   | 'no_decision'
   | 'degraded_decision'
   | 'decision_not_permissive'
@@ -41,6 +43,8 @@ export async function authorizeActionExecutionDetailed(sql: SqlTag, input: {
   orgId: string; actionId: string; principalId: string; attemptId: string; act: unknown;
   identity: { agent_id: string | null; verified: boolean; verification_status: string };
   freshDecision?: FreshDecision;
+  /** Seal of the claiming call's fingerprint, null when it sent none. */
+  callSeal?: string | null;
 }): Promise<ClaimOutcome> {
   if (!input.principalId || !input.identity.agent_id) return { claim: null, reason: 'missing_principal' };
   const binding = { orgId: input.orgId, actionId: input.actionId, principalId: input.principalId,
@@ -57,6 +61,10 @@ export async function authorizeActionExecutionDetailed(sql: SqlTag, input: {
   }
   if (candidate.identity_verified === true && !input.identity.verified) {
     return { claim: null, reason: 'identity_unverified' };
+  }
+  // The act hash cannot tell two calls apart that masking made look alike.
+  if (claimIsForAnotherCall(candidate, input.callSeal ?? null)) {
+    return { claim: null, reason: 'approval_for_another_call' };
   }
   const decision = input.freshDecision ?? await reevaluateForClaim(sql, input, candidate);
   if (!decision) return { claim: null, reason: 'no_decision' };
@@ -79,10 +87,21 @@ export async function authorizeActionExecutionDetailed(sql: SqlTag, input: {
   return claim ? { claim, reason: null } : { claim: null, reason: 'claim_conflict' };
 }
 
+/**
+ * True when the recorded action belongs to a call other than the one claiming
+ * it. A fingerprint that differs always says so. One that is missing says so
+ * only when an operator's approval is at stake: a plain allow was never bound.
+ */
+function claimIsForAnotherCall(candidate: Record<string, unknown>, sent: string | null): boolean {
+  const recorded = storedCallSeal(candidate.guard_context);
+  if (sent === null && !candidate.approved_by) return false;
+  return !sealAllows(recorded, sent);
+}
+
 export async function authorizeActionExecution(sql: SqlTag, input: {
   orgId: string; actionId: string; principalId: string; attemptId: string; act: unknown;
   identity: { agent_id: string | null; verified: boolean; verification_status: string };
-  freshDecision?: FreshDecision;
+  freshDecision?: FreshDecision; callSeal?: string | null;
 }) {
   return (await authorizeActionExecutionDetailed(sql, input)).claim;
 }
@@ -92,7 +111,7 @@ export async function authorizeActionExecution(sql: SqlTag, input: {
  * pre-approval receipt. Returns null when the recorded context is unusable. */
 async function reevaluateForClaim(
   sql: SqlTag,
-  input: { orgId: string; actionId: string; principalId: string; act: unknown; identity: { agent_id: string | null; verification_status: string } },
+  input: { orgId: string; actionId: string; principalId: string; act: unknown; callSeal?: string | null; identity: { agent_id: string | null; verification_status: string } },
   candidate: Record<string, unknown>,
 ) {
   let context: Record<string, unknown>;
@@ -103,6 +122,8 @@ async function reevaluateForClaim(
   } catch { return null; }
   Object.assign(context, { action_id: input.actionId, agent_id: input.identity.agent_id,
     _execution_principal_id: input.principalId,
+    // This claim's own seal, never the recorded one: the grant lookup compares it.
+    _call_seal: input.callSeal ?? undefined,
     action_type: candidate.action_type, declared_goal: candidate.declared_goal,
     act: input.act, verification_status: input.identity.verification_status,
     client_capabilities: Array.from(new Set([...(Array.isArray(context.client_capabilities) ? context.client_capabilities : []), 'execution_claims'])) });

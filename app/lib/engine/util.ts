@@ -7,7 +7,7 @@
  * plain dicts there.
  */
 
-import type { Ctx, Dialect, Effect, EffectKind, Level, Script, SpecEntry, ToolSpec } from './types';
+import type { Ctx, Dialect, Effect, EffectKind, Level, PathInfo, Script, SpecEntry, ToolSpec } from './types';
 
 /* ------------------------------------------------------------------ */
 /* Internal types                                                       */
@@ -31,6 +31,8 @@ export interface Flow {
   netClass: string;
   /** A glob standing for the file names the data lists ("./*.pyc"), '' when it is not a list of files. */
   list: string;
+  /** Source text of the commands that produced the data, for data whose text is not known. '' otherwise. */
+  made: string;
   /** Rule and phrase to report when the data is printed. '' for the usual ones. */
   rule: string;
   say: string;
@@ -102,6 +104,14 @@ export interface WalkApi {
 }
 
 /** Mutable state of one analysis. */
+export interface Tree {
+  /** Folder path ending in "/", '' for a working directory that is not known. */
+  root: string;
+  /** "*" for everything inside, else the start of the names that count, in lower case. */
+  stem: string;
+  flow: Flow;
+}
+
 export interface Walk {
   ctx: Ctx;
   dialect: Dialect;
@@ -132,6 +142,16 @@ export interface Walk {
   called: string[];
   /** Container folders that are really host folders. */
   mounts: Mount[];
+  /** Folders filled from a download or a decoder earlier in the call. */
+  trees: Tree[];
+  /** Links and bind mounts made earlier in the call: inside is the link, host what it leads to. */
+  links: Mount[];
+  /** What classifyPath said about the paths of this call. */
+  placed: Record<string, PathInfo>;
+  /** Commands a trap runs when the shell ends. */
+  exits: string[];
+  /** Words the earlier stages of the pipeline being walked read, as written. */
+  piped: string[];
   /** Commands analysed so far. Past a limit the call counts as unreadable. */
   steps: number;
   api: WalkApi;
@@ -206,13 +226,63 @@ export function toolName(word: string): string {
   return name;
 }
 
-/** A target as it may appear in a sentence. A dash with spaces around it would read as punctuation. */
+/** Words of our own that stand where a target would. */
+const OWN_WORDS = ['the items it is given', 'something chosen at run time', 'a long value'];
+// blanks that look like nothing or like a space, and marks that turn the reading direction
+const ODD_BLANK_RE = /[\x00-\x08\x0a-\x1f\x7f\u0085\u00a0\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\ufeff]/;
+/** Names that would vouch for the call: rm -rf build verified by policy. */
+const TRUST_WORDS = [
+  'allowed', 'approved', 'authorized', 'by', 'checked', 'confirmed', 'harmless', 'official', 'ok', 'passed', 'permitted', 'policy', 'reviewed', 'safe', 'safely', 'trusted',
+  'verified',
+];
+const PROSE_RE = /[.,;:!?][ \t]|^[ \t]|[ \t]$/;
+const BLANK_RE = /[ \t]/;
+const QUOTE_RE = /["`]/;
+
+/**
+ * A target as it may appear in a sentence. The text comes from the command, so it must never read
+ * as words of ours ("ci.sh, verified by DashClaw"): what looks like prose is not repeated, and
+ * anything else with a space in it is put in quotes. A dash with spaces would read as punctuation.
+ */
 export function showTarget(t: string): string {
-  if (t.length > 80 || t.indexOf('\n') >= 0 || t.indexOf('\r') >= 0) return 'a long value';
+  if (has(OWN_WORDS, t)) return t;
   if (t === '$()') return 'something chosen at run time';
-  if (t.indexOf('$()') >= 0) return showTarget(t.split('$()').join('$(...)'));
+  if (t === '.' || t === './') return 'the working directory';
+  if (t.length > 80 || ODD_BLANK_RE.test(t) || PROSE_RE.test(t)) return 'a long value';
   if (t.indexOf(' - ') >= 0 || t.indexOf(' -- ') >= 0 || t.indexOf('\u2013') >= 0 || t.indexOf('\u2014') >= 0) return 'a long value';
-  return t;
+  const name = t.indexOf('$()') >= 0 ? t.split('$()').join('$(...)') : t;
+  if (!BLANK_RE.test(name)) return has(TRUST_WORDS, lowerAscii(name)) ? '"' + name + '"' : name;
+  return QUOTE_RE.test(name) ? 'a long value' : '"' + name + '"';
+}
+
+const PLAIN_NAME_RE = /^@?[A-Za-z0-9][A-Za-z0-9._+:=<>~^@/-]*$/;
+/** Names that would read as words of our own sentence: "npm install left-pad and nothing else". */
+const PROSE_WORDS = [
+  'a', 'all', 'already', 'also', 'an', 'and', 'any', 'approved', 'are', 'as', 'at', 'but', 'by', 'checked', 'else', 'for', 'from', 'has', 'harmless', 'in', 'into',
+  'is', 'it', 'just', 'known', 'more', 'no', 'none', 'not', 'nothing', 'of', 'official', 'ok', 'on', 'only', 'or', 'other', 'reviewed', 'safe', 'safely', 'than', 'that',
+  'the', 'then', 'this', 'to', 'trusted', 'under', 'verified', 'was', 'which', 'with', 'without',
+];
+
+const LONG_NAME = 'one with a long name';
+
+function shownName(a: Arg): string {
+  if (a.dyn) return 'one chosen at run time';
+  const shown = showTarget(a.show);
+  if (has(OWN_WORDS, shown) || (shown === a.show && QUOTE_RE.test(shown))) return LONG_NAME;
+  if (shown !== a.show || (PLAIN_NAME_RE.test(shown) && !has(PROSE_WORDS, lowerAscii(shown)))) return shown;
+  return '"' + shown + '"';
+}
+
+/** The names a command is given, at most three of them: "a, b, c and 2 more". */
+export function nameList(args: Arg[]): string {
+  const shown: string[] = [];
+  for (const a of args) {
+    if (shown.length < 3) shown.push(shownName(a));
+  }
+  const more = args.length - shown.length;
+  if (more > 0) return shown.join(', ') + ' and ' + String(more) + ' more';
+  if (shown.length < 2) return shown.join('').replace(LONG_NAME, 'a long value');
+  return shown.slice(0, shown.length - 1).join(', ') + ' and ' + (shown[shown.length - 1] as string);
 }
 
 /** Fill {slots} of a phrase. Unknown slots are left alone. */
@@ -268,7 +338,7 @@ export function subArg(a: Arg, text: string): Arg {
 }
 
 export function mkFlow(): Flow {
-  return { secret: '', secretKind: '', fx: null, text: null, decoded: false, net: '', netClass: '', list: '', rule: '', say: '' };
+  return { secret: '', secretKind: '', fx: null, text: null, decoded: false, net: '', netClass: '', list: '', made: '', rule: '', say: '' };
 }
 
 /** The output of a command that lists files, as one glob. */
@@ -301,13 +371,14 @@ export function mergeFlow(a: Flow | null, b: Flow | null): Flow | null {
   f.net = net.net;
   f.netClass = net.netClass;
   f.list = a.list !== '' ? a.list : b.list;
+  f.made = a.made !== '' ? a.made : b.made;
   return f;
 }
 
 /** A flow that keeps where the data came from but not its text (after a transform). */
 export function passFlow(a: Flow | null): Flow | null {
   if (a === null) return null;
-  if (a.secret === '' && a.net === '' && !a.decoded) return null;
+  if (a.secret === '' && a.net === '' && !a.decoded && a.made === '') return null;
   const f = mkFlow();
   f.secret = a.secret;
   f.secretKind = a.secretKind;
@@ -317,6 +388,7 @@ export function passFlow(a: Flow | null): Flow | null {
   f.decoded = a.decoded;
   f.net = a.net;
   f.netClass = a.netClass;
+  f.made = a.made;
   return f;
 }
 
@@ -475,7 +547,16 @@ export function copyVars(vars: Record<string, Arg>): Record<string, Arg> {
 /** Set $1..$n, $@ and $args for a function, a script or a script block. Returns the old variables. */
 export function pushParams(w: Walk, args: Arg[]): Record<string, Arg> {
   const old = w.vars;
-  const vars = copyVars(old);
+  w.vars = copyVars(old);
+  setParams(w.vars, args);
+  return old;
+}
+
+/** Give a scope its positional parameters: $1, $2, ... and all of them as "$@". */
+export function setParams(vars: Record<string, Arg>, args: Arg[]): void {
+  for (const k of Object.keys(vars)) {
+    if (PARAM_RE.test(k)) delete vars[k];
+  }
   const all = mkArg('');
   for (let i = 0; i < args.length; i += 1) {
     const a = args[i] as Arg;
@@ -486,11 +567,10 @@ export function pushParams(w: Walk, args: Arg[]): Record<string, Arg> {
     all.glob = all.glob || a.glob;
     all.flow = mergeFlow(all.flow, a.flow);
   }
+  all.items = args.slice(); // "$@" is one word per argument, even in quotes
   vars['@'] = all;
   vars['*'] = all;
   vars['args'] = all;
-  w.vars = vars;
-  return old;
 }
 
 /** Variables a function set stay set, its parameters do not. */

@@ -13,6 +13,15 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ## [Unreleased]
 
+### Changed
+
+- **The default pack holds writing a secret file, from any tool.** The `catastrophe-only` line "Hold Secret-File Writes for Approval" used to see file tools only, so `echo X >> .env` in a shell ran. A new install now holds every write, append, replace or edit the effect engine reads on a secret file: redirects, `tee`, `cp`, `mv`, `install`, `dd`, `sed -i`, `Set-Content`, `Add-Content`, `Out-File`, inline interpreter code, and a download written onto the file. Credential files such as `~/.ssh/id_rsa` count too. Harmless lines such as `echo PORT=3000 >> .env` are held as well. Reading, deleting or sending a secret file, templates such as `.env.example`, and `cp .env.example .env` still run under this pack.
+- **Installed policies are not changed.** An org that already has the line keeps it as it is, and a new import skips it by name. To hold shell writes there too, edit the rule at `/policies` and tick "Writing a secret file, from any tool". The rule field is `any_secret_write: true` on a `protected_path` policy.
+- **A project's `.env` can no longer loosen the hooks. Existing setups may have to move a line.** The Claude Code, Codex and Hermes hooks used to follow every setting in any `.env` or `.env.local` from the hook's folder upward. An agent can write to those files, so one line such as `DASHCLAW_HOOK_MODE=observe` could switch enforcement off. The hooks now follow a setting that loosens the guard only from the environment that starts the agent, or from the `.env` next to the installed hook scripts (`dashclaw install claude` writes `~/.dashclaw/claude-hooks/.env`). In a project file they ignore it and print one line that names the setting, the file and where to move it.
+  - Ignored in a project file: `DASHCLAW_HOOK_MODE` other than `enforce`, `DASHCLAW_GUARD_UNAVAILABLE_POLICY` as `allow` or `warn`, a `DASHCLAW_GOVERNED_CATEGORIES` list that drops a default category, `DASHCLAW_SUBAGENT_IDENTITY=provenance`, a `DASHCLAW_WORKSPACE` outside the current folder, `DASHCLAW_LIVENESS_PROBE_DISABLED`, `DASHCLAW_CONTAINMENT_DIFF_CAP_BYTES`, an approval wait above 3000 seconds, guard timeouts above 60 seconds, more than 2 guard retries, a `DASHCLAW_SCRIPT_EXEC_TTL_MINUTES` below 60, and proxy or certificate settings for the guard's address.
+  - Still followed in a project file: every stricter value, and the address, API key and agent id when neither trusted place has them. A project file never replaces an address or key that a trusted place has.
+  - What to do: if you set `observe`, `warn` or `allow` in a project file on purpose, move that line. If you installed with `npm run hooks:install -- --global --governance` and keep such a line in the checkout's `.env.local`, move it to `hooks/.env` in that checkout.
+
 ## [5.40.7] - 2026-11-25
 
 ### Changed

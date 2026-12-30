@@ -1,0 +1,24 @@
+{
+  "tool": "xvfb-run",
+  "noun": "xvfb-run",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs xvfb-run with no command",
+    "handler": "wrap"
+  },
+  "valueFlags": [
+    "-n",
+    "--server-num",
+    "-e",
+    "--error-file",
+    "-f",
+    "--auth-file",
+    "-s",
+    "--server-args",
+    "-w",
+    "--wait",
+    "-p"
+  ]
+}

@@ -1,8 +1,6 @@
 {
   "tool": "killall",
-  "aliases": [
-    "killall5"
-  ],
+  "aliases": [],
   "noun": "killall",
   "domain": "proc",
   "valueFlags": [

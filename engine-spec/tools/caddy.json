@@ -1,0 +1,19 @@
+{
+  "tool": "caddy",
+  "noun": "Caddy",
+  "domain": "net",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the Caddy web server",
+    "when": [
+      {
+        "re": "^(?:stop)$",
+        "kind": "change",
+        "level": 1,
+        "rule": "G.service",
+        "say": "stops the Caddy web server"
+      }
+    ]
+  }
+}

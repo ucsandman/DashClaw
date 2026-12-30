@@ -399,9 +399,6 @@
      "say": "shows help for mix",
      "sayNoTarget": "shows help for mix"
     }
-   ],
-   "flags": [
-    "database"
    ]
   },
   "ecto.gen.repo": {
@@ -543,9 +540,6 @@
      "say": "shows help for mix",
      "sayNoTarget": "shows help for mix"
     }
-   ],
-   "flags": [
-    "database"
    ]
   },
   "credo": {
@@ -898,6 +892,36 @@
      "rule": "H2.reset",
      "say": "drops the Ecto database and builds it again",
      "sayNoTarget": "drops the Ecto database and builds it again"
+    },
+    {
+     "flag": [
+      "-e",
+      "--eval"
+     ],
+     "re": "[.]delete_all!?[(] ?[A-Z][A-Za-z0-9_.]*[)]|[A-Z][A-Za-z0-9_.]* ?[|]> ?[A-Za-z0-9_.]*Repo[.]delete_all",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.delete_all",
+     "say": "deletes every row of a table with Ecto",
+     "flags": [
+      "destructive"
+     ],
+     "sayNoTarget": "deletes every row of a table with Ecto"
+    },
+    {
+     "flag": [
+      "-e",
+      "--eval"
+     ],
+     "re": "(?:drop|truncate) (?:table|schema|database)|(?:DROP|TRUNCATE) (?:TABLE|SCHEMA|DATABASE)",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.drop_table",
+     "say": "drops or empties tables with Ecto",
+     "flags": [
+      "destructive"
+     ],
+     "sayNoTarget": "drops or empties tables with Ecto"
     },
     {
      "flag": [

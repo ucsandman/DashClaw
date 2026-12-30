@@ -13,5 +13,9 @@
     "level": 0,
     "say": "creates a link",
     "handler": "ln"
-  }
+  },
+  "sub": {},
+  "aliases": [
+    "gln"
+  ]
 }

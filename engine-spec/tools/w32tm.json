@@ -1,0 +1,26 @@
+{
+  "tool": "w32tm",
+  "noun": "Windows clock service",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "rule": "N.system_change",
+    "say": "changes the Windows clock service",
+    "when": [
+      {
+        "re": "^/(?:tz|query|stripchart|dumpreg|monitor|ntte|ntpte|\\?)$",
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "shows the Windows clock settings"
+      },
+      {
+        "re": "^/resync$",
+        "level": 0,
+        "rule": "",
+        "say": "synchronises the Windows clock"
+      }
+    ]
+  }
+}

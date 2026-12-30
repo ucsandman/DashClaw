@@ -1,0 +1,278 @@
+{
+  "tool": "p4",
+  "noun": "Perforce",
+  "domain": "git",
+  "valueFlags": [
+    "-p",
+    "-u",
+    "-P",
+    "-C",
+    "-H",
+    "-x",
+    "-F",
+    "-G"
+  ],
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--version$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "G.vcs_admin",
+    "say": "runs a Perforce command"
+  },
+  "sub": {
+    "sync": {
+      "kind": "change",
+      "level": 0,
+      "say": "updates the workspace"
+    },
+    "submit": {
+      "kind": "change",
+      "level": 0,
+      "say": "submits changes"
+    },
+    "add": {
+      "kind": "change",
+      "level": 0,
+      "say": "opens files for adding"
+    },
+    "edit": {
+      "kind": "change",
+      "level": 0,
+      "say": "opens files for editing"
+    },
+    "integrate": {
+      "kind": "change",
+      "level": 0,
+      "say": "merges files between branches"
+    },
+    "merge": {
+      "kind": "change",
+      "level": 0,
+      "say": "merges files between branches"
+    },
+    "copy": {
+      "kind": "change",
+      "level": 0,
+      "say": "copies files between branches"
+    },
+    "resolve": {
+      "kind": "change",
+      "level": 0,
+      "say": "resolves conflicts"
+    },
+    "shelve": {
+      "kind": "change",
+      "level": 0,
+      "say": "stores changes on the server"
+    },
+    "unshelve": {
+      "kind": "change",
+      "level": 0,
+      "say": "restores stored changes"
+    },
+    "change": {
+      "kind": "change",
+      "level": 0,
+      "say": "edits a changelist"
+    },
+    "reconcile": {
+      "kind": "change",
+      "level": 0,
+      "say": "opens changed files"
+    },
+    "rename": {
+      "kind": "change",
+      "level": 0,
+      "say": "renames files"
+    },
+    "move": {
+      "kind": "change",
+      "level": 0,
+      "say": "renames files"
+    },
+    "login": {
+      "kind": "change",
+      "level": 0,
+      "say": "signs in to Perforce"
+    },
+    "tag": {
+      "kind": "change",
+      "level": 0,
+      "say": "labels files"
+    },
+    "delete": {
+      "kind": "change",
+      "level": 0,
+      "say": "marks files for deletion in the next submit"
+    },
+    "client": {
+      "kind": "change",
+      "level": 0,
+      "say": "edits a workspace"
+    },
+    "stream": {
+      "kind": "change",
+      "level": 0,
+      "say": "edits a stream"
+    },
+    "branch": {
+      "kind": "change",
+      "level": 0,
+      "say": "edits a branch mapping"
+    },
+    "files": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists files on the server"
+    },
+    "changes": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists submitted changes"
+    },
+    "describe": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows a change"
+    },
+    "diff": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows changes"
+    },
+    "diff2": {
+      "kind": "read",
+      "level": 0,
+      "say": "compares two files"
+    },
+    "filelog": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the history of a file"
+    },
+    "opened": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists open files"
+    },
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of the workspace"
+    },
+    "print": {
+      "kind": "read",
+      "level": 0,
+      "say": "prints a file from the server"
+    },
+    "info": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows server information"
+    },
+    "have": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists synced files"
+    },
+    "where": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows where files are mapped"
+    },
+    "annotate": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows who changed each line of a file"
+    },
+    "grep": {
+      "kind": "read",
+      "level": 0,
+      "say": "searches files"
+    },
+    "branches": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists branch mappings"
+    },
+    "clients": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists workspaces"
+    },
+    "depots": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists depots"
+    },
+    "users": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists users"
+    },
+    "help": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows help"
+    },
+    "obliterate": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows which files an obliterate would erase",
+      "when": [
+        {
+          "flag": [
+            "-y"
+          ],
+          "kind": "destroy",
+          "level": 2,
+          "rule": "H4.history_rewrite",
+          "say": "erases files and their whole history from the Perforce server"
+        }
+      ]
+    },
+    "revert": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.discard_changes",
+      "say": "discards open changes"
+    },
+    "clean": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.discard_changes",
+      "say": "resets the workspace and discards local changes"
+    },
+    "depot": {
+      "kind": "change",
+      "level": 0,
+      "say": "edits a depot",
+      "when": [
+        {
+          "flag": [
+            "-d"
+          ],
+          "kind": "destroy",
+          "level": 2,
+          "rule": "H4.history_rewrite",
+          "say": "deletes a depot from the Perforce server"
+        }
+      ]
+    }
+  }
+}

@@ -32,12 +32,13 @@ manifest, so it can't drift independently.
 
 ## Hooks
 
-The **Claude Code** manifest bundles the governance hooks (PreToolUse /
-PostToolUse / Stop guards over Bash, Edit, Write, MultiEdit, sub-agent spawns
-(Agent/Task), and MCP tool calls (mcp__*)). They ship under
+The **Claude Code** manifest bundles the governance hooks: PreToolUse over every
+tool (matcher `*`; reads and session bookkeeping are let through locally),
+PostToolUse over the tools that change something, and Stop. Codex and Hermes
+register PreToolUse for every tool too, written `.*`. The files ship under
 `plugins/dashclaw/hooks/` — `hooks.json` (declared via the manifest's `hooks`
-field) plus the Python scripts and the `dashclaw_agent_intel/` module,
-referenced through `${CLAUDE_PLUGIN_ROOT}`. They fire automatically once the
+field) plus the Python scripts and the `dashclaw_agent_intel/` and
+`dashclaw_engine/` folders, referenced through `${CLAUDE_PLUGIN_ROOT}`. They fire automatically once the
 plugin is enabled (no separate install, no per-folder trust gate) and require
 Python on PATH. The `.py` scripts + module are a generated mirror of the
 canonical `hooks/` tree, kept in sync by `npm run bundles:refresh`; the

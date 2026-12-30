@@ -1,0 +1,405 @@
+{
+  "tool": "jj",
+  "noun": "Jujutsu",
+  "domain": "git",
+  "valueFlags": [
+    "--at-op",
+    "--at-operation",
+    "--bookmark",
+    "--change",
+    "--color",
+    "--config",
+    "--expire",
+    "--from",
+    "--message",
+    "--remote",
+    "--repository",
+    "--revision",
+    "--revisions",
+    "--template",
+    "--to",
+    "-R",
+    "-T",
+    "-b",
+    "-c",
+    "-f",
+    "-m",
+    "-r",
+    "-t"
+  ],
+  "skipWords": [],
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?(?:version|v)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "commit": {
+      "kind": "change",
+      "level": 0,
+      "say": "saves the changes as a commit"
+    },
+    "ci": {
+      "kind": "change",
+      "level": 0,
+      "say": "saves the changes as a commit"
+    },
+    "describe": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes a commit message"
+    },
+    "desc": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes a commit message"
+    },
+    "new": {
+      "kind": "change",
+      "level": 0,
+      "say": "starts a new change"
+    },
+    "edit": {
+      "kind": "change",
+      "level": 0,
+      "say": "switches to another change"
+    },
+    "log": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the change history"
+    },
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of the working copy"
+    },
+    "st": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of the working copy"
+    },
+    "diff": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the changes"
+    },
+    "show": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows a change"
+    },
+    "evolog": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows how a change was edited"
+    },
+    "obslog": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows how a change was edited"
+    },
+    "interdiff": {
+      "kind": "read",
+      "level": 0,
+      "say": "compares two changes"
+    },
+    "resolve": {
+      "kind": "change",
+      "level": 0,
+      "say": "opens a merge tool for files with conflicts"
+    },
+    "squash": {
+      "kind": "change",
+      "level": 0,
+      "say": "moves changes into another commit"
+    },
+    "split": {
+      "kind": "change",
+      "level": 0,
+      "say": "splits a change in two"
+    },
+    "rebase": {
+      "kind": "change",
+      "level": 0,
+      "say": "moves changes to another place in the history"
+    },
+    "duplicate": {
+      "kind": "change",
+      "level": 0,
+      "say": "copies a change"
+    },
+    "undo": {
+      "kind": "change",
+      "level": 0,
+      "say": "undoes the last Jujutsu operation"
+    },
+    "redo": {
+      "kind": "change",
+      "level": 0,
+      "say": "repeats the last undone Jujutsu operation"
+    },
+    "next": {
+      "kind": "change",
+      "level": 0,
+      "say": "switches to the next change"
+    },
+    "prev": {
+      "kind": "change",
+      "level": 0,
+      "say": "switches to the previous change"
+    },
+    "absorb": {
+      "kind": "change",
+      "level": 0,
+      "say": "moves changes into earlier commits"
+    },
+    "fix": {
+      "kind": "change",
+      "level": 0,
+      "say": "runs the formatters of the project"
+    },
+    "config list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the Jujutsu settings"
+    },
+    "config get": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows a Jujutsu setting"
+    },
+    "config set": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes a Jujutsu setting"
+    },
+    "config unset": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes a Jujutsu setting"
+    },
+    "config path": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows where the Jujutsu settings are"
+    },
+    "file list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the files of a change"
+    },
+    "file show": {
+      "kind": "read",
+      "level": 0,
+      "say": "prints a file of a change"
+    },
+    "file annotate": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows who changed each line"
+    },
+    "file chmod": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the executable mark of a file"
+    },
+    "file track": {
+      "kind": "change",
+      "level": 0,
+      "say": "starts tracking files"
+    },
+    "file untrack": {
+      "kind": "change",
+      "level": 0,
+      "say": "stops tracking files"
+    },
+    "op log": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the Jujutsu operations"
+    },
+    "op show": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows a Jujutsu operation"
+    },
+    "op diff": {
+      "kind": "read",
+      "level": 0,
+      "say": "compares two Jujutsu operations"
+    },
+    "operation log": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the Jujutsu operations"
+    },
+    "operation show": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows a Jujutsu operation"
+    },
+    "bookmark list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the bookmarks"
+    },
+    "bookmark create": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a bookmark"
+    },
+    "bookmark set": {
+      "kind": "change",
+      "level": 0,
+      "say": "moves a bookmark",
+      "handler": "jj"
+    },
+    "bookmark move": {
+      "kind": "change",
+      "level": 0,
+      "say": "moves a bookmark",
+      "handler": "jj"
+    },
+    "bookmark track": {
+      "kind": "change",
+      "level": 0,
+      "say": "starts tracking a remote bookmark"
+    },
+    "git init": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a repository"
+    },
+    "git clone": {
+      "kind": "change",
+      "level": 0,
+      "say": "downloads a repository"
+    },
+    "git fetch": {
+      "kind": "change",
+      "level": 0,
+      "say": "downloads commits from the remote repository"
+    },
+    "git remote list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the remote repositories"
+    },
+    "git remote add": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds a remote repository"
+    },
+    "workspace list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the workspaces"
+    },
+    "workspace add": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a workspace"
+    },
+    "workspace root": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the folder of the workspace"
+    },
+    "root": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the folder of the workspace"
+    },
+    "version": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the version of Jujutsu"
+    },
+    "help": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows help for Jujutsu"
+    },
+    "util completion": {
+      "kind": "read",
+      "level": 0,
+      "say": "prints shell completion code for Jujutsu"
+    },
+    "gerrit upload": {
+      "kind": "send",
+      "level": 0,
+      "say": "uploads changes to Gerrit for review"
+    },
+    "op abandon": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.reflog_expire",
+      "say": "removes entries of the operation log, which undo needs"
+    },
+    "git push": {
+      "kind": "change",
+      "level": 0,
+      "say": "pushes bookmarks to the git remote",
+      "handler": "jj"
+    },
+    "bookmark delete": {
+      "kind": "change",
+      "level": 0,
+      "say": "deletes a local bookmark",
+      "handler": "jj"
+    },
+    "bookmark forget": {
+      "kind": "change",
+      "level": 0,
+      "say": "forgets a bookmark",
+      "handler": "jj"
+    },
+    "git export": {
+      "kind": "change",
+      "level": 0,
+      "say": "copies the bookmarks to git"
+    },
+    "git import": {
+      "kind": "change",
+      "level": 0,
+      "say": "copies the branches from git"
+    },
+    "abandon": {
+      "kind": "change",
+      "level": 0,
+      "say": "abandons a local change"
+    },
+    "operation abandon": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.reflog_expire",
+      "say": "removes entries of the operation log, which undo needs"
+    },
+    "util gc": {
+      "kind": "change",
+      "level": 0,
+      "say": "cleans up the repository",
+      "when": [
+        {
+          "re": "^(?:--expire=)?now$",
+          "kind": "destroy",
+          "level": 2,
+          "rule": "H4.reflog_expire",
+          "say": "removes every abandoned commit right away, so nothing can be recovered"
+        }
+      ]
+    }
+  }
+}

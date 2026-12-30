@@ -1,0 +1,17 @@
+{
+  "tool": "uudecode",
+  "noun": "uudecode",
+  "domain": "text",
+  "valueFlags": [
+    "-o"
+  ],
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "decodes the uuencoded file {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "decodes uuencoded text"
+  }
+}

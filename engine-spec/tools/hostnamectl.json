@@ -1,0 +1,40 @@
+{
+  "tool": "hostnamectl",
+  "noun": "host name",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows the name of this computer"
+  },
+  "sub": {
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the name of this computer"
+    },
+    "hostname": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the name of this computer"
+    },
+    "set-hostname": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "changes the name of this computer"
+    },
+    "set-chassis": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "changes the device type of this computer"
+    },
+    "set-icon-name": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "changes the icon of this computer"
+    }
+  }
+}

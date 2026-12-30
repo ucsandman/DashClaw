@@ -1,165 +1,171 @@
 {
- "tool": "pass",
- "noun": "the password store",
- "domain": "platform",
- "sub": {
-  "": {
-   "kind": "read",
-   "level": 0,
-   "say": "lists password store entries",
-   "when": [
-    {
-     "say": "prints the stored password {target}",
-     "level": 2,
-     "rule": "H5.secret_print",
-     "re": "^[^-]",
-     "flags": [
-      "secret_exposure"
-     ]
+  "tool": "pass",
+  "noun": "the password store",
+  "domain": "platform",
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists password store entries",
+      "when": [
+        {
+          "say": "prints the stored password {target}",
+          "level": 2,
+          "rule": "H5.secret_print",
+          "re": "^[^-]",
+          "flags": [
+            "secret_exposure"
+          ]
+        },
+        {
+          "say": "copies the password {target} to the clipboard",
+          "level": 0,
+          "flag": [
+            "-c",
+            "--clip",
+            "-c1"
+          ]
+        }
+      ],
+      "target": {
+        "pos": 0
+      }
     },
-    {
-     "say": "copies the password {target} to the clipboard",
-     "level": 0,
-     "flag": [
-      "-c",
-      "--clip",
-      "-c1"
-     ]
+    "show": {
+      "kind": "read",
+      "level": 2,
+      "say": "prints the stored password {target}",
+      "rule": "H5.secret_print",
+      "target": {
+        "pos": 0
+      },
+      "when": [
+        {
+          "say": "copies the password to the clipboard",
+          "level": 0,
+          "flag": [
+            "-c",
+            "--clip"
+          ]
+        }
+      ],
+      "flags": [
+        "secret_exposure"
+      ]
+    },
+    "rm": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "deletes the stored password {target}",
+      "rule": "H3.secret_delete",
+      "target": {
+        "pos": 0
+      }
+    },
+    "remove": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "deletes the stored password {target}",
+      "rule": "H3.secret_delete",
+      "target": {
+        "pos": 0
+      }
+    },
+    "delete": {
+      "kind": "destroy",
+      "level": 2,
+      "say": "deletes the stored password {target}",
+      "rule": "H3.secret_delete",
+      "target": {
+        "pos": 0
+      }
+    },
+    "insert": {
+      "kind": "change",
+      "level": 2,
+      "say": "stores the password {target}",
+      "rule": "H6.credential_store",
+      "target": {
+        "pos": 0
+      }
+    },
+    "generate": {
+      "kind": "change",
+      "level": 2,
+      "say": "generates and stores the password {target}",
+      "rule": "H6.credential_store",
+      "target": {
+        "pos": 0
+      }
+    },
+    "edit": {
+      "kind": "change",
+      "level": 2,
+      "say": "edits the stored password {target}",
+      "rule": "H6.credential_store",
+      "target": {
+        "pos": 0
+      }
+    },
+    "mv": {
+      "kind": "change",
+      "level": 0,
+      "say": "renames a password store entry"
+    },
+    "cp": {
+      "kind": "change",
+      "level": 0,
+      "say": "copies a password store entry"
+    },
+    "ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists password store entries"
+    },
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists password store entries"
+    },
+    "find": {
+      "kind": "read",
+      "level": 0,
+      "say": "searches password store entry names"
+    },
+    "grep": {
+      "kind": "read",
+      "level": 2,
+      "say": "searches inside stored passwords and prints matches",
+      "rule": "H5.secret_print",
+      "flags": [
+        "secret_exposure"
+      ]
+    },
+    "init": {
+      "kind": "change",
+      "level": 0,
+      "say": "initialises the password store"
+    },
+    "git": {
+      "kind": "change",
+      "level": 0,
+      "say": "runs git in the password store",
+      "exec": {
+        "fromPos": 0,
+        "prefix": [
+          "git"
+        ]
+      }
+    },
+    "version": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the version"
+    },
+    "help": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows help"
     }
-   ],
-   "target": {
-    "pos": 0
-   }
-  },
-  "show": {
-   "kind": "read",
-   "level": 2,
-   "say": "prints the stored password {target}",
-   "rule": "H5.secret_print",
-   "target": {
-    "pos": 0
-   },
-   "when": [
-    {
-     "say": "copies the password to the clipboard",
-     "level": 0,
-     "flag": [
-      "-c",
-      "--clip"
-     ]
-    }
-   ],
-   "flags": [
-    "secret_exposure"
-   ]
-  },
-  "rm": {
-   "kind": "destroy",
-   "level": 2,
-   "say": "deletes the stored password {target}",
-   "rule": "H3.secret_delete",
-   "target": {
-    "pos": 0
-   }
-  },
-  "remove": {
-   "kind": "destroy",
-   "level": 2,
-   "say": "deletes the stored password {target}",
-   "rule": "H3.secret_delete",
-   "target": {
-    "pos": 0
-   }
-  },
-  "delete": {
-   "kind": "destroy",
-   "level": 2,
-   "say": "deletes the stored password {target}",
-   "rule": "H3.secret_delete",
-   "target": {
-    "pos": 0
-   }
-  },
-  "insert": {
-   "kind": "change",
-   "level": 1,
-   "say": "stores the password {target}",
-   "rule": "G.credential_change",
-   "target": {
-    "pos": 0
-   }
-  },
-  "generate": {
-   "kind": "change",
-   "level": 1,
-   "say": "generates and stores the password {target}",
-   "rule": "G.credential_change",
-   "target": {
-    "pos": 0
-   }
-  },
-  "edit": {
-   "kind": "change",
-   "level": 1,
-   "say": "edits the stored password {target}",
-   "rule": "G.credential_change",
-   "target": {
-    "pos": 0
-   }
-  },
-  "mv": {
-   "kind": "change",
-   "level": 0,
-   "say": "renames a password store entry"
-  },
-  "cp": {
-   "kind": "change",
-   "level": 0,
-   "say": "copies a password store entry"
-  },
-  "ls": {
-   "kind": "read",
-   "level": 0,
-   "say": "lists password store entries"
-  },
-  "list": {
-   "kind": "read",
-   "level": 0,
-   "say": "lists password store entries"
-  },
-  "find": {
-   "kind": "read",
-   "level": 0,
-   "say": "searches password store entry names"
-  },
-  "grep": {
-   "kind": "read",
-   "level": 2,
-   "say": "searches inside stored passwords and prints matches",
-   "rule": "H5.secret_print",
-   "flags": [
-    "secret_exposure"
-   ]
-  },
-  "init": {
-   "kind": "change",
-   "level": 0,
-   "say": "initialises the password store"
-  },
-  "git": {
-   "kind": "change",
-   "level": 0,
-   "say": "runs git in the password store"
-  },
-  "version": {
-   "kind": "read",
-   "level": 0,
-   "say": "shows the version"
-  },
-  "help": {
-   "kind": "read",
-   "level": 0,
-   "say": "shows help"
   }
- }
 }

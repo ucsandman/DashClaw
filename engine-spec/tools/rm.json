@@ -7,5 +7,14 @@
     "level": 0,
     "say": "deletes files",
     "handler": "rm"
-  }
+  },
+  "sub": {},
+  "aliases": [
+    "grm"
+  ],
+  "valueFlags": [
+    "--include",
+    "--filter",
+    "--exclude"
+  ]
 }

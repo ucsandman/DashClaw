@@ -10,7 +10,8 @@
     "target": {
       "pos": 0
     },
-    "sayNoTarget": "deletes a user account"
+    "sayNoTarget": "deletes a user account",
+    "handler": "account"
   },
   "sub": {
     "": {
@@ -21,7 +22,8 @@
       "target": {
         "pos": 0
       },
-      "sayNoTarget": "deletes a user account"
+      "sayNoTarget": "deletes a user account",
+      "handler": "account"
     }
   },
   "aliases": [

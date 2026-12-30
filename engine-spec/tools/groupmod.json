@@ -1,0 +1,17 @@
+{
+  "tool": "groupmod",
+  "noun": "user groups",
+  "domain": "sys",
+  "valueFlags": [
+    "-n",
+    "-g",
+    "--new-name",
+    "--gid"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes a user group",
+    "rule": "G.user_change"
+  }
+}

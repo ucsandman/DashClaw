@@ -69,7 +69,27 @@
       "kind": "change",
       "level": 1,
       "say": "creates a ZFS pool",
-      "rule": "G.disk"
+      "rule": "G.disk",
+      "when": [
+        {
+          "flag": [
+            "-f"
+          ],
+          "kind": "destroy",
+          "level": 2,
+          "rule": "H1.zfs",
+          "say": "creates a ZFS pool and overwrites the disks even when they are in use"
+        },
+        {
+          "flag": [
+            "-n"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "shows the ZFS pool that would be created"
+        }
+      ]
     },
     "remove": {
       "kind": "destroy",

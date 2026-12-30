@@ -158,7 +158,7 @@
    ]
   },
   "env remove": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 1,
    "rule": "G.config_change",
    "say": "removes a Convex environment variable",
@@ -169,10 +169,7 @@
   "codegen": {
    "kind": "change",
    "level": 0,
-   "say": "generates the Convex client code",
-   "flags": [
-    "database"
-   ]
+   "say": "generates the Convex client code"
   },
   "dashboard": {
    "kind": "change",

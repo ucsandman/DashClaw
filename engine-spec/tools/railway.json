@@ -4,10 +4,10 @@
  "domain": "platform",
  "sub": {
   "down": {
-   "kind": "change",
-   "level": 1,
-   "say": "removes the latest Railway deployment",
-   "rule": "G.prod_change"
+   "kind": "destroy",
+   "level": 2,
+   "say": "removes the latest Railway deployment, which takes it offline",
+   "rule": "H9.service_stop"
   },
   "delete": {
    "kind": "destroy",

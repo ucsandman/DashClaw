@@ -1,0 +1,11 @@
+{
+  "tool": "sv",
+  "noun": "runit",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "controls services with sv",
+    "handler": "service"
+  }
+}

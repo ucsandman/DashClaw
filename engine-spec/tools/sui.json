@@ -1,0 +1,58 @@
+{
+  "tool": "sui",
+  "noun": "Sui",
+  "domain": "platform",
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?version$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "move new": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a Sui package"
+    },
+    "move build": {
+      "kind": "exec",
+      "level": 0,
+      "say": "builds a Sui package"
+    },
+    "move test": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the tests of a Sui package"
+    },
+    "client addresses": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the Sui addresses"
+    },
+    "client balance": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows a Sui balance"
+    },
+    "client gas": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the coins of a Sui address"
+    },
+    "client objects": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the objects of a Sui address"
+    }
+  }
+}

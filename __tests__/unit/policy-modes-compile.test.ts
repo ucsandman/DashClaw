@@ -46,7 +46,7 @@ describe('compileMode', () => {
       return acc;
     }, {});
     expect(counts).toEqual({
-      risk_threshold: 2,
+      risk_threshold: 3,
       warn_action_type: 1,
       require_approval: 2,
       protected_path: 1,
@@ -60,7 +60,11 @@ describe('compileMode', () => {
       .filter((p) => p.policy_type === 'risk_threshold')
       .map((p) => p.rules.threshold)
       .sort((a, b) => Number(a) - Number(b));
-    expect(thresholds).toEqual([85, 100]);
+    expect(thresholds).toEqual([50, 85, 100]);
+    // The line at 50 reads the effect engine's verdict, not the score alone.
+    expect(policies.find((p) => p.rules.threshold === 50)?.rules).toMatchObject({
+      action: 'require_approval', only_evidence_flags: ['engine_hold'],
+    });
 
     const rateWindows = policies
       .filter((p) => p.policy_type === 'rate_limit')

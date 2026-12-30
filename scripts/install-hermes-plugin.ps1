@@ -105,11 +105,24 @@ Write-Host "`nStep 3: append hooks to config.yaml"
 $configPath = Join-Path $hermesHome 'config.yaml'
 $marker = '# >>> dashclaw hooks (auto-installed) >>>'
 $endMarker = '# <<< dashclaw hooks (auto-installed) <<<'
+# The matcher earlier versions installed. It named a few tools, so every other
+# tool ran without a check. Only this exact text is replaced: the rest of the
+# block may hold the owner's own edits (hooks_auto_accept, timeouts).
+$oldMatcher = 'matcher: "^(Bash|Edit|Write|MultiEdit|terminal|str_replace_editor|create_file)$"'
+$newMatcher = 'matcher: ".*"'
 
 if (Test-Path $configPath) {
     $existing = Get-Content $configPath -Raw
     if ($existing -match [regex]::Escape($marker)) {
-        Write-Host "  = config.yaml already contains the dashclaw hooks block (skipping)"
+        if ($existing.Contains($oldMatcher)) {
+            # Latin-1 maps every byte to itself, so nothing else in the file changes.
+            $bytes = [System.Text.Encoding]::GetEncoding(28591)
+            $text = $bytes.GetString([System.IO.File]::ReadAllBytes($configPath))
+            [System.IO.File]::WriteAllBytes($configPath, $bytes.GetBytes($text.Replace($oldMatcher, $newMatcher)))
+            Write-Host "  + updated the dashclaw hooks block to cover every tool"
+        } else {
+            Write-Host "  = config.yaml already contains the dashclaw hooks block (skipping)"
+        }
     } else {
         $snippetText = Get-Content $snippetPath -Raw
         # Substitute the absolute repo path for ${DASHCLAW_REPO}.
@@ -134,6 +147,8 @@ if ($missing.Count -gt 0) {
 } else {
     Write-Host "  = DASHCLAW_BASE_URL and DASHCLAW_API_KEY are set"
 }
+Write-Host "    Settings that loosen the guard, such as DASHCLAW_HOOK_MODE=observe, count only"
+Write-Host "    there or in $(Join-Path $repoRoot 'hooks\.env'). The hooks ignore them in a project .env."
 
 Write-Host "`nNext steps:" -ForegroundColor Cyan
 Write-Host "  hermes plugins enable dashclaw"

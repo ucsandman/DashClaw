@@ -1,0 +1,14 @@
+{
+  "tool": "apachectl",
+  "noun": "Apache",
+  "domain": "sys",
+  "aliases": [
+    "apache2ctl"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "controls services with apachectl",
+    "handler": "service"
+  }
+}

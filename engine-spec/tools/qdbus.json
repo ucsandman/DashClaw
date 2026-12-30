@@ -1,0 +1,13 @@
+{
+  "tool": "qdbus",
+  "noun": "the system bus",
+  "domain": "sys",
+  "aliases": [
+    "qdbus6"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "talks to the system bus"
+  }
+}

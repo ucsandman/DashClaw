@@ -11,8 +11,10 @@ import type { ExternalVerdictEvidence } from './external-verdict';
 import type { CalibrationAssessment } from './calibration';
 import { serverRiskTerms } from './risk';
 import type { RiskBreakdown, EvidenceDerivedBreakdown } from './risk';
-import { classifyAct } from './evidence';
-import type { ActInput } from './evidence';
+import { classifyReport, evidenceActionTypes } from './evidence';
+import { engineCard, engineReportFor, evidenceTargets, forcePushedBranches, storedEngineCard, writesSecret } from './engineReport';
+import type { EngineCard } from '../plain-language/engine';
+import { redactAny } from './evaluate.accumulator';
 import type { GuardAccumulator } from './evaluate.accumulator';
 import type { PlanGrantInfo } from './evaluate.grants';
 import type { PlanDeviationOutcome } from './evaluate.checks';
@@ -36,6 +38,13 @@ export function resolveAuditStatuses(context: GuardEvalContext): AuditStatuses {
     actStatus: context.act_status || 'not_applicable',
     actHash: context.act_hash || null,
   };
+}
+
+// The effect engine's verdict as it leaves the evaluation: returned to the
+// caller and stored for the approval card. Redacted, because its sentence names
+// literal targets from the call. Reads the report the fold already computed.
+function publicEngineCard(context: GuardEvalContext): EngineCard | null {
+  return redactAny(engineCard(engineReportFor(context)), []) as EngineCard | null;
 }
 
 // Everything the persist / event / result builders need, computed once.
@@ -65,6 +74,7 @@ export interface GuardFinalizeInput {
 
 export function buildGuardDecisionRow(input: GuardFinalizeInput): GuardDecisionInsert {
   const { context, acc, statuses } = input;
+  const engine = redactAny(storedEngineCard(engineReportFor(context)), []);
   return {
     decisionId: input.decisionId,
     orgId: input.orgId,
@@ -89,8 +99,13 @@ export function buildGuardDecisionRow(input: GuardFinalizeInput): GuardDecisionI
       _execution_authorization: ['allow', 'warn'].includes(acc.highestDecision)
         ? acc.executionAuthorization ?? null : null,
       _execution_act_content_hash: computeActContentHash(context.act),
+      _call_seal: context._call_seal,
       _execution_containment: input.containment,
       _risk_breakdown: input.riskBreakdown,
+      // What the effect engine said about this call, for the approval card and
+      // the decision page. A re-evaluated context can carry an older card, so
+      // the key is always written: undefined drops out of the stored JSON.
+      _engine: engine ?? undefined,
       // Grading source (evidence|declared) — posture reads this to weight the
       // enforcement dimension; the evidence sibling rides in _risk_breakdown.
       intent_source: input.intentSource,
@@ -154,6 +169,7 @@ export function publishGuardDecisionEvent(input: GuardFinalizeInput): void {
 
 export function buildGuardResult(input: GuardFinalizeInput) {
   const { context, acc, statuses } = input;
+  const engine = publicEngineCard(context);
   return {
     decision: acc.highestDecision,
     decision_id: input.decisionId, // Canonical: the guard-evaluation id (act_gd_*).
@@ -168,6 +184,7 @@ export function buildGuardResult(input: GuardFinalizeInput) {
     agent_risk_score: input.agentRiskScore,
     risk_breakdown: input.riskBreakdown,
     intent_source: input.intentSource,
+    ...(engine ? { engine } : {}),
     ...(input.evidenceDerived
       ? {
           derived_action_type: input.evidenceDerived.derived_action_type,
@@ -188,23 +205,33 @@ export function buildGuardResult(input: GuardFinalizeInput) {
   };
 }
 
-// Evidence-first grading. Classifies the caller-attached act, derives the
+// Evidence-first grading. Classifies the caller-attached act or tool call with
+// the effect engine, derives the
 // evidence sibling term, resolves declared/derived mismatch (proceeds under the
 // derived action_type for policy matching), and enriches the context so
 // protected_path / act-binding policies see the real target. Mutates `context`
 // (action_type on mismatch, target/write_paths when absent); returns null when
 // there is no gradeable evidence — the zero-behavior-change path.
 export function foldEvidenceIntoContext(context: GuardEvalContext): EvidenceDerivedBreakdown | null {
-  const evidence = classifyAct(context.act);
+  const report = engineReportFor(context);
+  const evidence = classifyReport(report);
   if (!evidence) return null;
 
   const declaredType = typeof context.action_type === 'string' ? context.action_type : undefined;
   const declaredBase = serverRiskTerms(context).base.score;
   const modifiers = evidence.modifiers.map((m) => ({ reason: m.reason, delta: m.delta }));
   let mismatch = false;
-  if (evidence.derived_action_type !== declaredType && evidence.base_risk > declaredBase) {
-    mismatch = true;
-    modifiers.push({ reason: `declared/derived mismatch (declared ${declaredType ?? 'none'} → derived ${evidence.derived_action_type})`, delta: 10 });
+  // A caller that hands over the whole call and declares "other" leaves the type
+  // to the engine. That is not a wrong description, so it costs nothing extra.
+  const leftToEngine = declaredType === 'other' && context.tool_call != null;
+  // A tool the engine only knows by name ("Uses the tool memory_search.") proves
+  // no type, so it cannot contradict the one the caller gave.
+  const provesNoType = report?.level === 0 && report.effects.length > 0
+    && report.effects.every((e) => e.op === 'tool.unknown' || e.op === 'mcp.call');
+  if (evidence.derived_action_type !== declaredType && evidence.base_risk > declaredBase
+    && !(provesNoType && declaredType !== undefined)) {
+    mismatch = !leftToEngine;
+    if (mismatch) modifiers.push({ reason: `declared/derived mismatch (declared ${declaredType ?? 'none'} → derived ${evidence.derived_action_type})`, delta: 10 });
     // `containment_promote` is a governance sentinel, not a risk-scored action
     // type: the builtin raise (below, ~line 973) and the operator-approval
     // grant lookup (applyOperatorApprovalGrant) both match on the STORED
@@ -227,13 +254,11 @@ export function foldEvidenceIntoContext(context: GuardEvalContext): EvidenceDeri
   }
   const total = Math.max(0, Math.min(evidence.base_risk + modifiers.reduce((s, m) => s + m.delta, 0), 100));
 
-  const act = context.act as ActInput | undefined;
-  if (act && act.kind === 'http' && !context.target && act.request && typeof act.request.url === 'string') {
-    context.target = act.request.url;
-  }
-  if (act && act.kind === 'file' && act.file && typeof act.file.path === 'string') {
+  const named = evidenceTargets(context);
+  if (named.target && !context.target) context.target = named.target;
+  if (named.writePaths.length > 0) {
     const paths = Array.isArray(context.write_paths) ? (context.write_paths as unknown[]).slice() : [];
-    if (!paths.includes(act.file.path)) paths.push(act.file.path);
+    for (const p of named.writePaths) if (!paths.includes(p)) paths.push(p);
     context.write_paths = paths;
   }
 
@@ -245,6 +270,9 @@ export function foldEvidenceIntoContext(context: GuardEvalContext): EvidenceDeri
   // trustworthy enough to key a downgrade on.
   const flags = Array.isArray(evidence.flags) ? evidence.flags : [];
   context.evidence_flags = flags;
+  context.evidence_action_types = evidenceActionTypes(report);
+  context.evidence_force_pushes = forcePushedBranches(report);
+  context.evidence_secret_write = writesSecret(report);
 
   return { derived_action_type: evidence.derived_action_type, base_risk: evidence.base_risk, modifiers, total, mismatch, flags };
 }

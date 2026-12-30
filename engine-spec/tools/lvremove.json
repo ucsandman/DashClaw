@@ -10,7 +10,19 @@
     "target": {
       "rest": true
     },
-    "sayNoTarget": "removes a disk logical volume"
+    "sayNoTarget": "removes a disk logical volume",
+    "when": [
+      {
+        "flag": [
+          "-t",
+          "--test"
+        ],
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "tests what would change without changing the disk"
+      }
+    ]
   },
   "sub": {
     "": {
@@ -21,7 +33,19 @@
       "target": {
         "rest": true
       },
-      "sayNoTarget": "removes a disk logical volume"
+      "sayNoTarget": "removes a disk logical volume",
+      "when": [
+        {
+          "flag": [
+            "-t",
+            "--test"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "tests what would change without changing the disk"
+        }
+      ]
     }
   }
 }

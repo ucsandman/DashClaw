@@ -1,0 +1,42 @@
+{
+  "tool": "dseditgroup",
+  "noun": "dseditgroup",
+  "domain": "sys",
+  "valueFlags": [
+    "-o",
+    "-a",
+    "-d",
+    "-t",
+    "-n",
+    "-u",
+    "-P",
+    "-m",
+    "-i",
+    "-g",
+    "-r",
+    "-k"
+  ],
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads a group of this Mac",
+    "when": [
+      {
+        "flag": [
+          "-o"
+        ],
+        "kind": "change",
+        "level": 1,
+        "rule": "G.user_change",
+        "say": "changes the members of a group on this Mac"
+      },
+      {
+        "re": "^(?:read|checkmember)$",
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "reads a group of this Mac"
+      }
+    ]
+  }
+}

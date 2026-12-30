@@ -9,6 +9,7 @@ describe('living-merge manifest — generated projections', () => {
     'plugins/dashclaw/skills/dashclaw-governance/SKILL.md',
     'plugins/dashclaw/hooks/dashclaw_pretool.py',
     'plugins/dashclaw/hooks/dashclaw_agent_intel/session_tracker.py',
+    'plugins/dashclaw/hooks/dashclaw_engine/spec.json',
     'docs/api-inventory.json',
     'docs/api-inventory.md',
     'docs/openapi/critical-stable.openapi.json',

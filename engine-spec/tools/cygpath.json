@@ -1,0 +1,10 @@
+{
+  "tool": "cygpath",
+  "noun": "cygpath",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "converts a path between Windows and Unix"
+  }
+}

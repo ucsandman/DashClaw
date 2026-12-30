@@ -1,0 +1,199 @@
+{
+ "tool": "virsh",
+ "noun": "libvirt",
+ "domain": "cloud",
+ "valueFlags": [
+  "-c",
+  "--connect",
+  "--pool",
+  "--storage"
+ ],
+ "env": {
+  "flags": [
+   "-c",
+   "--connect"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "undefine": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "removes the definition of the virtual machine {target}",
+   "target": {
+    "pos": 0
+   },
+   "when": [
+    {
+     "flag": [
+      "--remove-all-storage",
+      "--storage"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.compute",
+     "say": "deletes the virtual machine {target} and its disks",
+     "flags": [
+      "destructive"
+     ]
+    }
+   ]
+  },
+  "destroy": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "forces the virtual machine {target} off",
+   "target": {
+    "pos": 0
+   }
+  },
+  "shutdown": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.service_stop",
+   "say": "shuts down the virtual machine {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "vol-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.storage",
+   "say": "deletes the disk volume {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "vol-wipe": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.storage",
+   "say": "wipes the disk volume {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "pool-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.storage",
+   "say": "deletes the storage pool {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "net-undefine": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "removes the virtual network {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "snapshot-delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.backup",
+   "say": "deletes a snapshot of {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "snapshot-revert": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.compute",
+   "say": "reverts {target} to a snapshot and loses later changes",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists virtual machines"
+  },
+  "dominfo": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads details of the virtual machine {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "start": {
+   "kind": "change",
+   "level": 0,
+   "say": "starts the virtual machine {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "domblklist": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the disks of a virtual machine"
+  },
+  "vol-download": {
+   "kind": "change",
+   "level": 0,
+   "say": "saves a virtual disk to a file"
+  }
+ },
+ "verbs": [
+  {
+   "re": "^(?:list|ls|show|get|describe|info|status|logs|log|version|help|inspect|export|diff|plan|validate|config|search|top|history|events)(?:-[a-z-]+)?$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^(?:delete|destroy|remove|rm|purge|terminate|uninstall|drop)(?:-[a-z-]+)?$",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.compute",
+   "say": "deletes {noun} resources with {sub}",
+   "flags": [
+    "destructive"
+   ]
+  },
+  {
+   "re": "^(?:create|update|set|add|deploy|apply|run|start|restart|scale|edit|import|enable|attach|resize|up)(?:-[a-z-]+)?$",
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes {noun} resources with {sub}"
+  }
+ ],
+ "always": [
+  {
+   "flag": [
+    "--help",
+    "-help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

@@ -1,0 +1,32 @@
+{
+  "tool": "ddrescue",
+  "noun": "ddrescue",
+  "domain": "sys",
+  "valueFlags": [
+    "-b",
+    "-c",
+    "-r",
+    "-s",
+    "-i",
+    "-o"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "copies {target} to an image file",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "copies a disk to an image file",
+    "when": [
+      {
+        "pos": 1,
+        "re": "^/dev/(?:sd|hd|nvme|vd|xvd|mmcblk|disk|md|dm-)",
+        "kind": "destroy",
+        "level": 2,
+        "rule": "H1.device",
+        "say": "overwrites a disk with the data of {target}"
+      }
+    ]
+  }
+}

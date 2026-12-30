@@ -1,0 +1,40 @@
+{
+ "tool": "sqlplus",
+ "noun": "Oracle",
+ "domain": "db",
+ "aliases": [
+  "sqlplus64"
+ ],
+ "valueFlags": [
+  "-C",
+  "-M",
+  "-R"
+ ],
+ "env": {
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a Oracle session",
+   "flags": [
+    "database"
+   ],
+   "sql": {
+    "stdin": true
+   }
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "opens a Oracle session",
+  "flags": [
+   "database"
+  ],
+  "sql": {
+   "stdin": true
+  }
+ }
+}

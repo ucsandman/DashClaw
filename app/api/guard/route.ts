@@ -16,6 +16,7 @@ import { resolveAgentIdentity } from '../../lib/guard-identity';
 import { statedConfidence, prepareRecordReads, recordRunningAction, attachAssumptionAlerts } from '../../lib/guard/route-record';
 import { tryIdempotentReplay } from '../../lib/guard/route-replay';
 import { requestedAttemptId, attachExecutionClaim } from '../../lib/guard/route-claim';
+import { takeCallSeal } from '../../lib/guard/call-fingerprint';
 
 /**
  * POST /api/guard — Evaluate guard policies for a proposed action.
@@ -108,6 +109,9 @@ export async function POST(request: Request) {
     if (!valid) {
       return NextResponse.json({ error: 'Validation failed', details: errors }, { status: 400 });
     }
+
+    // Binds an approval to this one call. From here on `data` holds the seal only.
+    const callSeal = takeCallSeal(data, orgId);
 
     // Fleet attribution (v4.3): the pretool hook stamps the harness session uuid
     // on every ?record=true guard payload, and the subagent instance uuid on a
@@ -243,6 +247,9 @@ export async function POST(request: Request) {
     stageTimings.eval = Date.now() - evalStart;
 
     if (secretScan) (result as Record<string, unknown>).secret_scan = secretScan;
+    // Tells the caller that the claim PATCH takes call_fingerprint too. Older
+    // servers refuse an unknown key there.
+    if (callSeal) (result as Record<string, unknown>).call_bound = true;
 
     await attachAssumptionAlerts(sql, orgId, data, result as Record<string, unknown>);
 
@@ -280,7 +287,7 @@ export async function POST(request: Request) {
         // same bytes. The raw body also still carries any character Postgres
         // cannot store (validate() strips those), which is what made this
         // claim 500 on 2026-09-14 — see app/lib/pg-text.js.
-        await attachExecutionClaim(sql, orgId, { attemptId, principalId: getUserId(request) || '', act: data?.act }, data, mutable);
+        await attachExecutionClaim(sql, orgId, { attemptId, principalId: getUserId(request) || '', act: data?.act, callSeal }, data, mutable);
         stageTimings.claim = Date.now() - claimStart;
       }
     }

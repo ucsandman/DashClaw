@@ -61,7 +61,7 @@
    "envSensitive": false
   },
   "remove": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 1,
    "say": "removes stored credentials of profile {target}",
    "rule": "G.credential_change",
@@ -71,7 +71,7 @@
    "envSensitive": false
   },
   "rm": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 1,
    "say": "removes stored credentials of profile {target}",
    "rule": "G.credential_change",

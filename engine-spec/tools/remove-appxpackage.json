@@ -1,0 +1,34 @@
+{
+  "tool": "remove-appxpackage",
+  "noun": "Remove-AppxPackage",
+  "domain": "pkg",
+  "aliases": [
+    "remove-appxprovisionedpackage"
+  ],
+  "valueFlags": [
+    "-Package",
+    "-package"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "G.pkg_remove",
+    "say": "removes a Windows app",
+    "when": [
+      {
+        "flag": [
+          "-AllUsers",
+          "-allusers"
+        ],
+        "noflag": [
+          "-Package",
+          "-package"
+        ],
+        "kind": "destroy",
+        "level": 2,
+        "rule": "H9.system_package",
+        "say": "removes Windows apps for every user of this machine"
+      }
+    ]
+  }
+}

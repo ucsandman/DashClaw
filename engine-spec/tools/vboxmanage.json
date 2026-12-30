@@ -1,0 +1,111 @@
+{
+  "tool": "vboxmanage",
+  "noun": "VirtualBox",
+  "domain": "container",
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?version$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists virtual machines and their settings"
+    },
+    "showvminfo": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of a virtual machine"
+    },
+    "export": {
+      "kind": "change",
+      "level": 0,
+      "say": "saves a virtual machine to a file"
+    },
+    "import": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a virtual machine from a file"
+    },
+    "startvm": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts a virtual machine"
+    },
+    "controlvm": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "controls a running virtual machine"
+    },
+    "createvm": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a virtual machine"
+    },
+    "modifyvm": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes the settings of a virtual machine"
+    },
+    "clonevm": {
+      "kind": "change",
+      "level": 0,
+      "say": "copies a virtual machine"
+    },
+    "storagectl": {
+      "kind": "change",
+      "level": 0,
+      "say": "changes a disk controller of a virtual machine"
+    },
+    "storageattach": {
+      "kind": "change",
+      "level": 0,
+      "say": "connects a disk to a virtual machine"
+    },
+    "createmedium": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a virtual disk"
+    },
+    "guestproperty get": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows a property of a virtual machine"
+    },
+    "unregistervm": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.vm_delete",
+      "say": "removes a virtual machine from the list",
+      "when": [
+        {
+          "flag": [
+            "--delete",
+            "--delete-all"
+          ],
+          "level": 2,
+          "rule": "H3.compute",
+          "say": "deletes a virtual machine and its disks"
+        }
+      ]
+    },
+    "snapshot": {
+      "kind": "change",
+      "level": 0,
+      "say": "works with the snapshots of a virtual machine"
+    }
+  }
+}

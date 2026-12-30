@@ -1,0 +1,35 @@
+{
+  "tool": "meta",
+  "noun": "meta",
+  "domain": "build",
+  "valueFlags": [
+    "--exclude",
+    "--include-only"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "works on several repositories at once"
+  },
+  "sub": {
+    "exec": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs a command in several repositories",
+      "exec": {
+        "eachArg": true
+      }
+    },
+    "git": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs git in several repositories",
+      "exec": {
+        "fromPos": 0,
+        "prefix": [
+          "git"
+        ]
+      }
+    }
+  }
+}

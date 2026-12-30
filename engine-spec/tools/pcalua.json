@@ -1,0 +1,11 @@
+{
+  "tool": "pcalua",
+  "noun": "pcalua",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "say": "runs code through the Windows tool pcalua",
+    "rule": "G.lolbin"
+  }
+}

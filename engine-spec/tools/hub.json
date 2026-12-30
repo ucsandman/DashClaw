@@ -35,6 +35,21 @@
      ]
     },
     {
+     "all": [
+      {
+       "pos": 0,
+       "re": "^/?graphql$"
+      },
+      {
+       "re": "^query=[ \\n\\t]*(?:query[^A-Za-z]|[{])"
+      }
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "runs a GitHub GraphQL query"
+    },
+    {
      "say": "reads the GitHub API path {target}",
      "level": 0,
      "kind": "read",

@@ -13,5 +13,8 @@
       "level": 0,
       "say": "prints a sequence of numbers"
     }
-  }
+  },
+  "aliases": [
+    "gseq"
+  ]
 }

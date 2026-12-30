@@ -1,0 +1,41 @@
+{
+  "tool": "softwareupdate",
+  "noun": "macOS update",
+  "domain": "pkg",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "N.system_change",
+    "say": "works with macOS updates",
+    "when": [
+      {
+        "flag": [
+          "-l",
+          "--list",
+          "--list-full-installers",
+          "--history"
+        ],
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "lists the macOS updates"
+      },
+      {
+        "flag": [
+          "-i",
+          "--install"
+        ],
+        "say": "installs macOS updates"
+      },
+      {
+        "flag": [
+          "-d",
+          "--download"
+        ],
+        "level": 0,
+        "rule": "",
+        "say": "downloads macOS updates"
+      }
+    ]
+  }
+}

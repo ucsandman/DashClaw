@@ -1,0 +1,119 @@
+{
+  "tool": "iris",
+  "noun": "Redis Iris",
+  "domain": "platform",
+  "always": [
+    {
+      "flag": [
+        "--dry-run"
+      ],
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "previews a Redis Iris change without making it"
+    },
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?(?:version|v)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "context-gateway tools search": {
+      "kind": "read",
+      "level": 0,
+      "say": "searches the tools of a gateway"
+    },
+    "context-gateway tools list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the tools of a gateway"
+    },
+    "context-gateway upstream list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the services behind a gateway"
+    },
+    "context-gateway upstream add": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "adds a service to a gateway"
+    },
+    "context-gateway upstream delete": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "removes a service from a gateway"
+    },
+    "context-gateway policy set": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "changes a rule of a gateway"
+    },
+    "context-gateway policy clear": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "removes a rule of a gateway"
+    },
+    "context-gateway policy get": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows a rule of a gateway"
+    },
+    "context-gateway service list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the gateways"
+    },
+    "context-gateway service create": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a gateway"
+    },
+    "context-gateway service delete": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H3.platform_delete",
+      "say": "deletes the gateway {target}",
+      "flags": [
+        "destructive"
+      ],
+      "target": {
+        "pos": 0
+      },
+      "sayNoTarget": "deletes a gateway"
+    },
+    "agent-memory service create": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates an agent memory service"
+    },
+    "agent-memory service list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the agent memory services"
+    },
+    "identity keys show": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows details of an access key"
+    },
+    "identity keys list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the access keys"
+    }
+  }
+}

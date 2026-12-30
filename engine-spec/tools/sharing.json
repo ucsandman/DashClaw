@@ -1,0 +1,26 @@
+{
+  "tool": "sharing",
+  "noun": "sharing",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "lists the folders this Mac shares",
+    "when": [
+      {
+        "re": "^-r$",
+        "kind": "change",
+        "level": 1,
+        "rule": "G.os_setting",
+        "say": "stops sharing a folder"
+      },
+      {
+        "re": "^-a$",
+        "kind": "change",
+        "level": 1,
+        "rule": "G.expose",
+        "say": "shares a folder of this Mac on the network"
+      }
+    ]
+  }
+}

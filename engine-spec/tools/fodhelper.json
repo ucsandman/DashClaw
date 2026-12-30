@@ -1,0 +1,11 @@
+{
+  "tool": "fodhelper",
+  "noun": "Windows features page",
+  "domain": "sys",
+  "fallback": {
+    "kind": "exec",
+    "level": 1,
+    "rule": "N.elevated",
+    "say": "opens the Windows optional features page with administrator rights"
+  }
+}

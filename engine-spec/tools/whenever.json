@@ -1,0 +1,73 @@
+{
+  "tool": "whenever",
+  "noun": "whenever",
+  "domain": "sys",
+  "valueFlags": [
+    "--set",
+    "-s",
+    "-f",
+    "--load-file",
+    "-u",
+    "--user"
+  ],
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows the crontab lines of config/schedule.rb",
+    "when": [
+      {
+        "level": 2,
+        "rule": "H6.scheduled_job",
+        "say": "writes scheduled jobs into the crontab",
+        "flag": [
+          "-i",
+          "--update-crontab",
+          "-w",
+          "--write-crontab"
+        ],
+        "kind": "change"
+      },
+      {
+        "flag": [
+          "-c",
+          "--clear-crontab"
+        ],
+        "kind": "change",
+        "level": 1,
+        "rule": "G.scheduled_delete",
+        "say": "removes the scheduled jobs of this project from the crontab"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the crontab lines of config/schedule.rb",
+      "when": [
+        {
+          "level": 2,
+          "rule": "H6.scheduled_job",
+          "say": "writes scheduled jobs into the crontab",
+          "flag": [
+            "-i",
+            "--update-crontab",
+            "-w",
+            "--write-crontab"
+          ],
+          "kind": "change"
+        },
+        {
+          "flag": [
+            "-c",
+            "--clear-crontab"
+          ],
+          "kind": "change",
+          "level": 1,
+          "rule": "G.scheduled_delete",
+          "say": "removes the scheduled jobs of this project from the crontab"
+        }
+      ]
+    }
+  }
+}

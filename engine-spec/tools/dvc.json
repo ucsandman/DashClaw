@@ -1,0 +1,247 @@
+{
+ "tool": "dvc",
+ "noun": "DVC",
+ "domain": "misc",
+ "valueFlags": [
+  "-r",
+  "--remote",
+  "-j",
+  "--jobs",
+  "-m",
+  "--message",
+  "-o",
+  "--out",
+  "-n",
+  "--name",
+  "-d",
+  "--deps",
+  "-p",
+  "--params",
+  "-f",
+  "--file",
+  "--rev",
+  "-S",
+  "--set-param"
+ ],
+ "sub": {
+  "add": {
+   "kind": "exec",
+   "level": 0,
+   "say": "puts {target} under data versioning",
+   "sayNoTarget": "puts files under data versioning",
+   "target": {
+    "rest": true,
+    "names": true
+   },
+   "when": [
+    {
+     "re": "(?:^|/)[.]env(?:[.][A-Za-z0-9.]+)?$",
+     "level": 1,
+     "rule": "G.secret_copy",
+     "say": "puts {target} under data versioning, so the next push uploads its secrets"
+    }
+   ]
+  },
+  "push": {
+   "kind": "send",
+   "level": 0,
+   "say": "uploads the versioned data to the DVC remote storage"
+  },
+  "pull": {
+   "kind": "change",
+   "level": 0,
+   "say": "downloads the versioned data"
+  },
+  "fetch": {
+   "kind": "change",
+   "level": 0,
+   "say": "downloads the versioned data into the cache"
+  },
+  "checkout": {
+   "kind": "change",
+   "level": 0,
+   "say": "updates the data files to match the current version"
+  },
+  "commit": {
+   "kind": "change",
+   "level": 0,
+   "say": "records changes of the versioned data"
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows which versioned data changed"
+  },
+  "diff": {
+   "kind": "read",
+   "level": 0,
+   "say": "compares versions of the data"
+  },
+  "list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the files of a DVC project"
+  },
+  "dag": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the steps of the data pipeline"
+  },
+  "metrics show": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the metrics of the data pipeline"
+  },
+  "metrics diff": {
+   "kind": "read",
+   "level": 0,
+   "say": "compares the metrics of the data pipeline"
+  },
+  "params diff": {
+   "kind": "read",
+   "level": 0,
+   "say": "compares the parameters of the data pipeline"
+  },
+  "plots show": {
+   "kind": "read",
+   "level": 0,
+   "say": "draws the plots of the data pipeline"
+  },
+  "plots diff": {
+   "kind": "read",
+   "level": 0,
+   "say": "compares the plots of the data pipeline"
+  },
+  "init": {
+   "kind": "change",
+   "level": 0,
+   "say": "sets up DVC in this project"
+  },
+  "import": {
+   "kind": "change",
+   "level": 0,
+   "say": "copies versioned data from another project"
+  },
+  "import-url": {
+   "kind": "change",
+   "level": 0,
+   "say": "copies data from an address into the project"
+  },
+  "get": {
+   "kind": "change",
+   "level": 0,
+   "say": "downloads a file from a DVC project"
+  },
+  "get-url": {
+   "kind": "change",
+   "level": 0,
+   "say": "downloads data from an address"
+  },
+  "repro": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the steps of the data pipeline that changed"
+  },
+  "exp run": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs an experiment of the data pipeline"
+  },
+  "exp show": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the experiments"
+  },
+  "remote list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the DVC remote storages"
+  },
+  "remote add": {
+   "kind": "change",
+   "level": 0,
+   "say": "adds the DVC remote storage {target}",
+   "sayNoTarget": "adds a DVC remote storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "remote modify": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes the DVC remote storage {target}",
+   "sayNoTarget": "changes a DVC remote storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "remote remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes the settings of the DVC remote storage {target}",
+   "sayNoTarget": "removes the settings of a DVC remote storage",
+   "target": {
+    "pos": 0
+   }
+  },
+  "remove": {
+   "kind": "change",
+   "level": 0,
+   "say": "stops versioning {target}",
+   "sayNoTarget": "stops versioning a data file",
+   "target": {
+    "pos": 0
+   }
+  },
+  "config": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes the DVC settings"
+  },
+  "gc": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.data_delete",
+   "say": "deletes unused versions of the data from the local cache",
+   "when": [
+    {
+     "flag": [
+      "-c",
+      "--cloud"
+     ],
+     "level": 2,
+     "rule": "H3.storage",
+     "say": "deletes unused versions of the data from the remote storage",
+     "flags": [
+      "destructive"
+     ]
+    },
+    {
+     "flag": [
+      "--dry"
+     ],
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "previews which unused versions of the data would be deleted"
+    }
+   ]
+  },
+  "destroy": {
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.data_delete",
+   "say": "removes DVC and its local cache from this project"
+  },
+  "version": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows the version of DVC"
+  },
+  "doctor": {
+   "kind": "read",
+   "level": 0,
+   "say": "shows information about the DVC installation"
+  }
+ }
+}

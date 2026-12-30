@@ -13,5 +13,30 @@
       "level": 0,
       "say": "finds running processes by name"
     }
-  }
+  },
+  "valueFlags": [
+    "-u",
+    "--euid",
+    "-U",
+    "--uid",
+    "-t",
+    "--terminal",
+    "-P",
+    "--parent",
+    "-g",
+    "--pgroup",
+    "-G",
+    "--group",
+    "-s",
+    "--session",
+    "-F",
+    "--pidfile",
+    "-d",
+    "--delimiter",
+    "-r",
+    "--runstates",
+    "--ns",
+    "--nslist",
+    "--signal"
+  ]
 }

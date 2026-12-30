@@ -1,0 +1,21 @@
+{
+  "tool": "torsocks",
+  "noun": "torsocks",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs torsocks with no command",
+    "handler": "wrap"
+  },
+  "valueFlags": [
+    "-P",
+    "--port",
+    "-a",
+    "--address",
+    "-u",
+    "--user",
+    "-p",
+    "--pass"
+  ]
+}

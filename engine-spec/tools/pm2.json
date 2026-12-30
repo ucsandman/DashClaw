@@ -16,6 +16,12 @@
      "level": 2,
      "rule": "H9.service_stop",
      "re": "(?:^|[-_])(?:prod|production)(?:$|[-_])"
+    },
+    {
+     "level": 2,
+     "rule": "H6.guard",
+     "say": "stops DashClaw, which checks what agents do",
+     "re": "^(?:[^ ]*[./])?[dD][aA][sS][hH][cC][lL][aA][wW](?:[-_](?:app|web|server|api|guard|hook|agent|[0-9]+))*(?:[.]service)?$"
     }
    ]
   },
@@ -32,6 +38,12 @@
      "level": 2,
      "rule": "H9.service_stop",
      "re": "(?:^|[-_])(?:prod|production)(?:$|[-_])"
+    },
+    {
+     "level": 2,
+     "rule": "H6.guard",
+     "say": "stops DashClaw, which checks what agents do",
+     "re": "^(?:[^ ]*[./])?[dD][aA][sS][hH][cC][lL][aA][wW](?:[-_](?:app|web|server|api|guard|hook|agent|[0-9]+))*(?:[.]service)?$"
     }
    ]
   },

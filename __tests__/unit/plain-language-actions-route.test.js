@@ -20,12 +20,26 @@ describe('enrichWithPlainLanguage', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('attaches a plain description built from the joined guard context', async () => {
-    const rows = [{ action_id: 'a1', guard_decision_id: 'gd_1', declared_goal: 'Bash: rm -rf build/', risk_score: 85 }];
+    const rows = [{ action_id: 'a1', guard_decision_id: 'gd_1', declared_goal: 'Bash: rm -rf /srv/app', risk_score: 95 }];
     mockGetContexts.mockResolvedValueOnce(new Map([['gd_1', { intel: { bash: { intent: 'destructive', reversible: false } } }]]));
 
     const out = await enrichWithPlainLanguage({}, 'org_1', rows);
-    expect(out[0].plain.headline).toContain('build/');
+    expect(out[0].plain.headline).toContain('/srv/app');
     expect(out[0].plain.reversible).toBe(false);
+    expect(out[0].engine).toMatchObject({ verdict: 'hold', rules: ['H1.outside'] });
+  });
+
+  it('repeats the card the guard stored instead of reading the command again', async () => {
+    const rows = [{ action_id: 'a1', guard_decision_id: 'gd_1', declared_goal: 'Bash: ls', risk_score: 95 }];
+    mockGetContexts.mockResolvedValueOnce(new Map([['gd_1', {
+      _engine: { verdict: 'hold', rules: ['H2.drop_table'], explain: 'Drops the table users.', confident: true, reversible: false, reading: null },
+    }]]));
+
+    const out = await enrichWithPlainLanguage({}, 'org_1', rows);
+    expect(out[0].plain.headline).toBe('Drops the table users.');
+    expect(out[0].engine).toEqual({
+      verdict: 'hold', rules: ['H2.drop_table'], explain: 'Drops the table users.', confident: true, reversible: false,
+    });
   });
 
   it('exposes the guard reason as gating_reason, distinct from the agent’s own reasoning', async () => {

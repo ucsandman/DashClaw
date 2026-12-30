@@ -1,0 +1,63 @@
+{
+  "tool": "ghp-import",
+  "noun": "ghp-import",
+  "domain": "git",
+  "valueFlags": [
+    "-m",
+    "--message",
+    "-b",
+    "--branch",
+    "-r",
+    "--remote",
+    "-c",
+    "--cname",
+    "-x",
+    "--prefix"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "publishes a folder to the pages branch",
+    "when": [
+      {
+        "all": [
+          {
+            "flag": [
+              "-p",
+              "--push"
+            ]
+          },
+          {
+            "re": "^(?:--branch=)?(?:main|master|trunk|production|release(?:/[^ ]*)?)$"
+          }
+        ],
+        "level": 1,
+        "rule": "G.publish_main",
+        "say": "replaces the files of a protected branch with a published folder"
+      },
+      {
+        "all": [
+          {
+            "flag": [
+              "-p",
+              "--push"
+            ]
+          },
+          {
+            "flag": [
+              "-f",
+              "--force"
+            ]
+          },
+          {
+            "re": "^(?:--branch=)?(?:main|master|trunk|production|release(?:/[^ ]*)?)$"
+          }
+        ],
+        "kind": "destroy",
+        "level": 2,
+        "rule": "H4.force_push_protected",
+        "say": "force pushes a published folder over a protected branch"
+      }
+    ]
+  }
+}

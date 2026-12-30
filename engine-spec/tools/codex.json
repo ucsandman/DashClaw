@@ -1,0 +1,78 @@
+{
+  "tool": "codex",
+  "noun": "Codex",
+  "domain": "lang",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "starts the Codex agent",
+    "when": [
+      {
+        "flag": [
+          "--dangerously-bypass-approvals-and-sandbox",
+          "--yolo"
+        ],
+        "level": 1,
+        "rule": "N.no_permission_checks",
+        "say": "starts the Codex agent without permission checks"
+      }
+    ]
+  },
+  "valueFlags": [
+    "-m",
+    "--model",
+    "-c",
+    "--config",
+    "-C",
+    "--cd",
+    "-s",
+    "--sandbox",
+    "-a",
+    "--ask-for-approval",
+    "-p",
+    "--profile"
+  ],
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?(?:version|v)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "mcp add": {
+      "kind": "change",
+      "level": 0,
+      "say": "adds an MCP server to Codex"
+    },
+    "mcp list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the MCP servers of Codex"
+    },
+    "mcp remove": {
+      "kind": "change",
+      "level": 0,
+      "say": "removes an MCP server from Codex"
+    },
+    "login": {
+      "kind": "exec",
+      "level": 0,
+      "say": "signs in to Codex"
+    },
+    "logout": {
+      "kind": "exec",
+      "level": 0,
+      "say": "signs out of Codex"
+    }
+  }
+}

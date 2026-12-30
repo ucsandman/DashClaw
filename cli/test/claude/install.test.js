@@ -105,6 +105,9 @@ describe('installClaude', () => {
     // Hook scripts copied (repo-checkout source in this test environment).
     assert.ok(fs.existsSync(path.join(result.hooksDir, 'dashclaw_pretool.py')));
     assert.ok(fs.existsSync(path.join(result.hooksDir, 'dashclaw_agent_intel', 'http_client.py')));
+    assert.ok(fs.existsSync(path.join(result.hooksDir, 'dashclaw_engine', 'spec.json')));
+    assert.ok(fs.existsSync(path.join(result.hooksDir, 'dashclaw_db_containment.py')));
+    assert.ok(!fs.existsSync(path.join(result.hooksDir, 'dashclaw_engine', '__pycache__')));
 
     // Claude Code settings wired with the resolved python.
     const settings = JSON.parse(fs.readFileSync(result.settingsPath, 'utf8'));
@@ -268,6 +271,19 @@ describe('installClaude', () => {
     assert.equal(settings.hooks.SessionStart.filter(isManagedHookEntry).length, 2);
   });
 
+  it('re-install over an older narrow matcher widens it to every tool', async () => {
+    const home = makeTempHome();
+    const { settingsPath } = await installClaude({ ...BASE_OPTS, homeDir: home });
+    const old = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    old.hooks.PreToolUse.find(isManagedHookEntry).matcher = 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|Skill|mcp__.*';
+    fs.writeFileSync(settingsPath, JSON.stringify(old));
+
+    await installClaude({ ...BASE_OPTS, homeDir: home });
+    const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    const managed = settings.hooks.PreToolUse.filter(isManagedHookEntry);
+    assert.deepEqual(managed.map((e) => e.matcher), ['*']);
+  });
+
   it('preserves user-authored hook entries and other settings keys', async () => {
     const home = makeTempHome();
     const settingsPath = path.join(home, '.claude', 'settings.json');
@@ -303,10 +319,13 @@ describe('buildHookEntries / buildHookEnv', () => {
     assert.match(entries.Stop[0].hooks[0].command, / --agent-id "my-claude"$/);
   });
 
-  it('matches the Workflow tool so dynamic-workflow fan-outs are governed (v4.3)', () => {
+  it('governs every tool, and records outcomes for the tools that change something', () => {
     const entries = buildHookEntries('/tmp/hooks', 'python3');
-    assert.match(entries.PreToolUse[0].matcher, /Workflow/);
-    assert.match(entries.PostToolUse[0].matcher, /Workflow/);
+    // Claude Code reads '*' as every tool.
+    assert.equal(entries.PreToolUse[0].matcher, '*');
+    const post = new RegExp(`^(?:${entries.PostToolUse[0].matcher})$`);
+    for (const tool of ['Workflow', 'Bash', 'PowerShell', 'NotebookEdit', 'mcp__x__y']) assert.match(tool, post);
+    assert.doesNotMatch('Read', post);
   });
 
   it('hook env keeps the observe param default (backward compat for direct callers) and writes a 120s timeout', () => {

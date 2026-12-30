@@ -1,0 +1,201 @@
+{
+ "tool": "drush",
+ "noun": "Drupal",
+ "domain": "platform",
+ "valueFlags": [
+  "-r",
+  "--root",
+  "-l",
+  "--uri"
+ ],
+ "env": {
+  "flags": [
+   "-l",
+   "--uri",
+   "-r",
+   "--root"
+  ],
+  "positional": true
+ },
+ "skipWords": [
+  "@live",
+  "@prod",
+  "@self",
+  "@dev",
+  "@test",
+  "@stage",
+  "@staging",
+  "@local"
+ ],
+ "sub": {
+  "sql:drop": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_table",
+   "say": "drops every table of the Drupal database",
+   "flags": [
+    "destructive"
+   ]
+  },
+  "sql-drop": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_table",
+   "say": "drops every table of the Drupal database",
+   "flags": [
+    "destructive"
+   ]
+  },
+  "site:install": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "reinstalls the Drupal site and drops its tables",
+   "flags": [
+    "destructive"
+   ]
+  },
+  "site-install": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "reinstalls the Drupal site and drops its tables",
+   "flags": [
+    "destructive"
+   ]
+  },
+  "si": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.reset",
+   "say": "reinstalls the Drupal site and drops its tables",
+   "flags": [
+    "destructive"
+   ]
+  },
+  "sql:query": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs SQL on the Drupal database",
+   "sql": {
+    "pos": 0,
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "sqlq": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs SQL on the Drupal database",
+   "sql": {
+    "pos": 0,
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "sql:cli": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens the Drupal database client",
+   "sql": {
+    "stdin": true
+   },
+   "flags": [
+    "database"
+   ]
+  },
+  "sql:sync": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "copies one Drupal database over another",
+   "when": [
+    {
+     "pos": 1,
+     "re": "@(?:live|prod)",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H2.restore_over",
+     "say": "copies a Drupal database over the production database",
+     "flags": [
+      "destructive"
+     ]
+    }
+   ]
+  },
+  "sql:dump": {
+   "kind": "read",
+   "level": 0,
+   "say": "dumps the Drupal database"
+  },
+  "entity:delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.delete_all",
+   "say": "deletes Drupal content of the type {target}",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "pos": 0
+   }
+  },
+  "cr": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears the Drupal cache"
+  },
+  "cache:rebuild": {
+   "kind": "change",
+   "level": 0,
+   "say": "clears the Drupal cache"
+  },
+  "updb": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs pending Drupal updates"
+  },
+  "updatedb": {
+   "kind": "change",
+   "level": 0,
+   "say": "runs pending Drupal updates"
+  },
+  "cim": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "imports the Drupal configuration"
+  },
+  "cex": {
+   "kind": "change",
+   "level": 0,
+   "say": "exports the Drupal configuration"
+  },
+  "status": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the Drupal status"
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "runs a Drupal command with drush"
+ },
+ "always": [
+  {
+   "flag": [
+    "--help",
+    "-help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

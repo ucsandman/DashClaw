@@ -1,0 +1,37 @@
+{
+  "tool": "chage",
+  "noun": "account expiry",
+  "domain": "sys",
+  "valueFlags": [
+    "-d",
+    "-E",
+    "-I",
+    "-m",
+    "-M",
+    "-W",
+    "--expiredate",
+    "--lastday",
+    "--inactive",
+    "--mindays",
+    "--maxdays",
+    "--warndays"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes the password rules of a user",
+    "rule": "G.user_change",
+    "when": [
+      {
+        "flag": [
+          "-l",
+          "--list"
+        ],
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "shows the password rules of a user"
+      }
+    ]
+  }
+}

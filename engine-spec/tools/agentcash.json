@@ -1,0 +1,79 @@
+{
+  "tool": "agentcash",
+  "noun": "AgentCash",
+  "domain": "platform",
+  "valueFlags": [
+    "--to",
+    "--amount",
+    "--network",
+    "--url",
+    "-m",
+    "--method",
+    "-b",
+    "--body",
+    "-H",
+    "--header"
+  ],
+  "sub": {
+    "pay": {
+      "kind": "spend",
+      "level": 2,
+      "rule": "H7.payment",
+      "say": "pays money out of the AgentCash wallet"
+    },
+    "send": {
+      "kind": "spend",
+      "level": 2,
+      "rule": "H7.payment",
+      "say": "sends money out of the AgentCash wallet"
+    },
+    "transfer": {
+      "kind": "spend",
+      "level": 2,
+      "rule": "H7.payment",
+      "say": "sends money out of the AgentCash wallet"
+    },
+    "withdraw": {
+      "kind": "spend",
+      "level": 2,
+      "rule": "H7.payment",
+      "say": "moves money out of the AgentCash wallet"
+    },
+    "fetch": {
+      "kind": "spend",
+      "level": 1,
+      "rule": "G.paid_request",
+      "say": "calls a paid API with the AgentCash wallet"
+    },
+    "balance": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the balance of the AgentCash wallet"
+    },
+    "accounts": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the AgentCash accounts"
+    },
+    "discover": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists what a paid API offers"
+    },
+    "check": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows what a paid API call would cost"
+    },
+    "search": {
+      "kind": "read",
+      "level": 0,
+      "say": "searches for paid APIs"
+    },
+    "help": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows help for agentcash"
+    }
+  }
+}

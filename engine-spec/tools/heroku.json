@@ -257,6 +257,66 @@
     "secret_exposure"
    ]
   },
+  "config:pull": {
+   "kind": "change",
+   "level": 2,
+   "rule": "H6.secret_write",
+   "say": "writes the Heroku config vars to {target}",
+   "sayNoTarget": "writes the Heroku config vars to .env",
+   "target": {
+    "flag": [
+     "--file",
+     "-f"
+    ]
+   },
+   "envSensitive": false,
+   "when": [
+    {
+     "flag": [
+      "--file",
+      "-f"
+     ],
+     "level": 1,
+     "rule": "G.secret_to_file",
+     "sayNoTarget": "writes the Heroku config vars to a file"
+    },
+    {
+     "flag": [
+      "--file",
+      "-f"
+     ],
+     "re": "(?:^|[/\\\\=])(?:[A-Za-z0-9_-]*[.]env(?:[.][A-Za-z0-9._-]+)?|[.]dev[.]vars(?:[.][A-Za-z0-9._-]+)?)$",
+     "level": 2,
+     "rule": "H6.secret_write"
+    },
+    {
+     "flag": [
+      "--file",
+      "-f"
+     ],
+     "re": "(?:[.]env[.](?:example|sample|template|dist|test)|(?:^|[/\\\\=])(?:example|sample|template|test)[.]env)$",
+     "level": 0,
+     "rule": ""
+    }
+   ]
+  },
+  "repo:reset": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H4.repo_delete",
+   "say": "empties the git repository of the Heroku app",
+   "envSensitive": false
+  },
+  "repo:purge_cache": {
+   "kind": "change",
+   "level": 0,
+   "say": "empties the build cache of the Heroku app"
+  },
+  "repo:gc": {
+   "kind": "change",
+   "level": 0,
+   "say": "cleans up the git repository of the Heroku app"
+  },
   "config:get": {
    "kind": "read",
    "level": 2,
@@ -282,7 +342,7 @@
    "rule": "G.prod_change"
   },
   "config:unset": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 1,
    "say": "removes the Heroku config var {target}",
    "rule": "G.prod_change",
@@ -291,7 +351,7 @@
    }
   },
   "config:remove": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 1,
    "say": "removes the Heroku config var {target}",
    "rule": "G.prod_change",
@@ -331,8 +391,8 @@
    "when": [
     {
      "say": "scales Heroku dynos to zero",
-     "level": 1,
-     "rule": "G.service_stop",
+     "level": 2,
+     "rule": "H9.stop_service",
      "re": "=0(?::|$)"
     }
    ]
@@ -356,10 +416,19 @@
    "rule": "G.prod_change"
   },
   "ps:stop": {
-   "kind": "change",
-   "level": 1,
+   "kind": "destroy",
+   "level": 2,
    "say": "stops a Heroku dyno",
-   "rule": "G.service_stop"
+   "rule": "H9.service_stop",
+   "when": [
+    {
+     "re": "^run[.][0-9]+$",
+     "kind": "change",
+     "level": 1,
+     "rule": "G.service_stop",
+     "say": "stops a one-off Heroku dyno"
+    }
+   ]
   },
   "ps": {
    "kind": "read",
@@ -506,10 +575,10 @@
    "rule": "H3.domain_delete"
   },
   "maintenance:on": {
-   "kind": "change",
-   "level": 1,
-   "say": "puts the Heroku app into maintenance mode",
-   "rule": "G.service_stop"
+   "kind": "destroy",
+   "level": 2,
+   "say": "takes the Heroku app offline for its visitors",
+   "rule": "H9.service_stop"
   },
   "maintenance:off": {
    "kind": "change",
@@ -640,6 +709,22 @@
    "kind": "exec",
    "level": 0,
    "say": "runs the app locally"
+  },
+  "container:pull": {
+   "kind": "change",
+   "level": 0,
+   "say": "downloads the images of a Heroku app"
+  },
+  "ai:models:call": {
+   "kind": "exec",
+   "level": 0,
+   "say": "asks an AI model on Heroku"
+  },
+  "pg:backups:url": {
+   "kind": "exec",
+   "level": 1,
+   "rule": "N.creates_access_token",
+   "say": "prints an address where anybody can download a database backup"
   }
  },
  "valueFlags": [
@@ -684,6 +769,31 @@
    "level": 0,
    "say": "reads Heroku information",
    "re": ":(?:list|info|show|status)$"
+  },
+  {
+   "re": ":(?:history|wait|get|validate|log|logs|publications|settings|quotas|diagnose|locks|outliers|bloat|ps|links|credentials|maintenance|download|current|whoami|test|verify|docs|open|pull|output|usage)$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads Heroku information with {sub}"
+  },
+  {
+   "re": ":(?:disable|unset|clear|cancel|stop|unlink|disconnect|reject|revoke|rollback|unfollow)$",
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "removes or turns off a Heroku setting with {sub}"
+  },
+  {
+   "re": ":(?:add|create|set|update|enable|connect|run|rerun|schedule|window|upgrade|downgrade|attach|detach|join|leave|rename|transfer|promote|push|call|expand|wake|login|logout|link|install|deploy|setup|invite|scale|restart|resize|copy|follow|refresh|rotate|subscribe|move|start|capture|diff)$",
+   "kind": "change",
+   "level": 0,
+   "say": "changes Heroku resources with {sub}"
+  },
+  {
+   "re": "^(?:maintenance|webhooks|certs|features|labs|drains|members|teams|spaces|pipelines|plugins|sessions|authorizations|clients|buildpacks|stack|status|version|help|regions|redis|telemetry|ci|reviewapps|notifications|orgs|keys|access|commands|which|autocomplete|data)$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads Heroku information with {sub}"
   }
  ]
 }

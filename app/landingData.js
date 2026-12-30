@@ -93,14 +93,15 @@ if (decision === 'allow') {
     label: 'One-command install',
     code: `# No clone required — the CLI downloads the hooks bundle
 # from your instance, wires ~/.claude/settings.json, and
-# defaults to observe mode.
+# starts in enforce mode.
 npm i -g @dashclaw/cli
 dashclaw install claude            # prompts for endpoint + API key
 dashclaw install claude --trial    # hosted signup, paste the key
 
-# Governs Bash, Edit, Write, MultiEdit, Agent/Task, mcp__* tools.
-# Flip to enforce: set DASHCLAW_HOOK_MODE=enforce in
-# ~/.dashclaw/claude-hooks/.env`
+# Every tool call goes through the hook. Reads are checked
+# on your machine, with no network call.
+# To log without blocking: install with --observe, or set
+# DASHCLAW_HOOK_MODE=observe in ~/.dashclaw/claude-hooks/.env`
   },
   {
     id: 'codex',
@@ -117,7 +118,7 @@ command = "python"
 args = [".../dashclaw-mcp.js", "--agent-id", "codex"]
 
 [[hooks.PreToolUse]]
-matcher = "Bash|Edit|Write|MultiEdit"
+matcher = ".*"
 [[hooks.PreToolUse.hooks]]
 type = "command"
 command = "python ~/.codex/hooks/dashclaw/dashclaw_pretool.py"

@@ -1,0 +1,60 @@
+{
+ "tool": "vapor",
+ "noun": "Laravel Vapor",
+ "domain": "platform",
+ "env": {
+  "positional": true
+ },
+ "sub": {
+  "env:pull": {
+   "kind": "change",
+   "level": 2,
+   "rule": "H6.secret_write",
+   "say": "writes the environment variables of {target} to a local env file",
+   "envSensitive": false,
+   "sayNoTarget": "writes the Laravel Vapor environment variables to a local env file",
+   "target": {
+    "pos": 0
+   }
+  },
+  "env:list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Laravel Vapor environments"
+  },
+  "env:delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.platform_delete",
+   "say": "deletes the Laravel Vapor environment {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "project:delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.platform_delete",
+   "say": "deletes the Laravel Vapor project"
+  },
+  "database:delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H2.drop_database",
+   "say": "deletes the Laravel Vapor database {target}",
+   "target": {
+    "pos": 0
+   }
+  },
+  "database:list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Laravel Vapor databases"
+  },
+  "deploy:list": {
+   "kind": "read",
+   "level": 0,
+   "say": "lists the Laravel Vapor deployments"
+  }
+ }
+}

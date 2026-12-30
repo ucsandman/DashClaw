@@ -1,0 +1,26 @@
+{
+  "tool": "bootctl",
+  "noun": "bootctl",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows the startup entries of this machine",
+    "when": [
+      {
+        "re": "^(?:install|update|set-default|set-oneshot|set-timeout|random-seed)$",
+        "kind": "change",
+        "level": 1,
+        "rule": "G.boot_setting",
+        "say": "changes the startup settings of this machine"
+      },
+      {
+        "re": "^(?:remove|unlink|cleanup)$",
+        "kind": "destroy",
+        "level": 2,
+        "rule": "H9.boot",
+        "say": "removes the boot loader, which can keep this machine from starting"
+      }
+    ]
+  }
+}

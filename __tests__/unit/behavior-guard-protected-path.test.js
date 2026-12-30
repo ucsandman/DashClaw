@@ -26,6 +26,15 @@ describe('guard protected_path policy', () => {
     expect(res).toBe(null);
   });
 
+  it('asks the evidence for a secret file write only when the rule says so', async () => {
+    const context = { evidence_secret_write: true };
+    const paths = ['**/.env'];
+    expect(await evaluatePolicy(policy, { paths }, context, null, 'org_1')).toBe(null);
+    expect(await evaluatePolicy(policy, { paths, any_secret_write: true }, context, null, 'org_1'))
+      .toEqual({ action: 'require_approval', reason: 'Writes a secret file' });
+    expect(await evaluatePolicy(policy, { paths, any_secret_write: true }, {}, null, 'org_1')).toBe(null);
+  });
+
   it('returns null when the policy has no paths', async () => {
     const res = await evaluatePolicy(policy, { paths: [] }, { target: 'anything' }, null, 'org_1');
     expect(res).toBe(null);
@@ -47,6 +56,14 @@ describe('validate protected_path policy', () => {
     });
     expect(r.valid).toBe(false);
     expect(r.errors.join(' ')).toMatch(/paths/);
+  });
+
+  it('takes any_secret_write as a boolean only', () => {
+    const check = (any_secret_write) => validatePolicy({
+      name: 'secret line', policy_type: 'protected_path', rules: JSON.stringify({ paths: ['**/.env'], any_secret_write }),
+    });
+    expect(check(true).valid).toBe(true);
+    expect(check('yes').errors.join(' ')).toMatch(/any_secret_write/);
   });
 
   it('rejects an invalid action on a protected_path policy', () => {

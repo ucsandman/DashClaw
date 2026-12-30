@@ -1,0 +1,26 @@
+{
+  "tool": "jcmd",
+  "noun": "Java process",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "sends a diagnosis command to a Java process",
+    "when": [
+      {
+        "flag": [
+          "-l"
+        ],
+        "kind": "read",
+        "say": "lists the Java processes"
+      }
+    ]
+  },
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the Java processes"
+    }
+  }
+}

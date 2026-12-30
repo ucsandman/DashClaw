@@ -47,7 +47,25 @@
       "kind": "change",
       "level": 1,
       "say": "changes macOS settings",
-      "rule": "G.os_setting"
+      "rule": "G.os_setting",
+      "when": [
+        {
+          "re": "^(?:LoginHook|LogoutHook|AutoLaunchedApplicationDictionary)$",
+          "level": 2,
+          "rule": "H6.login_item",
+          "say": "sets a program that runs at every sign in"
+        },
+        {
+          "all": [
+            {
+              "re": "loginitems"
+            }
+          ],
+          "level": 2,
+          "rule": "H6.login_item",
+          "say": "changes the programs that start at sign in"
+        }
+      ]
     },
     "import": {
       "kind": "change",

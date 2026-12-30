@@ -9,6 +9,12 @@
     "rule": "G.persistence",
     "when": [
       {
+        "re": "^/[eE][vV][eE][rR][yY]:?",
+        "level": 2,
+        "rule": "H6.scheduled_task",
+        "say": "schedules a command that runs again and again"
+      },
+      {
         "flag": [
           "-l",
           "-c"
@@ -28,7 +34,8 @@
         "kind": "destroy",
         "level": 1
       }
-    ]
+    ],
+    "handler": "schedule"
   },
   "sub": {
     "": {
@@ -37,6 +44,12 @@
       "say": "schedules a command to run later",
       "rule": "G.persistence",
       "when": [
+        {
+          "re": "^/[eE][vV][eE][rR][yY]:?",
+          "level": 2,
+          "rule": "H6.scheduled_task",
+          "say": "schedules a command that runs again and again"
+        },
         {
           "flag": [
             "-l",
@@ -57,7 +70,8 @@
           "kind": "destroy",
           "level": 1
         }
-      ]
+      ],
+      "handler": "schedule"
     }
   },
   "valueFlags": [

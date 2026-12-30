@@ -1,0 +1,15 @@
+{
+  "tool": "fuser",
+  "noun": "fuser",
+  "domain": "proc",
+  "valueFlags": [
+    "-n",
+    "--namespace"
+  ],
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows which processes use a file or port",
+    "handler": "kill"
+  }
+}

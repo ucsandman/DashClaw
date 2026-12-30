@@ -1,0 +1,29 @@
+{
+  "tool": "nmcli",
+  "noun": "NetworkManager",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows network connections",
+    "when": [
+      {
+        "re": "^(?:add|modify|mod|delete|del|up|down|connect|disconnect|reapply|set|on|off|reload|import|edit)$",
+        "kind": "change",
+        "level": 1,
+        "rule": "G.network_config",
+        "say": "changes a network connection of this machine"
+      },
+      {
+        "level": 2,
+        "rule": "H5.secret_print",
+        "say": "prints the saved password of a network connection",
+        "flag": [
+          "-s",
+          "--show-secrets"
+        ],
+        "kind": "read"
+      }
+    ]
+  }
+}

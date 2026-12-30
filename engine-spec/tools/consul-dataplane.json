@@ -1,0 +1,26 @@
+{
+  "tool": "consul-dataplane",
+  "noun": "Consul Dataplane",
+  "domain": "net",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "starts the Consul proxy service"
+  },
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?(?:version|v)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ]
+}

@@ -275,10 +275,11 @@ export function grantMatches(rules: GrantRules, context: GrantContext): boolean 
 // classifier grades into it is recoverable by re-running a build command, AND
 // its flag set alone proves workspace-boundedness.
 export const PRECEDENT_ELIGIBLE: ReadonlySet<string> = new Set([
-  // `regenerable_artifact` is set only when EVERY delete target passes
-  // isRegenerableArtifactTarget (guard/evidence.ts), which rejects globs,
-  // absolute paths, `~`, drive-qualified paths and `..`. So this shape is
-  // workspace-bounded BY CONSTRUCTION and needs no separate reach classifier.
+  // The shape the pre-engine classifier gave a delete whose EVERY target was a
+  // regenerable artifact. The effect engine does not produce it: it reads those
+  // deletes as harmless, so they are not held and need no precedent. Its own
+  // `regenerable_artifact` flag means AT LEAST ONE target is regenerable, which
+  // fails the admission rule above, so that flag alone must not be listed here.
   'cleanup|destructive,regenerable_artifact',
 ]);
 

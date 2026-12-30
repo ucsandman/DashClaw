@@ -1,0 +1,11 @@
+{
+  "tool": "disable-netadapter",
+  "noun": "the Windows network",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "switches a network adapter off",
+    "rule": "G.network_config"
+  }
+}

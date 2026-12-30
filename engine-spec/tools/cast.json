@@ -1,0 +1,10 @@
+{
+  "tool": "cast",
+  "noun": "cast",
+  "domain": "platform",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "reads from a blockchain or converts a value"
+  }
+}

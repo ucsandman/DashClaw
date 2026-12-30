@@ -1,0 +1,57 @@
+{
+  "tool": "networkctl",
+  "noun": "network",
+  "domain": "net",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "lists the network connections"
+  },
+  "sub": {
+    "list": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the network connections"
+    },
+    "status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of the network"
+    },
+    "lldp": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the network neighbours"
+    },
+    "up": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "turns on a network connection"
+    },
+    "down": {
+      "kind": "change",
+      "level": 2,
+      "rule": "H9.network_down",
+      "say": "turns off a network connection"
+    },
+    "reload": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "reloads the network settings"
+    },
+    "reconfigure": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "sets up a network connection again"
+    },
+    "renew": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "asks for a new network address"
+    }
+  }
+}

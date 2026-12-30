@@ -13,5 +13,9 @@
     "level": 0,
     "say": "empties files",
     "handler": "rm"
-  }
+  },
+  "sub": {},
+  "aliases": [
+    "gtruncate"
+  ]
 }

@@ -9,6 +9,15 @@
  */
 import type { SqlFinding } from './types';
 
+/** dynamic: marks text that could not be read. The caller reports the command as not understood. */
+export interface SqlRead extends SqlFinding {
+  dynamic?: boolean;
+}
+
+function unread(): SqlRead {
+  return { op: 'other', object: '', destructive: false, dynamic: true };
+}
+
 /* ------------------------------------------------------------------ */
 /* Character helpers                                                    */
 /* ------------------------------------------------------------------ */
@@ -343,7 +352,7 @@ function readSql(text: string): Stmt[] {
 
 const DESTRUCTIVE_OPS = ['drop_database', 'drop_schema', 'drop_table', 'truncate', 'delete_all', 'update_all'];
 
-function finding(op: SqlFinding['op'], object: string): SqlFinding {
+function finding(op: SqlFinding['op'], object: string): SqlRead {
   return { op, object, destructive: DESTRUCTIVE_OPS.includes(op) };
 }
 
@@ -488,7 +497,7 @@ function updateSet(toks: Tok[], i: number): number {
   return -1;
 }
 
-const EXEC_WORDS = ['execute', 'exec', 'prepare', 'dblink_exec'];
+const EXEC_WORDS = ['execute', 'exec', 'prepare'];
 
 /** True when a statement of its own starts at i inside a longer token run. */
 function startsStatement(toks: Tok[], i: number): boolean {
@@ -651,7 +660,50 @@ function compareLiterals(left: Tok[], op: string, right: Tok[]): string | null {
   return holds(op, order(a, b)) || holds(op, order(lowerAscii(a), lowerAscii(b))) ? 'T' : 'F';
 }
 
-function condition(toks: Tok[], depth: number): string {
+/** Columns that hold a value in every row. */
+const KEY_COLUMNS = ['id', '_id', 'uuid', 'rowid', 'ctid'];
+
+/** The name of a key column, written id or t.id. Else ''. */
+function keyColumn(toks: Tok[]): string {
+  const last = toks.length - 1;
+  if (toks.length !== 1 && (toks.length !== 3 || !isPunct(toks[1]!, '.'))) return '';
+  const name = lowerAscii(toks[last]!.v);
+  return (toks[last]!.t === 'w' || toks[last]!.t === 'q') && KEY_COLUMNS.includes(name) ? name : '';
+}
+
+/** "id is not null", "id > 0", "id <> ''" and "id in (select id from the same table)" hold for every row. */
+function everyKey(toks: Tok[], table: string): boolean {
+  let i = 1;
+  while (i < toks.length && (isPunct(toks[i]!, '.') || isPunct(toks[i - 1]!, '.'))) i++;
+  const key = keyColumn(toks.slice(0, i));
+  if (key === '') return false;
+  const rest = toks.slice(i);
+  if (rest.length === 3 && rest[0]!.lv === 'is' && rest[1]!.lv === 'not' && rest[2]!.lv === 'null') return true;
+  if (at(rest, 0).lv === 'in' && isPunct(at(rest, 1), '(') && at(rest, 2).lv === 'select') {
+    let j = 3;
+    while (j < rest.length && rest[j]!.lv !== 'from') j++;
+    if (keyColumn(rest.slice(3, j)) !== key) return false;
+    const from = readName(rest, j + 1);
+    let k = from.next;
+    if (at(rest, k).lv === 'as') k++;
+    if (at(rest, k).t === 'w' && isPunct(at(rest, k + 1), ')')) k++;
+    return table !== '' && lowerAscii(from.name) === lowerAscii(table) && k === rest.length - 1 && isPunct(rest[k]!, ')');
+  }
+  let op = '';
+  let j = 0;
+  while (j < rest.length && rest[j]!.t === 'p' && ['=', '<', '>', '!'].includes(rest[j]!.v)) {
+    op += rest[j]!.v;
+    j++;
+  }
+  const value = rest.slice(j);
+  if ((op === '<>' || op === '!=') && value.length === 1 && value[0]!.t === 's' && value[0]!.v === '') return true;
+  const x = numberOf(value);
+  if (x === null) return false;
+  if (op === '>' || op === '<>' || op === '!=') return compareNumbers(x, '0') <= 0;
+  return op === '>=' && compareNumbers(x, '1') <= 0;
+}
+
+function condition(toks: Tok[], depth: number, table: string): string {
   if (toks.length === 0) return '?';
   if (depth > MAX_NESTING) return 'X';
   const ors = splitCondition(toks, 'or');
@@ -659,7 +711,7 @@ function condition(toks: Tok[], depth: number): string {
     let allFalse = true;
     let unread = false;
     for (const part of ors) {
-      const r = condition(part, depth + 1);
+      const r = condition(part, depth + 1, table);
       if (r === 'T') return 'T';
       if (r === 'X') unread = true;
       if (r !== 'F') allFalse = false;
@@ -671,7 +723,7 @@ function condition(toks: Tok[], depth: number): string {
     let allTrue = true;
     let unread = false;
     for (const part of ands) {
-      const r = condition(part, depth + 1);
+      const r = condition(part, depth + 1, table);
       if (r === 'F') return 'F';
       if (r === 'X') unread = true;
       if (r !== 'T') allTrue = false;
@@ -679,19 +731,20 @@ function condition(toks: Tok[], depth: number): string {
     return unread ? 'X' : allTrue ? 'T' : '?';
   }
   if (toks[0]!.lv === 'not') {
-    const r = condition(toks.slice(1), depth + 1);
+    const r = condition(toks.slice(1), depth + 1, table);
     return r === 'T' ? 'F' : r === 'F' ? 'T' : r;
   }
   if (isPunct(toks[0]!, '(') && isPunct(toks[toks.length - 1]!, ')')) {
     let wraps = true;
     for (let i = 1; i < toks.length - 1; i++) if (toks[i]!.d <= toks[0]!.d) wraps = false;
-    if (wraps) return condition(toks.slice(1, -1), depth + 1);
+    if (wraps) return condition(toks.slice(1, -1), depth + 1, table);
   }
   const lit = literalOf(toks);
   if (lit !== null) {
     if (lit === '0' || lit === '' || lit === 'f' || lit === 'false') return 'F';
     return isDigit(lit.charAt(0)) || lit === 't' || lit === 'true' ? 'T' : '?';
   }
+  if (everyKey(toks, table)) return 'T';
   for (let i = 1; i < toks.length; i++) {
     if (toks[i]!.lv === 'like' || toks[i]!.lv === 'ilike') {
       return i === toks.length - 2 && toks[i - 1]!.lv !== 'not' && toks[i + 1]!.t === 's' && (toks[i + 1]!.v === '%' || toks[i + 1]!.v === '%%') ? 'T' : '?';
@@ -718,12 +771,12 @@ function condition(toks: Tok[], depth: number): string {
 const WHERE_END = ['returning', 'order', 'limit', 'option', 'settings', 'allow'];
 
 /** True when toks[from..to) at depth d has a WHERE that can be false for some row. */
-function hasWhere(toks: Tok[], from: number, to: number, d: number): boolean {
+function hasWhere(toks: Tok[], from: number, to: number, d: number, table: string): boolean {
   for (let i = from; i < to; i++) {
     if (toks[i]!.d !== d || toks[i]!.lv !== 'where') continue;
     let j = i + 1;
     while (j < to && !(toks[j]!.d === d && WHERE_END.includes(toks[j]!.lv))) j++;
-    const r = condition(toks.slice(i + 1, j), 0);
+    const r = condition(toks.slice(i + 1, j), 0, table);
     return r !== 'T' && r !== 'X';
   }
   return false;
@@ -754,12 +807,16 @@ function literalSql(toks: Tok[], from: number, to: number): string {
   return out;
 }
 
-function runLiteral(sql: string, level: number): SqlFinding[] {
-  if (trimWs(sql) === '' || level > 4) return [];
-  return sqlFindings(sql, level + 1, 0).filter((f) => f.op !== 'other');
+/** SQL text run by SQL text is read this many levels deep. */
+const MAX_LEVEL = 4;
+
+function runLiteral(sql: string, level: number): SqlRead[] {
+  if (trimWs(sql) === '') return [];
+  if (level > MAX_LEVEL) return [unread()];
+  return sqlFindings(sql, level + 1, 0).filter((f) => f.op !== 'other' || f.dynamic === true);
 }
 
-function readDrop(toks: Tok[], i: number, end: number): SqlFinding {
+function readDrop(toks: Tok[], i: number, end: number): SqlRead {
   const k = dropKind(toks, i);
   if (k < 0) return finding('other', '');
   const kind = toks[k]!.lv;
@@ -787,13 +844,17 @@ function readDrop(toks: Tok[], i: number, end: number): SqlFinding {
 
 const DROP_NOT_DATA = ['constraint', 'index', 'key', 'primary', 'foreign', 'check', 'unique', 'policy', 'projection', 'rule', 'trigger', 'feature', 'default', 'not', 'identity', 'expression', 'clustering', 'row', 'tag', 'masking'];
 
-function readAlter(toks: Tok[], i: number, end: number): SqlFinding {
+function readAlter(toks: Tok[], i: number, end: number): SqlRead {
   let j = i + 1;
   while (DROP_MODIFIERS.includes(at(toks, j).lv)) j++;
   const kind = at(toks, j).lv;
   j = skipIfExists(toks, j + 1);
   if (at(toks, j).lv === 'only') j++;
   const r = readName(toks, j);
+  if (kind === 'database') {
+    // SQL Server: SET OFFLINE takes the database away from everybody
+    for (let k = r.next; k + 1 < end; k++) if (toks[k]!.lv === 'set' && toks[k + 1]!.lv === 'offline') return finding('other', `offline ${r.name}`);
+  }
   if (kind !== 'table') return finding('ddl_alter', r.name);
   const d = toks[i]!.d;
   let drops = false;
@@ -808,8 +869,8 @@ function readAlter(toks: Tok[], i: number, end: number): SqlFinding {
       if (!DROP_NOT_DATA.includes(next.lv)) data = true;
     }
     if (toks[k]!.lv === 'truncate' && actionStart && next.lv === 'partition') return finding('truncate', r.name);
-    if (toks[k]!.lv === 'delete' && actionStart && next.lv === 'where') return finding(hasWhere(toks, k, end, d) ? 'delete_where' : 'delete_all', r.name);
-    if (toks[k]!.lv === 'update' && actionStart) return finding(hasWhere(toks, k, end, d) ? 'update_where' : 'update_all', r.name);
+    if (toks[k]!.lv === 'delete' && actionStart && next.lv === 'where') return finding(hasWhere(toks, k, end, d, r.name) ? 'delete_where' : 'delete_all', r.name);
+    if (toks[k]!.lv === 'update' && actionStart) return finding(hasWhere(toks, k, end, d, r.name) ? 'update_where' : 'update_all', r.name);
   }
   if (drops) return { op: 'alter_drop', object: r.name, destructive: data };
   return finding('ddl_alter', r.name);
@@ -818,10 +879,145 @@ function readAlter(toks: Tok[], i: number, end: number): SqlFinding {
 const CREATE_WORDS = ['or', 'replace', 'alter', 'unique', 'temp', 'temporary', 'global', 'local', 'unlogged', 'materialized', 'external', 'foreign', 'recursive', 'virtual', 'transient', 'clustered', 'nonclustered', 'fulltext', 'spatial', 'definer', 'invoker', 'constraint', 'algorithm', 'sql', 'security', 'undefined', 'merge'];
 const READ_HEADS = ['describe', 'desc', 'show', 'values', 'table', 'list', 'help', 'exists', 'summarize'];
 
-function readStatement(toks: Tok[], i: number, end: number, level: number): SqlFinding[] {
+/** MERGE that pairs every row, or none, and deletes all of them. */
+function mergeDeletes(toks: Tok[], i: number, end: number, d: number): boolean {
+  let on = -1;
+  let result = '?';
+  for (let j = i + 1; j < end; j++) {
+    if (toks[j]!.d !== d) continue;
+    if (toks[j]!.lv === 'on' && on < 0) on = j + 1;
+    if (toks[j]!.lv !== 'when' || on < 0) continue;
+    if (result === '?') result = condition(toks.slice(on, j), 0, '');
+    const words: string[] = [];
+    for (let k = j + 1; k < end && words.length < 8; k++) words.push(toks[k]!.lv);
+    const text = words.join(' ');
+    if (result === 'T' && text.startsWith('matched then delete')) return true;
+    if (result === 'F' && text.startsWith('not matched by source then delete')) return true;
+  }
+  return false;
+}
+
+/** The arguments of a call whose parenthesis is at open. */
+function callArgs(toks: Tok[], open: number): Tok[][] {
+  const out: Tok[][] = [];
+  let cur: Tok[] = [];
+  const d = toks[open]!.d;
+  for (let j = open + 1; j < toks.length && toks[j]!.d > d; j++) {
+    if (toks[j]!.d === d + 1 && isPunct(toks[j]!, ',')) {
+      out.push(cur);
+      cur = [];
+    } else cur.push(toks[j]!);
+  }
+  if (cur.length > 0) out.push(cur);
+  return out;
+}
+
+/** Puts the database in front of the object names of a finding. */
+function inDatabase(f: SqlRead, db: string): SqlRead {
+  if (db === '' || f.op === 'other' || f.op === 'drop_database') return f;
+  if (db.endsWith('.')) {
+    // after \c in psql: a.b is a table of schema a, so the schema goes in between
+    const base = db.slice(0, db.length - 1);
+    return { ...f, object: f.object === '' ? base : f.object.split(', ').map((name) => (name.includes('.') ? `${base}.${name}` : `${base}.public.${name}`)).join(', ') };
+  }
+  const object = f.object === '' ? db : f.object.split(', ').map((name) => `${db}.${name}`).join(', ');
+  return { ...f, object };
+}
+
+/** Database named by a libpq connection string. */
+function connDatabase(conn: string): string {
+  for (const word of splitWs(conn)) if (word.startsWith('dbname=')) return word.slice(7);
+  return '';
+}
+
+/** Functions that destroy data or run SQL text when a statement calls them. */
+function callFindings(toks: Tok[], from: number, level: number): SqlRead[] {
+  const out: SqlRead[] = [];
+  for (let i = from; i + 1 < toks.length; i++) {
+    const fn = toks[i]!.lv;
+    if (!['drop_chunks', 'lo_unlink', 'dblink', 'dblink_exec', 'schedule', 'schedule_in_database'].includes(fn) || !isPunct(toks[i + 1]!, '(')) continue;
+    const args = callArgs(toks, i + 1);
+    const text = args.map((a) => literalSql(a, 0, a.length));
+    if (fn === 'drop_chunks') {
+      // a limit in the past is a retention job, anything else reaches the newest rows
+      const limit = args.slice(1);
+      const past = limit.length > 0 && !limit.some((a) => a.some((t) => isPunct(t, '+'))) && limit.some((a) => a.some((t) => t.lv === 'interval'));
+      out.push(finding(past ? 'delete_where' : 'delete_all', trimWs(text.length > 0 ? text[0]! : '')));
+    } else if (fn === 'lo_unlink') {
+      let table = '';
+      let some = args.length === 1 && literalOf(args[0]!) !== null;
+      for (let j = i + 2; j < toks.length; j++) {
+        if (toks[j]!.d !== toks[i]!.d) continue;
+        if (toks[j]!.lv === 'from' && table === '') table = readName(toks, j + 1).name;
+        if (toks[j]!.lv === 'limit') some = true;
+      }
+      if (hasWhere(toks, i, toks.length, toks[i]!.d, table)) some = true;
+      out.push(finding(some || table === '' ? 'delete_where' : 'delete_all', table));
+    } else if (fn === 'dblink' || fn === 'dblink_exec') {
+      const strings = args.filter((a) => a.some((t) => t.t === 's' || t.t === 'b')).map((a) => literalSql(a, 0, a.length));
+      if (strings.length === 0) continue;
+      const db = strings.length > 1 ? connDatabase(strings[0]!) : '';
+      for (const f of runLiteral(strings[strings.length > 1 ? 1 : 0]!, level)) out.push(inDatabase(f, db));
+    } else if (i > 1 && isPunct(toks[i - 1]!, '.') && toks[i - 2]!.lv === 'cron') {
+      const other = fn === 'schedule_in_database';
+      const sql = other ? (text.length > 2 ? text[2]! : '') : text.length > 0 ? text[text.length - 1]! : '';
+      for (const f of runLiteral(sql, level)) out.push(inDatabase(f, other && text.length > 3 ? trimWs(text[3]!) : ''));
+    }
+  }
+  return out;
+}
+
+/** Cypher: MATCH (n) DETACH DELETE n, or null when nothing is deleted. */
+function readMatch(toks: Tok[], i: number, end: number): SqlRead | null {
+  let gone = -1;
+  let some = false;
+  let label = '';
+  for (let j = i + 1; j < end; j++) {
+    const v = toks[j]!.lv;
+    if (v === 'delete' && gone < 0) gone = j;
+    if (v === 'where' || v === 'limit' || isPunct(toks[j]!, '{')) some = true;
+    // a path only reaches nodes that are linked
+    if (gone < 0 && isPunct(toks[j]!, '-')) some = true;
+    if (gone < 0 && label === '' && isPunct(toks[j]!, ':')) label = at(toks, j + 1).v;
+  }
+  return gone < 0 ? null : finding(some ? 'delete_where' : 'delete_all', label);
+}
+
+/** Snowflake: REMOVE @stage/folder PATTERN = '.*' deletes stored files. One named file, or a narrower pattern, is ordinary work. */
+function readRemove(toks: Tok[], i: number, end: number): SqlRead {
+  let path = '';
+  let j = i + 1;
+  for (; j < end && toks[j]!.lv !== 'pattern'; j++) path += toks[j]!.v;
+  if (!path.startsWith('@') || path.startsWith('@~')) return finding('other', '');
+  const pattern = j < end ? toks[end - 1]!.v : '';
+  const last = path.slice(path.lastIndexOf('/') + 1);
+  const all = pattern === '' ? !path.includes('/') || !last.includes('.') : /^[.*]+$/.test(pattern);
+  return finding('other', all ? `files ${path}` : '');
+}
+
+/** True when a query shows secrets of the Supabase vault, not when it hands one to a function call. */
+function readsVault(toks: Tok[], head: number): boolean {
+  const d = at(toks, head).d;
+  let from = -1;
+  for (let i = head + 1; i < toks.length && from < 0; i++) if (toks[i]!.d === d && toks[i]!.lv === 'from') from = i;
+  if (from < 0 || !/(?:^|[.])decrypted_secrets$/.test(lowerAscii(readName(toks, from + 1).name))) return false;
+  for (let i = head + 1; i < from; i++) if (toks[i]!.d === d && (toks[i]!.lv === 'decrypted_secret' || isPunct(toks[i]!, '*'))) return true;
+  return false;
+}
+
+function readStatement(toks: Tok[], i: number, end: number, level: number): SqlRead[] {
   const kw = toks[i]!.lv;
   const d = toks[i]!.d;
-  if (kw === 'drop') return [readDrop(toks, i, end)];
+  if (kw === 'match' && isPunct(at(toks, i + 1), '(')) {
+    const gone = readMatch(toks, i, end);
+    if (gone !== null) return [gone];
+  }
+  if (kw === 'drop') {
+    const f = readDrop(toks, i, end);
+    // Oracle: the tables of a user go with the user
+    if (f.op === 'drop_other' && at(toks, i + 1).lv === 'user' && at(toks, end - 1).lv === 'cascade') return [finding('drop_schema', f.object)];
+    return [f];
+  }
   if (kw === 'truncate') {
     let j = i + 1;
     if (at(toks, j).lv === 'table' || at(toks, j).lv === 'database') j++;
@@ -834,7 +1030,8 @@ function readStatement(toks: Tok[], i: number, end: number, level: number): SqlF
     if (at(toks, j).lv === 'top') j = skipTop(toks, j + 1);
     if (at(toks, j).lv === 'from') j++;
     if (at(toks, j).lv === 'only') j++;
-    return [finding(hasWhere(toks, i, end, d) ? 'delete_where' : 'delete_all', readName(toks, j).name)];
+    const table = readName(toks, j).name;
+    return [finding(hasWhere(toks, i, end, d, table) ? 'delete_where' : 'delete_all', table)];
   }
   if (kw === 'update') {
     if (updateSet(toks, i) < 0) return [finding('other', '')];
@@ -844,14 +1041,22 @@ function readStatement(toks: Tok[], i: number, end: number, level: number): SqlF
       j++;
       if (top) j = skipTop(toks, j);
     }
-    return [finding(hasWhere(toks, i, end, d) ? 'update_where' : 'update_all', readName(toks, j).name)];
+    const table = readName(toks, j).name;
+    return [finding(hasWhere(toks, i, end, d, table) ? 'update_where' : 'update_all', table)];
   }
   if (kw === 'alter') return [readAlter(toks, i, end)];
+  if (kw === 'remove' || kw === 'rm') return [readRemove(toks, i, end)];
   if (kw === 'create') {
     let j = i + 1;
-    while (CREATE_WORDS.includes(at(toks, j).lv)) j++;
+    let temp = false;
+    while (CREATE_WORDS.includes(at(toks, j).lv)) {
+      if (at(toks, j).lv === 'temp' || at(toks, j).lv === 'temporary') temp = true;
+      j++;
+    }
+    // the table that was there is gone
+    const over = !temp && at(toks, i + 1).lv === 'or' && at(toks, i + 2).lv === 'replace' && at(toks, j).lv === 'table';
     j = skipIfExists(toks, j + 1);
-    return [finding('ddl_create', readName(toks, j).name)];
+    return [finding(over ? 'drop_table' : 'ddl_create', readName(toks, j).name)];
   }
   if (kw === 'grant' || kw === 'revoke' || kw === 'deny') {
     for (let j = i + 1; j < end; j++) {
@@ -876,6 +1081,13 @@ function readStatement(toks: Tok[], i: number, end: number, level: number): SqlF
     }
     return [finding('other', r.name)];
   }
+  if (kw === 'insert' && at(toks, i + 1).lv === 'overwrite') {
+    let j = i + 2;
+    while (['into', 'table', 'local'].includes(at(toks, j).lv)) j++;
+    if (at(toks, j).lv === 'directory') return [finding('copy_out', at(toks, j + 1).v)];
+    const r = readName(toks, j);
+    return [finding(at(toks, r.next).lv === 'partition' ? 'insert' : 'truncate', r.name)];
+  }
   if (kw === 'insert' || kw === 'replace' || kw === 'upsert' || kw === 'load') {
     for (let j = i + 1; j < end && j < i + 12; j++) {
       if (toks[j]!.lv === 'into') {
@@ -887,7 +1099,9 @@ function readStatement(toks: Tok[], i: number, end: number, level: number): SqlF
   }
   if (kw === 'merge') {
     const j = at(toks, i + 1).lv === 'into' ? i + 2 : i + 1;
-    return [finding('update_where', readName(toks, j).name)];
+    let some = false;
+    for (let k = i + 1; k + 1 < end; k++) if (toks[k]!.lv === 'then' && toks[k + 1]!.lv === 'delete') some = true;
+    return [finding(mergeDeletes(toks, i, end, d) ? 'delete_all' : some ? 'delete_where' : 'update_where', readName(toks, j).name)];
   }
   if (kw === 'select' || kw === 'with' || kw === 'from') {
     let table = '';
@@ -913,6 +1127,12 @@ function readStatement(toks: Tok[], i: number, end: number, level: number): SqlF
     return inner.length > 0 ? inner : [finding('other', '')];
   }
   if (EXEC_WORDS.includes(kw)) {
+    // xp_cmdshell runs its text as a command on the server, written here the way psql does
+    for (let j = i + 1; j < end && j < i + 7; j++) {
+      if (toks[j]!.lv !== 'xp_cmdshell') continue;
+      const cmd = trimWs(literalSql(toks, j + 1, end));
+      return cmd === '' ? [unread()] : [finding('other', `\\! ${cmd}`)];
+    }
     const inner = runLiteral(literalSql(toks, i + 1, end), level);
     if (inner.length > 0) return inner;
     return [finding('other', readName(toks, i + 1).name)];
@@ -930,7 +1150,10 @@ const LEAD_WORDS = ['begin', 'then', 'else', 'loop', 'try', 'atomic', 'end'];
 const BODY_HEADS = ['select', 'with', 'insert', 'replace', 'update', 'delete', 'merge', 'create', 'alter', 'drop', 'truncate', 'copy', 'if', 'for', 'while', 'exec', 'execute', 'do', 'call', 'perform', 'begin'];
 const NO_SCAN_HEADS = ['grant', 'revoke', 'deny', 'comment', 'do'];
 
-function classifyTokens(toks: Tok[], level: number): SqlFinding[] {
+/** Statements that say nothing themselves when a function they call does the work. */
+const CALL_HEADS = ['select', 'call', 'perform'];
+
+function classifyTokens(toks: Tok[], level: number): SqlRead[] {
   let head = 0;
   while (head < toks.length && toks[head]!.t === 'p') head++;
   while (LEAD_WORDS.includes(at(toks, head).lv) && (BODY_HEADS.includes(at(toks, head + 1).lv) || at(toks, head + 1).lv === 'try')) head++;
@@ -964,19 +1187,29 @@ function classifyTokens(toks: Tok[], level: number): SqlFinding[] {
       starts.push(i);
     }
   }
-  const inner: SqlFinding[] = [];
+  const inner: SqlRead[] = [];
   for (const i of starts) for (const f of readStatement(toks, i, statementEnd(toks, i), level)) inner.push(f);
+  if (kw === 'copy') {
+    // COPY t FROM PROGRAM 'curl ... | sh': the server runs the command
+    for (let j = head + 1; j + 1 < toks.length; j++) {
+      if (toks[j]!.lv === 'program' && toks[j + 1]!.t === 's' && ['from', 'to'].includes(at(toks, j - 1).lv)) inner.push(finding('other', `\\! ${toks[j + 1]!.v}`));
+    }
+    if (inner.length > 0) return readStatement(toks, head, toks.length, level).concat(inner);
+  }
+  const calls = scan ? callFindings(toks, head, level) : [];
+  for (const f of calls) inner.push(f);
   // INSERT ... SELECT and GRANT keep their whole token run; the others stop at the next statement
   const end = kw === 'delete' || kw === 'update' || kw === 'drop' || kw === 'truncate' || EXEC_WORDS.includes(kw) ? statementEnd(toks, head) : toks.length;
   const main = readStatement(toks, head, end, level);
-  if (inner.length > 0 && main.length === 1 && (main[0]!.op === 'other' || kw === 'with')) return inner;
+  if (['select', 'with', 'copy'].includes(kw) && readsVault(toks, head)) return main.concat(inner, [finding('other', 'vault secrets')]);
+  if (inner.length > 0 && main.length === 1 && ((main[0]!.op === 'other' && main[0]!.dynamic !== true) || kw === 'with' || (calls.length > 0 && CALL_HEADS.includes(kw)))) return inner;
   return main.concat(inner);
 }
 
 const META_READS = ['l', 'z', 's', 'conninfo', 'encoding', 'echo', 'timing', 'x', 'h', 'help'];
 
 /** psql and mysql backslash commands, sqlite dot commands, "source" and "system" lines. */
-function classifyMeta(meta: string, level: number, copies: number): SqlFinding {
+function classifyMeta(meta: string, level: number, copies: number): SqlRead {
   const words = splitWs(meta);
   const first = words[0]!;
   const arg = words.length > 1 ? words[1]! : '';
@@ -984,7 +1217,7 @@ function classifyMeta(meta: string, level: number, copies: number): SqlFinding {
     // A copy body may hold any statement, so one that cannot be read gets the worst reading.
     if (copies >= MAX_NESTING) return finding('delete_all', '');
     const inner = sqlFindings(meta.slice(1), Math.max(level, 1), copies + 1);
-    const worst = inner.find((f) => f.destructive);
+    const worst = inner.find((f) => f.destructive) || inner.find((f) => f.dynamic === true);
     if (worst !== undefined) return worst;
     return inner.length > 0 ? inner[0]! : finding('other', '');
   }
@@ -992,7 +1225,7 @@ function classifyMeta(meta: string, level: number, copies: number): SqlFinding {
   if (first.startsWith('\\d') || (first.startsWith('\\') && META_READS.includes(first.slice(1)))) return finding('select', arg);
   if (['.tables', '.schema', '.dump', '.indexes', '.indices', '.databases', '.headers', '.mode', '.show', '.help'].includes(first)) return finding('select', arg);
   if (first === '.import') return finding('insert', words[words.length - 1]!);
-  if (first === '.restore') return { op: 'other', object: arg, destructive: true };
+  if (first === '.restore') return { op: 'other', object: '', destructive: true }; // overwrites the open database, not the file it names
   return finding('other', arg);
 }
 
@@ -1014,33 +1247,121 @@ function dynamicVariable(toks: Tok[]): string {
   return '';
 }
 
-function sqlFindings(text: string, level: number, copies: number): SqlFinding[] {
-  const out: SqlFinding[] = [];
+/** Database that \c, USE or ATTACH ... AS name opens: '' when the statement is none of them. */
+function switchTo(stmt: Stmt): { alias: string; db: string } {
+  const none = { alias: '', db: '' };
+  if (stmt.meta !== '') {
+    const words = splitWs(stmt.meta);
+    if ((words[0] !== '\\c' && words[0] !== '\\connect') || words.length < 2 || words[1] === '-') return none;
+    let db = words[1]!;
+    const scheme = db.indexOf('://');
+    if (scheme < 0 && db.includes('=')) return { alias: '', db: connDatabase(stmt.meta.slice(words[0]!.length)) };
+    if (scheme >= 0) {
+      // the address without the password and the options
+      db = db.slice(scheme + 3);
+      db = db.slice(db.lastIndexOf('@') + 1).split('?')[0]!;
+    }
+    return { alias: '', db };
+  }
+  const toks = stmt.toks;
+  const head = at(toks, 0).lv;
+  if (head === 'use') {
+    let j = 1;
+    if (['role', 'warehouse', 'secondary'].includes(at(toks, j).lv) && toks.length > 2) return none;
+    if (['database', 'schema', 'catalog'].includes(at(toks, j).lv) && toks.length > 2) j++;
+    return { alias: '', db: readName(toks, j).name };
+  }
+  if (head === 'attach') {
+    let j = 1;
+    if (at(toks, j).lv === 'database') j++;
+    j = skipIfExists(toks, j);
+    if ((at(toks, j).t === 's' || at(toks, j).t === 'q') && at(toks, j + 1).lv === 'as') return { alias: readName(toks, j + 2).name, db: at(toks, j).v };
+  }
+  return none;
+}
+
+/** The finding with the database it touches in its object, after \c, USE or ATTACH. */
+function placed(f: SqlRead, db: string, files: Array<{ alias: string; db: string }>): SqlRead {
+  if (f.op === 'other' || f.op === 'drop_database') return f;
+  let moved = false;
+  const names = f.object.split(', ').map((name) => {
+    for (const file of files) {
+      if (file.alias === '' || !lowerAscii(name).startsWith(`${lowerAscii(file.alias)}.`)) continue;
+      moved = true;
+      return file.db + name.slice(file.alias.length);
+    }
+    return name;
+  });
+  return moved ? { ...f, object: names.join(', ') } : inDatabase(f, db);
+}
+
+/** Table that a statement makes for sure: temporary, or with neither IF NOT EXISTS nor OR REPLACE. Else ''. */
+function madeTable(toks: Tok[]): string {
+  if (at(toks, 0).lv !== 'create') return '';
+  let j = 1;
+  let temp = false;
+  while (['global', 'local', 'temp', 'temporary', 'unlogged'].includes(at(toks, j).lv)) {
+    if (at(toks, j).lv === 'temp' || at(toks, j).lv === 'temporary') temp = true;
+    j++;
+  }
+  if (at(toks, j).lv !== 'table') return '';
+  const next = skipIfExists(toks, j + 1);
+  return next === j + 1 || temp ? readName(toks, next).name : '';
+}
+
+function sqlFindings(text: string, level: number, copies: number): SqlRead[] {
+  const out: SqlRead[] = [];
+  let db = '';
+  let made: string[] = [];
+  const files: Array<{ alias: string; db: string }> = [];
   const stmts = readSql(text);
   for (let s = 0; s < stmts.length; s++) {
     const stmt = stmts[s]!;
     if (stmt.meta !== '') {
-      out.push(classifyMeta(stmt.meta, level, copies));
+      out.push(placed(classifyMeta(stmt.meta, level, copies), db, files));
+      const next = switchTo(stmt);
+      if (next.db !== '') db = `${next.db}.`;
       continue;
     }
-    for (const f of classifyTokens(stmt.toks, level)) out.push(f);
+    const to = switchTo(stmt);
+    if (to.alias !== '') files.unshift(to);
+    else if (to.db !== '') db = to.db;
+    const own = madeTable(stmt.toks);
+    if (stmt.toks.some((tok) => tok.lv === 'rename')) made = [];
+    for (const f0 of classifyTokens(stmt.toks, level)) {
+      let f = placed(f0, db, files);
+      if (f.op === 'ddl_create' && own !== '' && f0.object === own) made.push(lowerAscii(f.object));
+      else if (f.destructive && f.object !== '' && ['drop_table', 'truncate', 'delete_all', 'update_all'].includes(f.op)) {
+        // nothing is lost with a table that these statements made themselves
+        const names = f.object.split(', ').map(lowerAscii);
+        if (names.every((name) => made.includes(name))) f = { ...f, destructive: false };
+        if (f.op === 'drop_table') made = made.filter((name) => !names.includes(name));
+      }
+      out.push(f);
+    }
     if (stmt.gexec) {
-      for (const f of runLiteral(literalSql(stmt.toks, 0, stmt.toks.length), level)) out.push(f);
+      for (const f of runLiteral(literalSql(stmt.toks, 0, stmt.toks.length), level)) out.push(placed(f, db, files));
     }
     const variable = dynamicVariable(stmt.toks);
     if (variable === '') continue;
     for (let p = 0; p <= s; p++) {
       const toks = stmts[p]!.toks;
       if (!toks.some((tok) => tok.lv === variable) || !toks.some((tok) => tok.t === 's')) continue;
-      for (const f of runLiteral(literalSql(toks, 0, toks.length), level)) if (f.destructive) out.push(f);
+      for (const f of runLiteral(literalSql(toks, 0, toks.length), level)) if (f.destructive || f.dynamic === true) out.push(placed(f, db, files));
     }
   }
   return out;
 }
 
 /** One finding per SQL statement, in order. */
-export function analyzeSql(text: string): SqlFinding[] {
-  return sqlFindings(text, 0, 0);
+export function analyzeSql(text: string): SqlRead[] {
+  let noted = false;
+  return sqlFindings(text, 0, 0).filter((f) => {
+    if (f.dynamic !== true) return true;
+    const first = !noted;
+    noted = true;
+    return first;
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -1054,9 +1375,23 @@ interface JsTok {
   nl: boolean;
 }
 
-function readJs(text: string): JsTok[] {
+/** Longest shell text that is read, in UTF-16 units. */
+const MAX_JS_TEXT = 262144;
+/** Brackets open at once. Documents nest far less, so deeper text is not read on. */
+const MAX_JS_DEPTH = 200;
+/** Tokens looked at for one text, counted once per call they are nested in. */
+const MAX_JS_WORK = 400000;
+
+interface JsRead {
+  toks: JsTok[];
+  /** Reading stopped at a bracket nested too deeply. */
+  deep: boolean;
+}
+
+function readJs(text: string): JsRead {
   const out: JsTok[] = [];
   const n = text.length;
+  let depth = 0;
   let nl = true;
   let i = 0;
   while (i < n) {
@@ -1123,11 +1458,14 @@ function readJs(text: string): JsTok[] {
       i++;
       continue;
     }
+    if (c === '(' || c === '[' || c === '{') depth++;
+    if (c === ')' || c === ']' || c === '}') depth--;
+    if (depth > MAX_JS_DEPTH) return { toks: out, deep: true };
     out.push({ t: 'p', v: c, nl });
     nl = false;
     i++;
   }
-  return out;
+  return { toks: out, deep: false };
 }
 
 function jsAt(toks: JsTok[], i: number): JsTok {
@@ -1218,7 +1556,7 @@ const MONGO_CREATES = ['createCollection', 'createIndex', 'createIndexes', 'ensu
 const MONGO_GRANTS = ['createUser', 'createRole', 'updateUser', 'updateRole', 'grantRolesToUser', 'grantPrivilegesToRole', 'grantRolesToRole', 'revokeRolesFromUser', 'changeUserPassword'];
 const MONGO_DROP_OTHER = ['dropIndex', 'dropIndexes', 'dropUser', 'dropAllUsers', 'dropRole', 'dropAllRoles', 'dropSearchIndex'];
 
-function mongoCommand(arg: JsTok[], db: string): SqlFinding {
+function mongoCommand(arg: JsTok[], db: string): SqlRead {
   if (jsKey(arg, 'dropDatabase') !== null) return finding('drop_database', db);
   const drop = jsKey(arg, 'drop');
   if (drop !== null) return finding('drop_table', jsLiteral(drop));
@@ -1257,7 +1595,7 @@ function mongoCommand(arg: JsTok[], db: string): SqlFinding {
 }
 
 /** One method call on a chain. Null when the method says nothing about data. */
-function mongoCall(method: string, args: JsTok[][], object: string, db: string): SqlFinding | null {
+function mongoCall(method: string, args: JsTok[][], object: string, db: string): SqlRead | null {
   const first = args.length > 0 ? args[0]! : [];
   if (method === 'dropDatabase') return finding('drop_database', db);
   if (method === 'drop') return finding('drop_table', object);
@@ -1287,6 +1625,16 @@ function mongoCall(method: string, args: JsTok[][], object: string, db: string):
     return finding('update_where', object);
   }
   if (method === 'aggregate') {
+    // $out into the collection it reads replaces every document
+    for (const arg of args) {
+      for (let i = 0; i + 2 < arg.length; i++) {
+        if (arg[i]!.t === 'p' || arg[i]!.v !== '$out' || !jsIs(arg, i + 1, ':')) continue;
+        const other = jsKey(arg.slice(i + 2), 'db');
+        if (other !== null && jsLiteral(other) !== db) continue;
+        const to = jsKey(arg.slice(i + 2), 'coll') || arg.slice(i + 2, i + 3);
+        if (object !== '' && jsLiteral(to) === object) return finding('drop_table', object);
+      }
+    }
     for (const arg of args) {
       for (const tok of arg) if (tok.t !== 'p' && (tok.v === '$out' || tok.v === '$merge')) return finding('insert', object);
     }
@@ -1302,11 +1650,14 @@ function mongoCall(method: string, args: JsTok[][], object: string, db: string):
   return null;
 }
 
-function mongoScan(toks: JsTok[], startDb: string, out: SqlFinding[], depth: number): void {
+/** Returns the tokens that may still be looked at, below 0 when the rest was not read. */
+function mongoScan(toks: JsTok[], startDb: string, out: SqlRead[], depth: number, work: number): number {
+  let left = work - toks.length;
+  if (left < 0) return left;
   if (depth > MAX_NESTING) {
     // Calls nested this deeply are not read: any of them could drop the database.
     if (toks.some((t) => t.t === 'p' && t.v === '(')) out.push(finding('drop_database', startDb));
-    return;
+    return left;
   }
   let db = startDb;
   let i = 0;
@@ -1358,9 +1709,10 @@ function mongoScan(toks: JsTok[], startDb: string, out: SqlFinding[], depth: num
           object = name;
         } else if (!rooted) {
           const f = mongoCall(pending, args, object, chainDb);
-          if (f !== null) out.push(f);
+          if (f !== null) out.push(f.object === '' ? f : inDatabase(f, chainDb));
         }
-        mongoScan(inner, chainDb, out, depth + 1);
+        left = mongoScan(inner, chainDb, out, depth + 1, left);
+        if (left < 0) return left;
         pending = '';
         j = close + 1;
         continue;
@@ -1369,15 +1721,21 @@ function mongoScan(toks: JsTok[], startDb: string, out: SqlFinding[], depth: num
     }
     i = j > i ? j : i + 1;
   }
+  return left;
 }
 
 /** One finding per database call in MongoDB shell text, in order. */
-export function analyzeMongo(text: string): SqlFinding[] {
-  const out: SqlFinding[] = [];
-  mongoScan(readJs(text), '', out, 0);
+export function analyzeMongo(text: string): SqlRead[] {
+  const out: SqlRead[] = [];
+  const cut = text.length > MAX_JS_TEXT;
+  const read = readJs(cut ? text.slice(0, MAX_JS_TEXT) : text);
+  const left = mongoScan(read.toks, '', out, 0, MAX_JS_WORK);
+  // the part past a deep nest is not read: any call in it could drop the database
+  if (read.deep && !out.some((f) => f.op === 'drop_database')) out.push(finding('drop_database', ''));
+  if (left < 0 || cut) out.push(unread());
   if (out.length === 0 && trimWs(text) !== '') return [finding('other', '')];
   // a cursor chain such as find().count() is one read
-  const merged: SqlFinding[] = [];
+  const merged: SqlRead[] = [];
   for (const f of out) {
     const last = merged.length > 0 ? merged[merged.length - 1]! : null;
     if (last !== null && last.op === 'select' && f.op === 'select' && (f.object === '' || f.object === last.object)) continue;
@@ -1403,11 +1761,13 @@ const REDIS_INSERTS = ['set', 'setex', 'setnx', 'psetex', 'mset', 'msetnx', 'hse
 const REDIS_UPDATES = ['incr', 'decr', 'incrby', 'decrby', 'incrbyfloat', 'hincrby', 'hincrbyfloat', 'zincrby', 'expire', 'pexpire', 'expireat', 'pexpireat', 'persist', 'rename', 'renamenx', 'move', 'lset', 'linsert', 'touch', 'rpoplpush', 'lmove', 'smove', 'xack', 'xgroup', 'xclaim'];
 const REDIS_REMOVES = ['hdel', 'srem', 'zrem', 'lrem', 'ltrim', 'lpop', 'rpop', 'spop', 'zpopmin', 'zpopmax', 'zremrangebyscore', 'zremrangebyrank', 'xdel', 'xtrim', 'getdel', 'json.del', 'blpop', 'brpop'];
 
-function redisCommand(words: string[]): SqlFinding {
+function redisCommand(words: string[]): SqlRead {
   const cmd = lowerAscii(words[0]!);
   const arg = words.length > 1 ? words[1]! : '';
   const sub = lowerAscii(arg);
   if (cmd === 'flushall' || cmd === 'flushdb') return finding('drop_database', '');
+  // a replica throws its own data away
+  if ((cmd === 'replicaof' || cmd === 'slaveof') && words.length > 2 && sub !== 'no') return finding('drop_database', '');
   if (cmd === 'del' || cmd === 'unlink') {
     const keys = words.slice(1);
     let many = keys.length === 0;
@@ -1440,11 +1800,11 @@ function redisCommand(words: string[]): SqlFinding {
 }
 
 /** redis-cli command words after the connection flags. A single word holding several lines is read line by line. */
-export function analyzeRedis(words: string[]): SqlFinding[] {
+export function analyzeRedis(words: string[]): SqlRead[] {
   const list = words.filter((w) => w !== '');
   if (list.length === 0) return [];
   if (list.length > 1) return [redisCommand(list)];
-  const out: SqlFinding[] = [];
+  const out: SqlRead[] = [];
   for (const line of list[0]!.split('\n')) {
     const parts = splitWs(line);
     if (parts.length > 0 && !parts[0]!.startsWith('#')) out.push(redisCommand(parts));

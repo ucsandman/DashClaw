@@ -18,7 +18,8 @@
         "level": 0,
         "rule": ""
       }
-    ]
+    ],
+    "handler": "account"
   },
   "sub": {
     "": {
@@ -37,7 +38,8 @@
           "level": 0,
           "rule": ""
         }
-      ]
+      ],
+      "handler": "account"
     }
   }
 }

@@ -1,0 +1,64 @@
+{
+  "tool": "wandb",
+  "noun": "Weights & Biases",
+  "domain": "misc",
+  "valueFlags": [
+    "--name",
+    "-n",
+    "--type",
+    "-t",
+    "--description",
+    "-d",
+    "--alias",
+    "-a",
+    "--project",
+    "-p",
+    "--entity",
+    "-e"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the Weights & Biases tool"
+  },
+  "sub": {
+    "": {
+      "kind": "exec",
+      "level": 0,
+      "say": "runs the Weights & Biases tool"
+    },
+    "artifact put": {
+      "kind": "send",
+      "level": 0,
+      "say": "uploads {target} to Weights & Biases",
+      "sayNoTarget": "uploads files to Weights & Biases",
+      "target": {
+        "pos": 0
+      }
+    },
+    "artifact get": {
+      "kind": "change",
+      "level": 0,
+      "say": "downloads files from Weights & Biases"
+    },
+    "artifact ls": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists files in Weights & Biases"
+    },
+    "save": {
+      "kind": "send",
+      "level": 0,
+      "say": "uploads {target} to Weights & Biases",
+      "sayNoTarget": "uploads files to Weights & Biases",
+      "target": {
+        "pos": 0
+      }
+    },
+    "login": {
+      "kind": "change",
+      "level": 0,
+      "say": "signs in to Weights & Biases"
+    }
+  }
+}

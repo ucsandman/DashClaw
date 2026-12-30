@@ -44,7 +44,8 @@ const LOW_SURROGATE_MIN = 0xdc00;
 const LOW_SURROGATE_MAX = 0xdfff;
 
 /** Depth beyond which a payload is left alone. Guard and action payloads nest
- * a handful of levels; anything deeper is not evidence we need to rewrite. */
+ * a handful of levels; anything deeper is not evidence we need to rewrite. A
+ * caller that caps nesting itself (tool_call) passes its own limit. */
 const MAX_DEPTH = 16;
 
 function isHighSurrogate(code) {
@@ -102,16 +103,16 @@ export function stripUnstorableString(value) {
  * other type (number, boolean, null, Date, class instance) passes through
  * untouched, because only a JSON payload is ours to rewrite.
  */
-export function stripUnstorableChars(value, depth = 0) {
+export function stripUnstorableChars(value, depth = 0, maxDepth = MAX_DEPTH) {
   if (typeof value === 'string') {
     return hasUnstorableChars(value) ? stripUnstorableString(value) : value;
   }
-  if (!value || typeof value !== 'object' || depth >= MAX_DEPTH) return value;
+  if (!value || typeof value !== 'object' || depth >= maxDepth) return value;
 
   if (Array.isArray(value)) {
     let changed = false;
     const out = value.map((item) => {
-      const next = stripUnstorableChars(item, depth + 1);
+      const next = stripUnstorableChars(item, depth + 1, maxDepth);
       if (next !== item) changed = true;
       return next;
     });
@@ -125,7 +126,7 @@ export function stripUnstorableChars(value, depth = 0) {
   const out = {};
   for (const [key, item] of Object.entries(value)) {
     const cleanKey = hasUnstorableChars(key) ? stripUnstorableString(key) : key;
-    const next = stripUnstorableChars(item, depth + 1);
+    const next = stripUnstorableChars(item, depth + 1, maxDepth);
     if (next !== item || cleanKey !== key) changed = true;
     out[cleanKey] = next;
   }

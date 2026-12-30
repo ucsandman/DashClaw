@@ -1,0 +1,74 @@
+{
+  "tool": "replicatedctl",
+  "noun": "Replicated",
+  "domain": "platform",
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--?(?:version|v)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "app-config export": {
+      "kind": "exec",
+      "level": 1,
+      "rule": "N.reads_secret",
+      "say": "prints the settings of an installed application, which can hold passwords"
+    },
+    "app-config view": {
+      "kind": "exec",
+      "level": 1,
+      "rule": "N.reads_secret",
+      "say": "prints the settings of an installed application, which can hold passwords"
+    },
+    "app-config set": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "changes a setting of an installed application"
+    },
+    "app status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of an installed application"
+    },
+    "app start": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "starts an installed application"
+    },
+    "app stop": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "stops an installed application"
+    },
+    "app apply-config": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "applies new settings to an installed application"
+    },
+    "system status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of Replicated"
+    },
+    "version": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the version of Replicated"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "tool": "initctl",
+  "noun": "Upstart",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "controls services with initctl",
+    "handler": "service"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "tool": "takeown",
+  "noun": "file ownership",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "takes ownership of Windows files",
+    "rule": "G.outside_write",
+    "when": [
+      {
+        "all": [
+          {
+            "re": "^/[rR]$"
+          },
+          {
+            "re": "^[A-Za-z]:[\\\\/]*(?:Windows|Users|Program Files|ProgramData)?(?:[\\\\/][^\\\\/ ]*)?$"
+          }
+        ],
+        "level": 2,
+        "rule": "H1.permissions",
+        "say": "takes ownership of everything in a system or home folder"
+      }
+    ]
+  }
+}

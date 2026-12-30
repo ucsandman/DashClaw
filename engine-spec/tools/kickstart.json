@@ -1,0 +1,11 @@
+{
+  "tool": "kickstart",
+  "noun": "kickstart",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "rule": "G.os_setting",
+    "say": "changes the remote management of this Mac"
+  }
+}

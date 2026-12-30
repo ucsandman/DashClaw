@@ -1,0 +1,227 @@
+{
+  "tool": "semanage",
+  "noun": "SELinux",
+  "domain": "sys",
+  "always": [
+    {
+      "flag": [
+        "--help"
+      ],
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for SELinux settings"
+    }
+  ],
+  "sub": {
+    "boolean": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "changes SELinux settings for switches",
+      "when": [
+        {
+          "flag": [
+            "-l",
+            "--list"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "lists the SELinux settings for switches"
+        }
+      ]
+    },
+    "fcontext": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "changes SELinux settings for files",
+      "when": [
+        {
+          "flag": [
+            "-l",
+            "--list"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "lists the SELinux settings for files"
+        }
+      ]
+    },
+    "port": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "changes SELinux settings for network ports",
+      "when": [
+        {
+          "flag": [
+            "-l",
+            "--list"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "lists the SELinux settings for network ports"
+        }
+      ]
+    },
+    "login": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "changes SELinux settings for users",
+      "when": [
+        {
+          "flag": [
+            "-l",
+            "--list"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "lists the SELinux settings for users"
+        }
+      ]
+    },
+    "user": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "changes SELinux settings for users",
+      "when": [
+        {
+          "flag": [
+            "-l",
+            "--list"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "lists the SELinux settings for users"
+        }
+      ]
+    },
+    "interface": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "changes SELinux settings for network interfaces",
+      "when": [
+        {
+          "flag": [
+            "-l",
+            "--list"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "lists the SELinux settings for network interfaces"
+        }
+      ]
+    },
+    "node": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "changes SELinux settings for network addresses",
+      "when": [
+        {
+          "flag": [
+            "-l",
+            "--list"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "lists the SELinux settings for network addresses"
+        }
+      ]
+    },
+    "module": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "changes SELinux settings for policy modules",
+      "when": [
+        {
+          "flag": [
+            "-l",
+            "--list"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "lists the SELinux settings for policy modules"
+        }
+      ]
+    },
+    "ibpkey": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "changes SELinux settings for networks",
+      "when": [
+        {
+          "flag": [
+            "-l",
+            "--list"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "lists the SELinux settings for networks"
+        }
+      ]
+    },
+    "ibendport": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "changes SELinux settings for networks",
+      "when": [
+        {
+          "flag": [
+            "-l",
+            "--list"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "lists the SELinux settings for networks"
+        }
+      ]
+    },
+    "permissive": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "sets SELinux to report only for a program",
+      "when": [
+        {
+          "flag": [
+            "-l",
+            "--list"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "lists the programs SELinux only reports"
+        }
+      ]
+    },
+    "export": {
+      "kind": "read",
+      "level": 0,
+      "say": "prints the SELinux changes of this machine"
+    },
+    "import": {
+      "kind": "change",
+      "level": 1,
+      "rule": "N.system_change",
+      "say": "loads SELinux settings"
+    }
+  }
+}

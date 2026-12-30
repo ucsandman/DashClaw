@@ -6,17 +6,55 @@
   "install": {
    "kind": "change",
    "level": 0,
-   "say": "installs or updates winget packages",
+   "say": "installs the winget package{s} {target}",
    "flags": [
     "package"
+   ],
+   "sayNoTarget": "installs winget packages",
+   "target": {
+    "names": true
+   },
+   "when": [
+    {
+     "flag": [
+      "--id",
+      "--name"
+     ],
+     "say": "installs the winget package {target}",
+     "target": {
+      "flag": [
+       "--id",
+       "--name"
+      ]
+     }
+    }
    ]
   },
   "add": {
    "kind": "change",
    "level": 0,
-   "say": "installs or updates winget packages",
+   "say": "installs the winget package{s} {target}",
    "flags": [
     "package"
+   ],
+   "sayNoTarget": "installs winget packages",
+   "target": {
+    "names": true
+   },
+   "when": [
+    {
+     "flag": [
+      "--id",
+      "--name"
+     ],
+     "say": "installs the winget package {target}",
+     "target": {
+      "flag": [
+       "--id",
+       "--name"
+      ]
+     }
+    }
    ]
   },
   "upgrade": {
@@ -46,37 +84,85 @@
   "uninstall": {
    "kind": "destroy",
    "level": 1,
-   "say": "removes winget packages",
+   "say": "removes the winget package{s} {target}",
    "rule": "G.pkg_remove",
    "target": {
-    "rest": true
+    "names": true
    },
    "flags": [
     "package"
+   ],
+   "sayNoTarget": "removes winget packages",
+   "when": [
+    {
+     "flag": [
+      "--id",
+      "--name"
+     ],
+     "say": "removes the winget package {target}",
+     "target": {
+      "flag": [
+       "--id",
+       "--name"
+      ]
+     }
+    }
    ]
   },
   "remove": {
    "kind": "destroy",
    "level": 1,
-   "say": "removes winget packages",
+   "say": "removes the winget package{s} {target}",
    "rule": "G.pkg_remove",
    "target": {
-    "rest": true
+    "names": true
    },
    "flags": [
     "package"
+   ],
+   "sayNoTarget": "removes winget packages",
+   "when": [
+    {
+     "flag": [
+      "--id",
+      "--name"
+     ],
+     "say": "removes the winget package {target}",
+     "target": {
+      "flag": [
+       "--id",
+       "--name"
+      ]
+     }
+    }
    ]
   },
   "rm": {
    "kind": "destroy",
    "level": 1,
-   "say": "removes winget packages",
+   "say": "removes the winget package{s} {target}",
    "rule": "G.pkg_remove",
    "target": {
-    "rest": true
+    "names": true
    },
    "flags": [
     "package"
+   ],
+   "sayNoTarget": "removes winget packages",
+   "when": [
+    {
+     "flag": [
+      "--id",
+      "--name"
+     ],
+     "say": "removes the winget package {target}",
+     "target": {
+      "flag": [
+       "--id",
+       "--name"
+      ]
+     }
+    }
    ]
   },
   "list": {
@@ -119,6 +205,18 @@
   "-q",
   "--query",
   "-n",
-  "--name"
+  "--name",
+  "--scope",
+  "--architecture",
+  "-a",
+  "--override",
+  "--location",
+  "-l",
+  "--manifest",
+  "-m",
+  "--locale",
+  "--installer-type",
+  "--log",
+  "-o"
  ]
 }

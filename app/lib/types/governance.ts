@@ -44,7 +44,7 @@ export type GuardPolicy =
   | { policy_type: 'block_action_type'; rules: { action_types: string[] } }
   | { policy_type: 'warn_action_type'; rules: { action_types: string[] } }
   | { policy_type: 'allow_grant'; rules: { action_type: string; target_prefix?: string } }
-  | { policy_type: 'protected_path'; rules: { paths: string[]; action?: DecisionType } }
+  | { policy_type: 'protected_path'; rules: { paths: string[]; action?: DecisionType; any_secret_write?: boolean } }
   | { policy_type: 'rate_limit'; rules: { max_actions?: number; window_minutes?: number; action?: DecisionType } }
   | { policy_type: 'webhook_check'; rules: { url: string; timeout_ms?: number; on_timeout?: 'allow' | 'block' | 'require_approval' } }
   | {

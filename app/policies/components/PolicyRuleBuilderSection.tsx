@@ -1221,6 +1221,19 @@ export default function PolicyRuleBuilderSection({
               </select>
             </div>
           </div>
+          <label className="flex items-start gap-2 text-xs text-secondary">
+            <input
+              type="checkbox"
+              checked={form.anySecretWrite === true}
+              onChange={(event) => onChange('anySecretWrite', event.target.checked)}
+              className="mt-0.5"
+            />
+            <span>
+              <span className="block text-primary">Writing a secret file, from any tool</span>
+              Also applies to shell commands and scripts that write one, such as{' '}
+              <code className="text-secondary">echo X &gt;&gt; .env</code>. The paths above catch file tools only.
+            </span>
+          </label>
         </div>
       )}
 

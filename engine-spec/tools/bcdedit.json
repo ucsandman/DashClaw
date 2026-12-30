@@ -4,9 +4,9 @@
   "domain": "sys",
   "fallback": {
     "kind": "change",
-    "level": 2,
+    "level": 1,
     "say": "changes the Windows startup settings",
-    "rule": "H9.boot",
+    "rule": "G.boot_setting",
     "when": [
       {
         "re": "^/(?:[eE][nN][uU][mM]|v)$",
@@ -14,6 +14,21 @@
         "kind": "read",
         "level": 0,
         "rule": ""
+      },
+      {
+        "re": "^/(?:delete|import|clean|bootsequence|displayorder|default)$|^(?:safeboot|testsigning|nointegritychecks|recoveryenabled|loadoptions|winload|path|osdevice|device)$",
+        "level": 2,
+        "rule": "H9.boot",
+        "say": "changes how Windows starts, which can keep it from starting normally",
+        "noflag": [
+          "/deletevalue"
+        ]
+      },
+      {
+        "re": "^(?:[Yy][Ee][Ss]|[Oo][Ff][Ff])$",
+        "level": 1,
+        "rule": "G.boot_setting",
+        "say": "changes the Windows startup settings"
       }
     ]
   },

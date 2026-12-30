@@ -1,0 +1,24 @@
+{
+  "tool": "papermill",
+  "noun": "papermill",
+  "domain": "lang",
+  "valueFlags": [
+    "-p",
+    "-r",
+    "-f",
+    "-y",
+    "-k",
+    "--kernel",
+    "--cwd",
+    "--parameters"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the notebook {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "runs a notebook"
+  }
+}

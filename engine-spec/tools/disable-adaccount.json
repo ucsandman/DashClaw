@@ -1,0 +1,11 @@
+{
+  "tool": "disable-adaccount",
+  "noun": "user accounts",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "blocks a directory account from signing in",
+    "rule": "G.user_change"
+  }
+}

@@ -110,8 +110,8 @@
       "--accept-data-loss"
      ],
      "kind": "destroy",
-     "level": 2,
-     "rule": "H2.data_loss",
+     "level": 1,
+     "rule": "G.data_loss",
      "say": "pushes the Prisma schema to the database and accepts data loss",
      "sayNoTarget": "pushes the Prisma schema to the database and accepts data loss"
     },
@@ -173,10 +173,7 @@
   "generate": {
    "kind": "change",
    "level": 0,
-   "say": "generates the Prisma client",
-   "flags": [
-    "database"
-   ]
+   "say": "generates the Prisma client"
   },
   "studio": {
    "kind": "exec",
@@ -189,34 +186,22 @@
   "validate": {
    "kind": "read",
    "level": 0,
-   "say": "checks the Prisma schema",
-   "flags": [
-    "database"
-   ]
+   "say": "checks the Prisma schema"
   },
   "format": {
    "kind": "change",
    "level": 0,
-   "say": "formats the Prisma schema",
-   "flags": [
-    "database"
-   ]
+   "say": "formats the Prisma schema"
   },
   "init": {
    "kind": "change",
    "level": 0,
-   "say": "sets up Prisma in the project",
-   "flags": [
-    "database"
-   ]
+   "say": "sets up Prisma in the project"
   },
   "version": {
    "kind": "read",
    "level": 0,
-   "say": "shows the Prisma version",
-   "flags": [
-    "database"
-   ]
+   "say": "shows the Prisma version"
   },
   "debug": {
    "kind": "read",
@@ -245,10 +230,7 @@
   "dev stop": {
    "kind": "change",
    "level": 0,
-   "say": "stops a local Prisma database",
-   "flags": [
-    "database"
-   ]
+   "say": "stops a local Prisma database"
   },
   "dev ls": {
    "kind": "read",

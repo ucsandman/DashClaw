@@ -1,0 +1,10 @@
+{
+  "tool": "gandi",
+  "noun": "Gandi",
+  "domain": "platform",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs a command against the registrar Gandi"
+  }
+}

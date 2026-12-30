@@ -1,0 +1,11 @@
+{
+  "tool": "set-azstoragecontaineracl",
+  "noun": "Azure",
+  "domain": "cloud",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes who can read an Azure storage container",
+    "rule": "G.prod_change"
+  }
+}

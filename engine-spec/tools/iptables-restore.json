@@ -1,0 +1,14 @@
+{
+  "tool": "iptables-restore",
+  "noun": "the firewall",
+  "domain": "sys",
+  "aliases": [
+    "ip6tables-restore"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "replaces the firewall rules of this machine",
+    "rule": "G.firewall"
+  }
+}

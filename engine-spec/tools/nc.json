@@ -1,7 +1,10 @@
 {
   "tool": "nc",
   "aliases": [
-    "netcat"
+    "netcat",
+    "nc.traditional",
+    "nc.openbsd",
+    "sbd"
   ],
   "noun": "nc",
   "domain": "net",

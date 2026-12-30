@@ -3,6 +3,27 @@
  "noun": "MinIO storage",
  "domain": "cloud",
  "sub": {
+  "config host ls": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "envSensitive": false,
+   "say": "prints the storage aliases with their access keys"
+  },
+  "config host list": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "envSensitive": false,
+   "say": "prints the storage aliases with their access keys"
+  },
+  "alias ls": {
+   "kind": "read",
+   "level": 2,
+   "rule": "H5.secret_print",
+   "envSensitive": false,
+   "say": "prints the storage aliases with their access keys"
+  },
   "rm": {
    "kind": "destroy",
    "level": 1,
@@ -103,9 +124,9 @@
       "--remove"
      ],
      "kind": "destroy",
-     "level": 2,
+     "level": 1,
      "say": "mirrors {target} and deletes destination files that are not in the source",
-     "rule": "H3.storage"
+     "rule": "G.sync_delete"
     }
    ]
   },
@@ -183,7 +204,33 @@
    "rule": "G.prod_change",
    "target": {
     "pos": 0
-   }
+   },
+   "when": [
+    {
+     "all": [
+      {
+       "flag": [
+        "--expire-days",
+        "--expiry-days"
+       ],
+       "re": "^[0-3]$"
+      },
+      {
+       "noflag": [
+        "--prefix",
+        "--tags"
+       ]
+      }
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.lifecycle",
+     "say": "sets a rule that deletes every object in {target} within days",
+     "flags": [
+      "destructive"
+     ]
+    }
+   ]
   },
   "ilm add": {
    "kind": "change",
@@ -192,7 +239,33 @@
    "rule": "G.prod_change",
    "target": {
     "pos": 0
-   }
+   },
+   "when": [
+    {
+     "all": [
+      {
+       "flag": [
+        "--expire-days",
+        "--expiry-days"
+       ],
+       "re": "^[0-3]$"
+      },
+      {
+       "noflag": [
+        "--prefix",
+        "--tags"
+       ]
+      }
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.lifecycle",
+     "say": "sets a rule that deletes every object in {target} within days",
+     "flags": [
+      "destructive"
+     ]
+    }
+   ]
   },
   "ilm rule remove": {
    "kind": "change",
@@ -214,9 +287,9 @@
   },
   "version suspend": {
    "kind": "change",
-   "level": 2,
+   "level": 1,
    "say": "suspends versioning on {target}",
-   "rule": "H10.protection",
+   "rule": "G.protection",
    "target": {
     "pos": 0
    },
@@ -254,10 +327,10 @@
   },
   "alias list": {
    "kind": "read",
-   "level": 1,
-   "say": "lists storage aliases and their access keys",
-   "rule": "G.token",
-   "envSensitive": false
+   "level": 2,
+   "rule": "H5.secret_print",
+   "envSensitive": false,
+   "say": "prints the storage aliases with their access keys"
   },
   "alias remove": {
    "kind": "change",
@@ -507,7 +580,11 @@
   "--older-than",
   "--storage-class",
   "--tags",
-  "-C"
+  "-C",
+  "--expire-days",
+  "--expiry-days",
+  "--prefix",
+  "--noncurrent-expire-days"
  ],
  "env": {
   "positional": true

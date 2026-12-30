@@ -1,0 +1,79 @@
+{
+  "tool": "tfectl",
+  "noun": "Terraform Enterprise",
+  "domain": "platform",
+  "sub": {
+    "admin token": {
+      "kind": "read",
+      "level": 2,
+      "rule": "H5.secret_print",
+      "say": "prints an administrator token for Terraform Enterprise"
+    },
+    "admin api-token generate": {
+      "kind": "read",
+      "level": 2,
+      "rule": "H5.secret_print",
+      "say": "creates and prints an API token for Terraform Enterprise"
+    },
+    "app config": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the Terraform Enterprise settings",
+      "when": [
+        {
+          "flag": [
+            "--unredacted"
+          ],
+          "level": 2,
+          "rule": "H5.secret_print",
+          "say": "prints the Terraform Enterprise settings with their secrets"
+        }
+      ]
+    },
+    "app status": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the state of Terraform Enterprise"
+    },
+    "node drain": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "stops new work on Terraform Enterprise servers",
+      "when": [
+        {
+          "flag": [
+            "--all"
+          ],
+          "level": 2,
+          "rule": "H9.stop_service",
+          "say": "stops new work on every Terraform Enterprise server"
+        }
+      ]
+    },
+    "db backup": {
+      "kind": "change",
+      "level": 0,
+      "say": "saves a copy of the Terraform Enterprise database"
+    },
+    "db reindex": {
+      "kind": "change",
+      "level": 1,
+      "rule": "G.prod_change",
+      "say": "rebuilds the database indexes of Terraform Enterprise"
+    },
+    "support bundle-download": {
+      "kind": "change",
+      "level": 0,
+      "say": "turns the download of support data on or off"
+    }
+  },
+  "verbs": [
+    {
+      "re": "^(?:status|list|show|version|help|health|info)$",
+      "kind": "read",
+      "level": 0,
+      "say": "reads Terraform Enterprise information"
+    }
+  ]
+}

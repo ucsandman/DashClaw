@@ -1,0 +1,47 @@
+{
+ "tool": "cloud-sql-proxy",
+ "noun": "Cloud SQL",
+ "domain": "net",
+ "aliases": [
+  "cloud_sql_proxy"
+ ],
+ "valueFlags": [
+  "--port",
+  "-p",
+  "--address",
+  "-a",
+  "--credentials-file",
+  "-c",
+  "-instances",
+  "--instances",
+  "--unix-socket",
+  "-u"
+ ],
+ "env": {
+  "flags": [
+   "-instances",
+   "--instances"
+  ],
+  "positional": true
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a tunnel to the Cloud SQL instance {target}",
+   "target": {
+    "pos": 0
+   },
+   "sayNoTarget": "opens a tunnel to a Cloud SQL database"
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "opens a tunnel to the Cloud SQL instance {target}",
+  "target": {
+   "pos": 0
+  },
+  "sayNoTarget": "opens a tunnel to a Cloud SQL database"
+ }
+}

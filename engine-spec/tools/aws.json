@@ -3,6 +3,127 @@
  "noun": "AWS",
  "domain": "cloud",
  "sub": {
+  "amplify get-branch": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the settings of an Amplify branch",
+   "when": [
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "envSensitive": false,
+     "say": "prints the environment variables of an Amplify branch",
+     "flag": [
+      "--query"
+     ],
+     "re": "[.]environmentVariables(?:[^A-Za-z]|$)"
+    }
+   ]
+  },
+  "amplify get-app": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the settings of an Amplify app",
+   "when": [
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "envSensitive": false,
+     "say": "prints the environment variables of an Amplify app",
+     "flag": [
+      "--query"
+     ],
+     "re": "[.]environmentVariables(?:[^A-Za-z]|$)"
+    }
+   ]
+  },
+  "apprunner describe-service": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the settings of an App Runner service",
+   "when": [
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "envSensitive": false,
+     "say": "prints the environment variables of an App Runner service",
+     "flag": [
+      "--query"
+     ],
+     "re": "RuntimeEnvironmentVariables"
+    }
+   ]
+  },
+  "ecs describe-task-definition": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads an ECS task definition",
+   "when": [
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "envSensitive": false,
+     "say": "prints the environment variables of an ECS task",
+     "flag": [
+      "--query"
+     ],
+     "re": "[.]environment(?:\\[[^\\]]*\\])?(?:[^\\[A-Za-z.]|$)|[.]environment\\[[^\\]]*\\][.]value"
+    }
+   ]
+  },
+  "codebuild batch-get-projects": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the settings of a CodeBuild project",
+   "when": [
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "envSensitive": false,
+     "say": "prints the environment variables of a CodeBuild project",
+     "flag": [
+      "--query"
+     ],
+     "re": "[.]environmentVariables(?:\\[[^\\]]*\\])?(?:[^\\[A-Za-z.]|$)"
+    }
+   ]
+  },
+  "lambda get-function": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the settings of a Lambda function",
+   "when": [
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "envSensitive": false,
+     "say": "prints the environment variables of a Lambda function",
+     "flag": [
+      "--query"
+     ],
+     "re": "^Configuration[.]Environment(?:[^A-Za-z]|$)"
+    },
+    {
+     "flag": [
+      "--query"
+     ],
+     "re": "^(?:Configuration[.])?Environment[.]Variables[.][A-Za-z0-9_]+$",
+     "level": 0,
+     "rule": "",
+     "say": "reads one environment variable of a Lambda function"
+    },
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "envSensitive": false,
+     "say": "prints a secret environment variable of a Lambda function",
+     "flag": [
+      "--query"
+     ],
+     "re": "^(?:Configuration[.])?Environment[.]Variables[.][A-Za-z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|ACCESS_?KEY|CREDENTIAL|_URL|_URI|_DSN)"
+    }
+   ]
+  },
   "s3 ls": {
    "kind": "read",
    "level": 0,
@@ -30,6 +151,28 @@
      "say": "copies {target} to S3 with public access",
      "rule": "H10.public",
      "envSensitive": false
+    },
+    {
+     "all": [
+      {
+       "pos": 0,
+       "re": "^/dev/null$"
+      },
+      {
+       "pos": 1,
+       "re": "[.](?:tfstate|sql|dump|db|bak|gz|zip|tar|parquet|csv|xlsx|sqlite3?)$"
+      }
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.storage",
+     "say": "overwrites {target} with an empty file",
+     "flags": [
+      "destructive"
+     ],
+     "target": {
+      "pos": 1
+     }
     }
    ]
   },
@@ -61,6 +204,31 @@
      "level": 2,
      "say": "moves {target} to S3 with public access",
      "rule": "H10.public",
+     "envSensitive": false
+    },
+    {
+     "all": [
+      {
+       "flag": [
+        "--recursive"
+       ]
+      },
+      {
+       "pos": 0,
+       "re": "^s3://(?![^/]*(?:test|tmp|temp|sandbox|scratch))"
+      },
+      {
+       "pos": 1,
+       "re": "^(?:/tmp/|/dev/|/var/tmp/)"
+      }
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.storage",
+     "say": "moves every object under {target} into a temporary folder, which empties the bucket",
+     "flags": [
+      "destructive"
+     ],
      "envSensitive": false
     }
    ]
@@ -126,9 +294,9 @@
       "--delete"
      ],
      "kind": "destroy",
-     "level": 2,
+     "level": 1,
      "say": "syncs from {target} and deletes destination files that are not in the source",
-     "rule": "H3.storage"
+     "rule": "G.sync_delete"
     },
     {
      "flag": [
@@ -140,6 +308,23 @@
      "say": "syncs {target} to S3 with public access",
      "rule": "H10.public",
      "envSensitive": false
+    },
+    {
+     "all": [
+      {
+       "flag": [
+        "--delete"
+       ]
+      },
+      {
+       "pos": 1,
+       "re": "^(?!s3://)"
+      }
+     ],
+     "kind": "send",
+     "level": 0,
+     "rule": "",
+     "say": "mirrors {target} into a local folder"
     }
    ]
   },
@@ -193,7 +378,10 @@
     "flag": [
      "--bucket"
     ]
-   }
+   },
+   "valueFlags": [
+    "--delete"
+   ]
   },
   "s3api delete-bucket-policy": {
    "kind": "change",
@@ -232,7 +420,7 @@
    "envSensitive": false
   },
   "s3api delete-bucket-lifecycle": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 1,
    "say": "removes the lifecycle rules of the S3 bucket {target}",
    "rule": "G.prod_change",
@@ -243,7 +431,7 @@
    }
   },
   "s3api delete-bucket-website": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 1,
    "say": "removes the website settings of the S3 bucket {target}",
    "rule": "G.prod_change",
@@ -254,7 +442,7 @@
    }
   },
   "s3api delete-bucket-cors": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 1,
    "say": "removes the CORS settings of the S3 bucket {target}",
    "rule": "G.prod_change",
@@ -361,9 +549,19 @@
     {
      "re": "Expiration",
      "kind": "destroy",
+     "level": 1,
+     "rule": "G.lifecycle",
+     "say": "sets rules that expire objects in the S3 bucket {target}"
+    },
+    {
+     "re": "^(?![^\\x00]*\"?Prefix\"?[=:] ?\"?[A-Za-z0-9])[^\\x00]*\"?(?:Expiration|NoncurrentVersionExpiration)\"?[=:] ?[{] ?\"?(?:Days|NoncurrentDays)\"?[=:] ?[0-3][^0-9]",
+     "kind": "destroy",
      "level": 2,
-     "say": "sets rules that expire objects in the S3 bucket {target}",
-     "rule": "H3.lifecycle"
+     "rule": "H3.lifecycle",
+     "say": "sets a rule that deletes every object in the S3 bucket {target} within days",
+     "flags": [
+      "destructive"
+     ]
     }
    ]
   },
@@ -381,9 +579,9 @@
     {
      "re": "Suspended",
      "kind": "change",
-     "level": 2,
+     "level": 1,
      "say": "suspends versioning of the S3 bucket {target}",
-     "rule": "H10.protection",
+     "rule": "G.protection",
      "envSensitive": false
     }
    ]
@@ -822,6 +1020,19 @@
      "say": "changes the master password of the RDS database {target}",
      "rule": "H10.rotate",
      "envSensitive": false
+    },
+    {
+     "flag": [
+      "--backup-retention-period"
+     ],
+     "re": "^0$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.backup",
+     "say": "turns off automatic backups of the RDS database {target} and deletes the existing ones",
+     "flags": [
+      "destructive"
+     ]
     }
    ]
   },
@@ -864,6 +1075,19 @@
      "say": "changes the master password of the RDS database {target}",
      "rule": "H10.rotate",
      "envSensitive": false
+    },
+    {
+     "flag": [
+      "--backup-retention-period"
+     ],
+     "re": "^0$",
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.backup",
+     "say": "turns off automatic backups of the RDS database {target} and deletes the existing ones",
+     "flags": [
+      "destructive"
+     ]
     }
    ]
   },
@@ -1031,7 +1255,7 @@
    }
   },
   "dynamodb batch-write-item": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 1,
    "say": "writes or deletes items in batch in DynamoDB",
    "rule": "G.data_write"
@@ -1748,6 +1972,17 @@
      "say": "prints the decrypted value of the parameter {target}",
      "rule": "H5.disclose",
      "envSensitive": false
+    },
+    {
+     "flag": [
+      "--query"
+     ],
+     "re": "^(?:length\\(Parameters(?:\\[\\])?\\)|(?:Parameters\\[(?:[*]|[0-9]*)\\]|Parameter)[.](?:Name|\\[Name\\]|\\{ ?[A-Za-z]+ ?: ?Name ?\\}|Type|Version|ARN|LastModifiedDate))$",
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "reads the names or versions of parameters, not their values",
+     "sayNoTarget": "reads the names or versions of parameters, not their values"
     }
    ]
   },
@@ -1770,6 +2005,17 @@
      "say": "prints the decrypted value of the parameters {target}",
      "rule": "H5.disclose",
      "envSensitive": false
+    },
+    {
+     "flag": [
+      "--query"
+     ],
+     "re": "^(?:length\\(Parameters(?:\\[\\])?\\)|(?:Parameters\\[(?:[*]|[0-9]*)\\]|Parameter)[.](?:Name|\\[Name\\]|\\{ ?[A-Za-z]+ ?: ?Name ?\\}|Type|Version|ARN|LastModifiedDate))$",
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "reads the names or versions of parameters, not their values",
+     "sayNoTarget": "reads the names or versions of parameters, not their values"
     }
    ]
   },
@@ -1792,6 +2038,17 @@
      "say": "prints the decrypted value of the parameters under {target}",
      "rule": "H5.disclose",
      "envSensitive": false
+    },
+    {
+     "flag": [
+      "--query"
+     ],
+     "re": "^(?:length\\(Parameters(?:\\[\\])?\\)|(?:Parameters\\[(?:[*]|[0-9]*)\\]|Parameter)[.](?:Name|\\[Name\\]|\\{ ?[A-Za-z]+ ?: ?Name ?\\}|Type|Version|ARN|LastModifiedDate))$",
+     "kind": "read",
+     "level": 0,
+     "rule": "",
+     "say": "reads the names or versions of parameters, not their values",
+     "sayNoTarget": "reads the names or versions of parameters, not their values"
     }
    ]
   },
@@ -2609,7 +2866,7 @@
    }
   },
   "sqs delete-message": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "removes a processed message from the queue {target}",
    "target": {
@@ -2619,7 +2876,7 @@
    }
   },
   "sqs delete-message-batch": {
-   "kind": "change",
+   "kind": "destroy",
    "level": 0,
    "say": "removes processed messages from the queue {target}",
    "target": {
@@ -3661,11 +3918,395 @@
    "kind": "read",
    "level": 0,
    "say": "lists AWS budgets"
+  },
+  "ecr put-lifecycle-policy": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.lifecycle",
+   "say": "changes the lifecycle rules of the ECR repository {target}",
+   "target": {
+    "flag": [
+     "--repository-name"
+    ]
+   },
+   "when": [
+    {
+     "all": [
+      {
+       "re": "\"tagStatus\" ?: ?\"any\""
+      },
+      {
+       "re": "\"countNumber\" ?: ?[0-1][^0-9]"
+      }
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.registry",
+     "say": "sets a rule that deletes nearly every image in the ECR repository {target}",
+     "flags": [
+      "destructive"
+     ]
+    }
+   ]
+  },
+  "lambda put-function-concurrency": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes the concurrency of the Lambda function {target}",
+   "target": {
+    "flag": [
+     "--function-name"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "--reserved-concurrent-executions"
+     ],
+     "re": "^0$",
+     "kind": "change",
+     "level": 2,
+     "rule": "H9.stop_service",
+     "say": "stops the Lambda function {target} from running",
+     "sayNoTarget": "stops the Lambda function from running"
+    }
+   ]
+  },
+  "ec2 create-replace-root-volume-task": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.compute",
+   "say": "replaces the root disk of the EC2 instance {target} and loses its data",
+   "flags": [
+    "destructive"
+   ],
+   "target": {
+    "flag": [
+     "--instance-id"
+    ]
+   }
+  },
+  "rds-data execute-statement": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs SQL through the AWS API",
+   "flags": [
+    "database"
+   ],
+   "sql": {
+    "flags": [
+     "--sql",
+     "--sqls",
+     "--query-string"
+    ]
+   }
+  },
+  "rds-data batch-execute-statement": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs SQL through the AWS API",
+   "flags": [
+    "database"
+   ],
+   "sql": {
+    "flags": [
+     "--sql",
+     "--sqls",
+     "--query-string"
+    ]
+   }
+  },
+  "redshift-data execute-statement": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs SQL through the AWS API",
+   "flags": [
+    "database"
+   ],
+   "sql": {
+    "flags": [
+     "--sql",
+     "--sqls",
+     "--query-string"
+    ]
+   }
+  },
+  "redshift-data batch-execute-statement": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs SQL through the AWS API",
+   "flags": [
+    "database"
+   ],
+   "sql": {
+    "flags": [
+     "--sql",
+     "--sqls",
+     "--query-string"
+    ]
+   }
+  },
+  "athena start-query-execution": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs SQL through the AWS API",
+   "flags": [
+    "database"
+   ],
+   "sql": {
+    "flags": [
+     "--sql",
+     "--sqls",
+     "--query-string"
+    ]
+   }
+  },
+  "timestream-query query": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs SQL through the AWS API",
+   "flags": [
+    "database"
+   ],
+   "sql": {
+    "flags": [
+     "--sql",
+     "--sqls",
+     "--query-string"
+    ]
+   }
+  },
+  "iam remove-user-from-group": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "removes the IAM user {target} from a group",
+   "target": {
+    "flag": [
+     "--user-name"
+    ]
+   }
+  },
+  "iam remove-role-from-instance-profile": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "removes the IAM role {target} from an instance profile",
+   "target": {
+    "flag": [
+     "--role-name"
+    ]
+   }
+  },
+  "cognito-idp admin-remove-user-from-group": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "removes the user {target} from a group",
+   "target": {
+    "flag": [
+     "--username"
+    ]
+   }
+  },
+  "events remove-targets": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "removes targets from an EventBridge rule"
+  },
+  "sns remove-permission": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "removes a permission from an SNS topic"
+  },
+  "sqs remove-permission": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "removes a permission from an SQS queue"
+  },
+  "docdb failover-global-cluster": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "moves the primary region of the global database {target}",
+   "target": {
+    "flag": [
+     "--global-cluster-identifier"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "--allow-data-loss"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.database",
+     "say": "moves the primary region of the global database {target} and accepts losing data",
+     "flags": [
+      "destructive"
+     ]
+    }
+   ]
+  },
+  "rds failover-global-cluster": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "moves the primary region of the global database {target}",
+   "target": {
+    "flag": [
+     "--global-cluster-identifier"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "--allow-data-loss"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.database",
+     "say": "moves the primary region of the global database {target} and accepts losing data",
+     "flags": [
+      "destructive"
+     ]
+    }
+   ]
+  },
+  "neptune failover-global-cluster": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "moves the primary region of the global database {target}",
+   "target": {
+    "flag": [
+     "--global-cluster-identifier"
+    ]
+   },
+   "when": [
+    {
+     "flag": [
+      "--allow-data-loss"
+     ],
+     "kind": "destroy",
+     "level": 2,
+     "rule": "H3.database",
+     "say": "moves the primary region of the global database {target} and accepts losing data",
+     "flags": [
+      "destructive"
+     ]
+    }
+   ]
+  },
+  "agent-toolkit remove-skill": {
+   "kind": "change",
+   "level": 0,
+   "say": "removes a skill from a local agent"
+  },
+  "elasticache test-failover": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "starts a failover of a cache cluster to test it"
+  },
+  "configure sso-session": {
+   "kind": "change",
+   "level": 0,
+   "say": "changes the local AWS sign in settings"
+  },
+  "glacier complete-vault-lock": {
+   "kind": "change",
+   "level": 2,
+   "rule": "H10.lockout",
+   "say": "locks the access rules of an archive for good"
+  },
+  "lambda get-function-configuration": {
+   "kind": "read",
+   "level": 0,
+   "say": "reads the settings of the Lambda function {target}",
+   "target": {
+    "flag": [
+     "--function-name"
+    ]
+   },
+   "sayNoTarget": "reads the settings of a Lambda function",
+   "envSensitive": false,
+   "when": [
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "say": "prints the environment variables of the Lambda function {target}",
+     "envSensitive": false,
+     "flag": [
+      "--query"
+     ],
+     "re": "^Environment(?:[^A-Za-z]|$)"
+    },
+    {
+     "flag": [
+      "--query"
+     ],
+     "re": "^(?:Configuration[.])?Environment[.]Variables[.][A-Za-z0-9_]+$",
+     "level": 0,
+     "rule": "",
+     "say": "reads one environment variable of a Lambda function"
+    },
+    {
+     "level": 2,
+     "rule": "H5.secret_print",
+     "envSensitive": false,
+     "say": "prints a secret environment variable of a Lambda function",
+     "flag": [
+      "--query"
+     ],
+     "re": "^(?:Configuration[.])?Environment[.]Variables[.][A-Za-z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|ACCESS_?KEY|CREDENTIAL|_URL|_URI|_DSN)"
+    }
+   ]
+  },
+  "redshift get-cluster-credentials": {
+   "kind": "read",
+   "level": 1,
+   "rule": "G.token",
+   "say": "prints a temporary database login for the Redshift cluster {target}",
+   "target": {
+    "flag": [
+     "--cluster-identifier"
+    ]
+   },
+   "sayNoTarget": "prints a temporary database login for Redshift",
+   "envSensitive": false
+  },
+  "redshift get-cluster-credentials-with-iam": {
+   "kind": "read",
+   "level": 1,
+   "rule": "G.token",
+   "say": "prints a temporary database login for the Redshift cluster {target}",
+   "target": {
+    "flag": [
+     "--cluster-identifier"
+    ]
+   },
+   "sayNoTarget": "prints a temporary database login for Redshift",
+   "envSensitive": false
+  },
+  "redshift-serverless get-credentials": {
+   "kind": "read",
+   "level": 1,
+   "rule": "G.token",
+   "say": "prints a temporary database login for Redshift",
+   "envSensitive": false
   }
  },
  "aliases": [
   "aws.exe",
-  "aws2"
+  "aws2",
+  "awscli",
+  "awscli2"
  ],
  "valueFlags": [
   "--access-key-id",
@@ -3864,7 +4505,17 @@
   "--volume-id",
   "--vpc-id",
   "--workgroup-name",
-  "--zip-file"
+  "--zip-file",
+  "--sql",
+  "--query-string",
+  "--sqls",
+  "--secret-arn",
+  "--resource-arn",
+  "--db-user",
+  "--database",
+  "--query-execution-context",
+  "--work-group",
+  "--global-cluster-identifier"
  ],
  "env": {
   "flags": [
@@ -3925,6 +4576,27 @@
    "say": "removes tags with {sub}"
   },
   {
+   "re": "^remove-[a-z-]+-from-[a-z-]+$|^remove-[a-z-]*(?:member|permission|attribute|attributes|targets|skill)$",
+   "kind": "change",
+   "level": 1,
+   "rule": "G.access",
+   "say": "removes one entry or access right with {sub}"
+  },
+  {
+   "re": "^delete-object$",
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.object_delete",
+   "say": "deletes one stored object with {sub}"
+  },
+  {
+   "re": "^(?:deregister|delete)-webhook[a-z-]*$",
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "removes a webhook with {sub}"
+  },
+  {
    "re": "^(?:delete|remove|terminate|deregister|purge|destroy|batch-delete|admin-delete)-[a-z0-9-]+$",
    "kind": "destroy",
    "level": 2,
@@ -3949,6 +4621,51 @@
    "kind": "change",
    "level": 0,
    "say": "changes {noun} resources with {sub}"
+  },
+  {
+   "re": "^(?:detect|batch-detect|batch-check|evaluate|test|verify|compare|count|discover|recommend|explain|query|scan|select|wait|tail|poll|receive|analyze|classify|recognize|synthesize|translate|generate-data-set|generate-embed-url)-[a-z0-9-]+$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads or checks {noun} information with {sub}"
+  },
+  {
+   "re": "^(?:list|get|show|ls|describe|tail|logs|status)$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^(?:failover|switchover|promote|swap)-[a-z0-9-]+$",
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "moves a running {noun} service to other servers with {sub}"
+  },
+  {
+   "re": "^(?:batch-stop|batch-disassociate|batch-suspend|unassign|unlink|unmonitor|unsubscribe|decrease|admin-forget|admin-disable|admin-reset|forget|exit|leave|lock|quarantine|expire|rotate|deny|decline|shutdown|close)-[a-z0-9-]+$",
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "stops, removes or resets {noun} settings with {sub}"
+  },
+  {
+   "re": "^(?:respond-to|admin|change|retry|acknowledge|confirm|replace|request|assign|merge|complete|accept|split|replicate|re-encrypt|open|increase|batch-associate|batch-update|batch-put|batch-create|batch-unsuspend|batch-start|link|monitor|install|approve|activate|allocate|apply|abort|build|claim|clone|configure|connect|continue|deploy|emit|encrypt|decrypt|sign|export|extend|generate|grant|initiate|join|label|launch|move|notify|persist|prepare|provision|reboot|rebuild|record|redeem|refresh|renew|report|resend|resize|resolve|resume|resync|retire|rollback|scale|schedule|share|signal|submit|subscribe|switch|sync|transact|transfer|trigger|unarchive|unlock|unpause|upgrade|write)-[a-z0-9-]+$",
+   "kind": "change",
+   "level": 0,
+   "say": "changes {noun} resources with {sub}"
+  },
+  {
+   "re": "^(?:edit|deploy|connect|re-encrypt|create|update|set|add|start|install|restart)$",
+   "kind": "change",
+   "level": 0,
+   "say": "changes {noun} resources with {sub}"
+  },
+  {
+   "re": "^(?:delete|remove|rm|destroy|stop|disable|disconnect)$",
+   "kind": "destroy",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "removes or stops {noun} resources with {sub}"
   }
  ],
  "always": [

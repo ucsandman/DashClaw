@@ -81,35 +81,38 @@
   "add": {
    "kind": "change",
    "level": 0,
-   "say": "adds the Rust dependency {target}",
+   "say": "adds the Rust package{s} {target} to the project",
    "target": {
-    "pos": 0
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "adds a Rust package to the project"
   },
   "remove": {
    "kind": "change",
    "level": 0,
-   "say": "removes the Rust dependency {target}",
+   "say": "removes the Rust package{s} {target} from the project",
    "target": {
-    "pos": 0
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "removes a Rust package from the project"
   },
   "rm": {
    "kind": "change",
    "level": 0,
-   "say": "removes the Rust dependency {target}",
+   "say": "removes the Rust package{s} {target} from the project",
    "target": {
-    "pos": 0
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "removes a Rust package from the project"
   },
   "update": {
    "kind": "change",
@@ -122,24 +125,26 @@
   "install": {
    "kind": "change",
    "level": 0,
-   "say": "installs the Rust program {target}",
+   "say": "installs the Rust program{s} {target}",
    "target": {
-    "pos": 0
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "installs a Rust program"
   },
   "uninstall": {
    "kind": "change",
    "level": 0,
-   "say": "uninstalls the Rust program {target}",
+   "say": "uninstalls the Rust program{s} {target}",
    "target": {
-    "pos": 0
+    "names": true
    },
    "flags": [
     "package"
-   ]
+   ],
+   "sayNoTarget": "uninstalls a Rust program"
   },
   "fetch": {
    "kind": "change",
@@ -347,6 +352,9 @@
   "--path",
   "--git",
   "--branch",
-  "--rev"
+  "--rev",
+  "--root",
+  "--index",
+  "--rename"
  ]
 }

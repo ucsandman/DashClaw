@@ -78,8 +78,23 @@ CONFIG_PATH="$HERMES_HOME/config.yaml"
 MARKER="# >>> dashclaw hooks (auto-installed) >>>"
 END_MARKER="# <<< dashclaw hooks (auto-installed) <<<"
 
+# The matcher earlier versions installed. It named a few tools, so every other
+# tool ran without a check. Only this exact text is replaced: the rest of the
+# block may hold the owner's own edits (hooks_auto_accept, timeouts).
+OLD_MATCHER='matcher: "^(Bash|Edit|Write|MultiEdit|terminal|str_replace_editor|create_file)$"'
+NEW_MATCHER='matcher: ".*"'
+
 if [[ -f "$CONFIG_PATH" ]] && grep -qF "$MARKER" "$CONFIG_PATH"; then
-  echo "  = config.yaml already contains the dashclaw hooks block (skipping)"
+  if grep -qF "$OLD_MATCHER" "$CONFIG_PATH"; then
+    CONTENT="$(cat "$CONFIG_PATH")"
+    printf '%s\n' "${CONTENT//"$OLD_MATCHER"/$NEW_MATCHER}" > "$CONFIG_PATH.tmp"
+    # Written through, not moved, so the file keeps its permissions.
+    cat "$CONFIG_PATH.tmp" > "$CONFIG_PATH"
+    rm -f "$CONFIG_PATH.tmp"
+    echo "  + updated the dashclaw hooks block to cover every tool"
+  else
+    echo "  = config.yaml already contains the dashclaw hooks block (skipping)"
+  fi
 else
   # Replace ${DASHCLAW_REPO} with the absolute path so the user does not
   # need a shell-expanded snippet.
@@ -103,6 +118,8 @@ if [[ ${#missing[@]} -gt 0 ]]; then
 else
   echo "  = DASHCLAW_BASE_URL and DASHCLAW_API_KEY are set"
 fi
+echo "    Settings that loosen the guard, such as DASHCLAW_HOOK_MODE=observe, count only"
+echo "    there or in $REPO_ROOT/hooks/.env. The hooks ignore them in a project .env."
 
 cat <<EOF
 

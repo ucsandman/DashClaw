@@ -46,18 +46,26 @@
     "require": {
       "kind": "change",
       "level": 0,
-      "say": "installs PHP packages with Composer",
+      "say": "installs the PHP package{s} {target}",
       "flags": [
         "package"
-      ]
+      ],
+      "sayNoTarget": "installs PHP packages",
+      "target": {
+        "names": true
+      }
     },
     "reinstall": {
       "kind": "change",
       "level": 0,
-      "say": "installs PHP packages with Composer",
+      "say": "installs the PHP package{s} {target}",
       "flags": [
         "package"
-      ]
+      ],
+      "sayNoTarget": "installs PHP packages",
+      "target": {
+        "names": true
+      }
     },
     "bump": {
       "kind": "change",
@@ -70,13 +78,14 @@
     "remove": {
       "kind": "change",
       "level": 0,
-      "say": "removes the PHP package {target}",
+      "say": "removes the PHP package{s} {target}",
       "target": {
-        "pos": 0
+        "names": true
       },
       "flags": [
         "package"
-      ]
+      ],
+      "sayNoTarget": "removes PHP packages"
     },
     "dump-autoload": {
       "kind": "change",
@@ -202,18 +211,26 @@
     "global require": {
       "kind": "change",
       "level": 0,
-      "say": "installs a global PHP package",
+      "say": "installs the global PHP package{s} {target}",
       "flags": [
         "package"
-      ]
+      ],
+      "sayNoTarget": "installs a global PHP package",
+      "target": {
+        "names": true
+      }
     },
     "global remove": {
       "kind": "change",
       "level": 0,
-      "say": "removes a global PHP package",
+      "say": "removes the global PHP package{s} {target}",
       "flags": [
         "package"
-      ]
+      ],
+      "sayNoTarget": "removes a global PHP package",
+      "target": {
+        "names": true
+      }
     },
     "clear-cache": {
       "kind": "change",

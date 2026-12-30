@@ -1,0 +1,238 @@
+{
+  "tool": "dolt",
+  "noun": "Dolt",
+  "domain": "db",
+  "valueFlags": [
+    "--data-dir",
+    "--host",
+    "--port",
+    "--user",
+    "-p",
+    "--password",
+    "--use-db"
+  ],
+  "always": [
+    {
+      "re": "^--?(?:help|h)$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows help for {noun}"
+    },
+    {
+      "re": "^--version$",
+      "kind": "read",
+      "level": 0,
+      "rule": "",
+      "say": "shows the version of {noun}"
+    }
+  ],
+  "sub": {
+    "push": {
+      "kind": "change",
+      "level": 0,
+      "say": "pushes commits to the remote",
+      "handler": "git"
+    },
+    "pull": {
+      "kind": "change",
+      "level": 0,
+      "say": "pulls from the remote",
+      "handler": "git"
+    },
+    "fetch": {
+      "kind": "change",
+      "level": 0,
+      "say": "fetches from the remote",
+      "handler": "git"
+    },
+    "reset": {
+      "kind": "change",
+      "level": 0,
+      "say": "moves the branch pointer",
+      "handler": "git"
+    },
+    "checkout": {
+      "kind": "change",
+      "level": 0,
+      "say": "switches branch",
+      "handler": "git"
+    },
+    "branch": {
+      "kind": "change",
+      "level": 0,
+      "say": "manages branches",
+      "handler": "git"
+    },
+    "commit": {
+      "kind": "change",
+      "level": 0,
+      "say": "records a commit",
+      "handler": "git"
+    },
+    "add": {
+      "kind": "change",
+      "level": 0,
+      "say": "stages tables",
+      "handler": "git"
+    },
+    "merge": {
+      "kind": "change",
+      "level": 0,
+      "say": "merges another branch",
+      "handler": "git"
+    },
+    "tag": {
+      "kind": "change",
+      "level": 0,
+      "say": "manages tags",
+      "handler": "git"
+    },
+    "stash": {
+      "kind": "change",
+      "level": 0,
+      "say": "sets changes aside",
+      "handler": "git"
+    },
+    "rebase": {
+      "kind": "change",
+      "level": 0,
+      "say": "rebases the current branch",
+      "handler": "git"
+    },
+    "remote": {
+      "kind": "change",
+      "level": 0,
+      "say": "manages remotes",
+      "handler": "git"
+    },
+    "filter-branch": {
+      "kind": "change",
+      "level": 0,
+      "say": "rewrites the history",
+      "handler": "git"
+    },
+    "log": {
+      "kind": "change",
+      "level": 0,
+      "say": "shows the commit history",
+      "handler": "git"
+    },
+    "diff": {
+      "kind": "change",
+      "level": 0,
+      "say": "shows changes",
+      "handler": "git"
+    },
+    "status": {
+      "kind": "change",
+      "level": 0,
+      "say": "shows the state of the database",
+      "handler": "git"
+    },
+    "show": {
+      "kind": "change",
+      "level": 0,
+      "say": "shows a commit",
+      "handler": "git"
+    },
+    "revert": {
+      "kind": "change",
+      "level": 0,
+      "say": "undoes a commit with a new commit",
+      "handler": "git"
+    },
+    "cherry-pick": {
+      "kind": "change",
+      "level": 0,
+      "say": "copies commits onto the current branch",
+      "handler": "git"
+    },
+    "blame": {
+      "kind": "change",
+      "level": 0,
+      "say": "shows who changed each row",
+      "handler": "git"
+    },
+    "reflog": {
+      "kind": "change",
+      "level": 0,
+      "say": "shows the reflog",
+      "handler": "git"
+    },
+    "clone": {
+      "kind": "change",
+      "level": 0,
+      "say": "clones a database"
+    },
+    "init": {
+      "kind": "change",
+      "level": 0,
+      "say": "creates a database"
+    },
+    "gc": {
+      "kind": "change",
+      "level": 0,
+      "say": "cleans up the database storage"
+    },
+    "version": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the version"
+    },
+    "dump": {
+      "kind": "read",
+      "level": 0,
+      "say": "exports the database"
+    },
+    "sql-server": {
+      "kind": "exec",
+      "level": 0,
+      "say": "starts a database server"
+    },
+    "table export": {
+      "kind": "read",
+      "level": 0,
+      "say": "exports a table"
+    },
+    "table import": {
+      "kind": "change",
+      "level": 0,
+      "say": "imports a table"
+    },
+    "table rm": {
+      "kind": "destroy",
+      "level": 2,
+      "rule": "H2.drop_table",
+      "say": "drops the table {target}",
+      "target": {
+        "pos": 0
+      }
+    },
+    "sql": {
+      "kind": "change",
+      "level": 0,
+      "say": "runs SQL on a Dolt database",
+      "sql": {
+        "flags": [
+          "-q",
+          "--query"
+        ],
+        "fileFlags": [
+          "-f",
+          "--file"
+        ],
+        "stdin": true,
+        "dialect": "sql"
+      },
+      "valueFlags": [
+        "-q",
+        "--query",
+        "-f",
+        "--file",
+        "-r",
+        "--result-format"
+      ]
+    }
+  }
+}

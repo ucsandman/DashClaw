@@ -1,0 +1,17 @@
+{
+  "tool": "proxychains",
+  "noun": "proxychains",
+  "domain": "proc",
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs proxychains with no command",
+    "handler": "wrap"
+  },
+  "valueFlags": [
+    "-f"
+  ],
+  "aliases": [
+    "proxychains4"
+  ]
+}

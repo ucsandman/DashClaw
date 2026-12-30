@@ -121,10 +121,7 @@
   "create": {
    "kind": "change",
    "level": 0,
-   "say": "creates a migration",
-   "flags": [
-    "database"
-   ]
+   "say": "creates a migration"
   }
  }
 }

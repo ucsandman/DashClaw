@@ -1,0 +1,11 @@
+{
+  "tool": "new-mgdirectoryrolememberbyref",
+  "noun": "the user directory",
+  "domain": "cloud",
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "gives an account a role in the directory",
+    "rule": "G.user_change"
+  }
+}

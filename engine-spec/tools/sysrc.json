@@ -1,0 +1,33 @@
+{
+  "tool": "sysrc",
+  "noun": "FreeBSD start setting",
+  "domain": "sys",
+  "fallback": {
+    "kind": "read",
+    "level": 0,
+    "say": "shows FreeBSD start settings",
+    "when": [
+      {
+        "flag": [
+          "-x"
+        ],
+        "kind": "change",
+        "level": 1,
+        "rule": "N.system_change",
+        "say": "removes a FreeBSD start setting"
+      },
+      {
+        "re": "=",
+        "kind": "change",
+        "level": 1,
+        "rule": "N.system_change",
+        "say": "changes a FreeBSD start setting"
+      }
+    ]
+  },
+  "valueFlags": [
+    "-f",
+    "-j",
+    "-R"
+  ]
+}

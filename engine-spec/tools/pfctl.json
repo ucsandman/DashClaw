@@ -1,0 +1,41 @@
+{
+  "tool": "pfctl",
+  "noun": "the packet filter",
+  "domain": "sys",
+  "valueFlags": [
+    "-s",
+    "-f",
+    "-F",
+    "-a",
+    "-k",
+    "-t",
+    "-T",
+    "-i"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 1,
+    "say": "changes the packet filter",
+    "rule": "G.firewall",
+    "when": [
+      {
+        "flag": [
+          "-s",
+          "-n",
+          "-v"
+        ],
+        "noflag": [
+          "-f",
+          "-e",
+          "-F",
+          "-d",
+          "-k"
+        ],
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "reads the packet filter rules"
+      }
+    ]
+  }
+}

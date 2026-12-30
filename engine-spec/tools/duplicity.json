@@ -1,0 +1,110 @@
+{
+  "tool": "duplicity",
+  "noun": "duplicity",
+  "domain": "sys",
+  "valueFlags": [
+    "--encrypt-key",
+    "--sign-key",
+    "--full-if-older-than",
+    "--include",
+    "--exclude",
+    "--name",
+    "--time",
+    "-t",
+    "--file-to-restore"
+  ],
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "backs up or restores files with duplicity"
+  },
+  "sub": {
+    "collection-status": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists duplicity backups"
+    },
+    "list-current-files": {
+      "kind": "read",
+      "level": 0,
+      "say": "lists the files of a backup"
+    },
+    "verify": {
+      "kind": "read",
+      "level": 0,
+      "say": "checks a backup"
+    },
+    "full": {
+      "kind": "change",
+      "level": 0,
+      "say": "takes a full backup"
+    },
+    "incr": {
+      "kind": "change",
+      "level": 0,
+      "say": "takes a backup of what changed"
+    },
+    "restore": {
+      "kind": "change",
+      "level": 0,
+      "say": "restores files from a backup"
+    },
+    "cleanup": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.backup_prune",
+      "say": "deletes left over files of a backup"
+    },
+    "remove-older-than": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.backup_prune",
+      "say": "deletes old backups by age",
+      "when": [
+        {
+          "noflag": [
+            "--force"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "lists old backups"
+        }
+      ]
+    },
+    "remove-all-but-n-full": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.backup_prune",
+      "say": "deletes all but the newest full backups",
+      "when": [
+        {
+          "noflag": [
+            "--force"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "lists old backups"
+        }
+      ]
+    },
+    "remove-all-inc-of-but-n-full": {
+      "kind": "destroy",
+      "level": 1,
+      "rule": "G.backup_prune",
+      "say": "deletes the older partial backups",
+      "when": [
+        {
+          "noflag": [
+            "--force"
+          ],
+          "kind": "read",
+          "level": 0,
+          "rule": "",
+          "say": "lists old backups"
+        }
+      ]
+    }
+  }
+}

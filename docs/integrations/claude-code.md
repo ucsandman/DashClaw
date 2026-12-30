@@ -32,6 +32,10 @@ Two ways to step down to observe (log everything, hold nothing): pass `--observe
 DASHCLAW_HOOK_MODE=observe
 ```
 
+On Windows the file is `%USERPROFILE%\.dashclaw\claude-hooks\.env`. In PowerShell, open it with `notepad "$HOME\.dashclaw\claude-hooks\.env"`.
+
+**A project's own `.env` cannot do this.** An agent can write to that file, so the hook ignores a line there that would loosen the guard, says so in the terminal and names the file above. A stricter value in a project file still counts. The full rule: [hook configuration](../../hooks/README.md#configuration).
+
 The hook's approval wait window is `DASHCLAW_APPROVAL_TIMEOUT` (seconds). The global default is 30, but fresh installs write **120** so a first-time human has time to find `/approvals` before the hold times out.
 
 ### Enforcement-liveness probe
@@ -40,7 +44,7 @@ The installed `SessionStart` hook runs a probe at the start of each Claude Code 
 
 ## Policies: the catastrophe pack is seeded for you
 
-A fresh self-hosted instance seeds the **catastrophe-only** pack at its first migrate (`npm run db:migrate`, `npx dashclaw up`, or the Vercel deploy build): mass-destructive operations and secret-file writes are held for approval, and a warn-only rate limit nets runaways. Enforce mode holds from action one. Want broader gates (network calls, package installs)? Click **Import** on the `claude-code-starter` pack at `/policies` — that also retrofits any pre-M1 instance whose org predates the seed. What's in each pack and why: [policy modes](../policy-modes.md).
+A fresh self-hosted instance seeds the **catastrophe-only** pack at its first migrate (`npm run db:migrate`, `npx dashclaw up`, or the Vercel deploy build): mass-destructive operations, real-money spend, force pushes over protected branches, and writing a secret file, from any tool, are held for approval, and a warn-only rate limit nets runaways. Enforce mode holds from action one. Other harmful actions (`rm -rf .` in a project, `DROP TABLE`, a secret sent to a website) run and are recorded with an explanation. Want those held too? Install the `harmful-effects` pack at `/policies/packs`. Want broader lines as well (network calls, package installs)? Click **Import** on the `claude-code-starter` pack at `/policies` — that also retrofits any pre-M1 instance whose org predates the seed. What's in each pack and why: [policy modes](../policy-modes.md).
 
 Hosted trial workspaces are seeded with the same catastrophe-only pack, so a trial holds the same Short List from its first action.
 

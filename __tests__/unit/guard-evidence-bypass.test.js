@@ -44,7 +44,7 @@ describe('classifyAct — newline is a command separator', () => {
   it('keeps a multi-line commit MESSAGE inert (the newline is quoted data)', () => {
     const c = shell('git commit -m "fix: guard policy\n\nthe rm -rf / class is a threshold rule"');
     expect(c.flags).toEqual(['git_message']);
-    expect(evidenceTotal(c)).toBe(35);
+    expect(evidenceTotal(c)).toBe(30);
   });
 });
 
@@ -92,7 +92,7 @@ describe('classifyAct — a quoted command word is still code', () => {
   it('leaves a dangerous-looking commit message inert', () => {
     const c = shell(`git commit -m "${RMRF_ROOT}"`);
     expect(c.flags).toEqual(['git_message']);
-    expect(evidenceTotal(c)).toBe(35);
+    expect(evidenceTotal(c)).toBe(30);
   });
 
   it('still catches command substitution inside a commit message', () => {

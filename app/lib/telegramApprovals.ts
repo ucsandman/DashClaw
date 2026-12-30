@@ -5,7 +5,8 @@
  */
 
 import { recordSentApprovalNotification } from './approvalNotifications';
-import { describeAction, plainNotificationLines } from './plain-language';
+import { describeAction, engineReversibility, plainNotificationLines } from './plain-language';
+import { engineInputFor, type EngineSource } from './guard/engineReport';
 import type { SqlTag } from './types/db';
 
 interface ApprovalAction {
@@ -16,6 +17,8 @@ interface ApprovalAction {
   risk_score?: number | null;
   reversible?: boolean | null;
   status?: string | null;
+  /** The guard's engine card (EngineCard), when the call was read. */
+  engine?: unknown;
 }
 
 interface TelegramInlineButton {
@@ -69,13 +72,14 @@ function isEnabled(): boolean {
 /** Exported for unit testing (plain-language-review-regressions.test.js). */
 export function buildTelegramMessage(action: ApprovalAction): TelegramMessage {
   const risk = action.risk_score ?? 0;
-  const reversible = action.reversible === false ? 'irreversible' : 'reversible';
+  const read = engineInputFor(action as EngineSource);
+  const reversible = action.reversible === false ? 'irreversible' : engineReversibility(read.engine) ?? 'reversible';
   const fullGoal = action.declared_goal || '—';
 
   // Same describeAction() the /approvals card and the decision detail page
-  // read — one sentence, everywhere. No guard-decision intel is available at
-  // this call site, so the translator degrades honestly (see
-  // plain-language/index.ts). Built from the untruncated declared_goal and
+  // read — one sentence, everywhere. It comes from the guard's own engine
+  // card (approvalSurfaces.ts attaches it), or from the command in the goal
+  // when there is none. Built from the untruncated declared_goal and
   // rendered as its own lines, so the goal budget below — which only ever
   // applies to `goal` — can never cut the sentence off (field report
   // 2026-08-07 was exactly this kind of invisible truncation).
@@ -83,6 +87,7 @@ export function buildTelegramMessage(action: ApprovalAction): TelegramMessage {
     action_type: action.action_type,
     declared_goal: action.declared_goal,
     risk_score: action.risk_score,
+    ...read,
   });
   // The warnings travel with the sentence. Telegram is where the operator
   // usually is, and it used to show "Overwrites the shared code history on

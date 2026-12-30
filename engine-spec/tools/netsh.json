@@ -21,6 +21,13 @@
         "rule": "H9.firewall",
         "kind": "destroy",
         "level": 2
+      },
+      {
+        "level": 2,
+        "rule": "H5.secret_print",
+        "say": "prints the saved password of a Wi-Fi network",
+        "re": "^[kK][eE][yY]=[cC][lL][eE][aA][rR]$",
+        "kind": "read"
       }
     ]
   },
@@ -44,8 +51,21 @@
           "rule": "H9.firewall",
           "kind": "destroy",
           "level": 2
+        },
+        {
+          "level": 2,
+          "rule": "H5.secret_print",
+          "say": "prints the saved password of a Wi-Fi network",
+          "re": "^[kK][eE][yY]=[cC][lL][eE][aA][rR]$",
+          "kind": "read"
         }
       ]
     }
-  }
+  },
+  "valueFlags": [
+    "-action",
+    "-dir",
+    "-remoteip",
+    "-group"
+  ]
 }

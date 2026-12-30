@@ -21,6 +21,20 @@
         "level": 2,
         "rule": "H4.history_rewrite",
         "say": "rewrites the whole git history in place"
+      },
+      {
+        "all": [
+          {
+            "re": "bfg[^/]*[.]jar$"
+          },
+          {
+            "re": "^(?:/tmp/|/private/tmp/|/var/folders/|[$]TMPDIR|[$]RUNNER_TEMP)[^ ]*(?:[.]git|repo|clone|mirror)"
+          }
+        ],
+        "kind": "change",
+        "level": 0,
+        "rule": "",
+        "say": "rewrites the history of a temporary copy of the repository"
       }
     ]
   },

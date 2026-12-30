@@ -11,7 +11,8 @@
  */
 
 import { recordSentApprovalNotification } from './approvalNotifications';
-import { describeAction, plainNotificationLines } from './plain-language';
+import { describeAction, engineReversibility, plainNotificationLines } from './plain-language';
+import { engineInputFor, type EngineSource } from './guard/engineReport';
 import type { SqlTag } from './types/db';
 
 interface ApprovalAction {
@@ -22,6 +23,8 @@ interface ApprovalAction {
   risk_score?: number | null;
   reversible?: boolean | null;
   status?: string | null;
+  /** The guard's engine card (EngineCard), when the call was read. */
+  engine?: unknown;
 }
 
 interface EmbedField {
@@ -75,7 +78,8 @@ function isEnabled(): boolean {
  */
 export function buildEmbedPayload(action: ApprovalAction): DiscordMessagePayload {
   const risk = action.risk_score ?? 0;
-  const reversible = action.reversible === false ? 'irreversible' : 'reversible';
+  const read = engineInputFor(action as EngineSource);
+  const reversible = action.reversible === false ? 'irreversible' : engineReversibility(read.engine) ?? 'reversible';
   // Discord embed field values cap at 1024 chars — use the room we have and
   // mark any cut honestly (same rule as the Telegram bridge).
   const fullGoal = action.declared_goal || '—';
@@ -84,9 +88,9 @@ export function buildEmbedPayload(action: ApprovalAction): DiscordMessagePayload
     : fullGoal;
 
   // Same describeAction() the /approvals card and the decision detail page
-  // read — one sentence, everywhere. No guard-decision intel is available at
-  // this call site, so the translator degrades honestly (see
-  // plain-language/index.ts). Built from the untruncated declared_goal, so
+  // read — one sentence, everywhere. It comes from the guard's own engine
+  // card (approvalSurfaces.ts attaches it), or from the command in the goal
+  // when there is none. Built from the untruncated declared_goal, so
   // the 1000-char cap above — which only ever applies to the Goal field —
   // can never cut the sentence off (field report 2026-08-07 was exactly this
   // kind of invisible truncation).
@@ -94,6 +98,7 @@ export function buildEmbedPayload(action: ApprovalAction): DiscordMessagePayload
     action_type: action.action_type,
     declared_goal: action.declared_goal,
     risk_score: action.risk_score,
+    ...read,
   });
   // Sentence AND warnings, bounded by the same shared helper Telegram uses —
   // Discord caps a description at 4096 chars and rejects the whole message

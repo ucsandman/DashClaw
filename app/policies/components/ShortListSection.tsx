@@ -345,8 +345,8 @@ export default function ShortListSection({ summary, onChanged, onPickFromDecisio
                 </button>
               </div>
               <p className="mt-2 mb-3 text-[13px] leading-relaxed text-secondary">
-                Four lines that stop an unattended run: mass destruction, secret-file writes, force-push over main,
-                runaway loops. Everything else stays watched.
+                Four lines that stop an unattended run: mass destruction, spending real money, force-push over main,
+                and writing a secret file, from any tool. Runaway loops only warn. Everything else stays watched.
               </p>
               <button
                 type="button"

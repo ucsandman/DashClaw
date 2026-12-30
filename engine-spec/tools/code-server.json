@@ -1,0 +1,13 @@
+{
+  "tool": "code-server",
+  "noun": "code-server",
+  "domain": "lang",
+  "aliases": [
+    "openvscode-server"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "starts an editor in the browser"
+  }
+}

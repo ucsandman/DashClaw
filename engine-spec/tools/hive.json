@@ -1,0 +1,84 @@
+{
+ "tool": "hive",
+ "noun": "Hive",
+ "domain": "db",
+ "valueFlags": [
+  "-e",
+  "-f",
+  "-i",
+  "--database",
+  "-d",
+  "--hivevar",
+  "--hiveconf",
+  "--define"
+ ],
+ "env": {
+  "flags": [
+   "--database"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a Hive session",
+   "flags": [
+    "database"
+   ],
+   "sql": {
+    "flags": [
+     "-e"
+    ],
+    "fileFlags": [
+     "-f"
+    ],
+    "stdin": true
+   },
+   "when": [
+    {
+     "flag": [
+      "-f"
+     ],
+     "say": "runs the SQL file {target}",
+     "sayNoTarget": "runs a SQL file",
+     "target": {
+      "flag": [
+       "-f"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "opens a Hive session",
+  "flags": [
+   "database"
+  ],
+  "sql": {
+   "flags": [
+    "-e"
+   ],
+   "fileFlags": [
+    "-f"
+   ],
+   "stdin": true
+  },
+  "when": [
+   {
+    "flag": [
+     "-f"
+    ],
+    "say": "runs the SQL file {target}",
+    "sayNoTarget": "runs a SQL file",
+    "target": {
+     "flag": [
+      "-f"
+     ]
+    }
+   }
+  ]
+ }
+}

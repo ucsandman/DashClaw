@@ -6,7 +6,27 @@
     "kind": "destroy",
     "level": 2,
     "say": "rewrites the whole git history in place",
-    "rule": "H4.history_rewrite"
+    "rule": "H4.history_rewrite",
+    "when": [
+      {
+        "re": "^(?:/tmp/|/private/tmp/|/var/folders/|[$]TMPDIR|[$]RUNNER_TEMP)",
+        "kind": "change",
+        "level": 0,
+        "rule": "",
+        "say": "rewrites the history of a temporary copy of the repository"
+      },
+      {
+        "flag": [
+          "--version",
+          "--help",
+          "-h"
+        ],
+        "kind": "read",
+        "level": 0,
+        "rule": "",
+        "say": "shows information without changing the history"
+      }
+    ]
   },
   "always": [
     {

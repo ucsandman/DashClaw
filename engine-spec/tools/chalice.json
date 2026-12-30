@@ -1,0 +1,75 @@
+{
+ "tool": "chalice",
+ "noun": "AWS Chalice",
+ "domain": "iac",
+ "valueFlags": [
+  "--stage",
+  "--profile",
+  "--project-dir"
+ ],
+ "env": {
+  "flags": [
+   "--stage",
+   "--profile"
+  ]
+ },
+ "sub": {
+  "delete": {
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.stack_delete",
+   "say": "deletes the deployed Chalice app",
+   "flags": [
+    "destructive"
+   ]
+  },
+  "deploy": {
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "deploys the Chalice app"
+  },
+  "local": {
+   "kind": "exec",
+   "level": 0,
+   "say": "runs the Chalice app locally"
+  }
+ },
+ "verbs": [
+  {
+   "re": "^(?:list|ls|show|get|describe|info|status|logs|log|version|help|inspect|export|diff|plan|validate|config|search|top|history|events)(?:-[a-z-]+)?$",
+   "kind": "read",
+   "level": 0,
+   "say": "reads {noun} information with {sub}"
+  },
+  {
+   "re": "^(?:delete|destroy|remove|rm|purge|terminate|uninstall|drop)(?:-[a-z-]+)?$",
+   "kind": "destroy",
+   "level": 2,
+   "rule": "H3.stack_delete",
+   "say": "deletes {noun} resources with {sub}",
+   "flags": [
+    "destructive"
+   ]
+  },
+  {
+   "re": "^(?:create|update|set|add|deploy|apply|run|start|restart|scale|edit|import|enable|attach|resize|up)(?:-[a-z-]+)?$",
+   "kind": "change",
+   "level": 1,
+   "rule": "G.prod_change",
+   "say": "changes {noun} resources with {sub}"
+  }
+ ],
+ "always": [
+  {
+   "flag": [
+    "--help",
+    "-help"
+   ],
+   "kind": "read",
+   "level": 0,
+   "rule": "",
+   "say": "shows help for {noun}"
+  }
+ ]
+}

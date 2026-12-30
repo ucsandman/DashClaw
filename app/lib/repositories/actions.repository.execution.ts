@@ -1,4 +1,49 @@
 import type { SqlTag } from '../types/db';
+import { sealAllows, storedCallSeal } from '../guard/call-fingerprint';
+
+/** Approvals of look-alike calls to compare. Past it the call is held again. */
+const GRANT_CANDIDATES = 20;
+
+/**
+ * The unused operator approval that covers this call, or undefined. Read only.
+ * `callSeal` narrows it further: masking can make two calls share an act hash,
+ * so an approval whose own call was sealed covers that call alone.
+ */
+export async function findOperatorApprovalGrant(sql: SqlTag, orgId: string, input: {
+  agentId: string; actionType: string | null; declaredGoal: string; actHash: string | null;
+  principalId: string | null; actionId: string | null; windowMinutes: number; callSeal: string | null;
+}) {
+  const rows = await sql`
+    SELECT approval.action_id, approval.approved_by, approval.act_content_hash, approval.guard_decision_id,
+      held.context AS held_context
+    FROM action_records AS approval
+    LEFT JOIN guard_decisions held ON held.id = approval.guard_decision_id AND held.org_id = approval.org_id
+    WHERE approval.org_id = ${orgId}
+      AND approval.agent_id = ${input.agentId}
+      AND approval.declared_goal = ${input.declaredGoal}
+      AND (${input.actionType}::text IS NULL OR approval.action_type = ${input.actionType})
+      AND approval.act_content_hash IS NOT DISTINCT FROM ${input.actHash}::text
+      AND approval.execution_protocol = 1
+      AND (${input.principalId}::text IS NULL
+        OR approval.created_by = ${input.principalId}
+        OR (approval.action_type = 'containment_promote' AND EXISTS (
+          SELECT 1 FROM action_records origin WHERE origin.action_id = approval.parent_action_id
+            AND origin.org_id = approval.org_id AND origin.agent_id = approval.agent_id
+            AND origin.created_by = ${input.principalId}
+        )))
+      AND approval.approved_by IS NOT NULL
+      AND approval.approved_by <> ''
+      AND approval.approved_at > NOW() - make_interval(mins => ${input.windowMinutes})
+      AND approval.approval_grant_used_at IS NULL
+      AND approval.execution_claimed_at IS NULL
+      AND approval.status = 'running' AND approval.outcome_status = 'pending'
+    ORDER BY (approval.action_id = ${input.actionId}) DESC NULLS LAST, approval.approved_at DESC
+    LIMIT ${GRANT_CANDIDATES}
+  ` as Array<{ action_id: string; approved_by: string; act_content_hash: string | null;
+    guard_decision_id?: string | null; held_context?: unknown }>;
+  // A row with no decision link predates the link and has no seal to compare.
+  return rows.find((r) => sealAllows(r.guard_decision_id ? storedCallSeal(r.held_context) : null, input.callSeal));
+}
 
 export async function findPlanExecutionAuthority(sql: SqlTag, orgId: string, input: {
   agentId: string; actionType: string; declaredGoal: string; actHash: string | null;

@@ -1,0 +1,21 @@
+{
+  "tool": "elixir",
+  "noun": "Elixir",
+  "domain": "lang",
+  "valueFlags": [
+    "-e",
+    "-r",
+    "-S",
+    "-pa",
+    "--eval"
+  ],
+  "fallback": {
+    "kind": "exec",
+    "level": 0,
+    "say": "runs the Elixir script {target}",
+    "target": {
+      "pos": 0
+    },
+    "sayNoTarget": "runs Elixir code"
+  }
+}

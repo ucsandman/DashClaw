@@ -329,6 +329,23 @@ describe('/api/actions POST', () => {
     mockFindInheritedConfidence.mockResolvedValue(null);
   });
 
+  describe('the reading the hook sends in intel.engine', () => {
+    const post = (intel) => POST(makeRequest('http://localhost/api/actions', {
+      headers: { 'x-org-id': 'org_1' }, body: { ...validBody, intel },
+    }));
+
+    it('reaches this route\'s own evaluation, so a call the guard held is not filed as running', async () => {
+      const engine = { verdict: 'hold', rules: ['H1.home'], flags: ['engine_hold', 'protected_target'] };
+      await post({ engine, tool_call_clipped: true, branch: { ahead: 1 } });
+      expect(mockEvaluateGuard.mock.calls[0][1].intel).toEqual({ engine, tool_call_clipped: true });
+    });
+
+    it.each([undefined, 'x', {}, { engine: 'hold' }, { branch: { ahead: 1 } }])('adds nothing without one: %j', async (intel) => {
+      await post(intel);
+      expect(mockEvaluateGuard.mock.calls[0][1]).not.toHaveProperty('intel');
+    });
+  });
+
   describe('confidence inheritance from a prior guard decision', () => {
     it('a record stating no confidence inherits the matching guard decision\'s stated confidence', async () => {
       mockFindInheritedConfidence.mockResolvedValue({ confidence: 80, decisionId: 'act_gd_0123456789abcdef' });

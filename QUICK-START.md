@@ -104,7 +104,7 @@ The starter uses `runGoverned`: policy check, action record, approval when requi
 
 ### See the approval gate fire
 
-A fresh self-hosted instance seeds the **catastrophe-only** pack. It holds classified protected-target destruction, real-money spend, force pushes, and secret-file writes. A high risk score or ordinary project deletion alone is not a protected-target event. For a harmless approval demonstration, configure a temporary Short List rule for the starter simulation in `/policies`, run it, and choose **Allow** or **Deny** at `/approvals`. Do not use real destructive operations or secret-file writes just to trigger a hold. Broader packs are available in `/policies/packs`; review their installed tier before expecting them to interrupt.
+A fresh self-hosted instance seeds the **catastrophe-only** pack. It holds only catastrophes: destroying a filesystem root, a drive, a home folder, a system tree or a raw device, spending real money, force pushing over a protected branch, and writing a secret file, from any tool (`echo PORT=3000 >> .env` too). Other harmful actions, such as `rm -rf .` in a project, `DROP TABLE` or sending `.env` to a website, run. They are recorded in the ledger with one plain sentence that says what they do. To hold those too, install **Hold every harmful effect** from `/policies/packs`. For a harmless approval demonstration, configure a temporary Short List rule for the starter simulation in `/policies`, run it, and choose **Allow** or **Deny** at `/approvals`. Do not use real destructive operations or secret-file writes just to trigger a hold. Broader packs are available in `/policies/packs`; review their installed tier before expecting them to interrupt.
 
 ### Connect your own agent
 

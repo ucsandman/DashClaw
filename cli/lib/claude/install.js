@@ -55,9 +55,15 @@ const HOOK_FILES = [
 // a dangling command), so the enforcement-liveness verdict lands on /setup
 // automatically after the first governed session. dashclaw_scope_sync.py
 // (SessionStart, role_constraint blocked_tools -> permissions.deny) is the
-// same pattern.
-const OPTIONAL_HOOK_FILES = ['enforcement_liveness_probe.py', 'dashclaw_scope_sync.py'];
+// same pattern. dashclaw_db_containment.py is imported by the pre and post
+// hooks: without it a database call can never be contained, only held.
+const OPTIONAL_HOOK_FILES = [
+  'enforcement_liveness_probe.py', 'dashclaw_scope_sync.py', 'dashclaw_db_containment.py',
+];
 const HOOK_INTEL_DIR = 'dashclaw_agent_intel';
+// The effect engine. Skipped when a checkout or bundle predates it: the hook
+// then sends every governed call to the server, as before.
+const HOOK_ENGINE_DIR = 'dashclaw_engine';
 const HOOKS_BUNDLE_PATH = '/downloads/dashclaw-claude-code-hooks.zip';
 
 export const DEFAULT_AGENT_ID = 'claude-code';
@@ -155,6 +161,8 @@ function copyHooksFromRepo(hooksSrc, hooksDst) {
     throw new Error(`Required intel module missing: ${intelSrc}`);
   }
   copyDirRecursive(intelSrc, join(hooksDst, HOOK_INTEL_DIR));
+  const engineSrc = join(hooksSrc, HOOK_ENGINE_DIR);
+  if (existsSync(engineSrc)) copyDirRecursive(engineSrc, join(hooksDst, HOOK_ENGINE_DIR));
 }
 
 function extractZip(zipPath, destDir) {
@@ -200,12 +208,19 @@ async function downloadHooksBundle(endpoint, hooksDst, { fetchImpl = fetch } = {
 // Claude Code settings.json merge
 // ---------------------------------------------------------------------------
 
+// Claude Code reads '*' as every tool. A list of names went stale with each new
+// tool (PowerShell, NotebookEdit and the schedulers ran without a check), and
+// the hook itself lets reads through on this machine without a network call.
+const PRE_MATCHER = '*';
+// Outcomes are only recorded for the tools that change something.
+const POST_MATCHER = 'Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|mcp__.*';
+
 const HOOK_EVENTS = {
   // timeout is SECONDS (Claude Code hook schema). 3600000 was a ms value in a
   // seconds field: seconds*1000 overflows the harness's 32-bit timer, the hook
   // is cancelled instantly, and every block/approval wait FAILS OPEN.
-  PreToolUse: { matcher: 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|Skill|mcp__.*', script: 'dashclaw_pretool.py', timeout: 3660 },
-  PostToolUse: { matcher: 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|mcp__.*', script: 'dashclaw_posttool.py' },
+  PreToolUse: { matcher: PRE_MATCHER, script: 'dashclaw_pretool.py', timeout: 3660 },
+  PostToolUse: { matcher: POST_MATCHER, script: 'dashclaw_posttool.py' },
   Stop: { script: 'dashclaw_stop.py' },
   // Enforcement-liveness probe (v8.2): runs once at session start, self-throttles
   // to once/12h, detaches, and files a verdict at /setup. `optional` means the
@@ -487,7 +502,8 @@ export async function installClaude({
     logger.log('     resumes in the session the moment you approve.');
     logger.log(`  4. See the full held -> approved -> executed record at ${endpoint}/decisions.`);
     logger.log(`  The enforcement-liveness verdict appears at ${endpoint}/setup after your first session.`);
-    logger.log('  To step back down: re-install with --observe, or edit DASHCLAW_HOOK_MODE=observe in the .env.');
+    logger.log('  To step back down: re-install with --observe, or set');
+    logger.log(`  DASHCLAW_HOOK_MODE=observe in ${hookEnvPath}. A project .env cannot do that.`);
   } else {
     logger.log('  Done. Claude Code is governed by DashClaw (observe mode).');
     logger.log('');

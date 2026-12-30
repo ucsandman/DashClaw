@@ -1,0 +1,51 @@
+{
+ "tool": "cypher-shell",
+ "noun": "Neo4j",
+ "domain": "db",
+ "valueFlags": [
+  "-a",
+  "--address",
+  "--uri",
+  "-u",
+  "--username",
+  "-p",
+  "--password",
+  "-d",
+  "--database",
+  "-f",
+  "--file",
+  "--format",
+  "-P",
+  "--param",
+  "--encryption"
+ ],
+ "env": {
+  "flags": [
+   "-a",
+   "--address",
+   "--uri",
+   "-d",
+   "--database"
+  ]
+ },
+ "sub": {
+  "": {
+   "kind": "exec",
+   "level": 0,
+   "say": "opens a Neo4j session",
+   "handler": "cypher",
+   "flags": [
+    "database"
+   ]
+  }
+ },
+ "fallback": {
+  "kind": "exec",
+  "level": 0,
+  "say": "opens a Neo4j session",
+  "handler": "cypher",
+  "flags": [
+   "database"
+  ]
+ }
+}

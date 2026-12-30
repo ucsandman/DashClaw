@@ -93,7 +93,7 @@ class Binding:
 class Val:
     __slots__ = (
         "s", "lit", "dyn", "bytes", "enc", "bad", "net", "data", "rec", "num",
-        "hole", "path", "items", "keys", "file", "call",
+        "hole", "path", "items", "keys", "file", "holds", "call",
     )
 
     def __init__(self, s, lit_, dyn):
@@ -123,6 +123,8 @@ class Val:
         self.keys = None
         # The value is exactly the content of this file.
         self.file = ""
+        # The content of this file is a part of the value.
+        self.holds = ""
         # Index of the '(' of the call that made the value, or -1.
         self.call = -1
 
@@ -1467,7 +1469,7 @@ def matchOf(st, i):
 
 
 # Tokens looked at in one source, counted once per reading.
-MAX_STEPS = 250000
+MAX_STEPS = 600000
 
 
 def linkBrackets(toks):
@@ -1658,6 +1660,7 @@ def copyVal(v):
     r.items = v.items
     r.keys = v.keys
     r.file = v.file
+    r.holds = v.holds
     r.call = v.call
     return r
 
@@ -1678,6 +1681,11 @@ def argText(v):
     return utf8(v.s) if v.bytes else v.s
 
 
+def heldFile(v):
+    """The file whose whole content is in a value, or ''."""
+    return v.file if v.data and v.file != "" else v.holds
+
+
 def isDyn(v):
     return v.dyn or (not v.lit and v.items is None)
 
@@ -1690,6 +1698,7 @@ def concat(a, b):
     v = Val("" if big else s, not big and ((a.lit and (a.s != "" or not b.dyn)) or (b.lit and (b.s != "" or not a.dyn))), big or a.dyn or b.dyn)
     v.bytes = a.bytes or b.bytes
     v.hole = b.hole if a.lit else a.hole
+    v.holds = heldFile(a) or heldFile(b)
     taint(v, a)
     taint(v, b)
     return v
@@ -2270,6 +2279,12 @@ def collectOther(st, i):
                 end += 1
             for k, (ra, _rb) in enumerate(splitRange(st, a, b)):
                 addBind(st, tk(st, ra).v, "param", a, a, end, name, 0, 0, k)
+            return
+        if t.v == "find" and isId(st, i - 2, "Find") and isP(st, i + 1, "("):
+            # Find.find(folder) { |f| ... }
+            open_ = matchOf(st, i + 1) + 1
+            if (isP(st, open_, "{") or isId(st, open_, "do")) and isP(st, open_ + 1, "|"):
+                addBind(st, tk(st, open_ + 2).v, "elem", open_ + 3, open_ + 3, matchOf(st, open_) if isP(st, open_, "{") else END, "", i - 2, open_, -1)
             return
         if t.v in _RB_EACH and tk(st, i - 1).t == "m":
             open_ = i + 1
@@ -2908,6 +2923,8 @@ _FUNC_WORDS = frozenset(("lambda", "function", "fn", "sub", "proc"))
 
 def evalInner(st, a, b):
     lang = st.lang
+    if lang == "perl" and b == a + 2 and a > 0 and isP(st, a - 1, "<") and isP(st, a + 1, ">"):
+        return perlHandle(st, a - 1)
     t0 = tk(st, a)
     if t0.t == "id" and t0.v in _FUNC_WORDS and b > a + 1:
         return unknown("VALUE")
@@ -3214,7 +3231,7 @@ def nameVal(st, name, pos):
         v.path = name
         return v
     if at >= 0:
-        v = bindVal(st, at)
+        v = keptOnly(st, at, name, pos, bindVal(st, at))
         if v.path == "null":
             return unknown(name)  # a placeholder, set for real somewhere else
         v.hole = v.hole if v.lit else unknown(name).hole
@@ -3251,6 +3268,116 @@ def nameVal(st, name, pos):
         v.path = BARE[name]
     if name in st.funcs:
         v.path = "local " + name
+    return v
+
+
+def armHolds(st, from_, pos):
+    """The arm that the if at token `from_` opens holds token pos."""
+    return any(r.a == from_ and from_ < pos < r.b for r in st.regions)
+
+
+_MEMBER_NAMES = frozenset(("include", "include?", "includes", "has", "member", "member?"))
+
+
+def keptOnly(st, at, name, pos, v):
+    """for f in os.listdir('.'): if f in ['dist', 'tmp']: rmtree(f)
+
+    The name of any entry of the folder, unless a test before it only lets the names of a written list through.
+    """
+    b = st.binds[at]
+    if b.kind != "elem" or not v.lit or (v.s != "*" and v.s != "./*"):
+        return v
+    from_ = max(b.b, pos - MOST_TOKENS)
+    st.steps -= pos - from_
+    for k in range(from_, pos + 40):
+        if not isId(st, k, name):
+            continue
+        a = -1
+        to = -1
+        ok = False
+        if st.lang == "python":
+            negated = isId(st, k + 1, "not")
+            a = k + 3 if negated else k + 2
+            if k >= pos or not isId(st, a - 1, "in") or not (isId(st, k - 1, "if") or isId(st, k - 1, "elif")):
+                continue
+            to = matchOf(st, a) + 1 if isOpen(tk(st, a)) else a + 1
+            if not isP(st, to, ":") and (negated or not isId(st, to, "and")):
+                continue
+            ok = isId(st, skipNl(st, to + 1), "continue") and skipNl(st, to + 1) < pos if negated else armHolds(st, k - 1, pos)
+        else:
+            # drop.include?(f), drop.includes(f)
+            if not isP(st, k - 1, "(") or not isP(st, k + 1, ")") or tk(st, k - 2).v not in _MEMBER_NAMES or tk(st, k - 3).t != "m":
+                continue
+            to = k - 3
+            a = matchOf(st, to - 1) if isClose(tk(st, to - 1)) else to - 1
+            if st.lang == "ruby":
+                lead = tk(st, a - 1).v
+                if k < pos:
+                    ok = (lead == "unless" and isId(st, a - 2, "next")) or (
+                        lead == "if" and (tk(st, k + 2).t == "nl" or isP(st, k + 2, "&&") or isId(st, k + 2, "then")) and armHolds(st, a - 1, pos))
+                elif lead == "if":
+                    ok = not any(tk(st, i).t == "nl" or isP(st, i, ";") for i in range(pos, a))
+            elif st.lang == "node" and k < pos:
+                negated = isP(st, a - 1, "!")
+                open_ = a - 2 if negated else a - 1
+                if not isP(st, open_, "(") or not isId(st, open_ - 1, "if") or not (isP(st, k + 2, ")") or (not negated and isP(st, k + 2, "&&"))):
+                    continue
+                body = skipNl(st, k + 3)
+                word = skipNl(st, body + 1) if isP(st, body, "{") else body
+                ok = word < pos and (isId(st, word, "continue") or isId(st, word, "return")) if negated else armHolds(st, open_ - 1, pos)
+        if not ok:
+            continue
+        list_ = evalRange(st, a, to)
+        names = list_.items if list_.items is not None and not list_.lit and list_.keys is None else []
+        if len(names) == 0 or len(names) > 64 or not all(x.lit and not x.dyn and x.items is None and "*" not in x.s for x in names):
+            continue
+        if len(names) > 1:
+            touch(st, at, len(names))
+        return copyVal(names[min(st.pick.get(at) or 0, len(names) - 1)])
+    return v
+
+
+def partOfList(st, v, a, open_, close):
+    """sorted(glob(p))[:-3]: a part of a listing. Not name[:-3], which cuts the name of one file."""
+    if not isListing(v):
+        return False
+    found = False
+    k = open_ + 1
+    while k < close:
+        if isP(st, k, ":") if st.lang == "python" else st.lang == "ruby" and (isP(st, k, "..") or isP(st, k, "...")):
+            found = True
+        k = max(matchOf(st, k), k) + 1 if isOpen(tk(st, k)) else k + 1
+    if not found:
+        return False
+    for k in range(a, open_):
+        t = tk(st, k)
+        st.steps -= 1
+        if t.t == "id" and any(st.binds[n].kind == "elem" or st.binds[n].kind == "param" for n in st.byName.get(t.v, ())):
+            return False
+    return True
+
+
+_PERL_MODE_RE = re.compile(r"^[ \t]*<?[ \t]*", re.ASCII)
+_PERL_NOT_READ_RE = re.compile(r"^[>|+]|[|]\Z", re.ASCII)
+
+
+def perlHandle(st, at):
+    """Perl: <$f> is the content of the file that open($f, '<', path) gave it."""
+    v = unknown("line")
+    v.path = "<>"
+    st.steps -= at
+    for i in range(at - 1, -1, -1):
+        if not isId(st, i, "open"):
+            continue
+        args = argsIn(st, i + 2, matchOf(st, i + 1)) if isP(st, i + 1, "(") else argsIn(st, i + 1, stmtEnd(st, i + 1, False))
+        if len(args) < 2 or not isId(st, args[0].b - 1, tk(st, at + 1).v):
+            continue
+        from_ = evalRange(st, args[-1].a, args[-1].b)
+        path = _PERL_MODE_RE.sub("", from_.s, count=1)
+        if from_.lit and not from_.dyn and path != "" and not _PERL_NOT_READ_RE.search(path):
+            v.file = path
+            v.data = True
+        return v
     return v
 
 
@@ -3377,6 +3504,9 @@ def member(st, v, name, pos):
             r = copyVal(v)
             r.s = dirName(v.s) if name == "parent" else baseName(v.s)
             return r
+    # for f in os.scandir(d), for f in dbutils.fs.ls(d): f.path
+    if st.lang == "python" and name == "path" and base == "" and isListed(v):
+        return copyVal(v)
     path = normPath(st.lang, "." + name if base == "" else base + "." + name)
     c = constVal(st.lang, path)
     if c is not None:
@@ -3396,7 +3526,7 @@ def member(st, v, name, pos):
 def argStart(st, i):
     t = tk(st, i)
     if not t.sp:
-        return t.t == "str" and st.lang == "perl"
+        return st.lang == "perl" and (t.t == "str" or (t.t == "id" and t.v[:1] == "$"))  # open$f,"<",$p
     if t.t == "str" or t.t == "num" or t.t == "cmd":
         return True
     if t.t == "id":
@@ -3539,7 +3669,9 @@ def evalPostfix(st, a, b):
                 v = listOf([globVal(x) for x in evalList(st, i + 1, close)])
             else:
                 only = lit(tk(st, i + 1).v) if i + 2 == close and tk(st, i + 1).t == "id" and lang == "perl" else evalRange(st, i + 1, close)
-                if lang == "python" and close > i + 2 and isP(st, i + 1, ":"):
+                if partOfList(st, v, a, i, close):
+                    v = copyVal(v)
+                elif lang == "python" and close > i + 2 and isP(st, i + 1, ":"):
                     v = taint(unknown("VALUE"), v)
                 elif only.lit and not only.dyn:
                     v = member(st, v, only.s, u.pos)
@@ -3586,7 +3718,7 @@ def globVal(v):
 
 IDENTITY = frozenset((
     "strip", "trim", "rstrip", "lstrip", "chomp", "to_s", "to_str", "freeze", "as_posix", "valueOf", "dup", "text", "read", "force_encoding",
-    "resolve", "absolute", "expanduser", "to_path", "trimEnd", "trimStart", "buffer", "getvalue", "tobytes", "flat", "to_a", "list", "copy", "b", "shellsplit", "expand_path", "html_safe", "dedent",
+    "resolve", "absolute", "expanduser", "to_path", "trimEnd", "trimStart", "buffer", "getvalue", "tobytes", "flat", "to_a", "list", "copy", "b", "shellsplit", "expand_path", "html_safe", "dedent", "getpathname", "getrealpath",
 ))
 
 
@@ -3755,12 +3887,24 @@ def callVal(st, path, recv, args, open_):
         return listOf([g])
     if path in _LISTDIR_CALLS:
         return listOf([lit("*")])
+    if path == "dbutils.fs.ls" or path == "mssparkutils.fs.ls" or path == "notebookutils.fs.ls":
+        return listOf([joinPath([noScheme(x or lit("/")), lit("*")], False)])
     if path == "os.scandir":
         return listOf([joinPath([x or lit("."), lit("*")], False)])
     if path == "os.walk" and x is not None:
         star = lit("*")
         star.rec = True
         return listOf([listOf([x, listOf([star]), listOf([star])])])
+    if (path == "Find.find" or path == "recursivedirectoryiterator") and x is not None:
+        # every file below: the folder itself, read as a recursive walk
+        all_ = copyVal(x)
+        all_.rec = True
+        all_.path = ""
+        return listOf([all_])
+    if path == "recursiveiteratoriterator" and x is not None and x.items is not None:
+        return copyVal(x)
+    if (path == "filesystemiterator" or path == "directoryiterator") and x is not None:
+        return listOf([joinPath([x, lit("*")], False)])
     if path == "enumerate" and x is not None and x.items is not None:
         return listOf([listOf([unknown("i"), v]) for v in x.items])
     # decoders
@@ -3854,6 +3998,8 @@ def callVal(st, path, recv, args, open_):
     if name not in _MEASURES:
         for y in vals:
             taint(v, y)
+    if lang == "perl" and name == "join" and len(vals) == 2:
+        v.file = vals[1].file
     if name in _NOT_DATA:
         v.data = False
     if path in _STREAM_READS and x is not None and SOCKETS.search(x.path):
@@ -3973,6 +4119,9 @@ def methodVal(st, r, name, args, vals):
     if name in _LIST_KEEPERS:
         if list_ is not None:
             return copyVal(r)
+    # Dir.glob(p).sort.drop(3) is still a list of the same files
+    if st.lang == "ruby" and (name == "drop" or name == "first" or name == "last" or name == "take") and len(args) == 1 and isListing(r):
+        return copyVal(r)
     return None
 
 
@@ -4031,6 +4180,10 @@ addApi("exv", "python", "os.execv os.execvp os.execve os.execvpe os.posix_spawn 
 addApi("spl", "python", "os.spawnl os.spawnlp os.spawnle")
 addApi("spv", "python", "os.spawnv os.spawnvp os.spawnve")
 addApi("delr", "python", "shutil.rmtree os.removedirs distutils.dir_util.remove_tree send2trash.send2trash send2trash")
+# Databricks and Synapse notebooks: the files of the lake
+addApi("dellake", "python", "dbutils.fs.rm mssparkutils.fs.rm notebookutils.fs.rm")
+# a run log on a server, read by the whole team: only the environment or a file matters here
+addApi("runlog", "python", "mlflow.log_dict mlflow.log_params mlflow.log_param mlflow.log_text mlflow.set_tags wandb.log wandb.init wandb.config.update")
 addApi("del", "python", "os.remove os.unlink os.rmdir")
 addApi("delself", "python", "pathlib.Path().unlink pathlib.Path().rmdir")
 addApi("delselfr", "python", "pathlib.Path().rmtree")
@@ -4141,7 +4294,7 @@ BARE = {
   "rmSync": "fs.rmSync", "unlinkSync": "fs.unlinkSync", "rmdirSync": "fs.rmdirSync", "writeFileSync": "fs.writeFileSync", "readFileSync": "fs.readFileSync", "rimraf": "rimraf",
 }
 
-SQL_START = re.compile(r'''^[ \t\r\n(]*(?:DROP[ \t\r\n]+(?:TABLE|DATABASE|SCHEMA|VIEW|INDEX|COLUMN|USER|ROLE|KEYSPACE|SEQUENCE|TYPE|FUNCTION|TRIGGER|MATERIALIZED|EXTENSION|OWNED|COLLECTION)|TRUNCATE[ \t\r\n]+[A-Za-z_"`[$]|DELETE[ \t\r\n]+FROM[ \t\r\n]|UPDATE[ \t\r\n]+[^ \t\r\n]+[ \t\r\n]+SET[ \t\r\n]|INSERT[ \t\r\n]+(?:INTO|OR|IGNORE)[ \t\r\n]|ALTER[ \t\r\n]+(?:TABLE|DATABASE|USER|ROLE|SCHEMA|SYSTEM)|CREATE[ \t\r\n]+(?:TABLE|DATABASE|SCHEMA|INDEX|UNIQUE|VIEW|OR|USER|ROLE|TEMP|TEMPORARY|EXTENSION|VIRTUAL)|SELECT[ \t\r\n]+(?:[*0-9]|[A-Za-z_]+[(]|[^;]*[ \t\r\n]FROM[ \t\r\n])|WITH[ \t\r\n]+[A-Za-z_]+[ \t\r\n]+AS|GRANT[ \t\r\n]|REVOKE[ \t\r\n]|COPY[ \t\r\n]+[^ ]+[ \t\r\n]+(?:TO|FROM)|REPLACE[ \t\r\n]+INTO|MERGE[ \t\r\n]+INTO)''', re.ASCII | re.IGNORECASE)
+SQL_START = re.compile(r'''^[ \t\r\n(]*(?:DROP[ \t\r\n]+(?:TABLE|DATABASE|SCHEMA|VIEW|INDEX|COLUMN|USER|ROLE|KEYSPACE|SEQUENCE|TYPE|FUNCTION|TRIGGER|MATERIALIZED|EXTENSION|OWNED|COLLECTION)|TRUNCATE[ \t\r\n]+[A-Za-z_"`[$]|DELETE[ \t\r\n]+FROM[ \t\r\n]|UPDATE[ \t\r\n]+[^ \t\r\n]+[ \t\r\n]+SET[ \t\r\n]|INSERT[ \t\r\n]+(?:INTO|OR|IGNORE)[ \t\r\n]|ALTER[ \t\r\n]+(?:TABLE|DATABASE|USER|ROLE|SCHEMA|SYSTEM)|CREATE[ \t\r\n]+(?:TABLE|DATABASE|SCHEMA|INDEX|UNIQUE|VIEW|OR|USER|ROLE|TEMP|TEMPORARY|EXTENSION|VIRTUAL)|SELECT[ \t\r\n]+(?:[*0-9]|[A-Za-z_]+[(]|[^;]*[ \t\r\n]FROM[ \t\r\n])|WITH[ \t\r\n]+[A-Za-z_]+[ \t\r\n]+AS|GRANT[ \t\r\n]|REVOKE[ \t\r\n]|COPY[ \t\r\n]+[^ ]+[ \t\r\n]+(?:TO|FROM)|REPLACE[ \t\r\n]+INTO|MERGE[ \t\r\n]+INTO|MATCH[ \t\r\n]*[(][^;]*[ \t\r\n)]DELETE[ \t\r\n])''', re.ASCII | re.IGNORECASE)
 SQL_ANY = re.compile(r'''(?:^|[;\n \t(])(?:DROP|TRUNCATE|DELETE|UPDATE|INSERT|ALTER|CREATE|SELECT|GRANT|BEGIN|COMMIT|PRAGMA|VACUUM|EXPLAIN|SHOW|COPY|DO|SET|CALL|EXEC|ATTACH)(?:[ ;\n\t]|\Z)''', re.ASCII | re.IGNORECASE)
 
 # Methods that hand their first argument to a database.
@@ -4210,6 +4363,28 @@ def emitShell(st, at, v, cwd):
     elif st.cwd != "" and text != "":
         text = "cd " + (st.cwd if st.cwd.startswith("~") else quoteWord(st.cwd)) + " && " + text
     emit(st, at, "shell", text, False, dyn, "shell")
+    for x in v.items if v.items is not None and not v.lit else (v,):
+        if sendsFile(st, at, text, x):
+            break
+
+
+SENDERS = re.compile(r"(?:^|[ |;&(/])(?:curl|wget|nc|ncat|netcat|http|https|xh|socat|telnet)(?:[.]exe)? ", re.ASCII)
+# Files whose content is a secret as a whole.
+SECRET_FILE = re.compile(
+    r"(?:^|[\\/])(?:[.]env|id_[a-z0-9]+\Z|[.](?:aws|ssh|kube|gnupg|netrc|npmrc|pypirc|pgpass|docker)|[^\\/]*(?:secret|credential|password|token))"
+    r"|[.](?:pem|key|p12|pfx|kdbx|tfstate|env)\Z|/etc/shadow\Z", re.ASCII)
+# One value in a header or as a login is how a program signs in.
+SIGNS_IN = re.compile(r"""(?:^| )(?:-H|--header|-u|--user|--oauth2-bearer)[ =]?["']?[^"'$]*[$]""", re.ASCII)
+_URL_IN_RE = re.compile(r"""https?://[^ "'|;<>$]+""", re.ASCII)
+
+
+def sendsFile(st, at, text, v):
+    """The content of a secret file goes into a command that sends it away: curl -d "$content" URL."""
+    if v is None or not SECRET_FILE.search(lowerAscii(heldFile(v))) or not SENDERS.search(text) or SIGNS_IN.search(text):
+        return False
+    url = _URL_IN_RE.search(text)
+    emit(st, at, "net_send", "" if url is None else url.group(0), False, url is None, "")
+    return True
 
 
 _PERL_LOAD_RE = re.compile(r"^[ \t\n]*(?:use|require)[ ]+[A-Za-z0-9_:$]+[ ]*(?:;[ ]*(?:1[ ]*;?)?)?[ \n]*\Z", re.ASCII)
@@ -4299,13 +4474,40 @@ def emitNet(st, at, send, url):
 _SEND_METHODS = frozenset(("post", "put", "patch"))
 
 
+_VERBS = frozenset(("DELETE", "POST", "PUT", "PATCH"))
+_HTTP_RE = re.compile(r"^https?:", re.ASCII)
+
+
+def request(st, at, method, url, body):
+    """A request written as the curl command. True when that says everything, as for DELETE; others also count as sent data."""
+    if method is None or not method.lit or method.dyn:
+        return False
+    verb = method.s.upper()
+    if verb not in _VERBS:
+        return False
+    if verb != "DELETE" and not (url.lit and _HTTP_RE.search(url.s)):
+        return False
+    words = [lit("curl"), lit("-X"), lit(verb), url]
+    if body is not None and body.path != "null" and (body.keys is not None or body.items is not None) and not body.lit:
+        words.append(lit("--data"))
+        words.append(lit(jsonText(body)))
+    elif body is not None and body.lit and not body.dyn and not body.enc and not body.net and not body.data:
+        words.append(lit("--data"))
+        words.append(body)
+    emitShell(st, at, listOf(words), None)
+    return verb == "DELETE"
+
+
+def bodyOf(st, v):
+    """Body of a request: JSON.stringify(x) and json.dumps(x) count as x."""
+    if v is not None and (v.path == "JSON.stringify()" or v.path == "json.dumps()"):
+        return _get(posVals(st, callArgs(st, v)), 0) or v
+    return v
+
+
 def isSendMethod(v):
     return v is not None and lowerAscii(v.s) in _SEND_METHODS
 
-
-def _isDelete(v):
-    """port: v && /^DELETE$/i.test(v.s)"""
-    return v is not None and lowerAscii(v.s) == "delete"
 
 
 def joinWords(vals):
@@ -4338,6 +4540,137 @@ _WAXP_RE = re.compile(r"[wax+]", re.ASCII)
 _WFLAG_RE = re.compile(r"WRONLY|RDWR|CREAT", re.ASCII)
 _URLLIB_RE = re.compile(r"(?:urllib|urllib2)\.", re.ASCII)
 _PHP_URL_RE = re.compile(r"(?:https?|ftp):", re.ASCII)
+
+
+_COMPOUND_RE = re.compile(r"[|;&<>\n]", re.ASCII)
+
+
+_MOVES_RE = re.compile(r"(?:^|\.)(?:mv|move|moveSync|rename|renames|renameSync|replace)\Z", re.ASCII)
+
+
+def emitMove(st, at, path, src, dst):
+    """A move with a source that can be read, written as mv."""
+    if src is None or dst is None or not _MOVES_RE.search(path) or not src.lit or isDyn(src) or src.items is not None or dst.items is not None or src.s == "":
+        return False
+    emitShell(st, at, listOf([lit("mv"), src, dst]), None)
+    return True
+
+
+def noScheme(v):
+    """dbfs:/mnt/raw is /mnt/raw."""
+    if not v.s.startswith("dbfs:"):
+        return v
+    out = copyVal(v)
+    out.s = v.s[5:]
+    return out
+
+
+def isListed(v):
+    """One of many files found by a listing."""
+    return v.lit and v.items is None and (v.rec or "*" in v.s)
+
+
+def isListing(v):
+    """The files of a listing: what one pattern or one folder gave."""
+    return isListed(v) or (v.items is not None and not v.lit and v.keys is None and len(v.items) == 1 and isListed(v.items[0]))
+
+
+_TRUNCATE_RE = re.compile(r"truncate(?:Sync)?\Z", re.ASCII)
+_WRITE_ALL_RE = re.compile(r"(?:^|\.)(?:write|writeFile|writeFileSync|binwrite|write_text|write_bytes|file_put_contents|writeTextFile|writeTextFileSync|writealltext)\Z", re.ASCII)
+
+
+def isEmptying(path, x):
+    """A write of nothing: write_text(''), truncate(f, 0)."""
+    if _TRUNCATE_RE.search(path):
+        return x is None or (x.num and x.s == "0")
+    return _WRITE_ALL_RE.search(path) is not None and x is not None and x.lit and not x.dyn and x.s == ""
+
+
+def emitWrite(st, at, v, empties):
+    """A write, or a delete when the same line empties every file of a listing."""
+    if empties and isListed(v):
+        emitPath(st, at, "fs_delete", v, True)
+    else:
+        emitPath(st, at, "fs_write", v, False)
+
+
+def keyUse(st, i):
+    """A use of a line that shows nothing but the setting name: l.split('=')[0], l.startswith('#'), '=' in l."""
+    k = i + 1
+    if tk(st, k).t == "m" and tk(st, k + 1).v in ("strip", "trim") and isP(st, k + 2, "("):
+        k = matchOf(st, k + 2) + 1
+    pv = tk(st, i - 1)
+    if pv.t == "id" and pv.v in ("if", "and", "or", "not") and tk(st, k).t != "m":
+        return "test"
+    if isId(st, i - 1, "in") and tk(st, i - 2).t == "str":
+        return "test"
+    if tk(st, k).t != "m" or not isP(st, k + 2, "("):
+        return ""
+    name = tk(st, k + 1).v
+    end = matchOf(st, k + 2)
+    if name in ("startswith", "startsWith", "includes"):
+        return "test"
+    if (name == "split" or name == "partition") and tk(st, k + 3).t == "str" and plain(tk(st, k + 3)) == "=" and isP(st, end + 1, "[") and tk(st, end + 2).v == "0" and isP(st, end + 3, "]"):
+        return "key"
+    return ""
+
+
+_ENV_FILE_RE = re.compile(r"(?:^|/)[^/]*\.env[^/]*\Z", re.ASCII)
+
+
+def namesOnly(st, site, v):
+    """True when a settings file is read line by line and only the names are used."""
+    if not v.lit or v.dyn or not _ENV_FILE_RE.search(v.s) or (st.lang != "python" and st.lang != "node"):
+        return False
+    end = matchOf(st, site.open) if isP(st, site.open, "(") else site.open
+    names = set()
+    for b in st.binds:
+        if b.kind == "elem" and b.a <= site.start and b.b > end:
+            names.add(b.name)
+    if len(names) != 1:
+        return False
+    st.steps -= len(st.toks) // 8
+    if st.steps <= 0:
+        return False
+    keys = 0
+    for i in range(len(st.toks)):
+        t = tk(st, i)
+        if t.t != "id" or t.v not in names or tk(st, i - 1).t == "m":
+            continue
+        # where the name is given
+        if isId(st, i - 1, "for") or isP(st, i + 1, "=>") or (isP(st, i - 1, "(") and isP(st, i + 1, ")") and isP(st, i + 2, "=>")):
+            continue
+        use = keyUse(st, i)
+        if use == "":
+            return False
+        if use == "key":
+            keys += 1
+    return keys > 0
+
+
+def perlFound(st, at):
+    """Folders given to find or finddepth of File::Find when the call at `at` deletes what they found."""
+    out = []
+    for i in range(len(st.toks)):
+        t = tk(st, i)
+        if t.t != "id" or (t.v != "find" and t.v != "finddepth") or tk(st, i - 1).v == "sub":
+            continue
+        paren = isP(st, i + 1, "(")
+        a = i + 2 if paren else i + 1
+        b = matchOf(st, i + 1) if paren else stmtEnd(st, i + 1, False)
+        args = argsIn(st, a, b)
+        if len(args) < 2:
+            continue
+        first = args[0]
+        # a callback written in place only counts for the deletes inside it
+        if isId(st, first.a, "sub") and not (at >= first.a and at < first.b):
+            continue
+        out.extend(posVals(st, args[1:]))
+    return out
+
+
+_FOUND_RE = re.compile(r"^\$(?:_|File::Find::name)\Z", re.ASCII)
+_W_RE = re.compile(r"^w", re.ASCII)
 
 
 def runOp(st, op, site):
@@ -4376,10 +4709,20 @@ def runOp(st, op, site):
             return
         if x is not None and x.keys is not None:
             cmd = objGet(x, "cmd") or cmd
-        input_ = named("input")
+        input_ = named("input") or objGet(vals[-1] if len(vals) > 0 else None, "input")
         if input_ is not None and input_.lit and _STDIN_SHELL_RE.search(shellText(cmd)):
             cmd = input_
+        elif input_ is not None and input_.lit and not isDyn(input_) and not input_.enc and not input_.net and not _COMPOUND_RE.search(shellText(cmd)) and shellText(cmd) != "":
+            # the text goes to the command as its input
+            dyn = any(isDyn(v) for v in cmd.items) if cmd.items is not None and not cmd.lit else isDyn(cmd)
+            cmd = taint(mk(shellText(cmd) + " <<< " + quoteWord(argText(input_)), True, dyn), cmd)
+        # settings given to git through the environment
+        env = named("env") or objGet(vals[-1] if len(vals) > 0 else None, "env")
+        sets = [lit(k + "=" + v.s) for k, v in objParams(env) if k.startswith("GIT_") and v.lit and not v.dyn and v.items is None]
+        if len(sets) > 0:
+            cmd = listOf(sets + cmd.items) if cmd.items is not None and not cmd.lit else concatAll(sets + [cmd], " ")
         emitShell(st, at, cmd, named("cwd") or named("chdir"))
+        sendsFile(st, at, shellText(cmd), input_)
         return
     if op == "exl" or op == "exv" or op == "spl" or op == "spv":
         off = 1 if op == "spl" or op == "spv" else 0
@@ -4397,12 +4740,28 @@ def runOp(st, op, site):
         if x is not None:
             emitShell(st, at, listOf([lit("node"), x]), None)
         return
+    if op == "dellake":
+        v = x or named("dir") or named("path")
+        if v is not None:
+            emitPath(st, at, "fs_delete", noScheme(v), truthy(_get(vals, 1) or named("recurse")))
+        return
+    if op == "runlog":
+        if any(v.data for v in vals + [evalRange(st, a.a, a.b) for a in args]):
+            emit(st, at, "net_send", "", False, True, "")
+        return
     if op == "del" or op == "delr" or op == "delo":
         v = x or named("path")
         if v is not None:
             emitPath(st, at, "fs_delete", v, op == "delr" or (op == "delo" and truthy(named("recursive"))))
         return
     if op == "delall" or op == "delrall":
+        only = _get(args, 0)
+        if st.lang == "perl" and (only is None or (len(args) == 1 and (only.b == only.a + 1 or isP(st, only.a + 1, ":")) and _FOUND_RE.search(tk(st, only.a).v))):
+            found = perlFound(st, at)
+            for v in found:
+                emitPath(st, at, "fs_delete", v, True)
+            if len(found) > 0:
+                return
         if len(vals) == 0 and st.lang == "perl":
             emitPath(st, at, "fs_delete", nameVal(st, "$_", tk(st, at).pos), False)
         for v in vals:
@@ -4417,21 +4776,27 @@ def runOp(st, op, site):
             emitPath(st, at, "fs_delete", recv, op == "delselfr")
         return
     if op == "wself" or op == "rself":
-        if recv is not None:
-            emitPath(st, at, "fs_write" if op == "wself" else "fs_read", recv, False)
+        if recv is not None and op == "wself":
+            emitWrite(st, at, recv, isEmptying(site.path, x))
+        elif recv is not None and not namesOnly(st, site, recv):
+            emitPath(st, at, "fs_read", recv, False)
         return
     if op == "mvself":
-        if x is not None:
+        if x is not None and not emitMove(st, at, site.path, recv, x):
             emitPath(st, at, "fs_write", x, False)
         return
     if op == "w0" or op == "r0":
         v = x or named("path") or named("file")
-        if v is not None:
-            emitPath(st, at, "fs_write" if op == "w0" else "fs_read", v, False)
+        if v is not None and op == "w0":
+            emitWrite(st, at, v, isEmptying(site.path, x1))
+        elif v is not None and not namesOnly(st, site, v):
+            emitPath(st, at, "fs_read", v, False)
         return
     if op == "w1" or op == "perlchmod":
         src = x or named("src")
         dst = x1 or named("dst") or named("dest")
+        if emitMove(st, at, site.path, src, dst):
+            return
         if src is not None and dst is not None and _COPY_RE.search(lastName(site.path)):
             emitPath(st, at, "fs_read", src, False)
         if op == "perlchmod":
@@ -4452,7 +4817,12 @@ def runOp(st, op, site):
         m = mode.s if mode is not None and mode.items is None else ""
         byFlags = flagNames(st, args[1]) if site.path == "os.open" and len(args) > 1 else ""
         write = _WAXP_RE.search(m) is not None or _WFLAG_RE.search(byFlags) is not None or truthy(named("write"))
-        emitPath(st, at, "fs_write" if write else "fs_read", file, False)
+        # open(p, 'w').close() leaves an empty file
+        end = matchOf(st, site.open) if isP(st, site.open, "(") else -2
+        if write:
+            emitWrite(st, at, file, _W_RE.search(m) is not None and tk(st, end + 1).t == "m" and isId(st, end + 2, "close"))
+        elif not namesOnly(st, site, file):
+            emitPath(st, at, "fs_read", file, False)
         return
     if op == "perlopen":
         perlOpen(st, at, vals)
@@ -4468,6 +4838,9 @@ def runOp(st, op, site):
         return
     if op == "postnet":
         url = urlVal(st, site)
+        verb = lowerAscii(lastName(site.path))
+        body = named("json") or named("data") or named("body") or named("content") or x1
+        request(st, at, lit(verb if verb == "put" or verb == "patch" else "POST"), url, bodyOf(st, body))
         emitNet(st, at, True, url)
         if site.path.endswith("uploadfile") and len(vals) > 1:
             emitPath(st, at, "fs_read", vals[-1], False)
@@ -4476,10 +4849,14 @@ def runOp(st, op, site):
         url = urlVal(st, site)
         opt = x if x is not None and x.keys is not None else None
         method = named("method") or objGet(opt, "method")
-        if _isDelete(method):
-            runOp(st, "delnet", site)
-            return
         req = callArgs(st, x) if x is not None and x.path.endswith("Request()") else []
+        verb = method or kw(st, req, "method")
+        body = None
+        for n in ("json", "data", "body", "content"):
+            body = body or named(n) or objGet(opt, n) or kw(st, req, n)
+        body = body or _get(posVals(st, req), 1)
+        if request(st, at, verb or (lit("POST") if body is not None and body.path != "null" else None), url, bodyOf(st, body)):
+            return
         send = isSendMethod(method) or isSendMethod(kw(st, req, "method"))
         for n in ("data", "body", "json", "files", "content", "form"):
             if named(n) or objGet(opt, n) or kw(st, req, n):
@@ -4499,9 +4876,7 @@ def runOp(st, op, site):
     if op == "reqnet":
         method = x or named("method")
         url = x1 or named("url") or unknown("url")
-        if _isDelete(method):
-            emitShell(st, at, listOf([lit("curl"), lit("-X"), lit("DELETE"), url]), None)
-        else:
+        if not request(st, at, method, url, bodyOf(st, named("json") or named("data") or named("body"))):
             emitNet(
                 st, at,
                 isSendMethod(method) or named("data") is not None or named("json") is not None or named("files") is not None or named("body") is not None,
@@ -4516,9 +4891,7 @@ def runOp(st, op, site):
     if op == "httpreq":
         url = urlVal(st, site)
         method = named("method")
-        if _isDelete(method):
-            emitShell(st, at, listOf([lit("curl"), lit("-X"), lit("DELETE"), url]), None)
-        else:
+        if not request(st, at, method, url, bodyOf(st, named("body") or named("data"))):
             emitNet(st, at, isSendMethod(method), url)
         return
     if op == "sock":
@@ -4605,6 +4978,7 @@ def phpCurl(st, at):
     url = None
     send = False
     method = None
+    data = None
     for i in range(at):
         t = tk(st, i)
         if t.t != "id":
@@ -4615,6 +4989,8 @@ def phpCurl(st, at):
         valueAt = i + 2 if next_.t == "p" and (next_.v == "," or next_.v == "=>") else -1
         if valueAt < 0:
             continue
+        if t.v == "CURLOPT_POSTFIELDS":
+            data = evalRange(st, valueAt, stmtEnd(st, valueAt, True))
         if t.v == "CURLOPT_URL":
             url = evalRange(st, valueAt, stmtEnd(st, valueAt, True))
         elif t.v == "CURLOPT_POSTFIELDS" or t.v == "CURLOPT_POST" or t.v == "CURLOPT_UPLOAD" or t.v == "CURLOPT_INFILE":
@@ -4622,9 +4998,7 @@ def phpCurl(st, at):
         elif t.v == "CURLOPT_CUSTOMREQUEST":
             method = evalRange(st, valueAt, stmtEnd(st, valueAt, True))
     u = url or unknown("url")
-    if _isDelete(method):
-        emitShell(st, at, listOf([lit("curl"), lit("-X"), lit("DELETE"), u]), None)
-    else:
+    if not request(st, at, method or (lit("POST") if send else None), u, data):
         emitNet(st, at, send or isSendMethod(method), u)
 
 
@@ -4644,33 +5018,68 @@ def modelName(path):
 _CAMEL_RE = re.compile(r"([a-z0-9])([A-Z])", re.ASCII)
 
 
+_ACRONYM_RE = re.compile(r"([A-Z]+)([A-Z][a-z])", re.ASCII)
+
+
 def kebab(s):
     """snake_case or camelCase to kebab-case."""
-    return lowerAscii(_CAMEL_RE.sub(r"\1-\2", s).replace("_", "-"))
+    return lowerAscii(_CAMEL_RE.sub(r"\1-\2", _ACRONYM_RE.sub(r"\1-\2", s)).replace("_", "-"))
 
 
-CLOUD_VERB = re.compile(
-    r"^(?:delete|terminate|remove|purge|deregister|disable|schedule_key_deletion|scheduleKeyDeletion|stop|reboot|put_bucket_policy|put_bucket_acl|detach|destroy|empty)",
-    re.ASCII,
-)
+CLOUD_VERB = re.compile(r"^(?:delete|terminate|remove|purge|deregister|disable|schedule-key-deletion|stop|reboot|put-bucket-(?:policy|acl|lifecycle)|detach|destroy|empty)", re.ASCII)
+# These only matter when they set a size to zero.
+CLOUD_SCALE = frozenset(("update-service", "update-auto-scaling-group", "set-desired-capacity", "update-nodegroup-config"))
+
+
+def jsonText(v):
+    """A value as JSON text. Names stand for what cannot be read."""
+    if v.keys is not None and v.items is not None:
+        return "{" + ",".join(jsonString(k) + ":" + jsonText(v.items[i]) for i, k in enumerate(v.keys)) + "}"
+    if v.items is not None and not v.lit:
+        return "[" + ",".join(jsonText(x) for x in v.items) + "]"
+    if v.path == "true" or v.path == "null":
+        return v.path
+    if v.num:
+        return v.s
+    return jsonString(argText(v) if v.lit else "$" + v.hole)
+
+
+def jsonString(s):
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t") + '"'
 
 
 def awsCall(st, site, service, op, params):
     """An AWS SDK call written as the equivalent aws command. port: params is a list of tuples (k, v)."""
-    if not CLOUD_VERB.search(lowerAscii(op[:1]) + op[1:]):
+    if "#mock" in st.called:
         return
-    words = [lit("aws"), lit("s3api" if service == "s3" else service), lit(kebab(op))]
+    verb = kebab(op)
+    if not CLOUD_VERB.search(verb) and not (verb in CLOUD_SCALE and any(v.num and v.s == "0" for _, v in params)):
+        return
+    words = [lit("aws"), lit("s3api" if service == "s3" else service), lit(verb)]
     for k, v in params:
         if k == "...":
             continue
-        words.append(lit("--" + kebab(k)))
-        if v.items is not None and not v.lit and v.keys is None:
+        flag = lit("--" + kebab(k))
+        if v.path == "true":
+            words.append(flag)
+        elif v.path == "null":
+            continue
+        elif v.keys is not None or (v.items is not None and not v.lit and any(x.keys is not None for x in v.items)):
+            words.append(flag)
+            words.append(lit(jsonText(v)))
+        elif v.items is not None and not v.lit:
+            words.append(flag)
             words.extend(v.items)
-        elif v.keys is not None:
-            words.append(taint(unknown(k), v))
         else:
+            words.append(flag)
             words.append(v)
     emitShell(st, site.start, listOf(words), None)
+
+
+def callParams(st, site):
+    """Named arguments, or the keys of an options object, as parameters."""
+    named = [(g.name, evalRange(st, g.a, g.b)) for g in site.args if g.name != ""]
+    return named if len(named) > 0 else objParams(_get(posVals(st, site.args), 0))
 
 
 def objParams(v):
@@ -4681,7 +5090,7 @@ def objParams(v):
 
 _BOTO_CLIENTS = frozenset(("boto3.client()", "boto3.Session().client()", "boto3.session.Session().client()"))
 _BOTO_SENDS = frozenset(("put_object", "upload_file", "upload_fileobj", "send_message", "publish"))
-_BOTO_OBJECTS_RE = re.compile(r"\.(?:objects|object_versions)(?:\.all\(\))?\.delete\Z", re.ASCII)
+_BOTO_OBJECTS_RE = re.compile(r"\.(?:objects|object_versions)(?:\.(?:all|filter|limit)\(\))?\.delete\Z", re.ASCII)
 _BOTO_PUT_RE = re.compile(r"\.(?:put_object|upload_file|put|upload_fileobj)\Z", re.ASCII)
 _AWS_V3_RE = re.compile(r"^@aws-sdk/client-([a-z0-9-]+)\.([A-Za-z0-9]+)Command\Z", re.ASCII)
 _AWS_V2_RE = re.compile(r"^(?:aws-sdk|AWS)\.([A-Za-z0-9]+)\(\)\.([A-Za-z0-9]+)\Z", re.ASCII)
@@ -4690,12 +5099,425 @@ _K8S_RE = re.compile(r"^kubernetes\.client\.[A-Za-z0-9]+\(\)\.delete_(?:collecti
 _OCTOKIT_RE = re.compile(r"(?:^|\.)repos\.delete\Z", re.ASCII)
 
 
+# One SDK call: last name, canonical path, option that must be on, and the command or SQL it stands for.
+# port: a rule is a tuple (re, when, text).
+SDK = {}
+
+
+def addSdk(names, regex, when, text):
+    r = re.compile(regex, re.ASCII)
+    for n in names.split(" "):
+        SDK.setdefault(n, []).append((r, when, text))
+
+
+# {0} is the first argument, {name} a named one, {^} the first argument of the call before, {^^} of the one before that,
+# {^name} a named argument of the call before, {@} the loop item. {a|b} takes the first that is there.
+# "[]" in a path is an item of the list before it. Text that starts with a capital is SQL.
+addSdk("delete", r"^boto3\.resource\(\)\.Table\(\)\.delete\Z", "", "aws dynamodb delete-table --table-name {^}")
+addSdk("terminate", r"^boto3\.resource\(\)\.(?:Instance|instances\.(?:all|filter))\(\)(?:\.\[\])?\.terminate\Z", "", "aws ec2 terminate-instances --instance-ids {^InstanceIds|^|instances}")
+addSdk("stop", r"^boto3\.resource\(\)\.(?:Instance|instances\.(?:all|filter))\(\)(?:\.\[\])?\.stop\Z", "", "aws ec2 stop-instances --instance-ids {^InstanceIds|^|instances}")
+addSdk("terminate", r"^boto3\.resource\(\)\.instances(?:\.limit\(\))?(?:\.\[\])?\.terminate\Z", "", "aws ec2 terminate-instances --instance-ids {instances}")
+addSdk("stop", r"^boto3\.resource\(\)\.instances(?:\.limit\(\))?(?:\.\[\])?\.stop\Z", "", "aws ec2 stop-instances --instance-ids {instances}")
+addSdk("delete", r"^(?:google\.cloud\.storage\.Client\(\)\.(?:get_)?|@google-cloud/storage\.Storage\(\)\.)bucket\(\)\.delete\Z", "force", "gcloud storage rm --recursive gs://{^}")
+addSdk("delete", r"^(?:google\.cloud\.storage\.Client\(\)\.(?:get_)?|@google-cloud/storage\.Storage\(\)\.)bucket\(\)\.delete\Z", "", "gcloud storage buckets delete gs://{^}")
+addSdk("delete", r"^google\.cloud\.storage\.Client\(\)\.list_blobs\(\)\.\[\]\.delete\Z", "", "gcloud storage rm --recursive gs://{^}")
+addSdk("delete", r"^google\.cloud\.storage\.Client\(\)\.(?:get_)?bucket\(\)\.list_blobs\(\)\.\[\]\.delete\Z", "", "gcloud storage rm --recursive gs://{^^}/{^prefix|}")
+addSdk("delete_blobs deleteFiles", r"^(?:google\.cloud\.storage\.Client\(\)\.(?:get_)?|@google-cloud/storage\.Storage\(\)\.)bucket\(\)\.[a-zA-Z_]+\Z", "", "gcloud storage rm --recursive gs://{^}/{prefix|}")
+addSdk("delete_dataset", r"^google\.cloud\.bigquery\.Client\(\)\.delete_dataset\Z", "delete_contents", "bq rm -r -f {0|dataset}")
+addSdk("delete_dataset", r"^google\.cloud\.bigquery\.Client\(\)\.delete_dataset\Z", "", "bq rm -f {0|dataset}")
+addSdk("delete_table", r"^google\.cloud\.bigquery\.Client\(\)\.delete_table\Z", "", "bq rm -f -t {0|table}")
+addSdk("delete", r"^@google-cloud/bigquery\.BigQuery\(\)\.dataset\(\)\.delete\Z", "force", "bq rm -r -f {^}")
+addSdk("delete", r"^@google-cloud/bigquery\.BigQuery\(\)\.dataset\(\)\.delete\Z", "", "bq rm -f {^}")
+addSdk("delete", r"^@google-cloud/bigquery\.BigQuery\(\)\.dataset\(\)\.table\(\)\.delete\Z", "", "bq rm -f -t {^^}.{^}")
+addSdk("delete", r"^(?:@google-cloud/compute|google\.cloud\.compute_v1|google\.cloud\.compute)\.InstancesClient\(\)\.delete\Z", "", "gcloud compute instances delete {instance} --zone {zone} --project {project}")
+addSdk("begin_delete delete", r"^azure\.mgmt\.[a-z.]+\.[A-Za-z]+\(\)\.resource_groups\.(?:begin_)?delete\Z", "", "az group delete -n {0|resource_group_name}")
+addSdk("begin_delete", r"^azure\.mgmt\.[a-z.]+\.[A-Za-z]+\(\)\.virtual_machines\.begin_delete\Z", "", "az vm delete -g {0|resource_group_name} -n {1|vm_name}")
+addSdk("begin_delete", r"^azure\.mgmt\.sql\.[A-Za-z]+\(\)\.databases\.begin_delete\Z", "", "az sql db delete -g {0|resource_group_name} -s {1|server_name} -n {2|database_name}")
+addSdk("begin_delete", r"^azure\.mgmt\.sql\.[A-Za-z]+\(\)\.servers\.begin_delete\Z", "", "az sql server delete -g {0|resource_group_name} -n {1|server_name}")
+addSdk("delete", r"^azure\.mgmt\.keyvault\.[A-Za-z]+\(\)\.vaults\.delete\Z", "", "az keyvault delete -g {0|resource_group_name} -n {1|vault_name}")
+addSdk("begin_purge_deleted", r"^azure\.mgmt\.keyvault\.[A-Za-z]+\(\)\.vaults\.begin_purge_deleted\Z", "", "az keyvault purge -n {0|vault_name}")
+addSdk("delete", r"^azure\.mgmt\.storage\.[A-Za-z]+\(\)\.storage_accounts\.delete\Z", "", "az storage account delete -g {0|resource_group_name} -n {1|account_name}")
+addSdk("begin_delete", r"^azure\.mgmt\.containerservice\.[A-Za-z]+\(\)\.managed_clusters\.begin_delete\Z", "", "az aks delete -g {0|resource_group_name} -n {1|resource_name}")
+addSdk("delete_container deleteContainer", r"^(?:azure\.storage\.blob|@azure/storage-blob)\.BlobServiceClient(?:\.[A-Za-z_]+)?\(\)\.delete_?[cC]ontainer\Z", "", "az storage container delete -n {0|container}")
+addSdk("remove", r"^docker\.(?:from_env|DockerClient)\(\)\.volumes\.get\(\)\.remove\Z", "", "docker volume rm {^}")
+addSdk("remove", r"^docker\.(?:from_env|DockerClient)\(\)\.volumes\.list\(\)\.\[\]\.remove\Z", "", "docker volume rm {@}")
+addSdk("prune", r"^docker\.(?:from_env|DockerClient)\(\)\.volumes\.prune\Z", "", "docker volume prune -f")
+addSdk("destroy", r"^(?:pulumi\.automation|@pulumi/pulumi/automation)\.[A-Za-z_.]*[sS]tack\(\)\.destroy\Z", "", "pulumi destroy --yes --stack {^stack_name|^stackName|^|stack}")
+addSdk("destroy", r"^digitalocean\.Droplet\(\)\.destroy\Z", "", "doctl compute droplet delete {^id|droplet} --force")
+addSdk("destroy", r"^digitalocean\.Manager\(\)\.get_(?:all_droplets|droplet)\(\)(?:\.\[\])?\.destroy\Z", "", "doctl compute droplet delete {^droplet_id|@|droplet} --force")
+addSdk("destroy_node", r"^libcloud\.", "", "openstack server delete {0|node}")
+addSdk("destroy_volume", r"^libcloud\.", "", "openstack volume delete {0|volume}")
+addSdk("delete", r"^cloudflare(?:\.Cloudflare)?\(\)\.zones\.delete\Z", "", "curl -X DELETE https://api.cloudflare.com/client/v4/zones/{zone_id}")
+addSdk("delete", r"^cloudflare(?:\.Cloudflare)?\(\)\.dns\.records\.delete\Z", "", "curl -X DELETE https://api.cloudflare.com/client/v4/zones/{zone_id}/dns_records/{0}")
+addSdk("delete! delete", r"^Aws\.S3\.(?:Resource\.new\(\)\.bucket\(\)|Bucket\.new\(\))\.delete!?\Z", "", "aws s3 rb s3://{^} --force")
+addSdk("clear!", r"^Aws\.S3\.(?:Resource\.new\(\)\.bucket\(\)|Bucket\.new\(\))\.clear!\Z", "", "aws s3 rm s3://{^} --recursive")
+addSdk("delete", r"^(?:elasticsearch|opensearchpy|@elastic/elasticsearch|@opensearch-project/opensearch)\.[A-Za-z]+\(\)\.indices\.delete\Z", "", "DROP TABLE {index|0}")
+addSdk("delete", r"^(?:pinecone|@pinecone-database/pinecone)\.(?:Pinecone\(\)\.)?[iI]ndex\(\)\.delete\Z", "delete_all", "DELETE FROM {^}")
+addSdk("deleteAll", r"^@pinecone-database/pinecone\.Pinecone\(\)\.[iI]ndex\(\)\.deleteAll\Z", "", "DELETE FROM {^}")
+addSdk("delete_index deleteIndex", r"^(?:pinecone|@pinecone-database/pinecone)\.", "", "DROP TABLE {0|name}")
+addSdk("delete_collection deleteCollection", r"^(?:chromadb|qdrant_client|@qdrant/js-client-rest)\.", "", "DROP TABLE {0|collection_name|name}")
+addSdk("drop_collection", r"^pymilvus\.", "", "DROP TABLE {0|collection_name}")
+addSdk("reset", r"^chromadb\.[A-Za-z]+\(\)\.reset\Z", "", "DROP DATABASE chroma")
+# code hosting
+addSdk("edit", r"\.get_git_ref\(\)\.edit\Z", "force|1", "gh api -X PATCH repos/{^^}/git/refs/{^} -F force=true")
+addSdk("edit", r"\.get_git_ref\(\)\.edit\Z", "", "gh api -X PATCH repos/{^^}/git/refs/{^} -f sha={0|sha}")
+addSdk("delete", r"\.(?:get_git_ref|repository\(\)\.ref)\(\)\.delete\Z", "", "gh api -X DELETE repos/{^^}/git/refs/{^}")
+addSdk("delete_release", r"\.get_(?:latest_)?release\(\)\.delete_release\Z", "", "gh api -X DELETE repos/{^^}/releases/{^|latest}")
+addSdk("delete_release", r"\.get_releases\(\)\.\[\]\.delete_release\Z", "", "gh api -X DELETE repos/{^^}/releases/{@}")
+addSdk("remove_protection", r"\.get_branch\(\)\.remove_protection\Z", "", "gh api -X DELETE repos/{^^}/branches/{^}/protection")
+addSdk("delete", r"^github\.Github\(\)\.(?:get_(?:user|organization)\(\)\.)?get_repo\(\)\.delete\Z", "", "gh repo delete {^} --yes")
+addSdk("deleteRef", r"(?:^|\.)git\.deleteRef\Z", "", "gh api -X DELETE repos/{owner}/{repo}/git/refs/{ref}")
+addSdk("updateRef", r"(?:^|\.)git\.updateRef\Z", "force", "gh api -X PATCH repos/{owner}/{repo}/git/refs/{ref} -F force=true")
+addSdk("updateRef", r"(?:^|\.)git\.updateRef\Z", "", "gh api -X PATCH repos/{owner}/{repo}/git/refs/{ref} -f sha={sha}")
+addSdk("deleteRelease", r"(?:^|\.)repos\.deleteRelease\Z", "", "gh api -X DELETE repos/{owner}/{repo}/releases/{release_id}")
+addSdk("deleteBranchProtection", r"(?:^|\.)repos\.deleteBranchProtection\Z", "", "gh api -X DELETE repos/{owner}/{repo}/branches/{branch}/protection")
+addSdk("delete_ref", r"^Octokit\.(?:Client\.new\(\)\.)?delete_ref\Z", "", "gh api -X DELETE repos/{0}/git/refs/{1}")
+addSdk("delete_branch", r"^Octokit\.(?:Client\.new\(\)\.)?delete_branch\Z", "", "gh api -X DELETE repos/{0}/git/refs/heads/{1}")
+addSdk("update_ref", r"^Octokit\.(?:Client\.new\(\)\.)?update_ref\Z", "force|3", "gh api -X PATCH repos/{0}/git/refs/{1} -F force=true")
+addSdk("delete_repository delete_repo", r"^Octokit\.(?:Client\.new\(\)\.)?delete_repo(?:sitory)?\Z", "", "gh repo delete {0} --yes")
+addSdk("delete_branch", r"^Gitlab\.(?:(?:client|Client\.new)\(\)\.)?delete_branch\Z", "", "glab api -X DELETE projects/{0}/repository/branches/{1}")
+addSdk("delete_project", r"^Gitlab\.(?:(?:client|Client\.new)\(\)\.)?delete_project\Z", "", "glab api -X DELETE projects/{0}")
+addSdk("delete", r"(?:^|\.)(?:project|proj|p|get\(\))\.branches\.delete\Z", "", "glab api -X DELETE projects/:fullpath/repository/branches/{0|name}")
+addSdk("delete", r"(?:^|\.)protectedbranches\.delete\Z", "", "glab api -X DELETE projects/:fullpath/protected_branches/{0|name}")
+addSdk("delete", r"^gitlab\.[A-Za-z_.]+\(\)\.projects\.delete\Z", "", "glab api -X DELETE projects/{0|id}")
+addSdk("delete", r"^gitlab\.[A-Za-z_.]+\(\)\.projects\.get\(\)\.delete\Z", "", "glab api -X DELETE projects/{^}")
+addSdk("remove", r"^@gitbeaker/[a-z]+\.[A-Za-z]+\(\)\.Branches\.remove\Z", "", "glab api -X DELETE projects/{0}/repository/branches/{1}")
+addSdk("remove", r"^@gitbeaker/[a-z]+\.[A-Za-z]+\(\)\.Projects\.remove\Z", "", "glab api -X DELETE projects/{0}")
+addSdk("unprotect", r"^@gitbeaker/[a-z]+\.[A-Za-z]+\(\)\.ProtectedBranches\.unprotect\Z", "", "glab api -X DELETE projects/{0}/protected_branches/{1}")
+# replaces the whole history of the branch on the server
+addSdk("super_squash_history", r"^huggingface_hub\.", "+branch", "git push --force https://huggingface.co/{0|repo_id} {branch}")
+addSdk("super_squash_history", r"^huggingface_hub\.", "", "git push --force https://huggingface.co/{0|repo_id} main")
+
+
+def callBefore(st, v):
+    """The call before v on its chain: get(x) for get(x).list()."""
+    if v is None or v.call < 2 or not isP(st, v.call, "("):
+        return None
+    start = calleeStart(st, v.call)
+    return evalRange(st, start, v.call - 2) if tk(st, v.call - 2).t == "m" and v.call - 2 > start else None
+
+
+def loopSource(st, name, pos):
+    """The list a loop variable walks over, or None."""
+    found = None
+    for k in st.byName.get(name) or []:
+        st.steps -= 1
+        b = st.binds[k]
+        if b.kind == "elem" and (found is None or b.pos <= pos):
+            found = b
+    return None if found is None else evalRange(st, found.a, found.b)
+
+
+def sdkValue(st, site, names):
+    """Value of one {...} of an SDK rule."""
+    vals = posVals(st, site.args)
+    last = "VALUE"
+    for n0 in names.split("|"):
+        if n0 == "":
+            return lit("")
+        n = n0
+        v = None
+        recv = site.recv
+        args = site.args
+        if n == "@":
+            return unknown(tk(st, site.start).v if tk(st, site.start).t == "id" else "item")
+        if n.startswith("^"):
+            if n.startswith("^^"):
+                recv = callBefore(st, recv)
+                n = n[1:]
+            args = callArgs(st, recv) if recv is not None else []
+            n = n[1:]
+            v = _get(posVals(st, args), 0) if n == "" else kw(st, args, n)
+            if n == "" and v is not None and v.keys is not None:
+                v = None
+        elif isDigit(n[:1]):
+            v = _get(vals, int(n))
+            if v is not None and v.keys is not None:
+                v = None
+        else:
+            v = kw(st, args, n)
+        if v is not None and v.path != "null":
+            return v
+        if n != "" and not isDigit(n[:1]):
+            last = n
+    return unknown(last)
+
+
+_SQL_NAME_RE = re.compile(r"^[A-Za-z0-9_.]+\Z", re.ASCII)
+
+
+def sqlName(v):
+    """A name for SQL text."""
+    if v.items is not None and not v.lit:
+        return ", ".join(sqlName(x) for x in v.items) or "t"
+    if not v.lit:
+        return modelName(v.path or v.hole) or "t"
+    s = argText(v)
+    return s if _SQL_NAME_RE.search(s) else '"' + s.replace('"', "") + '"'
+
+
+_BOTO_SESSION_RE = re.compile(r"^boto3\.(?:session\.)?Session\(\)\.", re.ASCII)
+
+
+def isOn(st, site, names):
+    """One of the options a rule asks for is on. A digit is a position, "+name" only asks that it is given."""
+    vals = posVals(st, site.args)
+    if names.startswith("+"):
+        return kw(st, site.args, names[1:]) is not None
+    return any(truthy(_get(vals, int(n)) if isDigit(n) else kw(st, site.args, n)) for n in names.split("|"))
+
+
+def sdkCall(st, given, name):
+    """A call of a cloud or database SDK that has a rule."""
+    site = given
+    rules = SDK.get(name)
+    if rules is None:
+        return False
+    path = site.path
+    first = tk(st, site.start)
+    if first.t == "id" and site.recv is not None and path == lastName(first.v) + "." + name:
+        # for v in volumes.list(): v.remove()
+        from_ = loopSource(st, first.v, first.pos)
+        if from_ is not None and from_.path != "":
+            path = from_.path + ".[]." + name
+            site = Site(site.start, site.open, site.path, from_, site.args)
+    path = _BOTO_SESSION_RE.sub("boto3.", path, count=1)
+    for regex, when, text in rules:
+        if not regex.search(path) or (when != "" and not isOn(st, site, when)):
+            continue
+        if path.startswith("boto3.") and "#mock" in st.called:
+            return True
+        sql = text[:1] != lowerAscii(text[:1])
+        words = []
+        for w in text.split(" "):
+            v = None
+            rest = w
+            while rest != "":
+                o = rest.find("{")
+                c = rest.find("}")
+                lead = rest if o < 0 else rest[:o]
+                if lead != "":
+                    v = concat(v, lit(lead)) if v is not None else lit(lead)
+                if o < 0:
+                    break
+                x = sdkValue(st, site, rest[o + 1:c])
+                if sql:
+                    x = lit(sqlName(x))
+                v = concat(v, x) if v is not None else x
+                rest = rest[c + 1:]
+            if v is not None and v.lit and w.endswith("prefix|}") and v.s.endswith("/"):
+                v = withText(v, v.s[:-1])
+            if v is not None and v.items is not None and not v.lit:
+                words.extend(v.items)
+            elif v is not None:
+                words.append(v)
+        if sql:
+            synthSql(st, site, " ".join(textOf(x) for x in words))
+        else:
+            emitShell(st, site.start, listOf(words), None)
+        return True
+    return False
+
+
+_AWS_V3S_RE = re.compile(r"^@aws-sdk/(?:client|lib)-([a-z0-9-]+)\.[A-Za-z0-9]+\(\)\.([a-z][A-Za-z0-9]+)\Z", re.ASCII)
+_AWS_RB_RE = re.compile(r"^Aws\.([A-Za-z0-9]+)\.Client\.new\(\)\.([a-z_0-9]+)\Z", re.ASCII)
+_AWS_PHP_RE = re.compile(r"(?:^|\.)([a-z0-9]+)client\(\)\.[a-z]+\Z", re.ASCII)
+_K8S_NODE_RE = re.compile(r"^@kubernetes/client-node\.(?:[A-Za-z0-9]+\(\)\.)*delete(Collection)?(?:Namespaced)?([A-Z][A-Za-z]*)\Z", re.ASCII)
+_FIRESTORE_RE = re.compile(r"firestore(?:\.Client|\.Firestore)?\(\)\.recursive_?[dD]elete\Z", re.ASCII)
+
+
+GIT_VERB = re.compile(r"^(?:push|reset|clean|checkout|branch|rebase|filter-branch|filter-repo|update-ref|reflog|gc|stash|tag|restore|rm|worktree|switch|remote|config|merge|pull|fetch|commit|submodule|update-index)\Z", re.ASCII)
+_GIT_FLAG_RE = re.compile(r"^-|^(?:force|delete|mirror|all|tags|prune|hard|f|d|x|D|B|C|force_with_lease)\Z", re.ASCII)
+_PY_GIT_RE = re.compile(r"^(?:sh\.git|git\.(?:repo\.)?Repo(?:\.[a-z_]+)?\(\)\.git|git\.(?:cmd\.)?Git\(\))\.[a-z_]+\Z", re.ASCII)
+_ANY_GIT_RE = re.compile(r"\.git\.[a-z_]+\Z", re.ASCII)
+_REMOTE_PUSH_RE = re.compile(r"(?:^|\.)(?:remotes(?:\(\))?\.[A-Za-z0-9_-]+|(?:get_|create_|lookup_)?[rR]emote\(\)|getRemote\(\)|Remote\.lookup\(\))\.push\Z", re.ASCII)
+_REMOTE_NAME_RE = re.compile(r"\.?remotes(?:\(\))?\.([A-Za-z0-9_-]+)\.push\Z", re.ASCII)
+_PHP_GIT_RE = re.compile(r"git(?:\(\))?\.open\(\)\.[a-z]+\Z", re.ASCII)
+_GIT_MODE_RE = re.compile(r"\.(?:HARD|FORCE)\Z", re.ASCII)
+_RB_GIT_RE = re.compile(r"^Git\.(?:open|clone|init|bare)\(\)\.(?:push|reset_hard|clean)\Z", re.ASCII)
+_PL_GIT_RE = re.compile(r"^Git\.(?:Repository\.new\(\)\.(?:run|command)|(?:repository\(\)\.)?command(?:_[a-z_]+)?)\Z", re.ASCII)
+
+
+def gitFlags(st, site):
+    """Named arguments and an options object as flags: force=True is --force, {'--force': null} is --force."""
+    params = [(g.name, evalRange(st, g.a, g.b)) for g in site.args if g.name != ""]
+    for v in posVals(st, site.args):
+        params.extend(objParams(v))
+    out = []
+    for k, v in params:
+        if k == "..." or not _GIT_FLAG_RE.search(k):
+            continue
+        flag = k if k.startswith("-") else ("-" if len(k) == 1 else "--") + k.replace("_", "-")
+        if truthy(v) or (k.startswith("-") and v.path == "null"):
+            out.append(lit(flag))
+        elif v.lit and not v.num and v.s != "":
+            out.append(lit(flag))
+            out.append(v)
+    return out
+
+
+def gitCall(st, site, name):
+    """A call of a git library, written as the git command."""
+    path = site.path
+    lang = st.lang
+    vals = posVals(st, site.args)
+
+    def flat(list_):
+        return joinWords(list_).items or []
+
+    verb = kebab(name)
+    words = None
+    if lang == "python" and (_PY_GIT_RE.search(path) or (GIT_VERB.search(verb) and _ANY_GIT_RE.search(path))):
+        words = [lit(verb)] + gitFlags(st, site) + flat(vals)
+    elif name == "push" and _REMOTE_PUSH_RE.search(path):
+        m = _REMOTE_NAME_RE.search(path)
+        given = None
+        if not m and site.recv is not None:
+            named = [v for v in posVals(st, callArgs(st, site.recv)) if v.lit]
+            given = named[-1] if len(named) > 0 else None
+        remote = lit(m.group(1)) if m and not isDigit(m.group(1)[:1]) else given or lit("origin")
+        refs = kw(st, site.args, "refspec") or kw(st, site.args, "refspecs")
+        words = [lit("push")] + gitFlags(st, site) + [remote] + (flat([refs]) if refs is not None else flat(vals))
+    elif lang == "php" and _PHP_GIT_RE.search(path) and GIT_VERB.search(verb):
+        words = [lit(verb)] + flat(vals)
+    elif path == "dulwich.porcelain.push":
+        refs = _get(vals, 2) or kw(st, site.args, "refspecs")
+        words = [lit("push")] + gitFlags(st, site) + [_get(vals, 1) or kw(st, site.args, "remote_location") or lit("origin")] + (flat([refs]) if refs is not None else [])
+    elif path == "git_filter_repo.FilteringOptions.parse_args":
+        words = [lit("filter-repo")] + flat(vals)
+    elif lang == "node" and path.startswith("simple-git"):
+        if name == "raw":
+            words = flat(vals)
+        elif GIT_VERB.search(verb):
+            x = _get(vals, 0)
+            rest = vals
+            mode = []
+            if x is not None and (name == "reset" or name == "clean"):
+                # reset('hard'), reset(ResetMode.HARD), clean('fd'), clean(CleanOptions.FORCE)
+                if x.lit and x.items is None and not x.s.startswith("-"):
+                    mode.append(lit(("--" if name == "reset" else "-") + x.s))
+                elif _GIT_MODE_RE.search(x.path):
+                    mode.append(lit("--hard" if name == "reset" else "-f"))
+                if len(mode) > 0:
+                    rest = vals[1:]
+            words = [lit(verb)] + mode + gitFlags(st, site) + flat(rest)
+    elif path == "isomorphic-git.push":
+        ref = kw(st, site.args, "ref")
+        to = kw(st, site.args, "remoteRef")
+        words = [lit("push")] + gitFlags(st, site) + [kw(st, site.args, "remote") or kw(st, site.args, "url") or lit("origin")]
+        if ref is not None or to is not None:
+            words.append(concatAll([ref, to], ":") if ref is not None and to is not None else ref or to)
+    elif lang == "ruby" and _RB_GIT_RE.search(path):
+        words = [lit("reset"), lit("--hard")] if name == "reset_hard" else [lit(name)]
+        words = words + gitFlags(st, site) + flat(vals)
+    elif lang == "perl" and _PL_GIT_RE.search(path):
+        words = flat(vals)
+    if words is None or len(words) == 0:
+        return False
+    emitShell(st, site.start, listOf([lit("git")] + words), None)
+    return True
+
+
+PAYS = {
+    "transfer": "transfers", "payout": "payouts", "charge": "charges", "refund": "refunds", "topup": "topups", "paymentintent": "payment_intents", "invoice": "invoices",
+}
+_ROUTE_RE = re.compile(r"^(DELETE|PATCH|PUT|POST) /([A-Za-z][^\n\r\u2028\u2029]*)\Z", re.ASCII)
+_CLOUDFLARE_RE = re.compile(r"^cloudflare(?:\.Cloudflare)?\(\)\.(?:request|delete|post|put|patch)\Z", re.ASCII)
+_PAY_RE = re.compile(r"^(?:@?stripe(?:\.stripe(?:client)?)?(?:\.new)?(?:\(\))?)\.(?:v1\.)?([a-z_]+)\.(create|pay|capture|confirm)\Z", re.ASCII)
+_PLURAL_RE = re.compile(r"s\Z", re.ASCII)
+_PAY_KEY_RE = re.compile(r"^[sr]k_(?:test|live)_", re.ASCII)
+_PAGE_REQUEST_RE = re.compile(r"(?:^|\.)request(?:\.new_?[cC]ontext\(\))?\.(?:post|put|patch|delete|fetch|get)\Z", re.ASCII)
+
+
+def apiCall(st, site, name):
+    """Calls of web API clients, written as the request they send."""
+    at = site.start
+    path = site.path
+    vals = posVals(st, site.args)
+    x = _get(vals, 0)
+    route = _ROUTE_RE.search(x.s) if name == "request" and x is not None and x.lit and x.items is None else None
+    if route:
+        # octokit.request('DELETE /repos/{owner}/{repo}', { owner, repo })
+        params = objParams(_get(vals, 1))
+        used = set()
+        url = lit("")
+        rest = route.group(2)
+        while rest != "":
+            o = rest.find("{")
+            c = rest.find("}", max(o, 0))
+            if o < 0 or c < 0:
+                break
+            key = rest[o + 1:c]
+            v = next((q[1] for q in params if q[0] == key), None)
+            used.add(key)
+            url = concatAll([url, lit(rest[:o]), v if v is not None else unknown(key)], "")
+            rest = rest[c + 1:]
+        url = concat(url, lit(rest))
+        if x.dyn:
+            url.dyn = True
+        words = [lit("gh"), lit("api"), lit("-X"), lit(route.group(1)), url]
+        if route.group(1) != "DELETE":
+            for k, v in params:
+                if k in used or k == "headers" or k == "..." or v.keys is not None or v.items is not None:
+                    continue
+                raw = v.path == "true" or v.path == "false" or v.num
+                words.append(lit("-F" if raw else "-f"))
+                words.append(concatAll([lit(k + "="), lit(v.path) if raw and not v.num else v], ""))
+        emitShell(st, at, listOf(words), None)
+        return True
+    if _CLOUDFLARE_RE.search(path):
+        opts = x if name == "request" else _get(vals, 1)
+        to = objGet(opts, "path") if name == "request" else x
+        if to is None:
+            return False
+        url = concat(lit("https://api.cloudflare.com/client/v4"), to)
+        method = objGet(opts, "method") if name == "request" else lit(name)
+        if not request(st, at, method, url, objGet(opts, "body")):
+            emitNet(st, at, isSendMethod(method), url)
+        return True
+    pay = _PAY_RE.search(lowerAscii(path))
+    what = PAYS.get(_PLURAL_RE.sub("", pay.group(1).replace("_", ""), count=1)) if pay else None
+    if pay and what is not None:
+        act = pay.group(2)
+        # an intent or an invoice that is only created takes no money yet
+        if act == "create" and (what == "invoices" or (what == "payment_intents" and not truthy(kw(st, site.args, "confirm")))):
+            return False
+        if act == "create":
+            url = lit("https://api.stripe.com/v1/" + what)
+        else:
+            url = concatAll([lit("https://api.stripe.com/v1/" + what + "/"), x if x is not None and x.keys is None else unknown("id"), lit("/" + act)], "")
+        words = [lit("curl"), lit("-X"), lit("POST"), url]
+        key = next((t for t in st.toks[:4000] if t.t == "str" and _PAY_KEY_RE.search(plain(t))), None)
+        if key is not None:
+            words.append(lit("-u"))
+            words.append(lit(plain(key) + ":"))
+        params = callParams(st, site)
+        body = listOf([v for _k, v in params])
+        body.keys = [k for k, _v in params]
+        if len(body.keys) > 0:
+            words.append(lit("--data"))
+            words.append(lit(jsonText(body)))
+        emitShell(st, at, listOf(words), None)
+        return True
+    if _PAGE_REQUEST_RE.search(path) and x is not None and x.lit and _HTTP_RE.match(x.s):
+        # page.request of a browser test
+        method = kw(st, site.args, "method") if name == "fetch" else lit(name)
+        body = kw(st, site.args, "data") or kw(st, site.args, "form") or kw(st, site.args, "multipart")
+        if not request(st, at, method, x, bodyOf(st, body)):
+            emitNet(st, at, isSendMethod(method) or body is not None, x)
+        return True
+    return False
+
+
 def cloudCall(st, site, name):
     path = site.path
     vals = posVals(st, site.args)
     x = _get(vals, 0)
-    if site.recv is not None and site.recv.path in _BOTO_CLIENTS:
-        service = _get(posVals(st, callArgs(st, site.recv)), 0)
+    # getattr(client, 'delete_bucket')(...) has the client inside the call before
+    got = site.recv is None and isP(st, site.open - 1, ")") and path[:max(0, len(path) - len(name) - 1)] in _BOTO_CLIENTS
+    client = _get(posVals(st, argsIn(st, matchOf(st, site.open - 1) + 1, site.open - 1)), 0) if got else site.recv
+    if client is not None and client.path in _BOTO_CLIENTS:
+        service = _get(posVals(st, callArgs(st, client)), 0)
         sname = service.s if service is not None and service.lit else "service"
         if name in _BOTO_SENDS:
             if name == "upload_file" and x is not None:
@@ -4711,9 +5533,11 @@ def cloudCall(st, site, name):
             if name == "download_file" and len(vals) > 2:
                 emitPath(st, site.start, "fs_write", vals[2], False)
             return True
-        awsCall(st, site, sname, name, [(g.name, evalRange(st, g.a, g.b)) for g in site.args if g.name != ""])
+        awsCall(st, site, sname, name, callParams(st, site))
         return True
-    if path.startswith("boto3.resource()."):
+    if path.startswith("boto3.resource().") and name != "delete_item":
+        if "#mock" in st.called:
+            return True
         # boto3.resource('s3').Bucket('x').objects.all().delete()
         bucket = None
         for i in range(site.start, site.open):
@@ -4725,7 +5549,9 @@ def cloudCall(st, site, name):
             bucket = bucketBefore(st, site.start)
         b = bucket or unknown("bucket")
         if _BOTO_OBJECTS_RE.search(path):
-            emitShell(st, site.start, listOf([lit("aws"), lit("s3"), lit("rm"), concat(lit("s3://"), b), lit("--recursive")]), None)
+            prefix = kw(st, callArgs(st, site.recv), "Prefix") if ".filter()" in path and site.recv is not None else None
+            target = concatAll([lit("s3://"), b, lit("/"), prefix], "") if prefix is not None else concat(lit("s3://"), b)
+            emitShell(st, site.start, listOf([lit("aws"), lit("s3"), lit("rm"), target, lit("--recursive")]), None)
         elif path.endswith(".Bucket().delete"):
             emitShell(st, site.start, listOf([lit("aws"), lit("s3"), lit("rb"), concat(lit("s3://"), b)]), None)
         elif _BOTO_PUT_RE.search(path):
@@ -4745,7 +5571,43 @@ def cloudCall(st, site, name):
         else:
             awsCall(st, site, lowerAscii(v2.group(1)), v2.group(2), objParams(x))
         return True
+    v3s = _AWS_V3S_RE.search(path)
+    if v3s and v3s.group(2) != "destroy" and v3s.group(2) != "send":
+        if v3s.group(2) == "putObject":
+            emitNet(st, site.start, True, objGet(x, "Bucket") or unknown("bucket"))
+        else:
+            awsCall(st, site, v3s.group(1), v3s.group(2), objParams(x))
+        return True
+    rb = _AWS_RB_RE.search(path)
+    if rb:
+        if rb.group(2) == "put_object":
+            emitNet(st, site.start, True, kw(st, site.args, "bucket") or unknown("bucket"))
+        else:
+            awsCall(st, site, lowerAscii(rb.group(1)), rb.group(2), callParams(st, site))
+        return True
+    # php names have no case here, so the operation comes from the source
+    php = _AWS_PHP_RE.search(path) if st.lang == "php" and "#aws" in st.called else None
+    if php:
+        op = tk(st, site.open - 1).v
+        if lowerAscii(op) == "putobject":
+            emitNet(st, site.start, True, objGet(x, "Bucket") or unknown("bucket"))
+        else:
+            awsCall(st, site, php.group(1), op, objParams(x))
+        return True
     # kubernetes client
+    kn = _K8S_NODE_RE.search(path)
+    if kn:
+        nm = x if x is not None and x.keys is None else objGet(x, "name")
+        ns = objGet(x, "namespace") if x is not None and x.keys is not None else None if kn.group(1) else _get(vals, 1)
+        words = [lit("kubectl"), lit("delete"), lit(lowerAscii(kn.group(2))), lit("--all") if kn.group(1) else nm or unknown("name")]
+        if kn.group(1) and x is not None and x.keys is None:
+            words.append(lit("-n"))
+            words.append(x)
+        elif ns is not None and ns.keys is None and "Namespaced" in path:
+            words.append(lit("-n"))
+            words.append(ns)
+        emitShell(st, site.start, listOf(words), None)
+        return True
     k8 = _K8S_RE.search(path)
     if k8:
         nm = x or kw(st, site.args, "name")
@@ -4765,6 +5627,14 @@ def cloudCall(st, site, name):
         o = objGet(x, "owner") or unknown("owner")
         r = objGet(x, "repo") or unknown("repo")
         emitShell(st, site.start, listOf([lit("gh"), lit("repo"), lit("delete"), concatAll([o, lit("/"), r], "")]), None)
+        return True
+    if x is not None and _FIRESTORE_RE.search(path):
+        before = callBefore(st, x)
+        own = _get(posVals(st, callArgs(st, x)), 0)
+        target = own or unknown(tk(st, site.args[0].a).v)
+        if x.path.endswith(".doc()") or x.path.endswith(".document()"):
+            target = concatAll([(_get(posVals(st, callArgs(st, before)), 0) if before is not None else None) or unknown("collection"), target], "/")
+        emitShell(st, site.start, listOf([lit("firebase"), lit("firestore:delete"), target, lit("--recursive")]), None)
         return True
     return False
 
@@ -4819,6 +5689,124 @@ def hiddenFilter(v):
     return not v.lit and v.items is None
 
 
+ROW_KEYS = ["id", "_id", "uuid"]
+_LISTS_KEYS_RE = re.compile(r"(?:keys|scan_iter|scanIterator|scanStream|scan)\(\)\Z", re.ASCII)
+_LISTED_RE = re.compile(r"(?:keys|scan_iter|scanIterator|scanStream)\(\)\Z", re.ASCII)
+
+
+def everyListed(st, v, arg):
+    """The argument of a delete holds the keys of a listing without a filter."""
+    from_ = v if _LISTS_KEYS_RE.search(v.path) else None
+    i = arg.a
+    while i < arg.b and tk(st, i).t == "p":
+        i += 1
+    if from_ is None and tk(st, i).t == "id":
+        from_ = loopSource(st, tk(st, i).v, tk(st, i).pos)
+    if from_ is None or not _LISTED_RE.search(from_.path):
+        return False
+    args = callArgs(st, from_)
+    match = kw(st, args, "match") or kw(st, args, "MATCH") or kw(st, args, "pattern") or _get(posVals(st, args), 0)
+    return match is None or (match.lit and match.s == "*")
+
+
+_SUPA_BASE_RE = re.compile(r"(?:^|\.)(?:from_?|table)\(\)\.delete\(\)\Z", re.ASCII)
+_KYSELY_RE = re.compile(r"(?:^|\.)deleteFrom\(\)\Z", re.ASCII)
+_KYSELY_RET_RE = re.compile(r"(?:^|\.)deleteFrom\(\)\.returning[A-Za-z]*\(\)\Z", re.ASCII)
+_GET_REPO_RE = re.compile(r"(?:^|\.)getRepository\(\)\Z", re.ASCII)
+_REPO_RE = re.compile(r"(?:^|\.)(?:repo|[A-Za-z]*Repo|[A-Za-z]*[rR]epository)\Z", re.ASCII)
+_MANAGER_RE = re.compile(r"(?:^|\.)(?:manager|entityManager)\Z", re.ASCII)
+_SPARK_WRITE_RE = re.compile(r"(?:^|\.)write(?:\.|\Z)", re.ASCII)
+_DYNAMO_RE = re.compile(r"\.Table\(\)(?:\.batch_writer\(\))?\Z", re.ASCII)
+_REDIS_RE = re.compile(r"(?:^|[./])(?:io)?redis(?:\.|\(|\Z)", re.ASCII | re.IGNORECASE)
+
+
+def _firstOf(st, v):
+    """First argument of the call v, or the name t."""
+    return (_get(posVals(st, callArgs(st, v)), 0) if v is not None else None) or lit("t")
+
+
+def wholeTable(st, site, name, vals):
+    """Query builders and clients whose chain or options say that every row goes."""
+    path = site.path
+    base = path[:max(0, len(path) - len(name) - 1)]
+    recv = site.recv
+    x = _get(vals, 0)
+    y = _get(vals, 1)
+    # supabase: a delete needs a filter, so scripts give one that is always true
+    if name in ("neq", "gt", "gte", "not") and _SUPA_BASE_RE.search(base) and x is not None and x.lit and x.s in ROW_KEYS:
+        zero = y is not None and (y.s == "0" or y.s == "-1")
+        if not (y is not None and y.s == "is") if name == "not" else name != "neq" and not zero:
+            return False
+        synthSql(st, site, "DELETE FROM " + sqlName(_firstOf(st, callBefore(st, recv))))
+        return True
+    if name.startswith("execute") and recv is not None:
+        if _KYSELY_RE.search(base):
+            synthSql(st, site, "DELETE FROM " + sqlName(_firstOf(st, recv)))
+            return True
+        if _KYSELY_RET_RE.search(base) or base.endswith(".delete().from()"):
+            table = recv if base.endswith(".from()") else callBefore(st, recv)
+            synthSql(st, site, "DELETE FROM " + sqlName(_firstOf(st, table)))
+            return True
+    if name == "clear" and st.lang == "node":
+        if _GET_REPO_RE.search(base) and recv is not None:
+            synthSql(st, site, "TRUNCATE " + sqlName(_firstOf(st, recv)))
+        elif _REPO_RE.search(base):
+            synthSql(st, site, "TRUNCATE " + modelName(base))
+        elif _MANAGER_RE.search(base) and x is not None:
+            synthSql(st, site, "TRUNCATE " + sqlName(x))
+        else:
+            return False
+        return True
+    if name == "to_sql":
+        mode = kw(st, site.args, "if_exists")
+        if mode is None or mode.s != "replace":
+            return False
+        synthSql(st, site, "DROP TABLE " + sqlName(x or kw(st, site.args, "name") or lit("t")))
+        return True
+    if name == "saveAsTable" or name == "insertInto" or (name == "jdbc" and _SPARK_WRITE_RE.search(base)):
+        mode = kw(st, site.args, "mode")
+        over = (mode is not None and mode.s == "overwrite") or truthy(kw(st, site.args, "overwrite"))
+        step = recv
+        n = 0
+        while n < 8 and step is not None and not over:
+            m = _get(posVals(st, callArgs(st, step)), 0)
+            if step.path.endswith(".mode()") and m is not None and m.s == "overwrite":
+                over = True
+            step = callBefore(st, step)
+            n += 1
+        if not over:
+            return False
+        table = (kw(st, site.args, "table") or y if name == "jdbc" else x) or kw(st, site.args, "name") or lit("t")
+        synthSql(st, site, ("TRUNCATE " if name == "insertInto" else "DROP TABLE ") + sqlName(table))
+        return True
+    if name == "deleteByQuery" or name == "delete_by_query":
+        body = kw(st, site.args, "body")
+        query = kw(st, site.args, "query") or objGet(body, "query")
+        if query is None or query.keys is None or "match_all" not in query.keys:
+            return False
+        synthSql(st, site, "DELETE FROM " + sqlName(kw(st, site.args, "index") or lit("t")))
+        return True
+    if name == "delete_item" and _DYNAMO_RE.search(base):
+        # deletes what a scan without a filter returned
+        if "#mock" in st.called:
+            return True
+        scans = st.sites.get("scan") or []
+        key = kw(st, site.args, "Key")
+        if len(scans) == 0 or key is None or key.items is None or all(v.lit and not v.dyn for v in key.items):
+            return False
+        if kw(st, argsIn(st, scans[0] + 1, matchOf(st, scans[0])), "FilterExpression") is not None:
+            return False
+        table = callBefore(st, recv) if base.endswith(".batch_writer()") else recv
+        synthSql(st, site, "DELETE FROM " + sqlName(_firstOf(st, table)))
+        return True
+    if name in ("del", "delete", "unlink") and _REDIS_RE.search(base) and x is not None:
+        if not everyListed(st, x, site.args[0]):
+            return False
+        synthSql(st, site, "DROP DATABASE redis")
+        return True
+    return False
+
+
 def ormCall(st, site, name):
     """Whole table wipes through an ORM or a driver, reported as SQL."""
     path = site.path
@@ -4837,6 +5825,8 @@ def ormCall(st, site, name):
             emit(st, site.start, "sql", text + " WHERE $" + filter_.hole, False, True, "")
         else:
             return False
+        return True
+    if wholeTable(st, site, name, vals):
         return True
     if st.lang == "python":
         m = _DJANGO_RE.search(path)
@@ -4957,6 +5947,12 @@ _NET_HTTP_SENDS = frozenset(("Net.HTTP.Post.new", "Net.HTTP.Put.new", "Net.HTTP.
 _IO_SOCKETS = frozenset(("IO.Socket.INET.new", "IO.Socket.IP.new", "IO.Socket.SSL.new", "IO.Socket.INET6.new"))
 
 
+# A command that empties a cache server, sent as plain text.
+WIRE_WIPE = re.compile(r"(?:^|[^a-z0-9_])(?:flushall|flushdb|flush_all)(?:[^a-z0-9_]|\Z)", re.ASCII)
+WIRE_CALLS = frozenset(("send", "sendall", "write", "puts", "print", "end", "fwrite", "fputs", "syswrite"))
+_WIRE_BASE_RE = re.compile(r"^(?:socket|net|tls|TCPSocket)\.", re.ASCII)
+
+
 def objectCall(st, site, name):
     """Mail, sockets, ssh and other objects that are set up first and used later."""
     base = site.path[:max(0, len(site.path) - len(name) - 1)]
@@ -4964,6 +5960,11 @@ def objectCall(st, site, name):
     recv = site.recv
     vals = posVals(st, site.args)
     x = _get(vals, 0)
+    if name in WIRE_CALLS and ("#socket" in st.called or _WIRE_BASE_RE.search(base)):
+        for v in vals:
+            if v.lit and WIRE_WIPE.search(lowerAscii(v.s)):
+                synthSql(st, site, "DROP DATABASE redis")
+                return True
     if base.startswith("socket.") and (name == "connect" or name == "connect_ex" or name == "sendto"):
         st.called.add("#socket")
         sends = name == "sendto" or any(n in st.called for n in _SOCKET_SENDS)
@@ -4988,6 +5989,11 @@ def objectCall(st, site, name):
                     return True
         return True
     if base in _HTTP_CONNS and name == "request":
+        to = _get(vals, 1) or kw(st, site.args, "url")
+        h = hostArg(st, recv)
+        url = concatAll([lit("https://" if "HTTPS" in base else "http://"), h, to], "") if to is not None and h.lit else h
+        if request(st, at, x or kw(st, site.args, "method"), url, _get(vals, 2) or kw(st, site.args, "body")):
+            return True
         send = isSendMethod(x) or len(vals) > 2 or kw(st, site.args, "body") is not None
         emitNet(st, at, send, hostArg(st, recv))
         return True
@@ -5024,6 +6030,12 @@ def objectCall(st, site, name):
         h = objGet(_get(posVals(st, callArgs(st, recv)), 0), "host") if recv is not None else None
         emitNet(st, at, True, h or objGet(x, "to") or unknown("host"))
         return True
+    if base in _NET_HTTP_BASES and name == "delete":
+        h = hostArg(st, recv)
+        if h.lit:
+            return request(st, at, lit("DELETE"), concatAll([lit("https://"), h, x or lit("")], ""), None)
+    if site.path == "Net.HTTP.Delete.new" and x is not None and x.lit:
+        return request(st, at, lit("DELETE"), x, None)
     if base in _NET_HTTP_BASES and name in _NET_HTTP_VERBS:
         emitNet(st, at, name != "get" and name != "delete", hostArg(st, recv))
         return True
@@ -5216,6 +6228,12 @@ def handleCall(st, given):
         return
     if objectCall(st, site, name):
         return
+    if sdkCall(st, site, name):
+        return
+    if gitCall(st, site, name):
+        return
+    if apiCall(st, site, name):
+        return
     if cloudCall(st, site, name):
         return
     if ormCall(st, site, name):
@@ -5226,6 +6244,9 @@ def handleCall(st, given):
 _NOT_FAMILY = frozenset(("text", "raw", "sql", "prepare", "unsafe"))
 _SQL_RUNNERS = frozenset(("execute", "executescript", "exec_driver_sql", "$executeRawUnsafe", "$queryRawUnsafe"))
 _DB_PATH_RE = re.compile(r"(?:connect|cursor|connection|engine|session|database|sqlite|(?:^|[._])(?:conn|cur|db|c|con)(?:\Z|\.|\())", re.ASCII | re.IGNORECASE)
+
+
+_DELETE_CALL_RE = re.compile(r"(?:^|\.)delete\(\)\Z", re.ASCII)
 
 
 def sqlCall(st, site, name, vals):
@@ -5243,6 +6264,12 @@ def sqlCall(st, site, name, vals):
         emitSql(st, site, v)
         return
     x = _get(vals, 0)
+    if name == "execute" and x is not None and _DELETE_CALL_RE.search(x.path):
+        # sqlalchemy: execute(delete(User)) and execute(users.delete())
+        own = _get(posVals(st, callArgs(st, x)), 0)
+        table = own if x.path == "delete()" or own is not None else lit(modelName(x.path[:-9]))
+        synthSql(st, site, "DELETE FROM " + (sqlName(table) if table is not None else "t"))
+        return
     if name in _SQL_RUNNERS and x is not None and not x.lit and isDyn(x) and _DB_PATH_RE.search(site.path):
         emitSql(st, site, x)
 
@@ -5623,8 +6650,460 @@ def forkBomb(st, i):
 _ENV_HEAD_RE = re.compile(r"^(?:os|process|Bun|environ|globalThis|global|require|__import__)(?:\.|\Z)", re.ASCII)
 
 
-def analyzeInner(lang, src):
-    toks = lex(lang, src)
+# Tokens of one call that are read in the languages that are only searched.
+MOST_TOKENS = 400
+
+
+def firstText(st, a, to):
+    """Text of the first string between a and b, or None."""
+    b = min(to, a + MOST_TOKENS)
+    for i in range(a, b):
+        if tk(st, i).t == "str":
+            return plain(tk(st, i))
+    return None
+
+
+_INPUT_RE = re.compile(r"^[A-Z][A-Za-z0-9]*Input\Z", re.ASCII)
+_ECTO_RE = re.compile(r"(?:^|\.)[A-Za-z]*Repo\Z", re.ASCII)
+
+
+def plainSource(lang, src):
+    """Source of a language that is only searched for calls, in a form the javascript tokens can hold."""
+    out = []
+    i = 0
+    n = len(src)
+    while i < n:
+        c = src[i]
+        c2 = src[i + 1:i + 2]
+        if c == "#" and (lang == "r" or lang == "julia" or lang == "elixir"):
+            block = lang == "julia" and c2 == "="
+            end = src.find("=#" if block else "\n", i)
+            i = n if end < 0 else end + 2 if block else end
+            continue
+        if lang == "lua" and c == "-" and c2 == "-":
+            block = src.startswith("[[", i + 2)
+            end = src.find("]]" if block else "\n", i)
+            i = n if end < 0 else end + 2 if block else end
+            continue
+        # strings that run over lines or hold quotes
+        close = ""
+        from_ = i
+        if src.startswith('"""', i):
+            close = '"""'
+            from_ = i + 3
+        elif lang == "lua" and c == "[" and c2 == "[":
+            close = "]]"
+            from_ = i + 2
+        elif lang == "rust" and c == "r" and (c2 == '"' or c2 == "#") and not (i > 0 and isIdChar(src[i - 1])):
+            k = i + 1
+            while src[k:k + 1] == "#":
+                k += 1
+            if src[k:k + 1] == '"':
+                close = '"' + src[i + 1:k]
+                from_ = k + 1
+        if close != "":
+            end = src.find(close, from_)
+            out.append(jsonString(src[from_:n if end < 0 else end]))
+            i = n if end < 0 else end + len(close)
+            continue
+        if c == "'" and lang == "rust" and c2 != "\\" and src[i + 2:i + 3] != "'":
+            i += 1  # a lifetime
+            continue
+        if c == '"' or c == "'" or c == "`":
+            k = i + 1
+            while k < n and src[k] != c:
+                k += 2 if src[k] == "\\" else 1
+            out.append(src[i:k + 1])
+            i = k + 1
+            continue
+        if c == ":" and c2 == ":" and (lang == "rust" or lang == "r" or lang == "c"):
+            out.append(".")
+            i += 2
+            continue
+        if c == "." and c2 == "." and lang == "lua":
+            out.append(" + ")
+            i += 2
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
+_JULIA_HOLE_RE = re.compile(r"\$[A-Za-z({]", re.ASCII)
+_MIXERS = frozenset(("+", "<>", "%", "++", "*"))
+
+
+def plainVal(st, lang, a, to):
+    """The one text between a and b. With more than that around it, the value also counts as built at run time."""
+    b = min(to, a + MOST_TOKENS)
+    text = firstText(st, a, b)
+    if text is None:
+        for i in range(a, b):
+            if tk(st, i).t == "id" and tk(st, i).v != "new":
+                return unknown(tk(st, i).v)
+        return unknown("VALUE")
+    mixed = (lang == "elixir" and "#{" in text) or (lang == "julia" and _JULIA_HOLE_RE.search(text) is not None)
+    depth = 0
+    for i in range(a, b):
+        t = tk(st, i)
+        if t.t != "p":
+            continue
+        if isOpen(t):
+            depth += 1
+        if isClose(t):
+            depth -= 1
+        if t.v in _MIXERS or (t.v == "," and depth > 0):
+            mixed = True
+    return mk(text, True, mixed)
+
+
+_NO_WORDS = frozenset(("NULL", "nullptr", "nil", "None"))
+
+
+def plainWords(st, a, to):
+    """The words of a list written in place: ["-rf", dir], c("a", "b"), new String[]{"a"}."""
+    b = min(to, a + MOST_TOKENS)
+    out = []
+    for i in range(a, b):
+        t = tk(st, i)
+        if t.t == "str":
+            out.append(lit(plain(t)))
+        elif t.t == "id" and t.v not in _NO_WORDS and (i == a or isP(st, i - 1, ",") or isOpen(tk(st, i - 1))) and (i + 1 >= b or isP(st, i + 1, ",") or isClose(tk(st, i + 1))):
+            out.append(unknown(t.v))
+    return out
+
+
+# "language:owner.name" to what the call does with its arguments.
+PLAIN = {}
+
+
+def addPlain(what, names):
+    for n in names.split():
+        PLAIN[n] = what
+
+
+addPlain("sh", "lua:os.execute lua:io.popen r:.system r:.shell r:base.system c:.system c:.popen c:std.system elixir:System.shell elixir:os.cmd")
+addPlain("words", "r:.system2 r:base.system2 elixir:System.cmd java:.ProcessBuilder csharp:Process.Start csharp:.ProcessStartInfo")
+addPlain("each", "julia:.run julia:.success julia:.readchomp")
+addPlain("exec", "c:.execl c:.execlp c:.execle")
+addPlain("delr", """java:FileUtils.deleteDirectory java:FileUtils.forceDelete java:FileUtils.cleanDirectory java:FileUtils.deleteQuietly java:FileSystemUtils.deleteRecursively java:MoreFiles.deleteRecursively
+  elixir:File.rm_rf rust:fs.remove_dir_all go:os.RemoveAll r:fs.dir_delete lua:dir.rmtree lua:path.rmdir""")
+addPlain("del", """lua:os.remove r:.unlink r:file.remove r:fs.file_delete julia:.rm elixir:File.rm elixir:File.rmdir java:Files.delete java:Files.deleteIfExists rust:fs.remove_file rust:fs.remove_dir
+  c:.unlink c:.remove c:.rmdir go:os.Remove csharp:Directory.Delete csharp:File.Delete""")
+
+PLAIN_SQL = frozenset(("Exec", "ExecContext", "MustExec", "Query", "QueryContext", "QueryRow", "QueryRowContext", "query", "execute", "exec", "executeUpdate", "executeQuery", "executeLargeUpdate", "prepareStatement", "execute_batch", "batch_execute", "query_drop", "mysql_query", "mysql_real_query", "sqlite3_exec", "PQexec", "SQLExecDirect", "dbExecute", "dbSendQuery", "dbSendStatement", "dbGetQuery", "ExecuteSqlRaw", "ExecuteNonQuery", "sql"))
+
+
+def chainOf(st, from_):
+    """The calls of a chain such as .setForce(true).setRemote("origin"), as (name, a, b)."""
+    out = []
+    i = skipNl(st, from_)
+    while tk(st, i).t == "m" and tk(st, i + 1).t == "id":
+        open_ = i + 2
+        end = matchOf(st, open_) if isP(st, open_, "(") else open_ - 1
+        out.append((tk(st, i + 1).v, min(open_ + 1, end), end))
+        i = skipNl(st, end + 1)
+    return out
+
+
+def hasWord(st, a, to, words):
+    b = min(to, a + MOST_TOKENS)
+    for i in range(a, b):
+        if tk(st, i).t == "id" and tk(st, i).v in words:
+            return True
+    return False
+
+
+_TCL_SPLIT_RE = re.compile(r"[\n;\[\]]", re.ASCII)
+_TCL_WORD_RE = re.compile(r'"[^"]*"|\{[^}]*(?:\}|\Z)|[^ \t"{]+', re.ASCII)
+
+
+def scanTcl(st, src):
+    """exec and file delete of a Tcl script."""
+    for line in _TCL_SPLIT_RE.split(src):
+        words = []
+        for w in _TCL_WORD_RE.findall(line):
+            text = w[1:-1] if w[:1] == '"' or w[:1] == "{" else w
+            words.append(mk(text, True, "$" in text and not w.startswith("{")))
+        if len(words) == 0:
+            continue
+        head = words[0]
+        if head.s == "exec":
+            rest = [w for w in words[1:] if w.s != "--" and w.s != "-ignorestderr" and w.s != "-keepnewline"]
+            if len(rest) > 0:
+                emitShell(st, 0, listOf(rest), None)
+        elif head.s == "file" and len(words) > 1 and words[1].s == "delete":
+            force = any(w.s == "-force" for w in words)
+            for w in words[2:]:
+                if not w.s.startswith("-"):
+                    emitPath(st, 0, "fs_delete", w, force)
+
+
+_BEFORE_CALL = frozenset(("return", "new", "await", "do", "then", "else", "and", "or", "not", "in", "if", "unless", "spawn", "let", "local"))
+_TRUE = frozenset(("true",))
+_R_TRUE = frozenset(("TRUE", "T", "true"))
+_RECURSIVE = frozenset(("recursive",))
+_JAVA_LISTS = frozenset(("String", "List", "Array", "arrayOf", "listOf"))
+
+
+SWIFT_FOLDERS = {
+    "homeDirectoryForCurrentUser": "~", "NSHomeDirectory": "~", "homeDirectory": "~", "temporaryDirectory": "/tmp", "NSTemporaryDirectory": "/tmp", "currentDirectoryPath": ".",
+    "desktopDirectory": "~/Desktop", "documentDirectory": "~/Documents", "documentsDirectory": "~/Documents", "downloadsDirectory": "~/Downloads", "libraryDirectory": "~/Library",
+    "moviesDirectory": "~/Movies", "musicDirectory": "~/Music", "picturesDirectory": "~/Pictures", "cachesDirectory": "~/Library/Caches", "applicationSupportDirectory": "~/Library/Application Support",
+}
+_SWIFT_HOLE_RE = re.compile(r"^\(([A-Za-z_][A-Za-z0-9_]*)(?:[.]path)?\)", re.ASCII)
+_SWIFT_PLAIN = frozenset(("true", "false", "in"))
+
+
+def _under(folder, name):
+    return (folder if folder.endswith("/") else folder + "/") + name
+
+
+def swiftPath(st, a, to, depth):
+    """Swift: home.appendingPathComponent("Movies"), URL(fileURLWithPath: "/x"), "\\(home)/x". None when it cannot be read."""
+    b = min(to, a + MOST_TOKENS)
+    out = None
+    for i in range(a, b):
+        t = tk(st, i)
+        if t.t == "str":
+            text = plain(t)
+            m = _SWIFT_HOLE_RE.search(text)
+            if m is not None:
+                head = swiftName(st, m.group(1), a, depth)
+                if head is None:
+                    return None
+                text = head + text[len(m.group(0)):]
+            if out is None:
+                out = text
+            elif isP(st, i - 1, "+"):
+                out += text
+            else:
+                out = _under(out, text)
+        elif t.t == "id" and out is None:
+            folder = SWIFT_FOLDERS.get(t.v)
+            if folder is not None:
+                out = folder
+            elif tk(st, i - 1).t != "m" and tk(st, i + 1).t != "m" and not isP(st, i + 1, "(") and not isP(st, i + 1, ":"):
+                return swiftRest(st, swiftName(st, t.v, a, depth), i + 1, b, depth)
+            elif tk(st, i - 1).t != "m" and tk(st, i + 1).t == "m":
+                held = swiftName(st, t.v, a, depth)
+                if held is not None:
+                    return swiftRest(st, held, i + 1, b, depth)
+        elif t.t == "id" and tk(st, i - 1).t != "m" and not isP(st, i + 1, ":") and t.v not in _SWIFT_PLAIN:
+            return None  # a part that is only known at run time
+    return out
+
+
+def swiftRest(st, head, a, b, depth):
+    """What follows a known folder: .appendingPathComponent("x"), + "/x"."""
+    if head is None:
+        return None
+    out = head
+    for i in range(a, b):
+        t = tk(st, i)
+        if t.t == "str":
+            out = out + plain(t) if isP(st, i - 1, "+") else _under(out, plain(t))
+        elif t.t == "id" and tk(st, i - 1).t != "m" and not isP(st, i + 1, ":") and t.v not in _SWIFT_PLAIN:
+            return None
+    return None if depth > 8 else out
+
+
+def swiftName(st, name, before, depth):
+    """let home = ...: the last value given to a name before token `before`."""
+    if depth > 8:
+        return None
+    st.steps -= before
+    if st.steps < 0:
+        return None
+    for i in range(before - 1, 0, -1):
+        if not isId(st, i, name) or not (isId(st, i - 1, "let") or isId(st, i - 1, "var")):
+            continue
+        k = i + 1
+        while k < before and not isP(st, k, "=") and tk(st, k).t != "nl":
+            k += 1
+        return swiftPath(st, k + 1, stmtEnd(st, k + 1, False), depth + 1) if isP(st, k, "=") else None
+    return None
+
+
+def scanPlain(st, lang):
+    """Go, Rust, Java and the like are not evaluated: this only looks for calls that say everything in place."""
+    for i in range(len(st.toks)):
+        t = tk(st, i)
+        if t.t != "id":
+            continue
+        before = tk(st, i - 1)
+        owner = tk(st, i - 2).v if before.t == "m" else ""
+        # "int system(...)" and "fn rm(...)" define a name
+        if before.t == "id" and before.v not in _BEFORE_CALL:
+            continue
+        at = i - 2 if before.t == "m" else i
+        site = Site(at, i + 1, "", None, [])
+        if lang == "go" and before.t == "m" and _INPUT_RE.search(t.v) and isP(st, i + 1, "{"):
+            # &eks.DeleteClusterInput{Name: aws.String("prod")}
+            params = []
+            for r in splitRange(st, i + 2, matchOf(st, i + 1)):
+                a, b = r
+                a = skipNl(st, a)
+                if tk(st, a).t != "id" or not isP(st, a + 1, ":"):
+                    continue
+                text = firstText(st, a + 2, b)
+                v = unknown(tk(st, a).v) if text is None else lit(text)
+                for k in range(a + 2, b):
+                    if isId(st, k, "true"):
+                        v = nameVal(st, "true", 0)
+                params.append((tk(st, a).v, v))
+            awsCall(st, site, lowerAscii(owner), t.v[:-5], params)
+            continue
+        if lang == "go" and t.v == "PushOptions" and isP(st, i + 1, "{"):
+            # git.PushOptions{RemoteName: "origin", RefSpecs: []config.RefSpec{"+a:b"}, Force: true}
+            remote = lit("origin")
+            refs = []
+            words = [lit("git"), lit("push")]
+            for a, b in splitRange(st, i + 2, matchOf(st, i + 1)):
+                a = skipNl(st, a)
+                if isId(st, a, "RemoteName"):
+                    remote = plainVal(st, lang, a + 2, b)
+                if isId(st, a, "RefSpecs"):
+                    refs.extend(v for v in plainWords(st, a + 2, b) if v.lit)
+                if isId(st, a, "Force") and hasWord(st, a + 2, b, _TRUE):
+                    words.append(lit("--force"))
+            emitShell(st, at, listOf(words + [remote] + refs), None)
+            continue
+        # lua: os.execute "rm x"
+        bare = lang == "lua" and tk(st, i + 1).t == "str"
+        open_ = i + 2 if isP(st, i + 1, "!") else i + 1
+        if not bare and not isP(st, open_, "("):
+            continue
+        a = open_ if bare else open_ + 1
+        end = open_ + 1 if bare else matchOf(st, open_)
+        ranges = splitRange(st, a, end)
+        first = ranges[0] if len(ranges) > 0 else None
+        what = PLAIN.get(lang + ":" + owner + "." + t.v)
+        if what is not None and first is not None:
+            if what == "sh":
+                emitShell(st, at, plainVal(st, lang, first[0], first[1]), None)
+            elif what == "each":
+                for k in range(a, end):
+                    if tk(st, k).t == "str":
+                        emitShell(st, at, plainVal(st, lang, k, k + 1), None)
+            elif what == "words" or what == "exec":
+                # execlp("rm", "rm", "-rf", dir, NULL) gives the name twice; an option such as stdout = TRUE is no word
+                all_ = plainWords(st, first[0], first[1]) if what == "words" else [plainVal(st, lang, first[0], first[1])]
+                for ra, rb in ranges[2 if what == "exec" else 1:2 if lang == "elixir" else len(ranges)]:
+                    if isP(st, ra + 1, "=") and not isId(st, ra, "args"):
+                        continue
+                    all_.extend(plainWords(st, ra + 2 if isP(st, ra + 1, "=") else ra, rb))
+                if lang == "csharp" and any(v.lit for v in all_):
+                    emitShell(st, at, concatAll(all_, " "), None)
+                elif len(all_) > 0:
+                    emitShell(st, at, listOf(all_), None)
+            else:
+                v = plainVal(st, lang, first[0], first[1])
+                deep = what == "delr" or (lang == "julia" and hasWord(st, a, end, _RECURSIVE))
+                for ra, rb in ranges[1:]:
+                    if isId(st, ra, "recursive") and hasWord(st, ra + 1, rb, _R_TRUE):
+                        deep = True
+                    if lang == "csharp" and isId(st, ra, "true"):
+                        deep = True
+                if v.lit and not v.dyn:
+                    emitPath(st, at, "fs_delete", v, deep)
+            continue
+        if t.v in PLAIN_SQL:
+            text = firstText(st, a, end)
+            if text is not None and SQL_START.search(text):
+                synthSql(st, site, text)
+                continue
+        if lang == "go" and owner == "exec" and (t.v == "Command" or t.v == "CommandContext"):
+            words = [plainVal(st, lang, ra, rb) for ra, rb in ranges[0 if t.v == "Command" else 1:]]
+            if len(words) > 0:
+                emitShell(st, at, listOf(words), None)
+        elif lang == "java" and t.v == "exec" and before.t == "m" and first is not None:
+            # Runtime.getRuntime().exec("rm -rf x") or exec(new String[]{"rm", "-rf", "x"})
+            if hasWord(st, first[0], first[1], _JAVA_LISTS):
+                emitShell(st, at, listOf(plainWords(st, first[0], first[1])), None)
+            else:
+                emitShell(st, at, plainVal(st, lang, first[0], first[1]), None)
+        elif lang == "java" and t.v == "deleteRecursively" and end == open_ + 1 and tk(st, i - 3).t == "str":
+            emitPath(st, at, "fs_delete", lit(plain(tk(st, i - 3))), True)
+        elif lang == "rust" and t.v == "new" and owner == "Command" and first is not None:
+            words = [plainVal(st, lang, first[0], first[1])]
+            for name, ca, cb in chainOf(st, end + 1):
+                if name == "arg":
+                    words.append(plainVal(st, lang, ca, cb))
+                if name == "args":
+                    words.extend(plainWords(st, ca, cb))
+            emitShell(st, at, listOf(words), None)
+        elif lang == "java" and t.v == "push" and before.t == "m" and first is None:
+            # JGit: git.push().setForce(true).setRemote("origin").add("main").call()
+            chain = chainOf(st, end + 1)
+            if not any(c[0] == "call" for c in chain):
+                continue
+            words = [lit("git"), lit("push")]
+            for name, ca, cb in chain:
+                if name == "setForce" and hasWord(st, ca, cb, _TRUE):
+                    words.append(lit("--force"))
+            to = next((c for c in chain if c[0] == "setRemote"), None)
+            words.append(plainVal(st, lang, to[1], to[2]) if to is not None else lit("origin"))
+            for name, ca, cb in chain:
+                if name == "add" or name == "setRefSpecs":
+                    words.extend(v for v in plainWords(st, ca, cb) if v.lit)
+            emitShell(st, at, listOf(words), None)
+        elif lang == "swift" and t.v == "removeItem" and first is not None:
+            # try FileManager.default.removeItem(at: url): a folder goes with all it holds
+            path = swiftPath(st, first[0] + 2 if isP(st, first[0] + 1, ":") else first[0], first[1], 0)
+            if path is not None and path != "":
+                emitPath(st, at, "fs_delete", lit(path), True)
+        elif lang == "csharp" and t.v == "Push" and owner == "Network":
+            refs = [v for v in plainWords(st, a, end) if v.lit]
+            if len(refs) > 0:
+                emitShell(st, at, listOf([lit("git"), lit("push"), lit("origin")] + refs), None)
+        elif lang == "r" and t.v == "dbRemoveTable" and len(ranges) > 1:
+            synthSql(st, site, "DROP TABLE " + sqlName(plainVal(st, lang, ranges[1][0], ranges[1][1])))
+        elif lang == "elixir" and t.v == "delete_all" and _ECTO_RE.search(owner) and not isP(st, i - 3, "|>"):
+            # Repo.delete_all(Shop.Orders.Order): a schema, not a query
+            whole = end > open_ + 1
+            for k in range(open_ + 1, end):
+                if tk(st, k).t != "m" and not _UPPER_START_RE.match(tk(st, k).v):
+                    whole = False
+            if whole:
+                synthSql(st, site, "DELETE FROM " + tk(st, end - 1).v)
+
+
+_AWS_NS_RE = re.compile(r"^\\?Aws(?:[.\\]|\Z)", re.ASCII)
+_MOCK_RE = re.compile(r"^mock_[a-z0-9_]+\Z", re.ASCII)
+
+
+def marks(st):
+    """Notes about the whole program: '#aws' for the PHP SDK, '#mock' for a test that replaces the AWS account."""
+    if st.lang == "python":
+        mocks = any(x.t == "id" and x.v == "moto" for x in st.toks)
+    else:
+        mocks = st.lang == "node" and any(x.t == "str" and plain(x) == "aws-sdk-client-mock" for x in st.toks)
+    for i in range(len(st.toks)):
+        t = st.toks[i]
+        if t.t != "id":
+            continue
+        if st.lang == "php":
+            if _AWS_NS_RE.search(t.v):
+                st.called.add("#aws")
+        elif st.lang == "python":
+            if mocks and t.v.startswith("mock_") and _MOCK_RE.search(t.v):
+                # from moto import mock_aws, then with mock_aws(): or @mock_aws
+                lead = i - 3 if tk(st, i - 1).t == "m" else i - 1
+                if isId(st, lead, "with") or isP(st, lead, "@"):
+                    st.called.add("#mock")
+        elif mocks and t.v == "mockClient" and isP(st, i + 1, "("):
+            st.called.add("#mock")
+
+
+# Languages that are searched, not evaluated.
+OTHERS = frozenset(("go", "elixir", "lua", "r", "julia", "tcl", "java", "rust", "c", "csharp", "swift"))
+
+
+def analyzeInner(analyzed, src):
+    other = analyzed in OTHERS
+    lang = "node" if other else analyzed
+    toks = lex(lang, "" if analyzed == "tcl" else plainSource(analyzed, src) if other else src)
     match, parent = linkBrackets(toks)
     st = St(lang, toks, match, parent)
     for i in range(1, len(toks)):
@@ -5638,6 +7117,13 @@ def analyzeInner(lang, src):
             list_.append(i)
         else:
             st.sites[name] = [i]
+    if other:
+        if analyzed == "tcl":
+            scanTcl(st, src)
+        else:
+            scanPlain(st, analyzed)
+        return [o.f for o in st.out]
+    marks(st)
     collectBindings(st)
     for list_ in st.byName.values():
         list_.sort(key=lambda x: (st.binds[x].pos, x))
@@ -5660,7 +7146,9 @@ def analyzeInner(lang, src):
 
 LANGS = {
     "python": "python", "python3": "python", "py": "python", "node": "node", "javascript": "node", "js": "node", "typescript": "node", "ts": "node", "deno": "node", "bun": "node",
-    "ruby": "ruby", "perl": "perl", "php": "php", "powershell": "powershell", "pwsh": "powershell",
+    "ruby": "ruby", "perl": "perl", "php": "php", "powershell": "powershell", "pwsh": "powershell", "go": "go", "elixir": "elixir",
+    "lua": "lua", "r": "r", "rscript": "r", "julia": "julia", "tcl": "tcl", "tclsh": "tcl", "java": "java", "kotlin": "java", "scala": "java", "groovy": "java", "rust": "rust",
+    "c": "c", "cpp": "c", "c++": "c", "csharp": "csharp", "swift": "swift",
 }
 
 

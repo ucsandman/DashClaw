@@ -1,0 +1,32 @@
+{
+  "tool": "bind",
+  "noun": "shell",
+  "domain": "sys",
+  "fallback": {
+    "kind": "change",
+    "level": 0,
+    "say": "changes the keyboard shortcuts of the shell",
+    "when": [
+      {
+        "re": "^-[lpPsSvVqX]+$",
+        "kind": "read",
+        "say": "shows the keyboard shortcuts of the shell"
+      }
+    ]
+  },
+  "valueFlags": [
+    "-m",
+    "-f",
+    "-q",
+    "-u",
+    "-r",
+    "-x"
+  ],
+  "sub": {
+    "": {
+      "kind": "read",
+      "level": 0,
+      "say": "shows the keyboard shortcuts of the shell"
+    }
+  }
+}

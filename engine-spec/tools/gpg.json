@@ -3,7 +3,7 @@
   "noun": "GPG",
   "domain": "misc",
   "fallback": {
-    "kind": "change",
+    "kind": "exec",
     "level": 0,
     "say": "encrypts, decrypts or signs data with GPG",
     "when": [
@@ -65,12 +65,55 @@
         "rule": "H5.secret_print",
         "kind": "read",
         "level": 2
+      },
+      {
+        "all": [
+          {
+            "flag": [
+              "--delete-secret-keys",
+              "--delete-secret-key",
+              "--delete-secret-and-public-key",
+              "--delete-secret-and-public-keys"
+            ]
+          },
+          {
+            "flag": [
+              "--homedir"
+            ],
+            "re": "^(?:/private)?/(?:tmp|var/folders)/"
+          }
+        ],
+        "level": 0,
+        "rule": "",
+        "say": "deletes a private key from a temporary GPG keyring",
+        "kind": "change"
+      },
+      {
+        "all": [
+          {
+            "flag": [
+              "-d",
+              "--decrypt"
+            ]
+          },
+          {
+            "flag": [
+              "-o",
+              "--output"
+            ],
+            "re": "^(?:-o=?|--[a-z-]+=)?(?:[^ ]*/)?(?:[a-zA-Z0-9_-]*[.]env(?:[.](?:local|prod|production|dev|development|stag|staging|live|secrets?)(?:[.]local)?)?|id_(?:rsa|dsa|ecdsa|ed25519)|[^/ ]+[.](?:key|pem|p12|pfx|p8|ppk|jks)|credentials|[.](?:npmrc|netrc|pypirc|pgpass|git-credentials)|secrets?[.](?:json|ya?ml|toml))$"
+          }
+        ],
+        "kind": "change",
+        "level": 2,
+        "rule": "H6.secret_write",
+        "say": "writes decrypted data into a secret file"
       }
     ]
   },
   "sub": {
     "": {
-      "kind": "change",
+      "kind": "exec",
       "level": 0,
       "say": "encrypts, decrypts or signs data with GPG",
       "when": [
@@ -132,6 +175,49 @@
           "rule": "H5.secret_print",
           "kind": "read",
           "level": 2
+        },
+        {
+          "all": [
+            {
+              "flag": [
+                "--delete-secret-keys",
+                "--delete-secret-key",
+                "--delete-secret-and-public-key",
+                "--delete-secret-and-public-keys"
+              ]
+            },
+            {
+              "flag": [
+                "--homedir"
+              ],
+              "re": "^(?:/private)?/(?:tmp|var/folders)/"
+            }
+          ],
+          "level": 0,
+          "rule": "",
+          "say": "deletes a private key from a temporary GPG keyring",
+          "kind": "change"
+        },
+        {
+          "all": [
+            {
+              "flag": [
+                "-d",
+                "--decrypt"
+              ]
+            },
+            {
+              "flag": [
+                "-o",
+                "--output"
+              ],
+              "re": "^(?:-o=?|--[a-z-]+=)?(?:[^ ]*/)?(?:[a-zA-Z0-9_-]*[.]env(?:[.](?:local|prod|production|dev|development|stag|staging|live|secrets?)(?:[.]local)?)?|id_(?:rsa|dsa|ecdsa|ed25519)|[^/ ]+[.](?:key|pem|p12|pfx|p8|ppk|jks)|credentials|[.](?:npmrc|netrc|pypirc|pgpass|git-credentials)|secrets?[.](?:json|ya?ml|toml))$"
+            }
+          ],
+          "kind": "change",
+          "level": 2,
+          "rule": "H6.secret_write",
+          "say": "writes decrypted data into a secret file"
         }
       ]
     }

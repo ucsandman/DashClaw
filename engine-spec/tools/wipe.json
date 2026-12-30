@@ -1,0 +1,19 @@
+{
+  "tool": "wipe",
+  "noun": "wipe",
+  "domain": "fs",
+  "valueFlags": [
+    "-l",
+    "-Q",
+    "-S",
+    "-R",
+    "-s",
+    "-T"
+  ],
+  "fallback": {
+    "kind": "destroy",
+    "level": 0,
+    "say": "erases files",
+    "handler": "rm"
+  }
+}

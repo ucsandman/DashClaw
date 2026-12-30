@@ -7,7 +7,26 @@
     "level": 1,
     "say": "changes file access rules",
     "rule": "G.permissions",
-    "sayNoTarget": "changes file access rules"
+    "sayNoTarget": "changes file access rules",
+    "when": [
+      {
+        "all": [
+          {
+            "flag": [
+              "-R",
+              "--recursive"
+            ]
+          },
+          {
+            "re": "^(?:/|/(?:etc|usr|var|bin|sbin|lib|lib64|boot|opt|System|Library|Applications)(?:/[^/ ]*)?/?|~/?|[$]HOME/?|/home(?:/[^/ ]*)?/?|/Users(?:/[^/ ]*)?/?|/root/?)$"
+          }
+        ],
+        "kind": "change",
+        "level": 2,
+        "rule": "H1.permissions",
+        "say": "changes the access rules of everything in a system or home folder"
+      }
+    ]
   },
   "sub": {
     "": {
@@ -15,7 +34,26 @@
       "level": 1,
       "say": "changes file access rules",
       "rule": "G.permissions",
-      "sayNoTarget": "changes file access rules"
+      "sayNoTarget": "changes file access rules",
+      "when": [
+        {
+          "all": [
+            {
+              "flag": [
+                "-R",
+                "--recursive"
+              ]
+            },
+            {
+              "re": "^(?:/|/(?:etc|usr|var|bin|sbin|lib|lib64|boot|opt|System|Library|Applications)(?:/[^/ ]*)?/?|~/?|[$]HOME/?|/home(?:/[^/ ]*)?/?|/Users(?:/[^/ ]*)?/?|/root/?)$"
+            }
+          ],
+          "kind": "change",
+          "level": 2,
+          "rule": "H1.permissions",
+          "say": "changes the access rules of everything in a system or home folder"
+        }
+      ]
     }
   },
   "valueFlags": [
