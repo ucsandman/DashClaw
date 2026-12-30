@@ -712,6 +712,8 @@ export interface MisfireRow {
   matched_policies?: unknown;
   declared_goal?: unknown;
   created_at?: unknown;
+  /** A person answered this hold with Deny. */
+  denied?: unknown;
 }
 
 /**
@@ -770,9 +772,10 @@ function safeJsonArray(raw: string): unknown {
  * whole list: a WATCH line that co-matched the same decision did not stop
  * anyone, so blaming it for the hold would report a defect in the wrong rule.
  *
- * The rows carry no approval outcome (the shape-evidence query deliberately
- * does not join action_records, because the operator who is drowning is the
- * one who stops clicking). `approvals`/`denials` are therefore 0 and the
+ * A hold a person denied is not a misfire: the line stopped something they did
+ * not want, so it must not earn a "stop asking" button. That is the only
+ * outcome read here. The operator who is drowning is the one who stops
+ * clicking, so an unanswered hold counts, `approvals`/`denials` stay 0, and the
  * evidence line is volume alone: "3 holds in 24h".
  */
 export function deriveMisfires(
@@ -789,6 +792,7 @@ export function deriveMisfires(
   for (const row of rows) {
     const key = shapeKeyOf(row?.declared_goal);
     if (!key) continue; // an unreadable goal is never a misfire
+    if (row.denied === true) continue; // the hold did its job
     if (wasRelieved(row.matched_policies)) continue; // relief already answered this one
     const at = typeof row.created_at === 'string' ? row.created_at : String(row.created_at ?? '');
     const atMs = Date.parse(at);

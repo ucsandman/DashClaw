@@ -16,6 +16,10 @@ One ask can write two decision rows, because a caller that runs `guard()` and th
 the action is evaluated twice, and only one row carries the action. The other takes the
 answer the same agent got for the same goal. Any mistake falls toward asking again.
 
+**The misfire report follows.** Three holds of one command on a Short List line raise a card
+with a "Stop asking" button. Denied holds are left out there too. Otherwise a person who
+denies a force push three times is offered a button that switches the hold off.
+
 **Alternatives rejected.**
 - *Marking the default force push and mass delete rules `ungrantable`.* It also takes away
   "don't ask again", which those rules offer on purpose, and it fixes two rules, not the count.

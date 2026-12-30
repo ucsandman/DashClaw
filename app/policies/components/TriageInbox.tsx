@@ -239,8 +239,8 @@ function describe(item: InboxItem): Descriptor {
     }
     case 'misfire': {
       const m = item.misfire;
-      // The rows carry no adjudication outcome by design (the operator who is
-      // drowning is the one who stops clicking), so volume alone is the line.
+      // Volume alone is the line (the operator who is drowning is the one who
+      // stops clicking). A hold you denied did its job and is not in the count.
       const resolved = m.approvals + m.denials;
       return {
         tagClass: styles.ktLoose,
@@ -253,7 +253,7 @@ function describe(item: InboxItem): Descriptor {
         ),
         evidence: resolved > 0
           ? [<><b>{m.approvals}</b> approvals</>, <><b>{m.denials}</b> denials</>]
-          : [<><b>{m.count}</b> holds</>],
+          : [<><b>{m.count}</b> holds</>, <>denied asks not counted</>],
       };
     }
     case 'calibration': {

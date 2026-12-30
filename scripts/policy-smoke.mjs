@@ -628,7 +628,11 @@ async function main() {
     const overLimit = async () => {
       const res = await api('GET', '/api/policies/loosening?include_synthetic=1');
       const report = res.json?.interruption_budget;
-      return { limit: report?.shape_per_window, keys: (report?.shapes_over_budget || []).map((s) => s.key) };
+      return {
+        limit: report?.shape_per_window,
+        keys: (report?.shapes_over_budget || []).map((s) => s.key),
+        misfires: (res.json?.misfires || []).map((m) => m.shape_key),
+      };
     };
     const limit = (await overLimit()).limit || 10;
     const answer = (id, decision) => api('POST', `/api/approvals/${id}`, { decision });
@@ -655,6 +659,9 @@ async function main() {
     check('T2', `${limit + 1} unanswered asks of one command still are`,
       waiting.length === limit + 1 && during.keys.includes(`smokewait${RUN} apply`),
       `waiting=${waiting.length} over=${JSON.stringify(during.keys)}`);
+    check('T2', 'the misfire report lists the unanswered command and not the denied one',
+      during.misfires.includes(`smokewait${RUN} apply`) && !during.misfires.includes(`smokedeny${RUN} apply`),
+      `misfires=${JSON.stringify(during.misfires)}`);
     for (const id of waiting) await answer(id, 'deny');
     const after = await overLimit();
     check('T2', 'denying the waiting ones brings that command back under the limit',

@@ -247,8 +247,8 @@ export interface RecentInterruptGoalRow {
  * needs the SAME rows at (policy, shape) grain. Two extra columns on a query
  * that already runs beats a second scan of the same 24h slice.
  *
- * Denied asks come back flagged, not dropped: the shape budget skips them
- * (deriveOverBudgetShapes) while the misfire report still sees every hold.
+ * Denied asks come back flagged, not dropped, so each reader decides in plain
+ * code: both the shape budget and the misfire report skip them.
  */
 export async function getRecentInterruptGoals(
   sql: SqlTag,

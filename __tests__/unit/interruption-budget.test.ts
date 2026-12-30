@@ -7,11 +7,9 @@ import { commandShapeKey } from '@/lib/policy-shapes';
 import {
   BUDGET_RULE,
   INTERRUPTION_BUDGET_DEFAULTS,
-  MISFIRE_THRESHOLD,
   budgetProposalId,
   deriveBudgetProposals,
   deriveLooseningProposals,
-  deriveMisfires,
   deriveOverBudgetShapes,
   tuningCanMove,
   type InterruptVolumeRow,
@@ -194,14 +192,6 @@ describe('an ask a person denied never counts toward the limit', () => {
       { budget: 50 },
     );
     expect(card!.summary).toContain('not counting the ones you denied');
-  });
-
-  it('keeps denied holds in the misfire report, which counts holds and not answers', () => {
-    const now = '2026-12-30T12:00:00Z';
-    const rows = asks(MISFIRE_THRESHOLD, true).map((r) => ({
-      ...r, matched_policies: '["gp_1"]', created_at: '2026-12-30T11:00:00Z',
-    }));
-    expect(deriveMisfires(rows, commandShapeKey, new Set(['gp_1']), now)).toHaveLength(1);
   });
 });
 
