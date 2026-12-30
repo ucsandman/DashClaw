@@ -9,7 +9,8 @@
  */
 import { miss, more } from '../work';
 import type { Effect, Harm } from '../types';
-import {
+import { globTest } from '../targets';
+import { OTHER_SCRIPT,
   base64Bytes, baseName, bytesToText, folderKey, isUnc, textBytes, toBase64, childSession, delEffect, downloadRun, eff, envValue, findUrl, fromCwd, hostOf, isPsDrive, isRegistryPath, isSecretTaint, knownFileRun, MAX_TEXT, moveEffect, readFile,
   sendEffect, spend, toolName, touchesGuardVar, viaShell, winClass, writeEffect, type Session, type Taint, type Val,
 } from './common';
@@ -234,7 +235,7 @@ const MAX_NEST = 100;
 function paramNames(list: string): Param[] {
   const out: Param[] = [];
   for (const part of splitTop(list, [','])) {
-    const m = /(?:^|[\s\]])\$(\w+)\s*(?:=\s*([\s\S]+))?$/.exec(part.trim().slice(0, 2000));
+    const m = /(?:^|[\s\]])\$(\w+)\s{0,99}(?:=\s{0,99}([\s\S]+))?$/.exec(part.trim().slice(0, 2000));
     if (m) out.push({ name: (m[1] ?? '').toLowerCase(), def: m[2]?.trim() });
   }
   return out;
@@ -279,8 +280,8 @@ function regenerableFilter(cond: string): string {
 
 /** A cmdlet named by a wildcard (`R*-Item`): the most dangerous one it can mean. */
 function globName(glob: string): string {
-  const re = new RegExp('^' + glob.toLowerCase().replace(/[^a-z0-9*?-]/g, '').replace(/\*+/g, '[a-z-]*').replace(/\?/g, '.') + '$');
-  return ['remove-item', 'invoke-expression', 'clear-content', 'format-volume', 'clear-disk', 'stop-computer', 'invoke-webrequest', 'invoke-restmethod', 'start-process', 'move-item', 'set-content', 'get-content', 'get-childitem'].find((n) => re.test(n)) ?? '';
+  const same = globTest(glob.replace(/[^A-Za-z0-9*?-]/g, ''));
+  return ['remove-item', 'invoke-expression', 'clear-content', 'format-volume', 'clear-disk', 'stop-computer', 'invoke-webrequest', 'invoke-restmethod', 'start-process', 'move-item', 'set-content', 'get-content', 'get-childitem'].find((n) => same(n)) ?? '';
 }
 
 /** A pattern that cannot run away on this text. */
@@ -288,9 +289,11 @@ function safePattern(pat: string, text: string): boolean {
   if (/^[^\\^$.|?*+()[\]{}]*$/.test(pat)) return true;
   if (pat.length > 200) return false;
   if (!/[*+?{(]/.test(pat)) return true;
+  // a repeated group, a back reference or a look around: not run at all
+  if (/\)[*+?{]|\\[1-9k]|\(\?/.test(pat)) return false;
   const loops = (pat.match(/[*+?{|]/g) ?? []).length;
-  if (/\)[*+?{]/.test(pat)) return text.length <= 30 && loops <= 2;
-  return loops <= 1 || (loops <= 3 && text.length <= 400);
+  // one repeat costs the square of the text at worst, two its cube
+  return loops <= 1 ? text.length <= 4000 : loops === 2 && text.length <= 200;
 }
 
 export class Ps {
@@ -513,7 +516,10 @@ export class Ps {
       if (head.v.dyn) {
         if (head.v.built || head.v.taint?.kind === 'opaque') this.push(eff('exec_opaque', 'stop', 'win.ps.call_hidden', 'powershell', { sure: true }));
         else if (head.v.taint?.kind === 'download') this.push(downloadRun(head.v.taint.src, 'powershell'));
-        else this.push(eff('run', 'gray', 'win.ps.dynamic_command', 'powershell', { target: head.raw, sure: false }));
+        else {
+          miss();
+          this.push(eff('run', 'gray', 'win.ps.dynamic_command', 'powershell', { target: head.raw, sure: false }));
+        }
         return { text: '', dyn: true };
       }
       return this.invoke(head.v.text, rest, input);
@@ -868,7 +874,7 @@ export class Ps {
     if (!target.text && target.dyn) return;
     const path = fromCwd(this.s, target.text);
     const key = baseName(path);
-    if (content && !content.dyn && /\.(ps1|psm1|bat|cmd|vbs|js)$/.test(key)) this.s.scripts.set(key, (mode === 'append' ? (this.s.scripts.get(key) ?? '') + '\n' : '') + content.text);
+    if (content && !content.dyn && (/\.(ps1|psm1|bat|cmd|vbs|js)$/.test(key) || OTHER_SCRIPT.test(key))) this.s.scripts.set(key, (mode === 'append' ? (this.s.scripts.get(key) ?? '') + '\n' : '') + content.text);
     if (content?.taint?.kind === 'download') this.s.downloaded.set(key, content.taint.src);
     if (content?.taint?.kind === 'opaque') this.s.decoded.add(key);
     const sec = secretOf(content);
@@ -890,7 +896,8 @@ export class Ps {
     this.note(r.taint);
     const body = this.s.scripts.get(baseName(target));
     if (body !== undefined && !r.taint) return { text: body, dyn: false, lit: true, out: true };
-    return { text: '', dyn: true, taint: r.taint ?? this.s.tainted.get(baseName(target)) ?? path.taint, out: true };
+    const taint = r.taint ?? this.s.tainted.get(baseName(target)) ?? path.taint;
+    return { text: '', dyn: true, taint, out: true, ...(taint || path.many || path.dyn ? {} : { file: target }) };
   }
 
   /** Run text as PowerShell: Invoke-Expression and its relatives. */
@@ -1132,7 +1139,7 @@ export class Ps {
             continue;
           }
           const r = this.read(t, tool, 'win.ps.get_content');
-          if (r.taint || !r.dyn) out = r;
+          if (r.taint || !r.dyn || (r.file && ts.length === 1)) out = r;
         }
         return out;
       }
@@ -1165,9 +1172,11 @@ export class Ps {
           if (isRegistryPath(t.text) || isPsDrive(t.text)) continue;
           const text = fromCwd(this.s, t.text);
           const e = moveEffect(text, tool, `win.ps.${name.replace('-', '_')}.source`, t.many);
+          // a whole folder of work into the temporary folder, which the system empties by itself
+          if (e.harm !== 'stop' && e.pathClass === 'outside' && name === 'move-item' && !/\.[A-Za-z0-9]{1,8}$/.test(text) && winClass(text) !== 'temp' && /^[A-Za-z]:[\\/][^\\/]+[\\/]?(\*(\.\*)?)?$/.test(text) && (winClass(named('destination')?.text ?? '.') === 'temp' || /^(\$env:te?mp|%te?mp%)/i.test(named('destination')?.text ?? ''))) e.harm = 'stop';
           // each one gets a new name that is worked out as it goes: a rename, not a move away
           const to = named('destination') ?? named('newname');
-          if (e.harm === 'stop' && t.many && to && (e.pathClass === 'workdir' || e.pathClass === 'home_child') && (to.text === t.text || (to.dyn && !/^([A-Za-z]:|\\|\.\.|~|\/)/.test(to.text)))) {
+          if (e.harm === 'stop' && t.many && to && (e.pathClass === 'workdir' || e.pathClass === 'home_child') && (to.text === t.text || ((to.dyn || to.many) && !/^([A-Za-z]:|\\|\.\.([\\/]|$)|~|\/)/.test(to.text)))) {
             e.harm = 'gray';
             e.sure = false;
           }
@@ -1543,7 +1552,11 @@ export class Ps {
         if (known) for (const e of known) this.push(e);
         else if (far) this.push(downloadRun(far, tool));
         else if (from?.block !== undefined) this.runBlock(from.block, null);
-        else this.push(eff('run', from && (from.dyn || isUnc(from.text)) ? 'gray' : 'none', 'win.ps.import_module', tool, { target: from?.text || undefined, sure: false }));
+        else {
+          // a module in a file of its own runs that file
+          if (from && (from.dyn || /[\\/]|\.(psm1|psd1|ps1|dll)$/i.test(from.text))) miss();
+          this.push(eff('run', from && (from.dyn || isUnc(from.text)) ? 'gray' : 'none', 'win.ps.import_module', tool, { target: from?.text || undefined, sure: false }));
+        }
         return dynOut;
       }
       case 'add-type': {
@@ -1687,7 +1700,11 @@ export class Ps {
     if (harm === 'stop') this.push(eff('run', harm, 'win.ps.destructive_verb', tool, { target: hit || undefined, sure: false }));
     else {
       const at = name.indexOf('-');
-      const words = args.filter((a) => a.kind === 'word' || a.kind === 'param').flatMap((a) => (a.inline ? ['-' + (a.name ?? ''), a.inline.text] : [a.kind === 'param' ? '-' + (a.name ?? '') : a.v.text]));
+      const words = args.filter((a) => a.kind === 'word' || a.kind === 'param').flatMap((a) => {
+        // the option as typed: its capitals say where one word ends
+        const opt = '-' + (/^-([A-Za-z]\w*)/.exec(a.raw)?.[1] ?? a.name ?? '');
+        return a.inline ? [opt, a.inline.text] : [a.kind === 'param' ? opt : a.v.text];
+      });
       if (input?.obj === 'list' && !input.filtered) words.push('-All');
       // the noun as it was typed: its capitals say where one word ends
       const typed = /^(?:[\w.]+\\)?[A-Za-z]+-([A-Za-z]\w*)$/.exec(this.typed)?.[1] ?? name.slice(at + 1);

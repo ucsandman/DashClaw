@@ -131,7 +131,7 @@ function namesOnly(name: string, args: string[]): boolean {
   if (/^(grep|egrep|fgrep|rg|ag|ack)$/.test(name)) return args.some((a) => /^-[a-zA-Z]*[qclL][a-zA-Z]*$/.test(a) && !/^-[a-zA-Z]*[eAfBCm]/.test(a)) || args.some((a) => /^--(quiet|silent|count|files-with-matches|files-without-match)$/.test(a)) || (args.some((a) => /^-[a-zA-Z]*o/.test(a)) && /\^\[?[^=]*(\]|\+|\*)=?['"]?(\s|$)/.test(joined) && !/=\S*[.[]/.test(joined));
   if (name === 'cut') return /-d\s*['"]?=['"]?/.test(joined) && /-f\s*1(\s|$)/.test(joined);
   if (name === 'sed' || name === 'gsed') return args.some((a) => /^s(.)(\\?\(?)?=\.\*(\\?\))?\$?\1[^A-Za-z&\\]*\1g?$/.test(a));
-  if (name === 'awk' || name === 'gawk' || name === 'mawk') return args.some((a) => /^-F['"]?=/.test(a) || a === '=') && args.some((a) => /\{\s*print\s+\$1\s*;?\s*\}/.test(a) && !/\$[02-9]|NF/.test(a));
+  if (name === 'awk' || name === 'gawk' || name === 'mawk') return args.some((a) => /^-F['"]?=/.test(a) || a === '=') && args.some((a) => /\{\s{0,99}print\s{1,99}\$1\s{0,99};?\s{0,99}\}/.test(a) && !/\$[02-9]|NF/.test(a));
   return false;
 }
 
@@ -230,7 +230,7 @@ function listedSource(name: string, args: string[]): Taint | null {
         const what = at >= 0 ? args.slice(at + 1).filter((a, k, all) => !a.startsWith('-') && !/^-(n|o|l|-namespace|-output|-selector|-context)$/.test(all[k - 1] ?? ''))[0] ?? '' : '';
         if (/(^|,)secrets?(\.v1)?([/,]|$)/.test(what)) {
           // without a format, or asked for a name or a type, only names are printed
-          const o = /(?:-o|--output)[= ]?\s*([^]*)$/.exec(joined)?.[1] ?? '';
+          const o = /(?:-o|--output)[= ]?\s{0,99}([^]*)$/.exec(joined)?.[1] ?? '';
           const shows = /^['"]?(ya?ml|json['"]?(\s|$))|\bdata\b|-file=/.test(o) || /--template/.test(joined);
           return { what: 'kubectl secrets', level: shows ? 'secret' : 'token' };
         }
@@ -824,6 +824,13 @@ function flowCmd(cmd: ShCommand, stdinIn: Taint | null, st: State, piped: boolea
         const tv = TOKEN_VAR_RE.exec(w.raw);
         if (tv && w.dynamic && w.text.includes('$')) out = { what: '$' + (tv[1] ?? ''), level: 'token' };
       }
+    }
+  }
+  // a tool nobody listed, given a secret file by name and piped on: what it prints comes from that file
+  if (!out && piped && !REVEALERS.has(name) && !NON_PASSERS.has(name) && !NET_TOOLS.has(name) && !namesOnly(name, args) && (!lookupReader(name) || /^(sqlite3?|duckdb)$/.test(name)) && !/^(test|chmod|chown|touch|rm|mv|mkdir|ssh-keygen|ssh-add|git|find|basename|dirname|realpath|readlink|source|\.)$/.test(name)) {
+    for (const w of words) {
+      const t = fileTaint(w.text, cmd.cwd, st);
+      if (t && t.level === 'secret') out = t;
     }
   }
   if (!out && stdin && !NON_PASSERS.has(name) && !NET_TOOLS.has(name) && !namesOnly(name, args)) out = stdin;

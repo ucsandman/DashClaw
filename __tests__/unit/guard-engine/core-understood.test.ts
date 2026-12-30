@@ -61,8 +61,9 @@ describe('guard engine: a command behind a wrapper', () => {
       expect(r.understood).toBe(false);
     });
 
-  it('a quoted text that would do harm is a question behind an unknown tool', () => {
-    expect(analyzeShell('zorblewrap "rm -rf ~"').harm).toBe('gray');
+  it('a whole command handed to an unknown wrapper stops, handed to a program of the project it is a question', () => {
+    expect(analyzeShell('zorblewrap "rm -rf ~"').harm).toBe('stop');
+    expect(analyzeShell('node check.js "rm -rf ~"').harm).toBe('gray');
   });
 });
 

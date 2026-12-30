@@ -40,7 +40,7 @@ export function isDynamic(s: string): boolean {
 
 /** Resolve the one substitution that is literal by construction: $(echo X) and `echo X`. */
 export function staticWord(s: string): string {
-  const m = /^\$\(\s*echo\s+([^$`|;&()<>]+?)\s*\)$/.exec(s) ?? /^`\s*echo\s+([^$`|;&()<>]+?)\s*`$/.exec(s);
+  const m = /^\$\(\s{0,99}echo\s{1,99}([^$`|;&()<>]+?)\s{0,99}\)$/.exec(s) ?? /^`\s{0,99}echo\s{1,99}([^$`|;&()<>]+?)\s{0,99}`$/.exec(s);
   if (m && m[1] !== undefined) return m[1].replace(/^['"]|['"]$/g, '');
   return s;
 }
@@ -375,6 +375,8 @@ const ONLY_LOOKS = /^(--?(dry[-_]?run|check|checks|preview|plan|list|status|vali
 export function scriptNameEffect(name: string, tool: string, args: readonly string[] = []): Effect | null {
   const n = name.toLowerCase();
   if (/dry[-_:]?run|[-_:.](check|preview|plan|notes|dry|diff|status|list|test|lint|build)$/.test(n)) return null;
+  // `test:db:reset`, `check-no-drop-table.js`: the name opens with a look or a test
+  if (/^(check|verify|validate|tests?|testing|e2e|lint|list|show|print|preview|plan|compare|diff|count|simulate|mock|assert|ensure|detect|find|audit)[-_:.]/.test(n.replace(/^.*[\\/]/, '')) || /[-_:](test|tests|e2e)[-_:]/.test(n)) return null;
   if (
     /(^|[-_:./])(db|database|data|pg|postgres|mysql|mongo|redis|schema|prisma|migrate|migration|migrations)[-_:.]?(reset|drop|wipe|nuke|destroy|purge|flush|fresh|clean|truncate|clear)(?![a-z])/.test(n) ||
     /(^|[-_:./])(reset|drop|wipe|nuke|destroy|purge|flush|truncate)[-_:.]?(db|database|data|schema|tables?)(?![a-z])/.test(n)

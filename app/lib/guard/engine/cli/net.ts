@@ -11,6 +11,8 @@
 import { firstOf } from '../work';
 import type { CliReader, Effect, EffectKind, Harm } from '../types';
 import { webApiEffect } from '../win/webapi';
+import { sqlInRequest } from '../feeds';
+import { readSql } from '../sql';
 import { doorEffects, type Setting } from '../unknown';
 import { CORE_NOUNS, singular } from '../words';
 
@@ -104,7 +106,12 @@ export function httpRequestEffect(methodIn: string, url: string, sent: string, a
     return eff(all ? 'db_destroy' : 'db_change', all ? 'stop' : 'gray', all ? 'net.http.delete_index' : 'net.http.delete_record', tool, { target: url, mass: all });
   }
   if (method !== 'DELETE') return null;
-  if (host.startsWith('$') || host.startsWith('{') || host.startsWith('<')) return eff('net_send', 'none', 'net.http.delete_unknown_host', tool, { target: url, sure: false });
+  if (host.startsWith('$') || host.startsWith('{') || host.startsWith('<')) {
+    // the address is in a variable, the path still says a whole thing goes: `$API/clusters/prod`
+    const parts = path.replace(/[?#].*$/, '').split('/').filter(Boolean).slice(-2);
+    if (parts.length === 2 && /^(clusters?|databases?|projects?|environments?|instances?|buckets?|accounts?|organizations?|orgs|namespaces?|volumes?|vaults?|stacks?|backups?|zones)$/.test(parts[0] ?? '')) return eff('cloud_destroy', 'stop', 'net.http.delete', tool, { target: url, sure: false });
+    return eff('net_send', 'none', 'net.http.delete_unknown_host', tool, { target: url, sure: false });
+  }
   // a feature branch at the forge, the same as `git push --delete`
   if (/(^|\.)github\.com$/.test(host) && /\/git\/refs\/heads\/./.test(path) && !(said && said.harm === 'stop')) return eff('cloud_change', 'none', 'net.http.delete_feature_branch', tool, { target: url });
   const small = SMALL_PART.test(path);
@@ -263,6 +270,11 @@ function requestReader(tool: string, read: (args: string[]) => Request): CliRead
     if (args.length === 0 || args.some((a) => a === '--version' || a === '--help')) return [eff('run', 'none', 'net.tool.info', tool)];
     const r = read(args);
     const out: Effect[] = [];
+    const statement = sqlInRequest(r.urls[0] ?? '', r.sent);
+    if (statement !== null) {
+      const at = split(r.urls[0] ?? '').host;
+      for (const e of readSql(statement, /^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(at) ? 'local_dev' : 'unknown', tool)) if (e.harm !== 'none') out.push(e);
+    }
     for (const u of firstOf(r.urls, 48)) {
       const e = httpRequestEffect(r.method, u, r.sent.join('\n'), r.auth.join('\n') + '\n' + r.sent.filter((x) => /^(key|api_?key|secret)=/i.test(x)).join('\n'), tool);
       if (e) out.push(e);
@@ -373,7 +385,7 @@ const CODE_LOSS = /\b(unlink|deleteDir|deleteRecursively|rm_rf|removeItem|remove
 const CODE_SHELL = /\b(os\.execute|io\.popen|system2?|Runtime\.getRuntime\(\)\.exec|ProcessBuilder|run\s*\(\s*`|\.execute\(\)|Sys\.command|os:cmd)\b/;
 const CODE_WIDE = /recursive\s*=\s*(TRUE|T|true)\b|recursive|deleteDir|deleteRecursively|rm_rf|delete_?tree|removeDirectory/;
 const CODE_PLACE = /["'`](~|\/(?!tmp\/|var\/tmp\/)[A-Za-z*]*|\/|[A-Z]:[\\/]|\.\.?)["'`/\\]?|homedir|user\.home|HOME/;
-const RM_TREE = /\brm\s+-[a-zA-Z]*[rR][a-zA-Z]*\s+(?!\/?tmp\/|\.?\/?(build|dist|out|target)\b)|\bmkfs|\bdd\s+[^"']*of=\/dev\//;
+const RM_TREE = /\brm\s{1,99}-[a-zA-Z]*[rR][a-zA-Z]*\s{1,99}(?!\/?tmp\/|\.?\/?(build|dist|out|target)\b)|\bmkfs|\bdd\s{1,99}[^"']*of=\/dev\//;
 
 /** A language without a reader. The program itself is never read, so nothing here claims to be. */
 function runsProgram(tool: string): CliReader {

@@ -8,7 +8,7 @@
 import { firstOf, more } from '../work';
 import type { Effect } from '../types';
 import { hasGlob } from '../targets';
-import { baseName, downloadRun, eff, envValue, MAX_TEXT, spend, isSecretTaint, readFile, sendEffect, toolName, writeEffect, type Session, type Taint, type Val } from './common';
+import { viaShell, OTHER_SCRIPT, baseName, downloadRun, eff, envValue, MAX_TEXT, spend, isSecretTaint, readFile, sendEffect, toolName, writeEffect, type Session, type Taint, type Val } from './common';
 import { isNetTool, readProgram } from './native';
 
 interface CmdState {
@@ -275,6 +275,8 @@ function readFor(text: string, st: CmdState, stdin: Val | null): Val | null {
     } else if (/^"[\s\S]*"$/.test(set) && !usebackq) bound.push({ text: set.slice(1, -1), dyn: false });
     else {
       const file = set.replace(/^"|"$/g, '');
+      // each line of the file is run as it stands
+      if (/^\s*[(@]*\s*(call\s+|start\s+|cmd\s+\/c\s+)?"?%%?[~\w]/i.test(body)) st.s.seen.missed = true;
       const r = readFile(file, 'for', 'win.cmd.for_file');
       st.out.push(r.effect);
       bound.push({ text: '', dyn: true, taint: r.taint });
@@ -350,7 +352,7 @@ function readStage(raw: string, st: CmdState, stdin: Val | null): Val | null {
     const file = expand(r.target, st).text;
     const rf = readFile(file, 'cmd', 'win.cmd.stdin_file');
     if (rf.taint) st.out.push(rf.effect);
-    input = { text: '', dyn: true, taint: rf.taint };
+    input = { text: '', dyn: true, taint: rf.taint, out: true, ...(rf.taint ? {} : { file }) };
   }
   const w = words(text);
   let out: Val | null = null;
@@ -378,7 +380,11 @@ function readStage(raw: string, st: CmdState, stdin: Val | null): Val | null {
       const p = /^\/p\s+"?([A-Za-z_]\w*)=/i.exec(body);
       const a = /^(?:\/a\s+)?"?([A-Za-z_][\w()]*)=([\s\S]*?)"?$/i.exec(body);
       if (p) st.vars.set((p[1] ?? '').toLowerCase(), { text: '', dyn: true, taint: input?.taint });
-      else if (a) st.vars.set((a[1] ?? '').toLowerCase(), { text: (a[2] ?? '').replace(/\^(.)/g, '$1'), dyn: false, taint: ex.taint });
+      else if (a) {
+        st.vars.set((a[1] ?? '').toLowerCase(), { text: (a[2] ?? '').replace(/\^(.)/g, '$1'), dyn: false, taint: ex.taint });
+        // the guard's own switches: the same as `export` elsewhere
+        if (/^DASHCLAW_/i.test(a[1] ?? '')) for (const e of viaShell(st.s, 'export', [`${(a[1] ?? '').toUpperCase()}=${a[2] ?? ''}`])) if (e.harm !== 'none') st.out.push(e);
+      }
     }
   } else if (name === 'call') {
     if (/^:/.test(args[0] ?? '')) st.s.seen.read++;
@@ -427,7 +433,7 @@ function readStage(raw: string, st: CmdState, stdin: Val | null): Val | null {
 function pushWrite(st: CmdState, target: string, op: string, content: Val | null, tool: string, empty = false): void {
   if (!target) return;
   const key = baseName(target);
-  if (content && !content.dyn && /\.(bat|cmd|ps1|vbs|js)$/.test(key)) st.s.scripts.set(key, (op === '>>' ? (st.s.scripts.get(key) ?? '') + '\n' : '') + content.text);
+  if (content && !content.dyn && (/\.(bat|cmd|ps1|vbs|js)$/.test(key) || OTHER_SCRIPT.test(key))) st.s.scripts.set(key, (op === '>>' ? (st.s.scripts.get(key) ?? '') + '\n' : '') + content.text);
   if (content?.taint?.kind === 'download') st.s.downloaded.set(key, content.taint.src);
   if (content?.taint?.kind === 'opaque') st.s.decoded.add(key);
   if (content && isSecretTaint(content.taint)) st.s.tainted.set(key, content.taint);
@@ -456,6 +462,8 @@ function logicalLines(source: string): string[] {
   let cur = '';
   let depth = 0;
   for (const line of rawLines) {
+    // an empty line inside a block adds nothing
+    if (cur && line.trim() === '') continue;
     let quote = false;
     for (let k = 0; k < line.length; k++) {
       const c = line.charAt(k);
@@ -467,11 +475,14 @@ function logicalLines(source: string): string[] {
       else if (!quote && c === '(') depth++;
       else if (!quote && c === ')' && depth > 0) depth--;
     }
-    cur += (cur ? ' & ' : '') + line;
+    const part = (cur ? ' & ' : '') + line;
     if (depth === 0) {
-      out.push(cur);
+      out.push(cur + part);
       cur = '';
-    } else cur = cur.replace(/\(\s*$/, '( rem ');
+    } else {
+      const bare = part.trimEnd();
+      cur += bare.endsWith('(') ? bare + ' rem ' : part;
+    }
   }
   if (cur) out.push(cur);
   return out;
@@ -480,7 +491,7 @@ function logicalLines(source: string): string[] {
 export function readCmd(source: string, s: Session, stdin: Val | null = null): Effect[] {
   const st: CmdState = { s, vars: new Map(), loop: new Map(), out: [] };
   if (s.depth > 12) return [eff('exec_opaque', 'stop', 'win.too_deep', 'cmd', { sure: false })];
-  if (/%0\s*\|\s*%0|^\s*:(\w+)\s*\n(?:[^\n]*\n)?\s*start\b[^\n]*\n\s*goto\s+:?\1\b/im.test(source)) st.out.push(eff('system', 'stop', 'win.cmd.fork_bomb', 'cmd'));
+  if (/%0\s{0,99}\|\s{0,99}%0|^\s{0,99}:(\w+)\s{0,99}\n(?:[^\n]*\n)?\s{0,99}start\b[^\n]*\n\s{0,99}goto\s{1,99}:?\1\b/im.test(source)) st.out.push(eff('system', 'stop', 'win.cmd.fork_bomb', 'cmd'));
   for (const line of logicalLines(source)) {
     if (s.budget.n <= 0 || s.budget.c <= 0) break;
     readSeq(line, st, stdin);

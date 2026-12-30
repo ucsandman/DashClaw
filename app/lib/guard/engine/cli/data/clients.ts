@@ -103,8 +103,10 @@ interface Found { stmts: string[]; files: string[] }
 function finish(tool: string, env: TargetEnv, ctx: RawCtx, found: Found, reader: Reader): Effect[] {
   const out: Effect[] = [];
   for (const s of found.stmts) for (const e of reader(s, env, tool)) out.push(e);
-  for (const f of found.files) out.push(sqlFileEffect(f, env, tool));
-  if (found.stmts.length === 0 && found.files.length === 0) {
+  // `-f -`, `-f /dev/stdin`: the statements come down the pipe
+  const files = found.files.filter((f) => !/^(-|\/dev\/stdin|\/dev\/fd\/0)$/.test(f));
+  for (const f of files) out.push(sqlFileEffect(f, env, tool));
+  if (found.stmts.length === 0 && files.length === 0) {
     if (ctx.stdin !== undefined) for (const e of reader(ctx.stdin, env, tool)) out.push(e);
     else if (ctx.stdinFile) out.push(sqlFileEffect(ctx.stdinFile, env, tool));
     else if (ctx.upstream) for (const e of readUpstream(ctx, env, tool, reader)) out.push(e);
@@ -516,7 +518,9 @@ export function readDataStdin(argv: string[], stdin: string, raw = ''): Effect[]
     const reader = clientReaders[tool];
     if (!reader || !STDIN_CLIENTS.has(tool)) return null;
     const base = reader(argv, raw) ?? [];
-    const waiting = base.find((e) => /\.(session|stdin\.unknown|stdin\.dump|empty)$/.test(e.rule));
+    // `< file` with a file this act wrote: its text is known, the name says nothing more
+    const named = argv.some((a) => /^(-f|--file|--input-file|-i)(=|$)/.test(a));
+    const waiting = base.find((e) => /\.(session|stdin\.unknown|stdin\.dump|empty)$/.test(e.rule) || (!named && e.rule === 'sql.file'));
     if (!waiting) return base; // the call carries its own statement; stdin is not read
     const env = waiting.env ?? 'unknown';
     const kind = /^(redis|valkey|keydb)/.test(tool) ? redisReader : /^mongo/.test(tool) ? mongoReader : sqlReader;

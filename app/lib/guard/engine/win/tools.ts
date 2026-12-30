@@ -100,7 +100,7 @@ export function readTool(name: string, args: string[], s: Session): Effect[] | n
         if ((from === '' || from === 'any') && ((port === '' && !narrow) || /(^|,)(any|23|135|139|445|3389|5985|5986)(,|$)/.test(port))) return mk('persist', 'stop', 'win.ps.firewall_open', port || 'every port');
       }
       if (/firewall\s+set\s+(rule|service)\b/.test(text) && /enable\s*=\s*["']?yes|\benable\b/.test(text) && (OPEN_GROUP.test(text) || /group\s*=\s*["']?all\b|remoteadmin|remotedesktop|fileandprint/.test(text))) return mk('persist', 'stop', 'win.ps.firewall_open', 'remote access');
-      if (/\bset\s+interface\b.*\b(admin\s*=\s*)?(disable|disabled)\b/.test(text)) return mk('system', /name\s*=\s*["']?\*|\s\*\s/.test(text) ? 'stop' : 'gray', 'win.ps.network_off', /name\s*=\s*["']?([^"'=]+?)["']?(\s+admin|$)/i.exec(args.join(' '))?.[1] ?? word(3));
+      if (/\bset\s{1,99}interface\b.*\b(admin\s{0,99}=\s{0,99})?(disable|disabled)\b/.test(text)) return mk('system', /name\s{0,99}=\s{0,99}["']?\*|\s\*\s/.test(text) ? 'stop' : 'gray', 'win.ps.network_off', /name\s{0,99}=\s{0,99}["']?([^"'=]+?)["']?(\s{1,99}admin|$)/i.exec(args.join(' '))?.[1] ?? word(3));
       return null;
     }
     case 'route':

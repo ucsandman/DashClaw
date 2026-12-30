@@ -4,7 +4,7 @@
  * Values that flow between commands, the path answers both shells share, and
  * the harm tables for delete, write and move. Pure and synchronous.
  */
-import { spend as spendWork } from '../work';
+import { miss, spend as spendWork } from '../work';
 import type { Effect, EffectKind, Harm, PathClass } from '../types';
 import { classifyPath, endsInCatchAll, hasGlob, isNullDevice } from '../targets';
 
@@ -41,6 +41,8 @@ export interface Val {
   obj?: string;
   /** True when the value is the output of a command. */
   out?: boolean;
+  /** The file whose text this is, when nobody here has read it. */
+  file?: string;
 }
 
 export interface Session {
@@ -62,6 +64,8 @@ export interface Session {
   /** How much was read on purpose, and whether something was passed over. */
   seen: { read: number; missed: boolean };
   shell?: (command: string) => Effect[];
+  /** Lines the POSIX reader already found harmless: a line that comes again is not read again. */
+  calm?: Map<string, Effect[]>;
   ps: (source: string, s: Session, stdin?: Val | null) => Effect[];
   cmd: (source: string, s: Session, stdin?: Val | null) => Effect[];
 }
@@ -307,7 +311,9 @@ export function writeEffect(target: string, o: WriteOpts): Effect | null {
       harm = 'stop';
       break;
     case 'system':
-      if (/[\\/]windows([\\/]|$)/i.test(target) || /^%?(systemroot|windir)/i.test(target)) {
+      // settings of PowerShell itself, beside its program
+      if (/[\\/]windowspowershell[\\/]v1\.0[\\/][^\\/]*\.(json|config)$/i.test(target)) harm = 'gray';
+      else if (/[\\/]windows([\\/]|$)/i.test(target) || /^%?(systemroot|windir)/i.test(target)) {
         kind = 'persist';
         harm = 'stop';
         sure = false;
@@ -343,7 +349,7 @@ export function writeEffect(target: string, o: WriteOpts): Effect | null {
     default:
       kind = 'write';
   }
-  if (o.content && touchesGuardVar(o.content) && /DASHCLAW_HOOK_MODE\s*["']?\s*[=:,]?\s*["']?\s*(off|observe|disabled|none|0|false)|DASHCLAW_URL/i.test(o.content) && /\.(ps1|psm1|bat|cmd|env|json|toml|ya?ml|sh|bashrc|zshrc|profile|ini|cfg|conf)$|profile|\.env/i.test(target)) {
+  if (o.content && touchesGuardVar(o.content) && /DASHCLAW_HOOK_MODE\s{0,99}["']?\s{0,99}[=:,]?\s{0,99}["']?\s{0,99}(off|observe|disabled|none|0|false)|DASHCLAW_URL/i.test(o.content) && /\.(ps1|psm1|bat|cmd|env|json|toml|ya?ml|sh|bashrc|zshrc|profile|ini|cfg|conf)$|profile|\.env/i.test(target)) {
     return { kind: 'guard_tamper', harm: 'stop', target, pathClass: cls, mass, rule: o.rule + '.guard_var', tool: o.tool, sure: true };
   }
   return { kind, harm, target, pathClass: cls, mass, rule: o.rule, tool: o.tool, sure };
@@ -553,13 +559,48 @@ export function posixLine(name: string, args: string[]): string {
   return [posixWord(name), ...args.map(posixWord)].join(' ');
 }
 
+/** A script of a language Windows does not run by itself. */
+export const OTHER_SCRIPT = /\.(sh|bash|py|pyw|m?js|cjs|m?ts|tsx|rb|pl|php|sql|go|lua|r)$/;
+
+const heredoc = (text: string): string => {
+  let end = 'GUARD_TEXT';
+  while (text.includes(end)) end += '_';
+  return ` <<'${end}'\n${text}\n${end}\n`;
+};
+
+/** `Set-Content a.py '...'; python a.py`: the file written a step earlier goes in front of the command that runs it. */
+function writtenBefore(s: Session, args: string[]): string {
+  let out = '';
+  for (const a of args.slice(0, 40)) {
+    const body = OTHER_SCRIPT.test(baseName(a)) ? s.scripts.get(baseName(a)) : undefined;
+    if (body !== undefined && body.length < 20_000 && out.length < 40_000) out += `cat > ${posixWord(a.replace(/\\/g, '/'))}${heredoc(body)}`;
+  }
+  return out;
+}
+
+/** The command with what comes down its pipe: the text itself, the listing, or the file it stands in. */
+function fedLine(line: string, stdin: Val | null): string {
+  if (!stdin || stdin.taint) return line;
+  if (stdin.file) return `${line} < ${posixWord(stdin.file.replace(/\\/g, '/'))}`;
+  if (stdin.many) return stdin.text && stdin.text.length < 1000 && !/[\n*?]/.test(stdin.text) ? `find ${posixWord(stdin.text.replace(/\\/g, '/'))}${stdin.filtered ? " -name '*.x'" : ''} | ${line}` : line;
+  if (stdin.text.trim() !== '' && (!stdin.dyn || stdin.lit) && stdin.text.length < 20_000) return line + heredoc(stdin.text);
+  // what goes in was not seen, and these run whatever they are given
+  if (/^['"]?(psql|mysql|mariadb|sqlite3|sqlcmd|redis-cli|mongosh?|bash|sh|zsh|wsl|python3?|py|node|ruby|perl|php|ssh|docker|kubectl)\b/.test(line)) miss();
+  return line;
+}
+
 /** Ask the POSIX reader about an ordinary command line tool. */
-export function viaShell(s: Session, name: string, args: string[]): Effect[] {
+export function viaShell(s: Session, name: string, args: string[], stdin: Val | null = null): Effect[] {
   if (!s.shell) return [eff('run', 'none', 'win.tool', name, { sure: false })];
   try {
-    const got = s.shell(posixLine(name, args));
+    const line = writtenBefore(s, args) + fedLine(posixLine(name, args), stdin);
+    const before = s.calm?.get(line);
+    if (before) return before;
+    const got = s.shell(line);
     const kept = Array.isArray(got) ? got.filter((e) => e && typeof e.kind === 'string') : [];
-    return kept.length > 0 ? kept : [eff('run', 'none', 'win.tool', name, { sure: false })];
+    const out = kept.length > 0 ? kept : [eff('run', 'none', 'win.tool', name, { sure: false })];
+    if (s.calm && s.calm.size < 200 && line.length < 400 && out.every((e) => e.harm === 'none')) s.calm.set(line, out);
+    return out;
   } catch {
     return [eff('exec_opaque', 'gray', 'win.tool_unread', name, { sure: false })];
   }

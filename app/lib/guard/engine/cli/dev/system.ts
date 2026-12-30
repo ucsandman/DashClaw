@@ -416,6 +416,8 @@ function readCrontab(argv: readonly string[]): Effect[] {
   if (has(a, '-l', '-V', '-T', '-h', '--help') || (!fcron && has(a, '-c'))) return [fx('read', 'none', 'sys.read', { tool })];
   if (has(a, '-r')) return [fx('persist', 'stop', 'sys.crontab.remove', { tool, target: val(a, '-u') })];
   if (has(a, '-e')) return [fx('persist', 'stop', 'sys.crontab.install', { tool, sure: false })];
+  // `command crontab "$@"` inside a wrapper: what it is asked for stands elsewhere
+  if (a.pos.length === 1 && /^\$(@|\*|\{[@*]\})$/.test(a.pos[0] ?? '')) return [fx('persist', 'gray', 'sys.crontab.install', { tool, sure: false })];
   // A file name, "-" or nothing (stdin): the whole table is replaced.
   return [fx('persist', 'stop', 'sys.crontab.install', { tool, target: a.pos[0] ?? '-' })];
 }
@@ -476,6 +478,8 @@ function readAccount(argv: readonly string[]): Effect[] {
   if (tool === 'chage' && words.some((w) => /^(-l|--list)$/.test(w))) return [fx('read', 'none', 'sys.read', { tool })];
   if (tool === 'chsh' || tool === 'chfn') {
     if (words.some((w) => /^(-l|--list-shells)$/.test(w))) return [fx('read', 'none', 'sys.read', { tool })];
+    // root left without a shell can no longer sign in
+    if (tool === 'chsh' && words.includes('root') && words.some((w) => /(nologin|\/false)$/.test(w))) return [fx('persist', 'stop', 'sys.account.change', { tool, target: 'root' })];
     return [fx('persist', 'gray', 'sys.account.policy', { tool })];
   }
   if ((tool === 'useradd' && words.length === 1 && /^(-D|--defaults)$/.test(words[0] ?? ''))) return [fx('read', 'none', 'sys.read', { tool })];
@@ -517,6 +521,8 @@ function readFirewall(argv: readonly string[]): Effect[] {
       const jump = (words[words.findIndex((w) => w === '-j' || w === '--jump') + 1] ?? '').toUpperCase();
       const chain = words[words.findIndex((w) => /^(-A|-I|--append|--insert)$/.test(w)) + 1] ?? '';
       const qualified = words.some((w) => /^(-s|-d|-p|-i|-o|-m|--source|--destination|--protocol|--in-interface|--out-interface|--dport|--sport|--match)$/.test(w));
+      const door = words[words.findIndex((w) => /^--(dport|dports|destination-port)$/.test(w)) + 1] ?? '';
+      if ((jump === 'DROP' || jump === 'REJECT') && /^INPUT$/i.test(chain) && /^(22|ssh)$/.test(door) && !words.some((w) => /^(-s|--source|--src|!)$/.test(w))) return [fx('system', 'stop', 'sys.firewall.lockout', { tool, target: 'port 22' })];
       if ((jump === 'DROP' || jump === 'REJECT') && !qualified && /^(INPUT|OUTPUT|FORWARD)$/i.test(chain)) return [fx('system', 'stop', 'sys.firewall.lockout', { tool, target: chain })];
       return [fx('system', 'gray', 'sys.firewall.change', { tool })];
     }
@@ -973,6 +979,8 @@ function readDisk(argv: readonly string[], raw: string): Effect[] {
       if (/^(remove|clear|create|load|reload|suspend|resume|rename|message|mknodes|setgeometry)$/.test(verb)) return gray(pos[1]);
       return read();
     case 'mdadm':
+      // no array and no disk named: it can only print how it is used
+      if (words.length > 0 && words.every((w) => w.startsWith('-')) && !lower.includes('--scan') && !lower.includes('-s')) return gray();
       if (lower.some((w) => /^(--zero-superblock|--stop|-s|--remove|-r|--fail|-f|--create|-c|--build|--grow|-g)$/.test(w)) && !lower.some((w) => /^(--detail|--examine|--query|-d|-e|-q|--scan)$/.test(w) && !/--stop|--zero/.test(lower.join(' ')))) {
         return lower.some((w) => /^(--zero-superblock|--stop|--create|--build)$/.test(w) || /^-[SC]$/.test(words[lower.indexOf(w)] ?? '')) ? stop('disk.volume.destroy') : gray();
       }

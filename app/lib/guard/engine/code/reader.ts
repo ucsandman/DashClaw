@@ -1740,7 +1740,7 @@ export class Reader {
     if ((l === 'b64decode' || l === 'decode64' || l === 'decodeBase64') && a0) return this.decode(a0, b64decode);
     // a function built from literal text: the text was read where it was built
     if (L === 'node' && /^(Function|globalThis\.Function|global\.Function|vm\.(Script|compileFunction|createScript))$/.test(p) && isFull(p.endsWith('Function') && !p.startsWith('vm.') ? A[A.length - 1] : a0)) return vUnk('<made>');
-    if (L === 'python' && (p === 'compile' || p === 'builtins.compile') && isFull(a0)) return a0;
+    if (L === 'python' && (p === 'compile' || p === 'builtins.compile') && a0) return a0;
     if (p === '<fn>' && callee.fn && callee.fn.b - callee.fn.a < 200) {
       // immediately invoked function: its body is scanned by the main loop; the value is unknown
       return vUnk('<fn>()');

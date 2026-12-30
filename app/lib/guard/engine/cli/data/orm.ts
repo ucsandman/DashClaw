@@ -51,7 +51,7 @@ export const isHelp = (c: Call) => hasFlag(c.p, 'help', 'version') || c.words[0]
 const PRISMA_V = valued('schema url file name n from-url to-url from-schema-datamodel to-schema-datamodel from-schema-datasource to-schema-datasource from-migrations to-migrations shadow-database-url applied rolled-back output o generator config telemetry-information');
 
 const prisma: CliReader = (argv, raw) => {
-  const c = begin(argv, raw, PRISMA_V, (p) => ({ url: flag(p, 'url') }));
+  const c = begin(argv, raw, PRISMA_V, (p) => ({ url: flag(p, 'url'), ...(/(^|[\\/._-])tests?([\\/._-]|$)/i.test(flag(p, 'schema') ?? '') ? { envName: 'test' } : {}) }));
   if (isHelp(c) || hasFlag(c.p, 'v', 'h')) return [run(c, 'data.help')];
   const [w0, w1] = [c.words[0] ?? '', c.words[1] ?? ''];
   if (w0 === 'migrate') {
@@ -160,9 +160,9 @@ const DATA_NS = /(^|_)(db|database|databases|data|mongo|mongoid|redis|es|elastic
 
 function rubyCode(c: Call, code: string): Effect[] {
   const out: Effect[] = [];
-  const sqlStrings = code.match(/(?:execute|exec_query|exec_update|exec_delete|select_all|query)\s*\(?\s*(["'])((?:(?!\1).)*)\1/gs) ?? [];
+  const sqlStrings = code.match(/(?:execute|exec_query|exec_update|exec_delete|select_all|query)\s{0,99}\(?\s{0,99}(["'])((?:(?!\1).)*)\1/gs) ?? [];
   for (const s of sqlStrings) {
-    const m = /(["'])((?:(?!\1).)*)\1\s*$/s.exec(s);
+    const m = /(["'])((?:(?!\1).)*)\1\s{0,99}$/s.exec(s);
     if (m) for (const e of readSql(m[2] ?? '', c.env, c.tool)) if (e.harm !== 'none' || e.kind === 'db_destroy') out.push(e);
   }
   if (/\b(drop_table|drop_database|purge|truncate_tables?|truncate_all|DatabaseCleaner\.clean_with|DatabaseTasks\.(drop|purge|reset|truncate)\w*|flushall|flushdb|drop_collection|\.drop\b)/.test(code)) {
@@ -172,7 +172,7 @@ function rubyCode(c: Call, code: string): Effect[] {
   if (mass && !/\.(where|limit|find_by|joins|first|last)\b/.test(code.slice(0, code.indexOf(mass[0]) + mass[0].length))) {
     out.push(stop(c, 'orm.ruby.delete_all', mass[1]));
   }
-  if (/\.all\.(delete_all|destroy_all|each\s*\(?\s*&:destroy)/.test(code)) out.push(stop(c, 'orm.ruby.delete_all'));
+  if (/\.(all|unscoped|unscope\(:where\)|with_deleted)\.(delete_all|destroy_all|each\s{0,99}\(?\s{0,99}&:destroy)/.test(code)) out.push(stop(c, 'orm.ruby.delete_all'));
   if (out.length === 0) out.push(effect(c.env, c.tool, 'run', 'none', 'orm.rails.runner', { sure: false }));
   return out;
 }

@@ -135,7 +135,7 @@ export type { DockerInner, DockerMount } from './dev/container';
 export { gitInnerCommands, settleGitBranch } from './dev/git';
 export { awkSystemCalls, harmlessToolCount, inlineCode } from './dev/harmless';
 export type { InlineCode } from './dev/harmless';
-export { programOnStdin } from './dev/langs';
+export { hasInlineCode, programOnStdin, shapeLangOf } from './dev/langs';
 export { runnerInner } from './dev/packages';
 export type { RunnerInner } from './dev/packages';
 export { dispatch as readDev } from './dev/registry';

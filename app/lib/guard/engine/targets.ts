@@ -83,35 +83,63 @@ const SECRET_PROBES = ['.env', '.env.local', '.env.production', '.env.developmen
 
 const GLOB_CHARS_RE = /[*?[]/;
 
-function globToRegExp(glob: string): RegExp | null {
-  let re = '';
+type GlobPart = '*' | '?' | RegExp | { c: string };
+
+/** A shell glob read piece by piece. Matching walks the text once per star, so many stars cost no more than the text times the glob. */
+export function globTest(glob: string): (text: string) => boolean {
+  const parts: GlobPart[] = [];
   for (let k = 0; k < glob.length; k++) {
     const c = glob.charAt(k);
     if (c === '*') {
-      if (!re.endsWith('.*')) re += '.*';
-    } else if (c === '?') re += '.';
-    else if (c === '[') {
-      const end = glob.indexOf(']', k + 2);
-      if (end < 0) re += '\\[';
-      else {
-        let body = glob.slice(k + 1, end);
-        if (body.startsWith('!')) body = '^' + body.slice(1);
-        re += '[' + body.replace(/\\/g, '\\\\') + ']';
-        k = end;
+      if (parts[parts.length - 1] !== '*') parts.push('*');
+      continue;
+    }
+    if (c === '?') {
+      parts.push('?');
+      continue;
+    }
+    const end = c === '[' ? glob.indexOf(']', k + 2) : -1;
+    if (end > 0) {
+      let body = glob.slice(k + 1, end).replace(/[\\\]]/g, '\\$&');
+      if (body.startsWith('!')) body = '^' + body.slice(1);
+      try {
+        parts.push(new RegExp('^[' + body + ']$', 'i'));
+      } catch {
+        parts.push('?');
       }
-    } else re += c.replace(/[.+^${}()|\\\]]/g, '\\$&');
+      k = end;
+      continue;
+    }
+    parts.push({ c: c.toLowerCase() });
   }
-  try {
-    return new RegExp('^' + re + '$', 'i');
-  } catch {
-    return null;
-  }
+  return (text) => {
+    const t = text.toLowerCase();
+    let p = 0;
+    let star = -1;
+    let from = 0;
+    for (let i = 0; i < t.length; ) {
+      const g = parts[p];
+      if (g === '*') {
+        star = p++;
+        from = i;
+        continue;
+      }
+      if (g !== undefined && (g === '?' || (g instanceof RegExp ? g.test(t.charAt(i)) : g.c === t.charAt(i)))) {
+        p++;
+        i++;
+        continue;
+      }
+      if (star < 0) return false;
+      p = star + 1;
+      i = ++from;
+    }
+    while (parts[p] === '*') p++;
+    return p === parts.length;
+  };
 }
 
 function globMatchesAny(glob: string, names: string[]): boolean {
-  const re = globToRegExp(glob);
-  if (!re) return false;
-  return names.some((n) => re.test(n));
+  return names.some(globTest(glob));
 }
 
 /** True when the component is a wildcard that takes everything (`*`, `.*`, `.[!.]*`, `**`). */

@@ -32,7 +32,7 @@ export const MARKERS = new RegExp(
 );
 const NET_CMD = /(^|[\s;&|(])(curl|wget|nc|ncat|netcat|scp|rsync|ftp|sftp|ssh|mail|mailx|sendmail|telnet|socat|http|https|nslookup|dig|host)\s/;
 const DESTRUCTIVE_KINDS = new Set(['delete', 'overwrite', 'device_write', 'db_destroy', 'git_destroy', 'cloud_destroy', 'move']);
-const LOOP_RE = /while\s*\(?\s*(True|true|1)\s*\)?\s*[:{)\n;]|for\s*\(\s*;\s*;\s*\)|\bloop\s*(do|\{)|while\s+fork|fork\s+while|until\s+(false|0)\b|while\s*\(\s*!?\s*0?\s*\)|for\s+\w+\s+in\s+iter\(int,\s*1\)|while\s+1\s*[:;{]|\bfor\s*\(\s*\w*\s*;\s*;|1\s+while\b|while\s*\(\s*1\s*\)/;
+const LOOP_RE = /while\s{0,99}\(?\s{0,99}(True|true|1)\s{0,99}\)?\s{0,99}[:{)\n;]|for\s{0,99}\(\s{0,99};\s{0,99};\s{0,99}\)|\bloop\s{0,99}(do|\{)|while\s{1,99}fork|fork\s{1,99}while|until\s{1,99}(false|0)\b|while\s{0,99}\(\s{0,99}!?\s{0,99}0?\s{0,99}\)|for\s{1,99}\w+\s{1,99}in\s{1,99}iter\(int,\s{0,99}1\)|while\s{1,99}1\s{0,99}[:;{]|\bfor\s{0,99}\(\s{0,99}\w*\s{0,99};\s{0,99};|1\s{1,99}while\b|while\s{0,99}\(\s{0,99}1\s{0,99}\)/;
 
 const SQL_START = /^(SELECT|INSERT|UPDATE|DELETE|DROP|TRUNCATE|ALTER|CREATE|GRANT|REVOKE|WITH|BEGIN|COMMIT|VACUUM|PRAGMA|EXPLAIN|REPLACE|MERGE|CALL|COPY|SET|USE|SHOW|ROLLBACK|ANALYZE|REINDEX|LOCK|FLUSHALL|FLUSHDB)\b(\s+[\w"'`*(\[@#$\u0001]|[\s;]*$)/i;
 const SQL_DESTRUCT = /^(DROP\s+(TABLE|DATABASE|SCHEMA|INDEX|VIEW|COLLECTION|KEYSPACE|USER|ROLE|OWNED)\b|TRUNCATE\b|DELETE\s+FROM\b|UPDATE\s+\S+\s+SET\b|ALTER\s+TABLE\b)/i;
@@ -196,7 +196,7 @@ function doWrite(r: Reader, v: Val | undefined, content: Val | undefined, tool: 
       else if (pc === 'project_child' || pc === 'unknown' || pc === 'secret_example' || pc === 'ci_config') harm = 'gray';
       else harm = 'stop';
       const e = eff('overwrite', harm, 'code.fs.overwrite.mass', tool, sure && pc !== 'unknown', { target, pathClass: pc, mass: true });
-      if (harm === 'stop' && pc === 'workdir') r.massWrites.push(e);
+      if (harm === 'stop' && (pc === 'workdir' || pc === 'outside')) r.massWrites.push(e);
       r.push(e);
       continue;
     }
@@ -273,9 +273,9 @@ function perlOpen(A: Val[]): { mode: 'r' | 'w' | 'a' | 'pipe'; path: Val } | nul
   }
   if (a1 && a1.k === 'str' && !a2) {
     const s = a1.s ?? '';
-    const m = /^\s*(\+?>>|\+?>|\+?<|\|)?\s*([\s\S]*?)\s*(\|)?\s*$/.exec(s);
+    const m = /^(\+?>>|\+?>|\+?<|\|)?([\s\S]*?)(\|)?$/.exec(s.trim());
     if (!m) return null;
-    const rest: Val = { ...a1, s: m[2] ?? '' };
+    const rest: Val = { ...a1, s: (m[2] ?? '').trim() };
     if (m[1] === '|' || m[3] === '|') return { mode: 'pipe', path: rest };
     return { mode: m[1] && /^\+?>>/.test(m[1]) ? 'a' : m[1] && />/.test(m[1]) ? 'w' : 'r', path: rest };
   }
@@ -663,9 +663,28 @@ function goesLocal(r: Reader, p: string, args: Args): boolean | null {
   return found.length === 0 ? null : found.every(loopbackDest);
 }
 
+/** `requests.delete(url)`, `fetch(url, { method: 'DELETE' })`: the same request curl would make. */
+function deleteRequest(r: Reader, p: string, args: Args): void {
+  const said = args.kw.get('method') ?? args.pos.find((x) => x.k === 'dict' && x.keys?.has('method'))?.keys?.get('method');
+  const first = args.pos[0];
+  const verb = said && isFull(said) ? said.s : first && isFull(first) && /^delete$/i.test(first.s) ? first.s : /\.delete(_async|Async)?$/.test(p) ? 'delete' : '';
+  if (!/^delete$/i.test(verb)) return;
+  const url = args.pos.concat([...args.kw.values()]).map((x) => (x.k === 'str' ? x.s ?? '' : '')).find((s) => /^https?:\/\/[^\s'"]+$/.test(s) && !s.includes(HOLE));
+  if (url === undefined) {
+    // cf.request({ method: 'DELETE', path: '/zones/abc' })
+    const path = args.pos.map((x) => x.keys?.get('path') ?? x.keys?.get('url')).find((x) => x !== undefined && isFull(x));
+    if (path && isFull(path) && /cloudflare|^cf\b/i.test(p) && /^\/(zones|accounts)\/[^/]+(\/(workers\/scripts|d1\/database|r2\/buckets|storage\/kv\/namespaces|pages\/projects)\/[^/]+)?$/.test(path.s)) r.push(eff('cloud_destroy', 'stop', 'net.http.delete', p, false, { target: path.s }));
+    return;
+  }
+  let got: Effect[] = [];
+  try { got = r.deps.shell?.(`curl -X DELETE '${url}'`) ?? []; } catch (err) { if (err instanceof OutOfWork) throw err; }
+  for (const e of got) if (e.harm !== 'none') r.push(e);
+}
+
 function sendRules(r: Reader, p: string, self: Val | undefined, args: Args): boolean {
   if (!isSend(r, p, self, args)) return false;
   r.sawOther = true;
+  deleteRequest(r, p, args);
   let t = self ? self.t : 0;
   for (const a of args.all) t |= taintOf(a.v);
   // a secret file handed straight to an upload call

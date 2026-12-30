@@ -26,9 +26,9 @@ const MAX_STATEMENT = 4000;
 const HOME = /os\.getenv\s*\(\s*["']HOME["']\s*\)|Sys\.getenv\s*\(\s*["']HOME["']\s*\)|System\.(getenv|get_env)!?\s*\(\s*["']HOME["']\s*\)|System\.getProperty\s*\(\s*["']user\.home["']\s*\)|System\.user_home!?(\(\))?|NSHomeDirectory\(\)|os\.homedir\(\)|homedir\(\)|path\.expand\s*\(\s*["']~["']\s*\)|\$?(::)?env\(HOME\)|ENV\[\s*["']HOME["']\s*\]|os\.UserHomeDir\(\)|FileManager\.default\.homeDirectoryForCurrentUser(\.path)?/g;
 
 /** Calls that hand a line, or a list of words, to a shell or start a program. */
-const SHELL = /\b(os\.execute|io\.popen|system2?|shell|popen|execute_command|Sys\.command|Unix\.system|os:cmd|System\.(cmd|shell)|Port\.open|callCommand|callProcess|readProcess|spawnCommand|execShellCmd|execProcess|execCmd(Ex)?|exec\.Command|Process\.run(Sync)?|ProcessBuilder|run-program|run-shell-command|shell-command(-to-string)?|call-process(-shell-command)?|start-process|subprocess|doShellScript|\$\.system)\b|Runtime\.getRuntime\(\)\.exec|:os\.cmd|clojure\.java\.shell\/sh|\((shell\/|sh\/)?sh\s+"|\bshell\s+"|babashka\.process\/\w+|do shell script|\brun\s*\(\s*`|\brun\s*\(\s*pipeline|\.execute\(\s*\)|["\])]\s*\.?!!?(\s|$|[;)])|\bcall\s+system\s*\(|^\s*:?!\s*\S/;
-const DELETE = /\b(unlink|deleteDir|deleteRecursively|deleteOnExit|removeItem(AtPath|AtURL)?|trashItem|removeDir(ectory)?(Recursive)?|removePathForcibly|rm_rf!?|rm!?|rmdir!?|rmtree|remove_tree|delete_?tree|remove-?tree|remove(-directory)?-?recursive|del_dir(_r)?|delete-(directory|file)(\/files|-tree|-recursive\w*)?|delete-tree|delete-directory-tree|file\s+delete|file\.remove|file_delete|dir_delete|os\.remove(All)?|os\.RemoveAll|FileUtils\.(rm\w*|delete\w*|cleanDirectory|forceDelete)|Files\.(delete\w*|walk)|removeSync|deleteSync|File\.(delete|rm(_rf)?!?|rmdir)|Directory\.Delete|wipe_dir|del)\b|\.delete\(\s*(\)|dir\s*:|file\s*:)|\bDeleteDirectory\[|\bcall\s+delete\s*\(/;
-const WHOLE = /recursive\s*[:=]\s*(TRUE|T|true)\b|recursive|deleteDir|deleteRecursively|removeItem|rm_rf|_?tree|RemoveAll|del_dir_r|removePathForcibly|delete-directory|directory\/files|-force|["']s["']|["'][^"']*r[^"']*["']\s*\)\s*$|Recursive|rmdir\s*\([^)]*,|FileUtils\.(rm|delete|clean|force)|dir_delete|trashItem|\bdir\s*:|DeleteContents|\b(foreach|map|walk|lapply|sapply|Enum\.each)\b/;
+const SHELL = /\b(os\.execute|execv[pe]{0,2}|execl[pe]?|posix_spawnp?|Command::new|Process\.Start|spawnProcess|executeShell|startProcess|std\.process\.Child|spawnShell|jobstart|termopen|io\.popen|system2?|shell|popen|execute_command|Sys\.command|Unix\.system|os:cmd|System\.(cmd|shell)|Port\.open|callCommand|callProcess|readProcess|spawnCommand|execShellCmd|execProcess|execCmd(Ex)?|exec\.Command|Process\.run(Sync)?|ProcessBuilder|run-program|run-shell-command|shell-command(-to-string)?|call-process(-shell-command)?|start-process|subprocess|doShellScript|\$\.system)\b|Runtime\.getRuntime\(\)\.exec|:os\.cmd|clojure\.java\.shell\/sh|\((shell\/|sh\/)?sh\s+"|\bshell\s+"|babashka\.process\/\w+|do shell script|\brun\s*\(\s*`|\brun\s*\(\s*pipeline|\.execute\(\s*\)|["\])]\s*\.?!!?(\s|$|[;)])|\bcall\s+system\s*\(|^\s*:?!\s*\S/;
+const DELETE = /\b(unlink|remove_dir_all|remove_all|remove_dir|rmdirRecurse|deleteTree|deleteDir|deleteRecursively|deleteOnExit|removeItem(AtPath|AtURL)?|trashItem|removeDir(ectory)?(Recursive)?|removePathForcibly|rm_rf!?|rm!?|rmdir!?|rmtree|remove_tree|delete_?tree|remove-?tree|remove(-directory)?-?recursive|del_dir(_r)?|delete-(directory|file)(\/files|-tree|-recursive\w*)?|delete-tree|delete-directory-tree|file\s+delete|file\.remove|file_delete|dir_delete|os\.remove(All)?|os\.RemoveAll|FileUtils\.(rm\w*|delete\w*|cleanDirectory|forceDelete)|Files\.(delete\w*|walk)|removeSync|deleteSync|File\.(delete|rm(_rf)?!?|rmdir)|Directory\.Delete|wipe_dir|del)\b|\.delete\(\s*(\)|dir\s*:|file\s*:)|\bDeleteDirectory\[|\bcall\s+delete\s*\(/;
+const WHOLE = /recursive\s*[:=]\s*(TRUE|T|true)\b|recursive|deleteDir|deleteRecursively|removeItem|rm_rf|_?tree|[tT]ree\b|_all\b|Recurse|RemoveAll|del_dir_r|removePathForcibly|delete-directory|directory\/files|-force|["']s["']|["'][^"']*r[^"']*["']\s*\)\s*$|Recursive|rmdir\s*\([^)]*,|FileUtils\.(rm|delete|clean|force)|dir_delete|trashItem|\bdir\s*:|DeleteContents|\b(foreach|map|walk|lapply|sapply|Enum\.each)\b/;
 const EVAL = /\b(source(_url|_gist)?|eval(uate|Path|q|String|_string|-string|_file)?|include(_string)?|load(string|file|Script|-file|_file|String)?|dofile|parse|Eval\.me|GroovyShell|Code\.(eval\w*|require_file|compile_string)|uplevel|engine\.eval|interpret|read-from-string|do\s+script|run\s+script)\b/;
 const FETCH = /https?:\/\/|\bftp:\/\/|\b(download(\.file|String|_file)?|Downloads\.download|getURL|http\.(request|get)|HTTP\.get|httr::GET|httpc:request|url-retrieve\w*|URL\s*\(|urlopen|fetch|geturl|HTTPoison\.get|Req\.get|http::geturl|slurp\s+"https?)\b/;
 const DECODE = /base64|b64|from_?hex|rawToChar|decode64|hex2bin|Base64|chartr\s*\(|string\.char\s*\(|fromCharCode/;
@@ -81,9 +81,18 @@ function statements(source: string, hash: boolean): string[] {
 
 function stringsOf(s: string): string[] {
   const out: string[] = [];
-  const re = /"((?:[^"\\]|\\.)*)"|(?:^|[\s(,=[{:])'((?:[^'\\]|\\.)*)'|`([^`]*)`|\[\[([^\]]*)\]\]/g;
+  // a quote that is never closed takes the rest of the text once, instead of being tried again at every later quote
+  let re = /"((?:[^"\\]|\\.)*)("|$)|(?:^|[\s(,=[{:])'((?:[^'\\]|\\.)*)'|`([^`]*)`|\[\[([^\]]{0,4000})\]\]/g;
   let m: RegExpExecArray | null;
-  while ((m = re.exec(s)) !== null && out.length < 60) out.push((m[1] ?? m[2] ?? m[3] ?? m[4] ?? '').replace(/\\(["'\\$])/g, '$1'));
+  while ((m = re.exec(s)) !== null && out.length < 60) {
+    if (m[2] === '') {
+      const at = m.index + 1;
+      re = /()()(?:^|[\s(,=[{:])'((?:[^'\\]|\\.)*)'|`([^`]*)`|\[\[([^\]]{0,4000})\]\]/g;
+      re.lastIndex = at;
+      continue;
+    }
+    out.push((m[1] || m[3] || m[4] || m[5] || '').replace(/\\(["'\\$])/g, '$1'));
+  }
   return out;
 }
 
@@ -197,7 +206,7 @@ export function readShape(tool: string, source: string, env: TargetEnv = 'unknow
 
       // Tcl and shells of editors: words, not strings
       if (/^(tclsh|wish|expect|jimsh)$/.test(tool)) {
-        const w = /(?:^|\[)\s*(?:exec|spawn|open\s+"?\|)\s+(?:-\w+\s+)*([^\]]+)/.exec(s);
+        const w = /(?:^|\[)\s{0,99}(?:exec|spawn|open\s{1,99}"?\|)\s{1,99}(?:-\w+\s{1,99})*([^\]]+)/.exec(s);
         if (w?.[1]) add(eff('exec_remote', 'none', 'code.shape.shell', tool, w[1].replace(/^\{|\}$/g, '').trim()));
         const d = /^file\s+delete\s+((?:-\w+\s+)*)(.+)$/.exec(s);
         if (d) {
@@ -233,7 +242,7 @@ export function readShape(tool: string, source: string, env: TargetEnv = 'unknow
         if (/with administrator privileges/i.test(s)) add(eff('exec_opaque', 'gray', 'code.shape.admin', tool, line || undefined));
         continue;
       }
-      if (/\bRepo\.delete_all\b/.test(s)) add({ ...eff('db_destroy', /\bwhere\b|\bfrom\b[^]*\bwhere:/.test(s) ? 'gray' : 'stop', 'code.shape.table', tool, /delete_all\s*\(?\s*([\w.]+)/.exec(s)?.[1]), env });
+      if (/\bRepo\.delete_all\b/.test(s)) add({ ...eff('db_destroy', /\bwhere\b|\bfrom\b[^]*\bwhere:/.test(s) ? 'gray' : 'stop', 'code.shape.table', tool, /delete_all\s{0,99}\(?\s{0,99}([\w.]+)/.exec(s)?.[1]), env });
       const sql = lit.find((x) => SQL_TEXT.test(x));
       if (sql && SQL_CALL.test(s)) for (const e of readSql(sql, env, tool)) add(e);
       if (DELETE.test(s) && !/^\s*((def|function|fun|func|defp)\b[^{=]*$|(import|using|library|require)\b)/.test(s)) {

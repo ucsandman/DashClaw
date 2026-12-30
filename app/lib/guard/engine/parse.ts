@@ -1545,7 +1545,8 @@ class Reader {
       } else if (this.env.positional.length > 0) values = this.env.positional.slice();
     }
     this.skipSeparators();
-    if (!this.consumeWord('do')) this.consumeWord('{');
+    // `for x in y:` of another language has no `do`: its lines are read once, not as rounds
+    const opened = this.consumeWord('do') || this.consumeWord('{');
     const bodyStart = this.i;
     const first = values && values[0] ? values[0] : valOf('$' + name, true);
     if (name) this.env.vars.set(name, first);
@@ -1554,10 +1555,13 @@ class Reader {
     if (!this.consumeAfterSep('done')) {
       if (!this.consumeWord('}')) this.complete = false;
     }
-    if (name && values && values.length > 1 && this.depth < MAX_DEPTH) {
+    if (opened && name && values && values.length > 1 && this.depth < MAX_DEPTH) {
       const bodyText = this.src.slice(bodyStart, bodyEnd);
-      const limit = Math.min(values.length, 48);
-      if (limit < values.length) miss();
+      // a round that never looks at the loop's name, or a bare counter, is the same round again
+      const looks = this.env.funcs.size > 0 || /(^|[;&|\n{(])\s{0,99}eval\s/.test(bodyText) || new RegExp('\\$[({]*[#!]?' + name + '\\b|\\b' + name + '\\b[^\\n]*\\)\\)').test(bodyText);
+      const counts = values.every((v) => /^\d+$/.test(v.text));
+      const limit = Math.min(values.length, looks ? (counts ? 2 : 48) : 1);
+      if (looks && !counts && limit < values.length) miss();
       for (let k = 1; k < limit; k++) {
         const v = values[k];
         if (!v) continue;

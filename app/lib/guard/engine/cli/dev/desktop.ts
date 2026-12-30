@@ -157,7 +157,7 @@ const runners: Layer = (argv) => {
 const zones: Layer = (argv) => {
   const text = argv.slice(1).join(' ');
   const tool = toolName(argv[0]);
-  if (/--set-default-zone[= ]trusted\b|--zone[= ]trusted\s+.*--add-(interface|source)[= ]/.test(text)) return eff('persist', 'stop', 'sys.firewall.switched_off', tool);
+  if (/--set-default-zone[= ]trusted\b|--zone[= ]trusted\s{1,99}.*--add-(interface|source)[= ]/.test(text)) return eff('persist', 'stop', 'sys.firewall.switched_off', tool);
   return null;
 };
 

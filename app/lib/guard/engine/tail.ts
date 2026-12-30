@@ -29,6 +29,8 @@ const WRAPS: Record<string, Spec> = {
   unshare: { valued: /^(-S|-G|-R|-w|--(setuid|setgid|root|wd|map-users?|map-groups?|setgroups|propagation|monotonic|boottime))$/ },
   nsenter: { valued: /^(-t|-S|-G|-W|--(target|setuid|setgid|wdns))$/ },
   chroot: { skip: 1, valued: /^(-u|-g|-G|--(userspec|groups))$/ },
+  podman: { sub: /^unshare$/ },
+  buildah: { sub: /^unshare$/ },
   firejail: PLAIN,
   bwrap: {
     two: /^--((ro-|dev-)?bind(-try)?|symlink|setenv|file|(ro-)?bind-data|chmod)$/,

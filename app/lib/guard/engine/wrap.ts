@@ -20,6 +20,8 @@ import { readSql } from './sql';
 import { lookupReader } from './registry';
 import { STARTS_RE, innerAt, isActor, onlyText } from './tail';
 import { firstOf, miss, more } from './work';
+import { AWKS, awkCommands, awkProgram, followBuilds, isStdin, projectRun, shapeOfPath, shapeOfTool, shapeProgram } from './seams';
+import { hasInlineCode } from './cli/dev';
 
 export interface WrapResult {
   effects: Effect[];
@@ -81,6 +83,19 @@ const SUDO_VALUED = new Set(['-u', '-g', '-h', '-p', '-C', '-D', '-R', '-T', '-U
  * exec, busybox) off the front of argv. Returns what is left and what was peeled.
  */
 export function stripPrefix(argv: Word[]): { argv: Word[]; via: string[] } {
+  // asked many times for the same words: a pipe of many parts looks at every part before it
+  const head = argv[0];
+  if (!head) return { argv, via: [] };
+  const seen = PEELED.get(head);
+  if (seen && seen.from === argv && seen.size === argv.length) return seen.out;
+  const out = peel(argv);
+  PEELED.set(head, { from: argv, size: argv.length, out });
+  return out;
+}
+
+const PEELED = new WeakMap<Word, { from: Word[]; size: number; out: { argv: Word[]; via: string[] } }>();
+
+function peel(argv: Word[]): { argv: Word[]; via: string[] } {
   let cur = argv;
   const via: string[] = [];
   for (let round = 0; round < 8; round++) {
@@ -234,7 +249,7 @@ const BAD_WORDS = /\b(rm|rmdir|shred|unlink|dd|mkfs|curl|wget|nc|ncat|base64|xxd
 /** `find ... | sed 's/^/mv /' | sh`, `source <(export | sed ...)`: local text, edited in plain sight. */
 function plainlyEdited(cmds: ShCommand[]): boolean {
   let edits = false;
-  for (const c of cmds) {
+  for (const c of firstOf(cmds, 64)) {
     const inner = stripPrefix(c.argv).argv;
     const name = base(inner[0]?.text ?? '');
     if (FETCHERS.has(name) || c.subs.some((s) => s.kind === 'proc')) return false;
@@ -242,17 +257,19 @@ function plainlyEdited(cmds: ShCommand[]): boolean {
     if (line) {
       edits = true;
       if (name === 'perl' && !inner.some((w) => /^-[a-z0-9]*[pn][a-z0-9]*$/.test(w.text))) return false;
-      if (inner.slice(1).some((w) => BAD_WORDS.test(w.text))) return false;
+      // what a substitution looks for is taken out, only what it puts in can be a command
+      const puts = (t: string): string => (/^g?sed$/.test(name) ? t.replace(/(^|[;{\s/])s([#|,@!/])(?:\\.|(?!\2)[^\\\n]){0,300}\2/g, '$1s$2$2') : t);
+      if (inner.slice(1).some((w) => BAD_WORDS.test(puts(w.text)))) return false;
     } else if (DECODERS.has(name) && name !== 'printf') return false;
   }
   return edits;
 }
 
-function feedOf(cmds: ShCommand[]): Feed {
+export function feedOf(cmds: ShCommand[]): Feed {
   if (cmds.length > 0 && plainlyEdited(cmds)) return { kind: 'filter' };
   let sawDecoder = false;
   let sawFile = false;
-  for (const c of cmds) {
+  for (const c of firstOf(cmds, 64)) {
     const inner = stripPrefix(c.argv).argv;
     const name = base(inner[0]?.text ?? '');
     if (FETCHERS.has(name)) {
@@ -262,6 +279,11 @@ function feedOf(cmds: ShCommand[]): Feed {
     if (DECODERS.has(name) && cmds.length > 1) sawDecoder = true;
     if (DECODERS.has(name) && (name === 'base64' || name === 'xxd' || name === 'openssl' || name === 'gunzip' || name === 'zcat' || name === 'rev' || name === 'tr' || name === 'gpg')) sawDecoder = true;
     if (name === 'cat' || name === 'head' || name === 'tail') sawFile = true;
+  }
+  // lines picked out of a file here, or a file here unpacked: as unseen as running that file, and as local
+  if (cmds.length === 1 && cmds[0]) {
+    const words = stripPrefix(cmds[0].argv).argv;
+    if (/^([efz]?grep|rg|gzip|gunzip|zcat|gzcat|bzcat|xzcat|zstdcat)$/.test(base(words[0]?.text ?? '')) && cmds[0].subs.length === 0 && words.slice(1).some((w) => !w.text.startsWith('-') && /[./]|^\w+$/.test(w.text)) && !cmds[0].redirects.some((r) => r.op === '<' || r.op === '<<<' || r.op === '<<')) return { kind: 'filter' };
   }
   if (sawDecoder) return { kind: 'decoder' };
   if (sawFile) return { kind: 'file' };
@@ -301,8 +323,13 @@ export function runScriptWords(words: Word[], cmd: ShCommand, ctx: EngineCtx, to
   if (dynamic) {
     const subs = subsFor(cmd, words).filter((s) => s.output === null);
     if (subs.length > 0) {
-      for (const s of subs) for (const e of readBuilt(commandsOf(s.node), ctx) ?? opaque(feedOf(commandsOf(s.node)), tool, `wrap.${tool}.subst`)) out.push(e);
-    } else if (/^\s*("?\$\{?[A-Za-z_@*0-9][A-Za-z0-9_]*\}?"?\s*)+$/.test(words.map((w) => w.raw).join(' '))) {
+      for (const s of subs) {
+        let from = commandsOf(s.node);
+        // `curl ... | sh -c "$(cat)"`: what comes down the pipe
+        if (ctx.upstream.length > 0 && from.length === 1 && from[0]?.name === 'cat' && from[0].argv.slice(1).every((w) => isStdin(w.text))) from = ctx.upstream;
+        for (const e of readBuilt(from, ctx) ?? opaque(feedOf(from), tool, `wrap.${tool}.subst`)) out.push(e);
+      }
+    } else if (/^[\s"]*(?:\$(?:\{[\w@*]+\}|[\w@*]+)[\s"]*)+$/.test(words.map((w) => w.raw).join(' '))) {
       // `... | while read -r line; do eval "$line"; done`: the line comes down the pipe
       const nm = /^"?\$\{?([A-Za-z_]\w*)\}?"?$/.exec(words[0]?.raw ?? '');
       if (nm && nm[1] && ctx.readVars.has(nm[1]) && ctx.upstream.length > 0) {
@@ -315,8 +342,12 @@ export function runScriptWords(words: Word[], cmd: ShCommand, ctx: EngineCtx, to
         const built = readBuilt(commandsOf(held[0].node), ctx);
         if (built) return out.concat(built);
       }
-      // the whole script is a variable nobody assigned in this act
-      out.push(eff('exec_opaque', 'stop', `wrap.${tool}.variable`, tool, { sure: false }));
+      const from = held.length > 0 ? held.flatMap((x) => commandsOf(x.node)) : nm && nm[1] && ctx.readVars.has(nm[1]) ? ctx.upstream : [];
+      const feed = from.length > 0 ? feedOf(from) : null;
+      if (feed && (feed.kind === 'remote' || feed.kind === 'decoder')) return out.concat(opaque(feed, tool, `wrap.${tool}.subst`));
+      // the whole script is a variable nobody assigned in this act: code that cannot be read, and that is a stop
+      // (lines a local list was turned into, a call built from a function's own arguments: a question)
+      out.push(eff('exec_opaque', from.length > 0 || tool === 'ssh' || tool === 'trap' ? 'gray' : 'stop', `wrap.${tool}.variable`, tool, { sure: false }));
     }
   }
   return out;
@@ -333,7 +364,7 @@ const PASS_ON = new Set(['sort', 'uniq', 'head', 'tail', 'tee', 'cat']);
 
 function awkTemplates(program: string): string[] | null {
   const out: string[] = [];
-  const re = /\bprint(f)?\b([^;}\n>|]*(?:"(?:[^"\\]|\\.)*"[^;}\n>|]*)*)/g;
+  const re = /\bprint(f)?\b((?:[^;}\n>|"]|"(?:[^"\\]|\\.)*(?:"|$))*)/g;
   let m: RegExpExecArray | null;
   let guard = 0;
   while ((m = re.exec(program)) !== null && more(guard++, 400)) {
@@ -488,6 +519,11 @@ function builtLines(cmdsIn: ShCommand[]): string[] | null {
   return firstOf(out, 24);
 }
 
+/** The lines a pipe builds from a list, as one text. */
+export function builtText(cmds: ShCommand[]): string | null {
+  return builtLines(cmds)?.join('\n') ?? null;
+}
+
 function readBuilt(cmds: ShCommand[], ctx: EngineCtx): Effect[] | null {
   const lines = builtLines(cmds);
   if (!lines) return null;
@@ -509,7 +545,7 @@ function childVars(cmd: ShCommand, ctx: EngineCtx): EngineCtx {
 /* Script files                                                         */
 /* ------------------------------------------------------------------ */
 
-function langOfPath(path: string, content: string): Lang | 'make' | 'pkg' | 'notebook' | null {
+function langOfPath(path: string, content: string): Lang | 'make' | 'just' | 'task' | 'awk' | 'pkg' | 'notebook' | null {
   const b = base(path);
   if (/\.(sh|bash|zsh|ksh|command|envrc)$/.test(b)) return 'sh';
   if (/\.(py|pyw)$/.test(b)) return 'python';
@@ -522,11 +558,15 @@ function langOfPath(path: string, content: string): Lang | 'make' | 'pkg' | 'not
   if (/\.(bat|cmd)$/.test(b)) return 'cmd';
   if (/\.ipynb$/.test(b)) return 'notebook';
   if (b === 'makefile' || b === 'gnumakefile' || /\.mk$/.test(b)) return 'make';
+  if (b === 'justfile' || b === '.justfile' || /\.just$/.test(b)) return 'just';
+  if (/^taskfile(\.dist)?\.ya?ml$/.test(b)) return 'task';
+  if (/\.awk$/.test(b)) return 'awk';
   if (b === 'package.json') return 'pkg';
   const shebang = /^#!\s*(\S+)(?:\s+(\S+))?/.exec(content);
   if (shebang) {
     const interp = base(shebang[1] === undefined ? '' : /env$/.test(shebang[1]) ? shebang[2] ?? '' : shebang[1]);
     if (SHELLS.has(interp)) return 'sh';
+    if (AWKS.test(interp)) return 'awk';
     return INTERPRETERS[interp] ?? null;
   }
   const p = path.replace(/\\/g, '/');
@@ -535,14 +575,14 @@ function langOfPath(path: string, content: string): Lang | 'make' | 'pkg' | 'not
   return null;
 }
 
-function makeRecipes(content: string, target?: string): string {
+function makeRecipes(content: string, target?: string, tabs = true): string {
   const lines = content.split('\n');
   const out: string[] = [];
   let cur = '';
   for (const line of lines) {
-    const m = /^([A-Za-z0-9_.%/-]+)\s*:(?!=)/.exec(line);
+    const m = (tabs ? /^([A-Za-z0-9_.%/-]+)\s*:(?!=)/ : /^@?([A-Za-z0-9_-]+)(?:\s[^:]{0,200})?:(?!=)/).exec(line);
     if (m) cur = m[1] ?? '';
-    else if (/^\t/.test(line) && (!target || cur === target)) out.push(line.replace(/^\t[@+-]*/, '').replace(/\$\$/g, '$'));
+    else if ((tabs ? /^\t/ : /^[ \t]+\S/).test(line) && (!target || cur === target)) out.push(line.replace(/^\s+[@+-]*/, '').replace(/\$\((HOME|USER|PWD)\)/g, '$$$1').replace(/\$\(CURDIR\)/g, '.').replace(/\$\$/g, '$'));
   }
   return out.join('\n');
 }
@@ -566,8 +606,16 @@ export function scriptEffects(path: string, content: string, ctx: EngineCtx, tar
     return got;
   };
   switch (lang) {
-    case null:
-      return null;
+    case null: {
+      const shape = shapeOfPath(path, content);
+      return shape === null ? null : shapeProgram(shape, content, inner);
+    }
+    case 'awk':
+      return awkCommands(content, new Map(), inner) ?? [];
+    case 'just':
+      return ctx.shell(makeRecipes(content, target, false), inner);
+    case 'task':
+      return ctx.shell(content.split('\n').map((l) => /^\s*-\s+(?:cmd:\s*)?(?!\w+:\s)(\S.*)$/.exec(l)?.[1] ?? '').map((l) => l.replace(/^(["'])(.*)\1$/, '$2')).filter((l) => l !== '').join('\n'), inner);
     case 'sh':
       return ctx.shell(content, inner);
     case 'sql':
@@ -733,7 +781,10 @@ export function knownContent(path: string, ctx: EngineCtx): string | null {
   return null;
 }
 
-function runFile(path: string, ctx: EngineCtx, target?: string): Effect[] | null {
+const ENDING: Partial<Record<Lang, string>> = { sh: '.sh', python: '.py', node: '.js', ruby: '.rb', perl: '.pl', php: '.php', powershell: '.ps1' };
+
+/** `as` is the language of the program that was told to run the file, for a file whose name does not say. */
+function runFile(path: string, ctx: EngineCtx, target?: string, as?: Lang): Effect[] | null {
   // downloaded earlier in the same act, then run: the same as piping the download to a shell
   for (const [p, c] of ctx.files) {
     if (c.startsWith(REMOTE_MARK) && samePath(p, path)) return opaque({ kind: 'remote', host: c.slice(REMOTE_MARK.length) }, target ?? base(path), 'wrap.script.downloaded');
@@ -751,7 +802,8 @@ function runFile(path: string, ctx: EngineCtx, target?: string): Effect[] | null
   }
   // read here in full, so the end of the act need not read it again as a written file
   if (!target) ctx.codeMemo?.set(ranKey(content), []);
-  return scriptEffects(path, content, { ...ctx, depth: ctx.depth + 1 }, target);
+  const unnamed = as !== undefined && !content.startsWith('\u0000') && langOfPath(path, content) === null && shapeOfPath(path, content) === null;
+  return scriptEffects(unnamed ? path + (ENDING[as] ?? '') : path, content, { ...ctx, depth: ctx.depth + 1 }, target);
 }
 
 /** Marks a file's text as already read by running it. */
@@ -867,7 +919,7 @@ function shellWrapper(name: string, argv: Word[], cmd: ShCommand, outer: EngineC
     } else if (a.startsWith('-') || a.startsWith('+')) k++;
     else break;
   }
-  const file = fromStdin ? undefined : argv[k];
+  const file = fromStdin || isStdin(argv[k]?.text ?? '') ? undefined : argv[k];
   if (file) {
     // bash <(curl ...) or bash script.sh
     const procs = subsFor(cmd, [file]).filter((s) => s.kind === 'proc');
@@ -883,7 +935,7 @@ function shellWrapper(name: string, argv: Word[], cmd: ShCommand, outer: EngineC
     // `bash "$DIR/lint.sh"`: which folder is open, which script is not
     if (file.dynamic && /\/[\w.-]*[A-Za-z][\w.-]*$/.test(file.text) && !/[`(]/.test(file.text)) return { effects: runFile(file.text, ctx) ?? [eff('run', 'none', 'wrap.shell.script_file', name, { target: file.text, sure: false })] };
     if (file.dynamic) return { effects: [eff('exec_opaque', 'gray', 'wrap.shell.dynamic_file', name, { target: file.text, sure: false })] };
-    const known = runFile(file.text, ctx);
+    const known = runFile(file.text, ctx, undefined, 'sh');
     if (known) return { effects: known };
     return { effects: [eff('run', 'none', 'wrap.shell.script_file', name, { target: file.text, sure: false })] };
   }
@@ -903,7 +955,7 @@ function shellWrapper(name: string, argv: Word[], cmd: ShCommand, outer: EngineC
   }
   const redirected = cmd.redirects.find((r) => r.op === '<');
   if (redirected) {
-    const known = runFile(redirected.target.text, ctx);
+    const known = runFile(redirected.target.text, ctx, undefined, 'sh');
     if (known) return { effects: known };
   }
   return { effects: [eff('run', 'none', 'wrap.shell.interactive', name)] };
@@ -932,7 +984,7 @@ function interpreter(name: string, lang: Lang, argv: Word[], cmd: ShCommand, ctx
     const w = argv[k];
     if (!w) continue;
     const a = w.text;
-    const glued = lang === 'python' ? /^-[bBdEhiIOPqsSuvVx]*c([^]+)$/.exec(a) : lang === 'perl' || lang === 'ruby' ? /^-(?:[lnpawWsTU]|0\d*|i)*e([^]+)$/.exec(a) : lang === 'php' ? /^-r([^]+)$/.exec(a) : null;
+    const glued = lang === 'python' ? /^-[bBdEhiIOPqsSuvVx]*c([^]+)$/.exec(a) : lang === 'perl' || lang === 'ruby' ? /^-[lnpawWsTU0-9i]*e([^]+)$/.exec(a) : lang === 'php' ? /^-r([^]+)$/.exec(a) : null;
     if (glued && glued[1] && !codeFlag.test(a)) {
       sawCode = true;
       for (const e of readCodeWord(lang, mkWord(glued[1], w.raw, w.dynamic), cmd, name, shellCb)) out.push(e);
@@ -961,7 +1013,7 @@ function interpreter(name: string, lang: Lang, argv: Word[], cmd: ShCommand, ctx
       }
       return { effects: [eff('run', 'none', 'wrap.python.module', name, { target: mod })], passthrough: true };
     }
-    if (a === '-') break;
+    if (isStdin(a)) break;
     if (a === '--') {
       file = argv[k + 1];
       break;
@@ -986,7 +1038,7 @@ function interpreter(name: string, lang: Lang, argv: Word[], cmd: ShCommand, ctx
       }
       return { effects: fed };
     }
-    const known = runFile(file.text, ctx);
+    const known = runFile(file.text, ctx, undefined, lang);
     if (known) return { effects: known };
     // `python manage.py flush`, `php artisan migrate:fresh`: the script has its own reader
     const reader = lookupReader(base(file.text));
@@ -1003,6 +1055,9 @@ function interpreter(name: string, lang: Lang, argv: Word[], cmd: ShCommand, ctx
     const feed = feedOf(ctx.upstream);
     if (feed.kind === 'remote' || feed.kind === 'decoder') return { effects: opaque(feed, name, 'wrap.pipe_interpreter') };
   }
+  const from = cmd.redirects.find((x) => x.op === '<');
+  const known = from ? runFile(from.target.text, ctx) : null;
+  if (known) return { effects: known };
   return { effects: [eff('run', 'none', 'wrap.interpreter.plain', name)], passthrough: true };
 }
 
@@ -1087,13 +1142,16 @@ function xargs(argv: Word[], cmd: ShCommand, ctx: EngineCtx): WrapResult {
   }
   const inner = argv.slice(k);
   if (inner.length === 0) return { effects: [eff('read', 'none', 'wrap.xargs.echo', 'xargs')] };
+  // `curl ... | xargs -0 bash -c`, `... | xargs -I{} sh -c '{}'`: every line is a script
+  const runs = stripPrefix(inner).argv;
+  if (SHELLS.has(base(runs[0]?.text ?? '')) && (runs.length === 1 || (/^-[a-z]*c$/.test(runs[1]?.text ?? '') && (runs.length === 2 || (runs.length === 3 && token !== null && runs[2]?.text.trim() === token))))) return shellWrapper(base(runs[0]?.text ?? 'sh'), runs.slice(0, 1), cmd, ctx);
   let items: Word[];
   if (ctx.stdinText !== null) {
     const pieces = token !== null ? ctx.stdinText.split('\n') : ctx.stdinText.split(/\s+/);
     items = firstOf(pieces.filter((p) => p.trim() !== ''), 24).map((p) => mkWord(token !== null ? p : p.replace(/^(['"])(.*)\1$/, '$2')));
   } else if (ctx.stdinPaths) items = ctx.stdinPaths;
   else items = [mkWord('$XARGS_INPUT', '$XARGS_INPUT', true, false)];
-  const sub: EngineCtx = { ...ctx, stdinText: null, stdinPaths: null, upstream: [] };
+  const sub: EngineCtx = { ...ctx, stdinText: null, stdinPaths: null, upstream: [], listedBy: ctx.upstream };
   const out: Effect[] = [];
   if (token !== null) {
     const tk = token;
@@ -1120,8 +1178,9 @@ function parallel(argv: Word[], cmd: ShCommand, ctx: EngineCtx): WrapResult {
   else if (ctx.stdinText !== null) items = ctx.stdinText.split('\n').filter((l) => l.trim() !== '').map((l) => mkWord(l));
   else if (ctx.stdinPaths) items = ctx.stdinPaths;
   else items = inner.length > 0 ? [mkWord('$ITEM', '$ITEM', true, false)] : [];
-  const sub: EngineCtx = { ...ctx, stdinText: null, stdinPaths: null, upstream: [] };
+  const sub: EngineCtx = { ...ctx, stdinText: null, stdinPaths: null, upstream: [], listedBy: ctx.upstream };
   const out: Effect[] = [];
+  if (items.length === 0 && ctx.upstream.length > 0) return shellWrapper('sh', [mkWord('sh')], cmd, ctx);
   if (items.length === 0) return { effects: [eff('exec_opaque', 'gray', 'wrap.parallel.unread', 'parallel', { sure: false })] };
   if (inner.length === 0) {
     for (const w of firstOf(items, 48)) for (const e of runScriptWords([w], cmd, sub, 'parallel')) out.push(e);
@@ -1149,6 +1208,21 @@ export function isUnreadProgram(e: Effect): boolean {
   return e.rule === 'core.unknown_tool' || (e.kind === 'run' && e.sure === false && /(script_file|\.program|python\.module|source\.file)$/.test(e.rule));
 }
 
+/** Tools and words that are given text to keep, show or compare. */
+const KEEPS_TEXT = /(^|[-_])(logs?|logger|info|warn(ing)?|err(or)?|debug|echo|print|say|note|msg|message|notify|notification|alert|expects?|assert\w*|test|check|describe|ticket|issue|jira|slack|discord|comment|changelog|title|block(ed)?|deny|denied|allow(ed)?|doc|docs|explain|search|find|lint|match(es)?|contains|ask|confirm|prompt|header|banner|section|todo|report|label|name|rule|pattern|policy|guard|classify|analy[sz]e|probe|show|display|quote|record|remember|memory|pass|fail(ed)?|success|status|spinner|usage|help|die|fatal|abort)([-_]|$)/i;
+const TEXT_OPTION = /^--?(m|msg|message|t|title|b|body|d|desc\w*|reason|note|text|p|prompt|comment|summary|subject|label|name|pattern|query|q|content|match|expect\w*|input|example|usage|help|allow|deny|block)$/i;
+/** Words of a sentence, which no command line of these tools holds. */
+const PROSE = /\s(is|was|were|are|the|my|our|your|when|because|deleted|finished|failed|now|never|always|should|must|before|after|again|will|would|and then|on (main|prod))(\s|[.,!?]|$)/i;
+
+/** `delete_if_old "x" "aws elb delete-load-balancer ..."`: a whole command, handed to something that will use it. */
+function handedOver(name: string, argv: Word[], k: number): boolean {
+  const text = argv[k]?.text ?? '';
+  if (KEEPS_TEXT.test(name) || TEXT_OPTION.test(argv[k - 1]?.text ?? '') || PROSE.test(text)) return false;
+  // the project's own program (`node check.js "..."`, `npm run x -- "..."`): what it does with the text is not known
+  if (/^(node|deno|bun|tsx|ts-node|python[\d.]*|ruby|perl|php|bash|sh|zsh|npm|pnpm|yarn|npx|bunx|pwsh|make)$/.test(name) || /^\.{1,2}\/|\.(js|mjs|cjs|ts|py|sh|rb|pl|php|ps1)$/.test(argv[0]?.text ?? '')) return false;
+  return !argv.slice(1, k).some((w) => /^\w[\w-]*$/.test(w.text) && KEEPS_TEXT.test(w.text));
+}
+
 /**
  * What stands behind a tool that did not say it runs anything. Behind a tool
  * or script nobody knows, every later word that names a tool able to do harm
@@ -1157,13 +1231,16 @@ export function isUnreadProgram(e: Effect): boolean {
  * understood. The words of `echo`, `man`, `grep` and the like are text.
  */
 export function tailEffects(name: string, argv: Word[], cmd: ShCommand, ctx: EngineCtx, own: Effect[]): Effect[] {
-  if (ctx.inTail || argv.length < 2) return [];
+  // find and fd read their own -exec
+  if (ctx.inTail || argv.length < 2 || /^(find|gfind|fd|fdfind)$/.test(name)) return [];
   if (onlyText(name)) {
     // `man -P 'cmd' ls`, `rg --pre cmd x`: the one way these start something
     if (argv.some((w) => /^--(pre|pager)(=|$)/.test(w.text) || (name === 'man' && w.text === '-P'))) miss();
     return [];
   }
   const unread = own.some(isUnreadProgram);
+  // `python tools/check.py --cmd "..."`, `npm run check -- "..."`: a program of the project that looks at text
+  const looks = (unread || /^(npm|pnpm|yarn|bun)$/.test(name)) && argv.slice(0, 4).some((w, k) => (k === 0 ? /^\.{0,2}\//.test(w.text) : !w.text.startsWith('-')) && KEEPS_TEXT.test(w.text.replace(/^.*[\\/]/, '').replace(/\.\w+$/, '')));
   const sub: EngineCtx = { ...ctx, inTail: true, stdinText: null, stdinPaths: null, upstream: [] };
   const out: Effect[] = [];
   const seenRules = new Set(own.map((e) => `${e.rule}|${e.target ?? ''}`));
@@ -1186,7 +1263,7 @@ export function tailEffects(name: string, argv: Word[], cmd: ShCommand, ctx: Eng
       continue;
     }
     miss();
-    if (line ? started : unread || started) for (const e of bad) out.push({ ...e, sure: false });
+    if (line ? (started && !looks) || (unread && handedOver(name, argv, k)) : unread || started) for (const e of bad) out.push({ ...e, sure: false });
     else if (unread) for (const e of bad) out.push({ ...e, harm: 'gray', sure: false });
   }
   return out;
@@ -1240,7 +1317,8 @@ function winShell(name: string, argv: Word[], cmd: ShCommand, ctx: EngineCtx): W
       const a = (texts[k] ?? '').toLowerCase();
       if (/^-(e|ec|en|enc|enco|encod|encode|encoded|encodedc|encodedco|encodedcom|encodedcomm|encodedcomma|encodedcomman|encodedcommand)$/.test(a)) {
         const decoded = decodeBase64(texts[k + 1] ?? '');
-        if (decoded === null) return { effects: [eff('exec_opaque', 'stop', 'wrap.powershell.encoded_unread', name, { sure: true })] };
+        // a blank to fill in, from a page of documentation, holds no code
+        if (decoded === null) return { effects: [eff('exec_opaque', /^</.test(texts[k + 1] ?? '') ? 'gray' : 'stop', 'wrap.powershell.encoded_unread', name, { sure: false })] };
         source = decoded;
         break;
       }
@@ -1282,46 +1360,87 @@ function winShell(name: string, argv: Word[], cmd: ShCommand, ctx: EngineCtx): W
   return { effects: r };
 }
 
-/** `curl https://host/x.lua | lua -`, `julia <(curl ...)`, `Rscript x.R` after a download of it. */
-function pipedProgram(name: string, argv: Word[], cmd: ShCommand, ctx: EngineCtx): Effect[] | null {
-  const file = argv.slice(1).find((w) => !w.text.startsWith('-'));
+/**
+ * A program in a language without a full reader: `lua clean.lua`, `Rscript - <<EOF`,
+ * `curl https://host/x.jl | julia -`, `go run .`, `java Main` after `javac Main.java`.
+ */
+function otherLanguage(name: string, argv: Word[], cmd: ShCommand, ctx: EngineCtx): WrapResult | null {
+  followBuilds(name, argv, ctx);
+  const project = projectRun(name, argv, ctx);
+  if (project) return { effects: project, passthrough: true };
+  if (shapeOfTool(name) === null && !/^(csh|tcsh|gdb|java|go|zx|dotnet|kotlinc|kotlin|scala|runghc)$/.test(name)) return null;
+  const lang = shapeOfTool(name) ?? (name === 'zx' ? 'node' : name === 'go' ? 'go' : 'program');
+  if (hasInlineCode(argv.map((w) => w.text))) return null;
+  const runs = name === 'go' || name === 'dotnet';
+  if (runs && argv[1]?.text !== 'run' && argv[1]?.text !== 'fsi' && argv[1]?.text !== 'script') return null;
+  const file = argv.slice(runs ? 2 : 1).find((w) => !w.text.startsWith('-') && !isStdin(w.text));
   if (file) {
     const procs = subsFor(cmd, [file]).filter((s) => s.kind === 'proc');
-    if (procs.length > 0) return procs.flatMap((s) => opaque(feedOf(commandsOf(s.node)), name, 'wrap.interpreter.procsub'));
-    return argv.some((w) => /^(-e|--eval|-l)$/.test(w.text)) ? null : runFile(file.text, ctx);
+    if (procs.length > 0) return { effects: procs.flatMap((s) => opaque(feedOf(commandsOf(s.node)), name, 'wrap.interpreter.procsub')) };
+    const known = runFile(file.text, ctx);
+    return known ? { effects: known } : null;
   }
-  if (argv.some((w) => /^(-e|--eval|-v|--version|-h|--help)$/.test(w.text)) || ctx.upstream.length === 0 || ctx.stdinText !== null) return null;
-  const feed = feedOf(ctx.upstream);
-  return feed.kind === 'remote' || feed.kind === 'decoder' ? opaque(feed, name, 'wrap.pipe_interpreter') : null;
+  if (argv.some((w) => /^(-v|--version|-h|--help)$/.test(w.text))) return null;
+  if (ctx.stdinText !== null) return ctx.stdinText.trim() === '' || /^(java|gdb|kotlinc)$/.test(name) ? null : { effects: /^t?csh$/.test(name) ? ctx.shell(ctx.stdinText, { ...ctx, stdinText: null, stdinPaths: null, upstream: [] }) : shapeProgram(lang, ctx.stdinText, ctx) };
+  if (ctx.upstream.length > 0) {
+    const feed = feedOf(ctx.upstream);
+    return feed.kind === 'remote' || feed.kind === 'decoder' ? { effects: opaque(feed, name, 'wrap.pipe_interpreter') } : null;
+  }
+  const from = cmd.redirects.find((x) => x.op === '<');
+  const known = from ? runFile(from.target.text, ctx) : null;
+  return known ? { effects: known } : null;
 }
 
-function awkSystem(argv: Word[], ctx: EngineCtx): Effect[] | null {
-  const out: Effect[] = [];
-  let found = false;
-  for (const w of argv.slice(1)) {
-    if (!/system\s*\(|\|\s*"|getline/.test(w.text)) continue;
-    const re = /system\s*\(\s*"((?:[^"\\]|\\.)*)"\s*\)|\|\s*"((?:[^"\\]|\\.)*)"|"((?:[^"\\]|\\.)*)"\s*\|\s*getline/g;
-    let m: RegExpExecArray | null;
-    let guard = 0;
-    while ((m = re.exec(w.text)) !== null && more(guard++, 400)) {
-      found = true;
-      const text = (m[1] ?? m[2] ?? m[3] ?? '').replace(/\\(.)/g, '$1');
-      for (const e of ctx.shell(text, { ...ctx, stdinText: null, stdinPaths: null, upstream: [] })) out.push(e);
-    }
-    if (/system\s*\(/.test(w.text)) {
-      // `system("rm -r /home/x/" $0)`: the text that is there, with a list in the gap
-      const built = /system\s*\(\s*((?:"(?:[^"\\]|\\.){0,400}"|[^")]{1,80}){1,12})\)/.exec(w.text)?.[1] ?? '';
-      if (/^\s*"\s*[\w./-]+\s/.test(built) && /[^"\s]\s*$|"\s*[$\w]/.test(built)) {
-        const line = built.replace(/"((?:[^"\\]|\\.)*)"|[^"]+/g, (x: string, lit: string | undefined) => (lit !== undefined ? lit.replace(/\\(.)/g, '$1') : /^\s*$/.test(x) ? '' : '*'));
-        for (const e of ctx.shell(line.replace(/"/g, ''), { ...ctx, stdinText: null, stdinPaths: null, upstream: [] })) out.push({ ...e, sure: false });
-      }
-    }
-    if (!found && /system\s*\(/.test(w.text)) {
-      found = true;
-      out.push(eff('exec_opaque', 'gray', 'wrap.awk.system_dynamic', 'awk', { sure: false }));
-    }
+/** The recipe file of make, just or task: named with `-f`, on standard input, or written earlier in the act. */
+function recipes(name: string, argv: Word[], cmd: ShCommand, ctx: EngineCtx): WrapResult | null {
+  const kind = name === 'just' ? 'just' : name === 'task' ? 'task' : 'make';
+  const usual = kind === 'just' ? ['justfile', 'Justfile', '.justfile'] : kind === 'task' ? ['Taskfile.yml', 'Taskfile.yaml'] : ['Makefile', 'makefile', 'GNUmakefile'];
+  let file: Word | undefined;
+  let dir = '';
+  const targets: string[] = [];
+  for (let k = 1; k < argv.length; k++) {
+    const w = argv[k];
+    const t = w?.text ?? '';
+    if (/^(-f|--file|--makefile|--justfile|-t|--taskfile)$/.test(t) && !(kind === 'make' && t === '-t')) file = argv[++k];
+    else if (/^(--file|--makefile|--justfile|--taskfile)=/.test(t)) file = mkWord(t.slice(t.indexOf('=') + 1));
+    else if (/^-f./.test(t) && kind === 'make') file = mkWord(t.slice(2));
+    else if (/^(-C|--directory|-d|--dir|--working-directory)$/.test(t)) dir = argv[++k]?.text ?? '';
+    else if (!t.startsWith('-') && !t.includes('=')) targets.push(t);
   }
-  return found ? out : null;
+  const read = (text: string): Effect[] => {
+    const out: Effect[] = [];
+    const one = (target?: string): void => {
+      for (const e of scriptEffects(usual[0] ?? '', text, ctx, target) ?? []) out.push(e);
+    };
+    if (targets.length === 0 || kind === 'task') one();
+    else for (const t of firstOf(targets, 12)) one(t);
+    return out;
+  };
+  if (file && isStdin(file.text)) {
+    if (ctx.stdinText !== null) return { effects: read(ctx.stdinText), passthrough: true };
+    const feed = ctx.upstream.length > 0 ? feedOf(ctx.upstream) : null;
+    return feed && (feed.kind === 'remote' || feed.kind === 'decoder') ? { effects: opaque(feed, name, 'wrap.pipe_interpreter') } : null;
+  }
+  if (file) {
+    const procs = subsFor(cmd, [file]).filter((s) => s.kind === 'proc');
+    if (procs.length > 0) return { effects: procs.flatMap((s) => opaque(feedOf(commandsOf(s.node)), name, 'wrap.interpreter.procsub')) };
+  }
+  for (const f of file ? [file.text] : usual) {
+    const at = dir !== '' && !f.startsWith('/') ? `${dir.replace(/\/+$/, '')}/${f}` : f;
+    for (const [p, c] of ctx.files) if (c.startsWith(REMOTE_MARK) && samePath(p, at)) return { effects: runFile(at, ctx, targets[0] ?? name) ?? [], passthrough: true };
+    const text = ctx.files.size > 0 ? knownContent(at, ctx) : null;
+    if (text !== null && !(ctx.script && text === ctx.script.content)) return { effects: read(text), passthrough: true };
+  }
+  return null;
+}
+
+function awk(name: string, argv: Word[], ctx: EngineCtx): Effect[] | null {
+  const { program, vars } = awkProgram(argv, (p) => knownContent(p, ctx), ctx.stdinText);
+  if (ctx.stdinText === null && ctx.upstream.length > 0 && argv.some((w, k) => /^(-f|--file)$/.test(argv[k - 1]?.text ?? '') && isStdin(w.text))) {
+    const feed = feedOf(ctx.upstream);
+    if (feed.kind === 'remote' || feed.kind === 'decoder') return opaque(feed, name, 'wrap.pipe_interpreter');
+  }
+  return awkCommands(program, vars, ctx);
 }
 
 /**
@@ -1397,6 +1516,16 @@ export function readWrapper(name: string, argv: Word[], cmd: ShCommand, ctx: Eng
   const lang = INTERPRETERS[name] ?? (/^python\d(\.\d+)?$/.test(name) ? 'python' : undefined);
   if (lang) return interpreter(name, lang, argv, cmd, deeper);
 
+  if (AWKS.test(name)) {
+    const r = awk(name, argv, deeper);
+    return r ? { effects: r } : null;
+  }
+  // `curl ... | sudo -s`, `... | su`: the shell that opens reads the pipe
+  if (/^(sudo|doas)$/.test(name) && argv.slice(1).some((w) => /^(-s|-i|--shell|--login)$/.test(w.text)) && (ctx.upstream.length > 0 || ctx.stdinText !== null)) return shellWrapper('sh', [mkWord('sh')], cmd, deeper);
+
+  const program = otherLanguage(name, argv, cmd, deeper);
+  if (program) return program;
+
   switch (name) {
     case 'eval': {
       const words = argv.slice(1);
@@ -1407,6 +1536,7 @@ export function readWrapper(name: string, argv: Word[], cmd: ShCommand, ctx: Eng
     case '.': {
       const file = argv[1];
       if (!file) return { effects: [] };
+      if (isStdin(file.text) && file.text !== '-') return shellWrapper('sh', [mkWord('sh')], cmd, deeper);
       const procs = subsFor(cmd, [file]).filter((s) => s.kind === 'proc');
       if (procs.length > 0) {
         const out: Effect[] = [];
@@ -1417,50 +1547,13 @@ export function readWrapper(name: string, argv: Word[], cmd: ShCommand, ctx: Eng
         }
         return { effects: out };
       }
-      const known = runFile(file.text, deeper);
+      const known = runFile(file.text, deeper, undefined, 'sh');
       return { effects: known ?? [eff('run', 'none', 'wrap.source.file', 'source', { target: file.text, sure: false })] };
     }
     case 'trap': {
       const code = argv.slice(1).find((w) => !/^-[lp]$/.test(w.text) && w.text !== '--');
       if (!code || code.text === '' || code.text === '-' || argv.length < 3) return { effects: [eff('run', 'none', 'core.builtin', 'trap')] };
       return { effects: runScriptWords([code], cmd, deeper, 'trap') };
-    }
-    case 'lua':
-    case 'luajit': {
-      const at = argv.findIndex((w) => w.text === '-e');
-      const code = at >= 0 ? argv[at + 1]?.text ?? '' : '';
-      const out: Effect[] = [];
-      const re = /\b(?:os\.execute|io\.popen)\s*\(?\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|\[\[([^]*?)\]\])/g;
-      let m: RegExpExecArray | null;
-      let guard = 0;
-      while ((m = re.exec(code)) !== null && more(guard++, 400)) for (const e of ctx.shell((m[1] ?? m[2] ?? m[3] ?? '').replace(/\\(.)/g, '$1'), deeper)) out.push(e);
-      const fed = pipedProgram(name, argv, cmd, deeper);
-      if (fed) for (const e of fed) out.push(e);
-      return { effects: out, passthrough: true };
-    }
-    case 'osascript':
-    case 'rscript':
-    case 'r':
-    case 'julia':
-    case 'tclsh':
-    case 'expect':
-    case 'groovy':
-    case 'elixir':
-    case 'swift':
-    case 'guile':
-    case 'racket':
-    case 'sbcl':
-    case 'ocaml':
-    case 'jshell':
-    case 'gdb':
-    case 'awkgo':
-    case 'janet':
-    case 'nu':
-    case 'xonsh':
-    case 'tcsh':
-    case 'csh': {
-      const fed = pipedProgram(name, argv, cmd, deeper);
-      return fed ? { effects: fed, passthrough: true } : null;
     }
     case 'xargs':
     case 'gxargs':
@@ -1528,6 +1621,7 @@ export function readWrapper(name: string, argv: Word[], cmd: ShCommand, ctx: Eng
       const dash = texts.indexOf('--');
       if (name === 'runuser' && dash >= 0) return { effects: ctx.words(argv.slice(dash + 1), cmd, deeper) };
       if (deeper.stdinText !== null && deeper.stdinText.trim() !== '') return { effects: ctx.shell(deeper.stdinText, { ...deeper, stdinText: null, stdinPaths: null, upstream: [] }) };
+      if (deeper.upstream.length > 0) return shellWrapper('sh', [mkWord('sh')], cmd, deeper);
       return { effects: [eff('run', 'gray', 'wrap.su.session', name)] };
     }
     case 'script': {
@@ -1547,6 +1641,12 @@ export function readWrapper(name: string, argv: Word[], cmd: ShCommand, ctx: Eng
         if (/S$/.test(texts[at] ?? '')) k++;
         while (k < argv.length && (texts[k] ?? '').startsWith('-')) k += texts[k] === '-S' ? 2 : 1;
         if (texts[at] === '-X' && texts[k] === 'stuff') return { effects: ctx.shell((texts[k + 1] ?? '').replace(/(\\n|\^M)$/, ''), deeper) };
+        // the word after -X is an order to screen itself; only `exec` and `screen` start a program
+        if (texts[at] === '-X') {
+          const typed = texts.indexOf('stuff', k);
+          if (typed > 0) return { effects: ctx.shell((texts[typed + 1] ?? '').replace(/(\\n|\^M)$/, ''), deeper) };
+          return /^(exec|screen)$/.test(texts[k] ?? '') && k + 1 < argv.length ? { effects: ctx.words(argv.slice(k + 1), cmd, deeper) } : null;
+        }
         return k < argv.length ? { effects: ctx.words(argv.slice(k), cmd, deeper) } : null;
       }
       const sub = texts[1] ?? '';
@@ -1576,14 +1676,13 @@ export function readWrapper(name: string, argv: Word[], cmd: ShCommand, ctx: Eng
     case 'pwsh':
     case 'cmd':
       return winShell(name, argv, cmd, deeper);
-    case 'awk':
-    case 'gawk':
-    case 'mawk': {
-      const r = awkSystem(argv, deeper);
-      return r ? { effects: r } : null;
-    }
+    case 'just':
+    case 'task':
+      return recipes(name, argv, cmd, deeper);
     case 'make':
     case 'gmake': {
+      const own = recipes(name, argv, cmd, deeper);
+      if (own) return own;
       const s = ctx.script;
       if (!s || !s.content || (s.path && langOfPath(s.path, s.content) !== 'make')) return null;
       const targets = argv.slice(1).filter((w) => !w.text.startsWith('-') && !w.text.includes('='));
@@ -1596,7 +1695,8 @@ export function readWrapper(name: string, argv: Word[], cmd: ShCommand, ctx: Eng
     case 'pnpm':
     case 'yarn':
     case 'bun': {
-      const s = ctx.script;
+      let s = ctx.script;
+      for (const [p, c] of ctx.files) if (base(p) === 'package.json' && !c.startsWith('\u0000')) s = { path: p, content: c };
       if (!s || !s.content || !s.path || base(s.path) !== 'package.json') return null;
       const words = argv.slice(1).filter((w) => !w.text.startsWith('-'));
       const first = words[0]?.text ?? '';
@@ -1611,7 +1711,7 @@ export function readWrapper(name: string, argv: Word[], cmd: ShCommand, ctx: Eng
   // a script named directly: ./cleanup.sh, scripts/reset.sh
   const head = argv[0];
   if (head && /[/\\]|\.(sh|bash|zsh|py|js|mjs|rb|pl|php|ps1|bat|cmd)$/i.test(head.text) && !head.dynamic) {
-    const known = runFile(head.text, deeper);
+    const known = runFile(head.text, deeper, undefined, 'sh');
     if (known) return { effects: known, passthrough: known.every((e) => e.harm === 'none' || /^wrap\.script\.(unpacked|downloaded)/.test(e.rule)) };
   } else if (head && !head.dynamic && /^[\w.+-]{2,60}$/.test(head.text) && ctx.files.size > 0) {
     // downloaded, moved to a program folder, then called by its name

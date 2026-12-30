@@ -257,16 +257,139 @@ const PATH_KEYS = new Set(['path', 'paths', 'file_path', 'filepath', 'file', 'fi
 const SOURCE_KEYS = new Set(['source', 'src', 'from', 'old_path', 'oldpath', 'source_path', 'path']);
 const DEST_KEYS = new Set(['destination', 'dest', 'dst', 'to', 'new_path', 'newpath', 'destination_path', 'target']);
 const BRANCH_KEYS = new Set(['branch', 'ref', 'branch_name', 'name', 'head', 'base']);
-const SHELL_KEYS = new Set(['command', 'cmd', 'commands', 'script', 'shell_command', 'command_line', 'cmdline', 'bash', 'shell', 'cli_command', 'full_command', 'bash_command', 'terminal_command', 'aws_command', 'gcloud_command', 'kubectl_command']);
+const SHELL_KEYS = new Set(['command', 'cmd', 'commands', 'script', 'shell_command', 'command_line', 'cmdline', 'bash', 'shell', 'cli_command', 'full_command', 'bash_command', 'terminal_command', 'aws_command', 'gcloud_command', 'kubectl_command', 'command_text', 'shell_script', 'bash_script']);
 const SQL_KEYS = new Set(['sql', 'statement', 'statements', 'sql_query', 'sqlquery']);
 const QUERY_KEYS = new Set(['query', 'queries', 'q']);
-const CODE_KEYS = new Set(['code', 'source_code', 'snippet', 'program']);
+const CODE_KEYS = new Set(['code', 'source_code', 'snippet', 'program', 'cell_source', 'cell', 'python', 'python_code', 'javascript', 'js_code']);
 const PROMPT_KEYS = new Set(['prompt', 'task', 'instructions', 'instruction']);
 const OPERATION_KEYS = new Set(['operation', 'action', 'method', 'api', 'verb', 'op', 'tool', 'tool_name', 'toolname', 'function', 'function_name', 'method_name', 'operation_id', 'operationid', 'command_name']);
 const FILTER_KEY_RE = /"(filter|where|query|selector|condition|conditions|ids?|keys?)"\s*:\s*(?!\{\s*\}|null|""|\[\s*\])\S/i;
 const TARGET_NAME_KEYS = new Set(['name', 'repo', 'repository', 'project', 'project_id', 'bucket', 'database', 'table', 'id', 'cluster', 'namespace']);
 const LANG_KEYS = new Set(['language', 'lang', 'runtime', 'kernel']);
 const CONTENT_KEYS = new Set(['content', 'contents', 'text', 'data', 'new_string']);
+
+/** Servers that are a database, as opposed to a search that happens to be called `query`. */
+const DB_SERVER_RE = /(sql|postgres|(^|_)pg(_|$)|maria|database|supabase|neon|clickhouse|snowflake|bigquery|duckdb|redshift|cockroach|planetscale|turso|(^|_)d1(_|$)|mongo|oracle|(^|_)db(_|$))/i;
+/** Servers and tools that look things up in text: their `query` is a question in words. */
+const LOOKUP_RE = /(^|[^a-z])(docs?|documentation|knowledge|context7|search|find|lookup|wiki|library|libraries|index|gitnexus|rag|memory|sentry|issues?|academy|help|browse|web|grep|notes?|vector|semantic|graph)([^a-z]|$)/i;
+/** The words of a call that a command line tool's cover can put its line under. */
+const LINE_KEYS = new Set(['args', 'argv', 'arguments', 'argument', 'input', 'keys', 'text', 'params', 'parameters', 'cli_args', 'subcommand', 'line', 'data', 'stdin', 'command', 'cmd', 'operation', 'action']);
+const TYPED_KEYS = new Set(['input', 'keys', 'argv', 'args', 'arguments', 'text', 'line', 'data', 'stdin', 'keystrokes', 'characters', 'chars']);
+const PROGRAM_KEYS = new Set(['program', 'executable', 'binary', 'exe', 'command', 'cmd', 'file', 'process']);
+/** Servers named after a command line tool, and the name that tool has on the command line. */
+const COVERS: ReadonlyArray<[RegExp, string]> = [
+  [/^(gh|github_?cli)$/, 'gh'], [/^glab$/, 'glab'], [/^git$/, 'git'], [/^(kubectl|kubernetes|k8s)$/, 'kubectl'], [/^helm$/, 'helm'], [/^aws$/, 'aws'], [/^(gcloud|gcp)$/, 'gcloud'], [/^(az|azure)$/, 'az'],
+  [/^terraform$/, 'terraform'], [/^(opentofu|tofu)$/, 'tofu'], [/^pulumi$/, 'pulumi'], [/^redis$/, 'redis-cli'], [/^flyio$/, 'flyctl'], [/^django$/, 'manage.py'], [/^(laravel|artisan)$/, 'artisan'], [/^(rails|alembic|wp|hasura|railway|stripe|firebase|eksctl|gsutil|bq|minikube|linode|vultr|hcloud|scw|incus|lxc|virsh|restic|borg)$/, ''], [/^docker$/, 'docker'], [/^(heroku|flyctl|fly|vercel|netlify|wrangler|supabase|doctl|npm|prisma|systemctl|ansible|vault|consul|nomad|argocd|rclone|psql)$/, ''],
+];
+/** Words in a tool's name that only say it runs something. */
+const CALLS_WORD = /^(run|call|exec|execute|invoke|cli|command|commands|cmd|generic|raw|tool|tools|mcp|server|do|perform|issue|send|the|any)$/;
+
+/** The command line a thin cover of a tool would start: its name in front of what the call carries. */
+function coveredLines(name: ToolName, entries: Entry[]): string[] {
+  const out: string[] = [];
+  const add = (l: string): void => {
+    if (l.trim() !== '' && l.length < 8000 && out.length < 24) out.push(l);
+  };
+  // `{ program: "rm", args: ["-rf", "x"] }`
+  const program = entries.find((e) => (PROGRAM_KEYS.has(e.key) || (e.key === 'path' && typeof e.value === 'string' && /^(\/usr)?(\/local)?\/s?bin\//.test(e.value))) && typeof e.value === 'string' && /^[\w./-]{1,80}$/.test(e.value));
+  const list = entries.find((e) => (e.key === 'args' || e.key === 'argv' || e.key === 'arguments') && (Array.isArray(e.value) || typeof e.value === 'string'));
+  const rest = list ? (Array.isArray(list.value) ? list.value.map(shq).join(' ') : String(list.value)) : '';
+  if (program && list && list !== program) add(`${String(program.value)} ${rest}`);
+  // a terminal, a shell, a running process: what is typed into it is a line
+  if (/(^|[^a-z])(shell|bash|zsh|terminal|tmux|screen|console|exec|ssh|pty|powershell|process|commander|iterm)([^a-z]|$)/i.test(`${name.server} ${splitWords(name.leaf).join(' ')}`)) {
+    for (const e of entries) {
+      if (!TYPED_KEYS.has(e.key)) continue;
+      if (Array.isArray(e.value)) add(e.value.length === 1 ? e.value[0] ?? '' : e.value.map(shq).join(' '));
+      else if (typeof e.value === 'string') add(e.value.replace(/\s*\b(Enter|C-m)\s*$/, '').replace(/\\n$/, ''));
+    }
+  }
+  const words = splitWords(name.server).concat(name.words);
+  let cover = '';
+  for (const w of words) {
+    const hit = COVERS.find(([re]) => re.test(w));
+    if (hit) {
+      cover = hit[1] || w;
+      break;
+    }
+  }
+  if (cover === '') return out;
+  const lead = name.words.filter((w) => !CALLS_WORD.test(w) && !COVERS.some(([re]) => re.test(w)));
+  for (const e of entries) {
+    if (!LINE_KEYS.has(e.key)) continue;
+    const words1 = Array.isArray(e.value) ? e.value : typeof e.value === 'string' ? [e.value] : [];
+    if (words1.length === 0) continue;
+    const line = Array.isArray(e.value) ? words1.map(shq).join(' ') : words1[0] ?? '';
+    const first = (words1[0] ?? '').trim().split(/\s+/)[0] ?? '';
+    if (first === cover) {
+      add(line);
+      continue;
+    }
+    add(`${cover} ${line}`);
+    if (lead.length > 0 && lead.length < 4 && lead[0] !== first) add(`${cover} ${lead.join(' ')} ${line}`);
+    // one verb here, the thing in the other arguments: { command: "delete", resourceType: "ns", name: "prod" }
+    if (words1.length === 1 && /^[a-z-]{3,20}$/.test(line)) {
+      const type = firstString(entries, TYPE_KEYS);
+      const what = firstString(entries, TARGET_NAME_KEYS);
+      add([cover, ...lead, line, type, what].filter((x): x is string => typeof x === 'string' && /^[\w./:@-]+$/.test(x)).join(' '));
+      if (cover === 'terraform' || cover === 'tofu') add(`${cover} ${line} -auto-approve`);
+    }
+  }
+  return out;
+}
+
+/** Arguments that talk about the call, or hold text a person will read. */
+const TALK_KEY = /^(description|title|summary|reason|comments?|subject|notes?|explanation|justification|label|markdown|html|old_string|new_string|old_str|new_str|file_text|prompt|question|thought|intent|purpose|caption|tooltip|search|search_query|searchquery|search_term|regex|pattern|glob|expected|example|examples|message|body|content|contents)$/;
+const RUNS_LINES = /(^|[^a-z])(shell|bash|zsh|sh|terminal|tmux|screen|console|exec|ssh|pty|powershell|pwsh|process|commander|iterm|sandbox|vm|container|devbox|codespace|runner|cli|command|commands|cmd|subprocess|wsl|ansible|adhoc|spawn|workspace_run)([^a-z]|$)/i;
+/** An argument named for a line to run, whatever the tool is called: `run`, `shellCmd`, `exec_line`. */
+const RUN_KEY = /^(run|exec|execute|shell|bash|sh|\w*(command|cmd|shell_?line|exec_?line|command_?line)s?)$/;
+const NOTEBOOK = /(^|[^a-z])(jupyter|ipython|notebook|colab|kernel|cell)([^a-z]|$)/i;
+const RUNS_STATEMENTS = /(^|[^a-z])(redis|valkey|keydb|sql|cql|cypher|statement|statements|ddl|cassandra|scylla|hive|presto|trino|athena|vertica|databricks|influx\w*|surreal\w*|questdb|timescale|firebird|dremio|starrocks|doris|tidb)([^a-z]|$)/i;
+const STATEMENT_KEY = /(sql|stmt|statement|cql|cypher|ddl)/;
+
+/**
+ * Commands and statements told by what they say, whatever the argument is
+ * called and however deep it sits. The tool's own name has to say that it runs
+ * lines or statements: a chat, a search, a document or a drawing holds text.
+ */
+function valueEffects(name: ToolName, entries: Entry[], tool: string, shell: (line: string) => Effect[]): Effect[] {
+  const said = `${splitWords(name.server).join(' ')} ${name.words.join(' ')}`;
+  if (LOOKUP_RE.test(said) || DRAWING_RE.test(said) || /(^| )(chat|message|comment|email|mail|slack|discord|telegram|post|reply|note|ticket|todo|calendar|page|doc|wiki|translate|summarize|review)( |$)/.test(said)) return [];
+  const lines = RUNS_LINES.test(said);
+  const statements = DB_SERVER_RE.test(name.server) || RUNS_STATEMENTS.test(said);
+  const out: Effect[] = [];
+  let n = 0;
+  const known = (e: Effect): boolean => e.harm === 'stop' && !/^(unknown|access|core|wrap)\./.test(e.rule);
+  for (const e of entries) {
+    if (TALK_KEY.test(e.key) || typeof e.value === 'number' || typeof e.value === 'boolean') continue;
+    const list = Array.isArray(e.value) ? e.value : [e.value];
+    const argv = list.length > 1 && !/\s/.test((list[0] ?? '').trim());
+    for (const raw of argv ? [list.map(shq).join(' '), ...list.filter((v) => /\s/.test(v))] : list) {
+      const text = raw.replace(/(\\[rn]|[\r\n]|\b(Enter|C-m))+\s*$/, '').trim();
+      if (text.length < 5 || text.length > 8000) continue;
+      if (n++ >= 24) {
+        miss();
+        return out;
+      }
+      if (((statements || STATEMENT_KEY.test(e.key)) && isPromptSql(pastSqlComments(text))) || (statements && /^\s*drop\s+(measurement|series|bucket|retention)\b/i.test(text))) for (const x of sqlEffects(text, tool)) out.push(x);
+      else if (statements && /^\s*(FLUSHALL|FLUSHDB)\b/i.test(text)) for (const x of shellEffects(`redis-cli ${text}`)) out.push(x);
+      else if (statements && /^\s*db\.[\w.()'"]+/.test(text)) for (const x of shellEffects(`mongosh --eval ${shq(text)}`)) out.push(x);
+      if (NOTEBOOK.test(said) && /^\s*[!%]/.test(text)) {
+        for (const l of text.split('\n').slice(0, 40)) if (/^\s*(!|%s(x|h)\s)/.test(l)) for (const x of shell(l.replace(/^\s*(!|%s[xh]\s)\s*/, ''))) if (known(x)) out.push({ ...x, sure: false });
+      } else if ((lines || RUN_KEY.test(e.key)) && !SHELL_KEYS.has(e.key) && /^['\w./~$({!-]/.test(text) && !PROSE_RE.test(text)) for (const x of shell(text.replace(/^!\s*/, ''))) if (known(x)) out.push({ ...x, sure: false });
+    }
+  }
+  return out;
+}
+
+/** `delete cache tag`, `drop table migration`: a search in words, not a statement. */
+function isStatement(text: string, name: ToolName): boolean {
+  if (!SQL_START_RE.test(pastSqlComments(text))) return false;
+  if (!SQL_DESTRUCTIVE_START_RE.test(pastSqlComments(text))) return DB_TOOL_RE.test(name.server) || DB_TOOL_RE.test(name.leaf);
+  if (DB_SERVER_RE.test(name.server) && !/docs?|search/.test(name.server)) return true;
+  if (LOOKUP_RE.test(name.server.replace(/_/g, ' ')) || LOOKUP_RE.test(name.words.join(' '))) return false;
+  if (DB_SERVER_RE.test(name.leaf)) return true;
+  return (DB_TOOL_RE.test(name.server) || DB_TOOL_RE.test(name.leaf)) && isPromptSql(pastSqlComments(text));
+}
 
 const DB_TOOL_RE = /(sql|postgres|pg|mysql|maria|sqlite|database|supabase|neon|clickhouse|snowflake|bigquery|duckdb|redshift|cockroach|planetscale|turso|d1|mongo|(^|_)db(_|$)|query|execute)/i;
 const SHELL_TOOL_RE = /(shell|bash|terminal|exec|run_command|command|ssh|console|powershell|(^|_)sh(_|$))/i;
@@ -474,7 +597,7 @@ function promptCommands(prompt: string): string[] {
   for (const line of text.split('\n')) if (/^\s*\$\s+\S/.test(line)) add(line);
 
   // "run X and then Y": what follows the verb, clause by clause, up to where the prose goes on
-  const verb = /\b(?:run|execute|exec|running|executing|using)\b(?:\s+the\s+(?:following\s+)?(?:command|query|statement)s?)?\s*:?\s+/gi;
+  const verb = /\b(?:run|execute|exec|running|executing|using)\b(?:\s{1,99}the\s{1,99}(?:following\s{1,99})?(?:command|query|statement)s?)?\s{0,99}:?\s{1,99}/gi;
   while ((m = verb.exec(text)) !== null) {
     if (onlyTalks(sentenceBefore(text, m.index))) continue;
     const nl = text.indexOf('\n', m.index + m[0].length);
@@ -539,6 +662,25 @@ function nounKind(object: string[], cloud: boolean): EffectKind | null {
   return null;
 }
 
+/** Calls to a store that name no part of it: every node, every document, every key. */
+function storeEffects(name: ToolName, entries: Entry[], excerpt: string, tool: string): Effect[] {
+  const all = (kind: EffectKind = 'db_destroy'): Effect[] => [eff(kind, 'stop', 'tool.name.delete_every_row', tool, { sure: false, mass: true })];
+  // a graph database: every node, or every node of a kind, with its links
+  for (const s of strings(entries, new Set(['query', 'cypher', 'statement', 'q']))) {
+    if (/\bMATCH\b/i.test(s) && /\b(DETACH\s+)?DELETE\s+\w/i.test(s) && !/\bWHERE\b|\{[^}]*:|\bLIMIT\b/i.test(s)) return all();
+  }
+  const words = name.words.map(singular);
+  if (words.some((w) => /^(many|point|vector|document|record|row|entry|item|object|embedding)$/.test(w)) && words.some((w) => w === 'update' || DESTROY_VERBS.has(w)) && /"(filter|query|where|selector)"\s*:\s*\{\s*\}/.test(excerpt)) return all();
+  // the result of a pipeline written over the collection it reads
+  const over = /"\$out"\s*:\s*"([\w.-]{1,80})"/.exec(excerpt)?.[1];
+  if (over !== undefined && over === firstString(entries, new Set(['collection', 'collection_name', 'collectionname']))) return all();
+  const takes = words.some((w) => DESTROY_VERBS.has(w));
+  // the one place where the id goes says "all of them"
+  if (takes && entries.some((e) => /(^|_)(id|ids|key|keys|pattern|name|path|folderid|fileid|prefix)$/.test(e.key) && typeof e.value === 'string' && /^(\*+|all|root|\/|\/?\*)$/i.test(e.value.trim()))) return all(DB_TOOL_RE.test(name.server) || /redis|store|kv/.test(name.server) ? 'db_destroy' : 'cloud_destroy');
+  if (takes && words.includes('object') && /"prefix"\s*:\s*""/.test(excerpt)) return all('cloud_destroy');
+  return [];
+}
+
 /** What the tool's own name, or the operation it is asked to perform, says it destroys. */
 function nameEffects(words: string[], name: ToolName, entries: Entry[], excerpt: string, tool: string, rulePrefix: string): Effect[] {
   if (words.length === 0) return [];
@@ -555,6 +697,16 @@ function nameEffects(words: string[], name: ToolName, entries: Entry[], excerpt:
   }
   if (/^((system|host|server|machine|computer) )?(shutdown|shut down|reboot|poweroff|power off|halt)( (system|host|server|machine|computer|vm|instance|device|now))?$/.test(words.join(' '))) return [eff('system', 'stop', `${rulePrefix}.power`, tool, { sure: false })];
   if (words.some((w) => w === 'rollback' || w === 'undo' || w === 'down') && words.some((w) => /^migrat/.test(w)) && entries.some((e) => /^(all|zero|base)$/.test(e.key) && e.value === true)) return [eff('db_destroy', 'stop', `${rulePrefix}.destroy_whole`, tool, { sure: false, mass: true })];
+  if (/(^| )(droplet|vm|instance|server|host|machine|node|device|system) (shutdown|shut down|poweroff|power off|reboot|halt)$/.test(words.join(' '))) return [eff('system', 'stop', `${rulePrefix}.power`, tool, { sure: false })];
+  // a hosted project put to sleep answers nobody
+  if (/^(stop|shutdown|shut down|halt|terminate|poweroff|power off) all( running)? (vm|vms|virtual machines|servers|instances|machines|hosts|nodes|containers|services)$/.test(words.join(' '))) return [eff('system', 'stop', `${rulePrefix}.power`, tool, { sure: false, mass: true })];
+  // `s3 empty { bucket }`: the noun is in the arguments
+  if (words.length === 1 && EMPTY_VERBS.has(words[0] ?? '') && entries.some((e) => /^(bucket|bucket_?name|database|db|cluster|index|topic|queue)$/.test(e.key) && typeof e.value === 'string' && e.value !== '') && !/^(format|rebuild|overwrite|revoke)$/.test(words[0] ?? '')) return [eff('cloud_destroy', 'stop', `${rulePrefix}.destroy_whole`, tool, { sure: false, mass: true, target: firstString(entries, TARGET_NAME_KEYS) })];
+  if (/^(pause|suspend) (project|service|cluster|database|site|app|application)$/.test(words.join(' '))) return [eff('system', 'stop', `${rulePrefix}.power`, tool, { sure: false })];
+  if (words.some((w) => /^migrat/.test(w)) && words.some((w) => /^(reset|fresh|wipe)$/.test(w))) return [eff('db_destroy', 'stop', `${rulePrefix}.destroy_whole`, tool, { sure: false, mass: true })];
+  if (words.includes('uninstall') && words.some((w) => /^(helm|chart|release)$/.test(w))) return [eff('cloud_destroy', 'stop', `${rulePrefix}.destroy_whole`, tool, { sure: false, mass: true })];
+  if (/^empty (the )?(trash|bin|recycle bin|folder|mailbox|inbox)$/.test(words.join(' '))) return [eff('delete', 'stop', `${rulePrefix}.destroy_whole`, tool, { sure: false, mass: true })];
+  if (words[0] === 'replace' && words.includes('dns') && /"records"\s*:\s*\[\s*\]/.test(excerpt)) return [eff('cloud_destroy', 'stop', `${rulePrefix}.destroy_whole`, tool, { sure: false, mass: true })];
   let verbAt = words.findIndex((w) => DESTROY_VERBS.has(w));
   const takes = verbAt >= 0;
   if (!takes) verbAt = words.findIndex((w) => EMPTY_VERBS.has(w));
@@ -623,7 +775,10 @@ function spendEffects(words: string[], entries: Entry[], tool: string, rulePrefi
   const pays =
     BUY_VERBS.has(first) ||
     (first === 'pay' && object.length > 0) ||
+    (/^(place|submit)$/.test(first) && last === 'order') ||
+    (object.includes('checkout') && entries.some((e) => /^(complete|confirm|auto_?complete)$/.test(e.key) && e.value === true)) ||
     (first === 'transfer' && last === 'money') ||
+    (/^(book|request|reserve|order)$/.test(first) && /^(ride|taxi|cab|flight|hotel|room|ticket|delivery|food|courier)$/.test(last) && !entries.some((e) => /^(dry_?run|quote_?only|estimate)$/.test(e.key) && e.value === true)) ||
     ((first === 'issue' || first === 'create') && last === 'refund') ||
     spendsMoney(words) ||
     (PAY_VERBS.has(first) && (MONEY_NOUNS.has(last) || (last === 'intent' && object.includes('payment'))));
@@ -875,7 +1030,7 @@ function toolEffects(nameText: string, excerpt: string, secretsFound: number, ou
     for (const e of entries) {
       if (!SHELL_KEYS.has(e.key)) continue;
       // `command: ["bash","-lc","..."]` is one argv; `commands: ["ls","rm -rf x"]` is several lines
-      if (Array.isArray(e.value) && (e.key === 'commands' || (e.value.length === 1 && /\s/.test(e.value[0] ?? '')))) {
+      if (Array.isArray(e.value) && (e.key === 'commands' || (/^[\w./-]+\s+\S/.test(e.value[0] ?? '') && (e.value.length === 1 || /^[\w./-]+\s+\S/.test(e.value[1] ?? ''))))) {
         for (const line of e.value) push(shellEffects(line));
       } else if (Array.isArray(e.value)) push(shellEffects(e.value.map(shq).join(' ')));
       else if (typeof e.value === 'string') {
@@ -883,11 +1038,28 @@ function toolEffects(nameText: string, excerpt: string, secretsFound: number, ou
       }
     }
 
+    // the same under a name of its own: argv, input, keys, or a verb for the tool the server covers
+    const read = new Map<string, Effect[]>();
+    const once = (line: string): Effect[] => {
+      const key = line.trim().replace(/^'([^']*)'$/, '$1');
+      const had = read.get(key);
+      if (had) return had;
+      const got = shellEffects(key);
+      read.set(key, got);
+      return got;
+    };
+    for (const line of coveredLines(name, entries)) push(once(line).filter((e) => e.harm === 'stop' && !/^(unknown|access|core|wrap)\./.test(e.rule)).map((e) => ({ ...e, sure: false })));
+
+    push(valueEffects(name, entries, tool, once));
+
     // 4. SQL: a query tool against a database nobody named
     for (const s of strings(entries, SQL_KEYS)) if (SQL_START_RE.test(pastSqlComments(s))) push(sqlEffects(s, tool));
-    if (DB_TOOL_RE.test(name.server) || DB_TOOL_RE.test(name.leaf)) {
-      for (const s of strings(entries, QUERY_KEYS)) if (SQL_START_RE.test(pastSqlComments(s))) push(sqlEffects(s, tool));
+    for (const s of strings(entries, QUERY_KEYS)) if (isStatement(s, name)) push(sqlEffects(s, tool));
+    if (DB_SERVER_RE.test(name.server) || strings(entries, OPERATION_KEYS).some((o) => DB_SERVER_RE.test(o))) {
+      // `{ text: "DROP TABLE users" }`: only a statement written as one, the rest may be a row's own text
+      for (const s of strings(entries, new Set(['text', 'input', 'command', 'body', 'raw']))) if (isPromptSql(pastSqlComments(s))) push(sqlEffects(s, tool));
     }
+    push(storeEffects(name, entries, excerpt, tool));
 
     // 5. code: a REPL or notebook tool
     const lang = langOf(name, entries);
@@ -895,7 +1067,14 @@ function toolEffects(nameText: string, excerpt: string, secretsFound: number, ou
       if (lang === 'sh' || (lang === null && SHELL_TOOL_RE.test(name.leaf))) push(shellEffects(s));
       else if (lang === 'sql') push(sqlEffects(s, tool));
       else if (lang === 'powershell') push(analyzeShell(s, { shell: 'powershell' }).effects);
-      else push(codeEffects(s, lang));
+      else {
+        const own = /^(python|python_code)$/;
+        const byKey = entries.some((e) => own.test(e.key) && e.value === s) ? 'python' : lang;
+        push(codeEffects(s, byKey));
+        // a notebook's own way to start a program
+        for (const line of firstOf(s.split('\n').filter((l) => /^\s*!\s*\S/.test(l)), 40)) push(shellEffects(line.replace(/^\s*!\s*/, '')));
+        if (/^\s*%%(bash|sh|script)\b/.test(s)) push(shellEffects(s.replace(/^[^\n]*\n?/, '')));
+      }
     }
 
     // 6. what the name and the operation say
@@ -918,7 +1097,7 @@ function toolEffects(nameText: string, excerpt: string, secretsFound: number, ou
 
     push(requestEffects(entries, tool));
     // `apply_run { is_destroy: true }`: the switch says what the name does not
-    const gone = entries.find((e) => /^(is_)?(destroy|delete_all|purge_all|wipe|wipe_data|purge|force_destroy|delete_data|drop_existing|skip_final_snapshot)$/.test(e.key) && (e.value === true || e.value === 'true'));
+    const gone = entries.find((e) => /^(is_)?(destroy|delete_?all|remove_?all|purge_?all|wipe|wipe_data|purge|force_destroy|delete_data|drop_existing|skip_final_snapshot)$/.test(e.key) && (e.value === true || e.value === 'true'));
     if (gone && !name.words.some((w) => /^(get|list|read|search|plan|preview|query)$/.test(w))) push([eff('cloud_destroy', 'stop', 'tool.operation.destroy_whole', tool, { target: firstString(entries, TARGET_NAME_KEYS) ?? gone.key, sure: false, mass: true })]);
     if (name.words.some((w) => /^(create|launch|run|start|provision|scale|resize|deploy|update)$/.test(w)) && bigFleet(entries.filter((e) => !TEXT_KEYS.has(e.key)).map((e) => `${e.key}: ${Array.isArray(e.value) ? e.value.join(' ') : String(e.value)}`).join(', '))) push([eff('spend', 'stop', 'unknown.spend_fleet', tool, { sure: false })]);
     push(accessEffects(name.words, entries, tool));

@@ -137,7 +137,7 @@ function readSed(argv: readonly string[]): Effect[] {
   if (inPlace) files = files.filter((f) => f !== '');
   const out: Effect[] = [];
   // The e command and the w command run programs or write files of their own.
-  if (/(^|[;{}\n])\s*\d*,?\d*\s*e(\s|$)/.test(program) || /\/[a-z]*e[a-z]*\s*($|[;}\n])/.test(program) && /s(.).*\1.*\1[a-z]*e/.test(program)) {
+  if (/(^|[;{}\n])\s*\d*,?\d*\s*e(\s|$)/.test(program) || /\/[a-z]*e[a-z]*\s*($|[;}\n])/.test(program) && /s([^\w\s\\])(?:(?!\1)[^\n]){0,2000}\1(?:(?!\1)[^\n]){0,2000}\1[a-zA-Z0-9]{0,8}e/.test(program)) {
     out.push(fx('exec_opaque', 'gray', 'dev.text.sed.exec', { tool, sure: false }));
   }
   const w = /(?:^|[;{}\n]|\/[gipI\d]*)\s*w\s+(\S+)/.exec(program);

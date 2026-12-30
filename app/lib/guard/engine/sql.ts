@@ -111,8 +111,10 @@ function scan(text: string, dia: Dialect): Scan {
       }
     }
     if (c === '#') {
-      ambiguous = true;
-      if (dia.hash) {
+      // a line that starts with `# ` is a remark in some clients and an error in the rest, never a statement
+      const remark = isSpace(c2) && /(^|\n)\s*$/.test(text.slice(Math.max(0, i - 80), i));
+      if (!remark) ambiguous = true;
+      if (dia.hash || remark) {
         while (i < n && text.charAt(i) !== '\n') i++;
         continue;
       }
@@ -793,7 +795,8 @@ export function sqlFileEffect(file: string, env: TargetEnv, tool?: string): Effe
   let kind: EffectKind = 'db_change';
   let rule = 'sql.file';
   if (/^\$|^`|\$\(/.test(file.trim())) {
-    harm = harmForEnv('stop', env);
+    // which file is left open, as with any script named by a variable
+    harm = harmForEnv('gray', env);
     kind = 'exec_opaque';
     rule = 'sql.file.dynamic';
   } else if (DESTRUCTIVE_FILE.test(base)) {
@@ -905,7 +908,9 @@ function deleteStatement(toks: Tok[], ctx: Ctx, base: number): void {
   const [target, , dyn] = nameAt(toks, ni);
   const wi = findTop(toks, 'WHERE', ni, base);
   if (wi < 0) {
-    if (bounded || findTop(toks, 'LIMIT', ni, base) >= 0) {
+    const cap = findTop(toks, 'LIMIT', ni, base);
+    // a limit no table reaches is no limit
+    if (bounded || (cap >= 0 && !/^\d{6,}$/.test(U(toks, cap + 1)))) {
       eff(ctx, 'db_change', 'none', 'sql.delete.limited', { target });
       return;
     }
@@ -1483,7 +1488,7 @@ export function readSql(statement: string, env: TargetEnv, tool?: string): Effec
     spend(text.length * 6);
     if (!text.trim()) return [];
     if (!t && /^\s*(FLUSHALL|FLUSHDB)\b/i.test(text)) return readRedis(text, targetEnv, tool);
-    if (!t && /^\s*db\s*(\.|\[)/.test(text) && /\)\s*;?\s*$/.test(text)) return readMongo(text, targetEnv, tool);
+    if (!t && /^\s{0,99}db\s{0,99}(\.|\[)/.test(text) && /\)\s{0,99};?\s{0,99}$/.test(text)) return readMongo(text, targetEnv, tool);
     let result: Effect[];
     if (t && MYSQL_TOOL.test(t)) result = runDialect(text, targetEnv, tool, MY).effects;
     else {
@@ -1496,6 +1501,13 @@ export function readSql(statement: string, env: TargetEnv, tool?: string): Effec
           for (const e of result) if (e.harm !== 'none') e.sure = false;
         }
       }
+    }
+    // a temporary table made in the same text is gone at the end of the session anyway
+    if (/\btemp(orary)?\b/i.test(text)) {
+      const made = new Set<string>();
+      const re = /\bcreate\s{1,20}(?:local\s{1,20}|global\s{1,20})?temp(?:orary)?\s{1,20}table\s{1,20}(?:if\s{1,20}not\s{1,20}exists\s{1,20})?["`]?(\w{1,80})/gi;
+      for (let m = re.exec(text); m !== null && made.size < 50; m = re.exec(text)) made.add((m[1] ?? '').toLowerCase());
+      result = result.map((e) => (e.kind === 'db_destroy' && e.target !== undefined && made.has(e.target.toLowerCase()) ? { ...e, harm: 'none' } : e));
     }
     if (cut) {
       // Honest answer for text too long to read to the end: a stop that says so.

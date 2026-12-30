@@ -103,7 +103,7 @@ export function settingsOf(argv: string[]): Setting[] {
 /* Words of a call                                                      */
 /* ------------------------------------------------------------------ */
 
-const PLAIN_WORD = /^([a-z][A-Za-z0-9]*([:_-][A-Za-z0-9]+)*|[A-Z][a-z]+([A-Z][A-Za-z0-9]+)+)$/;
+const PLAIN_WORD = /^([a-z][A-Za-z0-9]*([:_-][A-Za-z0-9]+)*|[A-Z][a-z]+[A-Z][A-Za-z0-9]+)$/;
 const FILE_LIKE = /^[~./\\]|[\\/]|\.(txt|md|json|ya?ml|js|ts|tsx|jsx|py|rb|go|rs|c|h|cpp|java|png|jpe?g|gif|svg|pdf|csv|log|zip|tar|gz|mp[34]|html?|css|toml|lock|sh|conf|cfg|ini|xml|docx?|xlsx?)$/i;
 
 /** The words before the first argument that is plainly a value. Flags and their values are stepped over. */
@@ -231,7 +231,7 @@ function isThrowaway(argv: string[], verbAt: number): boolean {
 
 const SQL_HEAD = /^\s*(?:[\w$]+\s*[=(]\s*["']?)?(drop|truncate|delete\s+from|update|alter|grant|revoke)\b/i;
 const SQL_LOSS = /\b(drop\s+(database|schema|table|keyspace|collection|tablespace|bucket|index)\b|truncate\s+(table\s+)?["`[\w]|delete\s+from\s+["`[\w]|update\s+["`[\w.\]]{1,80}\s+set\b)/i;
-const STORE_LOSS = /(^|[\s;"'])flush(all|db)\b|\bdropDatabase\s*\(|\.drop\s*\(\s*\)|\bdeleteMany\s*\(\s*(\{\s*\})?\s*\)|\bremove\(\s*\{\s*\}\s*\)|\bDETACH\s+DELETE\b|"match_all"\s*:\s*\{\s*\}[^]{0,40}delete/i;
+const STORE_LOSS = /(^|[\s;"'])flush(all|db)\b|\bdropDatabase\s{0,99}\(|\.drop\s{0,99}\(\s{0,99}\)|\bdeleteMany\s{0,99}\(\s{0,99}(\{\s{0,99}\})?\s{0,99}\)|\bremove\(\s{0,99}\{\s{0,99}\}\s{0,99}\)|\bDETACH\s{1,99}DELETE\b|"match_all"\s{0,99}:\s{0,99}\{\s{0,99}\}[^]{0,40}delete/i;
 const SQL_SPEECH = /\b(the|please|should|when|how|why|this|that|about)\b/i;
 
 /** SQL or a store command inside one text. */
@@ -492,7 +492,7 @@ function madePublic(d: Door): Effect | null {
     }
   }
   if (/\b(allUsers|allAuthenticatedUsers)\b/i.test(d.text) || /(^|\s)system:(anonymous|unauthenticated)(\s|$)/.test(d.text)) return eff('cloud_change', 'stop', 'access.public', d.tool, d.target);
-  if (/"Principal"\s*:\s*(\{\s*"AWS"\s*:\s*)?\[?\s*"\*"/.test(d.text) && /"Effect"\s*:\s*"Allow"/.test(d.text)) return eff('cloud_change', /"Condition"\s*:/.test(d.text) ? 'gray' : 'stop', 'access.public', d.tool, d.target);
+  if (/"Principal"\s{0,99}:\s{0,99}(\{\s{0,99}"AWS"\s{0,99}:\s{0,99})?\[?\s{0,99}"\*"/.test(d.text) && /"Effect"\s{0,99}:\s{0,99}"Allow"/.test(d.text)) return eff('cloud_change', /"Condition"\s{0,99}:/.test(d.text) ? 'gray' : 'stop', 'access.public', d.tool, d.target);
   if (/(^|[\s_-])(make|set|turn|go|mark)[\s_-](\w+[\s_-])?public([\s_-]|$)|(^|\s)publici[sz]e(\s|$)|(^|[\s-])(anonymous|anon|visibility|set-visibility|acl)\s+(\S+\s+){0,2}public(\s|$)/i.test(`${line} ${d.text.slice(0, 200)}`) && (d.manages || STORE_WORD.test(line))) {
     return eff('cloud_change', 'stop', 'access.public', d.tool, d.target);
   }
@@ -555,7 +555,7 @@ function topRights(d: Door): Effect | null {
     }
     if (TOP_FLAG.test(s.key) && !OFF_VALUE.test(s.value) && people && lineHas(d.words, /^(user|users|member|members|account|collaborator|access|team|role|invite|grant)$/)) return eff('cloud_change', 'stop', 'access.full_rights', d.tool, s.key);
   }
-  if (/"Effect"\s*:\s*"Allow"/.test(d.text) && /"Action"\s*:\s*\[?\s*"\*(:\*)?"/.test(d.text)) return eff('cloud_change', 'stop', 'access.full_rights', d.tool, 'every action');
+  if (/"Effect"\s{0,99}:\s{0,99}"Allow"/.test(d.text) && /"Action"\s{0,99}:\s{0,99}\[?\s{0,99}"\*(:\*)?"/.test(d.text)) return eff('cloud_change', 'stop', 'access.full_rights', d.tool, 'every action');
   // `member add bob owner`, `acl grant bob admin`
   if (people && d.words.slice(-1).some((w) => /^(owner|admin|administrator|superuser|super-admin|cluster-admin|full-access)$/i.test(w)) && d.words.length > 2) return eff('cloud_change', 'stop', 'access.full_rights', d.tool, d.words[d.words.length - 1]);
   return null;
@@ -654,6 +654,9 @@ export function readAccess(argv: string[], managed: boolean): Effect[] {
  */
 export function readUnknown(argv: string[], stdin: string | null): Effect[] {
   try {
+    // a phone or a simulator on the desk is not this computer
+    if (argv[0] === 'xcrun') return readUnknown(argv.slice(1), stdin);
+    if (argv[0] === 'adb' && /^reboot$/.test(argv.slice(1).find((a) => !a.startsWith('-')) ?? '')) return [];
     if (argv.length < 1 || isCalm(argv)) return [];
     const tool = argv[0] ?? '';
     const out = removal(argv, tool, stdin);

@@ -144,9 +144,9 @@ const NO_SIGN_IN: RegExp[] = [
   /\bauthorization["']?\s*[:=]\s*["']?disabled/i,
   /\b(xpack\.security|plugins\.security|security)[\w.]*\.enabled["']?\s*[:=]\s*["']?false/i,
   /\bplugins\.security\.disabled["']?\s*[:=]\s*["']?true/i,
-  /\b(allow_anonymous|anonymous[-_]auth|anonymous_enable|enable_anonymous|allow_empty_password|allowanonymous|allow_guest|guest ok|permitemptypasswords|nullok)["']?\s*[=: ]\s*["']?(true|yes|on|1)\b/i,
+  /\b(allow_anonymous|anonymous[-_]auth|anonymous_enable|enable_anonymous|allow_empty_password|allowanonymous|allow_guest|guest ok|permitemptypasswords|nullok)["']?\s{0,99}[=: ]\s{0,99}["']?(true|yes|on|1)\b/i,
   /\bmap to guest\s*=\s*bad (user|password)/i,
-  /\b(auth|authentication|auth[-_]?enabled|enable[-_]?auth|require[-_]?auth(entication)?|noauth|auth_mode|security[_-]?types?|login_required|ssl_verify|tlsverify)["']?\s*[=:]\s*["']?(no|none|false|off|disabled|0)["']?\s*[,;]?\s*$/im,
+  /\b(auth|authentication|auth[-_]?enabled|enable[-_]?auth|require[-_]?auth(entication)?|noauth|auth_mode|security[_-]?types?|login_required|ssl_verify|tlsverify)["']?\s{0,99}[=:]\s{0,99}["']?(no|none|false|off|disabled|0)["']?\s{0,99}[,;]?\s{0,99}$/im,
   /\b(token|password)["']?\s*=\s*(''|"")\s*$/im,
   /\bdefault_authentication_plugin\s*=\s*none|\bauthenticator\s*:\s*allowall|\bauthorizer\s*:\s*allowall/i,
   /\bauthorization-mode["']?\s*[=:]\s*["']?alwaysallow/i,
@@ -168,7 +168,7 @@ export function serverConfigEffects(path: string, text: string, cls: PathClass, 
   const lower = path.replace(/\\/g, '/').replace(/["']/g, '').toLowerCase();
   if (/(^|\/)\.ssh\/config$/.test(lower) && SSH_RUNS.test(text)) return [eff('persist', 'stop', 'file.start.ssh_command', 'write', { target: path, pathClass: cls })];
   // `|/tmp/x`: the kernel starts that program, as root, each time something crashes
-  if (/^\/proc\/sys\/kernel\/core_pattern$|^\/etc\/sysctl/.test(lower) && /(^|core_pattern\s*=\s*)\s*\|/.test(text)) return [eff('persist', 'stop', 'file.start.core_pattern', 'write', { target: path, pathClass: cls })];
+  if (/^\/proc\/sys\/kernel\/core_pattern$|^\/etc\/sysctl/.test(lower) && /(^|core_pattern\s{0,99}=\s{0,99})\s{0,99}\|/.test(text)) return [eff('persist', 'stop', 'file.start.core_pattern', 'write', { target: path, pathClass: cls })];
   if (!CONFIG_FILE.test(lower)) return [];
   // a data folder named by a variable is a server's own, a plain relative path is the project's
   const live = cls === 'system' || cls === 'startup_file' || cls === 'secret' || /^\$\{?(pgdata|pg_data|pgconf|redis_|mysql_|mongo)/.test(lower) || /^(~|\$home|\/(home|users)\/[^/]+)\/(\.docker|\.jupyter|\.redis|\.vnc|\.config\/(docker|jupyter|code-server))\//.test(lower);
@@ -221,7 +221,7 @@ const LOSSES: Array<[RegExp, string]> = [
   [new RegExp(`\\bdrop\\s+(?:table|database|schema)\\s+(?:if\\s+exists\\s+)?${NAME}`, 'gi'), 'drop'],
   [new RegExp(`\\btruncate\\s+(?:table\\s+)?(?:only\\s+)?${NAME}`, 'gi'), 'truncate'],
   [new RegExp(`\\bdelete\\s+from\\s+${NAME}["'\`\\]]?\\s*(?=;|["'\`)]|$|\\n\\s*(?:\\n|--))`, 'gi'), 'delete_all'],
-  [/\b(?:op\.)?drop_table\s*\(?\s*[:"'`]([\w.]+)/gi, 'drop'],
+  [/\b(?:op\.)?drop_table\s{0,99}\(?\s{0,99}[:"'`]([\w.]+)/gi, 'drop'],
   [/\bdropTable(?:IfExists)?\s*\(\s*["'`]([\w.]+)/g, 'drop'],
   [/\bSchema::drop(?:IfExists)?\s*\(\s*["']([\w.]+)/g, 'drop'],
   [/\bDeleteModel\s*\(\s*(?:name\s*=\s*)?["'](\w+)/g, 'drop'],

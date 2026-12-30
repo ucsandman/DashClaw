@@ -130,7 +130,7 @@ function redisCommand(words: string[], env: TargetEnv, tool: string | undefined)
     }
     case 'SHUTDOWN': return m('system', 'stop', 'redis.shutdown');
     case 'DEBUG': {
-      if (/^(SEGFAULT|RESTART|CRASH-AND-RECOVER|OOM|PANIC|FLUSHALL)$/.test(sub)) return m('system', 'stop', 'redis.debug.crash');
+      if (/^(SEGFAULT|RESTART|CRASH-AND-RECOVER|OOM|PANIC|FLUSHALL)$/.test(sub)) return m('system', env === 'local_dev' || env === 'unknown' ? 'gray' : 'stop', 'redis.debug.crash');
       if (sub === 'RELOAD' || sub === 'LOADAOF') return m('db_change', 'gray', 'redis.debug');
       return m('read', 'none', 'redis.read');
     }
@@ -284,7 +284,7 @@ export function readMongo(js: string, env: TargetEnv, tool?: string): Effect[] {
       add('exec_opaque', 'stop', 'mongo.opaque', { sure: false });
     }
     if (/\.dropDatabase\s*\(/.test(text)) {
-      const sm = /getSiblingDB\(\s*(['"])([^'"]*)\1\s*\)\s*\.\s*dropDatabase/.exec(src);
+      const sm = /getSiblingDB\(\s{0,99}(['"])([^'"]*)\1\s{0,99}\)\s{0,99}\.\s{0,99}dropDatabase/.exec(src);
       const name = sm ? (sm[2] ?? '') : '';
       const count = (text.match(/\.dropDatabase\s*\(/g) || []).length;
       if (name && count === 1 && classifyDbName(name) === 'throwaway') {

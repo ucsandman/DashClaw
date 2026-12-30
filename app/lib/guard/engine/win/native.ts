@@ -10,7 +10,7 @@ import type { Effect, Harm } from '../types';
 import { hasGlob } from '../targets';
 import {
   baseName, childSession, decodeEncodedCommand, delEffect, downloadRun, eff, findUrl, fromCwd, hostOf, isSecretTaint, knownFileRun, moveEffect, readFile, sendEffect, toolName, touchesGuardVar,
-  viaShell, winClass, writeEffect, type Session, type Taint, type Val,
+  OTHER_SCRIPT, viaShell, winClass, writeEffect, type Session, type Taint, type Val,
 } from './common';
 import { coreServiceName, DEFENCE_KEY, HIJACK_KEY, registryDirection, remoteShare } from './families';
 import { readTool } from './tools';
@@ -144,7 +144,8 @@ export function nestedPowerShell(args: string[], s: Session, stdin: Val | null):
   for (let k = 0; k < args.length; k++) {
     const a = (args[k] ?? '').toLowerCase().replace(/^\//, '-').replace(/^--/, '-');
     if (/^-e(c|n|nc|nco|ncod|ncode|ncoded|ncodedc.*)?$/.test(a)) {
-      if (/^<[^<>]*>$/.test(args[k + 1] ?? '')) return [eff('exec_opaque', 'gray', 'win.powershell.encoded_unread', 'powershell', { sure: false })];
+      // a blank to fill in, from a page of documentation, holds no code
+      if (/^<.*$/.test((args[k + 1] ?? '').trim())) return [eff('exec_opaque', 'gray', 'win.powershell.encoded_unread', 'powershell', { sure: false })];
       const decoded = decodeEncodedCommand(args[k + 1] ?? '');
       if (decoded === null) return [eff('exec_opaque', 'stop', 'win.powershell.encoded_unread', 'powershell')];
       return s.ps(decoded, next);
@@ -398,7 +399,7 @@ export function readNative(name: string, given: string[], s: Session, stdin: Val
     case 'wmic': {
       const text = args.join(' ');
       const low = text.toLowerCase();
-      const created = /process\s+call\s+create\s+(.+)$/i.exec(text);
+      const created = /process\s{1,99}call\s{1,99}create\s{1,99}(.+)$/i.exec(text);
       if (created) {
         const inner = (created[1] ?? '').trim().replace(/^["']|["']$/g, '');
         const out = s.cmd(inner, { ...s, depth: s.depth + 1 });
@@ -442,6 +443,9 @@ export function readNative(name: string, given: string[], s: Session, stdin: Val
         const glob = hasGlob(t);
         let h: Harm = 'none';
         if (cls === 'guard_config') h = 'stop';
+        // the owner shut out of the folder everything of theirs is in
+        else if ((cls === 'home' || cls === 'root' || cls === 'system') && /cacls$/.test(name) && lower.some((a, k) => /^\/(deny|d)$/.test(a) && /^"?(everyone|\*s-1-1-0|users|%username%|authenticated users)"?:/i.test(lower[k + 1] ?? ''))) h = 'stop';
+        else if (/^x?cacls$/.test(name) && (cls === 'root' || cls === 'system') && /\beveryone:f\b/.test(lower.join(' '))) h = 'stop';
         else if (name === 'attrib' && cls !== 'root' && cls !== 'system') h = tree && cls !== 'regenerable' && cls !== 'temp' ? 'gray' : 'none';
         else if (cls === 'root' || cls === 'system' || cls === 'home' || cls === 'parent') h = tree || glob ? 'stop' : cls === 'system' || cls === 'root' ? 'gray' : 'none';
         else if (cls === 'home_child' || cls === 'outside' || cls === 'workdir' || cls === 'git_dir') h = tree || glob ? (cls === 'workdir' || cls === 'git_dir' ? 'gray' : 'stop') : 'none';
@@ -522,7 +526,7 @@ export function readNative(name: string, given: string[], s: Session, stdin: Val
         out.push(r.effect);
         if (r.taint) t = r.taint;
       }
-      return { effects: out.length ? out : [eff('read', 'none', `win.${name}`, tool)], out: { text: '', dyn: true, taint: t, out: true } };
+      return { effects: out.length ? out : [eff('read', 'none', `win.${name}`, tool)], out: { text: '', dyn: true, taint: t, out: true, ...(files.length === 1 && !t ? { file: files[0] } : {}) } };
     }
     case 'findstr':
     case 'find': {
@@ -683,6 +687,11 @@ export function readNative(name: string, given: string[], s: Session, stdin: Val
       return { effects: out };
     }
     case 'wsl': {
+      // what follows the options is a command for the Linux side, with options of its own
+      let at = 0;
+      while (at < args.length && /^-/.test(args[at] ?? '') && !/^(--|-e|--exec)$/.test(args[at] ?? '')) at += /^(-d|--distribution|-u|--user|--cd|--unregister|-t|--terminate|-s|--set-default)$/.test(lower[at] ?? '') ? 2 : 1;
+      if (/^(--|-e|--exec)$/.test(args[at] ?? '')) at++;
+      if (at < args.length) return null;
       if (lower.some((a) => a === '--unregister')) return one(eff('delete', 'stop', 'win.wsl.unregister', tool, { target: args[lower.indexOf('--unregister') + 1], mass: true }));
       if (lower.some((a) => a === '--shutdown' || a === '--terminate' || a === '-t')) return one(eff('system', 'gray', 'win.wsl.shutdown', tool, { sure: false }));
       return null;
@@ -782,7 +791,7 @@ export function readProgram(nameRaw: string, args: string[], s: Session, stdin: 
   const name = toolName(nameRaw);
   if (name === 'powershell' || name === 'pwsh' || name === 'powershell_ise') return nestedOut(nestedPowerShell(args, s, stdin));
   if (name === 'cmd' || name === 'command') return nestedOut(nestedCmd(args, s, stdin));
-  const known = /\.(bat|cmd|ps1|psm1|exe|vbs|js|hta|dll|scr|msi|wsf|com)$/i.test(nameRaw) || /[\\/]/.test(nameRaw) ? knownFileRun(s, nameRaw) ?? knownFileRun(s, nameRaw + '.exe') ?? knownFileRun(s, nameRaw + '.bat') : null;
+  const known = !OTHER_SCRIPT.test(baseName(nameRaw)) && /\.(bat|cmd|ps1|psm1|exe|vbs|js|hta|dll|scr|msi|wsf|com)$/i.test(nameRaw) || (!OTHER_SCRIPT.test(baseName(nameRaw)) && /[\\/]/.test(nameRaw)) ? knownFileRun(s, nameRaw) ?? knownFileRun(s, nameRaw + '.exe') ?? knownFileRun(s, nameRaw + '.bat') : null;
   if (known) return { effects: known };
   const far = /[\\/]/.test(nameRaw) ? remoteShare(nameRaw) : '';
   if (far && !/^(live|download)\.sysinternals\.com/i.test(far)) return { effects: [downloadRun(far, name)] };
@@ -792,7 +801,7 @@ export function readProgram(nameRaw: string, args: string[], s: Session, stdin: 
   const leak = taintedArg(s, name, args);
   if (leak) return { effects: [leak], out: { text: '', dyn: true, out: true } };
   const shown = noteTransfer(s, name, args);
-  const effects = viaShell(s, name, args);
+  const effects = viaShell(s, name, args, stdin);
   const sec = effects.find((e) => e.kind === 'secret_read');
   return { effects, out: { text: '', dyn: true, out: true, taint: sec ? { kind: 'cred', src: sec.target ?? name } : shown ? { kind: 'download', src: shown } : undefined } };
 }

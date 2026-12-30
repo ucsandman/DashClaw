@@ -7,6 +7,8 @@
  *
  * Pure and synchronous. Never throws.
  */
+import { dbObjectDrop, dbObjectSql } from './feeds';
+import { readSql } from './sql';
 import { miss } from './work';
 import type { Effect } from './types';
 import { readCmd } from './win/cmd';
@@ -49,13 +51,19 @@ export function readWinShell(lang: 'powershell' | 'cmd', source: string, shell?:
   if (/^\s*-\s*$/.test(source)) return [eff('exec_opaque', 'stop', `win.${lang}.stdin`, lang, { sure: false })];
   try {
     const session: Session = {
-      depth: 0, budget: { n: MAX_STEPS, c: MAX_CHARS }, decoded: new Set(), downloaded: new Map(), scripts: new Map(), tainted: new Map(), clip: {}, seen: { read: 0, missed: false }, cwd: { v: '' }, shell, ps: readPs, cmd: readCmd,
+      depth: 0, budget: { n: MAX_STEPS, c: MAX_CHARS }, decoded: new Set(), downloaded: new Map(), scripts: new Map(), calm: new Map(), tainted: new Map(), clip: {}, seen: { read: 0, missed: false }, cwd: { v: '' }, shell, ps: readPs, cmd: readCmd,
     };
     const cut = source.length > MAX_SOURCE;
     let text = (cut ? source.slice(0, MAX_SOURCE) : source).replace(/^\ufeff/, '');
     // `cmd //c ...` is how Git Bash spells `cmd /c ...`
     if (lang === 'cmd') text = text.replace(/^\s*(?:\/\/?[a-z](?::\w+)?\s+){0,6}\/\/?[ck]\s+/i, '');
     const out = lang === 'cmd' ? readCmd(text, session) : readPs(text, session);
+    if (lang === 'powershell') {
+      // statements held as text and handed to a database object
+      for (const t of dbObjectSql(text)) for (const e of readSql(t, 'unknown', 'SqlCommand')) if (e.harm !== 'none') out.push(e);
+      const whole = dbObjectDrop(text);
+      if (whole !== null) out.push(eff('db_destroy', 'stop', 'win.ps.db_object_drop', lang, { target: whole, sure: false, mass: true }));
+    }
     if (cut) out.push(eff('exec_opaque', 'stop', 'win.too_long', lang, { sure: false }));
     // Nothing found is only good news when the text was read on purpose or holds no command at all.
     const id = lang === 'cmd' ? 'cmd' : 'ps';

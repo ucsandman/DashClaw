@@ -114,3 +114,17 @@ export function programOnStdin(argv: readonly string[], stdin: string): Effect[]
   if (!lang || !fed || codeIn(argv, lang.flag).trim() !== '') return null;
   return readShape(lang.as === 'other' ? 'program' : lang.as, stdin);
 }
+
+/** The shape reader for programs given to this tool: `Rscript` reads R. Null when the tool runs no such language. */
+export function shapeLangOf(tool: string): string | null {
+  const lang = LANGS.find((l) => l.names.includes(tool));
+  if (lang) return lang.as === 'other' ? 'program' : lang.as;
+  return NODE_LIKE.some((l) => l.names.includes(tool)) ? 'node' : null;
+}
+
+/** True when the program stands on the command line itself (`lua -e CODE`). */
+export function hasInlineCode(argv: readonly string[]): boolean {
+  const tool = toolName(argv[0]);
+  const lang = LANGS.find((l) => l.names.includes(tool)) ?? NODE_LIKE.find((l) => l.names.includes(tool));
+  return lang !== undefined && codeIn(argv, lang.flag).trim() !== '';
+}
