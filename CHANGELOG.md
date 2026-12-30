@@ -13,6 +13,11 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ## [Unreleased]
 
+### Fixed
+
+- **A webhook rule could not be saved with the form's own default.** On `/policies` the "On Timeout" choice of a webhook check starts on "Require approval", and `POST /api/policies` refused that value, so only "Block" and "Allow" could be saved. The guard has always honored it. The API now accepts all three.
+- **Five CLI test files never ran in CI.** `npm test` in `cli/` used a file pattern that Linux shells expand only one folder deep, so the 33 tests directly under `cli/test/` were skipped. Node now finds the test files itself. All 33 passed the first time they ran.
+
 ## [5.42.0] - 2026-12-30
 
 ### Added

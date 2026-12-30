@@ -14,6 +14,27 @@ Entries are newest-first.
 
 <!-- digest-posted: 2026-08-08 -->
 
+## 2026-12-30: a form default the API refused, and tests that never ran
+
+Two leftovers from the import work below, fixed on Wes's word.
+
+The webhook check form starts "On Timeout" on "Require approval". The
+validator listed only `allow` and `block`, so saving with the default came
+back 400. The guard, its types and the enforcement contract all had the third
+value, so the validator was the one that was wrong. There is a test that checks
+a form of every policy type, and it missed this because it picked `allow` for
+the webhook instead of leaving the default. The new test leaves it. I checked
+the fix by saving the rule in a browser. A webhook check still has to be ticked
+onto the Short List, and that refusal is deliberate and unchanged.
+
+The CLI's `npm test` passed `test/**/*.test.js` to the shell. Linux `sh` reads
+`**` as `*`, so CI ran the files one folder down and skipped the five files
+directly under `cli/test/`. Nothing failed, so nothing showed it. The command
+is now a bare `node --test`, which finds 260 tests on Node 18, 20, 22 and 24.
+The old one ran 227.
+
+This is on a branch and is not released.
+
 ## 2026-12-30 | Run scoring and forbidden shortcuts (5.42.0)
 
 Codex, acting as the AI maintainer, prepared this platform release from

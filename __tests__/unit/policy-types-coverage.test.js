@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   compilePolicyPayload,
+  createDefaultPolicyFormState,
   decompilePolicyForm,
   buildPolicySummary,
   POLICY_TYPE_OPTIONS,
@@ -55,6 +56,17 @@ describe('policy type coverage (UI ↔ backend contract)', () => {
       const result = validatePolicy(payload);
       expect(result.valid, `${type} validation errors: ${JSON.stringify(result.errors)}`).toBe(true);
     }
+  });
+
+  it('accepts every On Timeout choice the webhook form offers, its default included', () => {
+    // FORMS picks a value, which hid that the validator refused the default.
+    const form = { ...createDefaultPolicyFormState(), name: 'Webhook', type: 'webhook_check', webhookUrl: 'https://guard.example.com/check' };
+    const errorsFor = (over) => validatePolicy(compilePolicyPayload({ ...form, ...over })).errors;
+    expect(JSON.parse(compilePolicyPayload(form).rules).on_timeout).toBe('require_approval');
+    expect(errorsFor({})).toEqual([]);
+    expect(errorsFor({ webhookOnTimeout: 'block' })).toEqual([]);
+    expect(errorsFor({ webhookOnTimeout: 'allow' })).toEqual([]);
+    expect(errorsFor({ webhookOnTimeout: 'warn' })).toHaveLength(1);
   });
 
   it('produces the exact rule shapes the guard engine reads for the added types', () => {
