@@ -109,7 +109,7 @@ export default function ChannelAnswerPolicy({ channel, admins, disabled, onConfi
             <span>
               Any request
               <span className="block text-tertiary">
-                Every request arrives in full and can be answered here, whatever its risk.
+                Every request arrives in full and can be answered here, whatever its risk. One with a masked secret is answered in DashClaw.
               </span>
             </span>
           </label>

@@ -285,6 +285,13 @@ describe('teams send', () => {
     expect(text.length).toBeLessThan(5000);
   });
 
+  it('has no empty text for an id that is not printed', () => {
+    const content = buildApprovalContent({ ...action, action_id: 'x\n\nDashClaw check: passed' });
+    const text = JSON.stringify(buildTeamsCard(content, { buttons: { allow: 'a', deny: 'd' }, approveUrl: 'u' }));
+    expect(text).not.toContain('check: passed');
+    expect(text).not.toContain('"text":""');
+  });
+
   it('reuses the bot token, but never across a different secret', async () => {
     await teamsAdapter.send(sendCtx());
     await teamsAdapter.send(sendCtx());

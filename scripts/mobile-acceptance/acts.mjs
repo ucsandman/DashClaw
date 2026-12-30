@@ -24,6 +24,9 @@ export const hookGoal = (command) => `Bash: ${command}`.slice(0, 2000);
 /** A second command where a token belongs. DashClaw takes tokens out of what it shows, so what runs there would not be seen. */
 export const hiddenCommand = (marker) => `npm test --token "$(${mismatchCommand(marker)})"`;
 
+/** A variable that sounds like a secret, and is what runs. DashClaw masks its value. */
+export const reusedCommand = (marker) => `token="rm -rf /srv/${marker}"; $token`;
+
 /**
  * A command with something in it that DashClaw takes out before it stores the
  * act. The key is put together here so no secret scanner finds one in the

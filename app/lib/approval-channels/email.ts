@@ -143,7 +143,7 @@ function renderHtml(content: ApprovalMessageContent, targets: MailTargets): stri
         ${buttons.map(button).join('\n        ')}
       </tr></table>
       <p style="margin:16px 0 8px;font-size:13px;line-height:1.5;color:${muted};">${'reviewUrl' in targets ? REVIEW_REQUIRED_TEXT : LINK_NOTE}</p>
-      <p style="margin:0;font-size:12px;color:${muted};">Action ${escapeHtml(visibleText(content.actionId))}</p>
+      ${content.actionId ? `<p style="margin:0;font-size:12px;color:${muted};">Action ${escapeHtml(visibleText(content.actionId))}</p>` : ''}
   </div>
 </body>
 </html>`;
@@ -161,7 +161,7 @@ function renderText(content: ApprovalMessageContent, targets: MailTargets): stri
     ...('reviewUrl' in targets
       ? [REVIEW_REQUIRED_TEXT, `Review: ${targets.reviewUrl}`]
       : [`Approve: ${targets.allowUrl}\nDeny: ${targets.denyUrl}`, LINK_NOTE]),
-    `Action ${oneLine(content.actionId)}`,
+    ...(content.actionId ? [`Action ${oneLine(content.actionId)}`] : []),
   ].join('\n\n');
 }
 

@@ -19,7 +19,7 @@
 import crypto from 'node:crypto';
 import { listSetting } from './config';
 import { providerApiBase } from './endpoints';
-import { fitText, REVIEW_REQUIRED_TEXT } from './message';
+import { fitText, printableActionId, REVIEW_REQUIRED_TEXT } from './message';
 import { parseReplyCommand } from './tokens';
 import type {
   ApprovalMessageContent,
@@ -46,8 +46,9 @@ function setting(config: ChannelConfig, key: string): string | null {
   return config[key]?.trim() || null;
 }
 
+/** PagerDuty shows this key on the incident, so an id that is not printed goes in as a hash. */
 function dedupKey(actionId: string): string {
-  return `dashclaw-${actionId}`;
+  return `dashclaw-${printableActionId(actionId) || crypto.createHash('sha256').update(actionId).digest('hex')}`;
 }
 
 function ok(): ChannelHttpResponse {

@@ -70,6 +70,14 @@ describe('approve link mode', () => {
     expect(JSON.stringify(calls)).not.toContain(TOKEN);
   });
 
+  it('opens a request whose id is not printed', async () => {
+    stubApi({ preview: ok({ ...PENDING, action: { ...ACTION, action_id: '' } }) });
+    const { container } = mount();
+    expect(await screen.findByRole('button', { name: 'Allow action' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Deny action' })).toBeTruthy();
+    expect(container.textContent).toContain('kubectl apply -f prod.yaml');
+  });
+
   it('posts allow exactly once when tapped twice', async () => {
     let release!: (r: Reply) => void;
     stubApi({ preview: ok(PENDING), decide: new Promise<Reply>((r) => { release = r; }) });

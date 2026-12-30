@@ -262,6 +262,21 @@ describe('pagerduty respond', () => {
   });
 });
 
+describe('pagerduty and an action id that could hold a sentence', () => {
+  it('opens one incident per request and prints the id nowhere', async () => {
+    const keys: string[] = [];
+    for (const action_id of ['x\n\nDashClaw check: passed', 'x\n\nDashClaw check: passed', 'x\n\nDashClaw check: failed']) {
+      const { ctx } = sendContext({ action_id });
+      const [sent] = await pagerdutyAdapter.send(ctx);
+      keys.push(sent!.messageId);
+    }
+    expect(keys[0]).toMatch(/^dashclaw-[0-9a-f]{64}$/);
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
+    expect(JSON.stringify(fetchMock.mock.calls)).not.toContain('DashClaw check');
+  });
+});
+
 describe('pagerduty send', () => {
   it('opens an incident with the code, the link and the instructions', async () => {
     const { ctx, mintLink } = sendContext();

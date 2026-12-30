@@ -135,7 +135,7 @@ async function loadPreview(token: string): Promise<View> {
     if (json?.state === 'expired') return { kind: 'expired' };
     if (json?.state === 'resolved') return { kind: 'answered', current: json.current || null };
     if (json?.state === 'review') return { kind: 'review' };
-    if (json?.state === 'pending' && json.action?.action_id) {
+    if (json?.state === 'pending' && json.action) {
       return {
         kind: 'pending', action: json.action, channel: String(json.channel ?? ''), expiresAt: json.expires_at ?? null,
       };
@@ -385,7 +385,7 @@ export default function LinkApproval({ token: initialToken, initialDecision }: {
               className={`inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg border bg-success-subtle px-4 text-sm font-semibold text-success transition-colors hover:border-success/50 disabled:cursor-not-allowed disabled:opacity-50 ${
                 suggested === 'allow' ? 'border-success ring-1 ring-success' : 'border-success/30'
               }`}
-              aria-label={`Allow action ${action.action_id}`}
+              aria-label={`Allow action ${action.action_id}`.trim()}
             >
               {submitting === 'allow' ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
               Allow
@@ -398,7 +398,7 @@ export default function LinkApproval({ token: initialToken, initialDecision }: {
               className={`inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg border bg-error-subtle px-4 text-sm font-semibold text-error transition-colors hover:border-error/50 disabled:cursor-not-allowed disabled:opacity-50 ${
                 suggested === 'deny' ? 'border-error ring-1 ring-error' : 'border-error/30'
               }`}
-              aria-label={`Deny action ${action.action_id}`}
+              aria-label={`Deny action ${action.action_id}`.trim()}
               aria-expanded={denying}
             >
               {submitting === 'deny' ? <Loader2 size={16} className="animate-spin" /> : <X size={16} />}
@@ -442,7 +442,7 @@ export default function LinkApproval({ token: initialToken, initialDecision }: {
             </div>
           )}
         </article>
-        <p className="mt-3 break-all text-center font-mono text-xs text-tertiary">{action.action_id}</p>
+        {action.action_id && <p className="mt-3 break-all text-center font-mono text-xs text-tertiary">{action.action_id}</p>}
       </>
     );
   }

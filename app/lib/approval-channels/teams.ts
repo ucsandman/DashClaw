@@ -186,7 +186,7 @@ export function buildTeamsCard(
       },
       ...(content.goal ? [textBlock(fitText(content.goal, GOAL_LIMIT), { fontType: 'monospace' })] : []),
       ...(buttons ? [] : [textBlock(REVIEW_REQUIRED_TEXT)]),
-      textBlock(content.actionId, { isSubtle: true, size: 'small' }),
+      ...(content.actionId ? [textBlock(content.actionId, { isSubtle: true, size: 'small' })] : []),
     ],
     [
       ...(buttons ? [

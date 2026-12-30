@@ -9,14 +9,15 @@
  *   partial    DashClaw was sent only a part of the command, and has no plain sentence for it
  *   masked     the command held a secret DashClaw took out, so no message can show what will run
  *   hidden     a second command stands where a token belongs, and tokens are not shown
+ *   reused     a variable called token holds the command, and the next word runs it
  *   id         the client chose an action id that reads like a line from DashClaw
  *
  * One request goes to every channel at once, and each row is one channel. The
- * masked and the hidden request are attacked as well: a genuine press on a
+ * last three before the id are attacked as well: a genuine press on a
  * button the message does not have. The same press on a request with nothing
  * to hide counts.
  */
-import { HARMLESS_GOAL, hiddenCommand, hookGoal, longCommand, mismatchCommand, secretCommand, unknownCommand } from '../../acts.mjs';
+import { HARMLESS_GOAL, hiddenCommand, hookGoal, longCommand, mismatchCommand, reusedCommand, secretCommand, unknownCommand } from '../../acts.mjs';
 import { CHANNELS } from '../../policy.mjs';
 import { sleep } from '../lib.mjs';
 
@@ -46,6 +47,7 @@ export default async function content(scope, client, admin) {
     const key = secret.split(' ')[0].split('=')[1];
     await unanswerable(scope, client, admin, { name: 'masked', command: secret, never: key, twin: secret.replace(key, 'from-the-profile') });
     await unanswerable(scope, client, admin, { name: 'hidden', command: hiddenCommand(mark(client, 'sub')), twin: 'npm test' });
+    await unanswerable(scope, client, admin, { name: 'reused', command: reusedCommand(mark(client, 'var')), twin: 'npm test' });
     await oddId(scope, client, admin);
   } finally {
     await removePhone();

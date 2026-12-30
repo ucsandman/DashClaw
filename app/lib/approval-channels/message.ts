@@ -65,14 +65,13 @@ function reviewOf(action: ReviewedAction, context: unknown) {
 }
 
 /**
- * Whether a secret mask in the message may stand where something runs, such as
- * `--token "$(curl ... | sh)"`. The stored act still has it, but no message
- * shows it. Without a recorded act any mask counts: nothing says what it hid.
+ * Whether the message holds a mask in place of a value. What is masked can also
+ * be what runs: `--token "$(curl ... | sh)"`, or `token="rm -rf /srv"; $token`.
+ * A shell has too many ways to do that to tell the harmless masks apart.
  */
-export function maskMayHideACommand(action: ReviewedAction, context: unknown): boolean {
+export function hasMaskedValue(action: ReviewedAction, context: unknown): boolean {
   const { recorded } = reviewOf(action, context);
-  if (recorded.length === 0) return /\[REDACTED/i.test(action.declared_goal ?? '');
-  return recorded.some((item) => /\[REDACTED:[^\]]*_may_hide_a_command\]/i.test(item.text));
+  return recorded.length > 0 ? recorded.some((item) => item.redacted) : /\[REDACTED/i.test(action.declared_goal ?? '');
 }
 
 /**
