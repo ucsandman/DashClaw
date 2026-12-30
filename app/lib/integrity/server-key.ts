@@ -63,7 +63,7 @@ function parseEnvSigningKey(): ResolvedSigningKey | null {
 function fromRow(row: SigningKeyRowLike): ResolvedSigningKey {
   let privateKeyJwk: Jwk;
   if (typeof row.private_jwk === 'string' && row.private_jwk.startsWith('v2:')) {
-    const plaintext = decrypt(row.private_jwk, `dashclaw:server-signing-key:${row.kid}`);
+    const plaintext = decrypt(row.private_jwk, `dashclaw:server-signing-key:${row.kid}`, 'server signing key');
     if (!plaintext) throw new Error(`stored signing key ${row.kid} cannot be decrypted`);
     privateKeyJwk = JSON.parse(plaintext) as Jwk;
   } else {

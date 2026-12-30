@@ -21,7 +21,7 @@ export function decryptWebhookSecret(stored: unknown, orgId: string, webhookId: 
     throw new Error(`webhook ${webhookId} has no signing secret`);
   }
   if (!stored.startsWith('v2:')) return stored;
-  const plaintext = decrypt(stored, webhookSecretAad(orgId, webhookId));
+  const plaintext = decrypt(stored, webhookSecretAad(orgId, webhookId), `webhook secret ${webhookId}`);
   if (!plaintext) throw new Error(`webhook ${webhookId} signing secret cannot be decrypted`);
   return plaintext;
 }
