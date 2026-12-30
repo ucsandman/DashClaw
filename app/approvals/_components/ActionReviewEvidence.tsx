@@ -54,7 +54,7 @@ export default function ActionReviewEvidence({ preview, boundActLabel, requestLa
           </ul>
         </div>
       )}
-      {restricted ? <p className="text-xs text-tertiary">Administrators can review the recorded evidence.</p> : <details className="rounded-lg border border-border bg-surface-tertiary">
+      {restricted ? <p className="text-xs text-tertiary">Administrators can review the recorded evidence.</p> : <details open={redacted} className="rounded-lg border border-border bg-surface-tertiary">
         <summary className="cursor-pointer rounded-lg px-3 py-2 text-sm font-medium text-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
           {evidenceLabel}{redacted ? ' (redacted)' : ''}{incomplete ? ' · incomplete' : ''}{preview.evidence.length === 0 ? ' · unavailable' : ''}
         </summary>

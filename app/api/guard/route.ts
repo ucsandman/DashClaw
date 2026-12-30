@@ -18,6 +18,7 @@ import { tryIdempotentReplay } from '../../lib/guard/route-replay';
 import { requestedAttemptId, attachExecutionClaim } from '../../lib/guard/route-claim';
 import { attachRecordedApproval, durableIntentDigest, MAX_APPROVAL_WINDOW_SECONDS } from '../../lib/guard/durable-approval';
 import { digestJson } from '../../lib/integrity/canonicalize';
+import { isUnboundMaskedAct } from '../../lib/act-fingerprint';
 import { getActivePermissionTask } from '../../lib/repositories/scoped-permissions.repository';
 
 /**
@@ -240,6 +241,10 @@ export async function POST(request: Request) {
     // never prompts a human, and ?record=false keeps the call evaluate-only.
     const mayOpenRequest = !recordParam && recordQuery !== 'false' && data.self_test !== true
       && Boolean(data.agent_id && data.declared_goal);
+
+    // An older client masks two commands to one text and gives both the same
+    // retry key, so the key does not say that this is a retry.
+    if (isUnboundMaskedAct(data.act)) data.idempotency_key = undefined;
 
     // Record-path gate reads (idempotency row, org plan, quota meter) depend
     // only on the request payload, never on the decision — start them now so

@@ -28,6 +28,7 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dashclaw_agent_intel.http_client import request_with_retry, encode_json_body
 from dashclaw_agent_intel.stop_state import contained_turn_path as _contained_turn_path
+from dashclaw_agent_intel.command_mask import scrub_command_text
 from dashclaw_agent_intel.command_parser import parse_command as _parse_command
 from dashclaw_agent_intel.patch_parser import parse_patch as _parse_patch
 from dashclaw_agent_intel.written_paths_ledger import record_written_paths as _ledger_record
@@ -243,6 +244,9 @@ def _extract_outcome(tool_response):
         output_val = "\n".join(t for t in texts if t)
     if not error_val and tool_response.get("isError"):
         error_val = output_val or "MCP tool returned isError"
+    # Mask before the cut below: a failure often quotes the command.
+    output_val = scrub_command_text(output_val)
+    error_val = scrub_command_text(str(error_val)) if error_val else None
 
     metadata = {}
 
@@ -579,6 +583,14 @@ def _scrub_act_text(text):
     return text
 
 
+def _scrub_statement(statement):
+    """The copy of a contained database command that a person reviews."""
+    text = scrub_command_text(statement)
+    if text and dashclaw_db_containment is not None:
+        text = dashclaw_db_containment.scrub_db_credentials(text)
+    return text
+
+
 def _maybe_post_containment_diff(action_id, ref, worktree, base_sha=None):
     """Commit the worktree's contained mutation onto the containment branch
     (F1), then upload the resulting diff as a `patch` artifact and flip the
@@ -762,7 +774,7 @@ def _maybe_post_containment_db_evidence(action_id, ref, db_state, tool_response)
             "kind": "db",
             "ref": ref,
             "diff": _capped_schema_diff(diff),
-            "statement": _scrub_act_text(db_state.get("statement") or ""),
+            "statement": _scrub_statement(db_state.get("statement") or ""),
             "stdout_tail": _tool_output_tail(tool_response),
             "project_id": project_id,
             "branch_id": branch_id,

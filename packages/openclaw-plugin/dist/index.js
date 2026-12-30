@@ -23,7 +23,7 @@
 import { definePluginEntry, } from 'openclaw/plugin-sdk/plugin-entry';
 import { DashClaw, } from 'dashclaw';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { isAbsolute, resolve as resolvePath } from 'node:path';
 import { maybeAutoPair } from './auto-pairing.js';
 import { runLivenessProbe, shouldProbeNow, PROBE_AGENT_ID } from './liveness-probe.js';
@@ -294,7 +294,7 @@ function detectLocalScript(command, workspace) {
         if (!stat.isFile() || stat.size > SCRIPT_CONTENT_MAX_BYTES)
             return undefined;
         const content = readFileSync(resolved, 'utf8');
-        return { path: rawPath, content_excerpt: content.slice(0, SCRIPT_EXCERPT_MAX_CHARS) };
+        return { path: rawPath, content_excerpt: content };
     }
     catch {
         return undefined;
@@ -306,7 +306,7 @@ function classifyBash(command, defaultRisk) {
     }
     // The whole command: a cut one hides where a write goes from the person who
     // approves it.
-    const goal = boundedGoal(`Bash: ${command}`);
+    const goal = boundedGoal(`Bash: ${maskCommand(command)}`);
     const patternClassification = classifyBashPattern(command, goal);
     if (patternClassification)
         return patternClassification;
@@ -373,7 +373,7 @@ function boundedGoal(goal) {
 }
 function classifyFile(toolName, params, defaultRisk) {
     const filePath = filePathsAsWritten(toolName, params).join(', ');
-    const goal = boundedGoal(`${toolName}: ${filePath || '(unknown)'}`);
+    const goal = boundedGoal(`${toolName}: ${maskCommand(filePath) || '(unknown)'}`);
     if (SENSITIVE_PATH_PATTERN.test(filePath)) {
         return { actionType: 'security', riskScore: 85, reversible: true, systemsTouched: ['filesystem'], declaredGoal: goal };
     }
@@ -442,7 +442,7 @@ function classifyToolCall(event, config, bases) {
     if (writes.links.length > 0) {
         // Say it where the operator reads it, and keep an approval given for the
         // plain file from covering the file a link leads to.
-        result.declaredGoal = boundedGoal(`${result.declaredGoal} (through a link, writes ${writes.links.join(', ')})`);
+        result.declaredGoal = boundedGoal(`${result.declaredGoal} (through a link, writes ${maskCommand(writes.links.join(', '))})`);
     }
     if (SHELL_TOOLS.has(tool)) {
         result.riskScore = shellWriteRisk(result.riskScore, [...writes.written, ...writes.links]);
@@ -454,7 +454,7 @@ function classifyToolCall(event, config, bases) {
     if (writes.unresolved.length > 0) {
         // A path rule cannot match a file it was never told about. Say so on the
         // record, and do not let the call pass as a harmless one.
-        result.unresolved = `path rules did not see ${writes.unresolved.join('; ')}`.slice(0, 300);
+        result.unresolved = maskCommand(`path rules did not see ${writes.unresolved.join('; ')}`).slice(0, 300);
         result.riskScore = Math.max(result.riskScore, 50);
     }
     if (tool === 'apply_patch' && writes.paths.length === 0) {
@@ -467,8 +467,27 @@ function classifyToolCall(event, config, bases) {
         result.writePaths = writes.paths;
     const workspace = typeof event.workspace === 'string' ? event.workspace : bases[0];
     const act = buildGuardAct(tool, params, workspace, writes);
-    if (act)
-        result.act = act;
+    if (act) {
+        result.act = bindAct(act, config.dashclawApiKey);
+        return result;
+    }
+    // Without an act, an approval covers the goal text. Two calls whose goal does
+    // not show the whole input must not look the same. The `=` keeps the note from
+    // being read as a command word by the server.
+    const goal = result.declaredGoal;
+    const values = Object.values(params ?? {});
+    const shown = values.length === 0 || goal.endsWith(`: ${summarizeParams(params)}`)
+        || (values.length === 1 && goal === `${toolName}: ${String(values[0])}`);
+    if (shown)
+        return result;
+    let original;
+    try {
+        original = canonicalJson(params);
+    }
+    catch {
+        original = randomUUID();
+    }
+    result.declaredGoal = `${goal.slice(0, MAX_GOAL_CHARS - 50)} (fingerprint=${fingerprint(original, config.dashclawApiKey).slice(-16)})`;
     return result;
 }
 const SHELL_TOOLS = new Set(['bash', 'exec']);
@@ -481,6 +500,76 @@ const REVIEW_TOOLS = new Set([
     'memory_get',
     'image',
 ]);
+// A person approves the masked copy of a command, so its mask must never swallow
+// the next command: `token=1;reboot`, `token= reboot` and
+// PowerShell's `$token = Restart-Computer` all run something. The value ends at
+// shell punctuation, a space after `=` counts only when one stands before it, and
+// a bare assignment to a $variable is left alone. Every client shares these rules:
+// __tests__/fixtures/act-masking-vectors.json.
+// `x=Bearer reboot` runs reboot too. Outside an Authorization header, only a value
+// that looks like a token is masked: 16 characters or more, with a digit.
+const BEARER_RE = /(Authorization["']?[ \t]*:[ \t]*["']?)?Bearer[ \t]+([A-Za-z0-9._-]+)/gi;
+const COMMAND_SECRET_RE = /(\$[A-Za-z0-9_:{.[\]]*)?(password|token|secret)(?:=|[ \t]+=[ \t]*)(?:[^\s&"';|<>()`$\\]|\\(?![nrtcxu0-7]))+/gi;
+/** Mask secret-looking substrings before a command leaves the machine. */
+function maskCommand(text) {
+    return text
+        .replace(/oc_live_[A-Za-z0-9_-]+/g, '[REDACTED]')
+        .replace(/(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{10,}/g, '[REDACTED]')
+        .replace(/ghp_[A-Za-z0-9]{20,}/g, '[REDACTED]')
+        .replace(BEARER_RE, (match, header, value) => (header || (value.length >= 16 && /\d/.test(value)) ? `${header ?? ''}Bearer [REDACTED]` : match))
+        .replace(COMMAND_SECRET_RE, (match, variable, key) => variable ? match : `${key}=[REDACTED]`);
+}
+const SECRET_KEY_RE = /(?:password|passwd|token|secret|api[_-]?key|authorization)$/i;
+/**
+ * Mask every string of a tool input on its own, before it becomes JSON: there a
+ * line break is two plain characters and no longer ends a value.
+ */
+function maskValues(params) {
+    try {
+        return params && JSON.parse(JSON.stringify(params, (key, value) => (value && SECRET_KEY_RE.test(key) ? '[REDACTED]' : typeof value === 'string' ? maskCommand(value) : value)));
+    }
+    catch {
+        return params && { params: '[unserializable params]' };
+    }
+}
+/** JSON with sorted keys, so every client signs the same text for the same act. */
+function canonicalJson(value) {
+    return JSON.stringify(value, (_key, item) => item && typeof item === 'object' && !Array.isArray(item)
+        ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1)))
+        : item);
+}
+/**
+ * The act to send. When masking hid anything, a fingerprint of the original act,
+ * keyed with the API key, ties an approval to that exact act: two commands that
+ * differ only inside a masked value never look the same to the server, and the
+ * value itself stays here. A typed "[REDACTED]" gets one too, because the server
+ * accepts no approval without it. Same as the DashClaw SDKs and hook.
+ */
+function bindAct(act, apiKey) {
+    if (act.kind !== 'shell')
+        return act;
+    const masked = {
+        ...act,
+        command: maskCommand(act.command),
+        ...(act.script?.content_excerpt === undefined ? {} : {
+            script: {
+                ...act.script,
+                // A marker cut in half would be masked again by the SDK and grow past the limit.
+                content_excerpt: maskCommand(act.script.content_excerpt).slice(0, SCRIPT_EXCERPT_MAX_CHARS)
+                    .replace(/\[[A-Z]{0,8}$/, ''),
+            },
+        }),
+    };
+    const sent = canonicalJson(masked);
+    const original = canonicalJson(act);
+    if (sent === original && !sent.includes('[REDACTED]'))
+        return act;
+    return { ...masked, fingerprint: fingerprint(original, apiKey) };
+}
+/** A digest of what was not sent as it is, keyed with the API key. */
+function fingerprint(original, apiKey) {
+    return `hmac-sha256:${createHmac('sha256', apiKey).update(`dashclaw-act-v1\n${original}`).digest('hex')}`;
+}
 /**
  * Translate OpenClaw tool params into the narrow evidence-first guard wire
  * contract. Do not truncate the command or the file path: a lost suffix
@@ -496,7 +585,7 @@ const REVIEW_TOOLS = new Set([
 function buildGuardAct(toolName, params, workspace, writes) {
     if (SHELL_TOOLS.has(toolName)) {
         const command = params?.command;
-        if (typeof command === 'string' && command.length > 0 && command.length <= 8192) {
+        if (typeof command === 'string' && command.length > 0 && maskCommand(command).length <= 8192) {
             const script = detectLocalScript(command, workspace);
             return script ? { kind: 'shell', command, script } : { kind: 'shell', command };
         }
@@ -536,7 +625,7 @@ function classifyReviewTool(toolName, params, defaultRisk) {
         riskScore: Math.min(defaultRisk, 15),
         reversible: true,
         systemsTouched: [],
-        declaredGoal: `${toolName}: ${target.slice(0, 120) || '(unknown)'}`,
+        declaredGoal: `${toolName}: ${maskCommand(target).slice(0, 120) || '(unknown)'}`,
     };
 }
 function classifyMessageTool(toolName, params, defaultRisk) {
@@ -547,7 +636,7 @@ function classifyMessageTool(toolName, params, defaultRisk) {
         riskScore: defaultRisk,
         reversible: false,
         systemsTouched: [],
-        declaredGoal: `message: ${summarizeParams(params).slice(0, 120)}`,
+        declaredGoal: `message: ${summarizeParams(maskValues(params)).slice(0, 120)}`,
     };
 }
 function classifyDefaultTool(toolName, params, defaultRisk) {
@@ -556,7 +645,7 @@ function classifyDefaultTool(toolName, params, defaultRisk) {
         riskScore: defaultRisk,
         reversible: true,
         systemsTouched: [],
-        declaredGoal: `${toolName}: ${summarizeParams(params).slice(0, 120)}`,
+        declaredGoal: `${toolName}: ${summarizeParams(maskValues(params)).slice(0, 120)}`,
     };
 }
 function isApproved(action) {
@@ -1249,7 +1338,7 @@ async function handleGenericAfterToolCall(key, error, config) {
     try {
         await client.updateOutcome(actionId, {
             status: error ? 'failed' : 'completed',
-            ...(error ? { error_message: error } : {}),
+            ...(error ? { error_message: maskCommand(error) } : {}),
         });
     }
     catch (err) {
