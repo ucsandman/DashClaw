@@ -12,6 +12,20 @@ import * as tar from 'tar';
 
 const REPO = 'ucsandman/DashClaw';
 
+// A release that also publishes the SDKs is tagged v<version>. A platform-only
+// release is tagged platform-v<version>. Either one can be the newest release.
+const TAG_PREFIXES = ['v', 'platform-v'];
+const RELEASE_TAG = /^(?:platform-)?v(\d+\.\d+\.\d+[0-9A-Za-z.+-]*)$/;
+
+/** True when GitHub has a tarball for `version` under either tag. */
+async function hasTarball(version, fetchImpl) {
+  for (const prefix of TAG_PREFIXES) {
+    const head = await fetchImpl(tarballUrl(version, prefix), { method: 'HEAD' });
+    if (head.ok) return true;
+  }
+  return false;
+}
+
 /**
  * Resolve the latest installable platform version.
  *
@@ -34,12 +48,8 @@ export async function resolveAppVersion(fetchImpl = fetch, logger = console) {
       headers: { accept: 'application/vnd.github+json' },
     });
     if (rel.ok) {
-      const tagName = (await rel.json()).tag_name;
-      const version = typeof tagName === 'string' ? tagName.replace(/^v/, '') : null;
-      if (version) {
-        const head = await fetchImpl(tarballUrl(version), { method: 'HEAD' });
-        if (head.ok) return version;
-      }
+      const version = RELEASE_TAG.exec((await rel.json()).tag_name)?.[1];
+      if (version && await hasTarball(version, fetchImpl)) return version;
     }
   } catch {
     // Network/API failure — fall through to the npm path below.
@@ -54,10 +64,9 @@ export async function resolveAppVersion(fetchImpl = fetch, logger = console) {
   const { version } = await res.json();
   if (!version) throw new Error('npm registry returned no version for dashclaw.');
 
-  const head = await fetchImpl(tarballUrl(version), { method: 'HEAD' });
-  if (!head.ok) {
+  if (!await hasTarball(version, fetchImpl)) {
     throw new Error(
-      `No installable version found: GitHub releases lookup failed and tag v${version} (npm latest) is missing on GitHub — report this at https://github.com/${REPO}/issues.`,
+      `No installable version found: GitHub releases lookup failed and neither tag v${version} nor platform-v${version} (npm latest) is on GitHub — report this at https://github.com/${REPO}/issues.`,
     );
   }
   logger.error(`[warn] GitHub releases lookup failed; using npm latest ${version} (may lag behind the newest platform release).`);
@@ -68,10 +77,11 @@ export async function resolveAppVersion(fetchImpl = fetch, logger = console) {
  * Build the GitHub codeload tarball URL for a given version tag.
  *
  * @param {string} version - semver string e.g. '4.21.0'
+ * @param {string} prefix - 'v' or 'platform-v'
  * @returns {string}
  */
-export function tarballUrl(version) {
-  return `https://codeload.github.com/${REPO}/tar.gz/refs/tags/v${version}`;
+export function tarballUrl(version, prefix = 'v') {
+  return `https://codeload.github.com/${REPO}/tar.gz/refs/tags/${prefix}${version}`;
 }
 
 /**
@@ -95,11 +105,15 @@ export async function downloadAndExtract({ version, baseDir, fetchImpl = fetch, 
     return target;
   }
   mkdirSync(target, { recursive: true });
-  const res = await fetchImpl(tarballUrl(version));
+  let res;
+  for (const prefix of TAG_PREFIXES) {
+    res = await fetchImpl(tarballUrl(version, prefix));
+    if (res.status !== 404) break;
+  }
   if (!res.ok || !res.body) {
     rmSync(target, { recursive: true, force: true });
     throw new Error(
-      `Download failed (${res.status}) for ${tarballUrl(version)} — does tag v${version} exist?`,
+      `Download failed (${res.status}) for ${tarballUrl(version)} — does tag v${version} or platform-v${version} exist?`,
     );
   }
   try {
