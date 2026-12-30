@@ -96,7 +96,7 @@ describe('prepareCapabilityInvocation', () => {
 
     const prepared = await prepareCapabilityInvocation({}, 'org_1', 'cap_1');
 
-    expect(decrypt).toHaveBeenCalledWith('v2:ciphertext', 'org_1:REGISTRAR_TOKEN');
+    expect(decrypt).toHaveBeenCalledWith('v2:ciphertext', 'org_1:REGISTRAR_TOKEN', 'setting REGISTRAR_TOKEN');
     expect(resolveAuth).toHaveBeenCalledWith(
       { type: 'bearer', token_setting: 'REGISTRAR_TOKEN' },
       { REGISTRAR_TOKEN: 'plain_token' },

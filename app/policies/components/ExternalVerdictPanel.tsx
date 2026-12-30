@@ -60,6 +60,7 @@ interface TestResult {
 
 export default function ExternalVerdictPanel() {
   const [form, setForm] = useState<FormState | null>(null);
+  const [unreadable, setUnreadable] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -74,7 +75,8 @@ export default function ExternalVerdictPanel() {
         if (!res.ok) throw new Error(`Could not read provider settings (HTTP ${res.status})`);
         const data = await res.json();
         if (cancelled) return;
-        const rows: Array<{ key: string; value: string | null }> = data.settings ?? [];
+        const rows: Array<{ key: string; value: string | null; unreadable?: boolean }> = data.settings ?? [];
+        setUnreadable(new Set(rows.filter((r) => r.unreadable).map((r) => r.key)));
         const val = (k: string) => rows.find((r) => r.key === k)?.value ?? '';
         setForm({
           enabled: val('EXTERNAL_VERDICT_ENABLED') === 'true',
@@ -110,6 +112,10 @@ export default function ExternalVerdictPanel() {
       for (const key of KEYS) {
         // An empty optional token stays unset instead of storing ''.
         if (key === 'EXTERNAL_VERDICT_AUTH_TOKEN' && !values[key]) continue;
+        // An unreadable value opens as an empty field. Saving that blank would
+        // turn "provider unavailable" (the posture applies) into "no provider"
+        // (the guard skips the check), so leave the saved value alone.
+        if (unreadable.has(key) && !values[key]) continue;
         const res = await fetch('/api/settings', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
@@ -118,13 +124,14 @@ export default function ExternalVerdictPanel() {
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || `Saving ${key} failed (HTTP ${res.status})`);
       }
+      setUnreadable((prev) => new Set([...prev].filter((k) => !values[k as (typeof KEYS)[number]])));
       setSaved(true);
     } catch (err) {
       setError((err as Error).message);
     } finally {
       setBusy(false);
     }
-  }, [form]);
+  }, [form, unreadable]);
 
   const runTest = useCallback(async () => {
     setTesting(true);
@@ -232,6 +239,15 @@ export default function ExternalVerdictPanel() {
         exact types (comma-separated) and it is only consulted for those — other actions stay
         local-only and their decisions record <b>external: out of scope</b>.
       </p>
+
+      {(['EXTERNAL_VERDICT_PROVIDER_URL', 'EXTERNAL_VERDICT_AUTH_TOKEN'] as const)
+        .filter((k) => unreadable.has(k))
+        .map((k) => (
+          <p key={k} className={styles.pauseError} role="alert">
+            The saved {k === 'EXTERNAL_VERDICT_PROVIDER_URL' ? 'provider URL' : 'auth token'} can&apos;t be read with
+            this server&apos;s encryption key. Enter it again and save.
+          </p>
+        ))}
 
       <div className={styles.extRow}>
         <span className={styles.extRowLabel}>When the provider is unreachable:</span>
