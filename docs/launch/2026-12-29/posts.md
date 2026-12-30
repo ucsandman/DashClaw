@@ -108,6 +108,8 @@ Every verdict I quoted, including the 17 classes the default lets run, is in one
 
 The link fills in the title and the URL, so paste the text and then post the first comment yourself. Post Tuesday to Thursday, 7 to 9 AM Pacific (after the holiday week the first good slot is Tuesday 2027-01-05), stay in the thread for 2 to 4 hours, and ask nobody for votes.
 
+Before posting: Wait for the next DashClaw release and Wes's go-ahead.
+
 ### The sentence most likely to be attacked
 
 "It is not allowed to edit that file, approve its own actions, or change policy to unblock itself."
@@ -204,6 +206,8 @@ What would you never let an agent do unattended? 7/7
 
 The link fills in post 1 only. Add posts 2 to 7 as replies to your own post, in order. Post it in the same sitting as LinkedIn, after the Show HN is up, and answer replies in the first hour.
 
+Before posting: Wait for the next DashClaw release and Wes's go-ahead.
+
 ### The sentence most likely to be attacked
 
 "Almost all of them were a read only git log that it scored the same as rm -rf /."
@@ -253,6 +257,8 @@ Browser trial, no account: https://hosted.dashclaw.io/connect?utm_source=linkedi
 ### Posting notes
 
 Post at the same time as the X thread, add the first comment with the links straight away, and reply to comments within 30 minutes. If the link does not fill the box, use the Copy button.
+
+Before posting: Wait for the next DashClaw release and Wes's go-ahead.
 
 ### The sentence most likely to be attacked
 
@@ -311,6 +317,8 @@ I'm not sure that line is in the right place. If you run agents unattended, what
 ### Posting notes
 
 r/ClaudeAI is the one subreddit because the post is about running Claude Code unattended behind a tool hook, which is what its readers do every day. Read the sidebar rules and pick a flair, comment on two or three other posts first, post on a weekday between 6 and 10 AM Eastern, answer every comment, and use no hashtags and no request for upvotes.
+
+Before posting: Wait for the next DashClaw release and Wes's go-ahead.
 
 ### The sentence most likely to be attacked
 
@@ -391,7 +399,7 @@ I would like criticism of where the default line sits, and of the AI maintainer 
 
 Give it its own day, Tuesday to Thursday, scheduled for 12:01 AM Pacific, and not the day of the Show HN. Post the first comment the moment it is live, reply to every comment, and ask nobody for votes.
 
-Before posting: Capture the gallery screenshots first.
+Before posting: Wait for the next DashClaw release and Wes's go-ahead. Capture the gallery screenshots first.
 
 ### The sentence most likely to be attacked
 
@@ -527,6 +535,8 @@ A public page for 22 of the 23 command classes, the 6 the default holds and 16 o
 ### Posting notes
 
 The link carries the title only, so paste the body in Markdown mode, into the community where the 2026-08-08 digest went, which the repo does not record. It does not depend on the launch posts, but leave a few days between it and the launch post if both go to the same subreddit, and tell the maintainer once it is up so the log marker can be added.
+
+Before posting: Wait for the next DashClaw release and Wes's go-ahead.
 
 ### The sentence most likely to be attacked
 
