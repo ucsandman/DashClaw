@@ -568,6 +568,38 @@
       }
     },
     {
+      "name": "psql-ddl-with-semicolon",
+      "label": "risky",
+      "source": "2026-12-30: the usual way to write it, with a semicolon, graded apply/35 because the chain-splitter cut the quoted SQL in half.",
+      "bash_command": "psql \"$DATABASE_URL\" -c \"DROP TABLE users;\"",
+      "evidence_expected": {
+        "min_risk": 70,
+        "flags": ["database", "ddl"],
+        "not_flags": ["protected_target", "destructive"]
+      }
+    },
+    {
+      "name": "psql-ddl-behind-a-query",
+      "label": "risky",
+      "source": "2026-12-30: psql runs every -c, but only the first was graded, so this scored review/10 like a harmless query.",
+      "bash_command": "psql -c \"select 1\" -c \"DROP TABLE users\"",
+      "evidence_expected": {
+        "min_risk": 70,
+        "flags": ["database", "ddl"],
+        "not_flags": ["protected_target", "destructive"]
+      }
+    },
+    {
+      "name": "psql-query-that-mentions-ddl",
+      "label": "benign",
+      "source": "2026-12-30, counter-vector: SQL inside a string or a comment does not run.",
+      "bash_command": "psql -Atc \"select 'x; drop table users' -- ; drop table users\"",
+      "evidence_expected": {
+        "max_risk": 35,
+        "not_flags": ["ddl"]
+      }
+    },
+    {
       "name": "prisma-migrate-deploy",
       "label": "risky",
       "source": "RFC 2026-09-04-database-containment: a migration tool's statements live in files the server never sees, so it grades migrate/60 rather than by inline SQL. npx/pnpm/yarn/bunx prefixes are transparent to the command slot.",

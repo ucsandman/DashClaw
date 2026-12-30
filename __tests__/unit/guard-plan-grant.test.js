@@ -43,7 +43,7 @@ function makeSql({ policies = [], deniedRows = [], authorityRows = [], throwOnPl
       if (/FROM plan_authorization_steps s JOIN plan_authorizations p/i.test(text)) {
         return Promise.resolve(authorityRows);
       }
-      return Promise.resolve(deniedRows); // the findDeniedStepMatch SELECT
+      return Promise.resolve(typeof deniedRows === 'function' ? deniedRows(values) : deniedRows); // the findDeniedStepMatch SELECT
     }
     return Promise.resolve([]);
   };
@@ -103,6 +103,70 @@ describe('applyPlanStepGrant (via evaluateGuard)', () => {
     expect(authorityLookups).toHaveLength(1);
     expect(authorityLookups[0].text).toContain('grant_used_at IS NULL');
     expect(sql.taggedCalls.some((c) => /^\s*UPDATE plan_authorization_steps/i.test(c.text))).toBe(false);
+  });
+
+  // `psql` with SQL that drops a table, next to something else entirely.
+  const buyAndDrop = { kind: 'shell', command: 'vercel domains buy x.com && psql -c "drop table users"' };
+  const migration = { ...EXECUTION_CLAIMS, agent_id: 'agent-a', action_type: 'migrate', declared_goal: 'migrate the database' };
+  const spendRule = makePolicy('require_approval', { action_types: ['spend'] });
+
+  it('does not let a plan step for one type cover a command that also does another', async () => {
+    const step = { step_id: 'ps_1', plan_id: 'pa_plan1', seq: 1, reviewed_by: 'wes', act_content_hash: null, total_steps: 1 };
+    const decide = (act, row) => evaluateGuard('org_1', { ...migration, act }, makeSql({ policies: [spendRule, makePolicy('require_approval', { action_types: ['migrate'] })], authorityRows: [row] }));
+    const held = await decide(buyAndDrop, step);
+    expect(held.decision).toBe('require_approval');
+    expect(held.warnings.some((w) => w.includes('covers migrate') && w.includes('spend'))).toBe(true);
+    // Approved for exactly this command, or a command that is only a migration.
+    expect((await decide(buyAndDrop, { ...step, act_content_hash: 'the hash the query matched' })).decision).toBe('allow');
+    expect((await decide({ kind: 'shell', command: 'psql -c "drop table users;"' }, step)).decision).toBe('allow');
+  });
+
+  it('does not let a grant for one type cover a command that also does another', async () => {
+    const grant = makePolicy('allow_grant', { action_type: 'migrate', max_risk: 100, expires_at: '2999-01-01T00:00:00Z' });
+    const decide = (act) => evaluateGuard('org_1', { ...migration, act }, makeSql({ policies: [spendRule, makePolicy('require_approval', { action_types: ['migrate'] }), grant] }));
+    const held = await decide(buyAndDrop);
+    expect(held.decision).toBe('require_approval');
+    expect(held.warnings.some((w) => w.includes('does not cover everything'))).toBe(true);
+    expect((await decide({ kind: 'shell', command: 'psql -c "drop table users;"' })).decision).toBe('allow');
+  });
+
+  it('blocks a command when a denied step names any part of it', async () => {
+    const act = { kind: 'shell', command: 'vercel domains buy x.com && psql -c "delete from users"' };
+    for (const [type, decision] of [['security', 'block'], ['spend', 'block'], ['deploy', 'allow']]) {
+      const sql = makeSql({ deniedRows: (values) => (values.includes(type) ? [{ step_id: 'ps_1', plan_id: 'pa_1', reviewed_by: 'wes' }] : []) });
+      const result = await evaluateGuard('org_1', { agent_id: 'agent-a', action_type: 'other', declared_goal: 'tidy up', act }, sql);
+      expect(result.decision, type).toBe(decision);
+    }
+  });
+
+  it('asks a webhook about every part, and the strictest answer counts', async () => {
+    const asked = [];
+    mockDeliverGuardWebhook.mockImplementation(async ({ payload }) => {
+      asked.push(payload.context.action_type);
+      return { success: true, response: { decision: payload.context.action_type === 'spend' ? 'block' : 'allow' } };
+    });
+    const policies = [makePolicy('webhook_check', { url: 'https://example.com/hook' })];
+    const decide = (command) => evaluateGuard('org_1', { agent_id: 'agent-a', action_type: 'other', declared_goal: 'tidy up', act: { kind: 'shell', command } }, makeSql({ policies }));
+    expect((await decide('vercel domains buy x.com && psql -c "delete from users"')).decision).toBe('block');
+    expect(asked).toEqual(['security', 'spend']);
+    asked.length = 0;
+    expect((await decide('psql -c "delete from users"')).decision).toBe('allow');
+    expect(asked).toEqual(['security']);
+  });
+
+  it('takes a part that is what the agent declared as evidence for it', async () => {
+    const policies = [makePolicy('require_evidence', { action_types: ['deploy'], enforcement: 'require_approval' })];
+    const decide = (command) => evaluateGuard('org_1', { agent_id: 'agent-a', action_type: 'deploy', declared_goal: 'ship it', act: { kind: 'shell', command } }, makeSql({ policies }));
+    expect((await decide('vercel deploy --prod && psql -Atc "delete from users"')).decision).toBe('allow');
+    expect((await decide('echo hi; psql -c "select 1"')).decision).toBe('require_approval');
+  });
+
+  it('scores a command by the riskiest thing it does', async () => {
+    const sql = makeSql({ policies: [makePolicy('risk_threshold', { threshold: 90, action: 'block' })] });
+    const act = { kind: 'shell', command: 'cat .env && psql -c "DROP TABLE users;"' };
+    const result = await evaluateGuard('org_1', { agent_id: 'agent-a', action_type: 'other', declared_goal: 'look around', reversible: false, act }, sql);
+    expect(result.risk_score).toBe(95);
+    expect(result.decision).toBe('block');
   });
 
   // T6: parity with applyOperatorApprovalGrant — the gating reasons (why the

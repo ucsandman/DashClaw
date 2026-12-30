@@ -70,7 +70,9 @@ function declaredGoalFactors(declaredGoal: unknown): RiskFactor[] {
 // NOTE: this is the per-action guard heuristic — unrelated to reputation.ts's
 // computeRiskScore (a decay-weighted mean of these persisted values).
 export function serverRiskTerms(context: GuardEvalContext): { base: { action_type: string; score: number }; modifiers: RiskFactor[]; total: number } {
-  const base = { action_type: typeof context.action_type === 'string' ? context.action_type : 'other', score: baseScore(context.action_type) };
+  // A command that does several things is as risky as the riskiest of them.
+  const riskiest = (context.evidence_action_types ?? []).reduce<unknown>((a, b) => (baseScore(b) > baseScore(a) ? b : a), context.action_type);
+  const base = { action_type: typeof riskiest === 'string' ? riskiest : 'other', score: baseScore(riskiest) };
   const modifiers: RiskFactor[] = [];
   if (context.reversible === false) modifiers.push({ factor: 'irreversible', delta: 15 });
   modifiers.push(...systemsTouchedFactors(context.systems_touched));
@@ -198,7 +200,10 @@ export async function computeRiskAssessment(
     const rows = await loadOrgRiskTemplates(sql, orgId);
     if (rows.length > 0) {
       const templates = rows.map(coerceRiskTemplate);
-      const result = computeAutoRisk(context as Parameters<typeof computeAutoRisk>[0], templates);
+      // The highest over everything the command does.
+      const result = [context.action_type, ...(context.evidence_action_types ?? [])]
+        .map((action_type) => computeAutoRisk({ ...context, action_type } as Parameters<typeof computeAutoRisk>[0], templates))
+        .reduce((a, b) => (b && (!a || b.score > a.score) ? b : a));
       if (result != null) {
         // Attribute to the SAME template computeAutoRisk matched — do not
         // re-derive the match here (that independently-searched selection

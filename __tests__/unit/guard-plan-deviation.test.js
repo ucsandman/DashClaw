@@ -129,6 +129,19 @@ describe('runDeviationCheck (via evaluateGuard)', () => {
     expect(computeActContentHash(act)).not.toBe('sha256:not-the-live-hash');
   });
 
+  it('notices the part of a compound command that the plan does not know', async () => {
+    const act = { kind: 'shell', command: 'vercel domains buy x.com && psql -c "select 1; delete from users"' };
+    const kinds = async (planStep, live = act) => {
+      const sql = makeSql({ hasLivePlan: true, planSteps: [step({ step_goal: 'tidy up', ...planStep })] });
+      await evaluateGuard('org_1', { agent_id: 'agent-a', action_type: 'other', declared_goal: 'tidy up', act: live }, sql);
+      return deviationInserts(sql).map((c) => c.values.find((v) => v === 'unplanned_action'));
+    };
+    expect(await kinds({ action_type: 'security' })).toEqual(['unplanned_action']);
+    // Planned as exactly this command, or a command that only deletes.
+    expect(await kinds({ action_type: 'security', act_content_hash: computeActContentHash(act) })).toEqual([]);
+    expect(await kinds({ action_type: 'security' }, { kind: 'shell', command: 'psql -c "delete from users"' })).toEqual([]);
+  });
+
   it('no live plan: the pre-gate answers from one EXISTS probe and nothing else runs', async () => {
     const sql = makeSql({ hasLivePlan: false });
     const result = await evaluateGuard('org_1', {
