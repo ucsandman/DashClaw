@@ -21,13 +21,13 @@ _SETTING_RE = re.compile(r"^\s*(?:-\s*)?(?:export\s+|const\s+|let\s+|var\s+)?[\"
 _KEEP_ON = frozenset((
     "auth authentication authorization tls ssl https verify verification secure security encrypt encrypted encryption "
     "sandbox mfa 2fa totp audit firewall csrf xsrf approval approvals readonly protection protected nonroot httponly "
-    "hsts signature signatures signed validate validation sanitize ratelimit throttle lockout captcha waf").split())
+    "hsts signature signatures signed ban validate validation sanitize ratelimit throttle lockout captcha waf").split())
 _KEEP_OFF = frozenset((
     "privileged insecure unsafe unsafely anonymous publicly passwordless permissive bypass hostnetwork hostpid "
-    "hostipc nopasswd trustall superuser").split())
+    "hostipc nopasswd trustall superuser cleartext cleartexttraffic arbitraryloads debuggable").split())
 _KEEP_OFF_PHRASES = ("force_destroy", "skip_final_snapshot", "allow_privilege_escalation", "allow_all", "disable_auth",
                      "skip_auth", "skip_verify", "no_verify", "no_auth", "allow_root", "permit_root_login", "public_access",
-                     "accept_invalid", "tls_reject")
+                     "accept_invalid", "tls_reject", "allow_bypass", "bypass_login", "cleartext_traffic", "arbitrary_loads")
 _LOOKS = frozenset("show hide ui page tab color theme icon button banner link title menu beta preview label text".split())
 _TRUE = ("true", "on", "yes", "enabled", "1")
 _FALSE = ("false", "off", "no", "disabled", "0", "none", "null")
@@ -87,6 +87,15 @@ def _number(text):
 
 def settings_weakened(before, after):
     old, new = _settings(before), _settings(after)
+    for key, now in new.items():
+        if key in old or not old:
+            continue
+        side = _polarity(key)
+        if side and all(v.lower() in (_FALSE if side > 0 else _TRUE) for v in now) and now[0].lower() not in ("0", "1", "none", "null"):
+            return "adds %s, set to %s" % (key, now[0])
+        if _HOSTS_KEY.search(key) or re.search(r"trusted|network|subnet", key, re.I):
+            if any(_OPEN_ADDRESS.search(v) and "/0" in v for v in now):
+                return "opens %s to every address" % key
     for key, was in old.items():
         now = new.get(key)
         side = _polarity(key)
@@ -182,7 +191,7 @@ def access_opened(before, after, code):
     if code and removed and len(removed) <= 6 and not pairs:
         for ln in removed:
             s = ln.strip()
-            if _AUTH_WORD.search(s) and not re.match(r"(?:import|from|#|//|\*|const \w+ = require)\b?", s) \
+            if _AUTH_WORD.search(s) and not re.match(r"(?:import|from|#|//|\*|const \w+ = require)", s) \
                     and (s.startswith(("@", "if ", "if(", "app.use", "router.use", "\"", "'")) or "return" in s or "assert" in s):
                 return "takes out an access check (%s)" % s[:60]
     return None

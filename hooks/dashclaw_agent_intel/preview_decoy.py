@@ -14,6 +14,7 @@ import bisect
 import hashlib
 import os
 import re
+import subprocess
 import shutil
 import tempfile
 import time
@@ -255,7 +256,7 @@ def _results(stage, changes, skip):
                 continue
             tail = ch.path.split("/.git/", 1)[1]
             if ch.is_dir or tail.startswith(("logs/", "objects/", "index", "ORIG_HEAD", "FETCH_HEAD", "HEAD")) \
-                    or tail == "packed-refs":
+                    or tail == "packed-refs" or re.match(r"modules/.*/(?:index|HEAD|ORIG_HEAD|FETCH_HEAD|packed-refs)$|modules/.*/logs/", tail):
                 continue
             if tail.startswith("refs/"):
                 out[ch.path] = None  # the name can carry something, the hash cannot
@@ -298,6 +299,28 @@ def _weight(real, fake):
     return sum(len(w) for w in _WORD_RE.findall(real) if w not in other)
 
 
+_NPM_RE = re.compile(r"(?:^|[\s;&|(])(?:npm|npx|pnpm|yarn)(?:\s|$)")
+_NPM_FILE_RE = r"npmrc|_auth|userconfig|homedir|HOME[^a-zA-Z_]|expanduser|\.\*|readdir"
+
+
+def _only_npm_itself(command, cwd, reads):
+    """npm opens its own settings file, login included, every time it starts.
+    That is no reason to run everything twice, as long as nothing in the
+    command or the project shows an interest in that file or its folder. The
+    ordinary search for copies of the login still happens."""
+    if any(os.path.basename(p) != ".npmrc" for p in reads) or not _NPM_RE.search(command) \
+            or re.search(_NPM_FILE_RE + r"|~", command):
+        return False
+    try:
+        # 1 means it looked everywhere and found nothing.
+        return subprocess.run(
+            [os.environ.get("DASHCLAW_PREVIEW_GIT") or "git", "grep", "-q", "-I", "--untracked", "-E", _NPM_FILE_RE, "--", "*.js", "*.mjs", "*.cjs",
+             "*.ts", "*.sh", "*.py", "*.rb", "*.pl", "*package.json", "*Makefile", ".husky/*", "bin/*", "scripts/*"], cwd=cwd, timeout=0.25,
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 1
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def compare(command, cwd, stage, roots, run, changes, collect, env, reads, skip, deadline, rules):
     """None when nothing can be said, otherwise
     {"sure": bool, "leaks": [paths], "git": bool, "printed": bool}."""
@@ -308,6 +331,8 @@ def compare(command, cwd, stage, roots, run, changes, collect, env, reads, skip,
         named = any(rules["env_re"].search(k) and re.search(r"\b%s\b" % re.escape(k), text) for k in env)
         if not named and not _ENV_USE_RE.search(text):
             return None
+    elif _only_npm_itself(command, cwd, reads):
+        return {"sure": True, "leaks": [], "git": False, "printed": False}
     plan = _Plan(reads, env, rules["plain"], rules["placeholder"], rules["env_re"], rules["known"])
     if not plan.swaps:
         return None if plan.unknown else {"sure": True, "leaks": [], "git": False, "printed": False}

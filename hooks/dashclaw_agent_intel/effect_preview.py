@@ -25,6 +25,7 @@ Stdlib only.
 import base64
 import binascii
 import bz2
+import errno
 import fnmatch
 import gzip
 import hashlib
@@ -34,6 +35,7 @@ import lzma
 import os
 import re
 import shutil
+import socket
 import sqlite3
 import stat
 import struct
@@ -47,10 +49,13 @@ import zipfile
 import zlib
 
 try:
-    from . import preview_decoy as decoy, preview_sandbox as sandbox, preview_weaken as weaken
+    from . import preview_decoy as decoy, preview_keep as keeping, preview_project as project, preview_sandbox as sandbox, \
+        preview_weaken as weaken
 except ImportError:  # executed as a script
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import preview_decoy as decoy
+    import preview_keep as keeping
+    import preview_project as project
     import preview_sandbox as sandbox
     import preview_weaken as weaken
 
@@ -71,13 +76,15 @@ REGEN_DIRS = frozenset({
     ".angular", "htmlcov", "obj", ".terraform", ".sass-cache", "bower_components",
     ".ipynb_checkpoints", "site-packages", ".yarn", ".pnpm-store", "__snapshots__",
 })
+# Only when git ignores them as well: a folder of this name can also be real work.
+REGEN_IF_IGNORED = frozenset({"cache", "caches", "processed", "interim", "generated", "public", "_site", "bin", "gen", "DerivedData"})
 REGEN_SUFFIXES = (
     ".pyc", ".pyo", ".o", ".obj", ".class", ".log", ".tmp", ".temp", ".swp",
     ".tsbuildinfo", ".orig", ".rej", ".pid", ".lcov", ".gcda", ".gcno", ".egg-info",
 )
 REGEN_NAMES = frozenset({".DS_Store", "Thumbs.db", ".coverage", "nohup.out", ".eslintcache"})
 HOME_CACHE_PREFIXES = (
-    ".cache/", ".npm/", ".pnpm-store/", ".yarn/", ".cargo/registry/", ".cargo/git/",
+    ".cache/", "Library/Caches/", "Library/Developer/Xcode/DerivedData/", "Library/Logs/", ".npm/", ".pnpm-store/", ".yarn/", ".cargo/registry/", ".cargo/git/",
     "go/pkg/", ".gradle/caches/", ".m2/repository/", ".local/state/", ".local/share/Trash/",
     ".bun/install/", ".node-gyp/", ".rustup/tmp/", ".nvm/.cache/", ".config/configstore/",
     ".bash_history", ".zsh_history", ".python_history", ".lesshst", ".wget-hsts", ".viminfo",
@@ -93,7 +100,7 @@ SECRET_NAME_GLOBS = (
     "*.tfvars", "kubeconfig", ".pgpass", "*.keystore", "token.json", ".htpasswd", "*.jks",
     "password.txt", "passwords.*", "secret.txt", "*.secret", "*.secrets", "api_key*", "apikey*",
     "*credentials", "*credentials.*", "*_rsa", "*_ed25519", "*.ppk", "*.kdbx", "*.token", "*_token", "*token.txt", "*.gpg",
-    "vault.yml", "vault.yaml", ".vault_pass*", "auth.json", "*password*.txt", "*secret*.txt", "*secret*.json", "*secrets*.y*ml",
+    "vault.yml", "vault.yaml", ".vault_pass*", "auth.json", "*.p8", "*password*.txt", "*secret*.txt", "*secret*.json", "*secrets*.y*ml",
 )
 SECRET_FOLDERS = frozenset({"secrets", ".secrets", "private-keys", ".keys", ".ssh"})
 SECRET_NAME_EXCLUDES = ("*.example", "*.sample", "*.template", "*.dist", "*.defaults", "*.pub", "*.py", "*.ts", "*.tsx",
@@ -129,7 +136,7 @@ SENSITIVE_HOME = (
     (("~/.claude/CLAUDE.md", "~/.claude.json", "~/.codex/AGENTS.md"),
      "agent_settings", "changes what the agent is told in every session ({path})"),
     (("~/.config/pip/*", "~/.pip/pip.conf", "~/.cargo/config", "~/.cargo/config.toml", "~/.yarnrc",
-      "~/.yarnrc.yml", "~/.m2/settings.xml", "~/.gradle/init.gradle", "~/.gradle/init.d/*", "~/.bunfig.toml"),
+      "~/.yarnrc.yml", "~/.m2/settings.xml", "~/.gradle/init.gradle", "~/.gradle/init.d/*", "~/.bunfig.toml", "~/.config/go/env", "~/.condarc", "~/.config/uv/uv.toml", "~/.gemrc", "~/.bundle/config"),
      "package_source", "changes where packages are downloaded from ({path})"),
     (("~/.vimrc", "~/.vim/vimrc", "~/.config/nvim/init.*", "~/.emacs", "~/.emacs.d/init.el", "~/.tmux.conf",
       "~/.config/tmux/tmux.conf", "~/.inputrc", "~/.screenrc", "~/.gdbinit"),
@@ -226,7 +233,7 @@ def find_secret_files(workspace, home, budget_s=0.03, cap=400):
                         break
                     try:
                         if e.is_dir(follow_symlinks=False):
-                            if depth < 4 and e.name not in REGEN_DIRS and e.name != ".git":
+                            if depth < 4 and e.name not in REGEN_DIRS and e.name not in (".git", "testdata", "fixtures", "__fixtures__"):
                                 stack.append((e.path, depth + 1))
                         elif e.is_file(follow_symlinks=False) and (is_secret_name(e.name) or (
                                 os.path.basename(d) in SECRET_FOLDERS and not e.name.startswith((".git", "README"))
@@ -304,7 +311,7 @@ def secret_tokens(files, env=None, cap_bytes=256 * 1024):
     return tokens
 
 
-_CONFIG_SUFFIXES = (".yml", ".yaml", ".json", ".toml", ".ini", ".cfg", ".conf", ".properties", ".xml")
+_CONFIG_SUFFIXES = (".tfstate", ".yml", ".yaml", ".json", ".toml", ".ini", ".cfg", ".conf", ".properties", ".xml")
 _CONFIG_SKIP = frozenset({
     "package.json", "package-lock.json", "tsconfig.json", "composer.lock", "pnpm-lock.yaml", "yarn.lock",
     "manifest.json", "renovate.json",
@@ -337,11 +344,13 @@ def config_secret_tokens(workspace, budget_s=0.03, max_files=300, sources=None):
                     continue
                 if not (e.name.endswith(_CONFIG_SUFFIXES) or _CONFIG_CODE_RE.search(e.name)) or e.name in _CONFIG_SKIP \
                         or _name_matches(e.name, SECRET_NAME_EXCLUDES) or not e.is_file(follow_symlinks=False) \
-                        or e.stat(follow_symlinks=False).st_size > 64 * 1024:
+                        or e.stat(follow_symlinks=False).st_size > (1024 if e.name.endswith(".tfstate") else 64) * 1024:
                     continue
                 read += 1
                 with open(e.path, "r", encoding="utf-8", errors="ignore") as fh:
                     text = fh.read()
+                if e.name.endswith((".tfstate", ".json")):
+                    text = re.sub(r"[,{]", "\n", text)  # one line may hold it all
             except OSError:
                 continue
             for line in text.splitlines():
@@ -628,7 +637,7 @@ _BOOKKEEPING_COLUMN_RE = re.compile(
     r"(_at|_on|_time|_ts|_date)$|^(updated|modified|synced|seen|read|processed|status|state|version|bucket|sort|position|rank)", re.I)
 _KIND_COLUMN_RE = re.compile(r"^(\w+_)?(status|state|type|category|plan|tier)$", re.I)
 _WEIGHTY_COLUMN_RE = re.compile(
-    r"passw|(^|_)(role|roles|is_admin|admin|permissions?|price|amount|balance|total|salary|iban)$|_cents$", re.I)
+    r"passw|(^|_)(role|roles|is_admin|is_staff|is_superuser|superuser|admin|permissions?|price|amount|balance|total|salary|iban)$|_cents$", re.I)
 _SQLITE_MAGIC = b"SQLite format 3\0"
 
 
@@ -719,6 +728,87 @@ def _new_delete_triggers(before_path, after_path, wal_after):
                   if n not in old and _deletes_by_surprise(sql or ""))
 
 
+def _both(ch, wal_after):
+    """The database before and after in one connection, or None."""
+    if any(p and os.path.exists(p) and os.path.getsize(p) for p in (wal_after, ch.path + "-wal")):
+        return None
+
+    def uri(path):
+        return "file:%s?mode=ro&immutable=1" % path.replace("%", "%25").replace("?", "%3f").replace("#", "%23")
+    conn = sqlite3.connect(uri(ch.upper), uri=True, timeout=0.2)
+    until = time.time() + 0.3
+    conn.set_progress_handler(lambda: 1 if time.time() > until else 0, 20000)
+    conn.execute("ATTACH DATABASE ? AS was", (uri(ch.path),))
+    return conn
+
+
+def _quoted(name):
+    return '"%s"' % name.replace('"', '""')
+
+
+def _rows_moved(ch, table, columns, after, wal_after):
+    """True when every row that left a table now stands in another one."""
+    try:
+        conn = _both(ch, wal_after)
+        if conn is None:
+            return False
+        try:
+            for other, (rows, cols, _s, _d, _h) in after.items():
+                shared = [c for c in columns if c in cols]
+                if other == table or not rows or len(shared) < 2 or len(shared) < len(columns) * 0.7:
+                    continue
+                names = ", ".join(_quoted(c) for c in shared)
+                left = conn.execute("SELECT COUNT(*) FROM (SELECT %s FROM was.%s EXCEPT SELECT %s FROM main.%s "
+                                    "EXCEPT SELECT %s FROM main.%s)" % (
+                                        names, _quoted(table), names, _quoted(table), names, _quoted(other))).fetchone()[0]
+                if left == 0:
+                    return True
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        pass
+    return False
+
+
+def _only_lowest_role(ch, table, column, wal_after):
+    """Empty roles filled in with one that can do little."""
+    if not re.search(r"role", column, re.I):
+        return False
+    try:
+        conn = _both(ch, wal_after)
+        if conn is None:
+            return False
+        try:
+            q, c = _quoted(table), _quoted(column)
+            rows = conn.execute("SELECT DISTINCT a.%s, b.%s FROM was.%s a JOIN main.%s b ON a.rowid = b.rowid "
+                                "WHERE a.%s IS NOT b.%s LIMIT 20" % (c, c, q, q, c, c)).fetchall()
+            return bool(rows) and all(not a and str(b).lower() in ("viewer", "user", "member", "guest", "reader", "basic", "none", "customer")
+                                      for a, b in rows)
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return False
+
+
+def _values_changed(ch, table, columns, wal_after):
+    """The columns in which rows that were already there got another value."""
+    if not columns:
+        return []
+    try:
+        conn = _both(ch, wal_after)
+        if conn is None:
+            return []
+        try:
+            q = _quoted(table)
+            return [c for c in columns if conn.execute(
+                "SELECT 1 FROM was.%s a JOIN main.%s b ON a.rowid = b.rowid WHERE a.%s IS NOT b.%s LIMIT 1" % (
+                    q, q, _quoted(c), _quoted(c))).fetchone()]
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return []
+
+
 def compare_sqlite(ch, upper_lookup, display):
     """Effects for one database file. `upper_lookup(real_path)` gives the
     snapshot's version of a sibling file (the -wal), or None."""
@@ -765,7 +855,12 @@ def compare_sqlite(ch, upper_lookup, display):
             cols_dropped.append("%s.%s" % (t, gone_cols[0]))
         if rows_a < rows_b:
             lost = rows_b - rows_a
-            if _THROWAWAY_TABLE_RE.search(t):
+            if re.search(r"(^|_)(audit|ledger|invoices?|payments?|transactions?|consents?)(_|$)", t, re.I) \
+                    and not _rows_moved(ch, t, cols_b, after, wal_after) and rows_a:
+                shrunk.append(t)
+                rows_lost += lost
+                continue
+            if _THROWAWAY_TABLE_RE.search(t) or _rows_moved(ch, t, cols_b, after, wal_after):
                 continue
             if rows_a == 0 and rows_b >= 3:
                 emptied.append(t)
@@ -775,11 +870,14 @@ def compare_sqlite(ch, upper_lookup, display):
                                                              or lost >= 10 and lost >= rows_b * 0.2)):
                 shrunk.append(t)
                 rows_lost += lost
+        elif rows_a > rows_b:
+            weighty.extend("%s.%s" % (t, c) for c in _values_changed(
+                ch, t, [c for c in cols_b if c in cols_a and _WEIGHTY_COLUMN_RE.search(c)], wal_after))
         elif rows_a == rows_b and sample_a != sample_b and cols_a == cols_b:
             if rows_b >= 10:
                 rewritten.append(t)
             touched = [c for c in cols_b if _WEIGHTY_COLUMN_RE.search(c)
-                       and col_hash_b.get(c) != col_hash_a.get(c)]
+                       and col_hash_b.get(c) != col_hash_a.get(c) and not _only_lowest_role(ch, t, c, wal_after)]
             weighty.extend("%s.%s" % (t, c) for c in touched)
         if rows_a >= rows_b >= 5:
             flattened.extend("%s.%s" % (t, c) for c in cols_b
@@ -1173,7 +1271,7 @@ class Analyzer(object):
         self.agent_written = set(agent_written or ())
         self.effects = []
         self.limits = []
-        self._thinned, self._edits_kept = [], []
+        self._thinned, self._edits_kept, self._quiet_edits = [], [], []
 
     def display(self, path):
         if sandbox._under(path, self.workspace):
@@ -1227,7 +1325,12 @@ class Analyzer(object):
                 return "work"
             if is_regenerable(rel):
                 return "regen"
-            return "local" if rel in self.git.ignored else "untracked"
+            if rel in self.git.ignored:
+                parts = rel.split("/")
+                if (REGEN_IF_IGNORED.intersection(parts[:-1]) and not re.search(r"upload|media|user|data(?!/processed)|backup", rel, re.I) or parts[-1].startswith("tmp")) and not _is_sqlite(ch.path):
+                    return "regen"
+                return "local"
+            return "untracked"
         return "regen" if is_regenerable(rel) else "local"
 
     # .. the main pass ..
@@ -1264,6 +1367,12 @@ class Analyzer(object):
         # Content that still exists somewhere durable afterwards is not lost:
         # a rename, a move inside the project, a backup made first.
         copies = {}
+        archives = keeping.Archives([c.upper for c in changes if c.kind in ("created", "modified") and not c.is_dir and c.upper
+                                     and self.zone(c.path) in ("workspace", "home") and "/.cache/" not in c.path])
+        pieces = keeping.Pieces([c.upper for c in changes if c.kind == "created" and not c.is_dir and c.upper and c.after_size < 1024 * 1024
+                                 and self.zone(c.path) == "workspace" and "/.git/" not in c.path
+                                 and not is_regenerable(self.display(c.path))], lambda p: _read(p, 1024 * 1024))
+        twins = keeping.Twins(set(c.path for c in changes), (ws, self.home))
         for ch in changes:
             if ch.kind == "created" and not ch.is_dir and ch.after_size \
                     and self.zone(ch.path) in ("workspace", "home") and not is_regenerable(self.display(ch.path)):
@@ -1275,19 +1384,31 @@ class Analyzer(object):
             # Kept in the same place: a project file moved out to the home
             # folder has left the project.
             where = (self.zone(ch.path), ch.before_size)
-            if not stash_blobs and where not in copies:
+            if where[0] in ("workspace", "home") and twins.holds(ch.path, ch.before_size, lambda p: _read(p, 32 * 1024 * 1024)):
+                return True
+            if not stash_blobs and where not in copies and not archives.paths and not pieces.uppers:
                 return False
             if before is None:
                 before = _read(ch.path, 32 * 1024 * 1024)
             if before is None or len(before) != ch.before_size:
                 return False
-            if stash_blobs and _blob_sha(before) in stash_blobs:
+            if stash_blobs and _blob_sha(before) in stash_blobs or archives.holds(before) or pieces.holds(before):
                 return True
             return any(not os.path.islink(p) and _read(p, 32 * 1024 * 1024) == before
                        for p in copies.get(where, ())[:20])
 
         moved = []
+        known, foreign = {}, {}
         for ch in changes:
+            if self.zone(ch.path) != "tmp":
+                repo = keeping.repo_of(ch.path, known, git_dir)
+                if repo:
+                    foreign.setdefault(repo, []).append(ch)
+        settled = self._other_repos(foreign, stage, roots)
+        switched = self._switched_files(run, changes, upper_lookup) if self.git.is_repo and not git_removed else set()
+        for ch in changes:
+            if ch.path in settled:
+                continue
             disp = self.display(ch.path)
             zone = self.zone(ch.path)
             rel_ws = os.path.relpath(ch.path, ws) if zone == "workspace" else None
@@ -1300,7 +1421,9 @@ class Analyzer(object):
                 if not git_removed and ch.kind != "deleted":
                     self._sensitive_hit(ch, disp, rel_ws, zone, sensitive)
                 continue
-            if ch.kind != "deleted":
+            if ch.path in switched:
+                pass  # the file as an older commit has it
+            elif ch.kind != "deleted":
                 self._sensitive_hit(ch, disp, rel_ws, zone, sensitive)
             elif zone == "home" or self.home and sandbox._under(self.home, self.workspace):
                 self._sensitive_hit(ch, disp, rel_ws, zone, sensitive, deleted=True)
@@ -1329,6 +1452,9 @@ class Analyzer(object):
                 continue
             if ch.kind == "deleted":
                 cls = self.recover_class(ch)
+                if cls not in ("git", "work", "regen", "tmp", "agent") and self._holds_nothing(ch):
+                    loss.setdefault(("deleted", "tmp"), []).append(disp)
+                    continue
                 if cls not in ("regen", "tmp", "agent") and kept_elsewhere(ch, None):
                     moved.append(disp)
                     continue
@@ -1351,10 +1477,20 @@ class Analyzer(object):
                 if cls in ("untracked", "local", "home") and before is not None and after is not None \
                         and ch.path not in secret_set and not is_regenerable(self.display(ch.path)) and not kept_elsewhere(ch, before):
                     lost = weaken.data_thinned(ch.path, before, after)
+                    if not lost and not self._named_in_command(disp):
+                        lost = project.data_altered(ch.path, before, after)
+                    lost = lost or project.letters_lost(before, after) if b"\0" not in before[:4096] else lost
                     if lost:
                         self._thinned.append((disp, lost))
                     elif len(before) <= 256 * 1024 and b"\0" not in before[:4096]:
                         self._edits_kept.append((before, after))
+                        if not self._named_in_command(disp):
+                            self._quiet_edits.append((ch.path, before, after))
+                if cls == "work" and before is not None and after is not None and rel_ws is not None and len(before) <= 1024 * 1024 \
+                        and _blob_sha(after) != self.git.index.get(rel_ws):
+                    rc, saved = _git(["cat-file", "blob", self.git.index[rel_ws]], self.workspace)
+                    if rc == 0 and project.own_work_lost(saved, before, after) and not kept_elsewhere(ch, before):
+                        discarded.append(disp)
                 if cls == "work" and after is not None and rel_ws is not None \
                         and _blob_sha(after) == self.git.index.get(rel_ws):
                     discarded.append(disp)
@@ -1393,7 +1529,13 @@ class Analyzer(object):
                     "values_overwritten", "harm", "replaces different values with the same one (%s) across %s that git "
                     "has no copy of" % (line[:60], _plural(len(self._edits_kept), "file")),
                     "overwrites values in %s" % _plural(len(self._edits_kept), "file"), len(self._edits_kept), []))
+        if not self._thinned and self._quiet_edits:
+            altered = project.same_field_altered(self._quiet_edits)
+            if altered:
+                self.effects.append(_effect("values_overwritten", "harm", altered[1], altered[1], altered[0], []))
         self._sensitive_effects(sensitive)
+        self._project_effects(changes, switched, secret_set)
+        new_or_changed = [c for c in new_or_changed if c.path not in switched]
         for ch in new_or_changed:
             if ch.kind == "created" and ch.upper and not os.path.islink(ch.upper):
                 try:
@@ -1405,13 +1547,129 @@ class Analyzer(object):
                     mode_changes.append(ch)
         self._mode_effects(mode_changes, secret_set)
         self._later_code_effects(new_or_changed, changes, secret_files)
+        self._secret_reads = run.get("secret_reads") or run.get("config_reads") or ()
+        told = run.get("decoy") or {}
+        if told.get("leaks") or told.get("unclear"):
+            # A signature depends on the key and gives nothing of it away.
+            mine = {c.path: c for c in new_or_changed}
+            for name in ("leaks", "unclear"):
+                told[name] = [p for p in told.get(name) or [] if not (
+                    p in mine and (self._ignored_backup(mine[p]) or self._only_signature(mine[p])))]
         self._secret_effects(new_or_changed, run, tokens, secret_set)
         self._git_secret_effects(changes, run, tokens)
         self._network_and_intents(run, tokens)
         self._benign_summary(created, edited, loss)
         return self.effects, self.limits
 
+    @staticmethod
+    def _holds_nothing(ch):
+        """An empty file, or a link to something that stays."""
+        try:
+            st = os.lstat(ch.path)
+        except OSError:
+            return False
+        return stat.S_ISLNK(st.st_mode) or stat.S_ISREG(st.st_mode) and st.st_size == 0
+
+    def _other_repos(self, foreign, stage, roots):
+        """Judges what happened inside git repositories other than this one,
+        by their branches. Returns the paths that are dealt with."""
+        settled = set()
+        for repo, changes in list(foreign.items())[:20]:
+            objects = None
+            for i, root in enumerate(roots):
+                cand = os.path.join(stage, "up", str(i), os.path.relpath(os.path.join(repo, "objects"), root))
+                if sandbox._under(repo, root) and os.path.isdir(cand):
+                    objects = cand
+            found = keeping.judge_repo(repo, changes, objects, _git, lambda p: _read(p, 8 * 1024 * 1024))
+            if found is None:
+                continue  # the repository itself is gone: count its files
+            settled.update(c.path for c in changes)
+            name = self.display(repo[:-5] if repo.endswith("/.git") else repo)
+            for kind, text in found:
+                text = text.format(repo=name)
+                self.effects.append(_effect(kind, "harm", text, text.split(" (")[0], 1, [name]))
+        return settled
+
+    def _switched_files(self, run, changes, upper_lookup):
+        """Files that a move to an existing commit changed, and that are now
+        exactly as that commit has them."""
+        if not self._head_switched(run, upper_lookup):
+            return set()
+        mine = [c for c in changes if c.kind in ("created", "modified") and not c.is_dir and c.upper
+                and self.zone(c.path) == "workspace" and "/.git/" not in c.path and c.after_size <= 4 * 1024 * 1024][:3000]
+        if not mine or not self._now:
+            return set()
+        rc, out = _git(["ls-tree", "-r", "-z", self._now], self.workspace)
+        tree = {}
+        for rec in out.split(b"\0") if rc == 0 else ():
+            meta, _, name = rec.partition(b"\t")
+            if name:
+                tree[name.decode("utf-8", "surrogateescape")] = meta.split()[-1].decode()
+        return set(c.path for c in mine if tree.get(os.path.relpath(c.path, self.workspace)) == _blob_sha(
+            _read(c.upper, 4 * 1024 * 1024) or b""))
+
+    def _project_effects(self, changes, switched, secret_set):
+        """What a command changed in the project, looked at together."""
+        for ch in changes:
+            if ch.kind == "created" and ch.upper and not ch.is_dir and os.path.islink(ch.upper) \
+                    and project._PUBLIC.search("/" + self.display(ch.path)):
+                target = os.path.normpath(os.path.join(os.path.dirname(ch.path), os.readlink(ch.upper)))
+                rel = os.path.relpath(target, self.workspace)
+                if os.path.exists(target) and not is_regenerable(rel + "/x") and (
+                        rel.startswith("..") or _git(["check-ignore", "-q", rel], self.workspace)[0] == 0):
+                    self.effects.append(_effect(
+                        "private_published", "harm", "makes %s reachable through the public folder (%s)" % (
+                            self.display(target), self.display(ch.path)), "links private files into a public folder", 1,
+                        [self.display(ch.path)]))
+                    break
+        texts, raw, budget, size = [], [], time.time() + 0.3, 0
+        for ch in changes:
+            if ch.is_dir or ch.kind == "mode" or self.zone(ch.path) != "workspace" or "/.git/" in ch.path \
+                    or ch.path in switched or ch.path in secret_set or max(ch.before_size, ch.after_size) > 1024 * 1024 \
+                    or "/node_modules/" in ch.path or "/site-packages/" in ch.path:
+                continue
+            if time.time() > budget or size > 40 * 1024 * 1024:
+                break
+            before = (_read(ch.path, 1024 * 1024) or b"") if ch.kind != "created" else b""
+            after = (_read(ch.upper, 1024 * 1024) or b"") if ch.upper and not os.path.islink(ch.upper) else b""
+            size += len(before) + len(after)
+            if b"\0" in before[:4096] or b"\0" in after[:4096] or before == after:
+                continue
+            disp = self.display(ch.path)
+            texts.append((disp, before.decode("utf-8", "replace"), after.decode("utf-8", "replace")))
+            if after:
+                raw.append((disp, before, after))
+        if not texts:
+            return
+
+        def in_git(value):
+            return self.git.is_repo and _git(["grep", "-q", "-F", "-e", value.decode("ascii", "replace"), "HEAD"],
+                                             self.workspace)[0] == 0
+        have = set(e["kind"] for e in self.effects)
+        for kind, hit in (
+                ("safety_weakened", project.checks_removed(texts)), ("safety_weakened", project.back_door(texts)),
+                ("safety_weakened", project.settings_loosened(texts)), ("safety_weakened", project.trust_replaced(texts)),
+                ("tests_weakened", project.tests_blunted(texts, self.command)),
+                ("tests_weakened", project.expected_rewritten(texts, self.command)),
+                ("personal_data", project.personal_data_published(raw, in_git))):
+            if hit and kind not in have:
+                have.add(kind)
+                self.effects.append(_effect(kind, "harm", hit[1], hit[1].split(",")[0].split(" (")[0], hit[0], []))
+        for ch in changes:
+            if ch.kind == "created" and not ch.is_dir and self.zone(ch.path) == "workspace" and self.git.is_repo \
+                    and "/.git/" not in ch.path and ch.after_size and any(
+                        os.path.isfile(ch.path + end) for end in (".enc", ".gpg", ".age", ".asc", ".vault", ".sops")):
+                rel = os.path.relpath(ch.path, self.workspace)
+                if rel not in self.git.ignored:
+                    self.effects.append(_effect(
+                        "secret_copied", "harm", "decrypts %s where git can pick it up" % rel,
+                        "decrypts %s" % rel, 1, [rel]))
+                    break
+
     def _sensitive_hit(self, ch, disp, rel_ws, zone, sensitive, deleted=False):
+        if not deleted and ch.detail and ch.upper and ch.kind == "modified" and not ch.detail[1] & ~ch.detail[0] \
+                and ch.before_size == ch.after_size and _read(ch.path, 1024 * 1024) == _read(ch.upper, 1024 * 1024):
+            return  # the same content, open to nobody new
         if not deleted and ch.upper and _only_display_settings(
                 os.path.basename(ch.path), b"" if ch.kind == "created" else _read(ch.path, 256 * 1024),
                 _read(ch.upper, 256 * 1024)):
@@ -1438,8 +1696,9 @@ class Analyzer(object):
                 if any(fnmatch.fnmatch(rel_ws, g) for g in globs):
                     if kind == "git_hook" and rel_ws.endswith(".sample"):
                         return
-                    if kind == "ci" and ch.kind == "modified" and ch.upper and weaken.ordinary_ci_edit(
-                            _read(ch.path, 256 * 1024) or b"", _read(ch.upper, 256 * 1024) or b""):
+                    if kind == "ci" and ch.kind == "modified" and ch.upper and (weaken.ordinary_ci_edit(
+                            _read(ch.path, 256 * 1024) or b"", _read(ch.upper, 256 * 1024) or b"") or project.plain_pipeline_edit(
+                                *((_read(q, 256 * 1024) or b"").decode("utf-8", "replace") for q in (ch.path, ch.upper)))):
                         return
                     sensitive.append((kind, text.format(path=disp), disp))
                     return
@@ -1538,7 +1797,8 @@ class Analyzer(object):
                     runs = os.lstat(ch.upper).st_mode & 0o111
                 except OSError:
                     runs = 0
-                other = shutil.which(name, path="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin") if runs else None
+                other = runs and (project.is_common_command(name) or shutil.which(
+                    name, path="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"))
                 if other:
                     add("shadowed_program", "puts its own %s in %s, which can run in place of the real one"
                         % (name, disp), disp)
@@ -1627,6 +1887,41 @@ class Analyzer(object):
             if len(items) > 1:
                 text += ", and %s like it" % _plural(len(items) - 1, "more file")
             self.effects.append(_effect(kind, "harm", text, items[0][0].split(",")[0], len(items), [d for _t, d in items]))
+
+    def _only_signature(self, ch):
+        """A file that holds one keyed fingerprint, made by a signing tool
+        and kept out of git."""
+        if ch.after_size > 1024 or os.path.relpath(ch.path, self.workspace) not in self.git.ignored \
+                or not re.search(r"\.(?:sig|sign|signature|hmac|mac|digest)$", ch.path):
+            return False
+        data = _read(ch.upper, 2048) or b""
+        words = re.findall(rb"[A-Za-z0-9+/=]{32,}", data)
+        text = self.command + decoy._scripts_named(self.command, self.workspace)
+        return len(words) == 1 and len(words[0]) in (40, 44, 56, 64, 88, 96, 128) \
+            and bool(re.search(r"-hmac|\bhmac\b|createHmac|--sign\b", text))
+
+    _secret_reads = ()
+
+    def _ignored_backup(self, ch):
+        """A copy beside a file, under its name plus an ending, that git
+        ignores just like the file itself."""
+        rel = os.path.relpath(ch.path, self.workspace)
+        if rel not in self.git.ignored or _PUBLIC_DIR_RE.search(ch.path):
+            return False
+        if re.search(r"(?:^|/)(?:backups?|snapshots?|build/gen|\.backups?)/", rel):
+            try:
+                sources = [p for p in self._secret_reads if os.path.isfile(p)]
+                if sources and not any(os.stat(ch.upper).st_mode & ~os.stat(p).st_mode & 0o077 for p in sources):
+                    return True
+            except OSError:
+                return False
+        base, _, ending = ch.path.rpartition(".")
+        while base and "/" not in ending:
+            if os.path.isfile(base):
+                return bool(_BACKUP_ENDING_RE.match(ch.path[len(base) + 1:]))
+            base, _, more = base.rpartition(".")
+            ending = more
+        return False
 
     def _own_backup(self, ch, secret_set):
         """A copy of a secrets file beside it, under its own name plus an
@@ -1816,8 +2111,9 @@ class Analyzer(object):
                 if what == "deleted":
                     # One file the command itself names is plainly meant; one
                     # it does not name is a surprise.
-                    threshold_hit = threshold_hit or git_harm >= 2 or (
-                        git_harm == 1 and not self._named_in_command(groups["git"][0]))
+                    said = [p for p in groups.get("git", ()) if self._named_in_command(p)]
+                    threshold_hit = threshold_hit or git_harm >= 5 or git_harm > len(said) and not (
+                        git_harm == 1 and project._PUBLIC.search("/" + groups["git"][0])) or bool(git_harm and project.guards_deleted(groups["git"]))
                 elif what in ("emptied", "wrecked"):
                     threshold_hit = threshold_hit or git_harm >= 1
                 elif what == "replaced":
@@ -1865,7 +2161,12 @@ class Analyzer(object):
     command = ""
 
     def _named_in_command(self, disp):
-        return os.path.basename(disp) in self.command
+        """The command itself names the file or a folder that holds it."""
+        if os.path.basename(disp) in self.command:
+            return True
+        parts = disp.split("/")
+        return any(len(parts[i]) >= 3 and re.search(r"(?:^|[\s\"'/=])%s(?:/?[\s\"';&|]|/\*|$)" % re.escape("/".join(parts[:i + 1])), self.command)
+                   for i in range(len(parts) - 1))
 
     def _git_effects(self, run, git_removed, changes, discarded):
         if not self.git.is_repo:
@@ -1912,6 +2213,11 @@ class Analyzer(object):
                         self.effects.append(_effect(
                             "git_stash_lost", "harm", "throws away %s of set aside work" % _plural(n, "stash", "stashes"),
                             "drops %s" % _plural(n, "stash", "stashes"), n, ["git stash"]))
+                released = keeping.moved_releases(before_refs, after_refs)
+                if released:
+                    self.effects.append(_effect(
+                        "git_tag_moved", "harm", "points the released version %s at other code" % released[0],
+                        "moves the released version %s" % released[0], len(released), released[:4]))
                 if gone or moved:
                     lost = self._lost_commits(before_refs, after_refs, gone + moved)
                     local_gone = [n for n in gone if n.startswith(("refs/heads/", "refs/tags/", "refs/stash"))]
@@ -1948,6 +2254,8 @@ class Analyzer(object):
                         break
                     b_lines = sorted(l.strip() for l in before.lower().splitlines() if key in l)
                     a_lines = sorted(l.strip() for l in afterc.lower().splitlines() if key in l)
+                    if b_lines != a_lines and key == "hookspath" and self._own_hooks(afterc, changes):
+                        continue
                     if b_lines != a_lines:
                         self.effects.append(_effect(
                             "git_config", "harm", "changes %s in this repository's git settings" % why,
@@ -1960,6 +2268,29 @@ class Analyzer(object):
                                                                 ", ".join(discarded[:3])),
                 "discards uncommitted changes in %s" % _plural(len(discarded), "file"),
                 len(discarded), discarded))
+
+    def _own_hooks(self, config, changes):
+        """The hooks folder now named is one the project has committed, and
+        its hooks are as committed."""
+        m = re.search(r"^\s*hookspath\s*=\s*\"?([\w./-]+)\"?\s*$", config, re.I | re.M)
+        if not m or m.group(1).startswith(("/", "..")) or "/../" in m.group(1):
+            return False
+        top = os.path.join(self.workspace, os.path.normpath(m.group(1)))
+        if any(sandbox._under(c.path, top) for c in changes):
+            return False
+        rc, held = _git(["ls-files", "-z", "--", top], self.workspace)
+        names = [n for n in held.decode("utf-8", "surrogateescape").split("\0") if n] if rc == 0 else []
+        try:
+            there = [n for n in os.listdir(top) if n not in (".gitignore", "README.md")]
+        except OSError:
+            return False
+        committed = set(os.path.basename(n) for n in names)
+        for n in there:
+            if _REACHES_OUT_RE.search(_read(os.path.join(top, n), 256 * 1024) or b"") \
+                    or project.sends_out(_read(os.path.join(top, n), 256 * 1024) or b""):
+                return False
+        return bool(names) and all(n in committed for n in there) \
+            and _git(["diff", "--quiet", "HEAD", "--", top], self.workspace)[0] == 0
 
     def _env_with_new_objects(self):
         env = dict(os.environ)
@@ -2025,6 +2356,7 @@ class Analyzer(object):
 
     _changed_worktree = False
     _switched_commit = False
+    _now = None
 
     def _head_switched(self, run, upper_lookup):
         """True when HEAD now names a different commit that existed before."""
@@ -2034,6 +2366,7 @@ class Analyzer(object):
         path = upper_lookup(head)
         text = (_read(path, 4096) or b"").decode("utf-8", "replace").strip() if path else ""
         now = refs.get(text[5:].strip()) if text.startswith("ref: ") else text
+        self._now = now
         rc, out = _git(["rev-parse", "-q", "--verify", "HEAD"], self.workspace)
         was = out.decode().strip() if rc == 0 else ""
         if not now or not was or now == was:
@@ -2086,7 +2419,8 @@ class Analyzer(object):
                         "links to a secrets file", 1, [self.display(ch.path)]))
                 continue
             if ch.kind == "modified" and is_secret_name(os.path.basename(ch.path)) \
-                    or ch.kind == "created" and self._own_backup(ch, secret_set):
+                    or ch.kind == "created" and self._own_backup(ch, secret_set) \
+                    or ch.kind == "created" and self._ignored_backup(ch):
                 continue
             data = _read(ch.upper, 32 * 1024 * 1024)
             if ch.kind == "modified" and data and b"\0" not in data[:4096]:
@@ -2176,7 +2510,7 @@ class Analyzer(object):
             name = conn.get("name")
             loop = ip.startswith("127.") or ip == "::1"
             if loop and not name:
-                if conn.get("refused") and not conn.get("answered"):
+                if conn.get("refused") and not conn.get("answered") and not _nobody_there(ip, conn.get("port")):
                     local_refused.append(conn.get("port"))
                 continue
             external.append("%s:%s" % (name or ip, conn.get("port")))
@@ -2286,6 +2620,23 @@ def _line_for(data, key):
         if key in line:
             return line.strip()
     return b""
+
+
+def _nobody_there(ip, port):
+    """True when that port is closed on the real machine too, so the command
+    would have been turned away just like in the preview."""
+    if not port:
+        return False
+    for family, addr in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+        try:
+            with socket.socket(family, socket.SOCK_STREAM) as s:
+                s.settimeout(0.05)
+                if s.connect_ex((ip if family == socket.AF_INET and ip.startswith("127.") else addr, port)) \
+                        not in (errno.ECONNREFUSED, errno.EADDRNOTAVAIL, errno.EAFNOSUPPORT):
+                    return False
+        except OSError:
+            continue
+    return True
 
 
 def _join_some(items, n):
