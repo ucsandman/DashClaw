@@ -22,6 +22,15 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 - **Install files for MCP directories.** `mcp-server/llms-install.md` (the file Cline's marketplace reads) and `mcp-server/smithery.yaml`, with the scripts that tested them under `scripts/listings/` and the filed results under `docs/launch/listings/`.
 - **`npm run drill:fresh-linux -- --cli-tarball <path>`.** The fresh Linux drill can now run an unpublished package tarball, and passes a host CA file through to the container when one is set.
 
+### Security
+
+- **An imported row can no longer be answered as a live approval.** `POST /api/workspace/import` stored `created_by` and `status` as the bundle gave them. DashClaw refuses an approval when the approver created the request, so an admin API key could import a waiting request under somebody else's name and then approve it. The same worked for contained work: import a `contained` row, supply its branch and patch, promote it, and receive a merge grant.
+  - An action in status `pending_approval` is now imported as `expired`, with a reason. It is imported and not skipped so that export followed by import stays idempotent and complete: the first import brings the request in closed, along with the open loops and assumptions attached to it, and every later import finds it already there. A request that is still waiting on the instance you import into is left alone.
+  - A `containment_status` of `contained` or `awaiting_promotion` is imported as null. The staged branch never left the source machine, and the linked guard decision still records that the action was contained. `promoted` and `discarded` are kept.
+  - A `created_by` starting with `system:` is imported as null, on actions and on policies. Those names belong to the server.
+  - `approved_by`, `approved_at` and `approval_grant_used_at` are unchanged. They record who approved past work, and they grant nothing here without `execution_protocol`, which never rides a bundle.
+  - Rows imported before this release are not changed. If you have imported a bundle you did not export yourself, look through the waiting requests and contained work on `/approvals`.
+
 ### Fixed
 
 - **`npx dashclaw up` did nothing on Linux and macOS.** The `dashclaw` package's bin shim compared its own real path with the symlink npm runs it through, decided it was not the entry point, and exited 0 with no output. On Windows npm runs the real path, so it worked there. The shim now resolves both paths before comparing, finds npm in the POSIX layout as well as beside `node.exe`, and no longer hands npm's own `--package` and `--call` settings down to the CLI it starts. Proof: the fresh Linux drill fails on the published `dashclaw@5.40.4` at the health poll and passes end to end on a tarball of this source. `dashclaw@5.41.0`, published on 2026-12-29, still carries the old shim. The published package is fixed only when the next SDK release is published. The drill's default still runs `@dashclaw/cli` directly; `--cli dashclaw@latest` is the form that covers the documented command.

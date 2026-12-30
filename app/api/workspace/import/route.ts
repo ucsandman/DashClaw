@@ -14,6 +14,9 @@ import {
  * (roadmap v7.2) into THIS org. Idempotent: rows already present (by
  * per-table dedupe key, org-scoped) are skipped, so re-import is safe.
  * Body: the JSON produced by GET /api/workspace/export.
+ * Imported rows are history: a request still waiting for approval arrives as
+ * `expired`, unresolved containment is dropped, and a reserved `system:`
+ * created_by is cleared, so nothing in a bundle can be approved here.
  * API keys, OAuth tokens, and secret values never ride a bundle.
  */
 export async function POST(request: Request) {

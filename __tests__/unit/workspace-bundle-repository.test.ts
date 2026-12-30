@@ -9,6 +9,7 @@ import {
   stampTrialExported,
   importWorkspaceBundle,
   BundleValidationError,
+  IMPORTED_APPROVAL_EXPIRED_ERROR,
 } from '@/lib/repositories/workspace-bundle.repository';
 import type { SqlTag } from '@/lib/types/db';
 
@@ -238,5 +239,89 @@ describe('importWorkspaceBundle inserts', () => {
 
     for (const column of SOURCE_INSTANCE_ACTION_AUTHORITY) expect(calls[0]!.text).not.toContain(column);
     expect(calls[0]!.params).toEqual(['org_t', 'act_source']);
+  });
+});
+
+// An imported row is history: nobody on this instance is waiting on it, so it
+// must never arrive in a state somebody here could answer. The full attacks
+// run through the route handlers against PostgreSQL in
+// __tests__/integration/workspace-import-approvals.test.ts.
+describe('importWorkspaceBundle never imports something a person could answer', () => {
+  /** Import one row and return what was bound for each column. */
+  async function importOne(table: string, row: Record<string, unknown>) {
+    const { sql, calls } = makeSql(() => [1]);
+    const { counts } = await importWorkspaceBundle(sql, 'org_t', emptyBundle({ [table]: [row] }));
+    expect(counts[table]).toEqual({ imported: 1, skipped: 0 });
+    const columns = /\(([^)]*)\)/.exec(calls[0]!.text)![1]!.split(', ').map((c) => c.replaceAll('"', ''));
+    return Object.fromEntries(columns.map((c, i) => [c, calls[0]!.params![i]]));
+  }
+  const action = (over: Record<string, unknown>) =>
+    importOne('action_records', { action_id: 'act_1', agent_id: 'ag_1', action_type: 'deploy', ...over });
+
+  it.each([
+    ['system:approval-channel-test', null],
+    ['system:', null],
+    [['system:approval-channel-test'], null],
+    [{ toString: 'x' }, null],
+    ['key_abc', 'key_abc'],
+    ['operator', 'operator'],
+    ['ecosystem:bot', 'ecosystem:bot'],
+    [null, null],
+  ])('created_by %j is stored as %j', async (given, stored) => {
+    expect((await action({ created_by: given })).created_by).toBe(stored);
+    // guard_policies is the other bundle table that carries a created_by.
+    const policy = await importOne('guard_policies', { id: 'gp_1', name: 'p', policy_type: 't', rules: '{}', created_by: given });
+    expect(policy.created_by).toBe(stored);
+  });
+
+  it('a pending_approval row lands expired, with a reason, and keeps the rest of the record', async () => {
+    const row = await action({ status: 'pending_approval', created_by: 'key_agent', declared_goal: 'ship it' });
+    expect(row).toMatchObject({
+      status: 'expired',
+      error_message: IMPORTED_APPROVAL_EXPIRED_ERROR,
+      created_by: 'key_agent',
+      declared_goal: 'ship it',
+    });
+    // No expiry stamp on the source row (legacy) means none is invented.
+    expect(row).not.toHaveProperty('approval_expires_at');
+  });
+
+  it('a non-string status never reaches the driver, which could flatten it to pending_approval', async () => {
+    expect((await action({ status: ['pending_approval'] })).status).toBeNull();
+  });
+
+  it('the wait window of an expired import never ends in the future', async () => {
+    const past = '2026-07-05T00:00:00.000Z';
+    expect((await action({ status: 'pending_approval', approval_expires_at: past })).approval_expires_at).toBe(past);
+    for (const open of ['2999-01-01T00:00:00.000Z', 'infinity']) {
+      const row = await action({ status: 'pending_approval', approval_expires_at: open });
+      expect(Date.parse(String(row.approval_expires_at))).toBeLessThanOrEqual(Date.now());
+    }
+  });
+
+  it.each(['running', 'pending', 'blocked', 'completed', 'failed', 'cancelled', 'expired', 'unknown'])(
+    'status "%s" is not a live approval and imports unchanged',
+    async (status) => {
+      const row = await action({ status, error_message: 'as exported', approval_expires_at: '2999-01-01T00:00:00.000Z' });
+      expect(row).toMatchObject({ status, error_message: 'as exported', approval_expires_at: '2999-01-01T00:00:00.000Z' });
+    },
+  );
+
+  it.each([
+    ['contained', null],
+    ['awaiting_promotion', null],
+    [['contained'], null],
+    ['promoted', 'promoted'],
+    ['discarded', 'discarded'],
+  ])('containment_status %j is stored as %j', async (given, stored) => {
+    expect((await action({ status: 'running', containment_status: given })).containment_status).toBe(stored);
+  });
+
+  it('a resolved approval keeps who approved it and when', async () => {
+    const approval = {
+      status: 'completed', approved_by: 'usr_1',
+      approved_at: '2026-07-05T00:00:00.000Z', approval_grant_used_at: '2026-07-05T00:01:00.000Z',
+    };
+    expect(await action(approval)).toMatchObject(approval);
   });
 });
