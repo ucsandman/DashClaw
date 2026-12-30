@@ -87,3 +87,17 @@ describe('PolicyRuleBuilderSection — custom action type input', () => {
     expect(screen.getByLabelText('Custom action type')).toBeTruthy();
   });
 });
+
+describe('PolicyRuleBuilderSection — host or folder', () => {
+  it.each(['require_approval', 'block_action_type', 'warn_action_type'])('can be typed for %s', (type) => {
+    render(<Harness type={type} actionTypes={['api']} />);
+    const input = screen.getByLabelText(/Host or folder/);
+    fireEvent.change(input, { target: { value: 'pay.example.com' } });
+    expect(input.value).toBe('pay.example.com');
+  });
+
+  it('is not offered for a rule that has no use for it', () => {
+    render(<Harness type="rate_limit" />);
+    expect(screen.queryByLabelText(/Host or folder/)).toBeNull();
+  });
+});

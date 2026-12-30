@@ -2,20 +2,22 @@
 import { getSql } from '../../db';
 import { getSetupStatus } from '../../setupStatus.mjs';
 import { KNOWN_POLICY_TYPES } from '../../guard';
+import { ruleScopeProblem } from '../../rule-scope';
 
 const STALENESS_DAYS = 7;
 
-// Static integrity validation for one policy row: the same three conditions
-// under which the guard engine silently skips an ACTIVE policy at evaluation
-// time (unknown type / malformed rules / malformed agent_ids). A policy that
-// trips any of these is on in the UI while enforcing nothing.
+// Static integrity validation for one policy row: the same conditions under
+// which an ACTIVE policy never takes effect at evaluation time (unknown type /
+// malformed rules / unreadable host or folder / malformed agent_ids). A policy
+// that trips any of these is on in the UI while enforcing nothing.
 function policyIntegrityProblems(policy) {
   const problems = [];
   if (!KNOWN_POLICY_TYPES.includes(policy.policy_type)) {
     problems.push(`unknown policy_type "${policy.policy_type}"`);
   }
   try {
-    JSON.parse(policy.rules);
+    const scopeProblem = ruleScopeProblem(policy.policy_type, JSON.parse(policy.rules));
+    if (scopeProblem) problems.push(scopeProblem.replace(/\.$/, ''));
   } catch {
     problems.push('rules is not valid JSON');
   }

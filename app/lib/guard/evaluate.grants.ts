@@ -16,6 +16,7 @@ import type { GuardPhaseDeps } from './evaluate.types';
 import { permissionBinding, permissionMode, permissionRiskCovered, permissionTask, samePermissionBinding } from './scoped-permissions';
 import type { TaskRevision } from './scoped-permissions';
 import { getActivePermissionTask } from '../repositories/scoped-permissions.repository';
+import { ruleScopeProblem } from '../rule-scope';
 
 // A policy that is ACTIVE but cannot run is a silent-enforcement gap: the
 // operator sees it listed as on while it governs nothing. Surface it on every
@@ -62,7 +63,12 @@ export async function runLocalPolicies(
     }
 
     const result = await evaluatePolicy(policy, rules, context, sql, orgId, adjustedRiskScore);
-    if (!result) continue;
+    if (!result) {
+      // The agent reads this warning, so it does not repeat the scope: an
+      // address can hold a password. /policies shows the text and the reason.
+      if (ruleScopeProblem(policy.policy_type, rules)) notePolicyUnenforceable(acc, policy, 'its host or folder cannot be read. Correct it on /policies');
+      continue;
+    }
     applyResult(result, policy, acc);
     if (result.nonFabrication) {
       acc.nonFabEvidence.push(result.nonFabrication);

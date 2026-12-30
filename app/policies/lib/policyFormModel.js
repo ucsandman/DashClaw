@@ -186,6 +186,17 @@ function serializeAgentIds(agentIds) {
   return Array.isArray(agentIds) && agentIds.length > 0 ? JSON.stringify(agentIds) : null;
 }
 
+/** Keep the host or folder a rule is limited to, when it has one. */
+function withTarget(form, rules) {
+  const prefix = cleanString(form.targetPrefix);
+  return prefix ? { ...rules, target_prefix: prefix } : rules;
+}
+
+function targetText(form) {
+  const prefix = cleanString(form.targetPrefix);
+  return prefix ? ` on ${prefix}` : '';
+}
+
 // --- Per-type handlers --------------------------------------------------------
 // One entry per policy type, co-locating the two type-specific concerns:
 //   compile(form)          -> the stored `rules` object
@@ -210,16 +221,16 @@ const POLICY_TYPE_HANDLERS = {
     },
   },
   require_approval: {
-    compile: (form) => ({ action_types: form.actionTypes || [], action: 'require_approval' }),
-    summary: (form, scoped) => `Require approval for ${actionListText(form.actionTypes)} actions${scoped}.`,
+    compile: (form) => withTarget(form, { action_types: form.actionTypes || [], action: 'require_approval' }),
+    summary: (form, scoped) => `Require approval for ${actionListText(form.actionTypes)} actions${targetText(form)}${scoped}.`,
   },
   block_action_type: {
-    compile: (form) => ({ action_types: form.actionTypes || [], action: 'block' }),
-    summary: (form, scoped) => `Block ${actionListText(form.actionTypes)} actions entirely${scoped}.`,
+    compile: (form) => withTarget(form, { action_types: form.actionTypes || [], action: 'block' }),
+    summary: (form, scoped) => `Block ${actionListText(form.actionTypes)} actions${targetText(form) || ' entirely'}${scoped}.`,
   },
   warn_action_type: {
-    compile: (form) => ({ action_types: form.actionTypes || [] }),
-    summary: (form, scoped) => `Warn on ${actionListText(form.actionTypes)} actions${scoped}.`,
+    compile: (form) => withTarget(form, { action_types: form.actionTypes || [] }),
+    summary: (form, scoped) => `Warn on ${actionListText(form.actionTypes)} actions${targetText(form)}${scoped}.`,
   },
   allow_grant: {
     compile: (form) => {
