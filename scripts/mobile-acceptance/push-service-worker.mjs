@@ -13,6 +13,10 @@
  * and this script hands the same bytes to the browser) and the finger on the
  * notification (the click event is dispatched inside the worker, because no
  * browser lets a script press an operating system notification).
+ *
+ * Phone notifications and Slack are switched to "answer any request" while it
+ * runs, then phone notifications go back to the strict default for the last
+ * checks. The switches are put back as they were at the end.
  */
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -21,6 +25,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { everyChannelOpen, switchKey, withPolicy } from './policy.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
@@ -104,6 +109,10 @@ async function main() {
   if (!fs.existsSync(STACK)) throw new Error('The stack is not running. Start it with: npm run channels:demo');
   const stack = JSON.parse(fs.readFileSync(STACK, 'utf8'));
   const secrets = JSON.parse(fs.readFileSync(stack.secrets_file, 'utf8'));
+  await withPolicy({ dashclaw: stack.urls.dashclaw, password: secrets.admin_password }, everyChannelOpen(), (admin) => run(stack, secrets, admin));
+}
+
+async function run(stack, secrets, admin) {
   const { dashclaw, hub } = stack.urls;
   const headers = { 'content-type': 'application/json', 'x-api-key': secrets.api_key };
   const nonce = crypto.randomBytes(4).toString('hex');
@@ -246,6 +255,25 @@ async function main() {
       const pressed = await press(id, 'approve');
       check('Signed out: pressing Approve decides nothing and opens the page', (await statusOf(id)).status === 'pending_approval' && pressed.opened.length === 1, pressed);
       await context.addCookies(cookies);
+    }
+
+    // ── The strict default ──
+    {
+      const id = await create();
+      const before = await shown(id);
+      await admin.apply({ [switchKey('push')]: 'false' });
+      const pressed = await press(id, 'approve');
+      check('Switched off after it was sent: pressing Approve decides nothing and opens the page',
+        before?.actions.join() === 'Approve,Deny' && (await statusOf(id)).status === 'pending_approval' && pressed.opened.length === 1, { before, pressed });
+    }
+    {
+      const id = await create({ risk_score: 85, reversible: false });
+      const note = await shown(id);
+      const sent = (await inbox(id, 'approval'))?.data ?? '';
+      check('Strict: a high risk request offers only Review and carries nothing the agent wrote',
+        note?.actions.join() === 'Review' && !sent.includes(nonce) && !sent.includes('Harmless'), note);
+      const pressed = await press(id, 'review');
+      check('Strict: Review opens that request in the app and decides nothing', pressed.opened[0] === `/approve?focus=${id}` && (await statusOf(id)).status === 'pending_approval', pressed);
     }
 
     // ── Turning it off ──

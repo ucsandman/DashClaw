@@ -11,6 +11,10 @@
  * (h.calls), which is how the ORDER of the pipeline is asserted: nothing is
  * claimed or resolved before verifyCallback has returned a decision, and the
  * nonce is claimed before the target.
+ *
+ * The fixture request is a risky deploy, which a strict channel never answers,
+ * so the round trip tests run with "answer any request" switched on. The last
+ * two sections run with nothing switched on, which is how a new org starts.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -140,6 +144,10 @@ const h = vi.hoisted(() => {
       maybeFail('getActionStatus');
       return copy(actions.get(`${orgId}|${actionId}`));
     },
+    async getActionRecord(_sql: unknown, orgId: string, actionId: string) {
+      maybeFail('getActionRecord');
+      return copy(actions.get(`${orgId}|${actionId}`));
+    },
     async getActionSummary(_sql: unknown, orgId: string, actionId: string) {
       return copy(actions.get(`${orgId}|${actionId}`));
     },
@@ -160,6 +168,22 @@ const h = vi.hoisted(() => {
       row.status = data.newStatus;
       approvals.push({ orgId, actionId, decision: data.decision, userId: data.userId, newStatus: data.newStatus });
       return copy(row);
+    },
+  };
+
+  // What the channel gate reads besides the action and the settings.
+  const guards = new Map<string, Record<string, unknown>>();
+  const members = new Map<string, Array<{ id: string; name: string; email: string; role: string }>>();
+  const guardRepo = {
+    async getGuardDecisionById(_sql: unknown, orgId: string, id: string) {
+      maybeFail('getGuardDecisionById');
+      return guards.get(`${orgId}|${id}`) ?? null;
+    },
+  };
+  const teamRepo = {
+    async getTeamOrgAndMembers(_sql: unknown, orgId: string) {
+      maybeFail('getTeamOrgAndMembers');
+      return { org: { id: orgId }, members: members.get(orgId) ?? [] };
     },
   };
 
@@ -230,8 +254,8 @@ const h = vi.hoisted(() => {
   Object.assign(adapters.find((a) => a.id === 'teams')!, { buttonTokens: true });
 
   return {
-    tokens, actions, settings, nonces, calls, approvals, fail, afterQueue, verify, readiness, withoutVerify, seen, replay,
-    tokenRepo, actionRepo, settingsRepo, replayRepo, adapters,
+    tokens, actions, settings, guards, members, nonces, calls, approvals, fail, afterQueue, verify, readiness, withoutVerify, seen, replay,
+    tokenRepo, actionRepo, guardRepo, teamRepo, settingsRepo, replayRepo, adapters,
     clear: vi.fn(async (..._args: unknown[]) => {}),
     logActivity: vi.fn(async (..._args: unknown[]) => {}),
     getSql: vi.fn(),
@@ -249,9 +273,11 @@ vi.mock('@/lib/approval-channels/registry', () => ({
 }));
 vi.mock('@/lib/repositories/approval-channel-tokens.repository', () => h.tokenRepo);
 vi.mock('@/lib/repositories/actions.repository', () => h.actionRepo);
+vi.mock('@/lib/repositories/guardrails.repository', () => h.guardRepo);
+vi.mock('@/lib/repositories/orgsTeam.repository', () => h.teamRepo);
 vi.mock('@/lib/repositories/settings.repository', () => h.settingsRepo);
 vi.mock('@/lib/repositories/jti-replay.repository', () => h.replayRepo);
-vi.mock('@/lib/audit', () => ({ logActivity: h.logActivity }));
+vi.mock('@/lib/audit', () => ({ logActivityStrict: h.logActivity }));
 vi.mock('@/lib/events', () => ({ EVENTS: { ACTION_UPDATED: 'action.updated' }, publishOrgEvent: vi.fn(async () => {}) }));
 vi.mock('@/lib/webhooks', () => ({ fireWebhooksForApproval: vi.fn(async () => {}) }));
 vi.mock('@/lib/guard/calibration-feedback', () => ({ ingestApprovalAdjudication: vi.fn(async () => {}) }));
@@ -260,6 +286,8 @@ vi.mock('@/lib/approvalNotifications', () => ({ clearApprovalNotifications: h.cl
 import { POST } from '@/api/approval-channels/[channel]/route';
 import { buttonTokensFor, hashLinkToken, linkIntentProof, mintLinkToken } from '@/lib/approval-channels/tokens';
 import { storedActorId } from '@/lib/approval-channels/message';
+import { answerAnyKey } from '@/lib/approval-channels/policy-settings';
+import { computeActContentHash } from '@/lib/act-content-hash';
 import type { SqlTag } from '@/lib/types/db';
 
 const SECRET = 'core-route-test-secret-0123456789';
@@ -288,7 +316,7 @@ const sql = Object.assign(
 /** Calls that read or change who may answer what. None of these may happen before a verified decision. */
 const NONCE = 'checkAndRecord';
 const TOKEN_CALLS = ['findLiveTokenByReplyCode', 'getChannelToken', 'consumeChannelToken', 'releaseChannelToken'];
-const ACTION_CALLS = ['getActionStatus', 'recordApproval', 'expireOverdueApproval'];
+const ACTION_CALLS = ['getActionStatus', 'getActionRecord', 'recordApproval', 'expireOverdueApproval'];
 const STATEFUL = [NONCE, ...TOKEN_CALLS, ...ACTION_CALLS];
 
 interface Issued {
@@ -349,6 +377,10 @@ const statusOf = (orgId: string, actionId: string) => h.actions.get(`${orgId}|${
 const configure = (orgId: string, values: Record<string, string>) => {
   h.settings.set(orgId, { ...(h.settings.get(orgId) ?? {}), ...values });
 };
+/** "Answer any request", the way an admin switches it on in Integrations. */
+const ANSWER_ANY = Object.fromEntries(
+  (['slack', 'teams', 'email', 'sms', 'pagerduty'] as const).map((channel) => [answerAnyKey(channel), 'true']),
+);
 
 const responded: ResolveOutcome[] = [];
 
@@ -435,6 +467,8 @@ beforeEach(() => {
   h.tokens.clear();
   h.actions.clear();
   h.settings.clear();
+  h.guards.clear();
+  h.members.clear();
   h.nonces.clear();
   h.calls.length = 0;
   h.approvals.length = 0;
@@ -451,7 +485,7 @@ beforeEach(() => {
   h.getSql.mockReset();
   h.getSql.mockReturnValue(sql);
   for (const orgId of [ORG, OTHER_ORG]) {
-    configure(orgId, { APPROVAL_EMAIL_TO: ANN, SMS_APPROVER_NUMBERS: PHONE });
+    configure(orgId, { APPROVAL_EMAIL_TO: ANN, SMS_APPROVER_NUMBERS: PHONE, ...ANSWER_ANY });
   }
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -749,9 +783,21 @@ describe.each(CALLBACK_CHANNELS)('POST /api/approval-channels/%s: decisions', (c
       orgId: ORG, actionId: ACTION, decision: 'allow', resolvedBy: s.actor, resolvedVia: channel,
     }));
     expect(h.logActivity).toHaveBeenCalledWith(
-      expect.objectContaining({ orgId: ORG, actorId: s.actor, action: 'action.allowed', resourceId: ACTION }),
+      expect.objectContaining({
+        orgId: ORG, actorId: s.actor, action: 'action.allowed', resourceId: ACTION,
+        details: expect.objectContaining({ decision: 'allow', channel, channel_actor: s.actor }),
+      }),
       sql,
     );
+  });
+
+  it('the message the answer was pressed on reaches the clean up, so a reminder copy is told apart', async () => {
+    const s = await scenario(channel);
+    addAction();
+    onVerify(channel, async () => ({ ...decisionFor({ target: s.target, actor: s.actor }), messageId: 'msg-2' } as VerifiedCallback));
+    await post(channel, s.body);
+    await flushAfter();
+    expect(h.clear).toHaveBeenCalledWith(sql, expect.objectContaining({ answeredMessageId: 'msg-2' }));
   });
 
   it('a verified deny resolves to failed', async () => {
@@ -787,6 +833,7 @@ describe.each(CALLBACK_CHANNELS)('POST /api/approval-channels/%s: decisions', (c
     const nonceAt = calls.indexOf(NONCE);
     const tokenAt = calls.findIndex((c) => TOKEN_CALLS.includes(c));
     const readAt = calls.indexOf('getActionStatus');
+    const gateAt = calls.indexOf('getActionRecord');
     const recordAt = calls.indexOf('recordApproval');
     const respondAt = calls.indexOf('respond:resolved');
     expect(nonceAt).toBeGreaterThan(verifyEnd);
@@ -797,7 +844,8 @@ describe.each(CALLBACK_CHANNELS)('POST /api/approval-channels/%s: decisions', (c
       expect(readAt).toBeGreaterThan(calls.indexOf('consumeChannelToken'));
     }
     expect(readAt).toBeGreaterThan(nonceAt);
-    expect(recordAt).toBeGreaterThan(readAt);
+    expect(gateAt).toBeGreaterThan(readAt);
+    expect(recordAt).toBeGreaterThan(gateAt);
     expect(respondAt).toBeGreaterThan(recordAt);
   });
 
@@ -1515,5 +1563,141 @@ describe('POST /api/approval-channels/link', () => {
     ]);
     expect(results.filter((r) => r.status === 200)).toHaveLength(1);
     expect(h.approvals).toHaveLength(1);
+  });
+});
+
+/** A request a strict channel may answer: a bound, read only shell command an API key asked for. */
+function addEligible(over: Record<string, unknown> = {}) {
+  const act = { kind: 'shell', command: 'pwd' };
+  const row = addAction();
+  Object.assign(row, {
+    agent_id: 'codex',
+    action_type: 'review',
+    declared_goal: 'Bash: pwd',
+    risk_score: 20,
+    systems_touched: '["shell"]',
+    side_effects: '[]',
+    artifacts_created: '[]',
+    act_content_hash: computeActContentHash(act),
+    guard_decision_id: 'gd_1',
+    ...over,
+  });
+  h.guards.set(`${ORG}|gd_1`, { id: 'gd_1', decision: 'require_approval', agent_id: 'codex', context: { act } });
+}
+
+const strict = (values: Record<string, string> = {}) => {
+  h.settings.set(ORG, { APPROVAL_EMAIL_TO: ANN, SMS_APPROVER_NUMBERS: PHONE, ...values });
+};
+/** An admin linked this channel identity to the DashClaw admin usr_ann. */
+const link = (actor: string) => {
+  h.members.set(ORG, [{ id: 'usr_ann', name: 'Ann', email: ANN, role: 'admin' }]);
+  return { APPROVAL_APPROVER_LINKS: JSON.stringify({ [actor]: 'usr_ann' }) };
+};
+
+describe.each(CALLBACK_CHANNELS)('POST /api/approval-channels/%s: strict, the default', (channel) => {
+  it('an authentic answer to a risky request records nothing and says so', async () => {
+    const s = await scenario(channel);
+    addAction();
+    strict(link(s.actor));
+    onVerify(channel, async () => decisionFor({ target: s.target, actor: s.actor }));
+    const res = await post(channel, s.body);
+    expect(await res.json()).toEqual({ outcome: 'review_required' });
+    expect(responded).toEqual([{ status: 'review_required' }]);
+    expect(statusOf(ORG, ACTION)).toBe('pending_approval');
+    expect(h.approvals).toEqual([]);
+    expect(h.calls).not.toContain('recordApproval');
+    expect(h.afterQueue).toHaveLength(0);
+  });
+
+  it('a linked admin answers an eligible request, recorded as that admin and audited with the channel identity', async () => {
+    const s = await scenario(channel);
+    addEligible();
+    strict(link(s.actor));
+    onVerify(channel, async () => decisionFor({ target: s.target, actor: s.actor }));
+    expect(await (await post(channel, s.body)).json()).toEqual({ outcome: 'resolved' });
+    expect(h.approvals).toEqual([{ orgId: ORG, actionId: ACTION, decision: 'allow', userId: 'usr_ann', newStatus: 'running' }]);
+    await flushAfter();
+    expect(h.logActivity).toHaveBeenCalledWith(expect.objectContaining({
+      actorId: 'usr_ann', details: expect.objectContaining({ channel, channel_actor: s.actor }),
+    }), sql);
+  });
+
+  it('the same eligible request is not answered by someone who is linked to nobody', async () => {
+    const s = await scenario(channel);
+    addEligible();
+    strict();
+    onVerify(channel, async () => decisionFor({ target: s.target, actor: s.actor }));
+    expect(await (await post(channel, s.body)).json()).toEqual({ outcome: 'review_required' });
+    expect(statusOf(ORG, ACTION)).toBe('pending_approval');
+    expect(h.approvals).toEqual([]);
+  });
+
+  it('switching "answer any request" off again stops a message that is already out', async () => {
+    const s = await scenario(channel);
+    addAction();
+    onVerify(channel, async () => decisionFor({ target: s.target, actor: s.actor }));
+    configure(ORG, { [answerAnyKey(channel)]: 'false' });
+    expect(await (await post(channel, s.body)).json()).toEqual({ outcome: 'review_required' });
+    expect(statusOf(ORG, ACTION)).toBe('pending_approval');
+    expect(h.approvals).toEqual([]);
+  });
+
+  it('a refusal gives a typed code back for somebody who may answer, and keeps a button spent', async () => {
+    const s = await scenario(channel);
+    addEligible();
+    strict();
+    onVerify(channel, async () => decisionFor({ target: s.target, actor: s.actor }));
+    expect(await (await post(channel, s.body)).json()).toEqual({ outcome: 'review_required' });
+    const typed = 'replyCode' in s.target;
+    expect(h.calls.filter((c) => c === 'releaseChannelToken')).toHaveLength(typed ? 1 : 0);
+  });
+
+  it.each(['getActionRecord', 'getGuardDecisionById', 'getTeamOrgAndMembers'])('resolves nothing when %s fails', async (name) => {
+    const s = await scenario(channel);
+    addEligible();
+    strict(link(s.actor));
+    h.fail[name] = 1;
+    onVerify(channel, async () => decisionFor({ target: s.target, actor: s.actor }));
+    expect(await (await post(channel, s.body)).json()).toEqual({ outcome: 'error' });
+    expect(statusOf(ORG, ACTION)).toBe('pending_approval');
+    expect(h.approvals).toEqual([]);
+  });
+});
+
+describe('POST /api/approval-channels/link: strict, the default', () => {
+  const body = (token: string, intent: 'preview' | 'allow' | 'deny') => JSON.stringify({
+    id: token.split('.')[1], intent, proof: linkIntentProof(token, intent),
+  });
+
+  it.each(['allow', 'deny'] as const)('answers 403 for %s on a request that needs the full review', async (intent) => {
+    addAction();
+    strict(link(`email:${ANN}`));
+    const minted = await issue();
+    const res = await post('link', body(minted.token, intent), '');
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ outcome: { status: 'review_required' } });
+    expect(statusOf(ORG, ACTION)).toBe('pending_approval');
+    expect(h.approvals).toEqual([]);
+  });
+
+  it('a preview answers 200, says it needs review and carries nothing the agent wrote', async () => {
+    addAction();
+    strict(link(`email:${ANN}`));
+    const minted = await issue();
+    const res = await post('link', body(minted.token, 'preview'), '');
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(JSON.parse(text)).toMatchObject({ state: 'review', action: { declared_goal: '', agent_id: 'See DashClaw' } });
+    expect(text).not.toContain('billing');
+    expect(text).not.toContain('deploy-bot');
+  });
+
+  it('a linked admin answers an eligible request once: 200, then 409', async () => {
+    addEligible();
+    strict(link(`email:${ANN}`));
+    const minted = await issue();
+    expect((await post('link', body(minted.token, 'allow'), '')).status).toBe(200);
+    expect(h.approvals).toEqual([{ orgId: ORG, actionId: ACTION, decision: 'allow', userId: 'usr_ann', newStatus: 'running' }]);
+    expect((await post('link', body(minted.token, 'allow'), '')).status).toBe(409);
   });
 });

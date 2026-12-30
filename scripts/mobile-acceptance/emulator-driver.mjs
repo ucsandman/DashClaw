@@ -590,6 +590,7 @@ const LINK_VIEWS = [
   ['decided_deny', 'Denied. The agent was stopped.'],
   ['answered', 'Already answered'],
   ['expired', 'This approval expired'],
+  ['review', 'Answer this one in DashClaw'],
   ['invalid', 'This link is not valid'],
   ['failed', 'No answer from DashClaw'],
 ];

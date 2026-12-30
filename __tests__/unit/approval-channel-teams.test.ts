@@ -13,7 +13,8 @@ import {
   parseConversationRefs,
   teamsAdapter,
 } from '@/lib/approval-channels/teams';
-import { buildApprovalContent } from '@/lib/approval-channels/message';
+import { buildApprovalContent, buildBoundedContent, REVIEW_REQUIRED_TEXT } from '@/lib/approval-channels/message';
+import { buildRemoteApprovalPreview } from '@/lib/remoteApprovals';
 import type {
   CallbackContext, ChannelConfig, ClearContext, ResolveOutcome, SendContext, VerifiedCallback,
 } from '@/lib/approval-channels/types';
@@ -29,6 +30,7 @@ const CONVERSATION = 'a:ann/chat';
 const BO_CONVERSATION = 'a:bo/chat';
 const LINK_TOKEN = 'dcl2.link-token-secret.mac';
 const LINK_URL = `https://dash.example/approve?link=${LINK_TOKEN}`;
+const REVIEW_URL = 'https://dash.example/approvals#approval-act_123';
 const BUTTON = 'QUFBQUFBQUFBQUFBQUFBQQ.QkJCQkJCQkJCQkJCQkJCQg';
 
 const good = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -193,7 +195,10 @@ describe('teams send', () => {
     buttons: { allow: `allow-${input?.recipient}`, deny: `deny-${input?.recipient}` },
     replyCode: null,
     expiresAt: '',
-  }))) => ({ ...ctx(), action, content: buildApprovalContent(action), mintLink }) as unknown as SendContext & { mintLink: typeof mintLink };
+  }))) => ({
+    ...ctx(), action, content: buildApprovalContent(action), reviewUrl: REVIEW_URL, reminder: false, mayAnswer: () => true, mintLink,
+  }) as unknown as SendContext & { mintLink: typeof mintLink };
+  const cards = () => calls('/v3/').map((sent) => bodyOf(sent).attachments[0].content);
 
   it('gives each approver their own card in their own chat', async () => {
     const c = sendCtx();
@@ -231,6 +236,29 @@ describe('teams send', () => {
     expect(wire).toContain(`allow-${APPROVER}`);
     expect(wire).not.toContain(LINK_TOKEN);
     expect(wire).not.toContain('link=');
+  });
+
+  it('sends a card without buttons, and the review link, when nobody may answer', async () => {
+    const c = {
+      ...sendCtx(), content: buildBoundedContent(buildRemoteApprovalPreview(action, null, true), action), mayAnswer: () => false,
+    };
+    expect(await teamsAdapter.send(c)).toHaveLength(2);
+    expect(c.mintLink).not.toHaveBeenCalled();
+    for (const sent of cards()) {
+      expect(sent.actions).toEqual([{ type: 'Action.OpenUrl', title: 'Open in DashClaw', url: REVIEW_URL }]);
+      expect(JSON.stringify(sent)).toContain(REVIEW_REQUIRED_TEXT);
+      expect(JSON.stringify(sent)).not.toMatch(/Action\.Submit|allow-|deny-|link=|ship|evil\.example|deployer/);
+    }
+  });
+
+  it('mints a token only for the approver who may answer', async () => {
+    const c = { ...sendCtx(), mayAnswer: (id: string) => id === BO };
+    await teamsAdapter.send(c);
+    expect(c.mintLink.mock.calls).toEqual([[{ recipient: BO }]]);
+    const [forAnn, forBo] = cards();
+    expect(forAnn.actions.map((a: { type: string }) => a.type)).toEqual(['Action.OpenUrl']);
+    expect(JSON.stringify(forAnn)).not.toContain('allow-');
+    expect(forBo.actions[0].data.dashclaw.b).toBe(`allow-${BO}`);
   });
 
   it('delivers to the others when one approver fails', async () => {
@@ -293,6 +321,7 @@ describe('teams callback: decisions', () => {
       decision: d,
       target: { buttonToken: BUTTON, recipient: APPROVER },
       actor: `teams:${APPROVER}`,
+      messageId: 'card-1',
       replay: { nonce: `${CONVERSATION}:act-1`, ttlSeconds: 3600 },
     });
     expect(upsertSetting).not.toHaveBeenCalled();
@@ -535,6 +564,7 @@ describe('teams callback: install', () => {
 
 describe('teams respond', () => {
   const action = { action_id: 'act_123', action_type: 'deploy', declared_goal: 'ship it' };
+  const content = buildApprovalContent(action);
   async function respond(outcome: ResolveOutcome, over = {}) {
     const r = await verify(submit(over));
     if (r.kind !== 'decision') throw new Error('expected a decision');
@@ -544,8 +574,9 @@ describe('teams respond', () => {
   }
 
   it.each([
-    [{ status: 'resolved', decision: 'allow', action }, 'Approved by Ann Example'],
-    [{ status: 'resolved', decision: 'deny', action }, 'Denied by Ann Example'],
+    [{ status: 'resolved', decision: 'allow', action, content }, 'Approved by Ann Example'],
+    [{ status: 'resolved', decision: 'deny', action, content }, 'Denied by Ann Example'],
+    [{ status: 'review_required' }, 'cannot be answered from here'],
     [{ status: 'expired' }, 'expired'],
     [{ status: 'already_resolved', current: 'denied' }, 'Already resolved (denied)'],
   ] as [ResolveOutcome, string][])('rewrites the clicked card for %j', async (outcome, text) => {
@@ -558,6 +589,16 @@ describe('teams respond', () => {
     expect(JSON.stringify(sent)).toContain(text);
     expect(JSON.stringify(sent)).not.toContain('Action.Submit');
     if (outcome.status === 'resolved') expect(JSON.stringify(sent)).toContain('act_123');
+  });
+
+  it('says no more about the answered request than the channel may show', async () => {
+    await respond({
+      status: 'resolved', decision: 'allow', action,
+      content: buildBoundedContent(buildRemoteApprovalPreview(action, null, true), action),
+    });
+    const sent = JSON.stringify(bodyOf(calls('/v3/')[0]));
+    expect(sent).toContain('Recorded action');
+    expect(sent).not.toMatch(/ship it|deploy/);
   });
 
   it.each(['duplicate', 'invalid_target', 'not_found', 'error'] as const)('leaves the card alone on %s', async (status) => {
@@ -577,7 +618,7 @@ describe('teams respond', () => {
     }
 
     it('answers there, and remembers it once Microsoft confirms the chat', async () => {
-      await click({ status: 'resolved', decision: 'allow', action } as ResolveOutcome);
+      await click({ status: 'resolved', decision: 'allow', action, content });
       expect(calls(OLD)).toHaveLength(0);
       expect(calls('/activities/card-1')).toHaveLength(1);
       expect(upsertSetting).toHaveBeenCalledWith(sql, 'org_default', expect.objectContaining({
@@ -589,7 +630,7 @@ describe('teams respond', () => {
       await click({ status: 'invalid_target' });
       expect(calls('/members')).toHaveLength(0);
       members = [{ aadObjectId: STRANGER }];
-      await click({ status: 'resolved', decision: 'allow', action } as ResolveOutcome);
+      await click({ status: 'resolved', decision: 'allow', action, content });
       expect(calls('/members')).toHaveLength(1);
       expect(upsertSetting).not.toHaveBeenCalled();
     });
@@ -611,8 +652,8 @@ describe('teams clear', () => {
   });
 
   it('puts the same resolved card however often it runs', async () => {
-    await teamsAdapter.clear!(clearCtx());
-    await teamsAdapter.clear!(clearCtx());
+    expect(await teamsAdapter.clear!(clearCtx())).toBe(true);
+    expect(await teamsAdapter.clear!(clearCtx())).toBe(true);
     const puts = calls('/v3/');
     expect(puts).toHaveLength(2);
     expect(String(puts[0]?.[0])).toMatch(/\/activities\/act-9$/);
@@ -620,29 +661,41 @@ describe('teams clear', () => {
     expect(bodyOf(puts[0]).attachments[0].content).toEqual(
       buildResolvedTeamsCard({ text: 'Approved by operator.', actionId: 'act_123' }));
   });
-  it('after a click in Teams, skips the clicker and clears the other approver', async () => {
-    const byAnn = { resolvedVia: 'teams', resolvedBy: `teams:${APPROVER}` };
-    await teamsAdapter.clear!(clearCtx(byAnn));
+  it('after a click in Teams, skips the card that was pressed and clears the other approver', async () => {
+    const byAnn = { resolvedVia: 'teams', resolvedBy: `teams:${APPROVER}`, answeredMessageId: 'act-9' };
+    expect(await teamsAdapter.clear!(clearCtx(byAnn))).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
     await teamsAdapter.clear!(clearCtx({ ...byAnn, notification: { message_id: 'act-bo', channel_ref: BO_CONVERSATION } }));
     expect(calls('/v3/')).toHaveLength(1);
     expect(String(calls('/v3/')[0]?.[0])).toBe(`${SERVICE_URL}/v3/conversations/${encodeURIComponent(BO_CONVERSATION)}/activities/act-bo`);
+  });
+  it('clears the reminder in the same chat when the first card was pressed', async () => {
+    const reminder = { message_id: 'act-reminder', channel_ref: CONVERSATION };
+    const byAnn = { resolvedVia: 'teams', resolvedBy: `teams:${APPROVER}`, answeredMessageId: 'act-9' };
+    expect(await teamsAdapter.clear!(clearCtx({ ...byAnn, notification: reminder }))).toBe(true);
+    expect(String(calls('/v3/')[0]?.[0])).toMatch(/\/activities\/act-reminder$/);
+    expect(JSON.stringify(bodyOf(calls('/v3/')[0]))).not.toContain('Action.Submit');
+  });
+  it('clears the card when Teams did not say which one was pressed', async () => {
+    await teamsAdapter.clear!(clearCtx({ resolvedVia: 'teams', resolvedBy: `teams:${APPROVER}` }));
+    expect(calls('/v3/')).toHaveLength(1);
   });
   it('still clears the card of someone taken off the approver list', async () => {
     await teamsAdapter.clear!(clearCtx({ config: { ...config, TEAMS_APPROVER_AAD_IDS: BO } }));
     expect(calls('/v3/')).toHaveLength(1);
   });
   it('sends nothing for a chat it does not know', async () => {
-    await teamsAdapter.clear!(clearCtx({ notification: { message_id: 'x', channel_ref: 'a:unknown' } }));
+    expect(await teamsAdapter.clear!(clearCtx({ notification: { message_id: 'x', channel_ref: 'a:unknown' } }))).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
   });
-  it('never throws', async () => {
-    connectorStatus = 404;
-    await expect(teamsAdapter.clear!(clearCtx())).resolves.toBeUndefined();
-    await expect(teamsAdapter.clear!(clearCtx({ config: {} }))).resolves.toBeUndefined();
-    await expect(teamsAdapter.clear!(clearCtx({ notification: { message_id: 'x', channel_ref: null } }))).resolves.toBeUndefined();
+  it('never throws, and reports a card Teams did not take so it is tried again', async () => {
+    connectorStatus = 503;
+    await expect(teamsAdapter.clear!(clearCtx())).resolves.toBe(false);
+    // No chat to address: nothing is left to do.
+    await expect(teamsAdapter.clear!(clearCtx({ config: {} }))).resolves.toBe(true);
+    await expect(teamsAdapter.clear!(clearCtx({ notification: { message_id: 'x', channel_ref: null } }))).resolves.toBe(true);
     fetchMock.mockRejectedValue(new Error('down'));
     __resetTeamsCachesForTests();
-    await expect(teamsAdapter.clear!(clearCtx())).resolves.toBeUndefined();
+    await expect(teamsAdapter.clear!(clearCtx())).resolves.toBe(false);
   });
 });

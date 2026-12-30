@@ -30,8 +30,10 @@ When a policy answers `require_approval`, the action parks in a queue and the ag
 | Email | link, then confirm on the DashClaw page | [approval-channels.md](./approval-channels.md#email) |
 | SMS | reply `YES` or `NO` with the code, or open the link | [approval-channels.md](./approval-channels.md#sms-twilio) |
 | PagerDuty | incident note `approve` or `deny` with the code | [approval-channels.md](./approval-channels.md#pagerduty) |
-| Telegram | inline Approve/Reject in an admin chat | [telegram-setup.md](./telegram-setup.md) |
+| Telegram | Approve/Deny buttons in a private chat | [telegram-setup.md](./telegram-setup.md) |
 | Discord | Approve/Deny buttons on DM embeds | `.env.example`, Discord section |
+
+Every row from Slack down is strict by default: it can answer only a low risk directory listing, and anything else arrives as a link to the dashboard. An admin can let one channel answer any request, under **Integrations**. See [What a channel may answer](./approval-channels.md#what-a-channel-may-answer).
 
 What keeps the queue honest:
 

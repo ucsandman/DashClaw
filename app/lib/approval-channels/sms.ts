@@ -118,7 +118,7 @@ export function buildSmsBody(
   const name = smsText(content.agent) || 'unknown';
   const agent = name.length > MAX_AGENT_CHARS ? `${name.slice(0, MAX_AGENT_CHARS - 3)}...` : name;
   const undo = content.reversibleLabel === 'irreversible' ? ', cannot be undone' : '';
-  const head = `DashClaw: ${agent} wants to: `;
+  const head = content.goal ? `DashClaw: ${agent} wants to: ` : 'DashClaw approval: ';
   const tail = ` (risk ${content.risk}${undo}). Reply YES ${link.replyCode} to approve or NO ${link.replyCode} to deny. ${link.url}`;
   const budget = Math.max(MIN_SUMMARY_CHARS, MAX_BODY_CHARS - head.length - tail.length);
 
@@ -133,6 +133,12 @@ export function buildSmsBody(
     summary = full.length > budget ? `${full.slice(0, keep)}${note(full.length - keep)}` : full;
   }
   return `${head}${summary}${tail}`;
+}
+
+/** For a request that is not answered by text: no code, and a link to the sign in protected page. */
+export function buildSmsReviewBody(content: ApprovalMessageContent, reviewUrl: string): string {
+  return `DashClaw: approval needed. ${smsText(content.summary)} (risk ${content.risk}). `
+    + `Open DashClaw to review and answer: ${reviewUrl}`;
 }
 
 async function sendText(settings: TwilioSettings, to: string, body: string): Promise<string> {
@@ -161,6 +167,9 @@ async function send(ctx: SendContext): Promise<SentMessage[]> {
   const { settings } = readSettings(ctx.config);
   if (!settings) return [];
   const results = await Promise.allSettled(settings.approvers.map(async (number): Promise<SentMessage> => {
+    if (!ctx.mayAnswer(number)) {
+      return { messageId: await sendText(settings, number, buildSmsReviewBody(ctx.content, ctx.reviewUrl)), channelRef: number };
+    }
     const link = await ctx.mintLink({ recipient: number, withReplyCode: true });
     if (!link.replyCode) throw new Error('no reply code was minted');
     return { messageId: await sendText(settings, number, buildSmsBody(ctx.content, link)), channelRef: number };
@@ -180,14 +189,14 @@ async function send(ctx: SendContext): Promise<SentMessage[]> {
 const cleared = new Set<string>();
 const MAX_CLEARED = 1000;
 
-async function clear(ctx: ClearContext): Promise<void> {
+async function clear(ctx: ClearContext): Promise<boolean> {
   const sid = ctx.notification.message_id;
   try {
     const to = normalizePhone(ctx.notification.channel_ref);
     const { settings } = readSettings(ctx.config);
-    if (!to || !settings) return;
-    if (ctx.resolvedBy === `sms:${to}`) return; // answered inline already
-    if (cleared.has(sid)) return;
+    if (!to || !settings) return true;
+    if (ctx.resolvedBy === `sms:${to}`) return true; // answered inline already
+    if (cleared.has(sid)) return true;
     if (cleared.size >= MAX_CLEARED) cleared.clear();
     cleared.add(sid);
     // A phone can hold several waiting requests, so the text names the one that
@@ -196,9 +205,11 @@ async function clear(ctx: ClearContext): Promise<void> {
       orgId: ctx.orgId, actionId: ctx.actionId, channel: 'sms', recipient: to,
     }).catch(() => null);
     await sendText(settings, to, smsText(`DashClaw: ${code ? `Request ${code}: ` : ''}${ctx.text}`));
+    return true;
   } catch (err) {
     cleared.delete(sid);
     console.warn('[approval-channels] sms clear failed:', describeError(err));
+    return false;
   }
 }
 
@@ -327,6 +338,7 @@ export const smsAdapter: ChannelAdapter = {
   id: 'sms',
   label: 'SMS',
   readiness,
+  approvers: (config) => [...approverNumbers(config)],
   acceptsRecipient(config, recipient) {
     const number = normalizePhone(recipient ?? undefined);
     return Boolean(number) && approverNumbers(config).includes(number as string);

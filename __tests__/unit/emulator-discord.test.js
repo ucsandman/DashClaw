@@ -1,6 +1,8 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { buildApprovalContent } from '../../app/lib/approval-channels/message';
+import { buildEmbedPayload } from '../../app/lib/discordApprovals';
 import { createHub } from '../../scripts/mobile-acceptance/emulators/hub.mjs';
 
 const PORT = 4024;
@@ -33,29 +35,13 @@ function startDashclawStub() {
   });
 }
 
-/** The DM app/lib/discordApprovals.ts sends. */
-function approvalMessage(actionId = ACTION) {
-  return {
-    embeds: [{
-      color: 0xf97316,
-      title: 'DashClaw approval needed',
-      description: 'Deletes the production database.',
-      fields: [
-        { name: 'Agent', value: 'deploy-bot', inline: true },
-        { name: 'Action', value: 'deploy', inline: true },
-        { name: 'Risk score', value: '85 • irreversible', inline: true },
-        { name: 'Goal', value: 'psql -c "drop database prod"', inline: false },
-      ],
-      footer: { text: actionId },
-    }],
-    components: [{
-      type: 1,
-      components: [
-        { type: 2, style: 3, label: 'Approve', custom_id: `ap:${actionId}` },
-        { type: 2, style: 4, label: 'Deny', custom_id: `dn:${actionId}` },
-      ],
-    }],
+/** The DM app/lib/discordApprovals.ts sends, built by it, so the emulator is held to the real wording. */
+function approvalMessage(actionId = ACTION, { full = true } = {}) {
+  const action = {
+    action_id: actionId, agent_id: 'deploy-bot', action_type: 'deploy', risk_score: 85, reversible: 0,
+    declared_goal: 'Bash: rm -rf /tmp/build',
   };
+  return buildEmbedPayload(action, undefined, full ? { full: { content: buildApprovalContent(action), answerable: true } } : {});
 }
 
 describe('Discord emulator', () => {
@@ -81,7 +67,7 @@ describe('Discord emulator', () => {
     });
     return { status: res.status, data: await res.json() };
   };
-  const send = (actionId = ACTION) => rest('POST', `/channels/${dmChannel}/messages`, approvalMessage(actionId));
+  const send = (actionId = ACTION, options) => rest('POST', `/channels/${dmChannel}/messages`, approvalMessage(actionId, options));
   const messages = async () => (await control('/_control/state?channel=discord')).data.messages;
   const click = (extra = {}) => control('/_control/act', { channel: 'discord', actionId: ACTION, decision: 'allow', ...extra });
   const editOriginal = (interaction, body) => rest(
@@ -116,6 +102,7 @@ describe('Discord emulator', () => {
   });
 
   beforeEach(async () => {
+    vi.stubEnv('NEXTAUTH_URL', 'https://dashclaw.example');
     await control('/_control/reset', {});
     stub.received.length = 0;
     stub.respondWith(() => ({ status: 200, body: '{"type":6}' }));
@@ -158,7 +145,7 @@ describe('Discord emulator', () => {
     expect(data.id).toMatch(/^\d{17,20}$/);
     expect(data).toMatchObject({ channel_id: dmChannel, content: '', author: { bot: true }, edited_timestamp: null });
     expect(data.embeds[0]).toMatchObject({ type: 'rich', title: 'DashClaw approval needed', footer: { text: ACTION } });
-    expect(data.components[0].components.map((button) => button.custom_id)).toEqual([`ap:${ACTION}`, `dn:${ACTION}`]);
+    expect(data.components[0].components.map((button) => button.custom_id)).toEqual([`ap:${ACTION}`, `dn:${ACTION}`, undefined]);
     // Discord numbers the components of a message.
     expect(data.components[0].components.every((button) => Number.isInteger(button.id))).toBe(true);
 
@@ -200,13 +187,26 @@ describe('Discord emulator', () => {
       actionId: ACTION,
       state: 'pending',
       title: 'DashClaw approval needed',
-      lines: ['Deletes the production database.', 'Agent: deploy-bot', 'Action: deploy', 'Risk score: 85 • irreversible'],
-      code: 'psql -c "drop database prod"',
+      lines: ['Deletes /tmp/build and everything inside it.', 'Deleted files do not go to the Recycle Bin.', 'Agent: deploy-bot', 'Action: deploy', 'Risk score: 85, irreversible'],
+      code: 'Bash: rm -rf /tmp/build',
       footer: ACTION,
       buttons: [{ label: 'Approve', decision: 'allow', style: 'primary' }, { label: 'Deny', decision: 'deny', style: 'danger' }],
+      links: [{ label: 'Review in DashClaw', href: `https://dashclaw.example/approvals#approval-${ACTION}` }],
       resolvedText: null,
     });
     expect(view.from).toBe('Direct message from DashClaw to Ann Approver');
+  });
+
+  it('shows a request that needs a full review as a notice with a link and nothing to click', async () => {
+    await send(ACTION, { full: false });
+    const [view] = await messages();
+    expect(view).toMatchObject({
+      actionId: ACTION, state: 'info', title: 'DashClaw approval needed', code: null, footer: ACTION, buttons: [],
+      links: [{ label: 'Review in DashClaw', href: `https://dashclaw.example/approvals#approval-${ACTION}` }],
+    });
+    expect(view.lines).toContain('Full review required in DashClaw.');
+    expect((await click()).status).toBe(422);
+    expect(stub.received).toHaveLength(0);
   });
 
   it('sends a click as a signed type 3 interaction', async () => {
@@ -253,14 +253,14 @@ describe('Discord emulator', () => {
     await send();
     await click();
     const interaction = JSON.parse(stub.received[0].body);
-    const edit = await editOriginal(interaction, { content: `APPROVED — 12:00:00\n\nAgent:   deploy-bot\n\n${ACTION}`, components: [] });
+    const edit = await editOriginal(interaction, { content: 'This approval is closed. View the outcome in DashClaw.', components: [] });
     expect(edit.status).toBe(200);
     expect(edit.data.components).toEqual([]);
     // Fields left out of a PATCH stay as they were.
     expect(edit.data.embeds).toHaveLength(1);
 
     const [view] = await messages();
-    expect(view).toMatchObject({ state: 'cleared', actionId: ACTION, resolvedText: 'APPROVED — 12:00:00', buttons: [], title: null });
+    expect(view).toMatchObject({ state: 'cleared', actionId: ACTION, resolvedText: 'This approval is closed. View the outcome in DashClaw.', buttons: [], title: null });
     expect(view.clearedAt).toBeGreaterThan(0);
     expect((await control('/_control/timeline')).data.events.map((event) => event.kind)).toEqual(['delivered', 'callback', 'cleared']);
 
@@ -325,7 +325,7 @@ describe('Discord emulator', () => {
 
   it('clears the message when DashClaw edits it by channel and message id', async () => {
     const sent = (await send()).data;
-    const text = '✅ Resolved — approved by ann (Slack). Handled elsewhere; no action needed here.';
+    const text = 'Approved in DashClaw.';
     const edit = await rest('PATCH', `/channels/${dmChannel}/messages/${sent.id}`, { content: text, embeds: [], components: [] });
     expect(edit.status).toBe(200);
     expect(edit.data).toMatchObject({ id: sent.id, content: text, embeds: [], components: [] });

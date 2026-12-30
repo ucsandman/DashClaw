@@ -40,6 +40,8 @@ type View =
   | { kind: 'decided'; decision: Decision }
   | { kind: 'answered'; current: string | null }
   | { kind: 'expired' }
+  /** Still waiting, but not answerable from a link. */
+  | { kind: 'review' }
   | { kind: 'invalid' }
   | { kind: 'failed'; message: string };
 
@@ -131,6 +133,7 @@ async function loadPreview(token: string): Promise<View> {
     if (status === 404 || json?.state === 'invalid') return { kind: 'invalid' };
     if (json?.state === 'expired') return { kind: 'expired' };
     if (json?.state === 'resolved') return { kind: 'answered', current: json.current || null };
+    if (json?.state === 'review') return { kind: 'review' };
     if (json?.state === 'pending' && json.action?.action_id) {
       return {
         kind: 'pending', action: json.action, channel: String(json.channel ?? ''), expiresAt: json.expires_at ?? null,
@@ -153,6 +156,8 @@ async function sendDecision(token: string, decision: Decision, note: string): Pr
         return { kind: 'decided', decision: outcome.decision === 'allow' ? 'allow' : 'deny' };
       case 'expired':
         return { kind: 'expired' };
+      case 'review_required':
+        return { kind: 'review' };
       case 'already_resolved':
         return { kind: 'answered', current: outcome.current || null };
       case 'duplicate':
@@ -209,6 +214,8 @@ function terminalContent(view: View): { icon: React.ReactNode; title: string; de
       return { icon: <Info className="text-secondary" size={48} aria-hidden="true" />, title: 'Already answered', detail: answeredText(view.current) };
     case 'expired':
       return { icon: <Clock className="text-warning" size={48} aria-hidden="true" />, title: 'This approval expired', detail: 'The agent stopped waiting for an answer. The action was not approved.' };
+    case 'review':
+      return { icon: <Info className="text-warning" size={48} aria-hidden="true" />, title: 'Answer this one in DashClaw', detail: 'This request is still waiting, but it cannot be answered from a link. Open the approval queue to see it in full.' };
     case 'invalid':
       return { icon: <Link2Off className="text-secondary" size={48} aria-hidden="true" />, title: 'This link is not valid', detail: 'It may have expired or been cut short by a mail or message app. Open the approval queue to find the request.' };
     default:
@@ -257,7 +264,7 @@ export default function LinkApproval({ token: initialToken, initialDecision }: {
   // Once the approval is answered, expired or the link is dead, the token has
   // no further use: drop it from this tab's storage.
   useEffect(() => {
-    if (view.kind === 'decided' || view.kind === 'answered' || view.kind === 'expired' || view.kind === 'invalid') {
+    if (view.kind === 'decided' || view.kind === 'answered' || view.kind === 'expired' || view.kind === 'review' || view.kind === 'invalid') {
       forgetLink();
     }
   }, [view.kind]);

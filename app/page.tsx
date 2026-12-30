@@ -85,7 +85,7 @@ const SUPPORT_SURFACES = [
   {
     icon: Inbox,
     title: 'Approvals inbox',
-    desc: 'The primary human surface for recorded work waiting on you. Each item shows the redacted act bound to the decision, its risk, and the available allow or deny controls. A deny can carry a note the agent reads. Resolve from a browser, CLI, or phone, or from Slack, Microsoft Teams, email, SMS, PagerDuty, Telegram, or Discord when that channel is configured.',
+    desc: 'The primary human surface for recorded work waiting on you. Each item shows the redacted act bound to the decision, its risk, and the available allow or deny controls. A deny can carry a note the agent reads. Resolve from a browser, CLI, or phone. Slack, Microsoft Teams, email, SMS, PagerDuty, Telegram, and Discord can tell you what is waiting and answer the requests that are safe to judge there.',
     href: '/approvals',
   },
   {
@@ -170,8 +170,8 @@ export default function LandingPage() {
               </h1>
               <p className="mt-6 text-lg text-text-secondary leading-relaxed max-w-xl">
                 Let the routine work continue. Review the actions your policies
-                hold, then allow or deny them from the dashboard, your phone, or the
-                channels your team already uses.
+                hold, then allow or deny them from the dashboard or your phone. The
+                channels your team already uses tell you when one is waiting.
               </p>
 
               <div className="mt-8 flex flex-col sm:flex-row sm:items-center gap-3">
@@ -230,6 +230,28 @@ export default function LandingPage() {
 
         {/* ── 2. Live demo: run a real guard call against a live instance ── */}
         <LiveDemo />
+
+        {/* ── 2b. What it stops: generated evidence, one page per command ── */}
+        <section aria-labelledby="what-it-stops-heading" className="py-12 px-6 border-t border-border">
+          <div className="max-w-4xl mx-auto flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="max-w-2xl">
+              <h2 id="what-it-stops-heading" className="text-lg font-semibold tracking-tight text-text-primary">
+                What it stops, command by command
+              </h2>
+              <p className="mt-2 text-sm text-text-secondary leading-relaxed">
+                One page per dangerous command class. Each shows what the
+                shipped guard does with the literal command under every policy
+                pack, including the commands the default pack lets through.
+              </p>
+            </div>
+            <Link
+              href="/stops"
+              className="shrink-0 self-start sm:self-auto px-6 py-2.5 rounded-lg bg-surface-tertiary border border-border-hover text-text-secondary text-sm font-medium hover:bg-surface-elevated hover:text-text-primary transition-colors inline-flex items-center gap-2 whitespace-nowrap"
+            >
+              See what it stops <ArrowRight size={15} aria-hidden="true" />
+            </Link>
+          </div>
+        </section>
 
         {/* ── 3. The wedge: native prompts protect you at the keyboard ── */}
         <section

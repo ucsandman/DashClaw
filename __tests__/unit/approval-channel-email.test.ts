@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emailAdapter } from '@/lib/approval-channels/email';
-import { buildApprovalContent } from '@/lib/approval-channels/message';
+import { buildApprovalContent, buildBoundedContent, REVIEW_REQUIRED_TEXT } from '@/lib/approval-channels/message';
+import { buildRemoteApprovalPreview } from '@/lib/remoteApprovals';
 import type { ApprovalActionView, SendContext } from '@/lib/approval-channels/types';
 
 const savedEnv = { ...process.env };
@@ -8,7 +9,9 @@ const KEY = 're_test_secret';
 const RESEND = { RESEND_API_KEY: KEY, APPROVAL_EMAIL_TO: 'ada@example.com', APPROVAL_EMAIL_FROM: 'DashClaw <gate@example.com>' };
 const SENDGRID = { SENDGRID_API_KEY: 'SG.test', APPROVAL_EMAIL_TO: 'ada@example.com', SENDGRID_FROM_EMAIL: 'sg@example.com' };
 
-function context(config: Record<string, string>, action: Partial<ApprovalActionView> = {}) {
+const REVIEW_URL = 'https://dash.test/approvals#approval-act_1';
+
+function context(config: Record<string, string>, action: Partial<ApprovalActionView> = {}, over: Partial<SendContext> = {}) {
   const view: ApprovalActionView = {
     action_id: 'act_1', agent_id: 'deploy-bot', action_type: 'deploy',
     declared_goal: 'ship release', risk_score: 80, reversible: false, status: 'pending_approval', ...action,
@@ -20,7 +23,7 @@ function context(config: Record<string, string>, action: Partial<ApprovalActionV
   });
   const ctx = {
     sql: {}, orgId: 'org_default', action: view, config, content: buildApprovalContent(view),
-    publicBaseUrl: 'https://dash.test', mintLink,
+    publicBaseUrl: 'https://dash.test', reviewUrl: REVIEW_URL, reminder: false, mayAnswer: () => true, mintLink, ...over,
   } as unknown as SendContext;
   return { ctx, mintLink };
 }
@@ -131,6 +134,46 @@ describe('email send', () => {
     expect(new Set(links).size).toBe(3);
     expect(String(warn.mock.calls[0])).toContain('1 of 3');
     expect(String(warn.mock.calls[0])).not.toContain('bad@example.com');
+  });
+
+  it('sends a review link, and no answer link, when nobody may answer', async () => {
+    const mock = stubFetch(() => Response.json({ id: 'x' }));
+    const view = { action_id: 'act_1', agent_id: 'deploy-bot', action_type: 'deploy', declared_goal: 'ship release', risk_score: 80, reversible: false };
+    const { ctx, mintLink } = context(RESEND, {}, {
+      content: buildBoundedContent(buildRemoteApprovalPreview(view, null, true), view), mayAnswer: () => false,
+    });
+    expect(await emailAdapter.send(ctx)).toEqual([{ messageId: 'x', channelRef: 'ada@example.com' }]);
+    expect(mintLink).not.toHaveBeenCalled();
+    const { html, text, subject } = bodyOf(mock);
+    expect([...html.matchAll(/href="([^"]*)"/g)].map((m: RegExpMatchArray) => m[1])).toEqual([REVIEW_URL]);
+    expect(html).toContain('Review in DashClaw');
+    expect(text).toContain(`Review: ${REVIEW_URL}`);
+    for (const part of [html, text]) {
+      expect(part).toContain(REVIEW_REQUIRED_TEXT);
+      expect(part).not.toMatch(/link=|dcl1|d=allow|d=deny|Approve|Deny/);
+    }
+    // Nothing the agent wrote or chose, in any part of the mail.
+    expect(`${subject}${html}${text}`).not.toMatch(/ship release|deploy-bot|<pre/);
+  });
+
+  it('mints a link only for the recipient who may answer', async () => {
+    const mock = stubFetch((_url, body) => Response.json({ id: `m-${body.to[0]}` }));
+    const { ctx, mintLink } = context(
+      { ...RESEND, APPROVAL_EMAIL_TO: 'ada@example.com, bob@example.com' }, {},
+      { mayAnswer: (address) => address === 'bob@example.com' },
+    );
+    expect(await emailAdapter.send(ctx)).toHaveLength(2);
+    expect(mintLink.mock.calls).toEqual([[{ recipient: 'bob@example.com' }]]);
+    const mails = Object.fromEntries(mock.mock.calls.map((_, i) => [bodyOf(mock, i).to[0], bodyOf(mock, i)]));
+    expect(mails['bob@example.com'].text).toContain('link=dcl1.tok1.mac&d=allow');
+    expect(mails['ada@example.com'].text).toContain(REVIEW_URL);
+    expect(mails['ada@example.com'].text + mails['ada@example.com'].html).not.toContain('link=');
+  });
+
+  it('says in the subject that a reminder is one', async () => {
+    const mock = stubFetch(() => Response.json({ id: 'x' }));
+    await emailAdapter.send(context(RESEND, {}, { reminder: true }).ctx);
+    expect(bodyOf(mock).subject).toMatch(/^Reminder, approval needed: /);
   });
 
   it('throws when every recipient failed, without leaking the key', async () => {

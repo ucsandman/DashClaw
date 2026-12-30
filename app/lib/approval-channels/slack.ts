@@ -10,9 +10,8 @@
 import crypto from 'node:crypto';
 import { listSetting } from './config';
 import { providerApiBase } from './endpoints';
-import { buildApprovalContent, describeError, fitText, isAnswerableActionId, outcomeText } from './message';
+import { describeError, fitText, isAnswerableActionId, outcomeText, REVIEW_REQUIRED_TEXT } from './message';
 import type {
-  ApprovalActionView,
   ApprovalMessageContent,
   CallbackRequest,
   ChannelAdapter,
@@ -37,6 +36,7 @@ const FIELD_LIMIT = 300;
 
 const ACTION_APPROVE = 'dashclaw_approve';
 const ACTION_DENY = 'dashclaw_deny';
+const ACTION_REVIEW = 'dashclaw_review';
 const NOTICE_BLOCK_ID = 'dashclaw_notice';
 const VALUE_RE = /^(ap|dn):(.+)$/;
 // Lowercase only. The signature is also the replay nonce, so there must be
@@ -129,23 +129,34 @@ function detailBlocks(content: ApprovalMessageContent): Json[] {
         field('Risk', `${content.risk} (${content.reversibleLabel})`),
       ],
     },
-    section(`\`\`\`\n${fitEscaped(content.goal, SECTION_LIMIT)}\n\`\`\``),
+    ...(content.goal ? [section(`\`\`\`\n${fitEscaped(content.goal, SECTION_LIMIT)}\n\`\`\``)] : []),
   ];
 }
 
 /**
  * The request card. `interactive: false` replaces the buttons with a sentence,
- * for a workspace that can post but cannot yet verify a click: a button that
- * is always refused is worse than none.
+ * for a workspace that can post but cannot yet verify a click, and
+ * `reviewOnly` replaces them with a link, for a request nobody may answer from
+ * Slack. A button that is always refused is worse than none.
  */
-export function buildSlackBlocks(content: ApprovalMessageContent, opts: { interactive?: boolean } = {}): Json[] {
+export function buildSlackBlocks(
+  content: ApprovalMessageContent,
+  opts: { interactive?: boolean; reviewOnly?: { url: string } } = {},
+): Json[] {
   const blocks: Json[] = [{ type: 'header', text: plainText(content.title) }];
   if (content.plainLines.length > 0) {
     blocks.push(section(fitEscaped(content.plainLines.join('\n'), SECTION_LIMIT)));
   }
   blocks.push(...detailBlocks(content));
 
-  if (opts.interactive === false) {
+  if (opts.reviewOnly) {
+    blocks.push(section(REVIEW_REQUIRED_TEXT), {
+      type: 'actions',
+      elements: [{
+        type: 'button', action_id: ACTION_REVIEW, text: plainText('Review in DashClaw'), url: opts.reviewOnly.url,
+      }],
+    });
+  } else if (opts.interactive === false) {
     blocks.push(section('Slack buttons are not set up yet. Open DashClaw to answer this approval.'));
   } else if (!isAnswerableActionId(content.actionId)) {
     blocks.push(section('This approval cannot be answered from Slack. Open DashClaw to answer it.'));
@@ -206,17 +217,20 @@ async function callSlack(config: ChannelConfig, method: string, body: Json, time
   return data;
 }
 
-/** Best effort rewrite of a delivered message. Never throws. */
+/** Best effort rewrite of a delivered message. Never throws. False when Slack did not take it. */
 async function updateMessage(
   config: ChannelConfig,
   message: { channel: string; ts: string; text: string; blocks: unknown[] },
   timeoutMs: number,
-): Promise<void> {
-  if (!setting(config, 'SLACK_BOT_TOKEN') || !message.channel || !message.ts) return;
+): Promise<boolean> {
+  if (!setting(config, 'SLACK_BOT_TOKEN') || !message.channel || !message.ts) return false;
   try {
     await callSlack(config, 'chat.update', message, timeoutMs);
+    return true;
   } catch (err) {
     console.warn('[approval-channels] slack update failed:', describeError(err));
+    // Deleted by a person: there is nothing left to rewrite.
+    return /message_not_found/.test(describeError(err));
   }
 }
 
@@ -271,11 +285,7 @@ function outcomeMessage(
   if (outcome.status === 'resolved') {
     const verb = outcome.decision === 'allow' ? 'Approved' : 'Denied';
     const text = `${verb} by <@${click.userId}>`;
-    const content = buildApprovalContent({
-      ...(outcome.action as unknown as ApprovalActionView),
-      action_id: click.actionId,
-    });
-    return { text, blocks: [section(`*${text}*`), ...detailBlocks(content), actionIdBlock(click.actionId)] };
+    return { text, blocks: [section(`*${text}*`), ...detailBlocks(outcome.content), actionIdBlock(click.actionId)] };
   }
 
   // A provider retry or a replay of a click that already landed. The message
@@ -333,6 +343,7 @@ async function verifyCallback(req: CallbackRequest, config: ChannelConfig): Prom
     decision,
     target: { actionId },
     actor: `slack:${userId}`,
+    messageId: ts,
     replay: { nonce: signature, ttlSeconds: REPLAY_TTL_SECONDS },
     async respond(outcome, ctx) {
       try {
@@ -354,14 +365,18 @@ export const slackAdapter: ChannelAdapter = {
   id: 'slack',
   label: 'Slack',
   readiness,
+  approvers: (config) => listSetting(config.SLACK_APPROVER_USER_IDS),
 
-  async send({ config, content }) {
+  async send({ config, content, mayAnswer, reviewUrl }) {
     const channel = channelId(config);
     if (!setting(config, 'SLACK_BOT_TOKEN') || !channel) throw new Error('Slack is not configured');
     const data = await callSlack(config, 'chat.postMessage', {
       channel,
       text: escapeMrkdwn(`${content.title}: ${content.summary}`),
-      blocks: buildSlackBlocks(content, { interactive: readiness(config).canReceive }),
+      blocks: buildSlackBlocks(content, {
+        interactive: readiness(config).canReceive,
+        ...(listSetting(config.SLACK_APPROVER_USER_IDS).some(mayAnswer) ? {} : { reviewOnly: { url: reviewUrl } }),
+      }),
       // A URL in the goal must not pull a preview of the agent's choosing onto the card.
       unfurl_links: false,
       unfurl_media: false,
@@ -373,10 +388,11 @@ export const slackAdapter: ChannelAdapter = {
   },
 
   async clear(ctx) {
-    // respond() already wrote "Approved by <@user>" on the clicked message.
-    if (ctx.resolvedVia === 'slack') return;
+    // respond() already wrote "Approved by <@user>" on the message that was
+    // clicked. A reminder is a second message, and still has its buttons.
+    if (ctx.resolvedVia === 'slack' && ctx.answeredMessageId === ctx.notification.message_id) return true;
     const text = escapeMrkdwn(ctx.text);
-    await updateMessage(ctx.config, {
+    return updateMessage(ctx.config, {
       channel: ctx.notification.channel_ref ?? '',
       ts: ctx.notification.message_id,
       text,

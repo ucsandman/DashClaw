@@ -34,9 +34,11 @@ def build_latest(run: Run, channels: list[str] | None = None) -> dict[str, Any]:
             if not any(r.kind == kind for r in mine):
                 failures.append(f"{channel}-{kind}: not run")
         negative = {r.kind.split(":", 1)[1]: _verdict([r]) for r in mine if r.kind.startswith("negative:")}
+        strict = {r.kind.split(":", 1)[1]: _verdict([r]) for r in mine if r.kind.startswith("strict:")}
         out["channels"][channel] = {
             **{kind: _verdict([r for r in mine if r.kind == kind]) for kind in MAIN},
             "negative": negative,
+            "strict": strict,
             "deliveryMs": _samples(numbers.get("delivery_ms")),
             "resolveMs": _samples(numbers.get("resolve_ms")),
             "failures": [run.redactor.text(line) for line in failures],
@@ -70,13 +72,13 @@ def matrix_table(run: Run) -> str:
     for channel in channels:
         mine = [r for r in run.results if r.channel == channel]
         negative = [r for r in mine if r.kind.startswith("negative:")]
+        strict = [r for r in mine if r.kind.startswith("strict:")]
         cells = []
         for kind in MAIN:
             these = [r for r in mine if r.kind == kind]
             cells.append("not run" if not these else "skipped" if any(r.status == "skipped" for r in these) else _verdict(these))
-        good = sum(1 for r in negative if r.status == PASS)
-        rows.append([channel, *cells, f"{good} of {len(negative)} held" if negative else "not run"])
-    return md_table(["channel", "allow", "deny", "expiry", "elsewhere", "attacks"], rows)
+        rows.append([channel, *cells, *(f"{sum(1 for r in these if r.status == PASS)} of {len(these)} held" if these else "not run" for these in (negative, strict))])
+    return md_table(["channel", "allow", "deny", "expiry", "elsewhere", "attacks", "strict default"], rows)
 
 
 def timing_table(run: Run) -> str:

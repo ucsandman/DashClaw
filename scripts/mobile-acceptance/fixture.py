@@ -54,6 +54,13 @@ class Approval:
     expires_at: str | None
     label: str
     raw: dict[str, Any] = field(default_factory=dict)
+    #: The policy that holds it, when that is not the run's own one.
+    policy_id: str | None = None
+
+    @property
+    def agent_text(self) -> list[str]:
+        """What the agent wrote. A channel with the strict default may carry none of it."""
+        return [str(x) for x in self.raw.get("agent_text") or []]
 
 
 class Fixtures:
@@ -65,6 +72,12 @@ class Fixtures:
         self.policy: dict[str, Any] | None = None
         self.approvals: list[Approval] = []
         self.push_endpoint: str | None = None
+        #: What the channel policy was before this run changed it. Kept until it is put back.
+        self.found_policy: dict[str, str | None] | None = None
+        self.review_policy: dict[str, Any] | None = None
+        self.agent_key_id: str | None = None
+        self.agent_key: str | None = None
+        self._reviews = 0
         self.cleaned_up = False
         self._env = {**os.environ, "MOBILE_ACCEPTANCE_API_KEY": api_key}
 
@@ -91,6 +104,9 @@ class Fixtures:
             "run_id": self.identity.run_id,
             "target": {"base_url": self.base_url},
             "policy_id": (self.policy or {}).get("policy_id"),
+            "review_policy_id": (self.review_policy or {}).get("policy_id"),
+            "agent_key_id": self.agent_key_id,
+            "found_channel_policy": self.found_policy,
             "actions": [{"action_id": a.action_id, "marker": a.marker, "label": a.label} for a in self.approvals],
             "push_endpoint": self.push_endpoint,
             "cleaned_up": self.cleaned_up,
@@ -104,15 +120,33 @@ class Fixtures:
             self.save()
         return self.policy
 
-    def create(self, label: str) -> Approval:
+    def create(self, label: str, *, high_risk: bool = False) -> Approval:
         self.ensure_policy()
         marker = self.identity.marker(len(self.approvals) + 1)
         made = self._run("approval", "--dashclaw", self.base_url, "--run-id", self.identity.run_id, "--marker", marker,
-                         "--label", label, "--wait-seconds", str(self.ttl_minutes * 60))
+                         "--label", label, "--wait-seconds", str(self.ttl_minutes * 60), *(["--high-risk"] if high_risk else []))
+        return self._keep(made, marker, label, None)
+
+    def create_review(self, label: str) -> Approval:
+        """A request that a channel with the strict default may answer, asked for by an agent with a key of its own."""
+        if self.review_policy is None:
+            self.review_policy = self._run("review-policy", "--dashclaw", self.base_url, "--run-id", self.identity.run_id)
+            self.save()
+        if self.agent_key is None:
+            made = self._run("agent-key", "--dashclaw", self.base_url, "--run-id", self.identity.run_id)
+            self.agent_key_id, self.agent_key = made["key_id"], made["raw_key"]
+            self._env["MOBILE_ACCEPTANCE_AGENT_KEY"] = self.agent_key
+            self.save()
+        self._reviews += 1
+        made = self._run("review", "--dashclaw", self.base_url, "--run-id", self.identity.run_id, "--number", str(self._reviews),
+                         "--wait-seconds", str(self.ttl_minutes * 60))
+        return self._keep(made, self.identity.marker(len(self.approvals) + 1), label, self.review_policy["policy_id"])
+
+    def _keep(self, made: dict[str, Any], marker: str, label: str, policy_id: str | None) -> Approval:
         approval = Approval(
             action_id=made["action_id"], marker=marker, goal=made["declared_goal"], agent_id=made["agent_id"],
             action_type=made["action_type"], created_at_ms=parse_time_ms(made.get("created_at")) or float(made["client_received_at_ms"]),
-            expires_at=made.get("approval_expires_at"), label=label, raw=made,
+            expires_at=made.get("approval_expires_at"), label=label, raw=made, policy_id=policy_id,
         )
         self.approvals.append(approval)
         self.save()
@@ -124,9 +158,14 @@ class Fixtures:
         return self._run("expire", "--dashclaw", self.base_url, "--run-state", str(self.state_path), "--action", approval.action_id)
 
     def delete_policy(self) -> dict[str, Any] | None:
-        if self.policy is None:
-            return None
-        return self._run("policy-delete", "--dashclaw", self.base_url, "--policy-id", str(self.policy["policy_id"]))
+        """Remove the policies of this run and revoke its agent key. None when there was nothing."""
+        done = None
+        for policy in (self.policy, self.review_policy):
+            if policy is not None:
+                done = self._run("policy-delete", "--dashclaw", self.base_url, "--policy-id", str(policy["policy_id"]))
+        if self.agent_key_id:
+            done = self._run("agent-key-revoke", "--dashclaw", self.base_url, "--key-id", self.agent_key_id)
+        return done
 
 
 def settle_leftovers(client: DashClawClient, action_ids: list[str]) -> list[str]:

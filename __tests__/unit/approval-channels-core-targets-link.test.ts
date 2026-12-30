@@ -9,6 +9,10 @@
  * (spend only when unspent and unexpired, burn, release, supersede, one live
  * reply code per org and channel, and an approval that can only be recorded
  * while it is pending).
+ *
+ * The fixture request is a risky deploy, which a strict channel never answers,
+ * so "answer any request" is on for email and SMS here. The last section runs
+ * with nothing switched on, which is how a new org starts.
  */
 import crypto from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -130,6 +134,10 @@ const h = vi.hoisted(() => {
       maybeFail('getActionStatus');
       return copy(actions.get(`${orgId}|${actionId}`));
     },
+    async getActionRecord(_sql: unknown, orgId: string, actionId: string) {
+      maybeFail('getActionRecord');
+      return copy(actions.get(`${orgId}|${actionId}`));
+    },
     async getActionSummary(_sql: unknown, orgId: string, actionId: string) {
       return copy(actions.get(`${orgId}|${actionId}`));
     },
@@ -152,6 +160,20 @@ const h = vi.hoisted(() => {
     },
   };
 
+  // What the channel gate reads besides the action and the settings.
+  const guards = new Map<string, Record<string, unknown>>();
+  const members = new Map<string, Array<{ id: string; name: string; email: string; role: string }>>();
+  const guardRepo = {
+    async getGuardDecisionById(_sql: unknown, orgId: string, id: string) {
+      return guards.get(`${orgId}|${id}`) ?? null;
+    },
+  };
+  const teamRepo = {
+    async getTeamOrgAndMembers(_sql: unknown, orgId: string) {
+      return { org: { id: orgId }, members: members.get(orgId) ?? [] };
+    },
+  };
+
   const settingsRepo = {
     async getSettings(_sql: unknown, orgId: string) {
       maybeFail('getSettings');
@@ -161,7 +183,7 @@ const h = vi.hoisted(() => {
   };
 
   return {
-    tokens, actions, settings, calls, approvals, fail, tokenRepo, actionRepo, settingsRepo,
+    tokens, actions, settings, guards, members, calls, approvals, fail, tokenRepo, actionRepo, guardRepo, teamRepo, settingsRepo,
     clear: vi.fn(async (..._args: unknown[]) => {}),
     logActivity: vi.fn(async (..._args: unknown[]) => {}),
   };
@@ -169,8 +191,10 @@ const h = vi.hoisted(() => {
 
 vi.mock('@/lib/repositories/approval-channel-tokens.repository', () => h.tokenRepo);
 vi.mock('@/lib/repositories/actions.repository', () => h.actionRepo);
+vi.mock('@/lib/repositories/guardrails.repository', () => h.guardRepo);
+vi.mock('@/lib/repositories/orgsTeam.repository', () => h.teamRepo);
 vi.mock('@/lib/repositories/settings.repository', () => h.settingsRepo);
-vi.mock('@/lib/audit', () => ({ logActivity: h.logActivity }));
+vi.mock('@/lib/audit', () => ({ logActivityStrict: h.logActivity }));
 vi.mock('@/lib/events', () => ({ EVENTS: { ACTION_UPDATED: 'action.updated' }, publishOrgEvent: vi.fn(async () => {}) }));
 vi.mock('@/lib/webhooks', () => ({ fireWebhooksForApproval: vi.fn(async () => {}) }));
 vi.mock('@/lib/guard/calibration-feedback', () => ({ ingestApprovalAdjudication: vi.fn(async () => {}) }));
@@ -206,6 +230,8 @@ import {
   type LinkIntent,
 } from '@/lib/approval-channels/tokens';
 import { storedActorId } from '@/lib/approval-channels/message';
+import { answerAnyKey } from '@/lib/approval-channels/policy-settings';
+import { computeActContentHash } from '@/lib/act-content-hash';
 import type { SqlTag } from '@/lib/types/db';
 
 const SECRET = 'core-targets-test-secret-0123456789';
@@ -219,7 +245,7 @@ const PHONE = '+15551230199';
 const OTHER_PHONE = '+15559870000';
 const CODE = 'K7FMQ3';
 const NOW = new Date('2026-12-29T12:00:00.000Z').getTime();
-const ENV_KEYS = ['NEXTAUTH_SECRET', 'DASHCLAW_CHANNEL_EMULATOR_URL', 'DASHCLAW_APPROVAL_CHANNEL_ORG_ID'] as const;
+const ENV_KEYS = ['NEXTAUTH_SECRET', 'NEXTAUTH_URL', 'DASHCLAW_CHANNEL_EMULATOR_URL', 'DASHCLAW_APPROVAL_CHANNEL_ORG_ID'] as const;
 const savedEnv: Record<string, string | undefined> = {};
 
 /** Every repository is faked, so any SQL that reaches the driver is a bug in the test or the code. */
@@ -303,9 +329,12 @@ beforeEach(() => {
     delete process.env[key];
   }
   process.env.NEXTAUTH_SECRET = SECRET;
+  process.env.NEXTAUTH_URL = 'https://dash.example.com';
   h.tokens.clear();
   h.actions.clear();
   h.settings.clear();
+  h.guards.clear();
+  h.members.clear();
   h.calls.length = 0;
   h.approvals.length = 0;
   for (const key of Object.keys(h.fail)) delete h.fail[key];
@@ -313,7 +342,10 @@ beforeEach(() => {
   h.logActivity.mockClear();
   // Both orgs keep the same two approvers on email and one phone on SMS.
   for (const orgId of [ORG, OTHER_ORG]) {
-    configure(orgId, { APPROVAL_EMAIL_TO: `${ANN}, ${BO}`, SMS_APPROVER_NUMBERS: PHONE });
+    configure(orgId, {
+      APPROVAL_EMAIL_TO: `${ANN}, ${BO}`, SMS_APPROVER_NUMBERS: PHONE,
+      [answerAnyKey('email')]: 'true', [answerAnyKey('sms')]: 'true',
+    });
   }
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -1308,7 +1340,7 @@ describe('resolveLink', () => {
     addAction();
     const link = await issue();
     configure(ORG, { APPROVAL_EMAIL_TO: '' });
-    h.settings.set(ORG, { SMS_APPROVER_NUMBERS: PHONE });
+    h.settings.set(ORG, { SMS_APPROVER_NUMBERS: PHONE, [answerAnyKey('email')]: 'true' });
     expect(await resolve(link.token, 'allow')).toEqual({ status: 'invalid_target' });
     expect(h.approvals).toEqual([]);
   });
@@ -1457,8 +1489,115 @@ describe('resolveLink', () => {
     await Promise.all(deferred.map((work) => work()));
     expect(h.clear).toHaveBeenCalledTimes(1);
     expect(h.logActivity).toHaveBeenCalledWith(
-      expect.objectContaining({ orgId: ORG, actorId: `email:${ANN}`, action: 'action.allowed', resourceId: ACTION }),
+      expect.objectContaining({
+        orgId: ORG, actorId: `email:${ANN}`, action: 'action.allowed', resourceId: ACTION,
+        details: expect.objectContaining({ channel: 'email', channel_actor: `email:${ANN}` }),
+      }),
       sql,
     );
+  });
+});
+
+describe('a link on a strict channel, the default', () => {
+  const strict = (values: Record<string, string> = {}) => {
+    h.settings.set(ORG, { APPROVAL_EMAIL_TO: `${ANN}, ${BO}`, SMS_APPROVER_NUMBERS: PHONE, ...values });
+  };
+  const linked = (role = 'admin') => {
+    h.members.set(ORG, [{ id: 'usr_ann', name: 'Ann', email: ANN, role }]);
+    return { APPROVAL_APPROVER_LINKS: JSON.stringify({ [`email:${ANN}`]: 'usr_ann' }) };
+  };
+  /** A bound, read only shell command: the only kind of request a strict channel answers. */
+  const eligible = () => {
+    const act = { kind: 'shell', command: 'ls -l' };
+    Object.assign(addAction({ agent_id: 'codex', action_type: 'review', declared_goal: 'Bash: ls -l', risk_score: 12 }), {
+      systems_touched: '["shell"]', side_effects: '[]', artifacts_created: '[]',
+      act_content_hash: computeActContentHash(act), guard_decision_id: 'gd_1',
+    });
+    h.guards.set(`${ORG}|gd_1`, { id: 'gd_1', decision: 'require_approval', agent_id: 'codex', context: { act } });
+  };
+  const answer = (token: string, decision: 'allow' | 'deny') => resolveLink(sql, { credential: cred(token, decision), decision });
+
+  it('previews an eligible request as pending for the linked admin, in fixed words', async () => {
+    eligible();
+    strict(linked());
+    const link = await issue();
+    expect(await previewLink(sql, cred(link.token, 'preview'))).toMatchObject({
+      state: 'pending',
+      action: { agent_id: 'codex', summary: 'List names and metadata in the current directory', declared_goal: '' },
+    });
+  });
+
+  it.each([
+    ['the request is not eligible', () => { addAction(); strict(linked()); }],
+    ['the reader is not linked', () => { eligible(); strict(); }],
+    ['the linked person is no longer an admin', () => { eligible(); strict(linked('member')); }],
+    ['the routing rules moved the request away', () => {
+      eligible();
+      strict({ ...linked(), REMOTE_APPROVAL_ROUTING: JSON.stringify([{ destination: 'slack' }]) });
+    }],
+  ])('needs the full review when %s, and answering records nothing', async (_name, arrange) => {
+    arrange();
+    const link = await issue();
+    const preview = await previewLink(sql, cred(link.token, 'preview'));
+    expect(preview.state).toBe('review');
+    expect(JSON.stringify(preview)).not.toMatch(/deploy-bot|billing|key_agent/);
+    expect(await answer(link.token, 'allow')).toEqual({ status: 'review_required' });
+    expect(statusOf(ORG, ACTION)).toBe('pending_approval');
+    expect(h.approvals).toEqual([]);
+    expect(h.calls).not.toContain('recordApproval');
+  });
+
+  it('a refusal does not use the link up, and the page never calls a waiting request answered', async () => {
+    eligible();
+    strict();
+    const link = await issue();
+    expect(await answer(link.token, 'allow')).toEqual({ status: 'review_required' });
+    expect((await previewLink(sql, cred(link.token, 'preview'))).state).toBe('review');
+    // The admin links the person: the same link now answers, once.
+    strict(linked());
+    expect((await answer(link.token, 'allow')).status).toBe('resolved');
+    expect((await answer(link.token, 'allow')).status).toBe('already_resolved');
+    expect(h.approvals).toHaveLength(1);
+  });
+
+  it('the page follows the switch as it is now, not as it was when the message went out', async () => {
+    addAction();
+    const link = await issue();
+    expect(JSON.stringify(await previewLink(sql, cred(link.token, 'preview')))).toContain('billing service');
+    configure(ORG, { [answerAnyKey('email')]: 'false' });
+    const now = await previewLink(sql, cred(link.token, 'preview'));
+    expect(now.state).toBe('review');
+    expect(JSON.stringify(now)).not.toContain('billing service');
+  });
+
+  it('an answered request stays bounded on the page too', async () => {
+    addAction({ status: 'running' });
+    strict(linked());
+    const link = await issue();
+    const preview = await previewLink(sql, cred(link.token, 'preview'));
+    expect(preview).toMatchObject({ state: 'resolved', current: 'running' });
+    expect(JSON.stringify(preview)).not.toMatch(/deploy-bot|billing/);
+  });
+
+  it('answers as the linked admin, and only through their own link', async () => {
+    eligible();
+    strict(linked());
+    const bo = await issue({ recipient: BO });
+    const ann = await issue();
+    expect(await answer(bo.token, 'allow')).toEqual({ status: 'review_required' });
+    expect((await answer(ann.token, 'deny')).status).toBe('resolved');
+    expect(h.approvals).toEqual([expect.objectContaining({ decision: 'deny', userId: 'usr_ann' })]);
+  });
+
+  it('shows nothing and decides nothing when the policy cannot be read', async () => {
+    eligible();
+    strict(linked());
+    const link = await issue();
+    h.fail.getActionRecord = 2;
+    await expect(previewLink(sql, cred(link.token, 'preview'))).rejects.toThrow('getActionRecord unavailable');
+    expect(await answer(link.token, 'allow')).toEqual({ status: 'error' });
+    expect(statusOf(ORG, ACTION)).toBe('pending_approval');
+    // The link was given back, so the same person can try again.
+    expect((await answer(link.token, 'allow')).status).toBe('resolved');
   });
 });

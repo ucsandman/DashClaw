@@ -26,6 +26,10 @@
  * hub.callDashclaw so it shows in the capture log. Set
  * EMULATOR_SMS_ACTION_LOOKUP=off to stop that, and actionId stays null.
  *
+ * A request this phone may not answer names no code and no signed link. It
+ * carries the address of the full review instead, which ends in the action id.
+ * A follow up that names nothing is about such a request, if only one waits.
+ *
  * act() input beyond the shared contract:
  *   as      'approver1' (default), 'approver2', 'intruder', or any E.164 number
  *   tamper  'bad_signature', 'replay', 'stale', and 'wrong_phone' (the code
@@ -128,6 +132,16 @@ function readLink(text) {
 function linkToken(link) {
   try {
     return new URL(link).searchParams.get('link');
+  } catch {
+    return null;
+  }
+}
+
+/** The action a "review in DashClaw" address is about: .../approvals#approval-act_... */
+function reviewedAction(link) {
+  try {
+    const url = new URL(link);
+    return url.pathname === '/approvals' ? /^#approval-(act_[A-Za-z0-9_-]{1,80})$/.exec(url.hash)?.[1] ?? null : null;
   } catch {
     return null;
   }
@@ -236,12 +250,13 @@ function deliver(hub, { sid, to, body, at }) {
   const state = st(hub);
   const replyCode = readReplyCode(body);
   const link = readLink(body);
-  const isRequest = Boolean(replyCode) || Boolean(link && linkToken(link));
+  const review = link ? reviewedAction(link) : null;
+  const isRequest = Boolean(replyCode) || Boolean(link && linkToken(link)) || Boolean(review);
 
   if (isRequest) {
     const message = {
       id: sid, kind: 'request', state: 'pending', to, body, replyCode, link,
-      actionId: ACTION_ID_RE.exec(body)?.[0] ?? null,
+      actionId: review ?? ACTION_ID_RE.exec(body)?.[0] ?? null,
       receivedAt: at, clearedAt: null, resolvedText: null,
     };
     state.messages.push(message);
@@ -265,6 +280,9 @@ function matchFollowUp(state, to, text) {
   const words = wordsOf(text);
   const byCode = waiting.filter((m) => m.replyCode && words.has(m.replyCode));
   if (byCode.length === 1) return byCode[0];
+  // A request that had a code is named by it. A text that names nothing is about one that had none.
+  const codeless = waiting.filter((m) => !m.replyCode);
+  if (codeless.length === 1) return codeless[0];
   return waiting.length === 1 ? waiting[0] : null;
 }
 
@@ -530,7 +548,7 @@ function toView(m) {
       code: null,
       footer: m.replyCode ? `Reply code ${m.replyCode}` : 'No reply code in this text',
       buttons: [],
-      links: m.link ? [{ label: 'Open approval page', href: m.link }] : [],
+      links: m.link ? [{ label: linkToken(m.link) ? 'Open approval page' : 'Review in DashClaw', href: m.link }] : [],
       resolvedText: m.resolvedText,
       receivedAt: m.receivedAt,
       clearedAt: m.clearedAt,

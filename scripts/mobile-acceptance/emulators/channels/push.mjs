@@ -257,7 +257,7 @@ function notificationTag(actionId) {
 }
 
 function showApproval(hub, state, message) {
-  const answerable = SW_ACTION_ID_RE.test(message.actionId);
+  const answerable = message.answerable === true && SW_ACTION_ID_RE.test(message.actionId);
   let actions = [{ action: 'review', title: 'Review' }];
   if (answerable) {
     actions = [
@@ -374,6 +374,7 @@ function handlePush(hub, req, res) {
     return refuse(res, 400, 'Bad Request', `The body does not decrypt with this subscription's keys (${err?.message || 'error'}).`);
   }
   state.inbox.push({ seq: state.inbox.length + 1, at: Date.now(), data: plaintext.toString('utf8') });
+  hub.keepReceived?.(ID, plaintext.toString('utf8'));
   onPush(hub, state, plaintext);
   return accepted();
 }
@@ -406,7 +407,7 @@ function toView(hub, n) {
           ? {
             request: {
               method: 'POST', path: `/api/approvals/${n.data.actionId}`, auth: 'signed in session',
-              body: { decision, reasoning: 'Answered from the phone notification' },
+              body: { decision, via: 'push', reasoning: 'Answered from the phone notification' },
             },
           }
           : { opens: page }),

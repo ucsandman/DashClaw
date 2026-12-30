@@ -1,9 +1,11 @@
 import crypto from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { buildApprovalContent, fitText } from '../../app/lib/approval-channels/message';
+import { buildApprovalContent, buildBoundedContent, fitText } from '../../app/lib/approval-channels/message';
+import { buildRemoteApprovalPreview } from '../../app/lib/remoteApprovals';
 import {
   buildSmsBody,
+  buildSmsReviewBody,
   computeTwilioSignature,
   normalizePhone,
   smsAdapter,
@@ -274,10 +276,19 @@ describe('verifyCallback: commands', () => {
   });
 });
 
+const ACTION = {
+  action_id: 'act_1', agent_id: 'deploy-bot', action_type: 'custom_thing', declared_goal: 'rotate the key',
+  risk_score: 80, reversible: false, status: 'pending_approval',
+};
+/** What a strict channel may say about ACTION: fixed descriptions only. */
+const BOUNDED = buildBoundedContent(buildRemoteApprovalPreview(ACTION, null, true), ACTION);
+const REVIEW_URL = 'https://d.example/approvals#approval-act_1';
+
 describe('respond', () => {
   const outcomes: [ResolveOutcome, string][] = [
-    [{ status: 'resolved', decision: 'allow', action: {} }, '<Message>Approved. The agent may proceed.</Message>'],
-    [{ status: 'resolved', decision: 'deny', action: {} }, '<Message>Denied.'],
+    [{ status: 'resolved', decision: 'allow', action: {}, content: BOUNDED }, '<Message>Approved. The agent may proceed.</Message>'],
+    [{ status: 'resolved', decision: 'deny', action: {}, content: BOUNDED }, '<Message>Denied.'],
+    [{ status: 'review_required' }, '<Message>This request cannot be answered from here. Nothing was changed.'],
     [{ status: 'not_found' }, '<Message>That approval was not found'],
     [{ status: 'invalid_target' }, '<Message>That approval was not found'],
     [{ status: 'expired' }, '<Message>This approval expired'],
@@ -294,10 +305,6 @@ describe('respond', () => {
   });
 });
 
-const ACTION = {
-  action_id: 'act_1', agent_id: 'deploy-bot', action_type: 'custom_thing', declared_goal: 'rotate the key',
-  risk_score: 80, reversible: false, status: 'pending_approval',
-};
 const LINK = { url: 'https://d.example/approve?link=tok', replyCode: 'K7FMQ3' };
 
 describe('buildSmsBody', () => {
@@ -308,6 +315,17 @@ describe('buildSmsBody', () => {
       'DashClaw: deploy-bot wants to: custom_thing: rotate the key (risk 80, cannot be undone). '
       + 'Reply YES K7FMQ3 to approve or NO K7FMQ3 to deny. https://d.example/approve?link=tok');
     expect(buildSmsBody({ ...content, reversibleLabel: 'reversible' }, LINK)).toContain('(risk 80).');
+  });
+
+  it('names no agent and no goal for a strict channel, and still carries the code', () => {
+    expect(buildSmsBody(BOUNDED, LINK)).toBe(
+      'DashClaw approval: Recorded action (risk 80, cannot be undone). '
+      + 'Reply YES K7FMQ3 to approve or NO K7FMQ3 to deny. https://d.example/approve?link=tok');
+  });
+
+  it('a request that is not answered by text says so and carries only the review page', () => {
+    expect(buildSmsReviewBody(BOUNDED, REVIEW_URL)).toBe(
+      `DashClaw: approval needed. Recorded action (risk 80). Open DashClaw to review and answer: ${REVIEW_URL}`);
   });
 
   it('caps a very long goal at 300 characters and says how much was cut', () => {
@@ -349,7 +367,7 @@ describe('buildSmsBody', () => {
 });
 
 describe('send', () => {
-  const ctx = () => {
+  const ctx = (over: Partial<SendContext> = {}) => {
     const mintLink = vi.fn(async (input?: { recipient?: string | null }) => ({
       ...LINK, token: 'tok', expiresAt: 'x', replyCode: input?.recipient === ALICE ? 'K7FMQ3' : 'C3DFG4',
     }));
@@ -357,10 +375,35 @@ describe('send', () => {
       mintLink,
       value: {
         sql, orgId: 'org_default', action: ACTION, config: CONFIG, content: buildApprovalContent(ACTION),
-        publicBaseUrl: 'https://d.example', mintLink,
+        publicBaseUrl: 'https://d.example', reviewUrl: REVIEW_URL, reminder: false, mayAnswer: () => true, mintLink, ...over,
       } as unknown as SendContext,
     };
   };
+  const texts = () => Object.fromEntries(fetchMock.mock.calls.map(([, init]) => {
+    const form = new URLSearchParams(init.body);
+    return [form.get('To'), form.get('Body') as string];
+  }));
+
+  it('texts no code and no signed link when nobody may answer', async () => {
+    const { value, mintLink } = ctx({ content: BOUNDED, mayAnswer: () => false });
+    expect(await smsAdapter.send(value)).toEqual([
+      { messageId: SID, channelRef: ALICE }, { messageId: SID, channelRef: BOB },
+    ]);
+    expect(mintLink).not.toHaveBeenCalled();
+    for (const body of [texts()[ALICE], texts()[BOB]]) {
+      expect(body).toContain(REVIEW_URL);
+      expect(body).not.toMatch(/YES|K7FMQ3|C3DFG4|link=|rotate the key|deploy-bot/);
+    }
+  });
+
+  it('mints a code only for the phone that may answer', async () => {
+    const { value, mintLink } = ctx({ mayAnswer: (number) => number === BOB });
+    await smsAdapter.send(value);
+    expect(mintLink.mock.calls).toEqual([[{ recipient: BOB, withReplyCode: true }]]);
+    expect(texts()[BOB]).toContain('YES C3DFG4');
+    expect(texts()[ALICE]).toContain(REVIEW_URL);
+    expect(texts()[ALICE]).not.toMatch(/YES|C3DFG4|link=/);
+  });
 
   it('texts each approver with their own code', async () => {
     const { value, mintLink } = ctx();
@@ -410,8 +453,8 @@ describe('clear', () => {
 
   it('sends one follow up text, once', async () => {
     const c = ctx();
-    await smsAdapter.clear!(c);
-    await smsAdapter.clear!(c);
+    expect(await smsAdapter.clear!(c)).toBe(true);
+    expect(await smsAdapter.clear!(c)).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const form = new URLSearchParams(fetchMock.mock.calls[0]![1].body);
     expect([form.get('To'), form.get('Body')]).toEqual([ALICE, 'DashClaw: Approved by operator.']);
@@ -427,17 +470,22 @@ describe('clear', () => {
   });
 
   it('skips only the person who answered by SMS, and does send expiry notices', async () => {
-    await smsAdapter.clear!(ctx({ resolvedBy: `sms:${ALICE}`, resolvedVia: 'sms' }));
+    expect(await smsAdapter.clear!(ctx({ resolvedBy: `sms:${ALICE}`, resolvedVia: 'sms' }))).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
     await smsAdapter.clear!(ctx({ resolvedBy: `sms:${BOB}`, resolvedVia: 'sms' }));
     await smsAdapter.clear!(ctx({ decision: 'expire', resolvedBy: 'system:expiry', resolvedVia: 'expiry' }));
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('never throws', async () => {
-    fetchMock.mockRejectedValue(new Error('offline'));
-    await expect(smsAdapter.clear!(ctx())).resolves.toBeUndefined();
-    await expect(smsAdapter.clear!(ctx({ config: {} }))).resolves.toBeUndefined();
-    await expect(smsAdapter.clear!(ctx({ notification: { message_id: 'x', channel_ref: null } }))).resolves.toBeUndefined();
+  it('never throws, and reports a text that was not sent so it is tried again', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('offline'));
+    const c = ctx();
+    await expect(smsAdapter.clear!(c)).resolves.toBe(false);
+    await expect(smsAdapter.clear!(c)).resolves.toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // Nobody to text: nothing is left to do.
+    await expect(smsAdapter.clear!(ctx({ config: {} }))).resolves.toBe(true);
+    await expect(smsAdapter.clear!(ctx({ notification: { message_id: 'x', channel_ref: null } }))).resolves.toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

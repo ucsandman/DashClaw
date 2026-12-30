@@ -50,9 +50,8 @@ def says(text: Any, words: tuple[str, ...]) -> bool:
 
 def check_pending(ctx: CaseContext, approval: Approval, name: str = "fixture_pending") -> dict[str, Any]:
     """The backend says the fixture is waiting, for the reason the harness arranged."""
-    policy = ctx.run.fixtures.policy or {}
-    expected = {"status": "pending_approval", "agent_id": approval.agent_id, "org_id": ctx.run.facts.get("org_id"),
-                "policy": policy.get("policy_id")}
+    policy = approval.policy_id or (ctx.run.fixtures.policy or {}).get("policy_id")
+    expected = {"status": "pending_approval", "agent_id": approval.agent_id, "org_id": ctx.run.facts.get("org_id"), "policy": policy}
     with ctx.check(name, expected, "backend_pending") as a:
         action = ctx.client.get_action(approval.action_id)
         matched = approval.raw.get("matched_policies") or []
@@ -63,28 +62,39 @@ def check_pending(ctx: CaseContext, approval: Approval, name: str = "fixture_pen
     return action
 
 
-def check_decision(ctx: CaseContext, approval: Approval, decision: str, *, actor_prefix: str | None, note: str | None = None,
-                   name: str | None = None, timeout: float = 10.0) -> dict[str, Any]:
+def check_decision(ctx: CaseContext, approval: Approval, decision: str, *, actor_prefix: str | None, linked_on: str | None = None,
+                   note: str | None = None, name: str | None = None, timeout: float = 10.0) -> dict[str, Any]:
     """The backend recorded this decision once, from this surface, by a named person, at a time.
 
     A denied action has no approved_by (that is how the product works), so who
     denied comes from the decision line in the row and from the audit log.
+
+    `linked_on` names a channel whose approver is linked to a DashClaw account.
+    That account is then who answered, `actor_prefix` is its id, and the audit
+    log also says which channel identity the answer came from.
     """
     word = "ALLOW" if decision == "allow" else "DENY"
     name = name or ("backend_approved" if decision == "allow" else "backend_denied")
-    who = f"{actor_prefix}…" if actor_prefix else "a signed in person"
+    who = f"{actor_prefix}, from {linked_on}" if linked_on else f"{actor_prefix}…" if actor_prefix else "a signed in person"
     expected = {"status": "approved" if decision == "allow" else DENIED_STATUS, "decided": f"{word} once by {who}"}
     with ctx.check(name, expected, "backend_reconcile", fatal=False) as a:
         action = ctx.client.wait_for_status(approval.action_id, timeout=timeout)
         lines = decision_lines(action)
         actor = lines[0][1] if lines else None
         row = _audit_row(ctx, approval, decision)
+        details = (row or {}).get("details") or {}
+        came_from = str(details.get("channel_actor") or "")
         a.observed = {**summarize_action(action), "decisions": lines,
-                      "audit": {"actor": row.get("actor_id"), "at": row.get("created_at"), "channel": (row.get("details") or {}).get("channel")} if row else None}
+                      "audit": {"actor": row.get("actor_id"), "at": row.get("created_at"), "channel": details.get("channel"),
+                                "channel_actor": came_from or None} if row else None}
         right_actor = bool(actor) and (actor.startswith(actor_prefix) if actor_prefix else actor != OPERATOR_KEY_PRINCIPAL and ":" not in actor)
         full = str((row or {}).get("actor_id") or "")
         # The audit log keeps the full id. The row must hold its masked form and must not leak the rest.
         right_identity = bool(full) and actor == stored_actor(full) and (actor == full or full.partition(":")[2] not in str(action.get("reasoning")))
+        if linked_on:
+            channel, _, person = came_from.partition(":")
+            right_identity = (right_identity and full == actor_prefix and channel == linked_on == details.get("channel")
+                              and bool(person) and person not in str(action.get("reasoning")))
         right_row = (action["status"] in APPROVED_STATUSES and action.get("approved_by") == actor and bool(action.get("approved_at"))
                      if decision == "allow" else action["status"] == DENIED_STATUS and bool(action.get("error_message")))
         right_note = note is None or action.get("error_message") == note
@@ -187,16 +197,42 @@ def check_cleared_elsewhere(ctx: CaseContext, approval: Approval, answered_on: s
         silent = channel in CLOSES_WITHOUT_WORDS
         wanted = "the incident is closed (PagerDuty cannot show why)" if silent else f"the {channel} request is settled and says {' or '.join(words)}"
         with ctx.check(f"cleared_on_{channel}", wanted, "channel_delivery", fatal=False) as a:
+            if channel == "email" and not any(l.get("label") == "Approve" for m in ctx.hub.messages("email", approval.action_id) for l in m.get("links") or []):
+                a.observed = "this mail never had a link that answers"
+                a.passed = bool(ctx.hub.messages("email", approval.action_id))
+                continue
             if channel == "email":
                 body = ctx.hub.act(channel="email", actionId=approval.action_id, text="preview").body or {}
                 state = _link_state(body)
                 a.observed = {"link_state": state}
                 a.passed = state in ("resolved", "expired") and (state == "expired") == ("Expired" in words)
                 continue
+            if channel == "sms" and not any(m.get("replyCode") for m in ctx.hub.request_messages("sms", approval.action_id)):
+                a.observed = follow_up_texts(ctx, approval, words, timeout)
+                a.passed = all(a.observed.values())
+                continue
             seen = ctx.hub.wait_state(channel, approval.action_id, "cleared", timeout)
             texts = [str(m.get("resolvedText") or "") for m in seen]
             a.observed = {"messages": len(seen), "states": [m.get("state") for m in seen], "says": texts}
             a.passed = bool(seen) and all(m.get("state") == "cleared" for m in seen) and (silent or all(says(t, words) for t in texts))
+
+
+def follow_up_texts(ctx: CaseContext, approval: Approval, words: tuple[str, ...], timeout: float = 8.0) -> dict[str, list[str]]:
+    """What each phone was texted after a request that had no reply code, as {phone: texts that say `words`}.
+
+    A text cannot be edited, and this one names no request: it says only that
+    "DashClaw" was answered. While two such requests wait on one phone nobody
+    can tell which of them it means, so the emulator does not guess either and
+    the proof is the text itself.
+    """
+    phones = {str(m.get("to")) for m in ctx.hub.request_messages("sms", approval.action_id)}
+    deadline = time.monotonic() + timeout
+    while True:
+        later = [m for m in ctx.hub.state("sms").get("messages") or [] if m.get("state") == "info" and (m.get("receivedAt") or 0) >= approval.created_at_ms]
+        said = {phone: [line for m in later if m.get("to") == phone for line in m.get("lines") or [] if says(line, words)] for phone in sorted(phones)}
+        if (said and all(said.values())) or time.monotonic() >= deadline:
+            return said or {"no phone": []}
+        time.sleep(0.1)
 
 
 def _link_state(body: dict[str, Any]) -> str | None:
@@ -207,5 +243,5 @@ def _link_state(body: dict[str, Any]) -> str | None:
         return None
 
 
-__all__ = ["check_pending", "check_decision", "check_continuation", "check_cleared_elsewhere", "UnrelatedPending", "check_bystander", "says", "stored_actor", "CLOSES_WITHOUT_WORDS",
+__all__ = ["check_pending", "follow_up_texts", "check_decision", "check_continuation", "check_cleared_elsewhere", "UnrelatedPending", "check_bystander", "says", "stored_actor", "CLOSES_WITHOUT_WORDS",
            "decision_fingerprint", "decision_lines", "APPROVED_STATUSES", "DENIED_STATUS"]

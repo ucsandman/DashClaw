@@ -8,8 +8,18 @@
  *   policy          create the run's require_approval policy, scoped to one
  *                   test agent and one test action type
  *   approval        record an action the policy holds, so it lands in
- *                   pending_approval and every configured channel is notified
- *   policy-delete   remove the run's policy
+ *                   pending_approval and every configured channel is notified.
+ *                   --high-risk makes it one no strict channel may answer
+ *   policy-delete   remove one of the run's policies
+ *   agent-key       create an API key with the member role, the kind an agent
+ *                   is given. Prints it once, for the process that asked
+ *   agent-key-revoke  revoke it
+ *   review-policy   create the policy that holds the bounded requests below
+ *   review          ask the guard, with the agent's key, whether an agent may
+ *                   run `ls`. The guard holds it, and the result is the one
+ *                   kind of request a channel with the strict default may
+ *                   answer (buildRemoteApprovalPreview in app/lib/remoteApprovals.ts:
+ *                   type review, risk below 40, reversible, a plain pwd or ls)
  *
  * One command talks to the database, and only to do one thing:
  *
@@ -26,14 +36,17 @@
  *   db-info         say whether a database is configured and whether it is
  *                   local. Prints classifications only, never a value.
  *
- * The API key is read from MOBILE_ACCEPTANCE_API_KEY (never from argv, so it
- * does not show up in a process list). Output is one JSON object on stdout.
+ * The API key is read from MOBILE_ACCEPTANCE_API_KEY, the agent's key from
+ * MOBILE_ACCEPTANCE_AGENT_KEY (never from argv, so neither shows up in a
+ * process list). Output is one JSON object on stdout.
  * Exit codes: 0 ok, 1 error, 2 refused by a safety rule.
  *
  * Usage:
  *   node scripts/mobile-acceptance/fixtures.mjs db-info
  *   node scripts/mobile-acceptance/fixtures.mjs policy --dashclaw http://localhost:3210 --run-id <id>
- *   node scripts/mobile-acceptance/fixtures.mjs approval --dashclaw http://localhost:3210 --run-id <id> --marker MA-abc123-001 [--label text] [--wait-seconds 300]
+ *   node scripts/mobile-acceptance/fixtures.mjs approval --dashclaw http://localhost:3210 --run-id <id> --marker MA-abc123-001 [--label text] [--wait-seconds 300] [--high-risk]
+ *   node scripts/mobile-acceptance/fixtures.mjs review-policy --dashclaw http://localhost:3210 --run-id <id>
+ *   node scripts/mobile-acceptance/fixtures.mjs review --dashclaw http://localhost:3210 --run-id <id> --number 1 [--wait-seconds 300]
  *   node scripts/mobile-acceptance/fixtures.mjs policy-delete --dashclaw http://localhost:3210 --policy-id <id>
  *   node scripts/mobile-acceptance/fixtures.mjs expire --dashclaw http://localhost:3210 --run-state <path> --action <act_id>
  */
@@ -46,6 +59,9 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 const RUN_ID_RE = /^mobile_acceptance_(\d{8}T\d{6}Z)_([a-z0-9]{6,16})$/;
 const ACTION_ID_RE = /^act_[A-Za-z0-9_-]{1,120}$/;
 const HTTP_TIMEOUT_MS = 30000;
+/** How many bounded requests one run may make. Each has an agent id of its own, see reviewAgent. */
+const REVIEW_AGENTS = 60;
+const REVIEW_COMMAND = 'ls';
 
 /** A safety rule said no. Exit code 2, nothing was changed. */
 export class Refusal extends Error {}
@@ -114,17 +130,17 @@ function requireLocalDashclaw(raw) {
   return String(raw).replace(/\/+$/, '');
 }
 
-function apiKey() {
-  const key = process.env.MOBILE_ACCEPTANCE_API_KEY;
-  if (!key) throw new Error('MOBILE_ACCEPTANCE_API_KEY is not set');
+function keyFrom(name) {
+  const key = process.env[name];
+  if (!key) throw new Error(`${name} is not set`);
   return key;
 }
 
-async function api(base, method, apiPath, body) {
+async function api(base, method, apiPath, body, key = keyFrom('MOBILE_ACCEPTANCE_API_KEY')) {
   const started = Date.now();
   const res = await fetch(`${base}${apiPath}`, {
     method,
-    headers: { 'x-api-key': apiKey(), 'content-type': 'application/json' },
+    headers: { 'x-api-key': key, 'content-type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
   });
@@ -136,17 +152,15 @@ async function api(base, method, apiPath, body) {
 
 // ── API commands ────────────────────────────────────────────────────────────
 
-async function cmdPolicy(args) {
-  const base = requireLocalDashclaw(args.dashclaw);
-  const id = runIdentity(args['run-id']);
+async function createPolicy(base, name, actionType, agentIds) {
   const res = await api(base, 'POST', '/api/policies', {
-    name: id.policyName,
+    name,
     policy_type: 'require_approval',
     // short_list: true keeps the rule interrupting (without it the product
     // stores a new rule in Watch, where it records and never holds).
-    rules: { action_types: [id.actionType], short_list: true },
+    rules: { action_types: [actionType], short_list: true },
     active: true,
-    agent_ids: [id.agentId],
+    agent_ids: agentIds,
   });
   const policyId = res.json?.policy?.id || res.json?.id;
   if ((res.status !== 200 && res.status !== 201) || !policyId) {
@@ -155,12 +169,17 @@ async function cmdPolicy(args) {
   const stored = res.json?.policy || {};
   return {
     policy_id: policyId,
-    policy_name: id.policyName,
+    policy_name: name,
     policy_type: stored.policy_type || 'require_approval',
-    agent_id: id.agentId,
-    action_type: id.actionType,
+    action_type: actionType,
     http_status: res.status,
   };
+}
+
+async function cmdPolicy(args) {
+  const base = requireLocalDashclaw(args.dashclaw);
+  const id = runIdentity(args['run-id']);
+  return { ...await createPolicy(base, id.policyName, id.actionType, [id.agentId]), agent_id: id.agentId };
 }
 
 async function cmdApproval(args) {
@@ -170,6 +189,7 @@ async function cmdApproval(args) {
   if (!/^MA-[a-z0-9]{6,16}-\d{3,5}$/.test(marker)) throw new Refusal('--marker must look like MA-<nonce>-<sequence>');
   if (!marker.includes(id.nonce)) throw new Refusal('--marker must carry the run nonce');
   const label = typeof args.label === 'string' ? args.label.slice(0, 120) : 'approval round trip';
+  const highRisk = args['high-risk'] === true;
   const wait = Number(args['wait-seconds']);
   const goal = `[TEST ${marker}] Harmless mobile acceptance check (${label}). Writes one local sentinel file. Run ${id.runId}`;
   const body = {
@@ -178,8 +198,9 @@ async function cmdApproval(args) {
     action_type: id.actionType,
     declared_goal: goal,
     reasoning: 'Synthetic request created by the mobile acceptance harness. Approving or denying it has no effect outside the test run.',
-    risk_score: 15,
-    reversible: true,
+    risk_score: highRisk ? 85 : 15,
+    reversible: !highRisk,
+    ...(highRisk ? { act: { kind: 'shell', command: `echo ${marker} written by the agent` } } : {}),
     ...(Number.isFinite(wait) && wait >= 5 ? { approval_wait_seconds: Math.round(wait) } : {}),
   };
   const res = await api(base, 'POST', '/api/actions', body);
@@ -191,6 +212,8 @@ async function cmdApproval(args) {
     throw new Error('DashClaw reused an open request instead of creating a new one: the marker was not unique');
   }
   return {
+    // What the agent wrote. A channel with the strict default may carry none of it.
+    agent_text: [marker, id.nonce, body.agent_name, body.reasoning, label, ...(body.act ? [body.act.command] : [])],
     action_id: action.action_id,
     status: action.status,
     marker,
@@ -208,6 +231,83 @@ async function cmdApproval(args) {
     client_sent_at_ms: res.sentAtMs,
     client_received_at_ms: res.receivedAtMs,
   };
+}
+
+/**
+ * One agent id per bounded request. The guard hands an identical open request
+ * back instead of opening a second one, and a recent yes can stand for the
+ * same ask again, so `ls` twice by one agent would not be two requests.
+ */
+function reviewAgent(id, number) {
+  if (!Number.isInteger(number) || number < 1 || number > REVIEW_AGENTS) throw new Refusal(`--number must be 1 to ${REVIEW_AGENTS}`);
+  return `${id.agentId}-r${number}`;
+}
+
+async function cmdReviewPolicy(args) {
+  const base = requireLocalDashclaw(args.dashclaw);
+  const id = runIdentity(args['run-id']);
+  const agents = Array.from({ length: REVIEW_AGENTS }, (_, i) => reviewAgent(id, i + 1));
+  return createPolicy(base, `${id.policyName}:review`, 'review', agents);
+}
+
+async function cmdReview(args) {
+  const base = requireLocalDashclaw(args.dashclaw);
+  const agentId = reviewAgent(runIdentity(args['run-id']), Number(args.number));
+  const wait = Number(args['wait-seconds']);
+  const goal = `Bash: ${REVIEW_COMMAND}`;
+  const res = await api(base, 'POST', '/api/guard', {
+    agent_id: agentId,
+    agent_name: 'Mobile acceptance test agent',
+    action_type: 'review',
+    // Exactly what the Claude Code hook writes for this command. Any other wording makes the request a full review.
+    declared_goal: goal,
+    act: { kind: 'shell', command: REVIEW_COMMAND },
+    risk_score: 10,
+    reversible: true,
+    ...(Number.isFinite(wait) && wait >= 5 ? { approval_wait_seconds: Math.round(wait) } : {}),
+  }, keyFrom('MOBILE_ACCEPTANCE_AGENT_KEY'));
+  const answer = res.json || {};
+  if (res.status !== 200 || answer.decision !== 'require_approval' || !answer.action_id) {
+    throw new Error(`the guard did not hold the request: HTTP ${res.status} ${res.text}`);
+  }
+  const row = (await api(base, 'GET', `/api/actions/${encodeURIComponent(answer.action_id)}`)).json?.action || {};
+  return {
+    agent_text: [agentId, 'Mobile acceptance test agent', goal],
+    action_id: answer.action_id,
+    status: row.status,
+    declared_goal: goal,
+    agent_id: agentId,
+    action_type: row.action_type,
+    risk_score: row.risk_score,
+    created_at: row.created_at || null,
+    approval_expires_at: row.approval_expires_at || null,
+    created_by: row.created_by || null,
+    decision: answer.decision,
+    matched_policies: answer.matched_policies ?? null,
+    http_status: res.status,
+    client_sent_at_ms: res.sentAtMs,
+    client_received_at_ms: res.receivedAtMs,
+  };
+}
+
+async function cmdAgentKey(args) {
+  const base = requireLocalDashclaw(args.dashclaw);
+  const id = runIdentity(args['run-id']);
+  const res = await api(base, 'POST', '/api/keys', { label: id.policyName });
+  const key = res.json?.key;
+  // Never quote this answer: it may hold the key.
+  if (res.status !== 201 || !key?.id || !key.raw_key) throw new Error(`the agent key was not created: HTTP ${res.status}`);
+  return { key_id: key.id, role: key.role, raw_key: key.raw_key };
+}
+
+async function cmdAgentKeyRevoke(args) {
+  const base = requireLocalDashclaw(args.dashclaw);
+  const keyId = String(args['key-id'] || '');
+  if (!/^key_[A-Za-z0-9-]+$/.test(keyId)) throw new Refusal('--key-id must be the id of an API key');
+  const res = await api(base, 'DELETE', `/api/keys?id=${encodeURIComponent(keyId)}`);
+  // 404 and 409: it is gone or revoked already, which is what was asked for.
+  if (res.status >= 400 && res.status !== 404 && res.status !== 409) throw new Error(`the agent key was not revoked: HTTP ${res.status} ${res.text}`);
+  return { key_id: keyId, http_status: res.status };
 }
 
 async function cmdPolicyDelete(args) {
@@ -309,6 +409,10 @@ const COMMANDS = {
   policy: cmdPolicy,
   approval: cmdApproval,
   'policy-delete': cmdPolicyDelete,
+  'agent-key': cmdAgentKey,
+  'agent-key-revoke': cmdAgentKeyRevoke,
+  'review-policy': cmdReviewPolicy,
+  review: cmdReview,
   expire: cmdExpire,
 };
 

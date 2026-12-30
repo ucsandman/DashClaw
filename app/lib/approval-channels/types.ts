@@ -68,10 +68,14 @@ export interface ApprovalMessageContent {
   agent: string;
   actionType: string;
   risk: number;
-  reversibleLabel: 'reversible' | 'irreversible';
+  /** The third one is for a strict channel: the agent says it can be undone, and DashClaw has not confirmed it. */
+  reversibleLabel: 'reversible' | 'irreversible' | 'reversibility not confirmed';
   /** Plain-language sentence followed by its warnings. Empty when the translator has no confident read. */
   plainLines: string[];
-  /** The declared goal, untruncated. Fit it to your channel's limit with fitText(). */
+  /**
+   * The declared goal, untruncated. Fit it to your channel's limit with
+   * fitText(). Empty on a strict channel: leave the block out.
+   */
   goal: string;
   actionId: string;
 }
@@ -113,6 +117,18 @@ export interface SendContext {
   content: ApprovalMessageContent;
   /** This instance's public origin, no trailing slash. */
   publicBaseUrl: string;
+  /** Where this request is reviewed in full, sign in required. */
+  reviewUrl: string;
+  /** True when this is the one reminder for a request that is still waiting. */
+  reminder: boolean;
+  /**
+   * May this person answer this request on this channel? Takes the provider
+   * id alone ("U123", "+15551230000"). When the answer is no for everyone a
+   * message reaches, send it without buttons, links and codes, with
+   * REVIEW_REQUIRED_TEXT and `reviewUrl` in their place. The same question is
+   * asked again when an answer comes back.
+   */
+  mayAnswer(approverId: string): boolean;
   /**
    * Mint a signed, single-use link bound to this action, this channel and
    * (optionally) one recipient. Call once per recipient.
@@ -139,6 +155,8 @@ export interface ClearContext {
   resolvedBy: string;
   /** Surface that resolved it. When it equals this adapter's id the actor was already answered inline. */
   resolvedVia: string;
+  /** The message the answer was pressed on, when the provider says which. respond() rewrites that one. */
+  answeredMessageId?: string;
   /** Ready-made one-line resolved text. */
   text: string;
 }
@@ -181,9 +199,17 @@ export type DecisionTarget =
   | { buttonToken: string; recipient: string };
 
 export type ResolveOutcome =
-  | { status: 'resolved'; decision: Decision; action: Record<string, unknown> }
+  | {
+      status: 'resolved';
+      decision: Decision;
+      action: Record<string, unknown>;
+      /** What this channel may say about the answered request. Never build it from `action`: that shows a strict channel too much. */
+      content: ApprovalMessageContent;
+    }
   | { status: 'not_found' }
   | { status: 'expired' }
+  /** Still pending, and this person may not answer it on this channel (see policy.ts). */
+  | { status: 'review_required' }
   | { status: 'already_resolved'; current: string }
   /** The same callback was delivered before (provider retry or a replay). Nothing changed. */
   | { status: 'duplicate' }
@@ -211,6 +237,8 @@ export type VerifiedCallback =
       target: DecisionTarget;
       /** Attributable principal, already checked against the channel's approver allowlist. */
       actor: string;
+      /** The message this answer was pressed on, as recorded when it was sent. */
+      messageId?: string;
       /**
        * A value that is unique to this delivery and covered by the provider's
        * signature (event id, message sid, signature itself). The pipeline
@@ -229,6 +257,8 @@ export interface ChannelAdapter {
   /** Its messages carry one time button tokens, because the provider does not sign the body. */
   buttonTokens?: boolean;
   readiness(config: ChannelConfig): ChannelReadiness;
+  /** Provider ids of the people on this channel's approver list, as its answers name them. */
+  approvers?(config: ChannelConfig): string[];
   /** Deliver the request. Throwing is fine: the dispatcher isolates and logs it. */
   send(ctx: SendContext): Promise<SentMessage[]>;
   /**
@@ -237,8 +267,12 @@ export interface ChannelAdapter {
    * Lets a link die the moment its recipient is taken off the approver list.
    */
   acceptsRecipient?(config: ChannelConfig, recipient: string | null): boolean;
-  /** Rewrite a delivered message to a resolved state. Must be idempotent and never throw. */
-  clear?(ctx: ClearContext): Promise<void>;
+  /**
+   * Rewrite a delivered message to a resolved state. Must be idempotent and
+   * never throw. True when nothing is left to do for this message. False when
+   * the provider did not take the change, so it stays on the list.
+   */
+  clear?(ctx: ClearContext): Promise<boolean>;
   /**
    * Prove the callback is authentic and extract its decision. MUST NOT read or
    * write action state. Anything not proven authentic returns kind 'reject'.

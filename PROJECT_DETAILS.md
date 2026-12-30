@@ -24,7 +24,7 @@ Generated inventories remain authoritative for generated facts:
 | SDK parity by domain | `docs/sdk-parity.md` |
 | Durable execution finality spec | `docs/architecture/durable-execution-finality.md` |
 
-As of this verification (2026-08-12), generated API inventory reports **139 routes**: **43 stable**, **18 beta**, **78 experimental**.
+As of this verification (2026-08-12), generated API inventory reports **140 routes**: **43 stable**, **18 beta**, **79 experimental**.
 
 ## Product boundary
 
@@ -198,15 +198,19 @@ Framework examples exist for OpenAI, Anthropic, LangGraph, CrewAI, AutoGen, Clau
 
 ## Approval channels
 
-Seven channels let a person answer a pending approval: Slack, Microsoft Teams, email, SMS, PagerDuty, Telegram and Discord. The `/approve` PWA can also send Web Push. These are approval surfaces for operators, not tools for agents: a channel never executes anything and grants nothing the dashboard does not. Setup is in [`docs/approval-channels.md`](docs/approval-channels.md).
+Seven channels carry a pending approval to a person: Slack, Microsoft Teams, email, SMS, PagerDuty, Telegram and Discord. The `/approve` PWA can also send Web Push. These are approval surfaces for operators, not tools for agents: a channel never executes anything and grants nothing the dashboard does not. Setup is in [`docs/approval-channels.md`](docs/approval-channels.md).
+
+Every channel is strict by default. Its message is a bounded summary in fixed words, and only a request `buildRemoteApprovalPreview()` finds safe can be answered there, by an approver who is linked to a current DashClaw admin and did not create the request. Everything else is a link to the full review in the inbox. A signed in admin can let one channel answer any request (`DASHCLAW_APPROVALS_ANY_<CHANNEL>`). An API key can only turn that off.
 
 | Piece | Where | Role |
 |:---|:---|:---|
 | Channel library | `app/lib/approval-channels/` | One adapter per channel (Slack, Teams, email, SMS, PagerDuty, push), dispatch, link and button tokens, replay guard, and one resolver that every channel decision goes through. |
+| Channel gate | `app/lib/approval-channels/policy.ts`, `policy-settings.ts`, `approver-accounts.ts` | One gate decides what a channel may show and who may answer there. It is asked when a request is sent and again when an answer arrives. The switch, the approver links and the routing rules come from org settings only. |
+| Eligibility and routing | `app/lib/remoteApprovals.ts`, `app/lib/remoteApprovalRouting.ts` | The bounded preview that decides which requests are safe to answer outside the dashboard, and the rules that pick a request's channels. |
 | Inbound route | `POST /api/approval-channels/[channel]` (`slack`, `teams`, `sms`, `pagerduty`, `link`) | Public. Each provider or signed link proves itself. |
-| Status route | `GET, POST /api/approval-channels` | Admin. Channel readiness and "send test approval". |
+| Status route | `GET, POST /api/approval-channels` | Admin. Channel readiness, what each channel may answer, its approvers and their linked admins, and "send test approval". |
 | Push route | `GET, POST, DELETE /api/push/subscriptions` | Authenticated. VAPID public key and the device's subscription. |
-| Existing callbacks | `POST /api/telegram/webhook`, `POST /api/discord/interactions` | Telegram and Discord keep their own routes. |
+| Existing callbacks | `POST /api/telegram/webhook`, `POST /api/discord/interactions` | Telegram and Discord keep their own routes and share the gate and the resolver. |
 | Tables | `approval_channel_tokens`, `push_subscriptions` | Added by `drizzle/0080_approval_channels.sql`. |
 | Acceptance harness | `scripts/mobile-acceptance/` | Mobile acceptance harness and the provider emulator hub. `npm run test:mobile -- <scenario>` runs a scenario; `npm run channels:demo` starts DashClaw with every emulator. |
 
@@ -223,7 +227,7 @@ DashClaw ships a Node SDK and a Python SDK. The DEPRECATED `dashclaw/legacy` sub
 | Canonical Node SDK | `import { DashClaw } from 'dashclaw'` from `sdk/dashclaw.js` | npm package `dashclaw`; the SDK for all work (version tracked in `sdk/package.json`). |
 | Python SDK | `sdk-python/dashclaw/client.py` | Broad Python surface with route-contract parity for critical domains. |
 
-The canonical Node SDK currently exposes **41 public methods** in `sdk/dashclaw.js` and the Python SDK **61** in `sdk-python/dashclaw/client.py` (both reproducible via `npm run sdk:count` — excludes the constructor and `_`-private methods). The Node surface includes:
+The canonical Node SDK currently exposes **42 public methods** in `sdk/dashclaw.js` and the Python SDK **62** in `sdk-python/dashclaw/client.py` (both reproducible via `npm run sdk:count` — excludes the constructor and `_`-private methods). The Node surface includes:
 
 - core governance: `guard`, `createAction`, `updateOutcome`, `getAction`, `approveAction`, `getPendingApprovals`, `waitForApproval`, `recordAssumption`
 - durable finality: `reportActionOutcome`, `getActionOutcome`, `reportActionSuccess`, `reportActionFailure`, `reportActionPartial`, `deriveIdempotencyKey`

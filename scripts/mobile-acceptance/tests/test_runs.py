@@ -89,7 +89,7 @@ class Cleanup(support.RunCase):
         self.run_.cleanup()
         self.assertFalse(self.fixtures.cleaned_up, "teardown must still find this run")
         self.assertIn("act_1", self.run_.cleanup_warnings[0])
-        self.assertEqual(self.run_.extra_records[0].status, "failed")
+        self.assertEqual({r.name: r.status for r in self.run_.extra_records}, {"channel_policy_restored": "passed", "run_cleanup": "failed"})
 
     def test_run_cleanup_settles_and_removes_the_policy(self):
         self.fixtures.create("x")

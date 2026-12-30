@@ -19,7 +19,7 @@
 import crypto from 'node:crypto';
 import { listSetting } from './config';
 import { providerApiBase } from './endpoints';
-import { fitText } from './message';
+import { fitText, REVIEW_REQUIRED_TEXT } from './message';
 import { parseReplyCommand } from './tokens';
 import type {
   ApprovalMessageContent,
@@ -77,8 +77,10 @@ export function verifyPagerDutySignature(rawBody: string, header: string | null,
 export function buildTriggerEvent(input: {
   routingKey: string;
   content: ApprovalMessageContent;
-  replyCode: string;
+  /** Null when no approver may answer this request with a note. */
+  replyCode: string | null;
   publicBaseUrl: string;
+  reviewUrl?: string;
 }) {
   const { routingKey, content, replyCode: code, publicBaseUrl } = input;
   return {
@@ -90,23 +92,25 @@ export function buildTriggerEvent(input: {
     // An incident is read by the whole on-call team, so it never carries a
     // signed approval link (a link answers for whoever holds it). This one
     // opens the sign-in protected approval page.
-    links: [{ href: `${publicBaseUrl}/approve`, text: 'Open DashClaw (sign in required)' }],
+    links: [{ href: code ? `${publicBaseUrl}/approve` : input.reviewUrl ?? `${publicBaseUrl}/approvals`, text: 'Open DashClaw (sign in required)' }],
     payload: {
-      summary: fitText(`DashClaw approval ${code}: ${content.summary}`, SUMMARY_LIMIT),
+      summary: fitText(`DashClaw approval${code ? ` ${code}` : ''}: ${content.summary}`, SUMMARY_LIMIT),
       source: 'dashclaw',
       severity: content.risk >= CRITICAL_RISK ? 'critical' : 'warning',
       component: content.agent,
       class: content.actionType,
       custom_details: {
-        how_to_answer: `Add a note to this incident: "approve ${code}" or "deny ${code}". Or open DashClaw and sign in. `
+        how_to_answer: (code
+          ? `Add a note to this incident: "approve ${code}" or "deny ${code}". Or open DashClaw and sign in. `
+          : `${REVIEW_REQUIRED_TEXT} `)
           + 'Acknowledging or resolving the incident does not answer the request.',
         agent: content.agent,
         action: content.actionType,
         risk: content.risk,
         reversible: content.reversibleLabel,
-        goal: fitText(content.goal, GOAL_LIMIT),
+        ...(content.goal ? { goal: fitText(content.goal, GOAL_LIMIT) } : {}),
         action_id: content.actionId,
-        reply_code: code,
+        ...(code ? { reply_code: code } : {}),
       },
     },
   };
@@ -121,21 +125,24 @@ function enqueue(event: unknown, timeoutMs: number): Promise<Response> {
   });
 }
 
-/** Close the incident. Idempotent on PagerDuty's side. Best effort, never throws. */
-async function resolveIncident(config: ChannelConfig, key: string): Promise<void> {
+/** Close the incident. Idempotent on PagerDuty's side. Best effort, never throws. False when it did not land. */
+async function resolveIncident(config: ChannelConfig, key: string): Promise<boolean> {
   const routingKey = setting(config, 'PAGERDUTY_ROUTING_KEY');
-  if (!routingKey || !key) return;
+  if (!routingKey || !key) return false;
   try {
     const res = await enqueue({ routing_key: routingKey, event_action: 'resolve', dedup_key: key }, RESOLVE_TIMEOUT_MS);
     if (!res.ok) console.warn(`[approval-channels] pagerduty resolve answered HTTP ${res.status}`);
+    return res.ok;
   } catch (err) {
     console.warn('[approval-channels] pagerduty resolve failed:', (err as Error)?.name);
+    return false;
   }
 }
 
 export const pagerdutyAdapter: ChannelAdapter = {
   id: 'pagerduty',
   label: 'PagerDuty',
+  approvers: (config) => listSetting(config.PAGERDUTY_APPROVER_USER_IDS),
 
   readiness(config) {
     const routingKey = setting(config, 'PAGERDUTY_ROUTING_KEY');
@@ -151,22 +158,28 @@ export const pagerdutyAdapter: ChannelAdapter = {
   async send(ctx) {
     const routingKey = setting(ctx.config, 'PAGERDUTY_ROUTING_KEY');
     if (!routingKey) return [];
-    const link = await ctx.mintLink({ withReplyCode: true });
-    if (!link.replyCode) throw new Error('no reply code was minted');
+    // The whole on call team reads the incident, so the code appears as soon as
+    // one listed approver may use it. Whoever writes the note is checked again.
+    let replyCode: string | null = null;
+    if (listSetting(ctx.config.PAGERDUTY_APPROVER_USER_IDS).some(ctx.mayAnswer)) {
+      replyCode = (await ctx.mintLink({ withReplyCode: true })).replyCode;
+      if (!replyCode) throw new Error('no reply code was minted');
+    }
 
     const event = buildTriggerEvent({
       routingKey,
       content: ctx.content,
-      replyCode: link.replyCode,
+      replyCode,
       publicBaseUrl: ctx.publicBaseUrl,
+      reviewUrl: ctx.reviewUrl,
     });
     const res = await enqueue(event, SEND_TIMEOUT_MS);
     if (res.status !== 202) throw new Error(`PagerDuty answered HTTP ${res.status}`);
-    return [{ messageId: event.dedup_key, channelRef: link.replyCode }];
+    return [{ messageId: event.dedup_key, channelRef: replyCode }];
   },
 
   async clear(ctx) {
-    await resolveIncident(ctx.config, ctx.notification.message_id);
+    return resolveIncident(ctx.config, ctx.notification.message_id);
   },
 
   async verifyCallback(req, ctx): Promise<VerifiedCallback> {

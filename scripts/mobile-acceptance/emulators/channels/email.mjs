@@ -109,20 +109,25 @@ function unescapeHtml(text) {
     .replace(/&#39;/g, "'").replace(/&#x27;/gi, "'").replace(/&amp;/g, '&');
 }
 
-/** The raw Approve and Deny URLs. The text part is preferred because nothing in it is escaped. */
+/**
+ * The raw Approve and Deny URLs, and the Review URL of a mail that cannot be
+ * answered. The text part is preferred because nothing in it is escaped.
+ */
 function readLinks(text, html) {
   const fromText = (label) => new RegExp(`^\\s*${label}:\\s*(https?://\\S+)\\s*$`, 'im').exec(text ?? '')?.[1] ?? null;
   let approve = fromText('Approve');
   let deny = fromText('Deny');
-  if (!approve || !deny) {
+  let review = fromText('Review');
+  if (!review && (!approve || !deny)) {
     for (const match of String(html ?? '').matchAll(/<a\b[^>]*\bhref="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
       const href = unescapeHtml(match[1]);
       const label = match[2].replace(/<[^>]+>/g, '').trim().toLowerCase();
       if (!approve && (label === 'approve' || /[?&]d=allow\b/.test(href))) approve = href;
       if (!deny && (label === 'deny' || /[?&]d=deny\b/.test(href))) deny = href;
+      if (!review && label === 'review in dashclaw') review = href;
     }
   }
-  return { approve, deny };
+  return { approve, deny, review };
 }
 
 function linkToken(link) {
@@ -458,6 +463,7 @@ function toView(m) {
   const links = [];
   if (m.links.approve) links.push({ label: 'Approve', href: m.links.approve });
   if (m.links.deny) links.push({ label: 'Deny', href: m.links.deny });
+  if (m.links.review) links.push({ label: 'Review in DashClaw', href: m.links.review });
   return {
     id: m.id,
     actionId: m.actionId,

@@ -355,12 +355,16 @@ describe('Telegram', () => {
   it('keeps button data within 64 bytes and the text within 4096 characters', () => {
     const buttons = buttonTokensFor(mintLinkToken()!.rowId);
     expect(buttons).not.toBeNull();
-    const message = buildTelegramMessage(largest() as any, buttons);
-    expect(message.text.length).toBeLessThanOrEqual(4096);
-    const row = message.reply_markup!.inline_keyboard.flat();
-    expect(row).toHaveLength(2);
-    for (const button of row) {
-      const bytes = Buffer.byteLength(button.callback_data, 'utf8');
+    const action = { ...largest(), declared_goal: '<&>'.repeat(3000) };
+    const full = buildApprovalContent(action);
+    for (const options of [{ buttons, full }, { full }, { buttons }, {}]) {
+      expect(buildTelegramMessage({ ...action }, undefined, options).text.length).toBeLessThanOrEqual(4096);
+    }
+    const data = buildTelegramMessage({ ...action }, undefined, { buttons, full }).reply_markup.inline_keyboard.flat()
+      .flatMap((button) => button.callback_data ?? []);
+    expect(data).toHaveLength(2);
+    for (const value of data) {
+      const bytes = Buffer.byteLength(value, 'utf8');
       expect(bytes).toBeGreaterThanOrEqual(1);
       expect(bytes).toBeLessThanOrEqual(64);
     }
@@ -370,18 +374,30 @@ describe('Telegram', () => {
 describe('Discord', () => {
   // Source: github.com/discord/discord-api-docs (391bea7), developers/components/reference.mdx: custom_id is a
   // "string of 1 to 100 characters"; developers/resources/message.mdx, embed limits: field value 1024, footer 2048.
-  const customIds = (actionId: string) => buildEmbedPayload(largest(actionId) as any)
-    .components!.flatMap((row: any) => row.components.map((button: any) => button.custom_id as string));
+  // A strict message and the full one an admin can switch on.
+  const payloads = (actionId = ACTION_ID) => {
+    const action = largest(actionId);
+    return [undefined, { content: buildApprovalContent(action), answerable: true }]
+      .map((full) => buildEmbedPayload({ ...action }, undefined, { full }));
+  };
+  const customIds = (actionId: string) => payloads(actionId)
+    .flatMap((payload) => payload.components.flatMap((row) => row.components))
+    .flatMap((button) => button.custom_id ?? []);
 
   it('stays within the limits for an action id DashClaw generates', () => {
+    expect(customIds(ACTION_ID)).toHaveLength(2);
     for (const id of customIds(ACTION_ID)) expect(id.length).toBeLessThanOrEqual(100);
-    const embed = buildEmbedPayload(largest() as any).embeds![0] as any;
-    for (const field of embed.fields) expect(field.value.length).toBeLessThanOrEqual(1024);
-    expect(embed.footer.text.length).toBeLessThanOrEqual(2048);
+    for (const embed of payloads().flatMap((payload) => payload.embeds)) {
+      for (const field of embed.fields) expect(field.value.length).toBeLessThanOrEqual(1024);
+      expect(embed.footer!.text.length).toBeLessThanOrEqual(2048);
+    }
   });
 
   // POST /api/actions accepts a caller supplied action_id of up to 128 characters (app/lib/validate.js).
-  it('stays within 100 characters for the longest action id the API accepts', () => {
-    for (const id of customIds(`act_${'b'.repeat(124)}`)) expect(id.length).toBeLessThanOrEqual(100);
+  it('stays within 100 characters for every caller chosen action id that gets a button', () => {
+    const longest = `act_${'b'.repeat(80)}`;
+    expect(customIds(longest)).toEqual([`ap:${longest}`, `dn:${longest}`]);
+    expect(customIds(longest).every((id) => id.length <= 100)).toBe(true);
+    expect(customIds(`act_${'b'.repeat(124)}`)).toEqual([]);
   });
 });

@@ -89,8 +89,9 @@ async function handleLink(rawBody: string): Promise<NextResponse> {
   const status = outcome.status === 'resolved' ? 200
     : outcome.status === 'invalid_target' || outcome.status === 'not_found' ? 404
       : outcome.status === 'expired' ? 410
-        : outcome.status === 'error' ? 500
-          : 409;
+        : outcome.status === 'review_required' ? 403
+          : outcome.status === 'error' ? 500
+            : 409;
   // The action row carries org internals; the link holder only needs the verdict.
   const safe = outcome.status === 'resolved' ? { status: outcome.status, decision: outcome.decision } : outcome;
   return NextResponse.json({ outcome: safe }, { status });
@@ -220,13 +221,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ cha
           channel,
           actorId: verified.actor,
           reasoning: verified.reasoning ?? null,
+          messageId: verified.messageId,
           defer: (work) => after(work),
         });
-        // A typed code may be tried again after a transient failure: it rides
-        // a provider signature that covers the whole request. A button token
-        // rides a bearer that does not, so it stays spent and the person is
-        // sent to DashClaw.
-        if (outcome.status === 'error' && !('buttonToken' in verified.target)) await claimed.release();
+        // A typed code decided nothing after a transient failure or a refusal,
+        // so it still works: every approver of a PagerDuty incident shares one,
+        // and somebody who may not answer must not use it up for somebody who
+        // may. It rides a provider signature that covers the whole request. A
+        // button token rides a bearer that does not, so it stays spent and the
+        // person is sent to DashClaw.
+        const undecided = outcome.status === 'error' || outcome.status === 'review_required';
+        if (undecided && !('buttonToken' in verified.target)) await claimed.release();
       }
     }
 

@@ -7,6 +7,11 @@ from typing import Any
 from dashclaw_client import Response, Unreachable, http_json
 
 
+#: The env setting that names a channel's approvers. The first of them is the person who acts.
+APPROVER_LISTS = {"slack": "SLACK_APPROVER_USER_IDS", "teams": "TEAMS_APPROVER_AAD_IDS", "email": "APPROVAL_EMAIL_TO",
+                  "sms": "SMS_APPROVER_NUMBERS", "pagerduty": "PAGERDUTY_APPROVER_USER_IDS"}
+
+
 class HubError(Exception):
     pass
 
@@ -32,6 +37,19 @@ class HubClient:
 
     def timeline(self) -> list[dict[str, Any]]:
         return list(self._get("/_control/timeline").get("events") or [])
+
+    def received(self, channel: str, since_ms: float) -> list[str]:
+        """What DashClaw put on the wire to this provider since then, body by body, exactly as it came in."""
+        rows = self._get(f"/_control/received?since={int(since_ms)}").get("received") or []
+        return [str(r.get("body") or "") for r in rows if r.get("channel") == channel]
+
+    def approver(self, channel: str) -> str:
+        """Who DashClaw says the first approver of a channel is, as `channel:id`. The rest of that answer is secret and stays here."""
+        listed = str(self._get("/_control/env").get(APPROVER_LISTS[channel]) or "")
+        first = listed.split(",")[0].strip()
+        if not first:
+            raise HubError(f"the hub names no approver for {channel}")
+        return f"{channel}:{first}"
 
     def captures(self) -> list[dict[str, Any]]:
         return list(self._get("/_control/captures").get("captures") or [])
@@ -65,6 +83,15 @@ class HubClient:
             time.sleep(0.05)
             found = self.deliveries(action_id)
         return found
+
+    def wait_messages(self, channel: str, action_id: str, copies: int = 1, timeout: float = 15.0) -> list[dict[str, Any]]:
+        """Wait until the channel shows this many messages about the action, whether they can be answered or not."""
+        deadline = time.monotonic() + timeout
+        seen = self.messages(channel, action_id)
+        while len(seen) < copies and time.monotonic() < deadline:
+            time.sleep(0.05)
+            seen = self.messages(channel, action_id)
+        return seen
 
     def wait_state(self, channel: str, action_id: str, wanted: str, timeout: float = 8.0) -> list[dict[str, Any]]:
         """Wait until every request message for the action on this channel is in `wanted`. Returns what was last seen."""

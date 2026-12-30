@@ -163,9 +163,10 @@ async function tellOpenPages() {
 }
 
 async function showApproval(message) {
-  // An id this worker would refuse to post still gets a notification, so the
-  // approval is not missed. It just has no buttons that answer it.
-  const answerable = ACTION_ID_RE.test(message.actionId);
+  // A request this person may not answer from a notification, or an id this
+  // worker would refuse to post, still gets a notification so it is not
+  // missed. It just has no buttons that answer it.
+  const answerable = message.answerable === true && ACTION_ID_RE.test(message.actionId);
   let actions = [{ action: 'review', title: 'Review' }];
   if (answerable) {
     actions = [
@@ -254,7 +255,7 @@ async function sendDecision(actionId, decision) {
       // A redirect to a sign-in page must not read as success.
       redirect: 'manual',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ decision, reasoning: 'Answered from the phone notification' }),
+      body: JSON.stringify({ decision, via: 'push', reasoning: 'Answered from the phone notification' }),
       signal: controller.signal,
     });
     return response.ok;

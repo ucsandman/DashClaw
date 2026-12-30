@@ -2,7 +2,8 @@
  * The one place a decision from an external channel becomes a resolved action.
  *
  * It does exactly what POST /api/approvals/[actionId] does for a dashboard
- * click, in the same order: lazy expiry, the atomic recordApproval (which
+ * click, in the same order: lazy expiry, the channel gate (policy.ts: may this
+ * person answer this request here, right now), the atomic recordApproval (which
  * re-checks pending + unexpired + separation of duties in its WHERE clause),
  * the audit row, the realtime event that clears the phone app, the fan-out
  * that rewrites the message in every other channel, calibration feedback and
@@ -10,7 +11,7 @@
  *
  * Never throws. Every failure is an outcome the caller can show the person.
  */
-import { logActivity } from '../audit';
+import { logActivityStrict } from '../audit';
 import { EVENTS, publishOrgEvent } from '../events';
 import { statusForDecision } from '../action-lifecycle';
 import { ingestApprovalAdjudication } from '../guard/calibration-feedback';
@@ -25,8 +26,8 @@ import {
   recordApproval,
 } from '../repositories/actions.repository';
 import type { SqlTag } from '../types/db';
-import type { Decision, ResolveOutcome } from './types';
-import { storedActorId } from './message';
+import type { ApprovalChannel, Decision, ResolveOutcome } from './types';
+import { loadApprovalGate } from './policy';
 
 export interface ResolveInput {
   orgId: string;
@@ -37,6 +38,8 @@ export interface ResolveInput {
   /** Attributable principal, e.g. "slack:U123ABC" or "sms:+15551230000". */
   actorId: string;
   reasoning?: string | null;
+  /** The message the answer was pressed on, which its adapter rewrites itself. */
+  messageId?: string;
   /**
    * Schedules work that may finish after the HTTP response (pass next/server
    * `after`). When omitted the work is awaited inline, which is what a caller
@@ -100,6 +103,18 @@ export async function resolveApprovalFromChannel(sql: SqlTag, input: ResolveInpu
       return { status: 'already_resolved', current: String(action.status ?? 'resolved') };
     }
 
+    // Asked again here and not only when the message was sent: an admin may
+    // have switched the channel back to strict, unlinked the person or changed
+    // the routing since, and a caller can name any pending request.
+    const via = channel as ApprovalChannel;
+    const gate = await loadApprovalGate(sql, orgId, actionId);
+    const approver = gate?.routedTo(via) ? gate.approver(via, actorId) : null;
+    if (!gate || !approver) {
+      console.warn(`[approval-channels] ${channel}: answer refused, this request needs review in DashClaw`);
+      return { status: 'review_required' };
+    }
+    const content = gate.content(via);
+
     const label = CHANNEL_LABEL[channel] || channel;
     const note = cleanReasoning(input.reasoning);
     const safeNote = note ? String(redactAny(note, [])) : '';
@@ -109,8 +124,8 @@ export async function resolveApprovalFromChannel(sql: SqlTag, input: ResolveInpu
       newStatus: statusForDecision(decision),
       errorMessage: decision === 'deny' ? denyMessage : null,
       decision,
-      userId: storedActorId(actorId),
-      separationId: actorId,
+      userId: approver.recordedAs,
+      separationId: approver.adminId ?? actorId,
       safeReasoning: decision === 'deny' ? denyMessage : (safeNote || undefined),
     });
 
@@ -122,16 +137,19 @@ export async function resolveApprovalFromChannel(sql: SqlTag, input: ResolveInpu
       return { status: 'already_resolved', current: String(now?.status ?? 'resolved') };
     }
 
-    later(async () => logActivity({
-      orgId, actorId, action: `action.${decision}ed`,
+    later(() => logActivityStrict({
+      orgId, actorId: approver.adminId ?? actorId, action: `action.${decision}ed`,
       resourceType: 'action', resourceId: actionId,
-      details: { decision, channel, reasoning: safeNote || null },
-    }, sql));
+      details: { decision, channel, channel_actor: actorId, reasoning: safeNote || null },
+    }, sql).catch((err: unknown) => {
+      console.error('[approval-channels] audit write failed:', (err as Error)?.message);
+    }));
 
     void publishOrgEvent(EVENTS.ACTION_UPDATED, { orgId, action: updated });
 
     later(() => clearApprovalNotifications(sql, {
       orgId, actionId, decision, resolvedBy: actorId, resolvedVia: channel as ResolvedVia,
+      answeredMessageId: input.messageId,
     }));
 
     later(async () => {
@@ -153,7 +171,7 @@ export async function resolveApprovalFromChannel(sql: SqlTag, input: ResolveInpu
     });
 
     await settle();
-    return { status: 'resolved', decision, action: updated };
+    return { status: 'resolved', decision, action: updated, content };
   } catch (err) {
     console.warn(`[approval-channels] resolve via ${channel} failed:`, (err as Error)?.message);
     await settle();

@@ -117,6 +117,7 @@ describe('approve link mode', () => {
   it.each([
     ['resolved', ok({ state: 'resolved', channel: 'email', current: 'running', action: ACTION }), 'Already answered', 'It was approved'],
     ['expired', ok({ state: 'expired', channel: 'email', action: ACTION }), 'This approval expired', 'was not approved'],
+    ['review', ok({ state: 'review', channel: 'email', action: { ...ACTION, declared_goal: '' } }), 'Answer this one in DashClaw', 'cannot be answered from a link'],
     ['invalid', { status: 404, body: { state: 'invalid' } }, 'This link is not valid', 'approval queue'],
   ] as Array<[string, Reply, string, string]>)('renders the %s preview state', async (_name, preview, title, detail) => {
     stubApi({ preview });
@@ -134,6 +135,7 @@ describe('approve link mode', () => {
     [410, { status: 'expired' }, 'This approval expired'],
     [409, { status: 'already_resolved', current: 'failed' }, 'Already answered'],
     [409, { status: 'duplicate' }, 'Already answered'],
+    [403, { status: 'review_required' }, 'Answer this one in DashClaw'],
     [404, { status: 'invalid_target' }, 'This link is not valid'],
     [404, { status: 'not_found' }, 'This link is not valid'],
   ])('renders the terminal state for a %i decision answer %o', async (status, outcome, title) => {

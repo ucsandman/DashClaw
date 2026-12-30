@@ -41,6 +41,7 @@ class StackStatus:
     mode: str | None = None
     channels: list[str] = field(default_factory=list)
     prepare: dict[str, Any] = field(default_factory=dict)
+    server_approver: str | None = None
     error: str | None = None
 
 
@@ -62,7 +63,8 @@ def status(timeout: float = 60) -> StackStatus:
     urls = view.get("urls") or {}
     return StackStatus(
         running=bool(view.get("running")), base_url=urls.get("dashclaw"), hub_url=urls.get("hub"), mode=view.get("mode"),
-        channels=list(view.get("channels") or []), prepare=view.get("prepare") or {}, error=view.get("error"),
+        channels=list(view.get("channels") or []), prepare=view.get("prepare") or {},
+        server_approver=view.get("server_approver"), error=view.get("error"),
     )
 
 

@@ -1,786 +1,557 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buttonTokensFor, hashLinkToken, mintLinkToken } from '../../app/lib/approval-channels/tokens.ts';
+import { computeActContentHash } from '../../app/lib/act-content-hash';
+import { buttonTokensFor, hashLinkToken, mintLinkToken } from '../../app/lib/approval-channels/tokens';
 
-const {
-  mockFetch, mockGetActionStatus, mockRecordApproval, afterCallbacks,
-  tokenRows, mockConsume, mockBurn, mockRelease,
-  mockExpire, mockCheckAndRecord, mockLogActivity, mockPublish, mockWebhooks, mockClear,
-} = vi.hoisted(() => ({
-  mockFetch: vi.fn(),
-  mockGetActionStatus: vi.fn(),
-  mockRecordApproval: vi.fn(),
-  afterCallbacks: [],
-  // approval_channel_tokens, with the same conditions the SQL has.
-  tokenRows: new Map(),
-  mockConsume: vi.fn(),
-  mockBurn: vi.fn(),
-  mockRelease: vi.fn(),
-  mockExpire: vi.fn(),
-  mockCheckAndRecord: vi.fn(),
-  mockLogActivity: vi.fn(async () => {}),
-  mockPublish: vi.fn(async () => {}),
-  mockWebhooks: vi.fn(async () => {}),
-  mockClear: vi.fn(async () => {}),
+// The real sender, gate, resolver, replay guard and message clean up run here.
+// Only the repositories and the outside effects are faked, so these tests prove
+// what a tap does to an action, not which helper the route called.
+const db = vi.hoisted(() => ({
+  getStatus: vi.fn(), getRecord: vi.fn(), record: vi.fn(), expire: vi.fn(),
+  settings: vi.fn(), guard: vi.fn(), team: vi.fn(),
+  checkAndRecord: vi.fn(), insertToken: vi.fn(), consume: vi.fn(), burn: vi.fn(), release: vi.fn(),
+  listOpen: vi.fn(), audit: vi.fn(), publish: vi.fn(), webhooks: vi.fn(),
+  tokenRows: new Map(), deferred: [], tracked: [],
 }));
-
-vi.stubGlobal('fetch', mockFetch);
+vi.mock('next/server', async (load) => ({ ...await load(), after: (work) => { db.deferred.push(work); } }));
 vi.mock('../../app/lib/db.js', () => ({ getSql: () => ({}) }));
-vi.mock('next/server', async (importOriginal) => ({
-  ...(await importOriginal()),
-  after: (work) => { afterCallbacks.push(work); },
-}));
-// The real shared resolver and the real replay guard run here. Only the
-// repositories and the side effects they schedule are faked, so these tests
-// prove what the route does to an action, not which helper it called.
 vi.mock('../../app/lib/repositories/actions.repository.js', () => ({
-  getActionStatus: (...a) => mockGetActionStatus(...a),
+  getActionStatus: db.getStatus,
+  getActionRecord: db.getRecord,
   getActionSummary: async (_sql, _org, id) => ({ action_id: id, agent_id: 'a', risk_score: 10 }),
   isApprovalOverdue: (row) => row.overdue === true,
-  expireOverdueApproval: (...a) => mockExpire(...a),
-  recordApproval: (...a) => mockRecordApproval(...a),
+  expireOverdueApproval: db.expire,
+  recordApproval: db.record,
 }));
-vi.mock('../../app/lib/repositories/jti-replay.repository.js', () => ({
-  checkAndRecord: (...a) => mockCheckAndRecord(...a),
-}));
+vi.mock('../../app/lib/repositories/settings.repository.js', () => ({ getSettings: db.settings }));
+vi.mock('../../app/lib/repositories/guardrails.repository.js', () => ({ getGuardDecisionById: db.guard }));
+vi.mock('../../app/lib/repositories/orgsTeam.repository.js', () => ({ getTeamOrgAndMembers: db.team }));
+vi.mock('../../app/lib/repositories/jti-replay.repository.js', () => ({ checkAndRecord: db.checkAndRecord }));
 vi.mock('../../app/lib/repositories/approval-channel-tokens.repository.js', () => ({
-  getChannelToken: async (_sql, id) => tokenRows.get(id) ?? null,
-  consumeChannelToken: (...a) => mockConsume(...a),
-  burnChannelToken: (...a) => mockBurn(...a),
-  releaseChannelToken: (...a) => mockRelease(...a),
+  insertChannelToken: db.insertToken,
+  getChannelToken: async (_sql, id) => db.tokenRows.get(id) ?? null,
+  consumeChannelToken: db.consume,
+  burnChannelToken: db.burn,
+  releaseChannelToken: db.release,
   findLiveTokenByReplyCode: vi.fn(),
+  supersedeTokensForAction: vi.fn(),
 }));
-vi.mock('../../app/lib/audit.js', () => ({ logActivity: (...a) => mockLogActivity(...a) }));
-vi.mock('../../app/lib/events.js', () => ({
-  EVENTS: { ACTION_UPDATED: 'action.updated' },
-  publishOrgEvent: (...a) => mockPublish(...a),
+vi.mock('../../app/lib/repositories/approval-notifications.repository.js', () => ({
+  recordApprovalNotification: async (_sql, { channel, messageId, channelRef }) => {
+    db.tracked.push({ id: `n${messageId}`, channel, message_id: messageId, channel_ref: channelRef });
+  },
+  listOpenApprovalNotifications: db.listOpen,
+  markApprovalNotificationsCleared: async (_sql, _org, _action, ids) => {
+    db.tracked = db.tracked.filter((row) => !ids.includes(row.id));
+  },
 }));
-vi.mock('../../app/lib/webhooks.js', () => ({ fireWebhooksForApproval: (...a) => mockWebhooks(...a) }));
+vi.mock('../../app/lib/audit.js', () => ({ logActivityStrict: db.audit }));
+vi.mock('../../app/lib/events.js', () => ({ EVENTS: { ACTION_UPDATED: 'action.updated' }, publishOrgEvent: db.publish }));
+vi.mock('../../app/lib/webhooks.js', () => ({ fireWebhooksForApproval: db.webhooks }));
 vi.mock('../../app/lib/guard/calibration-feedback.js', () => ({ ingestApprovalAdjudication: vi.fn(async () => {}) }));
-vi.mock('../../app/lib/approvalNotifications.js', () => ({ clearApprovalNotifications: (...a) => mockClear(...a) }));
 
 const { POST } = await import('../../app/api/telegram/webhook/route.js');
+const { fireTelegramApproval } = await import('../../app/lib/telegramApprovals.js');
 
-let nextUpdateId = 1000;
-// First claim of a nonce wins, like the ON CONFLICT DO NOTHING insert.
-function resetReplayStore() {
-  const seen = new Set();
-  mockCheckAndRecord.mockImplementation(async (_sql, { issuer, jti }) => {
-    const key = `${issuer}|${jti}`;
-    if (seen.has(key)) return 'replayed';
-    seen.add(key);
-    return 'unique';
-  });
-}
+const provider = vi.fn();
+const SECRET = '<webhook-proof>';
+const AUTH = { 'X-Telegram-Bot-Api-Secret-Token': SECRET };
+const REFUSED = 'That approval was not found or this button is no longer valid. Open DashClaw to answer.';
+const ACTION = 'act_550e8400-e29b-41d4-a716-446655440000';
+const MESSAGE = 100;
 
-function resetTokenStore() {
-  tokenRows.clear();
-  mockConsume.mockImplementation(async (_sql, { id, orgId, decision }) => {
-    const row = tokenRows.get(id);
-    if (!row || row.org_id !== orgId || row.consumed_decision || Date.parse(row.expires_at) <= Date.now()) return null;
-    row.consumed_decision = decision;
-    return row;
-  });
-  mockBurn.mockImplementation(async (_sql, { id, orgId, channel }) => {
-    const row = tokenRows.get(id);
-    if (!row || row.org_id !== orgId || row.channel !== channel || row.consumed_decision) return false;
-    row.consumed_decision = 'compromised';
-    return true;
-  });
-  mockRelease.mockImplementation(async (_sql, id) => {
-    const row = tokenRows.get(id);
-    if (row && ['allow', 'deny'].includes(row.consumed_decision)) row.consumed_decision = null;
-  });
-}
+const act = { kind: 'shell', command: 'pwd' };
+/** A request the strict rule lets a linked admin answer from a chat. */
+const eligible = {
+  action_id: ACTION, status: 'pending_approval', agent_id: 'codex', action_type: 'review',
+  risk_score: 10, reversible: 1, declared_goal: 'Bash: pwd', act_content_hash: computeActContentHash(act),
+  guard_decision_id: 'gd_1', approval_expires_at: '2099-09-01T00:00:00Z', created_by: 'usr_requester',
+};
+/** One the strict rule sends to the dashboard. */
+const risky = {
+  ...eligible, action_type: 'deploy', risk_score: 80, reversible: 0,
+  declared_goal: 'Push release v0.4.2', act_content_hash: null,
+};
 
-// Store a live row the way mintChannelLink does and return its real tokens.
+const stored = (row) => { db.getStatus.mockResolvedValue(row); db.getRecord.mockResolvedValue(row); };
+const answerAny = (value = 'true') => db.settings.mockResolvedValue([{ key: 'DASHCLAW_APPROVALS_ANY_TELEGRAM', value }]);
+const linkAdmin = (role = 'admin') => {
+  vi.stubEnv('TELEGRAM_APPROVER_DASHCLAW_USER_ID', 'usr_admin');
+  db.team.mockResolvedValue({ org: null, members: [{ id: 'usr_admin', role }] });
+};
+
+/** Store a live token row the way mintChannelLink does, and return its real tokens. */
 function mint(over = {}) {
   const { rowId, token } = mintLinkToken();
-  tokenRows.set(rowId, {
-    id: rowId, org_id: 'org_tele', action_id: 'act_abc12345', channel: 'telegram', recipient: '42',
+  db.tokenRows.set(rowId, {
+    id: rowId, org_id: 'org_tele', action_id: ACTION, channel: 'telegram', recipient: '42',
     token_hash: hashLinkToken(token), consumed_decision: null,
     expires_at: new Date(Date.now() + 600_000).toISOString(), ...over,
   });
   return buttonTokensFor(rowId);
 }
-const approveData = (over) => `ap:${mint(over).allow}`;
-const denyData = (over) => `dn:${mint(over).deny}`;
+const approve = (over) => `ap:${mint(over).allow}`;
+const deny = (over) => `dn:${mint(over).deny}`;
 
-async function flushAfter() {
-  for (const work of afterCallbacks.splice(0)) await work();
+// Every real update carries fresh ids. Pass them to model a replay.
+let nextId = 1000;
+const tap = (data, over = {}) => ({
+  update_id: nextId += 1,
+  callback_query: {
+    id: `cq_${nextId}`, from: { id: 42 }, data,
+    message: { message_id: MESSAGE, chat: { id: 42, type: 'private' } }, ...over,
+  },
+});
+const rawRequest = (body, headers = AUTH) => new Request('http://localhost/api/telegram/webhook', {
+  method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body,
+});
+const request = (update, headers) => rawRequest(JSON.stringify(update), headers);
+const press = (data, over) => POST(request(tap(data, over)));
+
+async function flushDeferred() {
+  for (const work of db.deferred.splice(0)) await work();
 }
+const calls = (method) => provider.mock.calls.filter(([url]) => url.endsWith(`/${method}`)).map(([, init]) => JSON.parse(init.body));
+const toasts = () => calls('answerCallbackQuery').map((body) => body.text).filter(Boolean);
+const edits = () => calls('editMessageText');
 
-// Every real update carries a fresh update_id. Pass one to model a replay.
-function req(update, headers = {}) {
-  const body = { update_id: nextUpdateId++, ...update };
-  return rawReq(JSON.stringify(body), headers);
-}
+beforeEach(() => {
+  vi.resetAllMocks();
+  db.tokenRows.clear();
+  db.deferred.length = 0;
+  db.tracked = [{ id: 'n100', channel: 'telegram', message_id: String(MESSAGE), channel_ref: '42' }];
+  vi.stubGlobal('fetch', provider);
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.stubEnv('TELEGRAM_BOT_TOKEN', 'TBOT');
+  vi.stubEnv('TELEGRAM_WEBHOOK_SECRET', SECRET);
+  vi.stubEnv('TELEGRAM_ADMIN_CHAT_ID', '42');
+  vi.stubEnv('TELEGRAM_APPROVER_ORG_ID', 'org_tele');
+  vi.stubEnv('TELEGRAM_APPROVER_DASHCLAW_USER_ID', undefined);
+  vi.stubEnv('DISCORD_APPROVER_DASHCLAW_USER_ID', undefined);
+  vi.stubEnv('DASHCLAW_ALERTS_TELEGRAM', 'true');
+  vi.stubEnv('DASHCLAW_CHANNEL_EMULATOR_URL', undefined);
+  vi.stubEnv('DASHCLAW_LOCAL_ADMIN_PASSWORD', undefined);
+  vi.stubEnv('NEXTAUTH_URL', 'https://dashclaw.example');
+  vi.stubEnv('NEXTAUTH_SECRET', 'test-secret-with-enough-length');
+  provider.mockImplementation(async () => ({ ok: true, status: 200, json: async () => ({ result: { message_id: MESSAGE } }) }));
 
-function rawReq(raw, headers = {}) {
-  return new Request('http://localhost:3000/api/telegram/webhook', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...headers },
-    body: raw,
+  // The row stays pending unless a test says otherwise, so only the replay
+  // guard and the spent token can stop a second answer.
+  stored(eligible);
+  linkAdmin();
+  db.settings.mockResolvedValue([]);
+  db.guard.mockResolvedValue({ decision: 'require_approval', agent_id: 'codex', context: { act } });
+  db.record.mockImplementation(async (_sql, _org, id, values) => ({ ...eligible, action_id: id, status: values.newStatus }));
+  db.listOpen.mockImplementation(async () => [...db.tracked]);
+  db.audit.mockResolvedValue(undefined);
+
+  // First claim of a nonce wins, like the ON CONFLICT DO NOTHING insert.
+  const nonces = new Set();
+  db.checkAndRecord.mockImplementation(async (_sql, { issuer, jti }) => {
+    if (nonces.has(`${issuer}|${jti}`)) return 'replayed';
+    nonces.add(`${issuer}|${jti}`);
+    return 'unique';
   });
-}
-
-process.env.NEXTAUTH_SECRET = 'test-secret-with-enough-length';
-const ORIGINAL_ENV = { ...process.env };
-
-describe('POST /api/telegram/webhook — auth', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    afterCallbacks.length = 0;
-    resetReplayStore();
-    resetTokenStore();
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    process.env.TELEGRAM_BOT_TOKEN = 'TBOT';
-    process.env.TELEGRAM_WEBHOOK_SECRET = 'S3CRET';
-    process.env.TELEGRAM_ADMIN_CHAT_ID = '42';
-    process.env.TELEGRAM_APPROVER_ORG_ID = 'org_tele';
-    mockFetch.mockResolvedValue({ ok: true, status: 200 });
+  // approval_channel_tokens, with the same conditions the SQL has.
+  db.insertToken.mockImplementation(async (_sql, row) => {
+    db.tokenRows.set(row.id, {
+      id: row.id, org_id: row.orgId, action_id: row.actionId, channel: row.channel, recipient: row.recipient,
+      token_hash: row.tokenHash, consumed_decision: null, expires_at: row.expiresAt,
+    });
+    return true;
   });
-
-  afterEach(() => {
-    process.env = { ...ORIGINAL_ENV };
-    vi.restoreAllMocks();
+  db.consume.mockImplementation(async (_sql, { id, orgId, decision }) => {
+    const row = db.tokenRows.get(id);
+    if (!row || row.org_id !== orgId || row.consumed_decision || Date.parse(row.expires_at) <= Date.now()) return null;
+    row.consumed_decision = decision;
+    return row;
   });
-
-  it('returns 401 when X-Telegram-Bot-Api-Secret-Token is missing', async () => {
-    const res = await POST(req({ callback_query: { id: 'cq1' } }));
-    expect(res.status).toBe(401);
-    expect(mockGetActionStatus).not.toHaveBeenCalled();
-  });
-
-  it('returns 401 when the secret does not match', async () => {
-    const res = await POST(req(
-      { callback_query: { id: 'cq1' } },
-      { 'X-Telegram-Bot-Api-Secret-Token': 'WRONG' },
-    ));
-    expect(res.status).toBe(401);
-    expect(mockGetActionStatus).not.toHaveBeenCalled();
-  });
-
-  it('returns 401 when the secret length differs from expected', async () => {
-    // Regression for timingSafeEqual — different-length buffers must not throw.
-    const res = await POST(req(
-      { callback_query: { id: 'cq1' } },
-      { 'X-Telegram-Bot-Api-Secret-Token': 'SHORT' },
-    ));
-    expect(res.status).toBe(401);
-  });
-
-  it('returns 401 when callback sender is not the admin chat', async () => {
-    // Collapsed 403 → 401 so the endpoint does not leak "secret correct but
-    // chat_id wrong" as a distinguishable response.
-    const res = await POST(req(
-      { callback_query: { id: 'cq1', from: { id: 9999 }, data: approveData() } },
-      { 'X-Telegram-Bot-Api-Secret-Token': 'S3CRET' },
-    ));
-    expect(res.status).toBe(401);
-    expect(mockRecordApproval).not.toHaveBeenCalled();
+  db.burn.mockImplementation(async (_sql, { id, orgId, channel }) => {
+    const row = db.tokenRows.get(id);
+    if (!row || row.org_id !== orgId || row.channel !== channel || row.consumed_decision) return false;
+    row.consumed_decision = 'compromised';
+    return true;
   });
 });
 
-describe('POST /api/telegram/webhook — callback_data validation', () => {
-  const AUTH = { 'X-Telegram-Bot-Api-Secret-Token': 'S3CRET' };
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
-  beforeEach(() => {
-    vi.clearAllMocks();
-    afterCallbacks.length = 0;
-    resetReplayStore();
-    resetTokenStore();
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    process.env.TELEGRAM_BOT_TOKEN = 'TBOT';
-    process.env.TELEGRAM_WEBHOOK_SECRET = 'S3CRET';
-    process.env.TELEGRAM_ADMIN_CHAT_ID = '42';
-    process.env.TELEGRAM_APPROVER_ORG_ID = 'org_tele';
-    mockFetch.mockResolvedValue({ ok: true, status: 200 });
+describe('who may talk to the webhook', () => {
+  // A different length must not throw in timingSafeEqual.
+  it.each([null, '<different-key>', 'wrong', ''])('rejects an invalid or absent webhook proof %j', async (value) => {
+    const headers = value === null ? {} : { 'X-Telegram-Bot-Api-Secret-Token': value };
+    expect((await POST(request(tap(approve()), headers))).status).toBe(401);
+    expect(db.checkAndRecord).not.toHaveBeenCalled(); // an outsider cannot use up a nonce
+    expect(db.getStatus).not.toHaveBeenCalled();
+    expect(provider).not.toHaveBeenCalled();
   });
 
-  afterEach(() => {
-    process.env = { ...ORIGINAL_ENV };
-    vi.restoreAllMocks();
+  it('refuses every request when no webhook secret is configured', async () => {
+    vi.stubEnv('TELEGRAM_WEBHOOK_SECRET', undefined);
+    expect((await POST(request(tap(approve()), {}))).status).toBe(401);
   });
 
-  it('returns 200 and answers with toast when callback_data is malformed', async () => {
-    const res = await POST(req(
-      { callback_query: { id: 'cq1', from: { id: 42 }, data: 'WAT:act_abc' } },
-      AUTH,
-    ));
-    expect(res.status).toBe(200);
-    expect(mockGetActionStatus).not.toHaveBeenCalled();
-
-    const ackCall = mockFetch.mock.calls.find(([u]) =>
-      u.includes('/answerCallbackQuery'));
-    expect(ackCall).toBeDefined();
-    expect(JSON.parse(ackCall[1].body).text).toContain('Unknown');
+  it.each([
+    ['a different sender', { from: { id: 43 } }],
+    ['a sender with no id', { from: {} }],
+    ['no sender', { from: undefined }],
+    ['a group chat', { message: { message_id: MESSAGE, chat: { id: 42, type: 'group' } } }],
+    ['another chat', { message: { message_id: MESSAGE, chat: { id: 43, type: 'private' } } }],
+    ['no message', { message: undefined }],
+    ['no message id', { message: { chat: { id: 42, type: 'private' } } }],
+    ['no callback id', { id: undefined }],
+  ])('rejects %s with 401, so the answer does not say the secret was right', async (_name, over) => {
+    expect((await press(approve(), over)).status).toBe(401);
+    expect(db.record).not.toHaveBeenCalled();
+    expect(provider).not.toHaveBeenCalled();
   });
 
-  it('returns 200 when callback_data is missing entirely', async () => {
-    const res = await POST(req(
-      { callback_query: { id: 'cq1', from: { id: 42 } } },
-      AUTH,
-    ));
-    expect(res.status).toBe(200);
-    expect(mockGetActionStatus).not.toHaveBeenCalled();
+  it.each([
+    ['blank approver, no sender', '', undefined],
+    ['blank approver, blank sender', '', { id: '' }],
+    ['missing approver, no sender', undefined, undefined],
+    ['missing approver, sender named undefined', undefined, { id: 'undefined' }],
+    ['non numeric approver, matching sender', 'admin', { id: 'admin' }],
+  ])('never matches an unset approver: %s', async (_name, admin, from) => {
+    vi.stubEnv('TELEGRAM_ADMIN_CHAT_ID', admin);
+    const chat = { id: from?.id ?? '', type: 'private' };
+    const res = await press(approve({ recipient: '' }), { from, message: { message_id: MESSAGE, chat } });
+    expect(res.status).toBe(401);
+    expect(db.record).not.toHaveBeenCalled();
+  });
 
-    const ackCall = mockFetch.mock.calls.find(([u]) =>
-      u.includes('/answerCallbackQuery'));
-    expect(ackCall).toBeDefined();
-    expect(JSON.parse(ackCall[1].body).text).toContain('Unknown');
+  it.each([
+    ['TELEGRAM_APPROVER_ORG_ID', undefined], ['TELEGRAM_BOT_TOKEN', undefined], ['DASHCLAW_ALERTS_TELEGRAM', 'false'],
+  ])('answers nobody when %s is %s', async (name, value) => {
+    vi.stubEnv(name, value);
+    expect((await press(approve())).status).toBe(401);
+    expect(db.getStatus).not.toHaveBeenCalled();
+    expect(provider).not.toHaveBeenCalled();
+  });
+});
+
+describe('what a button may carry', () => {
+  it.each(['WAT:act_abc', undefined, 42])('acknowledges malformed callback data %s without DB work', async (data) => {
+    expect((await press(data)).status).toBe(200);
+    expect(db.checkAndRecord).not.toHaveBeenCalled();
+    expect(db.getStatus).not.toHaveBeenCalled();
+    expect(toasts()).toEqual(['Unknown button']);
   });
 
   it('refuses the old action id buttons and says why', async () => {
-    mockGetActionStatus.mockResolvedValue({ status: 'pending_approval' });
-    const res = await POST(req(
-      { callback_query: { id: 'cq1', from: { id: 42 }, data: 'ap:act_550e8400-e29b-41d4-a716-446655440000' } },
-      AUTH,
-    ));
-    expect(res.status).toBe(200);
-    expect(mockRecordApproval).not.toHaveBeenCalled();
-    expect(mockGetActionStatus).not.toHaveBeenCalled();
-    expect(mockFetch).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(mockFetch.mock.calls[0][1].body).text)
-      .toBe('This button is from an older DashClaw version. Open DashClaw to answer.');
+    expect((await press('ap:' + ACTION)).status).toBe(200);
+    expect(db.getStatus).not.toHaveBeenCalled();
+    expect(db.record).not.toHaveBeenCalled();
+    expect(toasts()).toEqual(['This button is from an older DashClaw version. Open DashClaw to answer.']);
+  });
+
+  it('ignores an update that is not a button press, and refuses a body that is not JSON', async () => {
+    expect((await POST(request({ update_id: 1, message: { text: 'hello' } }))).status).toBe(200);
+    expect((await POST(rawRequest('{nope'))).status).toBe(400);
+    expect(provider).not.toHaveBeenCalled();
   });
 });
 
-describe('POST /api/telegram/webhook — approve', () => {
-  const AUTH = { 'X-Telegram-Bot-Api-Secret-Token': 'S3CRET' };
-  const pending = {
-    action_id: 'act_abc12345',
-    status: 'pending_approval',
-    agent_id: 'openclaw-tg',
-    action_type: 'deploy',
-    declared_goal: 'Push release v0.4.2',
-  };
+describe('strict, the default', () => {
+  it('records an approval by the linked admin, then rewrites the message that was tapped', async () => {
+    expect((await press(approve())).status).toBe(200);
+    expect(db.record).toHaveBeenCalledTimes(1);
+    expect(db.record).toHaveBeenCalledWith(expect.anything(), 'org_tele', ACTION, expect.objectContaining({
+      decision: 'allow', newStatus: 'running', errorMessage: null, userId: 'usr_admin', separationId: 'usr_admin',
+    }));
+    expect(db.publish).toHaveBeenCalledWith('action.updated', expect.objectContaining({ orgId: 'org_tele' }));
 
-  beforeEach(() => {
-    vi.clearAllMocks();
-    afterCallbacks.length = 0;
-    resetReplayStore();
-    resetTokenStore();
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    process.env.TELEGRAM_BOT_TOKEN = 'TBOT';
-    process.env.TELEGRAM_WEBHOOK_SECRET = 'S3CRET';
-    process.env.TELEGRAM_ADMIN_CHAT_ID = '42';
-    process.env.TELEGRAM_APPROVER_ORG_ID = 'org_tele';
-    mockFetch.mockResolvedValue({ ok: true, status: 200 });
-    mockGetActionStatus.mockResolvedValue(pending);
-    mockRecordApproval.mockResolvedValue({ ...pending, status: 'running' });
+    // Audit, message clean up and webhooks wait until Telegram has its answer.
+    expect(db.audit).not.toHaveBeenCalled();
+    expect(edits()).toEqual([]);
+    await flushDeferred();
+    expect(db.audit).toHaveBeenCalledWith(expect.objectContaining({
+      actorId: 'usr_admin', action: 'action.allowed',
+      details: expect.objectContaining({ channel: 'telegram', channel_actor: 'telegram:42' }),
+    }), expect.anything());
+    expect(db.webhooks).toHaveBeenCalledWith('org_tele', 'approval_granted', expect.anything(), expect.anything());
+    // The chat is always the configured one, never the one named in the body.
+    expect(edits()).toEqual([{ chat_id: '42', message_id: MESSAGE, text: 'Approved in DashClaw.', reply_markup: { inline_keyboard: [] } }]);
+    expect(db.tracked).toEqual([]);
   });
 
-  afterEach(() => {
-    process.env = { ...ORIGINAL_ENV };
-    vi.restoreAllMocks();
+  it('records a denial with its reason', async () => {
+    expect((await press(deny())).status).toBe(200);
+    expect(db.record).toHaveBeenCalledWith(expect.anything(), 'org_tele', ACTION, expect.objectContaining({
+      decision: 'deny', newStatus: 'failed', errorMessage: 'Denied via Telegram', userId: 'usr_admin',
+    }));
+    await flushDeferred();
+    expect(edits().map((edit) => edit.text)).toEqual(['Denied in DashClaw.']);
+    expect(db.webhooks).toHaveBeenCalledWith('org_tele', 'approval_denied', expect.anything(), expect.anything());
   });
 
-  it('calls recordApproval with allow + synthesized user id, edits message, acks callback', async () => {
-    const res = await POST(req(
-      {
-        callback_query: {
-          id: 'cq1',
-          from: { id: 42 },
-          message: { chat: { id: 42 }, message_id: 1001 },
-          data: approveData(),
-        },
-      },
-      AUTH,
-    ));
-
-    expect(res.status).toBe(200);
-    expect(mockGetActionStatus).toHaveBeenCalledWith(
-      expect.anything(), 'org_tele', 'act_abc12345',
-    );
-    expect(mockRecordApproval).toHaveBeenCalledWith(
-      expect.anything(), 'org_tele', 'act_abc12345',
-      expect.objectContaining({
-        decision: 'allow',
-        newStatus: 'running',
-        errorMessage: null,
-        userId: 'telegram:42',
-      }),
-    );
-
-    const editCall = mockFetch.mock.calls.find(([u]) => u.includes('/editMessageText'));
-    expect(editCall).toBeDefined();
-    const editBody = JSON.parse(editCall[1].body);
-    // chat_id is always pulled from TELEGRAM_ADMIN_CHAT_ID (env), not the body
-    expect(editBody.chat_id).toBe('42');
-    expect(editBody.message_id).toBe(1001);
-    expect(editBody.text).toContain('✅ Approved');
-    expect(editBody.reply_markup).toEqual({ inline_keyboard: [] });
-
-    const ackCall = mockFetch.mock.calls.find(([u]) => u.includes('/answerCallbackQuery'));
-    expect(ackCall).toBeDefined();
+  it.each([ACTION, 'act_gd_0123456789abcdef', 'act_sim_abcd1234'])('acks before the approval work, for an id like %s', async (id) => {
+    stored({ ...eligible, action_id: id });
+    expect((await press(approve({ action_id: id }))).status).toBe(200);
+    expect(provider.mock.calls[0][0]).toContain('/answerCallbackQuery');
+    expect(provider.mock.invocationCallOrder[0]).toBeLessThan(db.getStatus.mock.invocationCallOrder[0]);
+    expect(db.record.mock.calls[0][2]).toBe(id);
   });
 
-  it('acks the callback BEFORE the recordApproval DB call (prevents Telegram retries)', async () => {
-    // Capture fetch call order relative to recordApproval call order.
-    const ackIndexes = [];
-    mockFetch.mockImplementation((url) => {
-      if (url.includes('/answerCallbackQuery')) {
-        ackIndexes.push(mockRecordApproval.mock.calls.length);
-      }
-      return Promise.resolve({ ok: true, status: 200 });
-    });
-
-    await POST(req(
-      {
-        callback_query: {
-          id: 'cq1',
-          from: { id: 42 },
-          message: { chat: { id: 42 }, message_id: 1001 },
-          data: approveData(),
-        },
-      },
-      AUTH,
-    ));
-
-    // First ack must happen before recordApproval has been called.
-    expect(ackIndexes[0]).toBe(0);
+  it.each([
+    ['the request needs a full review', () => stored(risky)],
+    ['nobody is linked', () => vi.stubEnv('TELEGRAM_APPROVER_DASHCLAW_USER_ID', undefined)],
+    ['the linked person is no longer an admin', () => linkAdmin('member')],
+    ['the linked admin created the request', () => stored({ ...eligible, created_by: 'usr_admin' })],
+    ['the routing now sends it elsewhere', () => db.settings.mockResolvedValue([{ key: 'REMOTE_APPROVAL_ROUTING', value: '[]' }])],
+  ])('refuses a press with a genuine token when %s, and records nothing', async (_name, arrange) => {
+    arrange();
+    const data = approve();
+    expect((await press(data)).status).toBe(200);
+    await flushDeferred();
+    expect(db.record).not.toHaveBeenCalled();
+    expect(db.audit).not.toHaveBeenCalled();
+    expect(edits()).toEqual([{
+      chat_id: '42', message_id: MESSAGE, reply_markup: { inline_keyboard: [] },
+      text: 'Full review required. Open the Approvals inbox in DashClaw.\nhttps://dashclaw.example/approvals#approval-' + ACTION,
+    }]);
+    // The token was presented once, so it never works again.
+    expect([...db.tokenRows.values()][0].consumed_decision).toBe('allow');
   });
 });
 
-describe('POST /api/telegram/webhook — deny', () => {
-  const AUTH = { 'X-Telegram-Bot-Api-Secret-Token': 'S3CRET' };
-  const pending = {
-    action_id: 'act_abc12345',
-    status: 'pending_approval',
-    agent_id: 'a', action_type: 'deploy', declared_goal: 'g',
-  };
+describe('from the message that was sent to the press on it', () => {
+  /** Send the request for real and return the buttons that reached the phone. */
+  async function deliver(row) {
+    db.tracked = [];
+    stored(row);
+    await fireTelegramApproval(row, {}, 'org_tele');
+    const [message] = calls('sendMessage');
+    provider.mockClear();
+    const [approveButton, denyButton] = message.reply_markup.inline_keyboard.flat().filter((button) => button.callback_data);
+    return { message, approve: approveButton?.callback_data, deny: denyButton?.callback_data };
+  }
 
-  beforeEach(() => {
-    vi.clearAllMocks();
-    afterCallbacks.length = 0;
-    resetReplayStore();
-    resetTokenStore();
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    process.env.TELEGRAM_BOT_TOKEN = 'TBOT';
-    process.env.TELEGRAM_WEBHOOK_SECRET = 'S3CRET';
-    process.env.TELEGRAM_ADMIN_CHAT_ID = '42';
-    process.env.TELEGRAM_APPROVER_ORG_ID = 'org_tele';
-    mockFetch.mockResolvedValue({ ok: true, status: 200 });
-    mockGetActionStatus.mockResolvedValue(pending);
-    mockRecordApproval.mockResolvedValue({ ...pending, status: 'failed' });
+  it('switch on: an approver linked to nobody answers a request that needs a full review', async () => {
+    answerAny();
+    vi.stubEnv('TELEGRAM_APPROVER_DASHCLAW_USER_ID', undefined);
+    const sent = await deliver({ ...risky, created_by: 'key_requester' });
+    expect(sent.message.text).toContain('Goal: Push release v0.4.2');
+
+    await press(sent.deny);
+    expect(db.record).toHaveBeenCalledWith(expect.anything(), 'org_tele', ACTION, expect.objectContaining({
+      decision: 'deny', userId: 'telegram:42', separationId: 'telegram:42',
+    }));
+    await flushDeferred();
+    expect(db.audit).toHaveBeenCalledWith(expect.objectContaining({ actorId: 'telegram:42' }), expect.anything());
+    expect(edits().map((edit) => edit.text)).toEqual(['Denied in DashClaw.']);
   });
 
-  afterEach(() => {
-    process.env = { ...ORIGINAL_ENV };
-    vi.restoreAllMocks();
+  it.each([
+    ['created the request from this chat', { created_by: 'telegram:42' }],
+    ['is linked to the admin who created it', { created_by: 'usr_admin' }],
+  ])('switch on: still nobody answers a request they created, an approver who %s', async (_name, over) => {
+    answerAny();
+    expect((await deliver({ ...risky, ...over })).approve).toBeUndefined();
+    await press(approve());
+    expect(db.record).not.toHaveBeenCalled();
+    expect(edits()[0].text).toContain('Full review required');
   });
 
-  it('calls recordApproval with deny + "Denied via Telegram" reason', async () => {
-    const res = await POST(req(
-      {
-        callback_query: {
-          id: 'cq1',
-          from: { id: 42 },
-          message: { chat: { id: 42 }, message_id: 1001 },
-          data: denyData(),
-        },
-      },
-      AUTH,
-    ));
+  it('strict: the button on an eligible request works', async () => {
+    const sent = await deliver(eligible);
+    await press(sent.approve);
+    expect(db.record).toHaveBeenCalledTimes(1);
+  });
 
-    expect(res.status).toBe(200);
-    expect(mockRecordApproval).toHaveBeenCalledWith(
-      expect.anything(), 'org_tele', 'act_abc12345',
-      expect.objectContaining({
-        decision: 'deny',
-        newStatus: 'failed',
-        errorMessage: 'Denied via Telegram',
-        userId: 'telegram:42',
-      }),
-    );
-    const editCall = mockFetch.mock.calls.find(([u]) => u.includes('/editMessageText'));
-    const editBody = JSON.parse(editCall[1].body);
-    expect(editBody.chat_id).toBe('42'); // always from env
-    expect(editBody.text).toContain('❌ Denied');
+  it('strict: a request that needs a full review has only the review button', async () => {
+    const sent = await deliver(risky);
+    expect(sent.message.reply_markup.inline_keyboard.flat().map((button) => button.text)).toEqual(['Review in DashClaw']);
+    expect(db.tokenRows.size).toBe(0);
+  });
+
+  it('refuses when the switch is turned off between the message and the press', async () => {
+    answerAny();
+    const sent = await deliver(risky);
+    answerAny('false');
+    expect((await press(sent.approve)).status).toBe(200);
+    await flushDeferred();
+    expect(db.record).not.toHaveBeenCalled();
+    expect(edits()[0].text).toContain('Full review required');
+  });
+
+  it('refuses when the settings cannot be read at the moment of the press', async () => {
+    answerAny();
+    const sent = await deliver(risky);
+    db.settings.mockRejectedValue(new Error('db down'));
+    await press(sent.approve);
+    expect(db.record).not.toHaveBeenCalled();
+    expect(edits()[0].text).toContain('Nothing was recorded');
   });
 });
 
-describe('POST /api/telegram/webhook — idempotency and errors', () => {
-  const AUTH = { 'X-Telegram-Bot-Api-Secret-Token': 'S3CRET' };
+describe('a request that can no longer be answered', () => {
+  const CLOSED = 'This approval is closed. View the outcome in DashClaw.';
 
-  beforeEach(() => {
-    vi.clearAllMocks();
-    afterCallbacks.length = 0;
-    resetReplayStore();
-    resetTokenStore();
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    process.env.TELEGRAM_BOT_TOKEN = 'TBOT';
-    process.env.TELEGRAM_WEBHOOK_SECRET = 'S3CRET';
-    process.env.TELEGRAM_ADMIN_CHAT_ID = '42';
-    process.env.TELEGRAM_APPROVER_ORG_ID = 'org_tele';
-    mockFetch.mockResolvedValue({ ok: true, status: 200 });
+  it.each([
+    ['it was already answered', () => stored({ ...eligible, status: 'completed' }), CLOSED],
+    ['it does not exist', () => stored(null), CLOSED],
+    ['someone else answered first', () => {
+      db.record.mockResolvedValue(null);
+      db.getStatus.mockResolvedValue({ ...eligible, status: 'running' }).mockResolvedValueOnce(eligible);
+    }, CLOSED],
+    ['it had expired', () => stored({ ...eligible, status: 'expired' }), 'This approval expired. View the outcome in DashClaw.'],
+  ])('removes the buttons and links to the inbox when %s', async (_name, arrange, text) => {
+    arrange();
+    expect((await press(approve())).status).toBe(200);
+    expect(edits()).toEqual([{
+      chat_id: '42', message_id: MESSAGE, reply_markup: { inline_keyboard: [] },
+      text: `${text}\nhttps://dashclaw.example/approvals#approval-${ACTION}`,
+    }]);
+    expect(db.audit).not.toHaveBeenCalled();
   });
 
-  afterEach(() => {
-    process.env = { ...ORIGINAL_ENV };
-    vi.restoreAllMocks();
+  it('expires an overdue request instead of recording the answer', async () => {
+    stored({ ...eligible, overdue: true });
+    db.expire.mockResolvedValue({ ...eligible, status: 'expired' });
+    await press(approve());
+    expect(db.expire).toHaveBeenCalledTimes(1);
+    expect(db.record).not.toHaveBeenCalled();
+    expect(edits().at(-1).text).toContain('This approval expired.');
   });
 
-  it('does not call recordApproval when action is already resolved, and edits with "Already resolved"', async () => {
-    mockGetActionStatus.mockResolvedValue({
-      action_id: 'act_abc12345', status: 'completed',
-      agent_id: 'a', action_type: 'deploy', declared_goal: 'g',
-    });
-
-    const res = await POST(req(
-      {
-        callback_query: {
-          id: 'cq1',
-          from: { id: 42 },
-          message: { chat: { id: 42 }, message_id: 1001 },
-          data: approveData(),
-        },
-      },
-      AUTH,
-    ));
-
-    expect(res.status).toBe(200);
-    expect(mockRecordApproval).not.toHaveBeenCalled();
-
-    const editCall = mockFetch.mock.calls.find(([u]) => u.includes('/editMessageText'));
-    expect(JSON.parse(editCall[1].body).text).toContain('Already resolved');
-
-    // Ack still fires (before DB work); text lives in editMessage now.
-    const ackCall = mockFetch.mock.calls.find(([u]) => u.includes('/answerCallbackQuery'));
-    expect(ackCall).toBeDefined();
+  it('refuses a press on a message DashClaw is not tracking', async () => {
+    for (const tracked of [
+      [], [{ ...db.tracked[0], message_id: '101' }], [{ ...db.tracked[0], channel_ref: '43' }], [{ ...db.tracked[0], channel: 'discord' }],
+    ]) {
+      db.tracked = tracked;
+      expect((await press(approve())).status).toBe(200);
+    }
+    expect(db.getStatus).not.toHaveBeenCalled();
+    expect(db.record).not.toHaveBeenCalled();
+    expect(edits().every((edit) => edit.text.startsWith('This approval message is unavailable.'))).toBe(true);
   });
 
-  it('reports the current status when recordApproval returns null (race)', async () => {
-    // Simulates atomic status guard in recordApproval detecting that another
-    // caller already resolved the action between the status read
-    // and the UPDATE.
-    mockGetActionStatus
-      .mockResolvedValue({ action_id: 'act_abc12345', status: 'running' })
-      .mockResolvedValueOnce({ action_id: 'act_abc12345', status: 'pending_approval' });
-    mockRecordApproval.mockResolvedValue(null);
-
-    const res = await POST(req(
-      {
-        callback_query: {
-          id: 'cq1',
-          from: { id: 42 },
-          message: { chat: { id: 42 }, message_id: 1001 },
-          data: approveData(),
-        },
-      },
-      AUTH,
-    ));
-
-    expect(res.status).toBe(200);
-
-    const editCall = mockFetch.mock.calls.find(([u]) => u.includes('/editMessageText'));
-    expect(editCall).toBeDefined();
-    expect(JSON.parse(editCall[1].body).text).toBe('⚠️ Already resolved — status: running');
-  });
-
-  it('short-circuits with "Action not found" when getActionSummary returns null', async () => {
-    mockGetActionStatus.mockResolvedValue(null);
-
-    const res = await POST(req(
-      {
-        callback_query: {
-          id: 'cq1',
-          from: { id: 42 },
-          message: { chat: { id: 42 }, message_id: 1001 },
-          data: approveData(),
-        },
-      },
-      AUTH,
-    ));
-
-    expect(res.status).toBe(200);
-    expect(mockRecordApproval).not.toHaveBeenCalled();
-    const editCall = mockFetch.mock.calls.find(([u]) => u.includes('/editMessageText'));
-    expect(editCall).toBeDefined();
-    expect(JSON.parse(editCall[1].body).text).toContain('Action not found');
-  });
-
-  it('surfaces misconfig when TELEGRAM_APPROVER_ORG_ID is missing', async () => {
-    delete process.env.TELEGRAM_APPROVER_ORG_ID;
-
-    const res = await POST(req(
-      {
-        callback_query: {
-          id: 'cq1',
-          from: { id: 42 },
-          message: { chat: { id: 42 }, message_id: 1001 },
-          data: approveData(),
-        },
-      },
-      AUTH,
-    ));
-
-    expect(res.status).toBe(200);
-    expect(mockGetActionStatus).not.toHaveBeenCalled();
-    const editCall = mockFetch.mock.calls.find(([u]) => u.includes('/editMessageText'));
-    expect(editCall).toBeDefined();
-    expect(JSON.parse(editCall[1].body).text).toContain('misconfigured');
-  });
-
-  it('still acks the callback when recordApproval throws', async () => {
-    mockGetActionStatus.mockResolvedValue({
-      action_id: 'act_abc12345', status: 'pending_approval',
-      agent_id: 'a', action_type: 'deploy', declared_goal: 'g',
-    });
-    mockRecordApproval.mockRejectedValue(new Error('DB down'));
-
-    const res = await POST(req(
-      {
-        callback_query: {
-          id: 'cq1',
-          from: { id: 42 },
-          message: { chat: { id: 42 }, message_id: 1001 },
-          data: approveData(),
-        },
-      },
-      AUTH,
-    ));
-
-    expect(res.status).toBe(200);
-    const ackCall = mockFetch.mock.calls.find(([u]) => u.includes('/answerCallbackQuery'));
-    expect(ackCall).toBeDefined();
-
-    // The person is told to answer in DashClaw. The token stays spent: the
-    // secret header does not cover the body, so a token that was presented
+  it('says that nothing was recorded when recording fails, and keeps the token spent', async () => {
+    db.record.mockRejectedValue(new Error('DB down'));
+    expect((await press(approve())).status).toBe(200);
+    expect(edits()[0].text).toBe(
+      'Nothing was recorded. Open the Approvals inbox in DashClaw to answer.\nhttps://dashclaw.example/approvals#approval-' + ACTION);
+    // The secret header does not cover the body, so a token that was presented
     // once must never work again, even after a failure on our side.
-    expect(mockFetch.mock.calls.some(([u]) => u.includes('/editMessageText'))).toBe(false);
-    const notice = mockFetch.mock.calls.find(([u]) => u.includes('/sendMessage'));
-    expect(JSON.parse(notice[1].body)).toMatchObject({ chat_id: '42', text: expect.stringContaining('Open DashClaw') });
-    expect(mockRelease).not.toHaveBeenCalled();
-    expect([...tokenRows.values()][0].consumed_decision).toBe('allow');
+    expect(db.release).not.toHaveBeenCalled();
+    expect([...db.tokenRows.values()][0].consumed_decision).toBe('allow');
+  });
+
+  it('answers 200 when the lookup of the tracked message throws', async () => {
+    db.listOpen.mockRejectedValue(new Error('DB down'));
+    expect((await press(approve())).status).toBe(200);
+    expect(db.record).not.toHaveBeenCalled();
+    expect(edits()[0].text).toContain('Nothing was recorded.');
   });
 });
 
-describe('POST /api/telegram/webhook: shared resolver, replay, expiry, emulator', () => {
-  const AUTH = { 'X-Telegram-Bot-Api-Secret-Token': 'S3CRET' };
-  const pending = {
-    action_id: 'act_abc12345', status: 'pending_approval',
-    agent_id: 'a', action_type: 'deploy', declared_goal: 'g',
-  };
-  const tap = (over = {}) => ({
-    update_id: 77,
-    callback_query: {
-      id: 'cq_replay', from: { id: 42 },
-      message: { chat: { id: 42 }, message_id: 1001 },
-      data: approveData(),
-    },
-    ...over,
-  });
-  const editText = () => {
-    const call = mockFetch.mock.calls.find(([u]) => u.includes('/editMessageText'));
-    return call ? JSON.parse(call[1].body).text : null;
-  };
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    afterCallbacks.length = 0;
-    resetReplayStore();
-    resetTokenStore();
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    process.env.TELEGRAM_BOT_TOKEN = 'TBOT';
-    process.env.TELEGRAM_WEBHOOK_SECRET = 'S3CRET';
-    process.env.TELEGRAM_ADMIN_CHAT_ID = '42';
-    process.env.TELEGRAM_APPROVER_ORG_ID = 'org_tele';
-    delete process.env.DASHCLAW_CHANNEL_EMULATOR_URL;
-    mockFetch.mockResolvedValue({ ok: true, status: 200 });
-    // Always pending: only the replay guard can stop a second resolution.
-    mockGetActionStatus.mockResolvedValue(pending);
-    mockRecordApproval.mockResolvedValue({ ...pending, status: 'running' });
-  });
-
-  afterEach(() => {
-    process.env = { ...ORIGINAL_ENV };
-    vi.restoreAllMocks();
-  });
-
-  it('publishes the realtime event and defers audit, channel clearing and webhooks', async () => {
-    await POST(req(tap(), AUTH));
-    expect(mockPublish).toHaveBeenCalledWith('action.updated', expect.objectContaining({ orgId: 'org_tele' }));
-    expect(mockLogActivity).not.toHaveBeenCalled();
-    await flushAfter();
-    expect(mockLogActivity).toHaveBeenCalledWith(
-      expect.objectContaining({ actorId: 'telegram:42', action: 'action.allowed' }), expect.anything());
-    expect(mockClear).toHaveBeenCalledWith(expect.anything(),
-      expect.objectContaining({ actionId: 'act_abc12345', decision: 'allow', resolvedVia: 'telegram' }));
-    expect(mockWebhooks).toHaveBeenCalledWith('org_tele', 'approval_granted', expect.anything(), expect.anything());
-  });
-
+describe('replay', () => {
   it('a replayed update answers 200 and does nothing', async () => {
-    await POST(req(tap(), AUTH));
-    expect(mockRecordApproval).toHaveBeenCalledTimes(1);
-    mockFetch.mockClear();
-
-    const res = await POST(req(tap(), AUTH));
-    expect(res.status).toBe(200);
-    expect(mockRecordApproval).toHaveBeenCalledTimes(1);
-    expect(mockFetch).not.toHaveBeenCalled();
+    const update = tap(approve());
+    await POST(request(update));
+    expect(db.record).toHaveBeenCalledTimes(1);
+    provider.mockClear();
+    expect((await POST(request(update))).status).toBe(200);
+    expect(db.record).toHaveBeenCalledTimes(1);
+    expect(provider).not.toHaveBeenCalled();
   });
 
-  it('answers 503 and does not resolve when the replay store is unavailable', async () => {
-    mockCheckAndRecord.mockResolvedValue('unavailable');
-    const res = await POST(req(tap(), AUTH));
-    expect(res.status).toBe(503);
-    expect(mockRecordApproval).not.toHaveBeenCalled();
-  });
-
-  it('answers 503 and does not resolve when the update has no update_id', async () => {
-    const res = await POST(req(tap({ update_id: undefined }), AUTH));
-    expect(res.status).toBe(503);
-    expect(mockRecordApproval).not.toHaveBeenCalled();
-  });
-
-  it('an unauthenticated update cannot burn a nonce', async () => {
-    const res = await POST(req(tap(), { 'X-Telegram-Bot-Api-Secret-Token': 'WRONG!' }));
-    expect(res.status).toBe(401);
-    expect(mockCheckAndRecord).not.toHaveBeenCalled();
-  });
-
-  it('says so honestly when the approval has expired', async () => {
-    mockGetActionStatus.mockResolvedValue({ ...pending, overdue: true });
-    mockExpire.mockResolvedValue({ ...pending, status: 'expired' });
-    await POST(req(tap(), AUTH));
-    expect(mockRecordApproval).not.toHaveBeenCalled();
-    expect(editText()).toContain('Expired. The agent stopped waiting, so this can no longer release anything.');
-  });
-
-  it('talks to the emulator when DASHCLAW_CHANNEL_EMULATOR_URL is loopback', async () => {
-    process.env.DASHCLAW_CHANNEL_EMULATOR_URL = 'http://127.0.0.1:4010';
-    await POST(req(tap(), AUTH));
-    expect(mockFetch.mock.calls.map(([u]) => u)).toEqual([
-      'http://127.0.0.1:4010/telegram/botTBOT/answerCallbackQuery',
-      'http://127.0.0.1:4010/telegram/botTBOT/editMessageText',
-    ]);
-  });
-
-  it('ignores an emulator URL that is not loopback', async () => {
-    process.env.DASHCLAW_CHANNEL_EMULATOR_URL = 'http://evil.example:4010';
-    await POST(req(tap(), AUTH));
-    expect(mockFetch.mock.calls.map(([u]) => u)).toEqual([
-      'https://api.telegram.org/botTBOT/answerCallbackQuery',
-      'https://api.telegram.org/botTBOT/editMessageText',
-    ]);
+  it.each([
+    ['the replay store is unavailable', () => { db.checkAndRecord.mockResolvedValue('unavailable'); return {}; }],
+    ['the update has no update_id', () => ({ update_id: undefined })],
+  ])('answers 503, records nothing and burns the token when %s', async (_name, arrange) => {
+    const over = arrange();
+    expect((await POST(request({ ...tap(approve()), ...over }))).status).toBe(503);
+    expect(db.record).not.toHaveBeenCalled();
+    expect([...db.tokenRows.values()][0].consumed_decision).toBe('compromised');
   });
 });
 
-describe('POST /api/telegram/webhook: the button carries the proof', () => {
-  const AUTH = { 'X-Telegram-Bot-Api-Secret-Token': 'S3CRET' };
-  const pending = {
-    action_id: 'act_abc12345', status: 'pending_approval',
-    agent_id: 'a', action_type: 'deploy', declared_goal: 'g',
-  };
-  let n = 0;
-  const tap = (data, from = { id: 42 }) => ({
-    callback_query: { id: `cq_${n++}`, from, message: { chat: { id: 42 }, message_id: 1001 }, data },
-  });
-  const texts = () => mockFetch.mock.calls.map(([, init]) => JSON.parse(init.body).text).filter(Boolean);
-  const REFUSED = 'That approval was not found or this button is no longer valid. Open DashClaw to answer.';
+it.each([
+  ['http://127.0.0.1:4010', 'http://127.0.0.1:4010/telegram'],
+  ['http://evil.example:4010', 'https://api.telegram.org'],
+])('with emulator URL %s talks to %s', async (emulator, base) => {
+  vi.stubEnv('DASHCLAW_CHANNEL_EMULATOR_URL', emulator);
+  await press(approve());
+  await flushDeferred();
+  stored(risky);
+  db.tracked = [{ id: 'n100', channel: 'telegram', message_id: String(MESSAGE), channel_ref: '42' }];
+  await press(approve());
+  const pair = [`${base}/botTBOT/answerCallbackQuery`, `${base}/botTBOT/editMessageText`];
+  expect(provider.mock.calls.map(([url]) => url)).toEqual([...pair, ...pair]);
+});
 
-  beforeEach(() => {
-    vi.clearAllMocks();
-    afterCallbacks.length = 0;
-    resetReplayStore();
-    resetTokenStore();
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    process.env.TELEGRAM_BOT_TOKEN = 'TBOT';
-    process.env.TELEGRAM_WEBHOOK_SECRET = 'S3CRET';
-    process.env.TELEGRAM_ADMIN_CHAT_ID = '42';
-    process.env.TELEGRAM_APPROVER_ORG_ID = 'org_tele';
-    mockFetch.mockResolvedValue({ ok: true, status: 200 });
-    mockGetActionStatus.mockResolvedValue(pending);
-    mockRecordApproval.mockResolvedValue({ ...pending, status: 'running' });
-  });
-
-  afterEach(() => {
-    process.env = { ...ORIGINAL_ENV };
-    vi.restoreAllMocks();
-  });
-
+describe('the button carries the proof', () => {
   it('a valid tap resolves the action its token names, once', async () => {
-    const data = approveData({ action_id: 'act_from_the_row' });
-    await POST(req(tap(data), AUTH));
-    expect(mockRecordApproval).toHaveBeenCalledTimes(1);
-    expect(mockRecordApproval.mock.calls[0][2]).toBe('act_from_the_row');
+    const data = approve({ action_id: 'act_from_the_row' });
+    await press(data);
+    expect(db.record).toHaveBeenCalledTimes(1);
+    expect(db.record.mock.calls[0][2]).toBe('act_from_the_row');
 
     // Same token under fresh update and callback ids: the replay key is new, the token is spent.
-    mockFetch.mockClear();
-    await POST(req(tap(data), AUTH));
-    expect(mockRecordApproval).toHaveBeenCalledTimes(1);
-    expect(texts()).toEqual([REFUSED]);
+    provider.mockClear();
+    await press(data);
+    expect(db.record).toHaveBeenCalledTimes(1);
+    expect(toasts()).toEqual([REFUSED]);
   });
 
   it.each([
     ['an Approve token sent as a denial', () => `dn:${mint().allow}`],
     ['a Deny token sent as an approval', () => `ap:${mint().deny}`],
-    ['a token minted for another recipient', () => approveData({ recipient: '43' })],
-    ['a token minted with no recipient', () => approveData({ recipient: null })],
-    ['a token from another channel', () => approveData({ channel: 'teams' })],
-    ['a token from another org', () => approveData({ org_id: 'org_other' })],
-    ['an expired token', () => approveData({ expires_at: new Date(Date.now() - 1000).toISOString() })],
+    ['a token minted for another recipient', () => approve({ recipient: '43' })],
+    ['a token minted with no recipient', () => approve({ recipient: null })],
+    ['a token from another channel', () => approve({ channel: 'teams' })],
+    ['a token from another org', () => approve({ org_id: 'org_other' })],
+    ['an expired token', () => approve({ expires_at: new Date(Date.now() - 1000).toISOString() })],
     ['a made up token', () => `ap:${'A'.repeat(22)}.${'A'.repeat(22)}`],
   ])('%s does not resolve and leaves the message alone', async (_name, data) => {
-    const res = await POST(req(tap(data()), AUTH));
-    expect(res.status).toBe(200);
-    expect(mockRecordApproval).not.toHaveBeenCalled();
-    expect(texts()).toEqual([REFUSED]);
-    expect(mockFetch.mock.calls.some(([u]) => u.includes('/editMessageText'))).toBe(false);
+    expect((await press(data())).status).toBe(200);
+    expect(db.record).not.toHaveBeenCalled();
+    expect(toasts()).toEqual([REFUSED]);
+    expect(edits()).toEqual([]);
   });
 
   it('does not resolve when the token store throws', async () => {
-    mockConsume.mockRejectedValue(new Error('db down'));
-    const res = await POST(req(tap(approveData()), AUTH));
-    expect(res.status).toBe(200);
-    expect(mockRecordApproval).not.toHaveBeenCalled();
-    expect(texts()[0]).toContain('Approval failed');
+    db.consume.mockRejectedValue(new Error('db down'));
+    expect((await press(approve())).status).toBe(200);
+    expect(db.record).not.toHaveBeenCalled();
+    expect(toasts()).toEqual(['Approval failed. Open DashClaw to answer.']);
   });
 
   it.each([
-    ['a wrong secret', (d) => req(tap(d), { 'X-Telegram-Bot-Api-Secret-Token': 'WRONG!' })],
-    ['a missing secret', (d) => req(tap(d))],
-    ['a sender who is not the admin', (d) => req(tap(d, { id: 9999 }), AUTH)],
-    ['a wrong secret and a body that is not JSON', (d) => rawReq(`{"data":"${d}", oops`)],
-    ['a wrong secret and a JSON escaped token', (d) => rawReq(JSON.stringify(tap(d)).replace(d, d.replace(':', '\\u003a')))],
-  ])('%s burns a genuine token, so a later authentic tap fails', async (_name, build) => {
-    const data = approveData();
-    const res = await POST(build(data));
-    expect(res.status).toBe(401);
-    expect(mockBurn).toHaveBeenCalledTimes(1);
-    expect(mockFetch).not.toHaveBeenCalled();
+    ['a wrong secret', (data) => request(tap(data), { 'X-Telegram-Bot-Api-Secret-Token': 'WRONG!' }), 401],
+    ['a missing secret', (data) => request(tap(data), {}), 401],
+    ['a sender who is not the admin', (data) => request(tap(data, { from: { id: 9999 } })), 401],
+    ['a group chat', (data) => request(tap(data, { message: { message_id: MESSAGE, chat: { id: 42, type: 'group' } } })), 401],
+    ['a wrong secret and a body that is not JSON', (data) => rawRequest(`{"data":"${data}", oops`, {}), 401],
+    ['the right secret and a body that is not JSON', (data) => rawRequest(`{"data":"${data}", oops`), 400],
+    ['a wrong secret and a JSON escaped token', (data) => rawRequest(JSON.stringify(tap(data)).replace(data, data.replace(':', '\\u003a')), {}), 401],
+  ])('%s burns a genuine token, so a later authentic tap fails', async (_name, build, status) => {
+    const data = approve();
+    expect((await POST(build(data))).status).toBe(status);
+    expect(db.burn).toHaveBeenCalledTimes(1);
+    expect(provider).not.toHaveBeenCalled();
 
-    await POST(req(tap(data), AUTH));
-    expect(mockRecordApproval).not.toHaveBeenCalled();
+    await press(data);
+    expect(toasts()).toEqual([REFUSED]);
+    expect(db.record).not.toHaveBeenCalled();
   });
 
   it.each([
     ['a forged token', () => `ap:${'A'.repeat(22)}.${'A'.repeat(22)}`],
     ['no token', () => 'ap:act_abc12345'],
   ])('an unauthenticated request with %s never reaches the token store', async (_name, data) => {
-    expect((await POST(req(tap(data())))).status).toBe(401);
-    expect(mockBurn).not.toHaveBeenCalled();
+    expect((await POST(request(tap(data()), {}))).status).toBe(401);
+    expect(db.burn).not.toHaveBeenCalled();
   });
 
   it('still answers 401 when the burn fails', async () => {
-    mockBurn.mockRejectedValue(new Error('db down'));
-    expect((await POST(req(tap(approveData())))).status).toBe(401);
-  });
-
-  it.each([
-    ['blank allowlist, no sender', '', undefined],
-    ['blank allowlist, blank sender', '', { id: '' }],
-    ['missing allowlist, no sender', undefined, undefined],
-    ['missing allowlist, sender named undefined', undefined, { id: 'undefined' }],
-    ['configured allowlist, no sender id', '42', {}],
-  ])('refuses: %s', async (_name, admin, from) => {
-    if (admin === undefined) delete process.env.TELEGRAM_ADMIN_CHAT_ID;
-    else process.env.TELEGRAM_ADMIN_CHAT_ID = admin;
-    // null, not undefined: undefined would fall back to the default sender.
-    const res = await POST(req(tap(approveData({ recipient: '' }), from ?? null), AUTH));
-    expect(res.status).toBe(401);
-    expect(mockRecordApproval).not.toHaveBeenCalled();
+    db.burn.mockRejectedValue(new Error('db down'));
+    expect((await POST(request(tap(approve()), {}))).status).toBe(401);
   });
 });

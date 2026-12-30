@@ -1,5 +1,5 @@
 name: matrix
-description: Every channel times allow, deny, expiry, elsewhere and the attacks, then the timing.
+description: Every channel, switched to answer any request, times allow, deny, expiry, elsewhere and the attacks, then the timing, then the strict default.
 kind: matrix
 mutates_dashclaw: true
 requires_phone: true
@@ -11,6 +11,7 @@ checkpoints:
   - backend_denied
   - backend_expired
   - still_pending
+  - carries_no_agent_text
 options:
-  cases: [allow, deny, expiry, elsewhere, negative]
+  cases: [allow, deny, expiry, elsewhere, negative, strict]
   repeat: 5

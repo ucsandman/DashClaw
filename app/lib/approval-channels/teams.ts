@@ -19,9 +19,8 @@ import { decodeProtectedHeader, importJWK, jwtVerify, type CryptoKey, type JWK }
 import { mergeJsonObjectSetting } from '../repositories/settings.repository';
 import { listSetting } from './config';
 import { channelEmulatorUrl, isAllowedTeamsServiceUrl, providerApiBase } from './endpoints';
-import { buildApprovalContent, describeError, fitText, outcomeText } from './message';
+import { describeError, fitText, outcomeText, REVIEW_REQUIRED_TEXT } from './message';
 import type {
-  ApprovalActionView,
   ApprovalMessageContent,
   CallbackContext,
   CallbackRequest,
@@ -164,14 +163,15 @@ function card(body: Json[], actions?: Json[]): Json {
 /**
  * The pending approval card for one approver. It takes only the button tokens
  * and the plain approvals page: a signed link in a card would travel in
- * places we do not control, so there is no way to pass one in.
+ * places we do not control, so there is no way to pass one in. Without buttons
+ * the card says the request is answered in DashClaw.
  */
 export function buildTeamsCard(
   content: ApprovalMessageContent,
-  input: { buttons: { allow: string; deny: string }; approveUrl: string },
+  input: { buttons: { allow: string; deny: string } | null; approveUrl: string },
 ): Json {
   const fact = (title: string, value: string) => ({ title, value: plainText(fitText(value, FIELD_LIMIT)) });
-  const submit = (d: 'allow' | 'deny') => ({ dashclaw: { v: CARD_VERSION, d, b: input.buttons[d] } });
+  const { buttons } = input;
   return card(
     [
       textBlock(content.title, { weight: 'bolder', size: 'medium' }),
@@ -184,12 +184,18 @@ export function buildTeamsCard(
           fact('Risk', `${content.risk} (${content.reversibleLabel})`),
         ],
       },
-      textBlock(fitText(content.goal, GOAL_LIMIT), { fontType: 'monospace' }),
+      ...(content.goal ? [textBlock(fitText(content.goal, GOAL_LIMIT), { fontType: 'monospace' })] : []),
+      ...(buttons ? [] : [textBlock(REVIEW_REQUIRED_TEXT)]),
       textBlock(content.actionId, { isSubtle: true, size: 'small' }),
     ],
     [
-      { type: 'Action.Submit', title: 'Approve', data: submit('allow') },
-      { type: 'Action.Submit', title: 'Deny', style: 'destructive', data: submit('deny') },
+      ...(buttons ? [
+        { type: 'Action.Submit', title: 'Approve', data: { dashclaw: { v: CARD_VERSION, d: 'allow', b: buttons.allow } } },
+        {
+          type: 'Action.Submit', title: 'Deny', style: 'destructive',
+          data: { dashclaw: { v: CARD_VERSION, d: 'deny', b: buttons.deny } },
+        },
+      ] : []),
       { type: 'Action.OpenUrl', title: 'Open in DashClaw', url: input.approveUrl },
     ],
   );
@@ -442,13 +448,13 @@ async function confirmInstall(
 
 /** What the clicked card turns into, or null when it should stay as it is. */
 function outcomeCard(outcome: ResolveOutcome, personName: string): Json | null {
-  if (outcome.status === 'expired' || outcome.status === 'already_resolved') {
+  if (outcome.status === 'expired' || outcome.status === 'already_resolved' || outcome.status === 'review_required') {
     return buildResolvedTeamsCard({ text: outcomeText(outcome) });
   }
   // A duplicate or a spent token must not overwrite "Approved by Ann", and
   // after an error the buttons stay so the person can try again.
   if (outcome.status !== 'resolved') return null;
-  const content = buildApprovalContent(outcome.action as unknown as ApprovalActionView);
+  const { content } = outcome;
   return buildResolvedTeamsCard({
     text: `${outcome.decision === 'allow' ? 'Approved' : 'Denied'} by ${personName}`,
     summary: content.summary,
@@ -532,6 +538,7 @@ async function verifyCallback(req: CallbackRequest, ctx: CallbackContext): Promi
     // The pipeline refuses this token unless it was minted for this approver AND this decision.
     target: { buttonToken, recipient: approverId },
     actor: `teams:${approverId}`,
+    ...(clickedCardId ? { messageId: clickedCardId } : {}),
     replay: { nonce: `${conversationId}:${activityId}`, ttlSeconds: REPLAY_TTL_S },
     async respond(outcome, respondCtx) {
       try {
@@ -559,6 +566,7 @@ export const teamsAdapter: ChannelAdapter = {
   id: 'teams',
   label: 'Microsoft Teams',
   buttonTokens: true,
+  approvers: (config) => [...approverIds(config)],
 
   readiness(config) {
     const has = {
@@ -583,9 +591,9 @@ export const teamsAdapter: ChannelAdapter = {
     await botToken(ctx.config, AbortSignal.timeout(REQUEST_TIMEOUT_MS));
 
     const results = await Promise.allSettled(refs.map(async ([aadId, ref]): Promise<SentMessage> => {
-      const link = await ctx.mintLink({ recipient: aadId });
+      const buttons = ctx.mayAnswer(aadId) ? (await ctx.mintLink({ recipient: aadId })).buttons : null;
       const pending = buildTeamsCard(ctx.content, {
-        buttons: link.buttons, approveUrl: `${ctx.publicBaseUrl}/approve`,
+        buttons, approveUrl: buttons ? `${ctx.publicBaseUrl}/approve` : ctx.reviewUrl,
       });
       const res = await callConnector(
         ctx.config, ref, { method: 'POST', path: 'activities', body: cardActivity(pending) }, AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -604,26 +612,28 @@ export const teamsAdapter: ChannelAdapter = {
     return sent;
   },
 
-  async clear(ctx: ClearContext): Promise<void> {
+  async clear(ctx: ClearContext): Promise<boolean> {
     try {
       const conversationId = asId(ctx.notification.channel_ref);
       const activityId = asId(ctx.notification.message_id);
-      if (!conversationId || !activityId) return;
+      if (!conversationId || !activityId) return true;
       // Every stored chat counts here: someone taken off the approver list still has an old card to clear.
       const owner = [...parseConversationRefs(ctx.config.TEAMS_CONVERSATION_REF)]
         .find(([, ref]) => ref.conversationId === conversationId);
-      if (!owner) return;
-      const [aadId, ref] = owner;
-      // The person who clicked in Teams had their own card rewritten by respond().
-      if (ctx.resolvedVia === 'teams' && ctx.resolvedBy.toLowerCase() === `teams:${aadId}`) return;
+      if (!owner) return true;
+      const [, ref] = owner;
+      // The card that was pressed was rewritten by respond(). A reminder is a second card.
+      if (ctx.resolvedVia === 'teams' && ctx.answeredMessageId === activityId) return true;
       await updateCard(
         ctx.config,
         { ...ref, activityId },
         buildResolvedTeamsCard({ text: ctx.text, actionId: ctx.actionId }),
         CLEAR_TIMEOUT_MS,
       );
+      return true;
     } catch (err) {
       console.warn('[approval-channels] teams clear failed:', describeError(err));
+      return false;
     }
   },
 

@@ -72,6 +72,7 @@ describe('Web Push emulator', () => {
     body: 'Deletes the production database.\nAgent: deploy-bot. Risk 85.',
     risk: 85,
     irreversible: false,
+    answerable: true,
     url: `/approve?focus=${actionId}`,
     ...over,
   });
@@ -135,14 +136,14 @@ describe('Web Push emulator', () => {
         label: 'Approve', decision: 'allow', style: 'primary', action: 'approve',
         request: {
           method: 'POST', path: '/api/approvals/act_push_ok', auth: 'signed in session',
-          body: { decision: 'allow', reasoning: 'Answered from the phone notification' },
+          body: { decision: 'allow', reasoning: 'Answered from the phone notification', via: 'push' },
         },
       },
       {
         label: 'Deny', decision: 'deny', style: 'danger', action: 'deny',
         request: {
           method: 'POST', path: '/api/approvals/act_push_ok', auth: 'signed in session',
-          body: { decision: 'deny', reasoning: 'Answered from the phone notification' },
+          body: { decision: 'deny', reasoning: 'Answered from the phone notification', via: 'push' },
         },
       },
     ]);

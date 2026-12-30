@@ -52,7 +52,7 @@ function boot({ ua = ANDROID, windows = [], fetchImpl = async () => new Response
 
 const approval = {
   type: 'approval', actionId: 'act_1', title: 'DashClaw approval needed', body: 'Deploys the site',
-  irreversible: false, url: '/approve?focus=act_1',
+  irreversible: false, answerable: true, url: '/approve?focus=act_1',
 };
 const resolved = { type: 'resolved', actionId: 'act_1', text: 'Approved by slack:U1.', decision: 'allow' };
 const data = { actionId: 'act_1', url: '/approve?focus=act_1' };
@@ -72,6 +72,27 @@ describe('push', () => {
     const sw = boot();
     await sw.push({ ...approval, irreversible });
     expect(sw.shown()[0].actions.map((a) => a.action)).toEqual(['review', 'deny']);
+  });
+
+  it.each([[false], [undefined], [null], ['true'], [1]])('offers only Review when answerable is %j, and keeps no id to answer with', async (answerable) => {
+    for (const irreversible of [false, true]) {
+      const sw = boot({ windows: ['/approve'] });
+      await sw.push({ ...approval, answerable, irreversible });
+      expect(sw.shown()[0]).toMatchObject({
+        title: 'DashClaw approval needed',
+        actions: [{ action: 'review', title: 'Review' }],
+        data: { actionId: null, url: '/approve?focus=act_1' },
+      });
+      // Even an answer the phone reports by mistake is not sent.
+      await sw.click('approve', sw.shown()[0].data);
+      expect(sw.fetch).not.toHaveBeenCalled();
+    }
+  });
+
+  it('shows the title it was sent, so a reminder reads as one', async () => {
+    const sw = boot();
+    await sw.push({ ...approval, title: 'DashClaw approval reminder' });
+    expect(sw.shown()[0].title).toBe('DashClaw approval reminder');
   });
 
   it('shows an unusual action id without any button that answers it', async () => {
@@ -134,7 +155,7 @@ describe('notificationclick', () => {
     const [url, init] = sw.fetch.mock.calls[0];
     expect(url).toBe('/api/approvals/act_1');
     expect(init).toMatchObject({ method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' } });
-    expect(JSON.parse(init.body)).toEqual({ decision, reasoning: 'Answered from the phone notification' });
+    expect(JSON.parse(init.body)).toEqual({ decision, via: 'push', reasoning: 'Answered from the phone notification' });
     expect(sw.self.clients.openWindow).not.toHaveBeenCalled();
   });
 
@@ -142,6 +163,7 @@ describe('notificationclick', () => {
     ['signed out', async () => new Response('{}', { status: 401 })],
     ['already answered', async () => new Response('{}', { status: 409 })],
     ['expired', async () => new Response('{}', { status: 410 })],
+    ['not answerable from a phone any more', async () => new Response('{"code":"REVIEW_REQUIRED"}', { status: 403 })],
     ['offline', async () => { throw new TypeError('Failed to fetch'); }],
   ])('opens the page and does not retry when %s', async (_name, fetchImpl) => {
     const sw = boot({ fetchImpl });

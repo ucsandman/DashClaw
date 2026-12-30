@@ -1,6 +1,8 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { buildApprovalContent } from '../../app/lib/approval-channels/message';
+import { buildTelegramMessage } from '../../app/lib/telegramApprovals';
 import { createHub } from '../../scripts/mobile-acceptance/emulators/hub.mjs';
 
 const PORT = 4023;
@@ -34,28 +36,21 @@ function startDashclawStub() {
   });
 }
 
-/** The text app/lib/telegramApprovals.ts sends. The goal mentions other ids to make sure the right one is read. */
-const approvalText = (actionId = ACTION) => [
-  '⏳ DashClaw approval needed',
-  '',
-  'Agent:   deploy-bot',
-  'Action:  deploy',
-  'Risk:    85 • irreversible',
-  '',
-  'Deletes the production database.',
-  '',
-  'Goal: psql -c "drop database prod" # retry of act_decoy_inline',
-  'act_decoy_on_its_own_line',
-  '',
-  actionId,
-].join('\n');
-
-const keyboard = () => ({
-  inline_keyboard: [[
-    { text: '✅ Approve', callback_data: APPROVE_DATA },
-    { text: '❌ Reject', callback_data: REJECT_DATA },
-  ]],
-});
+/**
+ * What app/lib/telegramApprovals.ts sends, built by it, so the emulator is held to the real wording.
+ * The goal mentions other ids to make sure the right one is read.
+ */
+const approval = (actionId = ACTION, { full = true } = {}) => {
+  const action = {
+    action_id: actionId, agent_id: 'deploy-bot', action_type: 'deploy', risk_score: 85, reversible: 0,
+    declared_goal: 'psql -c "drop database prod" # retry of act_decoy_inline\nact_decoy_on_its_own_line',
+  };
+  return buildTelegramMessage(action, undefined, full ? {
+    buttons: { allow: APPROVE_DATA.slice(3), deny: REJECT_DATA.slice(3) }, full: buildApprovalContent(action),
+  } : {});
+};
+const approvalText = (actionId) => approval(actionId).text;
+const keyboard = (actionId) => approval(actionId).reply_markup;
 
 describe('Telegram emulator', () => {
   let hub;
@@ -78,8 +73,8 @@ describe('Telegram emulator', () => {
     });
     return { status: res.status, data: await res.json() };
   };
-  const send = (actionId = ACTION) => bot('sendMessage', {
-    chat_id: env.TELEGRAM_ADMIN_CHAT_ID, text: approvalText(actionId), reply_markup: keyboard(),
+  const send = (actionId = ACTION, options) => bot('sendMessage', {
+    chat_id: env.TELEGRAM_ADMIN_CHAT_ID, ...approval(actionId, options),
   });
   const messages = async () => (await control('/_control/state?channel=telegram')).data.messages;
   /** The whole of Telegram's scheme: one static secret in one header. */
@@ -101,6 +96,7 @@ describe('Telegram emulator', () => {
   });
 
   beforeEach(async () => {
+    vi.stubEnv('NEXTAUTH_URL', 'https://dashclaw.example');
     await control('/_control/reset', {});
     stub.received.length = 0;
     stub.respondWith(() => ({ status: 200, body: '{"ok":true}' }));
@@ -181,14 +177,27 @@ describe('Telegram emulator', () => {
       id: String(data.result.message_id),
       actionId: ACTION,
       state: 'pending',
-      title: '⏳ DashClaw approval needed',
-      lines: ['Agent:   deploy-bot', 'Action:  deploy', 'Risk:    85 • irreversible', 'Deletes the production database.'],
+      title: 'DashClaw approval needed',
+      lines: ['Agent: deploy-bot', 'Action: deploy', 'Risk: 85, irreversible'],
       code: 'psql -c "drop database prod" # retry of act_decoy_inline\nact_decoy_on_its_own_line',
       footer: ACTION,
-      buttons: [{ label: '✅ Approve', decision: 'allow', style: 'primary' }, { label: '❌ Reject', decision: 'deny', style: 'danger' }],
+      buttons: [{ label: 'Approve', decision: 'allow', style: 'primary' }, { label: 'Deny', decision: 'deny', style: 'danger' }],
+      links: [{ label: 'Review in DashClaw', href: `https://dashclaw.example/approvals#approval-${ACTION}` }],
       resolvedText: null,
     });
     expect(view.from).toContain('private chat with Ann');
+  });
+
+  it('shows a request that needs a full review as a notice with a link and nothing to tap', async () => {
+    await send(ACTION, { full: false });
+    const [view] = await messages();
+    expect(view).toMatchObject({
+      actionId: ACTION, state: 'info', title: 'DashClaw approval needed', code: null, buttons: [],
+      links: [{ label: 'Review in DashClaw', href: `https://dashclaw.example/approvals#approval-${ACTION}` }],
+    });
+    expect(view.lines).toContain('Full review required in DashClaw.');
+    expect((await control('/_control/act', { channel: 'telegram', actionId: ACTION, decision: 'allow' })).status).toBe(422);
+    expect(stub.received).toHaveLength(0);
   });
 
   it('sends a tap as an Update with a callback_query and the secret header', async () => {
@@ -247,7 +256,7 @@ describe('Telegram emulator', () => {
 
   it('clears the message only when DashClaw edits it', async () => {
     const sent = (await send()).data.result;
-    const resolved = `✅ Approved by Telegram admin — 12:00:00\n\nAgent:   deploy-bot\nAction:  deploy\nGoal: psql\n\n${ACTION}`;
+    const resolved = 'Approved in DashClaw.';
     const edit = await bot('editMessageText', {
       chat_id: env.TELEGRAM_ADMIN_CHAT_ID, message_id: sent.message_id, text: resolved, reply_markup: { inline_keyboard: [] },
     });
@@ -258,7 +267,7 @@ describe('Telegram emulator', () => {
 
     const [view] = await messages();
     expect(view).toMatchObject({
-      state: 'cleared', actionId: ACTION, resolvedText: '✅ Approved by Telegram admin — 12:00:00', buttons: [], title: null, footer: ACTION,
+      state: 'cleared', actionId: ACTION, resolvedText: resolved, buttons: [], links: [], title: null, footer: null,
     });
     expect((await control('/_control/timeline')).data.events.map((event) => event.kind)).toEqual(['delivered', 'cleared']);
 

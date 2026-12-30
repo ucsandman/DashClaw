@@ -12,8 +12,9 @@ export const revalidate = 0;
  * session auth applies, and both verbs are admin only because the answer says
  * what is configured.
  *
- * Nothing here returns a setting value. A channel reports the NAMES of the
- * settings it still needs, never what the configured ones hold.
+ * No credential is ever returned. A channel reports the NAMES of the settings it
+ * still needs, plus what an admin decides here: who its approvers are, which
+ * DashClaw admin each of them is, and whether it may answer any request.
  */
 import { NextResponse, after } from 'next/server';
 import { getSql } from '../../lib/db';
@@ -22,12 +23,16 @@ import { apiErrorResponse } from '../../lib/apiErrors';
 import { logActivity } from '../../lib/audit';
 import { EVENTS, publishOrgEvent } from '../../lib/events';
 import { clearApprovalNotifications } from '../../lib/approvalNotifications';
+import { listLinkableAdmins } from '../../lib/approval-channels/approver-accounts';
 import { channelEnabled, defaultChannelOrgId, loadChannelConfig } from '../../lib/approval-channels/config';
 import { isEmulatorMode, publicBaseUrl } from '../../lib/approval-channels/endpoints';
 import { publicActorLabel } from '../../lib/approval-channels/message';
+import { answersAnyRequest } from '../../lib/approval-channels/policy';
+import { APPROVER_LINKS_KEY, parseApproverLinks } from '../../lib/approval-channels/policy-settings';
 import { CHANNEL_ADAPTERS } from '../../lib/approval-channels/registry';
 import { linkTokensAvailable } from '../../lib/approval-channels/tokens';
 import type { AdapterChannel } from '../../lib/approval-channels/types';
+import { getRemoteApprovalDestination } from '../../lib/remoteApprovals';
 import { recordRunningAction } from '../../lib/guard/route-record';
 import {
   expireOverdueApproval,
@@ -46,6 +51,13 @@ import type { SqlTag } from '../../lib/types/db';
 
 type ChannelId = AdapterChannel | 'telegram' | 'discord';
 
+interface ChannelApprover {
+  /** Channel identity as the links setting spells it, e.g. "slack:U123". */
+  id: string;
+  adminId: string | null;
+  linkedOnServer?: boolean;
+}
+
 interface ChannelStatus {
   id: ChannelId;
   label: string;
@@ -58,6 +70,13 @@ interface ChannelStatus {
   /** The URL to register with the provider. Null when the channel has no provider callback. */
   callbackUrl: string | null;
   notes: string;
+  /** True when an admin lets this channel answer any request. False is the strict default. */
+  answersAny: boolean;
+  /**
+   * The people on this channel's approver list and the DashClaw admin each one
+   * is. `linkedOnServer` marks a link that is an environment variable.
+   */
+  approvers: ChannelApprover[];
   /** Phone notifications only: how many devices in this org have them turned on. Null when unknown. */
   subscribedDevices?: number | null;
 }
@@ -102,6 +121,8 @@ interface EnvChannelSpec {
   orgKey: string;
   /** 'false' turns the sender off. */
   offSwitch: string;
+  /** Which DashClaw admin the approver is. */
+  adminKey: string;
   /** Buttons carry a signed one time token, so link signing must be available. */
   needsLinkTokens: boolean;
   callbackPath: string;
@@ -115,10 +136,11 @@ const ENV_CHANNELS: readonly EnvChannelSpec[] = [
     sendKeys: ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_ADMIN_CHAT_ID'],
     receiveKeys: ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_ADMIN_CHAT_ID', 'TELEGRAM_WEBHOOK_SECRET'],
     orgKey: 'TELEGRAM_APPROVER_ORG_ID',
+    adminKey: 'TELEGRAM_APPROVER_DASHCLAW_USER_ID',
     offSwitch: 'DASHCLAW_ALERTS_TELEGRAM',
     needsLinkTokens: true,
     callbackPath: '/api/telegram/webhook',
-    notes: 'Sends a message with Approve and Reject buttons to one admin chat.',
+    notes: 'Sends a private message with Approve and Deny buttons to one admin.',
   },
   {
     id: 'discord',
@@ -126,6 +148,7 @@ const ENV_CHANNELS: readonly EnvChannelSpec[] = [
     sendKeys: ['DISCORD_BOT_TOKEN', 'DISCORD_APPROVER_USER_ID'],
     receiveKeys: ['DISCORD_PUBLIC_KEY', 'DISCORD_APPROVER_USER_ID'],
     orgKey: 'DISCORD_APPROVER_ORG_ID',
+    adminKey: 'DISCORD_APPROVER_DASHCLAW_USER_ID',
     offSwitch: 'DASHCLAW_ALERTS_DISCORD',
     needsLinkTokens: false,
     callbackPath: '/api/discord/interactions',
@@ -165,19 +188,23 @@ async function countSubscribedDevices(sql: SqlTag, orgId: string): Promise<numbe
   }
 }
 
-function envChannelStatus(spec: EnvChannelSpec, orgId: string, base: string): ChannelStatus {
+function envChannelStatus(spec: EnvChannelSpec, orgId: string, base: string, answersAny: boolean): ChannelStatus {
   const boundOrg = process.env[spec.orgKey] || '';
   // The env configuration belongs to the org it names, else to the default org.
   const ownsEnv = boundOrg ? boundOrg === orgId : orgId === defaultChannelOrgId();
   const enabled = process.env[spec.offSwitch] !== 'false';
-  // The sender skips every org but the one it is bound to, when it is bound.
-  const canSend = spec.sendKeys.every(envSet) && (!boundOrg || boundOrg === orgId);
+  // Null unless every sender variable is set, the approver id is a private
+  // one, the channel is on, and it is bound to this org.
+  const approver = getRemoteApprovalDestination(spec.id, orgId);
+  const canSend = spec.sendKeys.every(envSet) && boundOrg === orgId && (approver !== null || !enabled);
 
   if (!ownsEnv) {
     return {
       id: spec.id,
       label: spec.label,
       enabled,
+      answersAny: false,
+      approvers: [],
       canSend,
       canReceive: false,
       // Another org's server configuration: nothing here for this org to fill in.
@@ -195,6 +222,10 @@ function envChannelStatus(spec: EnvChannelSpec, orgId: string, base: string): Ch
     id: spec.id,
     label: spec.label,
     enabled,
+    answersAny,
+    approvers: approver
+      ? [{ id: `${spec.id}:${approver}`, adminId: process.env[spec.adminKey] || null, linkedOnServer: true }]
+      : [],
     canSend,
     canReceive: spec.receiveKeys.every(envSet) && boundOrg === orgId && linksOk,
     missing,
@@ -209,6 +240,7 @@ async function buildChannelStatuses(sql: SqlTag, orgId: string): Promise<Channel
     countSubscribedDevices(sql, orgId),
   ]);
   const base = publicBaseUrl();
+  const links = parseApproverLinks(config[APPROVER_LINKS_KEY] ?? '{}') ?? {};
   // A callback for any org but the default one has to say which org it is for.
   const orgQuery = orgId === defaultChannelOrgId() ? '' : `?org=${encodeURIComponent(orgId)}`;
 
@@ -218,6 +250,10 @@ async function buildChannelStatuses(sql: SqlTag, orgId: string): Promise<Channel
       id: adapter.id,
       label: adapter.label,
       enabled: channelEnabled(config, adapter.id),
+      answersAny: answersAnyRequest(config, adapter.id),
+      approvers: (adapter.approvers?.(config) ?? []).map((id) => ({
+        id: `${adapter.id}:${id}`, adminId: links[`${adapter.id}:${id}`.toLowerCase()] ?? null,
+      })),
       canSend: ready.canSend,
       canReceive: ready.canReceive,
       missing: [...ready.missing],
@@ -229,7 +265,9 @@ async function buildChannelStatuses(sql: SqlTag, orgId: string): Promise<Channel
     return status;
   });
 
-  return [...adapters, ...ENV_CHANNELS.map((spec) => envChannelStatus(spec, orgId, base))];
+  return [...adapters, ...ENV_CHANNELS.map((spec) => (
+    envChannelStatus(spec, orgId, base, answersAnyRequest(config, spec.id))
+  ))];
 }
 
 /** True when a pending approval created now would be handed to this channel. */
@@ -318,14 +356,17 @@ export async function GET(request: Request) {
     const orgId = getOrgId(request);
     const sql = getSql();
 
-    const [channels, latest] = await Promise.all([
+    const [channels, admins, latest] = await Promise.all([
       buildChannelStatuses(sql, orgId),
+      listLinkableAdmins(sql, orgId),
       getLatestChannelTestApproval(sql, orgId),
     ]);
     const settled = await settleTestApproval(sql, orgId, latest);
 
     return NextResponse.json({
       channels,
+      // Who an approver can be linked to.
+      admins,
       test: await testView(sql, orgId, settled),
       // True when every channel is talking to the local emulator instead of the real providers.
       emulator: isEmulatorMode(),

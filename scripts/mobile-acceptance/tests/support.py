@@ -64,6 +64,7 @@ class FakeFixtures:
         self.approvals: list[Approval] = []
         self.policy: dict[str, Any] | None = {"policy_id": "gp_test"}
         self.push_endpoint = None
+        self.found_policy: dict[str, str | None] | None = None
         self.cleaned_up = False
         self.policy_deleted = 0
 

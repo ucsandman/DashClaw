@@ -17,6 +17,12 @@
  * trying the channels by hand: `npm run channels:demo`.
  *
  * Usage: node scripts/mobile-acceptance/emulators/hub.mjs [--port 4010] [--dashclaw http://127.0.0.1:3000] [--org org_default]
+ *                                                         [--settle-ms 500]
+ *
+ * --settle-ms: DashClaw writes down where a message went right after the
+ * provider accepted it, and Telegram and Discord answers are refused until it
+ * has. A program can press faster than that, a thumb cannot. So an act on a
+ * message waits until the message is this old. 0 (the default) never waits.
  *
  * Control API (JSON):
  *   GET  /_control/health     { ok, channels: [...] }
@@ -24,9 +30,12 @@
  *   GET  /_control/state      { [channel]: { label, messages: [...], composer } }   (?channel=slack for one)
  *   GET  /_control/timeline   every delivery, callback and clear, with timestamps
  *   GET  /_control/captures   every authentic callback the hub sent to DashClaw (method, path, headers, body)
+ *   GET  /_control/received   every request DashClaw made to a provider, as { at, channel, body } with the body
+ *                             exactly as it came in (a push is shown decrypted). ?since=<ms> for the later ones
  *   POST /_control/act        { channel, actionId?, decision?, text?, messageId? } performs the tap or reply
  *                             hold: true builds and signs the callback but does not deliver it: the answer
- *                             carries it as `held`, the way a network attacker could intercept it
+ *                             carries it as `held`, the way a network attacker could intercept it.
+ *                             A message younger than --settle-ms is left alone until it is that old
  *   POST /_control/reset      forget all messages, timeline and captures (secrets are kept)
  *   POST /_control/prepare    run each module's prepare(hub) once DashClaw is up (install handshakes, subscriptions)
  */
@@ -43,18 +52,25 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const CHANNEL_IDS = ['slack', 'teams', 'telegram', 'discord', 'sms', 'pagerduty', 'email', 'push'];
 
 const MAX_BODY_BYTES = 1024 * 1024;
+/** How many provider requests GET /_control/received remembers. */
+const MAX_RECEIVED = 5000;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** The first path segment of a provider API, where it is not the channel's own id. */
+const CHANNEL_OF_PATH = { twilio: 'sms', resend: 'email', sendgrid: 'email' };
 
 /** Set while one act() call runs with hold: the callbacks it built, none of them delivered. */
 const holding = new AsyncLocalStorage();
 
 function parseArgs(argv) {
-  const out = { port: 4010, dashclaw: 'http://127.0.0.1:3000', org: 'org_default', quiet: false };
+  const out = { port: 4010, dashclaw: 'http://127.0.0.1:3000', org: 'org_default', quiet: false, settleMs: 0 };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--port') out.port = Number(argv[++i]);
     else if (a === '--dashclaw') out.dashclaw = String(argv[++i]).replace(/\/+$/, '');
     else if (a === '--org') out.org = String(argv[++i]);
     else if (a === '--quiet') out.quiet = true;
+    else if (a === '--settle-ms') out.settleMs = Number(argv[++i]);
   }
   return out;
 }
@@ -80,13 +96,14 @@ function escapeHtml(value) {
 }
 
 export async function createHub(options = {}) {
-  const opts = { port: 4010, dashclaw: 'http://127.0.0.1:3000', org: 'org_default', quiet: false, ...options };
+  const opts = { port: 4010, dashclaw: 'http://127.0.0.1:3000', org: 'org_default', quiet: false, settleMs: 0, ...options };
   const routes = [];
   const modules = [];
   const states = new Map();
   const secrets = new Map();
   let timeline = [];
   let captures = [];
+  let received = [];
 
   const hub = {
     /** Origin of this hub, e.g. http://127.0.0.1:4010 */
@@ -125,6 +142,12 @@ export async function createHub(options = {}) {
       timeline.push(event);
       if (!opts.quiet) console.log(`[hub] ${channel} ${kind}${detail.actionId ? ` ${detail.actionId}` : ''}`);
       return event;
+    },
+
+    /** Keep what DashClaw put on the wire to a provider, so a check can say what was never in it. */
+    keepReceived(channel, body) {
+      received.push({ at: Date.now(), channel, body });
+      if (received.length > MAX_RECEIVED) received.shift();
     },
 
     /**
@@ -224,11 +247,16 @@ export async function createHub(options = {}) {
 
   hub.route('GET', '/_control/timeline', (req, res) => res.json(200, { events: timeline }));
   hub.route('GET', '/_control/captures', (req, res) => res.json(200, { captures }));
+  hub.route('GET', '/_control/received', (req, res) => {
+    const since = Number(req.query.get('since')) || 0;
+    res.json(200, { received: received.filter((r) => r.at >= since) });
+  });
 
   hub.route('POST', '/_control/reset', (req, res) => {
     states.clear();
     timeline = [];
     captures = [];
+    received = [];
     for (const mod of modules) mod.reset?.(hub);
     res.json(200, { ok: true });
   });
@@ -246,12 +274,23 @@ export async function createHub(options = {}) {
     res.json(200, { results });
   });
 
+  /** Wait until the message this act is about is old enough to be answered, see --settle-ms. */
+  async function settle(id, input) {
+    if (!(opts.settleMs > 0)) return;
+    const about = (snapshot(id).messages || []).filter((m) => m.state === 'pending'
+      && (!input.messageId || m.id === input.messageId) && (!input.actionId || m.actionId === input.actionId));
+    const newest = Math.max(0, ...about.map((m) => Number(m.receivedAt) || 0));
+    const left = Math.min(opts.settleMs, newest + opts.settleMs - Date.now());
+    if (left > 0) await sleep(left);
+  }
+
   hub.route('POST', '/_control/act', async (req, res) => {
     let body;
     try { body = req.json(); } catch { return res.json(400, { error: 'invalid JSON' }); }
     const mod = findModule(String(body?.channel || ''));
     if (!mod?.act) return res.json(404, { error: 'unknown channel or channel cannot act' });
     try {
+      await settle(mod.id, body);
       if (body.hold === true) {
         const held = [];
         await holding.run(held, () => mod.act(hub, body));
@@ -315,6 +354,10 @@ export async function createHub(options = {}) {
           json() { return JSON.parse(rawBody || '{}'); },
           form() { return new URLSearchParams(rawBody); },
         };
+        // Everything outside the control API and the phone UI is a provider API. A push arrives encrypted
+        // and is kept by its module once it is decrypted.
+        const [, first] = url.pathname.split('/');
+        if (method !== 'GET' && first !== '_control' && first !== 'push') hub.keepReceived(CHANNEL_OF_PATH[first] ?? first, rawBody);
         try {
           await route.handler(req, res);
         } catch (err) {
@@ -456,7 +499,7 @@ const CLIENT_JS = `
         + (m.code ? '<pre>' + esc(m.code) + '</pre>' : '')
         + (m.state === 'cleared' && m.resolvedText ? '<p class="resolved">' + esc(m.resolvedText) + '</p>' : '')
         + (buttons ? '<div class="actions">' + buttons + '</div>' : '')
-        + (links && m.state === 'pending' ? '<div class="links">' + links + '</div>' : '')
+        + (links && m.state !== 'cleared' ? '<div class="links">' + links + '</div>' : '')
         + (m.footer ? '<div class="foot">' + esc(m.footer) + '</div>' : '')
         + '</article>';
     }).join('');

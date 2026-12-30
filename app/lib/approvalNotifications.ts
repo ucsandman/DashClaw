@@ -3,9 +3,8 @@
  *
  * When an approval message is sent to an external channel (Discord/Telegram) we
  * record its provider message id. When the action is later resolved through ANY
- * surface (the Approvals inbox, /approve, Discord button, Telegram button), we edit the
- * message in every OTHER channel to a resolved state and stamp it cleared, so a
- * stale "approve me" message never lingers in a channel you didn't act in.
+ * surface, we clear buttons on every tracked message, including reminder copies.
+ * The other channels are cleared by their adapters (app/lib/approval-channels).
  *
  * Uses the same process.env bot tokens as the senders. Always best-effort —
  * never throws (callers are fire-and-forget / after()).
@@ -16,7 +15,8 @@ import {
   markApprovalNotificationsCleared,
 } from './repositories/approval-notifications.repository';
 import { DISCORD_USER_AGENT, providerApiBase } from './approval-channels/endpoints';
-import { publicActorLabel } from './approval-channels/message';
+import { decisionForStatus } from './approval-channels/message';
+import { getActionStatus } from './repositories/actions.repository';
 import type { SqlTag } from './types/db';
 
 const FETCH_TIMEOUT_MS = 1500;
@@ -37,45 +37,52 @@ export async function recordSentApprovalNotification(
 ): Promise<void> {
   try {
     await recordApprovalNotification(sql, input);
-  } catch (err) {
-    console.warn('[approvalNotifications] record failed:', (err as Error)?.message);
+    const action = await getActionStatus(sql, input.orgId, input.actionId);
+    if (action && action.status !== 'pending_approval') {
+      await clearApprovalNotifications(sql, {
+        orgId: input.orgId, actionId: input.actionId,
+        decision: decisionForStatus(action.status), resolvedBy: '',
+      });
+    }
+  } catch {
+    console.warn('[approvalNotifications] Unable to track the approval message');
   }
 }
 
-function resolvedText(decision: string, resolvedBy: string): string {
+function resolvedText(decision: string): string {
   if (decision === 'expire') {
-    return '⌛ Expired — the requesting agent stopped waiting for this decision. No action needed here.';
+    return '⌛ Expired. The requesting agent stopped waiting for this decision. No action needed here.';
   }
-  const verb = decision === 'allow' ? 'approved' : 'denied';
-  const icon = decision === 'allow' ? '✅' : '❌';
-  // Masks a phone number or mailbox when the answer came from SMS or email.
-  const who = publicActorLabel(resolvedBy);
-  return `${icon} Resolved — ${verb} by ${who}. Handled elsewhere; no action needed here.`;
+  if (decision === 'allow') return 'Approved in DashClaw.';
+  if (decision === 'deny') return 'Denied in DashClaw.';
+  return 'This approval is closed. View the outcome in DashClaw.';
 }
 
-async function editDiscordMessage(channelId: string, messageId: string, content: string): Promise<void> {
+async function editDiscordMessage(channelId: string, messageId: string, content: string): Promise<boolean> {
   const token = process.env.DISCORD_BOT_TOKEN;
-  if (!token) return;
+  if (!token) return false;
   try {
-    await fetch(
+    const response = await fetch(
       `${providerApiBase('discord')}/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(messageId)}`,
       {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bot ${token}`, 'User-Agent': DISCORD_USER_AGENT },
-        body: JSON.stringify({ content, embeds: [], components: [] }),
+        body: JSON.stringify({ content, embeds: [], components: [], allowed_mentions: { parse: [] } }),
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       },
     );
-  } catch (err) {
-    console.warn('[approvalNotifications] discord edit failed:', (err as Error)?.message);
+    return response.ok || response.status === 404;
+  } catch {
+    console.warn('[approvalNotifications] Unable to clear Discord approval');
+    return false;
   }
 }
 
-async function editTelegramMessage(chatId: string, messageId: string, text: string): Promise<void> {
+async function editTelegramMessage(chatId: string, messageId: string, text: string): Promise<boolean> {
   const token = process.env.TELEGRAM_BOT_TOKEN;
-  if (!token) return;
+  if (!token) return false;
   try {
-    await fetch(`${providerApiBase('telegram')}/bot${token}/editMessageText`, {
+    const response = await fetch(`${providerApiBase('telegram')}/bot${token}/editMessageText`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -86,47 +93,47 @@ async function editTelegramMessage(chatId: string, messageId: string, text: stri
       }),
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
-  } catch (err) {
-    console.warn('[approvalNotifications] telegram edit failed:', (err as Error)?.message);
+    if (response.ok) return true;
+    if (response.status !== 400) return false;
+    const data = await response.json();
+    return typeof data?.description === 'string' &&
+      /message is not modified|message to edit not found/i.test(data.description);
+  } catch {
+    console.warn('[approvalNotifications] Unable to clear Telegram approval');
+    return false;
   }
 }
 
 /**
- * Clear an action's approval messages across every channel except the one that
- * resolved it (which already edited its own message inline), then stamp them
- * cleared. Never throws.
+ * Clear every tracked copy and stamp each successful edit. Failed edits stay
+ * open so a later resolution check can try again.
  */
 export async function clearApprovalNotifications(
   sql: SqlTag,
-  input: { orgId: string; actionId: string; decision: string; resolvedBy: string; resolvedVia?: ResolvedVia },
+  input: { orgId: string; actionId: string; decision: string; resolvedBy: string; resolvedVia?: ResolvedVia; answeredMessageId?: string },
 ): Promise<void> {
   try {
     const open = await listOpenApprovalNotifications(sql, input.orgId, input.actionId);
     // Adapter channels (Slack, Teams, email, SMS, PagerDuty, push). Runs even
-    // with no open messages: it also kills the approval's signed links and
-    // reply codes, so an old email stops working the moment this is answered.
-    // Loaded lazily: the adapters import nothing from this module, and this
-    // keeps it that way for every caller that never configures one.
+    // with no open messages: it also kills the approval's signed links, button
+    // tokens and reply codes, so an old email stops working the moment this is
+    // answered. Loaded lazily: the adapters import nothing from this module.
     const { clearChannelNotifications } = await import('./approval-channels/dispatch');
     const adapterWork = clearChannelNotifications(sql, input, open);
-    if (open.length === 0) {
-      await adapterWork;
-      return;
-    }
-    const text = resolvedText(input.decision, input.resolvedBy);
-    for (const n of open) {
-      if (n.channel !== 'discord' && n.channel !== 'telegram') continue; // adapter channels: handled above
-      if (n.channel === input.resolvedVia) continue; // originating channel already edited inline
-      if (!n.channel_ref) continue;
+    const text = resolvedText(input.decision);
+    const cleared = await Promise.all(open.map(async (n) => {
+      if (!n.channel_ref) return null;
       if (n.channel === 'discord') {
-        await editDiscordMessage(n.channel_ref, n.message_id, text);
-      } else if (n.channel === 'telegram') {
-        await editTelegramMessage(n.channel_ref, n.message_id, text);
+        return await editDiscordMessage(n.channel_ref, n.message_id, text) ? n.id : null;
       }
-    }
-    await adapterWork;
-    await markApprovalNotificationsCleared(sql, input.orgId, input.actionId);
-  } catch (err) {
-    console.warn('[approvalNotifications] clear failed:', (err as Error)?.message);
+      if (n.channel === 'telegram') {
+        return await editTelegramMessage(n.channel_ref, n.message_id, text) ? n.id : null;
+      }
+      return null; // adapter channels: handled above
+    }));
+    const ids = [...cleared.filter((id): id is string => id !== null), ...await adapterWork];
+    if (ids.length) await markApprovalNotificationsCleared(sql, input.orgId, input.actionId, ids);
+  } catch {
+    console.warn('[approvalNotifications] Unable to reconcile approval messages');
   }
 }

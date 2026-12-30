@@ -415,7 +415,7 @@ The signing key is the DashClaw instance's own Ed25519 key — generated and sto
 
 ## Minimal SDK Flow
 
-The canonical Node SDK is `dashclaw` on npm (version tracked in `sdk/package.json`). The canonical SDK file `sdk/dashclaw.js` exposes 41 public methods across the core runtime and extension surfaces (verify with `npm run sdk:count`).
+The canonical Node SDK is `dashclaw` on npm (version tracked in `sdk/package.json`). The canonical SDK file `sdk/dashclaw.js` exposes 42 public methods across the core runtime and extension surfaces (verify with `npm run sdk:count`).
 
 The minimal governance loop uses only a small subset:
 
@@ -491,5 +491,7 @@ stop reserving x402 budget.
 - Telegram approvals when `TELEGRAM_BOT_TOKEN` and `TELEGRAM_ADMIN_CHAT_ID` are configured
 - Discord/webhook approval bridges when configured
 - Slack, Microsoft Teams, email, SMS and PagerDuty when configured, through `POST /api/approval-channels/[channel]` (see [`../approval-channels.md`](../approval-channels.md))
+
+Every channel is strict by default. It carries fixed descriptions, and it answers a request only when the request is a low risk directory listing and the approver is linked to a current admin who did not create it. An admin can let one channel answer any request with a setting. An answer the channel may not give returns `review_required` and leaves the request pending.
 
 Telegram inbound callbacks hit `POST /api/telegram/webhook`. See [`../telegram-setup.md`](../telegram-setup.md) for setup.

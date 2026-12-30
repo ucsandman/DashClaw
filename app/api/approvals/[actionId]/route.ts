@@ -4,21 +4,20 @@ export const revalidate = 0;
 import { NextResponse, after } from 'next/server';
 import { getSql } from '../../../lib/db';
 import { getOrgId, getOrgRole, getUserId } from '../../../lib/org';
-import { logActivity } from '../../../lib/audit';
 import { apiErrorResponse } from '../../../lib/apiErrors';
 import { EVENTS, publishOrgEvent } from '../../../lib/events';
 import { redactAny } from '../../../lib/security';
 import {
   recordApproval,
   getActionStatus,
-  getActionSummary,
   isApprovalOverdue,
   expireOverdueApproval,
 } from '../../../lib/repositories/actions.repository';
-import { fireWebhooksForApproval } from '../../../lib/webhooks';
 import { clearApprovalNotifications } from '../../../lib/approvalNotifications';
-import { ingestApprovalAdjudication } from '../../../lib/guard/calibration-feedback';
+import { dispatchDashboardApprovalEffects } from '../../../lib/dashboard-approval-effects';
+import { loadApprovalGate } from '../../../lib/approval-channels/policy';
 import { nextStates, statusForDecision } from '../../../lib/action-lifecycle';
+import { DURABLE_APPROVAL_PROTOCOL } from '../../../lib/guard/durable-approval';
 
 // Truthful response for acting on a dead approval (roadmap v2.3): the
 // requesting client stopped polling long ago, so flipping the row to
@@ -27,6 +26,16 @@ const APPROVAL_EXPIRED_RESPONSE = {
   error: 'Approval expired: the requesting agent stopped waiting for this decision, so approving it can no longer release anything. If the action is still wanted, have the agent retry it — a fresh approval request will be created.',
   code: 'APPROVAL_EXPIRED',
 };
+
+function approvalExpiredResponse(action: Record<string, unknown>, includeAction = false) {
+  return NextResponse.json({
+    ...APPROVAL_EXPIRED_RESPONSE,
+    ...(action.execution_protocol === DURABLE_APPROVAL_PROTOCOL && {
+      error: 'Approval expired before a reviewer decided. Submit a fresh request if the action is still needed.',
+    }),
+    ...(includeAction && { action }),
+  }, { status: 410 });
+}
 
 
 /**
@@ -79,19 +88,23 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
       return NextResponse.json({ error: 'Action not found' }, { status: 404 });
     }
 
+    const expire = async () => {
+      const expired = await expireOverdueApproval(sql, orgId, actionId);
+      if (!expired) return null;
+      void publishOrgEvent(EVENTS.ACTION_UPDATED, { orgId, action: expired });
+      after(() => clearApprovalNotifications(sql, {
+        orgId, actionId, decision: 'expire', resolvedBy: 'system:expiry', resolvedVia: 'expiry',
+      }));
+      return approvalExpiredResponse(expired, true);
+    };
+
     // Lazy expiry (roadmap v2.3, pairing-flow precedent): a pending row whose
     // client stopped waiting flips to expired here — self-healing — and the
     // operator gets the truth instead of a fake success. The UPDATE re-checks
     // status + overdue, so a concurrent approve wins cleanly (null return).
     if (action.status === 'pending_approval' && isApprovalOverdue(action)) {
-      const expired = await expireOverdueApproval(sql, orgId, actionId);
-      if (expired) {
-        void publishOrgEvent(EVENTS.ACTION_UPDATED, { orgId, action: expired });
-        after(() => clearApprovalNotifications(sql, {
-          orgId, actionId, decision: 'expire', resolvedBy: 'system:expiry', resolvedVia: 'expiry',
-        }));
-        return NextResponse.json({ ...APPROVAL_EXPIRED_RESPONSE, action: expired }, { status: 410 });
-      }
+      const expired = await expire();
+      if (expired) return expired;
       // Raced with another resolver between our read and the flip: re-read so
       // the status checks below report the real terminal state.
       const reread = await getActionStatus(sql, orgId, actionId);
@@ -99,7 +112,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
     }
 
     if (action.status === 'expired') {
-      return NextResponse.json(APPROVAL_EXPIRED_RESPONSE, { status: 410 });
+      return approvalExpiredResponse(action);
     }
 
     if (action.status !== 'pending_approval') {
@@ -133,6 +146,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
       );
     }
 
+    // A button on a phone notification is a channel like any other: it answers
+    // only what the phone channel may answer right now (approval-channels/policy.ts).
+    // The service worker opens the full request on a refusal.
+    if (body.via === 'push') {
+      const gate = await loadApprovalGate(sql, orgId, actionId);
+      if (!gate?.routedTo('push') || !gate.approver('push', `push:${userId}`)) {
+        return NextResponse.json({
+          error: 'Open this request in DashClaw to review and answer it.',
+          code: 'REVIEW_REQUIRED',
+        }, { status: 403 });
+      }
+    }
+
     // SECURITY: redact likely secrets before storing human reasoning.
     const dlpFindings: Array<{ severity?: string; category?: string }> = [];
     const safeReasoning = reasoning ? redactAny(reasoning, dlpFindings) : reasoning;
@@ -151,58 +177,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
     // Zero-row return — another caller resolved the action between the
     // getActionStatus read and our UPDATE (Fix C1 caller).
     if (!updatedAction) {
+      // The database clock can cross the deadline after our initial read.
+      // Give expiry the same atomic transition and report the winning state.
+      const expired = await expire();
+      if (expired) return expired;
+      const current = await getActionStatus(sql, orgId, actionId);
+      if (current?.status === 'expired') return approvalExpiredResponse(current);
       return NextResponse.json(
         { error: 'Action was already resolved by another approver' },
         { status: 409 }
       );
     }
 
-    // after(): the approve/deny audit row is governance evidence (who resolved
-    // the gate). A bare fire-and-forget insert can be dropped when the lambda
-    // freezes at response time on Vercel; after() keeps it alive to completion.
-    after(() => logActivity({
-      orgId, actorId: userId, action: `action.${decision}ed`,
-      resourceType: 'action', resourceId: actionId,
-      details: { decision, reasoning: safeReasoning }, request,
-    }, sql));
-
-    // Emit event for real-time updates
-    void publishOrgEvent(EVENTS.ACTION_UPDATED, {
-      orgId,
-      action: updatedAction
+    await dispatchDashboardApprovalEffects(sql, {
+      orgId, actionId, userId, decision, reasoning: safeReasoning, request, action: updatedAction,
+      ...(body.via === 'push' ? { channel: 'push' as const } : {}),
     });
-
-    // Clear the approval message in every external channel (Discord/Telegram)
-    // so a resolution here doesn't leave a stale "approve me" message elsewhere.
-    after(() => clearApprovalNotifications(sql, {
-      orgId, actionId, decision, resolvedBy: userId, resolvedVia: 'dashboard',
-    }));
-
-    // Fetch full action for webhook payload (getActionStatus only returns status + agent_id)
-    const fullAction = await getActionSummary(sql, orgId, actionId);
-
-    // Calibration feedback (calibrated interruption controller): this human
-    // verdict IS the ground-truth label for "was the interruption correct".
-    // Best-effort by contract (ingest never throws) and off the response path.
-    if (fullAction) {
-      after(() => ingestApprovalAdjudication(sql, orgId, {
-        actionId,
-        agentId: (fullAction.agent_id as string | null) ?? null,
-        riskScore: Number(fullAction.risk_score) || 0,
-        approved: decision === 'allow',
-        source: 'approval',
-      }));
-    }
-    const approvalEvent = decision === 'allow' ? 'approval_granted' : 'approval_denied';
-    if (fullAction) {
-      // after(): webhook delivery does a SQL SELECT, an HTTP call, and a
-      // delivery-log INSERT — none of which is guaranteed to finish once the
-      // response below returns and the lambda freezes on Vercel.
-      after(() => fireWebhooksForApproval(orgId, approvalEvent, {
-        ...fullAction,
-        status: decision === 'allow' ? 'running' : 'failed',
-      }, sql).catch((err: unknown) => console.warn('[APPROVALS] approval webhook dispatch failed:', err instanceof Error ? err.message : String(err))));
-    }
 
     return NextResponse.json({
       success: true,

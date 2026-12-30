@@ -18,6 +18,7 @@ from drivers import Driver, DriverError
 from evidence import EvidenceBundle
 from fixture import Approval, FixtureError, Fixtures, HeldWorker, settle_leftovers
 from hub_client import HubClient, HubError
+from policy import ChannelPolicy, PolicyError
 from redaction import Redactor
 
 PASS, FAIL, SKIP = "pass", "fail", "skipped"
@@ -25,6 +26,7 @@ PASS, FAIL, SKIP = "pass", "fail", "skipped"
 # How a raised error maps to the spec's failure boundaries.
 _BOUNDARY_OF = (
     (FixtureError, "fixture"),
+    (PolicyError, "fixture"),
     (HubError, "channel_delivery"),
     (DriverError, "mobile_action"),
     (sm.PhoneMutationRefused, "mobile_action"),
@@ -109,9 +111,20 @@ class CaseContext:
         return self.rec.check(name, expected, boundary, fatal=fatal, required=required)
 
     def create(self, label: str) -> Approval:
-        approval = self.run.fixtures.create(label)
+        return self._created(self.run.fixtures.create(label))
+
+    def create_high_risk(self, label: str) -> Approval:
+        return self._created(self.run.fixtures.create(label, high_risk=True))
+
+    def create_review(self, label: str) -> Approval:
+        """A request the strict default lets a channel answer, made with the agent's own key."""
+        approval = self._created(self.run.fixtures.create_review(label))
+        self.run.redactor.add(self.run.fixtures.agent_key)
+        return approval
+
+    def _created(self, approval: Approval) -> Approval:
         self.approvals.append(approval)
-        self.run.bundle.event("fixture_created", case=self.id, action_id=approval.action_id, marker=approval.marker, label=label)
+        self.run.bundle.event("fixture_created", case=self.id, action_id=approval.action_id, marker=approval.marker, label=approval.label)
         return approval
 
     def hold(self, approval: Approval) -> HeldWorker:
@@ -136,7 +149,7 @@ class CaseContext:
 class Run:
     def __init__(self, *, run_id: str, target: Target, manifest: Manifest, bundle: EvidenceBundle, redactor: Redactor,
                  client: DashClawClient, hub: HubClient | None, driver: Driver, fixtures: Fixtures,
-                 log: Callable[[str], None]) -> None:
+                 log: Callable[[str], None], policy: ChannelPolicy | None = None) -> None:
         self.run_id = run_id
         self.target = target
         self.manifest = manifest
@@ -147,6 +160,7 @@ class Run:
         self.driver = driver
         self.fixtures = fixtures
         self.log = log
+        self.policy = policy
         self.results: list[CaseResult] = []
         self.preflight = Recorder(case="preflight", sink=lambda r: bundle.event(
             "assertion", case="preflight", name=r.name, status=r.status, observed=r.observed))
@@ -229,9 +243,35 @@ class Run:
         self.log(f"SKIP  {case_id}  {reason}")
         return result
 
+    def set_policy(self, wanted: dict[str, str | None]) -> dict[str, str | None]:
+        """Change what the channels may answer. What was there before the first change is on disk before it is made."""
+        if self.policy is None:
+            raise PolicyError("this run has no way to change what a channel may answer")
+        if self.fixtures.found_policy is None:
+            self.fixtures.found_policy = self.policy.read()
+            self.fixtures.save()
+        return self.policy.apply(wanted)
+
+    def restore_policy(self) -> str:
+        """Put back what set_policy found."""
+        if self.fixtures.found_policy is None:
+            return "never changed"
+        assert self.policy is not None
+        try:
+            self.policy.apply(self.fixtures.found_policy)
+        except PolicyError as err:
+            return f"NOT put back: {err}"
+        self.fixtures.found_policy = None
+        self.fixtures.save()
+        return "put back"
+
     def cleanup(self) -> None:
-        """Settle everything this run created and remove its policy. Failures become explicit warnings."""
+        """Settle everything this run created, remove its policies and put the channel policy back. Failures become explicit warnings."""
         recorder = Recorder(case="cleanup")
+        # First, so a failure further down cannot leave a channel answering more than its owner allows.
+        with recorder.check("channel_policy_restored", "the channel policy is as this run found it", "cleanup", fatal=False) as a:
+            a.observed = self.restore_policy()
+            a.passed = not a.observed.startswith("NOT")
         with recorder.check("run_cleanup", "every approval settled and the test policy removed", "cleanup", fatal=False) as a:
             left = settle_leftovers(self.client, [x.action_id for x in self.fixtures.approvals])
             removed = self.fixtures.delete_policy()
@@ -240,7 +280,7 @@ class Run:
                           "push_subscription_removed": unsubscribed}
             a.passed = not left and (removed is not None or self.fixtures.policy is None) and unsubscribed is not False
         if recorder.failed:
-            self.cleanup_warnings.append(f"run cleanup: {_short(recorder.failed[0].observed)}")
+            self.cleanup_warnings.extend(f"{r.name}: {_short(r.observed)}" for r in recorder.failed)
         else:
             self.fixtures.cleaned_up = True
             self.fixtures.save()

@@ -131,14 +131,14 @@ describe('B3: the headline is bounded no matter how long the chain is', () => {
     expect(total).toBeLessThanOrEqual(6000);
   });
 
-  it('still sends the whole goal when there is room for it', () => {
+  it('requires dashboard review even when the whole goal fits in a chat message', () => {
     const { text } = buildTelegramMessage({
       action_id: 'act_abc123def',
       status: 'pending_approval',
       declared_goal: 'Bash: git push --force origin main',
       risk_score: 85,
     });
-    expect(text).toContain('git push --force origin main');
+    expect(text).toContain('Full review required in DashClaw');
   });
 });
 
@@ -200,7 +200,7 @@ describe('F1: joined clauses read as one sentence', () => {
   });
 });
 
-describe('F2: the notification channels carry the warnings, not just the sentence', () => {
+describe('F2: notification channels defer complex evidence to dashboard review', () => {
   const forcePush = {
     action_id: 'act_abc123def',
     agent_id: 'claude-code',
@@ -209,22 +209,22 @@ describe('F2: the notification channels carry the warnings, not just the sentenc
     declared_goal: 'Bash: git push --force origin main',
   };
 
-  it('Telegram sends the warning an operator needs to see', () => {
+  it('Telegram requires review of complex shell evidence', () => {
     const { text } = buildTelegramMessage(forcePush);
-    expect(text).toContain('Overwrites the shared code history on GitHub.');
-    expect(text).toContain('Work other people pushed can be lost.');
+    expect(text).toContain('Full review required in DashClaw');
+    expect(text).not.toContain(forcePush.declared_goal);
   });
 
-  it('Discord sends the warning an operator needs to see', () => {
+  it('Discord requires review of complex shell evidence', () => {
     const embed = buildEmbedPayload(forcePush).embeds[0];
-    expect(embed.description).toContain('Overwrites the shared code history on GitHub.');
-    expect(embed.description).toContain('Work other people pushed can be lost.');
+    expect(embed.description).toMatch(/review|Approvals inbox/);
+    expect(JSON.stringify(embed)).not.toContain(forcePush.declared_goal);
   });
 
-  it('stays silent on both channels when there is no confident read', () => {
+  it('requires dashboard review when there is no confident read', () => {
     const unreadable = { action_id: 'act_x', declared_goal: 'Bash: frobnicate --wibble', risk_score: 10 };
     expect(buildTelegramMessage(unreadable).text).not.toContain("I can't tell you");
-    expect(buildEmbedPayload(unreadable).embeds[0].description).toBeUndefined();
+    expect(buildEmbedPayload(unreadable).embeds[0].description).toMatch(/review|Approvals inbox/);
   });
 });
 

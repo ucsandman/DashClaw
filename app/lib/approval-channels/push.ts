@@ -152,7 +152,8 @@ function isIrreversible(action: ApprovalActionView, content: ApprovalMessageCont
   return plain.reversible === false || plain.warnings.includes(IRREVERSIBLE_TEXT);
 }
 
-function approvalPayload(ctx: SendContext) {
+/** `answerable` is decided per person: a phone that may not answer gets a notification with Review only. */
+function approvalPayload(ctx: SendContext, userId: string) {
   const { action, content } = ctx;
   return {
     type: 'approval',
@@ -161,6 +162,7 @@ function approvalPayload(ctx: SendContext) {
     body: fitText(`${content.summary}\nAgent: ${content.agent.slice(0, 80)}. Risk ${content.risk}.`, 300),
     risk: content.risk,
     irreversible: isIrreversible(action, content),
+    answerable: ctx.mayAnswer(userId),
     url: `/approve?focus=${encodeURIComponent(action.action_id)}`,
   };
 }
@@ -248,7 +250,6 @@ export const pushAdapter: ChannelAdapter = {
     const rows = (await listPushSubscriptionsForOrg(ctx.sql, ctx.orgId)).filter((r) => isSafePushEndpoint(r.endpoint));
     if (rows.length === 0) return [];
     const vapidDetails = await ensureVapid(ctx.sql, ctx.orgId, ctx.config);
-    const payload = approvalPayload(ctx);
     const options: PushOptions = {
       vapidDetails,
       TTL: pushTtlSeconds(ctx.action.approval_expires_at),
@@ -256,7 +257,9 @@ export const pushAdapter: ChannelAdapter = {
       topic: pushTopic(ctx.orgId, ctx.action.action_id),
       timeout: PUSH_TIMEOUT_MS,
     };
-    const results = await Promise.allSettled(rows.map((row) => deliver(ctx.sql, ctx.orgId, row, payload, options)));
+    const results = await Promise.allSettled(rows.map((row) => (
+      deliver(ctx.sql, ctx.orgId, row, approvalPayload(ctx, row.user_id), options)
+    )));
     return rows
       .filter((_, i) => {
         const result = results[i];
@@ -267,11 +270,11 @@ export const pushAdapter: ChannelAdapter = {
 
   async clear(ctx) {
     try {
-      if (!ctx.notification.channel_ref) return;
+      if (!ctx.notification.channel_ref) return true;
       const row = await getPushSubscriptionById(ctx.sql, ctx.orgId, ctx.notification.channel_ref);
-      if (!row || !isSafePushEndpoint(row.endpoint)) return;
+      if (!row || !isSafePushEndpoint(row.endpoint)) return true;
       const vapidDetails = await ensureVapid(ctx.sql, ctx.orgId, ctx.config);
-      await deliver(ctx.sql, ctx.orgId, row, {
+      return await deliver(ctx.sql, ctx.orgId, row, {
         type: 'resolved', actionId: ctx.actionId, text: ctx.text, decision: ctx.decision,
       }, {
         vapidDetails,
@@ -282,6 +285,7 @@ export const pushAdapter: ChannelAdapter = {
       });
     } catch (err) {
       console.warn('[approval-channels] push clear failed:', describeError(err));
+      return false;
     }
   },
 };

@@ -9,7 +9,7 @@
  */
 import { listSetting } from './config';
 import { providerApiBase } from './endpoints';
-import { fitText } from './message';
+import { fitText, REVIEW_REQUIRED_TEXT } from './message';
 import { linkTokensAvailable } from './tokens';
 import type {
   ApprovalMessageContent,
@@ -103,7 +103,10 @@ function facts(content: ApprovalMessageContent): Array<[string, string]> {
   ];
 }
 
-function renderHtml(content: ApprovalMessageContent, allowUrl: string, denyUrl: string): string {
+/** Where the message leads: two signed links, or the review page for a request that is not answered by email. */
+type MailTargets = { allowUrl: string; denyUrl: string } | { reviewUrl: string };
+
+function renderHtml(content: ApprovalMessageContent, targets: MailTargets): string {
   // Literal colors: email clients do not support CSS variables. Every text color sits on its own explicit background.
   const ink = '#18181b';
   const muted = '#52525b';
@@ -111,6 +114,7 @@ function renderHtml(content: ApprovalMessageContent, allowUrl: string, denyUrl: 
   const panel = '#f4f4f5';
   const allow = '#15803d';
   const deny = '#b91c1c';
+  const review = '#27272a';
 
   const lines = content.plainLines
     .map((line, i) => `<p style="margin:0 0 8px;font-size:${i === 0 ? 17 : 15}px;line-height:1.45;color:${ink};">${escapeHtml(visibleText(line))}</p>`)
@@ -121,11 +125,18 @@ function renderHtml(content: ApprovalMessageContent, allowUrl: string, denyUrl: 
           <td style="padding:4px 0;font-size:14px;color:${ink};word-break:break-word;">${escapeHtml(value)}</td>
         </tr>`)
     .join('');
-  const button = (label: string, url: string, color: string) => `<td width="50%" style="padding:4px;">
+  const buttons = 'reviewUrl' in targets
+    ? [{ label: 'Review in DashClaw', url: targets.reviewUrl, color: review }]
+    : [{ label: 'Approve', url: targets.allowUrl, color: allow }, { label: 'Deny', url: targets.denyUrl, color: deny }];
+  const button = ({ label, url, color }: { label: string; url: string; color: string }) => `<td width="${100 / buttons.length}%" style="padding:4px;">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" bgcolor="${color}" style="background:${color};border-radius:8px;">
             <a href="${escapeHtml(url)}" rel="noreferrer" style="display:block;padding:16px 12px;font-size:16px;font-weight:600;color:${paper};text-decoration:none;">${label}</a>
           </td></tr></table>
         </td>`;
+
+  const goal = content.goal
+    ? `<pre style="margin:0 0 20px;padding:12px;background:${panel};color:${ink};border-radius:8px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:1.5;white-space:pre-wrap;word-break:break-word;">${escapeHtml(fitText(visibleText(content.goal), GOAL_LIMIT))}</pre>`
+    : '';
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -137,19 +148,18 @@ function renderHtml(content: ApprovalMessageContent, allowUrl: string, denyUrl: 
       <table cellpadding="0" cellspacing="0" style="margin:12px 0;border-collapse:collapse;">
         ${rows}
       </table>
-      <pre style="margin:0 0 20px;padding:12px;background:${panel};color:${ink};border-radius:8px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:1.5;white-space:pre-wrap;word-break:break-word;">${escapeHtml(fitText(visibleText(content.goal), GOAL_LIMIT))}</pre>
+      ${goal}
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-        ${button('Approve', allowUrl, allow)}
-        ${button('Deny', denyUrl, deny)}
+        ${buttons.map(button).join('\n        ')}
       </tr></table>
-      <p style="margin:16px 0 8px;font-size:13px;line-height:1.5;color:${muted};">${LINK_NOTE}</p>
+      <p style="margin:16px 0 8px;font-size:13px;line-height:1.5;color:${muted};">${'reviewUrl' in targets ? REVIEW_REQUIRED_TEXT : LINK_NOTE}</p>
       <p style="margin:0;font-size:12px;color:${muted};">Action ${escapeHtml(content.actionId)}</p>
   </div>
 </body>
 </html>`;
 }
 
-function renderText(content: ApprovalMessageContent, allowUrl: string, denyUrl: string): string {
+function renderText(content: ApprovalMessageContent, targets: MailTargets): string {
   // Agent-written text is flattened or quoted with "> ", so it can never pass for the Approve and Deny lines below it.
   const oneLine = (text: string) => visibleText(text).replace(/\s+/g, ' ').trim();
   const goal = fitText(visibleText(content.goal), GOAL_LIMIT).split('\n').map((line) => `> ${line}`).join('\n');
@@ -157,15 +167,16 @@ function renderText(content: ApprovalMessageContent, allowUrl: string, denyUrl: 
     content.title,
     ...(content.plainLines.length > 0 ? [content.plainLines.map(oneLine).join('\n')] : []),
     facts(content).map(([label, value]) => `${label}: ${oneLine(value)}`).join('\n'),
-    goal,
-    `Approve: ${allowUrl}\nDeny: ${denyUrl}`,
-    LINK_NOTE,
+    ...(content.goal ? [goal] : []),
+    ...('reviewUrl' in targets
+      ? [REVIEW_REQUIRED_TEXT, `Review: ${targets.reviewUrl}`]
+      : [`Approve: ${targets.allowUrl}\nDeny: ${targets.denyUrl}`, LINK_NOTE]),
     `Action ${content.actionId}`,
   ].join('\n\n');
 }
 
-function subjectLine(content: ApprovalMessageContent): string {
-  const subject = `Approval needed: ${visibleText(content.summary).replace(/\s+/g, ' ').trim()}`;
+function subjectLine(content: ApprovalMessageContent, reminder: boolean): string {
+  const subject = `${reminder ? 'Reminder, approval needed' : 'Approval needed'}: ${visibleText(content.summary).replace(/\s+/g, ' ').trim()}`;
   return subject.length <= SUBJECT_LIMIT ? subject : `${subject.slice(0, SUBJECT_LIMIT - 1)}…`;
 }
 
@@ -227,16 +238,18 @@ async function send(ctx: SendContext): Promise<SentMessage[]> {
   const to = recipients(config);
   if (!via || !from || to.length === 0) throw new Error('email channel is not configured');
 
-  const subject = subjectLine(content);
+  const subject = subjectLine(content, ctx.reminder);
   const results = await Promise.allSettled(to.map(async (address, index): Promise<SentMessage> => {
-    const minted = await ctx.mintLink({ recipient: address });
-    const allowUrl = `${minted.url}&d=allow`;
-    const denyUrl = `${minted.url}&d=deny`;
+    let targets: MailTargets = { reviewUrl: ctx.reviewUrl };
+    if (ctx.mayAnswer(address)) {
+      const { url } = await ctx.mintLink({ recipient: address });
+      targets = { allowUrl: `${url}&d=allow`, denyUrl: `${url}&d=deny` };
+    }
     const id = await deliver(via, from, {
       to: address,
       subject,
-      html: renderHtml(content, allowUrl, denyUrl),
-      text: renderText(content, allowUrl, denyUrl),
+      html: renderHtml(content, targets),
+      text: renderText(content, targets),
       actionId: content.actionId,
     });
     return { messageId: id || `email-${content.actionId}-${index}`, channelRef: address };
@@ -254,6 +267,7 @@ async function send(ctx: SendContext): Promise<SentMessage[]> {
 export const emailAdapter: ChannelAdapter = {
   id: 'email',
   label: 'Email',
+  approvers: (config) => recipients(config),
   acceptsRecipient(config, recipient) {
     if (!recipient) return false;
     const wanted = recipient.toLowerCase();

@@ -6,9 +6,10 @@ import { timingSafeEqual } from 'node:crypto';
 import { getSql } from '../../../lib/db';
 import { providerApiBase } from '../../../lib/approval-channels/endpoints';
 import { claimCallbackNonce } from '../../../lib/approval-channels/replay';
-import { resolveApprovalFromChannel } from '../../../lib/approval-channels/resolve';
 import { burnButtonTokens, claimTarget, type ClaimedTarget } from '../../../lib/approval-channels/targets';
 import { describeError } from '../../../lib/approval-channels/message';
+import { REMOTE_APPROVAL_OUTCOMES, resolveRemoteApproval } from '../../../lib/remoteApprovalCallback';
+import { approvalReviewUrl, getRemoteApprovalDestination } from '../../../lib/remoteApprovals';
 
 const FETCH_TIMEOUT_MS = 1500;
 const REPLAY_TTL_SECONDS = 86_400;
@@ -42,21 +43,6 @@ async function answerCallback(callback_query_id: string, text?: string) {
   }
 }
 
-/** Tell the admin something without touching the approval message or its buttons. */
-async function sendNotice(chat_id: string | undefined, text: string) {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  try {
-    await fetch(`${providerApiBase('telegram')}/bot${token}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id, text }),
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-  } catch (err) {
-    console.warn('[TelegramWebhook] sendNotice failed:', describeError(err));
-  }
-}
-
 async function editMessage(chat_id: string | undefined, message_id: number | undefined, text: string) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   try {
@@ -72,20 +58,6 @@ async function editMessage(chat_id: string | undefined, message_id: number | und
   } catch (err) {
     console.warn('[TelegramWebhook] editMessage failed:', describeError(err));
   }
-}
-
-function buildResolvedText(action: any, decisionLabel: string, action_id: string) {
-  const ts = new Date().toTimeString().slice(0, 8);
-  const goal = (action.declared_goal || '—').slice(0, 200);
-  return [
-    `${decisionLabel} — ${ts}`,
-    '',
-    `Agent:   ${action.agent_id || 'unknown'}`,
-    `Action:  ${action.action_type || 'unknown'}`,
-    `Goal: ${goal}`,
-    '',
-    action_id,
-  ].join('\n');
 }
 
 function secretsMatch(presented: string, expected: string) {
@@ -147,11 +119,16 @@ export async function POST(request: Request) {
   const cq = body?.callback_query;
   if (!cq) return ok(); // non-callback update, ignore
 
-  // chat_id allowlist — 401 (not 403) to avoid revealing that the secret was
-  // correct while the sender identity was not (Fix M2).
+  // One approver, in their own private chat with the bot. 401 (not 403) so the
+  // answer does not say that the secret was right and the sender was not. A
+  // blank allowlist or a missing sender id is a refusal, never a match.
+  const orgId = process.env.TELEGRAM_APPROVER_ORG_ID;
+  const chatId = getRemoteApprovalDestination('telegram', orgId);
   const senderId = String(cq.from?.id ?? '');
-  // A blank allowlist or a missing sender id is a refusal, never a match.
-  if (!senderId || senderId !== process.env.TELEGRAM_ADMIN_CHAT_ID) {
+  const messageId = cq.message?.message_id;
+  if (!orgId || !chatId || senderId !== chatId || cq.message?.chat?.type !== 'private' ||
+      String(cq.message?.chat?.id ?? '') !== chatId || !Number.isSafeInteger(messageId) ||
+      typeof cq.id !== 'string') {
     await burnPresentedTokens(raw, body);
     return unauthorized();
   }
@@ -166,20 +143,6 @@ export async function POST(request: Request) {
   }
   const decision = match[1] === 'ap' ? 'allow' : 'deny';
   const buttonToken = match[2] as string;
-
-  // Admin chat is the only legitimate edit target — never trust body-provided
-  // chat_id (Fix M3). message_id still comes from the callback body.
-  const chat_id = process.env.TELEGRAM_ADMIN_CHAT_ID;
-  const message_id = cq.message?.message_id;
-
-  // Loud misconfig (Fix I4) — fail visibly on the admin's phone.
-  const orgId = process.env.TELEGRAM_APPROVER_ORG_ID;
-  if (!orgId) {
-    await answerCallback(cq.id);
-    await editMessage(chat_id, message_id,
-      '⚠️ Server misconfigured: TELEGRAM_APPROVER_ORG_ID is not set');
-    return ok();
-  }
 
   // The secret header is static, so a captured update would authenticate
   // forever. Only the first delivery of an update may act. An update without
@@ -217,51 +180,26 @@ export async function POST(request: Request) {
       'That approval was not found or this button is no longer valid. Open DashClaw to answer.');
     return ok();
   }
-  const action_id = claimed.actionId;
+  const actionId = claimed.actionId;
 
   // Ack the callback before the approval work so Telegram doesn't retry on
-  // slow DB work (Fix I1). Downstream failures are surfaced via editMessage.
+  // slow DB work (Fix I1). Every tracked copy, this one included, is rewritten
+  // by the shared clean up once the answer is recorded.
   await answerCallback(cq.id);
 
-  const outcome = await resolveApprovalFromChannel(sql, {
-    orgId,
-    actionId: action_id,
-    decision,
-    channel: 'telegram',
-    actorId: `telegram:${senderId}`,
-    defer: (work) => after(work),
+  const outcome = await resolveRemoteApproval(sql, {
+    orgId, actionId, channel: 'telegram', messageId: String(messageId), channelRef: chatId,
+    providerUserId: senderId, decision, defer: (work) => after(work),
+  }).catch((err: unknown) => {
+    console.warn('[TelegramWebhook] approval callback failed:', describeError(err));
+    return 'failed' as const;
   });
-
-  if (outcome.status === 'error') {
-    // The token stays spent. Telegram's secret header does not cover the
-    // body, so a token that was presented once must never work a second
-    // time, even after a failure on our side. The person answers in DashClaw.
-    await sendNotice(chat_id,
-      `⚠️ Approval failed for ${action_id}. Open DashClaw to answer it.`);
-    return ok();
+  // The token stays spent whatever happened. Telegram's secret header does not
+  // cover the body, so a token that was presented once must never work a
+  // second time. The person answers in DashClaw instead.
+  if (outcome !== 'approved' && outcome !== 'denied') {
+    await editMessage(chatId, messageId,
+      [REMOTE_APPROVAL_OUTCOMES[outcome], approvalReviewUrl(actionId)].filter(Boolean).join('\n'));
   }
-
-  let text: string;
-  switch (outcome.status) {
-    case 'resolved':
-      text = buildResolvedText(
-        outcome.action,
-        outcome.decision === 'allow' ? '✅ Approved by Telegram admin' : '❌ Denied by Telegram admin',
-        action_id,
-      );
-      break;
-    case 'not_found':
-      text = '⚠️ Action not found';
-      break;
-    case 'expired':
-      text = '⌛ Expired. The agent stopped waiting, so this can no longer release anything.';
-      break;
-    case 'already_resolved':
-      text = `⚠️ Already resolved — status: ${outcome.current}`;
-      break;
-    default:
-      text = '⚠️ Approval failed';
-  }
-  await editMessage(chat_id, message_id, text);
   return ok();
 }

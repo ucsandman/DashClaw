@@ -18,6 +18,7 @@ import {
   fitText,
   outcomeText,
   publicActorLabel,
+  decisionForStatus,
   resolvedText,
   storedActorId,
 } from '@/lib/approval-channels/message';
@@ -275,10 +276,18 @@ describe('resolvedText and outcomeText', () => {
     expect(text).not.toContain('0199');
   });
 
-  it('anything that is not allow reads as denied, never as approved', () => {
-    for (const decision of ['deny', 'DENY', 'ALLOW', 'approve', '', 'whatever']) {
-      expect(resolvedText(decision, 'operator').startsWith('Denied by')).toBe(true);
+  it('a decision it does not know reads as closed, never as approved or denied', () => {
+    expect(resolvedText('deny', 'operator')).toMatch(/^Denied by/);
+    for (const decision of ['DENY', 'ALLOW', 'approve', 'resolved', 'closed', '', 'whatever']) {
+      expect(resolvedText(decision, 'operator')).toBe('This approval is closed. View the outcome in DashClaw.');
     }
+  });
+
+  it.each([
+    ['running', 'allow'], ['completed', 'allow'], ['failed', 'deny'], ['expired', 'expire'],
+    ['cancelled', 'closed'], ['pending_approval', 'closed'], [undefined, 'closed'],
+  ])('a settled action whose status is %s stands for %s', (status, decision) => {
+    expect(decisionForStatus(status)).toBe(decision);
   });
 
   it.each([

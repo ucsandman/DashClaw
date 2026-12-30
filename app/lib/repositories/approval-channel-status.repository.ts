@@ -4,20 +4,9 @@
  */
 import type { SqlTag } from '../types/db';
 
-/** The synthetic agent every channel test approval is recorded under. */
-import { CHANNEL_TEST_AGENT_ID } from '../approval-channels/test-approval';
+import { CHANNEL_TEST_AGENT_ID, CHANNEL_TEST_PRINCIPAL } from '../approval-channels/test-approval';
 
-export { CHANNEL_TEST_AGENT_ID };
-
-/**
- * created_by for a test approval. It is not a credential anyone holds, which
- * has two effects, both wanted. The admin who pressed the button can answer
- * their own test from any surface (separation of duties compares created_by
- * with the approver). And a client cannot plant a row that this route would
- * mistake for one of its own: created_by always comes from the authenticated
- * principal, never from a request body.
- */
-export const CHANNEL_TEST_PRINCIPAL = 'system:approval-channel-test';
+export { CHANNEL_TEST_AGENT_ID, CHANNEL_TEST_PRINCIPAL };
 
 export interface ChannelTestApprovalRow {
   action_id: string;

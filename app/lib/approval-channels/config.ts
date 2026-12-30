@@ -19,6 +19,7 @@ import { decrypt } from '../encryption';
 import { getSettings } from '../repositories/settings.repository';
 import type { SqlTag } from '../types/db';
 import { isEmulatorMode } from './endpoints';
+import { CHANNEL_POLICY_KEYS } from './policy-settings';
 import type { AdapterChannel, ChannelConfig } from './types';
 
 /** Every setting an approval channel reads. Also the allowlist for what is copied out of env. */
@@ -43,7 +44,10 @@ export const CHANNEL_CONFIG_KEYS = [
   'DASHCLAW_APPROVALS_SMS', 'DASHCLAW_APPROVALS_PAGERDUTY', 'DASHCLAW_APPROVALS_PUSH',
 ] as const;
 
-const KEY_SET: ReadonlySet<string> = new Set(CHANNEL_CONFIG_KEYS);
+/** Never copied out of env: see policy-settings.ts. */
+const POLICY_KEY_SET: ReadonlySet<string> = new Set(CHANNEL_POLICY_KEYS);
+
+const KEY_SET: ReadonlySet<string> = new Set([...CHANNEL_CONFIG_KEYS, ...CHANNEL_POLICY_KEYS]);
 
 /** Settings DashClaw writes itself while running (never a secret). */
 const RUNTIME_WRITTEN_KEYS: ReadonlySet<string> = new Set(['TEAMS_CONVERSATION_REF']);
@@ -112,7 +116,7 @@ export async function loadChannelConfig(
   for (const row of rows) {
     const key = String(row.key ?? '');
     if (!KEY_SET.has(key)) continue;
-    if (emulated && !isSwitch(key) && (!RUNTIME_WRITTEN_KEYS.has(key) || key in config)) continue;
+    if (emulated && !isSwitch(key) && !POLICY_KEY_SET.has(key) && (!RUNTIME_WRITTEN_KEYS.has(key) || key in config)) continue;
     let value = typeof row.value === 'string' ? row.value : '';
     if (row.encrypted && value) {
       const plain = decrypt(value, `${orgId}:${key}`);

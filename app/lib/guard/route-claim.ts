@@ -23,6 +23,14 @@ import type { GuardData, GuardSql } from './route-record';
 export const ATTEMPT_ID_RE = /^[A-Za-z0-9_-]{16,128}$/;
 const FOLDABLE_DECISIONS = new Set(['allow', 'warn']);
 
+function blockUnclaimedExecution(result: Record<string, unknown>, reason: string): void {
+  // Old hooks may ignore an unfamiliar claim error. A folded reply must
+  // carry a block whenever strict enforcement could not claim the action.
+  result.decision = 'block';
+  result.reason = reason;
+  result.reasons = [reason];
+}
+
 /** The attempt_id when the guard body asks for a folded claim, else null. */
 export function requestedAttemptId(body: unknown): string | null {
   if (!body || typeof body !== 'object') return null;
@@ -49,23 +57,29 @@ export async function attachExecutionClaim(
   if (!agentId || !input.principalId) return;
   const verificationStatus = typeof data.verification_status === 'string' ? data.verification_status : 'unverified';
   try {
-    const { claim: claimed, reason } = await authorizeActionExecutionDetailed(sql, {
+    const outcome = await authorizeActionExecutionDetailed(sql, {
       orgId,
       actionId: result.action_id,
       principalId: input.principalId,
       attemptId: input.attemptId,
       act: input.act,
       identity: { agent_id: agentId, verified: verificationStatus === 'verified', verification_status: verificationStatus },
-      // This request evaluated the act moments ago; the claim reuses that
-      // verdict instead of a second evaluation (measured 2026-09-06: the
-      // re-evaluation was ~100 ms of a ~200 ms server total).
-      freshDecision: {
+      // Strict enforcement re-reads current policies at the claim boundary.
+      // Ordinary calls keep the existing same-request fast path.
+      freshDecision: result.strict_execution_claim === true ? undefined : {
         decision: String(result.decision),
         decision_id: typeof result.decision_id === 'string' ? result.decision_id : undefined,
         degraded: result.degraded === true,
         containment: (result.containment as { ref?: string } | null | undefined) ?? null,
       },
     });
+    const { claim: claimed, reason } = outcome;
+    if ('strict' in outcome && outcome.strict) result.strict_execution_claim = true;
+    if (!claimed && result.strict_execution_claim === true) {
+      blockUnclaimedExecution(result, reason === 'execution_policy_changed'
+        ? 'Execution policies changed before the action could be claimed'
+        : 'Current policy requires a confirmed execution claim');
+    }
     result.attempt_id = input.attemptId;
     if (claimed) {
       result.claimed = true;
@@ -78,11 +92,18 @@ export async function attachExecutionClaim(
       result.claimed = false;
       result.claim_error = reason === 'claim_conflict'
         ? 'EXECUTION_CLAIM_CONFLICT'
-        : 'EXECUTION_CLAIM_UNAVAILABLE';
+        : result.strict_execution_claim === true ? 'STRICT_EXECUTION_CLAIM_REFUSED' : 'EXECUTION_CLAIM_UNAVAILABLE';
       result.claim_reason = reason;
     }
   } catch (err) {
     console.error('[Guard] folded execution claim failed:', (err as Error).message);
+    if (result.strict_execution_claim === true) {
+      result.claimed = false;
+      result.attempt_id = input.attemptId;
+      result.claim_error = 'STRICT_EXECUTION_CLAIM_REFUSED';
+      blockUnclaimedExecution(result, 'Current policy requires a confirmed execution claim');
+      return;
+    }
     delete result.claimed;
     delete result.attempt_id;
   }

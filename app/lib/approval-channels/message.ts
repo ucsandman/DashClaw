@@ -4,6 +4,7 @@
  * of them say the same sentence the /approvals card shows.
  */
 import { describeAction, plainNotificationLines } from '../plain-language';
+import type { RemoteApprovalPreview } from '../remoteApprovals';
 import type { ApprovalActionView, ApprovalMessageContent } from './types';
 
 const SUMMARY_LIMIT = 140;
@@ -46,6 +47,30 @@ export function buildApprovalContent(action: ApprovalActionView): ApprovalMessag
     plainLines,
     goal,
     actionId: action.action_id,
+  };
+}
+
+/** What an adapter writes in place of buttons, a link or a code. */
+export const REVIEW_REQUIRED_TEXT = 'Full review required. Open this request in DashClaw to answer it.';
+
+/**
+ * The same content for a channel that follows the strict rule: fixed
+ * descriptions from the 5.41 preview, and nothing an agent wrote. The empty
+ * goal tells every adapter to leave its command block out.
+ */
+export function buildBoundedContent(preview: RemoteApprovalPreview, action: ApprovalActionView): ApprovalMessageContent {
+  return {
+    title: 'DashClaw approval needed',
+    summary: preview.summary,
+    agent: preview.agent,
+    actionType: preview.category,
+    risk: preview.risk ?? 0,
+    reversibleLabel: isIrreversible(action.reversible) ? 'irreversible'
+      : preview.interactive ? 'reversible' : 'reversibility not confirmed',
+    plainLines: [`${preview.summary}.`, `Target: ${preview.target}.`, `${preview.consequence}.`, `${preview.reason}.`],
+    goal: '',
+    // Empty when the client chose an id that is not a plain one.
+    actionId: preview.actionId,
   };
 }
 
@@ -112,11 +137,23 @@ export function describeError(err: unknown): string {
   return (err as Error)?.message || 'unknown error';
 }
 
+/** The decision a settled action's status stands for. 'closed' when it says neither yes, no nor expired. */
+export function decisionForStatus(status: unknown): 'allow' | 'deny' | 'expire' | 'closed' {
+  switch (status) {
+    case 'expired': return 'expire';
+    case 'failed': return 'deny';
+    case 'running':
+    case 'completed': return 'allow';
+    default: return 'closed';
+  }
+}
+
 /** One line for a message that has been answered somewhere. */
 export function resolvedText(decision: string, resolvedBy: string): string {
   if (decision === 'expire') {
     return 'Expired. The requesting agent stopped waiting for this decision. No action needed here.';
   }
+  if (decision !== 'allow' && decision !== 'deny') return 'This approval is closed. View the outcome in DashClaw.';
   const verb = decision === 'allow' ? 'Approved' : 'Denied';
   return `${verb} by ${publicActorLabel(resolvedBy)}. No action needed here.`;
 }
@@ -132,6 +169,8 @@ export function outcomeText(outcome: { status: string; decision?: string; curren
       return `Already resolved (${outcome.current || 'answered elsewhere'}). Nothing was changed.`;
     case 'duplicate':
       return 'Already received. Nothing was changed.';
+    case 'review_required':
+      return 'This request cannot be answered from here. Nothing was changed. Open it in DashClaw to review and answer it.';
     case 'not_found':
     case 'invalid_target':
       return 'That approval was not found or the code is no longer valid. Nothing was changed.';

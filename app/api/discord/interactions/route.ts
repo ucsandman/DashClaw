@@ -5,24 +5,20 @@ import { NextResponse, after } from 'next/server';
 import { createPublicKey, verify as verifyEd25519 } from 'node:crypto';
 import { getSql } from '../../../lib/db';
 import { DISCORD_USER_AGENT, providerApiBase } from '../../../lib/approval-channels/endpoints';
+import { isAnswerableActionId } from '../../../lib/approval-channels/message';
 import { claimCallbackNonce } from '../../../lib/approval-channels/replay';
-import { resolveApprovalFromChannel } from '../../../lib/approval-channels/resolve';
-import { describeError, isAnswerableActionId } from '../../../lib/approval-channels/message';
-
-// custom_id shape: verb:action_id. Strict regex mitigates T-02-02-03.
-const CALLBACK_DATA_RE = /^(ap|dn):(.+)$/;
+import { approvalReviewUrl, getRemoteApprovalDestination } from '../../../lib/remoteApprovals';
+import { REMOTE_APPROVAL_OUTCOMES, resolveRemoteApproval } from '../../../lib/remoteApprovalCallback';
 
 const FETCH_TIMEOUT_MS = 1500;
+const REPLAY_TTL_SECONDS = 86_400;
+const CALLBACK_DATA_RE = /^(ap|dn):(act_.+)$/;
 
 // Anti-replay: reject any signed request whose timestamp is more than 5
 // minutes off from now. Discord includes the timestamp in the signed data,
 // so an attacker can't tamper with it without breaking the signature.
 // Mitigates T-02-02-02.
 const TIMESTAMP_SKEW_SECONDS = 5 * 60;
-
-// A signed request stays valid for at most 10 minutes (5 either side of now),
-// so remembering each interaction id for 15 covers the whole replay window.
-const REPLAY_TTL_SECONDS = 900;
 
 // Fixed DER prefix that turns a raw 32-byte Ed25519 public key into SPKI.
 const ED25519_SPKI_HEADER = Buffer.from('302a300506032b6570032100', 'hex');
@@ -73,68 +69,6 @@ function unauthorized() {
   return NextResponse.json({ error: 'invalid request signature' }, { status: 401 });
 }
 
-/**
- * Resolve the approval asynchronously after the route has acked Discord.
- * Runs via next/server `after()` so Vercel keeps the lambda alive past the
- * 3-second ack deadline. Never throws — PATCH @original surfaces failures.
- */
-async function resolveApproval(
-  verb: string,
-  actionId: string,
-  discordUserId: string,
-  appId: string,
-  interactionToken: string,
-  interactionId: string,
-) {
-  const orgId = process.env.DISCORD_APPROVER_ORG_ID;
-  if (!orgId) {
-    await editOriginal(appId, interactionToken,
-      'Server misconfigured: DISCORD_APPROVER_ORG_ID is not set');
-    return;
-  }
-
-  // One interaction id acts once. A replay is dropped without a word, and when
-  // the claim cannot be written nothing is resolved and the buttons stay.
-  const claim = await claimCallbackNonce(getSql(), {
-    orgId, channel: 'discord', nonce: interactionId, ttlSeconds: REPLAY_TTL_SECONDS,
-  });
-  if (claim === 'replayed') return;
-  if (claim !== 'unique') {
-    await editOriginal(appId, interactionToken,
-      'Not recorded, please press again or answer in DashClaw.', { keepButtons: true });
-    return;
-  }
-
-  // Already inside after(), so no `defer`: the follow-up work is awaited here.
-  const outcome = await resolveApprovalFromChannel(getSql(), {
-    orgId,
-    actionId,
-    decision: verb === 'ap' ? 'allow' : 'deny',
-    channel: 'discord',
-    actorId: `discord:${discordUserId}`,
-  });
-
-  let content: string;
-  switch (outcome.status) {
-    case 'resolved':
-      content = buildResolvedText(
-        outcome.action, outcome.decision === 'allow' ? 'APPROVED' : 'DENIED', actionId);
-      break;
-    case 'not_found':
-      content = 'Action not found';
-      break;
-    case 'expired':
-      content = 'Expired. The agent stopped waiting, so this can no longer release anything.';
-      break;
-    case 'already_resolved':
-      content = `Already resolved — status: ${outcome.current}`;
-      break;
-    default:
-      content = 'Approval failed';
-  }
-  await editOriginal(appId, interactionToken, content);
-}
-
 async function editOriginal(
   appId: string, interactionToken: string, content: string, options: { keepButtons?: boolean } = {},
 ) {
@@ -146,27 +80,15 @@ async function editOriginal(
       {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', 'User-Agent': DISCORD_USER_AGENT },
-        body: JSON.stringify(options.keepButtons ? { content } : { content, components: [] }),
+        body: JSON.stringify({
+          content, allowed_mentions: { parse: [] }, ...(options.keepButtons ? {} : { components: [], embeds: [] }),
+        }),
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       },
     );
-  } catch (err) {
-    console.warn('[DiscordInteractions] editOriginal failed:', describeError(err));
+  } catch {
+    console.warn('[DiscordInteractions] Provider update failed');
   }
-}
-
-function buildResolvedText(action: any, decisionLabel: string, actionId: string) {
-  const ts = new Date().toTimeString().slice(0, 8);
-  const goal = (action.declared_goal || '—').slice(0, 200);
-  return [
-    `${decisionLabel} — ${ts}`,
-    '',
-    `Agent:   ${action.agent_id || 'unknown'}`,
-    `Action:  ${action.action_type || 'unknown'}`,
-    `Goal: ${goal}`,
-    '',
-    actionId,
-  ].join('\n');
 }
 
 export async function POST(request: Request) {
@@ -198,36 +120,53 @@ export async function POST(request: Request) {
     return NextResponse.json({ type: PONG });
   }
 
-  // T-02-02-04: sender-identity check AFTER signature verify. DM context
-  // carries body.user; guild context carries body.member.user. Phase 2 is
-  // DM-only (D-04) so body.user.id is authoritative.
-  const discordUserId = String(body.user?.id ?? body.member?.user?.id ?? '');
-  // A blank allowlist or a missing sender id is a refusal, never a match.
-  if (!discordUserId || discordUserId !== process.env.DISCORD_APPROVER_USER_ID) {
-    // Collapse to 401 (not 403) so we don't leak "signature correct but
-    // sender wrong" as a distinguishable response. Mirrors Telegram.
+  const orgId = process.env.DISCORD_APPROVER_ORG_ID;
+  const discordUserId = String(body.user?.id ?? '');
+  const messageId = body.message?.id;
+  const channelRef = body.channel_id ?? body.channel?.id ?? body.message?.channel_id;
+  if (!orgId || discordUserId !== getRemoteApprovalDestination('discord', orgId) ||
+      body.guild_id || typeof messageId !== 'string' || typeof channelRef !== 'string' ||
+      typeof body.application_id !== 'string' || typeof body.token !== 'string') {
     return unauthorized();
   }
 
-  const customId = body.data?.custom_id ?? '';
-  const match = customId.match(CALLBACK_DATA_RE);
-  if (!match || !isAnswerableActionId(match[2])) {
-    // Unknown button — silent ack (type 6). No repo work.
-    return NextResponse.json({ type: DEFERRED_UPDATE_MESSAGE });
-  }
-  const verb = match[1] as string;
-  const actionId = match[2];
-
-  const appId = body.application_id;
-  const interactionToken = body.token;
+  const customId = body.data?.custom_id;
+  const match = typeof customId === 'string' ? customId.match(CALLBACK_DATA_RE) : null;
+  if (!match || !isAnswerableActionId(match[2])) return NextResponse.json({ type: DEFERRED_UPDATE_MESSAGE });
 
   // The id is the replay nonce. A signed interaction without one is never acted on.
-  if (!body.id) return NextResponse.json({ error: 'Temporarily unavailable' }, { status: 503 });
+  if (typeof body.id !== 'string' || !body.id) {
+    return NextResponse.json({ error: 'Temporarily unavailable' }, { status: 503 });
+  }
 
-  // Ack inside the 3-second window. Everything that touches the database, the
+  // Ack inside the 3 second window. Everything that touches the database, the
   // replay claim included, happens in after(): a waking database would
   // otherwise make Discord report a failure for an answer that was recorded.
-  after(() => resolveApproval(verb, actionId, discordUserId, appId, interactionToken, String(body.id)));
+  after(async () => {
+    try {
+      const claim = await claimCallbackNonce(getSql(), {
+        orgId, channel: 'discord', nonce: body.id, ttlSeconds: REPLAY_TTL_SECONDS,
+      });
+      if (claim === 'replayed') return;
+      if (claim !== 'unique') {
+        await editOriginal(body.application_id, body.token,
+          'Not recorded, please press again or answer in DashClaw.', { keepButtons: true });
+        return;
+      }
+      const outcome = await resolveRemoteApproval(getSql(), {
+        orgId, actionId: match[2]!, channel: 'discord', messageId, channelRef,
+        providerUserId: discordUserId, decision: match[1] === 'ap' ? 'allow' : 'deny',
+      });
+      if (outcome === 'review' || outcome === 'closed' || outcome === 'expired' || outcome === 'failed') {
+        const url = approvalReviewUrl(match[2]!);
+        await editOriginal(body.application_id, body.token, [REMOTE_APPROVAL_OUTCOMES[outcome], url].filter(Boolean).join('\n'),
+          // Nothing was recorded, so a new press may still work.
+          { keepButtons: outcome === 'failed' });
+      }
+    } catch {
+      console.warn('[DiscordInteractions] Approval callback failed');
+    }
+  });
 
   return NextResponse.json({ type: DEFERRED_UPDATE_MESSAGE });
 }

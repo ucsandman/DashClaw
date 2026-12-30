@@ -320,16 +320,16 @@ source of truth for the gate, live in `contracts/surface-budget.json`:
 
 | Surface | Ceiling | Counted from |
 |---|---|---|
-| Active API routes | 139 | `app/api/**/route.{js,ts,tsx}` (must export ≥1 HTTP method) |
-| App pages | 54 | `app/**/page.{js,jsx,ts,tsx}` |
+| Active API routes | 140 | `app/api/**/route.{js,ts,tsx}` (must export ≥1 HTTP method) |
+| App pages | 58 | `app/**/page.{js,jsx,ts,tsx}` |
 | MCP tools | 17 | `mcp-server/src/tools.ts` |
 | MCP resources | 3 | `mcp-server/src/resources.ts` |
-| Node SDK methods | 41 | `sdk/dashclaw.js` (`scripts/count-sdk-methods.mjs`) |
-| Python SDK methods | 61 | `sdk-python/dashclaw/client.py` (`scripts/count-sdk-methods.mjs`) |
+| Node SDK methods | 42 | `sdk/dashclaw.js` (`scripts/count-sdk-methods.mjs`) |
+| Python SDK methods | 62 | `sdk-python/dashclaw/client.py` (`scripts/count-sdk-methods.mjs`) |
 | CLI commands | 15 | `cli/bin/dashclaw.js` (`COMMAND_HANDLERS`) |
-| Guard policy types | 20 | `app/lib/guard/policy.ts` (`KNOWN_POLICY_TYPES`) |
+| Guard policy types | 22 | `app/lib/guard/policy.ts` (`KNOWN_POLICY_TYPES`) |
 
-(This table mirrors `contracts/surface-budget.json` as of 2026-09-15; it had
+(This table mirrors `contracts/surface-budget.json` as of 2026-12-29; it had
 drifted from the JSON across several amendments — the JSON is the machine
 source of truth, the amendment log below is the history.)
 
@@ -338,7 +338,7 @@ Raising any ceiling requires amending this section **and**
 recorded, deliberate act that falsifier #3 (Regrowth) watches for.
 
 **Amendment log:**
-- **2026-12-29: API routes 136 to 139 (approval channels).** An approval
+- **2026-12-29: API routes 137 to 140 (approval channels).** An approval
   request now reaches the owner where they already are (Slack, Microsoft
   Teams, email, SMS, PagerDuty, web push on the phone app) and can be answered
   there. Three routes carry it. `POST /api/approval-channels/[channel]` is one
@@ -346,9 +346,15 @@ recorded, deliberate act that falsifier #3 (Regrowth) watches for.
   in place of one route per provider; a callback must pass the provider's
   signature check, the approver allowlist, a replay claim and a single use
   target claim before it reaches the same resolver the dashboard uses.
-  `GET` and `POST /api/approval-channels` give an admin per channel readiness
-  and a "send test approval" action, which is what `/integrations` renders so
-  that setup is a click. `GET`, `POST` and `DELETE /api/push/subscriptions`
+  Every channel follows the 5.41 rule by default: the message is a bounded
+  summary, and only a request that can be judged safely there is answered
+  there, by a linked DashClaw admin who did not create it. A signed in admin
+  can switch one channel to answer any request. An API key can only switch it
+  back.
+  `GET` and `POST /api/approval-channels` give an admin per channel readiness,
+  the approvers and the admins they can be linked to, and a "send test
+  approval" action, which is what `/integrations` renders so that setup is a
+  click. `GET`, `POST` and `DELETE /api/push/subscriptions`
   let a signed in admin register or remove their own browser for web push.
   This is delivery of a governance decision to a human and the human's answer
   coming back. It gives agents no tool and no messaging capability, so it
@@ -359,6 +365,44 @@ recorded, deliberate act that falsifier #3 (Regrowth) watches for.
   new CLI commands. Two new tables (`approval_channel_tokens`,
   `push_subscriptions`). Written by the implementing agent and pending the
   owner's ratification.
+- **2026-12-29: App pages 56 to 58 (`/stops`, `/stops/[slug]`).** A public
+  index of dangerous command classes and one page per class, for developers who
+  run coding agents unattended and search for the command that just hurt them.
+  The pages do not describe what the guard would do. Each verdict is produced by
+  running the command through the shipped hook (`hooks/dashclaw_pretool.py`) and
+  the shipped evaluator (`app/lib/guard/evaluate.ts`) against every pack, stored
+  next to the code (`npm run stops:generate`), and pinned by a test that fails
+  when the stored verdicts no longer match the catalog. A class the default pack
+  allows says so in its first line, and a class no shipped rule is aimed at gets
+  no page. The run that prompted this found that the
+  default pack holds 6 of the 23 classes tested, which is the narrow default
+  this thesis asks for, and which earlier outward copy overstated. Two pages
+  because an index and a per class URL are the minimum for the content to be
+  indexable; they cannot fold into `/docs` or the landing page. Requested by the
+  owner in the acquisition brief of 2026-12-29 and delivered as a pull request
+  for the owner to ratify. Zero new policy types, tables, SDK methods, MCP
+  tools or CLI commands.
+- **2026-12-29: API routes 136 to 137 (`POST /api/hosted/exit`).** The one
+  question a hosted trial visitor is asked when the trial has ended: what
+  stopped you. 23 strangers minted a trial in 29 weeks, none was still active a
+  week later, and the product had no way to learn why. The route is public because
+  the trial cookie expires with the trial, so the person who can answer is
+  anonymous by then. It stores a reason code from a fixed list and an optional
+  note of at most 500 characters under a sentinel org in the existing `feedback`
+  table, and stores no IP, user agent, cookie or workspace id. It has a per IP
+  limit, an instance wide daily ceiling, a JSON only body with a byte cap, and
+  rejects cross site posts. The public funnel gains reason counts only; the
+  notes are readable only by the instance operator on `/setup`. It cannot fold
+  into `POST /api/marketing/event`, which takes allowlisted event names and no
+  free text. Requested by the owner in the acquisition brief of 2026-12-29.
+  Zero new tables, policy types, pages, SDK methods or MCP tools.
+- **2026-12-29 — Node SDK 41 → 42, Python SDK 61 → 62; guard policy types 20 → 22.**
+  `resumeGoverned` / `resume_governed` resume a durable approval with current
+  intent after a worker stops, retaining the fresh policy check and atomic
+  execution claim. `execution_profile` holds non-routine work for review;
+  `hard_deny` makes specified actions or paths non-grantable. These explicit
+  policies express different authority boundaries from risk thresholds and
+  shape grants. No API routes, pages, MCP tools, or CLI commands are added.
 - **2026-09-15 — Guard policy types 19 → 20 (`verification_contract`).** An LLM
   verifier catches only what the specification named. Where an obligation was
   never written down and no convention settles it, the verifier is not failing
@@ -402,6 +446,10 @@ recorded, deliberate act that falsifier #3 (Regrowth) watches for.
   ungoverned path the brake exists to close. Requires a trimmed, redacted,
   capped reason. Zero new policy types, zero new tables, zero new pages, zero
   new SDK methods, zero new MCP tools.
+- **2026-12-29 — App pages 55 → 56 (`/permission-preview`).** Operators
+  can compare grant scopes and expiry against fictional actions before setup.
+  A separate public page keeps the exercise away from live approval controls
+  and lets a teammate open it without an account. No new API or policy type.
 - **2026-09-19 — App pages 54 → 55 (`/terms`).** A Terms of Service page.
   The Meta Muse connector directory (muse.ai/platform) requires a terms URL on
   every submission, and the hosted trial had none: `/privacy` says what we

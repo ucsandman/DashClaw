@@ -21,6 +21,13 @@
  *      POST /_control/prepare so each emulator can run its install handshake.
  *   5. prints the URLs and the admin password.
  *
+ * What a channel may answer is the product default until an admin changes it:
+ * strict, so a high risk request arrives as fixed words and a link. Change it
+ * in DashClaw (Integrations) or with scripts/mobile-acceptance/policy.mjs,
+ * which signs in as the admin. Nothing here writes settings into the database.
+ * The one part of it that lives in env is which DashClaw account the Telegram
+ * and the Discord approver are, see --server-approver.
+ *
  * Host forms matter. DashClaw is addressed as http://localhost:3210 everywhere
  * (NEXTAUTH_URL, the hub's callback target, the phone browser), because signed
  * links, the session cookie and Twilio style URL signatures are all bound to
@@ -38,6 +45,10 @@
  *                     so your own database is never touched (needs npm install --prefix cli)
  *   --allow-remote-db start even when the configured database is not on this machine
  *   --no-warm         skip the route warm up
+ *   --server-approver <id>  the DashClaw account that the Telegram and the Discord
+ *                     approver are linked to (default usr_local_admin, the admin
+ *                     whose password this stack generates). Name an account that is
+ *                     not an admin to see both channels refuse
  *   --json            machine readable output, no secrets
  */
 import { spawn, spawnSync } from 'node:child_process';
@@ -61,6 +72,8 @@ const IS_WINDOWS = process.platform === 'win32';
 const HUB_READY_TIMEOUT_MS = 20000;
 const DASHCLAW_READY_TIMEOUT_MS = 300000;
 const DAEMON_READY_TIMEOUT_MS = 330000;
+/** How old a message must be before the hub answers it, see --settle-ms in emulators/hub.mjs. */
+const SETTLE_MS = 500;
 
 /**
  * Channel settings DashClaw reads from env. Any of these the hub does not
@@ -79,11 +92,16 @@ const CHANNEL_ENV_FALLBACK = [
   'DASHCLAW_APPROVALS_SLACK', 'DASHCLAW_APPROVALS_TEAMS', 'DASHCLAW_APPROVALS_EMAIL',
   'DASHCLAW_APPROVALS_SMS', 'DASHCLAW_APPROVALS_PAGERDUTY', 'DASHCLAW_APPROVALS_PUSH',
 ];
+/** The account a sign in with the local admin password gets, see app/api/auth/local/route.ts. */
+const LOCAL_ADMIN_ID = 'usr_local_admin';
+/** Telegram and Discord have one approver each, linked to a DashClaw account in env. Every other link is a setting. */
+const SERVER_APPROVER_ENV = ['TELEGRAM_APPROVER_DASHCLAW_USER_ID', 'DISCORD_APPROVER_DASHCLAW_USER_ID'];
 /** Telegram and Discord predate the adapters and read env directly. */
 const LEGACY_CHANNEL_ENV = [
   'TELEGRAM_BOT_TOKEN', 'TELEGRAM_ADMIN_CHAT_ID', 'TELEGRAM_WEBHOOK_SECRET', 'TELEGRAM_APPROVER_ORG_ID',
   'DISCORD_BOT_TOKEN', 'DISCORD_APPROVER_USER_ID', 'DISCORD_PUBLIC_KEY', 'DISCORD_APPROVER_ORG_ID',
   'DISCORD_WEBHOOK_URL',
+  ...SERVER_APPROVER_ENV,
 ];
 const SECRET_KEY_RE = /(TOKEN|SECRET|PASSWORD|PRIVATE|AUTH|API_KEY|ROUTING_KEY|SIGNING)/i;
 
@@ -91,12 +109,14 @@ export function parseArgs(argv) {
   const out = {
     hubPort: 4010, port: 3210, once: false, daemon: false, stop: false, status: false,
     json: false, prod: false, allowRemoteDb: false, warm: true, org: 'org_default',
+    serverApprover: LOCAL_ADMIN_ID,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--hub-port') out.hubPort = Number(argv[++i]);
     else if (a === '--port') out.port = Number(argv[++i]);
     else if (a === '--org') out.org = String(argv[++i]);
+    else if (a === '--server-approver') out.serverApprover = String(argv[++i] ?? '');
     else if (a === '--once') out.once = true;
     else if (a === '--daemon') out.daemon = true;
     else if (a === '--stop') out.stop = true;
@@ -110,6 +130,7 @@ export function parseArgs(argv) {
     else throw new Error(`unknown option: ${a}`);
   }
   if (!Number.isInteger(out.hubPort) || !Number.isInteger(out.port)) throw new Error('ports must be integers');
+  if (!/^[\w.:-]{1,128}$/.test(out.serverApprover)) throw new Error('--server-approver must be the id of a DashClaw account');
   return out;
 }
 
@@ -224,6 +245,7 @@ function publicView(state, health) {
     missing_channels: state.missing_channels || [],
     prepare: state.prepare || null,
     database: state.database || null,
+    server_approver: state.server_approver || null,
     pids: state.pids,
     log_file: state.log_file,
     secrets_file: state.secrets_file,
@@ -329,6 +351,12 @@ async function warmRoutes(base, apiKey, log) {
     ['POST', '/api/actions', keyed, '{}'],
     ['POST', '/api/approvals/act_warmup_does_not_exist', keyed, '{"decision":"deny"}'],
     ['GET', '/api/push/subscriptions', keyed],
+    ['GET', '/api/settings?key=APPROVAL_APPROVER_LINKS', keyed],
+    ['GET', '/api/keys', keyed],
+    ['GET', '/api/activity?limit=1', keyed],
+    ['POST', '/api/guard', keyed, '{}'],
+    // No password at all is refused before it counts as a failed sign in.
+    ['POST', '/api/auth/local', { 'content-type': 'application/json' }, '{}'],
     ['POST', '/api/approval-channels/link', { 'content-type': 'application/json' }, '{"token":"warmup","intent":"preview"}'],
     ['POST', '/api/approval-channels/slack', {}, ''],
     ['POST', '/api/approval-channels/teams', {}, ''],
@@ -391,6 +419,7 @@ async function supervise(opts) {
     missing_channels: [],
     prepare: null,
     database: null,
+    server_approver: opts.serverApprover,
     error: null,
   };
   const saveSecrets = () => fs.writeFileSync(secretsFile, `${JSON.stringify(secrets)}\n`, { mode: 0o600 });
@@ -446,7 +475,7 @@ async function supervise(opts) {
     // 1. The hub. Its callbacks go to DashClaw's public origin, which is also
     //    the URL the Twilio style signatures are computed over.
     const hub = start('hub', path.join(HERE, 'emulators', 'hub.mjs'), [
-      '--port', String(opts.hubPort), '--dashclaw', urls.dashclaw, '--org', opts.org, '--quiet',
+      '--port', String(opts.hubPort), '--dashclaw', urls.dashclaw, '--org', opts.org, '--quiet', '--settle-ms', String(SETTLE_MS),
     ], { ...process.env });
     state.pids.hub = hub.pid;
     writeState(state);
@@ -479,6 +508,7 @@ async function supervise(opts) {
       ...generated,
       ...database.env,
       ...Object.fromEntries(Object.entries(hubEnv).map(([key, value]) => [key, String(value)])),
+      ...Object.fromEntries(SERVER_APPROVER_ENV.map((key) => [key, opts.serverApprover])),
       NEXTAUTH_URL: urls.dashclaw,
       DASHCLAW_API_KEY: apiKey,
       DASHCLAW_API_KEY_ORG: opts.org,
@@ -549,6 +579,8 @@ function printSummary(state, secrets) {
     `  Log: ${state.log_file}`,
     '',
     'Create a pending approval to try it:  npm run test:mobile -- demo-approval',
+    'What each channel may answer:         node scripts/mobile-acceptance/policy.mjs',
+    'Let every channel answer anything:    node scripts/mobile-acceptance/policy.mjs --open',
     'Stop a background stack with:         node scripts/mobile-acceptance/stack.mjs --stop',
     '',
   ];
@@ -613,6 +645,9 @@ async function cmdOnce(opts) {
   if (existing && pidAlive(existing.pids?.supervisor)) {
     const health = await stackHealth(existing);
     if (existing.phase === 'ready' && health.hub && health.dashclaw) {
+      if ((existing.server_approver ?? LOCAL_ADMIN_ID) !== opts.serverApprover) {
+        throw new Error(`the running stack links the Telegram and Discord approver to ${existing.server_approver}, not to ${opts.serverApprover}. Stop it first: node scripts/mobile-acceptance/stack.mjs --stop`);
+      }
       if (opts.json) process.stdout.write(`${JSON.stringify({ ...publicView(existing, health), reused: true })}\n`);
       else { process.stdout.write('The channel stack was already up.\n'); printSummary(existing, readSecrets(existing)); }
       return 0;
@@ -622,7 +657,7 @@ async function cmdOnce(opts) {
     }
   } else {
     fs.mkdirSync(STATE_DIR, { recursive: true });
-    const args = [SELF, '--daemon', '--hub-port', String(opts.hubPort), '--port', String(opts.port), '--org', opts.org];
+    const args = [SELF, '--daemon', '--hub-port', String(opts.hubPort), '--port', String(opts.port), '--org', opts.org, '--server-approver', opts.serverApprover];
     if (opts.prod) args.push('--prod');
     if (opts.allowRemoteDb) args.push('--allow-remote-db');
     if (opts.embedded) args.push('--embedded');
@@ -667,7 +702,7 @@ async function main() {
     process.exit(1);
   }
   if (opts.help) {
-    process.stdout.write('usage: node scripts/mobile-acceptance/stack.mjs [--once|--stop|--status] [--hub-port 4010] [--port 3210] [--prod] [--json]\n');
+    process.stdout.write('usage: node scripts/mobile-acceptance/stack.mjs [--once|--stop|--status] [--hub-port 4010] [--port 3210] [--server-approver usr_local_admin] [--prod] [--json]\n');
     return;
   }
   try {

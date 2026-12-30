@@ -39,7 +39,8 @@ vi.mock('../../app/lib/repositories/settings.repository', () => ({
 }));
 
 import webpush from 'web-push';
-import { buildApprovalContent } from '../../app/lib/approval-channels/message';
+import { buildApprovalContent, buildBoundedContent } from '../../app/lib/approval-channels/message';
+import { buildRemoteApprovalPreview } from '../../app/lib/remoteApprovals';
 import {
   ensureVapid, isSafePushEndpoint, pushAdapter, pushTopic, pushTtlSeconds, vapidSubject,
 } from '../../app/lib/approval-channels/push';
@@ -54,11 +55,11 @@ const KEYS = webpush.generateVAPIDKeys();
 const CONFIG = { VAPID_PUBLIC_KEY: KEYS.publicKey, VAPID_PRIVATE_KEY: KEYS.privateKey, VAPID_SUBJECT: 'mailto:ops@example.com' };
 
 /** A browser: its key pair, its row, and the ability to read what it was sent. */
-function device(id: string, endpoint = `${EMULATOR}/push/${id}`, org = ORG) {
+function device(id: string, endpoint = `${EMULATOR}/push/${id}`, org = ORG, user = 'usr_1') {
   const ecdh = crypto.createECDH('prime256v1');
   ecdh.generateKeys();
   const auth = crypto.randomBytes(16).toString('base64url');
-  db.subs.push({ id, org_id: org, user_id: 'usr_1', endpoint, p256dh: ecdh.getPublicKey().toString('base64url'), auth });
+  db.subs.push({ id, org_id: org, user_id: user, endpoint, p256dh: ecdh.getPublicKey().toString('base64url'), auth });
   return {
     read: (body: Uint8Array) => JSON.parse(ece.decrypt(Buffer.from(body), {
       version: 'aes128gcm', privateKey: ecdh, authSecret: auth,
@@ -74,6 +75,7 @@ function sendCtx(over: Record<string, unknown> = {}, config: Record<string, stri
   } as never;
   return {
     sql, orgId: ORG, action, config, content: buildApprovalContent(action), publicBaseUrl: 'https://dash.test',
+    reviewUrl: 'https://dash.test/approvals#approval-act_123', reminder: false, mayAnswer: (_userId: string) => true,
     mintLink: vi.fn(async () => { throw new Error('push must not mint links'); }),
   };
 }
@@ -187,10 +189,31 @@ describe('send', () => {
     const payload = a.read(init.body);
     expect(payload).toMatchObject({
       type: 'approval', actionId: 'act_123', title: 'DashClaw approval needed', risk: 42, irreversible: false,
-      url: '/approve?focus=act_123',
+      answerable: true, url: '/approve?focus=act_123',
     });
     expect(payload.body).toContain('deploy-bot');
     expect(b.read(fetchMock.mock.calls[1]![1].body)).toEqual(payload);
+  });
+
+  it('tells each phone whether its own signed in person may answer', async () => {
+    const ann = device('psub_ann', undefined, ORG, 'usr_ann');
+    const bo = device('psub_bo', undefined, ORG, 'usr_bo');
+    const ctx = { ...sendCtx(), mayAnswer: (userId: string) => userId === 'usr_bo' };
+    expect(await pushAdapter.send(ctx)).toHaveLength(2);
+    expect(ann.read(fetchMock.mock.calls[0]![1].body).answerable).toBe(false);
+    expect(bo.read(fetchMock.mock.calls[1]![1].body).answerable).toBe(true);
+  });
+
+  it('a phone that may not answer gets the review page, no credential and none of the agent\'s words', async () => {
+    const phone = device('psub_a');
+    const base = sendCtx({ declared_goal: 'say hello to the team' });
+    const view = base.action as never;
+    const ctx = { ...base, content: buildBoundedContent(buildRemoteApprovalPreview(view, null, true), view), mayAnswer: () => false };
+    await pushAdapter.send(ctx);
+    const payload = phone.read(fetchMock.mock.calls[0]![1].body);
+    expect(payload).toMatchObject({ answerable: false, url: '/approve?focus=act_123' });
+    expect(JSON.stringify(payload)).not.toMatch(/say hello|deploy-bot|link=|token/);
+    expect(ctx.mintLink).not.toHaveBeenCalled();
   });
 
   it('keeps a long goal and any link token out of the payload', async () => {
@@ -278,7 +301,7 @@ describe('send', () => {
 describe('clear', () => {
   it('sends a resolved message on the same topic', async () => {
     const phone = device('psub_a');
-    await pushAdapter.clear!(clearCtx('psub_a'));
+    expect(await pushAdapter.clear!(clearCtx('psub_a'))).toBe(true);
     const init = fetchMock.mock.calls[0]![1];
     expect(init.headers).toMatchObject({ TTL: '300', Topic: pushTopic(ORG, 'act_123') });
     expect(phone.read(init.body)).toEqual({
@@ -286,21 +309,22 @@ describe('clear', () => {
     });
   });
 
-  it('is safe to repeat and never throws', async () => {
+  it('is safe to repeat and never throws, and reports a phone it could not reach', async () => {
     device('psub_a');
     device('psub_foreign', undefined, 'org_other');
-    await pushAdapter.clear!(clearCtx('psub_a'));
-    await pushAdapter.clear!(clearCtx('psub_a'));
+    expect(await pushAdapter.clear!(clearCtx('psub_a'))).toBe(true);
+    expect(await pushAdapter.clear!(clearCtx('psub_a'))).toBe(true);
     fetchMock.mockClear();
-    await pushAdapter.clear!(clearCtx(null));
-    await pushAdapter.clear!(clearCtx('psub_missing'));
-    await pushAdapter.clear!(clearCtx('psub_foreign'));
+    // No phone left to tell: nothing remains to be done.
+    expect(await pushAdapter.clear!(clearCtx(null))).toBe(true);
+    expect(await pushAdapter.clear!(clearCtx('psub_missing'))).toBe(true);
+    expect(await pushAdapter.clear!(clearCtx('psub_foreign'))).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
-    await pushAdapter.clear!(clearCtx('psub_a', { config: {} }));
+    expect(await pushAdapter.clear!(clearCtx('psub_a', { config: {} }))).toBe(false);
     fetchMock.mockRejectedValue(new Error('offline'));
-    await pushAdapter.clear!(clearCtx('psub_a'));
+    expect(await pushAdapter.clear!(clearCtx('psub_a'))).toBe(false);
     vi.mocked(repo.getPushSubscriptionById).mockRejectedValueOnce(new Error('db down'));
-    await pushAdapter.clear!(clearCtx('psub_a'));
+    expect(await pushAdapter.clear!(clearCtx('psub_a'))).toBe(false);
   });
 });
 

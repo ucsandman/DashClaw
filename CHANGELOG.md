@@ -15,19 +15,64 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ### Added
 
-- **Approve and deny from Slack, Microsoft Teams, email, SMS and PagerDuty.** A pending approval now reaches you there and can be answered there, alongside Telegram and Discord. Setup is in [`docs/approval-channels.md`](docs/approval-channels.md), and the Integrations page can send a test approval. These are approval surfaces for people: a channel executes nothing and grants nothing the dashboard does not.
-- **Web Push on the phone approval app.** Turn on notifications on `/approve` to get Approve, Deny and Review actions. iPhone needs iOS 16.4 or later and the app added to the Home Screen.
-- Answering anywhere, or expiry, updates the other channels' messages where the provider allows it and kills their links and reply codes.
+- **Approvals in Slack, Microsoft Teams, email, SMS and PagerDuty.** A pending approval now reaches you there, alongside Telegram and Discord, and a request that can be judged safely can be answered there. Setup is in [`docs/approval-channels.md`](docs/approval-channels.md), and the Integrations page can send a test approval. These are approval surfaces for people: a channel executes nothing and grants nothing the dashboard does not.
+- **Every channel is strict by default.** The rule Telegram and Discord follow since 5.41 now covers all eight channels. The message is a bounded summary without the agent's own words. Only a low risk, read only request that DashClaw can judge from its own records (`pwd`, `ls`, `ls -a` or `ls -l`) can be answered there, by an approver who is linked to a current DashClaw admin and did not create the request. Everything else arrives without buttons, links or codes, as "Full review required" with a link to that request in the inbox.
+- **A switch per channel to answer any request.** On the Integrations page, each channel's row under Approval channels has "Can answer" with "Safe requests only" and "Any request". "Any request" asks once more before it is saved. It sends the full request text to that channel and lets everyone on its approver list approve any pending request, whatever its risk. Only a signed in admin can turn it on. An API key gets `403 HUMAN_SESSION_REQUIRED` and can only turn it off. While it is on, an API key cannot change that channel's approver list or credentials, or the routing rules, either. Nobody can answer a request they created, in either mode, so a request that a signed in person created needs an approver who is linked to an admin.
+- **Approver accounts.** In the same row an admin says which DashClaw admin each Slack, Teams, email, SMS or PagerDuty approver is. The decision is recorded under that admin, and the audit entry keeps the channel identity. The link stops working when that person is no longer an admin. A channel with no linked approver shows "Sends only" until one is linked or the switch is on. Telegram and Discord keep their link in `TELEGRAM_APPROVER_DASHCLAW_USER_ID` and `DISCORD_APPROVER_DASHCLAW_USER_ID`.
+- **Approval routing reaches every channel.** A rule can send a request to any one channel, to all of them, or to the inbox only. Existing rules keep their meaning, and "both" still means Telegram and Discord. The rules are checked again when an answer arrives. The one reminder for a durable approval now goes to every channel the request is routed to.
+- **Web Push on the phone approval app.** Turn on notifications on `/approve` to be told when a request is waiting. Android and computers show Approve and Deny when the request can be answered there, and Review when it cannot. iPhone needs iOS 16.4 or later and the app added to the Home Screen.
+- Answering anywhere, or expiry, updates the other channels' messages where the provider allows it and kills their links and reply codes. When a reminder left two Slack or Teams messages for one request, answering either one takes the buttons off the other.
 - New routes `/api/approval-channels/[channel]`, `/api/approval-channels` and `/api/push/subscriptions`, and tables `approval_channel_tokens` and `push_subscriptions` (`drizzle/0080_approval_channels.sql`; run `npm run db:migrate`).
 - A mobile acceptance harness with provider emulators (`npm run test:mobile`, `npm run channels:demo`), and a suite of forged and replayed callbacks that must never answer a request (`scripts/mobile-acceptance/redteam/run.mjs`).
+- **`/stops`: one public page per dangerous command class, each showing the real guard verdict.** 23 classes (recursive deletes, dropped tables, force pushes, secret exfiltration, `terraform destroy` and more) are each run through the shipped hook (`hooks/dashclaw_pretool.py`) and the shipped evaluator (`app/lib/guard/evaluate.ts`) against every policy pack and mode. The verdicts are stored next to the code and a test fails when they no longer match the catalog; regenerate with `npm run stops:generate`. Every page states the out of the box verdict first. A fresh install holds 6 of the 23 classes for approval. The other 17 are allowed as installed. 16 of them are held once the matching rule is on the Short List, and their pages say exactly that. The last one (writes to shell startup files and CI workflows) has no page, because the only rules that stop it are about something else, and the index says so. Each page forwards its source to the hosted trial link, so trials started from a page show up by name in the funnel.
+- **One exit question when a hosted trial ends.** `/connect` asks "What stopped you?" with six fixed reasons and an optional note of at most 500 characters. `POST /api/hosted/exit` is public because the trial cookie expires with the trial. It stores the reason and the note and nothing that identifies the visitor: no IP, user agent, cookie or workspace id. It takes JSON only, caps the body, limits answers per IP and per day for the whole instance, and rejects cross site posts. The public funnel reports counts by reason (`annotations.exitReasons`); the notes are readable only by the instance operator on `/setup`. The privacy page describes it.
+- **Weekly source split on the public funnel.** Each weekly cohort from `GET /api/hosted/funnel` now carries `bySource`, so stranger trials per week can be read by channel. The server forced `drill` label and the `drill-claimed` label are never folded into `other`. The all time split now shows 20 labels before the rollup, up from 10.
+- **`npm run funnel:weekly`.** Reads the public funnel and prints stranger trials per week and by source, with drill mints set aside and a verdict against a weekly target (default 25). Weeks the endpoint leaves out had no trial and count as zero. Read only: one GET.
+- **Install files for MCP directories.** `mcp-server/llms-install.md` (the file Cline's marketplace reads) and `mcp-server/smithery.yaml`, with the scripts that tested them under `scripts/listings/` and the filed results under `docs/launch/listings/`.
+- **`npm run drill:fresh-linux -- --cli-tarball <path>`.** The fresh Linux drill can now run an unpublished package tarball, and passes a host CA file through to the container when one is set.
 
 ### Security
 
 - Telegram buttons now carry a one time, decision bound token, and Telegram and Discord callbacks are protected against replay. Telegram approvals that were already waiting at upgrade time must be answered in DashClaw.
+- Known limit: an API key with the admin role can read the org's stored credentials through `GET /api/settings`, including a channel's signing secret, and could use one to imitate that provider. Give agents a member key and keep admin keys with people, above all before you switch a channel to "Any request".
+
+### Fixed
+
+- **`npx dashclaw up` did nothing on Linux and macOS.** The `dashclaw` package's bin shim compared its own real path with the symlink npm runs it through, decided it was not the entry point, and exited 0 with no output. On Windows npm runs the real path, so it worked there. The shim now resolves both paths before comparing, finds npm in the POSIX layout as well as beside `node.exe`, and no longer hands npm's own `--package` and `--call` settings down to the CLI it starts. Proof: the fresh Linux drill fails on the published `dashclaw@5.40.4` at the health poll and passes end to end on a tarball of this source. `dashclaw@5.41.0`, published on 2026-12-29, still carries the old shim. The published package is fixed only when the next SDK release is published. The drill's default still runs `@dashclaw/cli` directly; `--cli dashclaw@latest` is the form that covers the documented command.
+- **The MCP server crashed at start when its working directory was not writable.** Several MCP clients launch servers from `/` or another read only directory, and the server tried to create `.dashclaw-local` there. It now falls back to `~/.dashclaw-local`, then to a private directory under the system temp directory, and says which one it chose on stderr. An explicit `DASHCLAW_LOCAL_HOME` that cannot be written is still an error, with a clear message. Released as `@dashclaw/mcp-server` 3.1.12.
+- **`mcp-server/Dockerfile` and `docs/DISTRIBUTION-LISTINGS.md` said things the published package does not do.** The comment claimed tools list with no environment set (0 tools list without `DASHCLAW_URL` and `DASHCLAW_API_KEY`, 19 with them). The listings document is rewritten from what was tested on 2026-12-29.
+
+- **The mobile menu on the marketing pages did not open on phones.** The bar's `backdrop-filter` made it the containing block for the menu, which collapsed the overlay to the height of the bar and left its links out of reach. The overlay now renders outside the bar.
+- **An approver on a password sign in instance could not be linked for Telegram or Discord.** The setup guides say to copy "Your user ID" from Settings. On such an instance that is `usr_local_admin`, which the check refused because the account has no row in the users table. It is now accepted while `DASHCLAW_LOCAL_ADMIN_PASSWORD` is set, for the instance's own org.
+
+### Changed
+
+- **Surface budget.** API routes 136 to 137 (`POST /api/hosted/exit`), then 137 to 140 (approval channels), and app pages 56 to 58 (`/stops`, `/stops/[slug]`), each recorded with its reason in the THESIS.md amendment log.
 
 ### Not yet verified
 
-- The new channels are proven against local emulators only, not against the live providers. The physical iPhone path through SideTap has not been run.
+- The channels, the strict rule and the switch are proven against local emulators only, not against the live providers. The physical iPhone path through SideTap has not been run.
+
+## [5.41.1] - 2026-12-29
+
+### Fixed
+
+- Exact protocol-1 retries after approval can record a new execution attempt. The guard checks the existing approval ID independently of the new action record ID. Scoped, durable and restrictive review still require their approval and execution bindings.
+- This is a platform-only patch. The unified manifests advance to 5.41.1. The SDK and CLI packages stay on their existing release tracks.
+
+## [5.41.0] - 2026-12-29
+
+### Added
+
+- **Review what the agent is asking to do.** The Approvals inbox presents the guard reason, agent-stated intent, target, and consequences with explicit uncertainty. Administrators can inspect recorded commands, tool inputs, and supplied diffs, including redaction and completeness indicators. The inbox groups requests by verified task and shows recent individual decisions, expired requests, and revocable permissions.
+- **Grant narrow recurring permission.** Eligible task and duration grants cover bodyless GET or HEAD requests to one exact endpoint for the verified requesting agent. Confirmation binds to the reviewed preview. It approves the source request and creates the permission together. Matching siblings stay pending. Task updates, expiration, or revocation stop the permission from matching.
+- **Let a worker stop while a human reviews.** Integrated workers can request a durable approval window. The Node SDK exposes `ApprovalPendingError` and `resumeGoverned`. Python exposes `ApprovalPendingError` and `resume_governed`. Resumption rechecks current policy, identity, task binding, and recorded intent before claiming execution.
+- The execution profile can hold non-routine work for review. Hard-deny policies can block specified action types and paths regardless of grants. The public permission preview uses sample requests and creates no live permissions.
+
+### Changed
+
+- Telegram and Discord carry bounded approval summaries and links back to the dashboard. Inline approval and denial require a verified eligible request and an authorized private recipient. Administrators can route requests by agent, environment, category, risk, and policy.
+- CLI 0.13.3 updates Telegram setup for linked approvers. Governance plugin 3.5.0 includes the hook updates for durable approval and execution claims. The Node and Python SDK source changes are included in the version bump. Package publication is tracked separately.
 
 ## [5.40.7] - 2026-11-25
 

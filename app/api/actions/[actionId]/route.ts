@@ -4,11 +4,14 @@ export const revalidate = 0;
 import { NextResponse, after } from 'next/server';
 import { getSql as getDbSql } from '../../../lib/db';
 import { apiErrorResponse } from '../../../lib/apiErrors';
-import { validateActionOutcome } from '../../../lib/validate.js';
+import { validateActionOutcome, validateGuardInput } from '../../../lib/validate.js';
 import { stripUnstorableChars } from '../../../lib/pg-text.js';
 import { getOrgId, getUserId } from '../../../lib/org';
 import { resolveAgentIdentity } from '../../../lib/identity-resolution';
+import { resolveAgentIdentity as resolveGuardIdentity } from '../../../lib/guard-identity';
 import { authorizeActionExecutionDetailed } from '../../../lib/guard/execution';
+import { DURABLE_APPROVAL_PROTOCOL } from '../../../lib/guard/durable-approval';
+import { scanForPromptInjection } from '../../../lib/promptInjection';
 import { EVENTS, publishOrgEvent } from '../../../lib/events';
 import { clearApprovalNotifications } from '../../../lib/approvalNotifications';
 import { redactAny } from '../../../lib/security';
@@ -66,10 +69,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ acti
       const expired = await expireOverdueApproval(sql, orgId, actionId);
       if (expired) {
         void publishOrgEvent(EVENTS.ACTION_UPDATED, { orgId, action: expired });
+        result.action = { ...result.action, ...expired };
         after(() => clearApprovalNotifications(sql, {
           orgId, actionId, decision: 'expire', resolvedBy: 'system:expiry', resolvedVia: 'expiry',
         }));
-        result.action = { ...result.action, ...expired };
+      } else {
+        const current = await getActionWithRelations(sql, orgId, actionId);
+        if (current) result.action = current.action;
       }
     }
 
@@ -89,6 +95,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ acti
     // agent waiting on a pending_approval row is waiting for.
     return NextResponse.json({
       ...result,
+      action: result.action?.execution_protocol === DURABLE_APPROVAL_PROTOCOL
+        ? { ...result.action, approval_mode: 'durable' }
+        : result.action,
       deviations,
       allowed_next: nextStates(result.action?.status as string | null | undefined),
     });
@@ -115,23 +124,48 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ ac
     if (body.claim_execution !== undefined) {
       if (body.claim_execution !== true || typeof body.attempt_id !== 'string'
         || !/^[A-Za-z0-9_-]{16,128}$/.test(body.attempt_id)
-        || Object.keys(body).some((key) => !['claim_execution', 'attempt_id', 'agent_id', 'act'].includes(key))) {
+        || Object.keys(body).some((key) => !['claim_execution', 'attempt_id', 'agent_id', 'act', 'guard_context'].includes(key))) {
         return NextResponse.json({ error: 'Invalid execution claim', code: 'INVALID_EXECUTION_CLAIM' }, { status: 400 });
       }
-      const identity = await resolveAgentIdentity(request, {
-        agentId: typeof body.agent_id === 'string' ? body.agent_id : null,
-      });
+      let liveContext;
+      let identity;
+      if (body.guard_context !== undefined) {
+        if (!body.guard_context || typeof body.guard_context !== 'object' || Array.isArray(body.guard_context)) {
+          return NextResponse.json({ error: 'guard_context must be an object', code: 'INVALID_EXECUTION_CLAIM' }, { status: 400 });
+        }
+        const { valid, data, errors } = validateGuardInput({ ...body.guard_context, agent_id: body.agent_id, act: body.act });
+        if (!valid || !data.act || !data.declared_goal || JSON.stringify(body.act) !== JSON.stringify(data.act)) {
+          return NextResponse.json({ error: 'Resume requires valid guard context, a concrete act, and a declared goal',
+            code: 'INVALID_EXECUTION_CLAIM', details: errors }, { status: 400 });
+        }
+        if (scanForPromptInjection(data.declared_goal).recommendation === 'block') {
+          return NextResponse.json({ error: 'Input rejected: prompt injection pattern detected',
+            code: 'INVALID_EXECUTION_CLAIM' }, { status: 400 });
+        }
+        await resolveGuardIdentity(request, data, sql);
+        identity = {
+          agent_id: typeof data.agent_id === 'string' ? data.agent_id : null,
+          verified: data.verification_status === 'verified',
+          verification_status: String(data.verification_status),
+        };
+        liveContext = data;
+      } else {
+        identity = await resolveAgentIdentity(request, { agentId: typeof body.agent_id === 'string' ? body.agent_id : null });
+      }
       if (!identity.agent_id) {
         return NextResponse.json({ error: 'Execution claim requires agent identity', code: 'AGENT_IDENTITY_REQUIRED' }, { status: 403 });
       }
-      const { claim: claimed, reason } = await authorizeActionExecutionDetailed(sql, {
+      const outcome = await authorizeActionExecutionDetailed(sql, {
         orgId, actionId, identity, principalId: getUserId(request) || '', attemptId: body.attempt_id,
         // The claim body skips validateActionRecord, so it strips here instead:
         // the act-content hash must digest the same bytes the record stored,
         // and validate() stripped those on the way in (app/lib/pg-text.js).
-        act: stripUnstorableChars(body.act),
+        act: liveContext?.act ?? stripUnstorableChars(body.act),
+        ...(liveContext && { liveContext }),
       });
+      const { claim: claimed, reason } = outcome;
       if (!claimed) {
+        const strict = liveContext || outcome.strict === true;
         // 409 is reserved for the one genuine race: another attempt already
         // holds this action's execution slot, so a caller that proceeds could
         // double-execute. Anything else is the runtime unable to stamp a
@@ -139,13 +173,17 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ ac
         // instead of reading every refusal as a competing executor.
         if (reason === 'claim_conflict') {
           return NextResponse.json({ error: 'Action is not eligible for a new execution attempt. Reconcile its state before retrying.',
-            code: 'EXECUTION_CLAIM_CONFLICT', action_id: actionId }, { status: 409 });
+            code: 'EXECUTION_CLAIM_CONFLICT', ...(strict && { strict_execution_claim: true }), action_id: actionId }, { status: 409 });
         }
         return NextResponse.json({ error: 'Execution claim could not be resolved; no competing attempt holds this action.',
-          code: 'EXECUTION_CLAIM_UNAVAILABLE', claim_reason: reason, action_id: actionId }, { status: 422 });
+          code: strict ? 'STRICT_EXECUTION_CLAIM_REFUSED' : 'EXECUTION_CLAIM_UNAVAILABLE',
+          ...(strict && { strict_execution_claim: true }), claim_reason: reason, action_id: actionId }, { status: 422 });
       }
       return NextResponse.json({ claimed: true, action_id: actionId, attempt_id: body.attempt_id,
-        claimed_at: claimed.execution_claimed_at }, { headers: { 'Cache-Control': 'no-store' } });
+        claimed_at: claimed.execution_claimed_at,
+        ...(outcome.strict && { strict_execution_claim: true }),
+        ...('durable' in outcome && outcome.durable && { approval_mode: 'durable' }),
+      }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
     // Stop-hook contract — see dashclaw_stop.py. When true, the request's close

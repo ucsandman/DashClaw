@@ -5,12 +5,16 @@ import Link from 'next/link';
 import {
   ArrowUpRight, Check, CheckCircle2, ChevronRight, CircleDashed, Copy, Loader2, PowerOff, Send,
 } from 'lucide-react';
+import { answerAnyKey, APPROVER_LINKS_KEY } from '../lib/approval-channels/policy-settings';
+import type { RemoteApprovalChannel } from '../lib/remoteApprovalRouting';
+import ChannelAnswerPolicy, { type ChannelApprover, type LinkableAdmin } from './ChannelAnswerPolicy';
 
 /**
  * "Approval channels" on /integrations: which of the eight channels can
  * deliver a pending approval and take the answer back, what each one still
  * needs, the callback URL to register with its provider, an on or off switch,
- * and one button that sends a real, clearly labelled test approval.
+ * which requests it may answer and as whom (ChannelAnswerPolicy), and one
+ * button that sends a real, clearly labelled test approval.
  *
  * Reads GET /api/approval-channels, writes the DASHCLAW_APPROVALS_<CHANNEL>
  * switches through POST /api/settings, and sends the test through
@@ -27,6 +31,9 @@ export interface ApprovalChannelStatus {
   missing: string[];
   callbackUrl: string | null;
   notes: string;
+  /** False: only what can be judged safely there. True: an admin let it answer any request. */
+  answersAny: boolean;
+  approvers: ChannelApprover[];
   subscribedDevices?: number | null;
 }
 
@@ -41,19 +48,30 @@ export interface ApprovalChannelTest {
 
 interface StatusResponse {
   channels: ApprovalChannelStatus[];
+  /** Who an approver can be linked to. */
+  admins?: LinkableAdmin[];
   test: ApprovalChannelTest | null;
   emulator?: boolean;
 }
 
 export type ChannelState = 'ready' | 'sends_only' | 'needs_setup' | 'off';
 
+/**
+ * True when somebody can answer a real request here. A channel that answers
+ * safe requests only needs an approver who is a current DashClaw admin.
+ */
+export function hasAnswerer(channel: ApprovalChannelStatus, admins: LinkableAdmin[]): boolean {
+  if (channel.answersAny || channel.id === 'push') return true;
+  return channel.approvers.some((approver) => admins.some((admin) => admin.id === approver.adminId));
+}
+
 /** The one word status a channel row shows. */
-export function channelState(channel: ApprovalChannelStatus): ChannelState {
+export function channelState(channel: ApprovalChannelStatus, admins: LinkableAdmin[] = []): ChannelState {
   if (!channel.enabled) return 'off';
   if (!channel.canSend) return 'needs_setup';
   // Phone notifications need no credentials, but with no phone subscribed nothing is delivered.
   if (channel.id === 'push' && channel.subscribedDevices === 0) return 'needs_setup';
-  return channel.canReceive ? 'ready' : 'sends_only';
+  return channel.canReceive && hasAnswerer(channel, admins) ? 'ready' : 'sends_only';
 }
 
 const STATE_UI: Record<ChannelState, { label: string; icon: typeof Check; className: string }> = {
@@ -155,15 +173,16 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 /** Sample status for the public demo, where there is no org to read. */
 const DEMO_STATUS: StatusResponse = {
   channels: [
-    { id: 'slack', label: 'Slack', enabled: true, canSend: true, canReceive: true, missing: [], callbackUrl: 'https://dashclaw.example.com/api/approval-channels/slack', notes: 'Posts a card with Approve and Deny buttons to one Slack channel. Only the listed members can answer.' },
-    { id: 'teams', label: 'Microsoft Teams', enabled: true, canSend: false, canReceive: true, missing: ['TEAMS_CONVERSATION_REF'], callbackUrl: 'https://dashclaw.example.com/api/approval-channels/teams', notes: "Sends a card to each approver's personal chat with the DashClaw bot. Each approver adds the bot to their own chat once." },
-    { id: 'email', label: 'Email', enabled: true, canSend: true, canReceive: true, missing: [], callbackUrl: null, notes: 'Sends each approver their own message with single use links. A link stops working the moment the approval is answered anywhere.' },
-    { id: 'sms', label: 'SMS', enabled: false, canSend: true, canReceive: true, missing: [], callbackUrl: 'https://dashclaw.example.com/api/approval-channels/sms', notes: 'Texts each approver a code and a single use link. They answer by replying YES or NO with the code. Both stop working the moment the approval is answered anywhere.' },
-    { id: 'pagerduty', label: 'PagerDuty', enabled: true, canSend: true, canReceive: false, missing: ['PAGERDUTY_WEBHOOK_SECRET', 'PAGERDUTY_APPROVER_USER_IDS'], callbackUrl: 'https://dashclaw.example.com/api/approval-channels/pagerduty', notes: 'Opens an incident. It is answered by an incident note such as "approve K7FM". Acknowledge and Resolve never answer an approval.' },
-    { id: 'push', label: 'Phone notification', enabled: true, canSend: true, canReceive: true, missing: [], callbackUrl: null, notes: 'Notifies every phone that turned on notifications on the phone approval page (/approve).', subscribedDevices: 2 },
-    { id: 'telegram', label: 'Telegram', enabled: true, canSend: true, canReceive: true, missing: [], callbackUrl: 'https://dashclaw.example.com/api/telegram/webhook', notes: 'Sends a message with Approve and Reject buttons to one admin chat. It is set up with environment variables on the server, once for the whole instance.' },
-    { id: 'discord', label: 'Discord', enabled: true, canSend: false, canReceive: false, missing: ['DISCORD_BOT_TOKEN', 'DISCORD_APPROVER_USER_ID', 'DISCORD_PUBLIC_KEY', 'DISCORD_APPROVER_ORG_ID'], callbackUrl: 'https://dashclaw.example.com/api/discord/interactions', notes: 'Sends a direct message with Approve and Deny buttons to one approver. It is set up with environment variables on the server, once for the whole instance.' },
+    { id: 'slack', label: 'Slack', answersAny: true, approvers: [{ id: 'slack:U0DEMO001', adminId: null }], enabled: true, canSend: true, canReceive: true, missing: [], callbackUrl: 'https://dashclaw.example.com/api/approval-channels/slack', notes: 'Posts a card with Approve and Deny buttons to one Slack channel. Only the listed members can answer.' },
+    { id: 'teams', label: 'Microsoft Teams', answersAny: false, approvers: [{ id: 'teams:00000000-0000-4000-8000-000000000001', adminId: null }], enabled: true, canSend: false, canReceive: true, missing: ['TEAMS_CONVERSATION_REF'], callbackUrl: 'https://dashclaw.example.com/api/approval-channels/teams', notes: "Sends a card to each approver's personal chat with the DashClaw bot. Each approver adds the bot to their own chat once." },
+    { id: 'email', label: 'Email', answersAny: false, approvers: [{ id: 'email:dana@example.com', adminId: 'usr_demo_admin' }], enabled: true, canSend: true, canReceive: true, missing: [], callbackUrl: null, notes: 'Sends each approver their own message with single use links. A link stops working the moment the approval is answered anywhere.' },
+    { id: 'sms', label: 'SMS', answersAny: false, approvers: [{ id: 'sms:+15005550001', adminId: null }], enabled: false, canSend: true, canReceive: true, missing: [], callbackUrl: 'https://dashclaw.example.com/api/approval-channels/sms', notes: 'Texts each approver a code and a single use link. They answer by replying YES or NO with the code. Both stop working the moment the approval is answered anywhere.' },
+    { id: 'pagerduty', label: 'PagerDuty', answersAny: false, approvers: [], enabled: true, canSend: true, canReceive: false, missing: ['PAGERDUTY_WEBHOOK_SECRET', 'PAGERDUTY_APPROVER_USER_IDS'], callbackUrl: 'https://dashclaw.example.com/api/approval-channels/pagerduty', notes: 'Opens an incident. It is answered by an incident note such as "approve K7FM". Acknowledge and Resolve never answer an approval.' },
+    { id: 'push', label: 'Phone notification', answersAny: false, approvers: [], enabled: true, canSend: true, canReceive: true, missing: [], callbackUrl: null, notes: 'Notifies every phone that turned on notifications on the phone approval page (/approve).', subscribedDevices: 2 },
+    { id: 'telegram', label: 'Telegram', answersAny: false, approvers: [{ id: 'telegram:100200300', adminId: 'usr_demo_admin', linkedOnServer: true }], enabled: true, canSend: true, canReceive: true, missing: [], callbackUrl: 'https://dashclaw.example.com/api/telegram/webhook', notes: 'Sends a private message with Approve and Deny buttons to one admin. It is set up with environment variables on the server, once for the whole instance.' },
+    { id: 'discord', label: 'Discord', answersAny: false, approvers: [], enabled: true, canSend: false, canReceive: false, missing: ['DISCORD_BOT_TOKEN', 'DISCORD_APPROVER_USER_ID', 'DISCORD_PUBLIC_KEY', 'DISCORD_APPROVER_ORG_ID'], callbackUrl: 'https://dashclaw.example.com/api/discord/interactions', notes: 'Sends a direct message with Approve and Deny buttons to one approver. It is set up with environment variables on the server, once for the whole instance.' },
   ],
+  admins: [{ id: 'usr_demo_admin', label: 'Dana Reyes' }],
   test: null,
 };
 
@@ -179,13 +198,16 @@ function listNames(names: string[]): string {
 
 function rowSummary(channel: ApprovalChannelStatus, state: ChannelState): string {
   const isPush = channel.id === 'push';
+  const reach = channel.answersAny ? 'Answers any request.' : 'Answers safe requests. The rest open in DashClaw.';
   switch (state) {
     case 'ready':
       return isPush && typeof channel.subscribedDevices === 'number'
-        ? `${plural(channel.subscribedDevices, 'phone', 'phones')} subscribed.`
-        : 'Delivers approvals and takes answers.';
+        ? `${plural(channel.subscribedDevices, 'phone', 'phones')} subscribed. ${reach}`
+        : reach;
     case 'sends_only':
-      return 'Delivers approvals, but an answer cannot come back yet.';
+      return channel.canReceive
+        ? 'Delivers approvals, but no approver is linked to a DashClaw admin yet.'
+        : 'Delivers approvals, but an answer cannot come back yet.';
     case 'needs_setup':
       if (isPush && channel.missing.length === 0) return 'No phone has notifications turned on yet.';
       return channel.missing.length > 0
@@ -197,13 +219,14 @@ function rowSummary(channel: ApprovalChannelStatus, state: ChannelState): string
 }
 
 /**
- * A channel that sends but cannot take an answer is the one that needs a
- * look, so its details start open. Everything else starts closed.
+ * A channel whose answers cannot reach DashClaw is the one that needs a look,
+ * so its details start open. Everything else starts closed: approvers who are
+ * not linked yet are named in the row itself.
  */
 function initialOpenRows(channels: ApprovalChannelStatus[]): Record<string, boolean> {
   const open: Record<string, boolean> = {};
   for (const channel of channels) {
-    if (channelState(channel) === 'sends_only') open[channel.id] = true;
+    if (channelState(channel) === 'sends_only' && !channel.canReceive) open[channel.id] = true;
   }
   return open;
 }
@@ -349,6 +372,43 @@ export default function ApprovalChannelsSection({
     } finally {
       setBusyRow(null);
     }
+  }
+
+  /** Save one policy setting, then show what the server reports. */
+  async function savePolicy(channel: ApprovalChannelStatus, key: string, value: string, done: string) {
+    if (busyRow) return;
+    setBusyRow(channel.id);
+    setRowError(null);
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key, value, category: 'integration' }),
+      });
+      if (!res.ok) throw new Error(await readError(res, `The change was not saved (HTTP ${res.status}).`));
+      if (!await load()) throw new Error('The change was saved, but the new status could not be read. Reload the page.');
+      setAnnouncement(done);
+    } catch (err) {
+      setAnnouncement('');
+      setRowError({ id: channel.id, message: (err as Error).message || 'The change was not saved.' });
+    } finally {
+      setBusyRow(null);
+    }
+  }
+
+  function saveAnswerAny(channel: ApprovalChannelStatus, next: boolean) {
+    void savePolicy(channel, answerAnyKey(channel.id as RemoteApprovalChannel), next ? 'true' : 'false',
+      next ? `${channel.label} can now answer any request.` : `${channel.label} now answers safe requests only.`);
+  }
+
+  /** The links are one setting, so every other approver's link is sent along unchanged. */
+  function saveLink(channel: ApprovalChannelStatus, approverId: string, adminId: string | null) {
+    const links: Record<string, string> = {};
+    for (const approver of (data?.channels ?? []).flatMap((c) => c.approvers)) {
+      const linked = approver.id === approverId ? adminId : approver.adminId;
+      if (linked && !approver.linkedOnServer) links[approver.id] = linked;
+    }
+    void savePolicy(channel, APPROVER_LINKS_KEY, JSON.stringify(links), `${channel.label} approver account saved.`);
   }
 
   async function copyUrl(channel: ApprovalChannelStatus) {
@@ -574,7 +634,7 @@ export default function ApprovalChannelsSection({
       {channels.length > 0 && (
         <ul className="divide-y divide-border border-t border-border">
           {channels.map((channel) => {
-            const state = channelState(channel);
+            const state = channelState(channel, data?.admins);
             const ui = STATE_UI[state];
             const StateIcon = ui.icon;
             const meta = CHANNEL_META[channel.id];
@@ -635,6 +695,14 @@ export default function ApprovalChannelsSection({
                 {/* Always rendered so aria-controls has a target. Closed means hidden from everyone. */}
                 <div id={detailsId} hidden={!open} className="mt-3 space-y-3 pb-1 pl-[26px] text-xs">
                   <p className="max-w-3xl text-secondary">{channel.notes}</p>
+
+                  <ChannelAnswerPolicy
+                    channel={channel}
+                    admins={data?.admins ?? []}
+                    disabled={demo || busyRow !== null}
+                    onAnswerAny={(next) => saveAnswerAny(channel, next)}
+                    onLink={(approverId, adminId) => saveLink(channel, approverId, adminId)}
+                  />
 
                   {channel.missing.length > 0 && (
                     <div>

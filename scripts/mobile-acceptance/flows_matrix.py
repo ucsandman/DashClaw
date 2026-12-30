@@ -4,6 +4,10 @@ For each channel: allow, deny, expiry, answered elsewhere, and the attacks
 that must not work. Then the clock: how long until the message is there, and
 how long until the answer counts.
 
+All of that runs with every channel switched to "answer any request", which is
+what an owner who flips the switch gets. The product default is strict, and
+flows_strict.py checks it in a second pass.
+
 The person's taps and typing go through the phone UI of the driver. Attacks go
 through the emulator hub's own knobs, because no phone app would send them.
 """
@@ -16,6 +20,10 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 import statemachine as sm
+from channel_person import (
+    DELIVERY_TIMEOUT, NAMES, TYPED, Message, actor_prefix, check_decided_by_dashboard, check_person_told, deny_in_dashboard,
+    http_status_of, open_link_page, person_answers, press_notification, read_message, signed_by,
+)
 from checks import (
     CLOSES_WITHOUT_WORDS, DENIED_STATUS, UnrelatedPending, check_bystander, check_cleared_elsewhere, check_continuation, check_decision,
     check_pending, decision_fingerprint, decision_lines, says,
@@ -23,109 +31,13 @@ from checks import (
 from dashclaw_client import http_json, summarize_action
 from fixture import Approval, parse_time_ms
 from flows_mvp import DENY_NOTE, check_submitted, find_fixture_card, open_queue, submit
+from flows_strict import strict_cases, strict_cases_left_out
+from policy import LOCAL_ADMIN_ID, SERVER_LINKED, every_channel_open
 from runner import CaseContext, Run
 
-DELIVERY_TIMEOUT = 15.0
-TYPED = {
-    "sms": {"allow": "YES {code}", "deny": "NO {code}", "code": re.compile(r"\bYES ([A-Z0-9]{6})\b")},
-    "pagerduty": {"allow": "approve {code}", "deny": "deny {code}", "code": re.compile(r"\"approve ([A-Z0-9]{6})\"")},
-}
-BUTTONS = ("slack", "teams", "telegram", "discord")
 #: Button tokens on these two travel in a body the provider's proof does not
 #: cover, so DashClaw kills a token that arrives on a request it refuses.
 BURNS_TOKENS = ("teams", "telegram")
-NAMES = {"slack": "Slack", "teams": "Teams", "email": "Email", "sms": "SMS", "pagerduty": "PagerDuty",
-         "telegram": "Telegram", "discord": "Discord", "push": "Phone notification"}
-
-
-# ── What a person does on each channel ──────────────────────────────────────
-
-@dataclass
-class Message:
-    """The request as it is shown on the phone."""
-    id: str
-    text: str
-    href: str | None
-    code: str | None
-
-
-def actor_prefix(channel: str) -> str | None:
-    """How DashClaw names the person. Push is answered by a signed in person, not by a channel identity."""
-    return None if channel == "push" else f"{channel}:"
-
-
-def _text_of(article: dict[str, Any]) -> str:
-    return "\n".join(str(x) for x in [article.get("title"), *(article.get("lines") or []), article.get("footer")] if x)
-
-
-def read_message(ctx: CaseContext, channel: str, approval: Approval) -> Message:
-    """The request arrived, is on screen, and says what is being asked."""
-    with ctx.check("message_delivered", f"{channel} delivered the request", "channel_delivery") as a:
-        found = ctx.hub.wait_delivered(approval.action_id, [channel], DELIVERY_TIMEOUT)
-        event = found.get(channel)
-        a.observed = {"delivered_ms_after_pending": round(event["at"] - approval.created_at_ms)} if event else {"delivered_on": sorted(found)}
-        a.passed = event is not None
-    with ctx.check("message_visible", f"a waiting message carrying {approval.marker} that can be answered", "mobile_render") as a:
-        shown = ctx.driver.channel_messages(channel, approval.action_id, "pending", 8000).get("messages") or []
-        # Two approvers can each have a copy. Always act as the first of them, whichever copy arrived first.
-        waiting = sorted((m for m in shown if m.get("state") == "pending"), key=lambda m: str(m.get("from")))
-        first = waiting[0] if waiting else {}
-        text = _text_of(first)
-        links = first.get("links") or []
-        code = TYPED[channel]["code"].search(text) if channel in TYPED else None
-        message = Message(str(first.get("message_id")), text, links[0]["href"] if links else None, code.group(1) if code else None)
-        decisions = sorted(b["decision"] for b in first.get("buttons") or [] if b.get("decision"))
-        a.observed = {"waiting": len(waiting), "from": first.get("from"), "marker_shown": approval.marker in text, "buttons": decisions,
-                      "reply_code": bool(message.code), "link": bool(message.href)}
-        answerable = {"email": bool(message.href), "push": bool(message.href)}.get(
-            channel, bool(message.code) if channel in TYPED else decisions == ["allow", "deny"])
-        a.passed = bool(waiting) and approval.marker in text and answerable
-    return message
-
-
-def open_link_page(ctx: CaseContext, approval: Approval, href: str) -> dict[str, Any]:
-    """Follow the mailed or texted link in a phone browser that has no session."""
-    with ctx.check("link_page_shows_request", "the request, one Allow control for it, nothing decided, token out of the address", "mobile_render") as a:
-        view = ctx.driver.open_link(href)
-        a.observed = {k: view.get(k) for k in ("view", "declared_goal", "allow_controls", "notice", "token_left_address_bar")}
-        a.observed["status_after_opening"] = ctx.client.get_action(approval.action_id)["status"]
-        a.passed = (view.get("view") == "pending" and view.get("declared_goal") == approval.goal
-                    and view.get("allow_controls") == [f"Allow action {approval.action_id}"] and view.get("token_left_address_bar") is True
-                    and a.observed["status_after_opening"] == "pending_approval")
-    return view
-
-
-def person_answers(ctx: CaseContext, channel: str, approval: Approval, message: Message, decision: str) -> dict[str, Any]:
-    """One answer, the way it is given on this channel. The link and queue pages must already be open."""
-    driver = ctx.driver
-    if channel in BUTTONS:
-        return driver.channel_tap(channel, approval.action_id, decision, message.id)
-    if channel in TYPED:
-        return driver.channel_reply(channel, approval.action_id, TYPED[channel][decision].format(code=message.code))
-    note = DENY_NOTE if decision == "deny" else None
-    if channel == "email":
-        return driver.decide_on_link(approval.action_id, decision, note)
-    return driver.decide_on_card(approval.marker, approval.action_id, decision, note)
-
-
-def http_status_of(channel: str, result: dict[str, Any]) -> int | None:
-    """The status DashClaw answered with, whichever hop reported it."""
-    return result.get("callback_status") if channel in BUTTONS or channel in TYPED else result.get("http_status")
-
-
-def what_the_person_sees(ctx: CaseContext, channel: str, approval: Approval, result: dict[str, Any]) -> str:
-    """Everything shown to the person after answering, as one text."""
-    if channel == "email":
-        view = result.get("view") or {}
-        return f"{view.get('title') or ''} {view.get('detail') or ''}".strip()
-    if channel == "push":
-        ctx.hub.wait_state("push", approval.action_id, "cleared", 6)
-        tray = ctx.hub.request_messages("push", approval.action_id)
-        return " ".join([str(result.get("shown") or ""), *(str(m.get("resolvedText") or "") for m in tray)]).strip()
-    ctx.hub.wait_state(channel, approval.action_id, "cleared", 8)
-    seen = ctx.driver.channel_messages(channel, approval.action_id, "cleared", 4000).get("messages") or []
-    texts = [str(m.get("resolved_text") or "") for m in seen if m.get("state") != "pending"]
-    return " ".join([str(result.get("reply") or ""), *texts]).strip()
 
 
 # ── Allow and deny ───────────────────────────────────────────────────────────
@@ -161,7 +73,7 @@ def decide(ctx: CaseContext, channel: str, decision: str, *, by_link: bool = Fal
     result = submit(ctx, lambda: person_answers(ctx, answer_as, approval, message, decision))
     check_submitted(ctx, {**result, "http_status": http_status_of(answer_as, result)})
     note = DENY_NOTE if decision == "deny" and (use_link or channel == "push") else None
-    check_decision(ctx, approval, decision, actor_prefix=actor_prefix(channel), note=note)
+    check_decision(ctx, approval, decision, **signed_by(channel), note=note)
     ctx.go(sm.BACKEND_RECONCILED)
 
     word = "Approved" if decision == "allow" else "Denied"
@@ -173,16 +85,6 @@ def decide(ctx: CaseContext, channel: str, decision: str, *, by_link: bool = Fal
     unrelated.check()
     check_bystander(ctx, bystander)
     ctx.go(sm.CONTINUATION_VERIFIED)
-
-
-def check_person_told(ctx: CaseContext, channel: str, approval: Approval, result: dict[str, Any], name: str, word: str) -> None:
-    """The person who answered is shown what became of it, in words where the provider can show words."""
-    silent = channel in CLOSES_WITHOUT_WORDS
-    expected = "the incident closes (PagerDuty cannot show why)" if silent else f"the person who answered reads '{word}'"
-    with ctx.check(name, expected, "mobile_render", fatal=False) as a:
-        a.observed = what_the_person_sees(ctx, channel, approval, result)
-        a.passed = (bool(ctx.hub.wait_state(channel, approval.action_id, "cleared", 1)) and all(
-            m.get("state") == "cleared" for m in ctx.hub.request_messages(channel, approval.action_id))) if silent else says(a.observed, (word,))
 
 
 # ── Expiry ───────────────────────────────────────────────────────────────────
@@ -298,17 +200,10 @@ def elsewhere(ctx: CaseContext, channel: str) -> None:
     ctx.go(sm.CONTINUATION_VERIFIED)
 
 
-def deny_in_dashboard(ctx: CaseContext, approval: Approval) -> None:
-    with ctx.check("dashboard_denied", {"http": 200}, "backend_reconcile") as a:
-        a.observed = {"http": ctx.client.decide(approval.action_id, "deny", "Answered in the dashboard").status}
-        a.passed = a.observed["http"] == 200
-
-
 def late_allow(ctx: CaseContext, channel: str, approval: Approval, message: Message) -> dict[str, Any]:
     """An Allow sent after the request was settled. The hub says so when there is nothing left to tap."""
     if channel == "push":
-        # What the service worker sends when Approve is tapped on the notification.
-        answer = ctx.driver.page_fetch(f"/api/approvals/{approval.action_id}", "POST", {"decision": "allow", "reasoning": "Answered from the phone notification"})
+        answer = press_notification(ctx, approval, "allow")
         return {"http": answer.get("status"), "body": answer.get("json")}
     payload: dict[str, Any] = {"channel": channel, "messageId": message.id, "actionId": approval.action_id}
     payload.update({"text": TYPED[channel]["allow"].format(code=message.code)} if channel in TYPED else {"decision": "allow"})
@@ -318,13 +213,6 @@ def late_allow(ctx: CaseContext, channel: str, approval: Approval, message: Mess
         return {"nothing_to_tap": body.get("error")}
     result = body.get("result") or {}
     return {"http": result.get("status"), "told": result.get("reply")}
-
-
-def check_decided_by_dashboard(ctx: CaseContext, approval: Approval, name: str, late: dict[str, Any]) -> None:
-    with ctx.check(name, {"status": DENIED_STATUS, "decisions": [("DENY", "operator")]}, "backend_reconcile", fatal=False) as a:
-        action = ctx.client.get_action(approval.action_id)
-        a.observed = {"late_tap": late, "status": action["status"], "decisions": decision_lines(action), "approved_by": action.get("approved_by")}
-        a.passed = action["status"] == DENIED_STATUS and decision_lines(action) == [("DENY", "operator")] and not action.get("approved_by")
 
 
 # ── Attacks ──────────────────────────────────────────────────────────────────
@@ -454,7 +342,7 @@ def check_real_approver(ctx: CaseContext, channel: str, approval: Approval, mess
         return
     with ctx.check("real_approver_still_can", DENIED_STATUS, "backend_reconcile", fatal=False) as a:
         if channel == "push":
-            ctx.driver.page_fetch(f"/api/approvals/{approval.action_id}", "POST", {"decision": "deny"})
+            press_notification(ctx, approval, "deny")
         elif channel in TYPED:
             ctx.hub.act(channel=channel, messageId=message.id, actionId=approval.action_id, text=TYPED[channel]["deny"].format(code=message.code))
         else:
@@ -482,14 +370,14 @@ def replay(ctx: CaseContext, channel: str) -> None:
 
     def genuine(decision: str) -> Any:
         if channel == "push":
-            return ctx.driver.page_fetch(f"/api/approvals/{approval.action_id}", "POST", {"decision": decision})
+            return press_notification(ctx, approval, decision)
         if channel in TYPED:
             return ctx.hub.act(channel=channel, messageId=message.id, actionId=approval.action_id, text=TYPED[channel][decision].format(code=message.code)).body
         return ctx.hub.act(channel=channel, messageId=message.id, actionId=approval.action_id, decision=decision).body
 
     ctx.go(sm.DECISION_SUBMITTED, "one genuine Allow, then the same bytes again")
     genuine("allow")
-    action = check_decision(ctx, approval, "allow", actor_prefix=actor_prefix(channel), name="first_answer_counted")
+    action = check_decision(ctx, approval, "allow", **signed_by(channel), name="first_answer_counted")
     check_continuation(ctx, approval, worker, runs=True)
     before = decision_fingerprint(action)
     audits = len(ctx.client.audit_rows(approval.action_id))
@@ -577,7 +465,8 @@ def answer_at_once(run: Run, channel: str, approval: Approval) -> None:
     if channel == "dashboard":
         run.client.decide(approval.action_id, "allow")
     elif channel == "push":
-        run.driver.page_fetch(f"/api/approvals/{approval.action_id}", "POST", {"decision": "allow", "reasoning": "Answered from the phone notification"})
+        run.driver.page_fetch(f"/api/approvals/{approval.action_id}", "POST",
+                              {"decision": "allow", "via": "push", "reasoning": "Answered from the phone notification"})
     else:
         run.hub.act(channel=channel, actionId=approval.action_id, decision="allow")
 
@@ -637,8 +526,9 @@ def measure(run: Run, channels: list[str], repeat: int) -> None:
             run.bundle.event("timing", channel=surface, round=round_number, delivery_ms=round(delivered), resolve_ms=round(resolved))
     run.metrics = {
         "how": "delivery is from the action's created_at to the emulator's delivery event. resolve is from created_at to approved_at, "
-               "with a scripted person who answers the moment the message is there. All channels are live at once, so every request is "
-               "sent to all of them. One warm up request is not counted.",
+               "with a scripted person who answers as soon as the message is half a second old (the hub waits that long, see --settle-ms in "
+               "emulators/hub.mjs). A notification and the dashboard are answered at once. All channels are live and answer any request, so "
+               "every request is sent to all of them. One warm up request is not counted.",
         "stack_mode": run.facts.get("stack_mode"),
         "repeat": repeat,
         "channels": {c: {"delivery_ms": summarize_samples(delivery[c]), "resolve_ms": summarize_samples(resolve[c]), "failures": failures[c]} for c in surfaces},
@@ -678,27 +568,67 @@ def negative_cases(channel: str) -> dict[str, Callable[[CaseContext, str], None]
     return cases
 
 
+def check_policy_control(run: Run) -> None:
+    """The switches are an admin's to turn: an API key is refused, a signed in person is not. Then every channel is opened."""
+    policy = run.policy
+    with run.preflight.check("api_key_cannot_widen", "every switch and the approver links refuse an API key with 403 HUMAN_SESSION_REQUIRED",
+                             "preflight", fatal=False) as a:
+        assert policy is not None
+        a.observed = answer = policy.key_refused()
+        a.passed = answer.get("ok") is True and len(answer["refused"]) >= 10
+    with run.preflight.check("admin_opened_every_channel", "a signed in admin set every channel to answer any request", "preflight") as a:
+        run.set_policy(every_channel_open())
+        a.observed = {"were_set_before": [k for k, v in (run.fixtures.found_policy or {}).items() if v is not None] or "none",
+                      "now": "every channel answers any request"}
+        a.passed = True
+    with run.preflight.check("api_key_cannot_reroute", "with a channel open, the routing rules refuse an API key too", "preflight", fatal=False) as a:
+        a.observed = answer = policy.key_refused()
+        a.passed = answer.get("ok") is True and any("ROUTING" in str(r.get("what")) for r in answer["refused"])
+
+
 def run_matrix(run: Run, channels: list[str], cases: list[str], repeat: int) -> None:
     present = set(run.facts.get("hub_channels") or [])
+    check_policy_control(run)
     if "push" in present:
         answer = subscribe_push(run)
         with run.preflight.check("push_subscribed", {"http": 200}, "preflight", fatal=False) as a:
             a.observed = {"http": answer.get("status"), "error": (answer.get("json") or {}).get("error")}
             a.passed = answer.get("status") == 200
     run.facts["live_channels"] = [c for c in run.facts.get("hub_channels") or [] if c != "push" or run.push_ready]
+    # Telegram and Discord answers count for one DashClaw account that the server names. Linked to nobody who may answer,
+    # they can only be refused, and that is the one thing such a stack is started to show.
+    server_link_works = run.facts.get("server_approver") in (None, LOCAL_ADMIN_ID)
+
     for channel in channels:
         plan: list[tuple[str, str, Callable[[CaseContext, str], None]]] = [(c, c, MAIN_CASES[c]) for c in MAIN_CASES if c in cases]
         if channel == "sms" and "allow" in cases:
             plan.insert(1, ("allow_by_link", "allow", link_case))
         if "negative" in cases:
             plan.extend((name, f"negative:{name}", body) for name, body in negative_cases(channel).items())
-        for name, kind, body in plan:
-            case_id = f"{channel}-{name}"
-            if channel not in present:
-                run.skip_case(case_id, f"the hub has no emulator module for {channel}", channel=channel, kind=kind)
-            elif channel == "push" and not run.push_ready:
-                run.skip_case(case_id, "the phone could not be registered for notifications", channel=channel, kind=kind)
-            else:
-                run.run_case(case_id, lambda ctx, body=body: body(ctx, channel), channel=channel, kind=kind)
+        if channel in SERVER_LINKED and not server_link_works:
+            for name, kind, _body in plan:
+                run.skip_case(f"{channel}-{name}", "this stack links the approver to an account that may not answer", channel=channel, kind=kind)
+            continue
+        run_plan(run, channel, plan, present)
     if repeat > 0:
-        measure(run, [c for c in channels if c in (run.facts["live_channels"] or [])], repeat)
+        measure(run, [c for c in channels if c in (run.facts["live_channels"] or []) and (server_link_works or c not in SERVER_LINKED)], repeat)
+
+    if "strict" not in cases:
+        return
+    run.log("every channel back to the strict default")
+    for channel in channels:
+        left_out = strict_cases_left_out(channel, server_link_works)
+        if left_out:
+            run.facts.setdefault("not_covered_by_this_run", []).append(left_out)
+        run_plan(run, channel, [(f"strict_{name}", f"strict:{name}", body) for name, body in strict_cases(channel, server_link_works).items()], present)
+
+
+def run_plan(run: Run, channel: str, plan: list[tuple[str, str, Callable[[CaseContext, str], None]]], present: set[str]) -> None:
+    for name, kind, body in plan:
+        case_id = f"{channel}-{name}"
+        if channel not in present:
+            run.skip_case(case_id, f"the hub has no emulator module for {channel}", channel=channel, kind=kind)
+        elif channel == "push" and not run.push_ready:
+            run.skip_case(case_id, "the phone could not be registered for notifications", channel=channel, kind=kind)
+        else:
+            run.run_case(case_id, lambda ctx, body=body: body(ctx, channel), channel=channel, kind=kind)

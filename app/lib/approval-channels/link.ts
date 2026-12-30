@@ -19,12 +19,12 @@ import { getLinkedActionView, type ApprovalChannelTokenRow } from '../repositori
 import type { SqlTag } from '../types/db';
 import { getChannelToken } from '../repositories/approval-channel-tokens.repository';
 import { channelEnabled, loadChannelConfig } from './config';
-import { buildApprovalContent } from './message';
+import { loadApprovalGate } from './policy';
 import { getChannelAdapter } from './registry';
 import { resolveApprovalFromChannel } from './resolve';
 import { claimTarget } from './targets';
 import { hashLinkToken, hashesMatch, verifyLinkRequest, type LinkIntent } from './tokens';
-import type { Decision, ResolveOutcome } from './types';
+import type { ApprovalChannel, Decision, ResolveOutcome } from './types';
 
 /** Channels whose links may be redeemed by whoever holds them. */
 export const LINK_REDEEMABLE_CHANNELS: readonly string[] = ['email', 'sms'];
@@ -32,7 +32,8 @@ export const LINK_REDEEMABLE_CHANNELS: readonly string[] = ['email', 'sms'];
 export type LinkPreview =
   | { state: 'invalid' }
   | {
-      state: 'pending' | 'resolved' | 'expired';
+      /** 'review': still waiting, but it has to be answered in DashClaw. */
+      state: 'pending' | 'resolved' | 'expired' | 'review';
       channel: string;
       /** Final status when state is 'resolved'. */
       current?: string;
@@ -99,14 +100,12 @@ export async function previewLink(sql: SqlTag, credential: LinkCredential): Prom
   const view = await getLinkedActionView(sql, row.org_id, row.action_id);
   if (!view) return { state: 'invalid' };
 
-  const content = buildApprovalContent({
-    action_id: row.action_id,
-    agent_id: view.agent_id,
-    action_type: view.action_type,
-    declared_goal: view.declared_goal,
-    risk_score: Number(view.risk_score) || 0,
-    reversible: view.reversible,
-  });
+  // The page a link opens is part of the channel: it shows what the channel
+  // may show now, not what the message was allowed to show when it was sent.
+  const channel = row.channel as ApprovalChannel;
+  const gate = await loadApprovalGate(sql, row.org_id, row.action_id);
+  if (!gate) return { state: 'invalid' };
+  const content = gate.content(channel);
   const action = {
     action_id: content.actionId,
     agent_id: content.agent,
@@ -128,6 +127,9 @@ export async function previewLink(sql: SqlTag, credential: LinkCredential): Prom
   if (row.consumed_at) {
     // Spent or superseded while the approval still reads pending: the answer is landing.
     return { state: 'resolved', channel: row.channel, current, action };
+  }
+  if (!gate.routedTo(channel) || !gate.approver(channel, `${channel}:${row.recipient ?? ''}`)) {
+    return { state: 'review', channel: row.channel, action };
   }
   return { state: 'pending', channel: row.channel, expires_at: row.expires_at, action };
 }
@@ -167,6 +169,7 @@ export async function resolveLink(
     reasoning: input.reasoning,
     defer: input.defer,
   });
-  if (outcome.status === 'error') await claimed.release();
+  // Nothing was decided, so the link is not used up and still says what is true.
+  if (outcome.status === 'error' || outcome.status === 'review_required') await claimed.release();
   return outcome;
 }

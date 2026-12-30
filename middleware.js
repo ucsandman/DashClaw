@@ -88,6 +88,9 @@ const PUBLIC_ROUTES = [
 //        Bearer CRON_SECRET matches (timing-safe; GH Actions daily job).
 //   GET  /api/hosted/funnel     — 404 unless DASHCLAW_HOSTED; aggregate
 //        trial-activation funnel, no org identifiers (v4.6 funnel truth).
+//   POST /api/hosted/exit       404 unless DASHCLAW_HOSTED. The anonymous
+//        trial exit answer: allowlisted reason code, capped comment, per IP
+//        daily limit, no identifier stored.
 // Exact-path + method matches only: /api/hosted/workspaces/:id (admin
 // inspect/delete) intentionally stays behind authenticateProtectedApi, and
 // x-org-role spoofing is impossible here because public forwards use the
@@ -97,6 +100,7 @@ function isHostedPublicRequest(pathname, method) {
   if (pathname === '/api/hosted/workspaces') return method === 'POST';
   if (pathname === '/api/hosted/cleanup') return method === 'POST';
   if (pathname === '/api/hosted/funnel') return method === 'GET';
+  if (pathname === '/api/hosted/exit') return method === 'POST';
   return false;
 }
 

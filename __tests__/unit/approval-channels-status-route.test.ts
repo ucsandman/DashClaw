@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   latestTest: null as Record<string, unknown> | null,
   delivered: [] as string[],
   pushRows: [] as unknown[],
+  members: [] as Array<Record<string, unknown>>,
   deferred: [] as Array<() => unknown>,
 }));
 
@@ -19,6 +20,7 @@ vi.mock('../../app/lib/db', () => ({
     const text = strings.join('?').replace(/\s+/g, ' ').trim();
     h.calls.push({ text, values });
     if (text.includes('FROM push_subscriptions')) return h.pushRows;
+    if (text.includes('FROM users')) return h.members;
     if (text.includes('FROM approval_notifications')) return h.delivered.map((channel) => ({ channel }));
     if (text.includes('FROM action_records') && text.includes('created_by = ?')) {
       return h.latestTest ? [h.latestTest] : [];
@@ -74,7 +76,8 @@ import {
 
 const ORDER = ['slack', 'teams', 'email', 'sms', 'pagerduty', 'push', 'telegram', 'discord'];
 
-// Every value here is a secret or an address that must never appear in a response.
+// None of these may appear in a response, except the ids in APPROVER_KEYS: an
+// admin links those people to DashClaw accounts, so the answer names them.
 const FULL_CONFIG: Record<string, string> = {
   SLACK_BOT_TOKEN: 'xoxb-SECRET-slack-token',
   SLACK_SIGNING_SECRET: 'SECRET-slack-signing',
@@ -104,8 +107,15 @@ const SECRET_ENV: Record<string, string> = {
   DISCORD_APPROVER_USER_ID: '555000111222',
   DISCORD_PUBLIC_KEY: 'SECRETdiscordpublickey',
 };
+const APPROVER_KEYS = [
+  'SLACK_APPROVER_USER_IDS', 'TEAMS_APPROVER_AAD_IDS', 'APPROVAL_EMAIL_TO', 'SMS_APPROVER_NUMBERS',
+  'PAGERDUTY_APPROVER_USER_IDS', 'TELEGRAM_ADMIN_CHAT_ID', 'DISCORD_APPROVER_USER_ID',
+];
+const BOUND = { TELEGRAM_APPROVER_ORG_ID: 'org_default', DISCORD_APPROVER_ORG_ID: 'org_default' };
 const CLEARED_ENV = [
   ...Object.keys(SECRET_ENV),
+  'TELEGRAM_APPROVER_DASHCLAW_USER_ID', 'DISCORD_APPROVER_DASHCLAW_USER_ID',
+  'DASHCLAW_LOCAL_ADMIN_PASSWORD', 'DASHCLAW_API_KEY_ORG',
   'TELEGRAM_APPROVER_ORG_ID', 'DISCORD_APPROVER_ORG_ID', 'DASHCLAW_ALERTS_TELEGRAM', 'DASHCLAW_ALERTS_DISCORD',
   'DASHCLAW_APPROVAL_CHANNEL_ORG_ID', 'DASHCLAW_CHANNEL_EMULATOR_URL', 'VERCEL_URL',
 ];
@@ -145,6 +155,7 @@ beforeEach(() => {
   h.latestTest = null;
   h.delivered = [];
   h.pushRows = [];
+  h.members = [];
   h.deferred = [];
   vi.clearAllMocks();
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -183,10 +194,16 @@ describe('GET /api/approval-channels', () => {
     ]);
     for (const channel of data.channels) {
       const fields = Object.keys(channel).filter((k) => k !== 'subscribedDevices').sort();
-      expect(fields).toEqual(['callbackUrl', 'canReceive', 'canSend', 'enabled', 'id', 'label', 'missing', 'notes']);
+      expect(fields).toEqual([
+        'answersAny', 'approvers', 'callbackUrl', 'canReceive', 'canSend', 'enabled', 'id', 'label', 'missing', 'notes',
+      ]);
+      // Strict, and nobody to answer, until an admin sets it up.
+      expect(channel.answersAny).toBe(false);
+      expect(channel.approvers).toEqual([]);
       expect(typeof channel.notes).toBe('string');
       expect(channel.notes).not.toMatch(/\u2014| - /);
     }
+    expect(data.admins).toEqual([]);
     expect(data.test).toBeNull();
     expect(data.emulator).toBe(false);
   });
@@ -230,20 +247,39 @@ describe('GET /api/approval-channels', () => {
     expect(c.push.subscribedDevices).toBe(2);
   });
 
-  it('never returns a setting value, only the names of what is missing', async () => {
-    Object.assign(process.env, SECRET_ENV, { TELEGRAM_APPROVER_ORG_ID: 'org_default', DISCORD_APPROVER_ORG_ID: 'org_default' });
+  it('never returns a setting value besides who the approvers are, only the names of what is missing', async () => {
+    Object.assign(process.env, SECRET_ENV, BOUND);
     h.config = { ...FULL_CONFIG, VAPID_PRIVATE_KEY: 'SECRET-vapid-private', TEAMS_CONVERSATION_REF: '{"SECRET-aad-one":{"x":"SECRET-ref"}}' };
     h.pushRows = [{ id: 'psub_1', endpoint: 'https://fcm.googleapis.com/SECRET-endpoint', p256dh: 'SECRET-p256dh', auth: 'SECRET-auth' }];
     h.latestTest = pendingTest({ status: 'completed', approved_by: 'sms:+15550002222' });
     const res = await GET(request('GET'));
-    const text = await res.text();
+    const raw = await res.text();
+    // No credential anywhere, the approver ids included.
+    for (const [key, value] of Object.entries({ ...FULL_CONFIG, ...SECRET_ENV })) {
+      if (!APPROVER_KEYS.includes(key)) expect(raw).not.toContain(value);
+    }
+    // The approver ids are in `approvers` and nowhere else.
+    const data = JSON.parse(raw);
+    const named = Object.fromEntries(data.channels.map((c: Any) => [c.id, c.approvers.map((a: Any) => a.id)]));
+    expect(named).toEqual({
+      slack: ['slack:U0SECRETONE', 'slack:U0SECRETTWO'],
+      teams: ['teams:secret-aad-one'],
+      email: ['email:secret.approver@example.com'],
+      sms: ['sms:+15550002222'],
+      pagerduty: ['pagerduty:PSECRET1'],
+      push: [],
+      telegram: ['telegram:987650001'],
+      discord: ['discord:555000111222'],
+    });
+    for (const channel of data.channels) delete channel.approvers;
+    const text = JSON.stringify(data);
     for (const value of [...Object.values(FULL_CONFIG), ...Object.values(SECRET_ENV)]) {
       expect(text).not.toContain(value);
     }
-    expect(text).not.toMatch(/SECRET/);
+    expect(text).not.toMatch(/SECRET/i);
     // The approver's phone number is masked the way every channel shows it.
     expect(text).not.toContain('+15550002222');
-    expect(JSON.parse(text).test.answered_by).toBe('a phone ending 2222 (text message)');
+    expect(data.test.answered_by).toBe('a phone ending 2222 (text message)');
   });
 
   it('builds absolute callback URLs with no ?org= for the default org', async () => {
@@ -279,9 +315,9 @@ describe('GET /api/approval-channels', () => {
     Object.assign(process.env, SECRET_ENV, { TELEGRAM_APPROVER_ORG_ID: 'org_default' });
     const c = await channelsFor();
     expect(c.telegram).toMatchObject({ enabled: true, canSend: true, canReceive: true, missing: [] });
-    // Discord can send, but no org is named for its answers.
+    // No org is named for Discord, so it neither sends nor takes an answer.
     expect(c.discord).toMatchObject({
-      enabled: true, canSend: true, canReceive: false, missing: ['DISCORD_APPROVER_ORG_ID'],
+      enabled: true, canSend: false, canReceive: false, missing: ['DISCORD_APPROVER_ORG_ID'],
     });
 
     process.env.DASHCLAW_ALERTS_TELEGRAM = 'false';
@@ -299,6 +335,59 @@ describe('GET /api/approval-channels', () => {
     // The sender skips every org but the bound one, so nothing is delivered here either.
     expect(c.telegram).toMatchObject({ canSend: false, canReceive: false, missing: [], callbackUrl: null });
     expect(c.telegram.notes).toMatch(/not this one/);
+  });
+
+  it.each([
+    ['TELEGRAM_ADMIN_CHAT_ID', '-100987650001', 'telegram'],
+    ['TELEGRAM_ADMIN_CHAT_ID', '@a_public_channel', 'telegram'],
+    ['DISCORD_APPROVER_USER_ID', 'someone#1234', 'discord'],
+  ])('a group or a name in %s (%s) is not one approver, so nothing is sent', async (key, value, id) => {
+    Object.assign(process.env, SECRET_ENV, BOUND, { [key]: value });
+    expect((await channelsFor())[id]).toMatchObject({ canSend: false, approvers: [] });
+  });
+
+  it('says which DashClaw admin each approver is, and who they can be linked to', async () => {
+    Object.assign(process.env, SECRET_ENV, BOUND, { TELEGRAM_APPROVER_DASHCLAW_USER_ID: 'usr_ann' });
+    h.members = [
+      { id: 'usr_ann', name: 'Ann', email: 'ann@example.com', role: 'admin' },
+      { id: 'usr_bo', name: 'Bo', email: 'bo@example.com', role: 'member' },
+      { id: 'usr_cy', name: null, email: 'cy@example.com', role: 'admin' },
+    ];
+    h.config = {
+      ...FULL_CONFIG,
+      APPROVAL_APPROVER_LINKS: JSON.stringify({ 'slack:U0SECRETONE': 'usr_ann', 'email:Secret.Approver@example.com': 'usr_cy' }),
+    };
+    const data = await (await GET(request('GET'))).json();
+    expect(data.admins).toEqual([{ id: 'usr_ann', label: 'Ann' }, { id: 'usr_cy', label: 'cy@example.com' }]);
+    const c = Object.fromEntries(data.channels.map((channel: Any) => [channel.id, channel.approvers]));
+    expect(c.slack).toEqual([{ id: 'slack:U0SECRETONE', adminId: 'usr_ann' }, { id: 'slack:U0SECRETTWO', adminId: null }]);
+    expect(c.email).toEqual([{ id: 'email:secret.approver@example.com', adminId: 'usr_cy' }]);
+    expect(c.sms).toEqual([{ id: 'sms:+15550002222', adminId: null }]);
+    expect(c.telegram).toEqual([{ id: 'telegram:987650001', adminId: 'usr_ann', linkedOnServer: true }]);
+    expect(c.discord).toEqual([{ id: 'discord:555000111222', adminId: null, linkedOnServer: true }]);
+  });
+
+  it('links nobody when the stored links are not readable', async () => {
+    h.config = { ...FULL_CONFIG, APPROVAL_APPROVER_LINKS: '{"slack:U0SECRETONE":' };
+    expect((await channelsFor()).slack.approvers.every((a: Any) => a.adminId === null)).toBe(true);
+  });
+
+  it('reports the "answer any request" switch per channel, and only for exactly "true"', async () => {
+    Object.assign(process.env, SECRET_ENV, BOUND);
+    h.config = {
+      ...FULL_CONFIG,
+      DASHCLAW_APPROVALS_ANY_SLACK: 'true', DASHCLAW_APPROVALS_ANY_DISCORD: 'true',
+      DASHCLAW_APPROVALS_ANY_SMS: 'false', DASHCLAW_APPROVALS_ANY_EMAIL: 'TRUE', DASHCLAW_APPROVALS_ANY_TEAMS: '1',
+    };
+    const c = await channelsFor();
+    expect(ORDER.filter((id) => c[id].answersAny)).toEqual(['slack', 'discord']);
+  });
+
+  it('shows another org neither the server approver nor a switch for the server channels', async () => {
+    Object.assign(process.env, SECRET_ENV, BOUND, { TELEGRAM_APPROVER_DASHCLAW_USER_ID: 'usr_ann' });
+    h.config = { DASHCLAW_APPROVALS_ANY_TELEGRAM: 'true', DASHCLAW_APPROVALS_ANY_DISCORD: 'true' };
+    const c = await channelsFor({ 'x-org-id': 'org_acme' });
+    for (const id of ['telegram', 'discord']) expect(c[id]).toMatchObject({ answersAny: false, approvers: [] });
   });
 
   it('reports the last test approval and where it was delivered', async () => {
@@ -403,9 +492,15 @@ describe('POST /api/approval-channels { action: "test" }', () => {
   it('includes phone notifications only when a phone is subscribed, and skips switched off channels', async () => {
     h.config = { ...FULL_CONFIG, DASHCLAW_APPROVALS_EMAIL: 'false' };
     h.pushRows = [{ id: 'psub_1' }];
-    Object.assign(process.env, SECRET_ENV);
+    Object.assign(process.env, SECRET_ENV, BOUND);
     const data = await (await POST(request('POST', { action: 'test' }))).json();
     expect(data.attempted).toEqual(['slack', 'sms', 'pagerduty', 'push', 'telegram', 'discord']);
+  });
+
+  it('does not promise Telegram or Discord before they are bound to this org', async () => {
+    Object.assign(process.env, SECRET_ENV);
+    const data = await (await POST(request('POST', { action: 'test' }))).json();
+    expect(data.attempted).toEqual(['slack', 'email', 'sms', 'pagerduty']);
   });
 
   it('refuses with 409 while a previous test approval is still pending', async () => {

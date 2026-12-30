@@ -8,6 +8,7 @@ import time
 from typing import Any
 
 import stack_control
+from assertions import CaseFailed
 from config import (
     ARTIFACTS_ROOT, CHANNELS, REPO_ROOT, ConfigError, Manifest, SetupSentinel, Target, TargetRefused, check_scenario_allowed,
     is_loopback_url, list_manifests, load_manifest, new_run_id, resolve_target, run_identity,
@@ -20,6 +21,7 @@ from fixture import RUN_STATE_NAME, FixtureError, Fixtures, settle_leftovers
 from flows_matrix import MAIN_CASES, run_matrix
 from flows_mvp import run_mvp
 from hub_client import HubClient, HubError
+from policy import ChannelPolicy, PolicyError
 from redaction import Redactor
 from report import build_report, matrix_table, timing_table, write_latest
 from runner import FAIL, PASS, SKIP, Run
@@ -27,7 +29,7 @@ from sidetap_driver import SideTapDriver
 
 EXIT_OK, EXIT_FAILED, EXIT_REFUSED, EXIT_CANCELLED = 0, 1, 2, 130
 COMMANDS = ("doctor", "dry", "teardown", "demo-approval", "list")
-MATRIX_GROUPS = (*MAIN_CASES, "negative")
+MATRIX_GROUPS = (*MAIN_CASES, "negative", "strict")
 
 
 class Preflight(Exception):
@@ -189,9 +191,10 @@ def run_scenario(args: argparse.Namespace, manifest: Manifest) -> int:
         # A read only scenario needs no key, so none is sent to the target.
         client=DashClawClient(target.base_url, creds.api_key if manifest.mutates_dashclaw else None), hub=HubClient(target.hub_url) if target.is_local and stack else None,
         driver=driver, fixtures=Fixtures(target.base_url, creds.api_key or "", run_id, bundle.dir / RUN_STATE_NAME, manifest.fixture_ttl_minutes or 10),
-        log=log,
+        log=log, policy=ChannelPolicy(target.base_url, creds.admin_password, creds.api_key) if is_matrix else None,
     )
     run.facts["stack_mode"] = stack.mode if stack else None
+    run.facts["server_approver"] = stack.server_approver if stack else None
     started = time.monotonic()
     log(f"{manifest.name} on {target.base_url} with the {driver.name} driver")
     log(f"evidence: {bundle.artifact_ref}")
@@ -208,7 +211,7 @@ def run_scenario(args: argparse.Namespace, manifest: Manifest) -> int:
     except KeyboardInterrupt:
         run.cancelled = True
         log("interrupted, cleaning up")
-    except (DriverError, HubError, ContractError, Unreachable, FixtureError) as err:
+    except (DriverError, HubError, ContractError, Unreachable, FixtureError, PolicyError, CaseFailed) as err:
         error = f"{type(err).__name__}: {err}"
     finally:
         try:
@@ -363,12 +366,17 @@ def cmd_teardown(args: argparse.Namespace) -> int:
         fixtures = Fixtures(target.base_url, creds.api_key, state["run_id"], file)
         left = settle_leftovers(client, [a["action_id"] for a in state.get("actions") or []])
         problem = None
-        if state.get("policy_id"):
-            fixtures.policy = {"policy_id": state["policy_id"]}
-            try:
-                fixtures.delete_policy()
-            except FixtureError as err:
-                problem = str(err)
+        for name, key in (("policy", "policy_id"), ("review_policy", "review_policy_id")):
+            if state.get(key):
+                setattr(fixtures, name, {"policy_id": state[key]})
+        fixtures.agent_key_id = state.get("agent_key_id")
+        try:
+            fixtures.delete_policy()
+            if state.get("found_channel_policy"):
+                ChannelPolicy(target.base_url, creds.admin_password, creds.api_key).apply(state["found_channel_policy"])
+                state["found_channel_policy"] = None
+        except (FixtureError, PolicyError) as err:
+            problem = str(err)
         if left or problem:
             bad += 1
             log(f"WARNING {state['run_id']}: still waiting: {', '.join(left) or 'none'}. {problem or ''}")
@@ -407,7 +415,9 @@ def cmd_demo_approval(args: argparse.Namespace) -> int:
             print(f"  {channel:<20} {target.hub_url}/app/{channel}")
     except (HubError, Unreachable):
         print("  The emulator hub is not up, so only the phone approval app shows it.")
-    print("\nAnswer it on any of them and watch it settle on all the others.")
+    print("\nA channel answers it only when its switch is on. Every other one shows it and points to DashClaw. Turn them all on with:")
+    print("  node scripts/mobile-acceptance/policy.mjs --open")
+    print("before you create the request, answer it on any channel, and watch it settle on all the others.")
     print("Waiting for your answer. Ctrl+C stops waiting, the request stays.\n")
     client = DashClawClient(target.base_url, creds.api_key)
     try:

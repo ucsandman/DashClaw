@@ -27,6 +27,8 @@ import { isDemoMode } from '../lib/isDemoMode';
 import { demoIntegrationsConnections, demoIntegrationsSettings } from '../lib/demoIntegrationsData';
 import { useEffectiveRole } from '../hooks/useEffectiveRole';
 import ApprovalChannelsSection from './ApprovalChannelsSection';
+import { REMOTE_APPROVAL_ROUTING_KEY } from '../lib/remoteApprovalRouting';
+import ApprovalRoutingPanel from './ApprovalRoutingPanel';
 
 interface AgentConnection {
   id: string;
@@ -356,6 +358,8 @@ export default function IntegrationsPage() {
       breadcrumbs={['Dashboard', 'Integrations']}
       maturity="stable"
     >
+      {isAdmin && !isDemoMode() && <ApprovalRoutingPanel initialValue={settings[REMOTE_APPROVAL_ROUTING_KEY]?.value} />}
+
       {/* Instrument rail */}
       <div className="mb-3 grid grid-cols-2 divide-x divide-border overflow-hidden rounded-xl border border-border bg-surface-secondary sm:grid-cols-4">
         <div className="p-4">

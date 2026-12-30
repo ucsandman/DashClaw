@@ -19,13 +19,13 @@ def result(channel, kind, status="pass"):
 
 class Latest(support.RunCase):
     def test_the_exact_shape(self):
-        self.run_.results = [result("slack", k) for k in ("allow", "deny", "expiry", "elsewhere", "negative:replay")]
+        self.run_.results = [result("slack", k) for k in ("allow", "deny", "expiry", "elsewhere", "negative:replay", "strict:high_risk")]
         self.run_.metrics = {"channels": {"slack": {"delivery_ms": {"median": 5, "samples": [5]}, "resolve_ms": {"median": 9, "samples": [9]}, "failures": []}}}
         latest = build_latest(self.run_)
         self.assertEqual(list(latest), ["ranAt", "runId", "channels", "screenshots"])
         self.assertEqual(set(latest["channels"]), set(CHANNELS))
         self.assertEqual(latest["channels"]["slack"], {
-            "allow": "pass", "deny": "pass", "expiry": "pass", "elsewhere": "pass", "negative": {"replay": "pass"},
+            "allow": "pass", "deny": "pass", "expiry": "pass", "elsewhere": "pass", "negative": {"replay": "pass"}, "strict": {"high_risk": "pass"},
             "deliveryMs": {"median": 5, "samples": [5]}, "resolveMs": {"median": 9, "samples": [9]}, "failures": []})
         self.assertEqual(set(latest["screenshots"][0]), {"channel", "file", "caption"})
 

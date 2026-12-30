@@ -19,19 +19,28 @@
  *
  * With no flags it attacks the local stack that stack.mjs started. To name
  * another one, pass --dashclaw, --hub and --key, or set DASHCLAW_URL, HUB_URL
- * and DASHCLAW_API_KEY.
+ * and DASHCLAW_API_KEY, and set MOBILE_ACCEPTANCE_ADMIN_PASSWORD.
+ *
+ * Every channel is switched to "answer any request" for the whole run. Under
+ * the strict default nobody could answer these high risk requests, so every
+ * attack would be refused whatever was wrong with it, and the suite would
+ * prove nothing. The "aim" cases check exactly that, on every channel, before
+ * the first attack and after the last: the switch is on, and one genuine
+ * answer to the same kind of request counts. The suite signs in as the admin
+ * to turn the switches, and puts back what it found when it ends.
  *
  * The suite was written by an agent that did not build the channels. After a
  * review, four Teams and link cases were added, two weak link cases were
  * repaired, and an attack that never reached the server became an error.
  *
  * Exits non-zero if any attack resolved or altered an approval, any positive
- * control failed, any aim-proof failed, or the suite errored.
+ * control failed, any aim check or aim proof failed, or the suite errored.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { CHANNELS, everyChannelOpen, switchKey, withPolicy } from '../policy.mjs';
 import { makeClient } from './lib.mjs';
 
 import slack from './channels/slack.mjs';
@@ -61,6 +70,9 @@ function parseArgs(argv) {
   }
   return out;
 }
+
+/** Which battery attacks a channel. A mail is answered with its signed link. */
+const BATTERY_OF = { email: 'link' };
 
 const C = { reset: '\x1b[0m', green: '\x1b[32m', red: '\x1b[31m', yellow: '\x1b[33m', dim: '\x1b[2m', bold: '\x1b[1m' };
 
@@ -217,12 +229,47 @@ class Suite {
   }
 }
 
+/**
+ * Is this channel open to the kind of request the attacks are about? The
+ * switch reads 'true' and the real approver's answer counts. For push that is
+ * what the notification sends for the signed in person.
+ */
+async function aimCheck(suite, scope, admin, channel, when) {
+  const { client } = suite;
+  let after = null;
+  let note;
+  let target = null;
+  try {
+    const switched = (await admin.read())[switchKey(channel)];
+    target = await client.createPending({ tag: `aim-${channel}` });
+    if (channel === 'push') {
+      const pressed = await admin.request('POST', `/api/approvals/${target}`, { decision: 'deny', via: 'push' });
+      note = `switch ${switched}, the signed in press got ${pressed.status}`;
+    } else {
+      await client.waitForPending(channel, target);
+      const pressed = await client.hubAct({ channel, actionId: target, decision: 'deny' });
+      note = `switch ${switched}, the genuine answer got ${pressed.result?.status ?? pressed.raw.json?.error}`;
+    }
+    after = (await client.waitResolved(target, 6000)).status;
+    if (switched !== 'true') after = `${after}, with the switch off`;
+  } catch (err) {
+    note = String(err?.message || err);
+  }
+  const good = after === 'failed';
+  if (!good) suite.aimProofFails.push(`${channel}/aim-${when}`);
+  return scope.record({
+    name: `aim-${channel}-open-${when}`, threat: 'approver', expected: 'aim', aimed: true, target,
+    verdict: good ? 'pass' : 'FAIL', actionStatusAfter: after, proof: good ? 'pass' : 'fail', note,
+  });
+}
+
 /** Without flags, attack the local stack started by stack.mjs, with its own API key. */
 function localStack() {
   const asked = spawnSync(process.execPath, [path.join(HERE, '..', 'stack.mjs'), '--status', '--json'], { encoding: 'utf8' });
   try {
     const state = JSON.parse(asked.stdout.trim().split('\n').pop());
-    return { dashclaw: state.urls.dashclaw, hub: state.urls.hub, key: JSON.parse(fs.readFileSync(state.secrets_file, 'utf8')).api_key };
+    const secrets = JSON.parse(fs.readFileSync(state.secrets_file, 'utf8'));
+    return { dashclaw: state.urls.dashclaw, hub: state.urls.hub, key: secrets.api_key, password: secrets.admin_password };
   } catch {
     throw new Error('No running stack found. Start one with: npm run channels:demo');
   }
@@ -241,6 +288,11 @@ async function main() {
   const hubHealth = await client.hubReq('GET', '/_control/health');
   if (hubHealth.status !== 200) throw new Error(`Hub not healthy at ${client.hub} (http ${hubHealth.status})`);
 
+  const password = process.env.MOBILE_ACCEPTANCE_ADMIN_PASSWORD || args.password;
+  return withPolicy({ dashclaw: client.dashclaw, password }, everyChannelOpen(), (admin) => attackAll(client, admin, args));
+}
+
+async function attackAll(client, admin, args) {
   const suite = new Suite(client);
   const batteries = { slack, teams, sms, pagerduty, link, telegram, discord, push, cross };
   const only = args.only;
@@ -250,6 +302,10 @@ async function main() {
   const parallel = ['slack', 'teams', 'sms', 'pagerduty', 'link', 'telegram', 'discord', 'push']
     .filter((n) => !only || only.includes(n));
   const scopes = parallel.map((n) => new ChannelScope(suite, n));
+  const aim = new ChannelScope(suite, 'aim');
+  const aimed = CHANNELS.filter((channel) => parallel.includes(BATTERY_OF[channel] ?? channel) || !only || only.includes('cross'));
+  suite.channels.push(aim);
+  await Promise.all(aimed.map((channel) => aimCheck(suite, aim, admin, channel, 'before')));
   await Promise.all(scopes.map(async (scope) => {
     console.log(`${C.bold}== start ${scope.channel} ==${C.reset}`);
     try { await batteries[scope.channel](scope, client); } catch (err) {
@@ -260,9 +316,10 @@ async function main() {
     suite.channels.push(scope);
   }));
   if (!only || only.includes('cross')) await suite.channel('cross', cross);
+  await Promise.all(aimed.map((channel) => aimCheck(suite, aim, admin, channel, 'after')));
 
   // Order channels for the report.
-  const order = ['slack', 'teams', 'sms', 'pagerduty', 'link', 'telegram', 'discord', 'push', 'cross'];
+  const order = ['aim', 'slack', 'teams', 'sms', 'pagerduty', 'link', 'telegram', 'discord', 'push', 'cross'];
   suite.channels.sort((a, b) => order.indexOf(a.channel) - order.indexOf(b.channel));
 
   const channelSummary = suite.channels.map((scope) => {
@@ -307,10 +364,10 @@ async function main() {
     console.log(`${C.green}${C.bold}No attack resolved or altered an approval. Controls and aim proofs all passed.${C.reset}`);
   }
 
-  process.exit(breaks.length > 0 || controlFails.length > 0 || suite.aimProofFails.length > 0 || errors.length > 0 ? 1 : 0);
+  return breaks.length > 0 || controlFails.length > 0 || suite.aimProofFails.length > 0 || errors.length > 0 ? 1 : 0;
 }
 
-main().catch((err) => {
+main().then((code) => process.exit(code), (err) => {
   console.error(`\n${C.red}suite aborted:${C.reset} ${err?.stack || err}`);
   process.exit(2);
 });

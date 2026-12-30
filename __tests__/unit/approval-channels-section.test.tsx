@@ -8,12 +8,21 @@ vi.mock('next/link', () => ({
 
 import ApprovalChannelsSection, { channelState } from '../../app/integrations/ApprovalChannelsSection';
 import { INTEGRATION_CONFIGS } from '../../app/lib/integrationConfigs';
+import { parseApproverLinks } from '../../app/lib/approval-channels/policy-settings';
 import { CHANNEL_ADAPTERS } from '../../app/lib/approval-channels/registry';
 
 const BASE = 'https://dash.example.com';
 
+const ADMINS = [{ id: 'usr_ann', label: 'Ann Lee' }, { id: 'usr_bo', label: 'Bo Diaz' }];
+
+/** Set up, answering safe requests only, with its one approver linked to an admin. */
 function channel(id: string, label: string, over: Record<string, unknown> = {}) {
   return {
+    answersAny: false,
+    approvers: [{
+      id: `${id}:approver-1`, adminId: 'usr_ann' as string | null,
+      ...(id === 'telegram' || id === 'discord' ? { linkedOnServer: true } : {}),
+    }],
     id, label, enabled: true, canSend: true, canReceive: true, missing: [] as string[],
     callbackUrl: null as string | null, notes: `${label} notes.`, ...over,
   };
@@ -35,13 +44,14 @@ function statusFixture(test: unknown = null) {
         callbackUrl: `${BASE}/api/approval-channels/pagerduty`,
         notes: 'Opens an incident. It is answered by an incident note such as "approve K7FM". Acknowledge and Resolve never answer an approval.',
       }),
-      channel('push', 'Phone notification', { subscribedDevices: 0 }),
+      channel('push', 'Phone notification', { subscribedDevices: 0, approvers: [] }),
       channel('telegram', 'Telegram', { callbackUrl: `${BASE}/api/telegram/webhook` }),
       channel('discord', 'Discord', {
         canSend: false, canReceive: false, missing: ['DISCORD_BOT_TOKEN', 'SOME_FUTURE_KEY'],
         callbackUrl: `${BASE}/api/discord/interactions`,
       }),
     ],
+    admins: ADMINS,
     test,
     emulator: false,
   };
@@ -100,7 +110,7 @@ function open(id: string) {
 
 describe('channelState', () => {
   it('maps readiness to the four plain statuses', () => {
-    expect(channelState(channel('slack', 'Slack'))).toBe('ready');
+    expect(channelState(channel('slack', 'Slack'), ADMINS)).toBe('ready');
     expect(channelState(channel('slack', 'Slack', { canReceive: false }))).toBe('sends_only');
     expect(channelState(channel('slack', 'Slack', { canSend: false }))).toBe('needs_setup');
     expect(channelState(channel('slack', 'Slack', { enabled: false }))).toBe('off');
@@ -109,6 +119,15 @@ describe('channelState', () => {
     // Phone notifications with nobody subscribed deliver nothing.
     expect(channelState(channel('push', 'Phone', { subscribedDevices: 0 }))).toBe('needs_setup');
     expect(channelState(channel('push', 'Phone', { subscribedDevices: 2 }))).toBe('ready');
+  });
+
+  it('is not ready when only safe requests are answered and nobody is linked to a current admin', () => {
+    const unlinked = { approvers: [{ id: 'slack:U1', adminId: null }] };
+    expect(channelState(channel('slack', 'Slack', unlinked), ADMINS)).toBe('sends_only');
+    expect(channelState(channel('slack', 'Slack', { approvers: [] }), ADMINS)).toBe('sends_only');
+    expect(channelState(channel('slack', 'Slack', { approvers: [{ id: 'slack:U1', adminId: 'usr_left' }] }), ADMINS)).toBe('sends_only');
+    // A channel that answers any request takes the whole approver list, linked or not.
+    expect(channelState(channel('slack', 'Slack', { ...unlinked, answersAny: true }), ADMINS)).toBe('ready');
   });
 });
 
@@ -266,7 +285,8 @@ describe('ApprovalChannelsSection', () => {
   });
 
   it('sends a test approval, then reports where it was delivered and how it was answered', async () => {
-    await renderLoaded();
+    // Slow enough that each state is on screen long enough to be read.
+    await renderLoaded({ pollMs: 200 });
     const pending = { action_id: 'act_test', state: 'pending', created_at: null, expires_at: null, answered_by: null };
     statusResponses = [
       ok(statusFixture({ ...pending, delivered: ['slack'] })),
@@ -284,7 +304,7 @@ describe('ApprovalChannelsSection', () => {
     // Answered: the page stops checking and stops promising a delivery to Email.
     expect(result()).toContain('No delivery was recorded for Email.');
     const reads = calls.filter((c) => c.method === 'GET').length;
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await new Promise((resolve) => setTimeout(resolve, 450));
     expect(calls.filter((c) => c.method === 'GET').length).toBe(reads);
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -423,6 +443,110 @@ describe('ApprovalChannelsSection', () => {
   });
 });
 
+describe('what a channel may answer', () => {
+  const settingsCalls = () => calls.filter((c) => c.url === '/api/settings');
+  const option = (id: string, name: RegExp) => within(details(id)).getByRole('radio', { name }) as HTMLInputElement;
+
+  it('starts every channel on safe requests only', async () => {
+    await renderLoaded();
+    open('slack');
+    expect(option('slack', /Safe requests only/).checked).toBe(true);
+    expect(option('slack', /Any request/).checked).toBe(false);
+    expect(row('slack').textContent).toContain('Answers safe requests. The rest open in DashClaw.');
+  });
+
+  it('asks once more before a channel may answer any request, and saves nothing until then', async () => {
+    await renderLoaded();
+    open('slack');
+    fireEvent.click(option('slack', /Any request/));
+    expect(settingsCalls()).toEqual([]);
+    const warning = within(details('slack')).getByRole('alert');
+    expect(warning.textContent).toContain('high risk requests');
+
+    const after = statusFixture();
+    after.channels[0]!.answersAny = true;
+    statusResponses = [ok(after)];
+    fireEvent.click(within(warning).getByRole('button', { name: 'Let Slack answer any request' }));
+    await waitFor(() => expect(row('slack').textContent).toContain('Answers any request.'));
+    expect(settingsCalls().map((c) => c.body)).toEqual([
+      { key: 'DASHCLAW_APPROVALS_ANY_SLACK', value: 'true', category: 'integration' },
+    ]);
+    expect(option('slack', /Any request/).checked).toBe(true);
+    expect(within(details('slack')).queryByRole('alert')).toBeNull();
+  });
+
+  it('can be backed out of without saving', async () => {
+    await renderLoaded();
+    open('email');
+    fireEvent.click(option('email', /Any request/));
+    fireEvent.click(within(details('email')).getByRole('button', { name: 'Keep safe requests only' }));
+    expect(option('email', /Safe requests only/).checked).toBe(true);
+    expect(settingsCalls()).toEqual([]);
+  });
+
+  it('goes back to safe requests in one click', async () => {
+    const on = statusFixture();
+    on.channels[0]!.answersAny = true;
+    statusResponses = [ok(on), ok(statusFixture())];
+    await renderLoaded();
+    open('slack');
+    fireEvent.click(option('slack', /Safe requests only/));
+    await waitFor(() => expect(option('slack', /Safe requests only/).checked).toBe(true));
+    expect(settingsCalls().map((c) => c.body)).toEqual([
+      { key: 'DASHCLAW_APPROVALS_ANY_SLACK', value: 'false', category: 'integration' },
+    ]);
+  });
+
+  it('says why when the server refuses the change, and still shows safe requests only', async () => {
+    settingsResponse = ok({ error: 'Sign in to DashClaw as an admin to change what an approval channel may answer.' }, 403);
+    await renderLoaded();
+    open('slack');
+    fireEvent.click(option('slack', /Any request/));
+    fireEvent.click(within(details('slack')).getByRole('button', { name: 'Let Slack answer any request' }));
+    await waitFor(() => expect(row('slack').textContent).toContain('Sign in to DashClaw as an admin'));
+    expect(row('slack').textContent).toContain('Answers safe requests.');
+  });
+
+  it('links one approver to an admin and sends every other link along unchanged', async () => {
+    const fixture = statusFixture();
+    fixture.channels[0]!.approvers = [{ id: 'slack:U1', adminId: null }, { id: 'slack:U2', adminId: 'usr_ann' }];
+    (fixture.channels[6]!.approvers as any) = [{ id: 'telegram:42', adminId: 'usr_ann', linkedOnServer: true }];
+    statusResponses = [ok(fixture)];
+    await renderLoaded();
+    open('slack');
+    fireEvent.change(within(details('slack')).getByLabelText('DashClaw admin for U1 on Slack'), { target: { value: 'usr_bo' } });
+    await waitFor(() => expect(settingsCalls()).toHaveLength(1));
+    const { key, value } = settingsCalls()[0]!.body;
+    expect(key).toBe('APPROVAL_APPROVER_LINKS');
+    const links = JSON.parse(value);
+    expect(links).toMatchObject({ 'slack:U1': 'usr_bo', 'slack:U2': 'usr_ann', 'email:approver-1': 'usr_ann' });
+    // Telegram is linked on the server, so it never goes into this setting.
+    expect(Object.keys(links).some((id) => id.startsWith('telegram:'))).toBe(false);
+    // The server refuses any shape but this one.
+    expect(parseApproverLinks(value)).not.toBeNull();
+  });
+
+  it('names a linked person who is not an admin any more', async () => {
+    const fixture = statusFixture();
+    fixture.channels[0]!.approvers = [{ id: 'slack:U1', adminId: 'usr_left' }];
+    statusResponses = [ok(fixture)];
+    await renderLoaded();
+    expect(row('slack').getAttribute('data-state')).toBe('sends_only');
+    expect(details('slack').textContent).toContain('usr_left (not an admin any more)');
+  });
+
+  it('shows the server side link of Telegram as words, not as a control', async () => {
+    const fixture = statusFixture();
+    (fixture.channels[6]!.approvers as any) = [{ id: 'telegram:42', adminId: 'usr_ann', linkedOnServer: true }];
+    statusResponses = [ok(fixture)];
+    await renderLoaded();
+    open('telegram');
+    expect(details('telegram').textContent).toContain('Answers as Ann Lee.');
+    expect(details('telegram').textContent).toContain('TELEGRAM_APPROVER_DASHCLAW_USER_ID');
+    expect(within(details('telegram')).queryByRole('combobox')).toBeNull();
+  });
+});
+
 describe('approval channel credentials on the integrations page', () => {
   // Not typed in by anyone: DashClaw writes the first itself, the second is server environment.
   const NOT_A_FIELD = new Set(['TEAMS_CONVERSATION_REF', 'NEXTAUTH_SECRET']);
@@ -468,7 +592,7 @@ describe('approval channel credentials on the integrations page', () => {
     await waitFor(() => expect(row('slack')).toBeTruthy());
     for (const c of unconfigured()) {
       open(c.id);
-      const items = Array.from(details(c.id).querySelectorAll('li')).map((li) => li.textContent);
+      const items = Array.from(details(c.id).querySelectorAll('li:not([data-approver])')).map((li) => li.textContent);
       expect(items.length, c.id).toBe(c.missing.length);
       // An item with no words would be shown as the bare setting name.
       for (const key of c.missing) expect(items, `${c.id}: ${key}`).not.toContain(key);

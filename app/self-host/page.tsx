@@ -149,7 +149,7 @@ dashclaw doctor`}</pre>
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-text-tertiary">Approve from anywhere</p>
           <h2 className="mt-3 text-2xl font-bold tracking-tight text-text-primary">Resolve pending actions without opening the dashboard</h2>
           <p className="mt-2 text-text-secondary">
-            DashClaw can expose the dashboard, CLI, mobile PWA, and optional Slack, Microsoft Teams, email, SMS, PagerDuty, Telegram, and Discord approval surfaces. Every one ends in the same resolve. Pick whichever your on-call workflow supports. <code className="font-mono text-text-primary">waitForApproval</code> observes the same server-side decision from each surface.
+            Answer any request in the dashboard, the CLI, or the mobile PWA. Slack, Microsoft Teams, email, SMS, PagerDuty, Telegram, and Discord are optional: each carries a bounded summary, answers low-risk requests that can be judged safely there, and links to the full review for the rest. Every answer ends in the same resolve. <code className="font-mono text-text-primary">waitForApproval</code> observes the same server-side decision from each surface.
           </p>
 
           <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -163,16 +163,16 @@ dashclaw doctor`}</pre>
             </div>
             <div className="rounded-2xl border border-border bg-surface-secondary p-5">
               <div className="text-[10px] uppercase tracking-wider text-text-tertiary mb-2 font-mono">Telegram bot (optional)</div>
-              <h3 className="text-sm font-semibold text-text-primary mb-2">Inline Approve / Reject</h3>
+              <h3 className="text-sm font-semibold text-text-primary mb-2">A private chat with your bot</h3>
               <p className="text-xs text-text-secondary leading-relaxed mb-3">
-                Pending actions push to an admin chat with inline buttons. If Telegram is unreachable, DashClaw warn-logs and approvals stay available via the other surfaces; it is purely additive.
+                Pending actions arrive as a summary with a review link. A linked admin gets Approve and Deny on eligible low-risk requests. If Telegram is unreachable, DashClaw warn-logs and approvals stay available via the other surfaces; it is purely additive.
               </p>
               <pre className="overflow-x-auto rounded-xl border border-border bg-surface-primary p-3 text-xs leading-relaxed text-text-secondary font-mono">{`dashclaw install telegram`}</pre>
             </div>
           </div>
 
           <p className="mt-4 text-xs text-text-secondary leading-relaxed">
-            Slack, Microsoft Teams, email, SMS, and PagerDuty are set up per org on the Integrations page, where you can also send a test approval. Slack and Teams answer with a button, email with a link you confirm, SMS with a reply code, and PagerDuty with an incident note.
+            Slack, Microsoft Teams, email, SMS, and PagerDuty are set up per org on the Integrations page, where you can also send a test approval. Slack and Teams answer with a button, email with a link you confirm, SMS with a reply code, and PagerDuty with an incident note. An admin can let one channel answer any request there. That channel then receives the full request.
           </p>
 
           <p className="mt-3 text-[11px] text-text-tertiary">

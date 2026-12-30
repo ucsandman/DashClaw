@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildSlackBlocks, slackAdapter, verifySlackSignature } from '../../app/lib/approval-channels/slack';
-import { buildApprovalContent } from '../../app/lib/approval-channels/message';
+import { buildApprovalContent, buildBoundedContent, REVIEW_REQUIRED_TEXT } from '../../app/lib/approval-channels/message';
+import { buildRemoteApprovalPreview } from '../../app/lib/remoteApprovals';
 import type {
   CallbackContext, ChannelConfig, ClearContext, ResolveOutcome, SendContext, VerifiedCallback,
 } from '../../app/lib/approval-channels/types';
@@ -18,6 +19,9 @@ const ACTION = {
   action_id: 'act_123', agent_id: 'deployer', action_type: 'deploy',
   declared_goal: 'ship build 42', risk_score: 80, reversible: true, status: 'pending_approval',
 };
+const REVIEW_URL = 'https://x.test/approvals#approval-act_123';
+/** What a strict channel may say about ACTION: fixed descriptions only. */
+const BOUNDED = buildBoundedContent(buildRemoteApprovalPreview(ACTION, null, true), ACTION);
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -110,6 +114,7 @@ describe('verifyCallback', () => {
     const result = await verify(body, { ts });
     expect(result).toMatchObject({
       kind: 'decision', decision: 'allow', target: { actionId: 'act_123' }, actor: 'slack:U_ONE',
+      messageId: '1712345678.000100',
       replay: { nonce: sign(body, ts), ttlSeconds: 900 },
     });
   });
@@ -209,7 +214,8 @@ describe('verifyCallback', () => {
 });
 
 describe('respond', () => {
-  const resolved = (decision: 'allow' | 'deny'): ResolveOutcome => ({ status: 'resolved', decision, action: ACTION });
+  const resolved = (decision: 'allow' | 'deny', content = buildApprovalContent(ACTION)): ResolveOutcome => (
+    { status: 'resolved', decision, action: ACTION, content });
 
   it.each([['allow', 'Approved by <@U_ONE>'], ['deny', 'Denied by <@U_ONE>']] as const)(
     'rewrites the clicked message when resolved (%s)', async (decision, text) => {
@@ -225,7 +231,17 @@ describe('respond', () => {
       expect(json).not.toContain('"actions"');
     });
 
+  it('says no more about the answered request than the channel may show', async () => {
+    await (await decide(payload())).respond(resolved('allow', BOUNDED), callbackCtx());
+    const json = JSON.stringify(call().body);
+    expect(json).toContain('Approved by <@U_ONE>');
+    expect(json).toContain('act_123');
+    // The action row passed along holds all of these.
+    for (const secret of ['ship build 42', 'deployer', '```']) expect(json).not.toContain(secret);
+  });
+
   it.each([
+    [{ status: 'review_required' }, 'cannot be answered from here'],
     [{ status: 'not_found' }, 'not found'],
     [{ status: 'invalid_target' }, 'not found'],
     [{ status: 'expired' }, 'expired'],
@@ -272,9 +288,12 @@ describe('respond', () => {
 });
 
 describe('send', () => {
-  const send = (action: Any = ACTION, config = CONFIG) => slackAdapter.send({
-    config, action, content: buildApprovalContent(action),
+  const mintLink = vi.fn();
+  const send = (action: Any = ACTION, config = CONFIG, over: Partial<SendContext> = {}) => slackAdapter.send({
+    config, action, content: buildApprovalContent(action), reviewUrl: REVIEW_URL, reminder: false,
+    mayAnswer: () => true, mintLink, ...over,
   } as unknown as SendContext);
+  const elements = () => call().body.blocks.flatMap((b: Any) => (b.type === 'actions' ? b.elements : []));
 
   it('posts the card and returns the ids Slack assigned', async () => {
     expect(await send()).toEqual([{ messageId: '1712345678.000100', channelRef: 'C_REAL' }]);
@@ -292,6 +311,35 @@ describe('send', () => {
     ]);
     const json = JSON.stringify(body.blocks);
     for (const part of ['deployer', 'ship build 42', '80 (reversible)', 'act_123']) expect(json).toContain(part);
+  });
+  it('replaces the buttons with a link to the review page when no approver may answer', async () => {
+    mintLink.mockClear();
+    const asked: string[] = [];
+    await send(ACTION, CONFIG, { content: BOUNDED, mayAnswer: (id) => { asked.push(id); return false; } });
+    expect(asked).toEqual(['U_ONE', 'U_TWO']);
+    expect(elements()).toEqual([
+      { type: 'button', action_id: 'dashclaw_review', text: { type: 'plain_text', text: 'Review in DashClaw' }, url: REVIEW_URL },
+    ]);
+    const json = JSON.stringify(call().body);
+    expect(json).toContain(REVIEW_REQUIRED_TEXT);
+    for (const absent of ['dashclaw_approve', 'dashclaw_deny', 'ap:act_123', 'dn:act_123', 'ship build 42', 'deployer']) {
+      expect(json, absent).not.toContain(absent);
+    }
+    expect(mintLink).not.toHaveBeenCalled();
+  });
+  it('a press on the review link is not a decision', async () => {
+    const review = payload({ actions: [{ type: 'button', action_id: 'dashclaw_review', action_ts: '1' }] });
+    expect((await verify(encode(review))).kind).toBe('ack');
+  });
+  it('shows the buttons as soon as one approver may answer', async () => {
+    await send(ACTION, CONFIG, { mayAnswer: (id) => id === 'U_TWO' });
+    expect(elements().map((e: Any) => e.action_id)).toEqual(['dashclaw_approve', 'dashclaw_deny']);
+    expect(JSON.stringify(call().body)).not.toContain(REVIEW_REQUIRED_TEXT);
+  });
+  it('names a reminder as one', async () => {
+    await send(ACTION, CONFIG, { reminder: true, content: { ...BOUNDED, title: 'DashClaw approval reminder' } });
+    expect(call().body.text).toContain('DashClaw approval reminder');
+    expect(call().body.blocks[0].text.text).toBe('DashClaw approval reminder');
   });
   it('asks for confirmation before an irreversible approve', async () => {
     await send({ ...ACTION, reversible: false });
@@ -348,22 +396,36 @@ describe('clear', () => {
   }) as ClearContext;
 
   it('rewrites the message, identically each time', async () => {
-    await slackAdapter.clear!(ctx());
-    await slackAdapter.clear!(ctx());
+    expect(await slackAdapter.clear!(ctx())).toBe(true);
+    expect(await slackAdapter.clear!(ctx())).toBe(true);
     expect(call(0).url).toBe('https://slack.com/api/chat.update');
     expect(call(0).body).toMatchObject({ channel: 'C_REAL', ts: '1.2', text: 'Approved by operator.' });
     expect(call(0).body.blocks.map((b: Any) => b.type)).toEqual(['section', 'context']);
     expect(call(1).body).toEqual(call(0).body);
   });
-  it('leaves the richer text alone when Slack resolved it', async () => {
-    await slackAdapter.clear!(ctx({ resolvedVia: 'slack' }));
+  it('leaves the richer text alone on the message that was pressed', async () => {
+    expect(await slackAdapter.clear!(ctx({ resolvedVia: 'slack', answeredMessageId: '1.2' }))).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
   });
-  it('never throws', async () => {
+  it('clears every other copy, so a reminder keeps no buttons after the first message was pressed', async () => {
+    const pressed = { resolvedVia: 'slack', answeredMessageId: '1.2' };
+    expect(await slackAdapter.clear!(ctx({ ...pressed, notification: { message_id: '9.9', channel_ref: 'C_REAL' } }))).toBe(true);
+    expect(call().url).toBe('https://slack.com/api/chat.update');
+    expect(call().body).toMatchObject({ channel: 'C_REAL', ts: '9.9', text: 'Approved by operator.' });
+    expect(JSON.stringify(call().body.blocks)).not.toContain('"button"');
+  });
+  it('clears the message when Slack did not say which one was pressed', async () => {
+    expect(await slackAdapter.clear!(ctx({ resolvedVia: 'slack' }))).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it('never throws, and reports a rewrite Slack did not take so it is tried again', async () => {
     fetchMock.mockRejectedValueOnce(new Error('down'));
-    await expect(slackAdapter.clear!(ctx())).resolves.toBeUndefined();
+    await expect(slackAdapter.clear!(ctx())).resolves.toBe(false);
+    fetchMock.mockResolvedValueOnce(okResponse({ ok: false, error: 'ratelimited' }));
+    await expect(slackAdapter.clear!(ctx())).resolves.toBe(false);
+    await expect(slackAdapter.clear!(ctx({ config: {} }))).resolves.toBe(false);
+    // Deleted by a person: nothing is left to rewrite.
     fetchMock.mockResolvedValueOnce(okResponse({ ok: false, error: 'message_not_found' }));
-    await expect(slackAdapter.clear!(ctx())).resolves.toBeUndefined();
-    await expect(slackAdapter.clear!(ctx({ config: {} }))).resolves.toBeUndefined();
+    await expect(slackAdapter.clear!(ctx())).resolves.toBe(true);
   });
 });

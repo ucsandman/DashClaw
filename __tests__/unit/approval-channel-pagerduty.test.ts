@@ -5,7 +5,8 @@ import {
   pagerdutyAdapter,
   verifyPagerDutySignature,
 } from '../../app/lib/approval-channels/pagerduty';
-import { buildApprovalContent } from '../../app/lib/approval-channels/message';
+import { buildApprovalContent, buildBoundedContent, REVIEW_REQUIRED_TEXT } from '../../app/lib/approval-channels/message';
+import { buildRemoteApprovalPreview } from '../../app/lib/remoteApprovals';
 import type {
   CallbackContext,
   ClearContext,
@@ -22,6 +23,7 @@ const CONFIG = {
   PAGERDUTY_APPROVER_USER_IDS: 'PABC123, PXYZ789',
 };
 const LINK = 'https://dash.example/approve?link=tok';
+const REVIEW_URL = 'https://dash.example/approvals#approval-act_1';
 
 const savedEnv = { ...process.env };
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -86,12 +88,17 @@ const action = (over = {}) => ({
   risk_score: 85, reversible: false, status: 'pending_approval', ...over,
 });
 
-function sendContext(over = {}, replyCode: string | null = 'K7FMQ3') {
+const bounded = (view = action()) => buildBoundedContent(buildRemoteApprovalPreview(view, null, true), view);
+
+function sendContext(over = {}, replyCode: string | null = 'K7FMQ3', send: Partial<SendContext> = {}) {
   const mintLink = vi.fn(async () => ({
     url: LINK, token: 'tok', buttons: { allow: 'btn-allow', deny: 'btn-deny' }, replyCode, expiresAt: '2030-01-01T00:00:00Z',
   }));
   const view = action(over);
-  const ctx = { ...context(), action: view, content: buildApprovalContent(view), mintLink } as SendContext;
+  const ctx = {
+    ...context(), action: view, content: buildApprovalContent(view), reviewUrl: REVIEW_URL, reminder: false,
+    mayAnswer: () => true, mintLink, ...send,
+  } as SendContext;
   return { ctx, mintLink };
 }
 
@@ -228,7 +235,7 @@ describe('pagerduty respond', () => {
   }
 
   it('resolves the incident once the approval is resolved', async () => {
-    const res = await respond({ status: 'resolved', decision: 'allow', action: { action_id: 'act_1' } });
+    const res = await respond({ status: 'resolved', decision: 'allow', action: { action_id: 'act_1' }, content: bounded() });
     expect(res).toMatchObject({ status: 200, body: '{"ok":true}' });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0]![0]).toBe(ENQUEUE);
@@ -237,7 +244,7 @@ describe('pagerduty respond', () => {
 
   it.each<ResolveOutcome>([
     { status: 'not_found' }, { status: 'expired' }, { status: 'already_resolved', current: 'running' },
-    { status: 'duplicate' }, { status: 'invalid_target' }, { status: 'error' },
+    { status: 'duplicate' }, { status: 'invalid_target' }, { status: 'error' }, { status: 'review_required' },
   ])('answers 200 and leaves the incident alone for $status', async (outcome) => {
     expect(await respond(outcome)).toMatchObject({ status: 200, body: '{"ok":true}' });
     expect(fetchMock).not.toHaveBeenCalled();
@@ -245,7 +252,7 @@ describe('pagerduty respond', () => {
 
   it('answers 200 when PagerDuty is unreachable', async () => {
     fetchMock.mockRejectedValue(new Error('down'));
-    expect((await respond({ status: 'resolved', decision: 'deny', action: { action_id: 'act_1' } })).status).toBe(200);
+    expect((await respond({ status: 'resolved', decision: 'deny', action: { action_id: 'act_1' }, content: bounded() })).status).toBe(200);
   });
 });
 
@@ -285,6 +292,31 @@ describe('pagerduty send', () => {
     });
   });
 
+  it('carries no code, only the review link, when no approver may answer', async () => {
+    const asked: string[] = [];
+    const { ctx, mintLink } = sendContext({}, 'K7FMQ3', {
+      content: bounded(), mayAnswer: (id) => { asked.push(id); return false; },
+    });
+    expect(await pagerdutyAdapter.send(ctx)).toEqual([{ messageId: 'dashclaw-act_1', channelRef: null }]);
+    expect(asked).toEqual(['PABC123', 'PXYZ789']);
+    expect(mintLink).not.toHaveBeenCalled();
+    const event = sentBody();
+    expect(event.links).toEqual([{ href: REVIEW_URL, text: 'Open DashClaw (sign in required)' }]);
+    expect(event.payload.custom_details.how_to_answer).toBe(
+      `${REVIEW_REQUIRED_TEXT} Acknowledging or resolving the incident does not answer the request.`);
+    expect(event.payload.custom_details).not.toHaveProperty('reply_code');
+    expect(event.payload.custom_details).not.toHaveProperty('goal');
+    const wire = JSON.stringify(event);
+    for (const absent of ['K7FMQ3', 'approve ', 'link=', 'Ship it', 'deployer']) expect(wire, absent).not.toContain(absent);
+  });
+
+  it('carries the code as soon as one listed approver may answer', async () => {
+    const { ctx, mintLink } = sendContext({}, 'K7FMQ3', { mayAnswer: (id) => id === 'PXYZ789' });
+    expect(await pagerdutyAdapter.send(ctx)).toEqual([{ messageId: 'dashclaw-act_1', channelRef: 'K7FMQ3' }]);
+    expect(mintLink).toHaveBeenCalledTimes(1);
+    expect(sentBody().payload.custom_details.reply_code).toBe('K7FMQ3');
+  });
+
   it('caps the summary and the goal', () => {
     const long = 'x'.repeat(50_000);
     const content = { ...buildApprovalContent(action({ declared_goal: long })), summary: long };
@@ -293,7 +325,7 @@ describe('pagerduty send', () => {
     });
     expect(payload.summary.length).toBeLessThanOrEqual(1024);
     expect(payload.summary).toMatch(/^DashClaw approval K7FMQ3: /);
-    expect(payload.custom_details.goal.length).toBeLessThanOrEqual(2000);
+    expect(payload.custom_details.goal!.length).toBeLessThanOrEqual(2000);
     expect(payload.custom_details.goal).toContain('more chars');
   });
 
@@ -327,17 +359,17 @@ describe('pagerduty clear', () => {
   });
 
   it('sends the same resolve event every time', async () => {
-    await pagerdutyAdapter.clear!(clearContext());
-    await pagerdutyAdapter.clear!(clearContext());
+    expect(await pagerdutyAdapter.clear!(clearContext())).toBe(true);
+    expect(await pagerdutyAdapter.clear!(clearContext())).toBe(true);
     expect(sentBody(0)).toEqual({ routing_key: 'routing-key', event_action: 'resolve', dedup_key: 'dashclaw-act_1' });
     expect(sentBody(1)).toEqual(sentBody(0));
   });
 
-  it('never throws', async () => {
+  it('never throws, and reports an incident that is still open so it is tried again', async () => {
     fetchMock.mockRejectedValueOnce(new Error('down'));
-    await expect(pagerdutyAdapter.clear!(clearContext())).resolves.toBeUndefined();
+    await expect(pagerdutyAdapter.clear!(clearContext())).resolves.toBe(false);
     fetchMock.mockResolvedValueOnce(new Response('', { status: 500 }));
-    await expect(pagerdutyAdapter.clear!(clearContext())).resolves.toBeUndefined();
-    await expect(pagerdutyAdapter.clear!(clearContext({}))).resolves.toBeUndefined();
+    await expect(pagerdutyAdapter.clear!(clearContext())).resolves.toBe(false);
+    await expect(pagerdutyAdapter.clear!(clearContext({}))).resolves.toBe(false);
   });
 });

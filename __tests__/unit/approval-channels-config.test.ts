@@ -9,6 +9,7 @@ vi.mock('../../app/lib/repositories/settings.repository', () => ({
 }));
 
 import { CHANNEL_CONFIG_KEYS, channelEnabled, loadChannelConfig, resolveCallbackOrgId } from '../../app/lib/approval-channels/config';
+import { ANSWER_ANY_KEYS, CHANNEL_POLICY_KEYS } from '../../app/lib/approval-channels/policy-settings';
 import { encrypt } from '../../app/lib/encryption';
 import type { SqlTag } from '../../app/lib/types/db';
 
@@ -17,7 +18,7 @@ const sql = {} as SqlTag;
 beforeEach(() => {
   h.rows = [];
   h.fail = false;
-  for (const key of CHANNEL_CONFIG_KEYS) vi.stubEnv(key, '');
+  for (const key of [...CHANNEL_CONFIG_KEYS, ...CHANNEL_POLICY_KEYS]) vi.stubEnv(key, '');
   vi.stubEnv('DASHCLAW_CHANNEL_EMULATOR_URL', '');
   vi.stubEnv('DASHCLAW_APPROVAL_CHANNEL_ORG_ID', '');
   vi.stubEnv('ENCRYPTION_KEY', '0123456789abcdef0123456789abcdef');
@@ -63,6 +64,28 @@ describe('loadChannelConfig', () => {
     expect((await loadChannelConfig(sql, 'org_default')).SLACK_BOT_TOKEN).toBe('from-env');
   });
 
+  it('never takes who may answer what from the environment, for any org', async () => {
+    for (const key of CHANNEL_POLICY_KEYS) vi.stubEnv(key, 'true');
+    vi.stubEnv('SLACK_BOT_TOKEN', 'from-env');
+    expect(await loadChannelConfig(sql, 'org_default')).toEqual({ SLACK_BOT_TOKEN: 'from-env' });
+    expect(await loadChannelConfig(sql, 'org_other')).toEqual({});
+    // Nor when the settings cannot be read and sending falls back to env.
+    h.fail = true;
+    expect(await loadChannelConfig(sql, 'org_default')).toEqual({ SLACK_BOT_TOKEN: 'from-env' });
+  });
+
+  it('reads who may answer what from the settings, and an env value of the same name changes nothing', async () => {
+    for (const key of CHANNEL_POLICY_KEYS) vi.stubEnv(key, 'from-env');
+    h.rows = CHANNEL_POLICY_KEYS.map((key) => ({ key, value: `stored ${key}` }));
+    const config = await loadChannelConfig(sql, 'org_default');
+    for (const key of CHANNEL_POLICY_KEYS) expect(config[key]).toBe(`stored ${key}`);
+  });
+
+  it('keeps the policy names out of the list that is copied from the environment', () => {
+    expect(ANSWER_ANY_KEYS).toHaveLength(8);
+    for (const key of CHANNEL_POLICY_KEYS) expect(CHANNEL_CONFIG_KEYS as readonly string[]).not.toContain(key);
+  });
+
   describe('against the local emulator', () => {
     beforeEach(() => vi.stubEnv('DASHCLAW_CHANNEL_EMULATOR_URL', 'http://127.0.0.1:4010'));
 
@@ -77,6 +100,14 @@ describe('loadChannelConfig', () => {
       vi.stubEnv('DASHCLAW_APPROVALS_SLACK', 'true');
       h.rows = [{ key: 'DASHCLAW_APPROVALS_SLACK', value: 'false' }];
       expect(channelEnabled(await loadChannelConfig(sql, 'org_default'), 'slack')).toBe(false);
+    });
+
+    it('still reads who may answer what from the settings, and never from env', async () => {
+      for (const key of CHANNEL_POLICY_KEYS) vi.stubEnv(key, 'from-env');
+      h.rows = CHANNEL_POLICY_KEYS.map((key) => ({ key, value: 'stored' }));
+      expect(await loadChannelConfig(sql, 'org_default')).toEqual(Object.fromEntries(CHANNEL_POLICY_KEYS.map((key) => [key, 'stored'])));
+      h.rows = [];
+      expect(await loadChannelConfig(sql, 'org_default')).toEqual({});
     });
   });
 });
