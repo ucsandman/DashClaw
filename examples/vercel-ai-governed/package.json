@@ -8,7 +8,7 @@
   },
   "dependencies": {
     "ai": "^7.0.0",
-    "dashclaw": "^4.63.2",
+    "dashclaw": "^5.41.2",
     "dotenv": "^16.4.5",
     "zod": "^4.1.12"
   }
