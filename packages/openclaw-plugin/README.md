@@ -134,17 +134,18 @@ A path rule can only match a file it is told about, so the plugin works out the 
 
 - `write` and `edit`: the path of the call.
 - `apply_patch`: every file the patch adds, updates, deletes or moves, and where it moves to.
-- `bash` and `exec`: redirects (`>`, `>>`, `>|`), `tee`, `cp`, `mv`, `rm`, `sed -i`, `dd of=`, `curl -o`, `git checkout` and similar, through quotes, variables, `cd`, here documents, `bash -c` and command substitution. PowerShell forms are read too. The rules are those of the DashClaw hook for Claude Code and Codex, and one table of cases tests both.
+- `bash` and `exec`: redirects (`>`, `>>`, `>|`), `tee`, `cp`, `mv`, `rm`, `sed -i`, `dd of=`, `curl -o`, `git checkout` and similar, through quotes, variables, `cd`, here documents, `bash -c` and command substitution. PowerShell forms are read too, and so are programs in the command (`python -c`, `node -e`, `awk`, `sed w`). The rules are those of the DashClaw hook for Claude Code and Codex, and one table of cases tests both.
 
 Each file is sent as the agent wrote it, as an absolute path, and as the file a symbolic link or a `..` really leads to.
 
 A shell command is read, not run. Know the limits:
 
-- A file that a program opens by itself is not seen: a script, `python -c`, `tar x`, `make`. Use a sandbox as well if that matters.
+- Inline programs (`python -c`, `node -e`, `awk`, `sed w`) and scripts that the agent wrote since the gateway started are read for the files they name. A name that a program works out while it runs is not seen, and neither is what an older script, `tar x` or `make` does. Use a sandbox as well if that matters.
 - A write that is seen but has no name yet (`xargs rm`, an unknown variable) raises the risk score to at least 50, and the record says which write it was.
 - A command that is too long, too deeply nested, or writes more than 2000 files is blocked with a reason.
 - A call that changes more than 100 files is checked in batches of 100, and the strictest answer decides. A batch without an answer blocks the call, and so do more than 30 batches.
-- Input sent to a shell that is already running (the `process` tool) is not read as a command.
+- Input sent to a program that is already running (the `process` and `terminal` tools) is read as a command. A command that opens a shell and waits for typed commands is refused.
+- Other tools are read by the names of their arguments (`path`, `file`, `output`, `command`, `code` and similar). Block a tool by name if it hides a path under another name.
 
 ### Unified policy surface
 

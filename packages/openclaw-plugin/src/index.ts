@@ -35,7 +35,10 @@ import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { isAbsolute, resolve as resolvePath } from 'node:path';
 import { maybeAutoPair } from './auto-pairing.js';
 import { runLivenessProbe, shouldProbeNow, PROBE_AGENT_ID } from './liveness-probe.js';
-import { namesForPolicy, patchPaths, shellWrites, type WritePaths } from './write-paths.js';
+import { maskCommand, SECRET_KEY_RE } from './command-mask.js';
+import { rememberWrites, sessionScriptText } from './session-scripts.js';
+import { typedText } from './tool-arguments.js';
+import { argumentWrites, namesForPolicy, patchPaths, shellWrites, type ShellWrites, type WritePaths } from './write-paths.js';
 
 // ---------------------------------------------------------------------------
 // Config
@@ -560,19 +563,27 @@ interface CallWrites extends WritePaths {
 function writesOf(event: ToolCallEvent, bases: string[]): CallWrites {
   const tool = canonicalTool(event.toolName);
   const { params } = event;
+  const named = ({ writes, unresolved, refused }: ShellWrites): CallWrites => {
+    const names = namesForPolicy(refused ? [] : writes, bases);
+    return { ...names, written: writes.map((write) => write.path), unresolved, refused: refused ?? names.refused ?? null };
+  };
   if (SHELL_TOOLS.has(tool)) {
     const command = typeof params?.command === 'string' ? params.command : '';
     const workdir = typeof params?.workdir === 'string' && params.workdir ? params.workdir : undefined;
-    const { writes, unresolved, refused } = shellWrites(command, workdir ? bases.map((base) => resolvePath(base, workdir)) : bases);
-    return { ...namesForPolicy(refused ? [] : writes, bases), written: writes.map((write) => write.path), unresolved, refused };
+    return named(shellWrites(command, workdir ? bases.map((base) => resolvePath(base, workdir)) : bases, undefined, sessionScriptText));
   }
-  if (!WRITE_TOOLS.has(tool)) return { paths: [], links: [], written: [], unresolved: [], refused: null };
+  // Text typed into a program that is running is as good as a command.
+  if (TYPING_TOOLS.has(tool)) return named(shellWrites(typedText(params), bases, undefined, sessionScriptText));
+  if (!WRITE_TOOLS.has(tool)) {
+    const known = REVIEW_TOOLS.has(tool) || tool === 'sessions_send';
+    return named(known ? { writes: [], unresolved: [], refused: null } : argumentWrites(event.toolName, params, bases, sessionScriptText));
+  }
   const paths = filePathsAsWritten(tool, params);
   // The host resolves the files of a patch by itself. Its list is added to the
   // one read from the patch, never trusted to replace it.
   const derived = Array.isArray(event.derivedPaths) ? event.derivedPaths : [];
   paths.push(...derived.filter((path): path is string => typeof path === 'string' && path.length > 0));
-  return { ...namesForPolicy(paths.map((path) => ({ path })), bases), written: paths, unresolved: [], refused: null };
+  return named({ writes: paths.map((path) => ({ path })), unresolved: [], refused: null });
 }
 
 const SYSTEM_PATH_PATTERN = /^\/(?:etc|usr|bin|sbin|lib|lib64|boot|sys|proc|var|opt|dev)(?:\/|$)/;
@@ -599,11 +610,13 @@ function classifyToolCall(
   // without any other check looking at it.
   const writes = writesOf(event, bases);
   if (writes.refused) {
+    const kind = SHELL_TOOLS.has(tool) || TYPING_TOOLS.has(tool) ? 'command' : 'call';
     return {
       ...classifyDefaultTool(toolName, undefined, 100),
-      refusal: `DashClaw cannot check this command because ${writes.refused}. Split it into smaller commands.`,
+      refusal: `DashClaw cannot check this ${kind} because ${writes.refused}. Split it into smaller ${kind}s.`,
     };
   }
+  rememberWrites(writes.paths);
   const highRisk = config.highRiskTools.has(toolName) || config.highRiskTools.has(tool);
   const defaultRisk = highRisk ? 85 : config.riskScoreDefault;
   const classified = TOOL_CLASSIFIERS
@@ -666,6 +679,7 @@ type ToolClassifier = (
 ) => ActionClassification | null;
 
 const SHELL_TOOLS = new Set(['bash', 'exec']);
+const TYPING_TOOLS = new Set(['process', 'terminal']);
 const WRITE_TOOLS = new Set(['write', 'edit', 'apply_patch']);
 const REVIEW_TOOLS = new Set([
   'read',
@@ -675,88 +689,6 @@ const REVIEW_TOOLS = new Set([
   'memory_get',
   'image',
 ]);
-
-// A person approves the masked copy of a command, so its mask must never swallow
-// the next command: `token=1;reboot`, `token= reboot` and
-// PowerShell's `$token = Restart-Computer` all run something. The value ends at
-// shell punctuation, a space after `=` counts only when one stands before it, and
-// a bare assignment to a $variable is left alone. Every client shares these rules:
-// __tests__/fixtures/act-masking-vectors.json.
-// `x=Bearer reboot` runs reboot too. Outside an Authorization header, only a value
-// that looks like a token is masked: 16 characters or more, with a digit.
-const BEARER_RE = /(Authorization["']?[ \t]*:[ \t]*["']?)?Bearer[ \t]+([A-Za-z0-9._-]+)/gi;
-const COMMAND_SECRET_RE = /(\$[A-Za-z0-9_:{.[\]]*)?(password|token|secret)(?:=|[ \t]+=[ \t]*)(?:[^\s&"';|<>()`$\\]|\\(?![nrtcxu0-7]))+/gi;
-
-// A quoted value is masked whole, separators included. `$(`, `${` and a backtick
-// run inside double quotes, so a value that holds one stays visible.
-const QUOTED_SECRET_RE = /((?:password|token|secret)(?:=|[ \t]+=[ \t]*))(?:"(?!\$)(?:[^"\\`$\r\n]|\\(?!["`$\r\n])|\$(?![({]))+"|'[^'\r\n]+')/gi;
-// The text hands a string to something that runs it: eval, sh -c, ssh, a pipe to a shell.
-const RUNS_STRINGS_RE = /\b(?:eval|iex|invoke-expression|ssh)\b|(?:^|\s)[-/][a-z]*c(?:ommand)?\s|\|\s*(?:sudo\s+)?[\w/.-]*sh\b/i;
-// Block comments, dollar quotes and curly quotes: past one, plain quotes cannot be paired.
-const UNCLEAR_QUOTES_RE = /\/\*|<#|\$\w*\$|[\u2018-\u201e]/;
-
-/**
- * Tell whether an index is outside quotes. Shells disagree about escapes, and a
- * comment may hold a lone apostrophe, so every reading of the text has to agree.
- * Indexes must be asked for in ascending order.
- */
-function quoteTracker(text: string): (index: number) => boolean {
-  const readings = ['', '\\', '`', '^'].flatMap((escape) =>
-    [false, true].map((perLine) => ({ escape, perLine, quote: '', skip: false })));
-  let at = 0;
-  return (index) => {
-    for (; at < index; at++) {
-      const char = text[at];
-      for (const reading of readings) {
-        if (reading.perLine && char === '\n') { reading.quote = ''; reading.skip = false; }
-        else if (reading.skip) reading.skip = false;
-        else if (char === reading.escape && reading.quote !== "'") reading.skip = true;
-        else if (reading.quote) { if (char === reading.quote) reading.quote = ''; }
-        else if (char === '"' || char === "'") reading.quote = char;
-      }
-    }
-    return readings.every((reading) => !reading.quote && !reading.skip);
-  };
-}
-
-/**
- * Mask quoted secret values whole. In `echo 'token='; reboot; echo ' done'` the
- * quote after `=` closes a string and reboot runs, so a value is masked only when
- * its quote surely opens it. In doubt the text stays as it is.
- */
-function maskQuotedValues(text: string): string {
-  if (RUNS_STRINGS_RE.test(text)) return text;
-  const unclear = text.search(UNCLEAR_QUOTES_RE);
-  const outsideQuotes = quoteTracker(text);
-  let out = '';
-  let last = 0;
-  let match: RegExpExecArray | null;
-  QUOTED_SECRET_RE.lastIndex = 0;
-  while ((match = QUOTED_SECRET_RE.exec(text))) {
-    const valueAt = match.index + match[1].length;
-    if ((unclear !== -1 && unclear < valueAt) || !outsideQuotes(match.index)) {
-      QUOTED_SECRET_RE.lastIndex = valueAt;
-      continue;
-    }
-    out += `${text.slice(last, valueAt)}${text[valueAt]}[REDACTED]${text[valueAt]}`;
-    last = QUOTED_SECRET_RE.lastIndex;
-  }
-  return out + text.slice(last);
-}
-
-/** Mask secret-looking substrings before a command leaves the machine. */
-function maskCommand(text: string): string {
-  return maskQuotedValues(text)
-    .replace(/oc_live_[A-Za-z0-9_-]+/g, '[REDACTED]')
-    .replace(/(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{10,}/g, '[REDACTED]')
-    .replace(/ghp_[A-Za-z0-9]{20,}/g, '[REDACTED]')
-    .replace(BEARER_RE, (match, header: string | undefined, value: string) =>
-      (header || (value.length >= 16 && /\d/.test(value)) ? `${header ?? ''}Bearer [REDACTED]` : match))
-    .replace(COMMAND_SECRET_RE, (match, variable?: string, key?: string) =>
-      variable ? match : `${key}=[REDACTED]`);
-}
-
-const SECRET_KEY_RE = /(?:password|passwd|token|secret|api[_-]?key|authorization)$/i;
 
 /**
  * Mask every string of a tool input on its own, before it becomes JSON: there a
@@ -1122,7 +1054,10 @@ async function checkToolCall(
     };
   }
   const classification = classifyToolCall(event, config, relativeBases(event, configuredWorkspace));
-  if (classification.refusal) return { block: true, blockReason: classification.refusal };
+  if (classification.refusal) {
+    await recordRefusal(classification, classification.refusal, toolName, config);
+    return { block: true, blockReason: classification.refusal };
+  }
 
   const client = getBeforeClient(config);
   if ('result' in client) return client.result;
@@ -1155,6 +1090,43 @@ async function checkToolCall(
   }
 
   return openActionRecord(ctx);
+}
+
+/**
+ * The plugin itself blocks a call that no rule could be checked against. The
+ * server is not asked for a verdict, so the row in the ledger is written here.
+ * The call stays blocked when the server does not take the row.
+ */
+async function recordRefusal(
+  classification: ActionClassification,
+  reason: string,
+  toolName: string,
+  config: PluginConfig,
+): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const { actionType, declaredGoal, reversible, systemsTouched, act } = classification;
+    await Promise.race([
+      getClient(config).createAction({
+        action_type: actionType,
+        declared_goal: declaredGoal,
+        risk_score: 100,
+        reversible,
+        systems_touched: systemsTouched,
+        status: 'blocked',
+        reasoning: reason,
+        ...(act ? { act } : {}),
+        metadata: { openclaw_tool_name: toolName },
+      }),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('no answer in time')), EXECUTION_CLAIM_TIMEOUT_MS);
+      }),
+    ]);
+  } catch (err) {
+    console.warn(`[dashclaw-governance] blocked call was not recorded: ${errorMessage(err) || 'unknown'}`);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function getBeforeClient(

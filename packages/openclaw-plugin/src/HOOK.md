@@ -20,9 +20,9 @@ The hook never modifies tool parameters or results. It only blocks, allows, wait
 
 ## Which files a call writes
 
-`write` and `edit` name their file. `apply_patch` names every file it adds, updates, deletes or moves. For `bash` and `exec` the hook reads the command the way the DashClaw Python hook does: redirects, `tee`, `cp`, `mv`, `rm`, `sed -i` and more. Each file is sent as written, as an absolute path, and as the file a link or a `..` leads to. More than 100 names are checked in batches of 100, at most 30 of them, and the strictest answer decides.
+`write` and `edit` name their file. `apply_patch` names every file it adds, updates, deletes or moves. For `bash` and `exec` the hook reads the command the way the DashClaw Python hook does: redirects, `tee`, `cp`, `mv`, `rm`, `sed -i` and more. Short programs (`python -c`, `node -e`, `awk`) and scripts the agent wrote since the gateway started are read for the files they name, and so are the arguments of tools the plugin has no rule for. Each file is sent as written, as an absolute path, and as the file a link or a `..` leads to. More than 100 names are checked in batches of 100, at most 30 of them, and the strictest answer decides.
 
-A file that a program opens by itself is not seen. A write without a name (`xargs rm`) raises the risk score to at least 50 and is named on the record.
+A name that a program works out while it runs is not seen, and neither is what a script from before the session does. A command that opens a shell and waits for typing is refused. A write without a name (`xargs rm`) raises the risk score to at least 50 and is named on the record.
 
 ## Configuration
 

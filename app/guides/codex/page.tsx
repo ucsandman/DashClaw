@@ -227,9 +227,10 @@ to split it.
   when Codex calls the DashClaw MCP tools itself.
 - Text typed into a command that is already running is not checked again. The
   command was checked when it started.
-- Codex runs the tool call when a hook crashes or times out. DashClaw answers a
-  guard it cannot reach with a block, but it cannot answer for a hook that
-  never finished.
+- Codex runs the tool call when a hook crashes or times out. So the DashClaw
+  hook turns its own crashes, long waits and a guard it cannot reach into a
+  block. On Windows it cannot answer when Python does not start or is ended
+  from outside.
 - A standing grant for one folder also clears the approval for other files in
   the same patch or command. A rule that blocks, and a rule marked ungrantable,
   is not cleared by a grant.

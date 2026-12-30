@@ -212,7 +212,8 @@ def _arithmetic_end(text, start):
     """End of `((...))` whose "((" is at `start`, or None if it is no arithmetic."""
     line = text.find("\n", start, start + 400)
     end = _matching_paren(text[start:line if line >= 0 else start + 400], 1, True) + start
-    return end if text[end - 2:end] == "))" else None
+    closed = text[end - 2:end] == "))" and text.count("(", start, end) <= text.count(")", start, end)
+    return end if closed else None
 
 
 def _substitution(text, at, inner, powershell=False):
@@ -266,7 +267,7 @@ def _lex(text, powershell, stop_at=None):
     tokens, pending = [], []
     inner = _Parts(tokens)
     buf, started, quoted, spreads = [], False, False, False
-    first, testing = True, False  # a command begins here; between [[ and ]]
+    first, testing, listing = True, False, False  # a command begins here; between [[ and ]]; in NAME=( )
     escape = "`" if powershell else "\\"
     i, n = 0, len(text)
 
@@ -363,8 +364,8 @@ def _lex(text, powershell, stop_at=None):
                 continue
         if ch == "(" and not powershell and (started or testing):
             # !(a|b) and =~ (a|b) are patterns. Only `!(rm x)` as a command runs.
-            spread = started and text[i - 1] in "@!?*+" and text[i - 2:i - 1] != "\\" and not (first and len(buf) == 1) and text[i + 1:i + 2] != ")"
-            if spread or (testing and (started or tokens[-1][0] == "word" and tokens[-1][1] != "[[")):
+            spread = started and text[i - 1] in "@!?*+" and text[i - 2:i - 1] != "\\" and not (first and buf == ["!"]) and text[i + 1:i + 2] != ")"
+            if spread or (testing and (started or tokens[-1][0] == "word" and tokens[-1][1] not in ("[[", "!"))):
                 end = _matching_paren(text, i + 1)
                 within = text[i + 1:end - 1]
                 if re.search(r"\s", within):  # fish runs it
@@ -387,7 +388,8 @@ def _lex(text, powershell, stop_at=None):
             i += len(op)
             goes_on = op != "\n" or (tokens and tokens[-1][0] == "op" and tokens[-1][1] in ("&&", "||", "(", "\n"))
             testing = testing and goes_on and op not in (";", "&", "|", "|&")
-            first = op not in _WRITE_OPS and op not in _READ_OPS and op not in ("<<", "<<-")
+            listing = (listing and op == "\n") or (op == "(" and bool(tokens) and tokens[-1][0] == "word" and _ARRAY.match(tokens[-1][1]) is not None)
+            first = not listing and op not in _WRITE_OPS and op not in _READ_OPS and op not in ("<<", "<<-")
             tokens.append(("op", op))
             if op == "\n":
                 for marker, literal in pending:
@@ -707,7 +709,7 @@ class _Reader:
             elif value in _WRITE_OPS:
                 if i < len(tokens) and tokens[i][0] == "word":
                     target = tokens[i][1]
-                    if not self.in_test(words) or not re.search(r"[$`]", target):  # sh knows no [[ and writes
+                    if not (compares or self.in_test(words)) or not re.search(r"[$`]", target):  # sh knows no [[ and writes
                         if not (value == ">&" and re.match(r"^\d+-?$|^-$", target)):
                             self.write(target)
                             targets.append(target)
@@ -769,9 +771,14 @@ class _Reader:
         name = self.program(words[0]) if words else ""
         args = [self.expand(w) for w in words[1:]]
         if name == "echo":
+            explains = False
             while args and re.match(r"^-[neE]+$", args[0]):
+                explains = explains or "e" in args[0]
                 args = args[1:]
-            return _ansi(" ".join(args)) if any("\\" in a for a in args) else " ".join(args)
+            text = " ".join(args)
+            if not explains:  # sh reads fewer escapes than echo -e
+                text = re.sub(r"\\\\|\\(?=[^abcfnrtv0-7]|$)", lambda _: "\\\\", text)
+            return _ansi(text)
         if name == "printf" and args:
             text, rest = _ansi(re.sub(r"\\0(?![0-7])", r"\\n", args[0])), deque(args[1:])  # for xargs -0
             text = re.sub(r"%[a-z]", lambda found: rest.popleft() if rest else found.group(0), text)
@@ -923,8 +930,8 @@ class _Reader:
             value_flags, words = _WRAPPERS[name], words[1:]
             wrapped = words
             while words and (words[0].startswith("-") or (name == "env" and _ASSIGNMENT.match(words[0]))):
-                if name == "env" and re.match(r"^(?:-S|--split-string)", words[0]):  # env -S "rm x"
-                    line, rest = re.sub(r"^(?:-S|--split-string)=?", "", words[0]), words[1:]
+                if name == "env" and re.match(r"^(?:-[a-z0]*S|--split-string)", words[0]):  # env -S "rm x"
+                    line, rest = re.sub(r"^(?:-[a-z0]*S|--split-string)=?", "", words[0]), words[1:]
                     if not line:
                         line, rest = "".join(rest[:1]), rest[1:]
                     self.nested(self.expand(" ".join([line] + [shlex.quote(w) for w in rest])), False, depth)
@@ -1197,7 +1204,7 @@ class _Reader:
         words = [str(a) for a in args]
         if name == "screen":
             if "stuff" in words:
-                self.nested(" ".join(words[words.index("stuff") + 1:]), False, depth)
+                self.nested(" ".join(words[words.index("stuff") + 1:]), False, depth, _UNKNOWN)
                 return
             while args and args[0].startswith("-"):  # -dmS NAME, then the command as it is
                 args = args[2:] if re.match(r"^-[a-zA-Z]*[ScehpsTt]$", args[0]) else args[1:]

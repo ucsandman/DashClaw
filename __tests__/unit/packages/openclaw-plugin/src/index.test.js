@@ -950,6 +950,73 @@ describe('protected paths', () => {
     assert.equal(findCall(calls, '/api/guard', 'POST'), undefined);
   });
 
+  // Writes that do not look like one. The guard has to be sent the path.
+  it.each([
+    ['a program handed to python', 'exec', { command: "python3 -c \"open('secrets/key', 'w')\"" }],
+    ['text typed into a running program', 'process', { action: 'write', sessionId: 's', data: 'echo x > secrets/key\n' }],
+    ['pasted text', 'process', { action: 'paste', sessionId: 's', text: 'cd secrets && touch key' }],
+    ['typed keys', 'process', { action: 'send-keys', sessionId: 's', keys: ['touch', 'Space', 'secrets/key', 'Enter'] }],
+    ['the input of a terminal', 'terminal', { action: 'input', data: 'rm secrets/key\r' }],
+    ['an MCP tool that writes files', 'fs__write_file', { path: 'secrets/key', content: 'x' }],
+    ['an MCP tool that runs commands', 'sh__run', { command: 'touch secrets/key' }],
+    ['a tool nobody knows', 'tool_of_tomorrow', { output_path: 'secrets/key' }],
+  ])('blocks %s', async (_name, tool, params) => {
+    const calls = installFetchMock(serve);
+    const { api } = await registerPlugin();
+    assert.match((await call(api, tool, params))?.blockReason, /Protected path/);
+    assert.deepEqual(rows.map((row) => row.decision), ['block']);
+    const { body } = calls.find((c) => c.url.includes('record=true'));
+    assert.ok(body.target);
+    assert.ok(body.write_paths.includes(secret));
+  });
+
+  it('reads a script that the agent wrote when it runs it, and no other', async () => {
+    installFetchMock(serve);
+    const { api } = await registerPlugin();
+    const content = 'echo x > secrets/key\n';
+    writeFileSync(join(work, 'old.sh'), content);
+    assert.equal(await call(api, 'exec', { command: 'bash old.sh' }), undefined);
+    assert.equal(await call(api, 'write', { path: 'new.sh', content }), undefined);
+    writeFileSync(join(work, 'new.sh'), content);
+    assert.match((await call(api, 'exec', { command: 'chmod +x new.sh && ./new.sh' }))?.blockReason, /Protected path/);
+    assert.deepEqual(rows.map((row) => row.decision), ['allow', 'allow', 'block']);
+  });
+
+  it.each([
+    ['exec', { command: 'bash' }, /check this command because it opens bash and waits for typed commands/],
+    ['process', { action: 'write', sessionId: 's', data: 'python3\n' }, /check this command because it opens python3/],
+    ['sh__run', { command: 'sudo -i' }, /check this call because it opens a shell/],
+  ])('blocks %s %j without asking, and puts it on the record', async (tool, params, reason) => {
+    const calls = installFetchMock(serve);
+    const { api } = await registerPlugin({ pluginConfig: { failClosed: false } });
+    assert.match((await call(api, tool, params))?.blockReason, reason);
+    assert.equal(findCall(calls, '/api/guard', 'POST'), undefined);
+    const { status, reasoning } = findCall(calls, '/api/actions', 'POST').body;
+    assert.equal(status, 'blocked');
+    assert.match(reasoning, reason);
+  });
+
+  it('keeps a refused call blocked when the row cannot be written', async () => {
+    installFetchMock(() => { throw new Error('down'); });
+    const { api } = await registerPlugin({ pluginConfig: { failClosed: false } });
+    assert.equal((await call(api, 'exec', { command: 'bash' }))?.block, true);
+  });
+
+  it.each([
+    ['process', { action: 'submit', sessionId: 's' }],
+    ['process', { action: 'send-keys', sessionId: 's', keys: ['C-c'] }],
+    ['process', { action: 'write', sessionId: 's', data: '\n' }],
+    ['terminal', { action: 'read' }],
+    ['fs__read_file', { path: 'secrets/key' }],
+    ['read', { path: 'secrets/key' }],
+    ['sessions_send', { message: 'rm secrets/key', command: 'rm secrets/key' }],
+  ])('names no file for %s %j', async (tool, params) => {
+    const calls = installFetchMock(serve);
+    const { api } = await registerPlugin();
+    assert.equal(await call(api, tool, params), undefined);
+    assert.equal(findCall(calls, '/api/guard', 'POST').body.write_paths, undefined);
+  });
+
   it('says on the record that a write could not be named', async () => {
     const calls = installFetchMock(serve);
     const { api } = await registerPlugin({ pluginConfig: { riskScoreDefault: 10 } });

@@ -304,8 +304,10 @@ describe('what a client sends besides the act', () => {
     for (const key of vectors.call_noise) expect(await act({ [key]: 'x' })).toEqual(shell('make'));
   });
 
-  it('sends nothing about an OpenClaw patch that names no file: the plugin refuses it', async () => {
-    expect(await callOpenClaw('apply_patch', { input: '+token=Zx9Zx9Zx9' })).toEqual([]);
+  it('records an OpenClaw patch that names no file as blocked, without its text', async () => {
+    const sent = await callOpenClaw('apply_patch', { input: '+token=Zx9Zx9Zx9' });
+    expect(sent.map((request) => [request.path, request.body.status])).toEqual([['/api/actions', 'blocked']]);
+    expect(JSON.stringify(sent)).not.toContain('Zx9');
   });
 
   it('shows the next line of a command inside a tool input', async () => {

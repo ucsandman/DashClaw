@@ -15,6 +15,7 @@ import shlex
 
 from .code_write_paths import _is_secret
 
+_MAX_ARGUMENTS = 1000000  # characters of arguments, over all commands of the call
 MAX_VALUES = 5000  # more names and commands than this in one call is refused
 _MAX_SIZE = 200000  # and more arguments of any kind
 _MAX_DEPTH = 40
@@ -91,7 +92,7 @@ def read_arguments(tool_name, tool_input):
     spoken = str(tool_input.get("language") or "").lower() if isinstance(tool_input, dict) else ""
     out.runs_here = (bool(_RUNS.intersection(said)) or said in (["command"], ["cmd"])) \
         and not (isinstance(tool_input, dict) and _ELSEWHERE.intersection(str(each).lower() for each in list(tool_input)[:200]))
-    seen = 0
+    seen = handed = 0
 
     def file(value):
         text = value.strip()
@@ -108,7 +109,12 @@ def read_arguments(tool_name, tool_input):
 
     def command(value, beside):
         """The command, with the arguments and the input that stand beside it."""
+        nonlocal handed
         more, typed = given(beside, _ARGUMENTS), given(beside, ("stdin", "input"))
+        handed += len(str(more)) + len(str(typed))
+        if handed > _MAX_ARGUMENTS:
+            out.too_much = "its commands have more than %d characters of arguments" % _MAX_ARGUMENTS
+            return
         if isinstance(value, str) and isinstance(more, str):
             value += " " + more
         elif isinstance(value, str) and more:
@@ -146,7 +152,7 @@ def read_arguments(tool_name, tool_input):
                 out.folder = value
             return
         if not only_reads and (last in _COMMANDS or whole in ("command_line", "shell_command")):
-            if last in ("shell", "bash") and _ONLY_A_SHELL.match(value.strip()) and (len(_COMMANDS.intersection(beside)) > 1 or not given(beside, _ARGUMENTS)):
+            if last in ("shell", "bash") and _ONLY_A_SHELL.match(value.strip()) and (sum(each in beside for each in _COMMANDS) > 1 or not given(beside, _ARGUMENTS)):
                 return  # which shell, not what it does
             command(value, beside)
         elif not only_reads and last in _PROGRAMS and (last not in ("function", "expression") or len(value) > 20):
@@ -167,6 +173,6 @@ def read_arguments(tool_name, tool_input):
     if isinstance(tool_input, dict):
         for each, inner in tool_input.items():
             read(each, inner, 0, tool_input)
-    if only_reads and not out.paths:
+    if only_reads and not (out.paths or out.commands or handed > _MAX_ARGUMENTS):
         out.too_much = None  # nothing in it is written
     return out

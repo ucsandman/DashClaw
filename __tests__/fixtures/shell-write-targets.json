@@ -369,5 +369,18 @@
   {"command": "env -S rm a", "writes": ["a"]},
   {"command": "env -S 'rm -f' a", "writes": ["a"]},
   {"command": "env --split-string=rm a", "writes": ["a"]},
-  {"command": "env -S python3 x.py", "writes": []}
+  {"command": "env -S python3 x.py", "writes": []},
+  {"command": "echo \"$((( a = 1 << 3 ))\nrm a)\"", "writes": ["a"]},
+  {"command": "echo 'cat <<\\EOF > a\nx\nEOF\ntouch b' | sh", "writes": ["a", "b"]},
+  {"command": "echo -e 'touch a\\ntouch b' | bash", "writes": ["a", "b"]},
+  {"command": "env -vS 'rm a'", "writes": ["a"]},
+  {"command": "env -i -S 'rm a' b", "writes": ["a", "b"]},
+  {"command": "case $x in\n@(bash|zsh)) rm a;;\nesac", "writes": ["a"]},
+  {"command": "files=(!(node|dist)); touch a", "writes": ["a"]},
+  {"command": "[[ -n $a && $x > $y ]]", "writes": []},
+  {"command": "[[ ! ( $a == b ) ]]", "writes": []},
+  {"command": "screen -S x -X stuff 'bash'", "writes": [], "unresolved": true},
+  {"command": "files=(\n !(node|dist)\n); touch a", "writes": ["a"]},
+  {"command": "files=(b)\n!(rm a)", "writes": ["a"]},
+  {"command": "echo 'touch x\\\\Ea' | sh", "writes": ["xEa"]}
 ]
