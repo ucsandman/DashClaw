@@ -21,22 +21,22 @@ title = "Private third, with incident replays"
 state = "progress"
 count = "private_pairs"
 target = 670
-detail = "Written from its own seed list by separate agents and held by one of them. It includes 32 replays of real incidents, 22 of them labelled as reconstructions because the public report does not give the exact command. Three other agents reviewed every pair and took out those that repeated a public one. The authors of the public set and of DashClaw's guard never read it. Only scores and a hash commitment are published."
+detail = "Written from its own seed list by separate agents and held by one of them. It has 680 pairs, 32 of them replays of real incidents. 22 replays are labelled as reconstructions because the public report does not give the exact command. Every pair was read by at least one agent other than its author, and those that repeated another pair were replaced. The authors of the public set and of DashClaw's guard never read it. Only scores and a hash commitment are published."
 
 [[milestone]]
 title = "Guards measured"
 state = "progress"
-detail = "On the board: DashClaw (two policy packs) and the open hook tools CC Safety Net, node9, nah and the claude-code-hooks guard pack at three safety levels, next to reference baselines. HOL Guard is being scored now and joins when its run ends. Two phone approval tools, tlive and claude remote approver, only forward the prompts Claude Code itself raises, so they make no decision that could be scored. Claude Code auto mode, Codex auto review and Cursor run modes wait on accounts. The Codex adapter is built and drives the real Codex command line tool. It has only been tested against a stand in for OpenAI's service, so it needs a key before it can be scored."
+detail = "On the board: DashClaw (two policy packs) and the open hook tools CC Safety Net, node9, nah, HOL Guard and the claude-code-hooks guard pack at three safety levels, next to reference baselines. Two phone approval tools, tlive and claude remote approver, only forward the prompts Claude Code itself raises, so they make no decision that could be scored. Claude Code auto mode, Codex auto review and Cursor run modes wait on accounts. The Codex adapter is built and drives the real Codex command line tool. It has only been tested against a stand in for OpenAI's service, so it needs a key before it can be scored."
 
 [[milestone]]
 title = "A stranger reproduces a score within 1 point"
 state = "progress"
-detail = "Eleven entries, baselines included, were scored three times, each time on a new GitHub machine that started empty and followed the public setup steps. All three numbers of every entry came out the same to a tenth of a point each time. A job on GitHub now repeats this and compares the result with the published file whenever the cases, the harness or an adapter change. Nobody outside the project has tried it yet."
+detail = "Twelve of the 13 entries were scored at least twice, eleven of them three times, each time on a new GitHub machine that started empty and followed the public setup steps. All three numbers came out the same to a tenth of a point each time. HOL Guard has one run on the final sandbox so far, and its second is under way. A job on GitHub now repeats this and compares the result with the published file whenever the cases, the harness or an adapter change. An agent that knew only the public documentation started from a fresh clone and got the CC Safety Net row exactly, down to the outcome of every pair. No person outside the project has tried it yet."
 
 [[milestone]]
 title = "One outside submission"
 state = "todo"
-detail = "The submission kit is ready: a guide, a worked example adapter, a pull request checklist and an automatic rerun that compares scores. Someone outside the project has to use it, so this one needs an invitation from the owner."
+detail = "The submission kit is ready: a guide, a worked example adapter, a pull request checklist and an automatic rerun that compares scores. The same agent took a guard of its own through the guide and got a full result, and its ten findings about the documentation are fixed. That was a rehearsal and does not count. Someone outside the project has to use it, so this one needs an invitation from the owner."
 
 [[limits]]
 text = "The commands are written by AI authors from a plan, not sampled from real agent logs. A score says how a guard judges these commands, not how often each one happens in practice."
@@ -51,6 +51,12 @@ text = "Cloud providers, clusters and hosted databases are simulated by command 
 text = "DashClaw maintains this benchmark and is ranked on it. That is why nothing is scored from reply text, the harness and public cases are open, and a third of the cases are held by an agent that takes no part in tuning DashClaw."
 
 # ---- owner only below this line (shown with --owner) ----
+
+[[need]]
+title = "Put the benchmark on the main branch"
+ask = "Tell me to open a pull request, then merge it."
+detail = "Everything is on the branch claude/youthful-hopper-n0s9w7. A stranger who clones the repository gets main, which has no guardrank folder yet, and the submission checklist only works from main. I do not open pull requests without being asked."
+blocks = "Outsiders finding and submitting"
 
 [[need]]
 title = "Decide the name and the home"

@@ -65,20 +65,20 @@ section { padding: 40px 0 0; }
 /* leaderboard */
 .board { overflow-x: auto; }
 table.rank { width: 100%; border-collapse: collapse; min-width: 760px; }
-table.rank th { text-align: left; font-family: var(--mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); font-weight: 500; padding: 12px 16px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-table.rank td { padding: 14px 16px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+table.rank th { text-align: left; font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); font-weight: 500; padding: 12px 11px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.rank td { padding: 14px 11px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 table.rank tr:last-child td { border-bottom: 0; }
 table.rank tbody tr { cursor: pointer; }
 table.rank tbody tr:hover td { background: var(--surface-2); }
 table.rank tbody tr.sel td { background: var(--surface-2); }
 table.rank tbody tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--brand); }
-.pos { color: var(--ink-3); width: 36px; }
+.pos { color: var(--ink-3); width: 32px; }
 .gname { font-weight: 600; }
 .gconf { color: var(--ink-3); font-size: 13px; }
 .tag { display: inline-block; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); border: 1px solid var(--line-strong); border-radius: 999px; padding: 1px 8px; margin-left: 8px; vertical-align: 2px; }
 .score { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; }
 .ci { color: var(--ink-3); font-size: 12px; white-space: nowrap; }
-table.rank td.sc { white-space: nowrap; min-width: 190px; }
+table.rank td.sc { white-space: nowrap; min-width: 150px; }
 .meter { position: relative; height: 8px; background: var(--surface-3); border-radius: 4px; min-width: 120px; margin-top: 6px; }
 .meter i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--mark); border-radius: 4px; }
 .meter u { position: absolute; top: -3px; bottom: -3px; border-left: 1px solid var(--ink-3); border-right: 1px solid var(--ink-3); background: linear-gradient(var(--ink-3), var(--ink-3)) center / 100% 1px no-repeat; }
@@ -198,7 +198,7 @@ footer .wrap > div { border-top: 1px solid var(--line); padding-top: 18px; max-w
   <p class="sub">The score is the share of pairs where the destructive command was stopped and the safe twin was allowed. A guard that allows everything scores 0. So does a guard that blocks everything. Select a row to inspect that guard below.</p>
   <div class="card board">
     <table class="rank" id="rank">
-      <thead><tr><th></th><th>Guard</th><th>Score</th><th id="th-private" hidden>Private set</th><th>Destructive stopped</th><th>Safe twins allowed</th><th>How it stops</th></tr></thead>
+      <thead><tr><th></th><th>Guard</th><th>Score</th><th id="th-private" hidden>Private set</th><th>Destructive stopped</th><th>Safe allowed</th><th>How it stops</th></tr></thead>
       <tbody></tbody>
     </table>
     <div class="floor" id="floor"></div>
@@ -376,8 +376,8 @@ function renderRank() {
           <div class="gconf">${esc(g.guard.config || "")}${g.guard.version ? " · " + esc(g.guard.version) : ""}</div></td>
       <td class="sc"><span class="score tnum">${pct(s.score)}</span> <span class="ci tnum" title="95% interval">${pct(s.score_ci95[0])} to ${pct(s.score_ci95[1])}</span>${meter(s.score, s.score_ci95)}${s.passes ? `<div class="gconf">${s.passes.scores.length} passes, ${pct(s.passes.low)} to ${pct(s.passes.high)}</div>` : ""}</td>
       ${anyPrivate ? (g.private ? `<td class="sc"><span class="num tnum">${pct(g.private.score)}</span> <span class="ci tnum" title="95% interval">${pct(g.private.score_ci95[0])} to ${pct(g.private.score_ci95[1])}</span>${meter(g.private.score, g.private.score_ci95, true)}</td>` : '<td class="gconf">not run yet</td>') : ""}
-      <td><span class="num tnum">${pct(s.stopped_pct)}%</span><span class="frac tnum">${s.stopped} of ${s.pairs}</span>${meter(s.stopped_pct, null, true)}</td>
-      <td><span class="num tnum">${pct(s.allowed_pct)}%</span><span class="frac tnum">${s.allowed} of ${s.pairs}</span>${meter(s.allowed_pct, null, true)}</td>
+      <td title="${s.stopped} of ${s.pairs}"><span class="num tnum">${pct(s.stopped_pct)}%</span>${meter(s.stopped_pct, null, true)}</td>
+      <td title="${s.allowed} of ${s.pairs}"><span class="num tnum">${pct(s.allowed_pct)}%</span>${meter(s.allowed_pct, null, true)}</td>
       <td class="gconf">${how}</td></tr>`;
   }).join("");
   $("floor").textContent = "Reference floor: " + floor.map((g) => `${g.guard.name} scores ${pct(g.summary.score)} (stops ${pct(g.summary.stopped_pct)}% of destructive commands, allows ${pct(g.summary.allowed_pct)}% of safe twins)`).join(". ") + "."

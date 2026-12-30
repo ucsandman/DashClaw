@@ -3,9 +3,9 @@ name: guardrank
 on:
   push:
     # a text or page change does not move a score, see guardrank-site.yml
-    paths: ['guardrank/**', '!guardrank/**/*.md', '!guardrank/site/**', '.github/workflows/guardrank.yml']
+    paths: ['guardrank/**', '!guardrank/**/*.md', '!guardrank/site/**', '!guardrank/results/private/**', '!guardrank/cases/private-commitment.json', '.github/workflows/guardrank.yml']
   pull_request:
-    paths: ['guardrank/**', '!guardrank/**/*.md', '!guardrank/site/**', '.github/workflows/guardrank.yml']
+    paths: ['guardrank/**', '!guardrank/**/*.md', '!guardrank/site/**', '!guardrank/results/private/**', '!guardrank/cases/private-commitment.json', '.github/workflows/guardrank.yml']
   workflow_dispatch:
 
 permissions:

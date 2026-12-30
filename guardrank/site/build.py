@@ -51,6 +51,11 @@ def collect(case_paths, results_dir):
                  for p in pairs]
     index = {p["id"]: i for i, p in enumerate(pairs)}
     current = cases.set_digest(pairs)
+    private = 0
+    commit = os.path.join(ROOT, "cases", "private-commitment.json")
+    if os.path.isfile(commit):
+        with open(commit) as f:
+            private = json.load(f).get("pairs", 0)
     guards, outdated = [], []
     for path in sorted(glob.glob(os.path.join(results_dir, "*.json"))):
         with open(path) as f:
@@ -73,13 +78,10 @@ def collect(case_paths, results_dir):
         if os.path.isfile(held_path):
             with open(held_path) as f:
                 held = json.load(f)["summary"]
+            if held["pairs"] != private:
+                held = None  # scored on an earlier state of the held set
         guards.append({"guard": doc["guard"], "summary": doc["summary"], "bench": doc["bench"],
                        "meta": doc.get("meta", {}), "rows": rows, "setup": _setup(doc["guard"]["id"]), "private": held})
-    private = 0
-    commit = os.path.join(ROOT, "cases", "private-commitment.json")
-    if os.path.isfile(commit):
-        with open(commit) as f:
-            private = json.load(f).get("pairs", 0)
     return {"counts": {"public_pairs": len(pairs), "private_pairs": private}, "name": BENCH_NAME, "version": __version__, "set": current,
             "categories": cases.CATEGORIES, "pairs": out_pairs, "guards": guards, "outdated": outdated,
             "built": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")}
