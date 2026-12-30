@@ -11,16 +11,15 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 const OUT = 'app/lib/stops/verdicts.generated.json';
 
-/** The loader for the guard's TypeScript, or null in an install without dev dependencies. */
-function findTsx(root) {
+/** False in an install without dev dependencies. */
+function hasBundler(root) {
   try {
-    return createRequire(join(root, 'package.json')).resolve('tsx');
+    return Boolean(createRequire(join(root, 'package.json')).resolve('esbuild'));
   } catch {
-    return null;
+    return false;
   }
 }
 
@@ -38,21 +37,25 @@ function contentDate(ctx) {
 export default {
   name: 'stops',
   run(ctx) {
-    const tsx = findTsx(ctx.root);
-    if (!tsx) {
+    if (!hasBundler(ctx.root)) {
       // A production-only install of a release tarball: the output came with it.
-      if (!existsSync(join(ctx.root, OUT))) throw new Error(`stops: tsx is not installed and ${OUT} is missing. Run npm ci with dev dependencies.`);
-      ctx.log(`tsx is not installed, keeping the ${OUT} that is here`);
+      if (!existsSync(join(ctx.root, OUT))) throw new Error(`stops: esbuild is not installed and ${OUT} is missing. Run npm ci with dev dependencies.`);
+      ctx.log(`esbuild is not installed, keeping the ${OUT} that is here`);
       return;
     }
     const dir = mkdtempSync(join(tmpdir(), 'dashclaw-stops-'));
     try {
       const run = spawnSync(process.execPath, [
-        '--import', pathToFileURL(tsx).href, join(ctx.root, 'scripts/stops/generate.mjs'),
+        join(ctx.root, 'scripts/stops/run.mjs'),
         '--stored-contexts', '--out-dir', dir, '--platform-version', ctx.versions.platform, '--date', contentDate(ctx),
       ], { cwd: ctx.root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
       if (run.status !== 0) throw new Error(`stops: ${run.error?.message || run.stderr}`);
-      ctx.write(OUT, readFileSync(join(dir, 'verdicts.generated.json')));
+      const text = readFileSync(join(dir, 'verdicts.generated.json'), 'utf8');
+      // The generator lists a pack that it could not install and goes on. In a
+      // build that would publish pages which silently miss a pack.
+      const [skipped] = JSON.parse(text).skippedPacks;
+      if (skipped) throw new Error(`stops: the policy pack ${skipped.id} could not be installed: ${skipped.reason.slice(0, 300)}`);
+      ctx.write(OUT, text);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
