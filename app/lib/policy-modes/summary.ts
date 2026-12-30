@@ -7,6 +7,7 @@ import { nominalDecision } from './compile';
 import { SHIELDS, matchShieldsToPolicies } from '../../policies/lib/shields';
 import { findInertPolicies, type InertPolicy } from '../inert-policies';
 import { describePolicyScope } from './contract';
+import { ruleScopeProblem } from '../rule-scope';
 import { SHORT_LIST_CAP, isShortListLine, shortListTier, type ShortListTier } from '../guardrails/short-list';
 import { INTERRUPTION_BUDGET_DEFAULTS } from '../posture/loosening';
 import type { GuardPolicyType, DecisionType } from '@/lib/types';
@@ -64,6 +65,8 @@ export interface ShortListLine {
   policy_type: string;
   /** Plain-English one-liner, the same sentence the Sentences lens shows. */
   scope: string;
+  /** Why this rule may never fire, when its host or folder cannot be read. */
+  scopeProblem?: string | null;
   fired30d: number;
   ungrantable: boolean;
   shape_exceptions: string[];
@@ -293,6 +296,7 @@ function buildShortList(
       tier: shortListTier(p.policy_type, parsed),
       policy_type: p.policy_type,
       scope: describePolicyScope(p),
+      scopeProblem: ruleScopeProblem(p.policy_type, parsed),
       fired30d: counts[p.id]?.fired ?? 0,
       ungrantable: parsed.ungrantable === true,
       shape_exceptions: stringList(parsed.shape_exceptions),

@@ -386,9 +386,27 @@ act can't satisfy an Evidence Required policy.
 |--------|-------------|
 | `run_governed(act, params, fn)` | Guard and persist the same scrubbed act, wait if approval is required, claim one exact execution attempt, run `fn()`, then report a one-shot outcome. Raises `ExecutionClaimError` before `fn()` when the claim is not confirmed and `OutcomeConfirmationError` after a successful `fn()` when the completed report is uncertain. |
 
-**Client-side scrub.** Before an `act` is sent, `Authorization`/`Cookie`/`x-api-key`
+**Client-side scrub.** Before an `act` is sent by `guard()`, `create_action()`,
+`run_governed()`, `claim_execution()` or `submit_plan()`, `Authorization`/`Cookie`/`x-api-key`
 header values are stripped and `oc_live_*`/`sk-*`/`ghp_*`/`Bearer …` tokens and
-`password=`/`token=`/`secret=` substrings are masked in command/body excerpts.
+`password=`/`token=`/`secret=` values are masked in commands, scripts, statements,
+URLs and excerpts. The mask ends where the value ends, so whoever reviews
+`deploy --token=abc;reboot` sees `deploy --token=[REDACTED];reboot`. A quoted value
+is masked whole: `--token="a;b"` becomes `--token="[REDACTED]"`. It stays visible
+when it may hold something that runs, such as `"$(reboot)"` or a string given to
+`eval` or `sh -c`.
+
+**One approval, one command.** When a value was masked, the client adds
+`act.fingerprint`: a digest of the original act, keyed with your API key. It is
+part of the approved act, so two commands that differ only inside a masked value
+never share an approval. The value itself is neither sent nor stored. The server
+releases no approval for a masked act without a fingerprint, so a client older
+than this version has to be updated before a masked command that needs approval
+can run.
+Pass the act as it is and let the SDK mask it: an act that already contains
+`[REDACTED]` when it reaches the SDK cannot be approved. `declared_goal` is sent as
+you write it, so keep secrets out of it.
+
 The pure helper is exported for testing: `from dashclaw import scrub_act`. The
 server still re-redacts — this is defense in depth, not the only layer.
 

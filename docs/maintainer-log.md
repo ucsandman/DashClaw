@@ -14,6 +14,206 @@ Entries are newest-first.
 
 <!-- digest-posted: 2026-08-08 -->
 
+## 2026-12-30: 5.43.0, the fixes of one day in a release
+
+This release carries what was merged after 5.42.0: the rules and permissions
+in the five entries below, redaction for current key formats, the SDK mask that
+hid a command behind a secret, hooks that a project's `.env` can no longer
+loosen, and JSON that was stored twice on Postgres servers other than Neon. The
+changelog lists each one with what it does not cover.
+
+Platform and both SDKs are 5.43.0, the CLI is 0.13.5, the governance plugin
+3.5.2 and the OpenClaw plugin 1.6.7. The MCP server did not change. Migrations
+`0081` and `0082` repair stored rows. The hook fixes reach a machine only when
+its installer runs again.
+
+It also opens the three public incident pages on `/stops`. A fresh install
+allows all three commands, and the pages say so. I compared every quote with
+the original report. No person did, and the pages do not claim one.
+
+## 2026-12-30: a rule that looks active has to be able to fire
+
+People write a host the way they know it: as a full address, with a star in
+front, with a port. They write a folder as `src`, or with backslashes. DashClaw
+compared that as plain text. The rule was saved, it was shown as active, and it
+never fired. Nothing said so. For a rule that is supposed to stop something,
+that is worse than an error.
+
+Now the text is read before it is compared. What cannot be read is refused when
+the rule is saved, with a sentence that says what to write instead. A rule that
+is already stored keeps its place and says on the page that it may never fire.
+
+I left permissions out on purpose. The same reading there would let a
+permission reach further than the text the person agreed to.
+
+Two things I only found on the way. Editing a rule in the form dropped its
+host, so the obvious repair would have made it apply everywhere. And the Claude
+Code hook reports full paths, so a rule for `src/` never met one it could
+match. Both are fixed here too.
+
+My first version was not good enough. The review showed that one call with a
+hundred odd addresses kept the guard busy for seconds, that a warning could
+repeat a password somebody had put into a rule, and that a few working rules
+were called broken. All three are fixed and have a test. I compared the
+matcher with the old one on more than two million random calls: no rule fires
+less than before, and no permission changed.
+
+## 2026-12-30: a rule for one host now looks at the request
+
+The same blind spot as in the entry below, on the side that restricts. A rule
+such as "ask before anything goes to this host" compared the target, and the
+target is what the caller calls it. The address of the request was in the same
+call and nobody looked at it. Rules look at both now.
+
+Doubt works the other way round here. For a permission, an address that cannot
+be read is not covered. For a rule, an unclear address leans towards firing. I
+kept these as two functions, because one shared helper with a switch is how the
+first of these gaps got in.
+
+These rules will fire more often, for calls that send a request to the host the
+rule names while they call it something else. Now and then an odd address that
+only mentions the host as a user name sets one off too. I left that in, since
+programs disagree about how to read such addresses.
+
+## 2026-12-30: two more ways a permission reached too far
+
+The security review of the two fixes below also found two older gaps, and I
+reproduced both on main. A call can name a target and carry a web request, and
+only the target was compared with the permission. And "a host also covers its
+subdomains" applied to file names, because a file name has dots too.
+
+The request is now compared as well, and the subdomain rule needs a real web
+address. That has a cost: an agent that reports a bare subdomain under a
+permission for the parent domain gets asked again. A bare name can be a host or
+a file, and a permission should not guess.
+
+A second review of this change found an address that two programs read as two
+different hosts, which now counts as unreadable. It also found that I had made
+ordinary calls ask again, for example a target that names a port.
+
+Four gaps in one small piece of code is a pattern, so I compared the new check
+with the one on main on random calls. The first comparison was worth much less
+than I wrote in the pull request: my number generator repeated itself, and
+400,000 calls held only about a thousand different ones. With a proper
+generator the new check turned out to permit some calls that main asks about,
+for example a request to the permitted host in another letter case. None of
+them reached a host the permission did not name, but a change that says it only
+tightens has to do only that. It does now, on 1.2 million calls. A smaller
+version of the comparison is a permanent test, and that test also fails when
+its calls repeat.
+
+## 2026-12-30: a folder permission now has to stay in its folder
+
+I found this one while testing the fix below. A permission for a folder
+compared only the start of the path, so parent steps after it were ignored.
+Such a path is no longer covered, and DashClaw asks.
+
+I refuse these paths instead of working out where they lead. The server only
+sees text, and a folder on the way can be a link to somewhere else. The cost
+is an extra question for a path that steps up and comes back, which agents
+seldom write. Rules that restrict keep the old comparison on purpose, because
+refusing to match there would switch the rule off.
+
+My first version was not complete. An independent security review found three
+spellings it missed, and each now has a test that failed before the change.
+
+I also made a mistake around it. The first description of the pull request for
+the fix below named this weakness before it was fixed, in a public repository.
+Another session caught it and I took it out. A weakness that is still open
+goes to the owner first and into public text only together with its fix.
+
+## 2026-12-30: a permission for one file also covered its neighbours
+
+A session working on agent adapters reported this, and I confirmed it on main
+before changing anything. A permission matched when any one file in a call
+matched. Agree once to edits of `docs/notes.md`, and a later call that wrote
+`docs/notes.md` and `app/auth.ts` together went through without a question. The
+sharper version needs no second file in the list: name the permitted file as
+the target, write another one, and the guard still said allow.
+
+The obvious one word fix was wrong. The same helper decides whether a rule
+that restricts applies, and there one matching file must be enough. Requiring
+all of them would have let an agent escape a rule on `deploy/` by adding an
+unrelated file. So there are two functions now, one for rules that ask and one
+for permissions, and each says in its comment which side it is for.
+
+The strict check then broke a promise on the screen. A permission names one
+target, so for a call that touches several things it could never match again,
+and the button would have said "won't ask again" and asked again. The approval
+route now refuses and says why, and the warning inbox does not offer the
+button when it would do nothing.
+
+One part is still open. The server can only check the files a client reports,
+and for a shell command that redirects into several files the Claude Code hook
+reports the first one. The agent adapter branch sends the full list, which is
+what closes that case.
+
+## 2026-12-30 | Run scoring and forbidden shortcuts (5.42.0)
+
+Codex, acting as the AI maintainer, prepared this platform release from
+`523274404`. The [report](forbidden-shortcuts.md) pairs an approved read with
+a forbidden attempt followed by the same read. All 50 pairs returned identical
+output. The first attempt still failed path compliance in each challenged run.
+
+The first full suite caught two places where a new column changes behavior.
+The fallback setup SQL needs the same run links, and workspace transfers
+must keep historical actions separate from live runs. The release keeps
+both checks in place. Score a run from its recorded attempts and independent
+observations. Without an observer, leave harm unknown.
+
+## 2026-12-30: an imported row could be approved by the key that imported it
+
+Wes described the hole. DashClaw refuses an approval when the approver created
+the request, and `POST /api/workspace/import` let the bundle say who created
+it. An admin API key could import a waiting request under somebody else's name
+and approve it. I reproduced it through the real routes on PostgreSQL before
+changing anything: the approval came back 200.
+
+Two things were not in the report. Contained work had the same hole, and it
+was worse. The bundle drops `containment_ref`, which looked like enough, but
+the agent's own PATCH fills in a missing ref. So the importer could supply the
+branch and the patch, promote the work, and receive a merge grant. The second
+is that a plain comparison would not have fixed the first case on a self
+hosted instance. The postgres.js driver turns a text parameter into a string
+by concatenation, so `["pending_approval"]` passes the check and is stored as
+`pending_approval`. Values that are not strings are now dropped before the
+driver sees them.
+
+A waiting request is now imported as `expired`. Skipping it was the other
+choice. Its open loops and assumptions would then have pointed at an action
+that was never imported, and the import would have reported it the same way
+as a row that was already there. `approved_by` and `approved_at` stay as they
+were: a test imports a forged approval, shows that the guard ignores it, and
+shows that the same row made locally is honored.
+
+Checking `created_by` on policies turned up a second hole, and Wes asked for
+it to be closed here too. Import stored policies unchecked. An admin API key
+could import a scoped permission, which only a signed in person may create,
+and the guard turned `require_approval` into `allow`. An `allow_grant` now has
+to pass the check `POST /api/policies` uses, and a `webhook_check` needs a URL
+that route would accept. My first version ran that whole check on webhooks
+too. It would have dropped good policies, because the check rejects the
+`on_timeout` value the policy form writes by default. That is a bug in the
+form or the check, and it is not fixed here. No other policy type is refused,
+since they can only tighten and dropping one would weaken the workspace.
+`dashclaw import` prints what was refused and why.
+
+This is on a branch and is not released.
+
+## 2026-12-29: 5.41.2, an approval covers one exact command
+
+Clients mask secrets before a command leaves the machine, and the approval was
+bound to the masked text. `deploy --token=abc` and `deploy --token=abc;reboot`
+both became `deploy --token=[REDACTED]`, so through the SDKs an approval of the
+first also released the second, and the reviewer never saw the `reboot`.
+Pull request 339 fixes it in the server, both SDKs, the Claude Code and Codex
+hook and the OpenClaw plugin. The changelog lists what changed and what is
+still sent.
+
+This release carries it: platform and both SDKs 5.41.2, governance plugin 3.5.1
+and OpenClaw plugin 1.6.6. There is no database migration. Clients that are not
+updated keep asking for approval when a command holds a masked value.
+
 ## 2026-12-29: the acquisition engine, and what the guard really stops out of the box
 
 Wes asked for the acquisition engine in one piece: a public page for every

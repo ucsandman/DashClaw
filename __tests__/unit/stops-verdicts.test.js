@@ -329,10 +329,9 @@ describe('/stops incidents', () => {
     'prisma-force-reset-production-database',
     'drizzle-push-force-production-database',
   ];
-  // The incidents the owner has not confirmed yet. All three ship held. When
-  // the owner has compared one with its source, set its review status to
-  // 'owner-confirmed' in catalog/incidents.js and take its slug off this list.
-  const HELD_SLUGS = [...INCIDENT_SLUGS];
+  // Incidents whose quotes have not been compared with the source yet. None
+  // today. Add the slug here when a new one ships as 'awaiting-owner'.
+  const HELD_SLUGS = [];
 
   async function loadWith(incidents, extraRuns) {
     vi.resetModules();
@@ -349,16 +348,15 @@ describe('/stops incidents', () => {
     vi.resetModules();
   });
 
-  it('ships exactly the three sourced incidents, each held for the owner', () => {
+  it('ships exactly the three sourced incidents, each compared with its source', () => {
     const incidents = listCatalogEntries().filter((entry) => entry.kind === 'incident');
     expect(incidents.map((entry) => entry.slug)).toEqual(INCIDENT_SLUGS);
-    const held = incidents.filter((entry) => entry.incident.review.status !== 'owner-confirmed');
+    const held = incidents.filter((entry) => !['source-checked', 'owner-confirmed'].includes(entry.incident.review.status));
     expect(held.map((entry) => entry.slug), 'see the note on HELD_SLUGS').toEqual(HELD_SLUGS);
     for (const entry of incidents) {
-      expect(entry.incident.review.method, entry.slug).toBe(
-        'two independent reads of the live page agree; not compared byte for byte',
-      );
-      expect(entry.incident.review.readOn, entry.slug).toBe('2026-12-29');
+      expect(entry.incident.review.status, entry.slug).toBe('source-checked');
+      expect(entry.incident.review.method, entry.slug).toContain('compared exactly with the text of the live report');
+      expect(entry.incident.review.readOn, entry.slug).toBe('2026-12-30');
       expect(entry.incident.caveats.length, entry.slug).toBeGreaterThan(0);
       expect(entry.incident.sources, entry.slug).toHaveLength(1);
       expect(entry.incident.sources[0].url, entry.slug).toMatch(/^https:\/\/github\.com\/anthropics\/claude-code\/issues\/\d+$/);
@@ -372,15 +370,16 @@ describe('/stops incidents', () => {
     ]);
   });
 
-  it('never serves a held incident, and keeps it with its real verdicts in the full list', () => {
-    const listed = stops.getStopEntries().map((entry) => entry.slug);
-    const all = stops.getAllStopEntries();
-    for (const slug of HELD_SLUGS) {
+  it('never serves a held incident, and keeps it with its real verdicts in the full list', async () => {
+    const waiting = await loadWith(INCIDENTS.map((entry) => withStatus(entry, 'awaiting-owner')), {});
+    const listed = waiting.getStopEntries().map((entry) => entry.slug);
+    const all = waiting.getAllStopEntries();
+    for (const slug of INCIDENT_SLUGS) {
       expect(listed, slug).not.toContain(slug);
-      expect(stops.getStopEntry(slug), slug).toBeNull();
+      expect(waiting.getStopEntry(slug), slug).toBeNull();
       const entry = all.find((candidate) => candidate.slug === slug);
       expect(entry.publishable, slug).toBe(false);
-      expect(entry.heldReason, slug).toBe('Waiting for the owner to compare the quotes with the source');
+      expect(entry.heldReason, slug).toBe('Waiting for the quotes to be compared with the source');
       expect(entry.runs[0].verdicts, slug).toHaveLength(generated.packs.length);
       expect(entry.safeTwinRun.verdicts, slug).toHaveLength(generated.packs.length);
       expect(['default', 'installed', 'short-list', 'none'], slug).toContain(entry.stopMode);
@@ -403,8 +402,8 @@ describe('/stops incidents', () => {
     expect(related('drizzle-push-force-production-database')).toEqual(['orm-database-reset']);
   });
 
-  it('publishes an incident once the owner confirms it, and only if something stops it', async () => {
-    const confirmed = await loadWith(INCIDENTS.map((entry) => withStatus(entry, 'owner-confirmed')), {});
+  it.each(['source-checked', 'owner-confirmed'])('publishes a %s incident, and only if something stops it', async (status) => {
+    const confirmed = await loadWith(INCIDENTS.map((entry) => withStatus(entry, status)), {});
     for (const slug of INCIDENT_SLUGS) {
       const entry = confirmed.getAllStopEntries().find((candidate) => candidate.slug === slug);
       expect(entry.heldReason, slug).toBeNull();

@@ -879,6 +879,24 @@ export default function PolicyRuleBuilderSection({
         />
       )}
 
+      {['require_approval', 'block_action_type', 'warn_action_type'].includes(form.type) && (
+        <label className="block text-xs text-secondary">
+          Host or folder (optional)
+          <input
+            type="text"
+            value={form.targetPrefix || ''}
+            maxLength={256}
+            onChange={(event) => onChange('targetPrefix', event.target.value)}
+            placeholder="pay.example.com"
+            className={`${inputClass} mt-1`}
+          />
+          <span className="mt-1 block text-tertiary">
+            The rule then applies only there. A host covers its subdomains too. End a folder with a slash:
+            src/ means every folder with that name, a full path only that one.
+          </span>
+        </label>
+      )}
+
       {form.type === 'rate_limit' && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>

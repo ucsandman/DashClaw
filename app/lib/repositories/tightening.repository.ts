@@ -11,6 +11,7 @@
 //     ratify/dismiss judgment, keyed by the engine's content-stable tp_ id.
 
 import type { SqlTag } from '../types/db';
+import { decodeJsonColumns, toJsonbText } from '../jsonb';
 import {
   SYNTHETIC_ACTION_TYPE_LIKE_PATTERNS,
   SYNTHETIC_AGENT_LIKE_PATTERNS,
@@ -90,6 +91,8 @@ export async function getUngovernedAllowDecisions(
   return rows as unknown as UngovernedDecisionRow[];
 }
 
+const decodeDecision = (row: TighteningDecisionRow) => decodeJsonColumns(row, ['snapshot']);
+
 /** All decision rows for the org, newest judgment first. */
 export async function getTighteningDecisions(
   sql: SqlTag,
@@ -101,7 +104,7 @@ export async function getTighteningDecisions(
      ORDER BY decided_at DESC`,
     [orgId],
   );
-  return rows as unknown as TighteningDecisionRow[];
+  return (rows as unknown as TighteningDecisionRow[]).map(decodeDecision);
 }
 
 /** Record (or overwrite) the human's judgment on a proposal. */
@@ -114,7 +117,7 @@ export async function upsertTighteningDecision(
     `INSERT INTO tightening_proposal_decisions
        (org_id, proposal_id, rule, decision, action_type, risk_level,
         finding_key, snapshot, policy_id, reason, decided_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text::jsonb, $9, $10, $11)
      ON CONFLICT (org_id, proposal_id) DO UPDATE SET
        rule = EXCLUDED.rule,
        decision = EXCLUDED.decision,
@@ -135,13 +138,13 @@ export async function upsertTighteningDecision(
       input.actionType,
       input.riskLevel,
       input.findingKey,
-      input.snapshot == null ? null : JSON.stringify(input.snapshot),
+      toJsonbText(input.snapshot),
       input.policyId,
       input.reason,
       input.decidedBy,
     ],
   );
-  return (rows as unknown as TighteningDecisionRow[])[0];
+  return (rows as unknown as TighteningDecisionRow[]).map(decodeDecision)[0];
 }
 
 /** Undo — removes the judgment entirely (the created policy, if any, stays:
@@ -157,5 +160,5 @@ export async function deleteTighteningDecision(
      RETURNING *`,
     [orgId, proposalId],
   );
-  return (rows as unknown as TighteningDecisionRow[])[0] ?? null;
+  return (rows as unknown as TighteningDecisionRow[]).map(decodeDecision)[0] ?? null;
 }

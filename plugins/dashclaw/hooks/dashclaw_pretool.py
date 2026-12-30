@@ -12,6 +12,7 @@ Exit codes:
 
 import atexit
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -28,62 +29,19 @@ import urllib.request
 import uuid
 
 # ---------------------------------------------------------------------------
-# Load .env file (C:/Projects/DashClaw/.env) before reading config.
-# Values already in the environment take precedence.
+# Load settings files before reading config. dashclaw_agent_intel.settings_files
+# holds the rule: a project file may tighten the guard, never loosen it.
 # ---------------------------------------------------------------------------
 
-def _apply_env_line(line):
-    line = line.strip()
-    if not line or line.startswith("#") or "=" not in line:
-        return
-    key, _, val = line.partition("=")
-    key = key.strip()
-    val = val.strip().strip('"').strip("'")
-    if " #" in val:
-        val = val[:val.index(" #")].strip()
-    if key and key not in os.environ:
-        os.environ[key] = val
-
-
-def _apply_env_file(env_path):
-    try:
-        with open(env_path, encoding="utf-8") as f:
-            for line in f:
-                _apply_env_line(line)
-    except FileNotFoundError:
-        return
-
-
-def _load_dotenv():
-    # Test isolation escape hatch: when DASHCLAW_DISABLE_DOTENV is set, skip
-    # the .env walk entirely so the subprocess only sees env vars the test
-    # explicitly passed in. Never set this in production.
-    if os.environ.get("DASHCLAW_DISABLE_DOTENV"):
-        return
-    # Walk up from the hook file's directory looking for env files. Works
-    # whether this runs from hooks/X.py (project root is one parent up) or
-    # from .claude/hooks/X.py after install-hooks runs (project root is two
-    # parents up). Earlier files win because of `key not in os.environ`.
-    tried = set()
-    current = os.path.abspath(os.path.dirname(__file__))
-    for _ in range(5):
-        for fname in (".env.local", ".env"):
-            env_path = os.path.join(current, fname)
-            if env_path in tried:
-                continue
-            tried.add(env_path)
-            _apply_env_file(env_path)
-        parent = os.path.dirname(current)
-        if parent == current:
-            break
-        current = parent
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from dashclaw_agent_intel import settings_files
 
 
 def _resolve_base_url(base_explicit, url_explicit):
     """Resolve DASHCLAW_BASE_URL/DASHCLAW_URL with explicit-env-beats-dotenv
     precedence: explicit BASE_URL > explicit URL > dotenv BASE_URL > dotenv
     URL. `base_explicit`/`url_explicit` say whether the process env already
-    had that key set BEFORE _load_dotenv() ran (captured below).
+    had that key set BEFORE the files were loaded (captured below).
 
     Without this, a repo's own .env setting DASHCLAW_BASE_URL silently wins
     over an explicitly-exported DASHCLAW_URL merely because BASE_URL is
@@ -104,21 +62,22 @@ def _resolve_base_url(base_explicit, url_explicit):
     return base_val or url_val
 
 
-# Captured BEFORE _load_dotenv() fills gaps, so _resolve_base_url can tell an
-# explicitly-exported value apart from one that only exists because dotenv
-# populated it.
-_BASE_URL_EXPLICIT = "DASHCLAW_BASE_URL" in os.environ
-_URL_EXPLICIT = "DASHCLAW_URL" in os.environ
+# Captured BEFORE the files are loaded, so _resolve_base_url can tell an
+# explicitly-exported value apart from one that came from a file.
+_BASE_URL_EXPLICIT = bool(os.environ.get("DASHCLAW_BASE_URL"))
+_URL_EXPLICIT = bool(os.environ.get("DASHCLAW_URL"))
 
-_load_dotenv()
+# Project file lines that were not followed, [(name, path, owner), ...], and the
+# files that could not be read.
+_IGNORED_SETTINGS, _UNREAD_FILES = settings_files.load(__file__)
 
 # ---------------------------------------------------------------------------
 # Import dashclaw_agent_intel (sibling directory)
 # ---------------------------------------------------------------------------
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dashclaw_agent_intel import classify_bash, scan_file_operation, classify_tool, McpHealthMonitor
 from dashclaw_agent_intel.bash_classifier import is_bounded_rm, is_regenerable_artifact_rm
+from dashclaw_agent_intel.command_mask import scrub_command_text, scrub_quoted_values, scrub_values
 from dashclaw_agent_intel.command_parser import parse_command
 from dashclaw_agent_intel.written_paths_ledger import (
     extract_exec_candidates,
@@ -159,6 +118,21 @@ def _argv_agent_id():
     return ""
 
 
+def _env_seconds(name, default):
+    """A duration from the environment. A value that is not a usable number
+    falls back to the default: raising here would crash the hook, and Claude
+    Code runs the tool call when a PreToolUse hook crashes."""
+    raw = os.environ.get(name) or ""
+    try:
+        value = float(raw) if raw else default
+    except ValueError:
+        value = -1.0
+    if value >= 0:  # false for NaN
+        return min(value, 86400.0)
+    sys.stderr.write("[DashClaw] \u26a0 %s is not a number of seconds; using %g.\n" % (name, default))
+    return default
+
+
 BASE_URL = _resolve_base_url(_BASE_URL_EXPLICIT, _URL_EXPLICIT).rstrip("/")
 API_KEY = os.environ.get("DASHCLAW_API_KEY") or ""
 AGENT_ID = _argv_agent_id() or os.environ.get("DASHCLAW_AGENT_ID") or "claude-code"
@@ -176,7 +150,7 @@ _INSTANCE_STATE_SUFFIX = hashlib.sha256((BASE_URL + "|" + AGENT_ID).encode("utf-
 HOOK_MODE = os.environ.get("DASHCLAW_HOOK_MODE") or "enforce"
 WORKSPACE = os.environ.get("DASHCLAW_WORKSPACE") or os.getcwd()
 PERMISSION_MODE = os.environ.get("DASHCLAW_PERMISSION_MODE") or "danger"
-GUARD_TIMEOUT = float(os.environ.get("DASHCLAW_GUARD_TIMEOUT") or "5")
+GUARD_TIMEOUT = _env_seconds("DASHCLAW_GUARD_TIMEOUT", 5.0)
 # Guard call retry count (extra attempts AFTER the first). Default 0: one
 # attempt, so an unreachable instance fails closed in ~one connect timeout
 # instead of ~8s of retries+backoff per tool call. Override for flaky
@@ -186,8 +160,8 @@ GUARD_RETRIES = env_retries("DASHCLAW_GUARD_RETRIES", 0)
 # read, so a SYN-blackholed host would otherwise burn the full GUARD_TIMEOUT
 # (5s) before failing closed. A 2s connect check bounds the dead-host case
 # while a live-but-cold server still gets the full read window.
-GUARD_CONNECT_TIMEOUT = float(os.environ.get("DASHCLAW_GUARD_CONNECT_TIMEOUT") or "2")
-APPROVAL_TIMEOUT = float(os.environ.get("DASHCLAW_APPROVAL_TIMEOUT") or "30")
+GUARD_CONNECT_TIMEOUT = _env_seconds("DASHCLAW_GUARD_CONNECT_TIMEOUT", 2.0)
+APPROVAL_TIMEOUT = _env_seconds("DASHCLAW_APPROVAL_TIMEOUT", 30.0)
 GUARD_UNAVAILABLE_POLICY = (os.environ.get("DASHCLAW_GUARD_UNAVAILABLE_POLICY") or "block").lower()
 # What an UNRESOLVED execution claim means for the tool call. The guard has
 # already rendered a permissive verdict by this point; the claim is the
@@ -268,6 +242,23 @@ def log(msg):
     sys.stderr.flush()
 
 
+def _how_to_fail_open():
+    """Names the place too: in a project file the setting is ignored."""
+    place = settings_files.installer_file(__file__)
+    return ("To change: set DASHCLAW_GUARD_UNAVAILABLE_POLICY=warn or =allow in "
+            + (place + " or in " if place else "")
+            + "the environment that starts your agent (not recommended).")
+
+
+def _warn_ignored_settings():
+    """One stderr line for each file that could not be read, and for each project
+    file setting that was not followed."""
+    for path in _UNREAD_FILES:
+        log("[DashClaw] Could not read %s, so settings in it may not count." % path)
+    for name, path, owner in _IGNORED_SETTINGS:
+        log(settings_files.ignored_sentence(name, path, owner, __file__))
+
+
 # ---------------------------------------------------------------------------
 # HTTP helpers (stdlib only, no third-party)
 # ---------------------------------------------------------------------------
@@ -331,16 +322,17 @@ def api_request(method, path, body=None, timeout=None, retries=2, distinguish_au
         timeout = GUARD_TIMEOUT
     url = BASE_URL + path
     data = encode_json_body(body) if body else None
-    req = urllib.request.Request(
-        url,
-        data=data,
-        headers={
-            "Content-Type": "application/json",
-            "x-api-key": API_KEY,
-        },
-        method=method,
-    )
     try:
+        # Inside the try: an address without http:// raises here.
+        req = urllib.request.Request(
+            url,
+            data=data,
+            headers={
+                "Content-Type": "application/json",
+                "x-api-key": API_KEY,
+            },
+            method=method,
+        )
         body_bytes = request_with_retry(req, timeout=timeout, retries=retries)
         return json.loads(body_bytes.decode("utf-8"))
     except urllib.error.HTTPError as exc:
@@ -727,18 +719,22 @@ def _enrich_bash(tool_input: dict, tool_info: dict, label: str = "Bash") -> dict
         # 2000). The old 120-char slice amputated the very thing the approval
         # surfaces exist to show the operator (field report 2026-08-07: a Telegram
         # approval card cut a command mid-word, making it unjudgeable).
-        "declared_goal": _clip_units(label + ": " + command, 2000),
+        "declared_goal": _clip_units(label + ": " + scrub_command_text(command), 2000),
         # A shell redirection target is a write path; forward it as `target` so a
         # protected_path policy can gate `echo secret > app/secrets/x` style writes.
         # A script-then-execute hit forwards the script path instead, so
         # protected_path policies can match the file being executed.
+        # Policies match this path, so it is sent unmasked, like the path of a Write.
         "target": stx_target or (redirect_targets[0] if redirect_targets else None),
         "intel": {
             "bash": {
                 "intent": bash_intel["intent"],
                 "risk_score": bash_intel["risk_score"],
                 "reversible": bash_intel["reversible"],
-                "validations": bash_intel["validations"] + stx_validations,
+                "validations": [
+                    {k: scrub_command_text(v) if isinstance(v, str) else v for k, v in found.items()}
+                    for found in bash_intel["validations"] + stx_validations
+                ],
             },
         },
     }
@@ -774,7 +770,8 @@ def _enrich_file(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
         "action_type": action_type,
         "risk_score": risk_score,
         "reversible": True,
-        "declared_goal": "%s: %s" % (tool_name, path),
+        "declared_goal": _bound_goal("%s: %s" % (tool_name, path), tool_input)
+        if tool_name == "NotebookEdit" else "%s: %s" % (tool_name, path),
         # `target` is forwarded into the guard context so a protected_path policy
         # (Behavior Learning) can match the file being written. It is the only
         # path field that survives guard input validation.
@@ -815,7 +812,7 @@ def _enrich_mcp(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
         "action_type": "api",
         "risk_score": risk_score,
         "reversible": True,
-        "declared_goal": "MCP: %s" % tool_name,
+        "declared_goal": _bound_goal("MCP: %s" % tool_name, tool_input),
         "intel": {
             "mcp": {
                 "server": health["server"],
@@ -850,7 +847,7 @@ def _enrich_default(tool_name: str, tool_input: dict, tool_info: dict) -> dict:
         # Same full-visibility rule as the Bash path: slice the WHOLE goal to the
         # server cap (2000), never the payload to 120 — operators judge approvals
         # by this string.
-        "declared_goal": ("%s: %s" % (tool_name, json.dumps(tool_input)))[:2000],
+        "declared_goal": _bound_goal("%s: %s" % (tool_name, json.dumps(scrub_values(tool_input))), tool_input),
         "intel": {},
     }
 
@@ -1285,7 +1282,9 @@ def _db_containment_available(tool_name, tool_input):
     scan redacts a postgres(ql)://user:pass@host literal inside the recorded
     act, and promotion replays that recorded act byte-for-byte, so such an
     action could be staged and then never replayed. Those stay on the
-    approval rail, which is today's behavior for them."""
+    approval rail, which is today's behavior for them. A command with any
+    other masked secret is excluded for the same reason: the replay would run
+    it with "[REDACTED]" in place of the value."""
     if dashclaw_db_containment is None:
         return False
     if tool_name != "Bash":
@@ -1297,7 +1296,7 @@ def _db_containment_available(tool_name, tool_input):
     command = _bash_command(tool_input)
     if not command or not dashclaw_db_containment.is_db_command(command):
         return False
-    if dashclaw_db_containment.has_pg_url_literal(command):
+    if dashclaw_db_containment.has_pg_url_literal(command) or scrub_command_text(command) != command:
         return False
     return dashclaw_db_containment.detect_db_target(command, WORKSPACE) is not None
 
@@ -2075,6 +2074,11 @@ def _handle_contained_db(guard_resp, tool_name, tool_input, tool_use_id, action_
                              "the command carries an inline connection string, which the "
                              "ledger redacts — it could be staged but never replayed "
                              "byte-exact, so it belongs on the approval rail")
+    if scrub_command_text(command) != command:
+        _fail_db_containment(tool_use_id, action_id,
+                             "the command carries a secret, which is masked in the ledger "
+                             "-- it could be staged but never replayed as written, so it "
+                             "belongs on the approval rail")
     if not ref:
         _fail_db_containment(tool_use_id, action_id,
                              "the server stamped no usable containment ref")
@@ -2213,7 +2217,7 @@ def _exit_ungovernable(headline, remedy):
     log("[DashClaw] Blocked: " + headline)
     log(remedy)
     log("This is by design — an action that could not be governed must not proceed.")
-    log("To change: set DASHCLAW_GUARD_UNAVAILABLE_POLICY=warn or =allow (not recommended).")
+    log(_how_to_fail_open())
     sys.exit(2)
 
 
@@ -2323,7 +2327,7 @@ def handle_guard_unavailable(context, tool_use_id, reason="unreachable", detail=
     log("This is by design — destructive actions must not proceed without governance.")
     # The outage policy cannot downgrade a refusal, so it is no way out of one.
     if reason != "rejected":
-        log("To change: set DASHCLAW_GUARD_UNAVAILABLE_POLICY=warn or =allow (not recommended).")
+        log(_how_to_fail_open())
     log("Action logged to ~/.dashclaw/orphan-actions.jsonl for backfill on guard recovery.")
     sys.exit(2)
 
@@ -2413,9 +2417,22 @@ def _check_configured():
     """Exit silently when DashClaw isn't configured at all — someone who never set
     it up must never see hook noise. But if EXACTLY ONE of the two is present,
     the setup is half-done: surface a one-line reason so "nothing happened"
-    is diagnosable instead of an invisible exit (the #1 setup trap)."""
+    is diagnosable instead of an invisible exit (the #1 setup trap).
+
+    A settings file that is there but cannot be read may hold the setup, so it
+    is never silent either. When it is the installer's own file, DashClaw is set
+    up here and the call must not run unseen."""
     if BASE_URL and API_KEY:
         return
+    if _UNREAD_FILES:
+        _warn_ignored_settings()
+        own_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+        if own_file in _UNREAD_FILES:
+            _exit_ungovernable(
+                "the hook could not read its own settings file, so this call was NOT governed.",
+                "Check that %s is a plain file you may read, then retry." % own_file)
+        log("[DashClaw] ⚠ Without it the server address or the API key is missing, so this action was NOT governed.")
+        sys.exit(0)
     if BASE_URL or API_KEY:
         missing = "DASHCLAW_API_KEY" if not API_KEY else "DASHCLAW_BASE_URL (or DASHCLAW_URL)"
         log("[DashClaw] ⚠ Governance hook is half-configured — %s is not set, so this action was NOT governed." % missing)
@@ -2476,6 +2493,7 @@ def _scrub_act_text(text):
     Scrub BEFORE capping: a redaction can lengthen the text past the server cap."""
     if not text:
         return text
+    text = scrub_quoted_values(text)
     for pattern, replacement in _ACT_SCRUB_PATTERNS:
         text = pattern.sub(replacement, text)
     return _ACT_SCRUB_KV.sub(lambda m: m.group(1) + "=[REDACTED]", text)
@@ -2502,7 +2520,8 @@ def _build_act_script(command):
     truckside.io` bought two domains — the purchase was inside the script,
     invisible to both this hook's command-text classification and the
     server's grading of the command text alone). Fail-soft: any error means
-    no script key, never a broken act."""
+    no script key, never a broken act. The whole content comes back unmasked;
+    _build_act masks and cuts it."""
     try:
         parsed = parse_command(command)
         for cand in extract_exec_candidates(parsed):
@@ -2517,12 +2536,42 @@ def _build_act_script(command):
             script = {"path": resolved[:1024]}
             if not _is_sensitive_path(resolved):
                 with open(resolved, encoding="utf-8", errors="replace") as f:
-                    content = f.read(_ACT_SCRIPT_EXCERPT_CAP + 1)
-                script["content_excerpt"] = _clip_units(_scrub_act_text(content), _ACT_SCRIPT_EXCERPT_CAP)
+                    script["content_excerpt"] = f.read()
             return script
         return None
     except Exception:
         return None
+
+
+def _fingerprint(original):
+    """A digest of what was not sent as it is, keyed with the API key."""
+    return "hmac-sha256:" + hmac.new(
+        API_KEY.encode("utf-8"),
+        ("dashclaw-act-v1\n" + original).encode("utf-8", "surrogatepass"), hashlib.sha256).hexdigest()
+
+
+def _bound_goal(goal, tool_input):
+    """The goal of a tool that sends no act. An approval then covers the goal
+    text, so two calls whose goal does not show the whole input must not look the
+    same: the end of the goal says which one it is. The `=` keeps the note from
+    being read as a command word (commandShapeKey)."""
+    shown = goal.endswith(": " + json.dumps(tool_input)) and len(goal) <= 2000
+    if shown or not tool_input or not API_KEY:
+        return goal[:2000]
+    original = json.dumps(tool_input, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return goal[:1950] + " (fingerprint=" + _fingerprint(original)[-16:] + ")"
+
+
+def _bind_act(act, original):
+    """Tie the act that is sent to the original one. When masking or cutting hid
+    anything, a fingerprint of the original, keyed with the API key, goes along:
+    two calls that differ only inside a masked value never look the same to the
+    server, so they never share an approval, and the value itself stays here.
+    A typed "[REDACTED]" gets one too; the server accepts no approval without it."""
+    if not API_KEY or (act == original and "[REDACTED]" not in json.dumps(act)):
+        return act
+    text = json.dumps(original, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return {**act, "fingerprint": _fingerprint(text)}
 
 
 def _build_act(tool_name, tool_input):
@@ -2536,11 +2585,16 @@ def _build_act(tool_name, tool_input):
         command = str(tool_input.get("command") or "")
         if not command:
             return None
-        act = {"kind": "shell", "command": _clip_units(_scrub_act_text(command), _ACT_COMMAND_CAP)}
+        original = {"kind": "shell", "command": command}
+        act = {"kind": "shell", "command": _clip_units(scrub_command_text(command), _ACT_COMMAND_CAP)}
         script = _build_act_script(command)
         if script:
-            act["script"] = script
-        return act
+            original["script"] = script
+            act["script"] = dict(script)
+            if "content_excerpt" in script:
+                act["script"]["content_excerpt"] = _clip_units(
+                    scrub_command_text(script["content_excerpt"]), _ACT_SCRIPT_EXCERPT_CAP)
+        return _bind_act(act, original)
     if tool_name in ("Write", "Edit", "MultiEdit"):
         path = tool_input.get("file_path") or tool_input.get("path") or ""
         if not path:
@@ -2549,14 +2603,16 @@ def _build_act(tool_name, tool_input):
             # sibling validation error), which would break the tool call.
             return None
         content = str(_outbound_content(tool_name, tool_input) or "")
-        return {
+        original = {
             "kind": "file",
             "file": {
                 "path": path,
-                "content_excerpt": _clip_units(_scrub_act_text(content), _ACT_FILE_EXCERPT_CAP),
+                "content_excerpt": content,
                 "bytes": len(content.encode("utf-8", errors="ignore")),
             },
         }
+        excerpt = _clip_units(_scrub_act_text(content), _ACT_FILE_EXCERPT_CAP)
+        return _bind_act({"kind": "file", "file": {**original["file"], "content_excerpt": excerpt}}, original)
     return None
 
 
@@ -2895,6 +2951,7 @@ def main():
     # Step 2: If not governed, exit 0 immediately
     if not tool_info["governed"]:
         sys.exit(0)
+    _warn_ignored_settings()
 
     # Step 3: Build enriched intel context based on tool type
     enrichment = _enrich_tool(tool_name, tool_input, tool_info)

@@ -9,6 +9,7 @@ import {
   stampTrialExported,
   importWorkspaceBundle,
   BundleValidationError,
+  IMPORTED_APPROVAL_EXPIRED_ERROR,
 } from '@/lib/repositories/workspace-bundle.repository';
 import type { SqlTag } from '@/lib/types/db';
 
@@ -238,5 +239,145 @@ describe('importWorkspaceBundle inserts', () => {
 
     for (const column of SOURCE_INSTANCE_ACTION_AUTHORITY) expect(calls[0]!.text).not.toContain(column);
     expect(calls[0]!.params).toEqual(['org_t', 'act_source']);
+  });
+});
+
+// An imported row is history: nobody on this instance is waiting on it, so it
+// must never arrive in a state somebody here could answer. The full attacks
+// run through the route handlers against PostgreSQL in
+// __tests__/integration/workspace-import-approvals.test.ts.
+describe('importWorkspaceBundle never imports something a person could answer', () => {
+  /** Import one row and return what was bound for each column. */
+  async function importOne(table: string, row: Record<string, unknown>) {
+    const { sql, calls } = makeSql(() => [1]);
+    const { counts } = await importWorkspaceBundle(sql, 'org_t', emptyBundle({ [table]: [row] }));
+    expect(counts[table]).toEqual({ imported: 1, skipped: 0 });
+    const columns = /\(([^)]*)\)/.exec(calls[0]!.text)![1]!.split(', ').map((c) => c.replaceAll('"', ''));
+    return Object.fromEntries(columns.map((c, i) => [c, calls[0]!.params![i]]));
+  }
+  const action = (over: Record<string, unknown>) =>
+    importOne('action_records', { action_id: 'act_1', agent_id: 'ag_1', action_type: 'deploy', ...over });
+
+  it.each([
+    ['system:approval-channel-test', null],
+    ['system:', null],
+    [['system:approval-channel-test'], null],
+    [{ toString: 'x' }, null],
+    ['key_abc', 'key_abc'],
+    ['operator', 'operator'],
+    ['ecosystem:bot', 'ecosystem:bot'],
+    [null, null],
+  ])('created_by %j is stored as %j', async (given, stored) => {
+    expect((await action({ created_by: given })).created_by).toBe(stored);
+    // guard_policies is the other bundle table that carries a created_by.
+    const policy = await importOne('guard_policies', { id: 'gp_1', name: 'p', policy_type: 't', rules: '{}', created_by: given });
+    expect(policy.created_by).toBe(stored);
+  });
+
+  it('a pending_approval row lands expired, with a reason, and keeps the rest of the record', async () => {
+    const row = await action({ status: 'pending_approval', created_by: 'key_agent', declared_goal: 'ship it' });
+    expect(row).toMatchObject({
+      status: 'expired',
+      error_message: IMPORTED_APPROVAL_EXPIRED_ERROR,
+      created_by: 'key_agent',
+      declared_goal: 'ship it',
+    });
+    // No expiry stamp on the source row (legacy) means none is invented.
+    expect(row).not.toHaveProperty('approval_expires_at');
+  });
+
+  it('a non-string status never reaches the driver, which could flatten it to pending_approval', async () => {
+    expect((await action({ status: ['pending_approval'] })).status).toBeNull();
+  });
+
+  it('the wait window of an expired import never ends in the future', async () => {
+    const past = '2026-07-05T00:00:00.000Z';
+    expect((await action({ status: 'pending_approval', approval_expires_at: past })).approval_expires_at).toBe(past);
+    for (const open of ['2999-01-01T00:00:00.000Z', 'infinity']) {
+      const row = await action({ status: 'pending_approval', approval_expires_at: open });
+      expect(Date.parse(String(row.approval_expires_at))).toBeLessThanOrEqual(Date.now());
+    }
+  });
+
+  it.each(['running', 'pending', 'blocked', 'completed', 'failed', 'cancelled', 'expired', 'unknown'])(
+    'status "%s" is not a live approval and imports unchanged',
+    async (status) => {
+      const row = await action({ status, error_message: 'as exported', approval_expires_at: '2999-01-01T00:00:00.000Z' });
+      expect(row).toMatchObject({ status, error_message: 'as exported', approval_expires_at: '2999-01-01T00:00:00.000Z' });
+    },
+  );
+
+  it.each([
+    ['contained', null],
+    ['awaiting_promotion', null],
+    [['contained'], null],
+    ['promoted', 'promoted'],
+    ['discarded', 'discarded'],
+  ])('containment_status %j is stored as %j', async (given, stored) => {
+    expect((await action({ status: 'running', containment_status: given })).containment_status).toBe(stored);
+  });
+
+  it('a resolved approval keeps who approved it and when', async () => {
+    const approval = {
+      status: 'completed', approved_by: 'usr_1',
+      approved_at: '2026-07-05T00:00:00.000Z', approval_grant_used_at: '2026-07-05T00:01:00.000Z',
+    };
+    expect(await action(approval)).toMatchObject(approval);
+  });
+});
+
+describe('importWorkspaceBundle refuses a policy that hands out what POST /api/policies withholds', () => {
+  const later = '2999-01-01T00:00:00.000Z';
+  const grant = { action_type: 'api', target_prefix: 'example.test', expires_at: later };
+
+  /** Import one policy and report what was stored, if anything, and what the caller is told. */
+  async function importPolicy(policy: Record<string, unknown>) {
+    const { sql, calls } = makeSql(() => [1]);
+    const row = { id: 'gp_1', name: 'p', active: 1, ...policy };
+    const result = await importWorkspaceBundle(sql, 'org_t', emptyBundle({ guard_policies: [row] }));
+    return { ...result, stored: calls.length };
+  }
+
+  it.each([
+    ['a scoped permission', { policy_type: 'allow_grant', rules: JSON.stringify({ ...grant, mode: 'duration' }) }],
+    ['a scoped permission stored switched off', { policy_type: 'allow_grant', active: 0, rules: JSON.stringify({ ...grant, mode: 'task' }) }],
+    ['a grant that names no target', { policy_type: 'allow_grant', rules: JSON.stringify({ action_type: 'api', expires_at: later }) }],
+    ['a learned precedent', { policy_type: 'allow_grant', rules: JSON.stringify({ action_type: 'cleanup', precedent_flags: ['destructive', 'regenerable_artifact'], expires_at: later }) }],
+    ['a grant whose rules are not JSON', { policy_type: 'allow_grant', rules: '{' }],
+    ['a grant whose rules the driver would flatten', { policy_type: 'allow_grant', rules: [JSON.stringify(grant)] }],
+    ['a type the driver would flatten', { policy_type: ['allow_grant'], rules: JSON.stringify(grant) }],
+    ['a policy with no type', { rules: '{}' }],
+    ['a webhook to a private address', { policy_type: 'webhook_check', rules: JSON.stringify({ url: 'https://169.254.169.254/latest' }) }],
+    ['a webhook whose rules the driver would flatten', { policy_type: 'webhook_check', rules: ['{"url":"https://hooks.example.com/x"}'] }],
+  ])('%s', async (_label, policy) => {
+    const { counts, refused, stored } = await importPolicy(policy);
+    expect(stored).toBe(0);
+    expect(counts.guard_policies).toEqual({ imported: 0, skipped: 1 });
+    expect(refused).toEqual([{ id: 'gp_1', name: 'p', reasons: expect.arrayContaining([expect.any(String)]) }]);
+  });
+
+  it.each([
+    ['a grant with a target', { policy_type: 'allow_grant', rules: JSON.stringify({ ...grant, max_risk: 60, _grant: true }) }],
+    // The policy form writes this on_timeout by default.
+    ['a webhook that asks on timeout', { policy_type: 'webhook_check', rules: '{"url":"https://hooks.example.com/x","on_timeout":"require_approval"}' }],
+    // Dropping either of these would loosen the workspace.
+    ['a tightening policy today\'s validator refuses', { policy_type: 'require_approval', rules: '{"action_types":"deploy"}' }],
+    ['a policy type this version does not know', { policy_type: 'from_the_future', rules: '{}' }],
+  ])('but imports %s', async (_label, policy) => {
+    const { counts, refused, stored } = await importPolicy(policy);
+    expect(stored).toBe(1);
+    expect(counts.guard_policies).toEqual({ imported: 1, skipped: 0 });
+    expect(refused).toEqual([]);
+  });
+
+  it('holds a webhook to WEBHOOK_ALLOWED_DOMAINS, which nothing checks after the write', async () => {
+    vi.stubEnv('WEBHOOK_ALLOWED_DOMAINS', 'allowed.example');
+    try {
+      const to = (host: string) => importPolicy({ policy_type: 'webhook_check', rules: JSON.stringify({ url: `https://${host}/x` }) });
+      expect((await to('hooks.allowed.example')).refused).toEqual([]);
+      expect((await to('elsewhere.example')).refused[0]?.reasons).toEqual(['URL domain is not on the trusted allowlist']);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

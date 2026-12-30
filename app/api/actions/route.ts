@@ -38,7 +38,8 @@ import {
   sweepExpiredApprovals,
 } from '../../lib/repositories/actions.repository';
 import { findOpenApprovalRequest } from '../../lib/repositories/actions.repository.approvals';
-import { computeActContentHash } from '../../lib/act-content-hash';
+import { computeActContentHash, isApprovalForAnotherAct } from '../../lib/act-content-hash';
+import { isUnboundMaskedAct } from '../../lib/act-fingerprint';
 import { getModelPricing, getSettings } from '../../lib/repositories/settings.repository';
 import { getLatestPatchRefs } from '../../lib/repositories/artifacts.repository';
 import { findInheritedConfidence, guardDecisionExists } from '../../lib/repositories/guard.repository';
@@ -343,7 +344,9 @@ export async function POST(request: Request) {
 
     if (data.idempotency_key) {
       const existing = existingIdem;
-      if (existing) {
+      if (existing && isApprovalForAnotherAct(existing as Record<string, unknown>, data.act)) {
+        data.idempotency_key = undefined;
+      } else if (existing) {
         return NextResponse.json({
           action: existing,
           // Top-level convenience alias, matching the fresh-create response —
@@ -562,7 +565,7 @@ export async function POST(request: Request) {
     // and then records here gets that request back instead of a second pending
     // row and a second operator prompt. A caller that chose its own action_id
     // keeps its own row.
-    if (isPendingApproval && !data.action_id) {
+    if (isPendingApproval && !data.action_id && !isUnboundMaskedAct(data.act)) {
       const openRequest = await findOpenApprovalRequest(sql, orgId, {
         agentId: data.agent_id,
         actionType: data.action_type,

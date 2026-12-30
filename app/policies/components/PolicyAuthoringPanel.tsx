@@ -243,22 +243,29 @@ function PolicyShortListSection({
   if (form.type === 'execution_profile' || form.type === 'hard_deny') {
     return <p className="text-xs text-secondary">This rule occupies a Short List slot when enabled.</p>;
   }
-  const onShortList = form.shortList === true;
+  // A webhook rule can only interrupt, so the form always compiles it onto the
+  // Short List and there is nothing to opt into. Ungrantable stays a choice.
+  const alwaysListed = form.type === 'webhook_check';
+  const onShortList = alwaysListed || form.shortList === true;
 
   return (
     <div className="rounded-lg border border-border bg-surface-tertiary p-3">
-      <label className="flex items-start gap-2 text-xs text-secondary">
-        <input
-          type="checkbox"
-          checked={onShortList}
-          onChange={(event) => onChange('shortList', event.target.checked)}
-          className="mt-0.5"
-        />
-        <span>
-          <span className="block text-primary">Interrupts unattended runs (Short List)</span>
-          Leave this off and the rule still fires and is still recorded — it just never stops the agent.
-        </span>
-      </label>
+      {alwaysListed ? (
+        <p className="text-xs text-secondary">This rule occupies a Short List slot when enabled.</p>
+      ) : (
+        <label className="flex items-start gap-2 text-xs text-secondary">
+          <input
+            type="checkbox"
+            checked={onShortList}
+            onChange={(event) => onChange('shortList', event.target.checked)}
+            className="mt-0.5"
+          />
+          <span>
+            <span className="block text-primary">Interrupts unattended runs (Short List)</span>
+            Leave this off and the rule still fires and is still recorded — it just never stops the agent.
+          </span>
+        </label>
+      )}
 
       {onShortList && (
         <label className="mt-3 flex items-start gap-2 border-t border-border pt-3 text-xs text-secondary">

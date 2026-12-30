@@ -1,24 +1,30 @@
 {
   "node": {
-    "current_version": "5.41.1",
+    "current_version": "5.43.0",
     "next_bump": "none",
-    "reason": "5.41.1 restores platform compatibility for exact protocol-1 recorded retries after approval. No SDK source changed. The SDK registry release remains 5.41.0.",
+    "reason": "The Node SDK ends a masked value at whitespace, ;, & and | in every field, so a command behind a secret in a URL, body or file excerpt reaches the guard, and it masks a quoted secret whole. SDK source changed and is eligible for publication at 5.43.0.",
     "domains": [
-      "platform"
+      "approvals",
+      "execution"
     ]
   },
   "python": {
-    "current_version": "5.41.1",
+    "current_version": "5.43.0",
     "next_bump": "none",
-    "reason": "5.41.1 restores platform compatibility for exact protocol-1 recorded retries after approval. No SDK source changed. The SDK registry release remains 5.41.0.",
+    "reason": "The Python SDK ends a masked value at whitespace, ;, & and | in every field, so a command behind a secret in a URL, body or file excerpt reaches the guard, and it masks a quoted secret whole. SDK source changed and is eligible for publication at 5.43.0.",
     "domains": [
-      "platform"
+      "approvals",
+      "execution"
     ]
   },
-  "reason": "5.41.1 is a platform-only fix for exact protocol-1 recorded retries after approval. The unified manifests advance, and SDK and CLI publication remain on their 5.41.0 and 0.13.3 release tracks, respectively.",
+  "reason": "5.43.0 is a security release: rules and permissions limited to a host or folder compare the request that is sent, secret redaction covers current key formats, and a project settings file can no longer loosen the hooks. Both SDKs changed. Companion manifests are CLI 0.13.5, governance plugin 3.5.2 and OpenClaw plugin 1.6.7. Migrations 0081 and 0082 repair stored rows.",
   "domains": [
     "approvals",
+    "execution",
     "guard",
+    "hooks",
+    "sdk",
+    "cli",
     "platform"
   ]
 }

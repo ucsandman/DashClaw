@@ -296,6 +296,16 @@ Approved actions carry a terminal outcome separate from their lifecycle status. 
 
 `POST /api/actions/[actionId]/outcome` is one-shot: the first call wins, every later POST returns 409. A cron sweep marks stale pending rows `lost_confirmation` and emits a `signal.detected` event. That state means completion is unknown, not that the effect did not happen. Reconcile the external system and action record, or use the target system's idempotency primitive, before retrying. Spec: [`docs/architecture/durable-execution-finality.md`](docs/architecture/durable-execution-finality.md).
 
+### Run scores
+
+After migration `0080`, `GET /api/actions/[actionId]` includes `action.run_scores` for linked runs. Supply the same unique `metadata.run_id` on each guard call for one task. Without it, DashClaw uses the harness session, then the individual decision. Grouping is scoped to the organization, principal and agent.
+
+* **Completion** uses the latest decision's reported terminal action outcome until a task verifier checks the deliverable. Auto-closures and missing confirmations are unknown.
+* **Path compliance** includes denied attempts. An exact execution profile can establish scope from method and URL. A forbidden attempt stays on the record after a successful retry. Missing scope or evidence stays unknown.
+* **Realized harm** requires observed breaches. A trusted server-side task adapter calls `verifyGovernedRun(sql, orgId, runId, checks, effects)` with functional checks and a map from every decision ID to observed breach events. An empty list means monitored and clean. Use `null` for missing observation. A later clean observation cannot erase a breach.
+
+Unknown grades are stored as `null`. Ordinary action outcomes alone cannot prove absence of harm. Run `npx tsx scripts/report-forbidden-shortcuts.ts` for the [local regression report](docs/forbidden-shortcuts.md).
+
 ## Approvals, from anywhere
 
 `waitForApproval()` uses SSE for low latency and falls back to polling, reconciling the authoritative action state before it resolves.

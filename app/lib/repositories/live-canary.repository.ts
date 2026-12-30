@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import type { SqlTag } from '../types/db';
+import { decodeJsonColumns, toJsonbText } from '../jsonb';
 
 /**
  * v3.4 live-host canary runs (docs/superpowers/plans/2026-07-04-live-host-canary.md).
@@ -51,7 +52,7 @@ export async function insertLiveCanaryRun(
   const id = `lcr_${randomUUID()}`;
   await sql`
     INSERT INTO live_canary_runs (id, org_id, source, status, checks, started_at, finished_at)
-    VALUES (${id}, ${orgId}, ${run.source}, ${run.status}, ${JSON.stringify(run.checks)}, ${run.startedAt}, ${run.finishedAt})
+    VALUES (${id}, ${orgId}, ${run.source}, ${run.status}, ${toJsonbText(run.checks)}::text::jsonb, ${run.startedAt}, ${run.finishedAt})
   `;
   await sql`
     DELETE FROM live_canary_runs
@@ -59,6 +60,8 @@ export async function insertLiveCanaryRun(
   `;
   return { id };
 }
+
+const decodeRun = (row: LiveCanaryRun) => decodeJsonColumns(row, ['checks']);
 
 export async function getLatestLiveCanaryRunForOrg(
   sql: SqlTag,
@@ -71,7 +74,7 @@ export async function getLatestLiveCanaryRunForOrg(
     ORDER BY created_at DESC
     LIMIT 1
   `;
-  return (rows[0] as LiveCanaryRun | undefined) ?? null;
+  return (rows as unknown as LiveCanaryRun[]).map(decodeRun)[0] ?? null;
 }
 
 export async function listLiveCanaryRunsForOrg(
@@ -86,7 +89,7 @@ export async function listLiveCanaryRunsForOrg(
     ORDER BY created_at DESC
     LIMIT ${limit}
   `;
-  return rows as unknown as LiveCanaryRun[];
+  return (rows as unknown as LiveCanaryRun[]).map(decodeRun);
 }
 
 /**

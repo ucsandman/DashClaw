@@ -54,7 +54,7 @@ Replace the four values:
 | `DASHCLAW_AGENT_ID` | no | The name shown in DashClaw for this agent. |
 | `DASHCLAW_LOCAL_HOME` | recommended | A writable absolute folder. JSON does not expand `~`, so write the full path. |
 
-The server writes a small state folder when it starts. By default that folder is `.dashclaw-local` in the working directory. If the working directory is not writable, the server exits with `EACCES`. Setting `DASHCLAW_LOCAL_HOME` avoids this.
+The server writes a small state folder when it starts. By default that folder is `.dashclaw-local` in the working directory. If that folder cannot be written, the server uses `.dashclaw-local` in the user's home folder, and then a private folder in the system's temporary folder. Setting `DASHCLAW_LOCAL_HOME` keeps the state in one place. If the folder you set cannot be written, the server exits and says so.
 
 ## Step 3. Verify
 
@@ -68,6 +68,7 @@ A tool list alone does not prove the key works. The tools appear for any non-emp
 | Symptom | Cause | Fix |
 |---|---|---|
 | Connected, but no tools | `DASHCLAW_URL` or `DASHCLAW_API_KEY` is missing | Set both and restart the server. |
-| The server exits at start with `EACCES` | The working directory is not writable | Set `DASHCLAW_LOCAL_HOME`. |
+| The server exits at start with `EACCES` | Version 3.1.11 or older, started in a folder it cannot write to | Update to 3.1.12 or later, or set `DASHCLAW_LOCAL_HOME`. |
+| The server exits and names `DASHCLAW_LOCAL_HOME` | The folder you set cannot be written | Set it to a writable folder, or remove it. |
 | Tool calls return a connection error | Wrong URL, or the instance is down | Open the URL in a browser. |
 | Tool calls return 401 | Wrong or revoked key | Create a new key. |

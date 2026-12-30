@@ -8,6 +8,8 @@ Terminal client for [DashClaw](https://dashclaw.io) — approve agent actions an
 npm install -g @dashclaw/cli
 ```
 
+Needs Node 18.13 or later. `dashclaw up` also runs the DashClaw app, which needs Node 20.9 or later.
+
 ## Configure
 
 The CLI resolves config in this order:
@@ -71,6 +73,10 @@ npx dashclaw down
 ### `dashclaw import <bundle.json>`
 
 Load a workspace carry-out bundle — the file **Export workspace** downloads on a trial's `/connect` card (or `GET /api/workspace/export` on any instance) — into the configured instance. Policies, guard decisions, action records, open loops, assumptions, and agent identities carry over; API keys, OAuth tokens, and secret values never ride a bundle. Idempotent: re-running skips rows that already exist.
+
+Imported rows are history, so nothing in a bundle can be approved on the new instance. A request that was still waiting for approval arrives as `expired`; if the action is still wanted, have the agent ask again. Containment that nobody had promoted or discarded is dropped, because the staged branch stays on the old machine. A `created_by` starting with `system:` is cleared, since those names belong to the server.
+
+Some policies are not imported, and the command names each one with the reason. An allow rule has to be one this instance would let you create, so scoped permissions, learned precedents and rules that name no target stay behind. Grant those again on the new instance. A webhook policy needs a URL this instance accepts, including `WEBHOOK_ALLOWED_DOMAINS` when that is set: add the domain and run the import again. Policies that only tighten always come across.
 
 ```bash
 DASHCLAW_BASE_URL=http://localhost:3000 DASHCLAW_API_KEY=oc_live_... \

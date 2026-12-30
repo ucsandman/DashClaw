@@ -47,6 +47,27 @@ const isMissingTable = (err: unknown): boolean =>
   (err as { code?: string })?.code === '42P01' ||
   /does not exist/i.test((err as Error)?.message ?? '');
 
+/**
+ * Rehydrate a stored `state` value. Releases up to 5.42.0 encoded it twice on
+ * postgres.js, so a row can hold the JSON text as one jsonb string.
+ */
+function decodeStoredState(stored: unknown): CalibrationState {
+  let raw = stored;
+  if (typeof raw === 'string') {
+    try { raw = JSON.parse(raw); } catch { raw = null; }
+  }
+  return coerceCalibrationState(raw);
+}
+
+/** Value equality for two states; the agent map has no meaningful order. */
+function isSameState(a: CalibrationState, b: CalibrationState): boolean {
+  const key = (s: CalibrationState) => JSON.stringify({
+    ...coerceCalibrationState(s),
+    agents: Object.entries(s.agents).sort(([x], [y]) => (x < y ? -1 : 1)),
+  });
+  return key(a) === key(b);
+}
+
 /** Load the org's controller state; null when none exists yet (or pre-migration). */
 export async function getCalibrationState(sql: SqlTag, orgId: string): Promise<CalibrationState | null> {
   try {
@@ -54,11 +75,7 @@ export async function getCalibrationState(sql: SqlTag, orgId: string): Promise<C
       SELECT state FROM guard_calibration_state WHERE org_id = ${orgId}
     `;
     if (rows.length === 0) return null;
-    let raw: unknown = rows[0]?.state;
-    if (typeof raw === 'string') {
-      try { raw = JSON.parse(raw); } catch { raw = null; }
-    }
-    return coerceCalibrationState(raw);
+    return decodeStoredState(rows[0]?.state);
   } catch (err) {
     if (isMissingTable(err)) return null;
     throw err;
@@ -80,6 +97,11 @@ export async function getCalibrationState(sql: SqlTag, orgId: string): Promise<C
  * Omit the 4th arg for the pre-existing blind-upsert behavior (single-writer
  * human resets: resetAgentAlarm / resetCalibrationState below) — always
  * returns `true`.
+ *
+ * Every bound state is cast `::text::jsonb`, never `::jsonb` alone or no cast:
+ * postgres.js JSON-encodes a parameter the server reports as jsonb, so the
+ * text would be stored (or compared) as one quoted JSON string. Neon sends the
+ * text as is, and the double cast means the same thing there.
  */
 export async function saveCalibrationState(
   sql: SqlTag,
@@ -91,7 +113,7 @@ export async function saveCalibrationState(
   if (expectedPrevState === undefined) {
     await sql`
       INSERT INTO guard_calibration_state (org_id, state, updated_at)
-      VALUES (${orgId}, ${JSON.stringify(state)}, NOW())
+      VALUES (${orgId}, ${JSON.stringify(state)}::text::jsonb, NOW())
       ON CONFLICT (org_id) DO UPDATE SET state = EXCLUDED.state, updated_at = NOW()
     `;
     return true;
@@ -101,19 +123,27 @@ export async function saveCalibrationState(
     // A conflict here means a concurrent first-writer beat us to it.
     const rows = await sql`
       INSERT INTO guard_calibration_state (org_id, state, updated_at)
-      VALUES (${orgId}, ${JSON.stringify(state)}, NOW())
+      VALUES (${orgId}, ${JSON.stringify(state)}::text::jsonb, NOW())
       ON CONFLICT (org_id) DO NOTHING
       RETURNING org_id
     `;
     return rows.length > 0;
   }
-  // jsonb `=` compares parsed values (key order and number formatting are
-  // insignificant), so this matches regardless of how the row round-tripped
-  // through coerceCalibrationState.
+  // The caller holds the DECODED state, which can differ from the stored value
+  // without anybody having written: a row from an older release may be a JSON
+  // string, or lack fields that decoding fills in. Comparing the decoded state
+  // in SQL would then miss forever. So check it here against a fresh read, and
+  // let the UPDATE swap against the stored value exactly as that read saw it.
+  const current = await sql`
+    SELECT state FROM guard_calibration_state WHERE org_id = ${orgId}
+  `;
+  if (current.length === 0) return false;
+  const stored = current[0]?.state;
+  if (!isSameState(decodeStoredState(stored), expectedPrevState)) return false;
   const rows = await sql`
     UPDATE guard_calibration_state
-    SET state = ${JSON.stringify(state)}, updated_at = NOW()
-    WHERE org_id = ${orgId} AND state = ${JSON.stringify(expectedPrevState)}::jsonb
+    SET state = ${JSON.stringify(state)}::text::jsonb, updated_at = NOW()
+    WHERE org_id = ${orgId} AND state = ${JSON.stringify(stored)}::text::jsonb
     RETURNING org_id
   `;
   return rows.length > 0;

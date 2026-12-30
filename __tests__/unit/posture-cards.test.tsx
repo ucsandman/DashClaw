@@ -123,7 +123,7 @@ describe('PostureCards (spec 4.1-4.2)', () => {
 
     expect(
       screen.getByText(
-        '2 rules crossed 50 interruptions in 24 hours and are warning instead of asking. They are in the list below.'
+        '2 rules crossed 50 interruptions in 24 hours, not counting the ones you denied, and are warning instead of asking. They are in the list below.'
       )
     ).toBeTruthy();
   });

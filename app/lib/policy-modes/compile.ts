@@ -339,6 +339,11 @@ export function nominalDecision(policy: CompiledModePolicy): DecisionType {
       return (r.enforcement as DecisionType) ?? 'require_approval';
     case 'catastrophe_floor':
       return r.action === 'block' ? 'block' : 'require_approval';
+    case 'webhook_check':
+      // Never reads rules.action: the endpoint decides, and it can hold or
+      // block whatever on_timeout says. So this is a hold at least, and a block
+      // when the rule itself blocks (app/lib/guard/policy.ts).
+      return r.on_timeout === 'block' ? 'block' : 'require_approval';
     case 'verification_contract':
       // Never reads rules.action: the worst of its dispositions, at the
       // evaluator's defaults (app/lib/guard/policy.ts).

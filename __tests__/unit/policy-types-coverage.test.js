@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   compilePolicyPayload,
+  createDefaultPolicyFormState,
   decompilePolicyForm,
   buildPolicySummary,
   POLICY_TYPE_OPTIONS,
@@ -56,6 +57,34 @@ describe('policy type coverage (UI ↔ backend contract)', () => {
       const result = validatePolicy(payload);
       expect(result.valid, `${type} validation errors: ${JSON.stringify(result.errors)}`).toBe(true);
     }
+  });
+
+  // FORMS.webhook_check sets webhookOnTimeout itself, so it never exercised the
+  // value the form starts with. This starts from the form's own defaults.
+  it('accepts a webhook_check policy compiled from the form with default settings', () => {
+    const payload = compilePolicyPayload({
+      ...createDefaultPolicyFormState(),
+      name: 'Webhook',
+      type: 'webhook_check',
+      webhookUrl: 'https://guard.example.com/check',
+    });
+    expect(JSON.parse(payload.rules).on_timeout).toBe('require_approval');
+    expect(validatePolicy(payload)).toMatchObject({ valid: true, errors: [] });
+  });
+
+  it('accepts every on_timeout value the guard honors and refuses any other', () => {
+    const check = (on_timeout) => validatePolicy({
+      name: 'Webhook',
+      policy_type: 'webhook_check',
+      rules: JSON.stringify({ url: 'https://guard.example.com/check', on_timeout }),
+    });
+    for (const value of ['allow', 'block', 'require_approval']) {
+      expect(check(value).errors, value).toEqual([]);
+    }
+    expect(check('warn')).toMatchObject({
+      valid: false,
+      errors: ['webhook_check rules.on_timeout must be "allow", "block" or "require_approval"'],
+    });
   });
 
   it('produces the exact rule shapes the guard engine reads for the added types', () => {

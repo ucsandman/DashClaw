@@ -2,20 +2,22 @@
 import { getSql } from '../../db';
 import { getSetupStatus } from '../../setupStatus.mjs';
 import { KNOWN_POLICY_TYPES } from '../../guard';
+import { ruleScopeProblem } from '../../rule-scope';
 
 const STALENESS_DAYS = 7;
 
-// Static integrity validation for one policy row: the same three conditions
-// under which the guard engine silently skips an ACTIVE policy at evaluation
-// time (unknown type / malformed rules / malformed agent_ids). A policy that
-// trips any of these is on in the UI while enforcing nothing.
+// Static integrity validation for one policy row: the same conditions under
+// which an ACTIVE policy never takes effect at evaluation time (unknown type /
+// malformed rules / unreadable host or folder / malformed agent_ids). A policy
+// that trips any of these is on in the UI while enforcing nothing.
 function policyIntegrityProblems(policy) {
   const problems = [];
   if (!KNOWN_POLICY_TYPES.includes(policy.policy_type)) {
     problems.push(`unknown policy_type "${policy.policy_type}"`);
   }
   try {
-    JSON.parse(policy.rules);
+    const scopeProblem = ruleScopeProblem(policy.policy_type, JSON.parse(policy.rules));
+    if (scopeProblem) problems.push(scopeProblem.replace(/\.$/, ''));
   } catch {
     problems.push('rules is not valid JSON');
   }
@@ -179,10 +181,11 @@ export async function runChecks({ env = process.env, orgId = null } = {}) {
         title: 'Agents in observe mode',
         message: `${observeAgents.length} agent${observeAgents.length === 1 ? '' : 's'} (${observeAgents.slice(0, 5).join(', ')}${observeAgents.length > 5 ? ', …' : ''}) ${observeAgents.length === 1 ? 'is' : 'are'} reporting guard decisions in OBSERVE mode — blocks and approval gates are logged but do NOT stop tool calls. Set DASHCLAW_HOOK_MODE=enforce on those agents when ready to enforce.`,
         // F0 (governance gap audit 2026-08-05): the mode is read from the
-        // hook's env at session start — a .env anywhere up the HOOK FILE's
-        // directory tree (not the workspace) can set it, and the flip only
-        // arms on a fresh session.
-        fix: 'Set DASHCLAW_HOOK_MODE=enforce in the hook\'s environment — check every .env from the hook file\'s directory upward (an observe override in one .env applies to every session using that hook install) — then restart the agent session. Verify with the enforcement liveness probe or a canary block.',
+        // hook's env at session start, and the flip only arms on a fresh
+        // session. Current hooks take observe from two places only: the
+        // environment and the .env beside the hook script. Hooks installed
+        // before that rule also take it from any .env further up.
+        fix: 'Set DASHCLAW_HOOK_MODE=enforce in the hook\'s environment — check the environment that starts the agent and the .env next to the hook script (an older hook also reads every .env further up), then restart the agent session. Verify with the enforcement liveness probe or a canary block.',
       });
     }
   } catch {

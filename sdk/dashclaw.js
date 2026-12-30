@@ -7,7 +7,7 @@
  * read it at runtime via `import pkg from 'dashclaw/package.json'`.
  */
 
-import { createHash, randomUUID } from 'crypto';
+import { createHash, createHmac, randomUUID } from 'crypto';
 
 class ApprovalDeniedError extends Error {
   constructor(message, decision) {
@@ -135,15 +135,99 @@ const PLAN_REVIEW_TERMINAL_STATUSES = new Set(['approved', 'partially_approved',
 // leaves so a typo is a synchronous throw, not a round trip to the 400.
 const CONTAINMENT_VERDICTS = new Set(['promote', 'discard']);
 
-/** Mask secret-looking substrings in a command/body/content excerpt. */
+// In a URL, body or file excerpt a value ends at whitespace and at `;`, `&` and
+// `|`, so `token=1;reboot` in a script being written still shows the reboot.
+const TEXT_SECRET_RE = /(password|token|secret)(?:=|[ \t]+=[ \t]*)(?!\$\(|`|>)[^\s&"';|]+/gi;
+
+// A quoted value is masked whole, separators included. `$(`, `${` and a backtick
+// run inside double quotes, so a value that holds one stays visible.
+const QUOTED_SECRET_RE = /((?:password|token|secret)(?:=|[ \t]+=[ \t]*))(?:"(?!\$)(?:[^"\\`$\r\n]|\\(?!["`$\r\n])|\$(?![({]))+"|'[^'\r\n]+')/gi;
+// The text hands a string to something that runs it: eval, sh -c, ssh, a pipe to a shell.
+const RUNS_STRINGS_RE = /\b(?:eval|iex|invoke-expression|ssh)\b|(?:^|\s)[-/][a-z]*c(?:ommand)?\s|\|\s*(?:sudo\s+)?[\w/.-]*sh\b/i;
+// Block comments, dollar quotes and curly quotes: past one, plain quotes cannot be paired.
+const UNCLEAR_QUOTES_RE = /\/\*|<#|\$\w*\$|[\u2018-\u201e]/;
+
+/**
+ * Tell whether an index is outside quotes. Shells disagree about escapes, and a
+ * comment may hold a lone apostrophe, so every reading of the text has to agree.
+ * Indexes must be asked for in ascending order.
+ */
+function quoteTracker(text) {
+  const readings = ['', '\\', '`', '^'].flatMap((escape) =>
+    [false, true].map((perLine) => ({ escape, perLine, quote: '', skip: false })));
+  let at = 0;
+  return (index) => {
+    for (; at < index; at++) {
+      const char = text[at];
+      for (const reading of readings) {
+        if (reading.perLine && char === '\n') { reading.quote = ''; reading.skip = false; }
+        else if (reading.skip) reading.skip = false;
+        else if (char === reading.escape && reading.quote !== "'") reading.skip = true;
+        else if (reading.quote) { if (char === reading.quote) reading.quote = ''; }
+        else if (char === '"' || char === "'") reading.quote = char;
+      }
+    }
+    return readings.every((reading) => !reading.quote && !reading.skip);
+  };
+}
+
+/**
+ * Mask quoted secret values whole. In `echo 'token='; reboot; echo ' done'` the
+ * quote after `=` closes a string and reboot runs, so a value is masked only when
+ * its quote surely opens it. In doubt the text stays as it is.
+ */
+function scrubQuotedValues(text) {
+  if (RUNS_STRINGS_RE.test(text)) return text;
+  const unclear = text.search(UNCLEAR_QUOTES_RE);
+  const outsideQuotes = quoteTracker(text);
+  let out = '';
+  let last = 0;
+  let match;
+  QUOTED_SECRET_RE.lastIndex = 0;
+  while ((match = QUOTED_SECRET_RE.exec(text))) {
+    const valueAt = match.index + match[1].length;
+    if ((unclear !== -1 && unclear < valueAt) || !outsideQuotes(match.index)) {
+      QUOTED_SECRET_RE.lastIndex = valueAt;
+      continue;
+    }
+    out += `${text.slice(last, valueAt)}${text[valueAt]}[REDACTED]${text[valueAt]}`;
+    last = QUOTED_SECRET_RE.lastIndex;
+  }
+  return out + text.slice(last);
+}
+
+/** Mask secret-looking substrings in a URL, body or content excerpt. */
 function scrubActText(text) {
   if (typeof text !== 'string' || !text) return text;
-  return text
+  return scrubQuotedValues(text)
     .replace(/oc_live_[A-Za-z0-9_-]+/g, '[REDACTED]')
     .replace(/sk-[A-Za-z0-9_-]{10,}/g, '[REDACTED]')
     .replace(/ghp_[A-Za-z0-9]{20,}/g, '[REDACTED]')
     .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
-    .replace(/(password|token|secret)\s*=\s*[^\s&"']+/gi, (_m, key) => `${key}=[REDACTED]`);
+    .replace(TEXT_SECRET_RE, (_m, key) => `${key}=[REDACTED]`);
+}
+
+// A person approves the masked copy of a command, so its mask must never swallow
+// the next command: `token=1;reboot`, `token= reboot` and
+// PowerShell's `$token = Restart-Computer` all run something. The value ends at
+// shell punctuation, a space after `=` counts only when one stands before it, and
+// a bare assignment to a $variable is left alone. Every client shares these rules:
+// __tests__/fixtures/act-masking-vectors.json.
+// `x=Bearer reboot` runs reboot too. Outside an Authorization header, only a value
+// that looks like a token is masked: 16 characters or more, with a digit.
+const BEARER_RE = /(Authorization["']?[ \t]*:[ \t]*["']?)?Bearer[ \t]+([A-Za-z0-9._-]+)/gi;
+const COMMAND_SECRET_RE = /(\$[A-Za-z0-9_:{.[\]]*)?(password|token|secret)(?:=|[ \t]+=[ \t]*)(?:[^\s&"';|<>()`$\\]|\\(?![nrtcxu0-7]))+/gi;
+
+/** Mask secret-looking substrings in text that runs: a command, script or statement. */
+function scrubCommandText(text) {
+  if (typeof text !== 'string' || !text) return text;
+  return scrubQuotedValues(text)
+    .replace(/oc_live_[A-Za-z0-9_-]+/g, '[REDACTED]')
+    .replace(/(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{10,}/g, '[REDACTED]')
+    .replace(/ghp_[A-Za-z0-9]{20,}/g, '[REDACTED]')
+    .replace(BEARER_RE, (match, header, value) =>
+      (header || (value.length >= 16 && /\d/.test(value)) ? `${header ?? ''}Bearer [REDACTED]` : match))
+    .replace(COMMAND_SECRET_RE, (match, variable, key) => (variable ? match : `${key}=[REDACTED]`));
 }
 
 /** Drop Authorization/Cookie/x-api-key entries from a headers map. */
@@ -166,9 +250,13 @@ function scrubActHeaders(headers) {
 function scrubAct(act) {
   if (!act || typeof act !== 'object') return act;
   const clone = JSON.parse(JSON.stringify(act));
-  if (typeof clone.command === 'string') clone.command = scrubActText(clone.command);
-  if (typeof clone.statement === 'string') clone.statement = scrubActText(clone.statement);
+  if (typeof clone.command === 'string') clone.command = scrubCommandText(clone.command);
+  if (typeof clone.statement === 'string') clone.statement = scrubCommandText(clone.statement);
+  if (typeof clone.script?.content_excerpt === 'string') {
+    clone.script.content_excerpt = scrubCommandText(clone.script.content_excerpt);
+  }
   if (clone.request && typeof clone.request === 'object') {
+    if (typeof clone.request.url === 'string') clone.request.url = scrubActText(clone.request.url);
     if (typeof clone.request.body_excerpt === 'string') {
       clone.request.body_excerpt = scrubActText(clone.request.body_excerpt);
     }
@@ -180,12 +268,44 @@ function scrubAct(act) {
   return clone;
 }
 
-function scrubDurableAct(act) {
+/** JSON with sorted keys, so every client signs the same text for the same act. */
+function canonicalJson(value) {
+  return JSON.stringify(value, (_key, item) => (item && typeof item === 'object' && !Array.isArray(item)
+    ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1)))
+    : item));
+}
+
+/**
+ * The act to send. When masking hid anything, a fingerprint of the original act,
+ * keyed with the API key, ties an approval to that exact act: two commands that
+ * differ only inside a masked value never look the same to the server, and the
+ * value itself stays here. An act that needs no mask is sent as it is.
+ */
+function bindAct(act, apiKey) {
   const scrubbed = scrubAct(act);
-  if (JSON.stringify(scrubbed) !== JSON.stringify(act)) {
+  if (!scrubbed || typeof scrubbed !== 'object') return act;
+  const original = canonicalJson(act);
+  if (canonicalJson(scrubbed) === original) return act;
+  const digest = createHmac('sha256', apiKey).update(`dashclaw-act-v1\n${original}`).digest('hex');
+  return { ...scrubbed, fingerprint: `hmac-sha256:${digest}` };
+}
+
+function scrubDurableAct(act, apiKey) {
+  // The fingerprint covers a masked script or URL. Any other masked field cannot be resumed.
+  const rest = { ...act, script: undefined, request: act?.request && { ...act.request, url: undefined } };
+  if (canonicalJson(scrubAct(rest)) !== canonicalJson(rest)) {
     throw new TypeError('Durable approvals require concrete act evidence without credentials or redacted fields.');
   }
-  return scrubbed;
+  return bindAct(act, apiKey);
+}
+
+/** Mask secrets in the text of an outcome. A failure often quotes the command. */
+function scrubOutcome(outcome) {
+  const clean = { ...outcome };
+  for (const field of ['error_message', 'output_summary', 'summary']) {
+    if (typeof clean[field] === 'string') clean[field] = scrubCommandText(clean[field]);
+  }
+  return clean;
 }
 
 function withExecutionClaimCapability(capabilities) {
@@ -498,6 +618,7 @@ class DashClaw {
       // (300s); pass approval_wait_seconds in context to override.
       approval_wait_seconds: 300,
       ...context,
+      ...(context.act ? { act: bindAct(context.act, this.apiKey) } : {}),
       agent_id: context.agent_id || this.agentId,
       // Include agent_name for audit attribution if not already provided by caller
       ...(context.agent_name == null && this.agentName ? { agent_name: this.agentName } : {}),
@@ -511,6 +632,7 @@ class DashClaw {
         declared_goal: payload.declared_goal ?? '',
         session_id: payload.session_id ?? '',
         ts_bucket: Math.floor(Date.now() / 3600000),
+        ...(payload.act?.fingerprint ? { act: payload.act.fingerprint } : {}),
       });
     }
     return this._post('/api/guard', payload, record ? { record: true } : null);
@@ -537,6 +659,7 @@ class DashClaw {
       // actions created directly as pending_approval (caller value wins).
       approval_wait_seconds: 300,
       ...action,
+      ...(action.act ? { act: bindAct(action.act, this.apiKey) } : {}),
       agent_id: this.agentId,
     };
     // Auto-derive an idempotency key when the caller didn't supply one
@@ -551,6 +674,7 @@ class DashClaw {
         declared_goal: payload.declared_goal ?? '',
         session_id: payload.session_id ?? '',
         ts_bucket: Math.floor(Date.now() / 3600000),
+        ...(payload.act?.fingerprint ? { act: payload.act.fingerprint } : {}),
       });
     }
     return this._post('/api/actions', payload);
@@ -597,7 +721,7 @@ class DashClaw {
     if (durable && wait === true) {
       throw new TypeError('Durable approvals park the work. Use resumeGoverned to execute after approval.');
     }
-    const scrubbedAct = durable ? scrubDurableAct(act) : scrubAct(act);
+    const scrubbedAct = durable ? scrubDurableAct(act, this.apiKey) : bindAct(act, this.apiKey);
     const guardContext = {
       ...context,
       act: scrubbedAct,
@@ -662,7 +786,7 @@ class DashClaw {
 
   /** Resume a durable request with the caller's current intent and exact act. */
   async resumeGoverned(actionId, act, context, fn) {
-    const scrubbedAct = scrubDurableAct(act);
+    const scrubbedAct = scrubDurableAct(act, this.apiKey);
     const { action } = await this.getAction(actionId);
     if (action?.action_id !== actionId || action.approval_mode !== 'durable') {
       throw new Error(`Action ${actionId} is not a confirmed durable approval request.`);
@@ -718,7 +842,7 @@ class DashClaw {
         claim_execution: true,
         attempt_id: attemptId,
         agent_id: this.agentId,
-        act,
+        act: bindAct(act, this.apiKey),
         ...(guardContext !== undefined && { guard_context: guardContext }),
       });
     } catch (cause) {
@@ -800,7 +924,7 @@ class DashClaw {
     };
     return this.runGoverned(act, {
       action_type: 'api',
-      declared_goal: `HTTP ${method} ${requestUrl}`,
+      declared_goal: `HTTP ${method} ${scrubActText(requestUrl)}`,
       ...params,
     }, execute);
   }
@@ -810,7 +934,7 @@ class DashClaw {
    */
   async updateOutcome(actionId, outcome) {
     return this._patch(`/api/actions/${actionId}`, {
-      ...outcome,
+      ...scrubOutcome(outcome),
       timestamp_end: outcome.timestamp_end || new Date().toISOString()
     });
   }
@@ -1214,7 +1338,7 @@ class DashClaw {
    *   body for `current_status` before deciding what to do next.
    */
   async reportActionOutcome(actionId, payload) {
-    return this._post(`/api/actions/${actionId}/outcome`, payload);
+    return this._post(`/api/actions/${actionId}/outcome`, scrubOutcome(payload));
   }
 
   /**
@@ -1372,7 +1496,7 @@ class DashClaw {
     // to what an operator actually reviewed rather than a raw payload the
     // client could later resend unscrubbed under a mismatched hash.
     const steps = Array.isArray(plan?.steps)
-      ? plan.steps.map((s) => (s.act ? { ...s, act: scrubAct(s.act) } : s))
+      ? plan.steps.map((s) => (s.act ? { ...s, act: bindAct(s.act, this.apiKey) } : s))
       : plan?.steps;
     return this._post('/api/plans', { agent_id: this.agentId, ...plan, ...(steps ? { steps } : {}) });
   }

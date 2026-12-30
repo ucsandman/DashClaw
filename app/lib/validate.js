@@ -4,6 +4,8 @@
  */
 
 import { stripUnstorableChars } from './pg-text.js';
+import { isActFingerprint } from './act-fingerprint';
+import { ruleScopeError } from './rule-scope';
 
 const ACTION_TYPES = [
   'build', 'deploy', 'post', 'apply', 'security', 'message', 'api',
@@ -402,6 +404,10 @@ function validateActField(act, addError) {
     addError(`act.kind must be one of: ${ACT_KINDS.join(', ')}`);
     return;
   }
+  // Bounded to a digest, so nothing else (a raw secret above all) rides in it.
+  if (act.fingerprint !== undefined && !isActFingerprint(act.fingerprint)) {
+    addError('act.fingerprint must be "hmac-sha256:" followed by 64 lowercase hex characters');
+  }
   if (act.kind === 'shell') {
     if (typeof act.command !== 'string' || act.command.length === 0) addError('act.command must be a non-empty string for kind "shell"');
     else if (act.command.length > 8192) addError('act.command exceeds max length of 8192');
@@ -724,8 +730,8 @@ const POLICY_TYPE_VALIDATORS = {
     if (rules.timeout_ms !== undefined && (typeof rules.timeout_ms !== 'number' || rules.timeout_ms < 1000 || rules.timeout_ms > 10000)) {
       addError('webhook_check rules.timeout_ms must be 1000-10000');
     }
-    if (rules.on_timeout !== undefined && !['allow', 'block'].includes(rules.on_timeout)) {
-      addError('webhook_check rules.on_timeout must be "allow" or "block"');
+    if (rules.on_timeout !== undefined && !['allow', 'block', 'require_approval'].includes(rules.on_timeout)) {
+      addError('webhook_check rules.on_timeout must be "allow", "block" or "require_approval"');
     }
   },
   non_fabrication: (rules, addError) => {
@@ -972,6 +978,10 @@ const POLICY_TYPE_VALIDATOR_MAP = new Map(Object.entries(POLICY_TYPE_VALIDATORS)
 // action_types is optional there (and must stay optional: a force-push arrives
 // under several action_type spellings).
 function validateActionTypesRequired(rules, addError, policyType) {
+  // A host or folder nobody can read would store a rule that looks active and
+  // never fires.
+  const scopeError = ruleScopeError(policyType, rules);
+  if (scopeError) addError(scopeError);
   const gitScoped = policyType !== 'warn_action_type' && rules.git_push !== undefined;
   if (gitScoped) validateGitPushPredicate(rules, 'git_push', addError);
   if (gitScoped && isPlainObject(rules.git_push)) return;
