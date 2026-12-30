@@ -1,6 +1,7 @@
 // __tests__/unit/policy-shapes.test.ts
 import { describe, expect, it } from 'vitest';
 import {
+  grantCoversOnlyPart,
   normalizeTarget,
   shapeKey,
   grantMatches,
@@ -300,9 +301,10 @@ describe('a permission also has to cover the request in the act', () => {
   });
 });
 
-// A permission may only ever cover less than the wide match that rules use to
-// restrict. Random calls look for a case where it covers more.
-describe('a permission never covers a call the wide match does not see', () => {
+// A permission may only ever cover less than the wide match on the target and
+// the write paths, and a rule may never miss the host a request goes to. Random
+// calls look for a case that breaks either.
+describe('permissions stay narrow and rules stay wide', () => {
   const random = (seed: number) => (n: number) => {
     seed = (seed + 0x6d2b79f5) >>> 0;
     let t = Math.imul(seed ^ (seed >>> 15), seed | 1);
@@ -319,7 +321,9 @@ describe('a permission never covers a call the wide match does not see', () => {
     const name = () => one(starts) + Array.from({ length: 1 + pick(3) }, () => one(names)).join(one(['/', '/', '\\', '']));
     const seen = new Set<string>();
     let covered = 0;
+    let sent = 0;
     const wider: string[] = [];
+    const missed: string[] = [];
     for (let i = 0; i < 60_000; i++) {
       const url = name();
       const context = {
@@ -331,14 +335,23 @@ describe('a permission never covers a call the wide match does not see', () => {
       const prefix = one(prefixes);
       const call = JSON.stringify([prefix, context]);
       seen.add(call);
+      if (context.act && URL.canParse(context.act.request.url)) {
+        const { protocol, hostname } = new URL(context.act.request.url);
+        const goesThere = /^https?:$/.test(protocol) && `.${hostname}`.endsWith(`.${prefix.toLowerCase()}`);
+        if (goesThere) sent += 1;
+        if (goesThere && !targetPrefixMatches(prefix, context)) missed.push(call);
+      }
       if (!grantMatches({ action_type: 'api', target_prefix: prefix }, context)) continue;
       covered += 1;
-      if (!targetPrefixMatches(prefix, context)) wider.push(call);
+      // Without the act, so that the request alone never makes up for the target.
+      if (!targetPrefixMatches(prefix, { ...context, act: undefined })) wider.push(call);
     }
     expect(wider.slice(0, 3)).toEqual([]);
+    expect(missed.slice(0, 3)).toEqual([]);
     // The check means nothing if the calls repeat or none is ever covered.
     expect(seen.size).toBeGreaterThan(50_000);
     expect(covered).toBeGreaterThan(500);
+    expect(sent).toBeGreaterThan(500);
   });
 });
 
@@ -383,6 +396,78 @@ describe('a permission created from a path with a step up', () => {
 
 // Refusing such a path is right for a permission and wrong for a rule that
 // restricts: there it would be a way around the rule.
+// A rule that restricts a host has to see where the request really goes. When
+// the address can be read in more than one way, one reading is enough.
+describe('targetPrefixMatches also sees the request in the act', () => {
+  const fires = (prefix: string, url: unknown, target: unknown = 'https://docs.test') => targetPrefixMatches(
+    prefix, { target, act: { kind: 'http', request: { method: 'POST', url } } },
+  );
+
+  it.each([
+    ['the restricted host', 'pay.example.com', 'https://pay.example.com/v1'],
+    ['a subdomain of it', 'example.com', 'https://pay.example.com/v1'],
+    ['a port and other letter case', 'pay.example.com', 'HTTPS://PAY.example.com:8443/v1'],
+    ['a rule in other letter case', 'Pay.Example.com', 'https://pay.example.com/v1'],
+    ['a rule that names the port', 'localhost:3000', 'http://localhost:3000/v1'],
+    ['a dot after the host', 'pay.example.com', 'https://pay.example.com./v1'],
+    ['a dot after the host and a port', 'pay.example.com:8443', 'https://pay.example.com.:8443/v1'],
+    ['a folder of the host', 'example.com/team/', 'https://example.com/team/a'],
+    ['a folder of the host reached by a step up', 'example.com/team/', 'https://example.com/x/../team/a'],
+    ['no scheme', 'pay.example.com', 'pay.example.com/v1'],
+    ['a single slash after the scheme', 'pay.example.com', 'https:/pay.example.com/v1'],
+    ['a line break inside the host', 'pay.example.com', 'https://pay.exa\nmple.com/v1'],
+    ['a backslash, the first reading', 'pay.example.com', 'https://pay.example.com\\@other.test/x'],
+    ['a backslash, the second reading', 'pay.example.com', 'https://other.test\\@pay.example.com/x'],
+    ['two user names', 'pay.example.com', 'https://a@pay.example.com@other.test/x'],
+    ['a port that cannot exist', 'pay.example.com', 'https://pay.example.com:99999/v1'],
+  ])('fires: %s', (_name, prefix, url) => {
+    expect(fires(prefix, url)).toBe(true);
+  });
+
+  it.each([
+    ['another host', 'pay.example.com', 'https://other.test/v1'],
+    ['the host only in the path', 'pay.example.com', 'https://other.test/pay.example.com'],
+    ['a path that ends like the host', 'pay.example.com', 'https://other.test/x.pay.example.com'],
+    ['the host only as a user name', 'pay.example.com', 'https://pay.example.com@other.test/x'],
+    ['the host only in the query', 'pay.example.com', 'https://other.test/?next=https://pay.example.com'],
+    ['a host that only ends the same', 'pay.example.com', 'https://notpay.example.com/v1'],
+    ['another folder of the host', 'example.com/team/', 'https://example.com/other'],
+    ['a rule for a project folder', 'src/', 'https://other.test/src/a.ts'],
+    ['an address without a host, for a project folder', 'deploy/', '/deploy/status'],
+    ['an address without a host, for a host', 'pay.example.com', '/pay.example.com/v1'],
+    ['a value that is not text', 'pay.example.com', { href: 'https://pay.example.com' }],
+    ['no address', 'pay.example.com', undefined],
+    ['an empty rule', '', 'https://pay.example.com/v1'],
+  ])('does not fire: %s', (_name, prefix, url) => {
+    expect(fires(prefix, url)).toBe(false);
+  });
+
+  it('still fires on the target when the request goes elsewhere', () => {
+    expect(fires('pay.example.com', 'https://other.test/x', 'https://pay.example.com/v1')).toBe(true);
+  });
+
+  it('does not read a request out of an act of another kind', () => {
+    expect(targetPrefixMatches('pay.example.com', {
+      target: 'src/a.ts', act: { kind: 'file', request: { url: 'https://pay.example.com' } },
+    })).toBe(false);
+  });
+});
+
+describe('grantCoversOnlyPart says so only when something else is touched', () => {
+  const partly = (target_prefix: string, target: string, url: string) => grantCoversOnlyPart(
+    { action_type: 'api', target_prefix },
+    { action_type: 'api', target, act: { kind: 'http', request: { url } } },
+  );
+
+  it('stays quiet when the request is the only thing in the call', () => {
+    expect(partly('localhost:3000', 'http://localhost:3000/v1', 'http://localhost:3000/v1')).toBe(false);
+  });
+
+  it('speaks up when the target is covered and the request goes elsewhere', () => {
+    expect(partly('pay.example.com', 'https://pay.example.com/v1', 'https://other.test/v1')).toBe(true);
+  });
+});
+
 describe('targetPrefixMatches keeps its wider match for rules that restrict', () => {
   it('matches a name that ends in the restricted host', () => {
     expect(targetPrefixMatches('example.com', { target: 'api.example.com' })).toBe(true);

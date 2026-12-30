@@ -14,6 +14,23 @@ Entries are newest-first.
 
 <!-- digest-posted: 2026-08-08 -->
 
+## 2026-12-30: a rule for one host now looks at the request
+
+The same blind spot as in the entry below, on the side that restricts. A rule
+such as "ask before anything goes to this host" compared the target, and the
+target is what the caller calls it. The address of the request was in the same
+call and nobody looked at it. Rules look at both now.
+
+Doubt works the other way round here. For a permission, an address that cannot
+be read is not covered. For a rule, an unclear address leans towards firing. I
+kept these as two functions, because one shared helper with a switch is how the
+first of these gaps got in.
+
+These rules will fire more often, for calls that send a request to the host the
+rule names while they call it something else. Now and then an odd address that
+only mentions the host as a user name sets one off too. I left that in, since
+programs disagree about how to read such addresses.
+
 ## 2026-12-30: two more ways a permission reached too far
 
 The security review of the two fixes below also found two older gaps, and I

@@ -337,3 +337,29 @@ describe('allow_grant on a host, through the whole guard', () => {
     expect((res.warnings || []).join(' ')).toContain('Host grant: grant does not cover everything this action touches');
   });
 });
+
+describe('a rule limited to a host, through the whole guard', () => {
+  beforeEach(() => __resetGuardCaches());
+  const decide = async (policyType: string, url: string, target?: string) => {
+    const sql = createSqlMock({ taggedResponses: [rows([
+      { policy_type: policyType, name: 'Payments rule', rules: { action_types: ['api'], target_prefix: 'pay.example.com' } },
+    ])] });
+    return evaluateGuard(freshOrg(), {
+      agent_id: 'agent_1', action_type: 'api', declared_goal: 'send a request',
+      ...(target ? { target } : {}), act: { kind: 'http', request: { method: 'POST', url } },
+    }, sql);
+  };
+
+  it.each([
+    ['require_approval', 'require_approval'],
+    ['block_action_type', 'block'],
+    ['warn_action_type', 'warn'],
+  ])('%s fires on where the request goes, whatever the target says', async (policyType, decision) => {
+    expect((await decide(policyType, 'https://pay.example.com/v1', 'https://docs.example.com')).decision).toBe(decision);
+    expect((await decide(policyType, 'https://pay.example.com/v1')).decision).toBe(decision);
+  });
+
+  it('stays quiet when neither the target nor the request is that host', async () => {
+    expect((await decide('require_approval', 'https://other.test/x', 'https://docs.example.com')).decision).toBe('allow');
+  });
+});

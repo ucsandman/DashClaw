@@ -219,25 +219,6 @@ export function prefixMatches(prefix: string, candidate: string): boolean {
   return candidate.endsWith(`.${prefix}`);
 }
 
-/**
- * Does this guard context's target (or any write path) match a target prefix?
- *
- * For rules that RESTRICT. One matching file is reason enough for a rule to
- * fire. Never use it to permit something: see targetPrefixCovers.
- */
-export function targetPrefixMatches(prefix: string, context: GrantContext): boolean {
-  const candidates: string[] = [];
-  const t = normalizeTarget(typeof context.target === 'string' ? context.target : null);
-  if (t) candidates.push(t);
-  if (Array.isArray(context.write_paths)) {
-    for (const p of context.write_paths) {
-      const n = normalizeTarget(typeof p === 'string' ? p : null);
-      if (n) candidates.push(n);
-    }
-  }
-  return candidates.some((c) => prefixMatches(prefix, c));
-}
-
 const WEB_ADDRESS_RE = /^\s*https?:\/\//i;
 
 /**
@@ -253,6 +234,66 @@ function parseWebAddress(text: string): URL | null {
   } catch {
     return null;
   }
+}
+
+/** The address of the request an http act carries. */
+function requestOf(context: GrantContext): unknown {
+  const act = context.act as { kind?: unknown; request?: { url?: unknown } | null } | null | undefined;
+  return act?.kind === 'http' ? act.request?.url : undefined;
+}
+
+/** A parsed host is lowercase, so the host in a prefix has to be too. */
+function lowerHost(prefix: string): string {
+  return prefix.replace(/^[^/]+/, (host) => host.toLowerCase());
+}
+
+/**
+ * Could this request reach the host, or the folder of a host, that a prefix
+ * names?
+ *
+ * For rules that RESTRICT, so doubt counts as yes. When parseWebAddress cannot
+ * settle the host, every part of the address that could be the host is tried.
+ */
+function requestMatches(prefix: string, address: unknown): boolean {
+  if (typeof address !== 'string') return false;
+  const restricted = lowerHost(prefix);
+  const text = address.replace(/[\t\r\n]/g, '').trim();
+  // One slash at the start means a path on a host the address does not name.
+  if (/^\/(?![\\/])/.test(text)) return false;
+  const [start = '', authority = ''] = /^(?:https?:|[a-z][a-z0-9+.-]*:(?=[\\/]))?[\\/]*([^/?#]*)/i.exec(text) ?? [];
+  const parts = parseWebAddress(text) ? [] : authority.split(/[\\@\s]+/).filter(Boolean);
+  return [text, ...parts.map((part) => `http://${part}${text.slice(start.length)}`)].some((reading, i) => {
+    let url: URL;
+    try {
+      url = new URL(reading);
+    } catch {
+      return i > 0 && prefixMatches(restricted, parts[i - 1]!.replace(/:.*$/, '').toLowerCase());
+    }
+    const hosts = [url.hostname, url.host].map((host) => host.replace(/\.+(?=:|$)/, ''));
+    // Only a prefix with a folder is about the path. Without this, a host rule
+    // would fire on a path that ends like the host.
+    return hosts.some((host) => prefixMatches(restricted, prefix.includes('/') ? `${host}${url.pathname}` : host));
+  });
+}
+
+/**
+ * Does this guard context's target, any write path or the request in its act
+ * match a target prefix?
+ *
+ * For rules that RESTRICT. One match is reason enough for a rule to fire. Never
+ * use it to permit something: see targetPrefixCovers.
+ */
+export function targetPrefixMatches(prefix: string, context: GrantContext): boolean {
+  const candidates: string[] = [];
+  const t = normalizeTarget(typeof context.target === 'string' ? context.target : null);
+  if (t) candidates.push(t);
+  if (Array.isArray(context.write_paths)) {
+    for (const p of context.write_paths) {
+      const n = normalizeTarget(typeof p === 'string' ? p : null);
+      if (n) candidates.push(n);
+    }
+  }
+  return candidates.some((c) => prefixMatches(prefix, c)) || requestMatches(prefix, requestOf(context));
 }
 
 /**
@@ -290,8 +331,8 @@ function requestCovered(prefix: string, address: unknown): boolean {
   if (typeof address !== 'string') return false;
   const url = parseWebAddress(address);
   if (!url) return entryCovered(prefix, address);
-  // A parsed host is lowercase, and `host` adds a port that is not the default.
-  const permitted = prefix.replace(/^[^/]+/, (host) => host.toLowerCase());
+  const permitted = lowerHost(prefix);
+  // `host` is the hostname with a port that is not the default.
   return prefixMatches(permitted, url.hostname) || permitted === url.host
     || [url.hostname, url.host].some((host) => entryCovered(permitted, `${host}${url.pathname}`));
 }
@@ -311,9 +352,9 @@ function requestCovered(prefix: string, address: unknown): boolean {
  * its path to write_paths.
  */
 export function targetPrefixCovers(prefix: string, context: GrantContext): boolean {
-  const act = context.act as { kind?: unknown; request?: { url?: unknown } | null } | null | undefined;
-  const request = act?.kind === 'http' ? act.request?.url : undefined;
-  if (act?.kind === 'http' && !requestCovered(prefix, request)) return false;
+  const request = requestOf(context);
+  const sendsRequest = (context.act as { kind?: unknown } | null | undefined)?.kind === 'http';
+  if (sendsRequest && !requestCovered(prefix, request)) return false;
   const target = context.target ?? '';
   const paths = context.write_paths ?? [];
   if (!Array.isArray(paths)) return false;
@@ -362,7 +403,9 @@ export function grantMatches(rules: GrantRules, context: GrantContext): boolean 
  */
 export function grantCoversOnlyPart(rules: GrantRules, context: GrantContext): boolean {
   return typeof rules.target_prefix === 'string'
-    && targetPrefixMatches(rules.target_prefix, context)
+    // The request alone does not count, or a call with nothing else in it
+    // would be described as partly covered.
+    && targetPrefixMatches(rules.target_prefix, { ...context, act: undefined })
     && !grantMatches(rules, context)
     && grantMatches({ ...rules, target_prefix: undefined }, context);
 }
